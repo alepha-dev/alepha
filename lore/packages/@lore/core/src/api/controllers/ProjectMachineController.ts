@@ -1,7 +1,12 @@
 import { $inject, z } from "alepha";
 import { $repository } from "alepha/orm";
 import { $secure } from "alepha/security";
-import { $action, NotFoundError, okSchema } from "alepha/server";
+import {
+  $action,
+  ForbiddenError,
+  NotFoundError,
+  okSchema,
+} from "alepha/server";
 
 import { machines } from "../entities/machines.ts";
 import { machineCommandListQuerySchema } from "../schemas/machineCommandListQuerySchema.ts";
@@ -526,7 +531,8 @@ export class ProjectMachineController {
     use: [$ownsProject({ requires: "machine:lend", param: "projectId" })],
     method: "DELETE",
     path: "/projects/:projectId/machines/:machine/projects/:otherProjectId",
-    description: "Take a machine's loan to another project back",
+    description:
+      "Take a machine's loan to another project back, or detach a lent machine from its borrower project",
     schema: {
       params: ProjectMachineController.ONE.extend({
         otherProjectId: z.integer(),
@@ -534,10 +540,15 @@ export class ProjectMachineController {
       response: okSchema,
     },
     handler: async ({ params, user }) => {
-      const machine = await this.console.findHome(
-        params.projectId,
-        params.machine,
-      );
+      const machine = await this.console.find(params.projectId, params.machine);
+      if (
+        machine.projectId !== params.projectId &&
+        params.otherProjectId !== params.projectId
+      ) {
+        throw new ForbiddenError(
+          `Machine "${machine.slug}" belongs to another project: a borrower can only detach itself`,
+        );
+      }
       await this.console.unlend(machine, params.otherProjectId);
       await this.audits.machine.logSuccess("detach", {
         ...this.audits.actor(user!),

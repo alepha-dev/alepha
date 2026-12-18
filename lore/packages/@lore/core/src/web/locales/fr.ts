@@ -5986,6 +5986,7 @@ export default {
   "machines.action.default": "Définir par défaut",
   "machines.action.reenrol": "Nouveau jeton d'inscription",
   "machines.action.delete": "Supprimer",
+  "machines.action.detach": "Détacher",
   "machines.create.title": "Ajouter une machine",
   "machines.create.label": "Nom",
   "machines.create.confirm": "Ajouter",
@@ -5998,6 +5999,10 @@ export default {
   "machines.delete.description":
     "Son lien et son historique partent avec elle. Rien de ce qui tourne sur la machine ne s'arrête.",
   "machines.delete.confirm": "Supprimer",
+  "machines.detach.title": "Détacher $1 ?",
+  "machines.detach.description":
+    "Ce projet cesse d'utiliser la machine prêtée par $1. La machine reste dans son projet d'origine.",
+  "machines.detach.confirm": "Détacher",
   "machines.install.title":
     "Lancez ceci sur la machine dans les 30 minutes. Le jeton n'est affiché qu'une fois.",
   "machines.install.copy": "Copier la commande",
@@ -6006,6 +6011,7 @@ export default {
   "machines.toast.upgrading": "Mise à jour de $1 vers Bay $2",
   "machines.toast.default": "$1 est la machine par défaut",
   "machines.toast.deleted": "Machine supprimée",
+  "machines.toast.detached": "Machine détachée",
   "machine.back": "Toutes les machines",
   "machine.tab.overview": "Aperçu",
   "machine.tab.apps": "Apps",
@@ -6258,6 +6264,7 @@ export default {
   "machine.settings.upgrade.current":
     "Exécute le Bay que ce Lore installe, ou un Bay que Lore ne met pas à jour.",
   "machine.settings.delete": "Supprimer la machine",
+  "machine.settings.detach": "Détacher de ce projet",
   "machine.settings.lentBanner":
     "Cette machine appartient à $1 et est prêtée à ce projet : elle se gère là-bas, et chaque réglage ici est en lecture seule.",
   "accounts.table.name": "Nom",

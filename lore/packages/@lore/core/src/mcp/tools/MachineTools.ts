@@ -318,9 +318,9 @@ export class MachineTools {
   });
 
   machine_unlend = $tool({
-    title: "Take a machine back",
+    title: "Take a machine back or detach it",
     description:
-      "Take a machine's loan to another project back. Needs machine:lend.",
+      "Take a machine's loan back from a borrowing project, or detach a lent machine from its borrower (pass the borrower's own id as from). Needs machine:lend.",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: machineParams.extend({

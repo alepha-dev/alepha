@@ -239,6 +239,33 @@ const ProjectSettingsMachinesPage = () => {
     [api, project, dialog, list, toaster, tr],
   );
 
+  const detachAction = useAction<[machine: MachineResource], void>(
+    {
+      handler: async (_ctx, machine) => {
+        if (!project) return;
+        const ok = await dialog.confirm({
+          title: tr("machines.detach.title", { args: [machine.slug] }),
+          description: tr("machines.detach.description", {
+            args: [machine.homeProjectSlug ?? `#${machine.homeProjectId}`],
+          }),
+          confirmLabel: tr("machines.detach.confirm"),
+          destructive: true,
+        });
+        if (!ok) return;
+        await api.unlendMachine({
+          params: {
+            projectId: project.id,
+            machine: machine.id,
+            otherProjectId: project.id,
+          },
+        });
+        await list.refetch();
+        toaster.success(tr("machines.toast.detached"));
+      },
+    },
+    [api, project, dialog, list, toaster, tr],
+  );
+
   const rows = list.data?.items ?? [];
   const lentOptions = [
     ...new Map(
@@ -327,7 +354,8 @@ const ProjectSettingsMachinesPage = () => {
     reenrolAction.loading ||
     upgradeAction.loading ||
     defaultAction.loading ||
-    deleteAction.loading;
+    deleteAction.loading ||
+    detachAction.loading;
 
   // Bulk actions (#Q5276): each touches the selected machines it fits,
   // names the rest in its confirm, and reports per machine.
@@ -511,7 +539,7 @@ const ProjectSettingsMachinesPage = () => {
     machine: MachineResource,
   ): RowActionEntry<MachineResource>[] => {
     const actions: RowActionEntry<MachineResource>[] = [];
-    if (machine.can.update && machine.upgradable) {
+    if (machine.home && machine.can.update && machine.upgradable) {
       actions.push({
         icon: ArrowUpCircle,
         label: tr("machines.action.upgrade", {
@@ -534,7 +562,7 @@ const ProjectSettingsMachinesPage = () => {
         onClick: () => void defaultAction.run(machine),
       });
     }
-    if (machine.can.update) {
+    if (machine.home && machine.can.update) {
       actions.push({
         icon: KeyRound,
         label: tr("machines.action.reenrol"),
@@ -542,13 +570,22 @@ const ProjectSettingsMachinesPage = () => {
         onClick: () => void reenrolAction.run(machine),
       });
     }
-    if (machine.can.delete) {
+    if (machine.home && machine.can.delete) {
       actions.push({
         icon: Trash2,
         label: tr("machines.action.delete"),
         destructive: true,
         disabled: () => busy,
         onClick: () => void deleteAction.run(machine),
+      });
+    }
+    if (!machine.home && can("machine:lend")) {
+      actions.push({
+        icon: Unlink,
+        label: tr("machines.action.detach"),
+        destructive: true,
+        disabled: () => busy,
+        onClick: () => void detachAction.run(machine),
       });
     }
     return actions;

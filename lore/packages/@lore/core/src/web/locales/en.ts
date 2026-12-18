@@ -5919,6 +5919,7 @@ export default {
   "machines.action.default": "Make default",
   "machines.action.reenrol": "New enrolment token",
   "machines.action.delete": "Delete",
+  "machines.action.detach": "Detach",
   "machines.create.title": "Add a machine",
   "machines.create.label": "Name",
   "machines.create.confirm": "Add",
@@ -5931,6 +5932,10 @@ export default {
   "machines.delete.description":
     "Its link and history go with it. Nothing running on the machine stops.",
   "machines.delete.confirm": "Delete",
+  "machines.detach.title": "Detach $1?",
+  "machines.detach.description":
+    "This project stops using the machine lent by $1. The machine stays in its home project.",
+  "machines.detach.confirm": "Detach",
   "machines.install.title":
     "Run this on the machine within 30 minutes. The token is shown only once.",
   "machines.install.copy": "Copy the command",
@@ -5939,6 +5944,7 @@ export default {
   "machines.toast.upgrading": "Upgrading $1 to Bay $2",
   "machines.toast.default": "$1 is the default machine",
   "machines.toast.deleted": "Machine deleted",
+  "machines.toast.detached": "Machine detached",
   "machine.back": "All machines",
   "machine.tab.overview": "Overview",
   "machine.tab.apps": "Apps",
@@ -6184,6 +6190,7 @@ export default {
   "machine.settings.upgrade.current":
     "Runs the Bay this Lore installs, or one Lore does not upgrade.",
   "machine.settings.delete": "Delete the machine",
+  "machine.settings.detach": "Detach from this project",
   "machine.settings.lentBanner":
     "This machine belongs to $1 and is lent to this project: it is managed there, and every setting here is read only.",
   "accounts.table.name": "Name",

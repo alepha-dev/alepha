@@ -1216,8 +1216,9 @@ export class MachineConsoleService {
   }
 
   /**
-   * Takes a loan back; the home's own row stays. Refused while the borrower's
-   * apps, stacks or jobs still name the machine.
+   * Takes a loan back (from the home project or by the borrower detaching
+   * itself); the home's own row stays. Refused while the borrower's apps,
+   * stacks or jobs still name the machine.
    */
   async unlend(machine: Machine, projectId: number): Promise<void> {
     if (projectId === machine.projectId) {
@@ -1236,6 +1237,10 @@ export class MachineConsoleService {
       projectId: { eq: projectId },
     });
     await this.releasePins(machine, [projectId]);
+    await this.projects.updateMany(
+      { id: { eq: projectId }, defaultMachineId: { eq: machine.id } },
+      { defaultMachineId: null as never },
+    );
   }
 
   /** The projects that can name this machine: its home and its borrowers. */
@@ -1326,6 +1331,11 @@ export class MachineConsoleService {
       { update: boolean; delete: boolean; lend: boolean }
     >();
     for (const home of new Set(rows.map((it) => it.projectId))) {
+      // Only compute home permissions for machines that belong to the current
+      // project context (or admin view when projectId is undefined, #Q5526).
+      if (projectId !== undefined && home !== projectId) {
+        continue;
+      }
       if (!user) {
         perms.set(home, { update: true, delete: true, lend: true });
         continue;
@@ -1338,6 +1348,7 @@ export class MachineConsoleService {
       });
     }
     return rows.map((machine) => {
+      const home = projectId === undefined || machine.projectId === projectId;
       const ingress = this.ingress(machine);
       const online = this.service.isOnline(machine);
       const order =
@@ -1356,7 +1367,7 @@ export class MachineConsoleService {
                 .slug!,
             }
           : {}),
-        home: projectId === undefined || machine.projectId === projectId,
+        home,
         projectIds: loans
           .filter((it) => it.machineId === machine.id)
           .map((it) => it.projectId),
@@ -1392,11 +1403,17 @@ export class MachineConsoleService {
         ...(machine.alertMemoryPercent != null
           ? { alertMemoryPercent: machine.alertMemoryPercent }
           : {}),
-        can: perms.get(machine.projectId) ?? {
-          update: false,
-          delete: false,
-          lend: false,
-        },
+        can: home
+          ? (perms.get(machine.projectId) ?? {
+              update: false,
+              delete: false,
+              lend: false,
+            })
+          : {
+              update: false,
+              delete: false,
+              lend: false,
+            },
       };
     });
   }
