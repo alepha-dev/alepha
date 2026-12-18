@@ -22,7 +22,6 @@ import {
   Layers,
   MessageSquarePlus,
   ScrollText,
-  SquareCheckBig,
 } from "lucide-react";
 
 import { currentAreaAtom } from "../atoms/currentAreaAtom.ts";
@@ -177,39 +176,27 @@ export class WorkShell {
       },
     ]);
 
-    this.shell.registerSettings({
-      key: "plan",
-      order: 30,
-      labelKey: "project.settings.nav.plan",
-      icon: SquareCheckBig,
+    this.shell.registerSettingsTab("general", {
+      route: "projectSettingsWork",
+      labelKey: "project.settings.tab.quests",
       capability: "plan",
-      tabs: [
-        {
-          route: "projectSettingsWork",
-          labelKey: "project.settings.tab.quests",
-          alsoOn: [
-            "projectSettingsArea",
-            "projectSettingsAreas",
-            "projectSettingsBoard",
-            "projectSettingsTagColors",
-          ],
-        },
-        {
-          // What comes in from outside (#Q5174): the trusted reporters
-          // (#Q4725) and Ship's error trust and Ignore rules, where Feedback
-          // and Errors were two tabs. Listed while one of its sections shows.
-          route: "projectSettingsEntries",
-          labelKey: "project.settings.tab.entries",
-          alsoOn: ["projectSettingsFeedback", "projectSettingsErrors"],
-          visible: (project) => this.entries.sections(project).length > 0,
-        },
-        {
-          // What Requirements adds to Plan (#Q4259), out of the Quests tab.
-          route: "projectSettingsRequirements",
-          labelKey: "project.settings.tab.requirements",
-          option: "requirements",
-        },
+      alsoOn: [
+        "projectSettingsArea",
+        "projectSettingsAreas",
+        "projectSettingsBoard",
+        "projectSettingsTagColors",
+        "projectSettingsEntries",
+        "projectSettingsFeedback",
+        "projectSettingsErrors",
       ],
+    });
+
+    // What Requirements adds to Plan (#Q4259, moved under General in #Q5574).
+    this.shell.registerSettingsTab("general", {
+      route: "projectSettingsRequirements",
+      labelKey: "project.settings.tab.requirements",
+      capability: "plan",
+      visible: (project) => capabilityOption(project, "plan", "requirements"),
     });
 
     // ⚠️ New quest was once the one item gated on the PERMISSION alone. It

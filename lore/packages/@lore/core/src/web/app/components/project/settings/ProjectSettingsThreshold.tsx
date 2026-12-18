@@ -16,6 +16,11 @@ export interface ProjectSettingsThresholdProps {
    * when the count goes over.
    */
   kind: "coverage" | "errors";
+  /**
+   * Render only the inner row without wrapping in a standalone
+   * `SettingsSection`, for embedding inside a grouped section card (#Q5574).
+   */
+  bare?: boolean;
 }
 
 /**
@@ -77,29 +82,31 @@ const ProjectSettingsThreshold = (props: ProjectSettingsThresholdProps) => {
     [initial],
   );
 
-  return (
-    <SettingsSection>
-      <CardContent className="px-4 py-3">
-        <form
-          {...form.props}
-          className="flex flex-col gap-3 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6"
-          data-testid={`threshold-${props.kind}`}
-        >
-          <Control
-            input={form.input.value}
-            label={tr(`thresholds.${props.kind}.label`)}
-            description={tr(`thresholds.${props.kind}.hint`)}
-            disabled={save.loading}
-          />
-          <div className="flex justify-start sm:justify-end">
-            <Button type="submit" variant="outlined" loading={save.loading}>
-              {tr("thresholds.save")}
-            </Button>
-          </div>
-        </form>
-      </CardContent>
-    </SettingsSection>
+  const content = (
+    <CardContent className="px-4 py-3">
+      <form
+        {...form.props}
+        className="flex flex-col gap-3 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6"
+        data-testid={`threshold-${props.kind}`}
+      >
+        <Control
+          input={form.input.value}
+          label={tr(`thresholds.${props.kind}.label`)}
+          description={tr(`thresholds.${props.kind}.hint`)}
+          disabled={save.loading}
+        />
+        <div className="flex justify-start sm:justify-end">
+          <Button type="submit" variant="outlined" loading={save.loading}>
+            {tr("thresholds.save")}
+          </Button>
+        </div>
+      </form>
+    </CardContent>
   );
+
+  if (props.bare) return content;
+
+  return <SettingsSection>{content}</SettingsSection>;
 };
 
 export default ProjectSettingsThreshold;

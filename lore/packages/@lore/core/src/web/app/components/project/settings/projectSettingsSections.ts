@@ -90,7 +90,7 @@ export interface SettingsSectionDef {
   order: number;
   /**
    * The section's name in the Settings group: General, Members, Machines,
-   * Accounts, Notifications, then a verb per capability (Plan, Remember).
+   * Accounts, Notifications, then Remember and Prompts.
    */
   labelKey:
     | "project.settings.nav.general"
@@ -99,7 +99,6 @@ export interface SettingsSectionDef {
     | "project.settings.nav.accounts"
     | "project.settings.nav.notifications"
     | "project.settings.nav.prompts"
-    | "project.settings.nav.plan"
     | "project.settings.nav.remember";
   icon: LucideIcon;
   /**

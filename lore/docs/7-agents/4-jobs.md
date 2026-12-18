@@ -776,8 +776,8 @@ agent reads it until a member trusts it.**
   they send later arrives trusted, still marked by the shield, whatever they
   send it through: the form, an API key or the MCP. The trust holds in this
   project only. An item already trusted, accepted or rejected offers the
-  reporter's trust alone, until they are trusted. **Settings ▸ Plan ▸
-  Entries** lists the trusted reporters, and **Withdraw** ends a trust: what
+  reporter's trust alone, until they are trusted. **Settings ▸ General ▸
+  Quests** (under **Feedback**) lists the trusted reporters, and **Withdraw** ends a trust: what
   they send next waits for a member again, and the items already trusted stay
   trusted. A trust also ends once the member who gave it leaves the project or
   their rank no longer grants `feedback:triage`.
@@ -792,8 +792,8 @@ agent reads it until a member trusts it.**
   400 or a 404 is never reported, so the usual echoes of a visitor's input
   do not arrive. A browser error and an uptime outage start untrusted. A group
   reported again keeps its trust. To have a member decide on server errors
-  too, turn off **Trust server errors on arrival** in **Settings ▸ Plan ▸
-  Entries**: new server groups then wait like browser ones, and the groups
+  too, turn off **Trust server errors on arrival** in **Settings ▸ General ▸
+  Quests** (under **Errors**): new server groups then wait like browser ones, and the groups
   already trusted stay trusted.
 - **Withdraw trust** puts a trusted group back out of an agent's reach, for
   a server error whose message carries outside text (a driver message

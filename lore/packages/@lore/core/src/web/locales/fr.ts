@@ -543,7 +543,6 @@ export default {
   "project.settings.general.title": "Projet",
   "project.settings.nav.general": "Général",
   "project.settings.nav.members": "Membres",
-  "project.settings.nav.plan": "Planifier",
   "project.settings.nav.remember": "Mémoriser",
   "project.settings.tab.details": "Détails",
   "project.settings.tab.capabilities": "Capacités",
