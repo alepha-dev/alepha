@@ -1,7 +1,7 @@
 import { FileImage, cn } from "@alepha/ui";
 import {
   AgentAvatar,
-  LoreLogoAnimated,
+  LoreLogo,
   projectInitials,
   projectMonogramColor,
 } from "@lore/core/web";
@@ -31,11 +31,9 @@ export interface ChatAgentAvatarProps {
  * Served from the authenticated file route: an agent's picture is read with
  * `chat:read`.
  *
- * The built-in `@lore` is the Lore companion herself, alive, in her portrait
- * framing (`LoreLogoAnimated`'s `portrait`): the agent of the product is the
- * one figure the product already has, alone on the page with her wings
- * drawn past the slot (#Q4530). She is decoration beside the name the row
- * prints, so she is hidden from assistive technology.
+ * The built-in `@lore` uses the default `LoreLogo` (light/dark PNG, #Q5621)
+ * as decoration beside the name the row prints, so it is hidden from
+ * assistive technology.
  */
 const ChatAgentAvatar = (props: ChatAgentAvatarProps) => {
   const box = cn(
@@ -43,27 +41,17 @@ const ChatAgentAvatar = (props: ChatAgentAvatarProps) => {
     props.className ?? "size-[30px]",
   );
   if (props.builtin) {
-    // No tile and no clipping (#Q4530): the slot keeps its size in the
-    // layout, and the canvas lies over it, `LoreSpritePortraitRenderer`'s
-    // OVERFLOW (1.8) times its side, so her wings are drawn whole past its
-    // edges. It catches no pointer: what is under a wing tip stays
-    // clickable. She follows the theme.
     return (
       <span
         aria-hidden
         className={cn(
-          "relative inline-block shrink-0",
+          "relative inline-flex shrink-0 items-center justify-center",
           props.className ?? "size-[30px]",
-          // A shape class meant for a picture has nothing to round here.
-          "rounded-none",
         )}
         data-testid="chat-agent-avatar"
         data-builtin
       >
-        <LoreLogoAnimated
-          portrait
-          className="pointer-events-none absolute -inset-[40%] size-[180%]"
-        />
+        <LoreLogo className="size-full object-contain" />
       </span>
     );
   }

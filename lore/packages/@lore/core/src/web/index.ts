@@ -404,6 +404,10 @@ export {
   type LoreEmptyStateProps,
 } from "./app/components/shared/LoreEmptyState.tsx";
 export {
+  default as LoreLogo,
+  type LoreLogoProps,
+} from "./app/components/shared/LoreLogo.tsx";
+export {
   default as LoreLogoAnimated,
   type LoreLogoAnimatedProps,
 } from "./app/components/shared/LoreLogoAnimated.tsx";

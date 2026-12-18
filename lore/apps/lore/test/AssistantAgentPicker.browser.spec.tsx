@@ -403,7 +403,12 @@ describe("AssistantPanel", () => {
     app.store.set(assistantOpenAtom, true);
 
     const card = await screen.findByTestId("ai-chat-float");
-    expect(screen.getByTestId("assistant-listening")).toBeTruthy();
+    const portrait = screen.getByTestId("assistant-portrait");
+    expect(portrait.querySelector("canvas")).toBeNull();
+    expect(portrait.querySelectorAll("img").length).toBe(2);
+    const listening = screen.getByTestId("assistant-listening");
+    expect(listening.querySelector("canvas")).toBeNull();
+    expect(listening.querySelectorAll("img").length).toBe(2);
     const loreWelcome = screen.getByTestId("assistant-lore-welcome");
     expect(loreWelcome.textContent).toContain("Lore");
     expect(loreWelcome.textContent).toContain(
