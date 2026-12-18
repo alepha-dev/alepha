@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Script } from "node:vm";
 
 import { Alepha, AlephaError } from "alepha";
 import { $serviceWorker, AlephaReactOffline } from "alepha/react/offline";
@@ -85,17 +86,35 @@ describe("BuildServiceWorkerScriptsTask", () => {
 
     const code = await readFile(join(root, "dist/public", file), "utf8");
     // The shared constant is inlined, and nothing is left to import.
-    // A classic script: `importScripts` cannot load a module.
-    expect(code.trimStart()).toMatch(/^\(function\s*\(\)\s*\{/);
+    // A classic script: `importScripts` cannot load a module (rolldown 1.5.1's
+    // minifier unwraps an IIFE with no local bindings, so parse and run it as
+    // a classic script rather than matching a literal `(function(){` prefix).
     expect(code).toContain("queued-uploads-v3");
     expect(code).not.toMatch(/\bimport\s*[{(*"']/);
     expect(code).not.toMatch(/\bexport\s/);
+    const listeners = new Map<string, (event: { tag: string }) => void>();
+    const logs: string[] = [];
+    new Script(code).runInNewContext({
+      self: {
+        addEventListener: (
+          type: string,
+          fn: (event: { tag: string }) => void,
+        ) => {
+          listeners.set(type, fn);
+        },
+      },
+      console: { log: (msg: string) => logs.push(msg) },
+    });
+    listeners.get("sync")?.({ tag: "queued-uploads-v3" });
+    expect(logs).toEqual(["retry"]);
 
     // Handed to the container the prerender renders /sw.js from, which
     // names it in place of the entry ($serviceWorker.spec.ts).
     expect(
       app.store.get(BuildServiceWorkerScriptsTask.STATE_KEY as never),
-    ).toEqual({ "src/sw/sync.ts": file });
+    ).toEqual({
+      "src/sw/sync.ts": file,
+    });
   });
 
   it("fails the build on a missing entry", async ({ expect }) => {

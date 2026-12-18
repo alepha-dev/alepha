@@ -175,7 +175,7 @@
     "react-day-picker": "^10.0.3",
     "react-is": "^19.3.1",
     "react-markdown": "^10.1.0",
-    "react-resizable-panels": "^4.27.4",
+    "react-resizable-panels": "^4.27.5",
     "remark-gfm": "^4.0.1",
     "sonner": "^2.0.8",
     "tw-animate-css": "^1.5.0",
