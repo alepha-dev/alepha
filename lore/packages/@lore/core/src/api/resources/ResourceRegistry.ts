@@ -40,6 +40,13 @@ export class ResourceRegistry {
   protected readonly REFERENCE = /^#([A-Za-z])(\d+)$/;
 
   /**
+   * Signed 32-bit integer ceiling (Postgres `integer` upper bound). Numbers
+   * above this can never match a per-project sequence (`shortId`/`number`) and
+   * would fail Postgres binding if passed directly to `inArray`.
+   */
+  protected readonly MAX_INT4 = 2_147_483_647;
+
+  /**
    * Register a kind. A kind is registered once, by the module that owns its
    * table, and a letter names one kind.
    */
@@ -109,6 +116,23 @@ export class ResourceRegistry {
     const kind = this.byLetter(match[1]);
     if (!kind) return undefined;
     return { kind: kind.kind, number: Number.parseInt(match[2], 10) };
+  }
+
+  /**
+   * Deduplicate and filter per-project resource numbers to valid positive
+   * 32-bit integers before binding them in `inArray` queries (#Q5561).
+   */
+  public validNumbers(numbers: readonly number[]): number[] {
+    const out: number[] = [];
+    const seen = new Set<number>();
+    for (const n of numbers) {
+      if (!Number.isInteger(n) || n < 1 || n > this.MAX_INT4 || seen.has(n)) {
+        continue;
+      }
+      seen.add(n);
+      out.push(n);
+    }
+    return out;
   }
 
   /**

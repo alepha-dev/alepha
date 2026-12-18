@@ -46,9 +46,14 @@ export class QuestResourceKind {
         name: "projectQuest",
         params: (ref) => ({ shortId: ref.shortId }),
       },
-      resolveNumbers: async (projectId) => {
+      resolveNumbers: async (projectId, numbers) => {
+        const unique = this.resources.validNumbers(numbers);
+        if (unique.length === 0) return new Map();
         const rows = await this.quests.findMany({
-          where: { projectId: { eq: projectId } },
+          where: {
+            projectId: { eq: projectId },
+            shortId: { inArray: unique },
+          },
           columns: ["id", "shortId"],
         });
         return new Map(rows.map((r) => [r.shortId, String(r.id)]));

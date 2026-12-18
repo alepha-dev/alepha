@@ -25,9 +25,14 @@ export class RequirementResourceKind {
         params: () => ({}),
         query: (ref) => ({ requirement: String(ref.shortId) }),
       },
-      resolveNumbers: async (projectId) => {
+      resolveNumbers: async (projectId, numbers) => {
+        const unique = this.resources.validNumbers(numbers);
+        if (unique.length === 0) return new Map();
         const rows = await this.requirements.findMany({
-          where: { projectId: { eq: projectId } },
+          where: {
+            projectId: { eq: projectId },
+            number: { inArray: unique },
+          },
           columns: ["id", "number"],
         });
         return new Map(rows.map((r) => [r.number, String(r.id)]));
