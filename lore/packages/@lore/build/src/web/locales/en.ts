@@ -89,4 +89,23 @@ export default {
   "code.pr.rail.mergeable.behind": "Behind base",
   "code.pr.rail.mergeable.dirty": "Conflicts",
   "code.pr.rail.mergedBy": "Merged by",
+  "code.ci.secrets.title": "CI secrets",
+  "code.ci.secrets.description":
+    "Encrypted project secrets injected only into Lore CI jobs at execution time. Values are write-only and never returned on read.",
+  "code.ci.secrets.empty": "No CI secrets configured yet.",
+  "code.ci.secrets.protected": "Protected",
+  "code.ci.secrets.unprotected": "All branches",
+  "code.ci.secrets.nameLabel": "Secret name",
+  "code.ci.secrets.valueLabel": "Secret value",
+  "code.ci.secrets.valuePlaceholder": "Paste secret value…",
+  "code.ci.secrets.protectedOnlyLabel": "Protected branches & tags only",
+  "code.ci.secrets.protectedOnlyHelp":
+    "Restrict this secret to default-branch pushes, tags, and protected manual dispatches (never PRs or child agent runs).",
+  "code.ci.secrets.save": "Save secret",
+  "code.ci.secrets.saved": "Saved CI secret $1",
+  "code.ci.secrets.delete": "Delete secret",
+  "code.ci.secrets.deleteTitle": "Delete CI secret",
+  "code.ci.secrets.deleteDescription":
+    "Delete $1? Any CI pipeline referencing this secret will fail until it is recreated.",
+  "code.ci.secrets.deleted": "Deleted CI secret $1",
 } as const;

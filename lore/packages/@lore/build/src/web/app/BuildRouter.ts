@@ -1,5 +1,6 @@
 import {
   $pageProject,
+  $pageProjectSettings,
   canInProject,
   currentProjectAtom,
   hasCapability,
@@ -402,6 +403,19 @@ export class BuildRouter {
         page: query.page,
       };
     },
+  });
+
+  /**
+   * General > CI (#E231, #Q5506): encrypted CI secrets and CI default machine.
+   */
+  projectSettingsCi = $pageProjectSettings({
+    name: "projectSettingsCi",
+    path: "/ci",
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › CI`,
+    }),
+    lazy: () =>
+      import("./components/project/settings/ProjectSettingsCiPage.tsx"),
   });
 
   /**

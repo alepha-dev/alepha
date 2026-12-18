@@ -113,6 +113,13 @@ export class CredentialSealService {
    */
   public static readonly MACHINE_PURPOSE = "lore:machines:v1";
 
+  /**
+   * Project-level Lore CI secrets (`code_ci_secrets`, #E231, #Q5506): opened
+   * only server-side at Bay spec-pull time for `kind: "ci"` jobs, never on
+   * reads, MCP, or chat.
+   */
+  public static readonly CI_SECRETS_PURPOSE = "lore:ci-secrets:v1";
+
   public static readonly KEY_VERSION = 1;
 
   protected readonly crypto = $inject(CryptoProvider);

@@ -1384,6 +1384,10 @@ export default {
   "permission.code.read": "Cloner et récupérer les dépôts",
   "permission.code.write": "Pousser vers les dépôts",
   "permission.code.admin": "Créer et supprimer des dépôts",
+  "permission.group.ci": "CI",
+  "permission.ci.run": "Déclencher, annuler et relancer les pipelines CI",
+  "permission.ci.secrets": "Gérer les secrets CI",
+  "project.settings.tab.ci": "CI",
   // Build's code browser (#E167, #Q5379)
   "project.menu.code": "Code",
   "code.clone.lore": "Lore",

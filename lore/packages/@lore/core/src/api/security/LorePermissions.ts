@@ -148,6 +148,10 @@ export class LorePermissions {
     "area:manage",
     // Creating and deleting git repositories (#E162, #E219): an Admin's.
     "code:admin",
+    // Native Lore CI (#E231, #Q5506): dispatching/cancelling/rerunning
+    // pipelines and managing encrypted project CI secrets.
+    "ci:run",
+    "ci:secrets",
     "app:manage",
     "deploy:manage",
     // Starting, re-running and cancelling the connected repository's GitHub
@@ -438,6 +442,28 @@ export class LorePermissions {
     group: "code",
     name: "admin",
     label: "permission.code.admin",
+  });
+
+  // ---------------------------------------------------------------------------
+  // CI (Build, #E231, #Q5506)
+  // ---------------------------------------------------------------------------
+
+  ciRun = $permission({
+    group: "ci",
+    name: "run",
+    label: "permission.ci.run",
+    groupLabel: "permission.group.ci",
+    groupOrder: 26,
+  });
+
+  /**
+   * Creating, rotating and deleting encrypted project CI secrets (#Q5506).
+   * CLI-only in `LoreOAuthScopes`, never reachable over MCP or chat.
+   */
+  ciSecrets = $permission({
+    group: "ci",
+    name: "secrets",
+    label: "permission.ci.secrets",
   });
 
   // ---------------------------------------------------------------------------
