@@ -62,4 +62,8 @@ export interface ProjectUser {
    * The name of their rank in the project (#Q3829).
    */
   rank?: string;
+  /**
+   * When the member joined the project (#Q5615).
+   */
+  joinedAt?: string;
 }

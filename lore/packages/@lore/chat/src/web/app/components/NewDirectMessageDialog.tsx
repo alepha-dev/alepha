@@ -5,6 +5,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  UserAvatar,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { displayName, type ProjectUser } from "@lore/core/web";
@@ -33,7 +34,7 @@ export interface NewDirectMessageDialogProps {
  * resume a direct conversation.
  */
 const NewDirectMessageDialog = (props: NewDirectMessageDialogProps) => {
-  const { tr } = useI18n();
+  const { tr, l } = useI18n();
   const form = useForm(
     {
       schema: roomInviteFormSchema,
@@ -78,11 +79,20 @@ const NewDirectMessageDialog = (props: NewDirectMessageDialogProps) => {
               input={form.input.userId}
               label={tr("chat.direct.new.member")}
               select
+              icon={null}
               triggerClassName="w-full"
               data-testid="chat-new-direct-member"
               items={props.members.map((user) => ({
                 value: user.id,
                 label: displayName(user),
+                icon: (
+                  <UserAvatar public user={user} className="size-5" alt="" />
+                ),
+                description: user.joinedAt
+                  ? tr("chat.direct.new.joined", {
+                      args: [l(user.joinedAt, { date: "ll" })],
+                    })
+                  : undefined,
               }))}
               disabled={props.busy}
             />

@@ -34,6 +34,11 @@ export const projectUserSchema = users.schema
      * invited.
      */
     rank: z.text().optional(),
+    /**
+     * When this member joined the project (`organization_members.createdAt`,
+     * #Q5615): shown muted in member pickers and user profile cards.
+     */
+    joinedAt: z.datetime().optional(),
   });
 
 export type ProjectUserResource = Infer<typeof projectUserSchema>;

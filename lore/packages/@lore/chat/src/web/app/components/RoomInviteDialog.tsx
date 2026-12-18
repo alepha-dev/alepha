@@ -5,6 +5,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  UserAvatar,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { displayName, type ProjectUser } from "@lore/core/web";
@@ -32,7 +33,7 @@ export interface RoomInviteDialogProps {
  * into the private room.
  */
 const RoomInviteDialog = (props: RoomInviteDialogProps) => {
-  const { tr } = useI18n();
+  const { tr, l } = useI18n();
   const form = useForm(
     {
       schema: roomInviteFormSchema,
@@ -61,10 +62,17 @@ const RoomInviteDialog = (props: RoomInviteDialogProps) => {
             input={form.input.userId}
             label={tr("chat.room.invite.member")}
             select
+            icon={null}
             triggerClassName="w-full"
             items={props.invitable.map((user) => ({
               value: user.id,
               label: displayName(user),
+              icon: <UserAvatar public user={user} className="size-5" alt="" />,
+              description: user.joinedAt
+                ? tr("chat.direct.new.joined", {
+                    args: [l(user.joinedAt, { date: "ll" })],
+                  })
+                : undefined,
             }))}
             disabled={props.busy}
           />

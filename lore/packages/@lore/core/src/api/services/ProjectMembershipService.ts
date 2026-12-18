@@ -1,9 +1,5 @@
 import { $inject } from "alepha";
-import {
-  type OrganizationMember,
-  organizationMembers,
-  RankService,
-} from "alepha/api/organizations";
+import { type OrganizationMember, RankService } from "alepha/api/organizations";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
@@ -25,7 +21,6 @@ import { ProjectSecurityService } from "./ProjectSecurityService.ts";
  */
 export class ProjectMembershipService {
   protected readonly log = $logger();
-  protected readonly organizationMembers = $repository(organizationMembers);
   protected readonly projectsWith = $repository(coreRelations, "projects");
   protected readonly membersWith = $repository(
     coreRelations,
@@ -88,45 +83,57 @@ export class ProjectMembershipService {
 
   /**
    * Project user cards, optionally annotated with rank names or quest
-   * assignability.
+   * assignability, plus each member's join timestamp (`joinedAt`, #Q5615).
    */
   public async getProjectUsers(
     projectId: number,
     query: { assignable?: boolean; ranks?: boolean },
     user?: UserAccountToken,
   ): Promise<ProjectUserResource[]> {
+    const organizationId =
+      await this.projectSecurity.organizationIdOf(projectId);
     // Independent reads, side by side (#E196): `project_info` lists the
-    // members, and each sequential read there is a trip.
-    const [members, full, rankOf, holders] = await Promise.all([
-      this.membersOf(projectId),
+    // members, and each sequential read there is a trip. Reading
+    // `organization_members` with `include: { user: true }` brings each
+    // member's `createdAt` (for `joinedAt`) and `rank` in the same query
+    // without extra round trips (#Q5615).
+    const [memberRows, full, ranks, holders] = await Promise.all([
+      this.membersWith.findMany({
+        where: { organizationId: { eq: organizationId } },
+        include: { user: true },
+      }),
       this.callerHolds(projectId, "member:read", user),
-      query.ranks
-        ? this.rankNamesOf(projectId)
-        : (): string | undefined => undefined,
+      query.ranks ? this.ranks.ranksOf(organizationId) : undefined,
       // One read of the members and one of the rank definitions, cached:
       // who may be handed a quest (#Q3648).
       query.assignable
-        ? this.projectSecurity
-            .organizationIdOf(projectId)
-            .then((organizationId) =>
-              this.ranks.holdersOf(organizationId, "quest:update"),
-            )
+        ? this.ranks.holdersOf(organizationId, "quest:update")
         : undefined,
     ]);
-    const card = (member: (typeof members)[number]) => {
-      const rank = rankOf(member.id);
+    const rankNameOf = ranks
+      ? new Map(ranks.map((rank) => [rank.key, rank.name]))
+      : undefined;
+    const activeRows = memberRows.filter(
+      (row): row is OrganizationMember & { user: User } => Boolean(row.user),
+    );
+    const card = (row: OrganizationMember & { user: User }) => {
+      const rankKey = row.rank ?? "member";
+      const rank = rankNameOf
+        ? (rankNameOf.get(rankKey) ?? rankKey)
+        : undefined;
       return {
-        ...this.projectUser(member, full),
+        ...this.projectUser(row.user, full),
+        ...(row.createdAt ? { joinedAt: row.createdAt } : {}),
         ...(rank ? { rank } : {}),
       };
     };
     if (!holders) {
-      return members.map(card);
+      return activeRows.map(card);
     }
     const assignable = new Set(holders);
-    return members.map((member) => ({
-      ...card(member),
-      assignable: assignable.has(member.id),
+    return activeRows.map((row) => ({
+      ...card(row),
+      assignable: assignable.has(row.user.id),
     }));
   }
 
@@ -176,33 +183,6 @@ export class ProjectMembershipService {
       if (!isOwner(a) && isOwner(b)) return 1;
       return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
     });
-  }
-
-  /**
-   * Each member's rank NAME in this project, by user id (#Q3829): the
-   * membership rows and the rank definitions, two reads for the whole list.
-   * A member with no stored rank holds `member`, as everywhere else.
-   */
-  protected async rankNamesOf(
-    projectId: number,
-  ): Promise<(userId: string) => string | undefined> {
-    const organizationId =
-      await this.projectSecurity.organizationIdOf(projectId);
-    const [rows, ranks] = await Promise.all([
-      this.organizationMembers.findMany({
-        where: { organizationId: { eq: organizationId } },
-        columns: ["userId", "rank"],
-      }),
-      this.ranks.ranksOf(organizationId),
-    ]);
-    const keyOf = new Map(
-      rows.map((row) => [row.userId, row.rank ?? "member"]),
-    );
-    const nameOf = new Map(ranks.map((rank) => [rank.key, rank.name]));
-    return (userId) => {
-      const key = keyOf.get(userId);
-      return key ? (nameOf.get(key) ?? key) : undefined;
-    };
   }
 
   /**
