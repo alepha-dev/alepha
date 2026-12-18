@@ -6,6 +6,7 @@ import { useRouter } from "alepha/react/router";
 import { useState } from "react";
 
 import type { MachineDetail } from "../../../../api/schemas/machineResourceSchema.ts";
+import { useRank } from "../shared/useRank.ts";
 import { useMachine } from "./useMachine.ts";
 
 export interface MachineDangerSectionProps {
@@ -23,6 +24,7 @@ const INSTALL_URL = "https://alepha.dev/bay/install.sh";
  */
 const MachineDangerSection = (props: MachineDangerSectionProps) => {
   const { tr } = useI18n();
+  const { can } = useRank();
   const toaster = useToast();
   const dialog = useDialog();
   const router = useRouter();
@@ -93,7 +95,40 @@ const MachineDangerSection = (props: MachineDangerSectionProps) => {
     [api, project, props.machine, dialog, router, toaster, tr],
   );
 
-  const busy = upgrade.loading || reenrol.loading || remove.loading;
+  const detach = useAction<[], void>(
+    {
+      handler: async () => {
+        if (!project) return;
+        const ok = await dialog.confirm({
+          title: tr("machines.detach.title", { args: [props.machine.slug] }),
+          description: tr("machines.detach.description", {
+            args: [
+              props.machine.homeProjectSlug ??
+                `#${props.machine.homeProjectId}`,
+            ],
+          }),
+          confirmLabel: tr("machines.detach.confirm"),
+          destructive: true,
+        });
+        if (!ok) return;
+        await api.unlendMachine({
+          params: {
+            projectId: project.id,
+            machine: props.machine.id,
+            otherProjectId: project.id,
+          },
+        });
+        toaster.success(tr("machines.toast.detached"));
+        await router.push("projectSettingsMachines", {
+          params: { projectSlug: project.slug },
+        });
+      },
+    },
+    [api, project, props.machine, dialog, router, toaster, tr],
+  );
+
+  const busy =
+    upgrade.loading || reenrol.loading || remove.loading || detach.loading;
   return (
     <div className="flex flex-col gap-4">
       {install && (
@@ -107,65 +142,90 @@ const MachineDangerSection = (props: MachineDangerSectionProps) => {
         />
       )}
       <SettingsDangerSection id="danger">
-        <SettingsRow
-          label={tr("machine.settings.upgrade")}
-          description={
-            props.machine.upgradable
-              ? tr("machine.settings.upgrade.description", {
-                  args: [
-                    props.machine.version ?? "?",
-                    props.machine.targetVersion ?? "?",
-                  ],
-                })
-              : tr("machine.settings.upgrade.current")
-          }
-        >
-          <Button
-            type="button"
-            variant="outlined"
-            loading={upgrade.loading}
-            disabled={
-              !props.machine.can.update || !props.machine.upgradable || busy
-            }
-            onClick={() => void upgrade.run()}
-            data-testid="machine-upgrade"
-          >
-            {tr("machines.action.upgrade", {
-              args: [props.machine.targetVersion ?? ""],
+        {props.machine.home ? (
+          <>
+            <SettingsRow
+              label={tr("machine.settings.upgrade")}
+              description={
+                props.machine.upgradable
+                  ? tr("machine.settings.upgrade.description", {
+                      args: [
+                        props.machine.version ?? "?",
+                        props.machine.targetVersion ?? "?",
+                      ],
+                    })
+                  : tr("machine.settings.upgrade.current")
+              }
+            >
+              <Button
+                type="button"
+                variant="outlined"
+                loading={upgrade.loading}
+                disabled={
+                  !props.machine.can.update || !props.machine.upgradable || busy
+                }
+                onClick={() => void upgrade.run()}
+                data-testid="machine-upgrade"
+              >
+                {tr("machines.action.upgrade", {
+                  args: [props.machine.targetVersion ?? ""],
+                })}
+              </Button>
+            </SettingsRow>
+            <SettingsRow
+              label={tr("machines.action.reenrol")}
+              description={tr("machines.reenrol.description")}
+            >
+              <Button
+                type="button"
+                intent="danger"
+                variant="outlined"
+                loading={reenrol.loading}
+                disabled={!props.machine.can.update || busy}
+                onClick={() => void reenrol.run()}
+                data-testid="machine-reenrol"
+              >
+                {tr("machines.action.reenrol")}
+              </Button>
+            </SettingsRow>
+            <SettingsRow
+              label={tr("machine.settings.delete")}
+              description={tr("machines.delete.description")}
+            >
+              <Button
+                type="button"
+                intent="danger"
+                loading={remove.loading}
+                disabled={!props.machine.can.delete || busy}
+                onClick={() => void remove.run()}
+                data-testid="machine-delete"
+              >
+                {tr("machines.action.delete")}
+              </Button>
+            </SettingsRow>
+          </>
+        ) : (
+          <SettingsRow
+            label={tr("machine.settings.detach")}
+            description={tr("machines.detach.description", {
+              args: [
+                props.machine.homeProjectSlug ??
+                  `#${props.machine.homeProjectId}`,
+              ],
             })}
-          </Button>
-        </SettingsRow>
-        <SettingsRow
-          label={tr("machines.action.reenrol")}
-          description={tr("machines.reenrol.description")}
-        >
-          <Button
-            type="button"
-            intent="danger"
-            variant="outlined"
-            loading={reenrol.loading}
-            disabled={!props.machine.can.update || busy}
-            onClick={() => void reenrol.run()}
-            data-testid="machine-reenrol"
           >
-            {tr("machines.action.reenrol")}
-          </Button>
-        </SettingsRow>
-        <SettingsRow
-          label={tr("machine.settings.delete")}
-          description={tr("machines.delete.description")}
-        >
-          <Button
-            type="button"
-            intent="danger"
-            loading={remove.loading}
-            disabled={!props.machine.can.delete || busy}
-            onClick={() => void remove.run()}
-            data-testid="machine-delete"
-          >
-            {tr("machines.action.delete")}
-          </Button>
-        </SettingsRow>
+            <Button
+              type="button"
+              intent="danger"
+              loading={detach.loading}
+              disabled={!can("machine:lend") || busy}
+              onClick={() => void detach.run()}
+              data-testid="machine-detach"
+            >
+              {tr("machines.action.detach")}
+            </Button>
+          </SettingsRow>
+        )}
       </SettingsDangerSection>
     </div>
   );

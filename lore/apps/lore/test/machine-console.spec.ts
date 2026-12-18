@@ -1490,4 +1490,160 @@ describe("ProjectMachineController", () => {
       expect.objectContaining({ id: home.id, home: true }),
     );
   });
+
+  it("scopes machine.can to home and allows a borrower with machine:lend to detach itself (#Q5526)", async ({
+    expect,
+  }) => {
+    const owner = await user(ctx, "dual-owner");
+    const home = await createTestProject(ctx.alepha, {
+      createdBy: owner.id,
+      title: "HomeProj",
+    });
+    const borrowerA = await createTestProject(ctx.alepha, {
+      createdBy: owner.id,
+      title: "BorrowerA",
+    });
+    const borrowerB = await createTestProject(ctx.alepha, {
+      createdBy: owner.id,
+      title: "BorrowerB",
+    });
+    const borrowerOnly = await user(ctx, "borrower-admin");
+    await createTestMemberByProjectId(
+      ctx.alepha,
+      borrowerA.id,
+      borrowerOnly.id,
+      { rank: "admin" },
+    );
+
+    const created = await ctx.api.createMachine(
+      { params: { projectId: home.id }, body: { slug: "shared-box" } },
+      { user: owner },
+    );
+    await setTestRunners(ctx.alepha, created.machine.id, {});
+    await ctx.api.lendMachine(
+      {
+        params: { projectId: home.id, machine: created.machine.id },
+        body: { projectId: borrowerA.id },
+      },
+      { user: owner },
+    );
+    await ctx.api.lendMachine(
+      {
+        params: { projectId: home.id, machine: created.machine.id },
+        body: { projectId: borrowerB.id },
+      },
+      { user: owner },
+    );
+
+    // Even when the caller owns BOTH home and borrower projects, reading
+    // from the borrower returns home: false and can.*: false so no home-only
+    // action (Delete, Re-enrol, Upgrade) is ever offered.
+    const homeList = await ctx.api.listMachines(
+      { params: { projectId: home.id } },
+      { user: owner },
+    );
+    expect(homeList.items[0]!.home).toBe(true);
+    expect(homeList.items[0]!.can).toEqual({
+      update: true,
+      delete: true,
+      lend: true,
+    });
+
+    const borrowerList = await ctx.api.listMachines(
+      { params: { projectId: borrowerA.id } },
+      { user: owner },
+    );
+    expect(borrowerList.items[0]!.home).toBe(false);
+    expect(borrowerList.items[0]!.can).toEqual({
+      update: false,
+      delete: false,
+      lend: false,
+    });
+
+    const borrowerDetail = await ctx.api.getMachine(
+      { params: { projectId: borrowerA.id, machine: created.machine.id } },
+      { user: owner },
+    );
+    expect(borrowerDetail.home).toBe(false);
+    expect(borrowerDetail.can).toEqual({
+      update: false,
+      delete: false,
+      lend: false,
+    });
+
+    // Set as borrowerA's default machine so we also verify detach clears it.
+    await ctx.api.setDefaultMachine(
+      { params: { projectId: borrowerA.id, machine: created.machine.id } },
+      { user: borrowerOnly },
+    );
+    expect(
+      (await ctx.repos.projects.findById(borrowerA.id))?.defaultMachineId,
+    ).toBe(created.machine.id);
+
+    // A borrower cannot detach a DIFFERENT borrower project.
+    await expect(
+      ctx.api.unlendMachine(
+        {
+          params: {
+            projectId: borrowerA.id,
+            machine: created.machine.id,
+            otherProjectId: borrowerB.id,
+          },
+        },
+        { user: borrowerOnly },
+      ),
+    ).rejects.toThrow(ForbiddenError);
+
+    // Refused while an app instance in the borrower project still uses it.
+    const inst = await ctx.repos.instances.create({
+      projectId: borrowerA.id,
+      app: "web",
+      env: "production",
+      machineId: created.machine.id,
+    } as never);
+    await expect(
+      ctx.api.unlendMachine(
+        {
+          params: {
+            projectId: borrowerA.id,
+            machine: created.machine.id,
+            otherProjectId: borrowerA.id,
+          },
+        },
+        { user: borrowerOnly },
+      ),
+    ).rejects.toThrow(ConflictError);
+
+    await ctx.repos.instances.deleteById(inst.id);
+
+    // Borrower with machine:lend (not even a member of home) detaches itself.
+    await ctx.api.unlendMachine(
+      {
+        params: {
+          projectId: borrowerA.id,
+          machine: created.machine.id,
+          otherProjectId: borrowerA.id,
+        },
+      },
+      { user: borrowerOnly },
+    );
+
+    expect(
+      (
+        await ctx.api.listMachines(
+          { params: { projectId: borrowerA.id } },
+          { user: borrowerOnly },
+        )
+      ).items,
+    ).toEqual([]);
+    expect(
+      (await ctx.repos.projects.findById(borrowerA.id))?.defaultMachineId,
+    ).toBeUndefined();
+    // The machine still lives in its home project and remains lent to borrowerB.
+    const stillHome = await ctx.api.getMachine(
+      { params: { projectId: home.id, machine: created.machine.id } },
+      { user: owner },
+    );
+    expect(stillHome.projectIds).toEqual([home.id, borrowerB.id]);
+  });
 });

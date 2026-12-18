@@ -30,6 +30,7 @@ const world = {
   ack: 4,
   configError: undefined as string | undefined,
   patches: [] as unknown[],
+  unlent: [] as unknown[],
 };
 
 /**
@@ -83,6 +84,10 @@ class FakeLinkProvider extends LinkProvider {
         world.patches.push(request);
         return { revision: 5 };
       },
+      unlendMachine: async (request: unknown) => {
+        world.unlent.push(request);
+        return { ok: true };
+      },
       getMachineIngress: async () => ({ mode: "none", tunnelTokenSet: false }),
       listAccounts: async () => ({ items: [] }),
     });
@@ -109,6 +114,7 @@ describe("MachineSettings", () => {
     world.ack = 4;
     world.configError = undefined;
     world.patches = [];
+    world.unlent = [];
     await alepha?.stop();
     alepha = undefined;
   });
@@ -253,7 +259,7 @@ describe("MachineSettings", () => {
     expect(screen.getByText("runners:user nobody does not exist")).toBeTruthy();
   });
 
-  it("reads a lent machine only, under one banner naming its home", async ({
+  it("reads a lent machine only, under one banner naming its home, and offers Detach instead of Delete (#Q5526)", async ({
     expect,
   }) => {
     world.home = false;
@@ -263,9 +269,30 @@ describe("MachineSettings", () => {
     );
     expect(input("runners_concurrency_write").disabled).toBe(true);
     expect(screen.queryByTestId("machine-config-runners-save")).toBeNull();
-    expect(
-      (screen.getByTestId("machine-delete") as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect(screen.queryByTestId("machine-delete")).toBeNull();
+    expect(screen.queryByTestId("machine-upgrade")).toBeNull();
+    expect(screen.queryByTestId("machine-reenrol")).toBeNull();
     expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
+
+    const detachBtn = screen.getByTestId("machine-detach") as HTMLButtonElement;
+    expect(detachBtn.disabled).toBe(false);
+    fireEvent.click(detachBtn);
+    const confirm = await screen.findByRole("alertdialog");
+    expect(confirm.textContent).toContain("Detach nfo-server-1?");
+    fireEvent.click(
+      confirm.querySelector("button[data-slot='button']:last-child") ??
+        screen.getAllByRole("button", { name: "Detach" }).at(-1)!,
+    );
+    await waitFor(() => {
+      expect(world.unlent).toEqual([
+        {
+          params: {
+            projectId: 7,
+            machine: MACHINE,
+            otherProjectId: 7,
+          },
+        },
+      ]);
+    });
   });
 });
