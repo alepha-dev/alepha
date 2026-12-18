@@ -5,6 +5,7 @@ import { $repository } from "alepha/orm";
 import { $action, NotFoundError, okSchema } from "alepha/server";
 import { FileSystemProvider } from "alepha/system";
 
+import { epicRequirementCoverageSchema } from "../schemas/epicRequirementCoverageSchema.ts";
 import {
   requirementCoverageSchema,
   requirementImpactSchema,
@@ -91,6 +92,23 @@ export class RequirementCoverageController {
       );
       return { ok: true };
     },
+  });
+
+  getEpicRequirementCoverage = $action({
+    method: "POST",
+    path: "/projects/:projectId/requirements/epic-coverage",
+    description:
+      "Use cases and requirements covered by the named epic numbers.",
+    use: [this.ownsProject("requirement:read")],
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      body: z.object({
+        epicNumbers: z.array(z.integer().min(1)).max(50),
+      }),
+      response: epicRequirementCoverageSchema,
+    },
+    handler: async ({ params, body }) =>
+      await this.coverage.epicCoverage(params.projectId, body.epicNumbers),
   });
 
   /**

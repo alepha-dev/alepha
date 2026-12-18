@@ -216,6 +216,7 @@ import { ProjectSecurityService } from "./services/ProjectSecurityService.ts";
 import { ProjectStatusBarService } from "./services/ProjectStatusBarService.ts";
 import { ProjectThresholds } from "./services/ProjectThresholds.ts";
 import { PromptRegistry } from "./services/PromptRegistry.ts";
+import { PullRequestCarrierRegistry } from "./services/PullRequestCarrierRegistry.ts";
 import { PullRequestStateService } from "./services/PullRequestStateService.ts";
 import { QualityNumericMetrics } from "./services/QualityNumericMetrics.ts";
 import { QualityProjectEvents } from "./services/QualityProjectEvents.ts";
@@ -565,6 +566,7 @@ export const LoreCoreApi = $module({
     // Commits a push names a quest in (#Q3945): Plan records, Build calls.
     ChannelRoomRegistry,
     CommitReferenceRegistry,
+    PullRequestCarrierRegistry,
     McpProjectScope,
     ProjectLimits,
     // Where a GitLab account's requests may go (#Q5180): its parameter
@@ -957,6 +959,21 @@ export {
   type CommitReferenceResult,
   CommitReferenceRegistry,
 } from "./services/CommitReferenceRegistry.ts";
+export {
+  type PullRequestCarrierEpic,
+  type PullRequestCarrierQuest,
+  type PullRequestCarrierReader,
+  PullRequestCarrierRegistry,
+  type PullRequestCarriers,
+} from "./services/PullRequestCarrierRegistry.ts";
+export {
+  type PullRequestCarrierItem,
+  pullRequestCarrierSchema,
+} from "./schemas/pullRequestCarrierSchema.ts";
+export {
+  type PullRequestJob,
+  pullRequestJobSchema,
+} from "./schemas/pullRequestJobSchema.ts";
 export {
   type BuiltinPrompt,
   type PromptArgContext,

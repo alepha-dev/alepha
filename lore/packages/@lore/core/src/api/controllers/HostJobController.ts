@@ -28,6 +28,7 @@ import {
   hostMachineJobSchema,
 } from "../schemas/hostMachineJobSchema.ts";
 import { landNowResponseSchema } from "../schemas/landNowResponseSchema.ts";
+import { pullRequestJobSchema } from "../schemas/pullRequestJobSchema.ts";
 import { stalledPullRequestsResponseSchema } from "../schemas/stalledPullRequestsResponseSchema.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
 import { HostJobs } from "../services/HostJobs.ts";
@@ -362,6 +363,58 @@ export class HostJobController {
         ...(body.note ? { note: body.note } : {}),
         ...(user?.id ? { startedBy: user.id } : {}),
       });
+    },
+  });
+
+  /**
+   * Host jobs linked to a pull request (#Q5445): matched by head branch,
+   * `pull/<number>/head` ref, or landing batches. Gated on `machine:read`.
+   */
+  listPullRequestJobs = $action({
+    use: [$ownsProject({ param: "projectId", requires: "machine:read" })],
+    method: "GET",
+    path: "/projects/:projectId/pull-requests/:number/jobs",
+    description:
+      "Host jobs that ran on a pull request's head branch, pull ref, or landing batch.",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        number: z.integer().min(1),
+      }),
+      query: z.object({
+        headRef: z.string().max(255).optional(),
+      }),
+      response: z.object({
+        items: z.array(pullRequestJobSchema),
+      }),
+    },
+    handler: async ({ params, query, user }) => {
+      const rows = await this.lander.jobsForPullRequest(
+        params.projectId,
+        params.number,
+        query.headRef,
+      );
+      const readableIds = await this.jobsPort.canReadJobs(rows, user?.id);
+      return {
+        items: rows
+          .filter((row) => readableIds.has(row.id))
+          .map((row) => ({
+            id: row.id,
+            status: row.status,
+            ...(row.prompt ? { prompt: row.prompt } : {}),
+            ...(row.turns != null ? { turns: row.turns } : {}),
+            ...(row.inputTokens != null
+              ? { inputTokens: row.inputTokens }
+              : {}),
+            ...(row.outputTokens != null
+              ? { outputTokens: row.outputTokens }
+              : {}),
+            ...(row.costUsd != null ? { costUsd: row.costUsd } : {}),
+            queuedAt: row.queuedAt,
+            ...(row.startedAt ? { startedAt: row.startedAt } : {}),
+            ...(row.endedAt ? { endedAt: row.endedAt } : {}),
+          })),
+      };
     },
   });
 

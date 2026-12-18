@@ -95,6 +95,8 @@ export const ROUTES_CODE = [
   "codeRepoTags",
   "codeRepoCompare",
   "codeRepoBlame",
+  "codeRepoPulls",
+  "codeRepoPull",
 ];
 
 const ROUTES_SETTINGS = [

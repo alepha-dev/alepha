@@ -1,10 +1,9 @@
-import { Badge, Button } from "@alepha/ui";
+import { Badge, Button, cn } from "@alepha/ui";
 import { highlightLanguageOf } from "@alepha/ui/markdown";
-import type { I18n } from "@lore/core/web";
 import type { Infer } from "alepha";
 import { useAction, useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { ChevronDown, ChevronRight, UnfoldVertical } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus, UnfoldVertical } from "lucide-react";
 import { Fragment, type ReactNode, useState } from "react";
 
 import type { CodeBrowserController } from "../../../../../api/controllers/CodeBrowserController.ts";
@@ -21,6 +20,7 @@ export interface CodeDiffFileViewProps {
   to: string;
   renderLineAfter?: (anchor: string) => ReactNode;
   renderFileHeaderActions?: (file: DiffFile) => ReactNode;
+  onAddComment?: (anchor: string) => void;
 }
 
 /**
@@ -31,7 +31,7 @@ export interface CodeDiffFileViewProps {
  * a comment thread under a line, actions on the header.
  */
 const CodeDiffFileView = (props: CodeDiffFileViewProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<CodeBrowserController>();
   const initial = props.file;
   const [open, setOpen] = useState(initial.status !== "collapsed");
@@ -86,52 +86,69 @@ const CodeDiffFileView = (props: CodeDiffFileViewProps) => {
     newLine: number | undefined,
     tokens: ReactNode,
     anchor?: string,
-  ) => (
-    <Fragment key={key}>
-      <tr
-        data-kind={kind}
-        id={anchor ? `diff-${anchor}` : undefined}
-        className={
-          kind === "add"
-            ? "bg-green-500/10"
-            : kind === "del"
-              ? "bg-red-500/10"
-              : undefined
-        }
-      >
-        <td className="text-muted-foreground w-1 px-2 text-right select-none">
-          {oldLine}
-        </td>
-        <td className="text-muted-foreground w-1 px-2 text-right select-none">
-          {newLine}
-        </td>
-        <td className="w-1 pl-1 select-none">
-          {kind === "add" ? "+" : kind === "del" ? "-" : " "}
-        </td>
-        <td className="pr-4 whitespace-pre">{tokens}</td>
-      </tr>
-      {anchor && props.renderLineAfter?.(anchor) ? (
-        <tr>
-          <td colSpan={4}>{props.renderLineAfter(anchor)}</td>
+  ) => {
+    const after = anchor ? props.renderLineAfter?.(anchor) : null;
+    return (
+      <Fragment key={key}>
+        <tr
+          data-kind={kind}
+          id={anchor ? `diff-${anchor}` : undefined}
+          className={cn(
+            "group",
+            kind === "add"
+              ? "bg-green-500/10"
+              : kind === "del"
+                ? "bg-red-500/10"
+                : undefined,
+          )}
+        >
+          <td className="text-muted-foreground w-1 px-2 text-right select-none">
+            {oldLine}
+          </td>
+          <td className="text-muted-foreground w-1 px-2 text-right select-none">
+            {newLine}
+          </td>
+          <td className="relative w-5 pl-1 select-none">
+            {anchor && props.onAddComment && (
+              <button
+                type="button"
+                data-testid={`diff-add-comment-${anchor}`}
+                aria-label={tr("code.pr.comment.addAtLine")}
+                onClick={() => props.onAddComment?.(anchor)}
+                className="bg-primary text-primary-foreground absolute top-0 left-0 flex size-4 items-center justify-center rounded opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+              >
+                <Plus className="size-3" />
+              </button>
+            )}
+            <span>{kind === "add" ? "+" : kind === "del" ? "-" : " "}</span>
+          </td>
+          <td className="pr-4 whitespace-pre">{tokens}</td>
         </tr>
-      ) : null}
-    </Fragment>
-  );
+        {after ? (
+          <tr>
+            <td colSpan={4}>{after}</td>
+          </tr>
+        ) : null}
+      </Fragment>
+    );
+  };
 
   const gap = (index: number) => {
     const range = gapBefore(hunks, index, file.newLineCount);
     if (!range) return null;
     const lines = gaps[index];
     if (lines) {
-      return lines.map((text, at) =>
-        row(
+      return lines.map((text, at) => {
+        const lineNum = range.start + at;
+        return row(
           `g${index}-${at}`,
           "context",
-          range.start + at - range.delta,
-          range.start + at,
+          lineNum - range.delta,
+          lineNum,
           text,
-        ),
-      );
+          `${file.path}:new:${lineNum}`,
+        );
+      });
     }
     if (!file.newSha) return null;
     return (

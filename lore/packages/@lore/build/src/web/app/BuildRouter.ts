@@ -11,7 +11,9 @@ import { $client } from "alepha/server/links";
 import { createElement } from "react";
 
 import type { CodeBrowserController } from "../../api/controllers/CodeBrowserController.ts";
+import type { CodePullRequestController } from "../../api/controllers/CodePullRequestController.ts";
 import type { GitRepositoryController } from "../../api/controllers/GitRepositoryController.ts";
+import { CODE_PULL_REQUEST_STATES } from "../../api/schemas/codePullRequestStateSchema.ts";
 import { currentCodeRepoAtom } from "./atoms/currentCodeRepoAtom.ts";
 import {
   codeHref,
@@ -27,6 +29,7 @@ export class BuildRouter {
   router = $inject(ReactRouter);
   repoApi = $client<GitRepositoryController>();
   codeApi = $client<CodeBrowserController>();
+  prApi = $client<CodePullRequestController>();
 
   /**
    * The project, or a 404 (#Q4133, #E219): every code page needs the `build`
@@ -94,6 +97,8 @@ export class BuildRouter {
       this.codeRepoTags,
       this.codeRepoCompare,
       this.codeRepoBlame,
+      this.codeRepoPulls,
+      this.codeRepoPull,
     ],
     head: (_props, previous) => ({
       title: `${previous?.title ?? ""} › Code`,
@@ -332,6 +337,69 @@ export class BuildRouter {
           params: { projectId: repo.projectId, slug: repo.slug },
           query: { at: decodeCodePath(params["*"]) },
         }),
+      };
+    },
+  });
+
+  /**
+   * Pull requests of a repository, `/pulls` (#Q5445).
+   */
+  codeRepoPulls = $page({
+    name: "codeRepoPulls",
+    path: "/pulls",
+    schema: {
+      query: z.object({
+        state: z.enum([...CODE_PULL_REQUEST_STATES, "all"]).optional(),
+        new: z.text().optional(),
+        base: z.text({ maxLength: 255 }).optional(),
+        head: z.text({ maxLength: 255 }).optional(),
+      }),
+    },
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › Pull requests`,
+    }),
+    lazy: () => import("./components/project/code/CodePullRequestsPage.tsx"),
+    loader: async ({ query }) => {
+      this.currentRepo();
+      return {
+        initialState: query.state ?? "open",
+        openCreate: query.new === "1" || query.new === "true",
+        initialBase: query.base,
+        initialHead: query.head,
+      };
+    },
+  });
+
+  /**
+   * One pull request, `/pulls/:number` (#Q5445).
+   */
+  codeRepoPull = $page({
+    name: "codeRepoPull",
+    path: "/pulls/:number",
+    schema: {
+      params: z.object({ number: z.integer().min(1) }),
+      query: z.object({
+        tab: z.enum(["overview", "commits", "files"]).optional(),
+        page: z.integer().min(0).optional(),
+      }),
+    },
+    head: (props, previous) => ({
+      title: `${previous?.title ?? ""} › PR #${props.pullRequest.number}`,
+    }),
+    lazy: () => import("./components/project/code/CodePullRequestPage.tsx"),
+    loader: async ({ params, query }) => {
+      const repo = this.currentRepo();
+      const pullRequest = await this.prApi.getCodePullRequest({
+        params: {
+          projectId: repo.projectId,
+          slug: repo.slug,
+          number: params.number,
+        },
+      });
+      return {
+        pullRequest,
+        initialTab: query.tab ?? "overview",
+        page: query.page,
       };
     },
   });
