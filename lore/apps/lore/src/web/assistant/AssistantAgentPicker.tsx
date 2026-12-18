@@ -13,6 +13,7 @@ import { ChatAgentAvatar } from "@lore/chat/web";
 import { useI18n } from "alepha/react/i18n";
 import { ChevronsUpDown } from "lucide-react";
 
+import AssistantAgentPickerSelect from "./AssistantAgentPickerSelect.tsx";
 import type { AssistantAgent } from "./useAssistantAgents.ts";
 
 export interface AssistantAgentPickerProps {
@@ -24,8 +25,8 @@ export interface AssistantAgentPickerProps {
   onSelect: (agentId: string | undefined) => void;
   /**
    * `"icon"` (default) renders the compact header button used by the floating
-   * panel; `"button"` renders a full-width outlined selector with avatar, name
-   * and chevron for `AgentsSidebar` (#Q5610).
+   * panel; `"button"` renders a full-width minimal `<Control>` select with
+   * avatar and name for `AgentsSidebar` (#Q5610).
    */
   variant?: "icon" | "button";
 }
@@ -38,62 +39,39 @@ export interface AssistantAgentPickerProps {
 const AssistantAgentPicker = (props: AssistantAgentPickerProps) => {
   const { tr } = useI18n();
   const label = tr("assistant.agent.pick");
-  const isButton = props.variant === "button";
-  const selectedName = props.selected?.name ?? tr("assistant.title");
+
+  if (props.variant === "button") {
+    return (
+      <AssistantAgentPickerSelect
+        agents={props.agents}
+        selected={props.selected}
+        onSelect={props.onSelect}
+      />
+    );
+  }
+
   return (
     <DropdownMenu>
-      {isButton ? (
-        <DropdownMenuTrigger
+      <Tooltip>
+        <TooltipTrigger
           render={
-            <Button
-              type="button"
-              size="sm"
-              variant="outlined"
-              aria-label={label}
-              data-testid="assistant-agent-picker"
-              className="w-full justify-between gap-2 px-2"
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  size="icon-sm"
+                  variant="minimal"
+                  aria-label={label}
+                  data-testid="assistant-agent-picker"
+                />
+              }
             />
           }
         >
-          <span className="flex min-w-0 items-center gap-2">
-            <ChatAgentAvatar
-              name={selectedName}
-              avatarId={props.selected?.avatarId}
-              builtin={!props.selected}
-              className="size-5 shrink-0 rounded-[5px]"
-            />
-            <span className="truncate text-sm font-medium">{selectedName}</span>
-          </span>
-          <ChevronsUpDown
-            className="text-muted-foreground size-3.5 shrink-0"
-            aria-hidden="true"
-          />
-        </DropdownMenuTrigger>
-      ) : (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    size="icon-sm"
-                    variant="minimal"
-                    aria-label={label}
-                    data-testid="assistant-agent-picker"
-                  />
-                }
-              />
-            }
-          >
-            <ChevronsUpDown className="size-4" />
-          </TooltipTrigger>
-          <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
-      )}
-      <DropdownMenuContent
-        align={isButton ? "start" : "end"}
-        className={isButton ? "min-w-(--anchor-width)" : undefined}
-      >
+          <ChevronsUpDown className="size-4" />
+        </TooltipTrigger>
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="end">
         <DropdownMenuRadioGroup
           value={props.selected?.id ?? ""}
           onValueChange={(value) =>
