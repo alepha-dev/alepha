@@ -1,4 +1,4 @@
-import { machineProjects, machines } from "@lore/core/schemas";
+import { accounts, machineProjects, machines } from "@lore/core/schemas";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -11,7 +11,11 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 import { LoreShipApi, AppController } from "../src/api/index.ts";
 import {
   appInstances,
+  artifacts,
+  deployments,
   sigils,
+  stackEnvironments,
+  stacks,
   defaultAppInstance,
 } from "../src/schemas/index.ts";
 import { createTestProject, DeployTestEntities } from "../src/testing/index.ts";
@@ -21,6 +25,11 @@ class AppRepositories {
   sigils = $repository(sigils);
   machines = $repository(machines);
   loans = $repository(machineProjects);
+  accounts = $repository(accounts);
+  artifacts = $repository(artifacts);
+  deployments = $repository(deployments);
+  stacks = $repository(stacks);
+  stackEnvironments = $repository(stackEnvironments);
 }
 
 interface TestContext {
@@ -491,5 +500,202 @@ describe("AppController", () => {
     expect(
       await ctx.repos.sigils.findOne({ where: { id: { eq: sigil.id } } }),
     ).toBeUndefined();
+  });
+
+  describe("listApps latest-upgrade eligibility (#Q5568)", () => {
+    const sha = (ch: string) => ch.repeat(64);
+
+    it("computes canUpgradeLatest per copy across targets, runtimes, formats, stacks, and omits it on brief=true", async ({
+      expect,
+    }) => {
+      const project = await createTestProject(ctx.alepha);
+      const user = ownerToken(project);
+
+      const machine = await ctx.repos.machines.create({
+        projectId: project.id,
+        slug: "ovh-upgrade",
+      });
+      await ctx.repos.loans.create({
+        machineId: machine.id,
+        projectId: project.id,
+      });
+
+      const account = await ctx.repos.accounts.create({
+        projectId: project.id,
+        name: "cf-prod",
+        provider: "cloudflare",
+        capabilities: ["deploy"],
+      });
+
+      const stack = await ctx.repos.stacks.create({
+        projectId: project.id,
+        name: "core",
+        machineId: machine.id,
+      });
+      const stackEnv = await ctx.repos.stackEnvironments.create({
+        stackId: stack.id,
+        env: "production",
+        machineId: machine.id,
+      });
+
+      const makeCopy = async (
+        app: string,
+        env: string,
+        patch: Record<string, unknown> = {},
+      ) => {
+        const created = await ctx.controller.createApp(
+          { params: { projectId: project.id }, body: { app, env } },
+          { user },
+        );
+        if (Object.keys(patch).length > 0) {
+          await ctx.repos.instances.updateById(created.id, patch as never);
+        }
+        return created;
+      };
+
+      // 1. Bay machine copy running older `latest` sha (moved/behind) -> true
+      const bayMoved = await makeCopy("web", "staging", {
+        machineId: machine.id,
+      });
+      // 2. Bay machine copy already running exact `latest` sha -> false
+      const bayCurrent = await makeCopy("web", "production", {
+        machineId: machine.id,
+      });
+      // 3. Bay machine copy running pinned tag `1.0.0` while runnable `latest` exists -> true
+      const bayPinned = await makeCopy("web", "canary", {
+        machineId: machine.id,
+      });
+      // 4. Bay machine copy never deployed while runnable `latest` exists -> true
+      const bayNever = await makeCopy("web", "preview", {
+        machineId: machine.id,
+      });
+      // 5. Copy with no target -> false
+      const noTarget = await makeCopy("web", "unlinked");
+      // 6. Cloudflare account copy with multi-runtime `node,workerd` archive -> true
+      const cfMulti = await makeCopy("web", "edge", {
+        accountId: account.id,
+      });
+      // 7. Image-only `latest` -> false
+      const imageOnly = await makeCopy("imgapp", "production", {
+        machineId: machine.id,
+      });
+      // 8. Wrong runtime (`workerd`-only archive on Bay machine) -> false
+      const wrongRuntime = await makeCopy("workeronly", "production", {
+        machineId: machine.id,
+      });
+      // 9. Stack member with Bay-runnable `latest` archive -> true (and false once current)
+      const stackBehind = await makeCopy("svc", "production", {
+        stackEnvironmentId: stackEnv.id,
+      });
+      const stackCurrent = await makeCopy("svc", "staging", {
+        stackEnvironmentId: stackEnv.id,
+      });
+      // 10. Bay preference order: `node` + `bun` both exist; running `bun` sha -> true (startDeploy selects `node`)
+      const bayPref = await makeCopy("dual", "production", {
+        machineId: machine.id,
+      });
+
+      // Artifacts for `latest`
+      await ctx.repos.artifacts.create({
+        projectId: project.id,
+        app: "web",
+        tag: "latest",
+        runtime: "node",
+        runtimes: ["node", "workerd"],
+        format: "archive",
+        sha256: sha("2"),
+      } as never);
+      await ctx.repos.artifacts.create({
+        projectId: project.id,
+        app: "imgapp",
+        tag: "latest",
+        runtime: "node",
+        format: "image",
+        reference: "ghcr.io/acme/imgapp:latest",
+        sha256: sha("3"),
+      } as never);
+      await ctx.repos.artifacts.create({
+        projectId: project.id,
+        app: "workeronly",
+        tag: "latest",
+        runtime: "workerd",
+        format: "archive",
+        sha256: sha("4"),
+      } as never);
+      await ctx.repos.artifacts.create({
+        projectId: project.id,
+        app: "svc",
+        tag: "latest",
+        runtime: "bun",
+        format: "archive",
+        sha256: sha("5"),
+      } as never);
+      await ctx.repos.artifacts.create({
+        projectId: project.id,
+        app: "dual",
+        tag: "latest",
+        runtime: "bun",
+        format: "archive",
+        sha256: sha("6"),
+      } as never);
+      await ctx.repos.artifacts.create({
+        projectId: project.id,
+        app: "dual",
+        tag: "latest",
+        runtime: "node",
+        format: "archive",
+        sha256: sha("7"),
+      } as never);
+
+      // Succeeded deployments
+      for (const [instance, tag, digest] of [
+        [bayMoved, "latest", sha("1")],
+        [bayCurrent, "latest", sha("2")],
+        [bayPinned, "1.0.0", sha("2")],
+        [stackBehind, "latest", sha("0")],
+        [stackCurrent, "latest", sha("5")],
+        [bayPref, "latest", sha("6")],
+      ] as const) {
+        await ctx.repos.deployments.create({
+          projectId: project.id,
+          instanceId: instance.id,
+          app: instance.app,
+          tag,
+          sha256: digest,
+          status: "succeeded",
+        } as never);
+      }
+
+      // Non-brief listApps returns canUpgradeLatest for every copy
+      const full = await ctx.controller.listApps.fetch(
+        { params: { projectId: project.id } },
+        { user },
+      );
+      const byId = new Map(
+        full.data.items.map((it) => [it.id, it.canUpgradeLatest]),
+      );
+
+      expect(byId.get(bayMoved.id)).toBe(true);
+      expect(byId.get(bayCurrent.id)).toBe(false);
+      expect(byId.get(bayPinned.id)).toBe(true);
+      expect(byId.get(bayNever.id)).toBe(true);
+      expect(byId.get(noTarget.id)).toBe(false);
+      expect(byId.get(cfMulti.id)).toBe(true);
+      expect(byId.get(imageOnly.id)).toBe(false);
+      expect(byId.get(wrongRuntime.id)).toBe(false);
+      expect(byId.get(stackBehind.id)).toBe(true);
+      expect(byId.get(stackCurrent.id)).toBe(false);
+      expect(byId.get(bayPref.id)).toBe(true);
+
+      // Brief listApps omits canUpgradeLatest altogether
+      const brief = await ctx.controller.listApps.fetch(
+        { params: { projectId: project.id }, query: { brief: true } },
+        { user },
+      );
+      expect(brief.data.items).toHaveLength(11);
+      for (const item of brief.data.items) {
+        expect(item).not.toHaveProperty("canUpgradeLatest");
+      }
+    });
   });
 });

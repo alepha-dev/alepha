@@ -674,6 +674,23 @@ export default {
     "C’est le dernier environnement de $1, qui quitte la liste des applications avec lui.",
   "apps.delete.nothingUndeployed":
     "Rien n’est retiré : chaque copie continue de tourner là où elle tourne.",
+  "apps.upgrade.action": "Mettre à jour vers latest",
+  "apps.upgrade.confirmTitle.one": "Mettre à jour $1 vers latest ?",
+  "apps.upgrade.confirmTitle.many":
+    "Mettre à jour $1 applications vers latest ?",
+  "apps.upgrade.confirm.one": "Lance un déploiement de latest pour $1.",
+  "apps.upgrade.confirm.many": "Lance des déploiements de latest pour $1.",
+  "apps.upgrade.confirm.leftOut":
+    "Ignorées (ne peuvent pas être mises à jour) : $1.",
+  "apps.upgrade.confirmAction.one": "Mettre à jour vers latest",
+  "apps.upgrade.confirmAction.many": "Mettre à jour $1 applications",
+  "apps.upgrade.done.one": "Déploiement de latest lancé pour $1.",
+  "apps.upgrade.done.many":
+    "Déploiements de latest lancés pour $1 applications.",
+  "apps.upgrade.partialTitle.one": "1 application sur $1 mise à jour",
+  "apps.upgrade.partialTitle.many": "$1 applications sur $2 mises à jour",
+  "apps.upgrade.failedTitle.one": "La mise à jour n’a pas pu démarrer",
+  "apps.upgrade.failedTitle.many": "$1 mises à jour n’ont pas pu démarrer",
   "app.settings.delete.title": "Supprimer cette app",
   "app.settings.delete.description":
     "Retire cette copie déployée de Lore. Cela ne déploie ni ne retire rien.",
