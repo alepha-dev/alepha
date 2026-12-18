@@ -1,4 +1,4 @@
-import { Badge, cn } from "@alepha/ui";
+import { cn, Tooltip, TooltipContent, TooltipTrigger } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 
 import type { MachineSummary } from "../../../../api/schemas/machineResourceSchema.ts";
@@ -9,9 +9,10 @@ export interface MachineJobsCellProps {
 }
 
 /**
- * A machine's jobs in the Machines list (#Q5273): running over width per
- * lane, write then read then chat (`1/1 · 0/3 · 0/1`), and a badge for the
- * jobs queued; a full write lane reads as busy. Empty for a machine that
+ * A machine's jobs in the Machines list (#Q5273, #Q5525): compact total
+ * running over width (`1/5`) with a queued count (`+2`), highlighted when
+ * the write lane is full. Hovered, the tooltip lists each lane (`write`,
+ * `read`, `chat`), busy state and queued count. Empty for a machine that
  * runs no jobs.
  */
 const MachineJobsCell = (props: MachineJobsCellProps) => {
@@ -19,38 +20,67 @@ const MachineJobsCell = (props: MachineJobsCellProps) => {
   const jobs = props.jobs;
   if (!jobs) return null;
   const busy = MachineSummaryFormat.busy(jobs);
+  const totalRunning =
+    jobs.running.write + jobs.running.read + jobs.running.chat;
+  const totalWidth = jobs.width.write + jobs.width.read + jobs.width.chat;
   const lanes = (["write", "read", "chat"] as const).map((lane) => ({
     lane,
+    label: tr(`machines.bulk.lane.${lane}`),
     text: `${jobs.running[lane]}/${jobs.width[lane]}`,
     full: jobs.running[lane] >= jobs.width[lane],
   }));
   return (
-    <span className="flex items-center gap-2" data-testid="machine-jobs">
-      <span
-        className="font-mono text-xs"
-        title={tr("machines.jobs.lanes")}
-        data-busy={busy ? "true" : undefined}
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            className="inline-flex items-center gap-1.5 font-mono text-xs whitespace-nowrap tabular-nums"
+            data-testid="machine-jobs"
+            data-busy={busy ? "true" : undefined}
+          />
+        }
       >
-        {lanes.map((it, index) => (
-          <span key={it.lane}>
-            {index > 0 && <span className="text-muted-foreground"> · </span>}
-            <span className={cn(it.full && "text-warning-text font-semibold")}>
-              {it.text}
-            </span>
+        <span className={cn(busy && "text-warning-text font-semibold")}>
+          {totalRunning}/{totalWidth}
+        </span>
+        {jobs.queued > 0 && (
+          <span className="text-muted-foreground" data-testid="machine-queued">
+            +{jobs.queued}
           </span>
-        ))}
-      </span>
-      {busy && (
-        <Badge variant="tint" tone="warning">
-          {tr("machines.jobs.busy")}
-        </Badge>
-      )}
-      {jobs.queued > 0 && (
-        <Badge variant="tint" tone="neutral" data-testid="machine-queued">
-          {tr("machines.jobs.queued", { args: [String(jobs.queued)] })}
-        </Badge>
-      )}
-    </span>
+        )}
+      </TooltipTrigger>
+      <TooltipContent>
+        <div className="flex flex-col gap-0.5 text-xs">
+          <span className="mb-0.5 font-medium opacity-80">
+            {tr("machines.jobs.lanes")}
+          </span>
+          {lanes.map((it) => (
+            <span
+              key={it.lane}
+              className="flex items-center justify-between gap-3"
+            >
+              <span className="opacity-80">{it.label}</span>
+              <span
+                className={cn(
+                  "font-mono tabular-nums",
+                  it.full && "font-semibold",
+                )}
+              >
+                {it.text}
+                {it.lane === "write" && busy
+                  ? ` (${tr("machines.jobs.busy")})`
+                  : ""}
+              </span>
+            </span>
+          ))}
+          {jobs.queued > 0 && (
+            <span className="mt-0.5 opacity-80">
+              {tr("machines.jobs.queued", { args: [String(jobs.queued)] })}
+            </span>
+          )}
+        </div>
+      </TooltipContent>
+    </Tooltip>
   );
 };
 

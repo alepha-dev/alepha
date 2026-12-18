@@ -77,6 +77,25 @@ export class MachineSummaryFormat {
   }
 
   /**
+   * Compact single-line hardware capacity for table cells (`12c · 31 GB`),
+   * leaving the full CPU model name for the tooltip (`capacity`).
+   */
+  public static capacityCompact(
+    hardware: MachineSummary["hardware"],
+  ): string | undefined {
+    if (!hardware) return undefined;
+    const cores = hardware.cpus !== undefined ? `${hardware.cpus}c` : undefined;
+    const memory =
+      hardware.memoryTotal !== undefined
+        ? `${Math.round(hardware.memoryTotal / 1024 ** 3)} GB`
+        : undefined;
+    const parts = [cores, memory].filter(Boolean);
+    return parts.length
+      ? parts.join(" · ")
+      : MachineSummaryFormat.capacity(hardware);
+  }
+
+  /**
    * Whether the write lane is full: a machine that takes no other code
    * change until a job ends.
    */
