@@ -1,0 +1,272 @@
+import { $hook, $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
+
+import type { ElementReference } from "./wikiLinkResolver.ts";
+
+/**
+ * Coalesces concurrent per-`shortIds` reference lookups across mounted
+ * `<LoreViewer>` instances (such as a Chat room or discussion thread) into
+ * one batched request per `(kind, projectId)` and caches resolved references
+ * per `shortId` (#Q5625).
+ *
+ * Without this, rendering 7+ messages citing distinct `#Q<n>` or `#F<n>`
+ * references fires 7+ parallel `GET /api/projects/:projectId/{quests,folios}/refs`
+ * requests within 2 seconds and trips `ui.repeated-action`.
+ *
+ * Container-scoped (not module-global) so tests and SSR requests stay isolated.
+ */
+export class ElementReferenceBatcher {
+  /**
+   * Matches `useQuery`'s 5-minute stale window on element references.
+   */
+  public static readonly STALE_MS = 5 * 60_000;
+
+  /**
+   * Maximum distinct `shortIds` sent in one batched request (well under the
+   * server's `MAX_REF_NUMBERS = 500`).
+   */
+  public static readonly MAX_BATCH_IDS = 200;
+
+  protected readonly dateTime = $inject(DateTimeProvider);
+
+  /**
+   * Per-bucket (`"<kind>:<projectId>"`) cache of resolved shortIds.
+   * `null` records a confirmed miss so a broken `#Q999999` is not re-queried
+   * on every render within `STALE_MS`.
+   */
+  protected readonly cache = new Map<
+    string,
+    Map<number, { ref: ElementReference | null; expiresAt: number }>
+  >();
+
+  /**
+   * Currently in-flight requests per bucket and shortId so a second viewer
+   * mounting while a batch is already over the wire awaits the same fetch.
+   */
+  protected readonly inFlight = new Map<
+    string,
+    Map<number, Promise<ElementReference | null>>
+  >();
+
+  /**
+   * Pending macrotask batch per bucket.
+   */
+  protected readonly pending = new Map<string, PendingBatch>();
+
+  protected readonly onStop = $hook({
+    on: "stop",
+    handler: () => {
+      for (const batch of this.pending.values()) {
+        clearTimeout(batch.timer);
+      }
+      this.pending.clear();
+    },
+  });
+
+  /**
+   * Seed known references (e.g. from the picker query or workspace atom) into
+   * the per-shortId cache so later viewers citing those IDs skip a network
+   * round-trip.
+   */
+  public seed(bucketKey: string, refs: ReadonlyArray<ElementReference>): void {
+    if (refs.length === 0) return;
+    const expiresAt =
+      this.dateTime.nowMillis() + ElementReferenceBatcher.STALE_MS;
+    const store = this.bucketOf(this.cache, bucketKey);
+    for (const ref of refs) {
+      store.set(ref.number, { ref, expiresAt });
+    }
+  }
+
+  /**
+   * Resolve `shortIds` for `bucketKey`, serving fresh cached entries immediately,
+   * joining any in-flight fetch for the same ID, and coalescing remaining
+   * misses in the current turn into one `fetcher(ids)` call.
+   */
+  public async load(
+    bucketKey: string,
+    shortIds: ReadonlyArray<number>,
+    fetcher: (ids: number[]) => Promise<ElementReference[]>,
+  ): Promise<ElementReference[]> {
+    const unique = [
+      ...new Set(shortIds.filter((n) => Number.isSafeInteger(n) && n > 0)),
+    ];
+    if (unique.length === 0) return [];
+
+    const now = this.dateTime.nowMillis();
+    const store = this.bucketOf(this.cache, bucketKey);
+    const flight = this.bucketOf(this.inFlight, bucketKey);
+
+    const resolved = new Map<number, ElementReference>();
+    const awaitingFlight: Array<{
+      id: number;
+      promise: Promise<ElementReference | null>;
+    }> = [];
+    const toQueue: number[] = [];
+
+    for (const id of unique) {
+      const hit = store.get(id);
+      if (hit && hit.expiresAt > now) {
+        if (hit.ref) resolved.set(id, hit.ref);
+        continue;
+      }
+      const existingFlight = flight.get(id);
+      if (existingFlight) {
+        awaitingFlight.push({ id, promise: existingFlight });
+        continue;
+      }
+      toQueue.push(id);
+    }
+
+    const queuedPromise =
+      toQueue.length > 0
+        ? this.enqueue(bucketKey, toQueue, fetcher)
+        : undefined;
+
+    const [settledFlight, fetchedQueued] = await Promise.all([
+      awaitingFlight.length > 0
+        ? Promise.all(
+            awaitingFlight.map(async ({ id, promise }) => ({
+              id,
+              ref: await promise,
+            })),
+          )
+        : undefined,
+      queuedPromise,
+    ]);
+
+    if (settledFlight) {
+      for (const { id, ref } of settledFlight) {
+        if (ref) resolved.set(id, ref);
+      }
+    }
+
+    if (fetchedQueued) {
+      for (const ref of fetchedQueued) {
+        resolved.set(ref.number, ref);
+      }
+    }
+
+    return unique
+      .map((id) => resolved.get(id))
+      .filter((ref): ref is ElementReference => ref !== undefined);
+  }
+
+  protected enqueue(
+    bucketKey: string,
+    ids: number[],
+    fetcher: (ids: number[]) => Promise<ElementReference[]>,
+  ): Promise<ElementReference[]> {
+    let batch = this.pending.get(bucketKey);
+    if (!batch) {
+      batch = {
+        ids: new Set<number>(),
+        fetcher,
+        waiters: [],
+        timer: setTimeout(() => {
+          void this.flush(bucketKey);
+        }, 0),
+      };
+      this.pending.set(bucketKey, batch);
+    } else {
+      batch.fetcher = fetcher;
+    }
+
+    for (const id of ids) {
+      batch.ids.add(id);
+    }
+
+    return new Promise<ElementReference[]>((resolve, reject) => {
+      batch.waiters.push({ ids, resolve, reject });
+    });
+  }
+
+  protected async flush(bucketKey: string): Promise<void> {
+    const batch = this.pending.get(bucketKey);
+    if (!batch) return;
+    this.pending.delete(bucketKey);
+
+    const allIds = [...batch.ids].sort((a, b) => a - b);
+    const flight = this.bucketOf(this.inFlight, bucketKey);
+    const store = this.bucketOf(this.cache, bucketKey);
+
+    const batchPromise = this.fetchChunked(allIds, batch.fetcher);
+
+    // Expose each ID as in-flight while the request runs so concurrent
+    // viewers mounting mid-flight join the same request.
+    const perId = new Map<number, Promise<ElementReference | null>>();
+    for (const id of allIds) {
+      const p = batchPromise.then((map) => map.get(id) ?? null);
+      p.catch(() => {});
+      flight.set(id, p);
+      perId.set(id, p);
+    }
+
+    try {
+      const byId = await batchPromise;
+      const expiresAt =
+        this.dateTime.nowMillis() + ElementReferenceBatcher.STALE_MS;
+      for (const id of allIds) {
+        store.set(id, { ref: byId.get(id) ?? null, expiresAt });
+      }
+      for (const waiter of batch.waiters) {
+        const result = waiter.ids
+          .map((id) => byId.get(id))
+          .filter((ref): ref is ElementReference => ref !== undefined);
+        waiter.resolve(result);
+      }
+    } catch (error) {
+      for (const waiter of batch.waiters) {
+        waiter.reject(error);
+      }
+    } finally {
+      for (const [id, p] of perId) {
+        if (flight.get(id) === p) {
+          flight.delete(id);
+        }
+      }
+    }
+  }
+
+  protected async fetchChunked(
+    ids: number[],
+    fetcher: (chunk: number[]) => Promise<ElementReference[]>,
+  ): Promise<Map<number, ElementReference>> {
+    const byId = new Map<number, ElementReference>();
+    for (
+      let i = 0;
+      i < ids.length;
+      i += ElementReferenceBatcher.MAX_BATCH_IDS
+    ) {
+      const chunk = ids.slice(i, i + ElementReferenceBatcher.MAX_BATCH_IDS);
+      const rows = await fetcher(chunk);
+      for (const row of rows) {
+        byId.set(row.number, row);
+      }
+    }
+    return byId;
+  }
+
+  protected bucketOf<V>(
+    map: Map<string, Map<number, V>>,
+    key: string,
+  ): Map<number, V> {
+    let bucket = map.get(key);
+    if (!bucket) {
+      bucket = new Map<number, V>();
+      map.set(key, bucket);
+    }
+    return bucket;
+  }
+}
+
+interface PendingBatch {
+  ids: Set<number>;
+  fetcher: (ids: number[]) => Promise<ElementReference[]>;
+  waiters: Array<{
+    ids: number[];
+    resolve: (refs: ElementReference[]) => void;
+    reject: (error: unknown) => void;
+  }>;
+  timer: ReturnType<typeof setTimeout>;
+}
