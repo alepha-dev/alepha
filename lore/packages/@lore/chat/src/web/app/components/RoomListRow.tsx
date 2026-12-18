@@ -1,5 +1,4 @@
 import {
-  Badge,
   Button,
   cn,
   DropdownMenu,
@@ -142,12 +141,17 @@ const RoomListRow = (props: RoomListRowProps) => {
         )}
         <span className="flex-1" />
         {unread > 0 && (
-          <Badge
-            {...(mentions > 0 ? { variant: "tint", tone: "red" } : {})}
+          <span
+            data-testid="chat-unread-count"
+            data-tone={mentions > 0 ? "danger" : "primary"}
             aria-label={tr("chat.rooms.unread", { args: [String(unread)] })}
+            className={cn(
+              "shrink-0 text-xs font-semibold tabular-nums",
+              mentions > 0 ? "text-danger-text" : "text-primary-text",
+            )}
           >
             {mentions > 0 ? `@${mentions}` : unread}
-          </Badge>
+          </span>
         )}
       </SidebarMenuButton>
       {actions.length > 0 && (
