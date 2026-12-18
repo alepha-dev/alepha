@@ -336,6 +336,10 @@ export {
   type BulkOutcome,
   settleBulk,
 } from "./app/components/shared/bulkOutcome.ts";
+export {
+  default as InlineTypedReferences,
+  type InlineTypedReferencesProps,
+} from "./app/components/shared/element/InlineTypedReferences.tsx";
 export { default as LoreEditor } from "./app/components/shared/element/LoreEditor.tsx";
 export { default as LoreViewer } from "./app/components/shared/element/LoreViewer.tsx";
 export { default as WikiLinkHoverProvider } from "./app/components/shared/element/WikiLinkHoverProvider.tsx";

@@ -1841,4 +1841,45 @@ describe("AiChat", () => {
       delete (HTMLElement.prototype as any).animate;
     }
   });
+
+  it("renders user messages with renderUserContent without affecting assistant renderContent (#Q5622)", async () => {
+    const { view, say } = await mount(
+      (l) => {
+        l.streams.push([
+          { type: "conversation", conversationId },
+          { type: "text", text: "Reply about #Q12." },
+          { type: "end", reason: "stop" },
+        ]);
+      },
+      {
+        renderUserContent: (content: string) => (
+          <span data-testid="custom-user-content">{`USER:${content}`}</span>
+        ),
+        renderContent: (content: string) => (
+          <span data-testid="custom-assistant-content">{`BOT:${content}`}</span>
+        ),
+      },
+    );
+
+    await say("Check #Q12 please");
+
+    await waitFor(() => {
+      expect(view.getByTestId("custom-user-content").textContent).toBe(
+        "USER:Check #Q12 please",
+      );
+      expect(view.getByTestId("custom-assistant-content").textContent).toBe(
+        "BOT:Reply about #Q12.",
+      );
+    });
+    expect(
+      view
+        .getByTestId("ai-chat-user")
+        .querySelector('[data-testid="custom-assistant-content"]'),
+    ).toBeNull();
+    expect(
+      view
+        .getByTestId("ai-chat-assistant")
+        .querySelector('[data-testid="custom-user-content"]'),
+    ).toBeNull();
+  });
 });

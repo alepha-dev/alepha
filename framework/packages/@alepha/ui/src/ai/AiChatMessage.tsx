@@ -26,6 +26,11 @@ export interface AiChatMessageProps {
    */
   renderContent?: AiChatContentRenderer;
   /**
+   * How a user message's text renders, in place of raw plain text: see
+   * `AiChatViewProps.renderUserContent`.
+   */
+  renderUserContent?: AiChatContentRenderer;
+  /**
    * How a user message's files render: `AiChatViewProps.renderFiles`.
    */
   renderFiles?: AiChatFilesRenderer;
@@ -130,7 +135,11 @@ export const AiChatMessage = (props: AiChatMessageProps) => {
             )}
           </div>
         ) : null}
-        {item.content}
+        {item.content
+          ? props.renderUserContent
+            ? props.renderUserContent(item.content)
+            : item.content
+          : null}
       </div>
     );
   }
