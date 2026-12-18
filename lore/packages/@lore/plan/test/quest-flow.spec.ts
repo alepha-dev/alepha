@@ -1,4 +1,4 @@
-import { Alepha } from "alepha";
+import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
@@ -477,5 +477,197 @@ describe("QuestFlowService", () => {
 
     expect(column?.column).toBe("Doing");
     expect(column?.medianHours).toBeCloseTo(48);
+  });
+
+  it("batches snapshotAll across >10 enabled projects and same-day re-runs without db.repeated-query or db.unbounded-read (#Q5531)", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create({
+      env: { LOG_LEVEL: "error", SERVER_PORT: 0, DATABASE_URL: ":memory:" },
+    });
+    alepha.with(AlephaOrm);
+    alepha.with(AlephaServer);
+    alepha.with(AlephaSecurity);
+    alepha.with(AlephaEmail);
+    alepha.with(AlephaApiUsers);
+    alepha.with(LorePlanApi);
+    const repos = alepha.inject(WorkTestEntities);
+    const violations = alepha.inject(RuntimeViolationRecorder);
+    const rules = alepha.inject(RuntimeRulesProvider);
+    rules.options.coldStart = false;
+    await alepha.start();
+
+    try {
+      const user = await repos.users.create({
+        username: "flow-owner",
+        email: "flow-owner@example.com",
+        roles: ["user"],
+      });
+      const organization = await repos.organizations.create({
+        name: "flow-org",
+      });
+      const now = alepha.inject(DateTimeProvider).nowMillis();
+      const iso = (ago: number) => new Date(now - ago * day).toISOString();
+      const snapshotDay = iso(0).slice(0, 10);
+
+      // 14 projects with `plan` enabled + 1 project without `plan`.
+      const enabledIds: number[] = [];
+      const meta = new Map<number, { epicId: number; releaseId: number }>();
+      for (let i = 0; i < 14; i++) {
+        const project = await repos.projects.create({
+          title: `Project ${i}`,
+          slug: `project-${i}`,
+          organizationId: organization.id,
+          createdBy: user.id,
+        });
+        enabledIds.push(project.id);
+        await repos.capabilities.create({
+          projectId: project.id,
+          key: "plan",
+          options: {},
+        });
+        const epic = await repos.epics.create({
+          projectId: project.id,
+          number: 1,
+          title: `Epic ${i}`,
+          description: "",
+          status: "in_progress",
+        });
+        const release = await repos.releases.create({
+          projectId: project.id,
+          number: 1,
+          tag: `1.${i}.0`,
+          title: `Release ${i}`,
+        });
+        meta.set(project.id, { epicId: epic.id, releaseId: release.id });
+        // 3 quests per project across areas, epic, release, and states
+        // (including one with a `held` history event so readFlowHistory runs).
+        await repos.quests.create({
+          projectId: project.id,
+          shortId: 1,
+          title: "Todo quest",
+          description: "",
+          area: "api",
+          priority: "medium",
+          createdBy: user.id,
+          epicId: epic.id,
+          createdAt: iso(3),
+        } as never);
+        await repos.quests.create({
+          projectId: project.id,
+          shortId: 2,
+          title: "Done quest",
+          description: "",
+          area: "web",
+          priority: "medium",
+          createdBy: user.id,
+          releaseId: release.id,
+          createdAt: iso(4),
+          acceptedAt: iso(2),
+          completedAt: iso(1),
+        } as never);
+        await repos.quests.create({
+          projectId: project.id,
+          shortId: 3,
+          title: "Held quest",
+          description: "",
+          area: "api",
+          priority: "medium",
+          createdBy: user.id,
+          createdAt: iso(5),
+          acceptedAt: iso(4),
+          heldAt: iso(2),
+          history: [{ at: iso(2), by: user.id, action: "held" }],
+        } as never);
+      }
+
+      // Project without `plan` enabled must not receive snapshot rows.
+      const disabledProject = await repos.projects.create({
+        title: "Disabled",
+        slug: "disabled-plan",
+        organizationId: organization.id,
+        createdBy: user.id,
+      });
+      await repos.quests.create({
+        projectId: disabledProject.id,
+        shortId: 1,
+        title: "Ignored quest",
+        description: "",
+        area: "api",
+        priority: "medium",
+        createdBy: user.id,
+        createdAt: iso(3),
+      } as never);
+
+      const flow = alepha.inject(QuestFlowService);
+
+      // Run under a default RuntimeUnit (10-query limit, no override) to prove
+      // there is no per-project N+1 across 14 enabled projects.
+      violations.clear();
+      const firstWritten = await rules.runUnit(
+        { kind: "job", route: "quests.snapshot-flow" },
+        () => flow.snapshotAll(snapshotDay),
+      );
+      violations.expectNone("db.repeated-query");
+      violations.expectNone("db.unbounded-read");
+      // Per project: 1 project + 2 areas ("api", "web") + 1 epic + 1 release = 5 rows × 14 = 70.
+      expect(firstWritten).toBe(70);
+
+      // Verify exact counts for the first and last enabled projects, and zero for disabled.
+      const allDaily = await repos.questFlowDaily.findMany({
+        where: { day: { eq: snapshotDay } },
+      });
+      expect(allDaily).toHaveLength(70);
+      expect(allDaily.some((row) => row.projectId === disabledProject.id)).toBe(
+        false,
+      );
+
+      const firstPid = enabledIds[0]!;
+      const firstRows = allDaily.filter((row) => row.projectId === firstPid);
+      expect(firstRows.find((r) => r.dimension === "project")).toMatchObject({
+        todo: 1,
+        onHold: 1,
+        done: 1,
+        inProgress: 0,
+        draft: 0,
+      });
+      expect(
+        firstRows.find((r) => r.dimension === "area" && r.subject === "api"),
+      ).toMatchObject({ todo: 1, onHold: 1, done: 0 });
+      expect(
+        firstRows.find((r) => r.dimension === "area" && r.subject === "web"),
+      ).toMatchObject({ todo: 0, onHold: 0, done: 1 });
+      expect(
+        firstRows.find(
+          (r) =>
+            r.dimension === "epic" &&
+            r.subject === String(meta.get(firstPid)!.epicId),
+        ),
+      ).toMatchObject({ todo: 1, done: 0 });
+      expect(
+        firstRows.find(
+          (r) =>
+            r.dimension === "release" &&
+            r.subject === String(meta.get(firstPid)!.releaseId),
+        ),
+      ).toMatchObject({ done: 1, todo: 0 });
+
+      // Same-day re-run replaces rows idempotently with zero violations.
+      violations.clear();
+      const secondWritten = await rules.runUnit(
+        { kind: "job", route: "quests.snapshot-flow" },
+        () => flow.snapshotAll(snapshotDay),
+      );
+      violations.expectNone("db.repeated-query");
+      violations.expectNone("db.unbounded-read");
+      expect(secondWritten).toBe(70);
+      expect(
+        await repos.questFlowDaily.findMany({
+          where: { day: { eq: snapshotDay } },
+        }),
+      ).toHaveLength(70);
+    } finally {
+      await alepha.stop();
+    }
   });
 });
