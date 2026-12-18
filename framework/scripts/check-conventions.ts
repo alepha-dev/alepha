@@ -30,6 +30,7 @@ import { checkCiConcurrency, checkCiSetup } from "./conventions/check-ci.ts";
 import {
   checkBusyButtons,
   checkReactComponentShape,
+  checkSurfaceTokens,
 } from "./conventions/check-react-conventions.ts";
 import { checkSubpathExports } from "./conventions/check-subpath-exports.ts";
 import { checkVitestProjects } from "./conventions/check-vitest-projects.ts";
@@ -866,6 +867,43 @@ if (reactViolations.length > 0) {
       "(compound primitives excepted, see UI_COMPOUND_FILES), and Context is\n" +
       "used only under a `Context exemption:` comment. See AGENTS.md, React\n" +
       "components.\n",
+  );
+  process.exit(1);
+}
+
+const surfaceFiles = [
+  ...execFileSync(
+    "git",
+    [
+      "ls-files",
+      "--cached",
+      "--others",
+      "--exclude-standard",
+      "packages/@alepha/ui/src",
+      "packages/@alepha/commerce/src",
+      "apps",
+    ],
+    { encoding: "utf8" },
+  )
+    .split("\n")
+    .filter((file) => /\.tsx?$/.test(file) && existsSync(file)),
+  ...execFileSync(
+    "git",
+    ["ls-files", "--cached", "--others", "--exclude-standard", "docs/src"],
+    { cwd: "..", encoding: "utf8" },
+  )
+    .split("\n")
+    .filter((file) => /\.tsx?$/.test(file) && existsSync(`../${file}`))
+    .map((file) => `../${file}`),
+].filter((file) => !/__tests__|\.spec\.|fixtures/.test(file));
+
+const surfaceViolations = checkSurfaceTokens(surfaceFiles);
+if (surfaceViolations.length > 0) {
+  console.error(
+    `\n${surfaceViolations.length} surface-token violation(s):\n\n` +
+      `${surfaceViolations.join("\n")}\n\n` +
+      "Interactive hover/focus/highlighted/selected states use `bg-hover` or\n" +
+      "`bg-hover-weak`, never `bg-accent` or `bg-muted`.\n",
   );
   process.exit(1);
 }

@@ -61,10 +61,8 @@ export interface ProjectActivityPageProps {
  * indexed column behind the `(scopeType, scopeId)` prefix, so a filter is a
  * seek and not a scan.
  */
-const ProjectActivityPage = ({
-  resource,
-  persistenceKey,
-}: ProjectActivityPageProps) => {
+const ProjectActivityPage = (props: ProjectActivityPageProps) => {
+  const { resource, persistenceKey } = props;
   const { tr } = useI18n();
   // Untyped on purpose: this navigates to a name or href a module
   // supplies at runtime (a registry entry, a search row), which core's

@@ -1,9 +1,7 @@
 import {
   SIGIL_FEEDBACK_POSITIONS,
   SIGIL_FEEDBACK_SHAPES,
-  SIGIL_FEEDBACK_THEME_COLORS,
   SIGIL_FEEDBACK_THEMES,
-  type SigilFeedbackTheme,
 } from "@alepha/lore/sigil";
 import { useDialog, useToast } from "@alepha/ui";
 import { AutoForm } from "@alepha/ui/form";
@@ -16,6 +14,7 @@ import { useI18n } from "alepha/react/i18n";
 import type { AppSecretController } from "../../../../../api/controllers/AppSecretController.ts";
 import type { DeployController } from "../../../../../api/controllers/DeployController.ts";
 import { currentInstanceAtom } from "../../../atoms/currentInstanceAtom.ts";
+import AppSigilThemeSwatch from "./AppSigilThemeSwatch.tsx";
 import {
   readSigilConfigVariable,
   writeSigilConfigVariable,
@@ -248,7 +247,7 @@ const AppSigilFeatures = (props: AppSigilFeaturesProps) => {
                 ink: tr("app.sigil.feedbackButtonTheme.ink"),
                 light: tr("app.sigil.feedbackButtonTheme.light"),
               }[theme],
-              icon: <ThemeSwatch theme={theme} />,
+              icon: <AppSigilThemeSwatch theme={theme} />,
             })),
           },
           feedbackButtonExcludedPaths: {
@@ -266,21 +265,5 @@ const AppSigilFeatures = (props: AppSigilFeaturesProps) => {
     </div>
   );
 };
-
-/**
- * A round swatch of a feedback button theme's fill, ringed in the menu's
- * border colour so the white of Light still reads on a white menu.
- */
-const ThemeSwatch = (props: { theme: SigilFeedbackTheme }) => (
-  <span
-    aria-hidden="true"
-    data-testid="sigil-theme-swatch"
-    data-theme={props.theme}
-    className="border-border inline-block size-3.5 shrink-0 rounded-full border"
-    style={{
-      backgroundColor: SIGIL_FEEDBACK_THEME_COLORS[props.theme].bg,
-    }}
-  />
-);
 
 export default AppSigilFeatures;

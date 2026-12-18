@@ -16,73 +16,75 @@ import { Skeleton } from "@alepha/ui";
  * to two rows on a narrow board, and a skeleton bar of another width would
  * drop the columns by a row once the board loads.
  */
-const KanbanBoardSkeleton = ({
-  canManageColumns = false,
-  filterSlots = 3,
-}: {
+export interface KanbanBoardSkeletonProps {
   canManageColumns?: boolean;
   /**
    * How many filters the board's bar leads with: search, then Areas when the
    * project has areas, then Tags when it has tags. Three by default.
    */
   filterSlots?: number;
-}) => (
-  <div
-    data-testid="kanban-board-skeleton"
-    aria-busy="true"
-    className="flex flex-1 flex-col overflow-hidden"
-  >
-    {/* The board's filter bar, slot for slot (#Q4606): the same two
+}
+
+const KanbanBoardSkeleton = (props: KanbanBoardSkeletonProps) => {
+  const { canManageColumns = false, filterSlots = 3 } = props;
+  return (
+    <div
+      data-testid="kanban-board-skeleton"
+      aria-busy="true"
+      className="flex flex-1 flex-col overflow-hidden"
+    >
+      {/* The board's filter bar, slot for slot (#Q4606): the same two
         `flex-wrap` groups, a `FilterSlot` floor per filter and the selects'
         own widths, so the placeholders wrap to a second row exactly where
         the real controls do and the column headers stay put when the board
         replaces them. */}
-    <div className="border-border chrome flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1.5">
-      <div className="flex flex-1 flex-wrap items-center gap-2">
-        {Array.from({ length: filterSlots }, (_, slot) => (
-          <div key={slot} className="max-w-full min-w-[13.2rem]">
-            <Skeleton className="h-7 w-full" />
+      <div className="border-border chrome flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1.5">
+        <div className="flex flex-1 flex-wrap items-center gap-2">
+          {Array.from({ length: filterSlots }, (_, slot) => (
+            <div key={slot} className="max-w-full min-w-[13.2rem]">
+              <Skeleton className="h-7 w-full" />
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Skeleton className="h-7 w-40" />
+          <Skeleton className="h-7 w-40" />
+          <Skeleton className="h-7 w-32" />
+          {/* The toolbar spinner's slot, always there on the board. */}
+          <div className="size-3.5" />
+        </div>
+      </div>
+      <div className="flex flex-1 overflow-x-auto overflow-y-hidden">
+        {COLUMNS.map((cards, column) => (
+          <div
+            key={column}
+            className={`relative flex min-w-[260px] flex-1 flex-col overflow-hidden ${
+              column < COLUMNS.length - 1 ? "border-border border-r" : ""
+            }`}
+          >
+            <div className="border-border flex items-center gap-2 border-b px-3 py-2">
+              <Skeleton className="size-2 rounded-full" />
+              <Skeleton className="h-4 w-24" />
+              {/* The collapse button's 24px box, which sets the header's
+                height on the board. */}
+              <Skeleton className="ml-auto size-6 rounded-md" />
+            </div>
+            <div className="flex flex-col gap-1 p-1">
+              {Array.from({ length: cards }, (_, card) => (
+                <Skeleton key={card} className="h-14 w-full rounded-md" />
+              ))}
+            </div>
           </div>
         ))}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Skeleton className="h-7 w-40" />
-        <Skeleton className="h-7 w-40" />
-        <Skeleton className="h-7 w-32" />
-        {/* The toolbar spinner's slot, always there on the board. */}
-        <div className="size-3.5" />
+        {canManageColumns && (
+          <div className="border-border flex w-10 shrink-0 flex-col items-center border-l py-2">
+            <Skeleton className="size-4" />
+          </div>
+        )}
       </div>
     </div>
-    <div className="flex flex-1 overflow-x-auto overflow-y-hidden">
-      {COLUMNS.map((cards, column) => (
-        <div
-          key={column}
-          className={`relative flex min-w-[260px] flex-1 flex-col overflow-hidden ${
-            column < COLUMNS.length - 1 ? "border-border border-r" : ""
-          }`}
-        >
-          <div className="border-border flex items-center gap-2 border-b px-3 py-2">
-            <Skeleton className="size-2 rounded-full" />
-            <Skeleton className="h-4 w-24" />
-            {/* The collapse button's 24px box, which sets the header's
-                height on the board. */}
-            <Skeleton className="ml-auto size-6 rounded-md" />
-          </div>
-          <div className="flex flex-col gap-1 p-1">
-            {Array.from({ length: cards }, (_, card) => (
-              <Skeleton key={card} className="h-14 w-full rounded-md" />
-            ))}
-          </div>
-        </div>
-      ))}
-      {canManageColumns && (
-        <div className="border-border flex w-10 shrink-0 flex-col items-center border-l py-2">
-          <Skeleton className="size-4" />
-        </div>
-      )}
-    </div>
-  </div>
-);
+  );
+};
 
 /**
  * Placeholder cards per column, in the board's default order: Draft, To do,

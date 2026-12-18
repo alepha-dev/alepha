@@ -81,7 +81,7 @@ export const DataTableHeaderPopup = (props: DataTableHeaderPopupProps) => {
           props.onSort(active ? null : direction);
           setOpen(false);
         }}
-        className="hover:bg-accent focus-visible:bg-accent flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-start text-sm outline-none"
+        className="hover:bg-hover-weak focus-visible:bg-hover flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-start text-sm outline-none"
       >
         <Icon className="text-muted-foreground size-4" aria-hidden />
         <span className="flex-1">

@@ -14,7 +14,9 @@ import type { ProjectActivityPageProps } from "./ProjectActivityPage.tsx";
  */
 const Inner = lazy(() => import("./ProjectActivityPage.tsx"));
 
-const LazyProjectActivityPage = (props: ProjectActivityPageProps) => (
+export type LazyProjectActivityPageProps = ProjectActivityPageProps;
+
+const LazyProjectActivityPage = (props: LazyProjectActivityPageProps) => (
   <Suspense fallback={null}>
     <Inner {...props} />
   </Suspense>

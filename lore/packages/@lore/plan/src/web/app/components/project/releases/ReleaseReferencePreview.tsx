@@ -13,7 +13,9 @@ import { currentReleasesAtom } from "../../../atoms/currentReleasesAtom.ts";
  * shipped. A release link carries its TAG, which is what the route takes, so
  * the preview is a lookup by tag in the project layout's atom, never a fetch.
  */
-const ReleaseReferencePreview = (props: WikiLinkPreviewProps) => {
+export type ReleaseReferencePreviewProps = WikiLinkPreviewProps;
+
+const ReleaseReferencePreview = (props: ReleaseReferencePreviewProps) => {
   const { tr } = useI18n();
   const [releases] = useStore(currentReleasesAtom);
   const release = (releases ?? []).find((r) => r.tag === props.id);

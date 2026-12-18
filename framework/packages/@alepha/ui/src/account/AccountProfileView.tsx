@@ -56,9 +56,8 @@ export const AccountProfileView = (props: AccountProfileViewProps) => {
     {
       handler: async (_ctx, file) => {
         setProfile(await avatarApi.updateMyAvatar({ body: { file } }));
-        toaster.show(
+        toaster.success(
           tr("account.profile.avatarUpdated", { default: "Avatar updated" }),
-          "success",
         );
       },
     },
@@ -96,9 +95,8 @@ export const AccountProfileView = (props: AccountProfileViewProps) => {
         });
         if (!code?.trim()) return;
         setProfile(await api.verifyMyEmail({ body: { code: code.trim() } }));
-        toaster.show(
+        toaster.success(
           tr("account.profile.verified", { default: "Email verified" }),
-          "success",
         );
       },
     },
@@ -212,9 +210,8 @@ export const AccountProfileView = (props: AccountProfileViewProps) => {
     },
     onSuccess: (updated) => {
       setProfile(updated);
-      toaster.show(
+      toaster.success(
         tr("account.profile.updated", { default: "Profile updated" }),
-        "success",
       );
       // No catch. A refusal (the username-taken 409, with its own message)
       // propagates: that keeps the form dirty and errored so Save stays

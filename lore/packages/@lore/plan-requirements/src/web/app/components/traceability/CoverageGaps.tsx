@@ -1,16 +1,4 @@
-import {
-  Button,
-  Card,
-  CardContent,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from "@alepha/ui";
-import type { RowActionContext, RowActionEntry } from "@alepha/ui/table";
+import { Button, Card, CardContent } from "@alepha/ui";
 import {
   formatReference,
   type PinnedPromptItem,
@@ -18,12 +6,13 @@ import {
 } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { Bot, Wrench } from "lucide-react";
+import { Wrench } from "lucide-react";
 import { useState } from "react";
 
 import type { RequirementCoverageController } from "../../../../api/controllers/RequirementCoverageController.ts";
 import type { RequirementCoverage } from "../../../../api/schemas/requirementCoverageSchema.ts";
 import ReferenceLink from "../shared/ReferenceLink.tsx";
+import CoverageGapPromptsMenu from "./CoverageGapPromptsMenu.tsx";
 
 export interface CoverageGapsProps {
   projectId: number;
@@ -192,7 +181,7 @@ const CoverageGaps = (props: CoverageGapsProps) => {
                           {item.title}
                         </ReferenceLink>
                         {item.pins ? (
-                          <GapPromptsMenu
+                          <CoverageGapPromptsMenu
                             label={tr("requirements.trace.gap.prompts", {
                               args: [formatReference(item.kind, item.number)],
                             })}
@@ -237,87 +226,5 @@ const CoverageGaps = (props: CoverageGapsProps) => {
  * How many items a gap section lists before its Show all toggle (#Q4833).
  */
 const GAP_PREVIEW = 10;
-
-/**
- * A gap row's pins (#Q4752): the robot menu of the row's item, its prompts
- * each a submenu holding Copy and Run, as a table row's Prompts group
- * draws them. Nothing when nothing is pinned on the item's view.
- */
-const GapPromptsMenu = (props: {
-  label: string;
-  entries: RowActionEntry<void>[];
-}) => {
-  // The one Prompts group `rowGroup` answers: its prompts are the menu.
-  const entries = props.entries.flatMap((it) =>
-    "children" in it ? it.children : [it],
-  );
-  if (entries.length === 0) return null;
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="minimal"
-            size="icon"
-            className="size-6"
-            aria-label={props.label}
-            title={props.label}
-          />
-        }
-      >
-        <Bot className="size-3.5" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        {entries.map((entry, index) => (
-          // By position: two prompts may share a title (a duplicate).
-          <GapPromptEntry key={index} entry={entry} />
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-};
-
-const GapPromptEntry = (props: { entry: RowActionEntry<void> }) => {
-  const { entry } = props;
-  const Icon = entry.icon;
-  if ("children" in entry) {
-    return (
-      <DropdownMenuSub>
-        <DropdownMenuSubTrigger>
-          {Icon && <Icon className="me-2 size-4" />}
-          {entry.label}
-        </DropdownMenuSubTrigger>
-        <DropdownMenuSubContent>
-          {entry.children.map((child, index) => (
-            <GapPromptEntry key={index} entry={child} />
-          ))}
-        </DropdownMenuSubContent>
-      </DropdownMenuSub>
-    );
-  }
-  const hint = entry.hint?.(undefined);
-  return (
-    <DropdownMenuItem
-      disabled={entry.disabled?.(undefined)}
-      onClick={() => entry.onClick(undefined, NO_ROW_CONTEXT)}
-    >
-      {Icon && <Icon className="me-2 size-4" />}
-      {entry.label}
-      {hint ? (
-        <span className="text-muted-foreground ms-auto ps-3 text-xs">
-          {hint}
-        </span>
-      ) : null}
-    </DropdownMenuItem>
-  );
-};
-
-/**
- * A gap row is no table row: the pins' entries read nothing of it.
- */
-const NO_ROW_CONTEXT = {
-  refresh: () => {},
-  clearSelection: () => {},
-} as unknown as RowActionContext;
 
 export default CoverageGaps;

@@ -17,7 +17,11 @@ import {
  * A requirement's hover card (#E153): reference, paragraph, statement,
  * priority and status.
  */
-const RequirementReferencePreview = (props: WikiLinkPreviewProps) => {
+export type RequirementReferencePreviewProps = WikiLinkPreviewProps;
+
+const RequirementReferencePreview = (
+  props: RequirementReferencePreviewProps,
+) => {
   const requirementApi = useClient<RequirementController>();
   const { tr } = useI18n();
   const { projectId, id } = props;

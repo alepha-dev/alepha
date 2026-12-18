@@ -568,6 +568,9 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "admin.dashboard.connectedTooltip":
     "Distinct users who signed in or refreshed a session in the last 24 hours, API keys not included.",
   "admin.dashboard.deltaNew": "new",
+  "admin.dashboard.emptyDescription":
+    "No module this dashboard can read is registered.",
+  "admin.dashboard.emptyTitle": "Nothing to summarise",
   "admin.dashboard.failedAudits": "Failed audits",
   "admin.dashboard.failedAuditsDelta": "Last 7 days vs the 7 before",
   "admin.dashboard.failedAuditsNote": "Last 7 days, UTC.",

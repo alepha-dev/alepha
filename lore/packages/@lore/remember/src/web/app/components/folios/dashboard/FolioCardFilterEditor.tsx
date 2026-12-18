@@ -17,8 +17,10 @@ import { userFoliosAtom } from "../../../atoms/userFoliosAtom.ts";
  * to show of it, with only the choices that fit the folio picked. An
  * encrypted folio is not offered: a card cannot read it.
  */
+export type FolioCardFilterEditorProps = DashboardFilterEditorProps;
+
 const FolioCardFilterEditor = (
-  props: DashboardFilterEditorProps,
+  props: FolioCardFilterEditorProps,
 ): ReactElement => {
   const { tr } = useI18n();
   const [folios] = useStore(userFoliosAtom);

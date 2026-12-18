@@ -156,11 +156,10 @@ export const AccountSecurityView = (props: AccountSecurityViewProps) => {
         }
         await mfaApi.disableTotp({ body: { code: String(code) } });
         await reloadMfa();
-        toaster.show(
+        toaster.success(
           tr("account.security.mfaDisabled", {
             default: "Two-factor authentication is off",
           }),
-          "success",
         );
       },
     },

@@ -78,7 +78,7 @@ export const DataTableHeaderPopupList = (
           return (
             <label
               key={optionValue}
-              className="hover:bg-accent flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm"
+              className="hover:bg-hover-weak flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm"
             >
               <Checkbox
                 checked={checked}

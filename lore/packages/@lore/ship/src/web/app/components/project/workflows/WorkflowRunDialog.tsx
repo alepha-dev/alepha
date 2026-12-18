@@ -147,7 +147,7 @@ const WorkflowRunDialog = (props: WorkflowRunDialogProps) => {
             </Button>
             <Button
               type="submit"
-              disabled={loading}
+              loading={loading}
               data-testid="workflow-run-submit"
             >
               {tr("workflows.run")}

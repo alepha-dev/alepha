@@ -8,7 +8,9 @@ import PersonaSheet from "./PersonaSheet.tsx";
  * New persona, from the header's "+" menu (registered by
  * `RequirementsShell`). Opens the persona it made.
  */
-const PersonaCreateMenuSheet = (props: ProjectCreateDialogProps) => {
+export type PersonaCreateMenuSheetProps = ProjectCreateDialogProps;
+
+const PersonaCreateMenuSheet = (props: PersonaCreateMenuSheetProps) => {
   // A page of this package, named by string from a registry-driven menu.
   const router = useRouter<any>();
   const queries = useQueryClient();

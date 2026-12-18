@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { ComponentType, SVGProps } from "react";
 
+import QuestlineCardHandle from "./QuestlineCardHandle.tsx";
 import {
   CARD_H,
   CARD_W,
@@ -75,8 +76,12 @@ const QuestlineCard = <T extends QuestlineItem>(
 
       {/* A handle exists only where an edge actually lands, so a root has no
           inbound dot and a leaf has no outbound one. */}
-      {node.prevId != null && <Handle side="in" state={node.state} />}
-      {node.nextIds.length > 0 && <Handle side="out" state={node.state} />}
+      {node.prevId != null && (
+        <QuestlineCardHandle side="in" state={node.state} />
+      )}
+      {node.nextIds.length > 0 && (
+        <QuestlineCardHandle side="out" state={node.state} />
+      )}
 
       <div className="flex items-center gap-2">
         <span className="text-muted-foreground font-mono text-[11.5px]">
@@ -134,22 +139,6 @@ const QuestlineCard = <T extends QuestlineItem>(
 
 export default QuestlineCard;
 
-interface HandleProps {
-  side: "in" | "out";
-  state: QuestlineState;
-}
-
-/**
- * A connection port, centred on the card's edge. Purely decorative today;
- * it is also where a drag-to-link gesture would start.
- */
-const Handle = (props: HandleProps) => (
-  <span
-    aria-hidden="true"
-    className={`bg-background pointer-events-none absolute top-1/2 size-[9px] -translate-y-1/2 rounded-full border-[1.5px] transition-colors ${props.side === "in" ? "-left-[5px]" : "-right-[5px]"} ${STATE_HANDLE[props.state]}`}
-  />
-);
-
 type StateLabelKey =
   | "questline.state.done"
   | "questline.state.running"
@@ -204,13 +193,4 @@ const STATE_TEXT: Record<QuestlineState, string> = {
   waiting: "text-muted-foreground/70",
   shelved: "text-muted-foreground/60",
   draft: "text-violet-600 dark:text-violet-400",
-};
-
-const STATE_HANDLE: Record<QuestlineState, string> = {
-  done: "border-emerald-500/60",
-  running: "border-amber-500/60",
-  ready: "border-primary/70",
-  waiting: "border-muted-foreground/35",
-  shelved: "border-muted-foreground/25",
-  draft: "border-violet-500/50",
 };

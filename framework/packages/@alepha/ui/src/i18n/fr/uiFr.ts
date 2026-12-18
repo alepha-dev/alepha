@@ -597,6 +597,9 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "admin.dashboard.connectedTooltip":
     "Utilisateurs distincts qui se sont connectés ou ont rafraîchi une session dans les dernières 24 heures, clés d'API non comprises.",
   "admin.dashboard.deltaNew": "nouveau",
+  "admin.dashboard.emptyDescription":
+    "Aucun module que ce tableau de bord peut lire n'est enregistré.",
+  "admin.dashboard.emptyTitle": "Rien à résumer",
   "admin.dashboard.failedAudits": "Audits en échec",
   "admin.dashboard.failedAuditsDelta":
     "7 derniers jours par rapport aux 7 précédents",

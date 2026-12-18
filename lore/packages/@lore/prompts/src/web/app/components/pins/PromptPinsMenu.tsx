@@ -36,7 +36,9 @@ import { usePromptPins } from "./usePromptPins.tsx";
  * What fills core's pins slot (`PinnedPromptsSlot`, #E175): pages render
  * core's `PinnedPromptsButton`, which draws this.
  */
-const PromptPinsMenu = (props: PinnedPromptsButtonProps) => {
+export type PromptPinsMenuProps = PinnedPromptsButtonProps;
+
+const PromptPinsMenu = (props: PromptPinsMenuProps) => {
   const { tr } = useI18n();
   // The settings page is core's; the router is not typed for it here.
   const router = useRouter<any>();

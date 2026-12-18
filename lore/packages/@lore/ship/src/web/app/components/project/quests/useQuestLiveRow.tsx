@@ -32,7 +32,7 @@ export const useQuestLiveRow = (
   const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const dt = useInject(DateTimeProvider);
-  const router = useRouter<any>();
+  const router = useRouter();
   const api = useClient<LiveQuestController>();
   // The read is `app:read`, which a viewer of an open project lacks (#Q3794).
   const enabled =

@@ -17,7 +17,7 @@ import type {
   HostInventoryBackup,
 } from "@lore/core/schemas";
 import { useAction } from "alepha/react";
-import { type I18nProvider, useI18n } from "alepha/react/i18n";
+import { useI18n } from "alepha/react/i18n";
 import {
   DatabaseBackup,
   History,
@@ -29,9 +29,16 @@ import {
 import { useState } from "react";
 
 import type { AppBackupEvent } from "../../../../api/schemas/appBackupEventSchema.ts";
+import BackupCommandOutcome, {
+  type BackupOutcome,
+} from "./BackupCommandOutcome.tsx";
+import BackupPanelFact from "./BackupPanelFact.tsx";
+import {
+  BackupStateBadge,
+  type BackupStateBadgeProps,
+} from "./BackupStateBadge.tsx";
 
-type Tr = I18nProvider["tr"];
-type TrKey = Parameters<Tr>[0];
+export { BackupStateBadge, type BackupStateBadgeProps };
 
 /**
  * Where the panel reads and writes, so the project's Backups tab and the Bay
@@ -77,15 +84,10 @@ export interface BackupPanelProps {
   source: BackupSource;
 }
 
-interface Outcome {
-  kind: HostBackupCommandBody["kind"];
-  command: HostCommandResource;
-  result?: unknown;
-}
-
-const BackupPanel = ({ source }: BackupPanelProps) => {
+const BackupPanel = (props: BackupPanelProps) => {
+  const { source } = props;
   const { tr, l } = useI18n();
-  const [outcome, setOutcome] = useState<Outcome | undefined>();
+  const [outcome, setOutcome] = useState<BackupOutcome | undefined>();
   const [listed, setListed] = useState<HostBackupsListResult | undefined>();
   const [tag, setTag] = useState("");
   const [policyDraft, setPolicyDraft] = useState("");
@@ -108,7 +110,7 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
   };
   const pointId = JSON.stringify(point);
 
-  const action = useAction<[HostBackupCommandBody], Outcome | undefined>(
+  const action = useAction<[HostBackupCommandBody], BackupOutcome | undefined>(
     {
       handler: async ({ signal }, body) => {
         setOutcome(undefined);
@@ -251,7 +253,7 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
               )}
 
               <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
-                <Fact
+                <BackupPanelFact
                   label={tr("backup.fact.last")}
                   value={
                     backup.last
@@ -259,7 +261,7 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
                       : undefined
                   }
                 />
-                <Fact
+                <BackupPanelFact
                   label={tr("backup.fact.next")}
                   value={
                     backup.nextAt
@@ -267,7 +269,7 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
                       : undefined
                   }
                 />
-                <Fact
+                <BackupPanelFact
                   label={tr("backup.fact.size")}
                   value={
                     backup.last?.storedBytes === undefined
@@ -275,7 +277,7 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
                       : formatBytes(backup.last.storedBytes)
                   }
                 />
-                <Fact
+                <BackupPanelFact
                   label={tr("backup.fact.duration")}
                   value={
                     backup.last?.durationMs === undefined
@@ -283,15 +285,15 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
                       : `${(backup.last.durationMs / 1000).toFixed(1)}s`
                   }
                 />
-                <Fact
+                <BackupPanelFact
                   label={tr("backup.fact.target")}
                   value={backup.target?.status}
                 />
-                <Fact
+                <BackupPanelFact
                   label={tr("backup.fact.bucket")}
                   value={backup.target?.bucket}
                 />
-                <Fact
+                <BackupPanelFact
                   label={tr("backup.fact.points")}
                   value={
                     backup.catalog
@@ -299,7 +301,7 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
                       : undefined
                   }
                 />
-                <Fact
+                <BackupPanelFact
                   label={tr("backup.fact.verify")}
                   value={
                     backup.verify
@@ -464,7 +466,9 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
             </Button>
           </div>
 
-          {outcome && <CommandOutcome outcome={outcome} busy={busy} tr={tr} />}
+          {outcome && (
+            <BackupCommandOutcome outcome={outcome} busy={busy} tr={tr} />
+          )}
 
           {listed && (
             <div className="flex flex-col gap-2">
@@ -501,7 +505,7 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
                         key={item.key}
                         className={
                           item.key === restoreKey
-                            ? "bg-muted border-t"
+                            ? "bg-hover border-t font-medium"
                             : "border-t"
                         }
                       >
@@ -721,70 +725,6 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
 
 export default BackupPanel;
 
-export const BackupStateBadge = ({ state }: { state: string }) => {
-  const { tr } = useI18n();
-  const variant =
-    state === "ok"
-      ? "secondary"
-      : state === "failing" || state === "restore-pending"
-        ? "destructive"
-        : "outline";
-  const key = STATE_LABELS[state];
-  return <Badge variant={variant}>{key ? tr(key) : state}</Badge>;
-};
-
-const CommandOutcome = (props: { outcome: Outcome; busy: boolean; tr: Tr }) => {
-  const { outcome, tr } = props;
-  const { command } = outcome;
-  const status =
-    command.status === "done"
-      ? tr("backup.command.done")
-      : command.status === "failed"
-        ? tr("backup.command.failed")
-        : props.busy
-          ? tr("backup.command.waiting")
-          : tr("backup.command.later");
-  return (
-    <div className="flex flex-col gap-1" data-testid="backup-outcome">
-      <p>
-        <span className="font-medium">{outcome.kind}</span>
-        {" · "}
-        {status}
-      </p>
-      {/* Bay's own sentence, untranslated, so this screen and the box read
-          the same. */}
-      {command.reason && (
-        <p className="text-muted-foreground font-mono text-xs">
-          {command.reason}
-        </p>
-      )}
-      {outcome.result !== undefined && outcome.kind !== "backups-list" && (
-        <pre className="bg-muted max-h-64 overflow-auto rounded p-2 text-xs">
-          {JSON.stringify(outcome.result, null, 2)}
-        </pre>
-      )}
-    </div>
-  );
-};
-
-interface FactProps {
-  label: string;
-  value?: string;
-}
-
-const Fact = (props: FactProps) => (
-  <div className="flex flex-col gap-0.5">
-    <dt className="text-muted-foreground text-xs">{props.label}</dt>
-    <dd
-      className={
-        props.value ? "font-medium tabular-nums" : "text-muted-foreground"
-      }
-    >
-      {props.value ?? "-"}
-    </dd>
-  </div>
-);
-
 const eventVariant = (kind: string) =>
   kind.endsWith(".failed") || kind === "target.down" || kind.endsWith("anomaly")
     ? "destructive"
@@ -805,16 +745,6 @@ export const eventSummary = (event: Pick<AppBackupEvent, "data">) => {
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const STATE_LABELS: Record<string, TrKey> = {
-  ok: "backup.state.ok",
-  stale: "backup.state.stale",
-  failing: "backup.state.failing",
-  never: "backup.state.never",
-  off: "backup.state.off",
-  unconfigured: "backup.state.unconfigured",
-  "restore-pending": "backup.state.restorePending",
-};
 
 const RESULT_KINDS = new Set<HostBackupCommandBody["kind"]>([
   "backups-list",

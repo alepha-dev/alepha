@@ -1,4 +1,4 @@
-import { Avatar, AvatarFallback, AvatarImage, Button } from "@alepha/ui";
+import { Button } from "@alepha/ui";
 import type { AuthLoginSlotProps } from "@alepha/ui/auth";
 import { ControlSelect } from "@alepha/ui/form";
 import { z } from "alepha";
@@ -8,8 +8,15 @@ import { useI18n } from "alepha/react/i18n";
 import { useRef } from "react";
 
 import { LORE_PERSONA_PATH } from "../shared/personaPaths.ts";
-import type { LorePersonaCard } from "./lorePersonaCardsAtom.ts";
 import { lorePersonaCardsAtom } from "./lorePersonaCardsAtom.ts";
+import {
+  PersonaAvatar,
+  type PersonaAvatarProps,
+  PersonaCardColors,
+} from "./PersonaAvatar.tsx";
+import PersonaCardsIcon from "./PersonaCardsIcon.tsx";
+
+export { PersonaAvatar, type PersonaAvatarProps, PersonaCardColors };
 
 export interface PersonaCardsProps extends AuthLoginSlotProps {}
 
@@ -77,7 +84,7 @@ const PersonaCards = (props: PersonaCardsProps) => {
               className="relative w-full"
               aria-label={label}
             >
-              <PersonaIcon />
+              <PersonaCardsIcon />
               {label}
               <svg
                 viewBox="0 0 24 24"
@@ -115,72 +122,3 @@ const PersonaCards = (props: PersonaCardsProps) => {
 };
 
 export default PersonaCards;
-
-/**
- * The persona button's mark: one generic person, like a provider's logo on
- * its "Continue with" button.
- */
-const PersonaIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth={2}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <circle cx="12" cy="8" r="4" />
-    <path d="M4 21a8 8 0 0 1 16 0" />
-  </svg>
-);
-
-/**
- * A persona's picture in the select, or its initials on a colour picked by
- * its number when it has none, or it does not load.
- */
-export const PersonaAvatar = (props: { persona: LorePersonaCard }) => (
-  <Avatar className="size-7 shrink-0">
-    {props.persona.avatar ? (
-      <AvatarImage src={props.persona.avatar} alt="" />
-    ) : null}
-    <AvatarFallback
-      className="text-[10px] font-semibold text-white"
-      style={{ backgroundColor: PersonaCardColors.of(props.persona.number) }}
-    >
-      {PersonaCardColors.initials(props.persona.name)}
-    </AvatarFallback>
-  </Avatar>
-);
-
-/**
- * A persona's fallback: initials, on a colour picked by its number so a
- * persona keeps its colour from one visit to the next.
- */
-export class PersonaCardColors {
-  public static readonly PALETTE = [
-    "#b45309",
-    "#be185d",
-    "#0369a1",
-    "#6d28d9",
-    "#047857",
-    "#c2410c",
-    "#4338ca",
-    "#0f766e",
-  ] as const;
-
-  public static of(number: number): string {
-    return PersonaCardColors.PALETTE[
-      Math.abs(number) % PersonaCardColors.PALETTE.length
-    ] as string;
-  }
-
-  public static initials(name: string): string {
-    const words = name.trim().split(/\s+/).filter(Boolean);
-    const letters =
-      words.length >= 2
-        ? `${words[0]?.[0] ?? ""}${words[1]?.[0] ?? ""}`
-        : (words[0] ?? "").slice(0, 2);
-    return letters.toUpperCase();
-  }
-}

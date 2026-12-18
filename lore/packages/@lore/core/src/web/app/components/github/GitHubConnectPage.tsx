@@ -25,7 +25,7 @@ export interface GitHubConnectPageProps {
  */
 const GitHubConnectPage = (props: GitHubConnectPageProps) => {
   const { tr } = useI18n();
-  const router = useRouter<any>();
+  const router = useRouter();
   const result = props.result;
 
   const toSettings = (slug: string) =>

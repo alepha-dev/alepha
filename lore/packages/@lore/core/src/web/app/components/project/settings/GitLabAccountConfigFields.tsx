@@ -10,7 +10,9 @@ import type { AccountProviderConfigFieldsProps } from "../../../registries/Accou
  * reaches every project it sees, so lending one lends them all: the field
  * says so as soon as one is picked.
  */
-const GitLabAccountConfigFields = (props: AccountProviderConfigFieldsProps) => {
+export type GitLabAccountConfigFieldsProps = AccountProviderConfigFieldsProps;
+
+const GitLabAccountConfigFields = (props: GitLabAccountConfigFieldsProps) => {
   const { tr } = useI18n();
   const values = useFormValues(props.form as never) as {
     tokenScope?: string;

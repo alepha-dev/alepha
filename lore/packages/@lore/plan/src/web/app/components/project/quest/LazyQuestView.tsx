@@ -38,7 +38,9 @@ export const preloadQuestView = () => {
   void loadQuestView();
 };
 
-const LazyQuestView = (props: QuestViewProps) => {
+export type LazyQuestViewProps = QuestViewProps;
+
+const LazyQuestView = (props: LazyQuestViewProps) => {
   return (
     <Suspense
       fallback={

@@ -133,7 +133,7 @@ const FolioDirectoryListing = (
   const parent = trail.length > 1 ? trail[trail.length - 2] : undefined;
   const empty = childDirectories.length === 0 && childFolios.length === 0;
   const rowClass =
-    "hover:bg-muted/60 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b px-4 py-2 sm:grid-cols-[minmax(0,1fr)_7rem]";
+    "hover:bg-hover-weak grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b px-4 py-2 sm:grid-cols-[minmax(0,1fr)_7rem]";
 
   return (
     <div

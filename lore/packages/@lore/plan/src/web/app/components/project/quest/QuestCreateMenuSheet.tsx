@@ -12,7 +12,9 @@ import QuestCreate from "./QuestCreate.tsx";
  * New quest, from the header's "+" menu (registered by `WorkShell`, #E75,
  * #Q2624).
  */
-const QuestCreateMenuSheet = (props: ProjectCreateDialogProps) => {
+export type QuestCreateMenuSheetProps = ProjectCreateDialogProps;
+
+const QuestCreateMenuSheet = (props: QuestCreateMenuSheetProps) => {
   const { tr } = useI18n();
   const [reloadKey, setReloadKey] = useStore(kanbanReloadAtom);
   const routerState = useRouterState();
