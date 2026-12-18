@@ -1,6 +1,7 @@
 import { $inject, z } from "alepha";
 import { $command, CommandError } from "alepha/command";
 
+import { deriveS3SigningKey } from "../backups/BackupTarget.ts";
 import { parseValue } from "../config/colonPath.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { ControlClient } from "../control/ControlClient.ts";
@@ -82,19 +83,59 @@ export class ConfigCommand {
         title: "key",
         description: "A colon path, or a module name for its enabled switch",
       }),
-      z.string().meta({
-        title: "value",
-        description: "JSON, or a plain string; - reads stdin",
-      }),
+      z
+        .string()
+        .meta({
+          title: "value",
+          description: "JSON, or a plain string; - reads stdin",
+        })
+        .optional(),
     ]),
-    flags: z.object({ user: userFlag }),
+    flags: z.object({
+      pin: z
+        .boolean()
+        .describe(
+          "Pin the derived S3 manifest signing key into apps:backup:signingKey",
+        )
+        .optional(),
+      user: userFlag,
+    }),
     handler: async ({ args, flags }) => {
       const [key, text] = args;
+      const resolved = this.store.resolveKey(key);
+      const paths = this.paths.resolve(flags.user);
+      if (flags.pin) {
+        if (resolved !== "apps:backup:signingKey") {
+          throw new CommandError(
+            "--pin is only valid for apps:backup:signingKey",
+          );
+        }
+        if (text !== undefined) {
+          throw new CommandError(
+            "--pin derives the key from apps:backup:secretAccessKey and takes no value argument",
+          );
+        }
+        const config = this.store.parse(await this.store.readRaw(paths.config));
+        const secret = config.apps.backup.secretAccessKey;
+        if (!secret) {
+          throw new CommandError(
+            "apps:backup:secretAccessKey is not set: nothing to pin",
+          );
+        }
+        const pinned = deriveS3SigningKey(secret).toString("hex");
+        await this.store.set(paths.config, resolved, pinned);
+        this.out.line(`${resolved} pinned${await this.reload(paths.socket)}`);
+        return;
+      }
+      if (text === undefined) {
+        throw new CommandError(
+          `missing value for ${resolved} (pass a value, - for stdin, or --pin for apps:backup:signingKey)`,
+        );
+      }
       const raw =
         text === "-" ? (await Bun.stdin.text()).replace(/\n$/, "") : text;
-      const paths = this.paths.resolve(flags.user);
-      await this.store.set(paths.config, key, parseValue(raw));
-      const resolved = this.store.resolveKey(key);
+      const value = this.store.isSecret(resolved) ? raw : parseValue(raw);
+      await this.store.set(paths.config, key, value);
       this.out.line(`${resolved} set${await this.reload(paths.socket)}`);
     },
   });

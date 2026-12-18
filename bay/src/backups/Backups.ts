@@ -249,6 +249,7 @@ export class Backups {
         region: b.region,
         accessKeyId: b.accessKeyId,
         secretAccessKey: b.secretAccessKey,
+        signingKey: b.signingKey,
       });
     else if (b.target === "dir" && b.path) target = new DirTarget(b.path);
     if (!target) return undefined;

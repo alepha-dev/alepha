@@ -98,7 +98,8 @@ tab, or `lore machine config set`) as well as with `bay set`. The two stay one:
 
 The secrets are `apps:ingress:cloudflare:tunnelToken`,
 `apps:backup:accessKeyId`, `apps:backup:secretAccessKey`,
-`apps:storage:accessKeyId` and `apps:storage:secretAccessKey`. Lore seals them
+`apps:backup:signingKey`, `apps:storage:accessKeyId` and
+`apps:storage:secretAccessKey`. Lore seals them
 apart from the rest; `bay get` masks them, and `lore:token`, unless
 `--reveal`.
 

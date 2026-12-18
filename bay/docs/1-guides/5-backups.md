@@ -45,11 +45,34 @@ target set and the schedule off, `bay apps backup <app> --now` still works,
 and `bay doctor` warns. With no target at all, `bay doctor` warns that the
 databases exist only on this disk.
 
-⚠️ **The secret access key signs the backups.** Each backup's manifest is
-signed with a key derived from `apps:backup:secretAccessKey`, and a restore
-refuses a backup it cannot verify. A new machine restoring from the bucket
-needs the same secret, not just one that can read the bucket: keep it
-somewhere other than the host.
+⚠️ **Manifest signing key & key rotation.** Each backup's manifest is signed
+with an HMAC-SHA256 key, and a restore refuses any backup it cannot verify.
+On an S3 target, when `apps:backup:signingKey` is unset, Bay derives the
+signing key from `apps:backup:secretAccessKey` (so changing the bucket key
+orphans every backup written before the change, and `bay doctor` warns until
+you pin it).
+
+To decouple manifest verification from the bucket key—and before rotating
+`apps:backup:accessKeyId` / `apps:backup:secretAccessKey`:
+
+```bash
+bay set apps:backup:signingKey --pin
+bay get apps:backup:signingKey --reveal   # copy into your password manager
+```
+
+`--pin` stores the current derived 64-character hex key in
+`apps:backup:signingKey` (masked by `bay get` unless `--reveal`, and kept
+local across Lore config pushes). Once pinned, every existing backup keeps
+verifying when you swap in a new bucket key:
+
+```bash
+bay set apps:backup:accessKeyId <new key id>
+echo "$NEW_SECRET" | bay set apps:backup:secretAccessKey -
+```
+
+A new machine restoring from the bucket needs the same `apps:backup:signingKey`
+(or the original `secretAccessKey` if backups were never pinned): keep the
+pinned signing key off the host.
 
 **Two credentials.** Uploads go to their own bucket, `apps:storage`, whose key
 is written into the `.env` of every app moved there. Bay refuses an
