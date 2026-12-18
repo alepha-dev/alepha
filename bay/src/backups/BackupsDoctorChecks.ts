@@ -7,7 +7,7 @@ import { ConfigStore } from "../config/ConfigStore.ts";
 import { BayDoctor } from "../core/BayDoctor.ts";
 import { BayPaths } from "../core/BayPaths.ts";
 import { Backups } from "./Backups.ts";
-import { DirTarget } from "./BackupTarget.ts";
+import { DirTarget, S3Target } from "./BackupTarget.ts";
 
 const GIB = 1024 ** 3;
 
@@ -92,11 +92,29 @@ export class BackupsDoctorChecks {
             status: "fail",
             detail: `${store.target.label} does not answer: ${health.lastError ?? health.status}`,
           };
+        const warnings: string[] = [];
+        if (!config.apps.backup.enabled) {
+          warnings.push(
+            "scheduled backups are off (bay set apps:backup:enabled true)",
+          );
+        }
+        if (
+          store.target instanceof S3Target &&
+          !config.apps.backup.signingKey
+        ) {
+          warnings.push(
+            "apps:backup:signingKey is unset — rotating the key would orphan every backup: pin it (bay set apps:backup:signingKey --pin)",
+          );
+        }
+        if (warnings.length > 0) {
+          return {
+            status: "warn",
+            detail: `${store.target.label} answers, but ${warnings.join("; ")}${where}`,
+          };
+        }
         return {
-          status: config.apps.backup.enabled ? "ok" : "warn",
-          detail: config.apps.backup.enabled
-            ? `${store.target.label} answers; scheduled backups on${where}`
-            : `${store.target.label} answers, but scheduled backups are off (bay set apps:backup:enabled true)${where}`,
+          status: "ok",
+          detail: `${store.target.label} answers; scheduled backups on${where}`,
         };
       },
     });

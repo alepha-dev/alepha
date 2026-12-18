@@ -128,6 +128,16 @@ export const appsConfigSchema = z
         region: z.string().default("auto"),
         accessKeyId: z.string().optional(),
         secretAccessKey: z.string().optional(),
+        /**
+         * Dedicated 64-character hex signing key for backup manifests. When
+         * set, S3 targets sign and verify manifests with it instead of
+         * deriving one from `secretAccessKey`, so the bucket key can rotate
+         * without orphaning existing backups.
+         */
+        signingKey: z
+          .string()
+          .regex(/^[0-9a-f]{64}$/i, "a 64-character hex signing key")
+          .optional(),
         schedule: z.string().default("0 3 * * *"),
         /**
          * The rest of the global backup policy (retention, onDeploy,

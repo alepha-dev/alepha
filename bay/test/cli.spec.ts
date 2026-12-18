@@ -129,4 +129,77 @@ describe("bay CLI", () => {
       await rm(home, { recursive: true, force: true });
     }
   }, 30_000);
+
+  it("pins apps:backup:signingKey with --pin and refuses invalid invocations (#Q5440)", async () => {
+    const home = await mkdtemp(join(tmpdir(), "bay-cli-pin-"));
+    const env = { BAY_HOME: home, HOME: home, XDG_CONFIG_HOME: home };
+    try {
+      // Refused without secretAccessKey.
+      const noSecret = await bay(
+        ["set", "apps:backup:signingKey", "--pin", "--user"],
+        env,
+      );
+      expect(noSecret.code).not.toBe(0);
+      expect(noSecret.stdout + noSecret.stderr).toContain("secretAccessKey");
+
+      // Refused on any other key.
+      const wrongKey = await bay(
+        ["set", "apps:backup:bucket", "--pin", "--user"],
+        env,
+      );
+      expect(wrongKey.code).not.toBe(0);
+      expect(wrongKey.stdout + wrongKey.stderr).toContain(
+        "apps:backup:signingKey",
+      );
+
+      // Refused with a value argument.
+      const withVal = await bay(
+        ["set", "apps:backup:signingKey", "abcd", "--pin", "--user"],
+        env,
+      );
+      expect(withVal.code).not.toBe(0);
+      expect(withVal.stdout + withVal.stderr).toContain("no value argument");
+
+      // Refused when value omitted without --pin.
+      const missingVal = await bay(
+        ["set", "apps:backup:bucket", "--user"],
+        env,
+      );
+      expect(missingVal.code).not.toBe(0);
+      expect(missingVal.stdout + missingVal.stderr).toContain("missing value");
+
+      // Set secretAccessKey and pin it.
+      expect(
+        (
+          await bay(
+            ["set", "apps:backup:secretAccessKey", "my-r2-secret", "--user"],
+            env,
+          )
+        ).code,
+      ).toBe(0);
+      const pinned = await bay(
+        ["set", "apps:backup:signingKey", "--pin", "--user"],
+        env,
+      );
+      expect(pinned.code).toBe(0);
+      expect(pinned.stdout).toContain("apps:backup:signingKey pinned");
+
+      // Masked by default, 64-char hex when revealed.
+      const masked = await bay(
+        ["get", "apps:backup:signingKey", "--user"],
+        env,
+      );
+      expect(masked.code).toBe(0);
+      expect(masked.stdout.trim()).toMatch(/^[0-9a-f]{4}…$/);
+
+      const revealed = await bay(
+        ["get", "apps:backup:signingKey", "--reveal", "--user"],
+        env,
+      );
+      expect(revealed.code).toBe(0);
+      expect(revealed.stdout.trim()).toMatch(/^[0-9a-f]{64}$/);
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  }, 30_000);
 });
