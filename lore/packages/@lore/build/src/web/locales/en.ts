@@ -203,4 +203,8 @@ export default {
   "code.ci.defaultMachine.automatic": "Automatic (use project default machine)",
   "code.ci.defaultMachine.save": "Save",
   "code.ci.defaultMachine.saved": "Saved default CI machine",
+  "code.ci.card.openRun": "Open run",
+  "code.ci.card.expand": "Expand CI run logs",
+  "code.ci.card.collapse": "Collapse CI run logs",
+  "code.ci.card.loadingLogs": "Loading CI logs…",
 } as const;

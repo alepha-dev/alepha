@@ -12,7 +12,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import { Spinner } from "../core/Spinner.tsx";
 import { cn } from "../core/utils.ts";
@@ -76,6 +76,13 @@ export interface AiChatToolTraceProps {
    * so a reference in it is a link. Default: markdown.
    */
   renderContent?: AiChatContentRenderer;
+  /**
+   * Optional domain-specific extra UI anchored to a tool step (for example an
+   * expandable child job card). Rendered directly below the step when the trace
+   * is open, and cleanly below the summary row when folded so inline cards stay
+   * visible without expanding every step.
+   */
+  renderToolExtra?: (step: AiChatToolStep) => ReactNode;
 }
 
 /**
@@ -245,6 +252,16 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
         : undefined
     : undefined;
 
+  const foldedExtras =
+    !isOpen && props.renderToolExtra
+      ? props.tools
+          .map((step, index) => ({
+            key: step.id ?? `${step.name}-${index}`,
+            node: props.renderToolExtra?.(step),
+          }))
+          .filter((entry) => entry.node !== null && entry.node !== undefined)
+      : [];
+
   return (
     <div data-testid="ai-chat-tool-trace" className="px-0.5">
       <button
@@ -296,6 +313,16 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
           aria-hidden="true"
         />
       </button>
+      {!isOpen && foldedExtras.length > 0 && (
+        <div
+          data-testid="ai-chat-tool-trace-extras"
+          className="mt-1.5 flex flex-col gap-1.5"
+        >
+          {foldedExtras.map((entry) => (
+            <div key={entry.key}>{entry.node}</div>
+          ))}
+        </div>
+      )}
       {isOpen && (
         <ol
           ref={listRef}
@@ -314,6 +341,68 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
             const KindIcon = step.kind ? KIND_ICONS[step.kind] : undefined;
             const isFocused = Boolean(
               props.focusedStepId && step.id === props.focusedStepId,
+            );
+            const extra = props.renderToolExtra?.(step);
+            const stepBody = hasDrawer ? (
+              <AiChatToolStepDetails
+                step={step}
+                label={labelOf(step)}
+                jobUrl={stepJobUrl}
+                defaultOpen={isFocused}
+                renderContent={props.renderContent}
+              />
+            ) : step.state === "done" && step.summary ? (
+              <div
+                data-testid="ai-chat-tool-done-line"
+                className="flex min-w-0 items-center gap-1.5"
+              >
+                <span className="shrink-0">{labelOf(step)}</span>
+                {/* The app's renderer draws a reply's size: the line keeps
+                    its own. */}
+                <div className="min-w-0 leading-normal [&_*]:text-xs! [&_p]:m-0">
+                  {props.renderContent ? (
+                    props.renderContent(step.summary)
+                  ) : (
+                    <MarkdownView content={step.summary} />
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                {KindIcon && (
+                  <KindIcon
+                    className="text-muted-foreground size-3 shrink-0"
+                    aria-hidden="true"
+                    data-testid={`ai-chat-tool-kind-${step.kind}`}
+                  />
+                )}
+                <span className="shrink-0">{labelOf(step)}</span>
+                {step.detail ? (
+                  <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
+                    {step.detail}
+                  </span>
+                ) : (
+                  <code className="bg-muted rounded px-1 font-mono text-[10px]">
+                    {step.name}
+                  </code>
+                )}
+                {step.state === "failed" && (
+                  <span
+                    data-testid="ai-chat-tool-failed-badge"
+                    className="text-danger-text shrink-0 text-[11px] font-medium"
+                  >
+                    {tr("ai.chat.failedBadge", { default: "Failed" })}
+                  </span>
+                )}
+                {step.durationMs !== undefined && (
+                  <span
+                    data-testid="ai-chat-tool-duration"
+                    className="text-muted-foreground shrink-0 font-mono text-[10px]"
+                  >
+                    {formatStepDuration(step.durationMs)}
+                  </span>
+                )}
+              </div>
             );
             return (
               <li
@@ -342,66 +431,13 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
                     />
                   )}
                 </span>
-                {hasDrawer ? (
-                  <AiChatToolStepDetails
-                    step={step}
-                    label={labelOf(step)}
-                    jobUrl={stepJobUrl}
-                    defaultOpen={isFocused}
-                    renderContent={props.renderContent}
-                  />
-                ) : step.state === "done" && step.summary ? (
-                  <div
-                    data-testid="ai-chat-tool-done-line"
-                    className="flex min-w-0 items-center gap-1.5"
-                  >
-                    <span className="shrink-0">{labelOf(step)}</span>
-                    {/* The app's renderer draws a reply's size: the line keeps
-                        its own. */}
-                    <div className="min-w-0 leading-normal [&_*]:text-xs! [&_p]:m-0">
-                      {props.renderContent ? (
-                        props.renderContent(step.summary)
-                      ) : (
-                        <MarkdownView content={step.summary} />
-                      )}
-                    </div>
+                {extra ? (
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    {stepBody}
+                    <div data-testid="ai-chat-tool-extra">{extra}</div>
                   </div>
                 ) : (
-                  <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                    {KindIcon && (
-                      <KindIcon
-                        className="text-muted-foreground size-3 shrink-0"
-                        aria-hidden="true"
-                        data-testid={`ai-chat-tool-kind-${step.kind}`}
-                      />
-                    )}
-                    <span className="shrink-0">{labelOf(step)}</span>
-                    {step.detail ? (
-                      <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
-                        {step.detail}
-                      </span>
-                    ) : (
-                      <code className="bg-muted rounded px-1 font-mono text-[10px]">
-                        {step.name}
-                      </code>
-                    )}
-                    {step.state === "failed" && (
-                      <span
-                        data-testid="ai-chat-tool-failed-badge"
-                        className="text-danger-text shrink-0 text-[11px] font-medium"
-                      >
-                        {tr("ai.chat.failedBadge", { default: "Failed" })}
-                      </span>
-                    )}
-                    {step.durationMs !== undefined && (
-                      <span
-                        data-testid="ai-chat-tool-duration"
-                        className="text-muted-foreground shrink-0 font-mono text-[10px]"
-                      >
-                        {formatStepDuration(step.durationMs)}
-                      </span>
-                    )}
-                  </div>
+                  stepBody
                 )}
               </li>
             );

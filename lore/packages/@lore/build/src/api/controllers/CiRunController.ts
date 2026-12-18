@@ -1,7 +1,8 @@
 import { $ownsProject } from "@lore/core/api";
 import { $inject, z } from "alepha";
-import { $action } from "alepha/server";
+import { $action, BadRequestError } from "alepha/server";
 
+import { ciChildRunSchema } from "../schemas/ciChildRunSchema.ts";
 import { ciDispatchSchema } from "../schemas/ciDispatchSchema.ts";
 import { ciJobSchema } from "../schemas/ciJobSchema.ts";
 import { ciPipelineSlugSchema } from "../schemas/ciPipelineSlugSchema.ts";
@@ -32,6 +33,40 @@ export class CiRunController {
       requires: "ci:run",
       capability: { key: "build", action },
     });
+
+  listChildCiRuns = $action({
+    use: [this.readGate()],
+    method: "GET",
+    path: "/projects/:projectId/code/ci/runs/by-parent",
+    description:
+      "List child Lore CI runs spawned by one or more parent agent host job IDs (#E236, #Q5599).",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      query: z.object({
+        parentJobIds: z.string().min(1).max(1200),
+      }),
+      response: z.object({ runs: z.array(ciChildRunSchema) }),
+    },
+    handler: async ({ params, query }) => {
+      const ids = query.parentJobIds
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean);
+      if (ids.length === 0 || ids.length > 25) {
+        throw new BadRequestError("Provide between 1 and 25 parent job IDs");
+      }
+      const uuidPattern =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      for (const id of ids) {
+        if (!uuidPattern.test(id)) {
+          throw new BadRequestError(`Invalid parentJobId: ${id}`);
+        }
+      }
+      return {
+        runs: await this.orchestrator.listRunsByParent(params.projectId, ids),
+      };
+    },
+  });
 
   listCiRuns = $action({
     use: [this.readGate()],

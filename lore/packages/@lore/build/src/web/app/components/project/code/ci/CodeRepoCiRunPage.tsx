@@ -9,22 +9,15 @@ import {
 } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
-import {
-  ArrowLeft,
-  ChevronDown,
-  ChevronRight,
-  GitBranch,
-  RotateCcw,
-  Server,
-  Square,
-} from "lucide-react";
+import { ArrowLeft, GitBranch, RotateCcw, Server, Square } from "lucide-react";
 import { useState } from "react";
 
 import type { CiRunController } from "../../../../../../api/controllers/CiRunController.ts";
 import type { CiJob } from "../../../../../../api/schemas/ciJobSchema.ts";
 import { currentCodeRepoAtom } from "../../../../atoms/currentCodeRepoAtom.ts";
-import { formatCiDuration, parseCiStepLogs } from "./ciLogParser.ts";
+import { formatCiDuration } from "./ciLogParser.ts";
 import { CiStatusBadge } from "./CiStatusBadge.tsx";
+import CiStepLogsViewer from "./CiStepLogsViewer.tsx";
 
 export interface CodeRepoCiRunPageProps {
   repoSlug?: string;
@@ -55,9 +48,6 @@ const CodeRepoCiRunPage = (props: CodeRepoCiRunPageProps) => {
 
   const [selectedJobId, setSelectedJobId] = useState<string | undefined>(
     props.initialJobId,
-  );
-  const [expandedSteps, setExpandedSteps] = useState<Record<number, boolean>>(
-    {},
   );
 
   const runKey = ["ci-run", projectId, repoSlug, props.runId];
@@ -172,7 +162,6 @@ const CodeRepoCiRunPage = (props: CodeRepoCiRunPageProps) => {
     return null;
   }
 
-  const parsed = parseCiStepLogs(logsQuery.data?.stdout ?? "");
   const canRerunFailed =
     run.status === "failed" ||
     run.status === "cancelled" ||
@@ -182,13 +171,6 @@ const CodeRepoCiRunPage = (props: CodeRepoCiRunPageProps) => {
         j.status === "timed_out" ||
         j.status === "cancelled",
     );
-
-  const toggleStep = (index: number, defaultOpen: boolean) => {
-    setExpandedSteps((prev) => ({
-      ...prev,
-      [index]: !(prev[index] ?? defaultOpen),
-    }));
-  };
 
   return (
     <div className="flex flex-col gap-5" data-testid="code-ci-run">
@@ -300,7 +282,6 @@ const CodeRepoCiRunPage = (props: CodeRepoCiRunPageProps) => {
                 type="button"
                 onClick={() => {
                   setSelectedJobId(job.id);
-                  setExpandedSteps({});
                 }}
                 className={cn(
                   "flex flex-col gap-1.5 rounded-md border p-3 text-left transition-colors",
@@ -351,60 +332,11 @@ const CodeRepoCiRunPage = (props: CodeRepoCiRunPageProps) => {
                 )}
               </div>
 
-              {parsed.steps.length === 0 ? (
-                <pre className="bg-muted/40 max-h-[60vh] overflow-auto rounded-md border p-3 font-mono text-xs whitespace-pre-wrap">
-                  {parsed.preamble.length > 0
-                    ? parsed.preamble.join("\n")
-                    : logsQuery.data?.stderr || tr("code.ci.run.noLogs")}
-                </pre>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  {parsed.preamble.length > 0 && (
-                    <pre className="bg-muted/30 overflow-auto rounded-md border p-3 font-mono text-xs whitespace-pre-wrap">
-                      {parsed.preamble.join("\n")}
-                    </pre>
-                  )}
-                  {parsed.steps.map((step) => {
-                    const defaultOpen =
-                      step.status === "failed" || step.status === "running";
-                    const isOpen = expandedSteps[step.index] ?? defaultOpen;
-                    return (
-                      <div
-                        key={step.index}
-                        className="overflow-hidden rounded-md border"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => toggleStep(step.index, defaultOpen)}
-                          className="bg-muted/30 hover:bg-hover-weak flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium"
-                        >
-                          <span className="flex items-center gap-1.5">
-                            {isOpen ? (
-                              <ChevronDown className="size-3.5" />
-                            ) : (
-                              <ChevronRight className="size-3.5" />
-                            )}
-                            <span>{step.name}</span>
-                          </span>
-                          <span className="flex items-center gap-2">
-                            <span className="text-muted-foreground font-mono">
-                              {formatCiDuration(step.durationMs)}
-                            </span>
-                            <CiStatusBadge status={step.status} />
-                          </span>
-                        </button>
-                        {isOpen && (
-                          <pre className="bg-background max-h-[50vh] overflow-auto border-t p-3 font-mono text-xs whitespace-pre-wrap">
-                            {step.lines.length > 0
-                              ? step.lines.join("\n")
-                              : tr("code.ci.run.emptyStep")}
-                          </pre>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+              <CiStepLogsViewer
+                stdout={logsQuery.data?.stdout ?? ""}
+                stderr={logsQuery.data?.stderr}
+                resetKey={activeJob.id}
+              />
             </>
           ) : (
             <div className="text-muted-foreground rounded-md border border-dashed p-6 text-center text-sm">

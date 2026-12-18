@@ -172,6 +172,10 @@ export { CodeBlameJobs } from "./jobs/CodeBlameJobs.ts";
 export { CodeIndexJobs } from "./jobs/CodeIndexJobs.ts";
 export { buildCapabilityOptionsSchema } from "./schemas/buildCapabilityOptionsSchema.ts";
 export {
+  type CiChildRun,
+  ciChildRunSchema,
+} from "./schemas/ciChildRunSchema.ts";
+export {
   type CiDispatch,
   ciDispatchSchema,
 } from "./schemas/ciDispatchSchema.ts";

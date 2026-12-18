@@ -1882,4 +1882,49 @@ describe("AiChat", () => {
         .querySelector('[data-testid="custom-user-content"]'),
     ).toBeNull();
   });
+
+  it("renders renderToolExtra both folded and expanded, plus renderAfterItems", async () => {
+    const { view, say } = await mount(
+      (l) => {
+        l.streams.push([
+          { type: "conversation", conversationId },
+          { type: "tool_call", callId: "t1", name: "ci_run", input: {} },
+          { type: "tool_result", callId: "t1", name: "ci_run" },
+          { type: "text", text: "CI passed." },
+          { type: "end", reason: "stop" },
+        ]);
+      },
+      {
+        renderToolExtra: (step) =>
+          step.name === "ci_run" ? (
+            <div data-testid="custom-tool-card">Card for {step.name}</div>
+          ) : null,
+        renderAfterItems: (
+          <div data-testid="custom-after-items">Trailing fallback</div>
+        ),
+      },
+    );
+    await say("run ci");
+    await view.findByText("CI passed.");
+
+    // Visible while folded under the trace summary.
+    expect(view.getByTestId("ai-chat-tool-trace-extras")).toBeTruthy();
+    expect(view.getByTestId("custom-tool-card").textContent).toBe(
+      "Card for ci_run",
+    );
+    expect(view.getByTestId("custom-after-items").textContent).toBe(
+      "Trailing fallback",
+    );
+
+    // Expanding moves the card inline beneath the matching tool step (no duplication).
+    const toggle = view
+      .getByTestId("ai-chat-tool-trace")
+      .querySelector("button")!;
+    fireEvent.click(toggle);
+    expect(view.queryByTestId("ai-chat-tool-trace-extras")).toBeNull();
+    expect(view.getAllByTestId("custom-tool-card")).toHaveLength(1);
+    expect(view.getByTestId("ai-chat-tool-extra").textContent).toBe(
+      "Card for ci_run",
+    );
+  });
 });
