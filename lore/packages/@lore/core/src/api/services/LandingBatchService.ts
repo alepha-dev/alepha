@@ -489,6 +489,19 @@ export class LandingBatchService {
   }
 
   /**
+   * Records a diagnostic reason on a batch that was already ended without one
+   * (e.g. when a pull-request listener ends the batch during ghost-merge
+   * reconciliation before the lander can supply its reason, #Q5533).
+   */
+  async recordReasonIfEmpty(batchId: string, reason: string): Promise<void> {
+    if (!reason) return;
+    await this.batches.updateMany(
+      { id: { eq: batchId }, reason: { isNull: true } },
+      { reason: reason.slice(0, 1000) },
+    );
+  }
+
+  /**
    * The project's latest batches, newest first: a job page and the
    * project's landing history.
    */

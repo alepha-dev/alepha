@@ -232,6 +232,19 @@ export interface CodeForgePullRequest {
 export interface CodeForgeCompareResult {
   aheadBy: number;
   behindBy: number;
+  /**
+   * Git tree SHA of `base` (the default branch tip), when the forge reports it.
+   */
+  baseTreeSha?: string;
+  /**
+   * Git tree SHA of `head`, when the forge reports it.
+   */
+  headTreeSha?: string;
+  /**
+   * Git tree SHA of the merge-base commit between `base` and `head`, when the
+   * forge reports it.
+   */
+  mergeBaseTreeSha?: string;
 }
 
 export type CodeForgeMergeResult =
