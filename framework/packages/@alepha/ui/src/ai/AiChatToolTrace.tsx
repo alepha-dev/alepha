@@ -149,7 +149,6 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
   const listId = useId();
 
   const running = props.tools.findLast((step) => step.state === "running");
-  const failed = props.tools.some((step) => step.state === "failed");
   const working = Boolean(running) || Boolean(props.busy);
 
   const startedMs = props.startedAt ? Date.parse(props.startedAt) : Number.NaN;
@@ -211,14 +210,21 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
             })
           : tr("ai.chat.toolDone", { default: "Ran $1", args: [step.name] }));
 
-  const summaryOf = (tools: ReadonlyArray<AiChatToolStep>) =>
-    props.summary?.(tools) ??
-    (tools.length === 1
-      ? labelOf(tools[0])
-      : tr("ai.chat.toolsUsed", {
-          default: "Used $1 tools",
-          args: [String(tools.length)],
-        }));
+  const summaryOf = (tools: ReadonlyArray<AiChatToolStep>) => {
+    const custom = props.summary?.(tools);
+    if (custom !== undefined) return custom;
+    if (tools.length === 1) return labelOf(tools[0]);
+    const base = tr("ai.chat.toolsUsed", {
+      default: "Used $1 tools",
+      args: [String(tools.length)],
+    });
+    const failedCount = tools.filter((step) => step.state === "failed").length;
+    if (failedCount === 0) return base;
+    return tr("ai.chat.toolsUsedWithFailed", {
+      default: "$1, $2 failed",
+      args: [base, String(failedCount)],
+    });
+  };
   // While the turn works, the line sums the calls that ended and names
   // what happens now beside it, in the same row (#Q5215).
   const ended = working
@@ -253,10 +259,7 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
             setOpen((value) => !value);
           }
         }}
-        className={cn(
-          "text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded text-start text-xs",
-          failed && !working && "text-danger-text",
-        )}
+        className="text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded text-start text-xs"
       >
         {working ? (
           <Spinner className="size-3.5 shrink-0" />
@@ -319,7 +322,6 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
                 data-step-id={step.id}
                 className={cn(
                   "flex items-start gap-1.5",
-                  step.state === "failed" && "text-danger-text",
                   isFocused && "bg-hover rounded px-1",
                 )}
               >
@@ -329,7 +331,10 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
                   ) : step.state === "denied" ? (
                     <Ban className="size-3 shrink-0" aria-hidden="true" />
                   ) : step.state === "failed" ? (
-                    <X className="size-3 shrink-0" aria-hidden="true" />
+                    <X
+                      className="text-danger-text size-3 shrink-0"
+                      aria-hidden="true"
+                    />
                   ) : (
                     <Check
                       className="text-success-text size-3 shrink-0"
@@ -379,6 +384,14 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
                       <code className="bg-muted rounded px-1 font-mono text-[10px]">
                         {step.name}
                       </code>
+                    )}
+                    {step.state === "failed" && (
+                      <span
+                        data-testid="ai-chat-tool-failed-badge"
+                        className="text-danger-text shrink-0 text-[11px] font-medium"
+                      >
+                        {tr("ai.chat.failedBadge", { default: "Failed" })}
+                      </span>
                     )}
                     {step.durationMs !== undefined && (
                       <span
