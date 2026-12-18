@@ -191,4 +191,23 @@ describe("RoomList", () => {
     expect(shipping.hasAttribute("data-active")).toBe(true);
     expect(general.hasAttribute("data-active")).toBe(false);
   });
+
+  it("preserves discreet size-3.5 hash and size-3 private lock icon classes without [&_svg]:size-auto (#Q5606)", async ({
+    expect,
+  }) => {
+    await mount([room("secret-room", { private: true })]);
+
+    const row = screen.getByTestId("chat-room-row");
+    expect(row.className).not.toContain("[&_svg]:size-auto");
+    expect(row.className).toContain("[&_svg:not([class*='size-'])]:size-4");
+
+    const hashSvg = row.querySelector("svg");
+    expect(hashSvg).toBeTruthy();
+    expect(hashSvg!.getAttribute("class")).toContain("size-3.5");
+
+    const lockTrigger = screen.getByTestId("chat-room-private");
+    const lockSvg = lockTrigger.querySelector("svg");
+    expect(lockSvg).toBeTruthy();
+    expect(lockSvg!.getAttribute("class")).toContain("size-3");
+  });
 });
