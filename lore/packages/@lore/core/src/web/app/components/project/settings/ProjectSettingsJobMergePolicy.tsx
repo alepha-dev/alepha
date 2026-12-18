@@ -14,6 +14,7 @@ import { useI18n } from "alepha/react/i18n";
 
 import type { HostJobController } from "../../../../../api/controllers/HostJobController.ts";
 import type { ProjectController } from "../../../../../api/controllers/ProjectController.ts";
+import type { CodeProvider } from "../../../../../api/schemas/codeProviderSchema.ts";
 import {
   JOB_MERGE_POLICIES,
   JOB_MERGE_POLICY_DEFAULT,
@@ -35,12 +36,21 @@ import { canInProject } from "../../../helpers/projectRank.ts";
  * five-minute wait; disabled with its reason while a batch lands, and
  * absent under review.
  */
-const ProjectSettingsJobMergePolicy = () => {
+export interface ProjectSettingsJobMergePolicyProps {
+  codeProvider?: CodeProvider;
+}
+
+const ProjectSettingsJobMergePolicy = (
+  props: ProjectSettingsJobMergePolicyProps,
+) => {
   const { tr } = useI18n();
   const alepha = useAlepha();
   const projectApi = useClient<ProjectController>();
   const [project] = useStore(currentProjectAtom);
-  const policy = project?.jobMergePolicy ?? JOB_MERGE_POLICY_DEFAULT;
+  const onLore = props.codeProvider === "lore";
+  const rawPolicy = project?.jobMergePolicy ?? JOB_MERGE_POLICY_DEFAULT;
+  const policy: JobMergePolicy =
+    onLore && rawPolicy === "github" ? "lore" : rawPolicy;
   const canEdit = canInProject(project, "project:update");
 
   const save = useAction<[next: JobMergePolicy], void>(
@@ -104,12 +114,25 @@ const ProjectSettingsJobMergePolicy = () => {
 
   if (!project) return null;
 
+  const policyItems = onLore
+    ? [
+        { value: "lore", label: tr("project.github.mergePolicy.lore") },
+        { value: "review", label: tr("project.github.mergePolicy.review") },
+      ]
+    : [
+        { value: "lore", label: tr("project.github.mergePolicy.lore") },
+        { value: "github", label: tr("project.github.mergePolicy.github") },
+        { value: "review", label: tr("project.github.mergePolicy.review") },
+      ];
+
   return (
     <SettingsRow
       label={tr("project.github.mergePolicy")}
       description={
         {
-          lore: tr("project.github.mergePolicy.lore.description"),
+          lore: onLore
+            ? tr("project.github.mergePolicy.lore.loreDescription")
+            : tr("project.github.mergePolicy.lore.description"),
           github: tr("project.github.mergePolicy.github.description"),
           review: tr("project.github.mergePolicy.review.description"),
         }[policy]
@@ -126,11 +149,7 @@ const ProjectSettingsJobMergePolicy = () => {
             "aria-label": tr("project.github.mergePolicy"),
             "data-testid": "project-settings-job-merge-policy",
           }}
-          items={[
-            { value: "lore", label: tr("project.github.mergePolicy.lore") },
-            { value: "github", label: tr("project.github.mergePolicy.github") },
-            { value: "review", label: tr("project.github.mergePolicy.review") },
-          ]}
+          items={policyItems}
         />
         {policy !== "review" && jobApi.landNow.can() && (
           <Button

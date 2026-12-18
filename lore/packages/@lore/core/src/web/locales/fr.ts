@@ -433,6 +433,8 @@ export default {
   "project.github.mergePolicy.review": "Laisser en revue",
   "project.github.mergePolicy.lore.description":
     "Lore fusionne la pull request d’un job avec son application GitHub une fois au vert, et active l’auto-merge quand une file de fusion la refuse.",
+  "project.github.mergePolicy.lore.loreDescription":
+    "Lore fusionne automatiquement la pull request d’un job dès que les contrôles sont au vert et qu’aucune modification n’est demandée.",
   "project.github.mergePolicy.github.description":
     "Lore active l’auto-merge de GitHub une fois la pull request d’un job prête, et GitHub la fusionne.",
   "project.github.mergePolicy.review.description":
@@ -1439,6 +1441,7 @@ export default {
     "Une fusion : le diff est contre $1, son premier parent.",
   "code.tab.branches": "Branches",
   "code.tab.tags": "Tags",
+  "code.tab.pulls": "Pull requests",
   "code.branches.default": "Par défaut",
   "code.branches.counts": "$1 en avance, $2 en retard",
   "code.branches.compare": "Comparer avec la branche par défaut",

@@ -425,6 +425,8 @@ export default {
   "project.github.mergePolicy.review": "Leave for review",
   "project.github.mergePolicy.lore.description":
     "Lore merges a job's pull request through its GitHub App once green, and turns on auto-merge where a merge queue refuses it.",
+  "project.github.mergePolicy.lore.loreDescription":
+    "Lore merges a job's pull request automatically once checks pass and no changes are requested.",
   "project.github.mergePolicy.github.description":
     "Lore turns on GitHub's auto-merge once a job's pull request is ready, and GitHub merges it.",
   "project.github.mergePolicy.review.description":
@@ -1408,6 +1410,7 @@ export default {
   "code.commit.mergeDiff": "A merge: the diff is against $1, its first parent.",
   "code.tab.branches": "Branches",
   "code.tab.tags": "Tags",
+  "code.tab.pulls": "Pull requests",
   "code.branches.default": "Default",
   "code.branches.counts": "$1 ahead, $2 behind",
   "code.branches.compare": "Compare with the default branch",

@@ -6,6 +6,7 @@ import {
   formatReference,
   lazyPart,
   ProjectShellRegistry,
+  ResourceRailRegistry,
 } from "@lore/core/web";
 import { $inject } from "alepha";
 import { BookText, ListChecks, UsersRound } from "lucide-react";
@@ -15,6 +16,7 @@ import { currentUseCaseAtom } from "../atoms/currentUseCaseAtom.ts";
 import { REQUIREMENTS_NAV_ROUTES } from "../components/pages/requirementsNavRoutes.ts";
 import { usePersonaReferences } from "../components/personas/usePersonaReferences.ts";
 import { useRequirementReferences } from "../components/requirements/useRequirementReferences.ts";
+import { usePullRequestRequirementsRow } from "../components/traceability/usePullRequestRequirementsRow.tsx";
 import { useUseCaseReferences } from "../components/usecases/useUseCaseReferences.ts";
 
 /**
@@ -29,6 +31,7 @@ export class RequirementsShell {
   protected readonly shell = $inject(ProjectShellRegistry);
   protected readonly references = $inject(ElementReferenceRegistry);
   protected readonly suggestions = $inject(AssistantSuggestionRegistry);
+  protected readonly rails = $inject(ResourceRailRegistry);
 
   /**
    * The id an href of this project carries, or `undefined`.
@@ -239,6 +242,16 @@ export class RequirementsShell {
           import("../components/requirements/RequirementReferencePreview.tsx"),
       ),
       useReferences: useRequirementReferences,
+    });
+    // Pull request rail row (#Q5445): use cases and requirements covered by
+    // the epics linked to the pull request.
+    this.rails.register({
+      resource: "pull-request",
+      key: "requirements",
+      order: 40,
+      labelKey: "requirements.rail.pullRequest",
+      icon: ListChecks,
+      useValue: usePullRequestRequirementsRow,
     });
   }
 }

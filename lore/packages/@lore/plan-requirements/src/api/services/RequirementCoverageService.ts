@@ -7,12 +7,14 @@ import { $repository } from "alepha/orm";
 import { personas } from "../entities/personas.ts";
 import { type Requirement, requirements } from "../entities/requirements.ts";
 import { technicalEpics } from "../entities/technicalEpics.ts";
+import { useCaseCriteria } from "../entities/useCaseCriteria.ts";
 import { useCases } from "../entities/useCases.ts";
 import {
   readinessOf,
   type RequirementReadiness,
   requirementsOfRelease,
 } from "../requirementReadiness.ts";
+import type { EpicRequirementCoverage } from "../schemas/epicRequirementCoverageSchema.ts";
 import type {
   RequirementCoverage,
   RequirementImpact,
@@ -30,6 +32,7 @@ import { UseCaseService } from "./UseCaseService.ts";
 export class RequirementCoverageService {
   protected readonly requirements = $repository(requirements);
   protected readonly useCases = $repository(useCases);
+  protected readonly criteria = $repository(useCaseCriteria);
   protected readonly personas = $repository(personas);
   protected readonly personaRoles = $inject(PersonaRoleService);
   protected readonly epics = $repository(epics);
@@ -273,6 +276,96 @@ export class RequirementCoverageService {
         message: it.message,
         status: it.status,
         lastSeenAt: it.lastSeenAt,
+      })),
+    };
+  }
+
+  /**
+   * Use cases and requirements covered by the given epic numbers (#Q5445):
+   * resolves `epics.id` -> `ResourceLinkService.relationsFrom("covers", "epic",
+   * epicIds, "usecase")` -> `use_case_criteria` -> `requirements`.
+   */
+  public async epicCoverage(
+    projectId: number,
+    epicNumbers: number[],
+  ): Promise<EpicRequirementCoverage> {
+    const uniqueNumbers = [...new Set(epicNumbers)];
+    if (uniqueNumbers.length === 0) {
+      return { useCases: [], requirements: [] };
+    }
+    const epicRows = await this.epics.findMany({
+      where: {
+        projectId: { eq: projectId },
+        number: { inArray: uniqueNumbers },
+      },
+      columns: ["id"],
+    });
+    if (epicRows.length === 0) {
+      return { useCases: [], requirements: [] };
+    }
+    const coverLinks = await this.links.relationsFrom(
+      "covers",
+      "epic",
+      epicRows.map((it) => String(it.id)),
+      "usecase",
+    );
+    const useCaseIds = [
+      ...new Set(
+        coverLinks
+          .map((it) => Number(it.toId))
+          .filter((id) => Number.isFinite(id)),
+      ),
+    ];
+    if (useCaseIds.length === 0) {
+      return { useCases: [], requirements: [] };
+    }
+    const [caseRows, criteriaRows] = await Promise.all([
+      this.useCases.findMany({
+        where: {
+          projectId: { eq: projectId },
+          id: { inArray: useCaseIds },
+        },
+        columns: ["id", "number", "title", "status"],
+        orderBy: [{ column: "number", direction: "asc" }],
+      }),
+      this.criteria.findMany({
+        where: {
+          useCaseId: { inArray: useCaseIds },
+          requirementId: { isNotNull: true },
+        },
+        columns: ["requirementId"],
+      }),
+    ]);
+    const requirementIds = [
+      ...new Set(
+        criteriaRows
+          .map((it) => it.requirementId)
+          .filter((id): id is number => id != null),
+      ),
+    ];
+    const reqRows = requirementIds.length
+      ? await this.requirements.findMany({
+          where: {
+            projectId: { eq: projectId },
+            id: { inArray: requirementIds },
+          },
+          orderBy: [{ column: "number", direction: "asc" }],
+        })
+      : [];
+    const reqResources = reqRows.length
+      ? await this.requirementService.toResources(reqRows)
+      : [];
+    return {
+      useCases: caseRows.map((it) => ({
+        number: it.number,
+        title: it.title,
+        status: it.status,
+      })),
+      requirements: reqResources.map((it) => ({
+        number: it.number,
+        statement: it.statement,
+        status: it.status,
+        priority: it.priority,
       })),
     };
   }

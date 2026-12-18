@@ -9,6 +9,7 @@ import type { PullRequestController } from "@lore/core/api";
 import { currentProjectAtom } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
+import { Link } from "alepha/react/router";
 import { useState } from "react";
 
 import type { PullRequest } from "../../../../api/schemas/pullRequestSchema.ts";
@@ -89,12 +90,40 @@ const PullRequestLinks = (props: PullRequestLinksProps) => {
   );
   type Item = PullRequestLinksProps["pullRequests"][number];
 
+  const lorePullRequestPathOf = (url: string): `/${string}` | undefined => {
+    const match =
+      /^(?:https?:\/\/[^/]+)?(\/([^/]+)\/code\/[^/]+\/pulls\/\d+)(?:[/?#]|$)/.exec(
+        url,
+      );
+    if (!match) return undefined;
+    const [, path, slug] = match;
+    if (
+      project?.repositoryProvider === "lore" ||
+      (project?.slug && slug === project.slug)
+    ) {
+      return path as `/${string}`;
+    }
+    return undefined;
+  };
+
   /** The number, or the URL without its scheme; linked when it is http(s). */
   const linkedOf = (pr: Item) => {
     const label = pr.number
       ? `#${pr.number}`
       : pr.url.replace(/^https?:\/\//i, "");
-    const link = /^https?:\/\//i.test(pr.url) ? (
+    const lorePath = lorePullRequestPathOf(pr.url);
+    const link = lorePath ? (
+      <Link
+        href={lorePath}
+        className={cn(
+          textLinkUnderlineClassName,
+          "hover:text-foreground max-w-full truncate",
+        )}
+        onClick={(event) => event.stopPropagation()}
+      >
+        {label}
+      </Link>
+    ) : /^https?:\/\//i.test(pr.url) ? (
       <a
         href={pr.url}
         target="_blank"
