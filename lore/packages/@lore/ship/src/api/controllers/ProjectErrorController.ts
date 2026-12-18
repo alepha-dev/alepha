@@ -43,6 +43,10 @@ import {
   projectErrorTrendSchema,
 } from "../schemas/projectErrorTrendSchema.ts";
 import {
+  type ProjectErrorTrusted,
+  projectErrorTrustedSchema,
+} from "../schemas/projectErrorTrustedSchema.ts";
+import {
   type ProjectErrorType,
   projectErrorTypeSchema,
 } from "../schemas/projectErrorTypeSchema.ts";
@@ -151,6 +155,13 @@ export class ProjectErrorController {
          * violations (a row carrying `violation`); absent keeps both.
          */
         type: projectErrorTypeSchema.optional(),
+        /**
+         * `trusted` keeps groups trusted by a member (or server groups trusted
+         * on arrival), `untrusted` keeps groups awaiting trust; absent keeps
+         * both. Agent callers never see untrusted groups regardless of this
+         * filter (#Q5585).
+         */
+        trusted: projectErrorTrustedSchema.optional(),
         /**
          * Narrow to errors most recently reported by one sigil.
          */
@@ -1405,14 +1416,27 @@ export class ProjectErrorController {
       includeResolved?: boolean;
       status?: Array<"open" | "resolved">;
       type?: ProjectErrorType;
+      trusted?: ProjectErrorTrusted;
       sigilId?: string;
     },
     agent: boolean,
   ) {
     const statuses = query.status?.length ? query.status : undefined;
+    // Security invariant (#Q4233, #Q5585): an agent never sees untrusted
+    // groups. Requesting `trusted: "untrusted"` as an agent returns zero rows
+    // rather than relaxing the `trustedAt IS NOT NULL` gate.
+    const trustFilter = agent
+      ? query.trusted === "untrusted"
+        ? { trustedAt: { isNotNull: true }, id: { eq: -1 } }
+        : { trustedAt: { isNotNull: true } }
+      : query.trusted === "trusted"
+        ? { trustedAt: { isNotNull: true } }
+        : query.trusted === "untrusted"
+          ? { trustedAt: { isNull: true } }
+          : {};
     return {
       projectId: { eq: projectId },
-      ...(agent ? { trustedAt: { isNotNull: true } } : {}),
+      ...trustFilter,
       ...(statuses
         ? {
             status:
