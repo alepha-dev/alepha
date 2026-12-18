@@ -168,6 +168,9 @@ describe("ChatPage navigation (#Q5604)", () => {
     await waitFor(() => {
       expect(document.body.textContent).toContain("general");
     });
+    expect(
+      document.querySelector('[data-testid="chat-workspace"]')?.className,
+    ).toContain("bg-background");
     expect(pushed).toEqual([]);
 
     // Simulate the outgoing transition: `alepha.react.router.state` updates to
