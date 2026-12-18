@@ -93,8 +93,8 @@ Linux, with `apps:enabled`.
 | `bay stacks scale <stack/env> <service> <replicas>`                           | an app service at 1 to 32 replicas, live, until the file declares `x-lore.replicas` |
 | `bay stacks env <stack/env> [-] [--set KEY=VALUE]... [--unset KEY]...`        | set its variables (`-` reads `KEY=VALUE` lines from stdin), or list their names |
 | `bay stacks route <stack/env> [--route service=domain]... [--base-domain D]`  | its full-domain routes (replacing them all) and base domain; deploy again to apply |
-| `bay stacks backup <stack/env> <service>`                                     | back up one service now, by its `x-lore.backup`                                 |
-| `bay stacks backups <stack/env> <service>`                                    | one service's backups, newest first                                             |
+| `bay stacks backup <stack/env> <service> [--tag T] [--policy JSON\|-\|clear] [--json]` | back up one service now by its `x-lore.backup`, or set/clear its operator backup policy |
+| `bay stacks backups <stack/env> <service> [--plan] [--json]`                  | one service's policy line and backups, newest first, or `--plan` to explain retention |
 | `bay stacks restore <stack/env> <service> [--backup K]`                       | put a service's backup back (the newest by default)                             |
 
 See [Stacks](/bay/docs/guides-stacks).

@@ -17,7 +17,7 @@ failure is somebody believing it covers more than it does.
 | `APP_SECRET`                 | yes, with the databases | each backup carries it; a machine connected to Lore also gets it from Lore. [See below](#the-signing-key)  |
 | `storage/` (uploads)         | no                      | `apps:storage` + `bay apps storage migrate`: [uploads live in a bucket](#moving-uploads-to-a-bucket)         |
 | the rest of `.env`           | no                      | secrets are deployed again with the app; [the rest is lost](#disaster-recovery)                              |
-| a stack service              | when it declares a hook | `x-lore.backup`, see [Stacks](/bay/docs/guides-stacks#backups-and-volumes)                                   |
+| a stack service              | when it declares a hook | `x-lore.backup` (scheduled under the same policy layers), see [Stacks](/bay/docs/guides-stacks#backups-and-volumes) |
 | an image app, a static site  | nothing to back up      | Bay provisions no database for them: keep state in a stack service or a bucket                               |
 
 ## Where backups go
@@ -168,8 +168,8 @@ anyone. A machine connected to Lore reports the same to it after every backup.
 | --------- | --------------------------------------------------------------------------- |
 | built-in  | Bay: schedule off, `0 3 * * *`, keep 14, 5 pre-deploy, restore test every 7 days |
 | global    | `apps:backup:enabled`, `apps:backup:schedule` and `apps:backup:policy`      |
-| app       | the deploy: `bay apps deploy --backup-policy '<json>'`                       |
-| operator  | `bay apps backup <app> --policy '<json>'`, kept across deploys               |
+| app       | the deploy: `bay apps deploy --backup-policy '<json>'` (or `x-lore.backup.policy` on a stack service) |
+| operator  | `bay apps backup <app> --policy '<json>'` (or `bay stacks backup <stack> <service> --policy '<json>'`), kept across deploys |
 
 A layer sets only what it names; the rest comes from below. `--policy -`
 reads the JSON from stdin, and `--policy clear` removes the operator layer. A
@@ -221,6 +221,11 @@ kept, and when it is under half the size of the largest of the last 30 days,
 the newest backup of normal size is kept too, so an emptied database never
 pushes the real data out. An unfinished upload is deleted once it is older
 than the oldest backup kept and has been abandoned long enough.
+
+When a bucket lock (such as an R2 Bucket Lock retention rule) refuses deletion
+with `ObjectLockedByBucketPolicy`, Bay deletes manifests first, skips the
+locked backup without deleting its data or failing the backup, and retries on
+a later run once the lock expires.
 
 ```bash
 bay apps backup myapp/production --plan     # what each rule keeps, what the next prune deletes, and why

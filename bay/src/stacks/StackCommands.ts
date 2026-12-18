@@ -8,6 +8,7 @@ import { $logger } from "alepha/logger";
 import { Apps } from "../apps/Apps.ts";
 import { appsRestartOn } from "../apps/appsRestartOn.ts";
 import { Backups } from "../backups/Backups.ts";
+import { policyLine } from "../backups/policy.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
@@ -96,12 +97,13 @@ export class StackCommands {
         : undefined,
     );
     this.backups.serviceDumps = {
-      backup: (stack, env, service) =>
-        this.stackBackups.backup(stack, env, service),
+      backup: (stack, env, service, options) =>
+        this.stackBackups.backup(stack, env, service, options),
       list: (stack, env, service) =>
         this.stackBackups.list(stack, env, service),
       restore: (stack, env, service, key) =>
         this.stackBackups.restore(stack, env, service, key),
+      isStopped: (stack, env) => this.stacks.get(stack, env)?.stopped === true,
     };
     this.registerCommands();
     this.registerRoutes();
@@ -322,15 +324,39 @@ export class StackCommands {
     this.control.route("POST", "/v1/stacks/backup", ({ body }) =>
       refusing(async () => {
         const { stack, env } = keyOf(body);
-        const service = textOf((body as { service?: unknown }).service);
-        return { backup: await this.stackBackups.backup(stack, env, service) };
+        const b = body as { service?: unknown; tag?: unknown };
+        const service = textOf(b.service);
+        const tag = typeof b.tag === "string" ? b.tag : undefined;
+        return {
+          backup: await this.stackBackups.backup(stack, env, service, {
+            trigger: "manual",
+            tag,
+          }),
+        };
+      }),
+    );
+    this.control.route("POST", "/v1/stacks/backup/policy", ({ body }) =>
+      refusing(async () => {
+        const { stack, env } = keyOf(body);
+        const b = body as { service?: unknown; policy?: unknown };
+        const effective = await this.stackBackups.setPolicy(
+          stack,
+          env,
+          textOf(b.service),
+          b.policy,
+        );
+        return { policy: policyLine(effective) };
       }),
     );
     this.control.route("POST", "/v1/stacks/backups", ({ body }) =>
       refusing(async () => {
         const { stack, env } = keyOf(body);
-        const service = textOf((body as { service?: unknown }).service);
-        return { backups: await this.stackBackups.list(stack, env, service) };
+        const b = body as { service?: unknown; plan?: unknown };
+        const service = textOf(b.service);
+        if (b.plan === true) {
+          return { plan: await this.stackBackups.plan(stack, env, service) };
+        }
+        return this.stackBackups.summary(stack, env, service);
       }),
     );
     this.control.route("POST", "/v1/stacks/restore", ({ body }) =>
