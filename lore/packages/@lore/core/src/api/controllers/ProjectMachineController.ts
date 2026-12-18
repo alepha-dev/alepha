@@ -498,6 +498,48 @@ export class ProjectMachineController {
     },
   });
 
+  getDefaultCiMachine = $action({
+    use: [$ownsProject({ requires: "machine:read", param: "projectId" })],
+    method: "GET",
+    path: "/projects/:projectId/machines/default-ci",
+    description: "Get the project's preferred default machine for Lore CI.",
+    schema: {
+      params: ProjectMachineController.PROJECT,
+      response: z.object({ defaultCiMachineId: z.uuid().nullable() }),
+    },
+    handler: async ({ params }) => ({
+      defaultCiMachineId: await this.console.getDefaultCi(params.projectId),
+    }),
+  });
+
+  setDefaultCiMachine = $action({
+    use: [$ownsProject({ requires: "machine:update", param: "projectId" })],
+    method: "PUT",
+    path: "/projects/:projectId/machines/default-ci",
+    description:
+      "Set or clear the project's preferred default machine for Lore CI.",
+    schema: {
+      params: ProjectMachineController.PROJECT,
+      body: z.object({ machineId: z.uuid().nullable() }),
+      response: z.object({ defaultCiMachineId: z.uuid().nullable() }),
+    },
+    handler: async ({ params, body, user }) => {
+      const defaultCiMachineId = await this.console.setDefaultCi(
+        params.projectId,
+        body.machineId,
+      );
+      await this.audits.machine.logSuccess("update", {
+        ...this.audits.actor(user!),
+        ...this.audits.scope(params.projectId),
+        resourceType: "machine",
+        resourceId: defaultCiMachineId ?? "none",
+        description: "default-ci",
+        metadata: { defaultCiMachineId },
+      });
+      return { defaultCiMachineId };
+    },
+  });
+
   lendMachine = $action({
     use: [$ownsProject({ requires: "machine:lend", param: "projectId" })],
     method: "POST",

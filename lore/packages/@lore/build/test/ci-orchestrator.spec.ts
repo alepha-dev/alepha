@@ -1,0 +1,756 @@
+import {
+  HostJobService,
+  HostJobSpecService,
+  MachineCommandTransport,
+  MachineConsoleService,
+  ProjectRepositoryService,
+  PullRequestStateService,
+  type WorkflowRunChange,
+} from "@lore/core/api";
+import {
+  hostJobs,
+  type Machine,
+  machineCommands,
+  projects,
+} from "@lore/core/schemas";
+import {
+  ackMachineCommand,
+  createTestMachine,
+  setTestRunners,
+} from "@lore/core/testing/machines";
+import { $repository } from "alepha/orm";
+import { afterEach, describe, it } from "vitest";
+
+import {
+  CiOrchestratorService,
+  CiPipelineService,
+  CiSchedulerService,
+  CiSecretService,
+  CodePullRequestService,
+  codeCiJobs,
+  codeCiRuns,
+  codeCommitStatuses,
+  codePullRequests,
+  LoreCodeForgeProvider,
+} from "../src/api/index.ts";
+import { bootCodeRepo, type CodeRepoContext } from "./fixtures/codeRepo.ts";
+
+class RecordingTransport extends MachineCommandTransport {
+  public readonly pushed: Array<{ machineId: string; frame: unknown }> = [];
+  override async push(
+    machine: Machine,
+    frame: Parameters<MachineCommandTransport["push"]>[1],
+  ): Promise<boolean> {
+    this.pushed.push({ machineId: machine.id, frame });
+    return true;
+  }
+}
+
+class OrchestratorProbe {
+  public readonly runs = $repository(codeCiRuns);
+  public readonly ciJobs = $repository(codeCiJobs);
+  public readonly hostJobs = $repository(hostJobs);
+  public readonly commands = $repository(machineCommands);
+  public readonly projects = $repository(projects);
+  public readonly statuses = $repository(codeCommitStatuses);
+  public readonly prs = $repository(codePullRequests);
+}
+
+async function bootCiWorld(): Promise<
+  CodeRepoContext & { probe: OrchestratorProbe }
+> {
+  const ctx = await bootCodeRepo({
+    probes: [OrchestratorProbe],
+    providers: [{ provide: MachineCommandTransport, use: RecordingTransport }],
+  });
+  return { ...ctx, probe: ctx.alepha.inject(OrchestratorProbe) };
+}
+
+describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
+  let ctx: (CodeRepoContext & { probe: OrchestratorProbe }) | undefined;
+
+  afterEach(async () => {
+    await ctx?.stop();
+    ctx = undefined;
+  });
+
+  async function finishHostJob(
+    world: CodeRepoContext & { probe: OrchestratorProbe },
+    hostJobId: string,
+    status: "done" | "failed",
+    extras?: {
+      reason?: string;
+      ciSteps?: Array<{
+        index: number;
+        name: string;
+        status: "succeeded" | "failed" | "skipped" | "timed_out" | "cancelled";
+        exitCode?: number;
+        durationMs: number;
+      }>;
+    },
+  ) {
+    const row = await world.probe.hostJobs.getById(hostJobId);
+    if (!row.commandId || !row.machineId) {
+      throw new Error(`Host job ${hostJobId} has no commandId or machineId`);
+    }
+    await ackMachineCommand(world.alepha, row.machineId, {
+      id: row.commandId,
+      status: "running",
+    });
+    await ackMachineCommand(world.alepha, row.machineId, {
+      id: row.commandId,
+      status,
+      ...(extras?.reason ? { reason: extras.reason } : {}),
+      ...(extras?.ciSteps
+        ? {
+            outcome: {
+              status: status === "done" ? "done" : "failed",
+              exitCode: status === "done" ? 0 : 1,
+              ciSteps: extras.ciSteps,
+            },
+          }
+        : {}),
+    });
+  }
+
+  async function connectRepo(world: CodeRepoContext) {
+    const forge = world.alepha.inject(LoreCodeForgeProvider);
+    const projectRepos = world.alepha.inject(ProjectRepositoryService);
+    const repoInfo = await forge.getProjectRepository(
+      world.projectId,
+      { id: world.repository.id },
+      { baseUrl: "http://localhost" },
+    );
+    await projectRepos.connectAccountless({
+      projectId: world.projectId,
+      user: world.owner,
+      provider: "lore",
+      baseUrl: "http://localhost",
+      repository: repoInfo,
+      cloneUrl: `http://localhost/${world.projectSlug}/${world.repository.slug}.git`,
+    });
+  }
+
+  it("fans out parallel DAG jobs across 2 pool machines on the write lane, advances downstream needs, and syncs code_commit_statuses", async ({
+    expect,
+  }) => {
+    ctx = await bootCiWorld();
+    await connectRepo(ctx);
+    const pipelines = ctx.alepha.inject(CiPipelineService);
+    const orchestrator = ctx.alepha.inject(CiOrchestratorService);
+    const prs = ctx.alepha.inject(CodePullRequestService);
+    const forge = ctx.alepha.inject(LoreCodeForgeProvider);
+
+    const m1 = await createTestMachine(ctx.alepha, {
+      projectId: ctx.projectId,
+      slug: "runner-a",
+    });
+    const m2 = await createTestMachine(ctx.alepha, {
+      projectId: ctx.projectId,
+      slug: "runner-b",
+    });
+    await setTestRunners(ctx.alepha, m1.id, {
+      lanes: { write: 1, read: 1, chat: 1 },
+    });
+    await setTestRunners(ctx.alepha, m2.id, {
+      lanes: { write: 1, read: 1, chat: 1 },
+    });
+
+    const machineConsole = ctx.alepha.inject(MachineConsoleService);
+    await machineConsole.setDefaultCi(ctx.projectId, m2.id);
+    expect(await machineConsole.getDefaultCi(ctx.projectId)).toBe(m2.id);
+
+    ctx.history.commit("init", { "README.md": "v1\n" });
+    ctx.history.checkout("-b", "feat/dag");
+    const headSha = ctx.history.commit("feat", {
+      "src/app.ts": "export const x = 1;\n",
+    });
+    ctx.history.push();
+
+    await pipelines.create(
+      ctx.projectId,
+      ctx.repository.slug,
+      {
+        slug: "verify",
+        name: "Verify",
+        triggers: { pull_request: { branches: ["main"] } },
+        jobs: {
+          lint: { steps: [{ name: "Lint", run: "echo lint" }] },
+          test: { steps: [{ name: "Test", run: "echo test" }] },
+          package: {
+            needs: ["lint", "test"],
+            steps: [{ name: "Package", run: "echo pkg" }],
+          },
+        },
+      },
+      ctx.owner,
+    );
+
+    const conn = await ctx.alepha
+      .inject(ProjectRepositoryService)
+      .latestOf(ctx.projectId);
+    expect(await forge.hasCiPipelines(conn!)).toBe(true);
+
+    const pr = await prs.create(ctx.repository, ctx.owner, {
+      title: "DAG PR",
+      headRef: "feat/dag",
+      baseRef: "main",
+    });
+
+    const runs = await orchestrator.listRuns(
+      ctx.projectId,
+      ctx.repository.slug,
+      {},
+    );
+    expect(runs).toHaveLength(1);
+    const run = runs[0];
+    expect(run.runNumber).toBe(1);
+    expect(run.event).toBe("pull_request");
+    expect(run.sha).toBe(headSha);
+    expect(run.pullRequestNumber).toBe(pr.number);
+
+    const detail1 = await orchestrator.getRun(
+      ctx.projectId,
+      ctx.repository.slug,
+      run.id,
+    );
+    const lintJob = detail1.jobs.find((j) => j.jobKey === "lint")!;
+    const testJob = detail1.jobs.find((j) => j.jobKey === "test")!;
+    const pkgJob = detail1.jobs.find((j) => j.jobKey === "package")!;
+
+    expect(lintJob.status).toBe("running");
+    expect(testJob.status).toBe("running");
+    expect(pkgJob.status).toBe("queued");
+    expect(new Set([lintJob.machineId, testJob.machineId])).toEqual(
+      new Set([m1.id, m2.id]),
+    );
+    expect(lintJob.machineId).toBe(m2.id);
+
+    const statuses1 = await ctx.probe.statuses.findMany({
+      where: { repositoryId: { eq: ctx.repository.id }, sha: { eq: headSha } },
+    });
+    expect(statuses1).toHaveLength(3);
+    expect(statuses1.every((s) => s.state === "pending")).toBe(true);
+    const expectedPrefix = `/${ctx.projectSlug}/code/${ctx.repository.slug}/ci/runs/${run.id}?job=`;
+    expect(
+      statuses1.every((s) => s.targetUrl?.startsWith(expectedPrefix)),
+    ).toBe(true);
+
+    // Complete lint -> package stays queued until test finishes.
+    await finishHostJob(ctx, lintJob.hostJobId!, "done", {
+      ciSteps: [
+        {
+          index: 0,
+          name: "Lint",
+          status: "succeeded",
+          exitCode: 0,
+          durationMs: 120,
+        },
+      ],
+    });
+    const detail2 = await orchestrator.getRun(
+      ctx.projectId,
+      ctx.repository.slug,
+      run.id,
+    );
+    expect(detail2.jobs.find((j) => j.jobKey === "lint")?.status).toBe(
+      "succeeded",
+    );
+    expect(
+      detail2.jobs.find((j) => j.jobKey === "lint")?.stepsSummary,
+    ).toHaveLength(1);
+    expect(detail2.jobs.find((j) => j.jobKey === "package")?.status).toBe(
+      "queued",
+    );
+
+    // Complete test -> package dispatches!
+    await finishHostJob(ctx, testJob.hostJobId!, "done");
+    const detail3 = await orchestrator.getRun(
+      ctx.projectId,
+      ctx.repository.slug,
+      run.id,
+    );
+    const pkgRunning = detail3.jobs.find((j) => j.jobKey === "package")!;
+    expect(pkgRunning.status).toBe("running");
+    expect(pkgRunning.hostJobId).toBeTruthy();
+
+    // Complete package -> run succeeds and all 3 commit statuses are passing!
+    await finishHostJob(ctx, pkgRunning.hostJobId!, "done");
+    const detail4 = await orchestrator.getRun(
+      ctx.projectId,
+      ctx.repository.slug,
+      run.id,
+    );
+    expect(detail4.status).toBe("succeeded");
+    const statusesFinal = await ctx.probe.statuses.findMany({
+      where: { repositoryId: { eq: ctx.repository.id }, sha: { eq: headSha } },
+    });
+    expect(statusesFinal.every((s) => s.state === "passing")).toBe(true);
+
+    // Deleting m2 clears defaultCiMachineId.
+    await machineConsole.delete(m2);
+    expect(await machineConsole.getDefaultCi(ctx.projectId)).toBeNull();
+  });
+
+  it("supports parentJobId child CI dispatch, queued-run promotion, and refuses defaultBranch or non-running parent", async ({
+    expect,
+  }) => {
+    ctx = await bootCiWorld();
+    const pipelines = ctx.alepha.inject(CiPipelineService);
+    const orchestrator = ctx.alepha.inject(CiOrchestratorService);
+    const hostJobsSvc = ctx.alepha.inject(HostJobService);
+    const specService = ctx.alepha.inject(HostJobSpecService);
+
+    const m1 = await createTestMachine(ctx.alepha, {
+      projectId: ctx.projectId,
+      slug: "runner-child",
+    });
+    await setTestRunners(ctx.alepha, m1.id, {
+      lanes: { write: 1, read: 1, chat: 1 },
+    });
+
+    const mainSha = ctx.history.commit("init", { "README.md": "v1\n" });
+    ctx.history.checkout("-b", "feat/child");
+    const headSha = ctx.history.commit("child commit", { "a.txt": "hello\n" });
+    ctx.history.push();
+
+    const pipeline = await pipelines.create(
+      ctx.projectId,
+      ctx.repository.slug,
+      {
+        slug: "pr-check",
+        name: "PR Check",
+        triggers: { pull_request: { branches: ["main"] } },
+        jobs: {
+          check: { steps: [{ name: "Check", run: "echo ok" }] },
+        },
+      },
+      ctx.owner,
+    );
+
+    const parent = await hostJobsSvc.start({
+      projectId: ctx.projectId,
+      machineId: m1.id,
+      kind: "agent",
+      input: {
+        agent: "claude",
+        hostLogin: true,
+        workspace: "child-test",
+        source: { mode: "write", branch: "feat/child" },
+        prompt: "work feature",
+        timeoutSeconds: 600,
+      },
+    });
+    const parentRow = await ctx.probe.hostJobs.getById(parent.id);
+    await ackMachineCommand(ctx.alepha, parentRow.machineId!, {
+      id: parentRow.commandId!,
+      status: "running",
+    });
+
+    // Enqueue standalone PR run while m1's write lane is occupied -> stays queued.
+    await orchestrator.onPullRequest(ctx.repository, {
+      number: 1,
+      headRef: "feat/child",
+      baseRef: "main",
+      headSha,
+      baseSha: mainSha,
+    });
+    const beforePromote = await orchestrator.listRuns(
+      ctx.projectId,
+      ctx.repository.slug,
+      {},
+    );
+    expect(beforePromote).toHaveLength(1);
+    expect(beforePromote[0].status).toBe("queued");
+
+    // runChild promotes the queued run instead of duplicating it!
+    const promoted = await orchestrator.runChild({
+      projectId: ctx.projectId,
+      repoSlug: ctx.repository.slug,
+      pipelineSlug: pipeline.slug,
+      ref: "feat/child",
+      sha: headSha,
+      parentJobId: parent.id,
+      user: ctx.owner,
+    });
+    expect(promoted.id).toBe(beforePromote[0].id);
+    expect(promoted.parentJobId).toBe(parent.id);
+    expect(promoted.jobs[0].status).toBe("running");
+    expect(promoted.jobs[0].machineId).toBe(m1.id);
+    expect(promoted.jobs[0].hostJobId).toBeTruthy();
+
+    const childHostJob = await hostJobsSvc.getRow(promoted.jobs[0].hostJobId!);
+    const spec = (await specService.spec(
+      childHostJob,
+      "http://localhost:3000",
+    )) as Record<string, unknown>;
+    expect(spec.kind).toBe("ci");
+    expect(spec.parentCommandId).toBe(parentRow.commandId);
+    expect(spec.lane).toBe("write");
+
+    await expect(
+      orchestrator.runChild({
+        projectId: ctx.projectId,
+        repoSlug: ctx.repository.slug,
+        pipelineSlug: pipeline.slug,
+        ref: "main",
+        sha: mainSha,
+        parentJobId: parent.id,
+        user: ctx.owner,
+      }),
+    ).rejects.toThrow(/default branch/i);
+  });
+
+  it("skips unmatched path-filtered pipelines without creating commit statuses, supersedes PR runs, and triggers push pipelines on PR merge", async ({
+    expect,
+  }) => {
+    ctx = await bootCiWorld();
+    const pipelines = ctx.alepha.inject(CiPipelineService);
+    const orchestrator = ctx.alepha.inject(CiOrchestratorService);
+    const prs = ctx.alepha.inject(CodePullRequestService);
+
+    const m1 = await createTestMachine(ctx.alepha, {
+      projectId: ctx.projectId,
+      slug: "runner-c",
+    });
+    await setTestRunners(ctx.alepha, m1.id, {
+      lanes: { write: 2, read: 1, chat: 1 },
+    });
+
+    ctx.history.commit("init", { "README.md": "v1\n" });
+    ctx.history.push();
+
+    await pipelines.create(
+      ctx.projectId,
+      ctx.repository.slug,
+      {
+        slug: "src-verify",
+        name: "Src Verify",
+        triggers: {
+          pull_request: { branches: ["main"], paths: ["src/**"] },
+        },
+        jobs: {
+          test: { steps: [{ name: "Test", run: "echo test" }] },
+        },
+      },
+      ctx.owner,
+    );
+
+    await pipelines.create(
+      ctx.projectId,
+      ctx.repository.slug,
+      {
+        slug: "deploy-main",
+        name: "Deploy Main",
+        triggers: { push: { branches: ["main"] } },
+        jobs: {
+          deploy: { steps: [{ name: "Deploy", run: "echo deploy" }] },
+        },
+      },
+      ctx.owner,
+    );
+
+    // 1. Docs-only PR triggers 0 runs and 0 commit statuses.
+    ctx.history.checkout("-b", "docs/readme");
+    const docsSha = ctx.history.commit("docs", { "docs/guide.md": "hi\n" });
+    ctx.history.push();
+    await prs.create(ctx.repository, ctx.owner, {
+      title: "Docs PR",
+      headRef: "docs/readme",
+      baseRef: "main",
+    });
+    expect(
+      await orchestrator.listRuns(ctx.projectId, ctx.repository.slug, {}),
+    ).toHaveLength(0);
+    expect(
+      await ctx.probe.statuses.findMany({
+        where: {
+          repositoryId: { eq: ctx.repository.id },
+          sha: { eq: docsSha },
+        },
+      }),
+    ).toHaveLength(0);
+
+    // 2. Src PR triggers run #1; newer push supersedes run #1 with run #2.
+    ctx.history.checkout("main");
+    ctx.history.checkout("-b", "feat/code");
+    const sha1 = ctx.history.commit("a", {
+      "src/a.ts": "export const a = 1;\n",
+    });
+    ctx.history.push();
+    const codePr = await prs.create(ctx.repository, ctx.owner, {
+      title: "Code PR",
+      headRef: "feat/code",
+      baseRef: "main",
+    });
+    const runsAfterCreate = await orchestrator.listRuns(
+      ctx.projectId,
+      ctx.repository.slug,
+      {},
+    );
+    expect(runsAfterCreate).toHaveLength(1);
+    expect(runsAfterCreate[0].sha).toBe(sha1);
+
+    const sha2 = ctx.history.commit("b", {
+      "src/a.ts": "export const a = 2;\n",
+    });
+    ctx.history.push();
+    await prs.syncAfterPush(
+      ctx.repository,
+      [{ ref: "refs/heads/feat/code", oldId: sha1, newId: sha2 }],
+      ctx.owner,
+    );
+
+    const run1After = await orchestrator.getRun(
+      ctx.projectId,
+      ctx.repository.slug,
+      runsAfterCreate[0].id,
+    );
+    expect(run1After.status).toBe("cancelled");
+
+    const runsAfterSync = await orchestrator.listRuns(
+      ctx.projectId,
+      ctx.repository.slug,
+      {},
+    );
+    const run2 = runsAfterSync.find((r) => r.sha === sha2)!;
+    expect(run2).toBeDefined();
+    expect(run2.status).toBe("running");
+
+    const run2Detail = await orchestrator.getRun(
+      ctx.projectId,
+      ctx.repository.slug,
+      run2.id,
+    );
+    await finishHostJob(ctx, run2Detail.jobs[0].hostJobId!, "done");
+
+    // 3. Merging the PR via CodePullRequestService.merge() triggers Deploy Main!
+    await prs.merge(ctx.repository, codePr.number, ctx.owner, {
+      strategy: "squash",
+    });
+    const allRuns = await orchestrator.listRuns(
+      ctx.projectId,
+      ctx.repository.slug,
+      {},
+    );
+    const deployRun = allRuns.find((r) => r.pipelineSlug === "deploy-main");
+    expect(deployRun).toBeDefined();
+    expect(deployRun?.event).toBe("push");
+    expect(deployRun?.ref).toBe("main");
+  });
+
+  it("enforces protectedOnly secrets at pull time, supports rerunFailed, skips downstream jobs on failure, and emits workflow_run.failed on default branch", async ({
+    expect,
+  }) => {
+    ctx = await bootCiWorld();
+    const pipelines = ctx.alepha.inject(CiPipelineService);
+    const secrets = ctx.alepha.inject(CiSecretService);
+    const orchestrator = ctx.alepha.inject(CiOrchestratorService);
+    const specService = ctx.alepha.inject(HostJobSpecService);
+    const hostJobsSvc = ctx.alepha.inject(HostJobService);
+    const prStates = ctx.alepha.inject(PullRequestStateService);
+
+    // Connect this Lore repo to the project so workflow_run.failed emits.
+    await connectRepo(ctx);
+
+    const workflowEvents: WorkflowRunChange[] = [];
+    prStates.onWorkflowRun(async (change) => {
+      workflowEvents.push(change);
+    });
+
+    const m1 = await createTestMachine(ctx.alepha, {
+      projectId: ctx.projectId,
+      slug: "runner-sec",
+    });
+    await setTestRunners(ctx.alepha, m1.id, {
+      lanes: { write: 2, read: 1, chat: 1 },
+    });
+
+    const mainSha = ctx.history.commit("init", { "README.md": "v1\n" });
+    ctx.history.checkout("-b", "feat/sec");
+    const prSha = ctx.history.commit("feat", { "x.txt": "x\n" });
+    ctx.history.push();
+
+    await secrets.set(
+      ctx.projectId,
+      "PUBLIC_TOKEN",
+      { value: "pub-123", protectedOnly: false },
+      ctx.owner,
+    );
+    await secrets.set(
+      ctx.projectId,
+      "DEPLOY_KEY",
+      { value: "super-secret-456", protectedOnly: true },
+      ctx.owner,
+    );
+
+    const pipeline = await pipelines.create(
+      ctx.projectId,
+      ctx.repository.slug,
+      {
+        slug: "release",
+        name: "Release",
+        triggers: {
+          push: { branches: ["main"] },
+          pull_request: { branches: ["main"] },
+          dispatch: {},
+        },
+        jobs: {
+          build: {
+            secrets: ["PUBLIC_TOKEN"],
+            steps: [{ name: "Build", run: "echo build" }],
+          },
+          deploy: {
+            needs: ["build"],
+            secrets: ["PUBLIC_TOKEN", "DEPLOY_KEY"],
+            steps: [{ name: "Deploy", run: "echo deploy" }],
+          },
+        },
+      },
+      ctx.owner,
+    );
+
+    // 1. PR run must NOT receive protectedOnly secret DEPLOY_KEY.
+    await orchestrator.onPullRequest(ctx.repository, {
+      number: 10,
+      headRef: "feat/sec",
+      baseRef: "main",
+      headSha: prSha,
+      baseSha: mainSha,
+    });
+    const prRun = (
+      await orchestrator.listRuns(ctx.projectId, ctx.repository.slug, {})
+    )[0];
+    const prRunDetail = await orchestrator.getRun(
+      ctx.projectId,
+      ctx.repository.slug,
+      prRun.id,
+    );
+    const prBuildJob = prRunDetail.jobs.find((j) => j.jobKey === "build")!;
+    await finishHostJob(ctx, prBuildJob.hostJobId!, "done");
+
+    const prRunAfterBuild = await orchestrator.getRun(
+      ctx.projectId,
+      ctx.repository.slug,
+      prRun.id,
+    );
+    const prDeployJob = prRunAfterBuild.jobs.find(
+      (j) => j.jobKey === "deploy",
+    )!;
+    const prDeployHostJob = await hostJobsSvc.getRow(prDeployJob.hostJobId!);
+    expect(JSON.stringify(prDeployHostJob.input)).not.toContain("pub-123");
+    expect(JSON.stringify(prDeployHostJob.input)).not.toContain(
+      "super-secret-456",
+    );
+
+    // Build job (non-protected secret only) receives PUBLIC_TOKEN.
+    const prBuildHostJob = await hostJobsSvc.getRow(prBuildJob.hostJobId!);
+    const prBuildSpec = (await specService.spec(
+      prBuildHostJob,
+      "http://localhost:3000",
+    )) as { secrets?: Record<string, string> };
+    expect(prBuildSpec.secrets).toEqual({ PUBLIC_TOKEN: "pub-123" });
+
+    // Deploy job (references protectedOnly DEPLOY_KEY) MUST be refused on PR!
+    await expect(
+      specService.spec(prDeployHostJob, "http://localhost:3000"),
+    ).rejects.toThrow(/protected/i);
+
+    // 2. Default-branch push run DOES receive DEPLOY_KEY; failure emits workflow_run.failed.
+    await orchestrator.onPush(
+      ctx.repository,
+      [{ ref: "refs/heads/main", oldId: "0".repeat(40), newId: mainSha }],
+      ctx.owner,
+    );
+    const mainRuns = await orchestrator.listRuns(
+      ctx.projectId,
+      ctx.repository.slug,
+      { pipelineSlug: pipeline.slug, event: "push" },
+    );
+    const mainRun = mainRuns[0];
+    const mainDetail1 = await orchestrator.getRun(
+      ctx.projectId,
+      ctx.repository.slug,
+      mainRun.id,
+    );
+    const mainBuild = mainDetail1.jobs.find((j) => j.jobKey === "build")!;
+    await finishHostJob(ctx, mainBuild.hostJobId!, "done");
+
+    const mainDetail2 = await orchestrator.getRun(
+      ctx.projectId,
+      ctx.repository.slug,
+      mainRun.id,
+    );
+    const mainDeploy = mainDetail2.jobs.find((j) => j.jobKey === "deploy")!;
+    const mainDeployHostJob = await hostJobsSvc.getRow(mainDeploy.hostJobId!);
+    const mainSpec = (await specService.spec(
+      mainDeployHostJob,
+      "http://localhost:3000",
+    )) as { secrets?: Record<string, string> };
+    expect(mainSpec.secrets).toEqual({
+      PUBLIC_TOKEN: "pub-123",
+      DEPLOY_KEY: "super-secret-456",
+    });
+
+    await finishHostJob(ctx, mainDeploy.hostJobId!, "failed", {
+      reason: "deploy failed",
+    });
+    const mainFailed = await orchestrator.getRun(
+      ctx.projectId,
+      ctx.repository.slug,
+      mainRun.id,
+    );
+    expect(mainFailed.status).toBe("failed");
+    expect(workflowEvents).toHaveLength(1);
+    expect(workflowEvents[0].conclusion).toBe("failure");
+    expect(workflowEvents[0].id).toBe(mainRun.runNumber);
+
+    // 3. rerunFailed creates a NEW run with rerunOfRunId, preserving build as succeeded!
+    const rerun = await orchestrator.rerun(
+      ctx.projectId,
+      ctx.repository.slug,
+      mainRun.id,
+      { failedOnly: true },
+      ctx.owner,
+    );
+    expect(rerun.id).not.toBe(mainRun.id);
+    expect(rerun.rerunOfRunId).toBe(mainRun.id);
+    expect(rerun.jobs.find((j) => j.jobKey === "build")?.status).toBe(
+      "succeeded",
+    );
+    expect(rerun.jobs.find((j) => j.jobKey === "deploy")?.status).toBe(
+      "running",
+    );
+
+    // Free the write slots from previous runs before dispatching.
+    await finishHostJob(ctx, prDeployJob.hostJobId!, "failed");
+    await finishHostJob(
+      ctx,
+      rerun.jobs.find((j) => j.jobKey === "deploy")!.hostJobId!,
+      "done",
+    );
+
+    // 4. Upstream failure skips downstream jobs.
+    const dispatchRun = await orchestrator.dispatch(
+      ctx.projectId,
+      ctx.repository.slug,
+      pipeline.slug,
+      { ref: "main" },
+      ctx.owner,
+    );
+    const dispatchBuild = dispatchRun.jobs.find((j) => j.jobKey === "build")!;
+    await finishHostJob(ctx, dispatchBuild.hostJobId!, "failed");
+    const dispatchAfter = await orchestrator.getRun(
+      ctx.projectId,
+      ctx.repository.slug,
+      dispatchRun.id,
+    );
+    expect(dispatchAfter.status).toBe("failed");
+    expect(dispatchAfter.jobs.find((j) => j.jobKey === "deploy")?.status).toBe(
+      "skipped",
+    );
+
+    const scheduler = ctx.alepha.inject(CiSchedulerService);
+    expect(await scheduler.schedule(ctx.projectId)).toBe(0);
+  });
+});

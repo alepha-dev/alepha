@@ -1,0 +1,1159 @@
+import {
+  auditActor,
+  auditScope,
+  HostJobs,
+  type HostJobSummary,
+  JobKeyService,
+  ProjectRepositoryService,
+  PullRequestStateService,
+} from "@lore/core/api";
+import type { MachineJobCiStep } from "@lore/core/machine";
+import { hostJobs, machines, projects } from "@lore/core/schemas";
+import { $inject, Alepha } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
+import { $logger } from "alepha/logger";
+import { $repository, $sequence } from "alepha/orm";
+import type { UserAccountToken } from "alepha/security";
+import { BadRequestError, ForbiddenError, NotFoundError } from "alepha/server";
+
+import { GitBackend } from "../backends/GitBackend.ts";
+import { type CodeCiJobRow, codeCiJobs } from "../entities/codeCiJobs.ts";
+import {
+  type CodeCiPipelineRow,
+  codeCiPipelines,
+} from "../entities/codeCiPipelines.ts";
+import { type CodeCiRunRow, codeCiRuns } from "../entities/codeCiRuns.ts";
+import {
+  type CodeRepository,
+  codeRepositories,
+} from "../entities/codeRepositories.ts";
+import type { CiDispatch } from "../schemas/ciDispatchSchema.ts";
+import type { CiJob } from "../schemas/ciJobSchema.ts";
+import type { CiRunDetail } from "../schemas/ciRunDetailSchema.ts";
+import type { CiRunSummary } from "../schemas/ciRunSummarySchema.ts";
+import {
+  CI_JOB_TERMINAL,
+  type CiJobStatus,
+  type CiRunEvent,
+  type CiRunStatus,
+} from "../schemas/ciRunValues.ts";
+import { BuildAudits } from "./BuildAudits.ts";
+import { CiGlobMatcher } from "./CiGlobMatcher.ts";
+import { CiPipelineService } from "./CiPipelineService.ts";
+import { CiSchedulerService } from "./CiSchedulerService.ts";
+import { CodePullRequestService } from "./CodePullRequestService.ts";
+import { type GitRefCommand, GitReceivePack } from "./GitReceivePack.ts";
+
+/**
+ * Orchestrates Lore CI runs and DAG progression for Lore Git repositories
+ * (#E231, #Q5507):
+ * - Evaluates push, tag, merge, PR, manual dispatch, and `parentJobId` child
+ *   triggers against enabled `code_ci_pipelines`.
+ * - Persists `code_ci_runs` + `code_ci_jobs` with snapshotted job definitions.
+ * - Syncs per-job status into `code_commit_statuses` / `pull_requests.checks`
+ *   for `JobPullRequestLander` with validated same-origin relative `targetUrl`s.
+ * - Emits `workflow_run.failed` via `PullRequestStateService.notifyWorkflowRun`
+ *   on default-branch `push` failures.
+ */
+export class CiOrchestratorService {
+  protected readonly log = $logger();
+  protected readonly alepha = $inject(Alepha);
+  protected readonly runs = $repository(codeCiRuns);
+  protected readonly ciJobs = $repository(codeCiJobs);
+  protected readonly pipelines = $repository(codeCiPipelines);
+  protected readonly repositories = $repository(codeRepositories);
+  protected readonly projects = $repository(projects);
+  protected readonly machineRepo = $repository(machines);
+  protected readonly hostJobRepo = $repository(hostJobs);
+  protected readonly pipelineService = $inject(CiPipelineService);
+  protected readonly matcher = $inject(CiGlobMatcher);
+  protected readonly scheduler = $inject(CiSchedulerService);
+  protected readonly pullRequests = $inject(CodePullRequestService);
+  protected readonly prState = $inject(PullRequestStateService);
+  protected readonly projectRepos = $inject(ProjectRepositoryService);
+  protected readonly hostJobsPort = $inject(HostJobs);
+  protected readonly git = $inject(GitBackend);
+  protected readonly audits = $inject(BuildAudits);
+  protected readonly jobKeys = $inject(JobKeyService);
+  protected readonly dt = $inject(DateTimeProvider);
+
+  /**
+   * Per-repository sequential run counter (`#1`, `#2`, ...) keyed by
+   * `String(repository.id)` (#Q5507).
+   */
+  protected codeCiRunNumber = $sequence();
+
+  // ---- reads -------------------------------------------------------------
+
+  public async listRuns(
+    projectId: number,
+    repoSlug: string,
+    filters: {
+      pipelineSlug?: string;
+      ref?: string;
+      event?: CiRunEvent;
+      status?: CiRunStatus;
+      limit?: number;
+    } = {},
+  ): Promise<CiRunSummary[]> {
+    const repo = await this.requireRepo(projectId, repoSlug);
+    const rows = await this.runs.findMany({
+      where: {
+        projectId: { eq: projectId },
+        repositoryId: { eq: repo.id },
+        ...(filters.pipelineSlug
+          ? { pipelineSlug: { eq: filters.pipelineSlug } }
+          : {}),
+        ...(filters.ref ? { ref: { eq: filters.ref } } : {}),
+        ...(filters.event ? { event: { eq: filters.event } } : {}),
+        ...(filters.status ? { status: { eq: filters.status } } : {}),
+      },
+      orderBy: [{ column: "runNumber", direction: "desc" }],
+      limit: Math.min(filters.limit ?? 50, 100),
+    });
+    return rows.map((row) => this.toSummary(row));
+  }
+
+  public async getRun(
+    projectId: number,
+    repoSlug: string,
+    runRef: string,
+  ): Promise<CiRunDetail> {
+    const repo = await this.requireRepo(projectId, repoSlug);
+    const row = await this.resolveRunRow(projectId, repo.id, runRef);
+    return this.toDetail(row);
+  }
+
+  public async getJobLogs(
+    projectId: number,
+    repoSlug: string,
+    jobId: string,
+    after?: { stdout?: number; stderr?: number },
+  ): Promise<{
+    job: CiJob;
+    stdout: string;
+    stderr: string;
+    next: { stdout: number; stderr: number };
+  }> {
+    const repo = await this.requireRepo(projectId, repoSlug);
+    const ciJob = await this.ciJobs.findOne({ where: { id: { eq: jobId } } });
+    if (!ciJob) {
+      throw new NotFoundError(`CI job "${jobId}" not found`);
+    }
+    const run = await this.runs.findOne({
+      where: {
+        id: { eq: ciJob.runId },
+        projectId: { eq: projectId },
+        repositoryId: { eq: repo.id },
+      },
+    });
+    if (!run) {
+      throw new NotFoundError(`CI job "${jobId}" not found`);
+    }
+    const machineSlug = ciJob.machineId
+      ? ((await this.machineRepo.findById(ciJob.machineId))?.slug ?? null)
+      : null;
+    if (!ciJob.hostJobId) {
+      return {
+        job: this.toJob(ciJob, machineSlug),
+        stdout: "",
+        stderr: "",
+        next: { stdout: after?.stdout ?? 0, stderr: after?.stderr ?? 0 },
+      };
+    }
+    const log = await this.hostJobsPort.readLog(ciJob.hostJobId, after);
+    return {
+      job: this.toJob(ciJob, machineSlug),
+      ...log,
+    };
+  }
+
+  // ---- triggers ----------------------------------------------------------
+
+  /**
+   * Called by `CodePushRecorder` after accepted `git-receive-pack` updates.
+   */
+  public async onPush(
+    repo: CodeRepository,
+    commands: GitRefCommand[],
+    user?: UserAccountToken,
+    imported = false,
+  ): Promise<CodeCiRunRow[]> {
+    if (imported) return [];
+    const enabled = await this.pipelineService.listEnabledForRepository(
+      repo.id,
+    );
+    if (enabled.length === 0) return [];
+
+    const created: CodeCiRunRow[] = [];
+    for (const cmd of commands) {
+      if (cmd.newId === GitReceivePack.ZERO) continue;
+      if (cmd.ref.startsWith("refs/heads/")) {
+        const branch = cmd.ref.slice("refs/heads/".length);
+        const changedPaths = await this.matcher.changedPathsForPush(
+          repo.backendRef,
+          cmd.oldId,
+          cmd.newId,
+        );
+        for (const pipeline of enabled) {
+          if (
+            !this.matcher.matchesPush(pipeline.triggers, branch, changedPaths)
+          ) {
+            continue;
+          }
+          const run = await this.enqueueRun({
+            repo,
+            pipeline,
+            event: "push",
+            ref: branch,
+            sha: cmd.newId,
+            triggeredBy: user?.id,
+          });
+          created.push(run);
+        }
+      } else if (cmd.ref.startsWith("refs/tags/")) {
+        const tag = cmd.ref.slice("refs/tags/".length);
+        for (const pipeline of enabled) {
+          if (!this.matcher.matchesTag(pipeline.triggers, tag)) continue;
+          const run = await this.enqueueRun({
+            repo,
+            pipeline,
+            event: "tag",
+            ref: tag,
+            sha: cmd.newId,
+            triggeredBy: user?.id,
+          });
+          created.push(run);
+        }
+      }
+    }
+
+    if (created.length > 0) {
+      await this.scheduler.schedule(repo.projectId);
+    }
+    return created;
+  }
+
+  /**
+   * Called by `CodePullRequestService.merge()` after a bare-repo merge updates
+   * `refs/heads/<baseRef>` directly without `git-receive-pack` (#Q5507).
+   */
+  public async onMerge(
+    repo: CodeRepository,
+    baseRef: string,
+    oldSha: string,
+    newSha: string,
+    user?: UserAccountToken,
+  ): Promise<CodeCiRunRow[]> {
+    const enabled = await this.pipelineService.listEnabledForRepository(
+      repo.id,
+    );
+    if (enabled.length === 0) return [];
+
+    const changedPaths = await this.matcher.changedPathsForPush(
+      repo.backendRef,
+      oldSha,
+      newSha,
+    );
+    const created: CodeCiRunRow[] = [];
+    for (const pipeline of enabled) {
+      if (!this.matcher.matchesPush(pipeline.triggers, baseRef, changedPaths)) {
+        continue;
+      }
+      const run = await this.enqueueRun({
+        repo,
+        pipeline,
+        event: "push",
+        ref: baseRef,
+        sha: newSha,
+        triggeredBy: user?.id,
+      });
+      created.push(run);
+    }
+    if (created.length > 0) {
+      await this.scheduler.schedule(repo.projectId);
+    }
+    return created;
+  }
+
+  /**
+   * Called by `CodePullRequestService` on `create`, `reopen`, and
+   * `syncAfterPush` (#Q5507).
+   */
+  public async onPullRequest(
+    repo: CodeRepository,
+    pr: {
+      number: number;
+      headRef: string;
+      baseRef: string;
+      headSha: string;
+      baseSha: string;
+    },
+    user?: UserAccountToken,
+  ): Promise<CodeCiRunRow[]> {
+    const enabled = await this.pipelineService.listEnabledForRepository(
+      repo.id,
+    );
+    const prPipelines = enabled.filter((p) => Boolean(p.triggers.pull_request));
+    if (prPipelines.length === 0) return [];
+
+    const changedPaths = await this.matcher.changedPathsForPullRequest(
+      repo.backendRef,
+      pr.baseSha,
+      pr.headSha,
+    );
+    const created: CodeCiRunRow[] = [];
+
+    for (const pipeline of prPipelines) {
+      if (
+        !this.matcher.matchesPullRequest(
+          pipeline.triggers,
+          pr.baseRef,
+          changedPaths,
+        )
+      ) {
+        continue;
+      }
+
+      // Skip redundant PR run if an identical (pipeline, sha) already succeeded or is running.
+      const existingSameSha = await this.runs.findOne({
+        where: {
+          repositoryId: { eq: repo.id },
+          pipelineSlug: { eq: pipeline.slug },
+          sha: { eq: pr.headSha },
+          status: { inArray: ["queued", "running", "succeeded"] },
+        },
+      });
+      if (existingSameSha) continue;
+
+      // Supersede older in-progress PR runs for the same branch & pipeline.
+      await this.supersedePullRequestRuns(
+        repo,
+        pipeline.slug,
+        pr.headRef,
+        pr.headSha,
+      );
+
+      const run = await this.enqueueRun({
+        repo,
+        pipeline,
+        event: "pull_request",
+        ref: pr.headRef,
+        sha: pr.headSha,
+        pullRequestNumber: pr.number,
+        triggeredBy: user?.id,
+      });
+      created.push(run);
+    }
+
+    if (created.length > 0) {
+      await this.scheduler.schedule(repo.projectId);
+    }
+    return created;
+  }
+
+  /**
+   * Child CI run invoked by an active `ak_lorejob_*` `write`-lane job via
+   * `ci_run` (#Q5507, #Q5509):
+   * - Strictly limited to enabled pipelines declaring a `pull_request` trigger
+   *   on the parent job's own non-default branch (never `defaultBranch`).
+   * - Reuses an already `succeeded` or `running` `(pipeline, sha)` run, or
+   *   promotes/adopts a `queued` standalone run onto `parentJobId`, or creates
+   *   a new child run pinned to the parent's machine.
+   */
+  public async runChild(input: {
+    projectId: number;
+    repoSlug: string;
+    pipelineSlug: string;
+    ref: string;
+    sha?: string;
+    parentJobId: string;
+    user?: UserAccountToken;
+  }): Promise<CiRunDetail> {
+    const repo = await this.requireRepo(input.projectId, input.repoSlug);
+    if (input.ref === repo.defaultBranch) {
+      throw new ForbiddenError(
+        `Child CI runs cannot target the default branch "${repo.defaultBranch}"`,
+      );
+    }
+    const parent = await this.hostJobRepo.findOne({
+      where: { id: { eq: input.parentJobId } },
+    });
+    if (
+      !parent ||
+      parent.projectId !== input.projectId ||
+      parent.status !== "running" ||
+      !parent.machineId ||
+      !parent.commandId
+    ) {
+      throw new ForbiddenError(
+        "ci_run requires an actively running write-lane parent job",
+      );
+    }
+    if (parent.parentJobId) {
+      throw new ForbiddenError("Nested child CI runs are not permitted");
+    }
+    const pipeline = await this.pipelines.findOne({
+      where: {
+        projectId: { eq: input.projectId },
+        repositoryId: { eq: repo.id },
+        slug: { eq: input.pipelineSlug },
+      },
+    });
+    if (!pipeline || !pipeline.enabled) {
+      throw new NotFoundError(
+        `Enabled CI pipeline "${input.pipelineSlug}" not found in "${input.repoSlug}"`,
+      );
+    }
+    if (!pipeline.triggers.pull_request) {
+      throw new ForbiddenError(
+        `CI pipeline "${input.pipelineSlug}" does not declare a pull_request trigger and cannot be invoked via ci_run`,
+      );
+    }
+
+    const sha =
+      input.sha ?? (await this.resolveRefToSha(repo.backendRef, input.ref));
+
+    // 1. Reuse if identical (pipeline, sha) already succeeded or is running.
+    const existingActive = await this.runs.findOne({
+      where: {
+        repositoryId: { eq: repo.id },
+        pipelineSlug: { eq: pipeline.slug },
+        sha: { eq: sha },
+        status: { inArray: ["running", "succeeded"] },
+      },
+    });
+    if (existingActive) {
+      return this.toDetail(existingActive);
+    }
+
+    // 2. Promote/adopt an identical queued standalone run to avoid duplicates & deadlock.
+    const existingQueued = await this.runs.findOne({
+      where: {
+        repositoryId: { eq: repo.id },
+        pipelineSlug: { eq: pipeline.slug },
+        sha: { eq: sha },
+        status: { eq: "queued" },
+        parentJobId: { isNull: true },
+      },
+    });
+    if (existingQueued) {
+      const promoted = await this.runs.updateById(existingQueued.id, {
+        parentJobId: parent.id,
+      });
+      await this.scheduler.schedule(input.projectId);
+      return this.toDetail(promoted);
+    }
+
+    // 3. Create a new child run and dispatch immediately under the parent's write slot.
+    const run = await this.enqueueRun({
+      repo,
+      pipeline,
+      event: "child",
+      ref: input.ref,
+      sha,
+      parentJobId: parent.id,
+      triggeredBy: input.user?.id,
+    });
+    await this.scheduler.schedule(input.projectId);
+    return this.toDetail(await this.runs.getById(run.id));
+  }
+
+  /**
+   * Manual dispatch (`ci:run`, audited, #Q5507).
+   */
+  public async dispatch(
+    projectId: number,
+    repoSlug: string,
+    pipelineSlug: string,
+    body: CiDispatch,
+    user?: UserAccountToken,
+  ): Promise<CiRunDetail> {
+    await this.refuseNonChatJobKey(user, "ci_dispatch");
+    const repo = await this.requireRepo(projectId, repoSlug);
+    const pipeline = await this.pipelines.findOne({
+      where: {
+        projectId: { eq: projectId },
+        repositoryId: { eq: repo.id },
+        slug: { eq: pipelineSlug },
+      },
+    });
+    if (!pipeline) {
+      throw new NotFoundError(
+        `CI pipeline "${pipelineSlug}" not found in "${repoSlug}"`,
+      );
+    }
+    if (!pipeline.enabled) {
+      throw new BadRequestError(`CI pipeline "${pipelineSlug}" is disabled`);
+    }
+    if (!pipeline.triggers.dispatch) {
+      throw new BadRequestError(
+        `CI pipeline "${pipelineSlug}" does not allow manual dispatch`,
+      );
+    }
+
+    const validatedInputs = this.validateDispatchInputs(
+      pipeline.triggers.dispatch.inputs,
+      body.inputs,
+    );
+    const ref = body.ref?.trim() || repo.defaultBranch;
+    const sha = await this.resolveRefToSha(repo.backendRef, ref);
+
+    const run = await this.enqueueRun({
+      repo,
+      pipeline,
+      event: "dispatch",
+      ref,
+      sha,
+      inputs: validatedInputs,
+      triggeredBy: user?.id,
+    });
+    await this.audits.ci.logSuccess("dispatch", {
+      ...auditActor(user),
+      ...auditScope(projectId),
+      resourceType: "ci",
+      resourceId: `${repo.slug}/${pipeline.slug}#${run.runNumber}`,
+      metadata: {
+        repoSlug: repo.slug,
+        pipelineSlug: pipeline.slug,
+        runId: run.id,
+        runNumber: run.runNumber,
+        ref,
+      },
+    });
+    await this.scheduler.schedule(projectId);
+    return this.toDetail(await this.runs.getById(run.id));
+  }
+
+  /**
+   * Cancels a CI run and all its queued/running jobs (`ci:run`, audited).
+   */
+  public async cancel(
+    projectId: number,
+    repoSlug: string,
+    runRef: string,
+    user?: UserAccountToken,
+  ): Promise<CiRunDetail> {
+    await this.refuseNonChatJobKey(user, "ci_cancel");
+    const repo = await this.requireRepo(projectId, repoSlug);
+    const run = await this.resolveRunRow(projectId, repo.id, runRef);
+    await this.cancelRunInternal(repo, run, user?.id);
+    await this.audits.ci.logSuccess("cancel", {
+      ...auditActor(user),
+      ...auditScope(projectId),
+      resourceType: "ci",
+      resourceId: `${repo.slug}/${run.pipelineSlug}#${run.runNumber}`,
+      metadata: { runId: run.id, runNumber: run.runNumber },
+    });
+    return this.toDetail(await this.runs.getById(run.id));
+  }
+
+  /**
+   * Reruns a CI run (all jobs fresh, or only failed/timed_out/cancelled/skipped
+   * jobs when `failedOnly: true` on a new `code_ci_runs` row with
+   * `rerunOfRunId`, keeping historical runs immutable, #Q5507).
+   */
+  public async rerun(
+    projectId: number,
+    repoSlug: string,
+    runRef: string,
+    options: { failedOnly?: boolean } = {},
+    user?: UserAccountToken,
+  ): Promise<CiRunDetail> {
+    await this.refuseNonChatJobKey(user, "ci_rerun");
+    const repo = await this.requireRepo(projectId, repoSlug);
+    const original = await this.resolveRunRow(projectId, repo.id, runRef);
+    const originalJobs = await this.ciJobs.findMany({
+      where: { runId: { eq: original.id } },
+    });
+
+    const runNumber = await this.codeCiRunNumber.next(String(repo.id));
+    const newRun = await this.runs.create({
+      projectId,
+      repositoryId: repo.id,
+      ...(original.pipelineId ? { pipelineId: original.pipelineId } : {}),
+      runNumber,
+      rerunOfRunId: original.id,
+      pipelineSlug: original.pipelineSlug,
+      pipelineName: original.pipelineName,
+      event: original.event === "child" ? "dispatch" : original.event,
+      ref: original.ref,
+      sha: original.sha,
+      ...(original.pullRequestNumber
+        ? { pullRequestNumber: original.pullRequestNumber }
+        : {}),
+      ...(original.inputs ? { inputs: original.inputs } : {}),
+      snapshot: original.snapshot,
+      status: "queued",
+      ...(user?.id ? { triggeredBy: user.id } : {}),
+    });
+
+    const originalByKey = new Map(originalJobs.map((j) => [j.jobKey, j]));
+    const createdJobs: CodeCiJobRow[] = [];
+    for (const [jobKey, jobDef] of Object.entries(original.snapshot)) {
+      const prev = originalByKey.get(jobKey);
+      if (options.failedOnly && prev && prev.status === "succeeded") {
+        const copied = await this.ciJobs.create({
+          runId: newRun.id,
+          jobKey,
+          name: jobDef.name ?? jobKey,
+          ...(jobDef.needs?.length ? { needs: jobDef.needs } : {}),
+          status: "succeeded",
+          ...(prev.machineId ? { machineId: prev.machineId } : {}),
+          ...(prev.hostJobId ? { hostJobId: prev.hostJobId } : {}),
+          ...(prev.startedAt ? { startedAt: prev.startedAt } : {}),
+          ...(prev.endedAt ? { endedAt: prev.endedAt } : {}),
+          ...(prev.exitCode !== undefined ? { exitCode: prev.exitCode } : {}),
+          ...(prev.stepsSummary ? { stepsSummary: prev.stepsSummary } : {}),
+        });
+        createdJobs.push(copied);
+      } else {
+        const fresh = await this.ciJobs.create({
+          runId: newRun.id,
+          jobKey,
+          name: jobDef.name ?? jobKey,
+          ...(jobDef.needs?.length ? { needs: jobDef.needs } : {}),
+          status: "queued",
+        });
+        createdJobs.push(fresh);
+      }
+    }
+
+    if (
+      createdJobs.length > 0 &&
+      createdJobs.every((j) => j.status === "succeeded")
+    ) {
+      const now = new Date(this.dt.nowMillis()).toISOString();
+      await this.runs.updateById(newRun.id, {
+        status: "succeeded",
+        startedAt: now,
+        endedAt: now,
+      });
+    }
+
+    await this.syncAllJobStatuses(repo, newRun, createdJobs);
+    await this.audits.ci.logSuccess("rerun", {
+      ...auditActor(user),
+      ...auditScope(projectId),
+      resourceType: "ci",
+      resourceId: `${repo.slug}/${newRun.pipelineSlug}#${newRun.runNumber}`,
+      metadata: {
+        runId: newRun.id,
+        runNumber: newRun.runNumber,
+        rerunOfRunId: original.id,
+        failedOnly: Boolean(options.failedOnly),
+      },
+    });
+    await this.scheduler.schedule(projectId);
+    return this.toDetail(await this.runs.getById(newRun.id));
+  }
+
+  // ---- completion & DAG progression --------------------------------------
+
+  /**
+   * Cancels any non-terminal child CI runs whose parent agent job ended
+   * (#Q5507), preventing undispatched queued child runs from staying queued.
+   */
+  public async cancelChildRunsOfParent(parentJobId: string): Promise<void> {
+    const childRuns = await this.runs.findMany({
+      where: {
+        parentJobId: { eq: parentJobId },
+        status: { inArray: ["queued", "running"] },
+      },
+    });
+    for (const run of childRuns) {
+      const repo = await this.repositories.findById(run.repositoryId);
+      if (!repo) continue;
+      await this.cancelRunInternal(repo, run);
+    }
+  }
+
+  public async onHostJobEnded(
+    hostJob: HostJobSummary,
+    ciSteps?: MachineJobCiStep[],
+  ): Promise<void> {
+    const ciJob =
+      hostJob.subjectType === "ci_job" && hostJob.subjectId
+        ? await this.ciJobs.findById(hostJob.subjectId)
+        : await this.ciJobs.findOne({
+            where: { hostJobId: { eq: hostJob.id } },
+          });
+    if (!ciJob) return;
+    if (CI_JOB_TERMINAL.includes(ciJob.status)) return;
+
+    const status: CiJobStatus =
+      hostJob.status === "succeeded"
+        ? "succeeded"
+        : hostJob.status === "timed_out"
+          ? "timed_out"
+          : hostJob.status === "cancelled"
+            ? "cancelled"
+            : "failed";
+    const now = hostJob.endedAt ?? new Date(this.dt.nowMillis()).toISOString();
+
+    const updatedJob = await this.ciJobs.updateById(ciJob.id, {
+      status,
+      endedAt: now,
+      ...(hostJob.exitCode !== undefined ? { exitCode: hostJob.exitCode } : {}),
+      ...(ciSteps ? { stepsSummary: ciSteps } : {}),
+    });
+
+    const run = await this.runs.findById(ciJob.runId);
+    if (!run) return;
+    const repo = await this.repositories.findById(run.repositoryId);
+    if (!repo) return;
+
+    await this.syncJobStatus(repo, run, updatedJob);
+
+    // Propagate failures/cancellations to downstream dependent jobs -> skipped.
+    const allJobs = await this.ciJobs.findMany({
+      where: { runId: { eq: run.id } },
+    });
+    await this.skipBlockedDownstream(repo, run, allJobs, now);
+
+    // Re-read jobs and check if the run is complete.
+    const latestJobs = await this.ciJobs.findMany({
+      where: { runId: { eq: run.id } },
+    });
+    if (latestJobs.every((j) => CI_JOB_TERMINAL.includes(j.status))) {
+      const hasFailed = latestJobs.some(
+        (j) => j.status === "failed" || j.status === "timed_out",
+      );
+      const hasTimedOut = latestJobs.some((j) => j.status === "timed_out");
+      const hasCancelled = latestJobs.some((j) => j.status === "cancelled");
+      const runStatus: CiRunStatus = hasFailed
+        ? "failed"
+        : hasCancelled
+          ? "cancelled"
+          : "succeeded";
+      await this.runs.updateById(run.id, {
+        status: runStatus,
+        endedAt: now,
+      });
+
+      if (
+        runStatus === "failed" &&
+        run.event === "push" &&
+        run.ref === repo.defaultBranch
+      ) {
+        await this.notifyDefaultBranchFailure(repo, run, hasTimedOut);
+      }
+    }
+  }
+
+  // ---- helpers -----------------------------------------------------------
+
+  protected async enqueueRun(input: {
+    repo: CodeRepository;
+    pipeline: CodeCiPipelineRow;
+    event: CiRunEvent;
+    ref: string;
+    sha: string;
+    pullRequestNumber?: number;
+    parentJobId?: string;
+    inputs?: Record<string, string | boolean>;
+    triggeredBy?: string;
+  }): Promise<CodeCiRunRow> {
+    const runNumber = await this.codeCiRunNumber.next(String(input.repo.id));
+    const run = await this.runs.create({
+      projectId: input.repo.projectId,
+      repositoryId: input.repo.id,
+      pipelineId: input.pipeline.id,
+      runNumber,
+      pipelineSlug: input.pipeline.slug,
+      pipelineName: input.pipeline.name,
+      event: input.event,
+      ref: input.ref,
+      sha: input.sha,
+      ...(input.pullRequestNumber !== undefined
+        ? { pullRequestNumber: input.pullRequestNumber }
+        : {}),
+      ...(input.parentJobId ? { parentJobId: input.parentJobId } : {}),
+      ...(input.inputs ? { inputs: input.inputs } : {}),
+      snapshot: input.pipeline.jobs,
+      status: "queued",
+      ...(input.triggeredBy ? { triggeredBy: input.triggeredBy } : {}),
+    });
+
+    const createdJobs: CodeCiJobRow[] = [];
+    for (const [jobKey, jobDef] of Object.entries(input.pipeline.jobs)) {
+      const row = await this.ciJobs.create({
+        runId: run.id,
+        jobKey,
+        name: jobDef.name ?? jobKey,
+        ...(jobDef.needs?.length ? { needs: jobDef.needs } : {}),
+        status: "queued",
+      });
+      createdJobs.push(row);
+    }
+
+    if (input.event === "pull_request" || input.event === "child") {
+      await this.syncAllJobStatuses(input.repo, run, createdJobs);
+    }
+    return run;
+  }
+
+  protected async supersedePullRequestRuns(
+    repo: CodeRepository,
+    pipelineSlug: string,
+    headRef: string,
+    newSha: string,
+  ): Promise<void> {
+    const active = await this.runs.findMany({
+      where: {
+        repositoryId: { eq: repo.id },
+        pipelineSlug: { eq: pipelineSlug },
+        event: { inArray: ["pull_request", "child"] },
+        ref: { eq: headRef },
+        status: { inArray: ["queued", "running"] },
+      },
+    });
+    for (const old of active) {
+      if (old.sha === newSha) continue;
+      await this.cancelRunInternal(repo, old);
+    }
+  }
+
+  protected async cancelRunInternal(
+    repo: CodeRepository,
+    run: CodeCiRunRow,
+    by?: string,
+  ): Promise<void> {
+    const now = new Date(this.dt.nowMillis()).toISOString();
+    const jobs = await this.ciJobs.findMany({
+      where: { runId: { eq: run.id } },
+    });
+    for (const job of jobs) {
+      if (CI_JOB_TERMINAL.includes(job.status)) continue;
+      if (job.hostJobId && this.hostJobsPort.available) {
+        await this.hostJobsPort.cancel(job.hostJobId, by).catch(() => {});
+      }
+      const updated = await this.ciJobs.updateById(job.id, {
+        status: "cancelled",
+        endedAt: now,
+      });
+      await this.syncJobStatus(repo, run, updated);
+    }
+    await this.runs.updateById(run.id, {
+      status: "cancelled",
+      endedAt: now,
+    });
+  }
+
+  protected async skipBlockedDownstream(
+    repo: CodeRepository,
+    run: CodeCiRunRow,
+    jobs: CodeCiJobRow[],
+    now: string,
+  ): Promise<void> {
+    const statusByKey = new Map(jobs.map((j) => [j.jobKey, j.status]));
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const job of jobs) {
+        if (statusByKey.get(job.jobKey) !== "queued") continue;
+        const needs = job.needs ?? [];
+        const blocked = needs.some((dep) => {
+          const s = statusByKey.get(dep);
+          return (
+            s === "failed" ||
+            s === "timed_out" ||
+            s === "cancelled" ||
+            s === "skipped"
+          );
+        });
+        if (blocked) {
+          const updated = await this.ciJobs.updateById(job.id, {
+            status: "skipped",
+            endedAt: now,
+          });
+          statusByKey.set(job.jobKey, "skipped");
+          changed = true;
+          await this.syncJobStatus(repo, run, updated);
+        }
+      }
+    }
+  }
+
+  protected async syncAllJobStatuses(
+    repo: CodeRepository,
+    run: CodeCiRunRow,
+    jobs: CodeCiJobRow[],
+  ): Promise<void> {
+    for (const job of jobs) {
+      await this.syncJobStatus(repo, run, job);
+    }
+  }
+
+  protected async syncJobStatus(
+    repo: CodeRepository,
+    run: CodeCiRunRow,
+    job: CodeCiJobRow,
+  ): Promise<void> {
+    const project = await this.projects.findById(run.projectId);
+    if (!project) return;
+    const state =
+      job.status === "succeeded"
+        ? "passing"
+        : job.status === "queued" || job.status === "running"
+          ? "pending"
+          : "failing";
+    const context = `${run.pipelineName} / ${job.name || job.jobKey}`;
+    const targetUrl = `/${project.slug ?? String(project.id)}/code/${repo.slug}/ci/runs/${run.id}?job=${job.id}`;
+    await this.pullRequests
+      .setStatus(
+        repo,
+        run.sha,
+        undefined,
+        {
+          context,
+          state,
+          description: `CI job ${job.status}`,
+          targetUrl,
+        },
+        { allowSystem: true },
+      )
+      .catch((error) =>
+        this.log.warn("Could not sync CI job commit status", {
+          runId: run.id,
+          jobId: job.id,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+  }
+
+  protected async notifyDefaultBranchFailure(
+    repo: CodeRepository,
+    run: CodeCiRunRow,
+    hasTimedOut: boolean,
+  ): Promise<void> {
+    const connection = await this.projectRepos.latestOf(run.projectId);
+    if (!connection || connection.codeProvider !== "lore") return;
+    const project = await this.projects.findById(run.projectId);
+    if (!project) return;
+    const relativeUrl = `/${project.slug}/code/${repo.slug}/ci/runs/${run.id}`;
+    const publicUrl =
+      typeof this.alepha.env.PUBLIC_URL === "string"
+        ? this.alepha.env.PUBLIC_URL.replace(/\/+$/, "")
+        : "";
+    await this.prState
+      .notifyWorkflowRun({
+        connection,
+        id: run.runNumber,
+        name: run.pipelineName,
+        conclusion: hasTimedOut ? "timed_out" : "failure",
+        branch: run.ref,
+        url: publicUrl ? `${publicUrl}${relativeUrl}` : relativeUrl,
+        headSha: run.sha,
+      })
+      .catch((error) =>
+        this.log.warn("Could not notify workflow_run.failed for CI run", {
+          runId: run.id,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+  }
+
+  protected validateDispatchInputs(
+    schema:
+      | Record<
+          string,
+          {
+            type: "string" | "boolean" | "choice";
+            required?: boolean;
+            default?: string | boolean;
+            options?: string[];
+          }
+        >
+      | undefined,
+    provided: Record<string, string | boolean> | undefined,
+  ): Record<string, string | boolean> | undefined {
+    if (!schema) return undefined;
+    const out: Record<string, string | boolean> = {};
+    for (const [key, def] of Object.entries(schema)) {
+      const raw = provided?.[key] ?? def.default;
+      if (raw === undefined) {
+        if (def.required) {
+          throw new BadRequestError(`Missing required dispatch input "${key}"`);
+        }
+        continue;
+      }
+      if (def.type === "boolean") {
+        if (typeof raw !== "boolean") {
+          throw new BadRequestError(
+            `Dispatch input "${key}" must be a boolean`,
+          );
+        }
+        out[key] = raw;
+      } else if (def.type === "choice") {
+        if (typeof raw !== "string" || !def.options?.includes(raw)) {
+          throw new BadRequestError(
+            `Dispatch input "${key}" must be one of: ${(def.options ?? []).join(", ")}`,
+          );
+        }
+        out[key] = raw;
+      } else {
+        if (typeof raw !== "string") {
+          throw new BadRequestError(`Dispatch input "${key}" must be a string`);
+        }
+        out[key] = raw;
+      }
+    }
+    return Object.keys(out).length > 0 ? out : undefined;
+  }
+
+  protected async resolveRefToSha(
+    backendRef: string,
+    ref: string,
+  ): Promise<string> {
+    if (/^[0-9a-f]{40}$/.test(ref)) {
+      const commit = await this.git.commit(backendRef, ref);
+      if (commit) return commit.sha;
+    }
+    const refs = await this.git.refs(backendRef);
+    const match =
+      refs.find((r) => r.name === `refs/heads/${ref}`) ??
+      refs.find((r) => r.name === `refs/tags/${ref}`) ??
+      refs.find((r) => r.name === ref);
+    if (!match) {
+      throw new NotFoundError(`Ref "${ref}" not found in repository`);
+    }
+    return match.sha;
+  }
+
+  protected async resolveRunRow(
+    projectId: number,
+    repositoryId: number,
+    runRef: string,
+  ): Promise<CodeCiRunRow> {
+    const cleaned = runRef.trim().replace(/^#/, "");
+    const asNumber = /^\d+$/.test(cleaned) ? Number(cleaned) : undefined;
+    let row: CodeCiRunRow | undefined;
+    if (
+      asNumber !== undefined &&
+      Number.isSafeInteger(asNumber) &&
+      asNumber >= 1 &&
+      asNumber <= 2_147_483_647
+    ) {
+      row = await this.runs.findOne({
+        where: {
+          projectId: { eq: projectId },
+          repositoryId: { eq: repositoryId },
+          runNumber: { eq: asNumber },
+        },
+      });
+    } else if (
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        cleaned,
+      )
+    ) {
+      row = await this.runs.findOne({
+        where: {
+          projectId: { eq: projectId },
+          repositoryId: { eq: repositoryId },
+          id: { eq: cleaned },
+        },
+      });
+    }
+    if (!row) {
+      throw new NotFoundError(`CI run "${runRef}" not found`);
+    }
+    return row;
+  }
+
+  protected async requireRepo(
+    projectId: number,
+    slug: string,
+  ): Promise<CodeRepository> {
+    const repo = await this.repositories.findOne({
+      where: { projectId: { eq: projectId }, slug: { eq: slug } },
+    });
+    if (!repo) {
+      throw new NotFoundError(`Repository "${slug}" not found`);
+    }
+    return repo;
+  }
+
+  protected async refuseNonChatJobKey(
+    user: UserAccountToken | undefined,
+    toolName: string,
+  ): Promise<void> {
+    const key =
+      (user
+        ? await this.jobKeys.scopeOf(user).catch(() => undefined)
+        : undefined) ?? (await this.jobKeys.current().catch(() => undefined));
+    if (!key) return;
+    if (this.jobKeys.isChatCallTo(key, [toolName])) return;
+    throw new ForbiddenError(
+      `An autonomous agent job cannot call ${toolName}: use ci_run for PR verification`,
+    );
+  }
+
+  protected toSummary(row: CodeCiRunRow): CiRunSummary {
+    return {
+      id: row.id,
+      projectId: row.projectId,
+      repositoryId: row.repositoryId,
+      pipelineId: row.pipelineId ?? null,
+      runNumber: row.runNumber,
+      rerunOfRunId: row.rerunOfRunId ?? null,
+      pipelineSlug: row.pipelineSlug,
+      pipelineName: row.pipelineName,
+      event: row.event,
+      ref: row.ref,
+      sha: row.sha,
+      pullRequestNumber: row.pullRequestNumber ?? null,
+      parentJobId: row.parentJobId ?? null,
+      status: row.status,
+      startedAt: row.startedAt ?? null,
+      endedAt: row.endedAt ?? null,
+      triggeredBy: row.triggeredBy ?? null,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    };
+  }
+
+  protected toJob(row: CodeCiJobRow, machineSlug: string | null): CiJob {
+    return {
+      id: row.id,
+      runId: row.runId,
+      jobKey: row.jobKey,
+      name: row.name,
+      needs: row.needs ?? [],
+      status: row.status,
+      machineId: row.machineId ?? null,
+      machineSlug,
+      hostJobId: row.hostJobId ?? null,
+      startedAt: row.startedAt ?? null,
+      endedAt: row.endedAt ?? null,
+      exitCode: row.exitCode ?? null,
+      stepsSummary: row.stepsSummary ?? null,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    };
+  }
+
+  protected async toDetail(row: CodeCiRunRow): Promise<CiRunDetail> {
+    const jobs = await this.ciJobs.findMany({
+      where: { runId: { eq: row.id } },
+      orderBy: [{ column: "createdAt", direction: "asc" }],
+    });
+    const machineIds = [
+      ...new Set(jobs.map((j) => j.machineId).filter(Boolean) as string[]),
+    ];
+    const machineRows = machineIds.length
+      ? await this.machineRepo.findMany({
+          where: { id: { inArray: machineIds } },
+          columns: ["id", "slug"],
+        })
+      : [];
+    const slugById = new Map(machineRows.map((m) => [m.id, m.slug]));
+    return {
+      ...this.toSummary(row),
+      inputs: row.inputs ?? null,
+      jobs: jobs.map((j) =>
+        this.toJob(j, j.machineId ? (slugById.get(j.machineId) ?? null) : null),
+      ),
+    };
+  }
+}

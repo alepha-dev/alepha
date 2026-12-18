@@ -597,12 +597,19 @@ export class HostJobService {
   ): Promise<void> {
     if (HOST_JOB_TERMINAL.includes(job.status)) return;
     if (command.status === "failed" && command.step === "busy") {
-      await this.state.transition(job, {
+      const moved = await this.state.transition(job, {
         status: "queued",
         commandId: null,
         startedAt: null,
         busyAt: this.state.now(),
       });
+      if (moved) {
+        await this.alepha.events
+          .emit("host:job:busy", {
+            job: this.state.summary({ ...job, status: "queued" }),
+          })
+          .catch(() => {});
+      }
       return;
     }
     if (

@@ -12,6 +12,7 @@ import type { CodeRepository } from "../entities/codeRepositories.ts";
 import { CodeBackupJobs } from "../jobs/CodeBackupJobs.ts";
 import { CodeIndexJobs } from "../jobs/CodeIndexJobs.ts";
 import { BuildAudits } from "./BuildAudits.ts";
+import { CiOrchestratorService } from "./CiOrchestratorService.ts";
 import { CodeCommitIndex } from "./CodeCommitIndex.ts";
 import { CodePullRequestService } from "./CodePullRequestService.ts";
 import { type GitRefCommand, GitReceivePack } from "./GitReceivePack.ts";
@@ -38,6 +39,7 @@ export class CodePushRecorder {
   protected readonly index = $inject(CodeCommitIndex);
   protected readonly indexJobs = $inject(CodeIndexJobs);
   protected readonly pullRequests = $inject(CodePullRequestService);
+  protected readonly ci = $inject(CiOrchestratorService);
 
   /**
    * Pass the response stream through unchanged, running {@link record} once
@@ -121,6 +123,15 @@ export class CodePushRecorder {
       .syncAfterPush(push.repository, updated, push.user)
       .catch((error) =>
         this.log.warn("Could not sync pull requests after push", {
+          repository: push.repository.id,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+
+    await this.ci
+      .onPush(push.repository, updated, push.user, imported)
+      .catch((error) =>
+        this.log.warn("Could not trigger CI pipelines after push", {
           repository: push.repository.id,
           error: error instanceof Error ? error.message : String(error),
         }),

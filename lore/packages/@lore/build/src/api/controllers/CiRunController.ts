@@ -1,0 +1,186 @@
+import { $ownsProject } from "@lore/core/api";
+import { $inject, z } from "alepha";
+import { $action } from "alepha/server";
+
+import { ciDispatchSchema } from "../schemas/ciDispatchSchema.ts";
+import { ciJobSchema } from "../schemas/ciJobSchema.ts";
+import { ciPipelineSlugSchema } from "../schemas/ciPipelineSlugSchema.ts";
+import { ciRunDetailSchema } from "../schemas/ciRunDetailSchema.ts";
+import { ciRunSummarySchema } from "../schemas/ciRunSummarySchema.ts";
+import { CI_RUN_EVENTS, CI_RUN_STATUSES } from "../schemas/ciRunValues.ts";
+import { gitRepositorySlugSchema } from "../schemas/gitRepositorySlugSchema.ts";
+import { CiOrchestratorService } from "../services/CiOrchestratorService.ts";
+
+/**
+ * REST endpoints for inspecting and controlling Lore CI runs and job logs
+ * (#E231, #Q5507). Reads require `code:read`; dispatch/cancel/rerun require
+ * `ci:run`.
+ */
+export class CiRunController {
+  protected readonly orchestrator = $inject(CiOrchestratorService);
+
+  protected readGate = () =>
+    $ownsProject({
+      param: "projectId",
+      requires: "code:read",
+      capability: { key: "build", action: "read CI runs" },
+    });
+
+  protected runGate = (action: string) =>
+    $ownsProject({
+      param: "projectId",
+      requires: "ci:run",
+      capability: { key: "build", action },
+    });
+
+  listCiRuns = $action({
+    use: [this.readGate()],
+    method: "GET",
+    path: "/projects/:projectId/code/repos/:slug/ci/runs",
+    description: "List Lore CI runs for a repository.",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        slug: gitRepositorySlugSchema,
+      }),
+      query: z.object({
+        pipeline: ciPipelineSlugSchema.optional(),
+        ref: z.string().max(255).optional(),
+        event: z.enum(CI_RUN_EVENTS).optional(),
+        status: z.enum(CI_RUN_STATUSES).optional(),
+        limit: z.integer().min(1).max(100).optional(),
+      }),
+      response: z.object({ runs: z.array(ciRunSummarySchema) }),
+    },
+    handler: async ({ params, query }) => ({
+      runs: await this.orchestrator.listRuns(params.projectId, params.slug, {
+        pipelineSlug: query.pipeline,
+        ref: query.ref,
+        event: query.event,
+        status: query.status,
+        limit: query.limit,
+      }),
+    }),
+  });
+
+  getCiRun = $action({
+    use: [this.readGate()],
+    method: "GET",
+    path: "/projects/:projectId/code/repos/:slug/ci/runs/:runRef",
+    description: "Get one Lore CI run (by UUID or run number) and its jobs.",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        slug: gitRepositorySlugSchema,
+        runRef: z.string().min(1).max(64),
+      }),
+      response: ciRunDetailSchema,
+    },
+    handler: async ({ params }) =>
+      this.orchestrator.getRun(params.projectId, params.slug, params.runRef),
+  });
+
+  getCiJobLogs = $action({
+    use: [this.readGate()],
+    method: "GET",
+    path: "/projects/:projectId/code/repos/:slug/ci/jobs/:jobId/logs",
+    description: "Read live or archived step logs for one Lore CI job.",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        slug: gitRepositorySlugSchema,
+        jobId: z.uuid(),
+      }),
+      query: z.object({
+        stdoutOffset: z.integer().min(0).optional(),
+        stderrOffset: z.integer().min(0).optional(),
+      }),
+      response: z.object({
+        job: ciJobSchema,
+        stdout: z.string(),
+        stderr: z.string(),
+        next: z.object({
+          stdout: z.integer(),
+          stderr: z.integer(),
+        }),
+      }),
+    },
+    handler: async ({ params, query }) =>
+      this.orchestrator.getJobLogs(
+        params.projectId,
+        params.slug,
+        params.jobId,
+        { stdout: query.stdoutOffset, stderr: query.stderrOffset },
+      ),
+  });
+
+  dispatchCiPipeline = $action({
+    use: [this.runGate("dispatch a CI pipeline")],
+    method: "POST",
+    path: "/projects/:projectId/code/repos/:slug/ci/pipelines/:pipelineSlug/dispatch",
+    description: "Manually dispatch a Lore CI pipeline.",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        slug: gitRepositorySlugSchema,
+        pipelineSlug: ciPipelineSlugSchema,
+      }),
+      body: ciDispatchSchema,
+      response: ciRunDetailSchema,
+    },
+    handler: async ({ params, body, user }) =>
+      this.orchestrator.dispatch(
+        params.projectId,
+        params.slug,
+        params.pipelineSlug,
+        body,
+        user,
+      ),
+  });
+
+  cancelCiRun = $action({
+    use: [this.runGate("cancel a CI run")],
+    method: "POST",
+    path: "/projects/:projectId/code/repos/:slug/ci/runs/:runRef/cancel",
+    description: "Cancel a queued or running Lore CI run.",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        slug: gitRepositorySlugSchema,
+        runRef: z.string().min(1).max(64),
+      }),
+      response: ciRunDetailSchema,
+    },
+    handler: async ({ params, user }) =>
+      this.orchestrator.cancel(
+        params.projectId,
+        params.slug,
+        params.runRef,
+        user,
+      ),
+  });
+
+  rerunCiRun = $action({
+    use: [this.runGate("rerun a CI run")],
+    method: "POST",
+    path: "/projects/:projectId/code/repos/:slug/ci/runs/:runRef/rerun",
+    description: "Rerun all jobs or only failed jobs of a Lore CI run.",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        slug: gitRepositorySlugSchema,
+        runRef: z.string().min(1).max(64),
+      }),
+      body: z.object({ failedOnly: z.boolean().optional() }),
+      response: ciRunDetailSchema,
+    },
+    handler: async ({ params, body, user }) =>
+      this.orchestrator.rerun(
+        params.projectId,
+        params.slug,
+        params.runRef,
+        { failedOnly: body.failedOnly },
+        user,
+      ),
+  });
+}

@@ -18,6 +18,7 @@ import type { CodeRepository } from "../entities/codeRepositories.ts";
 import type { CodeMergeStrategy } from "../schemas/codeMergeStrategySchema.ts";
 import type { CodePullRequestState } from "../schemas/codePullRequestStateSchema.ts";
 import type { CodePullRequestSummary } from "../schemas/codePullRequestSummarySchema.ts";
+import { CiPipelineService } from "./CiPipelineService.ts";
 import { CodePullRequestService } from "./CodePullRequestService.ts";
 import { GitRepositoryService } from "./GitRepositoryService.ts";
 import { LoreGitTokenService } from "./LoreGitTokenService.ts";
@@ -41,11 +42,18 @@ export class LoreCodeForgeProvider implements CodeForgeProvider {
   protected readonly projectSecurity = $inject(ProjectSecurityService);
   protected readonly gitTokens = $inject(LoreGitTokenService);
   protected readonly pullRequests = $inject(CodePullRequestService);
+  protected readonly ciPipelines = $inject(CiPipelineService);
   protected readonly backend = $inject(GitBackend);
   protected readonly projects = $repository(projects);
 
   constructor() {
     this.forges.register(this);
+  }
+
+  public async hasCiPipelines(row: ProjectRepository): Promise<boolean> {
+    const repo = await this.repositories.findById(row.repositoryId);
+    if (!repo || repo.projectId !== row.projectId) return false;
+    return this.ciPipelines.hasEnabledPullRequestPipeline(repo.id);
   }
 
   public async listRepositories(): Promise<CodeForgeRepository[]> {

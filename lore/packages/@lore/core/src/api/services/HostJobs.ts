@@ -38,6 +38,14 @@ declare module "alepha" {
       ciSteps?: MachineJobCiStep[];
     };
     /**
+     * A machine refused a job with `step: "busy"` (#Q5507): listeners such as
+     * Lore CI's pool scheduler may release the job so another free machine can
+     * claim it.
+     */
+    "host:job:busy": {
+      job: HostJobSummary;
+    };
+    /**
      * A machine completed its WebSocket `hello` handshake and resumed its
      * queue (#Q5505): listeners (such as Lore CI's scheduler) may dispatch
      * pending work onto it.

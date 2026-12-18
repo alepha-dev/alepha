@@ -110,6 +110,11 @@ export const projects = $entity({
     defaultMachineId: z.uuid().optional(),
     defaultDeployMachineId: z.uuid().optional(),
     /**
+     * Preferred machine for standalone Lore CI runs (#E231, #Q5507). Soft ref,
+     * no foreign key, falls back to `defaultMachineId` then oldest runner.
+     */
+    defaultCiMachineId: z.uuid().optional(),
+    /**
      * Errors retention window, in days. A daily purge cron deletes `open`
      * errors whose `lastSeenAt` is older than this many days (resolved and
      * `quest:`-forwarded errors are kept as audit trail). `null`/absent
