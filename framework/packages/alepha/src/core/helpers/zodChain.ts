@@ -1,7 +1,7 @@
 import * as mini from "zod/mini";
 import { globalRegistry } from "zod/v4/core";
 
-import { ZodMiniJitObject } from "../helpers/zodJitObject.ts";
+import { ZodMiniJitObject } from "./zodJitObject.ts";
 
 /**
  * zod's classic method surface, on zod/mini's classes.

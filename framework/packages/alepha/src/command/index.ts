@@ -28,6 +28,7 @@ export * from "./providers/ConsoleOutputProvider.ts";
 export * from "./providers/ExclusiveProvider.ts";
 export * from "./providers/MemoryInputProvider.ts";
 export * from "./providers/MemoryOutputProvider.ts";
+export * from "./schemas/cliEnvSchema.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 

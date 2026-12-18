@@ -1,12 +1,10 @@
 import {
-  $atom,
   $env,
   $hook,
   $inject,
   $store,
   Alepha,
   AlephaError,
-  type Infer,
   type ReadVerdict,
   z,
 } from "alepha";
@@ -15,11 +13,18 @@ import { DateTimeProvider, type DurationLike } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $action, serverApiOptions } from "alepha/server";
 
+import {
+  type ReactPageCacheOptions,
+  reactPageCacheOptions,
+} from "../atoms/reactPageCacheOptions.ts";
 import type {
   PageInvalidation,
   PageInvalidationEvent,
 } from "../primitives/$page.ts";
+import { reactPageCacheEnvSchema } from "../schemas/reactPageCacheEnvSchema.ts";
 import { type PageRoute, ReactPageProvider } from "./ReactPageProvider.ts";
+
+export { type ReactPageCacheOptions, reactPageCacheOptions };
 
 /**
  * The automatic page cache.
@@ -52,7 +57,7 @@ export class ReactPageCacheProvider {
   protected readonly alepha = $inject(Alepha);
   protected readonly log = $logger();
   protected readonly dateTime = $inject(DateTimeProvider);
-  protected readonly env = $env(envSchema);
+  protected readonly env = $env(reactPageCacheEnvSchema);
   protected readonly options = $store(reactPageCacheOptions);
 
   /**
@@ -1029,54 +1034,4 @@ interface LocalEntry {
    */
   at: number;
   expiresAt: number;
-}
-
-const envSchema = z.object({
-  REACT_PAGE_CACHE: z
-    .boolean()
-    .describe(
-      "Turn the automatic SSR page cache off (false) without a code change, for an incident.",
-    )
-    .meta({ secret: false })
-    .optional(),
-});
-
-declare module "alepha" {
-  interface Env extends Partial<Infer<typeof envSchema>> {}
-}
-
-/**
- * Page cache configuration atom.
- */
-export const reactPageCacheOptions = $atom({
-  name: "alepha.react.page.cache",
-  schema: z.object({
-    enabled: z
-      .boolean()
-      .describe("Whether shareable pages are cached automatically."),
-    max: z
-      .number()
-      .describe(
-        "Most entries the in-process tier keeps before evicting the least recently used.",
-      ),
-    anonymousCheck: z
-      .boolean()
-      .describe(
-        "Outside production, render a page again as an anonymous visitor before its first cache write, and refuse the write when the two differ.",
-      ),
-  }),
-  default: {
-    enabled: true,
-    max: 1000,
-    anonymousCheck: true,
-  },
-  serverOnly: true,
-});
-
-export type ReactPageCacheOptions = Infer<typeof reactPageCacheOptions.schema>;
-
-declare module "alepha" {
-  interface State {
-    [reactPageCacheOptions.key]: ReactPageCacheOptions;
-  }
 }

@@ -4,9 +4,7 @@ import {
   $inject,
   Alepha,
   AlephaError,
-  type Infer,
   type Middleware,
-  z,
 } from "alepha";
 import { CryptoProvider, SecretProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
@@ -15,31 +13,13 @@ import { $logger } from "alepha/logger";
 import { UnauthorizedError } from "../errors/UnauthorizedError.ts";
 import type { ServerReply } from "../helpers/ServerReply.ts";
 import type { ServerRequest } from "../interfaces/ServerRequest.ts";
+import { siteGateEnvSchema } from "../schemas/siteGateEnvSchema.ts";
 import {
   type BasicCredential,
   ServerBasicAuth,
 } from "../services/ServerBasicAuth.ts";
 import { ServerHealthProvider } from "./ServerHealthProvider.ts";
 import { ServerRouterProvider } from "./ServerRouterProvider.ts";
-
-const envSchema = z.object({
-  SITE_GATE_USERNAME: z
-    .text({
-      description:
-        "Username of the site gate: with SITE_GATE_PASSWORD, puts the whole site behind HTTP basic auth.",
-    })
-    .optional(),
-  SITE_GATE_PASSWORD: z
-    .text({
-      description:
-        "Password of the site gate: with SITE_GATE_USERNAME, puts the whole site behind HTTP basic auth.",
-    })
-    .optional(),
-});
-
-declare module "alepha" {
-  interface Env extends Partial<Infer<typeof envSchema>> {}
-}
 
 /**
  * The site gate: the whole site behind HTTP basic auth, turned on by the
@@ -89,7 +69,7 @@ export class ServerSiteGateProvider {
    */
   public static readonly COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
 
-  protected readonly env = $env(envSchema);
+  protected readonly env = $env(siteGateEnvSchema);
   protected readonly alepha = $inject(Alepha);
   protected readonly log = $logger();
   protected readonly crypto = $inject(CryptoProvider);

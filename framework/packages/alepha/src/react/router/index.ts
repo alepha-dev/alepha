@@ -48,6 +48,7 @@ export * from "./providers/ReactPageCacheProvider.ts";
 export * from "./providers/ReactServerTemplateProvider.ts";
 export * from "./providers/RouterLocaleProvider.ts";
 export * from "./providers/SSRManifestProvider.ts";
+export * from "./schemas/reactPageCacheEnvSchema.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 

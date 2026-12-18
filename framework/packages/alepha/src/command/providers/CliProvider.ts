@@ -2,7 +2,6 @@ import * as fs from "node:fs/promises";
 import { glob } from "node:fs/promises";
 
 import {
-  $atom,
   $env,
   $hook,
   $inject,
@@ -10,7 +9,6 @@ import {
   AbortedError,
   Alepha,
   AlephaError,
-  type Infer,
   type Middleware,
   PipelineHandler,
   SchemaValidationError,
@@ -21,6 +19,7 @@ import {
 import { $logger, ConsoleColorProvider } from "alepha/logger";
 import { FileSystemProvider } from "alepha/system";
 
+import { type CliProviderOptions, cliOptions } from "../atoms/cliOptions.ts";
 import { CommandError } from "../errors/CommandError.ts";
 import { UsageError } from "../errors/UsageError.ts";
 import { Asker } from "../helpers/Asker.ts";
@@ -31,56 +30,12 @@ import {
   type CommandHandlerArgs,
   type CommandPrimitive,
 } from "../primitives/$command.ts";
+import { cliEnvSchema } from "../schemas/cliEnvSchema.ts";
 import { ConsoleInputProvider } from "./ConsoleInputProvider.ts";
 import { ConsoleOutputProvider } from "./ConsoleOutputProvider.ts";
 import { ExclusiveProvider } from "./ExclusiveProvider.ts";
 
-// ---------------------------------------------------------------------------------------------------------------------
-
-const envSchema = z.object({
-  CLI_NAME: z.text({
-    default: "cli",
-    secret: false,
-    description: "Name of the CLI application.",
-  }),
-  CLI_DESCRIPTION: z.text({
-    default: "",
-    secret: false,
-    description: "Description of the CLI application.",
-  }),
-});
-
-declare module "alepha" {
-  interface Env extends Partial<Infer<typeof envSchema>> {}
-}
-
-/**
- * CLI provider configuration atom
- */
-export const cliOptions = $atom({
-  name: "alepha.command.cli.options",
-  schema: z.object({
-    name: z.string().describe("Name of the CLI application.").optional(),
-    description: z
-      .string()
-      .describe("Description of the CLI application.")
-      .optional(),
-    argv: z
-      .array(z.string())
-      .describe("Command line arguments to parse.")
-      .optional(),
-  }),
-  default: {},
-  serverOnly: true,
-});
-
-export type CliProviderOptions = Infer<typeof cliOptions.schema>;
-
-declare module "alepha" {
-  interface State {
-    [cliOptions.key]: CliProviderOptions;
-  }
-}
+export { type CliProviderOptions, cliOptions };
 
 /**
  * One `@path` or `@-` flag value waiting to be read.
@@ -148,7 +103,7 @@ export class CliProvider {
   // Dependencies
   // ─────────────────────────────────────────────────────────────────────────────
 
-  protected readonly env = $env(envSchema);
+  protected readonly env = $env(cliEnvSchema);
   protected readonly alepha = $inject(Alepha);
   protected readonly log = $logger();
   protected readonly color = $inject(ConsoleColorProvider);

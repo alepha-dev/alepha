@@ -209,7 +209,11 @@ export class McpServerProvider {
     // "unknown" is the fallback meta of code no build produced (vitest, tsx).
     const named = !!meta.name && meta.name !== "unknown";
     const info: McpServerInfo = named
-      ? { name: meta.name, title: titleCase(meta.name), version: meta.version }
+      ? {
+          name: meta.name,
+          title: this.titleCase(meta.name),
+          version: meta.version,
+        }
       : { name: "alepha-mcp", version: "1.0.0" };
 
     const publicUrl = String(this.alepha.env.PUBLIC_URL ?? "").replace(
@@ -2651,14 +2655,14 @@ export class McpServerProvider {
       ),
     };
   }
+  /**
+   * A slug as a display label: `elf` is `Elf`, `my-shop` is `My Shop`.
+   */
+  protected titleCase(slug: string): string {
+    return slug
+      .split(/[-_.\s]+/)
+      .filter(Boolean)
+      .map((word) => word[0].toUpperCase() + word.slice(1))
+      .join(" ");
+  }
 }
-
-/**
- * A slug as a display label: `elf` is `Elf`, `my-shop` is `My Shop`.
- */
-const titleCase = (slug: string): string =>
-  slug
-    .split(/[-_.\s]+/)
-    .filter(Boolean)
-    .map((word) => word[0].toUpperCase() + word.slice(1))
-    .join(" ");

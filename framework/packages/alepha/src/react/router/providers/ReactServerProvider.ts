@@ -1,19 +1,16 @@
 import { join } from "node:path";
 
 import {
-  $atom,
   $hook,
   $inject,
   $store,
   Alepha,
   AlephaError,
-  type Infer,
   type Middleware,
   PipelineHandler,
   RuntimeRulesProvider,
   ReadRecorder,
   TimeoutError,
-  z,
 } from "alepha";
 import { BackgroundTaskProvider } from "alepha/background";
 import { DateTimeProvider } from "alepha/datetime";
@@ -37,6 +34,10 @@ import {
 import { FileSystemProvider } from "alepha/system";
 import { Tracer } from "alepha/tracing";
 
+import {
+  type ReactServerProviderOptions,
+  reactServerOptions,
+} from "../atoms/reactServerOptions.ts";
 import { PAGE_ROUTE, type PageServerRoute } from "../constants/PAGE_ROUTE.ts";
 import { Redirection } from "../errors/Redirection.ts";
 import {
@@ -1820,42 +1821,4 @@ export interface RenderDeadline {
   clear: () => void;
 }
 
-/**
- * React server provider configuration atom
- */
-export const reactServerOptions = $atom({
-  name: "alepha.react.server.options",
-  schema: z.object({
-    publicDir: z.string(),
-    staticServer: z.object({
-      disabled: z.boolean(),
-      path: z.string().describe("URL path where static files will be served."),
-    }),
-    renderTimeout: z
-      .integer()
-      .min(0)
-      .optional()
-      .describe(
-        "Milliseconds a page render may run, loaders included, before it is aborted, whether or not the visitor is still there. 0 turns it off.",
-      ),
-  }),
-  default: {
-    publicDir: "public",
-    staticServer: {
-      disabled: false,
-      path: "/",
-    },
-    renderTimeout: 60_000,
-  },
-  serverOnly: true,
-});
-
-export type ReactServerProviderOptions = Infer<
-  typeof reactServerOptions.schema
->;
-
-declare module "alepha" {
-  interface State {
-    [reactServerOptions.key]: ReactServerProviderOptions;
-  }
-}
+export { type ReactServerProviderOptions, reactServerOptions };

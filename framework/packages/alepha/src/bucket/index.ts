@@ -18,6 +18,7 @@ export * from "./providers/LocalFileStorageProvider.ts";
 export * from "./providers/MemoryFileStorageProvider.ts";
 export * from "./providers/R2FileStorageProvider.ts";
 export * from "./providers/S3FileStorageProvider.ts";
+export * from "./schemas/s3EnvSchema.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 

@@ -7,6 +7,10 @@ import {
 } from "alepha";
 import { $logger } from "alepha/logger";
 
+import {
+  KV_DEFAULT_BINDING,
+  KV_MIN_EXPIRATION_TTL,
+} from "../constants/cloudflareKvConstants.ts";
 import type { CachePrimitive } from "../primitives/$cache.ts";
 import { CacheProvider } from "./CacheProvider.ts";
 
@@ -54,15 +58,7 @@ export interface KVListKey {
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-/**
- * Default KV binding name used in wrangler configuration.
- */
-export const KV_DEFAULT_BINDING = "KV_CACHE";
-
-/**
- * Cloudflare KV refuses an `expirationTtl` below 60 seconds.
- */
-export const KV_MIN_EXPIRATION_TTL = 60;
+export { KV_DEFAULT_BINDING, KV_MIN_EXPIRATION_TTL };
 
 // ---------------------------------------------------------------------------------------------------------------------
 

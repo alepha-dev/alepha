@@ -15,7 +15,7 @@ export * from "./hooks/useSidebarState.ts";
 export * from "./hooks/useTheme.ts";
 export * from "./hooks/useUiState.ts";
 export * from "./hooks/useVisionMode.ts";
-export * from "./services/SchemaControl.ts";
+export * from "./helpers/SchemaControl.ts";
 export * from "./services/UiPersistence.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------

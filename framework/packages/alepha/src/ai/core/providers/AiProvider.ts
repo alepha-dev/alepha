@@ -1,31 +1,10 @@
-import { $env, $inject, Alepha, z } from "alepha";
+import { $env, $inject, Alepha } from "alepha";
 
+import { AI_CALL_TRUNCATED } from "../constants/AI_CALL_TRUNCATED.ts";
 import { AiConfigError } from "../errors/AiConfigError.ts";
+import { aiEnvSchema } from "../schemas/aiEnvSchema.ts";
 
-// ---------------------------------------------------------------------------------------------------------------------
-
-const envSchema = z.object({
-  AI_MODEL: z
-    .text({
-      secret: false,
-      description:
-        "Model id the vendor provider sends when a request names none, for example `claude-sonnet-5-5` or `@cf/meta/llama-4-scout-17b-16e-instruct`. The framework ships no fallback model id, so a vendor provider without one fails at start.",
-    })
-    .optional(),
-  AI_API_KEY: z
-    .text({
-      description:
-        "API key of the vendor (Anthropic, OpenAI, OpenRouter, the Workers AI REST API). Unused by the in-memory provider and by the Workers AI binding.",
-    })
-    .optional(),
-  AI_BASE_URL: z
-    .text({
-      secret: false,
-      description:
-        "Base URL in place of the default endpoint of the vendor, to go through Cloudflare AI Gateway, a local Ollama or any compatible endpoint.",
-    })
-    .optional(),
-});
+export { AI_CALL_TRUNCATED };
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -57,7 +36,7 @@ const envSchema = z.object({
  */
 export abstract class AiProvider {
   protected readonly alepha = $inject(Alepha);
-  protected readonly env = $env(envSchema);
+  protected readonly env = $env(aiEnvSchema);
 
   /**
    * Short name of the vendor, used in logs and in the `provider` field of
@@ -278,12 +257,6 @@ export interface AiToolMessage {
    */
   isError?: boolean;
 }
-
-/**
- * What a call the output limit cut returns to the model, as a tool error.
- */
-export const AI_CALL_TRUNCATED =
-  "Not run: this call was cut at the output limit before its input was complete. Make the same change in smaller calls (shorter text in each, or one item per call).";
 
 /**
  * A tool call the model asked for.

@@ -75,6 +75,7 @@ export * from "./providers/StorageMultipartCapProvider.ts";
 export * from "./schemas/fileCreatorSummarySchema.ts";
 export * from "./schemas/fileQuerySchema.ts";
 export * from "./schemas/fileResourceSchema.ts";
+export * from "./schemas/filesEnvSchema.ts";
 export * from "./schemas/storageStatsSchema.ts";
 export * from "./services/FileService.ts";
 export * from "./services/FileSettings.ts";

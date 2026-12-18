@@ -11,6 +11,8 @@ export type * from "./interfaces/SpanSink.ts";
 export type * from "./interfaces/SpanTypes.ts";
 export * from "./providers/MemoryTraceProvider.ts";
 export * from "./providers/OtlpTraceExporter.ts";
+export * from "./schemas/otlpTraceEnvSchema.ts";
+export * from "./schemas/tracerEnvSchema.ts";
 export * from "./services/Span.ts";
 export * from "./services/TraceparentCodec.ts";
 export * from "./services/Tracer.ts";

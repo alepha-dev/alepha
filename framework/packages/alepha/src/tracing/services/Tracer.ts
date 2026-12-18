@@ -1,4 +1,4 @@
-import { $env, $inject, Alepha, type Infer, z } from "alepha";
+import { $env, $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 
 import type { SpanSink } from "../interfaces/SpanSink.ts";
@@ -10,22 +10,9 @@ import type {
   SpanOptions,
   TraceContext,
 } from "../interfaces/SpanTypes.ts";
+import { tracerEnvSchema } from "../schemas/tracerEnvSchema.ts";
 import { Span } from "./Span.ts";
 import { TraceparentCodec } from "./TraceparentCodec.ts";
-
-const envSchema = z.object({
-  TRACING_SAMPLE_RATIO: z
-    .number()
-    .meta({ min: 0, max: 1, secret: false })
-    .describe(
-      "Share of new traces recorded, from 0 to 1. Decided once at the root; a continued trace follows the sampled flag of its traceparent. Forced to 1 while the memory sink is on (dev, specs).",
-    )
-    .default(1),
-});
-
-declare module "alepha" {
-  interface Env extends Partial<Infer<typeof envSchema>> {}
-}
 
 /**
  * Opens spans around units of work and hands finished ones to the sinks.
@@ -63,7 +50,7 @@ export class Tracer {
   protected readonly alepha = $inject(Alepha);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly codec = $inject(TraceparentCodec);
-  protected readonly env = $env(envSchema);
+  protected readonly env = $env(tracerEnvSchema);
 
   protected readonly sinks: SpanSink[] = [];
 

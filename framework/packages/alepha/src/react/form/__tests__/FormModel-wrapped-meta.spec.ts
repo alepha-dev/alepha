@@ -2,8 +2,8 @@ import { Alepha, z } from "alepha";
 import { AlephaLogger } from "alepha/logger";
 import { describe, it } from "vitest";
 
+import { parseField } from "../helpers/parseField.ts";
 import { FormModel } from "../services/FormModel.ts";
-import { parseField } from "../services/parseField.ts";
 
 /**
  * `.meta()` binds to ONE schema instance, and `.optional()` / `.default()` each
