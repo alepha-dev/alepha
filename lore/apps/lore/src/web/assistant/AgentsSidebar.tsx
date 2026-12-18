@@ -5,6 +5,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  Separator,
   SidebarGroup,
   SidebarGroupContent,
   SidebarMenu,
@@ -286,29 +287,32 @@ const AgentsSidebar = () => {
       data-testid="assistant-harness-rail"
       className="flex min-h-0 flex-1 flex-col group-data-[collapsible=icon]:hidden"
     >
-      <div className="flex items-center justify-between gap-2 px-3 pt-2 pb-1.5">
-        <div className="flex min-w-0 items-center gap-2">
-          <ChatAgentAvatar
-            name={agentName}
-            avatarId={selectedAgent?.avatarId}
-            builtin={!selectedAgent}
-            className="size-5 rounded-[5px]"
-          />
-          <span className="truncate text-sm font-medium">{agentName}</span>
-        </div>
-        {agents.length > 0 && (
+      <div className="flex flex-col gap-1 px-2 pt-2 pb-1.5">
+        {agents.length > 0 ? (
           <AssistantAgentPicker
+            variant="button"
             agents={agents}
             selected={selectedAgent}
             onSelect={handleSelectAgent}
           />
+        ) : (
+          <div
+            data-testid="assistant-agent-static"
+            className="flex h-8 items-center gap-2 px-2"
+          >
+            <ChatAgentAvatar
+              name={agentName}
+              avatarId={selectedAgent?.avatarId}
+              builtin={!selectedAgent}
+              className="size-5 rounded-[5px]"
+            />
+            <span className="truncate text-sm font-medium">{agentName}</span>
+          </div>
         )}
-      </div>
 
-      <div className="px-2 pb-1">
         <Button
           type="button"
-          variant="outlined"
+          variant="minimal"
           size="sm"
           disabled={runtime?.chat.loading}
           data-testid="assistant-harness-new-session"
@@ -319,6 +323,8 @@ const AgentsSidebar = () => {
           <span>{tr("assistant.newSession")}</span>
         </Button>
       </div>
+
+      <Separator data-testid="agents-sidebar-separator" />
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {groups.length === 0 ? (
