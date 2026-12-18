@@ -85,21 +85,23 @@ export interface SettingsSectionDef {
   key: string;
   /**
    * Position in the Settings sidebar, ascending: General 10, Members 20,
-   * Machines 24, Accounts 25, Notifications 26, then each capability's section
-   * as its module registers it.
+   * Notifications 30, Quests 40, Prompts 50, Machines 60, Accounts 70, Bots 80
+   * (#Q5612).
    */
   order: number;
   /**
-   * The section's name in the Settings sidebar: General, Members, Machines,
-   * Accounts, Notifications, then Remember and Prompts.
+   * The section's name in the Settings sidebar: General, Members,
+   * Notifications, Quests, Prompts, Machines, Accounts, Bots (plus Remember).
    */
   labelKey:
     | "project.settings.nav.general"
     | "project.settings.nav.members"
+    | "project.settings.nav.notifications"
+    | "project.settings.nav.quests"
+    | "project.settings.nav.prompts"
     | "project.settings.nav.hosts"
     | "project.settings.nav.accounts"
-    | "project.settings.nav.notifications"
-    | "project.settings.nav.prompts"
+    | "project.settings.nav.bots"
     | "project.settings.nav.remember";
   icon: LucideIcon;
   /**
@@ -163,9 +165,30 @@ export const CORE_SETTINGS_SECTIONS: SettingsSectionDef[] = [
     ],
   },
   {
+    // Core (#Q3892): who is told about what, on which channel. Every member
+    // opens it to manage their own notifications.
+    key: "notifications",
+    order: 30,
+    labelKey: "project.settings.nav.notifications",
+    icon: BellRing,
+    tabs: [
+      {
+        route: "projectSettingsNotifications",
+        labelKey: "project.settings.tab.notifications",
+        fullWidth: true,
+      },
+      {
+        route: "projectSettingsNotificationChannels",
+        labelKey: "project.settings.tab.notificationChannels",
+        requires: "subscription:read",
+        fullWidth: true,
+      },
+    ],
+  },
+  {
     // Core's since #E166, dedicated section since #Q4935: machines running Bay.
     key: "hosts",
-    order: 24,
+    order: 60,
     labelKey: "project.settings.nav.hosts",
     icon: Server,
     tabs: [
@@ -183,7 +206,7 @@ export const CORE_SETTINGS_SECTIONS: SettingsSectionDef[] = [
     // Every credential the project deploys, routes and runs agents with
     // (#Q4961, split into its own Settings section in #Q5500).
     key: "accounts",
-    order: 25,
+    order: 70,
     labelKey: "project.settings.nav.accounts",
     icon: KeyRound,
     tabs: [
@@ -191,27 +214,6 @@ export const CORE_SETTINGS_SECTIONS: SettingsSectionDef[] = [
         route: "projectSettingsAccounts",
         labelKey: "project.settings.nav.accounts",
         requires: "account:read",
-        fullWidth: true,
-      },
-    ],
-  },
-  {
-    // Core (#Q3892): who is told about what, on which channel. Every member
-    // opens it to manage their own notifications.
-    key: "notifications",
-    order: 26,
-    labelKey: "project.settings.nav.notifications",
-    icon: BellRing,
-    tabs: [
-      {
-        route: "projectSettingsNotifications",
-        labelKey: "project.settings.tab.notifications",
-        fullWidth: true,
-      },
-      {
-        route: "projectSettingsNotificationChannels",
-        labelKey: "project.settings.tab.notificationChannels",
-        requires: "subscription:read",
         fullWidth: true,
       },
     ],

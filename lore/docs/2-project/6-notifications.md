@@ -268,7 +268,7 @@ the receiver can switch without missing a call.
 
 ## Quest reminders
 
-With **Reminders** on (**Settings ▸ General ▸ Quests**), whoever holds a quest
+With **Reminders** on (**Settings ▸ Quests**), whoever holds a quest
 can ask for a daily, weekly or monthly nudge on it, from the quest's
 **Reminder** panel. Lore checks every hour, at the top of the hour, and sends
 each reminder due once, to the quest's assignee, in the app and by email
@@ -289,7 +289,7 @@ These events fire when a number crosses a line you set:
 
 - **Coverage under its threshold**: set on **Settings ▸ General ▸ Quality**. It is checked
   when a push on `main` reports its coverage.
-- **Open errors over their threshold**: set on **Settings ▸ General ▸ Quests**,
+- **Open errors over their threshold**: set on **Settings ▸ Quests**,
   under **Errors**. It is checked every hour.
 - **Machine over a resource threshold** and **Machine back under a resource
   threshold**: set per machine, on its page's **Settings** tab, under

@@ -43,14 +43,14 @@ export class ChatRouter {
   });
 
   /**
-   * Settings > Members > Bots (#E170, #Q4199; under Hosts from #Q4935, back
-   * under Members since #Q5262): the project's bots. Listed while chat is on
-   * and the project can run one, to every rank that reads chat; writing
-   * them is `chat:agent`, which the page and the server both check.
+   * Settings > Bots (#E170, #Q4199; moved to its own Settings section in
+   * #Q5612): the project's bots. Listed while chat is on and the project can
+   * run one, to every rank that reads chat; writing them is `chat:agent`,
+   * which the page and the server both check.
    */
   projectSettingsBots = $pageProjectSettings({
     name: "projectSettingsBots",
-    path: "/members/bots",
+    path: "/bots",
     head: (_props, previous) => ({
       title: `${previous?.title ?? ""} › Bots`,
     }),
@@ -58,8 +58,24 @@ export class ChatRouter {
   });
 
   /**
+   * Legacy path under Members (#Q5262): kept for links people hold, landing
+   * on Settings > Bots (#Q5612).
+   */
+  projectSettingsBotsUnderMembers = $pageProjectSettings({
+    name: "projectSettingsBotsUnderMembers",
+    path: "/members/bots",
+    component: RedirectPage,
+    // Annotated `Promise<void>` because it always throws.
+    loader: async ({ url }): Promise<void> => {
+      throw new Redirection({
+        redirect: url.pathname.replace(/\/members\/bots\/?$/, "/bots"),
+      });
+    },
+  });
+
+  /**
    * Where the Bots tab was under Hosts (#Q4935): kept for the links people
-   * hold, and landing on its place under Members (#Q5262).
+   * hold, and landing on Settings > Bots (#Q5612).
    */
   projectSettingsBotsUnderHosts = $pageProjectSettings({
     name: "projectSettingsBotsUnderHosts",
@@ -68,7 +84,7 @@ export class ChatRouter {
     // Annotated `Promise<void>` because it always throws.
     loader: async ({ url }): Promise<void> => {
       throw new Redirection({
-        redirect: url.pathname.replace(/\/hosts\/bots\/?$/, "/members/bots"),
+        redirect: url.pathname.replace(/\/hosts\/bots\/?$/, "/bots"),
       });
     },
   });

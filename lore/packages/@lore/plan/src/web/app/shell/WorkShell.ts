@@ -176,27 +176,36 @@ export class WorkShell {
       },
     ]);
 
-    this.shell.registerSettingsTab("general", {
-      route: "projectSettingsWork",
-      labelKey: "project.settings.tab.quests",
+    // Settings > Quests (#Q5612): Plan's own sidebar section right after
+    // Notifications, holding Quests (with legacy work routes) and Requirements
+    // (listed only while the Requirements option is on, #Q4259).
+    this.shell.registerSettings({
+      key: "quests",
       capability: "plan",
-      alsoOn: [
-        "projectSettingsArea",
-        "projectSettingsAreas",
-        "projectSettingsBoard",
-        "projectSettingsTagColors",
-        "projectSettingsEntries",
-        "projectSettingsFeedback",
-        "projectSettingsErrors",
+      order: 40,
+      labelKey: "project.settings.nav.quests",
+      icon: Grid3x2,
+      tabs: [
+        {
+          route: "projectSettingsWork",
+          labelKey: "project.settings.tab.quests",
+          alsoOn: [
+            "projectSettingsArea",
+            "projectSettingsAreas",
+            "projectSettingsBoard",
+            "projectSettingsTagColors",
+            "projectSettingsEntries",
+            "projectSettingsFeedback",
+            "projectSettingsErrors",
+          ],
+        },
+        {
+          route: "projectSettingsRequirements",
+          labelKey: "project.settings.tab.requirements",
+          visible: (project) =>
+            capabilityOption(project, "plan", "requirements"),
+        },
       ],
-    });
-
-    // What Requirements adds to Plan (#Q4259, moved under General in #Q5574).
-    this.shell.registerSettingsTab("general", {
-      route: "projectSettingsRequirements",
-      labelKey: "project.settings.tab.requirements",
-      capability: "plan",
-      visible: (project) => capabilityOption(project, "plan", "requirements"),
     });
 
     // ⚠️ New quest was once the one item gated on the PERMISSION alone. It

@@ -5,7 +5,7 @@ import {
   ShellExtensionRegistry,
 } from "@lore/core/web";
 import { $inject } from "alepha";
-import { MessagesSquare } from "lucide-react";
+import { Bot, MessagesSquare } from "lucide-react";
 
 import { botsAvailableAtom } from "../atoms/botsAvailableAtom.ts";
 import { chatUnreadAtom } from "../atoms/chatUnreadAtom.ts";
@@ -41,20 +41,28 @@ export class ChatShell {
       },
       sidebar: ChatSidebar,
     });
-    // The project's bots (#E170) under Settings > Members, as #Q4260 had
-    // them before #Q4935 moved them to Hosts, while chat is on and the
-    // project can run one: a machine and an agent account (#Q5262).
-    this.shell.registerSettingsTab("members", {
-      route: "projectSettingsBots",
-      labelKey: "project.settings.tab.bots",
+    // The project's bots (#E170, dedicated Settings sidebar section since
+    // #Q5612), listed while chat is on, the reader holds `chat:read`, and the
+    // project can run a bot: a machine and an agent account (#Q5262).
+    this.shell.registerSettings({
+      key: "bots",
       capability: "chat",
-      requires: "chat:read",
-      fullWidth: true,
-      reads: [botsAvailableAtom],
-      available: ({ get }, project) => {
-        const bots = get(botsAvailableAtom);
-        return !!bots?.available && bots.projectId === project?.id;
-      },
+      order: 80,
+      labelKey: "project.settings.nav.bots",
+      icon: Bot,
+      tabs: [
+        {
+          route: "projectSettingsBots",
+          labelKey: "project.settings.tab.bots",
+          requires: "chat:read",
+          fullWidth: true,
+          reads: [botsAvailableAtom],
+          available: ({ get }, project) => {
+            const bots = get(botsAvailableAtom);
+            return !!bots?.available && bots.projectId === project?.id;
+          },
+        },
+      ],
     });
     this.extensions.registerOverlay({
       key: "chat-live",

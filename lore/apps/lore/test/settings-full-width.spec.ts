@@ -56,14 +56,21 @@ describe("settings tabs fullWidth", () => {
     }
   });
 
-  it("should expose separate Machines and Accounts sections in order, and Bots under Members (#Q5262, #Q5500)", ({
+  it("should expose Settings sections in canonical order with Quests and Bots as their own sections (#Q5500, #Q5612)", ({
     expect,
   }) => {
     const sections = shell.settingsSections();
     const keys = sections.map((section) => section.key);
-    expect(keys.indexOf("hosts")).toBeGreaterThan(-1);
-    expect(keys.indexOf("accounts")).toBe(keys.indexOf("hosts") + 1);
-    expect(keys.indexOf("notifications")).toBe(keys.indexOf("accounts") + 1);
+    expect(keys).toEqual([
+      "general",
+      "members",
+      "notifications",
+      "quests",
+      "prompts",
+      "hosts",
+      "accounts",
+      "bots",
+    ]);
 
     const hostsSection = sections.find((section) => section.key === "hosts");
     expect(hostsSection).toBeDefined();
@@ -86,31 +93,36 @@ describe("settings tabs fullWidth", () => {
     expect(accounts?.tab.requires).toBe("account:read");
     expect(accounts?.tab.fullWidth).toBe(true);
 
+    const botsSection = sections.find((section) => section.key === "bots");
+    expect(botsSection).toBeDefined();
+    expect(botsSection?.capability).toBe("chat");
+    expect(botsSection?.labelKey).toBe("project.settings.nav.bots");
+    expect(botsSection?.tabs.map((tab) => tab.route)).toEqual([
+      "projectSettingsBots",
+    ]);
+
     const bots = shell.findSettingsTab("projectSettingsBots");
-    expect(bots?.section.key).toBe("members");
+    expect(bots?.section.key).toBe("bots");
     expect(bots?.tab.labelKey).toBe("project.settings.tab.bots");
-    expect(bots?.tab.capability).toBe("chat");
     expect(bots?.tab.requires).toBe("chat:read");
     expect(bots?.tab.fullWidth).toBe(true);
     expect(bots?.tab.available).toBeTypeOf("function");
 
-    const general = shell
-      .settingsSections()
-      .find((section) => section.key === "general");
+    const general = sections.find((section) => section.key === "general");
     expect(general?.tabs.map((tab) => tab.route)).not.toContain(
       "projectSettingsMachines",
     );
     expect(general?.tabs.map((tab) => tab.route)).not.toContain(
       "projectSettingsAccounts",
     );
+    expect(general?.tabs.map((tab) => tab.route)).not.toContain(
+      "projectSettingsWork",
+    );
 
-    const members = shell
-      .settingsSections()
-      .find((section) => section.key === "members");
+    const members = sections.find((section) => section.key === "members");
     expect(members?.tabs.map((tab) => tab.route)).toEqual([
       "projectSettingsMembers",
       "projectSettingsRanks",
-      "projectSettingsBots",
     ]);
 
     expect(
