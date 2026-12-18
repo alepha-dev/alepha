@@ -80,8 +80,8 @@ A list of quests and a board are always there when Plan is on. See
 Open **Settings ▸ General ▸ Capabilities**. The page opens with **General**:
 Activity, Chat, Prompts and Reports, with Reports' Quality option. Each pillar follows,
 a switch with the options that add a sidebar entry beneath it; Ship lists all
-its options there. Plan's other options are on **Settings ▸ Plan ▸ Quests**,
-and **Block a release on a failing Must** on **Settings ▸ Plan ▸ Requirements**.
+its options there. Plan's other options are on **Settings ▸ General ▸ Quests**,
+and **Block a release on a failing Must** on **Settings ▸ General ▸ Requirements**.
 
 ![The Capabilities tab of a project's settings](/screenshots/lore/capabilities-light.png)
 
@@ -120,10 +120,11 @@ given that right in the **Ranks** tab ("Turn capabilities on and off").
 ⚠️ **Delete this project** removes the project and everything in it, for good.
 Only the owner can do it.
 
-**Plan** and **Prompts** then have their own settings section, named after
-them. The others add to another section: Ship adds its error settings to
-**Plan ▸ Entries**, Chat adds **Bots** under **Machines**, and Reports' Quality
-option adds **Quality** under **General**.
+**Prompts** then has its own settings section, named after it. The other
+capabilities add to existing sections: Plan adds **Quests** (and **Requirements**
+when enabled) under **General**, Ship adds its **Errors** section to **General ▸
+Quests**, Chat adds **Bots** under **Members**, and Reports' Quality option adds
+**Quality** under **General**.
 
 ## From the command line
 

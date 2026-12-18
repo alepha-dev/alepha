@@ -7,11 +7,12 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 import { bootLore } from "./fixtures/bootLore.ts";
 
 /**
- * Settings > Plan's Requirements tab (#Q4259): "Block a release on a failing
- * Must" left the Quests tab for a tab listed only while the Requirements
- * option is on.
+ * Settings > General's Quests and Requirements tabs (#Q4259, #Q5574): "Block a
+ * release on a failing Must" sits on its own tab listed only while the
+ * Requirements option is on, and Quests (with Entries consolidated into it)
+ * lives under General rather than a separate Plan sidebar section.
  */
-describe("Settings > Plan > Requirements", () => {
+describe("Settings > General > Quests & Requirements", () => {
   let alepha: Alepha;
   let shell: ProjectShellRegistry;
 
@@ -30,32 +31,53 @@ describe("Settings > Plan > Requirements", () => {
     await alepha.stop();
   });
 
-  const planTabs = (requirements: boolean) => {
-    const plan = shell.settingsSections().find((it) => it.key === "plan")!;
+  const generalTabs = (requirements: boolean, plan = true) => {
+    const general = shell
+      .settingsSections()
+      .find((it) => it.key === "general")!;
     return visibleSettingsTabs(
-      plan,
-      projectFixture({ options: { plan: { requirements } } }),
+      general,
+      projectFixture({
+        capabilities: plan ? ["plan"] : ["remember"],
+        options: plan ? { plan: { requirements } } : {},
+      }),
     ).map((tab) => tab.route);
   };
 
-  it("lists the tab while Requirements is on, and hides it while off", ({
+  it("lists Requirements under General while Requirements is on, and hides it while off", ({
     expect,
   }) => {
-    expect(planTabs(true)).toContain("projectSettingsRequirements");
-    expect(planTabs(false)).not.toContain("projectSettingsRequirements");
-    expect(planTabs(false)).toContain("projectSettingsWork");
+    expect(
+      shell.settingsSections().find((it) => it.key === "plan"),
+    ).toBeUndefined();
+    expect(generalTabs(true)).toContain("projectSettingsRequirements");
+    expect(generalTabs(false)).not.toContain("projectSettingsRequirements");
+    expect(generalTabs(false)).toContain("projectSettingsWork");
+    expect(generalTabs(false, false)).not.toContain("projectSettingsWork");
   });
 
-  it("labels the first tab Quests and consolidates Areas, Board, and Tags into it (#Q5501)", ({
+  it("places Quests under General and routes legacy Areas, Board, Tags, Entries, Feedback, and Errors to it (#Q5501, #Q5574)", ({
     expect,
   }) => {
     const work = shell.findSettingsTab("projectSettingsWork");
+    expect(work?.section.key).toBe("general");
     expect(work?.tab.labelKey).toBe("project.settings.tab.quests");
-    expect(planTabs(false)).not.toContain("projectSettingsAreas");
-    expect(planTabs(false)).not.toContain("projectSettingsBoard");
-    expect(planTabs(false)).not.toContain("projectSettingsTagColors");
-    expect(shell.findSettingsTab("projectSettingsArea")?.tab.route).toBe(
-      "projectSettingsWork",
-    );
+    expect(generalTabs(false)).not.toContain("projectSettingsAreas");
+    expect(generalTabs(false)).not.toContain("projectSettingsBoard");
+    expect(generalTabs(false)).not.toContain("projectSettingsTagColors");
+    expect(generalTabs(false)).not.toContain("projectSettingsEntries");
+    for (const legacy of [
+      "projectSettingsArea",
+      "projectSettingsAreas",
+      "projectSettingsBoard",
+      "projectSettingsTagColors",
+      "projectSettingsEntries",
+      "projectSettingsFeedback",
+      "projectSettingsErrors",
+    ]) {
+      expect(shell.findSettingsTab(legacy)?.tab.route).toBe(
+        "projectSettingsWork",
+      );
+    }
   });
 });

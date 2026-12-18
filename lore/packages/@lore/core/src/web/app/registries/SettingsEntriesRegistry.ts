@@ -5,11 +5,12 @@ import type { ProjectResource } from "../../../api/schemas/projectResourceSchema
 import type { ProjectRankSource } from "../helpers/projectRank.ts";
 
 /**
- * The sections of Settings > Plan > Entries (#Q5174), as each module
- * registers them: Plan's trusted reporters, Ship's error trust and Ignore
- * rules. Both configure what comes into the project from outside, so they
- * share one tab, while each stays its own module's code: a section is a
- * component the module lends, never an import across packages.
+ * The entries sections of Settings > General > Quests (#Q5174, #Q5574), as
+ * each module registers them: Plan's trusted reporters (Feedback), Ship's
+ * error trust, auto-resolve, ignore rules and alert threshold (Errors). Both
+ * configure what comes into the project from outside, while each stays its
+ * own module's code: a section is a component the module lends, never an
+ * import across packages.
  */
 export class SettingsEntriesRegistry {
   protected readonly entries: SettingsEntriesSection[] = [];

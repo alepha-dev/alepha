@@ -1,6 +1,5 @@
 import { Button, CardContent } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import { SettingsSection } from "@alepha/ui/settings";
 import type { ProjectController } from "@lore/core/api";
 import { currentProjectAtom, setCurrentProject, useRank } from "@lore/core/web";
 import { z } from "alepha";
@@ -42,32 +41,30 @@ const ProjectSettingsErrorAutoResolve = () => {
   if (!project) return null;
 
   return (
-    <SettingsSection>
-      <CardContent className="px-4 py-3">
-        <form
-          {...form.props}
-          className="flex flex-col gap-3 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6"
-        >
-          <Control
-            input={form.input.errorAutoResolveHours}
-            label={tr("errors.autoResolve.title")}
-            description={tr("errors.autoResolve.description")}
-            placeholder="24"
+    <CardContent className="px-4 py-3">
+      <form
+        {...form.props}
+        className="flex flex-col gap-3 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6"
+      >
+        <Control
+          input={form.input.errorAutoResolveHours}
+          label={tr("errors.autoResolve.title")}
+          description={tr("errors.autoResolve.description")}
+          placeholder="24"
+          disabled={!editable}
+        />
+        <div className="flex justify-start sm:justify-end">
+          <Button
+            type="submit"
+            variant="outlined"
+            loading={loading}
             disabled={!editable}
-          />
-          <div className="flex justify-start sm:justify-end">
-            <Button
-              type="submit"
-              variant="outlined"
-              loading={loading}
-              disabled={!editable}
-            >
-              {tr("errors.autoResolve.save")}
-            </Button>
-          </div>
-        </form>
-      </CardContent>
-    </SettingsSection>
+          >
+            {tr("errors.autoResolve.save")}
+          </Button>
+        </div>
+      </form>
+    </CardContent>
   );
 };
 

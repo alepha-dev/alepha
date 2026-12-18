@@ -25,6 +25,7 @@ import { realmSettingsAtom } from "./atoms/realmSettingsAtom.ts";
 import { isOAuthReturnTarget } from "./components/auth/oauthReturnTarget.ts";
 import ErrorPage from "./components/shared/ErrorPage.tsx";
 import NotFoundPage from "./components/shared/NotFoundPage.tsx";
+import RedirectPage from "./components/shared/RedirectPage.tsx";
 import { storeHomeOverview } from "./helpers/homeOverviewWrite.ts";
 import { hasCapability } from "./helpers/projectCapabilities.ts";
 import { canInProject } from "./helpers/projectRank.ts";
@@ -752,19 +753,19 @@ export class CoreRouter {
   });
 
   /**
-   * Settings > Plan > Entries (#Q5174): the trusted reporters and the
-   * error trust and Ignore rules, each section its module's. Plan lists
-   * the tab while a section shows; the old Feedback and Errors URLs land
-   * here.
+   * The old Plan > Entries tab (#Q5174), consolidated into General > Quests
+   * (#Q5574): the route stays for links people hold and redirects to `/work`.
    */
   projectSettingsEntries = $pageProjectSettings({
     name: "projectSettingsEntries",
     path: "/entries",
-    head: (_props, previous) => ({
-      title: `${previous?.title ?? ""} › Entries`,
-    }),
-    lazy: () =>
-      import("./components/project/settings/ProjectSettingsEntriesPage.tsx"),
+    component: RedirectPage,
+    // Annotated `Promise<void>` because it always throws.
+    loader: async ({ url }): Promise<void> => {
+      throw new Redirection({
+        redirect: url.pathname.replace(/\/entries\/?$/, "/work"),
+      });
+    },
   });
 
   /**

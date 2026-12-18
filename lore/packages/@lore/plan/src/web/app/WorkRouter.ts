@@ -543,8 +543,8 @@ export class WorkRouter {
   });
 
   /**
-   * The old Plan > Feedback tab (#Q4725), merged into Entries (#Q5174): the
-   * route stays for the links people hold, and lands on the Entries tab.
+   * The old Plan > Feedback tab (#Q4725), consolidated into General > Quests
+   * (#Q5574): the route stays for the links people hold, and lands on `#feedback`.
    */
   projectSettingsFeedback = $pageProjectSettings({
     name: "projectSettingsFeedback",
@@ -553,7 +553,10 @@ export class WorkRouter {
     // Annotated `Promise<void>` because it always throws.
     loader: async ({ url }): Promise<void> => {
       throw new Redirection({
-        redirect: url.pathname.replace(/\/work\/feedback\/?$/, "/entries"),
+        redirect: url.pathname.replace(
+          /\/work\/feedback\/?$/,
+          "/work#feedback",
+        ),
       });
     },
   });

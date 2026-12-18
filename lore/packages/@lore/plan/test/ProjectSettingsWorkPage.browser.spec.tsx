@@ -6,6 +6,7 @@ import {
   I18n,
   ProjectBlockerRegistry,
   ProjectShellRegistry,
+  SettingsEntriesRegistry,
 } from "@lore/core/web";
 import {
   cleanup,
@@ -80,13 +81,14 @@ class FakeLinkProvider extends LinkProvider {
           );
         },
         listQuestTags: async () => ["bug", "feat", "ui"],
+        listTrustedReporters: async () => [],
       },
       { can: FakeLinkProvider.canReadAreas },
     );
   }
 }
 
-describe("Settings > Plan > Quests (#Q5501)", () => {
+describe("Settings > General > Quests (#Q5501, #Q5574)", () => {
   let alepha: Alepha | undefined;
 
   beforeAll(() => {
@@ -192,5 +194,57 @@ describe("Settings > Plan > Quests (#Q5501)", () => {
     expect(container.querySelector("#areas")).toBeNull();
     expect(container.querySelector("#tags")).toBeTruthy();
     expect(FakeLinkProvider.getAreasCalls).toBe(0);
+  });
+
+  it("renders registered Entries sections (Feedback and Errors) below Tags (#Q5574)", async ({
+    expect,
+  }) => {
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactRouter)
+      .with(AlephaReactI18n)
+      .with(I18n)
+      .with(PlanI18n)
+      .with(ProjectShellRegistry)
+      .with(CapabilityRowRegistry)
+      .with(ProjectBlockerRegistry)
+      .with(WorkShell)
+      .with(FakeRouter);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+    alepha.inject(SettingsEntriesRegistry).register({
+      key: "errors-stub",
+      order: 20,
+      visible: () => true,
+      component: () => (
+        <section id="errors" data-testid="errors-entry">
+          Errors
+        </section>
+      ),
+    });
+    alepha.store.set(currentProjectAtom, {
+      ...projectFixture({
+        capabilities: ["plan"],
+        options: { plan: { feedback: true } },
+      }),
+      kanbanColumns: ["In Progress"],
+    });
+
+    const { container } = render(
+      <AlephaContext.Provider value={alepha}>
+        <DialogProvider>
+          <ProjectSettingsWorkPage />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector("#feedback")).toBeTruthy();
+      expect(container.querySelector("#errors")).toBeTruthy();
+    });
+    expect(screen.getByText("Trusted reporters")).toBeTruthy();
   });
 });
