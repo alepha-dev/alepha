@@ -1,12 +1,13 @@
 import {
-  type ElementReferenceSet,
-  type ElementRef,
-  referencedIds,
-  formatReference,
   type AttachmentRef,
+  type ElementRef,
   type ElementReference,
+  ElementReferenceBatcher,
+  type ElementReferenceSet,
+  formatReference,
+  referencedIds,
 } from "@lore/core/web";
-import { useClient, useQuery, useStore } from "alepha/react";
+import { useClient, useInject, useQuery, useStore } from "alepha/react";
 import { useMemo } from "react";
 
 import type { FolioAttachmentController } from "../../../../api/controllers/FolioAttachmentController.ts";
@@ -45,6 +46,7 @@ export const useFolioReferences = (
 ): ElementReferenceSet => {
   const folioApi = useClient<FolioController>();
   const attachmentApi = useClient<FolioAttachmentController>();
+  const batcher = useInject(ElementReferenceBatcher);
 
   const [atomFolios] = useStore(userFoliosAtom);
   const [atomAttachments] = useStore(currentFolioAttachmentsAtom);
@@ -70,13 +72,19 @@ export const useFolioReferences = (
       // through `listFolioRefs`, below.
       enabled: picker && !inFolioWorkspace && projectId > 0,
       staleTime: [5, "minutes"],
-      handler: async () =>
-        await folioApi.tree({
+      handler: async () => {
+        const rows = await folioApi.tree({
           params: { projectId },
-        }),
+        });
+        batcher.seed(
+          `folio:${projectId}`,
+          rows.map((f) => ({ number: f.shortId, title: f.title })),
+        );
+        return rows;
+      },
       onError: () => {},
     },
-    [folioApi, projectId, inFolioWorkspace, picker],
+    [folioApi, batcher, projectId, inFolioWorkspace, picker],
   );
 
   // Attachments hang off ONE folio, so an `assets/` reference is only
@@ -127,15 +135,20 @@ export const useFolioReferences = (
       staleTime: [5, "minutes"],
       keepPreviousData: true,
       handler: async () =>
-        (
-          await folioApi.listFolioRefs({
-            params: { projectId },
-            query: { shortIds: missingFolioIds },
-          })
-        ).map((f) => ({ number: f.shortId, title: f.title })),
+        batcher.load(
+          `folio:${projectId}`,
+          missingFolioIds.split(",").map(Number),
+          async (ids) =>
+            (
+              await folioApi.listFolioRefs({
+                params: { projectId },
+                query: { shortIds: ids.join(",") },
+              })
+            ).map((f) => ({ number: f.shortId, title: f.title })),
+        ),
       onError: () => {},
     },
-    [folioApi, projectId, missingFolioIds],
+    [folioApi, batcher, projectId, missingFolioIds],
   );
 
   return useMemo(

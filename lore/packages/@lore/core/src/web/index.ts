@@ -18,6 +18,7 @@ import AccountDeleteWarning from "./app/components/account/AccountDeleteWarning.
 import { LoreAccountSections } from "./app/components/account/LoreAccountSections.ts";
 import MemberFeedConnection from "./app/components/MemberFeedConnection.tsx";
 import { SpeechRecognitionProvider } from "./app/components/shared/chat-input/SpeechRecognitionProvider.ts";
+import { ElementReferenceBatcher } from "./app/components/shared/element/ElementReferenceBatcher.ts";
 import { CoreRouter } from "./app/CoreRouter.ts";
 import { CoreWebBoot } from "./app/CoreWebBoot.ts";
 import { HostRouter } from "./app/HostRouter.ts";
@@ -94,6 +95,9 @@ export const LoreCoreWeb = $module({
     // Read by the quest rail on every quest page (#E154), whether or not a
     // module registers a row on it.
     alepha.inject(ResourceRailRegistry);
+    // Coalesces concurrent `LoreViewer` ref lookups before the container locks
+    // (#Q5625).
+    alepha.inject(ElementReferenceBatcher);
     // Read by General > Capabilities (#Q4184), whether or not a module
     // registers a row on it.
     alepha.inject(CapabilityRowRegistry);
@@ -477,6 +481,7 @@ export {
   type UserCardActionProps,
   UserCardActionRegistry,
 } from "./app/registries/UserCardActionRegistry.ts";
+export { ElementReferenceBatcher } from "./app/components/shared/element/ElementReferenceBatcher.ts";
 export {
   ElementReferenceRegistry,
   type ElementReferenceSet,
