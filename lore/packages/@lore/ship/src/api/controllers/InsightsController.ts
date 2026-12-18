@@ -310,14 +310,10 @@ export class InsightsController {
       ] = await Promise.all([
         wantAnalytics ? this.reader.read(reading) : undefined,
         wantAnalytics
-          ? Promise.all(
-              this.LEADERBOARDS.map((dimension) =>
-                this.reader.leaderboard(
-                  reading,
-                  dimension,
-                  query.limit ?? this.TOP_N,
-                ),
-              ),
+          ? this.reader.leaderboards(
+              reading,
+              this.LEADERBOARDS,
+              query.limit ?? this.TOP_N,
             )
           : undefined,
         wantAnalytics && query.compare ? this.readPrevious(reading) : undefined,
