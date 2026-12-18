@@ -1,4 +1,4 @@
-import { Button } from "@alepha/ui";
+import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@alepha/ui";
 import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { ArrowLeft, ExternalLink, PanelRightClose } from "lucide-react";
@@ -45,17 +45,23 @@ export const InspectorReferencePane = (props: InspectorReferencePaneProps) => {
       className="flex h-full min-h-0 flex-col text-[13px]"
     >
       <header className="border-border flex h-11 shrink-0 items-center gap-1 border-b ps-2.25 pe-2">
-        <Button
-          type="button"
-          variant="minimal"
-          size="icon-sm"
-          aria-label={tr("reference.panel.back")}
-          title={tr("reference.panel.back")}
-          data-testid="inspector-reference-back"
-          onClick={props.onBack}
-        >
-          <ArrowLeft className="size-3.5" />
-        </Button>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="minimal"
+                size="icon-sm"
+                aria-label={tr("reference.panel.back")}
+                data-testid="inspector-reference-back"
+                onClick={props.onBack}
+              />
+            }
+          >
+            <ArrowLeft className="size-3.5" />
+          </TooltipTrigger>
+          <TooltipContent>{tr("reference.panel.back")}</TooltipContent>
+        </Tooltip>
         <span
           data-testid="inspector-reference-label"
           className="text-foreground truncate font-mono text-xs font-medium"
@@ -79,17 +85,25 @@ export const InspectorReferencePane = (props: InspectorReferencePaneProps) => {
           <span>{tr("reference.panel.open")}</span>
         </Button>
         {props.onClose && (
-          <Button
-            type="button"
-            variant="minimal"
-            size="icon-sm"
-            aria-label={props.closeLabel ?? tr("reference.panel.close")}
-            title={props.closeLabel ?? tr("reference.panel.close")}
-            data-testid="inspector-reference-collapse"
-            onClick={props.onClose}
-          >
-            <PanelRightClose className="size-3.5" />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="minimal"
+                  size="icon-sm"
+                  aria-label={props.closeLabel ?? tr("reference.panel.close")}
+                  data-testid="inspector-reference-collapse"
+                  onClick={props.onClose}
+                />
+              }
+            >
+              <PanelRightClose className="size-3.5" />
+            </TooltipTrigger>
+            <TooltipContent>
+              {props.closeLabel ?? tr("reference.panel.close")}
+            </TooltipContent>
+          </Tooltip>
         )}
       </header>
 

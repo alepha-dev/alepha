@@ -1,3 +1,4 @@
+import { TooltipProvider } from "@alepha/ui";
 import { ChatI18n } from "@lore/chat/web";
 import { virtualClientFake } from "@lore/core/testing";
 import {
@@ -479,26 +480,29 @@ describe("InspectorReferencePane (#Q5583)", () => {
         enabled: true,
       });
       return (
-        <AssistantHarnessInspector
-          projectSlug="acme"
-          messages={[
-            {
-              id: "m1",
-              roomId: "r1",
-              body: "Checked #Q42",
-              references: ["#Q42"],
-              mentions: [],
-              attachments: [],
-              reactions: [],
-              createdAt: "2026-12-18T10:00:00.000Z",
-            },
-          ]}
-          onFocusStep={() => {}}
-          onRestartWarmSession={() => {}}
-          reference={refPanel.active}
-          onBackReference={refPanel.close}
-          onOpenReference={refPanel.openHref}
-        />
+        <TooltipProvider delay={0}>
+          <AssistantHarnessInspector
+            projectSlug="acme"
+            messages={[
+              {
+                id: "m1",
+                roomId: "r1",
+                body: "Checked #Q42",
+                references: ["#Q42"],
+                mentions: [],
+                attachments: [],
+                reactions: [],
+                createdAt: "2026-12-18T10:00:00.000Z",
+              },
+            ]}
+            onFocusStep={() => {}}
+            onRestartWarmSession={() => {}}
+            onClose={() => {}}
+            reference={refPanel.active}
+            onBackReference={refPanel.close}
+            onOpenReference={refPanel.openHref}
+          />
+        </TooltipProvider>
       );
     };
 
@@ -516,8 +520,22 @@ describe("InspectorReferencePane (#Q5583)", () => {
       expect(view.queryByTestId("inspector-panel-touched")).toBeNull();
     });
 
+    // Back and Collapse buttons use @alepha/ui Tooltip instead of native title (#Q5608).
+    const backBtn = view.getByTestId("inspector-reference-back");
+    const collapseBtn = view.getByTestId("inspector-reference-collapse");
+    expect(backBtn.hasAttribute("title")).toBe(false);
+    expect(backBtn.getAttribute("aria-label")).toBeTruthy();
+    expect(collapseBtn.hasAttribute("title")).toBe(false);
+    expect(collapseBtn.getAttribute("aria-label")).toBeTruthy();
+    fireEvent.focus(backBtn);
+    await waitFor(() => {
+      const tip = document.querySelector('[data-slot="tooltip-content"]');
+      expect(tip?.textContent).toBe(backBtn.getAttribute("aria-label"));
+    });
+    fireEvent.blur(backBtn);
+
     // Back restores Touched tab
-    fireEvent.click(view.getByTestId("inspector-reference-back"));
+    fireEvent.click(backBtn);
     await waitFor(() => {
       expect(view.getByTestId("inspector-panel-touched")).toBeTruthy();
     });
