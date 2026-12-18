@@ -4,24 +4,8 @@ import { $action } from "alepha/server";
 
 import { categories } from "../../entities/categories.ts";
 import { CategoryService } from "../../services/CategoryService.ts";
-
-const categoryInputSchema = z.object({
-  name: z.text({ minLength: 1, maxLength: 200 }),
-  slug: z.text({ minLength: 1, maxLength: 200 }),
-  parentId: z.uuid().optional(),
-  description: z.text({ maxLength: 4000 }).optional(),
-  position: z.integer().optional(),
-  published: z.boolean().optional(),
-});
-
-/**
- * `null` clears what an update would otherwise leave alone: a category goes
- * back to the top level.
- */
-const categoryUpdateSchema = categoryInputSchema.partial().extend({
-  parentId: z.uuid().nullable().optional(),
-  description: z.text({ maxLength: 4000 }).nullable().optional(),
-});
+import { categoryInputSchema } from "../schemas/categoryInputSchema.ts";
+import { categoryUpdateSchema } from "../schemas/categoryUpdateSchema.ts";
 
 /**
  * Category management.

@@ -1,7 +1,7 @@
 import { AlephaError } from "alepha";
 import { TrustedTypes } from "alepha/react";
 
-import type { EmbeddedPaymentRenderer } from "./payment-slot.tsx";
+import type { EmbeddedPaymentRenderer } from "./PaymentSlot.tsx";
 
 /**
  * Minimal shape of the bits of stripe.js this renderer touches.
@@ -96,7 +96,7 @@ export class StripePaymentRenderer implements EmbeddedPaymentRenderer {
       } catch (error) {
         submit.disabled = false;
         options.onError(
-          error instanceof Error ? error : new Error(String(error)),
+          error instanceof Error ? error : new AlephaError(String(error)),
         );
       }
     };

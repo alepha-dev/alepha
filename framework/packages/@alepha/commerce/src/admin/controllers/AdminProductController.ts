@@ -1,9 +1,8 @@
-import { $inject, type Infer, z } from "alepha";
+import { $inject, z } from "alepha";
 import { db } from "alepha/orm";
 import { $secure } from "alepha/security";
 import { $action, BadRequestError, NotFoundError } from "alepha/server";
 
-import { orderItems } from "../../entities/orderItems.ts";
 import { productPrices } from "../../entities/productPrices.ts";
 import { products } from "../../entities/products.ts";
 import {
@@ -12,135 +11,37 @@ import {
 } from "../../entities/productVariants.ts";
 import { stockMovements } from "../../entities/stockMovements.ts";
 import { ProductKindRegistry } from "../../providers/ProductKindRegistry.ts";
-import { optionGroupSchema } from "../../schemas/optionGroupSchema.ts";
 import { CatalogService } from "../../services/CatalogService.ts";
 import { OrderService } from "../../services/OrderService.ts";
 import { PriceListService } from "../../services/PriceListService.ts";
 import { StockService } from "../../services/StockService.ts";
 import { VariantService } from "../../services/VariantService.ts";
+import {
+  type AdminProductResource,
+  adminProductSchema,
+} from "../schemas/adminProductSchema.ts";
+import {
+  type AdminVariantResource,
+  adminVariantSchema,
+} from "../schemas/adminVariantSchema.ts";
+import { priceInputSchema } from "../schemas/priceInputSchema.ts";
+import { productInputSchema } from "../schemas/productInputSchema.ts";
+import {
+  type AdminProductOrderLine,
+  productOrderLineSchema,
+} from "../schemas/productOrderLineSchema.ts";
+import { productUpdateSchema } from "../schemas/productUpdateSchema.ts";
+import { variantInputSchema } from "../schemas/variantInputSchema.ts";
+import { variantUpdateSchema } from "../schemas/variantUpdateSchema.ts";
 
-/**
- * A catalog row with its live stock figures, which is what an admin needs.
- */
-export const adminProductSchema = products.schema.extend({
-  onHand: z.integer(),
-  reserved: z.integer(),
-  available: z.integer(),
-  /**
-   * How many variants the product sells through. Above zero, a stock movement
-   * has to name one.
-   */
-  variantCount: z.integer(),
-});
-
-export type AdminProductResource = Infer<typeof adminProductSchema>;
-
-/**
- * A variant with its live stock figures.
- */
-export const adminVariantSchema = productVariants.schema.extend({
-  onHand: z.integer(),
-  reserved: z.integer(),
-  available: z.integer(),
-});
-
-export type AdminVariantResource = Infer<typeof adminVariantSchema>;
-
-const variantInputSchema = z.object({
-  sku: z.text({ minLength: 1, maxLength: 64 }),
-  options: z.record(z.text(), z.text()),
-  price: z.integer().min(0).optional(),
-  compareAtPrice: z.integer().min(0).optional(),
-  image: z.text({ maxLength: 500 }).optional(),
-  weightGrams: z.integer().min(0).optional(),
-  position: z.integer().optional(),
-  active: z.boolean().optional(),
-});
-
-/**
- * `null` clears what an update would otherwise leave alone: the variant falls
- * back to its product's price, compare-at price and weight.
- */
-const variantUpdateSchema = variantInputSchema.partial().extend({
-  price: z.integer().min(0).nullable().optional(),
-  compareAtPrice: z.integer().min(0).nullable().optional(),
-  image: z.text({ maxLength: 500 }).nullable().optional(),
-  weightGrams: z.integer().min(0).nullable().optional(),
-});
-
-const productInputSchema = z.object({
-  kind: z.text({ maxLength: 64 }).optional(),
-  slug: z.text({ minLength: 1, maxLength: 200 }),
-  name: z.text({ minLength: 1, maxLength: 200 }),
-  description: z.text({ maxLength: 4000 }).optional(),
-  categoryId: z.uuid().optional(),
-  price: z.integer().min(0),
-  currency: z.text({ minLength: 3, maxLength: 3 }).optional(),
-  compareAtPrice: z.integer().min(0).optional(),
-  metaTitle: z.text({ maxLength: 200 }).optional(),
-  metaDescription: z.text({ maxLength: 500 }).optional(),
-  weightGrams: z.integer().min(0).optional(),
-  lengthMm: z.integer().min(0).optional(),
-  widthMm: z.integer().min(0).optional(),
-  heightMm: z.integer().min(0).optional(),
-  /*
-   * VAT rate in basis points.
-   *
-   * It was missing here while `products.vatRateBps` and
-   * `CatalogService.CreateProduct` both had it, so the column the entity
-   * documents as the whole reason a mixed-rate catalogue works could not be set
-   * through the API at all - an undeclared body field is stripped before the
-   * handler sees it. Every product billed at the seller's default rate, and the
-   * per-rate breakdown invoicing promises could never have more than one line.
-   */
-  vatRateBps: z.integer().min(0).max(10000).optional(),
-  optionGroups: z.array(optionGroupSchema).optional(),
-  images: z.array(z.text({ maxLength: 500 })).optional(),
-  config: z.record(z.text(), z.any()).optional(),
-  attributes: z.record(z.text(), z.any()).optional(),
-  published: z.boolean().optional(),
-});
-
-/**
- * `null` clears what an update would otherwise leave alone: a sale ends by
- * taking the compare-at price off, a product goes back to the seller's default
- * VAT rate, or out of its category.
- */
-const productUpdateSchema = productInputSchema.partial().extend({
-  categoryId: z.uuid().nullable().optional(),
-  vatRateBps: z.integer().min(0).max(10000).nullable().optional(),
-  compareAtPrice: z.integer().min(0).nullable().optional(),
-  metaTitle: z.text({ maxLength: 200 }).nullable().optional(),
-  metaDescription: z.text({ maxLength: 500 }).nullable().optional(),
-  weightGrams: z.integer().min(0).nullable().optional(),
-  lengthMm: z.integer().min(0).nullable().optional(),
-  widthMm: z.integer().min(0).nullable().optional(),
-  heightMm: z.integer().min(0).nullable().optional(),
-});
-
-const priceInputSchema = z.object({
-  currency: z.text({ minLength: 3, maxLength: 3 }),
-  price: z.integer().min(0),
-  variantId: z.uuid().optional(),
-});
-
-/**
- * An order line as the catalogue shows it: the line, plus its order's context.
- */
-export const productOrderLineSchema = orderItems.schema.extend({
-  orderNumber: z.text().optional(),
-  orderStatus: z.text().optional(),
-  orderCreatedAt: z.text().optional(),
-  orderCurrency: z.text().optional(),
-});
-
-/**
- * What the Orders tab renders. Inferred from the response schema rather than
- * reusing `OrderService.ProductOrderLine`: the status crosses the wire as plain
- * text, so the service's enum type would promise the client a narrowing the
- * payload does not carry.
- */
-export type AdminProductOrderLine = Infer<typeof productOrderLineSchema>;
+export {
+  type AdminProductOrderLine,
+  type AdminProductResource,
+  adminProductSchema,
+  type AdminVariantResource,
+  adminVariantSchema,
+  productOrderLineSchema,
+};
 
 /**
  * Catalog management.

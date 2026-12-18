@@ -20,7 +20,7 @@
  * its own to register a `$dictionary` into:
  *
  * ```ts
- * import { commerceFr } from "@alepha/commerce/lib/i18n-fr";
+ * import { commerceFr } from "@alepha/commerce/i18n/fr";
  *
  * export class ShopI18n {
  *   fr = $dictionary({
@@ -47,6 +47,8 @@
  * says "pièce" for a product; it overrides the handful of keys where that
  * matters in its own catalogue, which is exactly what spreading this first
  * is for.
+ *
+ * @module alepha.commerce.i18n.fr
  */
 export const commerceFr: Record<string, string> = {
   // Catalogue: list, publish, restock

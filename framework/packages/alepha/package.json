@@ -1102,7 +1102,7 @@
     "lint": "alepha lint && yarn build:check",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build": "node scripts/build.ts",
+    "build": "node ../../scripts/build-package.ts",
     "build:check": "yarn build --check"
   },
   "dependencies": {
@@ -1151,7 +1151,6 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
-    "tsdown": "^0.23.10",
     "typescript": "^7.0.2",
     "uqr": "^0.1.3"
   },

@@ -2,6 +2,7 @@ import * as React from "react";
 
 void React;
 
+import { AlephaError } from "alepha";
 import { useI18n } from "alepha/react/i18n";
 import { useEffect, useRef, useState } from "react";
 
@@ -111,7 +112,7 @@ export const PaymentSlot = (props: PaymentSlotProps) => {
 
     const renderer = renderers?.[handoff.provider];
     if (!renderer) {
-      const error = new Error(
+      const error = new AlephaError(
         `No payment renderer registered for provider '${handoff.provider}'. ` +
           `Pass one in the \`renderers\` prop.`,
       );

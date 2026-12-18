@@ -12,119 +12,53 @@
  *   3. Everything else here is about this repository, not about an app.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { Alepha } from "alepha";
 import {
   AlephaCliServices,
   type ConventionFile,
-  ConventionRunner,
   type ConventionRuleFinding,
+  ConventionRunner,
   JobNameRule,
 } from "alepha/cli";
 import { parseAst } from "rolldown/parseAst";
 
 import { HookNamePolicy } from "../packages/alepha/src/core/helpers/HookNamePolicy.ts";
+import { checkCiConcurrency, checkCiSetup } from "./conventions/check-ci.ts";
+import {
+  checkBusyButtons,
+  checkReactComponentShape,
+} from "./conventions/check-react-conventions.ts";
+import { checkSubpathExports } from "./conventions/check-subpath-exports.ts";
+import { checkVitestProjects } from "./conventions/check-vitest-projects.ts";
+import {
+  type ExportsEntry,
+  loadWorktreeWorkspaces,
+  type Manifest,
+} from "./conventions/workspaces.ts";
 
-/**
- * One row of `yarn workspaces list --json`.
- */
-interface Workspace {
-  name: string;
-  location: string;
-}
-
-/**
- * The parts of a workspace's `package.json` this file reads. Not exhaustive -
- * only what is actually inspected below.
- */
-interface Manifest {
-  name?: string;
-  private?: boolean;
-  version?: string;
-  exports?: Record<string, ExportsEntry>;
-}
-
-/**
- * One value of a package's `exports` map: a bare path, or a conditions object
- * whose `types`/`import` branch is what a subpath actually resolves to.
- */
-type ExportsEntry = string | { types?: string; import?: string };
-
-/**
- * The trees rules 1 and 2 read.
- *
- * `packages/alepha/src` was the whole list, which left every app free to do
- * what the framework forbids - and `apps/docs` had picked up a `Date.now()`
- * and a bare `throw new Error`. The docs app is the one nobody thinks of as
- * code: it renders the very guides that state these rules.
- *
- * Its `scripts/` is in scope too. `gen-docs`, `gen-tree`, `gen-llms` and
- * `check-docs` are `$command`s in the container like any other, so `AlephaError`
- * is in scope there and the exemption a build script might claim does not
- * apply.
- *
- * Deliberately not every app: the examples are a much larger sweep and their
- * own decision, not a side effect of this one.
- */
 const SRC = "packages/alepha/src";
 
 // The docs site sits beside the framework since #Q2766 (`../docs`), and is
 // still held to the framework's rules: it renders the guides that state them.
-const SRC_ROOTS = ["packages/alepha/src", "../docs/src", "../docs/scripts"];
-
-/**
- * `yarn workspaces list` answers for the whole project: framework, lore and
- * docs share one install, and every location is relative to the repository
- * root. This file checks its own worktree only. The row named like the
- * `package.json` beside it gives the worktree's location, and every location
- * kept is made relative to it, as the rules below expect.
- */
-const ownWorktree = (all: Workspace[]): Workspace[] => {
-  const name = JSON.parse(readFileSync("package.json", "utf8")).name;
-  const prefix = all.find((workspace) => workspace.name === name)?.location;
-  if (prefix === undefined) {
-    console.error(`check-conventions: no workspace named ${name}`);
-    process.exit(1);
-  }
-  if (prefix === ".") return all;
-  return all
-    .filter(
-      (workspace) =>
-        workspace.location === prefix ||
-        workspace.location.startsWith(`${prefix}/`),
-    )
-    .map((workspace) => ({
-      ...workspace,
-      location:
-        workspace.location === prefix
-          ? "."
-          : workspace.location.slice(prefix.length + 1),
-    }));
-};
+const SRC_ROOTS = [
+  "packages/alepha/src",
+  "packages/@alepha",
+  "apps",
+  "../docs/src",
+  "../docs/scripts",
+];
 
 /**
  * A workspace declares a `version` if and only if it is published.
  *
- * A private workspace (the docs, the showcase, the examples) never ships to the
- * registry, so a number in its manifest is decoration that nothing bumps.
- * `payments-mollie` and `sigil` drifted to 0.20.6 and 0.20.1 while `alepha`
- * reached 0.26.0.
- *
- * The release job's bump step encodes the invariant directly, filtering with
- * `--no-private`, so a violation stays invisible until someone dispatches a
- * release: a private workspace that grows a version is skipped forever, and a
- * published one that loses it aborts the whole bump. That is release 0.27.0,
- * which failed on the root workspace. Checking it here moves the failure into
- * `yarn v`, where it costs nothing.
+ * The release job's bump step filters with `--no-private`, so a private
+ * workspace that grows a version is skipped forever, and a published one that
+ * loses it aborts the whole bump.
  */
-const workspaces: Workspace[] = ownWorktree(
-  execFileSync("yarn", ["workspaces", "list", "--json"], { encoding: "utf8" })
-    .trim()
-    .split("\n")
-    .map((line): Workspace => JSON.parse(line)),
-);
+const workspaces = loadWorktreeWorkspaces();
 
 const versionViolations: string[] = [];
 
@@ -190,45 +124,10 @@ const SUBPATH_EXEMPT: Record<string, string | string[]> = {
   alepha: ["."],
 };
 
-const subpathViolations: string[] = [];
-
-for (const workspace of workspaces) {
-  if (workspace.location === ".") continue;
-
-  const manifest: Manifest = JSON.parse(
-    readFileSync(`${workspace.location}/package.json`, "utf8"),
-  );
-  const exempt = manifest.name ? SUBPATH_EXEMPT[manifest.name] : undefined;
-  if (exempt === "*") continue;
-
-  for (const [subpath, value] of Object.entries(manifest.exports ?? {})) {
-    if (subpath === "./package.json" || subpath === "./tsconfig.base") continue;
-    if (exempt?.includes(subpath)) continue;
-
-    const target =
-      typeof value === "string" ? value : (value.types ?? value.import);
-    // Only source entries are modules. A `.css` or a wildcard is an asset.
-    if (!target?.startsWith("./src/") || !/\.tsx?$/.test(target)) continue;
-    if (target.includes("*")) continue;
-
-    const file = `${workspace.location}/${target.slice(2)}`;
-    let body;
-    try {
-      body = readFileSync(file, "utf8");
-    } catch {
-      subpathViolations.push(
-        `  ${manifest.name} ${subpath}\n    → resolves to ${target}, which does not exist`,
-      );
-      continue;
-    }
-
-    if (!/@module\s/.test(body)) {
-      subpathViolations.push(
-        `  ${manifest.name} ${subpath}\n    → ${target} has no \`@module\` block`,
-      );
-    }
-  }
-}
+const subpathViolations = checkSubpathExports(workspaces, {
+  exempt: SUBPATH_EXEMPT,
+  skipSubpaths: ["./package.json", "./tsconfig.base"],
+});
 
 if (subpathViolations.length > 0) {
   console.error(
@@ -250,11 +149,12 @@ if (subpathViolations.length > 0) {
  * service, which is the whole reason the container exists.
  *
  * ⚠️ SCOPE. This reads only the trees that have actually been cleaned:
- * `cli/`, `api/users/` and `system/` in the framework. It is not repo-wide because it cannot yet be - `server/`, `react/`
- * and `core/` still carry about a hundred module-level declarations between
- * them, and an allowlist that large is the "list of things nobody dares
- * touch" this file warns about above. Add a tree here once it is clean,
- * never an exemption inside one.
+ * `cli/`, `api/users/`, `api/jobs/` and `system/` in `packages/alepha/src`,
+ * plus all of `packages/@alepha` and `apps`. It is not repo-wide because it
+ * cannot yet be - `server/`, `react/` and `core/` still carry about a hundred
+ * module-level declarations between them, and an allowlist that large is the
+ * "list of things nobody dares touch" this file warns about above. Add a tree
+ * here once it is clean, never an exemption inside one.
  *
  * Only service-shaped directories count. A `schemas/`, `entities/`,
  * `atoms/` or `errors/` file is module-level constants by definition - that
@@ -267,60 +167,11 @@ if (subpathViolations.length > 0) {
 const NO_MODULE_CODE_TREES = [
   `${SRC}/cli`,
   `${SRC}/api/users`,
+  `${SRC}/api/jobs`,
   `${SRC}/system`,
+  "packages/@alepha",
+  "apps",
 ];
-
-/**
- * Blank out comments and string bodies, keeping every newline, so a line
- * scan sees only real code.
- *
- * Load-bearing, not defensive: `BuildCloudflareTask` and `db.ts` both emit
- * *generated code* as template literals, and that generated code declares
- * module-level functions at column 0 on purpose. A raw grep reads them as
- * violations of a rule they are not even subject to.
- */
-const stripLiterals = (src: string): string => {
-  let out = "";
-  let i = 0;
-  const keep = (ch: string): string => (ch === "\n" ? "\n" : " ");
-
-  while (i < src.length) {
-    const ch = src[i];
-    const next = src[i + 1];
-
-    if (ch === "/" && next === "/") {
-      while (i < src.length && src[i] !== "\n") out += keep(src[i++]);
-      continue;
-    }
-    if (ch === "/" && next === "*") {
-      const end = src.indexOf("*/", i + 2);
-      const stop = end === -1 ? src.length : end + 2;
-      while (i < stop) out += keep(src[i++]);
-      continue;
-    }
-    if (ch === '"' || ch === "'" || ch === "`") {
-      const quote = ch;
-      out += ch;
-      i++;
-      while (i < src.length) {
-        if (src[i] === "\\") {
-          out += "  ".slice(0, 2 - (src[i + 1] === "\n" ? 1 : 0));
-          if (src[i + 1] === "\n") out += "\n";
-          i += 2;
-          continue;
-        }
-        if (src[i] === quote) break;
-        out += keep(src[i++]);
-      }
-      out += src[i] ?? "";
-      i++;
-      continue;
-    }
-    out += ch;
-    i++;
-  }
-  return out;
-};
 
 /**
  * The rules `alepha check` ships, run here through its runner, each over the
@@ -334,8 +185,8 @@ const stripLiterals = (src: string): string => {
  *
  * An exception is an `// alepha-allow <rule>: <reason>` comment on the line
  * above the code, never an entry in a list here. `no-zod-import` and
- * `no-window-dialog` are not run: `packages/alepha` is the one place that
- * imports `zod`, and the framework's dialogs are the ones `useDialog` renders.
+ * `no-window-dialog` run on `packages/@alepha` and `apps` (skipping
+ * `packages/alepha`, which imports `zod` and ships the dialog primitives).
  */
 /**
  * Framework-side `job-name` rule: jobs under `packages/` must use the
@@ -378,16 +229,23 @@ const conventions = Alepha.create({ env: { LOG_LEVEL: "error" } })
 
 const SHIPPED_RULE_RUNS: Array<{ rules: string[]; paths: string[] }> = [
   { rules: ["no-bare-error", "no-date-now"], paths: SRC_ROOTS },
-  // Every `.ts` and `.tsx` of the framework's packages and apps.
-  { rules: ["no-error-class", "job-name"], paths: ["packages", "apps"] },
-  // Every spec of the framework (the rule skips `e2e/` and Playwright), and
-  // the docs site's, which publishes the guide stating the rule.
   {
-    rules: ["describe-it", "no-vi-mock", "no-to-throw-error"],
+    rules: ["no-zod-import", "no-window-dialog"],
+    paths: ["packages/@alepha", "apps"],
+  },
+  // Every `.ts` and `.tsx` of the framework's packages and apps.
+  {
+    rules: [
+      "no-error-class",
+      "job-name",
+      "describe-it",
+      "no-vi-mock",
+      "no-to-throw-error",
+    ],
     paths: ["packages", "apps"],
   },
   { rules: ["no-vi-mock"], paths: ["../docs/test"] },
-  // Only the trees that are clean (see NO_MODULE_CODE_TREES).
+  // Clean trees under `packages/alepha/src` plus all of `packages/@alepha` and `apps`.
   { rules: ["no-module-code"], paths: NO_MODULE_CODE_TREES },
 ];
 
@@ -497,49 +355,7 @@ if (portViolations.length > 0) {
  * group must branch on `github.event_name`, so any expression that keeps the
  * two events apart passes and the one that does not, fails.
  */
-const concurrencyViolations: string[] = [];
-
-// Every workflow, not one named file. This was `.github/workflows/ci.yml`
-// until that file was split into `verify.yml` and `deploy-latest.yml` on
-// 2026-09-09, at which point the check did not report a violation - it
-// crashed on ENOENT, taking the whole `check:conventions` step with it. A
-// rule that names one file stops being a rule the moment the file is renamed.
-// The workflows sit at the repository root, one level above this worktree.
-const workflowDir = "../.github/workflows";
-for (const file of readdirSync(workflowDir).sort()) {
-  if (!file.endsWith(".yml") && !file.endsWith(".yaml")) continue;
-  const path = `${workflowDir}/${file}`;
-  const source = readFileSync(path, "utf8");
-
-  const cancels = /^\s*cancel-in-progress:\s*true\s*$/m.test(source);
-  const triggersOnWorkflowRun = /^\s{2}workflow_run:\s*$/m.test(source);
-  if (!cancels || !triggersOnWorkflowRun) continue;
-
-  const groupLine = /^concurrency:\n(?:\s*#.*\n)*\s*group:\s*(.+)$/m.exec(
-    source,
-  );
-  if (!groupLine) {
-    concurrencyViolations.push(
-      `  ${path}\n    → cancels in progress and triggers on \`workflow_run\`,` +
-        " but declares no top-level `concurrency.group`",
-    );
-    continue;
-  }
-
-  // The rule is about `github.ref` specifically, because that is the
-  // expression whose value is a surprise: on a `workflow_run` it resolves to
-  // the DEFAULT BRANCH. A group that never mentions it cannot have the bug -
-  // the old `deploy-framework.yml` keyed on `workflow_run.head_branch`, correct
-  // without mentioning `github.event_name` at all, which the older
-  // "must contain github.event_name" form would have called a violation.
-  const group = groupLine[1];
-  if (group.includes("github.ref") && !group.includes("github.event_name")) {
-    concurrencyViolations.push(
-      `  ${path}\n    → group ${group.trim()}\n` +
-        "      keys on `github.ref` without distinguishing `workflow_run`",
-    );
-  }
-}
+const concurrencyViolations = checkCiConcurrency();
 
 if (concurrencyViolations.length > 0) {
   console.error(
@@ -571,42 +387,7 @@ if (concurrencyViolations.length > 0) {
  * Checked here because it cannot be checked anywhere else: the failure needs a
  * runner image that has moved on, and by then it is every job at once.
  */
-const SETUP_ACTION = "../.github/actions/setup/action.yml";
-// Comment lines dropped first. The file explains this very rule in prose, so a
-// search over the raw text matches the explanation and reports the thing it is
-// describing as present - which is exactly what the first version of this
-// check did.
-const setupSource = readFileSync(SETUP_ACTION, "utf8")
-  .split("\n")
-  .filter((line) => !/^\s*#/.test(line))
-  .join("\n");
-const setupViolations: string[] = [];
-
-const nodeAt = setupSource.indexOf("actions/setup-node@");
-const corepackAt = setupSource.search(/corepack\s+enable/);
-
-if (nodeAt === -1) {
-  setupViolations.push(
-    `  ${SETUP_ACTION}\n    → no \`actions/setup-node\` step`,
-  );
-} else if (corepackAt !== -1 && corepackAt < nodeAt) {
-  setupViolations.push(
-    `  ${SETUP_ACTION}\n    → \`corepack enable\` runs before \`actions/setup-node\`,` +
-      "\n      so it enables the runner image's corepack, not the pinned Node's",
-  );
-}
-
-if (/^\s*cache:\s*["']?yarn["']?\s*$/m.test(setupSource)) {
-  setupViolations.push(
-    `  ${SETUP_ACTION}\n    → \`cache: yarn\` on setup-node runs yarn before corepack is installed`,
-  );
-}
-
-if (corepackAt !== -1 && !/corepack@\d+\.\d+\.\d+/.test(setupSource)) {
-  setupViolations.push(
-    `  ${SETUP_ACTION}\n    → corepack is not pinned to an exact version`,
-  );
-}
+const setupViolations = checkCiSetup();
 
 if (setupViolations.length > 0) {
   console.error(
@@ -704,86 +485,9 @@ const VITEST_ROOT_EXEMPT = {
     "packs a tarball; runs from `yarn e2e-cli`, never `yarn test`",
 };
 
-const unitSpecFiles = execFileSync(
-  "git",
-  ["ls-files", "*.spec.ts", "*.spec.tsx"],
-  { encoding: "utf8" },
-)
-  .trim()
-  .split("\n")
-  .filter(Boolean)
-  .filter((file) => !file.split("/").includes("e2e"));
-
-/**
- * The workspace a file belongs to: the longest location that prefixes it.
- * `apps/examples/shop` and the root workspace `.` both prefix a shop spec, and
- * only the longest is the owner.
- */
-const specOwnerOf = (file: string): Workspace | undefined =>
-  workspaces
-    .filter((w) => w.location === "." || file.startsWith(`${w.location}/`))
-    .sort((a, b) => b.location.length - a.location.length)[0];
-
-const specOwners = new Map<string, { owner: Workspace; browser: boolean }>();
-
-for (const file of unitSpecFiles) {
-  const owner = specOwnerOf(file);
-  if (!owner) {
-    continue;
-  }
-  const entry = specOwners.get(owner.location) ?? { owner, browser: false };
-  entry.browser ||= /\.browser\.spec\.(ts|tsx)$/.test(file);
-  specOwners.set(owner.location, entry);
-}
-
-const rootVitestConfig = readFileSync("vitest.config.ts", "utf8");
-const vitestViolations: string[] = [];
-
-for (const [location, { owner, browser }] of specOwners) {
-  if (location in VITEST_ROOT_EXEMPT) {
-    continue;
-  }
-
-  // The root workspace declares its project inline in the root config, since
-  // its config file IS the root config.
-  const config =
-    location === "." ? "vitest.config.ts" : `${location}/vitest.config.ts`;
-
-  if (!existsSync(config)) {
-    vitestViolations.push(
-      `  ${location}\n    → has spec files but no vitest.config.ts, so` +
-        " `yarn w " +
-        owner.name +
-        " test` runs the whole monorepo",
-    );
-    continue;
-  }
-
-  const source = readFileSync(config, "utf8");
-
-  if (location !== "." && !rootVitestConfig.includes(`./${config}`)) {
-    vitestViolations.push(
-      `  ${location}\n    → its vitest.config.ts is not imported by the root` +
-        " vitest.config.ts, so `yarn test` never runs its specs",
-    );
-  }
-
-  const declaresJsdom = /\bjsdom:\s*true\b/.test(source);
-
-  if (browser && !declaresJsdom) {
-    vitestViolations.push(
-      `  ${config}\n    → has *.browser.spec files but does not pass` +
-        " `jsdom: true`, so they run in the node environment or not at all",
-    );
-  }
-
-  if (!browser && declaresJsdom) {
-    vitestViolations.push(
-      `  ${config}\n    → passes \`jsdom: true\` but has no *.browser.spec` +
-        " files; drop the flag",
-    );
-  }
-}
+const vitestViolations = checkVitestProjects(workspaces, {
+  exempt: VITEST_ROOT_EXEMPT,
+});
 
 if (vitestViolations.length > 0) {
   console.error(
@@ -1138,8 +842,6 @@ const UI_COMPOUND_FILES = new Set([
   "resizable/Resizable.tsx",
 ]);
 
-const reactViolations: string[] = [];
-
 const reactFiles = execFileSync(
   "git",
   ["ls-files", "--cached", "--others", "--exclude-standard", UI_REACT_SRC],
@@ -1149,131 +851,11 @@ const reactFiles = execFileSync(
   .filter((file) => file.endsWith(".tsx") && existsSync(file))
   .filter((file) => !/__tests__|\.spec\.|fixtures/.test(file));
 
-const COMPONENT_NAME = "[A-Z][a-z][A-Za-z0-9]*";
-const FUNCTION_COMPONENT = new RegExp(
-  `^(?:export\\s+(?:default\\s+)?)?(?:async\\s+)?function\\s+(${COMPONENT_NAME})\\s*[<(]`,
-);
-const ARROW_COMPONENT = new RegExp(
-  `^(?:export\\s+)?const\\s+(${COMPONENT_NAME})\\s*=\\s*(?:<[^=]*?>\\s*)?\\(`,
-);
-const MEMO_WRAPPER = new RegExp(
-  `^(?:export\\s+)?const\\s+(${COMPONENT_NAME})\\s*=\\s*(?:React\\.)?memo\\(\\s*(${COMPONENT_NAME})\\s*\\)`,
-);
-
-/**
- * The text between the parameter list's parentheses, starting at the `(` at
- * `open` in the stripped source. Balanced on `()`, `{}` and `[]`, so a default
- * value (`= {}`) and a function type inside a generic stay inside.
- */
-const parameterList = (code: string, open: number): string => {
-  let depth = 0;
-  for (let i = open; i < code.length; i++) {
-    const ch = code[i];
-    if (ch === "(" || ch === "{" || ch === "[") depth++;
-    if (ch === ")" || ch === "}" || ch === "]") depth--;
-    if (depth === 0) return code.slice(open + 1, i);
-  }
-  return code.slice(open + 1);
-};
-
-for (const file of reactFiles) {
-  const rel = file.slice(UI_REACT_SRC.length);
-  const raw = readFileSync(file, "utf8");
-  const code = stripLiterals(raw);
-  const lines = code.split("\n");
-  const lineStarts: number[] = [];
-  lines.reduce((offset, line) => {
-    lineStarts.push(offset);
-    return offset + line.length + 1;
-  }, 0);
-
-  const memoImpl = new Map<string, string>(); // impl -> wrapper
-  for (const line of lines) {
-    const memo = MEMO_WRAPPER.exec(line);
-    if (memo) memoImpl.set(memo[2] as string, memo[1] as string);
-  }
-
-  const components: string[] = [];
-  lines.forEach((line, index) => {
-    const at = `  ${file}:${index + 1}`;
-    const fn = FUNCTION_COMPONENT.exec(line);
-    const arrow = fn ? null : ARROW_COMPONENT.exec(line);
-    if (!fn && !arrow) return;
-    const name = (fn ?? arrow)?.[1] as string;
-    const component = memoImpl.get(name) ?? name;
-    components.push(component);
-
-    if (fn) {
-      reactViolations.push(
-        `${at}\n    → \`function ${name}\`; write it as \`const ${name} = (props: ${component}Props) => { ... }\``,
-      );
-    }
-
-    // The `(` that opens the parameter list: the last one on the matched
-    // head, which follows the name and any generic.
-    const head = (fn ?? arrow)?.[0] as string;
-    const open = (lineStarts[index] as number) + head.lastIndexOf("(");
-    const params = parameterList(code, open).trim().replace(/,$/, "").trim();
-    if (params === "") return;
-
-    if (params.startsWith("{")) {
-      reactViolations.push(
-        `${at}\n    → \`${name}\` destructures its props in the parameter list; take \`props: ${component}Props\` and destructure in the body`,
-      );
-      return;
-    }
-
-    const typed =
-      /^props\??\s*:\s*([A-Za-z_$][\w$]*)\s*(?:<[\s\S]*>)?\s*(?:=[\s\S]*)?$/.exec(
-        params,
-      );
-    const expected = `${component}Props`;
-    if (typed?.[1] !== expected) {
-      reactViolations.push(
-        `${at}\n    → \`${name}\` takes \`${params.replace(/\s+/g, " ").slice(0, 60)}\`; take \`props: ${expected}\``,
-      );
-      return;
-    }
-    if (
-      !new RegExp(`^export\\s+(?:interface|type)\\s+${expected}\\b`, "m").test(
-        code,
-      )
-    ) {
-      reactViolations.push(
-        `${at}\n    → \`${expected}\` is not declared in this file as an \`export interface\` or \`export type\``,
-      );
-    }
-  });
-
-  const distinct = [...new Set(components)];
-  if (distinct.length > 1 && !UI_COMPOUND_FILES.has(rel)) {
-    reactViolations.push(
-      `  ${file}\n    → ${distinct.length} components (${distinct.join(", ")}); one per file, an internal one named with this file's prefix`,
-    );
-  }
-
-  // Rule 5 reads the RAW lines for the comment, and the stripped ones for
-  // the call, so a `createContext` named in prose is not a call.
-  const rawLines = raw.split("\n");
-  lines.forEach((line, index) => {
-    if (!/\bcreateContext\s*[<(]/.test(line)) return;
-    // A call wrapped onto the line after `const X =` has its comment above
-    // the `const`, not above the call.
-    let start = index;
-    while (start > 0 && /[=(]\s*$/.test(lines[start - 1] ?? "")) start--;
-    const comment: string[] = [];
-    for (let i = start - 1; i >= 0; i--) {
-      const text = (rawLines[i] ?? "").trim();
-      if (!/^(\/\/|\/\*|\*)/.test(text)) break;
-      comment.push(text);
-    }
-    if (!comment.some((text) => text.includes("Context exemption:"))) {
-      reactViolations.push(
-        `  ${file}:${index + 1}\n    → \`createContext\` without a \`Context exemption:\` comment directly above it`,
-      );
-    }
-  });
-}
+const reactViolations = checkReactComponentShape({
+  files: reactFiles,
+  compoundFiles: UI_COMPOUND_FILES,
+  stripPrefix: UI_REACT_SRC,
+});
 
 if (reactViolations.length > 0) {
   console.error(
@@ -1288,75 +870,7 @@ if (reactViolations.length > 0) {
   process.exit(1);
 }
 
-/**
- * A `Button` that starts async work in `@alepha/ui` says so with `loading`.
- *
- * `Button.loading` is the kit's busy state: one centred spinner, the label
- * kept in the layout, `aria-busy`, no click. A button only `disabled` while
- * its work runs looks like a click that was ignored (#Q4552). So a `Button`
- * that submits (`type="submit"`, or an `onClick` that calls `.run(` or
- * `submit(`) and whose `disabled` reads a pending flag (`loading`, `pending`,
- * `submitting`, `saving`, `uploading`, `busy`, `running`) must also carry
- * `loading`. `disabled` stays for validity (`!dirty`, `!ready`), and a
- * button that waits on some other work (a Cancel beside a running submit)
- * is not a submit, so it is not read. Specs and fixtures are excluded.
- */
-const PENDING_FLAG =
-  /\b(loading|pending|submitting|saving|uploading|busy|running)\b/;
-const loadingViolations: string[] = [];
-for (const file of reactFiles) {
-  const source = readFileSync(file, "utf8");
-  if (!source.includes("<Button")) continue;
-  const ast = parseAst(source, { lang: "tsx" });
-  const visit = (node: unknown): void => {
-    if (!node || typeof node !== "object") return;
-    if (Array.isArray(node)) {
-      for (const child of node) visit(child);
-      return;
-    }
-    const element = node as {
-      type?: string;
-      start?: number;
-      name?: { type?: string; name?: string };
-      attributes?: Array<{
-        type?: string;
-        name?: { name?: string };
-        value?: { type?: string; start?: number; end?: number; value?: string };
-      }>;
-    };
-    if (
-      element.type === "JSXOpeningElement" &&
-      element.name?.type === "JSXIdentifier" &&
-      element.name.name === "Button"
-    ) {
-      const attribute = (name: string) =>
-        element.attributes?.find(
-          (item) => item.type === "JSXAttribute" && item.name?.name === name,
-        );
-      const text = (name: string): string => {
-        const value = attribute(name)?.value;
-        if (!value) return "";
-        if (value.type === "Literal") return String(value.value);
-        return source.slice(value.start ?? 0, value.end ?? 0);
-      };
-      const submits =
-        text("type") === "submit" || /\.run\(|\bsubmit\(/.test(text("onClick"));
-      if (
-        submits &&
-        PENDING_FLAG.test(text("disabled")) &&
-        !attribute("loading")
-      ) {
-        const line = source.slice(0, element.start ?? 0).split("\n").length;
-        loadingViolations.push(
-          `  ${file}:${line}\n    → disabled={${text("disabled").replace(/^\{|\}$/g, "")}} without loading`,
-        );
-      }
-    }
-    for (const value of Object.values(node))
-      if (value && typeof value === "object") visit(value);
-  };
-  visit(ast.body);
-}
+const loadingViolations = checkBusyButtons(reactFiles);
 if (loadingViolations.length > 0) {
   console.error(
     `\n${loadingViolations.length} @alepha/ui busy button violation(s):\n\n` +

@@ -78,6 +78,7 @@ export const SHOWCASE_KEYS: ListApiKeyItem[] = [
     // loads, and the exact datetime `TimeAgo` renders on both sides must be
     // the same string or hydration fails.
     expiresAt: new Date(
+      // alepha-allow no-date-now: module-level showcase fixture computing a UTC day boundary outside any container
       (Math.floor(Date.now() / 86_400_000) + 4) * 86_400_000,
     ).toISOString(),
     usageCount: 96,

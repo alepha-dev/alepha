@@ -125,6 +125,7 @@ const start = async (name: Server["name"], entry: string): Promise<Server> => {
       await sleep(100);
     }
   }
+  // alepha-allow no-bare-error: standalone benchmark script outside any Alepha container
   throw new Error(`${name} did not start on ${base}`);
 };
 
@@ -165,6 +166,7 @@ try {
   );
   for (const endpoint of args.endpoints.split(",")) {
     if (!endpoints[endpoint]) {
+      // alepha-allow no-bare-error: standalone benchmark script outside any Alepha container
       throw new Error(`unknown endpoint ${endpoint}`);
     }
     // Warm-up: JIT, connection pools, the compiled schemas.

@@ -3,37 +3,8 @@ import { currentUserAtom } from "alepha/security";
 import { $action } from "alepha/server";
 import { $cookie } from "alepha/server/cookies";
 
+import { pricedCartSchema } from "../schemas/pricedCartSchema.ts";
 import { CartService } from "../services/CartService.ts";
-
-const cartLineSchema = z.object({
-  lineId: z.uuid(),
-  productId: z.uuid(),
-  variantId: z.uuid().optional(),
-  lineConfig: z.record(z.text(), z.any()).optional(),
-  name: z.text(),
-  variantLabel: z.text().optional(),
-  kind: z.text(),
-  unitPrice: z.integer(),
-  quantity: z.integer(),
-  discount: z.integer(),
-  lineTotal: z.integer(),
-  image: z.text().optional(),
-});
-
-const pricedCartSchema = z.object({
-  cartId: z.uuid(),
-  lines: z.array(cartLineSchema),
-  itemsTotal: z.integer(),
-  discountTotal: z.integer(),
-  discountLabel: z.text().optional(),
-  promotionCode: z.text().optional(),
-  /**
-   * The applied code does not apply any more, and why.
-   */
-  promotionRefused: z.text().optional(),
-  subtotal: z.integer(),
-  currency: z.text(),
-});
 
 /**
  * The cart as a storefront sees it.

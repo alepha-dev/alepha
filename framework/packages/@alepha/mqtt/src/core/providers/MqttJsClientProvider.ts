@@ -1,12 +1,4 @@
-import {
-  $env,
-  $hook,
-  $inject,
-  Alepha,
-  AlephaError,
-  type Infer,
-  z,
-} from "alepha";
+import { $env, $hook, $inject, Alepha, AlephaError } from "alepha";
 import type {
   IClientOptions,
   IClientPublishOptions,
@@ -14,26 +6,12 @@ import type {
   MqttClient,
 } from "mqtt";
 
+import { mqttEnvSchema } from "../schemas/mqttEnvSchema.ts";
 import {
   MqttClientProvider,
   type MqttQoS,
   type MqttSendOptions,
 } from "./MqttClientProvider.ts";
-
-// ---------------------------------------------------------------------------------------------------------------------
-
-const envSchema = z.object({
-  MQTT_URL: z
-    .text({
-      description:
-        "MQTT broker URL (`mqtt://`, `mqtts://`, `ws://`, `wss://`). Set, it selects the mqtt.js client; unset, the in-process memory broker.",
-    })
-    .optional(),
-});
-
-declare module "alepha" {
-  interface Env extends Partial<Infer<typeof envSchema>> {}
-}
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -74,7 +52,7 @@ declare module "alepha" {
  */
 export class MqttJsClientProvider extends MqttClientProvider {
   protected readonly alepha = $inject(Alepha);
-  protected readonly env = $env(envSchema);
+  protected readonly env = $env(mqttEnvSchema);
 
   protected client: MqttClient | undefined;
 

@@ -39,3 +39,16 @@ Type-safe data layer over Drizzle ORM.
 - [`OrmRuntimeRules`](/docs/reference-providers-ormruntimerules) - The database's runtime rules (`alepha.orm.rules.options`):
 - [`SequenceProvider`](/docs/reference-providers-sequenceprovider) - Portable, scoped numeric sequence provider - works identically on Postgres,
 - [`SqlExpressionProvider`](/docs/reference-providers-sqlexpressionprovider) - Dialect-neutral SQL expression builder.
+
+### Environment Variables
+
+Environment variables used to configure this module. These can be set in your `.env` file or through your deployment configuration.
+
+| Variable                 | Type    | Default | Description                                                                                                                   |
+| ------------------------ | ------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_SYNC`          | boolean | -       |                                                                                                                               |
+| `DATABASE_TEST_DIALECT`  | enum    | -       |                                                                                                                               |
+| `DATABASE_TIMEOUT`       | number  | -       | Milliseconds a query may take before it fails with DbTimeoutError. 0 disables. Defaults to 5000 on serverless, off elsewhere. |
+| `DATABASE_TIMEOUT_SCOPE` | enum    | -       | Whether DATABASE_TIMEOUT governs every statement ('all', default) or only reads ('reads').                                    |
+| `DATABASE_TRANSACTIONS`  | boolean | -       |                                                                                                                               |
+| `DATABASE_URL`           | text    | -       |                                                                                                                               |

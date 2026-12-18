@@ -69,6 +69,7 @@ const collect = (dir: string): Array<{ name: string; path: string }> => {
   }
 
   if (unrecognized.length > 0) {
+    // alepha-allow no-bare-error: standalone e2e setup script outside any Alepha container
     throw new Error(
       `Unrecognized entries in ${dir}: ${unrecognized.join(", ")}. ` +
         "Expected flat '<name>.sql' files or '<tag>/migration.sql' directories.",
@@ -76,6 +77,7 @@ const collect = (dir: string): Array<{ name: string; path: string }> => {
   }
 
   if (found.length === 0) {
+    // alepha-allow no-bare-error: standalone e2e setup script outside any Alepha container
     throw new Error(
       `No migrations found in ${dir}. Refusing to start the e2e suite against ` +
         "an empty database — run 'yarn alepha db migrations create' first.",

@@ -6,15 +6,6 @@ import { $logger } from "alepha/logger";
 import { otaApiOptions } from "../atoms/otaApiOptions.ts";
 import type { OtaBundleEntity } from "../entities/otaBundles.ts";
 
-const envSchema = z.object({
-  OTA_DOWNLOAD_SECRET: z
-    .text({
-      description:
-        "Server-only secret signing the short-lived OTA download links. Required in production. Never the signing key of the publisher.",
-    })
-    .optional(),
-});
-
 /**
  * Short-lived download links for bundles: `/ota/bundles/:id/download?token=`.
  *
@@ -31,7 +22,16 @@ const envSchema = z.object({
 export class OtaDownloadLinks {
   protected static readonly DEVELOPMENT_SECRET = "alepha-ota-development-only";
 
-  protected readonly env = $env(envSchema);
+  protected static readonly envSchema = z.object({
+    OTA_DOWNLOAD_SECRET: z
+      .text({
+        description:
+          "Server-only secret signing the short-lived OTA download links. Required in production. Never the signing key of the publisher.",
+      })
+      .optional(),
+  });
+
+  protected readonly env = $env(OtaDownloadLinks.envSchema);
   protected readonly alepha = $inject(Alepha);
   protected readonly crypto = $inject(CryptoProvider);
   protected readonly dateTime = $inject(DateTimeProvider);

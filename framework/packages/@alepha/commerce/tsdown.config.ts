@@ -6,7 +6,7 @@ import { defineConfig } from "tsdown";
  *
  * `unbundle` because the package is many subpaths, some of them server modules
  * and some React components. One output file per source file means a storefront
- * importing `@alepha/commerce/admin/components/admin-orders` pulls no server
+ * importing `@alepha/commerce/admin/components` pulls no server
  * code it does not import, and two subpaths sharing a service share one copy of
  * it. Bundling each entry would give every subpath its own `OrderService`, and
  * the container would see them as different services.
