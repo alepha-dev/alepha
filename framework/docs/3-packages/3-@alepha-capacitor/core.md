@@ -61,6 +61,7 @@ The shell and its native projects are made by `@alepha/capacitor/cli`.
 - [`MemoryDeepLinkProvider`](/docs/reference-providers-memorydeeplinkprovider) - Deep links a spec plays: a launch URL, and links opened later.
 - [`MemoryDeviceProvider`](/docs/reference-providers-memorydeviceprovider) - A device a spec describes.
 - [`MemoryHapticsProvider`](/docs/reference-providers-memoryhapticsprovider) - Records every haptic a spec triggered.
+- [`MemoryPushNotificationsProvider`](/docs/reference-providers-memorypushnotificationsprovider) - In-memory push notifications provider for specs.
 - [`MemorySplashScreenProvider`](/docs/reference-providers-memorysplashscreenprovider) - Counts the hides a spec caused.
 - [`MemoryStatusBarProvider`](/docs/reference-providers-memorystatusbarprovider) - Records what a spec asked of the status bar.
 - [`MemoryTokenStorageProvider`](/docs/reference-providers-memorytokenstorageprovider) - Session tokens in a map, for specs.
@@ -71,9 +72,11 @@ The shell and its native projects are made by `@alepha/capacitor/cli`.
 - [`NativeDeepLinkProvider`](/docs/reference-providers-nativedeeplinkprovider) - Deep links from `@capacitor/app`: the launch URL and `appUrlOpen`.
 - [`NativeDeviceProvider`](/docs/reference-providers-nativedeviceprovider) - Device information from `@capacitor/device`.
 - [`NativeHapticsProvider`](/docs/reference-providers-nativehapticsprovider) - Haptics through `@capacitor/haptics`, loaded on first use so a web build
+- [`NativePushNotificationsProvider`](/docs/reference-providers-nativepushnotificationsprovider) - Push notifications over `@capacitor-firebase/messaging`.
 - [`NativeSplashScreenProvider`](/docs/reference-providers-nativesplashscreenprovider) - The splash through `@capacitor/splash-screen`, loaded on first use so a web
 - [`NativeStatusBarProvider`](/docs/reference-providers-nativestatusbarprovider) - The status bar through Capacitor's own `SystemBars`.
 - [`NativeTokenStorageProvider`](/docs/reference-providers-nativetokenstorageprovider) - Session tokens in the Keychain (iOS) or the Keystore (Android), through
+- [`PushNotificationsProvider`](/docs/reference-providers-pushnotificationsprovider) - Push notifications for a Capacitor native shell.
 - [`SplashScreenProvider`](/docs/reference-providers-splashscreenprovider) - The native launch splash. A no-op on the web, which has none.
 - [`StatusBarProvider`](/docs/reference-providers-statusbarprovider) - The system bars of a native shell, over `SystemBars` from `@capacitor/core`
 - [`TokenStorageProvider`](/docs/reference-providers-tokenstorageprovider) - Where a native app keeps its session tokens.

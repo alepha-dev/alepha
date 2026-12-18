@@ -63,6 +63,7 @@ The shell and its native projects are made by `@alepha/capacitor/cli`.
 - [`MemoryDeepLinkProvider`](https://alepha.dev/docs/reference-providers-memorydeeplinkprovider) - Deep links a spec plays: a launch URL, and links opened later.
 - [`MemoryDeviceProvider`](https://alepha.dev/docs/reference-providers-memorydeviceprovider) - A device a spec describes.
 - [`MemoryHapticsProvider`](https://alepha.dev/docs/reference-providers-memoryhapticsprovider) - Records every haptic a spec triggered.
+- [`MemoryPushNotificationsProvider`](https://alepha.dev/docs/reference-providers-memorypushnotificationsprovider) - In-memory push notifications provider for specs.
 - [`MemorySplashScreenProvider`](https://alepha.dev/docs/reference-providers-memorysplashscreenprovider) - Counts the hides a spec caused.
 - [`MemoryStatusBarProvider`](https://alepha.dev/docs/reference-providers-memorystatusbarprovider) - Records what a spec asked of the status bar.
 - [`MemoryTokenStorageProvider`](https://alepha.dev/docs/reference-providers-memorytokenstorageprovider) - Session tokens in a map, for specs.
@@ -73,9 +74,11 @@ The shell and its native projects are made by `@alepha/capacitor/cli`.
 - [`NativeDeepLinkProvider`](https://alepha.dev/docs/reference-providers-nativedeeplinkprovider) - Deep links from `@capacitor/app`: the launch URL and `appUrlOpen`.
 - [`NativeDeviceProvider`](https://alepha.dev/docs/reference-providers-nativedeviceprovider) - Device information from `@capacitor/device`.
 - [`NativeHapticsProvider`](https://alepha.dev/docs/reference-providers-nativehapticsprovider) - Haptics through `@capacitor/haptics`, loaded on first use so a web build
+- [`NativePushNotificationsProvider`](https://alepha.dev/docs/reference-providers-nativepushnotificationsprovider) - Push notifications over `@capacitor-firebase/messaging`.
 - [`NativeSplashScreenProvider`](https://alepha.dev/docs/reference-providers-nativesplashscreenprovider) - The splash through `@capacitor/splash-screen`, loaded on first use so a web
 - [`NativeStatusBarProvider`](https://alepha.dev/docs/reference-providers-nativestatusbarprovider) - The status bar through Capacitor's own `SystemBars`.
 - [`NativeTokenStorageProvider`](https://alepha.dev/docs/reference-providers-nativetokenstorageprovider) - Session tokens in the Keychain (iOS) or the Keystore (Android), through
+- [`PushNotificationsProvider`](https://alepha.dev/docs/reference-providers-pushnotificationsprovider) - Push notifications for a Capacitor native shell.
 - [`SplashScreenProvider`](https://alepha.dev/docs/reference-providers-splashscreenprovider) - The native launch splash. A no-op on the web, which has none.
 - [`StatusBarProvider`](https://alepha.dev/docs/reference-providers-statusbarprovider) - The system bars of a native shell, over `SystemBars` from `@capacitor/core`
 - [`TokenStorageProvider`](https://alepha.dev/docs/reference-providers-tokenstorageprovider) - Where a native app keeps its session tokens.

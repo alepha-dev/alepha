@@ -45,6 +45,7 @@ export class NativeFingerprint {
       /^android\/gradle\.properties$/,
       /^android\/gradle\/wrapper\/gradle-wrapper\.properties$/,
       /^android\/app\/[^/]+\.gradle$/,
+      /^android\/app\/google-services\.json$/,
       /^android\/app\/proguard-rules\.pro$/,
       /^android\/app\/src\/main\/AndroidManifest\.xml$/,
       /^android\/app\/src\/main\/(java|kotlin)\/.+\.(java|kt)$/,
