@@ -42,6 +42,11 @@ export interface ChatPendingFile {
 
 export interface ChatComposerProps {
   room: ChatRoomResource;
+  /**
+   * When the room is a direct message (#Q5589), the other member's display
+   * name so the placeholder reads "Message <name>" instead of "Message #dm-...".
+   */
+  directName?: string;
   candidates: ChatMentionCandidate[];
   /**
    * Resolves `true` when the message was sent. The composer empties at
@@ -168,9 +173,15 @@ const ChatComposer = (props: ChatComposerProps) => {
           if (next.trim()) props.onTyping?.();
         }}
         label={tr("chat.composer.label")}
-        placeholder={tr("chat.composer.placeholder", {
-          args: [props.room.name],
-        })}
+        placeholder={
+          props.directName
+            ? tr("chat.composer.placeholderDirect", {
+                args: [props.directName],
+              })
+            : tr("chat.composer.placeholder", {
+                args: [props.room.name],
+              })
+        }
         onSend={() => void send()}
         // Sending is optimistic (the box empties on Enter), so it never
         // spins; it waits, disabled, while an attachment still uploads.

@@ -159,6 +159,7 @@ export const useChatRooms = (currentRoomId?: string) => {
 
   const canManage = !!project && canInProject(project, "chat:manage");
   const canCreate = roomsApi.createChatRoom.can();
+  const canOpenDirect = roomsApi.openDirectChatRoom.can();
 
   const openRoom = useCallback(
     (target?: ChatRoomResource) => {
@@ -244,6 +245,20 @@ export const useChatRooms = (currentRoomId?: string) => {
     [roomsApi, projectId, refreshLists],
   );
 
+  const openDirect = useAction<[userId: string], ChatRoomResource>(
+    {
+      handler: async (_context, userId) => {
+        const room = await roomsApi.openDirectChatRoom({
+          params: { projectId },
+          body: { userId },
+        });
+        queries.invalidate(roomsKey);
+        return room;
+      },
+    },
+    [roomsApi, projectId, queries, roomsKey],
+  );
+
   const actionsFor = (target: ChatRoomResource): RoomListRowAction[] => {
     // Direct rooms refuse rename, archive, leave and invite (#Q5588).
     if (target.direct) return [];
@@ -312,7 +327,9 @@ export const useChatRooms = (currentRoomId?: string) => {
     refreshLists,
     canManage,
     canCreate,
+    canOpenDirect,
     openRoom,
+    openDirect,
     actionsFor,
     reorderRooms,
   };

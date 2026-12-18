@@ -78,6 +78,24 @@ export class ChatRoomController {
       ),
   });
 
+  listChatDirectCandidates = $action({
+    method: "GET",
+    path: "/projects/:projectId/chat/direct/candidates",
+    use: [this.ownsProject("chat:read")],
+    description:
+      "Ids of project members who can read chat and may be started a direct message with, excluding the caller.",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      response: z.object({ userIds: z.array(z.uuid()) }),
+    },
+    handler: async ({ params, user }) => ({
+      userIds: await this.service.directCandidateIds(
+        params.projectId,
+        user!.id,
+      ),
+    }),
+  });
+
   openDirectChatRoom = $action({
     method: "POST",
     path: "/projects/:projectId/chat/direct",
