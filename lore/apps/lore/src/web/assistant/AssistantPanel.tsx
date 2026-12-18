@@ -57,7 +57,7 @@ import {
 import AssistantReply from "./AssistantReply.tsx";
 import { publishAssistantRuntime } from "./assistantRuntime.ts";
 import AssistantWelcome from "./AssistantWelcome.tsx";
-import { useAssistantAgents } from "./useAssistantAgents.ts";
+import { JOB_AGENT_ID, useAssistantAgents } from "./useAssistantAgents.ts";
 import { useAssistantChat } from "./useAssistantChat.ts";
 import { useAssistantInvalidates } from "./useAssistantInvalidates.ts";
 import { useAssistantStatus } from "./useAssistantStatus.ts";
@@ -76,7 +76,9 @@ import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
 const AssistantPanel = () => {
   const { tr } = useI18n();
   const status = useAssistantStatus();
-  const enabled = status.allowed;
+  const chatAllowed = status.allowed;
+  const jobsAllowed = status.jobsAllowed;
+  const enabled = chatAllowed || jobsAllowed;
   const [open, setOpen] = useStore(assistantOpenAtom);
   const [, setActivity] = useStore(assistantActivityAtom);
   const [, setStatusAtom] = useStore(assistantStatusAtom);
@@ -94,16 +96,17 @@ const AssistantPanel = () => {
     selected: agent,
     effectiveAgentId,
     select,
-  } = useAssistantAgents();
+  } = useAssistantAgents({ chatAllowed, jobsAllowed });
 
   const alepha = useAlepha();
   const [ask] = useStore(assistantAskAtom);
   const projectId = project?.id;
   const available = enabled && projectId !== undefined;
+  const floatAvailable = chatAllowed && projectId !== undefined;
   const onAgentsRoute = isAgentsRoute(routerState.name);
 
   // Publish assistant availability for `ProjectShellRegistry` (no hooks in
-  // the registry, #Q5579).
+  // the registry, #Q5579, #E236).
   useEffect(() => {
     if (!projectId) {
       setStatusAtom(undefined);
@@ -113,8 +116,17 @@ const AssistantPanel = () => {
       projectId,
       enabled: status.enabled,
       allowed: status.allowed,
+      jobsEnabled: status.jobsEnabled,
+      jobsAllowed: status.jobsAllowed,
     });
-  }, [projectId, status.enabled, status.allowed, setStatusAtom]);
+  }, [
+    projectId,
+    status.enabled,
+    status.allowed,
+    status.jobsEnabled,
+    status.jobsAllowed,
+    setStatusAtom,
+  ]);
 
   const canReadMachine = !!project && canInProject(project, "machine:read");
   const chat = useAssistantChat({
@@ -295,13 +307,25 @@ const AssistantPanel = () => {
     }
   }
 
+  // Exclude `Job` from the floating `AiChatFloat` card (#E236 Review Decision 5):
+  // opening the floating card while `Job` was last selected in Agents mode
+  // switches the float back to `Lore`.
+  useEffect(() => {
+    if (open && !onAgentsRoute && effectiveAgentId === JOB_AGENT_ID) {
+      select(undefined);
+    }
+  }, [open, onAgentsRoute, effectiveAgentId]);
+
   // Publish availability to `assistantAskAtom` (#Q4845).
   useEffect(() => {
     const current = alepha.store.get(assistantAskAtom);
-    if (current.available !== available) {
-      alepha.store.set(assistantAskAtom, { ...current, available });
+    if (current.available !== floatAvailable) {
+      alepha.store.set(assistantAskAtom, {
+        ...current,
+        available: floatAvailable,
+      });
     }
-  }, [available, alepha]);
+  }, [floatAvailable, alepha]);
 
   // A page asks Lore something through `assistantAskAtom` (#Q4845): pin Lore
   // and open the panel first, then send once `agent` is unset so switching off
@@ -399,27 +423,37 @@ const AssistantPanel = () => {
         label: tr(key as Parameters<typeof tr>[0]),
       }));
 
-  const title = agent?.name ?? tr("assistant.title");
+  const isJobAgent = effectiveAgentId === JOB_AGENT_ID;
+  const title = isJobAgent
+    ? tr("assistant.job.title")
+    : (agent?.name ?? tr("assistant.title"));
   const headerActions = project ? (
     <>
       {agents.length > 0 && (
         <AssistantAgentPicker
           agents={agents}
-          selected={agent}
+          selected={isJobAgent ? undefined : agent}
+          showJob={false}
           onSelect={select}
         />
       )}
       <AssistantHistory
         projectId={project.id}
         current={chat.conversationId}
-        agentId={agent?.id}
+        agentId={isJobAgent ? undefined : agent?.id}
         disabled={chat.loading}
         onOpen={(id) => void chat.open(id)}
       />
     </>
   ) : undefined;
 
-  const icon = agent ? (
+  const icon = isJobAgent ? (
+    <ChatAgentAvatar
+      name={tr("assistant.job.title")}
+      builtin="job"
+      className="size-6 rounded-[6px]"
+    />
+  ) : agent ? (
     <ChatAgentAvatar
       name={agent.name}
       avatarId={agent.avatarId}
@@ -573,7 +607,8 @@ const AssistantPanel = () => {
               setDraftOverrides({});
               void chat.open();
             }}
-            {...(canInProject(project, "chat:write")
+            {...(canInProject(project, "chat:write") ||
+            (isJobAgent && canInProject(project, "machine:read"))
               ? {
                   onUpload: async (file: File) => {
                     const result = await uploadFile.run(file);
@@ -604,23 +639,40 @@ const AssistantPanel = () => {
     return <AssistantMessageActions content={item.content} jobUrl={jobUrl} />;
   };
 
-  const firstUser = chat.messages.find((m) => m.authorId && m.body.trim());
-  const conversationTitle = firstUser?.body
-    .split("\n")
-    .find((line) => line.trim())
-    ?.trim()
-    .slice(0, 80);
+  const firstUser = chat.messages.find(
+    (m) => (m.authorId || (!m.agent && !m.agentRun)) && m.body.trim(),
+  );
+  const jobTitle = sessionQuery.data?.hostJob?.prompt
+    ? [
+        sessionQuery.data.hostJob.prompt,
+        ...(sessionQuery.data.hostJob.args ?? []).map(
+          (a) => a.reference ?? a.value,
+        ),
+      ]
+        .filter(Boolean)
+        .join(" · ")
+        .slice(0, 80)
+    : undefined;
+  const conversationTitle =
+    jobTitle ??
+    firstUser?.body
+      .split("\n")
+      .find((line) => line.trim())
+      ?.trim()
+      .slice(0, 80);
 
-  const effectiveSource: "read" | "none" =
-    sessionQuery.data?.defaultSource === "none"
-      ? "none"
-      : !chat.conversationId && draftOverrides.sourceOverride !== undefined
-        ? draftOverrides.sourceOverride === "none"
-          ? "none"
-          : "read"
-        : sessionQuery.data?.sourceOverride === "none"
-          ? "none"
-          : (sessionQuery.data?.source ?? "none");
+  const effectiveSource: "write" | "read" | "none" =
+    sessionQuery.data?.defaultSource === "write"
+      ? "write"
+      : sessionQuery.data?.defaultSource === "none"
+        ? "none"
+        : !chat.conversationId && draftOverrides.sourceOverride !== undefined
+          ? draftOverrides.sourceOverride === "none"
+            ? "none"
+            : "read"
+          : sessionQuery.data?.sourceOverride === "none"
+            ? "none"
+            : (sessionQuery.data?.source ?? "none");
 
   const effectiveSession =
     sessionQuery.data && !chat.conversationId
@@ -686,6 +738,8 @@ const AssistantPanel = () => {
     publishAssistantRuntime({
       project: { id: project.id, slug: project.slug, title: project.title },
       available,
+      chatAllowed,
+      jobsAllowed,
       agents,
       selectedAgent: agent,
       selectAgent: select,
@@ -724,7 +778,7 @@ const AssistantPanel = () => {
 
   useEffect(() => () => publishAssistantRuntime(undefined), []);
 
-  if (!available || !project || !panelProps || onAgentsRoute) {
+  if (!floatAvailable || !project || !panelProps || onAgentsRoute) {
     return null;
   }
 

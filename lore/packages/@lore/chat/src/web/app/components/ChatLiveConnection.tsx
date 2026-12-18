@@ -12,6 +12,11 @@ import { ChatUnread } from "../services/ChatUnread.ts";
 
 export interface ChatLiveConnectionProps {
   projectId: number;
+  /**
+   * Whether to refresh Chat unread badges (only when `chat` capability and
+   * `chat:read` are active; disabled for `prompts`-only `Job` live streams).
+   */
+  refreshUnread?: boolean;
 }
 
 /**
@@ -30,13 +35,19 @@ const ChatLiveConnection = (props: ChatLiveConnectionProps) => {
   );
   useEffect(() => () => clearTimeout(dockRefresh.current), []);
 
+  const refreshUnread = props.refreshUnread ?? true;
+
   const feed = useChatFeed({
     onFrame: (frame) => {
       hub.publish(frame);
-      if (frame.projectId === props.projectId && frame.type !== "typing") {
+      if (
+        refreshUnread &&
+        frame.projectId === props.projectId &&
+        frame.type !== "typing"
+      ) {
         unread.refresh(props.projectId);
       }
-      if (frame.type === "message.created") {
+      if (refreshUnread && frame.type === "message.created") {
         clearTimeout(dockRefresh.current);
         dockRefresh.current = setTimeout(() => {
           memberFeed.refresh([DOCK_UNREAD_KEY]);
@@ -46,7 +57,9 @@ const ChatLiveConnection = (props: ChatLiveConnectionProps) => {
     },
     onResync: () => {
       hub.resync();
-      unread.refresh(props.projectId);
+      if (refreshUnread) {
+        unread.refresh(props.projectId);
+      }
     },
   });
 

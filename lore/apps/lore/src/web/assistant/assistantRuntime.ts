@@ -17,17 +17,19 @@ export interface AssistantRuntimeSnapshot {
     title: string;
   };
   available: boolean;
+  chatAllowed: boolean;
+  jobsAllowed: boolean;
   agents: AssistantAgent[];
   selectedAgent?: AssistantAgent;
   selectAgent: (agentId: string | undefined) => void;
   /**
-   * Syncs the selected agent from a directly loaded conversation (`"lore"` or
-   * bot UUID) without wiping the conversation in `useAssistantChat`.
+   * Syncs the selected agent from a directly loaded conversation (`"lore"`,
+   * `"job"`, or bot UUID) without wiping the conversation in `useAssistantChat`.
    */
   syncAgentForConversation: (agentKey: string | undefined) => void;
   chat: UseAssistantChat;
   session?: AssistantSessionResource;
-  effectiveSource: "read" | "none";
+  effectiveSource: "write" | "read" | "none";
   restarting: boolean;
   inspectorOpen: boolean;
   setInspectorOpen: (open: boolean) => void;

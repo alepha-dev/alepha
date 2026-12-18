@@ -1,5 +1,10 @@
 import type { ChatAssistantController } from "@lore/chat/api";
-import { currentProjectAtom, hasCapability, sideRead } from "@lore/core/web";
+import {
+  canInProject,
+  currentProjectAtom,
+  hasCapability,
+  sideRead,
+} from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useAuth } from "alepha/react/auth";
 
@@ -18,14 +23,33 @@ import { useAuth } from "alepha/react/auth";
 export const useAssistantStatus = (): {
   enabled: boolean;
   allowed: boolean;
+  jobsEnabled: boolean;
+  jobsAllowed: boolean;
 } => {
   const auth = useAuth();
   const [project] = useStore(currentProjectAtom);
   const projectId = project?.id ?? 0;
-  const chatOn = !!project && hasCapability(project, "chat");
-  const status = useAssistantStatusQuery(projectId, !!auth.user && chatOn);
+  const chatOn =
+    !!project &&
+    hasCapability(project, "chat") &&
+    canInProject(project, "chat:read");
+  const promptsOn =
+    !!project &&
+    hasCapability(project, "prompts") &&
+    canInProject(project, "machine:read");
+  const status = useAssistantStatusQuery(
+    projectId,
+    !!auth.user && (chatOn || promptsOn),
+  );
   const enabled = !!auth.user && chatOn && status.data?.enabled === true;
-  return { enabled, allowed: enabled && status.data?.allowed === true };
+  const jobsEnabled =
+    !!auth.user && promptsOn && status.data?.jobsEnabled === true;
+  return {
+    enabled,
+    allowed: enabled && status.data?.allowed === true,
+    jobsEnabled,
+    jobsAllowed: jobsEnabled && status.data?.jobsAllowed === true,
+  };
 };
 
 /**

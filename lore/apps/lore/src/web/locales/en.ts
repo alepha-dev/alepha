@@ -22,6 +22,15 @@ export default {
   "assistant.float": "Float over project",
   "assistant.openInAgents": "Open in Agents",
   "assistant.newSession": "New session",
+  "assistant.job.title": "Job",
+  "assistant.job.newSession": "Run prompt",
+  "assistant.job.launcherSubtitle":
+    "Start an autonomous prompt run in a live Job session.",
+  "assistant.job.noPrompts": "No runnable prompts available for your rank.",
+  "assistant.job.noHosts":
+    "No Agent host is connected to run prompts on this project.",
+  "assistant.job.queued":
+    "A run with the same arguments is already active; this run is queued behind it.",
   "assistant.inspector.open": "Show session details",
   "assistant.inspector.close": "Close session details",
   "assistant.group.pinned": "Pinned",

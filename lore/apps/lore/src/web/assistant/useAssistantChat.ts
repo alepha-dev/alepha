@@ -91,7 +91,7 @@ const deriveView = (
 
   for (let index = 0; index < messages.length; index += 1) {
     const msg = messages[index];
-    if (msg.authorId) {
+    if (msg.authorId || (!msg.agent && !msg.agentRun)) {
       items.push({
         id: msg.id,
         role: "user",

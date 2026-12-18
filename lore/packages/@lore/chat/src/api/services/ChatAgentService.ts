@@ -54,11 +54,12 @@ export class ChatAgentService {
   public static readonly HANDLE = /^[a-z0-9-]{2,32}$/;
 
   /**
-   * Handles no project agent takes, whether or not AI is on: `lore` is the
-   * built-in's even while it is not registered, so switching AI on never
-   * finds a project agent in its place.
+   * Handles no project agent takes, whether or not AI is on: `lore` and `job`
+   * are the built-in bots' handles even while they are not registered, so
+   * switching AI or Prompts on never finds a project agent in their place
+   * (#E236, #Q5597).
    */
-  public static readonly RESERVED = ["lore"];
+  public static readonly RESERVED = ["lore", "job"];
 
   protected readonly alepha = $inject(Alepha);
   protected readonly agents = $repository(chatAgents);

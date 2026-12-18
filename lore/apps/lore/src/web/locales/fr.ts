@@ -22,6 +22,16 @@ export default {
   "assistant.float": "Passer en fenêtre flottante",
   "assistant.openInAgents": "Ouvrir dans Agents",
   "assistant.newSession": "Nouvelle session",
+  "assistant.job.title": "Job",
+  "assistant.job.newSession": "Lancer un prompt",
+  "assistant.job.launcherSubtitle":
+    "Lancez un prompt autonome dans une session Job en direct.",
+  "assistant.job.noPrompts":
+    "Aucun prompt exécutable disponible pour votre rôle.",
+  "assistant.job.noHosts":
+    "Aucun hôte d'agent n'est connecté pour exécuter des prompts sur ce projet.",
+  "assistant.job.queued":
+    "Une exécution avec les mêmes arguments est déjà active ; celle-ci est mise en file d'attente.",
   "assistant.inspector.open": "Afficher les détails de la session",
   "assistant.inspector.close": "Fermer les détails de la session",
   "assistant.group.pinned": "Épinglées",

@@ -166,8 +166,11 @@ export const $ownsProject = (options: OwnsProjectOptions): SecureMiddleware => {
   }
 
   const capability = options.capability;
-  const required =
-    typeof capability === "string" ? { key: capability } : capability;
+  const required = Array.isArray(capability)
+    ? { anyOf: capability }
+    : typeof capability === "string"
+      ? { key: capability }
+      : capability;
 
   // Runs AFTER the ownership gate, and the order is the whole point: a
   // stranger must learn that they are not a member, never which capabilities
@@ -189,12 +192,15 @@ export const $ownsProject = (options: OwnsProjectOptions): SecureMiddleware => {
           | undefined;
 
         if (typeof authority?.id === "number") {
-          await container
-            .inject(ProjectSecurityService)
-            .assertCapability(authority.id, required.key, {
+          const sec = container.inject(ProjectSecurityService);
+          if ("anyOf" in required) {
+            await sec.assertAnyCapability(authority.id, required.anyOf);
+          } else {
+            await sec.assertCapability(authority.id, required.key, {
               option: required.option,
               action: required.action,
             });
+          }
         }
 
         return next(...args);
@@ -276,7 +282,7 @@ export interface OwnsProjectOptions extends Pick<
    * halfway is how a UI ends up showing an error where it meant to show
    * nothing.
    */
-  capability?: CapabilityKey | RequiredCapability;
+  capability?: CapabilityKey | RequiredCapability | CapabilityKey[];
 
   /**
    * `"allow"`: a write this gate admits on an archived project (#Q4051).

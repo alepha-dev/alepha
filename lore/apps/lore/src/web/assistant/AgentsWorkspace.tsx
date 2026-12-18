@@ -19,7 +19,7 @@ export interface AgentsWorkspaceProps {
   inspectorOpen: boolean;
   isBelowLg?: boolean;
   onToggleInspector: () => void;
-  onFloat: () => void;
+  onFloat?: () => void;
   floatLabel: string;
   openInspectorLabel: string;
   center: ReactNode;
@@ -76,23 +76,25 @@ const AgentsWorkspace = (props: AgentsWorkspaceProps) => {
               <span className="truncate">{sessionParts.join(" · ")}</span>
             </div>
           )}
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="minimal"
-                  aria-label={props.floatLabel}
-                  data-testid="assistant-float-button"
-                  onClick={props.onFloat}
-                />
-              }
-            >
-              <PictureInPicture2 className="size-3.5" />
-            </TooltipTrigger>
-            <TooltipContent>{props.floatLabel}</TooltipContent>
-          </Tooltip>
+          {props.onFloat && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="minimal"
+                    aria-label={props.floatLabel}
+                    data-testid="assistant-float-button"
+                    onClick={props.onFloat}
+                  />
+                }
+              >
+                <PictureInPicture2 className="size-3.5" />
+              </TooltipTrigger>
+              <TooltipContent>{props.floatLabel}</TooltipContent>
+            </Tooltip>
+          )}
           {props.inspector && isBelowLg && (
             <Tooltip>
               <TooltipTrigger

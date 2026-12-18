@@ -1,4 +1,5 @@
 import {
+  Badge,
   Button,
   cn,
   PaneTabs,
@@ -20,6 +21,7 @@ import {
   ExternalLink,
   FileText,
   FolderGit2,
+  GitPullRequest,
   Hash,
   PanelRightClose,
   Paperclip,
@@ -69,6 +71,14 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
     const attachments: Array<{ id: string; name: string; url: string }> = [];
     const seenAttachments = new Set<string>();
 
+    for (const arg of props.session?.hostJob?.args ?? []) {
+      const ref = arg.reference?.trim();
+      if (ref && /^#?[QFEPR]\d+$/i.test(ref)) {
+        refs.add(
+          ref.startsWith("#") ? ref.toUpperCase() : `#${ref.toUpperCase()}`,
+        );
+      }
+    }
     for (const msg of props.messages) {
       for (const ref of msg.references ?? []) {
         refs.add(ref.startsWith("#") ? ref : `#${ref}`);
@@ -99,9 +109,16 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
       files,
       attachments,
     };
-  }, [props.messages]);
+  }, [props.messages, props.session?.hostJob?.args]);
 
   const session = props.session;
+  const hostJob = session?.hostJob;
+  const isJobSession = session?.agent === "job" || Boolean(hostJob);
+  const jobPullRequests = hostJob?.pullRequests ?? [];
+  const jobDurationMs =
+    hostJob?.startedAt && hostJob?.endedAt
+      ? Math.max(0, Date.parse(hostJob.endedAt) - Date.parse(hostJob.startedAt))
+      : undefined;
   const activeBusy =
     session?.activeStatus === "running" || session?.activeStatus === "paused";
   const restartDisabled = activeBusy || !session?.warm || props.restarting;
@@ -232,6 +249,43 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
               )}
             </InspectorSection>
 
+            {jobPullRequests.length > 0 && (
+              <InspectorSection title="Pull requests" separator>
+                <ul className="flex flex-col">
+                  {jobPullRequests.map((pr) => (
+                    <li key={pr.number}>
+                      <a
+                        href={pr.url}
+                        target={
+                          pr.url.startsWith("http") ? "_blank" : undefined
+                        }
+                        rel={
+                          pr.url.startsWith("http") ? "noreferrer" : undefined
+                        }
+                        data-testid="inspector-touched-pr"
+                        className="hover:bg-hover-weak -mx-1.5 flex min-h-[30px] items-center gap-2 rounded-md px-1.5 text-xs transition-colors"
+                      >
+                        <GitPullRequest
+                          className="text-muted-foreground size-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span className="shrink-0 font-mono">#{pr.number}</span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {pr.title}
+                        </span>
+                        <Badge
+                          variant="outline"
+                          className="shrink-0 text-[10px]"
+                        >
+                          {pr.state}
+                        </Badge>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </InspectorSection>
+            )}
+
             <InspectorSection title="Files" separator>
               {touched.files.length === 0 ? (
                 <p className="text-muted-foreground flex min-h-[30px] items-center text-[13px]">
@@ -296,22 +350,24 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
                     className="inline-flex items-center gap-1.5 font-mono text-xs"
                   >
                     <FolderGit2 className="size-3.5" aria-hidden="true" />
-                    {session?.source === "read"
-                      ? "./src (read)"
-                      : session?.sourceOverride === "none" &&
-                          session.defaultSource === "read"
-                        ? "none (narrowed)"
-                        : "none"}
+                    {session?.source === "write"
+                      ? "worktree (write)"
+                      : session?.source === "read"
+                        ? "./src (read)"
+                        : session?.sourceOverride === "none" &&
+                            session.defaultSource === "read"
+                          ? "none (narrowed)"
+                          : "none"}
                   </dd>
                 </div>
-                {session?.ref && (
+                {(hostJob?.branch ?? session?.ref) && (
                   <div className="flex min-h-[30px] items-center justify-between gap-2">
                     <dt className="text-muted-foreground">Branch</dt>
                     <dd
                       data-testid="inspector-workspace-ref"
                       className="truncate font-mono text-xs"
                     >
-                      {session.ref}
+                      {hostJob?.branch ?? session?.ref}
                     </dd>
                   </div>
                 )}
@@ -368,6 +424,35 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
           >
             <InspectorSection title="Session">
               <dl className="flex flex-col">
+                {hostJob?.prompt && (
+                  <div className="flex min-h-[30px] items-center justify-between gap-2">
+                    <dt className="text-muted-foreground">Prompt</dt>
+                    <dd
+                      data-testid="inspector-session-prompt"
+                      className="truncate font-mono text-xs"
+                    >
+                      {hostJob.prompt}
+                    </dd>
+                  </div>
+                )}
+                {hostJob && (
+                  <div className="flex min-h-[30px] items-center justify-between gap-2">
+                    <dt className="text-muted-foreground">Status</dt>
+                    <dd
+                      data-testid="inspector-session-job-status"
+                      className="inline-flex items-center gap-1.5 text-xs"
+                    >
+                      <Badge variant="outline" className="text-[11px]">
+                        {hostJob.status}
+                      </Badge>
+                      {jobDurationMs !== undefined && (
+                        <span className="text-muted-foreground font-mono">
+                          {formatTurnDuration(jobDurationMs)}
+                        </span>
+                      )}
+                    </dd>
+                  </div>
+                )}
                 {session?.machineSlug && (
                   <div className="flex min-h-[30px] items-center justify-between gap-2">
                     <dt className="text-muted-foreground">Machine</dt>
@@ -413,7 +498,7 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
                     </dd>
                   </div>
                 )}
-                {session && (
+                {!isJobSession && session && (
                   <div className="flex min-h-[30px] items-center justify-between gap-2">
                     <dt className="text-muted-foreground">State</dt>
                     <dd
@@ -432,14 +517,38 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
                     </dd>
                   </div>
                 )}
-                {session?.turns !== undefined && (
+                {(hostJob?.turns ?? session?.turns) !== undefined && (
                   <div className="flex min-h-[30px] items-center justify-between gap-2">
                     <dt className="text-muted-foreground">Turns</dt>
                     <dd className="font-mono text-xs">
-                      {session.turns}
-                      {session.lastTurnMs !== undefined
+                      {hostJob?.turns ?? session?.turns}
+                      {session?.lastTurnMs !== undefined
                         ? ` · last ${formatTurnDuration(session.lastTurnMs)}`
                         : ""}
+                    </dd>
+                  </div>
+                )}
+                {(hostJob?.inputTokens !== undefined ||
+                  hostJob?.outputTokens !== undefined) && (
+                  <div className="flex min-h-[30px] items-center justify-between gap-2">
+                    <dt className="text-muted-foreground">Tokens</dt>
+                    <dd
+                      data-testid="inspector-session-tokens"
+                      className="font-mono text-xs"
+                    >
+                      {(hostJob.inputTokens ?? 0).toLocaleString()} in ·{" "}
+                      {(hostJob.outputTokens ?? 0).toLocaleString()} out
+                    </dd>
+                  </div>
+                )}
+                {hostJob?.costUsd !== undefined && (
+                  <div className="flex min-h-[30px] items-center justify-between gap-2">
+                    <dt className="text-muted-foreground">Cost</dt>
+                    <dd
+                      data-testid="inspector-session-cost"
+                      className="font-mono text-xs"
+                    >
+                      ${hostJob.costUsd.toFixed(4)}
                     </dd>
                   </div>
                 )}
@@ -488,64 +597,66 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
               </InspectorSection>
             )}
 
-            <div className="border-border mx-[19px] border-t pt-3">
-              {restartReason ? (
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <span
-                        className="block w-full"
-                        data-testid="inspector-restart-warm-tooltip-trigger"
-                      />
-                    }
-                  >
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outlined"
-                      disabled={restartDisabled}
-                      data-testid="inspector-restart-warm"
-                      onClick={props.onRestartWarmSession}
-                      className="w-full gap-1.5"
+            {!isJobSession && (
+              <div className="border-border mx-[19px] border-t pt-3">
+                {restartReason ? (
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <span
+                          className="block w-full"
+                          data-testid="inspector-restart-warm-tooltip-trigger"
+                        />
+                      }
                     >
-                      <RefreshCw
-                        className={cn(
-                          "size-3.5",
-                          props.restarting && "animate-spin",
-                        )}
-                        aria-hidden="true"
-                      />
-                      <span>Restart warm session</span>
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>{restartReason}</TooltipContent>
-                </Tooltip>
-              ) : (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outlined"
-                  disabled={restartDisabled}
-                  data-testid="inspector-restart-warm"
-                  onClick={props.onRestartWarmSession}
-                  className="w-full gap-1.5"
-                >
-                  <RefreshCw
-                    className={cn(
-                      "size-3.5",
-                      props.restarting && "animate-spin",
-                    )}
-                    aria-hidden="true"
-                  />
-                  <span>Restart warm session</span>
-                </Button>
-              )}
-              {restartReason && (
-                <p className="text-muted-foreground mt-1.5 text-xs">
-                  {restartReason}
-                </p>
-              )}
-            </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outlined"
+                        disabled={restartDisabled}
+                        data-testid="inspector-restart-warm"
+                        onClick={props.onRestartWarmSession}
+                        className="w-full gap-1.5"
+                      >
+                        <RefreshCw
+                          className={cn(
+                            "size-3.5",
+                            props.restarting && "animate-spin",
+                          )}
+                          aria-hidden="true"
+                        />
+                        <span>Restart warm session</span>
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{restartReason}</TooltipContent>
+                  </Tooltip>
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outlined"
+                    disabled={restartDisabled}
+                    data-testid="inspector-restart-warm"
+                    onClick={props.onRestartWarmSession}
+                    className="w-full gap-1.5"
+                  >
+                    <RefreshCw
+                      className={cn(
+                        "size-3.5",
+                        props.restarting && "animate-spin",
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span>Restart warm session</span>
+                  </Button>
+                )}
+                {restartReason && (
+                  <p className="text-muted-foreground mt-1.5 text-xs">
+                    {restartReason}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
