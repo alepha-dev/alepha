@@ -1,4 +1,13 @@
-import { Button } from "@alepha/ui";
+import {
+  Button,
+  Segmented,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "@alepha/ui";
 import { AppShell, type NavGroup } from "@alepha/ui/shell";
 import { z } from "alepha";
 import { useRouterState } from "alepha/react/router";
@@ -8,12 +17,13 @@ import {
   Boxes,
   FolderKanban,
   Gauge,
+  Hash,
   Home as HomeIcon,
   ListChecks,
   Rocket,
   Search,
 } from "lucide-react";
-import type { ComponentType, SVGProps } from "react";
+import { type ComponentType, type SVGProps, useState } from "react";
 
 import { Showcase } from "@/web/components/Showcase.tsx";
 
@@ -117,6 +127,9 @@ const GROUPS: {
 
 const Shell = () => {
   const state = useRouterState();
+  const [sidebarMode, setSidebarMode] = useState("project");
+  const [activeRoom, setActiveRoom] = useState("general");
+  const [activeSession, setActiveSession] = useState("release-notes");
 
   /**
    * Every entry is a real destination, and they are all this page.
@@ -170,6 +183,53 @@ const Shell = () => {
     ),
   }));
 
+  const sidebarContent =
+    sidebarMode === "chat" ? (
+      <div className="group-data-[collapsible=icon]:hidden">
+        <SidebarGroup>
+          <SidebarGroupLabel>Rooms</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {["general", "shipping", "design"].map((room) => (
+                <SidebarMenuItem key={room}>
+                  <SidebarMenuButton
+                    isActive={activeRoom === room}
+                    onClick={() => setActiveRoom(room)}
+                  >
+                    <Hash className="text-muted-foreground size-3.5 shrink-0" />
+                    <span className="truncate">{room}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </div>
+    ) : sidebarMode === "agents" ? (
+      <div className="group-data-[collapsible=icon]:hidden">
+        <SidebarGroup>
+          <SidebarGroupLabel>Sessions</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {[
+                { id: "release-notes", label: "Draft release notes" },
+                { id: "triage-errors", label: "Triage nightly errors" },
+              ].map((session) => (
+                <SidebarMenuItem key={session.id}>
+                  <SidebarMenuButton
+                    isActive={activeSession === session.id}
+                    onClick={() => setActiveSession(session.id)}
+                  >
+                    <span className="truncate">{session.label}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </div>
+    ) : undefined;
+
   return (
     <Showcase
       id="blocks/Shell"
@@ -201,17 +261,33 @@ const Shell = () => {
             variant={v.variant}
             headerOutside={v.headerOutside}
             nav={nav}
+            sidebarContent={sidebarContent}
             navAccordion={v.navAccordion}
             navAnimate={v.navAnimate}
             navToggleIcon={v.navToggleIcon}
             brand={
-              <div className="flex items-center gap-2 px-2 py-2 font-semibold group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
-                <span className="bg-primary text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded">
-                  α
-                </span>
-                <span className="truncate group-data-[collapsible=icon]:hidden">
-                  Acme
-                </span>
+              <div className="border-sidebar-border/80 bg-card/65 flex flex-col gap-1 rounded-lg border p-1 group-data-[collapsible=icon]:border-transparent group-data-[collapsible=icon]:bg-transparent dark:bg-white/[0.03]">
+                <div className="flex items-center gap-2 px-1 py-1 font-semibold group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+                  <span className="bg-primary text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded">
+                    α
+                  </span>
+                  <span className="truncate group-data-[collapsible=icon]:hidden">
+                    Acme
+                  </span>
+                </div>
+                <div className="group-data-[collapsible=icon]:hidden">
+                  <Segmented
+                    fullWidth
+                    size="sm"
+                    value={sidebarMode}
+                    onChange={setSidebarMode}
+                    options={[
+                      { value: "project", label: "Project" },
+                      { value: "chat", label: "Chat", count: 3 },
+                      { value: "agents", label: "Agents" },
+                    ]}
+                  />
+                </div>
               </div>
             }
             breadcrumbs={
