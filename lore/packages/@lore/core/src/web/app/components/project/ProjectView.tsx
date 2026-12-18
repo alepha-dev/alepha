@@ -3,7 +3,12 @@ import { useAlepha, useInject, useStore } from "alepha/react";
 import { useHead } from "alepha/react/head";
 import { useI18n } from "alepha/react/i18n";
 import { NestedView, useRouter, useRouterState } from "alepha/react/router";
-import { type CSSProperties, useEffect, useSyncExternalStore } from "react";
+import {
+  type CSSProperties,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
 import { pageCrumbAtom } from "../../atoms/pageCrumbAtom.ts";
@@ -40,6 +45,10 @@ import ProjectRail from "./ProjectRail.tsx";
 import ProjectSettingsSidebar, {
   type ProjectSettingsSidebarSection,
 } from "./ProjectSettingsSidebar.tsx";
+import {
+  nextProjectSidebarTransition,
+  type ProjectSidebarTransitionState,
+} from "./projectSidebarTransition.ts";
 import ProjectSwitcher from "./ProjectSwitcher.tsx";
 import ProjectViewNavPublisher from "./ProjectViewNavPublisher.tsx";
 import { ROUTES_FULL_WIDTH } from "./projectViewRoutes.ts";
@@ -93,6 +102,25 @@ const ProjectView = () => {
   }, [title, setHead]);
 
   const activeMode = shell.modeFor(name);
+  // Track mode switches within the same project to derive directional
+  // horizontal slide animation for the sidebar body (#Q5619). Initial mount,
+  // intra-mode navigation, `leaving` frames, and project switches never slide.
+  const [sidebarTransition, setSidebarTransition] =
+    useState<ProjectSidebarTransitionState>({
+      projectId: project?.id ?? 0,
+      modeKey: activeMode.key,
+      modeOrder: activeMode.order,
+      direction: undefined,
+    });
+  const nextTransition = nextProjectSidebarTransition(sidebarTransition, {
+    leaving,
+    projectId: project?.id,
+    modeKey: activeMode.key,
+    modeOrder: activeMode.order,
+  });
+  if (nextTransition !== sidebarTransition) {
+    setSidebarTransition(nextTransition);
+  }
   const currentPath = `${routerState.url.pathname}${routerState.url.search}`;
   useEffect(() => {
     if (!leaving && project && name) {
@@ -393,6 +421,14 @@ const ProjectView = () => {
               }
               nav={nav}
               sidebarContent={sidebarContent}
+              sidebarContentKey={
+                leaving
+                  ? `${sidebarTransition.projectId}:${sidebarTransition.modeKey}`
+                  : `${project.id}:${activeMode.key}`
+              }
+              sidebarTransitionDirection={
+                leaving ? undefined : sidebarTransition.direction
+              }
               breadcrumbs={breadcrumbs}
               topbarActions={
                 <>
