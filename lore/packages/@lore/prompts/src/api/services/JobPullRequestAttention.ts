@@ -80,7 +80,7 @@ export class JobPullRequestAttention {
       needs: { capability: "prompts" },
       requires: "machine:read",
       read: (project, context) =>
-        this.read(project, context.reads, context.viewerId),
+        this.read(project, context.reads, context.viewerId, context.grants),
     });
   }
 
@@ -88,8 +88,9 @@ export class JobPullRequestAttention {
     project: Project,
     reads?: DashboardReadShare,
     viewerId?: string,
+    grants?: (permission: string) => boolean,
   ): Promise<DashboardAttentionItems> {
-    const load = () => this.compute(project, viewerId);
+    const load = () => this.compute(project, viewerId, grants);
     return reads
       ? reads.once(
           `attention:jobPullRequests:${project.id}:${viewerId ?? ""}`,
@@ -101,41 +102,32 @@ export class JobPullRequestAttention {
   protected async compute(
     project: Project,
     viewerId?: string,
+    grants?: (permission: string) => boolean,
   ): Promise<DashboardAttentionItems> {
     const slug = project.slug ?? "";
-    const hasFixPrompt = Boolean(
-      this.promptRegistry.get(JobPullRequestLander.FIX_PR_PROMPT),
-    );
-    const [
-      open,
-      lastBatchOf,
-      connection,
-      activeWrites,
-      canQuestUpdate,
-      choices,
-    ] = await Promise.all([
-      this.jobPullRequests.open(project.id),
-      this.lastBatchOf(project.id),
-      this.repositories.connectionOf(project.id),
-      this.lander.activeWriteJobs(project.id),
-      viewerId
-        ? this.security.holds(project.id, viewerId, "quest:update")
-        : Promise.resolve(true),
-      hasFixPrompt
-        ? this.agentJobs.choices(project.id).catch(() => [])
-        : Promise.resolve([]),
-    ]);
-    const forgeSupportsFix = connection
-      ? this.forges.get(connection.codeProvider)?.supportsLanding === true
-      : false;
-    const projectCanFix =
-      hasFixPrompt && canQuestUpdate && forgeSupportsFix && choices.length > 0;
+    const connection = await this.repositories.connectionOf(project.id);
+    if (!connection) {
+      return { items: [], total: 0 };
+    }
+    const open = await this.jobPullRequests.open(project.id, connection);
     const nonLanding = open.filter(
       ({ row }) => row.headRef !== JobPullRequestLander.LANDING_BRANCH,
     );
-    const skipped = await this.batches.skippedPullRequestIds(
-      nonLanding.map(({ row }) => ({ id: row.id, headSha: row.headSha ?? "" })),
-    );
+    const [lastBatchOf, skipped] =
+      nonLanding.length > 0
+        ? await Promise.all([
+            this.lastBatchOf(project.id),
+            this.batches.skippedPullRequestIds(
+              nonLanding.map(({ row }) => ({
+                id: row.id,
+                headSha: row.headSha ?? "",
+              })),
+            ),
+          ])
+        : [
+            new Map<string, { status: string; reason?: string }>(),
+            new Set<string>(),
+          ];
     const waiting: Array<{
       entry: {
         row: (typeof open)[number]["row"];
@@ -166,7 +158,11 @@ export class JobPullRequestAttention {
     // job that did not succeed, a ready pull request no wait took, members'
     // own included.
     const listed = new Set(waiting.map((it) => it.entry.row.id));
-    for (const stalled of await this.lander.stalled(project.id)) {
+    for (const stalled of await this.lander.stalled(project.id, {
+      project,
+      connection,
+      openJobs: open,
+    })) {
       if (listed.has(stalled.row.id)) continue;
       waiting.push({
         entry: {
@@ -177,83 +173,117 @@ export class JobPullRequestAttention {
         reason: stalled.reason,
       });
     }
+    if (waiting.length === 0) {
+      return { items: [], total: 0 };
+    }
+    const shown = waiting.slice(0, 10);
+    const activeWrites = await this.lander.activeWriteJobs(project.id);
+    const hasFixPrompt = Boolean(
+      this.promptRegistry.get(JobPullRequestLander.FIX_PR_PROMPT),
+    );
+    const forgeSupportsFix =
+      this.forges.get(connection.codeProvider)?.supportsLanding === true;
+    const defaultBranch = connection.defaultBranch;
+    const rowCanRequestFix = (
+      row: (typeof open)[number]["row"],
+      why: Waiting,
+      fixJobId: string | undefined,
+    ): boolean => {
+      const otherWriteActive =
+        !fixJobId && activeWrites.byBranch.has(row.headRef);
+      return (
+        !fixJobId &&
+        !otherWriteActive &&
+        row.state === "open" &&
+        why !== "landing" &&
+        why !== "workflows" &&
+        !row.workflows &&
+        row.headRef !== JobPullRequestLander.LANDING_BRANCH &&
+        !row.headRef.includes(":") &&
+        (!defaultBranch || row.baseRef === defaultBranch) &&
+        (why === "skipped" ||
+          row.mergeableState === "dirty" ||
+          row.checks === "failing")
+      );
+    };
+    const hasFixableRow =
+      hasFixPrompt &&
+      forgeSupportsFix &&
+      shown.some(({ entry: { row }, why }) =>
+        rowCanRequestFix(row, why, this.lander.fixJobIdFor(row, activeWrites)),
+      );
+    const canQuestUpdate = hasFixableRow
+      ? grants
+        ? grants("quest:update")
+        : viewerId
+          ? await this.security.holds(project.id, viewerId, "quest:update")
+          : true
+      : false;
+    const choices =
+      hasFixableRow && canQuestUpdate
+        ? await this.agentJobs.choices(project.id).catch(() => [])
+        : [];
+    const projectCanFix = hasFixableRow && canQuestUpdate && choices.length > 0;
     return {
-      items: waiting
-        .slice(0, 10)
-        .map(({ entry: { row, job }, why, reason }) => {
-          const stuck =
-            why === "skipped" ||
-            why === "abandoned" ||
-            why === "unfinished" ||
-            why === "failed" ||
-            row.checks === "failing" ||
-            row.mergeableState === "dirty";
-          const link: DashboardAttentionItem["row"]["link"] = !slug
-            ? undefined
-            : job
-              ? {
-                  route: "projectJob",
-                  params: { projectSlug: slug, jobId: job.id },
-                  // Opens Land the PR on the job's page (#Q4696), which a
-                  // draft, a landing pull request and one modifying workflows
-                  // do not offer.
-                  ...(row.state === "open" &&
-                  why !== "landing" &&
-                  why !== "workflows"
-                    ? { query: { land: String(row.number) } }
-                    : {}),
-                }
-              : {
-                  route: "projectSettingsPromptJobs",
-                  params: { projectSlug: slug },
-                };
-          const fixJobId = this.lander.fixJobIdFor(row, activeWrites);
-          const otherWriteActive =
-            !fixJobId && activeWrites.byBranch.has(row.headRef);
-          const canFix =
-            projectCanFix &&
-            !otherWriteActive &&
-            row.state === "open" &&
-            why !== "landing" &&
-            why !== "workflows" &&
-            !row.workflows &&
-            row.headRef !== JobPullRequestLander.LANDING_BRANCH &&
-            !row.headRef.includes(":") &&
-            (!connection?.defaultBranch ||
-              row.baseRef === connection.defaultBranch) &&
-            (why === "skipped" ||
-              row.mergeableState === "dirty" ||
-              row.checks === "failing");
-          const action: DashboardAttentionItem["row"]["action"] =
-            canFix || fixJobId
-              ? {
-                  kind: "fixPr",
-                  projectId: project.id,
-                  number: row.number,
-                  ...(fixJobId ? { jobId: fixJobId } : {}),
-                  ...(slug ? { projectSlug: slug } : {}),
-                }
-              : undefined;
-          return {
-            weight: stuck ? 35 : 25,
-            row: {
-              id: `#${row.number}`,
-              title: row.title,
-              // GitHub's own values and the landing job's reason, data rather
-              // than copy, as a row's meta is.
-              meta: [
-                ...(reason ? [reason] : []),
-                row.checks,
-                ...(row.mergeableState ? [row.mergeableState] : []),
-              ].join(" · "),
-              badge: JobPullRequestAttention.BADGE[why],
-              state: stuck ? ("bad" as const) : ("warn" as const),
-              ...(job?.endedAt ? { at: job.endedAt } : {}),
-              ...(link ? { link } : {}),
-              ...(action ? { action } : {}),
-            },
-          };
-        }),
+      items: shown.map(({ entry: { row, job }, why, reason }) => {
+        const stuck =
+          why === "skipped" ||
+          why === "abandoned" ||
+          why === "unfinished" ||
+          why === "failed" ||
+          row.checks === "failing" ||
+          row.mergeableState === "dirty";
+        const link: DashboardAttentionItem["row"]["link"] = !slug
+          ? undefined
+          : job
+            ? {
+                route: "projectJob",
+                params: { projectSlug: slug, jobId: job.id },
+                // Opens Land the PR on the job's page (#Q4696), which a
+                // draft, a landing pull request and one modifying workflows
+                // do not offer.
+                ...(row.state === "open" &&
+                why !== "landing" &&
+                why !== "workflows"
+                  ? { query: { land: String(row.number) } }
+                  : {}),
+              }
+            : {
+                route: "projectSettingsPromptJobs",
+                params: { projectSlug: slug },
+              };
+        const fixJobId = this.lander.fixJobIdFor(row, activeWrites);
+        const canFix = projectCanFix && rowCanRequestFix(row, why, fixJobId);
+        const action: DashboardAttentionItem["row"]["action"] =
+          canFix || fixJobId
+            ? {
+                kind: "fixPr",
+                projectId: project.id,
+                number: row.number,
+                ...(fixJobId ? { jobId: fixJobId } : {}),
+                ...(slug ? { projectSlug: slug } : {}),
+              }
+            : undefined;
+        return {
+          weight: stuck ? 35 : 25,
+          row: {
+            id: `#${row.number}`,
+            title: row.title,
+            // GitHub's own values and the landing job's reason, data rather
+            // than copy, as a row's meta is.
+            meta: [
+              ...(reason ? [reason] : []),
+              row.checks,
+              ...(row.mergeableState ? [row.mergeableState] : []),
+            ].join(" · "),
+            badge: JobPullRequestAttention.BADGE[why],
+            state: stuck ? ("bad" as const) : ("warn" as const),
+            ...(job?.endedAt ? { at: job.endedAt } : {}),
+            ...(link ? { link } : {}),
+            ...(action ? { action } : {}),
+          },
+        };
+      }),
       total: waiting.length,
     };
   }

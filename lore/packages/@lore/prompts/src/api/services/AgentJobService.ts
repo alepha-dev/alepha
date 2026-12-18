@@ -527,24 +527,25 @@ export class AgentJobService {
    */
   public async choices(projectId: number): Promise<AgentRunOption[]> {
     const hosts = await this.port.agentHosts(projectId);
+    const available = hosts.filter((host) => host.status === "available");
+    if (available.length === 0) return [];
     const defaultAgent = await this.accounts.defaultAgentOf(projectId);
     if (defaultAgent) {
-      return hosts
-        .filter((host) => host.status === "available")
-        .map((host) => ({ host: host.slug, agent: defaultAgent }));
+      return available.map((host) => ({
+        host: host.slug,
+        agent: defaultAgent,
+      }));
     }
     const defaultAccount = await this.accounts.defaultFor(projectId);
     const fallbackToHost =
       !defaultAccount && (await this.hasZeroAccounts(projectId));
-    return hosts
-      .filter((host) => host.status === "available")
-      .map((host) => ({
-        host: host.slug,
-        agent:
-          defaultAccount?.agent ??
-          (fallbackToHost ? host.hostAgents?.[0] : undefined) ??
-          AgentJobService.DEFAULT_AGENT,
-      }));
+    return available.map((host) => ({
+      host: host.slug,
+      agent:
+        defaultAccount?.agent ??
+        (fallbackToHost ? host.hostAgents?.[0] : undefined) ??
+        AgentJobService.DEFAULT_AGENT,
+    }));
   }
 
   /**

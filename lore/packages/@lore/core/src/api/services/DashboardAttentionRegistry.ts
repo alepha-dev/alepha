@@ -63,6 +63,7 @@ export interface DashboardAttentionSource {
       viewerId?: string;
       windowDays: number;
       reads?: DashboardReadShare;
+      grants?: (permission: string) => boolean;
     },
   ): Promise<DashboardAttentionItems>;
 }

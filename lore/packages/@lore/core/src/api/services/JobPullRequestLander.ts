@@ -10,7 +10,7 @@ import { type HostJob, hostJobs } from "../entities/hostJobs.ts";
 import type { LandingBatch } from "../entities/landingBatches.ts";
 import type { LandingBatchSource } from "../entities/landingBatchSources.ts";
 import type { ProjectRepository } from "../entities/projectRepositories.ts";
-import { projects } from "../entities/projects.ts";
+import { type Project, projects } from "../entities/projects.ts";
 import { type PullRequestRow, pullRequests } from "../entities/pullRequests.ts";
 import {
   JOB_MERGE_POLICY_DEFAULT,
@@ -27,7 +27,10 @@ import {
 } from "./CodeForgeRegistry.ts";
 import type { HostJobSummary } from "./HostJobs.ts";
 import { JobPullRequestApp } from "./JobPullRequestApp.ts";
-import { JobPullRequestService } from "./JobPullRequestService.ts";
+import {
+  type JobPullRequest,
+  JobPullRequestService,
+} from "./JobPullRequestService.ts";
 import { LandingBatchService } from "./LandingBatchService.ts";
 import { ProjectRepositoryService } from "./ProjectRepositoryService.ts";
 import { PullRequestStateService } from "./PullRequestStateService.ts";
@@ -1342,30 +1345,45 @@ export class JobPullRequestLander {
    * and a member's own draft are not stalled: each is a person's already,
    * and the first three show as such. Oldest first.
    */
-  async stalled(projectId: number): Promise<StalledPullRequest[]> {
-    const policy = await this.policyOf(projectId);
+  async stalled(
+    projectId: number,
+    preloaded?: {
+      project?: Project;
+      connection?: ProjectRepository | undefined;
+      openJobs?: JobPullRequest[];
+    },
+  ): Promise<StalledPullRequest[]> {
+    const project =
+      preloaded?.project ??
+      (await this.projects.findOne({ where: { id: { eq: projectId } } }));
+    const policy = project?.jobMergePolicy ?? JOB_MERGE_POLICY_DEFAULT;
     if (policy === "review") return [];
-    const connection = await this.repositories.connectionOf(projectId);
+    const connection =
+      preloaded && "connection" in preloaded
+        ? preloaded.connection
+        : await this.repositories.connectionOf(projectId);
     if (!connection || !this.landingForgeOf(connection)) return [];
+    // `landable` holds the jobs' drafts too: their job ended.
+    const landable = await this.landable(
+      projectId,
+      connection,
+      preloaded?.openJobs,
+    );
+    if (landable.length === 0) return [];
     const open = await this.batches.openOf(projectId);
     const inBatch = new Set(
       open
         ? (await this.batches.sourcesOf(open.id)).map((it) => it.pullRequestId)
         : [],
     );
-    const armed = !!(
-      await this.projects.findOne({
-        where: { id: { eq: projectId } },
-      })
-    )?.landingDueAt;
-    const ready = new Set((await this.ready(projectId)).map((it) => it.row.id));
+    const armed = !!project?.landingDueAt;
     const cutoff = this.dateTime
       .now()
       .subtract(JobPullRequestLander.STALLED_HOURS, "hour")
       .toISOString();
     const out: StalledPullRequest[] = [];
-    // `landable` holds the jobs' drafts too: their job ended.
-    for (const it of await this.landable(projectId, connection)) {
+    const pastCutoff: Array<{ it: LandablePullRequest; since: string }> = [];
+    for (const it of landable) {
       const { row, job } = it;
       if (inBatch.has(row.id)) continue;
       if (row.baseRef !== connection.defaultBranch) continue;
@@ -1388,7 +1406,20 @@ export class JobPullRequestLander {
         continue;
       }
       if (!since || since > cutoff) continue;
-      if (await this.batches.skippedAt(row.id, row.headSha)) continue;
+      pastCutoff.push({ it, since });
+    }
+    const skipped =
+      pastCutoff.length > 0
+        ? await this.batches.skippedPullRequestIds(
+            pastCutoff.map(({ it: { row } }) => ({
+              id: row.id,
+              headSha: row.headSha,
+            })),
+          )
+        : new Set<string>();
+    for (const { it, since } of pastCutoff) {
+      const { row, job } = it;
+      if (skipped.has(row.id)) continue;
       const reason = job?.reason ? job.reason.slice(0, 300) : undefined;
       if (row.state === "draft") {
         if (job?.endedAt) {
@@ -1412,7 +1443,7 @@ export class JobPullRequestLander {
         });
         continue;
       }
-      if (ready.has(row.id) && !open && !armed) {
+      if (!row.workflows && this.eligible(connection, row) && !open && !armed) {
         out.push({ row, ...(job ? { job } : {}), why: "idle", since });
       }
     }
@@ -1477,9 +1508,12 @@ export class JobPullRequestLander {
   protected async landable(
     projectId: number,
     connection: ProjectRepository,
+    openJobs?: JobPullRequest[],
   ): Promise<LandablePullRequest[]> {
-    const [jobs, members, active] = await Promise.all([
-      this.jobPullRequests.open(projectId, connection),
+    const [jobs, members] = await Promise.all([
+      openJobs
+        ? Promise.resolve(openJobs)
+        : this.jobPullRequests.open(projectId, connection),
       this.rows.findMany({
         where: {
           projectId: { eq: projectId },
@@ -1488,17 +1522,18 @@ export class JobPullRequestLander {
         },
         limit: 200,
       }),
-      this.activeWriteJobs(projectId),
     ]);
+    const memberRows = members.filter(
+      (row) => !row.headRef.startsWith("lore/"),
+    );
+    const active =
+      memberRows.length > 0 ? await this.activeWriteJobs(projectId) : undefined;
     const all: LandablePullRequest[] = [
       ...jobs,
-      ...members
-        .filter(
-          (row) =>
-            !row.headRef.startsWith("lore/") &&
-            !active.byBranch.has(row.headRef),
-        )
-        .map((row) => ({ row })),
+      ...(active
+        ? memberRows.filter((row) => !active.byBranch.has(row.headRef))
+        : memberRows
+      ).map((row) => ({ row })),
     ];
     return all.sort((a, b) => this.since(a).localeCompare(this.since(b)));
   }
