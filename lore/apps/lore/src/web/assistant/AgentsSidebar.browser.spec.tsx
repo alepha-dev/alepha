@@ -20,6 +20,7 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 
 import { AppI18n } from "../AppI18n.ts";
 import AgentsSidebar from "./AgentsSidebar.tsx";
+import { publishAssistantRuntime } from "./assistantRuntime.ts";
 import {
   type AgentSessionListItem,
   clearSessionGroupOpenState,
@@ -142,6 +143,7 @@ describe("AgentsSidebar (#Q5590)", () => {
   afterEach(async () => {
     cleanup();
     clearSessionGroupOpenState();
+    publishAssistantRuntime(undefined);
     await alepha?.stop();
     alepha = undefined;
   });
@@ -253,5 +255,94 @@ describe("AgentsSidebar (#Q5590)", () => {
     await waitFor(() => {
       expect(screen.getByText("Yesterday paused")).toBeTruthy();
     });
+  });
+
+  it("renders full-width outlined bot selector button, minimal New session button, and horizontal separator (#Q5610)", async ({
+    expect,
+  }) => {
+    const selectedAgents: Array<string | undefined> = [];
+
+    class FakeLinkProvider extends LinkProvider {
+      override client(): any {
+        return virtualClientFake({
+          listAssistantConversations: async () => ({
+            items: [],
+            hasMore: false,
+          }),
+        });
+      }
+    }
+
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(Routes);
+    alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({ capabilities: ["chat"] }),
+    );
+    publishAssistantRuntime({
+      project: { id: 1, slug: "acme", title: "Acme" },
+      available: true,
+      agents: [{ id: "agent-1", name: "Triager" }],
+      selectedAgent: undefined,
+      selectAgent: (id) => selectedAgents.push(id),
+      syncAgentForConversation: () => {},
+      chat: { loading: false } as never,
+      effectiveSource: "read",
+      restarting: false,
+      inspectorOpen: true,
+      setInspectorOpen: () => {},
+      toggleInspector: () => {},
+      focusStep: () => {},
+      panelKey: 0,
+      title: "Lore",
+      panelProps: {} as never,
+      expandedEmptyHero: null,
+      renderMessageActions: () => null,
+      onRestartWarmSession: () => {},
+      onNewSession: () => {},
+      onOpenConversation: () => {},
+    });
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <SidebarProvider>
+          <AgentsSidebar />
+        </SidebarProvider>
+      </AlephaContext.Provider>,
+    );
+
+    // Full-width outlined bot selector button carrying avatar + name.
+    const picker = screen.getByTestId("assistant-agent-picker");
+    expect(picker.className).toContain("w-full");
+    expect(picker.className).toContain("border-border");
+    expect(picker.textContent).toContain("Lore");
+
+    // Clicking the full-width button opens the agent menu and selects an agent.
+    fireEvent.click(picker);
+    const triagerOption = await screen.findByTestId("assistant-agent-option");
+    expect(triagerOption.textContent).toContain("Triager");
+    fireEvent.click(triagerOption);
+    expect(selectedAgents).toEqual(["agent-1"]);
+
+    // Minimal (borderless) full-width + New session button.
+    const newSession = screen.getByTestId("assistant-harness-new-session");
+    expect(newSession.className).toContain("w-full");
+    expect(newSession.className).not.toContain("border-border");
+    expect(newSession.textContent).toContain("New session");
+
+    // Horizontal separator below + New session.
+    const separator = screen.getByTestId("agents-sidebar-separator");
+    expect(separator).toBeTruthy();
+    expect(separator.getAttribute("data-slot")).toBe("separator");
   });
 });
