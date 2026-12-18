@@ -20,4 +20,24 @@ export class BuildAudits {
     actions: ["push", "delete-branch"],
     coalesce: { actions: ["push"], window: "5m" },
   });
+
+  /**
+   * Lore CI pipeline definitions, secrets, and run operations (#E231, #Q5506).
+   */
+  readonly ci = $audit({
+    type: "ci",
+    scope: "project",
+    description: "CI pipelines, secrets, and run operations",
+    retentionDays: 730,
+    actions: [
+      "pipeline-create",
+      "pipeline-update",
+      "pipeline-delete",
+      "secret-set",
+      "secret-delete",
+      "dispatch",
+      "cancel",
+      "rerun",
+    ],
+  });
 }

@@ -73,6 +73,7 @@ export const bootCodeRepo = async (
       SERVER_PORT: 0,
       DATABASE_URL: ":memory:",
       DATA_DIR: join(dir, "data"),
+      APP_SECRET: "test-app-secret-for-lore-build-specs-0123456789",
     },
   });
   alepha.with(AlephaOrm);

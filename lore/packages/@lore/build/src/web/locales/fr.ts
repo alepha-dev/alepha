@@ -93,6 +93,25 @@ const fr: Record<keyof typeof en, string> = {
   "code.pr.rail.mergeable.behind": "En retard sur la base",
   "code.pr.rail.mergeable.dirty": "Conflits",
   "code.pr.rail.mergedBy": "Fusionnée par",
+  "code.ci.secrets.title": "Secrets CI",
+  "code.ci.secrets.description":
+    "Secrets de projet chiffrés injectés uniquement dans les jobs Lore CI à l'exécution. Les valeurs sont en écriture seule et ne sont jamais renvoyées en lecture.",
+  "code.ci.secrets.empty": "Aucun secret CI configuré.",
+  "code.ci.secrets.protected": "Protégé",
+  "code.ci.secrets.unprotected": "Toutes les branches",
+  "code.ci.secrets.nameLabel": "Nom du secret",
+  "code.ci.secrets.valueLabel": "Valeur du secret",
+  "code.ci.secrets.valuePlaceholder": "Coller la valeur du secret…",
+  "code.ci.secrets.protectedOnlyLabel": "Branches protégées et tags uniquement",
+  "code.ci.secrets.protectedOnlyHelp":
+    "Limiter ce secret aux pushs sur la branche par défaut, aux tags et aux déclenchements protégés (jamais aux PR ni aux jobs enfants).",
+  "code.ci.secrets.save": "Enregistrer le secret",
+  "code.ci.secrets.saved": "Secret CI $1 enregistré",
+  "code.ci.secrets.delete": "Supprimer le secret",
+  "code.ci.secrets.deleteTitle": "Supprimer le secret CI",
+  "code.ci.secrets.deleteDescription":
+    "Supprimer $1 ? Tout pipeline CI utilisant ce secret échouera jusqu'à ce qu'il soit recréé.",
+  "code.ci.secrets.deleted": "Secret CI $1 supprimé",
 };
 
 export default fr;

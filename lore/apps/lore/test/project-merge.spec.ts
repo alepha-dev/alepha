@@ -47,6 +47,9 @@ const NOT_MOVED: Record<string, string> = {
   // nights they would double a day, and the merge renumbers those ids. The
   // target's flow reads its own rows and shows the merged quests from the
   // first snapshot after the merge.
+  // Project-level encrypted CI secrets (#E231, #Q5506) belong to their home
+  // project and are never silently handed over during a project merge.
+  code_ci_secrets: "encrypted CI secrets stay with their home project",
   quest_flow_daily: "the source's history as it was",
   // One row per project (#Q3894): the merged project keeps the target's
   // alert thresholds, as it keeps the target's settings.

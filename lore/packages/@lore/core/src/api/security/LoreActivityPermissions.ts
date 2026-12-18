@@ -34,6 +34,7 @@ export class LoreActivityPermissions {
     account: "account:read",
     github: "project:read",
     code: "code:read",
+    ci: "code:read",
     persona: "persona:read",
     usecase: "usecase:read",
     requirement: "requirement:read",

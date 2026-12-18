@@ -101,6 +101,9 @@ export class LoreOAuthScopes {
     // Build (#E162, #E219): an agent or CLI clones and pushes; creating and
     // deleting repositories (`code:admin`) is CLI-only, never MCP.
     code: ["code:read", "code:write"],
+    // Build CI (#E231, #Q5506): MCP and CLI can dispatch/cancel/rerun runs;
+    // managing encrypted CI secrets (`ci:secrets`) is CLI-only, never MCP.
+    ci: ["ci:run"],
   };
 
   /**
@@ -123,7 +126,10 @@ export class LoreOAuthScopes {
    * Permissions `cli` holds on top of the member ones, and `mcp` does not.
    * Each must belong to a group in {@link PARTIAL_GROUPS}.
    */
-  public static readonly CLI_ONLY_PERMISSIONS: string[] = ["code:admin"];
+  public static readonly CLI_ONLY_PERMISSIONS: string[] = [
+    "code:admin",
+    "ci:secrets",
+  ];
 
   /**
    * The member groups as the patterns a scope declaration takes.
