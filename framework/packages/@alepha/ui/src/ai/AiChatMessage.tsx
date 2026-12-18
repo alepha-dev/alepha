@@ -76,15 +76,12 @@ export const AiChatMessage = (props: AiChatMessageProps) => {
     return (
       <div
         data-testid="ai-chat-tool"
-        className={cn(
-          "text-muted-foreground flex items-center gap-1.5 px-0.5 text-xs",
-          state === "failed" && "text-danger-text",
-        )}
+        className="text-muted-foreground flex items-center gap-1.5 px-0.5 text-xs"
       >
         {state === "denied" ? (
           <Ban className="size-3.5 shrink-0" />
         ) : state === "failed" ? (
-          <X className="size-3.5 shrink-0" />
+          <X className="text-danger-text size-3.5 shrink-0" />
         ) : (
           <Check className="text-success-text size-3.5 shrink-0" />
         )}

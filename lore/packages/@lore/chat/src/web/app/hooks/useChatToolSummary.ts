@@ -66,14 +66,24 @@ export const useChatToolSummary = (): AiChatToolSummary => {
         )
         .join(", ");
     const { read, changed } = trace.summarize(tools);
-    return read.length && changed.length
-      ? tr("chat.bot.trace.readAndChanged", {
-          args: [counted(read), counted(changed)],
+    const failedCount = tools.filter((tool) => tool.state === "failed").length;
+    const base =
+      read.length && changed.length
+        ? tr("chat.bot.trace.readAndChanged", {
+            args: [counted(read), counted(changed)],
+          })
+        : changed.length
+          ? tr("chat.bot.trace.changed", { args: [counted(changed)] })
+          : read.length
+            ? tr("chat.bot.trace.read", { args: [counted(read)] })
+            : undefined;
+    if (!base) {
+      return tr("chat.bot.trace.failed");
+    }
+    return failedCount > 0
+      ? tr("chat.bot.trace.withFailed", {
+          args: [base, String(failedCount)],
         })
-      : changed.length
-        ? tr("chat.bot.trace.changed", { args: [counted(changed)] })
-        : read.length
-          ? tr("chat.bot.trace.read", { args: [counted(read)] })
-          : tr("chat.bot.trace.failed");
+      : base;
   };
 };

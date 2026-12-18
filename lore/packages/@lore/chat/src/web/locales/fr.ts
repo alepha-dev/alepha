@@ -34,6 +34,7 @@ export default {
   "chat.bot.trace.read": "A lu $1",
   "chat.bot.trace.changed": "A modifié $1",
   "chat.bot.trace.readAndChanged": "A lu $1, modifié $2",
+  "chat.bot.trace.withFailed": "$1, $2 en échec",
   "chat.bot.trace.failed": "Aucun outil n'a abouti",
   "chat.bot.trace.quest.one": "$1 quête",
   "chat.bot.trace.quest.other": "$1 quêtes",

@@ -1009,7 +1009,7 @@ describe("AiChat", () => {
     await say("notes");
     await view.findByText("Partly.");
     expect(view.getByTestId("ai-chat-tool-trace-line").textContent).toBe(
-      "Used 2 tools",
+      "Used 2 tools, 1 failed",
     );
   });
 
