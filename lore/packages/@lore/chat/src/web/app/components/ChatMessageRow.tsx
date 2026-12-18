@@ -5,7 +5,6 @@ import {
   PopoverContent,
   PopoverTrigger,
   Textarea,
-  TimeAgo,
   useDialog,
   UserAvatar,
 } from "@alepha/ui";
@@ -14,6 +13,7 @@ import {
   LoreViewer,
   type ProjectUser,
 } from "@lore/core/web";
+import { ClientOnly } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Pencil, SmilePlus, Trash2 } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
@@ -94,9 +94,13 @@ const EMOJI: ChatReactionEmoji[] = ["👍", "❤️", "😄", "🎉", "👀", "�
  * is reached by keyboard as well as by mouse.
  */
 const ChatMessageRow = (props: ChatMessageRowProps) => {
-  const { tr } = useI18n();
+  const { tr, l } = useI18n();
   const dialog = useDialog();
   const { message } = props;
+  const utcClock = l(message.createdAt, { date: "HH:mm", timezone: "UTC" });
+  const clock = l(message.createdAt, { date: "HH:mm" });
+  const utcExact = `${l(message.createdAt, { date: "lll", timezone: "UTC" })} UTC`;
+  const exact = l(message.createdAt, { date: "lll" });
   const [draft, setDraft] = useState<string | undefined>(undefined);
   const [saving, setSaving] = useState(false);
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -155,6 +159,7 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
   return (
     <li
       data-testid="chat-message"
+      data-continued={props.continued ? "true" : undefined}
       data-mentions-me={props.mentionsMe ? "true" : undefined}
       data-pending={props.pending ? "true" : undefined}
       aria-busy={props.pending || undefined}
@@ -166,9 +171,9 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
           "bg-amber-500/10 shadow-[inset_2px_0_0_var(--color-amber-500)]",
       )}
     >
-      <div className="w-[30px] shrink-0">
-        {!props.continued &&
-          (message.agent ? (
+      <div className="flex w-[34px] shrink-0 justify-center">
+        {!props.continued ? (
+          message.agent ? (
             <ChatAgentAvatar
               name={message.agentName ?? props.author}
               avatarId={message.agentAvatarId}
@@ -181,7 +186,32 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
               alt=""
               className="size-[30px]"
             />
-          ))}
+          )
+        ) : (
+          !props.pending && (
+            <ClientOnly
+              fallback={
+                <time
+                  dateTime={message.createdAt}
+                  data-testid="chat-message-hover-time"
+                  title={utcExact}
+                  className="text-muted-foreground block w-full text-right text-[10px] leading-5 whitespace-nowrap tabular-nums opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+                >
+                  {utcClock}
+                </time>
+              }
+            >
+              <time
+                dateTime={message.createdAt}
+                data-testid="chat-message-hover-time"
+                title={exact}
+                className="text-muted-foreground block w-full text-right text-[10px] leading-5 whitespace-nowrap tabular-nums opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+              >
+                {clock}
+              </time>
+            </ClientOnly>
+          )
+        )}
       </div>
       <div className="min-w-0 flex-1">
         {!props.continued && (
@@ -193,10 +223,27 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
                 {tr("chat.message.sending")}
               </span>
             ) : (
-              <TimeAgo
-                value={message.createdAt}
-                className="text-muted-foreground text-[11px]"
-              />
+              <ClientOnly
+                fallback={
+                  <time
+                    dateTime={message.createdAt}
+                    data-testid="chat-message-time"
+                    title={utcExact}
+                    className="text-muted-foreground text-[11px] tabular-nums"
+                  >
+                    {utcClock}
+                  </time>
+                }
+              >
+                <time
+                  dateTime={message.createdAt}
+                  data-testid="chat-message-time"
+                  title={exact}
+                  className="text-muted-foreground text-[11px] tabular-nums"
+                >
+                  {clock}
+                </time>
+              </ClientOnly>
             )}
           </div>
         )}

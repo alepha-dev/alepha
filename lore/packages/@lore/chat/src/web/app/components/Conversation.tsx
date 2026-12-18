@@ -13,6 +13,7 @@ import {
   UserAvatar,
 } from "@alepha/ui";
 import { displayName, mentionHandle, type ProjectUser } from "@lore/core/web";
+import { ClientOnly } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import {
   ArrowLeft,
@@ -24,7 +25,14 @@ import {
   MessagesSquare,
   PanelRightOpen,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 
 import type {
   ChatMessageResource,
@@ -37,11 +45,6 @@ import ChatComposer, {
 } from "./ChatComposer.tsx";
 import ChatMessageRow from "./ChatMessageRow.tsx";
 import type { RoomListRowAction } from "./RoomListRow.tsx";
-
-/**
- * Two messages by the same author this close together share one header.
- */
-const GROUP_WITHIN_MS = 5 * 60 * 1000;
 
 export interface ConversationProps {
   room: ChatRoomResource;
@@ -133,7 +136,12 @@ export interface ConversationProps {
  * its messages grouped by author, and the composer.
  */
 const Conversation = (props: ConversationProps) => {
-  const { tr } = useI18n();
+  const { tr, l } = useI18n();
+  const isClient = useSyncExternalStore(
+    subscribeHydration,
+    getClientSnapshot,
+    getServerSnapshot,
+  );
   const { room } = props;
   const scroller = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -221,18 +229,47 @@ const Conversation = (props: ConversationProps) => {
         )
       : tr("chat.message.removedMember"));
 
-  const rows = props.messages.map((message, index) => {
+  const rows: ReactNode[] = [];
+  let previousDay: string | undefined;
+  props.messages.forEach((message, index) => {
     const previous = props.messages[index - 1];
+    const currentDay = messageDayKey(message.createdAt, isClient);
+    const sameDay = !!previous && previousDay === currentDay;
+    if (!sameDay) {
+      rows.push(
+        <li
+          key={`day-${currentDay}-${message.id}`}
+          data-testid="chat-day-divider"
+          data-day={currentDay}
+          className="my-3 flex items-center gap-3 px-3.5 select-none first:mt-1"
+        >
+          <span className="bg-border/70 h-px flex-1" aria-hidden="true" />
+          <ClientOnly
+            fallback={
+              <span className="text-muted-foreground shrink-0 text-[11px] font-medium">
+                {l(message.createdAt, { date: "D MMMM YYYY", timezone: "UTC" })}
+              </span>
+            }
+          >
+            <span className="text-muted-foreground shrink-0 text-[11px] font-medium">
+              {l(message.createdAt, { date: "D MMMM YYYY" })}
+            </span>
+          </ClientOnly>
+          <span className="bg-border/70 h-px flex-1" aria-hidden="true" />
+        </li>,
+      );
+    }
+    previousDay = currentDay;
     const continued =
+      sameDay &&
       !!previous &&
       !previous.deletedAt &&
+      !message.deletedAt &&
       (previous.authorId ?? previous.agentId ?? previous.agent) ===
-        (message.authorId ?? message.agentId ?? message.agent) &&
-      Date.parse(message.createdAt) - Date.parse(previous.createdAt) <
-        GROUP_WITHIN_MS;
+        (message.authorId ?? message.agentId ?? message.agent);
     const own = !!props.me && message.authorId === props.me;
     const pending = !!props.sending?.has(message.id);
-    return (
+    rows.push(
       <ChatMessageRow
         key={message.id}
         message={message}
@@ -270,7 +307,7 @@ const Conversation = (props: ConversationProps) => {
             : undefined
         }
         onReferenceClick={props.onReferenceClick}
-      />
+      />,
     );
   });
 
@@ -287,7 +324,7 @@ const Conversation = (props: ConversationProps) => {
   return (
     <section
       aria-label={roomTitle}
-      className="flex h-full min-h-0 flex-1 flex-col"
+      className="bg-background flex h-full min-h-0 flex-1 flex-col"
       data-testid="chat-conversation"
     >
       {/* 44 px toolbar row matching FolioModeToolbar and PaneTabs (#Q5578). */}
@@ -418,7 +455,8 @@ const Conversation = (props: ConversationProps) => {
       </header>
       <div
         ref={scroller}
-        className="relative min-h-0 flex-1 overflow-y-auto pt-3 pb-6"
+        data-testid="chat-scroller"
+        className="relative flex min-h-0 flex-1 flex-col overflow-y-auto pt-3 pb-6"
         onScroll={(event) => {
           const element = event.currentTarget;
           pinned.current =
@@ -446,7 +484,12 @@ const Conversation = (props: ConversationProps) => {
           </div>
         )}
         {/* A log: a screen reader announces each new message politely. */}
-        <div ref={log} role="log" aria-label={tr("chat.room.messages")}>
+        <div
+          ref={log}
+          role="log"
+          aria-label={tr("chat.room.messages")}
+          className="mt-auto"
+        >
           <ul>{rows}</ul>
         </div>
       </div>
@@ -496,3 +539,16 @@ const Conversation = (props: ConversationProps) => {
 };
 
 export default Conversation;
+
+const subscribeHydration = () => () => {};
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
+
+const messageDayKey = (iso: string, local: boolean): string => {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  if (!local) {
+    return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+  }
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+};
