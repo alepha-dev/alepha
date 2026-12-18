@@ -1,3 +1,8 @@
+import {
+  ALS_NESTED,
+  ALS_OVERLAY,
+  ALS_PARENT,
+} from "../constants/alsSymbols.ts";
 import { AbortedError } from "../errors/AbortedError.ts";
 import { TimeoutError } from "../errors/TimeoutError.ts";
 
@@ -31,20 +36,7 @@ interface ContextStorage {
  */
 export type StateScope = "current" | "fork" | "app" | "parent";
 
-export const ALS_PARENT = Symbol("als.parent");
-
-/**
- * Marks a layer {@link AlsProvider.nest} opened, so a `"fork"` read knows it
- * may read through it to the `run()` layer beneath.
- */
-export const ALS_NESTED = Symbol("als.nested");
-
-/**
- * Marks a layer {@link AlsProvider.overlay} opened: it holds one value, and
- * every write and every `"current"` / `"parent"` read goes past it to the
- * layer beneath, as if it were not there.
- */
-export const ALS_OVERLAY = Symbol("als.overlay");
+export { ALS_NESTED, ALS_OVERLAY, ALS_PARENT };
 
 export class AlsProvider {
   static create = (): ContextStorage | undefined => {

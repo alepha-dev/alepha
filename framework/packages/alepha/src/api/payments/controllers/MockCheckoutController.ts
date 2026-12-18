@@ -1,66 +1,54 @@
-import { $atom, $inject, $store, Alepha, type Infer, z } from "alepha";
+import { $inject, $store, Alepha, z } from "alepha";
 import { $secure } from "alepha/security";
 import { $route, type ServerReply } from "alepha/server";
 
+import {
+  type MockCheckoutOptions,
+  mockCheckoutOptions,
+} from "../atoms/mockCheckoutOptions.ts";
 import { MemoryPaymentProvider } from "../providers/MemoryPaymentProvider.ts";
 import { PaymentProvider } from "../providers/PaymentProvider.ts";
 import { PaymentMethodService } from "../services/PaymentMethodService.ts";
 import { PaymentService } from "../services/PaymentService.ts";
 
-/**
- * Options for the mock checkout endpoints.
- */
-export const mockCheckoutOptions = $atom({
-  name: "alepha.api.payments.mock-checkout.options",
-  schema: z.object({
-    allowInProduction: z
-      .boolean()
-      .describe(
-        "Explicitly allow the mock checkout in production. The confirm " +
-          "endpoint is an unauthenticated 'mark as paid', an app shipped " +
-          "without a real PSP must not silently expose it.",
-      )
-      .default(false),
-  }),
-  default: { allowInProduction: false },
-  serverOnly: true,
-});
+export { type MockCheckoutOptions, mockCheckoutOptions };
 
-export type MockCheckoutOptions = Infer<typeof mockCheckoutOptions.schema>;
+export class MockCheckoutController {
+  protected readonly FORBIDDEN_HTML =
+    "<!doctype html><meta charset=utf-8><title>Mock checkout</title>" +
+    "<p>Mock checkout is only available with the in-memory payment provider.</p>";
 
-declare module "alepha" {
-  interface State {
-    [mockCheckoutOptions.key]: MockCheckoutOptions;
+  protected readonly url = "/payments/mock-checkout";
+  protected readonly alepha = $inject(Alepha);
+  protected readonly payments = $inject(PaymentService);
+  protected readonly provider = $inject(PaymentProvider);
+  protected readonly options = $store(mockCheckoutOptions);
+
+  protected escapeHtml(s: string): string {
+    return s.replace(/[&<>"']/g, (c) =>
+      c === "&"
+        ? "&amp;"
+        : c === "<"
+          ? "&lt;"
+          : c === ">"
+            ? "&gt;"
+            : c === '"'
+              ? "&quot;"
+              : "&#39;",
+    );
   }
-}
 
-const FORBIDDEN_HTML =
-  "<!doctype html><meta charset=utf-8><title>Mock checkout</title>" +
-  "<p>Mock checkout is only available with the in-memory payment provider.</p>";
+  protected formatAmount(cents: number, currency: string): string {
+    const value = (cents / 100).toFixed(2);
+    return `${value} ${currency.toUpperCase()}`;
+  }
 
-const escapeHtml = (s: string) =>
-  s.replace(/[&<>"']/g, (c) =>
-    c === "&"
-      ? "&amp;"
-      : c === "<"
-        ? "&lt;"
-        : c === ">"
-          ? "&gt;"
-          : c === '"'
-            ? "&quot;"
-            : "&#39;",
-  );
-
-const formatAmount = (cents: number, currency: string) => {
-  const value = (cents / 100).toFixed(2);
-  return `${value} ${currency.toUpperCase()}`;
-};
-
-const renderPage = (opts: {
-  intentId: string;
-  amount: string;
-  returnUrl: string;
-}) => `<!doctype html>
+  protected renderPage(opts: {
+    intentId: string;
+    amount: string;
+    returnUrl: string;
+  }): string {
+    return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -124,7 +112,7 @@ const renderPage = (opts: {
     <div class="head">
       <span class="badge">Test mode: simulated payment</span>
       <p class="label">Amount to pay</p>
-      <p class="amount">${escapeHtml(opts.amount)}</p>
+      <p class="amount">${this.escapeHtml(opts.amount)}</p>
     </div>
     <div class="body">
       <div class="field">
@@ -142,15 +130,15 @@ const renderPage = (opts: {
         </div>
       </div>
       <form method="post" action="/payments/mock-checkout/${opts.intentId}/confirm">
-        <input type="hidden" name="returnUrl" value="${escapeHtml(opts.returnUrl)}" />
-        <button type="submit" class="pay">Pay ${escapeHtml(opts.amount)}</button>
+        <input type="hidden" name="returnUrl" value="${this.escapeHtml(opts.returnUrl)}" />
+        <button type="submit" class="pay">Pay ${this.escapeHtml(opts.amount)}</button>
       </form>
       <form method="post" action="/payments/mock-checkout/${opts.intentId}/defer">
-        <input type="hidden" name="returnUrl" value="${escapeHtml(opts.returnUrl)}" />
+        <input type="hidden" name="returnUrl" value="${this.escapeHtml(opts.returnUrl)}" />
         <button type="submit" class="later">Settle later (bank transfer)</button>
       </form>
       <form method="post" action="/payments/mock-checkout/${opts.intentId}/cancel">
-        <input type="hidden" name="returnUrl" value="${escapeHtml(opts.returnUrl)}" />
+        <input type="hidden" name="returnUrl" value="${this.escapeHtml(opts.returnUrl)}" />
         <button type="submit" class="cancel">Cancel and return to the site</button>
       </form>
       <p class="secure">&#128274; No card is charged: development environment</p>
@@ -159,28 +147,22 @@ const renderPage = (opts: {
   </div>
 </body>
 </html>`;
-
-const appendStatusParam = (
-  returnUrl: string,
-  status: "success" | "cancel" | "pending",
-) => {
-  try {
-    const url = new URL(returnUrl, "http://placeholder.local");
-    url.searchParams.set("booking", status);
-    return returnUrl.startsWith("http")
-      ? url.toString()
-      : url.pathname + url.search + url.hash;
-  } catch {
-    return returnUrl;
   }
-};
 
-export class MockCheckoutController {
-  protected readonly url = "/payments/mock-checkout";
-  protected readonly alepha = $inject(Alepha);
-  protected readonly payments = $inject(PaymentService);
-  protected readonly provider = $inject(PaymentProvider);
-  protected readonly options = $store(mockCheckoutOptions);
+  protected appendStatusParam(
+    returnUrl: string,
+    status: "success" | "cancel" | "pending",
+  ): string {
+    try {
+      const url = new URL(returnUrl, "http://placeholder.local");
+      url.searchParams.set("booking", status);
+      return returnUrl.startsWith("http")
+        ? url.toString()
+        : url.pathname + url.search + url.hash;
+    } catch {
+      return returnUrl;
+    }
+  }
 
   protected isMemoryProvider() {
     // The confirm endpoint is an unauthenticated capture ("mark as paid").
@@ -195,7 +177,7 @@ export class MockCheckoutController {
   protected forbidden(reply: ServerReply) {
     reply.headers["content-type"] = "text/html; charset=utf-8";
     reply.status = 403;
-    return FORBIDDEN_HTML;
+    return this.FORBIDDEN_HTML;
   }
 
   public readonly mockSetupPage = $route({
@@ -208,7 +190,7 @@ export class MockCheckoutController {
     handler: async ({ params, query, reply }) => {
       if (!this.isMemoryProvider()) return this.forbidden(reply);
       reply.headers["content-type"] = "text/html; charset=utf-8";
-      return `<!doctype html><html lang="en"><title>Save test card</title><h1>Save test card</h1><p>VISA 4242, expires 12/2030</p><form method="post" action="/payments/mock-setup/${escapeHtml(params.id)}/confirm"><input type="hidden" name="returnUrl" value="${escapeHtml(query.returnUrl ?? "/")}"/><button type="submit">Save card</button></form></html>`;
+      return `<!doctype html><html lang="en"><title>Save test card</title><h1>Save test card</h1><p>VISA 4242, expires 12/2030</p><form method="post" action="/payments/mock-setup/${this.escapeHtml(params.id)}/confirm"><input type="hidden" name="returnUrl" value="${this.escapeHtml(query.returnUrl ?? "/")}"/><button type="submit">Save card</button></form></html>`;
     },
   });
 
@@ -229,7 +211,10 @@ export class MockCheckoutController {
         params.id,
       );
       await methods.reconcileSession(user.id, params.id);
-      reply.redirect(appendStatusParam(body.returnUrl ?? "/", "success"), 302);
+      reply.redirect(
+        this.appendStatusParam(body.returnUrl ?? "/", "success"),
+        302,
+      );
     },
   });
 
@@ -244,9 +229,9 @@ export class MockCheckoutController {
       if (!this.isMemoryProvider()) return this.forbidden(reply);
       const intent = await this.payments.getIntent(params.id);
       reply.headers["content-type"] = "text/html; charset=utf-8";
-      return renderPage({
+      return this.renderPage({
         intentId: intent.id,
-        amount: formatAmount(intent.amount, intent.currency),
+        amount: this.formatAmount(intent.amount, intent.currency),
         returnUrl: query.returnUrl ?? "/",
       });
     },
@@ -273,7 +258,10 @@ export class MockCheckoutController {
         await this.provider.capturePayment(intent.providerRef, intent.amount);
       }
       await this.payments.handleWebhookEvent(params.id, "captured");
-      reply.redirect(appendStatusParam(body.returnUrl ?? "/", "success"), 302);
+      reply.redirect(
+        this.appendStatusParam(body.returnUrl ?? "/", "success"),
+        302,
+      );
     },
   });
 
@@ -300,7 +288,10 @@ export class MockCheckoutController {
     },
     handler: async ({ body, reply }) => {
       if (!this.isMemoryProvider()) return this.forbidden(reply);
-      reply.redirect(appendStatusParam(body.returnUrl ?? "/", "pending"), 302);
+      reply.redirect(
+        this.appendStatusParam(body.returnUrl ?? "/", "pending"),
+        302,
+      );
     },
   });
 
@@ -321,7 +312,10 @@ export class MockCheckoutController {
     handler: async ({ params, body, reply }) => {
       if (!this.isMemoryProvider()) return this.forbidden(reply);
       await this.payments.handleWebhookEvent(params.id, "failed");
-      reply.redirect(appendStatusParam(body.returnUrl ?? "/", "cancel"), 302);
+      reply.redirect(
+        this.appendStatusParam(body.returnUrl ?? "/", "cancel"),
+        302,
+      );
     },
   });
 }

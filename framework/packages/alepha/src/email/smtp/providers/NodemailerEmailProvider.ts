@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 
-import { $atom, $env, $hook, $store, type Infer, z } from "alepha";
+import { $env, $hook, $store } from "alepha";
 import {
   EmailError,
   type EmailProvider,
@@ -10,86 +10,13 @@ import {
 import { $logger } from "alepha/logger";
 import nodemailer from "nodemailer";
 
-// ---------------------------------------------------------------------------------------------------------------------
+import {
+  type NodemailerEmailProviderOptions,
+  nodemailerEmailOptions,
+} from "../atoms/nodemailerEmailOptions.ts";
+import { nodemailerEmailEnvSchema } from "../schemas/nodemailerEmailEnvSchema.ts";
 
-/**
- * Environment variables for nodemailer configuration
- */
-const envSchema = z.object({
-  EMAIL_HOST: z
-    .text({
-      secret: false,
-      description: "SMTP server host",
-    })
-    .optional(),
-  EMAIL_PORT: z
-    .number()
-    .describe("SMTP server port")
-    .meta({ secret: false })
-    .default(587),
-  EMAIL_USER: z
-    .text({
-      description: "SMTP authentication username",
-    })
-    .optional(),
-  EMAIL_PASS: z
-    .text({
-      description: "SMTP authentication password",
-    })
-    .optional(),
-  EMAIL_FROM: z
-    .text({
-      // On the From header of every mail this app sends.
-      secret: false,
-      description: "Default from email address",
-    })
-    .optional(),
-  EMAIL_SECURE: z
-    .boolean()
-    .describe("Use secure connection (TLS)")
-    .meta({ secret: false })
-    .default(false),
-});
-
-// ---------------------------------------------------------------------------------------------------------------------
-
-/**
- * Nodemailer connection pooling and rate limiting options
- */
-export const nodemailerEmailOptions = $atom({
-  name: "alepha.email.nodemailer.options",
-  schema: z.object({
-    pool: z.boolean().describe("Enable connection pooling").optional(),
-    maxConnections: z
-      .number()
-      .describe("Maximum number of connections in pool")
-      .optional(),
-    maxMessages: z
-      .number()
-      .describe("Maximum messages per connection")
-      .optional(),
-    rateDelta: z
-      .number()
-      .describe("Time in milliseconds between message sends")
-      .optional(),
-    rateLimit: z
-      .number()
-      .describe("Maximum number of messages per rateDelta")
-      .optional(),
-  }),
-  default: {},
-  serverOnly: true,
-});
-
-export type NodemailerEmailProviderOptions = Infer<
-  typeof nodemailerEmailOptions.schema
->;
-
-declare module "alepha" {
-  interface State {
-    [nodemailerEmailOptions.key]: NodemailerEmailProviderOptions;
-  }
-}
+export { type NodemailerEmailProviderOptions, nodemailerEmailOptions };
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -125,7 +52,7 @@ declare module "alepha" {
  * ```
  */
 export class NodemailerEmailProvider implements EmailProvider {
-  protected readonly env = $env(envSchema);
+  protected readonly env = $env(nodemailerEmailEnvSchema);
   protected readonly log = $logger();
   protected readonly options = $store(nodemailerEmailOptions);
   protected transporter: SmtpTransporter | null = null;

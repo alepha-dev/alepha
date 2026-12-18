@@ -6,6 +6,7 @@ export * from "./primitives/$room.ts";
 export * from "./primitives/$websocket.ts";
 export * from "./providers/RoomEngine.ts";
 export * from "./providers/WebSocketServerProvider.ts";
+export * from "./schemas/websocketClientEnvSchema.ts";
 export * from "./services/RoomManager.ts";
 export * from "./services/WebSocketClient.ts";
 export * from "./services/WebSocketTopicService.ts";

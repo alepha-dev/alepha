@@ -2,52 +2,25 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
-  $atom,
   $hook,
   $inject,
   $store,
   Alepha,
   AlephaError,
   type FileLike,
-  type Infer,
-  z,
 } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import { $logger } from "alepha/logger";
 import { DataDirectory, FileDetector, FileSystemProvider } from "alepha/system";
 
+import {
+  type LocalFileStorageProviderOptions,
+  localFileStorageOptions,
+} from "../atoms/localFileStorageOptions.ts";
 import { FileNotFoundError } from "../errors/FileNotFoundError.ts";
 import type { FileStorageProvider } from "./FileStorageProvider.ts";
 
-// ---------------------------------------------------------------------------------------------------------------------
-
-/**
- * Local file storage configuration atom
- */
-export const localFileStorageOptions = $atom({
-  name: "alepha.bucket.local.options",
-  schema: z.object({
-    storagePath: z
-      .string()
-      .describe(
-        "Directory path where files will be stored. Empty: <DataDirectory.root>/buckets.",
-      ),
-  }),
-  default: {
-    storagePath: "",
-  },
-  serverOnly: true,
-});
-
-export type LocalFileStorageProviderOptions = Infer<
-  typeof localFileStorageOptions.schema
->;
-
-declare module "alepha" {
-  interface State {
-    [localFileStorageOptions.key]: LocalFileStorageProviderOptions;
-  }
-}
+export { type LocalFileStorageProviderOptions, localFileStorageOptions };
 
 // ---------------------------------------------------------------------------------------------------------------------
 

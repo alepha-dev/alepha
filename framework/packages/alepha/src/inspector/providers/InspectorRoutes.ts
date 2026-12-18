@@ -24,39 +24,10 @@ import type {
   InspectorRouteSchema,
 } from "../interfaces/InspectorRoute.ts";
 import { devMetadataSchema } from "../schemas/DevMetadata.ts";
+import { outboxEmailSchema } from "../schemas/outboxEmailSchema.ts";
+import { outboxSmsSchema } from "../schemas/outboxSmsSchema.ts";
 import { DevLogStoreProvider } from "./DevLogStoreProvider.ts";
 import { DevToolsMetadataProvider } from "./DevToolsMetadataProvider.ts";
-
-/**
- * One message of the local email outbox, as `GET /emails` serves it.
- */
-const outboxEmailSchema = z.object({
-  /**
-   * The outbox file's name: stable, so one message can be read back by it.
-   */
-  id: z.text({ size: "long" }),
-  to: z.text(),
-  subject: z.text(),
-  body: z.string(),
-  /**
-   * The plain-text alternative, when the sender gave one.
-   */
-  text: z.string().optional(),
-  sentAt: z.text(),
-});
-
-/**
- * One message of the local SMS outbox, as `GET /sms` serves it.
- */
-const outboxSmsSchema = z.object({
-  /**
-   * The outbox file's name: stable, so one message can be read back by it.
-   */
-  id: z.text({ size: "long" }),
-  to: z.text(),
-  message: z.string(),
-  sentAt: z.text(),
-});
 
 /**
  * The inspector protocol: every endpoint a tool can call on a running app.

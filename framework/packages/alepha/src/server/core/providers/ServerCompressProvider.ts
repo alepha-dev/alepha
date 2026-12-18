@@ -3,53 +3,16 @@ import { ReadableStream } from "node:stream/web";
 import { promisify } from "node:util";
 import * as zlib from "node:zlib";
 
-import { $atom, $hook, $inject, $store, Alepha, type Infer, z } from "alepha";
+import { $hook, $inject, $store, Alepha } from "alepha";
 import { $logger } from "alepha/logger";
 
+import {
+  type CompressOptions,
+  compressOptions,
+} from "../atoms/compressOptions.ts";
 import type { ServerResponse } from "../interfaces/ServerRequest.ts";
 
-// ---------------------------------------------------------------------------------------------------------------------
-
-/**
- * Compression configuration atom.
- */
-export const compressOptions = $atom({
-  name: "alepha.server.compress.options",
-  schema: z.object({
-    disabled: z
-      .boolean()
-      .describe("Disable response compression entirely.")
-      .optional(),
-    allowedContentTypes: z
-      .array(z.string())
-      .describe("Content types eligible for compression."),
-    threshold: z
-      .integer()
-      .describe(
-        "Smallest buffered body, in bytes, worth compressing. A stream is always compressed: its size is unknown.",
-      )
-      .optional(),
-  }),
-  default: {
-    threshold: 1024,
-    allowedContentTypes: [
-      "application/json",
-      "text/html",
-      "application/javascript",
-      "text/plain",
-      "text/css",
-    ],
-  },
-  serverOnly: true,
-});
-
-export type CompressOptions = Infer<typeof compressOptions.schema>;
-
-declare module "alepha" {
-  interface State {
-    [compressOptions.key]: CompressOptions;
-  }
-}
+export { type CompressOptions, compressOptions };
 
 // ---------------------------------------------------------------------------------------------------------------------
 

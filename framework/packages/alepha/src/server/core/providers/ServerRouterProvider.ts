@@ -2,7 +2,6 @@ import { Readable as NodeStream } from "node:stream";
 import { ReadableStream as NodeWebStream } from "node:stream/web";
 
 import {
-  $atom,
   $hook,
   $inject,
   $store,
@@ -10,7 +9,6 @@ import {
   AlephaError,
   coerceScalar,
   type FileLike,
-  type Infer,
   isFileLike,
   isTypeFile,
   type Middleware,
@@ -28,6 +26,10 @@ import { $logger, LogBufferProvider } from "alepha/logger";
 import { RouterProvider } from "alepha/router";
 import { type Span, Tracer } from "alepha/tracing";
 
+import {
+  type ServerResponseOptions,
+  serverResponseOptions,
+} from "../atoms/serverResponseOptions.ts";
 import type { RouteMethod } from "../constants/routeMethods.ts";
 import { errorNameByStatus, HttpError } from "../errors/HttpError.ts";
 import { ValidationError } from "../errors/ValidationError.ts";
@@ -48,31 +50,7 @@ import { ServerRequestParser } from "../services/ServerRequestParser.ts";
 import { ServerRuntimeRules } from "./ServerRuntimeRules.ts";
 import { ServerTimingProvider } from "./ServerTimingProvider.ts";
 
-/**
- * How a JSON response is checked against its schema.
- */
-export const serverResponseOptions = $atom({
-  name: "alepha.server.response.options",
-  schema: z.object({
-    checks: z
-      .enum(["always", "development"])
-      .describe(
-        "When a JSON response runs its schema's constraint checks (lengths, ranges, patterns, formats). `development`: outside production only; in production the response is still shaped by its schema and type-checked. `always`: in production too.",
-      ),
-  }),
-  default: {
-    checks: "development",
-  },
-  serverOnly: true,
-});
-
-export type ServerResponseOptions = Infer<typeof serverResponseOptions.schema>;
-
-declare module "alepha" {
-  interface State {
-    [serverResponseOptions.key]: ServerResponseOptions;
-  }
-}
+export { type ServerResponseOptions, serverResponseOptions };
 
 /**
  * Main router for all routes server side.

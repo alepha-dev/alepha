@@ -1,27 +1,9 @@
 import type { createClient, RedisClientType, SetOptions } from "@redis/client";
-import {
-  $env,
-  $hook,
-  $inject,
-  Alepha,
-  AlephaError,
-  type Infer,
-  z,
-} from "alepha";
+import { $env, $hook, $inject, Alepha, AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
 
+import { redisEnvSchema } from "../schemas/redisEnvSchema.ts";
 import { RedisProvider, type RedisSetOptions } from "./RedisProvider.ts";
-
-const envSchema = z.object({
-  REDIS_URL: z.text({
-    description:
-      "Redis connection URL. Setting it turns Redis on for cache, queue, topic, lock and actors.",
-  }),
-});
-
-declare module "alepha" {
-  interface Env extends Partial<Infer<typeof envSchema>> {}
-}
 
 export type NodeRedisClient = RedisClientType<
   {},
@@ -54,7 +36,7 @@ export type NodeRedisClientOptions = Parameters<typeof createClient>[0];
 export class NodeRedisProvider extends RedisProvider {
   protected readonly log = $logger();
   protected readonly alepha = $inject(Alepha);
-  protected readonly env = $env(envSchema);
+  protected readonly env = $env(redisEnvSchema);
   protected client?: NodeRedisClient;
 
   /**

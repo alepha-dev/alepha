@@ -1,33 +1,21 @@
-import { $env, $hook, $inject, Alepha, AlephaError, z } from "alepha";
+import { $env, $hook, $inject, Alepha, AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
 import { FileSystemProvider } from "alepha/system";
 
+import {
+  DEFAULT_SECRET_KEY_VALUE,
+  secretEnvSchema,
+} from "../schemas/secretEnvSchema.ts";
 import { CryptoProvider } from "./CryptoProvider.ts";
 
-export const DEFAULT_SECRET_KEY_VALUE = "change-me-in-production";
-
-const envSchema = z.object({
-  APP_SECRET: z.text({
-    // The literal of DEFAULT_SECRET_KEY_VALUE, spelled out because the
-    // generated docs print this text as the default.
-    default: "change-me-in-production",
-    description:
-      "The secret key used for signing JWTs, encrypting cookies, and other security features.",
-  }),
-  APP_SECRET_FILE: z
-    .text({
-      description:
-        "Path to a file holding APP_SECRET. Read on boot, and generated on first boot when the file does not exist. For self-hosted images, which cannot ship a baked secret.",
-    })
-    .optional(),
-});
+export { DEFAULT_SECRET_KEY_VALUE };
 
 export class SecretProvider {
   protected readonly log = $logger();
   protected readonly alepha = $inject(Alepha);
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly crypto = $inject(CryptoProvider);
-  protected readonly env = $env(envSchema);
+  protected readonly env = $env(secretEnvSchema);
 
   /**
    * Secret read or generated from `APP_SECRET_FILE`.

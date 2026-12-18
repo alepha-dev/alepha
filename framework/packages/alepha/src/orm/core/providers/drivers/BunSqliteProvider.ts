@@ -2,20 +2,15 @@ import type { Database } from "bun:sqlite";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import {
-  $atom,
-  $env,
-  $hook,
-  $inject,
-  $store,
-  AlephaError,
-  type Infer,
-  z,
-} from "alepha";
+import { $env, $hook, $inject, $store, AlephaError } from "alepha";
 import { DataDirectory } from "alepha/system";
 import type { SQLiteBunDatabase } from "drizzle-orm/bun-sqlite";
 import type { PgAsyncDatabase } from "drizzle-orm/pg-core";
 
+import {
+  type BunSqliteProviderOptions,
+  bunSqliteOptions,
+} from "../../atoms/bunSqliteOptions.ts";
 import { DbError } from "../../errors/DbError.ts";
 import type { TransactionOptions } from "../../interfaces/TransactionOptions.ts";
 import { databaseEnvSchema } from "../../schemas/databaseEnvSchema.ts";
@@ -24,34 +19,7 @@ import { SqliteModelBuilder } from "../../services/SqliteModelBuilder.ts";
 import type { StatementSite } from "../OrmRuntimeRules.ts";
 import { DatabaseProvider, type SQLLike } from "./DatabaseProvider.ts";
 
-// ---------------------------------------------------------------------------------------------------------------------
-
-const envSchema = databaseEnvSchema;
-
-/**
- * Configuration options for the Bun SQLite database provider.
- */
-export const bunSqliteOptions = $atom({
-  name: "alepha.postgres.bun-sqlite.options",
-  schema: z.object({
-    path: z
-      .string()
-      .describe(
-        "Filepath or :memory:. If empty, provider will use DATABASE_URL from env.",
-      )
-      .optional(),
-  }),
-  default: {},
-  serverOnly: true,
-});
-
-export type BunSqliteProviderOptions = Infer<typeof bunSqliteOptions.schema>;
-
-declare module "alepha" {
-  interface State {
-    [bunSqliteOptions.key]: BunSqliteProviderOptions;
-  }
-}
+export { type BunSqliteProviderOptions, bunSqliteOptions };
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -80,7 +48,7 @@ declare module "alepha" {
  * ```
  */
 export class BunSqliteProvider extends DatabaseProvider {
-  protected readonly env = $env(envSchema);
+  protected readonly env = $env(databaseEnvSchema);
   protected readonly dataDir = $inject(DataDirectory);
   /**
    * @internal Driver plumbing, outside semver.

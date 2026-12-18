@@ -291,4 +291,5 @@ export class DatabaseTypeProvider {
  * });
  * ```
  */
+// alepha-allow no-module-code: module-level DSL singleton used inside $entity() schema definitions before container boot
 export const db = new DatabaseTypeProvider();

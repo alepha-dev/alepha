@@ -5,33 +5,11 @@ import {
   AlephaError,
   type Infer,
   SchemaValidator,
-  z,
 } from "alepha";
 import { $logger } from "alepha/logger";
 
 import type { ChannelPrimitive, TWSObject } from "../primitives/$channel.ts";
-
-const envSchema = z.object({
-  WEBSOCKET_URL: z.text({
-    default: "",
-    secret: false,
-    description:
-      "WebSocket server URL (e.g., ws://localhost:3001). Leave empty to auto-detect.",
-  }),
-  WEBSOCKET_RECONNECT_INTERVAL: z.integer().default(3000).meta({
-    secret: false,
-    description: "Reconnection interval in milliseconds",
-  }),
-  WEBSOCKET_MAX_RECONNECT_ATTEMPTS: z.integer().default(10).meta({
-    secret: false,
-    description:
-      "Maximum number of reconnection attempts. Set to -1 for infinite.",
-  }),
-});
-
-declare module "alepha" {
-  interface Env extends Partial<Infer<typeof envSchema>> {}
-}
+import { websocketClientEnvSchema } from "../schemas/websocketClientEnvSchema.ts";
 
 /**
  * How a channel connection reconnects, and where it connects to.
@@ -115,12 +93,12 @@ export class WebSocketChannelConnection<
 
   protected readonly channel: ChannelPrimitive<TClient, TServer>;
   protected readonly options: WebSocketClientOptions;
-  protected readonly env: Infer<typeof envSchema>;
+  protected readonly env: Infer<typeof websocketClientEnvSchema>;
 
   constructor(
     channel: ChannelPrimitive<TClient, TServer>,
     options: WebSocketClientOptions,
-    env: Infer<typeof envSchema>,
+    env: Infer<typeof websocketClientEnvSchema>,
   ) {
     this.channel = channel;
     this.options = options;
@@ -643,7 +621,7 @@ export class WebSocketChannelConnection<
 export class WebSocketClient {
   protected readonly log = $logger();
   protected readonly alepha = $inject(Alepha);
-  protected readonly env = $env(envSchema);
+  protected readonly env = $env(websocketClientEnvSchema);
 
   // Map<channelPath, connection>
   protected connections = new Map<

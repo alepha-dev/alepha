@@ -3,8 +3,8 @@ import * as mini from "zod/mini";
 import { globalRegistry, config as zodConfig } from "zod/v4/core";
 import enLocale from "zod/v4/locales/en.js";
 
-import { ZodJitObjectFactory } from "../helpers/zodJitObject.ts";
 import { installZodChain } from "./zodChain.ts";
+import { ZodJitObjectFactory } from "./zodJitObject.ts";
 
 // Re-activate zod's English error map. zod's classic entry does this as a module
 // side effect (`config(en())`) so messages read "Too small: expected string to

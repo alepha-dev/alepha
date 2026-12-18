@@ -1,22 +1,6 @@
-import { $env, z } from "alepha";
+import { $env } from "alepha";
 
-// ---------------------------------------------------------------------------------------------------------------------
-
-const envSchema = z.object({
-  AI_BINDING: z.text({
-    default: "AI",
-    secret: false,
-    description:
-      "Name of the Workers AI binding (env.AI) the Workers AI provider calls. The Cloudflare build declares it under this name.",
-  }),
-  AI_GATEWAY_ID: z
-    .text({
-      secret: false,
-      description:
-        "Optional Cloudflare AI Gateway id the binding routes its calls through, for logs, caching and rate limits.",
-    })
-    .optional(),
-});
+import { workersAiEnvSchema } from "../schemas/workersAiEnvSchema.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -33,7 +17,7 @@ const envSchema = z.object({
 export class WorkersAiBinding {
   public static readonly id: string = "alepha.ai.WorkersAiBinding";
 
-  protected readonly env = $env(envSchema);
+  protected readonly env = $env(workersAiEnvSchema);
 
   /**
    * The binding name, `AI` unless `AI_BINDING` says otherwise.

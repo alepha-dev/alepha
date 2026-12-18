@@ -17,20 +17,6 @@ import { RoomEngine } from "./RoomEngine.ts";
 import { WebSocketServerProvider } from "./WebSocketServerProvider.ts";
 
 /**
- * The Durable Object's own wall clock, driving a room's tick loop. The isolate
- * stays alive while the room holds an accepted WebSocket, so a `setInterval`
- * here keeps ticking for as long as the game is live and stops costing anything
- * the moment the room empties. Injectable so tests drive a deterministic clock.
- */
-const defaultRoomClock: RoomClock = {
-  setInterval: (fn, ms) => setInterval(fn, ms),
-  clearInterval: (handle) =>
-    clearInterval(handle as ReturnType<typeof setInterval>),
-  // alepha-allow no-date-now: `now` is already an injectable seam, overridden wherever the clock needs to be controlled
-  now: () => Date.now(),
-};
-
-/**
  * Per-socket attachment persisted via the hibernation API's
  * `serializeAttachment` / `deserializeAttachment`, so identity survives the
  * Durable Object being evicted and re-hydrated between messages.
@@ -80,15 +66,6 @@ export interface WebSocketRoomState {
 }
 
 /**
- * How often the watchdog alarm fires while a room holds sockets. It exists to
- * recover from a rare mid-connection isolate reset: the hibernation API keeps
- * the sockets, but our in-memory engine is gone, so nothing is ticking. The
- * alarm re-hydrates the forgotten sockets (which restarts the loop) even with
- * no inbound traffic to trigger it.
- */
-const ALARM_INTERVAL_MS = 10_000;
-
-/**
  * All the logic for hosting one room's hibernatable WebSockets on Cloudflare.
  *
  * This class holds zero dependency on `cloudflare:workers` so it can be
@@ -105,6 +82,30 @@ const ALARM_INTERVAL_MS = 10_000;
  * Node provider.
  */
 export class WebSocketRoom {
+  /**
+   * The Durable Object's own wall clock, driving a room's tick loop. The
+   * isolate stays alive while the room holds an accepted WebSocket, so a
+   * `setInterval` here keeps ticking for as long as the game is live and stops
+   * costing anything the moment the room empties. Injectable so tests drive a
+   * deterministic clock.
+   */
+  protected static readonly DEFAULT_CLOCK: RoomClock = {
+    setInterval: (fn, ms) => setInterval(fn, ms),
+    clearInterval: (handle) =>
+      clearInterval(handle as ReturnType<typeof setInterval>),
+    // alepha-allow no-date-now: `now` is already an injectable seam, overridden wherever the clock needs to be controlled
+    now: () => Date.now(),
+  };
+
+  /**
+   * How often the watchdog alarm fires while a room holds sockets. It exists
+   * to recover from a rare mid-connection isolate reset: the hibernation API
+   * keeps the sockets, but our in-memory engine is gone, so nothing is
+   * ticking. The alarm re-hydrates the forgotten sockets (which restarts the
+   * loop) even with no inbound traffic to trigger it.
+   */
+  protected readonly ALARM_INTERVAL_MS = 10_000;
+
   /**
    * One {@link RoomEngine} per `channelPath:roomId` hosted in this Durable
    * Object (in practice a DO is a single room, but keyed for safety).
@@ -132,7 +133,7 @@ export class WebSocketRoom {
   constructor(
     ctx: WebSocketRoomState,
     env: Record<string, unknown>,
-    clock: RoomClock = defaultRoomClock,
+    clock: RoomClock = WebSocketRoom.DEFAULT_CLOCK,
   ) {
     this.ctx = ctx;
     this.env = env;
@@ -273,7 +274,7 @@ export class WebSocketRoom {
   protected scheduleAlarm(): void {
     if (this.alarmScheduled || !this.ctx.storage) return;
     this.alarmScheduled = true;
-    void this.ctx.storage.setAlarm(this.clock.now() + ALARM_INTERVAL_MS);
+    void this.ctx.storage.setAlarm(this.clock.now() + this.ALARM_INTERVAL_MS);
   }
 
   /**

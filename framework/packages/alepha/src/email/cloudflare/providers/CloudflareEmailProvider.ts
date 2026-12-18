@@ -5,7 +5,6 @@ import {
   Alepha,
   AlephaError,
   RuntimeRulesProvider,
-  z,
 } from "alepha";
 import {
   EmailError,
@@ -16,50 +15,10 @@ import {
 } from "alepha/email";
 import { $logger } from "alepha/logger";
 
-/**
- * Default Cloudflare Email Sending binding name.
- *
- * Matches the convention used by other Alepha Cloudflare providers
- * (e.g. `KV_CACHE` for {@link CloudflareKVProvider}).
- */
-export const SEND_EMAIL_DEFAULT_BINDING = "SEND_EMAIL";
+import { SEND_EMAIL_DEFAULT_BINDING } from "../constants/cloudflareEmailConstants.ts";
+import { cloudflareEmailEnvSchema } from "../schemas/cloudflareEmailEnvSchema.ts";
 
-/**
- * Environment variables for Cloudflare email configuration.
- *
- * `EMAIL_FROM` is `optional` at the schema level so the provider can be
- * registered (and constructed) in non-Workers contexts — Node `yarn
- * start`, build-time introspection, etc. — without forcing every dev to
- * set it. `send()` re-checks at call time and throws a clear error if
- * it's missing then.
- */
-const envSchema = z.object({
-  EMAIL_FROM: z
-    .text({
-      // On the From header of every mail this app sends.
-      secret: false,
-      description:
-        "Default sender (a verified sender address). Accepts a bare address or an RFC 5322 display-name form, e.g. `Lore <noreply@lore.alepha.dev>`.",
-    })
-    .optional(),
-  CLOUDFLARE_ACCOUNT_ID: z
-    .text({
-      description:
-        "Cloudflare account id. Only needed off Workers, where the REST API stands in for the `SEND_EMAIL` binding.",
-    })
-    .optional(),
-  CLOUDFLARE_API_TOKEN: z
-    .text({
-      description:
-        "Cloudflare API token with the Email Sending scope. Only needed off Workers, alongside `CLOUDFLARE_ACCOUNT_ID`.",
-    })
-    .optional(),
-});
-
-/**
- * Cloudflare REST API root, used when no Workers binding is available.
- */
-const CLOUDFLARE_API_BASE = "https://api.cloudflare.com/client/v4";
+export { SEND_EMAIL_DEFAULT_BINDING };
 
 /**
  * Shape of the Cloudflare Email Sending binding (public beta, 2026-04-16).
@@ -159,7 +118,13 @@ export class CloudflareEmailProvider implements EmailProvider {
 
   protected readonly alepha = $inject(Alepha);
   protected readonly runtimeRules = $inject(RuntimeRulesProvider);
-  protected readonly env = $env(envSchema);
+  /**
+   * Cloudflare REST API root, used when no Workers binding is available.
+   */
+  protected readonly CLOUDFLARE_API_BASE =
+    "https://api.cloudflare.com/client/v4";
+
+  protected readonly env = $env(cloudflareEmailEnvSchema);
   protected readonly log = $logger();
 
   protected binding?: CloudflareEmailBinding;
@@ -411,7 +376,7 @@ export class CloudflareEmailProvider implements EmailProvider {
     };
 
     const response = await this.httpPost(
-      `${CLOUDFLARE_API_BASE}/accounts/${accountId}/email/sending/send`,
+      `${this.CLOUDFLARE_API_BASE}/accounts/${accountId}/email/sending/send`,
       {
         method: "POST",
         headers: {

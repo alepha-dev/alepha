@@ -2,8 +2,8 @@ import { Alepha, jsonSchemaToZod, type ZObject, z } from "alepha";
 import { AlephaLogger } from "alepha/logger";
 import { describe, it } from "vitest";
 
+import { parseField } from "../helpers/parseField.ts";
 import { FormModel } from "../services/FormModel.ts";
-import { parseField } from "../services/parseField.ts";
 
 /**
  * A string with a closed set of values renders as a select (#Q3425), whether
