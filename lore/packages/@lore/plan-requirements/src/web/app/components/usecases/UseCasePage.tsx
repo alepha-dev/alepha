@@ -181,6 +181,7 @@ const UseCasePage = (props: UseCasePageProps) => {
                 case filled in, each shown when its arg accepts its status. */}
             <PinnedPromptsButton
               page="use-case"
+              size="icon-lg"
               item={{
                 type: "useCase",
                 value: String(useCase.number),

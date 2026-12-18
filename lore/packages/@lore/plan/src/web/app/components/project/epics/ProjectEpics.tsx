@@ -274,7 +274,7 @@ const ProjectEpics = () => {
             },
           })
         }
-        toolbar={<PinnedPromptsButton page="epics" />}
+        toolbar={<PinnedPromptsButton page="epics" size="icon-lg" />}
         actions={[
           {
             icon: Plus,

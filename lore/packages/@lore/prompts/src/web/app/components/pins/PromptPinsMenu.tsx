@@ -66,6 +66,8 @@ const PromptPinsMenu = (props: PromptPinsMenuProps) => {
     // The item by its key: a new object each render is the same item.
   }, [props.page, itemKey, publish, setPage]);
 
+  const size = props.size ?? "icon";
+
   if (entries.length === 0) return pins.dialog;
 
   // Nothing runs on this item, and the page says why: the button stays, so
@@ -83,7 +85,7 @@ const PromptPinsMenu = (props: PromptPinsMenuProps) => {
         >
           <Button
             variant="minimal"
-            size="icon"
+            size={size}
             aria-label={props.blocked}
             data-testid="pinned-prompts"
             disabled
@@ -103,7 +105,7 @@ const PromptPinsMenu = (props: PromptPinsMenuProps) => {
           render={
             <Button
               variant="minimal"
-              size="icon"
+              size={size}
               aria-label={tr("prompts.pinned.menu")}
               title={tr("prompts.pinned.menu")}
               data-testid="pinned-prompts"

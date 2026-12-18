@@ -237,6 +237,7 @@ const PersonaPage = (props: PersonaPageProps) => {
               filled in: its tests and explore start here (#Q4752). */}
           <PinnedPromptsButton
             page="persona"
+            size="icon-lg"
             item={{ type: "persona", value: String(persona.number) }}
           />
           {copy?.state === "ready" && copy.url ? (

@@ -484,7 +484,7 @@ const ProjectErrors = () => {
         // ⚠️ `toolbar`, not `actions`: the robot is a dropdown trigger
         // rather than a button that acts on click. It shows the prompts
         // pinned on the Error list (#Q4284).
-        toolbar={<PinnedPromptsButton page="errors" />}
+        toolbar={<PinnedPromptsButton page="errors" size="icon-lg" />}
         fetch={fetchProjectErrors}
         // The bulk bar is triage too: a rank that may not resolve one error
         // may not delete twenty.

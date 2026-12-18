@@ -133,6 +133,7 @@ const ProjectErrorHeader = (props: ProjectErrorHeaderProps) => {
             and the server refuses the run whatever is sent. */}
         <PinnedPromptsButton
           page="error"
+          size="icon-sm"
           item={errorPromptItem(error)}
           blocked={error.trustedAt ? undefined : tr("errors.agent.untrusted")}
         />
