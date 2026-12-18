@@ -359,31 +359,18 @@ export class GitHubDeliveryService {
   /**
    * Asks GitHub to redeliver what it could not hand over: each recent
    * delivery without a 2xx, whose GUID Lore never stored and never asked
-   * for. One pass reads at most three pages of GitHub's list.
+   * for. One pass reads at most three pages of GitHub's list, batching
+   * existence checks, ask inserts, and retryable rollbacks per page so large
+   * backlogs and bursts stay under `db.repeated-query` (#Q5532).
    */
   async redeliver(): Promise<number> {
     let cursor: string | undefined;
     let asked = 0;
     for (let page = 0; page < 3; page++) {
       const answer = await this.client.listHookDeliveries(cursor);
-      const failed = answer.deliveries.filter(
-        (it) =>
-          !it.redelivery &&
-          (it.status_code < 200 || it.status_code >= 300) &&
-          typeof it.guid === "string",
-      );
-      for (const delivery of failed) {
-        // One delivery that fails never stops the pass (#Q5335): the next
-        // hourly pass asks for it again.
-        try {
-          if (await this.redeliverOne(delivery)) asked++;
-        } catch (error) {
-          this.log.warn("Hook delivery redelivery failed", {
-            guid: delivery.guid.slice(0, 64),
-            hookDeliveryId: String(delivery.id).slice(0, 40),
-            error,
-          });
-        }
+      const candidates = this.dedupeFailedDeliveries(answer.deliveries);
+      if (candidates.length > 0) {
+        asked += await this.redeliverPage(candidates);
       }
       if (!answer.next) break;
       cursor = answer.next;
@@ -392,43 +379,162 @@ export class GitHubDeliveryService {
   }
 
   /**
-   * Asks for one failed delivery, unless Lore stored it or asked already.
-   * The ask is stored before the request, so two passes never both ask, and
-   * forgotten when GitHub could not take it, kept when GitHub refused it.
+   * Filters a page of GitHub hook deliveries to non-redelivery non-2xx rows
+   * with valid GUID and numeric delivery id, deduplicating by normalized GUID
+   * (first occurrence wins). Malformed rows are skipped with a warning so one
+   * bad delivery never aborts the batch (#Q5335, #Q5532).
    */
-  protected async redeliverOne(delivery: {
-    id: string;
-    guid: string;
-  }): Promise<boolean> {
-    const guid = delivery.guid.slice(0, 64);
-    const [stored] = await this.rows.findMany({
-      where: { id: { eq: guid } },
-      limit: 1,
-    });
-    if (stored) return false;
-    try {
-      await this.asks.create({
-        id: guid,
-        hookDeliveryId: String(delivery.id),
-        askedAt: this.dateTime.nowISOString(),
-      });
-    } catch (error) {
-      if (error instanceof DbConflictError) return false;
-      throw error;
-    }
-    try {
-      await this.client.redeliverHookDelivery(String(delivery.id));
-    } catch (error) {
-      // GitHub could not take the ask (a 5xx, a rate limit, the network):
-      // forget it, so the next pass asks again. A refusal (any other 4xx)
-      // stays asked, or every pass would ask for it again.
-      const status = error instanceof HttpError ? error.status : undefined;
-      if (status === undefined || status >= 500 || status === 429) {
-        await this.asks.deleteMany({ id: { eq: guid } }).catch(() => undefined);
+  protected dedupeFailedDeliveries(
+    deliveries: Array<{
+      id: string;
+      guid?: string;
+      status_code: number;
+      redelivery?: boolean;
+    }>,
+  ): Array<{ id: string; guid: string }> {
+    const seen = new Set<string>();
+    const out: Array<{ id: string; guid: string }> = [];
+    for (const it of deliveries) {
+      if (it.redelivery || (it.status_code >= 200 && it.status_code < 300)) {
+        continue;
       }
-      throw error;
+      const guid = typeof it.guid === "string" ? it.guid.slice(0, 64) : "";
+      const id = String(it.id ?? "");
+      if (guid.length === 0 || !/^\d{1,30}$/.test(id)) {
+        this.log.warn("Skipped malformed GitHub hook delivery", {
+          guid,
+          hookDeliveryId: id.slice(0, 40),
+        });
+        continue;
+      }
+      if (seen.has(guid)) continue;
+      seen.add(guid);
+      out.push({ id, guid });
     }
-    return true;
+    return out;
+  }
+
+  /**
+   * Batches existence checks, ask claims, and retryable rollbacks for one
+   * page of failed deliveries (#Q5532): preserves per-delivery error
+   * isolation (#Q5335) and rolls back `5xx` / `429` / network failures (plus
+   * any unattempted claims if interrupted) while keeping `4xx` refusals
+   * recorded.
+   */
+  protected async redeliverPage(
+    candidates: Array<{ id: string; guid: string }>,
+  ): Promise<number> {
+    const guids = candidates.map((it) => it.guid);
+    const [storedRows, askedRows] = await Promise.all([
+      this.rows.findMany({
+        where: { id: { inArray: guids } },
+        columns: ["id"],
+        limit: guids.length,
+      }),
+      this.asks.findMany({
+        where: { id: { inArray: guids } },
+        columns: ["id"],
+        limit: guids.length,
+      }),
+    ]);
+    const skip = new Set<string>();
+    for (const row of storedRows) skip.add(row.id);
+    for (const row of askedRows) skip.add(row.id);
+
+    const fresh = candidates.filter((it) => !skip.has(it.guid));
+    if (fresh.length === 0) return 0;
+
+    const claimed = await this.claimRedeliveryAsks(fresh);
+    if (claimed.length === 0) return 0;
+
+    let asked = 0;
+    const rollbackGuids = new Set<string>();
+    const unattempted = new Set(claimed.map((it) => it.guid));
+    try {
+      for (const delivery of claimed) {
+        // One delivery that fails never stops the pass (#Q5335): the next
+        // hourly pass asks for it again.
+        try {
+          await this.client.redeliverHookDelivery(delivery.id);
+          asked++;
+        } catch (error) {
+          // GitHub could not take the ask (a 5xx, a rate limit, the network):
+          // forget it, so the next pass asks again. A refusal (any other 4xx)
+          // stays asked, or every pass would ask for it again.
+          const status = error instanceof HttpError ? error.status : undefined;
+          if (status === undefined || status >= 500 || status === 429) {
+            rollbackGuids.add(delivery.guid);
+          }
+          this.log.warn("Hook delivery redelivery failed", {
+            guid: delivery.guid,
+            hookDeliveryId: delivery.id.slice(0, 40),
+            error,
+          });
+        }
+        unattempted.delete(delivery.guid);
+      }
+    } finally {
+      for (const guid of unattempted) rollbackGuids.add(guid);
+      if (rollbackGuids.size > 0) {
+        await this.asks
+          .deleteMany({ id: { inArray: [...rollbackGuids] } })
+          .catch(() => undefined);
+      }
+    }
+    return asked;
+  }
+
+  /**
+   * Claims a page of fresh redelivery asks in one batched insert, retrying
+   * once as a batch if a concurrent pass inserted a subset of the GUIDs
+   * between our pre-check and the insert (#Q5532).
+   */
+  protected async claimRedeliveryAsks(
+    fresh: Array<{ id: string; guid: string }>,
+  ): Promise<Array<{ id: string; guid: string }>> {
+    const askedAt = this.dateTime.nowISOString();
+    const toRows = (items: Array<{ id: string; guid: string }>) =>
+      items.map((it) => ({
+        id: it.guid,
+        hookDeliveryId: it.id,
+        askedAt,
+      }));
+    try {
+      await this.asks.createMany(toRows(fresh));
+      return fresh;
+    } catch (error) {
+      if (!(error instanceof DbConflictError)) throw error;
+    }
+    const guids = fresh.map((it) => it.guid);
+    const existing = await this.asks.findMany({
+      where: { id: { inArray: guids } },
+      columns: ["id"],
+      limit: guids.length,
+    });
+    const taken = new Set(existing.map((it) => it.id));
+    const remaining = fresh.filter((it) => !taken.has(it.guid));
+    if (remaining.length === 0) return [];
+    try {
+      await this.asks.createMany(toRows(remaining));
+      return remaining;
+    } catch (error) {
+      if (!(error instanceof DbConflictError)) throw error;
+    }
+    const claimed: Array<{ id: string; guid: string }> = [];
+    for (const delivery of remaining) {
+      try {
+        await this.asks.create({
+          id: delivery.guid,
+          hookDeliveryId: delivery.id,
+          askedAt,
+        });
+        claimed.push(delivery);
+      } catch (error) {
+        if (error instanceof DbConflictError) continue;
+        throw error;
+      }
+    }
+    return claimed;
   }
 
   /**
