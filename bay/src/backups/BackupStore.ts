@@ -21,7 +21,7 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip, createGzip } from "node:zlib";
 
-import type { BackupTarget } from "./BackupTarget.ts";
+import { type BackupTarget, deleteBackupObjects } from "./BackupTarget.ts";
 import {
   type BackupEntry,
   checkTag,
@@ -412,10 +412,14 @@ export class BackupStore {
     return planRetention(complete, incomplete, rules, now);
   }
 
-  /** Delete what the plan does not keep, each bundle's manifest first. */
+  /**
+   * Delete what the plan does not keep, each bundle's manifest first. Locked
+   * objects under a bucket lock are skipped without failing the prune.
+   */
   public async prune(
     instance: string,
     rules: RetentionRules,
+    onLocked?: (entryKey: string, objectKey: string) => void,
   ): Promise<BackupEntry[]> {
     const removed: BackupEntry[] = [];
     for (const d of await this.plan(instance, rules)) {
@@ -425,8 +429,10 @@ export class BackupStore {
           Number(b.endsWith(`/${MANIFEST}`)) -
           Number(a.endsWith(`/${MANIFEST}`)),
       );
-      for (const key of objects) await this.target.delete(key);
-      removed.push(d.entry);
+      const deleted = await deleteBackupObjects(this.target, objects, (key) =>
+        onLocked?.(d.entry.key, key),
+      );
+      if (deleted) removed.push(d.entry);
     }
     return removed;
   }

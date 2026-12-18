@@ -61,6 +61,42 @@ const PART_SIZE = 8 * 1024 * 1024;
 const SIGNING_KEY_HEX = /^[0-9a-f]{64}$/i;
 
 /**
+ * Whether a target delete error is a bucket-lock refusal (Cloudflare R2
+ * returns HTTP 409 with S3 error code `ObjectLockedByBucketPolicy`, exposed on
+ * Bun's S3Error as `error.code`). Pruners defer locked entries to a later run
+ * rather than failing the backup.
+ */
+export const isLockedDeleteError = (error: unknown): boolean => {
+  if (!error || typeof error !== "object") return false;
+  return (error as { code?: unknown }).code === "ObjectLockedByBucketPolicy";
+};
+
+/**
+ * Delete a backup's objects manifest-first. When deleting an object hits a
+ * bucket lock, stop immediately without deleting remaining objects (so data is
+ * never deleted while leaving a dangling manifest) and return `false`. Any
+ * other delete error is rethrown.
+ */
+export const deleteBackupObjects = async (
+  target: BackupTarget,
+  objectsManifestFirst: string[],
+  onLocked?: (key: string) => void,
+): Promise<boolean> => {
+  for (const key of objectsManifestFirst) {
+    try {
+      await target.delete(key);
+    } catch (error) {
+      if (isLockedDeleteError(error)) {
+        onLocked?.(key);
+        return false;
+      }
+      throw error;
+    }
+  }
+  return true;
+};
+
+/**
  * Legacy manifest signing key derived from an S3 secret access key.
  * Used when `apps:backup:signingKey` is unset, and stored by
  * `bay set apps:backup:signingKey --pin` before rotating the bucket key.

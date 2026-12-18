@@ -23,19 +23,88 @@ import { createGunzip, createGzip } from "node:zlib";
 import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
 
-import { type AppRecord, appKey, stackProject } from "../apps/AppStore.ts";
+import {
+  type AppRecord,
+  AppStore,
+  appKey,
+  stackProject,
+} from "../apps/AppStore.ts";
 import { AppSupervisor } from "../apps/AppSupervisor.ts";
 import { containerName } from "../apps/DockerClient.ts";
 import { Backups } from "../backups/Backups.ts";
-import type { BackupTarget } from "../backups/BackupTarget.ts";
+import {
+  type BackupTarget,
+  deleteBackupObjects,
+} from "../backups/BackupTarget.ts";
+import {
+  type EffectivePolicy,
+  keepsEverything,
+  policyLine,
+} from "../backups/policy.ts";
+import {
+  type BackupEntry,
+  checkTag,
+  planRetention,
+  type RetentionRules,
+} from "../backups/retention.ts";
 import { ControlRefusal } from "../control/ControlServer.ts";
 import { Ledger } from "../daemon/Ledger.ts";
 import { compose, composeCommand } from "./compose.ts";
 import { Stacks, stackKey } from "./Stacks.ts";
 import type { StackBackup } from "./xlore.ts";
 
-/** Dumps kept per service; the oldest go first. */
-export const KEEP_SERVICE_DUMPS = 14;
+const DUMP_SUFFIX = ".dump.gz";
+const DUMP_MANIFEST_SUFFIX = ".dump.gz.json";
+const DUMP_BASE =
+  /^(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}(?:\.\d+)?Z)(?:-(.+))?$/;
+
+export interface ParsedDumpKey {
+  dumpKey: string;
+  isManifest: boolean;
+  at: Date;
+  iso: string;
+  tag?: string;
+}
+
+/**
+ * Parse a stack dump or manifest key under `prefix`: accepts both legacy
+ * untagged names (`<ISO>.dump.gz`) and tagged names (`<ISO>-<tag>.dump.gz`).
+ */
+export const parseDumpKey = (
+  prefix: string,
+  fullKey: string,
+): ParsedDumpKey | undefined => {
+  if (!fullKey.startsWith(prefix)) return undefined;
+  const rel = fullKey.slice(prefix.length);
+  if (rel.includes("/")) return undefined;
+  let isManifest = false;
+  let base: string;
+  let dumpKey: string;
+  if (rel.endsWith(DUMP_MANIFEST_SUFFIX)) {
+    isManifest = true;
+    base = rel.slice(0, -DUMP_MANIFEST_SUFFIX.length);
+    dumpKey = fullKey.slice(0, -".json".length);
+  } else if (rel.endsWith(DUMP_SUFFIX)) {
+    base = rel.slice(0, -DUMP_SUFFIX.length);
+    dumpKey = fullKey;
+  } else {
+    return undefined;
+  }
+  const m = DUMP_BASE.exec(base);
+  if (!m) return undefined;
+  const iso = m[1]!.replace(/T(\d\d)-(\d\d)-(\d\d)/, "T$1:$2:$3");
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return undefined;
+  const tag = m[2];
+  if (tag !== undefined) {
+    try {
+      checkTag(tag);
+    } catch {
+      return undefined;
+    }
+  }
+  return { dumpKey, isManifest, at, iso, tag };
+};
 
 /** A service dump's manifest, signed with the target's key: a restore refuses any other. */
 export interface ServiceDumpManifest {
@@ -90,10 +159,12 @@ const signed = (m: Omit<ServiceDumpManifest, "signature">, key: Buffer) =>
  */
 export class StackBackups {
   protected readonly log = $logger();
+  protected readonly store = $inject(AppStore);
   protected readonly stacks = $inject(Stacks);
   protected readonly backups = $inject(Backups);
   protected readonly supervisor = $inject(AppSupervisor);
   protected readonly ledger = $inject(Ledger);
+  protected readonly running = new Set<string>();
 
   protected target(): BackupTarget {
     const store = this.backups.target();
@@ -140,14 +211,16 @@ export class StackBackups {
     stack: string,
     env: string,
     service: string,
+    options: { trigger?: string; tag?: string } = {},
   ): Promise<{
     key: string;
     bytes: number;
     storedBytes: number;
     pruned: number;
+    tag?: string;
   }> {
     return this.ledger.run(`backup ${appKey(service, env)} of ${stack}`, () =>
-      this.takeDump(stack, env, service),
+      this.takeDump(stack, env, service, options),
     );
   }
 
@@ -155,18 +228,34 @@ export class StackBackups {
     stack: string,
     env: string,
     service: string,
+    options: { trigger?: string; tag?: string } = {},
   ): Promise<{
     key: string;
     bytes: number;
     storedBytes: number;
     pruned: number;
+    tag?: string;
   }> {
+    const tag = options.tag?.trim() || undefined;
+    try {
+      checkTag(tag);
+    } catch (error) {
+      throw new ControlRefusal((error as Error).message);
+    }
     const member = this.member(stack, env, service);
+    const memberKey = appKey(member.name, env);
+    if (this.running.has(memberKey))
+      throw new ControlRefusal(
+        `a backup of ${stackKey(stack, env)} ${service} is already running`,
+        409,
+      );
+    this.running.add(memberKey);
     const hook = member.stackBackup as StackBackup;
-    const container = containerName(appKey(member.name, env));
+    const container = containerName(memberKey);
     const work = this.workDir(stack, env);
     const raw = join(work, `${randomBytes(6).toString("hex")}.dump`);
     const gz = `${raw}.gz`;
+    const started = Date.now();
     try {
       await this.dump(container, hook, raw);
       const bytes = statSync(raw).size;
@@ -183,7 +272,7 @@ export class StackBackups {
       );
       const target = this.target();
       const at = new Date().toISOString();
-      const key = `${this.prefix(stack, env, service)}${at.replaceAll(":", "-")}.dump.gz`;
+      const key = `${this.prefix(stack, env, service)}${at.replaceAll(":", "-")}${tag ? `-${tag}` : ""}${DUMP_SUFFIX}`;
       const storedBytes = await target.putFile(key, gz);
       const manifest = {
         stack,
@@ -207,38 +296,232 @@ export class StackBackups {
           signature: signed(manifest, target.signingKey),
         }),
       );
-      const pruned = await this.prune(stack, env, service);
+      const durationMs = Date.now() - started;
+      const policy = this.backups.effective(member);
+      let pruned = 0;
+      if (!keepsEverything(policy)) {
+        try {
+          pruned = await this.prune(stack, env, service, policy);
+        } catch (error) {
+          this.log.error("Retention failed after a stack service dump", {
+            stack: stackKey(stack, env),
+            service,
+            error,
+          });
+        }
+      }
+      const catalogEntries = (
+        await this.listAll(stack, env, service).catch(() => undefined)
+      )?.complete;
+      await this.store
+        .patch(memberKey, (a) => {
+          a.backup ??= {};
+          a.backup.last = {
+            at,
+            key,
+            trigger: options.trigger ?? "manual",
+            ...(tag ? { tag } : {}),
+            rawBytes: bytes,
+            storedBytes,
+            durationMs,
+            databases: [],
+          };
+          a.backup.failure = undefined;
+          if (catalogEntries) {
+            a.backup.catalog = {
+              listedAt: new Date().toISOString(),
+              count: catalogEntries.length,
+              totalBytes: catalogEntries.reduce((n, e) => n + e.size, 0),
+              newestAt: catalogEntries[0]?.at.toISOString(),
+              oldestAt: catalogEntries.at(-1)?.at.toISOString(),
+            };
+          }
+        })
+        .catch(() => {});
       this.log.info("Backed up a stack service", {
         stack: stackKey(stack, env),
         service,
         key,
+        ...(tag ? { tag } : {}),
+        pruned,
       });
-      return { key, bytes, storedBytes, pruned };
+      return { key, bytes, storedBytes, pruned, ...(tag ? { tag } : {}) };
+    } catch (error) {
+      if (!(error instanceof ControlRefusal)) {
+        await this.store
+          .patch(memberKey, (a) => {
+            a.backup ??= {};
+            a.backup.failure = {
+              at: new Date().toISOString(),
+              stage: "backup",
+              error: (error as Error).message.slice(0, 500),
+              consecutive: (a.backup.failure?.consecutive ?? 0) + 1,
+            };
+          })
+          .catch(() => {});
+      }
+      throw error;
     } finally {
+      this.running.delete(memberKey);
       rmSync(raw, { force: true });
       rmSync(gz, { force: true });
     }
   }
 
-  /** Every dump of a service, newest first. */
+  /** Complete dumps (paired with a manifest) and incomplete uploads, newest first. */
+  public async listAll(
+    stack: string,
+    env: string,
+    service: string,
+  ): Promise<{ complete: BackupEntry[]; incomplete: BackupEntry[] }> {
+    this.member(stack, env, service);
+    const prefix = this.prefix(stack, env, service);
+    const objects = await this.target().list(prefix);
+    const grouped = new Map<
+      string,
+      {
+        at: Date;
+        tag?: string;
+        hasDump: boolean;
+        hasManifest: boolean;
+        dumpSize: number;
+        totalSize: number;
+        objects: string[];
+      }
+    >();
+    for (const o of objects) {
+      const parsed = parseDumpKey(prefix, o.key);
+      if (!parsed) continue;
+      let g = grouped.get(parsed.dumpKey);
+      if (!g) {
+        g = {
+          at: parsed.at,
+          tag: parsed.tag,
+          hasDump: false,
+          hasManifest: false,
+          dumpSize: 0,
+          totalSize: 0,
+          objects: [],
+        };
+        grouped.set(parsed.dumpKey, g);
+      }
+      g.objects.push(o.key);
+      g.totalSize += o.size;
+      if (parsed.isManifest) g.hasManifest = true;
+      else {
+        g.hasDump = true;
+        g.dumpSize = o.size;
+      }
+    }
+    const newestFirst = (a: BackupEntry, b: BackupEntry) =>
+      b.at.getTime() - a.at.getTime() || b.key.localeCompare(a.key);
+    const complete: BackupEntry[] = [];
+    const incomplete: BackupEntry[] = [];
+    for (const [key, g] of grouped) {
+      const sortedObjects = g.objects.toSorted(
+        (a, b) =>
+          Number(b.endsWith(DUMP_MANIFEST_SUFFIX)) -
+          Number(a.endsWith(DUMP_MANIFEST_SUFFIX)),
+      );
+      const entry: BackupEntry = {
+        key,
+        at: g.at,
+        size: g.hasDump ? g.dumpSize : g.totalSize,
+        files: g.hasDump ? 1 : 0,
+        ...(g.tag ? { tag: g.tag } : {}),
+        objects: sortedObjects,
+      };
+      if (g.hasDump && g.hasManifest) complete.push(entry);
+      else incomplete.push(entry);
+    }
+    return {
+      complete: complete.sort(newestFirst),
+      incomplete: incomplete.sort(newestFirst),
+    };
+  }
+
+  /** Every complete dump of a service, newest first. */
   public async list(
     stack: string,
     env: string,
     service: string,
-  ): Promise<Array<{ key: string; at: string; storedBytes: number }>> {
-    this.member(stack, env, service);
-    const objects = await this.target().list(this.prefix(stack, env, service));
-    return objects
-      .filter((o) => o.key.endsWith(".dump.gz"))
-      .map((o) => ({
-        key: o.key,
-        // The name is the time it was taken, with `-` for `:`.
-        at: (o.key.split("/").pop() ?? "")
-          .replace(".dump.gz", "")
-          .replace(/T(\d\d)-(\d\d)-(\d\d)/, "T$1:$2:$3"),
-        storedBytes: o.size,
-      }))
-      .sort((a, b) => b.key.localeCompare(a.key));
+  ): Promise<
+    Array<{ key: string; at: string; storedBytes: number; tag?: string }>
+  > {
+    const { complete } = await this.listAll(stack, env, service);
+    return complete.map((e) => ({
+      key: e.key,
+      at: e.at.toISOString(),
+      storedBytes: e.size,
+      ...(e.tag ? { tag: e.tag } : {}),
+    }));
+  }
+
+  /** Effective backup policy for a stack service. */
+  public policy(stack: string, env: string, service: string): EffectivePolicy {
+    return this.backups.effective(this.member(stack, env, service));
+  }
+
+  /** Set or clear (null) the operator backup policy layer for a stack service. */
+  public async setPolicy(
+    stack: string,
+    env: string,
+    service: string,
+    raw: unknown,
+  ): Promise<EffectivePolicy> {
+    const member = this.member(stack, env, service);
+    return this.backups.setPolicy(appKey(member.name, env), raw);
+  }
+
+  /** The retention plan for a stack service: what each rule keeps and what prune deletes. */
+  public async plan(
+    stack: string,
+    env: string,
+    service: string,
+    now = new Date(),
+  ): Promise<{
+    policy: string;
+    prunes: boolean;
+    backups: Array<{
+      key: string;
+      at: string;
+      storedBytes: number;
+      tag?: string;
+      incomplete?: boolean;
+      keep: boolean;
+      reasons: string[];
+    }>;
+  }> {
+    const member = this.member(stack, env, service);
+    const policy = this.backups.effective(member);
+    const { complete, incomplete } = await this.listAll(stack, env, service);
+    const decisions = planRetention(complete, incomplete, policy, now);
+    return {
+      policy: policyLine(policy),
+      prunes: !keepsEverything(policy),
+      backups: decisions.map((d) => ({
+        key: d.entry.key,
+        at: d.entry.at.toISOString(),
+        storedBytes: d.entry.size,
+        ...(d.entry.tag ? { tag: d.entry.tag } : {}),
+        ...(d.incomplete ? { incomplete: true } : {}),
+        keep: d.keep,
+        reasons: d.reasons,
+      })),
+    };
+  }
+
+  /** Backups list plus effective policy line and last verify result for `bay stacks backups`. */
+  public async summary(stack: string, env: string, service: string) {
+    const member = this.member(stack, env, service);
+    const backups = await this.list(stack, env, service);
+    return {
+      backups,
+      policy: policyLine(this.backups.effective(member)),
+      ...(member.backup?.lastVerify
+        ? { lastVerify: member.backup.lastVerify }
+        : {}),
+    };
   }
 
   /**
@@ -365,18 +648,33 @@ export class StackBackups {
     return m;
   }
 
-  protected async prune(
+  public async prune(
     stack: string,
     env: string,
     service: string,
+    rules?: RetentionRules,
+    now = new Date(),
   ): Promise<number> {
+    const member = this.member(stack, env, service);
+    const effective = rules ?? this.backups.effective(member);
     const target = this.target();
-    const dumps = await this.list(stack, env, service);
+    const { complete, incomplete } = await this.listAll(stack, env, service);
+    const decisions = planRetention(complete, incomplete, effective, now);
     let pruned = 0;
-    for (const old of dumps.slice(KEEP_SERVICE_DUMPS)) {
-      await target.delete(old.key);
-      await target.delete(`${old.key}.json`).catch(() => {});
-      pruned++;
+    for (const d of decisions) {
+      if (d.keep) continue;
+      const deleted = await deleteBackupObjects(
+        target,
+        d.entry.objects,
+        (lockedKey) =>
+          this.log.debug("Deferred pruning locked stack dump", {
+            stack: stackKey(stack, env),
+            service,
+            key: d.entry.key,
+            object: lockedKey,
+          }),
+      );
+      if (deleted) pruned++;
     }
     return pruned;
   }

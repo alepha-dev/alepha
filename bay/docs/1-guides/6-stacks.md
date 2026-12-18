@@ -322,14 +322,22 @@ Dumps go to the same [backup target](/bay/docs/guides-backups#where-backups-go)
 as the apps' databases, under `stacks/<stack>-<env>/<service>/`, gzipped, each
 with a manifest signed with the target's key: a restore refuses a dump it
 cannot verify, or one of another service. An empty dump is a failed backup.
-Bay keeps the newest 14 per service.
 
-**Service dumps are not scheduled**: they are taken when you, or Lore, ask.
+**Service dumps follow the same four-layer backup policy as apps** (built-in,
+global `apps:backup`, optional `x-lore.backup.policy` in the compose file, and
+an operator override via `--policy` that survives stack redeploys). Turning
+`apps:backup:enabled` on schedules every running stack service that declares a
+hook, with the same retry ladder (1 m, 5 m, 15 m) and retention pruning.
+Stopped stacks are skipped.
 
 ```bash
-bay stacks backup   crm/production db                      # take one now
-bay stacks backups  crm/production db                      # newest first
-bay stacks restore  crm/production db                      # the newest
+bay stacks backup   crm/production db                               # take one now
+bay stacks backup   crm/production db --tag pre-deploy              # tagged dump
+bay stacks backup   crm/production db --policy '{"schedule":{"every":"1h"},"retention":{"hourly":24,"daily":14}}'
+bay stacks backup   crm/production db --policy clear                # drop operator override
+bay stacks backups  crm/production db                               # policy line and dumps, newest first
+bay stacks backups  crm/production db --plan                        # what retention keeps and deletes
+bay stacks restore  crm/production db                               # the newest
 bay stacks restore  crm/production db --backup <key>
 ```
 

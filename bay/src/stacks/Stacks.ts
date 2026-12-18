@@ -635,8 +635,20 @@ export class Stacks {
         if (!x.app) {
           const target = targets[service];
           const port = target ? hostPorts[`${service}:${target}`] : undefined;
+          const name = memberName(stack, service);
+          const existing = this.store.get(appKey(name, env));
+          const declared = x.backup?.policy as
+            | Record<string, unknown>
+            | undefined;
+          const backup =
+            existing?.backup || declared
+              ? {
+                  ...existing?.backup,
+                  ...(declared ? { declared } : { declared: undefined }),
+                }
+              : undefined;
           await this.store.upsert({
-            name: memberName(stack, service),
+            name,
             env,
             domains: domains[service] ?? [],
             release: `revision ${n}`,
@@ -651,6 +663,7 @@ export class Stacks {
             ...(x.backup
               ? { stackBackup: x.backup as Record<string, unknown> }
               : {}),
+            ...(backup ? { backup } : {}),
           });
           outcome.members.push({ ...member, ...(port ? { port } : {}) });
         } else {

@@ -224,7 +224,7 @@ export class Backups {
   /** The configured target's store, or undefined when backups have nowhere to go. */
   public target(): BackupStore | undefined {
     if (this.targetOverride) {
-      if (this.cached?.signature !== "override")
+      if (this.cached?.store.target !== this.targetOverride)
         this.cached = {
           signature: "override",
           store: new BackupStore(this.targetOverride),
@@ -584,7 +584,16 @@ export class Backups {
         suspended: `restore pending since ${pending.since} (${pending.reason}): older backups are kept until \`bay apps restore ${key}\` or \`--dismiss\``,
       };
     try {
-      const removed = await store.prune(this.instance(app), policy);
+      const removed = await store.prune(
+        this.instance(app),
+        policy,
+        (entryKey, objectKey) =>
+          this.log.debug("Deferred pruning locked app backup", {
+            app: key,
+            key: entryKey,
+            object: objectKey,
+          }),
+      );
       return { pruned: removed.map((e) => e.key) };
     } catch (error) {
       this.log.error("Retention failed after a backup", { app: key, error });
@@ -992,8 +1001,38 @@ export class Backups {
     }
     for (const app of this.store.list()) {
       const key = appKey(app.name, app.env);
-      // A Compose service's data is a volume: its own x-lore.backup covers it.
-      if (isComposeMember(app)) continue;
+      if (isComposeMember(app)) {
+        if (
+          !app.stackBackup ||
+          !this.serviceDumps ||
+          !app.stack ||
+          !app.service
+        )
+          continue;
+        if (this.serviceDumps.isStopped?.(app.stack, app.env)) continue;
+        const policy = this.effective(app);
+        const retry = this.retries.get(key);
+        if (retry && now.getTime() < retry.at) continue;
+        const last = app.backup?.last
+          ? new Date(app.backup.last.at)
+          : undefined;
+        if (isDue(policy, last, now)) {
+          try {
+            await this.serviceDumps.backup(app.stack, app.env, app.service, {
+              trigger: "schedule",
+            });
+            this.retries.delete(key);
+          } catch (error) {
+            if (error instanceof ControlRefusal) continue;
+            const failures = (retry?.failures ?? 0) + 1;
+            const wait =
+              failures <= 1 ? 60_000 : failures === 2 ? 300_000 : 900_000;
+            this.retries.set(key, { failures, at: now.getTime() + wait });
+          }
+          continue;
+        }
+        continue;
+      }
       if (this.backsUp(app) || app.backup?.restorePending) continue;
       const policy = this.effective(app);
       const retry = this.retries.get(key);
@@ -1175,6 +1214,7 @@ export class Backups {
       stack: string,
       env: string,
       service: string,
+      options?: { trigger?: string; tag?: string },
     ): Promise<Record<string, unknown>>;
     list(stack: string, env: string, service: string): Promise<unknown[]>;
     restore(
@@ -1183,6 +1223,7 @@ export class Backups {
       service: string,
       key?: string,
     ): Promise<Record<string, unknown>>;
+    isStopped?(stack: string, env: string): boolean;
   };
 
   /** The compose member a key names, with what the dump verbs need. */
@@ -1237,6 +1278,7 @@ export class Backups {
           member.stack,
           member.env,
           member.service,
+          { trigger: "console", tag: cmd.tag },
         );
       const r = await this.backup(keyOf(cmd), {
         trigger: "console",
