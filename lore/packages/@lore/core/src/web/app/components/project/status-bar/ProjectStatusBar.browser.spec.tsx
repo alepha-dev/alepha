@@ -456,4 +456,91 @@ describe("ProjectStatusBar", () => {
 
     expect(screen.queryByTestId("project-status-bar")).toBeNull();
   });
+
+  it("interleaves registered left segments with core left segments by order (#Q5581)", async ({
+    expect,
+  }) => {
+    apiState.payload = {
+      pullRequests: {
+        source: "github",
+        repository: "acme/app",
+        openCount: 1,
+        draftCount: 0,
+        total: 1,
+        failingCount: 0,
+        readyCount: 1,
+        canLand: false,
+        landingBusy: false,
+        items: [],
+      },
+      machines: {
+        online: 1,
+        offline: 0,
+        total: 1,
+        upgradable: 0,
+        items: [],
+      },
+    };
+
+    window.matchMedia = () =>
+      ({
+        matches: false,
+        media: "",
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }) as MediaQueryList;
+
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter)
+      .with(MemberFeedHub)
+      .with(ProjectStatusBarRegistry);
+    alepha.inject(Routes);
+    alepha.inject(I18n);
+    alepha.inject(ProjectStatusBarRegistry).register({
+      key: "prompt-jobs",
+      side: "left",
+      order: 20,
+      component: () => (
+        <ProjectStatusBarButton data-testid="jobs-header-button">
+          0 jobs
+        </ProjectStatusBarButton>
+      ),
+    });
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+    alepha.store.set(currentProjectAtom, projectFixture());
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <ProjectStatusBar />
+      </AlephaContext.Provider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("status-bar-prs")).toBeTruthy();
+      expect(screen.getByTestId("jobs-header-button")).toBeTruthy();
+      expect(screen.getByTestId("status-bar-machines")).toBeTruthy();
+    });
+
+    const leftContainer = document.querySelector(
+      ".lore-project-status-bar-left",
+    )!;
+    const order = [
+      ...leftContainer.querySelectorAll("[data-status-bar-item]"),
+    ].map((el) => el.getAttribute("data-testid"));
+    expect(order).toEqual([
+      "status-bar-prs",
+      "jobs-header-button",
+      "status-bar-machines",
+    ]);
+  });
 });

@@ -68,6 +68,8 @@ export default {
   "jobs.header.empty":
     "No agent job running, and none ended in the last $1 minutes.",
   "jobs.header.all": "All jobs",
+  "jobs.statusBar.one": "$1 job",
+  "jobs.statusBar.other": "$1 jobs",
   "jobs.panel.label": "Job",
   "jobs.panel.close": "Close",
   "jobs.panel.open": "Open job",

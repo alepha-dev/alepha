@@ -68,6 +68,8 @@ export default {
   "jobs.header.empty":
     "Aucune tâche d’agent en cours, et aucune terminée ces $1 dernières minutes.",
   "jobs.header.all": "Toutes les tâches",
+  "jobs.statusBar.one": "$1 tâche",
+  "jobs.statusBar.other": "$1 tâches",
   "jobs.panel.label": "Tâche",
   "jobs.panel.close": "Fermer",
   "jobs.panel.open": "Ouvrir la tâche",
