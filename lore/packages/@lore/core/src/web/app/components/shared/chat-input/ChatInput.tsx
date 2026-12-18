@@ -165,6 +165,12 @@ export interface ChatInputProps {
   busy?: boolean;
   onStop?: () => void;
   /**
+   * While `busy`, keep the Send button active beside Stop and route Enter to
+   * `onSend` instead of queueing (used for live steering on running `Job`
+   * sessions, #Q5598).
+   */
+  sendWhileBusy?: boolean;
+  /**
    * While `busy`, pressing Enter or clicking the Queue button calls this
    * instead of being blocked (#Q5422).
    */
@@ -486,7 +492,11 @@ const ChatInput = (props: ChatInputProps) => {
     ) {
       event.preventDefault();
       if (props.busy) {
-        if (props.onQueue && canQueue) props.onQueue();
+        if (props.sendWhileBusy) {
+          if (canSend) props.onSend?.();
+        } else if (props.onQueue && canQueue) {
+          props.onQueue();
+        }
       } else if (canSend) {
         props.onSend?.();
       }
@@ -827,30 +837,63 @@ const ChatInput = (props: ChatInputProps) => {
 
           {props.busy && props.onStop ? (
             <>
-              {props.onQueue && (
+              {props.sendWhileBusy ? (
                 <Tooltip>
                   <TooltipTrigger
                     render={
                       <Button
-                        type="button"
+                        type={props.sendType ?? "button"}
                         size="icon-sm"
-                        variant="minimal"
                         className="rounded-full"
-                        disabled={!canQueue || props.disabled}
-                        aria-label={props.queueLabel ?? "Queue follow-up"}
-                        data-testid={ids.queue}
-                        onClick={() => {
-                          if (canQueue) props.onQueue?.();
-                        }}
+                        disabled={
+                          props.sendDisabled ??
+                          (props.sendType === "submit"
+                            ? false
+                            : !canSend || props.disabled)
+                        }
+                        loading={props.sending}
+                        aria-label={sendLabel}
+                        data-testid={ids.send}
+                        onClick={
+                          props.sendType === "submit"
+                            ? undefined
+                            : () => {
+                                if (canSend) props.onSend?.();
+                              }
+                        }
                       />
                     }
                   >
-                    <CornerDownLeft className="size-3.5" />
+                    {props.sendIcon ?? <ArrowUp className="size-4" />}
                   </TooltipTrigger>
-                  <TooltipContent>
-                    {props.queueLabel ?? "Queue follow-up"}
-                  </TooltipContent>
+                  <TooltipContent>{sendLabel}</TooltipContent>
                 </Tooltip>
+              ) : (
+                props.onQueue && (
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          variant="minimal"
+                          className="rounded-full"
+                          disabled={!canQueue || props.disabled}
+                          aria-label={props.queueLabel ?? "Queue follow-up"}
+                          data-testid={ids.queue}
+                          onClick={() => {
+                            if (canQueue) props.onQueue?.();
+                          }}
+                        />
+                      }
+                    >
+                      <CornerDownLeft className="size-3.5" />
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {props.queueLabel ?? "Queue follow-up"}
+                    </TooltipContent>
+                  </Tooltip>
+                )
               )}
               <Button
                 type="button"

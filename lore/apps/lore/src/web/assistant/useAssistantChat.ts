@@ -255,6 +255,12 @@ export const useAssistantChat = (
         projectIdRef.current,
         agentIdRef.current,
       ]);
+      queries.invalidate([
+        "assistant-session",
+        projectIdRef.current,
+        roomIdRef.current,
+        agentIdRef.current,
+      ]);
 
       const succeeded = (msg.agentRun.tools ?? [])
         .filter((step) => step.state === "done")
@@ -330,6 +336,13 @@ export const useAssistantChat = (
   useEffect(() => {
     const offFrame = hub.onFrame((frame) => {
       if (frame.projectId !== projectIdRef.current) return;
+      if (frame.type === "message.deleted") {
+        if (!roomIdRef.current || frame.roomId !== roomIdRef.current) return;
+        setMessages((current) =>
+          current.filter((msg) => msg.id !== frame.messageId),
+        );
+        return;
+      }
       if (
         frame.type !== "message.created" &&
         frame.type !== "message.updated"
@@ -347,6 +360,21 @@ export const useAssistantChat = (
       setMessages((current) => upsertMessage(current, incoming));
       if (incoming.agentRun?.status === "done") {
         notifyToolsDone(incoming);
+      } else if (
+        incoming.agentRun?.status === "failed" &&
+        observedLiveAnswers.current.has(incoming.id)
+      ) {
+        queries.invalidate([
+          "assistant-conversations",
+          projectIdRef.current,
+          agentIdRef.current,
+        ]);
+        queries.invalidate([
+          "assistant-session",
+          projectIdRef.current,
+          roomIdRef.current,
+          agentIdRef.current,
+        ]);
       }
     });
 
@@ -456,6 +484,12 @@ export const useAssistantChat = (
           queries.invalidate([
             "assistant-conversations",
             projectId,
+            requestAgentId,
+          ]);
+          queries.invalidate([
+            "assistant-session",
+            projectId,
+            res.roomId,
             requestAgentId,
           ]);
 

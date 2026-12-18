@@ -408,7 +408,10 @@ export class PromptRunService {
         `Job ${previous.id} is not a run of ${name}: only a run of the same prompt continues it`,
       );
     }
-    if (!PromptRunService.CONTINUABLE.includes(previous.status)) {
+    const canContinue =
+      PromptRunService.CONTINUABLE.includes(previous.status) ||
+      (body.allowSucceeded === true && previous.status === "succeeded");
+    if (!canContinue) {
       throw new BadRequestError(
         `Job ${previous.id} ${previous.status === "succeeded" ? "succeeded" : "has not ended"}: only a job that failed, timed out or was cancelled is continued, run the prompt afresh instead`,
       );
@@ -618,6 +621,11 @@ export interface PromptRunBody {
    * preamble marker (#Q4982).
    */
   continuationNote?: string;
+  /**
+   * Allow continuing a `succeeded` job (used by reply-to-resume in `Job`
+   * Agent Sessions, #E236 Review Decision 4).
+   */
+  allowSucceeded?: boolean;
   /**
    * Existing user message id when a `Job` session reply already persisted the
    * message before triggering continuation (#E236, #Q5598).

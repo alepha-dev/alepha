@@ -9,6 +9,7 @@ import { AgentRunPreamble } from "./services/AgentRunPreamble.ts";
 import { AgentRunService } from "./services/AgentRunService.ts";
 import { ContextLimitContinuation } from "./services/ContextLimitContinuation.ts";
 import { JobPullRequestAttention } from "./services/JobPullRequestAttention.ts";
+import { PromptJobSessionBridge } from "./services/PromptJobSessionBridge.ts";
 import { PromptMachinePins } from "./services/PromptMachinePins.ts";
 import { PromptMerge } from "./services/PromptMerge.ts";
 import { PromptReplyChat } from "./services/PromptReplyChat.ts";
@@ -69,6 +70,8 @@ export const LorePromptsApi = $module({
     RunningJobsMetric,
     // "PR open, job finished" in the attention view (#Q4691).
     JobPullRequestAttention,
+    // Steering permission & reply-to-resume bridge for `Job` sessions (#E236, #Q5598).
+    PromptJobSessionBridge,
   ],
 });
 
@@ -96,3 +99,4 @@ export { PromptService } from "./services/PromptService.ts";
 export { PromptTriggers } from "./services/PromptTriggers.ts";
 export { RunningJobsMetric } from "./services/RunningJobsMetric.ts";
 export { JobPullRequestAttention } from "./services/JobPullRequestAttention.ts";
+export { PromptJobSessionBridge } from "./services/PromptJobSessionBridge.ts";

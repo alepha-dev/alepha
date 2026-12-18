@@ -6,7 +6,7 @@ import {
   JobSessions,
   type JobSessionStartInput,
 } from "@lore/core/api";
-import { DEFAULT_AGENT, HOST_JOB_TERMINAL } from "@lore/core/schemas";
+import { DEFAULT_AGENT, HOST_JOB_TERMINAL, hostJobs } from "@lore/core/schemas";
 import { $hook, $inject, Alepha } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
@@ -46,6 +46,7 @@ export class JobSessionService implements JobSessionHandler {
   protected readonly alepha = $inject(Alepha);
   protected readonly rooms = $repository(chatRooms);
   protected readonly messages = $repository(chatMessages);
+  protected readonly hostJobRows = $repository(hostJobs);
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly jobSessions = $inject(JobSessions);
   protected readonly streamParser = $inject(ChatStreamParser);
@@ -226,30 +227,14 @@ export class JobSessionService implements JobSessionHandler {
    * in a continued session thread.
    */
   public async roomIdForJob(jobId: string): Promise<string | undefined> {
-    const direct = await this.rooms.findOne({
-      where: {
-        hostJobId: { eq: jobId },
-        agent: { eq: "job" },
-      },
-    });
-    if (direct && !direct.personalOf) {
-      return direct.id;
-    }
-    const msg = await this.messages.findOne({
-      where: {
-        agent: { eq: "job" },
-        agentRun: { like: `%"jobId":"${jobId}"%` } as never,
-      },
-    });
-    if (!msg) return undefined;
-    const room = await this.rooms.findOne({
-      where: { id: { eq: msg.roomId }, agent: { eq: "job" } },
-    });
-    return room && !room.personalOf ? room.id : undefined;
+    const map = await this.roomIdsForJobs([jobId]);
+    return map.get(jobId);
   }
 
   /**
-   * Batched `host_jobs.id -> chat_rooms.id` lookup for job lists.
+   * Batched `host_jobs.id -> chat_rooms.id` lookup for job lists, matching
+   * both the latest `chat_rooms.hostJobId` and earlier jobs in a continued
+   * or resumed `Job` session thread (#Q5598).
    */
   public async roomIdsForJobs(jobIds: string[]): Promise<Map<string, string>> {
     const out = new Map<string, string>();
@@ -265,6 +250,53 @@ export class JobSessionService implements JobSessionHandler {
     for (const row of direct) {
       if (row.hostJobId && !row.personalOf) {
         out.set(row.hostJobId, row.id);
+      }
+    }
+    const missing = [...new Set(unique.filter((id) => !out.has(id)))];
+    if (missing.length === 0) return out;
+
+    // Narrow to non-chat-session `kind: "agent"` jobs so `kind: "ci"`,
+    // `chat_session`, and historical jobs never touch `chat_messages`, and
+    // scope the fallback strictly to those jobs' projects.
+    const missingJobs = await this.hostJobRows.findMany({
+      where: { id: { inArray: missing } },
+      columns: ["id", "projectId", "kind", "subjectType"],
+    });
+    const eligibleIds = new Set<string>();
+    const projectIds = new Set<number>();
+    for (const job of missingJobs) {
+      if (job.kind === "agent" && job.subjectType !== "chat_session") {
+        eligibleIds.add(job.id);
+        projectIds.add(job.projectId);
+      }
+    }
+    if (eligibleIds.size === 0) return out;
+
+    const projectRooms = await this.rooms.findMany({
+      where: {
+        projectId: { inArray: [...projectIds] },
+        agent: { eq: "job" },
+        personalOf: { isNull: true },
+      },
+      columns: ["id"],
+      orderBy: [{ column: "updatedAt", direction: "desc" }],
+      limit: 200,
+    });
+    if (projectRooms.length === 0) return out;
+
+    const jobMessages = await this.messages.findMany({
+      where: {
+        roomId: { inArray: projectRooms.map((r) => r.id) },
+        agent: { eq: "job" },
+      },
+      columns: ["roomId", "agentRun"],
+      orderBy: [{ column: "id", direction: "desc" }],
+      limit: 500,
+    });
+    for (const msg of jobMessages) {
+      const msgJobId = msg.agentRun?.jobId;
+      if (msgJobId && eligibleIds.has(msgJobId) && !out.has(msgJobId)) {
+        out.set(msgJobId, msg.roomId);
       }
     }
     return out;

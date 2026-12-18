@@ -130,7 +130,7 @@ describe("an epic reviewed by an agent job", () => {
     const job = await w.repos.jobs.getOne({ where: { id: { eq: out.jobId } } });
     expect(job.prompt).toBe("review-epic");
     expect(job.input.key).toEqual({ epicId: 3 });
-    expect(job.input.prompt).toContain("Nobody reads this run's chat");
+    expect(job.input.prompt).toContain("Treat this run as autonomous");
     expect(job.input.prompt).toContain('Review the plan of epic #E3 "Search"');
     // Every agent job's 4 h, whatever the epic's size (#Q4439).
     expect(job.input.timeoutSeconds).toBe(14_400);

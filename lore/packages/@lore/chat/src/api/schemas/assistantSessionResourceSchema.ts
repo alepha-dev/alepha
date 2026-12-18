@@ -82,6 +82,16 @@ export const assistantSessionResourceSchema = z.object({
       cacheWriteTokens: z.integer().optional(),
       turns: z.integer().optional(),
       pokeable: z.boolean().optional(),
+      /**
+       * Whether the current caller holds `machine:read` + `prompt.permission`
+       * and may steer mid-run or reply to resume (#E236, #Q5598).
+       */
+      canSteer: z.boolean().optional(),
+      /**
+       * The extra permission required beyond `machine:read` to steer or resume
+       * (for read-only viewer messaging, #E236, #Q5598).
+       */
+      steerPermission: z.text().optional(),
       pullRequests: z
         .array(
           z.object({

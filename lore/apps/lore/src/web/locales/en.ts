@@ -31,6 +31,19 @@ export default {
     "No Agent host is connected to run prompts on this project.",
   "assistant.job.queued":
     "A run with the same arguments is already active; this run is queued behind it.",
+  "assistant.job.steerPlaceholder": "Steer the running job or drop a file",
+  "assistant.job.resumePlaceholder": "Reply to resume this Job session",
+  "assistant.job.steerSend": "Send to running job",
+  "assistant.job.steer.interrupts":
+    "Sending interrupts the running tool call before delivering your message.",
+  "assistant.job.steer.queues":
+    "Your message is delivered live to the running job.",
+  "assistant.job.readonly.permission":
+    "Read-only: steering or resuming this Job session requires $1.",
+  "assistant.job.readonly.queued":
+    "Waiting for the job to start before messages can be sent.",
+  "assistant.job.readonly.notPokeable":
+    "This running job does not accept mid-run messages on its host.",
   "assistant.inspector.open": "Show session details",
   "assistant.inspector.close": "Close session details",
   "assistant.group.pinned": "Pinned",

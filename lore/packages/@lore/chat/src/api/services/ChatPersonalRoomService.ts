@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   HostJobs,
   HostJobService,
+  JobSessions,
   LorePermissions,
   ProjectSecurityService,
   PullRequestStateService,
@@ -10,6 +11,7 @@ import {
 import {
   AGENT_MODELS,
   type AgentId,
+  HOST_JOB_TERMINAL,
   type HostJob,
   type HostJobStatus,
   hostJobs,
@@ -33,6 +35,7 @@ import type { AssistantSessionResource } from "../schemas/assistantSessionResour
 import type { ChatMessageResource } from "../schemas/chatMessageResourceSchema.ts";
 import { ChatAgentEngine } from "./ChatAgentEngine.ts";
 import { ChatAgentRunner } from "./ChatAgentRunner.ts";
+import { ChatAudience } from "./ChatAudience.ts";
 import { ChatHostPreamble, type ChatPageContext } from "./ChatHostPreamble.ts";
 import { ChatHostSessions } from "./ChatHostSessions.ts";
 import { ChatLive } from "./ChatLive.ts";
@@ -99,6 +102,7 @@ export class ChatPersonalRoomService {
   protected readonly machineRows = $repository(machines);
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly hostJobService = $inject(HostJobService);
+  protected readonly jobSessions = $inject(JobSessions);
   protected readonly pullRequests = $inject(PullRequestStateService);
   protected readonly preamble = $inject(ChatHostPreamble);
   protected readonly roomService = $inject(ChatRoomService);
@@ -107,6 +111,7 @@ export class ChatPersonalRoomService {
   protected readonly engine = $inject(ChatAgentEngine);
   protected readonly hostSessions = $inject(ChatHostSessions);
   protected readonly runner = $inject(ChatAgentRunner);
+  protected readonly audience = $inject(ChatAudience);
   protected readonly live = $inject(ChatLive);
   protected readonly security = $inject(SecurityProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
@@ -424,7 +429,7 @@ export class ChatPersonalRoomService {
       }
       if (ChatRoomService.isJobRoom(raw)) {
         await this.assertPromptsMachineRead(projectId, user.id);
-        return this.buildJobSessionResource(projectId, raw);
+        return this.buildJobSessionResource(projectId, raw, user.id);
       }
     } else if (query.agentId === "job") {
       await this.assertPromptsMachineRead(projectId, user.id);
@@ -644,9 +649,10 @@ export class ChatPersonalRoomService {
     if (input.roomId) {
       const existingRoom = await this.roomService.roomById(input.roomId);
       if (existingRoom && ChatRoomService.isJobRoom(existingRoom)) {
-        throw new BadRequestError(
-          "Live steering and reply-to-resume for Job sessions is not enabled yet",
-        );
+        if (existingRoom.projectId !== projectId) {
+          throw new NotFoundError("Room not found");
+        }
+        return this.sendToJobSession(projectId, existingRoom, user, input);
       }
     }
     await this.assertChatRead(projectId, user.id);
@@ -931,9 +937,209 @@ export class ChatPersonalRoomService {
     };
   }
 
-  protected async buildJobSessionResource(
-    _projectId: number,
+  protected async sendToJobSession(
+    projectId: number,
     room: ChatRoom,
+    user: UserAccountToken,
+    input: {
+      body?: string;
+      attachments?: string[];
+    },
+  ): Promise<AssistantSendResult> {
+    await this.assertPromptsMachineRead(projectId, user.id);
+    const body = input.body ?? "";
+    const attachments = input.attachments ?? [];
+    if (!body.trim() && attachments.length === 0) {
+      throw new BadRequestError("A message needs words or a file");
+    }
+    if (!room.hostJobId) {
+      throw new BadRequestError("This Job session has no linked host job");
+    }
+    const job = await this.hostJobs.get(room.hostJobId);
+    if (!job || job.projectId !== projectId) {
+      throw new NotFoundError("Job not found");
+    }
+    const requiredPermission = await this.jobSessions.permissionForJob(
+      projectId,
+      job,
+    );
+    if (
+      !(await this.projectSecurity.holds(
+        projectId,
+        user.id,
+        requiredPermission,
+      ))
+    ) {
+      throw new ForbiddenError(
+        `Steering or resuming this Job session requires the ${requiredPermission} permission`,
+      );
+    }
+
+    const uploadedFiles = await this.messageService.assertOwnUploads(
+      attachments,
+      user.id,
+    );
+
+    const attachmentNote =
+      uploadedFiles.length > 0
+        ? [
+            `The member attached these files. Call \`chat_attachment_get\` with its \`file\` id and \`project: ${projectId}\`, which shows an image as an image:`,
+            ...uploadedFiles.map(
+              (file) =>
+                `- ${file.name} (${file.mimeType}, ${file.size} bytes): file \`${file.id}\``,
+            ),
+          ].join("\n")
+        : "";
+    const deliveryText = [body.trim(), attachmentNote]
+      .filter(Boolean)
+      .join("\n\n");
+
+    const parsed = this.parser.parse(body, [], []);
+    const audience = await this.audience.of(room);
+
+    if (job.status === "queued") {
+      throw new BadRequestError(
+        "This job is still queued; wait for it to start before sending a message",
+      );
+    }
+
+    if (job.status === "running") {
+      const jobRow = await this.hostJobRows.findOne({
+        where: { id: { eq: job.id } },
+      });
+      const runners = jobRow?.machineId
+        ? await this.hostJobService
+            .runnersOf(jobRow.machineId)
+            .catch(() => undefined)
+        : undefined;
+      if (!jobRow || !this.hostJobService.pokeable(jobRow, runners?.tools)) {
+        throw new BadRequestError(
+          "This running Job session does not accept mid-run messages on its host or agent",
+        );
+      }
+
+      const userMessage = await this.messages.create({
+        roomId: room.id,
+        authorId: user.id,
+        body,
+        references: parsed.references,
+        ...(attachments.length ? { attachments } : {}),
+      });
+      await this.rooms.updateById(room.id, {
+        updatedAt: this.dateTime.nowISOString(),
+      });
+
+      try {
+        await this.hostJobService.poke(job.id, deliveryText, user.id);
+      } catch (error) {
+        await this.messages.deleteById(userMessage.id);
+        throw error;
+      }
+
+      const decoratedMessage = this.messageService.toResource(userMessage, {
+        mentions: [],
+        reactions: [],
+        attachments: uploadedFiles.map((file) => ({
+          id: file.id,
+          name: file.name,
+          mimeType: file.mimeType,
+          size: file.size,
+          url: `/api/files/${file.id}`,
+        })),
+      });
+      await this.live.send(audience, {
+        type: "message.created",
+        projectId,
+        roomId: room.id,
+        message: decoratedMessage,
+      });
+      return { roomId: room.id, message: decoratedMessage };
+    }
+
+    if (!HOST_JOB_TERMINAL.includes(job.status)) {
+      throw new BadRequestError(
+        `Cannot send a message while the job is ${job.status}`,
+      );
+    }
+
+    // Terminal status (`succeeded`, `failed`, `timed_out`, `cancelled`):
+    // persist the reply message, resume the job in the same machine, workspace,
+    // and branch (rolling back the message if resume is refused, e.g. merged
+    // branch or offline host).
+    const userMessage = await this.messages.create({
+      roomId: room.id,
+      authorId: user.id,
+      body,
+      references: parsed.references,
+      ...(attachments.length ? { attachments } : {}),
+    });
+
+    const decoratedMessage = this.messageService.toResource(userMessage, {
+      mentions: [],
+      reactions: [],
+      attachments: uploadedFiles.map((file) => ({
+        id: file.id,
+        name: file.name,
+        mimeType: file.mimeType,
+        size: file.size,
+        url: `/api/files/${file.id}`,
+      })),
+    });
+
+    // Broadcast the user's reply before `resumeFromReply` creates and
+    // broadcasts the continuation answer so live clients always see them in
+    // chronological order; emit `message.deleted` if resume is refused.
+    await this.live.send(audience, {
+      type: "message.created",
+      projectId,
+      roomId: room.id,
+      message: decoratedMessage,
+    });
+
+    let resumedJobId: string;
+    try {
+      const resumed = await this.jobSessions.resumeFromReply({
+        projectId,
+        job,
+        user,
+        replyText: deliveryText,
+        replyMessageId: userMessage.id,
+      });
+      resumedJobId = resumed.jobId;
+    } catch (error) {
+      await this.messages.deleteById(userMessage.id);
+      await this.live.send(audience, {
+        type: "message.deleted",
+        projectId,
+        roomId: room.id,
+        messageId: userMessage.id,
+      });
+      throw error;
+    }
+
+    const recentAnswers = await this.messages.findMany({
+      where: { roomId: { eq: room.id }, agent: { eq: "job" } },
+      orderBy: [{ column: "id", direction: "desc" }],
+      limit: 5,
+    });
+    const newAnswer = recentAnswers.find(
+      (msg) => msg.agentRun?.jobId === resumedJobId,
+    );
+    const decoratedAnswer = newAnswer
+      ? (await this.messageService.decorate([newAnswer]))[0]
+      : undefined;
+
+    return {
+      roomId: room.id,
+      message: decoratedMessage,
+      ...(decoratedAnswer ? { answer: decoratedAnswer } : {}),
+    };
+  }
+
+  protected async buildJobSessionResource(
+    projectId: number,
+    room: ChatRoom,
+    userId: string,
   ): Promise<AssistantSessionResource> {
     const job = room.hostJobId
       ? await this.hostJobRows.findOne({
@@ -955,18 +1161,41 @@ export class ChatPersonalRoomService {
       };
     }
 
-    const [machine, resolvedModel, prMap, runners] = await Promise.all([
-      job.machineId
-        ? this.machineRows.findOne({
-            where: { id: { eq: job.machineId } },
-          })
-        : Promise.resolve(undefined),
-      this.hostJobService.modelOf(job).catch(() => undefined),
-      this.pullRequests.ofJobs([job]),
-      job.machineId
-        ? this.hostJobService.runnersOf(job.machineId).catch(() => undefined)
-        : Promise.resolve(undefined),
-    ]);
+    const [machine, resolvedModel, prMap, runners, steerPermission] =
+      await Promise.all([
+        job.machineId
+          ? this.machineRows.findOne({
+              where: { id: { eq: job.machineId } },
+            })
+          : Promise.resolve(undefined),
+        this.hostJobService.modelOf(job).catch(() => undefined),
+        this.pullRequests.ofJobs([job]),
+        job.machineId
+          ? this.hostJobService.runnersOf(job.machineId).catch(() => undefined)
+          : Promise.resolve(undefined),
+        this.jobSessions.permissionForJob(projectId, {
+          id: job.id,
+          projectId: job.projectId,
+          machineId: job.machineId ?? undefined,
+          kind: job.kind,
+          status: job.status,
+          startedBy: job.startedBy ?? undefined,
+          subjectType: job.subjectType ?? undefined,
+          subjectId: job.subjectId ?? undefined,
+          queuedAt: job.queuedAt,
+          startedAt: job.startedAt ?? undefined,
+          endedAt: job.endedAt ?? undefined,
+          input: job.input,
+          prompt: job.prompt ?? undefined,
+          args: job.args ?? undefined,
+          cause: job.cause ?? undefined,
+        }),
+      ]);
+    const canSteer = await this.projectSecurity.holds(
+      projectId,
+      userId,
+      steerPermission,
+    );
 
     const sourceMode = job.input.source?.mode ?? "none";
     const branch = job.input.source?.branch ?? job.input.source?.ref;
@@ -1023,6 +1252,8 @@ export class ChatPersonalRoomService {
           : {}),
         ...(job.turns !== undefined ? { turns: job.turns } : {}),
         ...(pokeable ? { pokeable: true } : {}),
+        canSteer,
+        steerPermission,
         ...(prs?.length
           ? {
               pullRequests: prs.map((pr) => ({

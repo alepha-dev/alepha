@@ -92,12 +92,12 @@ describe("prompt runs", () => {
     expect(row.input.session?.resume).toBeUndefined();
     expect(row.input.prompt).toContain(`Work on quest #Q${quest.shortId}`);
     expect(row.input.prompt).toContain("## Where things are");
-    // It opens with the one-shot rule, above the prompt's own words
-    // (#Q4689): nobody answers a job, so it never ends on a question.
+    // It opens with the autonomous one-shot rule, above the prompt's own words
+    // (#Q4689, #Q5598): members may steer mid-run, but it never stalls waiting.
     const prompt = row.input.prompt ?? "";
-    expect(prompt).toContain("the run is one-shot.");
+    expect(prompt).toContain("Treat this run as autonomous");
     expect(prompt).toContain("Never end on a question");
-    expect(prompt.indexOf("the run is one-shot.")).toBeLessThan(
+    expect(prompt.indexOf("Treat this run as autonomous")).toBeLessThan(
       prompt.indexOf("Work on quest"),
     );
   });

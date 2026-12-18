@@ -104,7 +104,7 @@ export class ChatMessageController {
       }),
     },
     handler: async ({ params, user }) =>
-      this.service.attachment(params.projectId, params.fileId, user!.id),
+      this.service.attachment(params.projectId, params.fileId, user!),
   });
 
   uploadChatAttachment = $action({

@@ -69,6 +69,11 @@ export class AgentRunService {
     projectId: number,
     user: UserAccountToken,
     body: AgentRunBody,
+    options?: {
+      allowSucceeded?: boolean;
+      replyMessageId?: string;
+      freshSession?: boolean;
+    },
   ): Promise<{ jobId: string; roomId?: string; url: string }> {
     if (await this.keys.current()) {
       throw new ForbiddenError(
@@ -88,7 +93,9 @@ export class AgentRunService {
       );
     }
     const previous = body.continue
-      ? await this.continuable(projectId, body.continue)
+      ? await this.continuable(projectId, body.continue, {
+          allowSucceeded: options?.allowSucceeded,
+        })
       : undefined;
     const host = previous?.machineId ?? body.host;
     // Pair-level precedence (#Q4879): body > previous on --continue > project default.
@@ -135,7 +142,9 @@ export class AgentRunService {
         ? { mode: kept.mode, ...(kept.ref ? { ref: kept.ref } : {}) }
         : undefined;
     const resumed = previous
-      ? await this.runs.resumeOf(previous, source ?? { mode: "none" })
+      ? await this.runs.resumeOf(previous, source ?? { mode: "none" }, {
+          freshSession: options?.freshSession,
+        })
       : undefined;
     // A conversation is the agent's own (#Q4649): continued on the other
     // agent, the run starts afresh in the same workspace.
@@ -177,6 +186,9 @@ export class AgentRunService {
       job,
       openingPrompt: body.text,
       ...(previous ? { continueJobId: previous.id } : {}),
+      ...(options?.replyMessageId
+        ? { replyMessageId: options.replyMessageId }
+        : {}),
     });
     const project = await this.projects.getById(projectId);
     return {
@@ -193,6 +205,7 @@ export class AgentRunService {
   protected async continuable(
     projectId: number,
     jobId: string,
+    options?: { allowSucceeded?: boolean },
   ): Promise<HostJob> {
     const previous = await this.jobs.findOne({
       where: { id: { eq: jobId } },
@@ -208,7 +221,10 @@ export class AgentRunService {
         `Job ${previous.id} is not a free-text run: continue a prompt's run with lore prompt run --continue`,
       );
     }
-    if (!PromptRunService.CONTINUABLE.includes(previous.status)) {
+    const canContinue =
+      PromptRunService.CONTINUABLE.includes(previous.status) ||
+      (options?.allowSucceeded === true && previous.status === "succeeded");
+    if (!canContinue) {
       throw new BadRequestError(
         `Job ${previous.id} ${previous.status === "succeeded" ? "succeeded" : "has not ended"}: only a job that failed, timed out or was cancelled is continued`,
       );
