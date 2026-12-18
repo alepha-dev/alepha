@@ -293,13 +293,12 @@ describe("the sidebar, derived from capabilities", () => {
     expect(new Set(all).size).toBe(all.length);
   });
 
-  it("gives Errors a danger tone/badge and Stacks a distinct icon from Epics (#Q5477)", ({
+  it("gives Errors a danger badge and Stacks a distinct icon from Epics (#Q5477)", ({
     expect,
   }) => {
     const errors = shell
       .navOf("ship")
       .find((entry) => entry.route === "projectErrors");
-    expect(errors?.tone).toBe("danger");
     expect(errors?.badgeTone).toBe("danger");
 
     const epics = shell

@@ -128,7 +128,6 @@ export class DeployShell {
         permission: "error:read",
         labelKey: "project.menu.errors",
         icon: Bug,
-        tone: "danger",
         group: "work",
         order: 50,
         // Existing inbox items stay reachable with tracking off, including
