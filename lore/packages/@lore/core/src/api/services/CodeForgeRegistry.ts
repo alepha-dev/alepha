@@ -124,6 +124,13 @@ export interface CodeForgeProvider {
     number: number,
   ) => Promise<string[]>;
   /**
+   * Whether the connected repository's credentials can push and merge edits to
+   * `.github/workflows/*` (#Q5570). Omitted or `true` means workflow edits are
+   * permitted; `false` means the forge refuses them (for example a GitHub App
+   * installation that has not approved `workflows: "write"` yet).
+   */
+  canWriteWorkflows?: (row: ProjectRepository) => Promise<boolean>;
+  /**
    * Compares `head` against `base` (commits ahead and behind).
    */
   compareCommits?: (

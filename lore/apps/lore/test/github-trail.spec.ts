@@ -3044,8 +3044,8 @@ describe("work-quest and work-epic on a landing item waiting on a fix (#Q5102)",
   });
 });
 
-describe("pull requests modifying .github/workflows/* (#Q5413)", () => {
-  it("excludes workflow-modifying pull requests from landing batches, surfaces them in stalled and Needs you, and resets on a new head sha", async ({
+describe("pull requests modifying .github/workflows/* (#Q5413, #Q5570)", () => {
+  it("excludes workflow-modifying pull requests when the installation lacks workflows: write, surfaces them in stalled and Needs you, resets on a new head sha, and unlocks on new_permissions_accepted", async ({
     expect,
   }) => {
     const ctx = await setup();
@@ -3054,6 +3054,19 @@ describe("pull requests modifying .github/workflows/* (#Q5413)", () => {
     const wfSha = "a".repeat(40);
     const okSha = "b".repeat(40);
     const cleanSha = "c".repeat(40);
+
+    let workflowsGranted = false;
+    ctx.github.on("GET", /^\/app\/installations\/7$/, () => ({
+      json: {
+        id: 7,
+        permissions: {
+          metadata: "read",
+          contents: "write",
+          pull_requests: "write",
+          ...(workflowsGranted ? { workflows: "write" } : {}),
+        },
+      },
+    }));
 
     const wfPr = ctx.pr({
       id: 9655,
@@ -3107,8 +3120,8 @@ describe("pull requests modifying .github/workflows/* (#Q5413)", () => {
       },
     });
 
-    // Landing excludes #655 (modifies .github/workflows/*) so #656 merges solo
-    // without opening a lore/land batch.
+    // Landing excludes #655 (modifies .github/workflows/* without permission)
+    // so #656 merges solo without opening a lore/land batch.
     const result = await lander.land(ctx.project.id);
     expect(result.outcome).toBe("merged");
     expect(
@@ -3156,8 +3169,25 @@ describe("pull requests modifying .github/workflows/* (#Q5413)", () => {
       ]),
     );
 
-    // Pushing a new commit without workflow edits resets the cached flag so
-    // the PR can land normally.
+    // Accepting new permissions on the installation clears the cached grant
+    // so #655 immediately becomes ready and no longer stalled (#Q5570).
+    workflowsGranted = true;
+    await ctx.deliver("installation", {
+      action: "new_permissions_accepted",
+      installation: { id: 7 },
+    });
+    expect(
+      (await lander.ready(ctx.project.id)).map((it) => it.row.number),
+    ).toContain(655);
+    expect(await lander.stalled(ctx.project.id)).toEqual([]);
+
+    // Flip back to ungranted and reset cache to verify synchronize still
+    // clears the cached row.workflows flag on a new head sha.
+    workflowsGranted = false;
+    await ctx.deliver("installation", {
+      action: "new_permissions_accepted",
+      installation: { id: 7 },
+    });
     await ctx.rows.pullRequests.updateMany(
       { number: { eq: 656 } },
       { state: "merged" },

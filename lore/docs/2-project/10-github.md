@@ -45,18 +45,20 @@ repository removed from the installation. The card then says so, and
 The App sees the repositories it is installed on and nothing else, and Lore
 uses each project's connection for that one repository. It asks GitHub for:
 
-| Permission    | Access | Why                                                                    |
-| ------------- | ------ | ---------------------------------------------------------------------- |
-| Metadata      | read   | Every App has it: the repository's name and default branch.            |
-| Contents      | write  | Agent jobs clone, commit and push; Lore reads workflow files.          |
-| Pull requests | write  | Agent jobs open pull requests and post reviews.                        |
-| Checks        | write  | A pull request's checks, by name, on the quest and the job page.       |
-| Commit status | write  | The same for CI systems that report statuses rather than checks.       |
-| Actions       | write  | Starting, re-running and cancelling workflows from the Workflows page. |
+| Permission    | Access | Why                                                                          |
+| ------------- | ------ | ---------------------------------------------------------------------------- |
+| Metadata      | read   | Every App has it: the repository's name and default branch.                  |
+| Contents      | write  | Agent jobs clone, commit and push; Lore reads workflow files.                |
+| Workflows     | write  | Agent jobs, Fix PR and the lander push and merge `.github/workflows/` edits. |
+| Pull requests | write  | Agent jobs open pull requests and post reviews.                              |
+| Checks        | write  | A pull request's checks, by name, on the quest and the job page.             |
+| Commit status | write  | The same for CI systems that report statuses rather than checks.             |
+| Actions       | write  | Starting, re-running and cancelling workflows from the Workflows page.       |
 
-The App never asks for **Workflows**: nothing done through Lore can change a
-file under `.github/workflows`, and an agent job's push touching one is
-refused by GitHub.
+Installations that have not approved **Workflows** yet keep working for every
+other pull request: Lore falls back to minting tokens without `workflows` and
+leaves pull requests touching `.github/workflows/` for you to merge on GitHub
+until the permission is accepted.
 
 Each token Lore asks GitHub for is narrower than this: scoped to the one
 repository and to the permissions that action needs, and valid one hour at
@@ -183,9 +185,10 @@ run that finds the default branch still red holds it again.
 
 Lore only ever lands a pull request on the repository's own branch, into its
 default branch: one a job of the project opened, or one a member opened. A pull
-request from a fork is never merged, and neither is one that modifies files
-under `.github/workflows/` (Lore's GitHub App never asks for the `workflows`
-permission, so GitHub refuses to push or merge workflow edits through it). Nor
+request from a fork is never merged, and one that modifies files under
+`.github/workflows/` is left for a person when the GitHub App installation has
+not granted **Workflows** (`write`) yet (once granted, Lore pushes, fixes and
+lands workflow edits like any other pull request). Nor
 is one whose job failed, timed out
 or was cancelled, unless a member turns its draft ready after the job ended,
 or lands it with **Land the PR**. To keep a member's pull request out of the next batch,
@@ -194,8 +197,9 @@ person must act on: one **Left out of a landing** (skipped, with the landing
 job's reason), one of a **Landing abandoned**, every one under **Leave for
 review**, a landing pull request still open after its run ended, and the
 stalled ones: a **Draft left by its job**, a **PR of a failed job**, one
-**Ready, not landing**, and one that **Modifies workflows** (to merge on
-GitHub), a member's own included. The others are Lore's to land. Once it merges, the
+**Ready, not landing**, and—when the installation lacks **Workflows**
+write—one that **Modifies workflows** (to merge on GitHub), a member's own
+included. The others are Lore's to land. Once it merges, the
 commits the default branch received are recorded on their quests, as for any
 push.
 
@@ -215,7 +219,8 @@ shell or an agent: `lore job land 118`, or the `job_pull_request_land` MCP
 tool. By its number it lands a member's own pull request too, one no job
 opened, as the five-minute wait would; it is refused with what the pull
 request lacks when Lore would never land it (a draft, a fork's, into another
-branch, or one modifying `.github/workflows/`). A bot asked about a stuck pull request can call either, with the
+branch, or one modifying `.github/workflows/` when the installation lacks
+**Workflows** write). A bot asked about a stuck pull request can call either, with the
 rights of the member who asked.
 
 A landing run's own page shows its batch: each pull request it took, landed or
@@ -229,7 +234,6 @@ its pull requests for review, has no Agent host, or Prompts is off.
 ## What Lore does not do
 
 - It does not merge a pull request from a fork.
-- It does not change workflow files.
 - It does not complete a quest whose work is not done: completing stays your
   call, or the agent's. A quest completed while its pull request is open reads
   **Landing**, and the merge completes it (see

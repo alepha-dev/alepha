@@ -115,8 +115,12 @@ describe("ProjectJobPullRequests", () => {
     alepha = undefined;
   });
 
-  const show = async (resource: HostJobResource, land?: number) => {
-    JobLinkProvider.job = resource;
+  const show = async (
+    resource: HostJobResource,
+    land?: number,
+    polled?: HostJobResource,
+  ) => {
+    JobLinkProvider.job = polled ?? resource;
     JobLinkProvider.landed = [];
     JobLinkProvider.fixed = [];
     JobLinkProvider.refusal = undefined;
@@ -355,8 +359,22 @@ describe("ProjectJobPullRequests", () => {
     cleanup();
     await alepha?.stop();
 
-    // Workflow-modifying failing PR disables Fix PR with an explanation.
+    // Workflow-modifying failing PR allows Fix PR when the installation grants
+    // workflows: write (workflowsBlocked absent), and disables Fix PR with an
+    // explanation when the installation lacks it (workflowsBlocked: true).
     await show(job([pr({ checks: "failing", workflows: true })]));
+    const enabledWorkflowFix = screen.getByTestId(
+      "job-pull-request-fix",
+    ) as HTMLButtonElement;
+    expect(enabledWorkflowFix.disabled).toBe(false);
+    cleanup();
+    await alepha?.stop();
+
+    await show(
+      job([pr({ checks: "failing", workflows: true })], {
+        workflowsBlocked: true,
+      }),
+    );
     const disabledFix = screen.getByTestId(
       "job-pull-request-fix",
     ) as HTMLButtonElement;
@@ -364,5 +382,40 @@ describe("ProjectJobPullRequests", () => {
     expect(disabledFix.getAttribute("aria-label")).toContain(
       ".github/workflows/",
     );
+    cleanup();
+    await alepha?.stop();
+
+    // Polled getJob updates workflowsBlocked both ways (#Q5570):
+    // 1. Initial prop had workflowsBlocked=undefined, poll reports true -> disables.
+    await show(
+      job([pr({ checks: "failing" })]),
+      undefined,
+      job([pr({ checks: "failing", workflows: true })], {
+        workflowsBlocked: true,
+      }),
+    );
+    await waitFor(() => {
+      expect(
+        (screen.getByTestId("job-pull-request-fix") as HTMLButtonElement)
+          .disabled,
+      ).toBe(true);
+    });
+    cleanup();
+    await alepha?.stop();
+
+    // 2. Initial prop had workflowsBlocked=true, poll clears it -> enables.
+    await show(
+      job([pr({ checks: "failing", workflows: true })], {
+        workflowsBlocked: true,
+      }),
+      undefined,
+      job([pr({ checks: "failing", workflows: true })]),
+    );
+    await waitFor(() => {
+      expect(
+        (screen.getByTestId("job-pull-request-fix") as HTMLButtonElement)
+          .disabled,
+      ).toBe(false);
+    });
   });
 });

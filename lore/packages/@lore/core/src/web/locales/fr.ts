@@ -2001,7 +2001,7 @@ export default {
   "statusBar.prs.fixing": "Correction…",
   "statusBar.prs.fixStarted": "Correction de la PR #$1 lancée",
   "statusBar.prs.fixDisabled.workflows":
-    "Modifie .github/workflows/ : l'application GitHub ne peut pas pousser de workflows",
+    "Modifie .github/workflows/ : l'installation GitHub App n'a pas la permission d'écrire les workflows",
   "statusBar.prs.fixDisabled.fork":
     "Provient d'un fork : la correction ne s'exécute que sur les branches de ce dépôt",
   "statusBar.prs.viewOnForge": "Ouvrir les pull requests",

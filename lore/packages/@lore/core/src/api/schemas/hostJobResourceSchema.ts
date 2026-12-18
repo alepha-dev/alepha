@@ -129,6 +129,12 @@ export const hostJobResourceSchema = z.object({
    */
   defaultBranch: z.string().optional(),
   /**
+   * True when open pull requests include `.github/workflows/*` edits and the
+   * connected GitHub App installation lacks `workflows: "write"` (#Q5570),
+   * so Fix PR disables with an explanation.
+   */
+  workflowsBlocked: z.boolean().optional(),
+  /**
    * On a landing run's page (#Q5103): the batch it stacks. Answered by one
    * job's read, never by a list.
    */

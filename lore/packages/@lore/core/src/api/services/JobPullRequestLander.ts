@@ -70,8 +70,8 @@ export interface LandablePullRequest {
  * - `unfinished`: a job's draft whose job ended, none after it.
  * - `failed`: a job's pull request whose job did not succeed.
  * - `idle`: ready, yet no wait armed and no batch open: its edge was lost.
- * - `workflows`: modifies `.github/workflows/`, which the GitHub App has no
- *   permission to push or merge.
+ * - `workflows`: modifies `.github/workflows/` while the GitHub App
+ *   installation lacks `workflows: "write"` permission.
  */
 export type StalledReason = "unfinished" | "failed" | "idle" | "workflows";
 
@@ -220,16 +220,15 @@ export class JobPullRequestLander {
   public static readonly LANDING_SUBJECT = "landing_batch";
 
   /**
-   * The reason shown when a pull request modifies `.github/workflows/`
-   * (#Q5413): the GitHub App has no `workflows` permission.
+   * The reason shown when a pull request modifies `.github/workflows/` and the
+   * installation has not granted `workflows: "write"` (#Q5413, #Q5570).
    */
   public static readonly WORKFLOWS_REASON =
-    "Modifies .github/workflows/: Lore's GitHub App has no workflows permission, so merge it on GitHub";
+    "Modifies .github/workflows/: this GitHub App installation lacks workflows write permission, so merge it on GitHub";
 
   /**
-   * Whether a changed path touches GitHub's workflow directory (#Q5413): the
-   * App never asks for `workflows`, so GitHub refuses both pushing it to
-   * `lore/land` and merging a pull request that modifies it.
+   * Whether a changed path touches GitHub's workflow directory (#Q5413): used
+   * when an installation has not approved `workflows: "write"` yet (#Q5570).
    */
   public static isWorkflowPath(path: unknown): boolean {
     return typeof path === "string" && path.startsWith(".github/workflows/");
@@ -1229,14 +1228,21 @@ export class JobPullRequestLander {
     if (ready.length === 0 || !forge) {
       return ready;
     }
+    const workflowsAllowed = await this.canWriteWorkflows(connection);
     const out: LandablePullRequest[] = [];
     for (const it of ready) {
-      if (await this.modifiesWorkflows(connection, it.row)) {
-        this.log.info("Left for a person: modifies .github/workflows/", {
-          projectId: connection.projectId,
-          codeProvider: connection.codeProvider,
-          number: it.row.number,
-        });
+      if (
+        !workflowsAllowed &&
+        (await this.modifiesWorkflows(connection, it.row))
+      ) {
+        this.log.info(
+          "Left for a person: modifies .github/workflows/ without workflows permission",
+          {
+            projectId: connection.projectId,
+            codeProvider: connection.codeProvider,
+            number: it.row.number,
+          },
+        );
         continue;
       }
       if (it.row.id === include) {
@@ -1261,13 +1267,28 @@ export class JobPullRequestLander {
   }
 
   /**
-   * Public wrapper around {@link modifiesWorkflows} for built-ins such as
-   * `fix-pr` (#Q5545).
+   * Whether the connected repository's credentials can push and merge edits to
+   * `.github/workflows/*` (#Q5570). Forges without a workflow-permission gate
+   * answer `true`.
    */
-  public async touchesWorkflows(
+  public async canWriteWorkflows(
+    connection: ProjectRepository,
+  ): Promise<boolean> {
+    const forge = this.landingForgeOf(connection);
+    if (!forge?.canWriteWorkflows) return true;
+    return await forge.canWriteWorkflows(connection);
+  }
+
+  /**
+   * Whether a pull request is blocked from automated pushes or merges because
+   * it modifies `.github/workflows/*` and the installation lacks
+   * `workflows: "write"` (#Q5570).
+   */
+  public async blocksWorkflows(
     connection: ProjectRepository,
     row: PullRequestRow,
   ): Promise<boolean> {
+    if (await this.canWriteWorkflows(connection)) return false;
     return await this.modifiesWorkflows(connection, row);
   }
 
@@ -1381,6 +1402,9 @@ export class JobPullRequestLander {
       .now()
       .subtract(JobPullRequestLander.STALLED_HOURS, "hour")
       .toISOString();
+    const workflowsAllowed = landable.some((it) => it.row.workflows)
+      ? await this.canWriteWorkflows(connection)
+      : true;
     const out: StalledPullRequest[] = [];
     const pastCutoff: Array<{ it: LandablePullRequest; since: string }> = [];
     for (const it of landable) {
@@ -1394,6 +1418,7 @@ export class JobPullRequestLander {
       if (
         row.state === "open" &&
         row.workflows &&
+        !workflowsAllowed &&
         this.eligible(connection, row)
       ) {
         out.push({
@@ -1443,7 +1468,12 @@ export class JobPullRequestLander {
         });
         continue;
       }
-      if (!row.workflows && this.eligible(connection, row) && !open && !armed) {
+      if (
+        (!row.workflows || workflowsAllowed) &&
+        this.eligible(connection, row) &&
+        !open &&
+        !armed
+      ) {
         out.push({ row, ...(job ? { job } : {}), why: "idle", since });
       }
     }
@@ -1474,10 +1504,14 @@ export class JobPullRequestLander {
   ): Promise<LandablePullRequest[]> {
     const connection = await this.repositories.connectionOf(projectId);
     if (!connection || !this.landingForgeOf(connection)) return [];
+    const landable = await this.landable(projectId, connection);
+    const workflowsAllowed = landable.some((it) => it.row.workflows)
+      ? await this.canWriteWorkflows(connection)
+      : true;
     const candidates: LandablePullRequest[] = [];
-    for (const it of await this.landable(projectId, connection)) {
+    for (const it of landable) {
       if (!this.eligible(connection, it.row)) continue;
-      if (it.row.workflows) continue;
+      if (it.row.workflows && !workflowsAllowed) continue;
       if (
         it.job &&
         it.row.id !== include &&
@@ -1809,10 +1843,16 @@ export class JobPullRequestLander {
     const held = new Set(
       (await this.batches.sourcesOf(batch.id)).map((it) => it.pullRequestId),
     );
+    const workflowsAllowed = await this.canWriteWorkflows(connection);
     let outcome: JobPullRequestLanding = "nothing";
     for (const it of await this.ready(batch.projectId, include)) {
       if (held.has(it.row.id)) continue;
-      if (await this.modifiesWorkflows(connection, it.row)) continue;
+      if (
+        !workflowsAllowed &&
+        (await this.modifiesWorkflows(connection, it.row))
+      ) {
+        continue;
+      }
       const lone = await this.lone(connection, policy, it.row);
       if (lone === "merged" || lone === "auto-merge") {
         outcome = outcome === "merged" ? outcome : lone;
@@ -2465,9 +2505,9 @@ export class JobPullRequestLander {
         `Pull request #${row.number} is not one Lore lands`,
       );
     }
-    if (await this.modifiesWorkflows(connection, row)) {
+    if (await this.blocksWorkflows(connection, row)) {
       throw new BadRequestError(
-        `Pull request #${row.number} modifies .github/workflows/: Lore's GitHub App has no workflows permission, so merge it on GitHub`,
+        `Pull request #${row.number} modifies .github/workflows/: this GitHub App installation lacks workflows write permission, so merge it on GitHub`,
       );
     }
     await this.refuseOpenBatch(request.projectId);
@@ -2544,9 +2584,9 @@ export class JobPullRequestLander {
         `A job is still working on ${branch}: Lore lands it once that job ends`,
       );
     }
-    if (await this.modifiesWorkflows(connection, row)) {
+    if (await this.blocksWorkflows(connection, row)) {
       throw new BadRequestError(
-        `Pull request #${row.number} modifies .github/workflows/: Lore's GitHub App has no workflows permission, so merge it on GitHub`,
+        `Pull request #${row.number} modifies .github/workflows/: this GitHub App installation lacks workflows write permission, so merge it on GitHub`,
       );
     }
     await this.refuseOpenBatch(job.projectId);
@@ -2580,7 +2620,7 @@ export class JobPullRequestLander {
     if (done.outcome === "nothing") {
       await this.refuseOpenBatch(projectId);
       throw new BadRequestError(
-        "No job pull request is ready to land: each is a draft, still has a job at work on its branch, ended with its job failed, was skipped by a landing run at its current head, or modifies .github/workflows/",
+        "No job pull request is ready to land: each is a draft, still has a job at work on its branch, ended with its job failed, was skipped by a landing run at its current head, or modifies .github/workflows/ without workflows write permission",
       );
     }
     return {
@@ -2623,6 +2663,7 @@ export class JobPullRequestLander {
     fixing: Array<{ number: number; jobId: string }>;
     skippedNumbers: Set<number>;
     defaultBranch?: string;
+    workflowsBlocked?: boolean;
   }> {
     const empty = {
       landing: [],
@@ -2679,11 +2720,15 @@ export class JobPullRequestLander {
         });
       }
     }
+    const workflowsBlocked = rows.some((row) => row.workflows)
+      ? !(await this.canWriteWorkflows(connection))
+      : false;
     return {
       landing,
       fixing,
       skippedNumbers,
       defaultBranch: connection.defaultBranch,
+      ...(workflowsBlocked ? { workflowsBlocked: true } : {}),
     };
   }
 

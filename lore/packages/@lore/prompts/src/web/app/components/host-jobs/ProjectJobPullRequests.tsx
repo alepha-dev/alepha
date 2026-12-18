@@ -76,6 +76,7 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
           landing: job.landing ?? [],
           fixing: job.fixing ?? [],
           defaultBranch: job.defaultBranch,
+          workflowsBlocked: Boolean(job.workflowsBlocked),
         };
       },
       enabled: live,
@@ -89,6 +90,9 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
   const landing = read.data?.landing ?? props.job.landing ?? [];
   const fixing = read.data?.fixing ?? props.job.fixing ?? [];
   const defaultBranch = read.data?.defaultBranch ?? props.job.defaultBranch;
+  const workflowsBlocked = read.data
+    ? read.data.workflowsBlocked
+    : Boolean(props.job.workflowsBlocked);
   const canUpdateQuest = project ? rank.can("quest:update") : true;
   // A job still queued or running lands its own pull request.
   const ended = props.job.status !== "queued" && props.job.status !== "running";
@@ -340,11 +344,12 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
                 (pr.mergeableState === "dirty" ||
                   pr.checks === "failing" ||
                   Boolean(pr.skipped));
-              const fixDisabledMessage = pr.workflows
-                ? tr("statusBar.prs.fixDisabled.workflows")
-                : pr.headRef.includes(":")
-                  ? tr("statusBar.prs.fixDisabled.fork")
-                  : undefined;
+              const fixDisabledMessage =
+                pr.workflows && workflowsBlocked
+                  ? tr("statusBar.prs.fixDisabled.workflows")
+                  : pr.headRef.includes(":")
+                    ? tr("statusBar.prs.fixDisabled.fork")
+                    : undefined;
               return (
                 <span className="flex flex-wrap items-center gap-1.5">
                   <Button

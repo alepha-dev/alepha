@@ -211,12 +211,15 @@ export class ProjectStatusBarService {
 
     const landingBusy = landing.open === true && !landing.held;
     const defaultBranch = connection.defaultBranch;
+    const workflowsAllowed = rows.some((row) => row.workflows)
+      ? await this.lander.canWriteWorkflows(connection)
+      : true;
 
     const items = rows.map((row) => {
       const state = this.pullRequestStates.stateOf(row);
       const skipped = skippedIds.has(row.id);
       const isFork = row.headRef.includes(":");
-      const isWorkflows = Boolean(row.workflows);
+      const isWorkflows = Boolean(row.workflows) && !workflowsAllowed;
       const inOpenBatch = openBatchPrIds.has(row.id);
       const fixJobId = this.lander.fixJobIdFor(row, activeWrites);
       const otherWriteActive =
