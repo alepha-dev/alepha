@@ -553,6 +553,26 @@ Native pull requests on Lore Git repositories, when **Build** is on. See
 | `lore pr close <number>`   | Close an open pull request, or pass `--reopen` to reopen a closed one.                                                                                  |
 | `lore pr merge <number>`   | Merge an open pull request (`--strategy ff\|squash`, `--expected-head-sha`, `--delete-branch`, `--commit-message`).                                     |
 
+### CI pipelines, runs, and secrets
+
+See [CI pipelines](/lore/docs/build-ci).
+
+| Command                          | What it does                                                                                  | Flags                                                             |
+| -------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `lore ci pipelines`              | List DB-defined CI pipelines configured for a repository.                                     | `--repo`, `--output`                                              |
+| `lore ci runs`                   | List recent CI runs for a repository.                                                         | `--repo`, `--pipeline`, `--ref`, `--event`, `--status`, `--limit` |
+| `lore ci run <run>`              | Show a CI run by UUID or `#runNumber`, including its DAG jobs and step summaries.             | `--repo`, `--output`                                              |
+| `lore ci logs <jobId>`           | Show logs for a CI job, optionally filtered to one step or tailed.                            | `--repo`, `--step`, `--tail`, `--output`                          |
+| `lore ci dispatch <pipeline>`    | Manually dispatch an enabled CI pipeline that declares a `dispatch` trigger.                  | `--repo`, `--ref`, `--inputs`, `--wait`, `--output`               |
+| `lore ci cancel <run>`           | Cancel a queued or running CI run and its active jobs.                                        | `--repo`, `--output`                                              |
+| `lore ci rerun <run>`            | Rerun a CI run (all jobs fresh, or only failed jobs with `--failed`).                         | `--repo`, `--failed`, `--output`                                  |
+| `lore ci pipeline create <slug>` | Create a DB-defined CI pipeline from a JSON file (`code:admin`).                              | `--repo`, `--file` / `-f`, `--output`                             |
+| `lore ci pipeline update <slug>` | Update, enable, or disable a DB-defined CI pipeline (`code:admin`).                           | `--repo`, `--file` / `-f`, `--enable`, `--disable`, `--output`    |
+| `lore ci pipeline delete <slug>` | Delete a DB-defined CI pipeline (`code:admin`); historical runs stay visible.                 | `--repo`, `--output`                                              |
+| `lore ci secret set <NAME>`      | Set an encrypted CI secret (`ci:secrets`), reading the value hidden from `/dev/tty` or stdin. | `--unprotected`, `--output`                                       |
+| `lore ci secret list`            | List encrypted CI secret names and protection metadata (`ci:secrets`).                        | `--output`                                                        |
+| `lore ci secret delete <NAME>`   | Delete an encrypted CI secret (`ci:secrets`).                                                 | `--output`                                                        |
+
 ## Apps and deploys
 
 These commands build and deploy the app in the current directory, which has to

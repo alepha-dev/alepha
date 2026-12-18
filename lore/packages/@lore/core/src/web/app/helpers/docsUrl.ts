@@ -22,6 +22,7 @@ const DOCS_ROOT = "https://alepha.dev/lore/docs";
 const GUIDES = [
   "agents-assistant",
   "agents-prompts",
+  "build-ci",
   "ship-artifacts",
   "ship-cloudflare-token",
   "project-accounts",

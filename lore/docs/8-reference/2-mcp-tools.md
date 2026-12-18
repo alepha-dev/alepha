@@ -279,27 +279,35 @@ webhook channel and react in whatever it calls. See
 A project's git repositories, when Build is on. Code itself goes through git:
 clone with `lore clone`, which sets up the credentials.
 
-| Tool               | What it does                                                                                                                                     |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `code_repo_list`   | The project's repositories, with their clone URLs.                                                                                               |
-| `code_repo_create` | Create an empty repository. An agent's connection cannot: run `lore code repo create`.                                                           |
-| `code_repo_delete` | Delete a repository. An agent's connection cannot: run `lore code repo delete`.                                                                  |
-| `code_tree`        | A folder of a repository at a branch, tag or commit.                                                                                             |
-| `code_file`        | A file, 200 numbered lines a call (`start_line`, `end_line`).                                                                                    |
-| `code_log`         | The history, 30 a page, of one file or folder when `path` is given.                                                                              |
-| `code_commit`      | One commit: message, parents, quests and changed files.                                                                                          |
-| `code_diff`        | Two revisions: the changed files, or one `path`'s unified diff.                                                                                  |
-| `code_blame`       | Each line's commit and quests, 200 lines a call; `pending` asks again.                                                                           |
-| `code_status_set`  | Upsert a commit status (`sha`, `context`, `state`, optional `description` and `targetUrl`). Refused to agent job keys and chat agents.           |
-| `pr_list`          | List pull requests in a Lore repository (`state`, `head`, `base`, `author`).                                                                     |
-| `pr_get`           | Read a pull request's metadata, reviews, comments, statuses, and optional bounded unified `diff`.                                                |
-| `pr_create`        | Open a pull request (`head`, `base`, `title`, optional `body`, `draft`).                                                                         |
-| `pr_update`        | Update a pull request's `title`, `body`, or `base`.                                                                                              |
-| `pr_ready`         | Mark a draft pull request ready for review, or pass `draft: true` to convert to draft.                                                           |
-| `pr_comment`       | Post a general comment, inline diff comment (`path`, `side`, `line`), reply (`parentId`), or toggle thread resolution (`commentId`, `resolved`). |
-| `pr_review`        | Submit an `approved`, `changes_requested`, or `commented` review with optional `body`.                                                           |
-| `pr_close`         | Close an open pull request, or pass `reopen: true` to reopen a closed one.                                                                       |
-| `pr_merge`         | Merge an open pull request (`ff` or `squash`, optional `expectedHeadSha`, `deleteBranch`). Refused to agent job keys and chat agents.            |
+| Tool               | What it does                                                                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `code_repo_list`   | The project's repositories, with their clone URLs.                                                                                                     |
+| `code_repo_create` | Create an empty repository. An agent's connection cannot: run `lore code repo create`.                                                                 |
+| `code_repo_delete` | Delete a repository. An agent's connection cannot: run `lore code repo delete`.                                                                        |
+| `code_tree`        | A folder of a repository at a branch, tag or commit.                                                                                                   |
+| `code_file`        | A file, 200 numbered lines a call (`start_line`, `end_line`).                                                                                          |
+| `code_log`         | The history, 30 a page, of one file or folder when `path` is given.                                                                                    |
+| `code_commit`      | One commit: message, parents, quests and changed files.                                                                                                |
+| `code_diff`        | Two revisions: the changed files, or one `path`'s unified diff.                                                                                        |
+| `code_blame`       | Each line's commit and quests, 200 lines a call; `pending` asks again.                                                                                 |
+| `code_status_set`  | Upsert a commit status (`sha`, `context`, `state`, optional `description` and `targetUrl`). Refused to agent job keys and chat agents.                 |
+| `pr_list`          | List pull requests in a Lore repository (`state`, `head`, `base`, `author`).                                                                           |
+| `pr_get`           | Read a pull request's metadata, reviews, comments, statuses, and optional bounded unified `diff`.                                                      |
+| `pr_create`        | Open a pull request (`head`, `base`, `title`, optional `body`, `draft`).                                                                               |
+| `pr_update`        | Update a pull request's `title`, `body`, or `base`.                                                                                                    |
+| `pr_ready`         | Mark a draft pull request ready for review, or pass `draft: true` to convert to draft.                                                                 |
+| `pr_comment`       | Post a general comment, inline diff comment (`path`, `side`, `line`), reply (`parentId`), or toggle thread resolution (`commentId`, `resolved`).       |
+| `pr_review`        | Submit an `approved`, `changes_requested`, or `commented` review with optional `body`.                                                                 |
+| `pr_close`         | Close an open pull request, or pass `reopen: true` to reopen a closed one.                                                                             |
+| `pr_merge`         | Merge an open pull request (`ff` or `squash`, optional `expectedHeadSha`, `deleteBranch`). Refused to agent job keys and chat agents.                  |
+| `ci_pipeline_list` | List DB-defined Lore CI pipelines configured for a Lore Git repository.                                                                                |
+| `ci_run_list`      | List recent Lore CI runs with optional `pipeline`, `ref`, `event`, `status`, and `limit` filters.                                                      |
+| `ci_run_get`       | Read a Lore CI run by UUID or `#runNumber`, including its DAG jobs and per-step summaries.                                                             |
+| `ci_job_logs`      | Read logs for a Lore CI job, with optional `step` filtering on step markers and `tail` line limiting.                                                  |
+| `ci_run`           | Agent job-key only: spawn or promote a child Lore CI run for an enabled `pull_request` pipeline inside the job's own write slot (`waitSeconds <= 30`). |
+| `ci_dispatch`      | Manually dispatch an enabled Lore CI pipeline that declares a `dispatch` trigger (`ref`, optional `inputs`).                                           |
+| `ci_cancel`        | Cancel a queued or running Lore CI run and its active jobs.                                                                                            |
+| `ci_rerun`         | Rerun a Lore CI run (`failed: true` copies succeeded jobs intact and reruns only failed jobs).                                                         |
 
 ## Apps and telemetry
 
