@@ -549,10 +549,82 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
       "Assign",
       "Epic",
       "Export",
+      "Copy ID",
       "Shelve",
       "Unshelve",
       "Delete",
     ]);
+  });
+
+  describe("Copy ID (#Q5524)", () => {
+    it("copies a single selected quest reference with toast feedback and keeps selection", async ({
+      expect,
+    }) => {
+      const copied: string[] = [];
+      const originalClipboard = navigator.clipboard;
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (text: string) => {
+            copied.push(text);
+          },
+        },
+      });
+      onTestFinished(() => {
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value: originalClipboard,
+        });
+      });
+
+      await mount([
+        questOf(1, "Anchor quest"),
+        questOf(4049, "First quest"),
+        questOf(4042, "Second quest"),
+      ]);
+      selectRow(4049);
+
+      fireEvent.click(await screen.findByRole("button", { name: "Copy ID" }));
+
+      await waitFor(() => expect(copied).toEqual(["#Q4049"]));
+      expect(await screen.findByText("Copied #Q4049")).toBeTruthy();
+      expect(screen.getByText("1 selected")).toBeTruthy();
+    });
+
+    it("copies multiple selected quest references joined by ', ' and keeps selection", async ({
+      expect,
+    }) => {
+      const copied: string[] = [];
+      const originalClipboard = navigator.clipboard;
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (text: string) => {
+            copied.push(text);
+          },
+        },
+      });
+      onTestFinished(() => {
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value: originalClipboard,
+        });
+      });
+
+      await mount([
+        questOf(1, "Anchor quest"),
+        questOf(4049, "First quest"),
+        questOf(4042, "Second quest"),
+      ]);
+      selectRow(4049);
+      selectRow(4042);
+
+      fireEvent.click(await screen.findByRole("button", { name: "Copy ID" }));
+
+      await waitFor(() => expect(copied).toEqual(["#Q4049, #Q4042"]));
+      expect(await screen.findByText("Copied #Q4049, #Q4042")).toBeTruthy();
+      expect(screen.getByText("2 selected")).toBeTruthy();
+    });
   });
 
   describe("Assign and Epic (#Q3714)", () => {
