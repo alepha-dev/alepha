@@ -3,16 +3,21 @@ import { useAlepha, useInject, useStore } from "alepha/react";
 import { useHead } from "alepha/react/head";
 import { useI18n } from "alepha/react/i18n";
 import { NestedView, useRouter, useRouterState } from "alepha/react/router";
-import { Cog } from "lucide-react";
-import { type CSSProperties, useEffect } from "react";
+import { type CSSProperties, useEffect, useSyncExternalStore } from "react";
 
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
 import { pageCrumbAtom } from "../../atoms/pageCrumbAtom.ts";
 import { projectCreateOpenAtom } from "../../atoms/projectCreateOpenAtom.ts";
-import { lastModePath, rememberModePath } from "../../helpers/modeHistory.ts";
 import {
+  lastModePath,
+  matchAllowedPath,
+  rememberModePath,
+} from "../../helpers/modeHistory.ts";
+import {
+  PROJECT_MODE_KEY,
   type ProjectModeContribution,
   ProjectShellRegistry,
+  SETTINGS_MODE_KEY,
 } from "../../registries/ProjectShellRegistry.ts";
 import { ProjectTrail } from "../../services/ProjectTrail.ts";
 import HeaderActions from "../shared/header/HeaderActions.tsx";
@@ -32,6 +37,9 @@ import ProjectInboxButton from "./ProjectInboxButton.tsx";
 import ProjectModeSwitch from "./ProjectModeSwitch.tsx";
 import ProjectPageSkeleton from "./ProjectPageSkeleton.tsx";
 import ProjectRail from "./ProjectRail.tsx";
+import ProjectSettingsSidebar, {
+  type ProjectSettingsSidebarSection,
+} from "./ProjectSettingsSidebar.tsx";
 import ProjectSwitcher from "./ProjectSwitcher.tsx";
 import ProjectViewNavPublisher from "./ProjectViewNavPublisher.tsx";
 import { ROUTES_FULL_WIDTH } from "./projectViewRoutes.ts";
@@ -39,7 +47,16 @@ import { visibleSettingsTabs } from "./settings/projectSettingsSections.ts";
 import ProjectStatusBar from "./status-bar/ProjectStatusBar.tsx";
 import { useLeavingProject } from "./useLeavingProject.ts";
 
+const subscribeHydration = () => () => {};
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
+
 const ProjectView = () => {
+  const isClient = useSyncExternalStore(
+    subscribeHydration,
+    getClientSnapshot,
+    getServerSnapshot,
+  );
   const routerState = useRouterState();
   // Untyped on purpose: this navigates to a name or href a module
   // supplies at runtime (a registry entry, a search row), which core's
@@ -101,14 +118,13 @@ const ProjectView = () => {
   // is what stops the palette disagreeing with the sidebar about what pages
   // exist.
   //
-  // Five bands, unlabelled (`NavGroup.label` omitted on purpose, the great
+  // Four bands, unlabelled (`NavGroup.label` omitted on purpose, the great
   // rename Task 9):
   //
   //   Activity  Activity
   //   Work      Quests, Kanban, Epics, Feedback, Errors
   //   Record    Folios, Releases, Reports
   //   Ops       Apps, Artifacts, Uptime
-  //   Settings
   //
   // Work is ordered chosen-then-arrived: Quests and Epics are what you put in,
   // Feedback and Errors turn up on their own and need a verdict. They share
@@ -130,8 +146,8 @@ const ProjectView = () => {
   // folio is.
   //
   // Groups with no items are dropped by the `.filter` below, so a project with
-  // every capability off still renders a clean sidebar: Activity, Reports and
-  // Settings.
+  // every capability off still renders a clean sidebar: Dashboard, Activity
+  // and Reports (Settings lives in its own sidebar mode, #Q5603).
   // The hover "+" of a sidebar entry: the create item that names its route,
   // opening exactly what that row of the header's "+" menu opens. The dialog
   // itself stays mounted once, in `ProjectActionsCreateButton`, which reads
@@ -183,40 +199,43 @@ const ProjectView = () => {
       .sort((a, b) => a.order - b.order)
       .map(toItem);
 
-  const settingsItem: NavGroup["items"][number] = {
-    // A collapsible group since #Q2565, where it used to be one link
-    // into a page carrying its own second nav rail. The shell opens it
-    // by itself while one of its children is the active route, and a
-    // section whose capability is off is not listed: its master switch
-    // is in General, which always is.
-    label: tr("project.menu.settings"),
-    icon: Cog,
-    tone: "neutral",
-    children: shell.settingsSections().flatMap((section) => {
+  const visibleSettingsTabRoutes = new Set<string>();
+  const visibleSettingsTabHrefs: string[] = [];
+  const settingsSections: ProjectSettingsSidebarSection[] = shell
+    .settingsSections()
+    .flatMap((section) => {
       const tabs = visibleSettingsTabs(section, project, context.get);
       const first = tabs[0];
       if (!first) return [];
+      for (const tab of tabs) {
+        visibleSettingsTabRoutes.add(tab.route);
+        visibleSettingsTabHrefs.push(
+          router.path(tab.route, { params: { projectSlug } }),
+        );
+      }
       return [
         {
+          key: section.key,
           label: tr(section.labelKey),
           icon: section.icon,
           href: router.path(first.route, { params: { projectSlug } }),
           active: activeSettings?.section.key === section.key,
         },
       ];
-    }),
-  };
+    });
 
   // Activity is a group of one, above Work, so the separator the groups
-  // already draw falls between it and Quests. Settings is pinned to the
-  // sticky sidebar footer (`footerNav`, #Q5477) so it stays anchored across
-  // sparse and full-suite projects alike, while `publishedNav` still passes
-  // it to `ProjectViewNavPublisher` for the ⌘K palette.
+  // already draw falls between it and Quests. Settings moved out of the footer
+  // into its own sidebar mode entered by the project block's cog (#Q5603),
+  // while `publishedNav` keeps every visible settings section listed in the
+  // ⌘K command palette in every mode.
   const nav: NavGroup[] = NAV_BANDS.map((band) => ({
     items: itemsOf(band),
   })).filter((group) => group.items.length > 0);
-  const footerNav: NavGroup["items"] = [settingsItem];
-  const publishedNav: NavGroup[] = [...nav, { items: footerNav }];
+  const publishedNav: NavGroup[] = [
+    ...nav,
+    ...(settingsSections.length > 0 ? [{ items: settingsSections }] : []),
+  ];
   // Use the monogram hash hue only when the project has no uploaded icon;
   // a custom logo falls back to the active theme's `--primary` so a green
   // logo never gets a mismatched red/pink hash glow (#Q5513).
@@ -226,9 +245,69 @@ const ProjectView = () => {
         "--lore-project-glow": projectAccentColor(project.slug),
       } as CSSProperties);
 
+  const inSettings = activeMode.key === SETTINGS_MODE_KEY;
+  const dashboardHref = router.path("projectDashboard", {
+    params: { projectSlug },
+  });
+  const settingsRootHref = router.path("projectSettingsBanner", {
+    params: { projectSlug },
+  });
+  const firstSettingsHref = settingsSections[0]?.href ?? settingsRootHref;
+  const allowedProjectPrefixes = [
+    ...nav.flatMap((group) =>
+      group.items.flatMap((item) =>
+        item.href && item.href !== dashboardHref ? [item.href] : [],
+      ),
+    ),
+    `${dashboardHref}/dashboards`,
+  ];
+  const allowedSettingsPrefixes = [
+    ...visibleSettingsTabHrefs.filter((href) => href !== settingsRootHref),
+    ...(visibleSettingsTabRoutes.has("projectSettingsMachines")
+      ? [`${dashboardHref}/machines`]
+      : []),
+    ...(visibleSettingsTabRoutes.has("projectSettingsPrompts")
+      ? [`${dashboardHref}/prompts`]
+      : []),
+    ...(visibleSettingsTabRoutes.has("projectSettingsPromptJobs")
+      ? [`${dashboardHref}/jobs`]
+      : []),
+  ];
+  const resolveProjectHref = (): string => {
+    const remembered = lastModePath(projectSlug, PROJECT_MODE_KEY);
+    if (
+      remembered &&
+      matchAllowedPath(remembered, allowedProjectPrefixes, [dashboardHref])
+    ) {
+      return remembered;
+    }
+    return dashboardHref;
+  };
+  const resolveSettingsHref = (): string => {
+    const remembered = lastModePath(projectSlug, SETTINGS_MODE_KEY);
+    if (
+      remembered &&
+      matchAllowedPath(remembered, allowedSettingsPrefixes, [settingsRootHref])
+    ) {
+      return remembered;
+    }
+    return firstSettingsHref;
+  };
+  // Guarded with `isClient` so SSR and initial hydration agree on `dashboardHref`
+  // before reading `sessionStorage`, avoiding a React hydration mismatch on `<Link href>`.
+  const backToProjectHref = isClient ? resolveProjectHref() : dashboardHref;
+  const handleOpenSettings = () => {
+    if (inSettings) return;
+    void router.push(resolveSettingsHref());
+  };
+
   const offeredModes = shell.offeredModes(project, context);
   const handleSelectMode = (mode: ProjectModeContribution) => {
     if (mode.key === activeMode.key) return;
+    if (mode.key === PROJECT_MODE_KEY) {
+      void router.push(resolveProjectHref());
+      return;
+    }
     const remembered = lastModePath(projectSlug, mode.key);
     if (remembered) {
       void router.push(remembered);
@@ -248,6 +327,14 @@ const ProjectView = () => {
       />
     ) : undefined;
   const ActiveSidebar = activeMode.sidebar;
+  const sidebarContent = inSettings ? (
+    <ProjectSettingsSidebar
+      backHref={backToProjectHref}
+      sections={settingsSections}
+    />
+  ) : ActiveSidebar ? (
+    <ActiveSidebar />
+  ) : undefined;
 
   // The trail is `ProjectTrail`'s, which the document title reads too
   // (#Q3408): one computation, so the header and the tab cannot disagree.
@@ -297,10 +384,15 @@ const ProjectView = () => {
               navStyle="tiles"
               sidebarClassName="lore-project-sidebar"
               sidebarStyle={sidebarStyle}
-              brand={<ProjectSwitcher modeSwitch={modeSwitch} />}
+              brand={
+                <ProjectSwitcher
+                  modeSwitch={modeSwitch}
+                  settingsActive={inSettings}
+                  onOpenSettings={handleOpenSettings}
+                />
+              }
               nav={nav}
-              sidebarContent={ActiveSidebar ? <ActiveSidebar /> : undefined}
-              footerNav={footerNav}
+              sidebarContent={sidebarContent}
               breadcrumbs={breadcrumbs}
               topbarActions={
                 <>

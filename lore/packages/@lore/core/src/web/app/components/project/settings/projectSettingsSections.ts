@@ -19,6 +19,7 @@ import {
   type ProjectRankSource,
 } from "../../../helpers/projectRank.ts";
 import type { ProjectShellContext } from "../capabilityNav.ts";
+import { ROUTES_MACHINE } from "../projectViewRoutes.ts";
 
 type ProjectCapabilitySubject = Pick<ProjectResource, "capabilities"> &
   ProjectRankSource;
@@ -83,13 +84,13 @@ export interface SettingsTab {
 export interface SettingsSectionDef {
   key: string;
   /**
-   * Position in the Settings group, ascending: General 10, Members 20,
+   * Position in the Settings sidebar, ascending: General 10, Members 20,
    * Machines 24, Accounts 25, Notifications 26, then each capability's section
    * as its module registers it.
    */
   order: number;
   /**
-   * The section's name in the Settings group: General, Members, Machines,
+   * The section's name in the Settings sidebar: General, Members, Machines,
    * Accounts, Notifications, then Remember and Prompts.
    */
   labelKey:
@@ -110,11 +111,11 @@ export interface SettingsSectionDef {
 }
 
 /**
- * Project settings, one section per child of the sidebar's Settings group
+ * Project settings, one section per row of the Settings mode sidebar (#Q5603)
  * and one tab per route (#Q2565, folio #F1352).
  *
  * Replaces the second nav rail `ProjectSettings` drew beside the sidebar:
- * sections go in the sidebar, their pages go in tabs, so the group stays
+ * sections go in the sidebar, their pages go in tabs, so the list stays
  * short whatever a section grows.
  *
  * These are Core's five; each capability's section is its module's, through
@@ -174,6 +175,7 @@ export const CORE_SETTINGS_SECTIONS: SettingsSectionDef[] = [
         labelKey: "project.settings.nav.machines",
         requires: "machine:read",
         fullWidth: true,
+        alsoOn: ROUTES_MACHINE,
       },
     ],
   },

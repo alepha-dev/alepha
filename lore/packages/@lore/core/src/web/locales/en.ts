@@ -532,6 +532,7 @@ export default {
     "Are you sure you want to leave $1? Quests you have not completed will be released to other members.",
   "project.settings.leave.modal.cancel": "Cancel",
   "project.settings.leave.modal.submit": "Leave project",
+  "project.settings.back": "Back to project",
   "project.settings.general.title": "Project",
   "project.settings.nav.general": "General",
   "project.settings.nav.members": "Members",

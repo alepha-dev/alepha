@@ -15,6 +15,7 @@ import { projectNavAtom } from "../../atoms/projectNavAtom.ts";
 import {
   clearModeHistory,
   lastModePath,
+  matchAllowedPath,
   rememberModePath,
 } from "../../helpers/modeHistory.ts";
 import { hasCapability } from "../../helpers/projectCapabilities.ts";
@@ -23,6 +24,7 @@ import {
   PROJECT_MODE_KEY,
   type ProjectModeContribution,
   ProjectShellRegistry,
+  SETTINGS_MODE_KEY,
 } from "../../registries/ProjectShellRegistry.ts";
 import { I18n } from "../../services/I18n.ts";
 import type { ProjectShellContext } from "./capabilityNav.ts";
@@ -131,15 +133,24 @@ describe("Project sidebar modes (#Q5577)", () => {
     get: (atom) => app.store.get(atom),
   });
 
-  it("derives the active mode from the route, defaulting Settings and unknown routes to Project", async ({
+  it("derives the active mode from the route, matching Settings routes to Settings mode and unknown routes to Project", async ({
     expect,
   }) => {
     const { registry } = await boot();
 
     expect(registry.modeFor("projectDashboard").key).toBe(PROJECT_MODE_KEY);
-    expect(registry.modeFor("projectSettingsGeneral").key).toBe(
-      PROJECT_MODE_KEY,
+    expect(registry.modeFor("projectSettings").key).toBe(SETTINGS_MODE_KEY);
+    expect(registry.modeFor("projectSettingsBanner").key).toBe(
+      SETTINGS_MODE_KEY,
     );
+    expect(registry.modeFor("projectSettingsCapabilities").key).toBe(
+      SETTINGS_MODE_KEY,
+    );
+    expect(registry.modeFor("projectSettingsMembers").key).toBe(
+      SETTINGS_MODE_KEY,
+    );
+    expect(registry.modeFor("machineOverview").key).toBe(SETTINGS_MODE_KEY);
+    expect(registry.modeFor("machineSettings").key).toBe(SETTINGS_MODE_KEY);
     expect(registry.modeFor("").key).toBe(PROJECT_MODE_KEY);
     expect(registry.modeFor("projectChat").key).toBe("chat");
     expect(registry.modeFor("projectChatRoom").key).toBe("chat");
@@ -194,14 +205,102 @@ describe("Project sidebar modes (#Q5577)", () => {
 
     rememberModePath("acme", "project", "/acme/quests/42?tab=discussion");
     rememberModePath("acme", "chat", "/acme/chat/general");
+    rememberModePath("acme", "settings", "/acme/settings/members");
     rememberModePath("beta", "project", "/beta/folios");
 
     expect(lastModePath("acme", "project")).toBe(
       "/acme/quests/42?tab=discussion",
     );
     expect(lastModePath("acme", "chat")).toBe("/acme/chat/general");
+    expect(lastModePath("acme", "settings")).toBe("/acme/settings/members");
     expect(lastModePath("beta", "project")).toBe("/beta/folios");
     expect(lastModePath("beta", "chat")).toBeUndefined();
+    expect(lastModePath("beta", "settings")).toBeUndefined();
+  });
+
+  it("validates remembered paths against currently-offered prefixes so disabled capabilities fall back cleanly (#Q5603)", ({
+    expect,
+  }) => {
+    expect(
+      matchAllowedPath(
+        "/acme/folios/12?dir=3",
+        ["/acme/quests", "/acme/folios"],
+        ["/acme"],
+      ),
+    ).toBe(true);
+    expect(
+      matchAllowedPath("/acme/folios/12?dir=3", ["/acme/quests"], ["/acme"]),
+    ).toBe(false);
+    expect(matchAllowedPath("/acme", ["/acme/quests"], ["/acme"])).toBe(true);
+    expect(
+      matchAllowedPath("/acme/quests-extra", ["/acme/quests"], ["/acme"]),
+    ).toBe(false);
+    expect(
+      matchAllowedPath(
+        "/acme/settings/prompts",
+        ["/acme/settings/members"],
+        ["/acme/settings"],
+      ),
+    ).toBe(false);
+    expect(
+      matchAllowedPath(
+        "/acme/settings",
+        ["/acme/settings/members"],
+        ["/acme/settings"],
+      ),
+    ).toBe(true);
+  });
+
+  it("leaves every segment unselected while Settings mode is active and lets any segment leave Settings (#Q5603)", async ({
+    expect,
+  }) => {
+    const { alepha: app, registry } = await boot();
+    const project = {
+      ...projectFixture({
+        id: 1,
+        slug: "acme",
+        capabilities: ["chat"],
+      }),
+      permissions: ["project:read", "chat:read"],
+    };
+    const ctx = makeContext(app);
+    const modes = registry.offeredModes(project, ctx);
+    const selected: ProjectModeContribution[] = [];
+
+    render(
+      <AlephaContext.Provider value={app}>
+        <TooltipProvider>
+          <SidebarProvider>
+            <ProjectModeSwitch
+              modes={modes}
+              activeMode={SETTINGS_MODE_KEY}
+              context={ctx}
+              onSelect={(mode) => selected.push(mode)}
+            />
+          </SidebarProvider>
+        </TooltipProvider>
+      </AlephaContext.Provider>,
+    );
+
+    const seg = screen.getByTestId("project-mode-switch");
+    expect(seg.querySelector('[data-slot="segmented-thumb"]')).toBeNull();
+    const radios = screen.getAllByRole("radio");
+    expect(radios).toHaveLength(3);
+    for (const radio of radios) {
+      expect(radio.getAttribute("aria-checked")).toBe("false");
+    }
+    for (const key of ["project", "chat", "agents"]) {
+      expect(
+        screen
+          .getByTestId(`project-mode-icon-${key}`)
+          .getAttribute("aria-pressed"),
+      ).toBe("false");
+    }
+
+    fireEvent.click(radios[0]!);
+    fireEvent.click(radios[1]!);
+    fireEvent.click(radios[2]!);
+    expect(selected.map((m) => m.key)).toEqual(["project", "chat", "agents"]);
   });
 
   it("renders neutral ghost Segmented with primary count, activity dot, re-click guard, collapsed icons, and fr labels", async ({

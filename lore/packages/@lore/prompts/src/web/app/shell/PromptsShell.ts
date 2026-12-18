@@ -43,6 +43,7 @@ export class PromptsShell {
           route: "projectSettingsPrompts",
           labelKey: "project.settings.tab.prompts",
           fullWidth: true,
+          alsoOn: ["projectPrompt"],
         },
         {
           // A job belongs to the project (#Q4281): this is where its
