@@ -5,19 +5,25 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@alepha/ui";
-import { currentProjectAtom, sidePanelAtom } from "@lore/core/web";
+import {
+  currentProjectAtom,
+  lastModePath,
+  sidePanelAtom,
+} from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { MessageCircle } from "lucide-react";
+import { useRouter, useRouterState } from "alepha/react/router";
+import { BotMessageSquare } from "lucide-react";
 
 import {
   assistantActivityAtom,
   assistantOpenAtom,
+  isAgentsRoute,
 } from "./assistantOpenAtom.ts";
 import { useAssistantStatus } from "./useAssistantStatus.ts";
 
 /**
- * What the closed chat's button says beside "Talk to Lore".
+ * What the closed agent button says beside "Talk to Lore".
  */
 const ACTIVITY_LABEL = {
   running: "assistant.activity.running",
@@ -26,19 +32,16 @@ const ACTIVITY_LABEL = {
 } as const;
 
 /**
- * The header's assistant toggle (#Q3211), registered on core's
- * `ShellExtensionRegistry`: shown once `aiAssistantStatus` says the
- * assistant answers, hidden while loading and on error, and absent from a
- * page with no project, since a turn runs inside one only (#Q4793). Inside a
- * project it is OFF, with a tooltip saying why, for a reader who may not
- * chat (#Q4783).
+ * The header's floating agent toggle (#Q3211, #Q5580), registered on core's
+ * `ShellExtensionRegistry`: draws `BotMessageSquare` once `getAssistantStatus`
+ * says the agent answers, hidden while loading and on error, and absent from a
+ * page with no project (#Q4793). Inside a project it is OFF, with a tooltip
+ * saying why, for a reader who may not chat (#Q4783).
  *
- * Closing the chat never stops Lore (#Q4563), so while it is closed the
- * button says what she is doing, as the jobs robot beside it does: a ring
- * turning around the bubble while she answers, then a pulsing dot once the
- * answer waits to be read (a warning dot while a write waits for approval). The
- * tooltip says it in words. No motion under reduced motion. The floating
- * card gives this button the focus when it closes.
+ * On Project and Chat pages it toggles the floating card. On an Agents route
+ * it floats the current conversation and returns to the last Project page
+ * (falling back to the dashboard), suppressing the unread dot while the
+ * conversation is already on screen.
  */
 const AssistantHeaderButton = () => {
   const { tr } = useI18n();
@@ -47,6 +50,9 @@ const AssistantHeaderButton = () => {
   const [activity] = useStore(assistantActivityAtom);
   const [project] = useStore(currentProjectAtom);
   const [, setSidePanel] = useStore(sidePanelAtom);
+  const routerState = useRouterState();
+  // Cross-module route name (`projectDashboard`) lives on `CoreRouter`.
+  const router = useRouter<any>();
 
   // Home, the account pages and every other off-project header draw no
   // button at all (#Q4793): there is nothing to talk about there.
@@ -76,7 +82,7 @@ const AssistantHeaderButton = () => {
               onClick={(event) => event.preventDefault()}
             >
               <span className="relative grid size-4 place-items-center">
-                <MessageCircle className="size-4" />
+                <BotMessageSquare className="size-4" />
               </span>
             </Button>
           }
@@ -86,12 +92,39 @@ const AssistantHeaderButton = () => {
     );
   }
 
-  // Open, the panel itself shows what Lore does.
-  const shown = open ? "idle" : (activity ?? "idle");
-  const label =
-    shown === "idle"
+  const onAgentsRoute = isAgentsRoute(routerState.name);
+  // Open, or already reading the conversation on an Agents route: suppress the
+  // unread dot since the answer is already on screen (#Q5580).
+  const shown = open
+    ? "idle"
+    : onAgentsRoute && activity === "unread"
+      ? "idle"
+      : (activity ?? "idle");
+  const label = onAgentsRoute
+    ? tr("assistant.float")
+    : shown === "idle"
       ? tr("assistant.open")
       : `${tr("assistant.open")} · ${tr(ACTIVITY_LABEL[shown])}`;
+
+  const handleClick = () => {
+    if (onAgentsRoute) {
+      setSidePanel({ panel: "assistant" });
+      setOpen(true);
+      const remembered = lastModePath(project.slug, "project");
+      if (remembered) {
+        void router.push(remembered);
+        return;
+      }
+      void router.push("projectDashboard", {
+        params: { projectSlug: project.slug },
+      });
+      return;
+    }
+    // One panel on the right at a time (#Q4515): opening the agent closes a
+    // watched job.
+    if (!open) setSidePanel({ panel: "assistant" });
+    setOpen(!open);
+  };
 
   return (
     <Tooltip>
@@ -101,23 +134,16 @@ const AssistantHeaderButton = () => {
             variant="minimal"
             size="icon"
             aria-label={label}
-            aria-pressed={open}
+            aria-pressed={open && !onAgentsRoute}
             data-testid={AssistantHeaderButton.TEST_ID}
             data-activity={shown}
             // The cluster's `gap-1` reads as cramped against the round
             // account avatar that follows (#Q3235).
             className="relative me-1.5"
-            onClick={() => {
-              // One panel on the right at a time (#Q4515): opening the
-              // assistant closes a watched job.
-              if (!open) setSidePanel({ panel: "assistant" });
-              setOpen(!open);
-            }}
+            onClick={handleClick}
           >
-            {/* A chat bubble (#Q4562): the jobs button beside it is a
-                robot, and a sparkle read as a gadget. */}
             <span className="relative grid size-4 place-items-center">
-              <MessageCircle className="size-4" />
+              <BotMessageSquare className="size-4" />
               {shown === "running" && (
                 <svg
                   className="text-primary pointer-events-none absolute -inset-1.5 size-7 motion-safe:animate-spin"
@@ -165,7 +191,7 @@ const AssistantHeaderButton = () => {
 };
 
 /**
- * The button's test id, which the chat also finds it by, to give it the
+ * The button's test id, which the card also finds it by, to give it the
  * focus when the card closes.
  */
 AssistantHeaderButton.TEST_ID = "assistant-button";

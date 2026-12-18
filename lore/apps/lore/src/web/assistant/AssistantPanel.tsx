@@ -548,6 +548,7 @@ const AssistantPanel = () => {
         ),
         onClose: () => setOpen(false),
         onMaximize: openInAgents,
+        maximizeLabel: tr("assistant.openInAgents"),
         renderFiles: (files: AiChatFile[]) => (
           <DiscussionAttachments items={files} />
         ),
@@ -731,6 +732,7 @@ const AssistantPanel = () => {
       title={title}
       style={drag.style}
       closing={closing}
+      className="md:end-[23px] md:bottom-[37px] md:h-[min(44rem,calc(100dvh-3.5rem))]"
       closeTarget={() =>
         document.querySelector(
           `[data-testid="${AssistantHeaderButton.TEST_ID}"]`,

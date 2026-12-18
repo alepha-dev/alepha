@@ -20,6 +20,7 @@ export default {
   "assistant.placeholderAgent": "Demandez à $1",
   "assistant.agent.pick": "Choisir qui répond",
   "assistant.float": "Passer en fenêtre flottante",
+  "assistant.openInAgents": "Ouvrir dans Agents",
   "assistant.newSession": "Nouvelle session",
   "assistant.inspector.open": "Afficher les détails de la session",
   "assistant.inspector.close": "Fermer les détails de la session",
