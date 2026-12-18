@@ -78,6 +78,24 @@ export class ChatRoomController {
       ),
   });
 
+  openDirectChatRoom = $action({
+    method: "POST",
+    path: "/projects/:projectId/chat/direct",
+    use: [this.ownsProject("chat:write")],
+    description:
+      "Find or open the direct message room between the caller and another project member.",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      body: z.object({ userId: z.uuid() }),
+      response: chatRoomResourceSchema,
+    },
+    handler: async ({ params, body, user }) =>
+      this.service.resource(
+        await this.service.openDirect(params.projectId, user!.id, body.userId),
+        user!.id,
+      ),
+  });
+
   renameChatRoom = $action({
     method: "PATCH",
     path: "/projects/:projectId/chat/rooms/:roomId",

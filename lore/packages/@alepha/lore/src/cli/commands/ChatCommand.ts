@@ -4,6 +4,7 @@ import type {
   ChatMessageController,
   ChatRoomController,
 } from "@lore/chat/api";
+import type { ProjectController } from "@lore/core/api";
 import { $inject, AlephaError, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
@@ -31,6 +32,9 @@ export class ChatCommand {
     this.client.scope(),
   );
   protected readonly agents = $client<ChatAgentController>(this.client.scope());
+  protected readonly projectApi = $client<ProjectController>(
+    this.client.scope(),
+  );
   protected readonly uploader = $inject(AttachmentUploader);
   protected readonly fs = $inject(FileSystemProvider);
 
@@ -54,6 +58,9 @@ export class ChatCommand {
         joined: room.joined,
         unread: counts.get(room.id)?.unread ?? 0,
         mentions: counts.get(room.id)?.mentions ?? 0,
+        ...(room.direct
+          ? { direct: room.direct.handle ?? room.direct.userId }
+          : {}),
       }));
       if (flags.output === "json") {
         this.render.json(print, { rooms: rows });
@@ -62,8 +69,8 @@ export class ChatCommand {
       this.render.list(
         print,
         rows.map((room) => ({
-          handle: `#${room.name}`,
-          title: room.private ? "private" : "open",
+          handle: room.direct ? `@${room.direct}` : `#${room.name}`,
+          title: room.direct ? "direct" : room.private ? "private" : "open",
           fields: [
             room.unread ? `${room.unread} unread` : undefined,
             room.mentions ? `${room.mentions} mentioning you` : undefined,
@@ -77,10 +84,18 @@ export class ChatCommand {
 
   public readonly messageList = $command({
     name: "list",
-    description: "A room's latest messages, newest first",
-    args: z.text({ title: "room", description: "The room's name: general." }),
+    description: "A room's or direct message's latest messages, newest first",
+    args: z
+      .text({ title: "room", description: "The room's name: general." })
+      .optional(),
     use: [$projectFlag()],
     flags: z.object({
+      to: z
+        .text({
+          description:
+            "A project member's handle to read your direct messages with them, in place of a room.",
+        })
+        .optional(),
       before: z
         .text({ description: "A message id: the messages older than it." })
         .optional(),
@@ -93,7 +108,19 @@ export class ChatCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const { projectId, roomId } = await this.resolveRoom(args, flags.project);
+      const target = await this.resolveRoomOrDirect(
+        args,
+        flags.to,
+        flags.project,
+        false,
+      );
+      if (!target) {
+        if (flags.output === "json") {
+          this.render.json(print, { messages: [], hasMore: false });
+        }
+        return;
+      }
+      const { projectId, roomId } = target;
       const page = await this.messages.listChatMessages({
         params: { projectId, roomId },
         query: {
@@ -131,21 +158,59 @@ export class ChatCommand {
   public readonly messageSend = $command({
     name: "send",
     description:
-      "Post a message as you. @name notifies a member; @lore or an agent's handle asks that agent, with your rights",
+      "Post a message as you. Pass <room> <text>, or --to <member> <text> for a direct message. @name notifies a member; @lore or an agent's handle asks that agent, with your rights",
     args: z.tuple([
-      z.text({ title: "room", description: "The room's name: general." }),
-      // A message, not a label: a bare `z.text()` caps at 255 (#Q4334).
       z.text({
-        title: "text",
-        description: "The message, in Markdown.",
+        title: "room",
+        description: "The room's name (or the message when --to is passed).",
         size: "rich",
       }),
+      // A message, not a label: a bare `z.text()` caps at 255 (#Q4334).
+      z
+        .text({
+          title: "text",
+          description: "The message, in Markdown.",
+          size: "rich",
+        })
+        .optional(),
     ]),
     use: [$projectFlag()],
-    flags: z.object({ ...LoreOutput.FLAGS }),
+    flags: z.object({
+      to: z
+        .text({
+          description:
+            "A project member's handle to send a direct message to, in place of a room.",
+        })
+        .optional(),
+      ...LoreOutput.FLAGS,
+    }),
     handler: async ({ args, flags, print }) => {
-      const [room, text] = args;
-      const { projectId, roomId } = await this.resolveRoom(room, flags.project);
+      const [first, second] = args;
+      let roomName: string | undefined;
+      let text: string;
+      if (flags.to) {
+        if (second !== undefined) {
+          throw new UsageError(
+            "Pass either `<room> <text>` or `--to <member> <text>`, not both.",
+          );
+        }
+        text = first;
+      } else {
+        if (second === undefined) {
+          throw new UsageError(
+            "Pass `<room> <text>`, or `--to <member> <text>` for a direct message.",
+          );
+        }
+        roomName = first;
+        text = second;
+      }
+      const target = await this.resolveRoomOrDirect(
+        roomName,
+        flags.to,
+        flags.project,
+        true,
+      );
+      const { projectId, roomId } = target!;
       const sent = await this.messages.sendChatMessage({
         params: { projectId, roomId },
         body: { body: text },
@@ -154,10 +219,58 @@ export class ChatCommand {
         print,
         flags.output,
         { id: sent.id },
-        `Sent to #${room}`,
+        flags.to
+          ? `Sent to @${flags.to.replace(/^@/, "")}`
+          : `Sent to #${roomName}`,
       );
     },
   });
+
+  protected async resolveRoomOrDirect(
+    roomName: string | undefined,
+    to: string | undefined,
+    project: string | undefined,
+    createIfMissing: boolean,
+  ): Promise<{ projectId: number; roomId: string } | undefined> {
+    if (roomName && to) {
+      throw new UsageError("Pass either a room name or --to, not both.");
+    }
+    if (!roomName && !to) {
+      throw new UsageError("Pass a room name or --to <member>.");
+    }
+    if (roomName) {
+      return this.resolveRoom(roomName, project);
+    }
+    const { projectId } = await this.projects.named(project);
+    const members = await this.projectApi.getProjectUsers({
+      params: { id: projectId },
+    });
+    const wanted = to!.trim().replace(/^@/, "").toLowerCase();
+    const member = members.find(
+      (it) =>
+        it.username?.toLowerCase() === wanted ||
+        it.id.toLowerCase() === wanted ||
+        it.email?.split("@")[0]?.toLowerCase() === wanted,
+    );
+    if (!member) {
+      throw new UsageError(
+        `No member named "${to}" in this project (lore project info lists them).`,
+      );
+    }
+    if (createIfMissing) {
+      const direct = await this.rooms.openDirectChatRoom({
+        params: { projectId },
+        body: { userId: member.id },
+      });
+      return { projectId, roomId: direct.id };
+    }
+    const rooms = await this.rooms.listChatRooms({ params: { projectId } });
+    const existing = rooms.items.find((it) => it.direct?.userId === member.id);
+    if (!existing) {
+      return undefined;
+    }
+    return { projectId, roomId: existing.id };
+  }
 
   /**
    * A room by its name, among those the caller can see: a private room they
