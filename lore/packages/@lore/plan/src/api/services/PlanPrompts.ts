@@ -30,19 +30,40 @@ import {
 import { type Epic, epics } from "../entities/epics.ts";
 import { feedback } from "../entities/feedback.ts";
 import { quests } from "../entities/quests.ts";
-import { dependencyUpdatePromptText } from "../prompts/dependencyUpdatePrompt.ts";
-import { fixPrPromptText } from "../prompts/fixPrPrompt.ts";
-import { landPullRequestsPromptText } from "../prompts/landPullRequestsPrompt.ts";
+import {
+  dependencyUpdatePromptText,
+  dependencyUpdatePromptTextFor,
+} from "../prompts/dependencyUpdatePrompt.ts";
+import { fixPrPromptText, fixPrPromptTextFor } from "../prompts/fixPrPrompt.ts";
+import {
+  landPullRequestsPromptText,
+  landPullRequestsPromptTextFor,
+} from "../prompts/landPullRequestsPrompt.ts";
 import { reviewEpicPromptText } from "../prompts/reviewEpicPrompt.ts";
-import { reviewPrPromptText } from "../prompts/reviewPrPrompt.ts";
+import {
+  reviewPrPromptText,
+  reviewPrPromptTextFor,
+} from "../prompts/reviewPrPrompt.ts";
 import { securityCheckPromptText } from "../prompts/securityCheckPrompt.ts";
 import { triagePromptText } from "../prompts/triagePrompt.ts";
 import { usageCopyNote } from "../prompts/usageCopyNote.ts";
 import { weeklyStatusPromptText } from "../prompts/weeklyStatusPrompt.ts";
-import { workEpicPromptText } from "../prompts/workEpicPrompt.ts";
-import { workFeedbackPromptText } from "../prompts/workFeedbackPrompt.ts";
-import { workLooseQuestsPromptText } from "../prompts/workLooseQuestsPrompt.ts";
-import { workQuestPromptText } from "../prompts/workQuestPrompt.ts";
+import {
+  workEpicPromptText,
+  workEpicPromptTextFor,
+} from "../prompts/workEpicPrompt.ts";
+import {
+  workFeedbackPromptText,
+  workFeedbackPromptTextFor,
+} from "../prompts/workFeedbackPrompt.ts";
+import {
+  workLooseQuestsPromptText,
+  workLooseQuestsPromptTextFor,
+} from "../prompts/workLooseQuestsPrompt.ts";
+import {
+  workQuestPromptText,
+  workQuestPromptTextFor,
+} from "../prompts/workQuestPrompt.ts";
 import { QUEST_NEEDS_ANSWER_TAG } from "../schemas/questPresets.ts";
 import { FeedbackAgentService } from "./FeedbackAgentService.ts";
 import { QuestLandingService } from "./QuestLandingService.ts";
@@ -117,6 +138,7 @@ export class PlanPrompts {
       pinStatuses: { epic: ["ready", "in_progress"] },
       needs: epicsOption,
       text: workEpicPromptText,
+      textFor: workEpicPromptTextFor,
       copyNote: usageCopyNote,
       prepare: (context) => this.prepareWorkEpic(context),
       oneShot: true,
@@ -136,6 +158,7 @@ export class PlanPrompts {
       permission: "quest:update",
       pins: ["quest"],
       text: workQuestPromptText,
+      textFor: workQuestPromptTextFor,
       copyNote: usageCopyNote,
       prepare: (context) => this.prepareWorkQuest(context),
       oneShot: true,
@@ -157,6 +180,7 @@ export class PlanPrompts {
       pins: ["feedback-item"],
       needs: feedbackOption,
       text: workFeedbackPromptText,
+      textFor: workFeedbackPromptTextFor,
       copyNote: usageCopyNote,
       prepare: (context) => this.prepareWorkFeedback(context),
       oneShot: true,
@@ -196,6 +220,7 @@ export class PlanPrompts {
       settleSeconds: 300,
       pins: ["quests"],
       text: workLooseQuestsPromptText,
+      textFor: workLooseQuestsPromptTextFor,
       copyNote: usageCopyNote,
       // A quest under an epic or held for a person plans no run (#Q4331).
       acceptsEvent: (event) => this.looseQuestEvent(event),
@@ -222,6 +247,7 @@ export class PlanPrompts {
       source: "read",
       permission: "quest:update",
       text: reviewPrPromptText,
+      textFor: reviewPrPromptTextFor,
       prepare: async (context) => this.prepareReviewPr(context),
       oneShot: true,
     });
@@ -250,6 +276,7 @@ export class PlanPrompts {
       source: "write",
       permission: "quest:update",
       text: dependencyUpdatePromptText,
+      textFor: dependencyUpdatePromptTextFor,
       oneShot: true,
     });
 
@@ -267,6 +294,7 @@ export class PlanPrompts {
       pins: ["epic"],
       pinStatuses: { epic: ["landing"] },
       text: landPullRequestsPromptText,
+      textFor: landPullRequestsPromptTextFor,
       prepare: (context) => this.prepareLandPullRequests(context),
       oneShot: true,
     });
@@ -281,6 +309,7 @@ export class PlanPrompts {
       concurrency: "unique",
       timeoutSeconds: AGENT_JOB_TIMEOUT_SECONDS,
       text: fixPrPromptText,
+      textFor: fixPrPromptTextFor,
       prepare: (context) => this.prepareFixPr(context),
       oneShot: true,
     });

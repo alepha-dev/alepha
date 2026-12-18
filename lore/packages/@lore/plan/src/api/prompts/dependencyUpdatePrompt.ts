@@ -1,3 +1,5 @@
+import type { CodeProvider } from "@lore/core/schemas";
+
 import { landingRule } from "./landingRule.ts";
 
 /**
@@ -8,7 +10,11 @@ import { landingRule } from "./landingRule.ts";
  * ⚠️ English, never localized: its words name the tools it calls. No
  * secret ever goes in: it leaves Lore on a clipboard or in a job.
  */
-export const dependencyUpdatePromptText = `Update the dependencies of the Lore project "{{project}}": {{projectUrl}}
+export const dependencyUpdatePromptTextFor = (context: {
+  codeProvider?: CodeProvider;
+}): string => {
+  const isLore = context.codeProvider === "lore";
+  return `Update the dependencies of the Lore project "{{project}}": {{projectUrl}}
 
 ## The package manager
 
@@ -41,6 +47,9 @@ Name it from the lockfile at the repository's root, and use that one only, for e
 
 ## Deliver
 
-- Only when the checks pass: commit as the repository asks, push the branch, and open a pull request with \`gh\`. Its description lists what changed (from and to), what was left behind and why.
-- Once the checks are green, ${landingRule({ base: "the default branch", indent: "  " })}
+- Only when the checks pass: commit as the repository asks, push the branch, and open a pull request with ${isLore ? "`pr_create`" : "`gh`"}. Its description lists what changed (from and to), what was left behind and why.
+- Once the checks are green, ${landingRule({ base: "the default branch", indent: "  ", codeProvider: context.codeProvider })}
 - When nothing could be updated with the checks passing, open nothing: end with a one-line summary of why.`;
+};
+
+export const dependencyUpdatePromptText = dependencyUpdatePromptTextFor({});

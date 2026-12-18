@@ -1,3 +1,5 @@
+import type { CodeProvider } from "@lore/core/schemas";
+
 import { QUEST_NEEDS_ANSWER_TAG } from "../schemas/questPresets.ts";
 import { QuestLandingService } from "../services/QuestLandingService.ts";
 import { foundWorkRule } from "./foundWorkRule.ts";
@@ -24,7 +26,21 @@ export const LANDING_REFERENCES = 20;
  * ⚠️ English, never localized: its words name the tools it calls. No
  * secret ever goes in: it leaves Lore on a clipboard or in a job.
  */
-export const landPullRequestsPromptText = `Land the pull requests of the Lore project "{{project}}" listed under "The batch" below: stack them onto the latest base branch in one landing pull request, on the branch \`${QuestLandingService.LANDING_BRANCH}\`, and turn it green. Lore merges it once it is green, and completes the quests the merge carries: this run merges nothing, turns on no auto-merge, closes no pull request and completes no quest.
+export const landPullRequestsPromptTextFor = (context: {
+  codeProvider?: CodeProvider;
+}): string => {
+  const isLore = context.codeProvider === "lore";
+  const openPr = isLore
+    ? "4. Push, and open **one** landing pull request into the base branch with `pr_create` (ready for review, `draft: false`)."
+    : "4. Push, and open **one** landing pull request into the base branch, ready for review (not a draft).";
+  const watchChecks = isLore
+    ? `- Check commit statuses on the landing pull request with \`pr_get\`: when no statuses are reported (\`checks: "none"\`), your local checks are the verification and Lore merges once ready; when statuses are pending, wait with a bound of at most ${LANDING_WATCH_MINUTES} minutes per round before re-reading \`pr_get\`.`
+    : `- Wait on CI with a bound: wrap every watch in \`timeout ${LANDING_WATCH_MINUTES * 60}\` (\`timeout ${LANDING_WATCH_MINUTES * 60} gh pr checks <number> --watch\`); a watch that runs out counts as a round.`;
+  const baseCheck = isLore
+    ? `- Before fixing a red, check whether it is the base branch's by reproducing the failing step on the base. If the base fails the same check, the fault is the base's: file its fix as a quest that is ready to be taken (\`quest_create\`, no \`draft\`, priority high), naming this landing pull request, its last objective "once the check is green on the base, comment on the quests of every source of <landing pull request URL> that the base is fixed: Lore runs the held batch again once the fix merges". Then record the hold with \`landing_hold\` (the project, and the reason: the check and how the base fails it), and end the run. Lore holds the batch without counting this run or skipping any source, and runs it again once the base branch receives a merge.`
+    : `- Before fixing a red, check whether it is the base branch's: read the latest run of the same workflow there (\`gh run list --branch <base> --workflow <workflow> --limit 1\`), or reproduce the failing step on the base. If the base fails the same check, the fault is the base's: file its fix as a quest that is ready to be taken (\`quest_create\`, no \`draft\`, priority high), naming this landing pull request, its last objective "once the check is green on the base, comment on the quests of every source of <landing pull request URL> that the base is fixed: Lore runs the held batch again once the fix merges". Then record the hold with \`landing_hold\` (the project, and the reason: the check, and the base's run that fails it), and end the run. Lore holds the batch without counting this run or skipping any source, and runs it again once the base branch receives a merge.`;
+  const skipComment = isLore ? "`pr_comment`" : "`gh pr comment`";
+  return `Land the pull requests of the Lore project "{{project}}" listed under "The batch" below: stack them onto the latest base branch in one landing pull request, on the branch \`${QuestLandingService.LANDING_BRANCH}\`, and turn it green. Lore merges it once it is green, and completes the quests the merge carries: this run merges nothing, turns on no auto-merge, closes no pull request and completes no quest.
 
 ## The branch
 
@@ -38,20 +54,20 @@ export const landPullRequestsPromptText = `Land the pull requests of the Lore pr
 1. Take the sources in the order listed. For each, put its commits onto \`${QuestLandingService.LANDING_BRANCH}\` (\`git fetch origin <head branch>\`, then cherry-pick or rebase its commits onto the branch), keeping one commit per quest as the source had them.
 2. Resolve a conflict with the whole batch in view: two sources touching the same lines are often the same fix twice, or one built on the other.
 3. Run the local checks that apply, and fix what the stacking broke in the commit it belongs to.
-4. Push, and open **one** landing pull request into the base branch, ready for review (not a draft). Its body lists every source by its link, and names each epic as \`#E<n>\` and each loose quest as \`#Q<n>\`, so Lore attaches it to them. Past ${LANDING_REFERENCES} references, name the first ${LANDING_REFERENCES} and record it on the others with \`epic_pull_request_add\` or \`quest_pull_request_add\`: Lore reads no more than ${LANDING_REFERENCES} from one pull request.
+${openPr} Its body lists every source by its link, and names each epic as \`#E<n>\` and each loose quest as \`#Q<n>\`, so Lore attaches it to them. Past ${LANDING_REFERENCES} references, name the first ${LANDING_REFERENCES} and record it on the others with \`epic_pull_request_add\` or \`quest_pull_request_add\`: Lore reads no more than ${LANDING_REFERENCES} from one pull request.
 
 ## Turning it green
 
-- Wait on CI with a bound: wrap every watch in \`timeout ${LANDING_WATCH_MINUTES * 60}\` (\`timeout ${LANDING_WATCH_MINUTES * 60} gh pr checks <number> --watch\`); a watch that runs out counts as a round.
-- A red check is fixed in the commit it belongs to, pushed with \`--force-with-lease\`, and watched again. At most ${LANDING_ROUNDS} rounds.
-- Before fixing a red, check whether it is the base branch's: read the latest run of the same workflow there (\`gh run list --branch <base> --workflow <workflow> --limit 1\`), or reproduce the failing step on the base. If the base fails the same check, the fault is the base's: file its fix as a quest that is ready to be taken (\`quest_create\`, no \`draft\`, priority high), naming this landing pull request, its last objective "once the check is green on the base, comment on the quests of every source of <landing pull request URL> that the base is fixed: Lore runs the held batch again once the fix merges". Then record the hold with \`landing_hold\` (the project, and the reason: the check, and the base's run that fails it), and end the run. Lore holds the batch without counting this run or skipping any source, and runs it again once the base branch receives a merge.
+${watchChecks}
+- A red check is fixed in the commit it belongs to, pushed with \`--force-with-lease\`, and ${isLore ? "checked again" : "watched again"}. At most ${LANDING_ROUNDS} rounds.
+${baseCheck}
 
 ## Skipping a source
 
 A source too hard to land in this run (a conflict, or a red whose fix is not plain from its log) is skipped, never forced:
 
 1. Drop its commits from \`${QuestLandingService.LANDING_BRANCH}\` and push.
-2. Write one comment on each of its quests with \`quest_comment_add\`: which pull request, why it was skipped, and what it would take. Add the tag \`${QUEST_NEEDS_ANSWER_TAG}\` to them with \`quest_update\`, keeping their other tags. A source with no quest gets the comment on the pull request instead (\`gh pr comment\`).
+2. Write one comment on each of its quests with \`quest_comment_add\`: which pull request, why it was skipped, and what it would take. Add the tag \`${QUEST_NEEDS_ANSWER_TAG}\` to them with \`quest_update\`, keeping their other tags. A source with no quest gets the comment on the pull request instead (${skipComment}).
 3. Record the skip with \`landing_skip\` (the project, the pull request's number, the reason). Lore leaves it out of the next batch until its branch moves.
 
 Then land the rest. If every source is skipped, open no landing pull request, and say so in your reply: Lore ends the batch.
@@ -67,3 +83,6 @@ The run ends once the landing pull request's checks are green, or once ${LANDING
 - **Skipped**, one line per source: its pull request and why. Omit the line when none was.
 
 ${foundWorkRule}`;
+};
+
+export const landPullRequestsPromptText = landPullRequestsPromptTextFor({});

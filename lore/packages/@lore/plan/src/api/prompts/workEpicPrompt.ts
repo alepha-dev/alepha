@@ -1,3 +1,5 @@
+import type { CodeProvider } from "@lore/core/schemas";
+
 import { QUEST_NEEDS_ANSWER_TAG } from "../schemas/questPresets.ts";
 import { foundWorkRule } from "./foundWorkRule.ts";
 import { landingFixRule } from "./landingFixRule.ts";
@@ -13,7 +15,11 @@ import { visualCheckRule } from "./visualCheckRule.ts";
  * ⚠️ English, never localized: its words name the tools it calls. No
  * secret ever goes in: it leaves Lore on a clipboard or in a job.
  */
-export const workEpicPromptText = `Work epic {{epic.reference}} "{{epic.title}}" of the Lore project "{{project}}" to completion, quest by quest, in one pull request.
+export const workEpicPromptTextFor = (context: {
+  codeProvider?: CodeProvider;
+}): string => {
+  const isLore = context.codeProvider === "lore";
+  return `Work epic {{epic.reference}} "{{epic.title}}" of the Lore project "{{project}}" to completion, quest by quest, in one pull request.
 
 The epic: {{epic.url}}
 
@@ -34,7 +40,7 @@ An epic is worked whole: every quest of the epic is worked, whatever its tags, e
 2. Do the work. Tick each objective with \`quest_objective_set\` as it is met, not at the end.
 3. Run the project's local checks (its AGENTS.md or CLAUDE.md names them) and fix everything red before moving on. A skipped check is a failure, not a pass. A change the user sees also gets a look ("A look at what the user sees", below).
 4. Commit it as one commit, its message naming the quest and {{epic.reference}}. One quest is one commit: a later fix to this quest goes into its commit (a fixup, squashed into it before you push), never into another quest's.
-5. Push the branch. After the first quest, open a pull request into main for the whole epic, as a draft: its title names {{epic.reference}}, and its description links the epic and lists its quests. Record it once on the epic with \`epic_pull_request_add\` (project_name "{{project}}", number {{epic.number}}, its URL, number and title): every quest of the epic shows the epic's pull request, so it is never posted on each quest.
+5. Push the branch. After the first quest, open a pull request into main for the whole epic, as a draft${isLore ? " (`pr_create` with `draft: true`)" : ""}: its title names {{epic.reference}}, and its description links the epic and lists its quests. Record it once on the epic with \`epic_pull_request_add\` (project_name "{{project}}", number {{epic.number}}, its URL, number and title): every quest of the epic shows the epic's pull request, so it is never posted on each quest.
 6. \`quest_complete\` it with a short note: what shipped, and anything the next quest needs to know. A quest that depends on it can then be accepted. The epic's last quest completes the same way, and completing it while the pull request is open moves the epic to \`landing\`: Lore completes it, and its quests, when the pull request merges. Do not record the branch's shas: the rebase merge replaces them, and Lore records the commits main receives.
 
 If the project verifies on CI, every push runs it on the pull request, and that run is the source of truth: a green local check is not. Do not wait for it before starting the next quest, but read each run as it lands, and fix a red one in the commit of the quest it belongs to before going on.
@@ -45,7 +51,7 @@ If main moves and the pull request conflicts, leave the conflict: Lore's landing
 
 The last quest is the last one you can work: a quest you left with a comment on why it cannot be done as written, or tagged \`${QUEST_NEEDS_ANSWER_TAG}\`, stays open and does not hold the pull request back.
 
-1. Review the pull request (below), then mark it ready for review (\`gh pr ready <number>\`) before anything else: main receives one commit per quest, and a review fix goes into the commit of the quest it belongs to. Nothing keeps it a draft once its quests are done, a review finding left open or a red check included: those are written on their quests, and a draft is never landed. Then ${landingRule({ base: "main", quests: "the epic's quests that are in it", indent: "   " })}
+1. Review the pull request (below), then mark it ready for review (${isLore ? "`pr_ready`" : "`gh pr ready <number>`"}) before anything else: main receives one commit per quest, and a review fix goes into the commit of the quest it belongs to. Nothing keeps it a draft once its quests are done, a review finding left open or a red check included: those are written on their quests, and a draft is never landed. Then ${landingRule({ base: "main", quests: "the epic's quests that are in it", indent: "   ", codeProvider: context.codeProvider })}
 2. File an outcome folio under the epic (\`folio_create\` with \`epic_number\` {{epic.number}}): what shipped, where it diverged from the plan and why, what was left. Pass \`directory_shortId\` too: browse the tree with \`directory_list\` from the root, and choose the directory that holds the epic's other folios, or else the deepest one its subject belongs to. Create a directory only when none fits. Never leave it at the root, and never file it in a trash directory.
 3. If you created a local worktree yourself, remove it; in a Bay-prepared job worktree, leave removal to Bay. Then stop: do not wait for the merge.
 
@@ -63,7 +69,7 @@ The outcome folio is the record; your reply is what the person who started this 
 
 If nothing was blocked, say so in one line rather than padding the list.
 
-${landingFixRule({ item: "the epic", quests: "its landing quests tagged needs-answer" })}
+${landingFixRule({ item: "the epic", quests: "its landing quests tagged needs-answer", codeProvider: context.codeProvider })}
 
 ${reviewStepRule}
 
@@ -72,3 +78,6 @@ ${visualCheckRule}
 ${unfinishedQuestRule}
 
 ${foundWorkRule}`;
+};
+
+export const workEpicPromptText = workEpicPromptTextFor({});

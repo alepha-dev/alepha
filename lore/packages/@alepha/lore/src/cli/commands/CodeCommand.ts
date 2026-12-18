@@ -1,5 +1,6 @@
 import type {
   CodeBrowserController,
+  CodePullRequestController,
   GitRepositoryController,
 } from "@lore/build/api";
 import { $inject, AlephaError, z } from "alepha";
@@ -35,6 +36,9 @@ export class CodeCommand {
     this.client.scope(),
   );
   protected readonly browser = $client<CodeBrowserController>(
+    this.client.scope(),
+  );
+  protected readonly prs = $client<CodePullRequestController>(
     this.client.scope(),
   );
 
@@ -625,6 +629,58 @@ export class CodeCommand {
     return undefined;
   }
 
+  public readonly status = $command({
+    name: "status",
+    description:
+      "Record or update a commit check status (pending, passing, failing) on a Lore Git commit",
+    args: z.text({ title: "sha", description: "Full 40-char commit sha." }),
+    flags: z.object({
+      ...CodeCommand.PROJECT_FLAG,
+      repo: z
+        .text({
+          description:
+            "The repository. Defaults to this checkout's remote, the one named like the project, or the only one.",
+        })
+        .optional(),
+      context: z.text({
+        description: "Status context name (e.g. ci/verify).",
+      }),
+      state: z
+        .enum(["pending", "passing", "failing"])
+        .describe("Commit status state: pending, passing, or failing."),
+      description: z
+        .text({ description: "Optional short status summary." })
+        .optional(),
+      "target-url": z
+        .text({ description: "Optional http(s) URL linking to build logs." })
+        .optional(),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print, root }) => {
+      await this.read(flags, root, async (target) => {
+        const recorded = await this.prs.setCodeCommitStatus({
+          params: { ...target, sha: args },
+          body: {
+            context: flags.context,
+            state: flags.state,
+            ...(flags.description !== undefined
+              ? { description: flags.description }
+              : {}),
+            ...(flags["target-url"] !== undefined
+              ? { targetUrl: flags["target-url"] }
+              : {}),
+          },
+        });
+        this.render.written(
+          print,
+          flags.output,
+          recorded,
+          `${recorded.context}: ${recorded.state} (${recorded.sha.slice(0, 7)})`,
+        );
+      });
+    },
+  });
+
   public readonly code = $command({
     name: "code",
     description: "A project's git repositories on Lore",
@@ -638,6 +694,7 @@ export class CodeCommand {
       this.show,
       this.diff,
       this.blame,
+      this.status,
     ],
     handler: async ({ help }) => {
       help();
