@@ -1139,6 +1139,7 @@ export class HttpClient {
     const routeTemplate = this.alepha.context.get<string>(
       HttpClient.ROUTE_TEMPLATE_KEY,
     );
+    // alepha-allow no-bare-error: captures a stack trace for transport diagnostics, never thrown
     const stack = new Error().stack;
 
     try {

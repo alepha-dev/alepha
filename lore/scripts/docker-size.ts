@@ -96,6 +96,7 @@ const compressedSize = (tarball: string, entry: string): Promise<number> =>
     tar.on("error", reject);
     tar.on("close", (code) => {
       if (code !== 0) {
+        // alepha-allow no-bare-error: a standalone node script that runs outside any container and imports nothing from alepha
         reject(new Error(`tar exited ${code} reading ${entry}`));
       }
     });

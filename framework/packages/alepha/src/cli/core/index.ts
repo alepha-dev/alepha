@@ -38,10 +38,12 @@ import { TestCommand } from "./commands/test.ts";
 import { TypecheckCommand } from "./commands/typecheck.ts";
 import { VerifyCommand } from "./commands/verify.ts";
 import { DescribeItRule } from "./conventions/DescribeItRule.ts";
+import { JobNameRule } from "./conventions/JobNameRule.ts";
 import { NoBareErrorRule } from "./conventions/NoBareErrorRule.ts";
 import { NoDateNowRule } from "./conventions/NoDateNowRule.ts";
 import { NoErrorClassRule } from "./conventions/NoErrorClassRule.ts";
 import { NoModuleCodeRule } from "./conventions/NoModuleCodeRule.ts";
+import { NoToThrowErrorRule } from "./conventions/NoToThrowErrorRule.ts";
 import { NoViMockRule } from "./conventions/NoViMockRule.ts";
 import { NoWindowDialogRule } from "./conventions/NoWindowDialogRule.ts";
 import { NoZodImportRule } from "./conventions/NoZodImportRule.ts";
@@ -107,10 +109,12 @@ export * from "./commands/typecheck.ts";
 export * from "./commands/verify.ts";
 export * from "./conventions/ConventionRule.ts";
 export * from "./conventions/DescribeItRule.ts";
+export * from "./conventions/JobNameRule.ts";
 export * from "./conventions/NoBareErrorRule.ts";
 export * from "./conventions/NoDateNowRule.ts";
 export * from "./conventions/NoErrorClassRule.ts";
 export * from "./conventions/NoModuleCodeRule.ts";
+export * from "./conventions/NoToThrowErrorRule.ts";
 export * from "./conventions/NoViMockRule.ts";
 export * from "./conventions/NoWindowDialogRule.ts";
 export * from "./conventions/NoZodImportRule.ts";
@@ -220,8 +224,10 @@ export const AlephaCliServices = $module({
     NoZodImportRule,
     NoViMockRule,
     DescribeItRule,
+    NoToThrowErrorRule,
     NoModuleCodeRule,
     NoWindowDialogRule,
+    JobNameRule,
     WorkspacePacker,
     // Build tasks. `BuildCommand` orchestrates these and stays in `AlephaCli`:
     // it is a command, and it is the thing nobody outside the CLI wants.

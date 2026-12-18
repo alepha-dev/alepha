@@ -6,13 +6,16 @@ import { checkFiles, lines } from "../fixtures/conventionHarness.ts";
 const RULE = "no-bare-error";
 
 describe("no-bare-error", () => {
-  it("reports throw new Error, throw Error and Promise.reject(new Error)", async () => {
+  it("reports throw, reject, stored, returned and callback bare Error constructions once each", async () => {
     const report = await checkFiles(
       {
         "src/a.ts": [
           'export const a = () => { throw new Error("a"); };',
           'export const b = () => { throw Error("b"); };',
           'export const c = () => Promise.reject(new Error("c"));',
+          'export const d = new Error("d");',
+          'export const e = (cb: (err: Error) => void) => cb(new Error("e"));',
+          "export const f = (err: unknown) => (err instanceof Error ? err : new Error(String(err)));",
           "",
         ].join("\n"),
       },
@@ -22,17 +25,21 @@ describe("no-bare-error", () => {
       [1, RULE],
       [2, RULE],
       [3, RULE],
+      [4, RULE],
+      [5, RULE],
+      [6, RULE],
     ]);
   });
 
-  it("does not report the other built-in errors, or an Error that is not thrown", async () => {
+  it("does not report the other built-in errors or AlephaError", async () => {
     const report = await checkFiles(
       {
         "src/a.ts": [
           'export const a = () => { throw new TypeError("a"); };',
           'export const b = () => { throw new RangeError("b"); };',
-          'export const c = new Error("kept, not thrown");',
+          'export const c = new AlephaError("c");',
           'export const d = () => Promise.reject(new AlephaError("d"));',
+          "export const e = (err: unknown) => err instanceof Error;",
           "",
         ].join("\n"),
       },

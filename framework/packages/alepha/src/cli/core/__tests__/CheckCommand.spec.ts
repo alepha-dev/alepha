@@ -140,12 +140,14 @@ describe("alepha check", () => {
         "no-zod-import",
         "no-vi-mock",
         "describe-it",
+        "no-to-throw-error",
         "no-module-code",
         "no-window-dialog",
+        "job-name",
       ]) {
         expect(output.text).toContain(id);
       }
-      expect(output.text).toContain("8 rules, every one on by default.");
+      expect(output.text).toContain("10 rules, every one on by default.");
     });
 
     it("prints the registry as data with --json, the config's state included", async () => {
@@ -155,7 +157,7 @@ describe("alepha check", () => {
       await cli.run(cmd.check, { root: "/app", argv: "--list --json" });
 
       const rules = JSON.parse(output.text);
-      expect(rules).toHaveLength(8);
+      expect(rules).toHaveLength(10);
       expect(rules.find((r: any) => r.id === "no-module-code")).toEqual({
         id: "no-module-code",
         default: "on",

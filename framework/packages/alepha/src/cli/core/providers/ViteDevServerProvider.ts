@@ -494,7 +494,8 @@ export class ViteDevServerProvider {
         this.sendBrowserReload();
       } catch (err) {
         this.hasError = true;
-        this.currentError = err instanceof Error ? err : new Error(String(err));
+        this.currentError =
+          err instanceof Error ? err : new AlephaError(String(err));
         this.logError("Reload failed", err);
         this.alepha = null;
         this.sendErrorOverlay(this.currentError);
@@ -843,7 +844,8 @@ export class ViteDevServerProvider {
       }
     } catch (err) {
       this.hasError = true;
-      this.currentError = err instanceof Error ? err : new Error(String(err));
+      this.currentError =
+        err instanceof Error ? err : new AlephaError(String(err));
       this.logError("Reload failed", err);
       this.alepha = null;
       this.sendErrorOverlay(this.currentError);
@@ -1155,7 +1157,7 @@ createHotContext("/@alepha/reload").on("alepha:reload", async () => {
             } catch (err) {
               this.hasError = true;
               this.currentError =
-                err instanceof Error ? err : new Error(String(err));
+                err instanceof Error ? err : new AlephaError(String(err));
               this.logError("Startup failed", err);
               this.alepha = null;
               this.sendErrorOverlay(this.currentError);
@@ -1219,7 +1221,8 @@ createHotContext("/@alepha/reload").on("alepha:reload", async () => {
    */
   protected async onStartupError(err: unknown): Promise<void> {
     this.hasError = true;
-    this.currentError = err instanceof Error ? err : new Error(String(err));
+    this.currentError =
+      err instanceof Error ? err : new AlephaError(String(err));
     this.alepha = null;
 
     const hint = await this.missingWorkspaceHint(err);
@@ -1340,7 +1343,7 @@ createHotContext("/@alepha/reload").on("alepha:reload", async () => {
    * Log error message and stack, recursively logging cause if present.
    */
   protected logErrorWithCause(err: unknown, depth = 0): void {
-    const error = err instanceof Error ? err : new Error(String(err));
+    const error = err instanceof Error ? err : new AlephaError(String(err));
     const indent = `    ${"  ".repeat(depth)}`;
 
     this.fixStacktrace(error);

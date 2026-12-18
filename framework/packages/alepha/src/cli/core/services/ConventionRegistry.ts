@@ -2,10 +2,12 @@ import { $inject } from "alepha";
 
 import type { ConventionRule } from "../conventions/ConventionRule.ts";
 import { DescribeItRule } from "../conventions/DescribeItRule.ts";
+import { JobNameRule } from "../conventions/JobNameRule.ts";
 import { NoBareErrorRule } from "../conventions/NoBareErrorRule.ts";
 import { NoDateNowRule } from "../conventions/NoDateNowRule.ts";
 import { NoErrorClassRule } from "../conventions/NoErrorClassRule.ts";
 import { NoModuleCodeRule } from "../conventions/NoModuleCodeRule.ts";
+import { NoToThrowErrorRule } from "../conventions/NoToThrowErrorRule.ts";
 import { NoViMockRule } from "../conventions/NoViMockRule.ts";
 import { NoWindowDialogRule } from "../conventions/NoWindowDialogRule.ts";
 import { NoZodImportRule } from "../conventions/NoZodImportRule.ts";
@@ -27,8 +29,10 @@ export class ConventionRegistry {
     $inject(NoZodImportRule),
     $inject(NoViMockRule),
     $inject(DescribeItRule),
+    $inject(NoToThrowErrorRule),
     $inject(NoModuleCodeRule),
     $inject(NoWindowDialogRule),
+    $inject(JobNameRule),
   ];
 
   /**
