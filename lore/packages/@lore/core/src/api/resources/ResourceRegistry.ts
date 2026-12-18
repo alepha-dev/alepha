@@ -126,6 +126,32 @@ export class ResourceRegistry {
   }
 
   /**
+   * Cross-project batched variant of {@link describe} (#Q5543): lets a
+   * cross-project job describe ids grouped by `projectId` in one batched query
+   * when the kind supports it, preserving per-project tenant scoping.
+   */
+  public async describeMany(
+    kind: string,
+    idsByProject: ReadonlyMap<number, readonly string[]>,
+  ): Promise<Map<number, ResourceRef[]>> {
+    const out = new Map<number, ResourceRef[]>();
+    const found = this.kinds.get(kind);
+    if (!found || idsByProject.size === 0) return out;
+    if (found.describeMany) {
+      return await found.describeMany(idsByProject);
+    }
+    if (!found.describe) return out;
+    for (const [projectId, ids] of idsByProject) {
+      if (ids.length === 0) {
+        out.set(projectId, []);
+      } else {
+        out.set(projectId, await found.describe(projectId, ids));
+      }
+    }
+    return out;
+  }
+
+  /**
    * Subscribe to the deletion of a kind's rows. The handler runs before the
    * row is removed, with the row still readable, and a throw fails the
    * delete. Allowed for a kind no module registered: the subscription simply
@@ -202,6 +228,14 @@ export interface ResourceKind {
     projectId: number,
     ids: readonly string[],
   ) => Promise<ResourceRef[]>;
+
+  /**
+   * Cross-project batched variant of {@link describe} (#Q5543), returning
+   * refs scoped strictly to each requested `projectId`.
+   */
+  describeMany?: (
+    idsByProject: ReadonlyMap<number, readonly string[]>,
+  ) => Promise<Map<number, ResourceRef[]>>;
 
   /**
    * What the ⌘K palette finds of this kind.

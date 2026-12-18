@@ -1759,5 +1759,105 @@ describe("live quests", () => {
       expect(quest.settled).toBe(true);
       expect(quest.instances).toHaveLength(1);
     });
+
+    it("batches appSetsOf and combined whole+app reads across 12 path-scoped apps without db.repeated-query (#Q5543)", async ({
+      expect,
+    }) => {
+      const w = await world();
+      const rows = alepha.inject(TestRows);
+      const sets = alepha.inject(CommitQuestSetService);
+      const live = alepha.inject(LiveQuestService);
+      const rules = alepha.inject(RuntimeRulesProvider);
+      const violations = alepha.inject(RuntimeViolationRecorder);
+      rules.options.coldStart = false;
+
+      const shaA = sha("a");
+      const shaB = sha("b");
+
+      await sets.record({
+        projectId: w.project.id,
+        commitSha: shaA,
+        numbers: [1, 2, 3],
+        walked: [shaA],
+        complete: true,
+      });
+      await sets.record({
+        projectId: w.project.id,
+        commitSha: shaB,
+        numbers: [1, 2, 3, 4],
+        walked: [shaB],
+        complete: true,
+      });
+
+      const appInstancesList: Array<{ id: string; app: string }> = [];
+      for (let i = 1; i <= 12; i++) {
+        const app = `svc-${i}`;
+        const inst = await rows.instances.create({
+          projectId: w.project.id,
+          app,
+          env: "production",
+        });
+        appInstancesList.push({ id: inst.id, app });
+        // Record scoped sets on both shaA and shaB for every app.
+        await sets.record({
+          projectId: w.project.id,
+          commitSha: shaA,
+          scope: { app, paths: `apps/${app}` },
+          numbers: [100 + i],
+          walked: [shaA],
+          complete: true,
+        });
+        await sets.record({
+          projectId: w.project.id,
+          commitSha: shaB,
+          scope: { app, paths: `apps/${app}` },
+          numbers: [100 + i, 200 + i],
+          walked: [shaB],
+          complete: true,
+        });
+        await ran(w, {
+          instanceId: inst.id,
+          commitSha: i % 2 === 0 ? shaB : shaA,
+          at: "2026-11-01T00:00:00.000Z",
+        });
+      }
+
+      // 1. appSetsOf across 12 distinct apps stays well under db.repeated-query
+      //    and only returns requested (app, sha) pairs (not unrequested cross-product pairs).
+      violations.clear();
+      const pairs = appInstancesList.map((entry, idx) => ({
+        app: entry.app,
+        sha: idx % 2 === 0 ? shaA : shaB,
+      }));
+      const appSets = await rules.runUnit(
+        { kind: "request", route: "test.appSetsOf" },
+        () => sets.appSetsOf(w.project.id, pairs),
+      );
+      violations.expectNone("db.repeated-query");
+      expect(appSets.size).toBe(12);
+      expect(
+        appSets.get(CommitQuestSetService.appKey("svc-1", shaA))?.numbers,
+      ).toEqual(new Set([101]));
+      // svc-1 on shaB exists in DB, but was NOT in `pairs`, so it must be excluded.
+      expect(appSets.has(CommitQuestSetService.appKey("svc-1", shaB))).toBe(
+        false,
+      );
+      expect(
+        appSets.get(CommitQuestSetService.appKey("svc-2", shaB))?.numbers,
+      ).toEqual(new Set([102, 202]));
+
+      // 2. LiveQuestService.states and verificationLiveness combine whole-history
+      //    and app-scoped reads into 1 query per phase across all 12 apps.
+      violations.clear();
+      const verification = await rules.runUnit(
+        { kind: "job", route: "test.verificationLiveness" },
+        () => live.verificationLiveness(w.project.id, [101, 202, 112]),
+      );
+      violations.expectNone("db.repeated-query");
+      expect(verification.settled).toBe(true);
+      expect(verification.byQuest.get(101)?.size).toBe(1);
+      expect(verification.byQuest.get(202)?.size).toBe(1);
+      expect(verification.byQuest.get(112)?.size).toBe(1);
+    });
   });
 });

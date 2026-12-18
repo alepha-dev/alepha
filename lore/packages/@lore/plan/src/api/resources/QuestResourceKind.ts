@@ -1,5 +1,7 @@
 import {
+  chunkList,
   CommentService,
+  type ResourceRef,
   ResourceRegistry,
   SearchPreview,
 } from "@lore/core/api";
@@ -75,6 +77,55 @@ export class QuestResourceKind {
           // What an error forwarded to it shows beside its number (#E185).
           status: this.mapper.questStatus(r),
         }));
+      },
+      describeMany: async (idsByProject) => {
+        const out = new Map<number, ResourceRef[]>();
+        const wantedByProject = new Map<number, Set<number>>();
+        const allIds = new Set<number>();
+        for (const [projectId, ids] of idsByProject) {
+          const numeric = this.integers(ids);
+          out.set(projectId, []);
+          if (numeric.length === 0) continue;
+          wantedByProject.set(projectId, new Set(numeric));
+          for (const id of numeric) allIds.add(id);
+        }
+        const projectIds = [...wantedByProject.keys()];
+        if (projectIds.length === 0 || allIds.size === 0) {
+          return out;
+        }
+        for (const idChunk of chunkList([...allIds], 500)) {
+          const rows = await this.quests.findMany({
+            where: {
+              id: { inArray: idChunk },
+              projectId:
+                projectIds.length === 1
+                  ? { eq: projectIds[0] as number }
+                  : { inArray: projectIds },
+            },
+            columns: [
+              "id",
+              "projectId",
+              "shortId",
+              "title",
+              "acceptedAt",
+              "completedAt",
+              "landingAt",
+              "shelvedAt",
+              "heldAt",
+              "draftAt",
+            ],
+          });
+          for (const r of rows) {
+            if (!wantedByProject.get(r.projectId)?.has(r.id)) continue;
+            out.get(r.projectId)?.push({
+              id: String(r.id),
+              shortId: r.shortId,
+              title: r.title,
+              status: this.mapper.questStatus(r),
+            });
+          }
+        }
+        return out;
       },
       search: {
         find: async ({ projectId, raw, number, limit }) => {

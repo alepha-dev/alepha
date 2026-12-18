@@ -1,4 +1,8 @@
-import { LiveQuestRegistry, type RecordedQuestCommits } from "@lore/core/api";
+import {
+  chunkList,
+  LiveQuestRegistry,
+  type RecordedQuestCommits,
+} from "@lore/core/api";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
@@ -74,6 +78,275 @@ export class PlanLiveQuestCommits {
 
   constructor() {
     this.registry.registerCommits((projectId) => this.recorded(projectId));
+    this.registry.registerCommitsMany((projectIds) =>
+      this.recordedMany(projectIds),
+    );
+  }
+
+  /**
+   * Batched variant of {@link recorded} across several projects (#Q5543):
+   * one grouped stamp read, one delta read for cached projects whose stamp
+   * moved (or was not yet settled), and keyset-paged whole reads for projects
+   * missing from the cache or out of step with their stamp.
+   */
+  protected async recordedMany(
+    projectIds: readonly number[],
+  ): Promise<Map<number, RecordedQuestCommits[]>> {
+    const unique = [...new Set(projectIds)];
+    const out = new Map<number, RecordedQuestCommits[]>();
+    if (unique.length === 0) {
+      return out;
+    }
+    if (unique.length === 1) {
+      const projectId = unique[0] as number;
+      out.set(projectId, await this.recorded(projectId));
+      return out;
+    }
+
+    const inFlightIds: number[] = [];
+    const batchIds: number[] = [];
+    for (const projectId of unique) {
+      if (this.reading.has(projectId)) {
+        inFlightIds.push(projectId);
+      } else {
+        batchIds.push(projectId);
+      }
+    }
+
+    const batchRead =
+      batchIds.length > 0 ? this.refreshMany(batchIds) : undefined;
+    if (batchRead) {
+      for (const projectId of batchIds) {
+        const entryRead = batchRead
+          .then((map) => map.get(projectId) ?? [])
+          .finally(() => {
+            if (this.reading.get(projectId) === entryRead) {
+              this.reading.delete(projectId);
+            }
+          });
+        entryRead.catch(() => {});
+        this.reading.set(projectId, entryRead);
+      }
+    }
+
+    const [inFlightEntries, batched] = await Promise.all([
+      Promise.all(
+        inFlightIds.map(
+          async (projectId) =>
+            [projectId, await this.recorded(projectId)] as const,
+        ),
+      ),
+      batchRead ?? Promise.resolve(new Map<number, RecordedQuestCommits[]>()),
+    ]);
+
+    for (const [projectId, list] of inFlightEntries) {
+      out.set(projectId, list);
+    }
+    for (const [projectId, list] of batched) {
+      out.set(projectId, [...list]);
+    }
+    return out;
+  }
+
+  /**
+   * Refresh several projects in batched reads.
+   */
+  protected async refreshMany(
+    projectIds: readonly number[],
+  ): Promise<Map<number, RecordedQuestCommits[]>> {
+    const checkedAt = this.dt.nowMillis();
+    const settle = PlanLiveQuestCommits.SETTLE_MS;
+    const stamps = await this.stampOfMany(projectIds);
+    const out = new Map<number, RecordedQuestCommits[]>();
+    const needDelta: number[] = [];
+    const needAll: number[] = [];
+
+    for (const projectId of projectIds) {
+      const stamp = stamps.get(projectId) ?? { count: 0 };
+      const kept = this.kept.get(projectId);
+      const settled =
+        kept !== undefined &&
+        (kept.last === undefined || kept.checkedAt - kept.last > settle);
+      if (
+        kept &&
+        settled &&
+        kept.count === stamp.count &&
+        kept.last === stamp.last
+      ) {
+        out.set(projectId, kept.list);
+      } else if (kept) {
+        needDelta.push(projectId);
+      } else if (stamp.count === 0) {
+        const empty: KeptCommits = {
+          rows: new Map(),
+          count: 0,
+          checkedAt,
+          list: [],
+        };
+        this.kept.set(projectId, empty);
+        out.set(projectId, empty.list);
+      } else {
+        needAll.push(projectId);
+      }
+    }
+
+    if (needDelta.length > 0) {
+      const minFrom = Math.min(
+        ...needDelta.map((id) => (this.kept.get(id)?.checkedAt ?? 0) - settle),
+      );
+      const caughtUp = await this.readSinceMany(needDelta, minFrom);
+      for (const projectId of needDelta) {
+        const stamp = stamps.get(projectId) ?? { count: 0 };
+        const kept = this.kept.get(projectId);
+        if (!caughtUp || !kept || kept.rows.size !== stamp.count) {
+          needAll.push(projectId);
+          continue;
+        }
+        kept.count = stamp.count;
+        kept.last = stamp.last;
+        kept.checkedAt = checkedAt;
+        kept.list = [...kept.rows.values()].flatMap((it) => (it ? [it] : []));
+        out.set(projectId, kept.list);
+      }
+    }
+
+    if (needAll.length > 0) {
+      const freshByProject = new Map<number, KeptCommits>(
+        needAll.map((projectId) => [
+          projectId,
+          { rows: new Map(), count: 0, checkedAt, list: [] },
+        ]),
+      );
+      await this.readAllMany(needAll, freshByProject);
+      for (const projectId of needAll) {
+        const stamp = stamps.get(projectId) ?? { count: 0 };
+        const fresh = freshByProject.get(projectId)!;
+        fresh.count = stamp.count;
+        fresh.last = stamp.last;
+        fresh.checkedAt = checkedAt;
+        fresh.list = [...fresh.rows.values()].flatMap((it) => (it ? [it] : []));
+        this.kept.set(projectId, fresh);
+        out.set(projectId, fresh.list);
+      }
+    }
+
+    return out;
+  }
+
+  protected async stampOfMany(
+    projectIds: readonly number[],
+  ): Promise<Map<number, { count: number; last?: number }>> {
+    const out = new Map<number, { count: number; last?: number }>();
+    for (const chunk of chunkList(projectIds, 500)) {
+      const rows = await this.quests.aggregate({
+        select: { projectId: true, updatedAt: { count: true, max: true } },
+        where: {
+          projectId: { inArray: chunk },
+          commits: { isNotNull: true },
+        },
+        groupBy: ["projectId"],
+      });
+      for (const row of rows) {
+        const count = Number(row.updatedAt.count ?? 0);
+        const max = row.updatedAt.max;
+        out.set(row.projectId, {
+          count,
+          ...(count > 0 && max != null
+            ? { last: this.dt.of(max as string).valueOf() }
+            : {}),
+        });
+      }
+    }
+    return out;
+  }
+
+  protected async readSinceMany(
+    projectIds: readonly number[],
+    from: number,
+  ): Promise<boolean> {
+    const since = this.dt.of(from).toISOString();
+    const staged: Array<{
+      projectId: number;
+      id: number;
+      commits: QuestRow["commits"];
+      recorded: RecordedQuestCommits | undefined;
+    }> = [];
+    for (const chunk of chunkList(projectIds, 500)) {
+      const rows = await this.quests.findMany({
+        where: {
+          projectId: { inArray: chunk },
+          updatedAt: { gte: since },
+        },
+        columns: [
+          "id",
+          "projectId",
+          "shortId",
+          "commits",
+          "completedAt",
+          "landingAt",
+        ],
+        limit: PlanLiveQuestCommits.PAGE,
+      });
+      if (rows.length >= PlanLiveQuestCommits.PAGE) {
+        return false;
+      }
+      for (const row of rows) {
+        staged.push({
+          projectId: row.projectId,
+          id: row.id,
+          commits: row.commits,
+          recorded: row.commits == null ? undefined : this.toRecorded(row),
+        });
+      }
+    }
+    for (const entry of staged) {
+      const kept = this.kept.get(entry.projectId);
+      if (!kept) continue;
+      if (entry.commits == null) {
+        kept.rows.delete(entry.id);
+      } else {
+        kept.rows.set(entry.id, entry.recorded);
+      }
+    }
+    return true;
+  }
+
+  protected async readAllMany(
+    projectIds: readonly number[],
+    byProject: Map<number, KeptCommits>,
+  ): Promise<void> {
+    for (const chunk of chunkList(projectIds, 500)) {
+      let after: QuestRow["id"] | undefined;
+      for (;;) {
+        const rows = await this.quests.findMany({
+          where: {
+            projectId: { inArray: chunk },
+            commits: { isNotNull: true },
+            ...(after !== undefined ? { id: { gt: after } } : {}),
+          },
+          columns: [
+            "id",
+            "projectId",
+            "shortId",
+            "commits",
+            "completedAt",
+            "landingAt",
+          ],
+          orderBy: [{ column: "id", direction: "asc" }],
+          limit: PlanLiveQuestCommits.PAGE,
+        });
+        for (const row of rows) {
+          const kept = byProject.get(row.projectId);
+          if (kept) {
+            kept.rows.set(row.id, this.toRecorded(row));
+          }
+        }
+        if (rows.length < PlanLiveQuestCommits.PAGE) {
+          break;
+        }
+        after = rows[rows.length - 1]?.id;
+      }
+    }
   }
 
   /**

@@ -1,4 +1,5 @@
 import {
+  chunkList,
   GitHubClient,
   LiveQuestRegistry,
   ProjectRepositoryService,
@@ -43,6 +44,29 @@ export class CommitAncestryLookup {
   public async source(projectId: number): Promise<AncestrySource | undefined> {
     const connection = await this.repositories.connectionOf(projectId);
     return connection ? { connection } : undefined;
+  }
+
+  /**
+   * Batched variant of {@link source} across several projects (#Q5543).
+   */
+  public async sources(
+    projectIds: number[],
+  ): Promise<Map<number, AncestrySource>> {
+    const out = new Map<number, AncestrySource>();
+    const unique = [...new Set(projectIds)];
+    if (unique.length === 0) return out;
+    if (this.source !== CommitAncestryLookup.prototype.source) {
+      for (const projectId of unique) {
+        const found = await this.source(projectId);
+        if (found) out.set(projectId, found);
+      }
+      return out;
+    }
+    const connections = await this.repositories.connectionsOf(unique);
+    for (const [projectId, connection] of connections) {
+      out.set(projectId, { connection });
+    }
+    return out;
   }
 
   /**
@@ -141,6 +165,15 @@ export class CommitAncestryService {
     return await this.lookups.source(projectId);
   }
 
+  /**
+   * Batched variant of {@link source} across several projects (#Q5543).
+   */
+  public async sources(
+    projectIds: number[],
+  ): Promise<Map<number, AncestrySource>> {
+    return await this.lookups.sources(projectIds);
+  }
+
   public static key(pair: AncestryPair): string {
     return `${pair.head.toLowerCase()}:${pair.sha.toLowerCase()}`;
   }
@@ -202,6 +235,104 @@ export class CommitAncestryService {
       this.background.defer(() => this.ask(projectId, source, missing));
     }
     return found;
+  }
+
+  /**
+   * Batched variant of {@link ancestors} across several projects (#Q5543):
+   * reads stored `commit_ancestries` in one batched query across all
+   * projects and heads, then defers missing lookups per project.
+   */
+  public async ancestorsMany(
+    requests: ReadonlyArray<{
+      projectId: number;
+      source: AncestrySource | undefined;
+      pairs: AncestryPair[];
+    }>,
+  ): Promise<Map<number, Set<string>>> {
+    const out = new Map<number, Set<string>>();
+    const wantedByProject = new Map<number, Map<string, AncestryPair>>();
+    const sourceByProject = new Map<number, AncestrySource | undefined>();
+    const allHeads = new Set<string>();
+
+    for (const req of requests) {
+      let wanted = wantedByProject.get(req.projectId);
+      if (!wanted) {
+        wanted = new Map();
+        wantedByProject.set(req.projectId, wanted);
+        out.set(req.projectId, new Set());
+      }
+      sourceByProject.set(req.projectId, req.source);
+      for (const pair of req.pairs) {
+        const normal = {
+          sha: pair.sha.toLowerCase(),
+          head: pair.head.toLowerCase(),
+        };
+        wanted.set(CommitAncestryService.key(normal), normal);
+        allHeads.add(normal.head);
+      }
+    }
+
+    const projectIds = [...wantedByProject.keys()].filter(
+      (id) => (wantedByProject.get(id)?.size ?? 0) > 0,
+    );
+    if (projectIds.length === 0 || allHeads.size === 0) {
+      return out;
+    }
+
+    const askedByProject = new Map<number, Set<string>>(
+      projectIds.map((id) => [id, new Set()]),
+    );
+    const headList = [...allHeads];
+
+    for (const projectChunk of chunkList(projectIds, 100)) {
+      for (const headChunk of chunkList(headList, 100)) {
+        const known = await this.rows.findMany({
+          where: {
+            projectId:
+              projectChunk.length === 1
+                ? { eq: projectChunk[0] as number }
+                : { inArray: projectChunk },
+            headSha: { inArray: headChunk },
+          },
+          columns: ["projectId", "commitSha", "headSha", "ancestor"],
+        });
+        for (const row of known) {
+          const wanted = wantedByProject.get(row.projectId);
+          if (!wanted) continue;
+          const key = CommitAncestryService.key({
+            sha: row.commitSha,
+            head: row.headSha,
+          });
+          if (!wanted.has(key)) continue;
+          askedByProject.get(row.projectId)?.add(key);
+          if (row.ancestor) {
+            out.get(row.projectId)?.add(key);
+          }
+        }
+      }
+    }
+
+    const now = this.dt.nowMillis();
+    for (const projectId of projectIds) {
+      const source = sourceByProject.get(projectId);
+      if (!source) continue;
+      const wanted = wantedByProject.get(projectId)!;
+      const asked = askedByProject.get(projectId)!;
+      const missing = [...wanted.entries()]
+        .filter(
+          ([key]) =>
+            !asked.has(key) &&
+            !this.asking.has(key) &&
+            (this.unanswered.get(key) ?? 0) <= now,
+        )
+        .slice(0, CommitAncestryService.MAX_LOOKUPS);
+      if (missing.length > 0) {
+        for (const [key] of missing) this.asking.add(key);
+        this.background.defer(() => this.ask(projectId, source, missing));
+      }
+    }
+
+    return out;
   }
 
   /**

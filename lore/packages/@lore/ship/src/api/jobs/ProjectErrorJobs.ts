@@ -4,15 +4,15 @@ import { $inject } from "alepha";
 import { $job } from "alepha/api/jobs";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { $repository, DbEntityNotFoundError } from "alepha/orm";
+import { $repository } from "alepha/orm";
 
-import { appInstances } from "../entities/appInstances.ts";
 import { projectErrors } from "../entities/projectErrors.ts";
 import { sigilErrorGroups } from "../entities/sigilErrorGroups.ts";
 import { sigils } from "../entities/sigils.ts";
 import {
   LiveQuestService,
   type QuestVerificationInstance,
+  type QuestVerificationLiveness,
 } from "../services/LiveQuestService.ts";
 import { ProjectErrorKinds } from "../services/ProjectErrorKinds.ts";
 import { ProjectErrorThread } from "../services/ProjectErrorThread.ts";
@@ -54,13 +54,18 @@ export class ProjectErrorJobs {
    */
   protected readonly QUEST_STATUS_PATTERN = /^quest:(\d+)$/;
 
+  /**
+   * Batch size for CAS `updateMany` statements on `project_errors` (#Q5543),
+   * keeping each `OR` predicate well below SQLite's bind-parameter ceiling.
+   */
+  protected readonly CAS_UPDATE_BATCH_SIZE = 50;
+
   protected readonly log = $logger();
   protected readonly resources = $inject(ResourceRegistry);
   protected readonly projects = $repository(projects);
   protected readonly projectErrors = $repository(projectErrors);
   protected readonly sigils = $repository(sigils);
   protected readonly errorGroups = $repository(sigilErrorGroups);
-  protected readonly appInstances = $repository(appInstances);
   protected readonly liveQuests = $inject(LiveQuestService);
   protected readonly kinds = $inject(ProjectErrorKinds);
   protected readonly dt = $inject(DateTimeProvider);
@@ -165,34 +170,100 @@ export class ProjectErrorJobs {
       }
 
       const projectIds = [...byProject.keys()];
-      const projectRows = await this.projects.findMany({
-        where: { id: { inArray: projectIds } },
-        columns: ["id", "errorAutoResolveHours"],
-      });
-      const autoResolveByProject = new Map(
-        projectRows.map((p) => [p.id, p.errorAutoResolveHours]),
-      );
-
-      let totalResolved = 0;
-      let totalRegressed = 0;
-
-      for (const [projectId, rows] of byProject) {
-        try {
-          const outcome = await this.verifyProjectErrors(
-            projectId,
-            rows,
-            autoResolveByProject.get(projectId),
-            nowMs,
-            nowIso,
-          );
-          totalResolved += outcome.resolved;
-          totalRegressed += outcome.regressed;
-        } catch (err) {
-          this.log.warn(
-            `Post-deploy error verification failed for project ${projectId}: ${String(err)}`,
-          );
+      const autoResolveByProject = new Map<number, number | null | undefined>();
+      for (const chunk of chunkList(projectIds, 500)) {
+        const projectRows = await this.projects.findMany({
+          where: { id: { inArray: chunk } },
+          columns: ["id", "errorAutoResolveHours"],
+        });
+        for (const p of projectRows) {
+          autoResolveByProject.set(p.id, p.errorAutoResolveHours);
         }
       }
+
+      // Batch quest descriptions across all projects via `describeMany`
+      // (#Q5543), keeping per-project scoping intact.
+      const questIdsByProject = new Map<number, string[]>();
+      for (const [projectId, rows] of byProject) {
+        questIdsByProject.set(projectId, [
+          ...new Set(rows.map((r) => String(r.questId))),
+        ]);
+      }
+      const refsByProject = await this.resources.describeMany(
+        "quest",
+        questIdsByProject,
+      );
+      const completedByProject = new Map<
+        number,
+        Map<number, { id: number; shortId: number }>
+      >();
+      const candidatesByProject = new Map<number, LinkedSigilError[]>();
+      const questShortIdsByProject = new Map<number, number[]>();
+      for (const [projectId, rows] of byProject) {
+        const completed = new Map<number, { id: number; shortId: number }>();
+        for (const ref of refsByProject.get(projectId) ?? []) {
+          if (ref.status === "completed") {
+            const id = Number(ref.id);
+            completed.set(id, { id, shortId: ref.shortId });
+          }
+        }
+        if (completed.size === 0) continue;
+        const candidates = rows.filter((r) => completed.has(r.questId));
+        if (candidates.length === 0) continue;
+        completedByProject.set(projectId, completed);
+        candidatesByProject.set(projectId, candidates);
+        questShortIdsByProject.set(projectId, [
+          ...new Set(candidates.map((r) => completed.get(r.questId)!.shortId)),
+        ]);
+      }
+      if (candidatesByProject.size === 0) {
+        return;
+      }
+
+      const activeProjectIds = [...candidatesByProject.keys()];
+      const [livenessByProject, sigilToProjectId] = await Promise.all([
+        this.liveQuests.verificationLivenessMany(questShortIdsByProject),
+        this.loadSigilProjects(activeProjectIds),
+      ]);
+
+      const allFingerprints = [
+        ...new Set(
+          [...candidatesByProject.values()].flatMap((rows) =>
+            rows.map((r) => r.fingerprint),
+          ),
+        ),
+      ];
+      const groupsByProjectAndFp = await this.loadGroupsByProjectAndFingerprint(
+        sigilToProjectId,
+        allFingerprints,
+      );
+
+      const pendingRegressions: PendingRegression[] = [];
+      const pendingResolutions: PendingResolution[] = [];
+
+      for (const [projectId, candidates] of candidatesByProject) {
+        const liveness = livenessByProject.get(projectId);
+        const completedQuests = completedByProject.get(projectId);
+        if (!liveness || !completedQuests) continue;
+        this.evaluateProjectErrors(
+          projectId,
+          candidates,
+          completedQuests,
+          liveness,
+          groupsByProjectAndFp,
+          autoResolveByProject.get(projectId),
+          nowMs,
+          pendingRegressions,
+          pendingResolutions,
+        );
+      }
+
+      const { resolved: totalResolved, regressed: totalRegressed } =
+        await this.applyVerificationOutcomes(
+          pendingRegressions,
+          pendingResolutions,
+          nowIso,
+        );
 
       if (totalResolved > 0 || totalRegressed > 0) {
         this.log.info(
@@ -271,82 +342,97 @@ export class ProjectErrorJobs {
     return byProject;
   }
 
-  protected async verifyProjectErrors(
-    projectId: number,
-    rows: LinkedSigilError[],
-    configuredAutoResolveHours: number | null | undefined,
-    nowMs: number,
-    nowIso: string,
-  ): Promise<{ resolved: number; regressed: number }> {
-    const questIds = [...new Set(rows.map((r) => r.questId))];
-    const refs = await this.resources.describe(
-      "quest",
-      projectId,
-      questIds.map(String),
-    );
-    const completedQuests = new Map<number, { id: number; shortId: number }>();
-    for (const ref of refs) {
-      if (ref.status === "completed") {
-        completedQuests.set(Number(ref.id), {
-          id: Number(ref.id),
-          shortId: ref.shortId,
-        });
-      }
-    }
-    if (completedQuests.size === 0) {
-      return { resolved: 0, regressed: 0 };
-    }
-
-    const candidates = rows.filter((r) => completedQuests.has(r.questId));
-    const completedShortIds = [
-      ...new Set([...completedQuests.values()].map((q) => q.shortId)),
-    ];
-
-    const [liveness, instances] = await Promise.all([
-      this.liveQuests.verificationLiveness(projectId, completedShortIds),
-      this.appInstances.findMany({
-        where: { projectId: { eq: projectId } },
-        columns: ["id", "sigilId"],
-      }),
-    ]);
-
-    const sigilToInstanceId = new Map<string, string>();
-    for (const inst of instances) {
-      if (inst.sigilId) {
-        sigilToInstanceId.set(inst.sigilId, inst.id);
-      }
-    }
-
-    const fingerprints = [...new Set(candidates.map((r) => r.fingerprint))];
-    const groupRows = await this.errorGroups.findMany({
-      where: {
-        fingerprint: { inArray: fingerprints },
-        sigilId: {
-          inArray: this.sigils.subquery({ projectId: { eq: projectId } }, "id"),
+  protected async loadSigilProjects(
+    projectIds: readonly number[],
+  ): Promise<Map<string, number>> {
+    const sigilToProjectId = new Map<string, number>();
+    for (const chunk of chunkList(projectIds, 100)) {
+      const rows = await this.sigils.findMany({
+        where: {
+          projectId:
+            chunk.length === 1
+              ? { eq: chunk[0] as number }
+              : { inArray: chunk },
         },
-      },
-      columns: ["sigilId", "fingerprint", "lastSeenAt"],
-    });
+        columns: ["id", "projectId"],
+      });
+      for (const row of rows) {
+        sigilToProjectId.set(row.id, row.projectId);
+      }
+    }
+    return sigilToProjectId;
+  }
 
-    const groupsByFingerprint = new Map<
+  protected async loadGroupsByProjectAndFingerprint(
+    sigilToProjectId: Map<string, number>,
+    fingerprints: readonly string[],
+  ): Promise<Map<string, Array<{ sigilId: string; lastSeenAt: string }>>> {
+    const out = new Map<
       string,
       Array<{ sigilId: string; lastSeenAt: string }>
     >();
-    for (const group of groupRows) {
-      const list = groupsByFingerprint.get(group.fingerprint);
-      if (list) {
-        list.push(group);
-      } else {
-        groupsByFingerprint.set(group.fingerprint, [group]);
+    const sigilIds = [...sigilToProjectId.keys()];
+    if (sigilIds.length === 0 || fingerprints.length === 0) {
+      return out;
+    }
+    const sigilsPerProject = new Map<number, number>();
+    for (const projectId of sigilToProjectId.values()) {
+      sigilsPerProject.set(
+        projectId,
+        (sigilsPerProject.get(projectId) ?? 0) + 1,
+      );
+    }
+    let maxSigilsPerProject = 1;
+    for (const count of sigilsPerProject.values()) {
+      if (count > maxSigilsPerProject) maxSigilsPerProject = count;
+    }
+    const fpChunkSize = Math.min(
+      500,
+      Math.max(1, Math.floor(1_000 / maxSigilsPerProject)),
+    );
+    for (const sigilChunk of chunkList(sigilIds, 500)) {
+      for (const fpChunk of chunkList(fingerprints, fpChunkSize)) {
+        const groupRows = await this.errorGroups.findMany({
+          where: {
+            fingerprint: { inArray: fpChunk },
+            sigilId: { inArray: sigilChunk },
+          },
+          columns: ["sigilId", "fingerprint", "lastSeenAt"],
+        });
+        for (const group of groupRows) {
+          const projectId = sigilToProjectId.get(group.sigilId);
+          if (projectId === undefined) continue;
+          const key = `${projectId}\n${group.fingerprint}`;
+          const list = out.get(key);
+          if (list) {
+            list.push(group);
+          } else {
+            out.set(key, [group]);
+          }
+        }
       }
     }
+    return out;
+  }
 
+  protected evaluateProjectErrors(
+    projectId: number,
+    candidates: readonly LinkedSigilError[],
+    completedQuests: Map<number, { id: number; shortId: number }>,
+    liveness: QuestVerificationLiveness,
+    groupsByProjectAndFp: Map<
+      string,
+      Array<{ sigilId: string; lastSeenAt: string }>
+    >,
+    configuredAutoResolveHours: number | null | undefined,
+    nowMs: number,
+    pendingRegressions: PendingRegression[],
+    pendingResolutions: PendingResolution[],
+  ): void {
+    const sigilToInstanceId = liveness.sigilToInstanceId;
     const quietHours =
       configuredAutoResolveHours ?? this.DEFAULT_AUTO_RESOLVE_HOURS;
     const quietWindowMs = quietHours * this.HOUR_MS;
-
-    let resolved = 0;
-    let regressed = 0;
 
     for (const row of candidates) {
       const quest = completedQuests.get(row.questId);
@@ -357,7 +443,8 @@ export class ProjectErrorJobs {
         continue;
       }
 
-      const groups = groupsByFingerprint.get(row.fingerprint) ?? [];
+      const groups =
+        groupsByProjectAndFp.get(`${projectId}\n${row.fingerprint}`) ?? [];
       if (groups.length === 0) {
         continue;
       }
@@ -383,29 +470,12 @@ export class ProjectErrorJobs {
       }
 
       if (regressedInstance) {
-        const reopened = await this.projectErrors
-          .updateOne(
-            { id: { eq: row.id }, status: { eq: row.status } },
-            { status: "open", resolvedAt: null },
-          )
-          .catch((error: unknown) => {
-            if (!(error instanceof DbEntityNotFoundError)) throw error;
-            return undefined;
-          });
-        if (reopened) {
-          regressed += 1;
-          await this.thread.record(row.id, "deploy_regressed", {
-            questId: row.questId,
-          });
-          const shaPart = regressedInstance.commitSha
-            ? ` (commit \`${regressedInstance.commitSha}\`)`
-            : "";
-          await this.thread.recordSystemComment(
-            projectId,
-            row.id,
-            `Reopened after recurring on ${regressedInstance.app}/${regressedInstance.env} following deploy of #Q${quest.shortId}${shaPart}.`,
-          );
-        }
+        pendingRegressions.push({
+          projectId,
+          row,
+          questShortId: quest.shortId,
+          instance: regressedInstance,
+        });
         continue;
       }
 
@@ -458,36 +528,114 @@ export class ProjectErrorJobs {
         continue;
       }
 
+      pendingResolutions.push({
+        projectId,
+        row,
+        questShortId: quest.shortId,
+        quietHours,
+        shas: [...shas],
+      });
+    }
+  }
+
+  protected async applyVerificationOutcomes(
+    pendingRegressions: readonly PendingRegression[],
+    pendingResolutions: readonly PendingResolution[],
+    nowIso: string,
+  ): Promise<{ resolved: number; regressed: number }> {
+    const events: Array<{
+      errorId: number;
+      kind: "deploy_regressed" | "deploy_resolved";
+      questId: number;
+    }> = [];
+    const comments: Array<{
+      projectId: number;
+      errorId: number;
+      body: string;
+    }> = [];
+    let regressed = 0;
+    let resolved = 0;
+
+    for (const batch of chunkList(
+      pendingRegressions,
+      this.CAS_UPDATE_BATCH_SIZE,
+    )) {
+      const updated = new Set(
+        (
+          await this.projectErrors.updateMany(
+            {
+              or: batch.map(({ row }) => ({
+                id: { eq: row.id },
+                status: { eq: row.status },
+              })),
+            },
+            { status: "open", resolvedAt: null },
+          )
+        ).map(Number),
+      );
+      for (const item of batch) {
+        if (!updated.has(item.row.id)) continue;
+        regressed += 1;
+        events.push({
+          errorId: item.row.id,
+          kind: "deploy_regressed",
+          questId: item.row.questId,
+        });
+        const shaPart = item.instance.commitSha
+          ? ` (commit \`${item.instance.commitSha}\`)`
+          : "";
+        comments.push({
+          projectId: item.projectId,
+          errorId: item.row.id,
+          body: `Reopened after recurring on ${item.instance.app}/${item.instance.env} following deploy of #Q${item.questShortId}${shaPart}.`,
+        });
+      }
+    }
+
+    for (const batch of chunkList(
+      pendingResolutions,
+      this.CAS_UPDATE_BATCH_SIZE,
+    )) {
       // Race-safe conditional update: requires both `status` and `lastSeenAt`
       // to match the snapshot we read, so a concurrent ingest between read and
       // write is never silently resolved.
-      const resolvedRow = await this.projectErrors
-        .updateOne(
-          {
-            id: { eq: row.id },
-            status: { eq: row.status },
-            lastSeenAt: { eq: row.lastSeenAt },
-          },
-          { status: "resolved", resolvedAt: nowIso },
-        )
-        .catch((error: unknown) => {
-          if (!(error instanceof DbEntityNotFoundError)) throw error;
-          return undefined;
-        });
-
-      if (resolvedRow) {
+      const updated = new Set(
+        (
+          await this.projectErrors.updateMany(
+            {
+              or: batch.map(({ row }) => ({
+                id: { eq: row.id },
+                status: { eq: row.status },
+                lastSeenAt: { eq: row.lastSeenAt },
+              })),
+            },
+            { status: "resolved", resolvedAt: nowIso },
+          )
+        ).map(Number),
+      );
+      for (const item of batch) {
+        if (!updated.has(item.row.id)) continue;
         resolved += 1;
-        await this.thread.record(row.id, "deploy_resolved", {
-          questId: row.questId,
+        events.push({
+          errorId: item.row.id,
+          kind: "deploy_resolved",
+          questId: item.row.questId,
         });
-        const shaList = [...shas].map((s) => `\`${s}\``).join(", ");
+        const shaList = item.shas.map((s) => `\`${s}\``).join(", ");
         const shaPart = shaList ? ` (${shaList})` : "";
-        await this.thread.recordSystemComment(
-          projectId,
-          row.id,
-          `Auto-resolved after ${quietHours}h quiet following deploy of #Q${quest.shortId}${shaPart}.`,
-        );
+        comments.push({
+          projectId: item.projectId,
+          errorId: item.row.id,
+          body: `Auto-resolved after ${item.quietHours}h quiet following deploy of #Q${item.questShortId}${shaPart}.`,
+        });
       }
+    }
+
+    if (events.length > 0) {
+      await this.thread.recordMany(events);
+    }
+    if (comments.length > 0) {
+      await this.thread.recordSystemComments(comments);
     }
 
     return { resolved, regressed };
@@ -536,4 +684,19 @@ interface LinkedSigilError {
   status: string;
   lastSeenAt: string;
   questId: number;
+}
+
+interface PendingRegression {
+  projectId: number;
+  row: LinkedSigilError;
+  questShortId: number;
+  instance: QuestVerificationInstance;
+}
+
+interface PendingResolution {
+  projectId: number;
+  row: LinkedSigilError;
+  questShortId: number;
+  quietHours: number;
+  shas: string[];
 }
