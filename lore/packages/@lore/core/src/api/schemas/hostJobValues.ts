@@ -5,11 +5,11 @@
 
 /**
  * The kinds of one-shot job a host runs. `agent` is an agent CLI on a
- * prompt in a workspace. The capability check (`check`) went with #Q4636:
- * an Agent host's status comes from its inventory, and the migration
- * deleted the check jobs that ran.
+ * prompt in a workspace; `ci` is a Lore CI pipeline job (#Q5505). The
+ * capability check (`check`) went with #Q4636: an Agent host's status comes
+ * from its inventory, and the migration deleted the check jobs that ran.
  */
-export const HOST_JOB_KINDS = ["agent"] as const;
+export const HOST_JOB_KINDS = ["agent", "ci"] as const;
 
 export type HostJobKind = (typeof HOST_JOB_KINDS)[number];
 

@@ -10,8 +10,8 @@ import { type AgentAdapter, adapterFor } from "./adapters.ts";
  * sends is executed as written. A field this Bay does not know refuses it
  * too: a Lore that sends one is asking for something this Bay would not do.
  */
-export interface JobSpec {
-  kind: "agent" | "check";
+export interface AgentJobSpec {
+  kind: "agent";
   agent: string;
   agentAccount?: { env: string; value: string };
   model?: string;
@@ -28,6 +28,58 @@ export interface JobSpec {
   github?: JobGitHub;
   lane?: JobLane;
 }
+
+export interface CheckJobSpec {
+  kind: "check";
+  agent: string;
+  agentAccount?: { env: string; value: string };
+  model?: string;
+  project?: string;
+  workspace?: string;
+  source?: JobSource;
+  key?: string;
+  mcpUrl?: string;
+  output?: "json";
+  session?: { id: string; resume?: boolean };
+  prompt?: string;
+  timeoutSeconds: number;
+  idleSeconds?: number;
+  github?: JobGitHub;
+  lane?: JobLane;
+}
+
+export interface CiJobStepSpec {
+  name: string;
+  run: string;
+  cwd?: string;
+  env?: Record<string, string>;
+  timeoutSeconds?: number;
+}
+
+export interface CiJobServiceSpec {
+  name: string;
+  image: string;
+  ports: number[];
+  env?: Record<string, string>;
+}
+
+export interface CiJobSpec {
+  kind: "ci";
+  project: string;
+  repoSlug?: string;
+  parentCommandId?: string;
+  source: JobSource;
+  steps: CiJobStepSpec[];
+  env?: Record<string, string>;
+  secrets?: Record<string, string>;
+  cachePaths?: string[];
+  services?: CiJobServiceSpec[];
+  timeoutSeconds: number;
+  github?: JobGitHub;
+  lane?: JobLane;
+}
+
+export type JobSpec = AgentJobSpec | CheckJobSpec | CiJobSpec;
 
 export interface JobSource {
   mode: "none" | "read" | "write";
@@ -108,7 +160,56 @@ const SPEC_KEYS = new Set([
   "github",
   "lane",
 ]);
+const CI_SPEC_KEYS = new Set([
+  "kind",
+  "project",
+  "repoSlug",
+  "parentCommandId",
+  "source",
+  "steps",
+  "env",
+  "secrets",
+  "cachePaths",
+  "services",
+  "timeoutSeconds",
+  "github",
+  "lane",
+]);
+const CI_STEP_KEYS = new Set(["name", "run", "cwd", "env", "timeoutSeconds"]);
+const CI_SERVICE_KEYS = new Set(["name", "image", "ports", "env"]);
 const SOURCE_KEYS = new Set(["mode", "repository", "ref", "branch", "resume"]);
+
+export const POSIX_ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
+export const SERVICE_NAME_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/;
+export const MAX_CI_STEPS = 30;
+export const MAX_CI_STEP_RUN_BYTES = 64 * 1024;
+export const MAX_CI_CACHE_PATHS = 20;
+export const MAX_CI_SERVICES = 8;
+
+const RESERVED_ENV_EXACT = new Set([
+  "PATH",
+  "HOME",
+  "USER",
+  "LOGNAME",
+  "LD_PRELOAD",
+  "LD_LIBRARY_PATH",
+]);
+const RESERVED_ENV_PREFIXES = ["DYLD_", "GIT_CONFIG_", "BAY_"];
+
+export const isReservedEnvName = (name: string): boolean =>
+  RESERVED_ENV_EXACT.has(name) ||
+  RESERVED_ENV_PREFIXES.some((prefix) => name.startsWith(prefix));
+
+export const validRelativePath = (value: string): boolean => {
+  if (!value || value.length > 256) return false;
+  if (value.includes("\0") || value.includes("\\")) return false;
+  if (value.startsWith("/") || isAbsolute(value)) return false;
+  const segments = value.split("/");
+  if (segments.some((seg) => seg === "" || seg === "." || seg === "..")) {
+    return false;
+  }
+  return true;
+};
 
 import { JobSpecError } from "../errors/BayErrors.ts";
 
@@ -187,6 +288,7 @@ export const sourceMode = (source?: JobSource): JobSource["mode"] =>
 
 /** The lane a job runs in, each with its own limit. */
 export const laneOf = (spec: JobSpec): JobLane => {
+  if (spec.kind === "ci") return "write";
   if (spec.kind === "agent" && spec.lane) return spec.lane;
   if (spec.kind === "agent" && spec.source?.mode === "write") return "write";
   return "read";
@@ -213,6 +315,140 @@ const int = (value: unknown, field: string): number | undefined => {
   return value as number;
 };
 
+const parseStringRecord = (
+  raw: unknown,
+  field: string,
+): Record<string, string> | undefined => {
+  if (raw === undefined) return undefined;
+  if (!isObject(raw)) fail(`${field} is not an object`);
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v !== "string") fail(`${field}.${k} is not a string`);
+    out[k] = v as string;
+  }
+  return out;
+};
+
+const parseSource = (raw: unknown): JobSource | undefined => {
+  if (raw === undefined) return undefined;
+  if (!isObject(raw)) fail("source is not an object");
+  const s = raw as Record<string, unknown>;
+  for (const key of Object.keys(s)) {
+    if (!SOURCE_KEYS.has(key)) fail(`the source has an unknown field "${key}"`);
+  }
+  return {
+    mode: str(s.mode, "source.mode") as JobSource["mode"],
+    repository: str(s.repository, "source.repository"),
+    ref: str(s.ref, "source.ref"),
+    branch: str(s.branch, "source.branch"),
+    resume: s.resume === true,
+  };
+};
+
+const parseGitHub = (raw: unknown): JobGitHub | undefined => {
+  if (raw === undefined) return undefined;
+  if (!isObject(raw)) fail("github is not an object");
+  const g = raw as Record<string, unknown>;
+  return {
+    token: str(g.token, "github.token") ?? "",
+    expiresAt: str(g.expiresAt, "github.expiresAt") ?? "",
+    botName: str(g.botName, "github.botName") ?? "",
+    botEmail: str(g.botEmail, "github.botEmail") ?? "",
+    ...(g.provider !== undefined
+      ? {
+          provider: str(g.provider, "github.provider") as "gitlab" | "lore",
+          host: str(g.host, "github.host") ?? "",
+          username: str(g.username, "github.username") ?? "",
+        }
+      : {}),
+  };
+};
+
+const parseCiJobSpec = (
+  body: Record<string, unknown>,
+  loreUrl: string,
+  allowLocalRepositories: boolean,
+): CiJobSpec => {
+  for (const key of Object.keys(body)) {
+    if (key !== "id" && !CI_SPEC_KEYS.has(key)) {
+      fail(`the job spec is not one this bay reads: unknown field "${key}"`);
+    }
+  }
+  if (!Array.isArray(body.steps)) fail("steps must be an array");
+  const steps: CiJobStepSpec[] = (body.steps as unknown[]).map((raw, idx) => {
+    if (!isObject(raw)) fail(`steps[${idx}] is not an object`);
+    const s = raw as Record<string, unknown>;
+    for (const key of Object.keys(s)) {
+      if (!CI_STEP_KEYS.has(key)) {
+        fail(`steps[${idx}] has an unknown field "${key}"`);
+      }
+    }
+    return {
+      name: str(s.name, `steps[${idx}].name`) ?? "",
+      run: str(s.run, `steps[${idx}].run`) ?? "",
+      cwd: str(s.cwd, `steps[${idx}].cwd`),
+      env: parseStringRecord(s.env, `steps[${idx}].env`),
+      timeoutSeconds: int(s.timeoutSeconds, `steps[${idx}].timeoutSeconds`),
+    };
+  });
+  let cachePaths: string[] | undefined;
+  if (body.cachePaths !== undefined) {
+    if (!Array.isArray(body.cachePaths)) fail("cachePaths must be an array");
+    cachePaths = (body.cachePaths as unknown[]).map((v, idx) => {
+      const p = str(v, `cachePaths[${idx}]`);
+      if (p === undefined) fail(`cachePaths[${idx}] is not a string`);
+      return p!;
+    });
+  }
+  let services: CiJobServiceSpec[] | undefined;
+  if (body.services !== undefined) {
+    if (!Array.isArray(body.services)) fail("services must be an array");
+    services = (body.services as unknown[]).map((raw, idx) => {
+      if (!isObject(raw)) fail(`services[${idx}] is not an object`);
+      const s = raw as Record<string, unknown>;
+      for (const key of Object.keys(s)) {
+        if (!CI_SERVICE_KEYS.has(key)) {
+          fail(`services[${idx}] has an unknown field "${key}"`);
+        }
+      }
+      if (!Array.isArray(s.ports)) {
+        fail(`services[${idx}].ports must be an array`);
+      }
+      const ports = (s.ports as unknown[]).map((p, pidx) => {
+        const port = int(p, `services[${idx}].ports[${pidx}]`);
+        if (port === undefined)
+          fail(`services[${idx}].ports[${pidx}] is not an integer`);
+        return port!;
+      });
+      return {
+        name: str(s.name, `services[${idx}].name`) ?? "",
+        image: str(s.image, `services[${idx}].image`) ?? "",
+        ports,
+        env: parseStringRecord(s.env, `services[${idx}].env`),
+      };
+    });
+  }
+  const source = parseSource(body.source);
+  if (!source) fail("a ci job carries a source");
+  const spec: CiJobSpec = {
+    kind: "ci",
+    project: str(body.project, "project") ?? "",
+    repoSlug: str(body.repoSlug, "repoSlug"),
+    parentCommandId: str(body.parentCommandId, "parentCommandId"),
+    source: source!,
+    steps,
+    env: parseStringRecord(body.env, "env"),
+    secrets: parseStringRecord(body.secrets, "secrets"),
+    cachePaths,
+    services,
+    timeoutSeconds: int(body.timeoutSeconds, "timeoutSeconds") ?? 0,
+    github: parseGitHub(body.github),
+    lane: str(body.lane, "lane") as JobLane | undefined,
+  };
+  validateSpec(spec, loreUrl, allowLocalRepositories);
+  return spec;
+};
+
 /**
  * Decode and validate a pulled spec against the Lore this machine is linked
  * to: every URL in it must be on that origin, since the job key goes to Lore
@@ -225,20 +461,28 @@ export const parseJobSpec = (
 ): JobSpec => {
   if (!isObject(raw)) fail("the job spec is not an object");
   const body = raw as Record<string, unknown>;
+  const kind = str(body.kind, "kind");
+  if (kind === "ci") {
+    return parseCiJobSpec(
+      body,
+      loreUrl,
+      Boolean(options.allowLocalRepositories),
+    );
+  }
   for (const key of Object.keys(body)) {
     if (key !== "id" && !SPEC_KEYS.has(key)) {
       fail(`the job spec is not one this bay reads: unknown field "${key}"`);
     }
   }
-  const spec: JobSpec = {
-    kind: str(body.kind, "kind") as JobSpec["kind"],
+  const spec: AgentJobSpec | CheckJobSpec = {
+    kind: kind as "agent" | "check",
     agent: str(body.agent, "agent") ?? "",
     model: str(body.model, "model"),
     project: str(body.project, "project"),
     workspace: str(body.workspace, "workspace"),
     key: str(body.key, "key"),
     mcpUrl: str(body.mcpUrl, "mcpUrl"),
-    output: str(body.output, "output") as JobSpec["output"],
+    output: str(body.output, "output") as "json" | undefined,
     prompt: str(body.prompt, "prompt"),
     timeoutSeconds: int(body.timeoutSeconds, "timeoutSeconds") ?? 0,
     idleSeconds: int(body.idleSeconds, "idleSeconds"),
@@ -261,38 +505,8 @@ export const parseJobSpec = (
       resume: s.resume === true,
     };
   }
-  if (body.source !== undefined) {
-    if (!isObject(body.source)) fail("source is not an object");
-    const s = body.source as Record<string, unknown>;
-    for (const key of Object.keys(s)) {
-      if (!SOURCE_KEYS.has(key))
-        fail(`the source has an unknown field "${key}"`);
-    }
-    spec.source = {
-      mode: str(s.mode, "source.mode") as JobSource["mode"],
-      repository: str(s.repository, "source.repository"),
-      ref: str(s.ref, "source.ref"),
-      branch: str(s.branch, "source.branch"),
-      resume: s.resume === true,
-    };
-  }
-  if (body.github !== undefined) {
-    if (!isObject(body.github)) fail("github is not an object");
-    const g = body.github as Record<string, unknown>;
-    spec.github = {
-      token: str(g.token, "github.token") ?? "",
-      expiresAt: str(g.expiresAt, "github.expiresAt") ?? "",
-      botName: str(g.botName, "github.botName") ?? "",
-      botEmail: str(g.botEmail, "github.botEmail") ?? "",
-      ...(g.provider !== undefined
-        ? {
-            provider: str(g.provider, "github.provider") as "gitlab" | "lore",
-            host: str(g.host, "github.host") ?? "",
-            username: str(g.username, "github.username") ?? "",
-          }
-        : {}),
-    };
-  }
+  spec.source = parseSource(body.source);
+  spec.github = parseGitHub(body.github);
   validateSpec(spec, loreUrl, options.allowLocalRepositories);
   return spec;
 };
@@ -302,6 +516,10 @@ export const validateSpec = (
   loreUrl: string,
   allowLocalRepositories = false,
 ): void => {
+  if (spec.kind === "ci") {
+    validateCi(spec, loreUrl, allowLocalRepositories);
+    return;
+  }
   const adapter = adapterFor(spec.agent);
   validateAccount(spec.agentAccount, adapter);
   if (spec.model && !MODEL_PATTERN.test(spec.model)) {
@@ -345,11 +563,145 @@ export const validateSpec = (
     }
     return;
   }
-  fail(`unknown job kind "${spec.kind}": this bay runs agent and check jobs`);
+  fail(
+    `unknown job kind "${(spec as { kind: string }).kind}": this bay runs agent, check and ci jobs`,
+  );
+};
+
+const validateEnvRecord = (
+  record: Record<string, string> | undefined,
+  field: string,
+): void => {
+  if (!record) return;
+  for (const [key, value] of Object.entries(record)) {
+    if (!POSIX_ENV_NAME.test(key)) {
+      fail(`${field}.${key} is not a valid POSIX environment variable name`);
+    }
+    if (isReservedEnvName(key)) {
+      fail(`${field}.${key} is a reserved environment variable name`);
+    }
+    if (value.includes("\0")) {
+      fail(`${field}.${key} holds a NUL byte`);
+    }
+  }
+};
+
+const validateCi = (
+  spec: CiJobSpec,
+  loreUrl: string,
+  allowLocalRepositories = false,
+): void => {
+  if (!NAME_PATTERN.test(spec.project)) {
+    fail(`the project "${spec.project}" is not a directory name this bay uses`);
+  }
+  if (spec.repoSlug !== undefined && !NAME_PATTERN.test(spec.repoSlug)) {
+    fail(
+      `the repoSlug "${spec.repoSlug}" is not a directory name this bay uses`,
+    );
+  }
+  if (
+    spec.parentCommandId !== undefined &&
+    !SESSION_PATTERN.test(spec.parentCommandId)
+  ) {
+    fail("parentCommandId must be a lowercase uuid");
+  }
+  if (spec.lane && spec.lane !== "write") {
+    fail(`a ci job runs in the write lane, not "${spec.lane}"`);
+  }
+  if (
+    spec.timeoutSeconds < MIN_JOB_TIMEOUT_SECONDS ||
+    spec.timeoutSeconds > MAX_JOB_TIMEOUT_SECONDS
+  ) {
+    fail(
+      `timeoutSeconds ${spec.timeoutSeconds} is outside ${MIN_JOB_TIMEOUT_SECONDS} to ${MAX_JOB_TIMEOUT_SECONDS}`,
+    );
+  }
+  if (spec.source.mode === "none") {
+    fail("a ci job requires a git source");
+  }
+  validateSource(spec.source, allowLocalRepositories, loreUrl, spec.github);
+  validateGitHub(spec.github);
+  validateEnvRecord(spec.env, "env");
+  validateEnvRecord(spec.secrets, "secrets");
+  if (spec.steps.length === 0 || spec.steps.length > MAX_CI_STEPS) {
+    fail(`a ci job must have 1 to ${MAX_CI_STEPS} steps`);
+  }
+  for (let i = 0; i < spec.steps.length; i++) {
+    const step = spec.steps[i]!;
+    if (
+      !step.name.trim() ||
+      step.name.length > 200 ||
+      /[\r\n\0]/.test(step.name)
+    ) {
+      fail(`steps[${i}].name is invalid`);
+    }
+    if (!step.run.trim() || step.run.includes("\0")) {
+      fail(`steps[${i}].run is empty or contains a NUL byte`);
+    }
+    if (Buffer.byteLength(step.run) > MAX_CI_STEP_RUN_BYTES) {
+      fail(`steps[${i}].run exceeds ${MAX_CI_STEP_RUN_BYTES} bytes`);
+    }
+    if (step.cwd !== undefined && !validRelativePath(step.cwd)) {
+      fail(`steps[${i}].cwd "${step.cwd}" must be a relative workspace path`);
+    }
+    validateEnvRecord(step.env, `steps[${i}].env`);
+    if (
+      step.timeoutSeconds !== undefined &&
+      (step.timeoutSeconds < 1 || step.timeoutSeconds > MAX_JOB_TIMEOUT_SECONDS)
+    ) {
+      fail(
+        `steps[${i}].timeoutSeconds ${step.timeoutSeconds} is outside 1 to ${MAX_JOB_TIMEOUT_SECONDS}`,
+      );
+    }
+  }
+  if (spec.cachePaths) {
+    if (spec.cachePaths.length > MAX_CI_CACHE_PATHS) {
+      fail(`cachePaths exceeds ${MAX_CI_CACHE_PATHS} entries`);
+    }
+    for (let i = 0; i < spec.cachePaths.length; i++) {
+      if (!validRelativePath(spec.cachePaths[i]!)) {
+        fail(
+          `cachePaths[${i}] "${spec.cachePaths[i]}" must be a relative workspace path`,
+        );
+      }
+    }
+  }
+  if (spec.services) {
+    if (spec.services.length > MAX_CI_SERVICES) {
+      fail(`services exceeds ${MAX_CI_SERVICES} entries`);
+    }
+    const seen = new Set<string>();
+    for (let i = 0; i < spec.services.length; i++) {
+      const svc = spec.services[i]!;
+      if (!SERVICE_NAME_PATTERN.test(svc.name)) {
+        fail(`services[${i}].name "${svc.name}" is invalid`);
+      }
+      if (seen.has(svc.name)) {
+        fail(`duplicate service name "${svc.name}"`);
+      }
+      seen.add(svc.name);
+      if (
+        !svc.image.trim() ||
+        svc.image.length > 255 ||
+        /[\s\0]/.test(svc.image)
+      ) {
+        fail(`services[${i}].image "${svc.image}" is invalid`);
+      }
+      if (svc.ports.length === 0 || svc.ports.length > 16) {
+        fail(`services[${i}].ports must list 1 to 16 ports`);
+      }
+      for (const port of svc.ports) {
+        if (port < 1 || port > 65535) {
+          fail(`services[${i}].ports contains invalid port ${port}`);
+        }
+      }
+      validateEnvRecord(svc.env, `services[${i}].env`);
+    }
+  }
 };
 
 const validateAccount = (
-  account: JobSpec["agentAccount"],
+  account: AgentJobSpec["agentAccount"],
   adapter: AgentAdapter,
 ): void => {
   if (!account) return;
@@ -373,7 +725,7 @@ const validateAccount = (
 };
 
 const validateAgent = (
-  spec: JobSpec,
+  spec: AgentJobSpec,
   adapter: AgentAdapter,
   loreUrl: string,
   allowLocalRepositories = false,

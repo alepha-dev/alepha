@@ -57,6 +57,8 @@ export interface GitContext {
  */
 export class GitCli {
   public static readonly MIRROR = ".mirror";
+  public static readonly CI_MIRRORS = ".ci-mirrors";
+  public static readonly CI_CACHE = ".ci-cache";
   public static readonly TREES = ".trees";
   public static readonly SRC_LINK = "src";
   public static readonly STEP_BUSY = "busy";
@@ -150,6 +152,10 @@ export class GitCli {
     return name.startsWith("job-");
   }
 
+  public static isCiWorkspace(name: string): boolean {
+    return name.startsWith("ci-");
+  }
+
   public static isChatWorkspace(name: string): boolean {
     return name.startsWith("chat-");
   }
@@ -174,6 +180,18 @@ export class GitCli {
 
   public mirrorDir(user: JobsUser, project: string): string {
     return join(this.runner.base(user), project, GitCli.MIRROR);
+  }
+
+  public ciMirrorDir(
+    user: JobsUser,
+    project: string,
+    repoSlug: string,
+  ): string {
+    return join(this.runner.base(user), project, GitCli.CI_MIRRORS, repoSlug);
+  }
+
+  public ciCacheDir(user: JobsUser, project: string, repoSlug: string): string {
+    return join(this.runner.base(user), project, GitCli.CI_CACHE, repoSlug);
   }
 
   public treesDir(user: JobsUser, project: string): string {
@@ -205,23 +223,56 @@ export class GitCli {
   }
 
   /**
-   * Make the mirror exist and current: a bare clone on first use, a fetch
-   * after, skipped while the last is younger than the fetch TTL unless
-   * `force`.
+   * Resolves which bare mirror directory a CI job should use (#Q5505): reuses
+   * `<base>/<project>/.mirror` when its remote URL matches `repository` (or no
+   * `repoSlug` is given), otherwise `<base>/<project>/.ci-mirrors/<repoSlug>`
+   * so multi-repo projects never thrash a single mirror.
    */
-  public async syncMirror(
+  public async resolveCiMirrorDir(
     ctx: GitContext,
     project: string,
+    repository: string,
+    repoSlug?: string,
+  ): Promise<{ dir: string; key: string }> {
+    const primary = this.mirrorDir(ctx.user, project);
+    if (!repoSlug) {
+      return { dir: primary, key: project };
+    }
+    if (GitCli.pathExists(join(primary, "HEAD"))) {
+      const url = await this.git(
+        ctx,
+        primary,
+        "config",
+        "--local",
+        "--get",
+        "remote.origin.url",
+      ).catch(() => "");
+      if (url === repository) {
+        return { dir: primary, key: project };
+      }
+    }
+    return {
+      dir: this.ciMirrorDir(ctx.user, project, repoSlug),
+      key: `${project}/${GitCli.CI_MIRRORS}/${repoSlug}`,
+    };
+  }
+
+  /**
+   * Syncs a bare mirror at an explicit directory and fetch-TTL cache key.
+   */
+  public async syncMirrorAt(
+    ctx: GitContext,
+    dir: string,
+    cacheKey: string,
     repository: string,
     force: boolean,
     log: JobLog,
   ): Promise<void> {
     const unlock = await this.locks.mutex(
-      GitCli.mirrorKey(project),
+      GitCli.mirrorKey(cacheKey),
       ctx.signal,
     );
     try {
-      const dir = this.mirrorDir(ctx.user, project);
       if (!GitCli.pathExists(join(dir, "HEAD"))) {
         await this.runner.asJobsUser(
           ctx.user,
@@ -250,7 +301,7 @@ export class GitCli {
         }
       }
       const ttl = this.config.current.runners.fetchTtlSeconds * 1000;
-      const last = this.fetchedAt.get(project);
+      const last = this.fetchedAt.get(cacheKey);
       if (
         !force &&
         last !== undefined &&
@@ -275,7 +326,7 @@ export class GitCli {
             `could not read the repository's default branch: ${error.message}`,
           ),
       );
-      this.fetchedAt.set(project, this.dateTime.nowMillis());
+      this.fetchedAt.set(cacheKey, this.dateTime.nowMillis());
       const head = await this.git(
         ctx,
         dir,
@@ -290,6 +341,28 @@ export class GitCli {
     } finally {
       unlock();
     }
+  }
+
+  /**
+   * Make the mirror exist and current: a bare clone on first use, a fetch
+   * after, skipped while the last is younger than the fetch TTL unless
+   * `force`.
+   */
+  public async syncMirror(
+    ctx: GitContext,
+    project: string,
+    repository: string,
+    force: boolean,
+    log: JobLog,
+  ): Promise<void> {
+    await this.syncMirrorAt(
+      ctx,
+      this.mirrorDir(ctx.user, project),
+      project,
+      repository,
+      force,
+      log,
+    );
   }
 
   protected async configureMirror(

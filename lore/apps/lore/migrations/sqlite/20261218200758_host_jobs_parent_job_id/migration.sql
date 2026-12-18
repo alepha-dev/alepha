@@ -1,0 +1,1 @@
+ALTER TABLE `host_jobs` ADD `parent_job_id` text;

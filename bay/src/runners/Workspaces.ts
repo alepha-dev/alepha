@@ -4,7 +4,13 @@ import { basename, dirname, join } from "node:path";
 import { AlephaError, $inject } from "alepha";
 
 import { BusyError } from "../errors/BayErrors.ts";
-import { COMMIT_PATTERN, type JobSpec } from "../helpers/jobSpec.ts";
+import {
+  type AgentJobSpec,
+  type CheckJobSpec,
+  type CiJobSpec,
+  COMMIT_PATTERN,
+  type JobSpec,
+} from "../helpers/jobSpec.ts";
 import {
   GitCli,
   type GitContext,
@@ -158,6 +164,9 @@ export class Workspaces {
     spec: JobSpec,
     log: JobLog,
   ): Promise<PreparedSource> {
+    if (spec.kind === "ci") {
+      throw new AlephaError('Use Workspaces.prepareCi for kind "ci" jobs');
+    }
     await this.gitCli.checkPullRequest(ctx, spec);
     const project = spec.project!;
     const workspace = spec.workspace!;
@@ -191,13 +200,150 @@ export class Workspaces {
   }
 
   /**
+   * Prepare a writable ephemeral detached worktree for a CI job (#Q5505) at
+   * `<base>/<project>/ci-<jobId>`. Unconditionally removed in `release()`.
+   */
+  public async prepareCi(
+    ctx: GitContext,
+    jobId: string,
+    spec: CiJobSpec,
+    log: JobLog,
+  ): Promise<PreparedSource> {
+    const project = spec.project;
+    const workspace = `ci-${jobId}`;
+    const repository = spec.source.repository!;
+    const { dir: mirror, key: mirrorKey } =
+      await this.gitCli.resolveCiMirrorDir(
+        ctx,
+        project,
+        repository,
+        spec.repoSlug,
+      );
+    await this.gitCli.syncMirrorAt(
+      ctx,
+      mirror,
+      mirrorKey,
+      repository,
+      false,
+      log,
+    );
+    let sha: string;
+    try {
+      sha = await this.gitCli.resolveRef(ctx, mirror, spec.source.ref);
+    } catch {
+      await this.gitCli.syncMirrorAt(
+        ctx,
+        mirror,
+        mirrorKey,
+        repository,
+        true,
+        log,
+      );
+      sha = await this.gitCli.resolveRef(ctx, mirror, spec.source.ref);
+    }
+    const ref = await this.gitCli.resolveRefName(ctx, mirror, spec.source.ref);
+    log.step(`${spec.source.ref || "the default branch"} is ${sha}`);
+
+    const releaseLock = this.locks.tryExclusive(
+      GitCli.workspaceKey(project, workspace),
+    );
+    if (!releaseLock) {
+      throw new BusyError(
+        `a job runs in the workspace ${project}/${workspace}`,
+      );
+    }
+    const dir = join(this.runner.base(ctx.user), project, workspace);
+    try {
+      const unlock = await this.locks.mutex(
+        GitCli.mirrorKey(mirrorKey),
+        ctx.signal,
+      );
+      try {
+        if (GitCli.pathExists(dir)) {
+          await this.runner
+            .asJobsUser(ctx.user, "chmod", "-R", "--", "u+w", dir)
+            .catch(() => {});
+          await this.runner
+            .asJobsUser(ctx.user, "rm", "-rf", "--", dir)
+            .catch(() => {});
+        }
+        await this.gitCli.git(ctx, mirror, "worktree", "prune").catch(() => "");
+        await this.runner.asJobsUser(
+          ctx.user,
+          "mkdir",
+          "-p",
+          "-m",
+          "700",
+          "--",
+          dirname(dir),
+        );
+        await this.gitCli.git(
+          ctx,
+          mirror,
+          "worktree",
+          "add",
+          "--quiet",
+          "--detach",
+          dir,
+          sha,
+        );
+      } finally {
+        unlock();
+      }
+      log.step(
+        `ci worktree ${project}/${workspace} ready at ${GitCli.shortSha(sha)}`,
+      );
+      return {
+        dir,
+        commit: sha,
+        ...(ref ? { ref } : {}),
+        release: async () => {
+          try {
+            const unlock = await this.locks.mutex(GitCli.mirrorKey(mirrorKey));
+            try {
+              await this.gitCli
+                .git(
+                  { user: ctx.user },
+                  mirror,
+                  "worktree",
+                  "remove",
+                  "--force",
+                  dir,
+                )
+                .catch(async () => {
+                  await this.runner
+                    .asJobsUser(ctx.user, "chmod", "-R", "--", "u+w", dir)
+                    .catch(() => {});
+                  await this.runner
+                    .asJobsUser(ctx.user, "rm", "-rf", "--", dir)
+                    .catch(() => {});
+                });
+              await this.gitCli
+                .git({ user: ctx.user }, mirror, "worktree", "prune")
+                .catch(() => "");
+            } finally {
+              unlock();
+            }
+          } finally {
+            releaseLock();
+          }
+          return undefined;
+        },
+      };
+    } catch (error) {
+      releaseLock();
+      throw error;
+    }
+  }
+
+  /**
    * A read job: the commit's tree made once (a detached worktree of the
    * mirror, made read-only by the jobs user), held, and the workspace held
    * shared with `./src` on it.
    */
   protected async prepareRead(
     ctx: GitContext,
-    spec: JobSpec,
+    spec: AgentJobSpec | CheckJobSpec,
     log: JobLog,
   ): Promise<PreparedSource> {
     const project = spec.project!;
@@ -338,7 +484,7 @@ export class Workspaces {
    */
   protected async prepareWrite(
     ctx: GitContext,
-    spec: JobSpec,
+    spec: AgentJobSpec | CheckJobSpec,
     log: JobLog,
   ): Promise<PreparedSource> {
     const project = spec.project!;

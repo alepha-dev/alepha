@@ -9,6 +9,7 @@ import {
   NotFoundError,
 } from "alepha/server";
 
+import type { MachineJobCiStep } from "../../machine/schemas/machineFrameSchemas.ts";
 import { type HostJob, hostJobs } from "../entities/hostJobs.ts";
 import { machineCommands } from "../entities/machineCommands.ts";
 import { machineProjects } from "../entities/machineProjects.ts";
@@ -39,6 +40,7 @@ export interface HostJobEndOutcome {
   result?: string;
   resultTruncated?: boolean;
   totals?: HostJobTotals;
+  ciSteps?: MachineJobCiStep[];
 }
 
 /**
@@ -146,6 +148,7 @@ export class HostJobQueueService {
       input: request.input,
       startedBy: request.startedBy,
       startedByJobId: request.startedByJobId,
+      ...(request.parentJobId ? { parentJobId: request.parentJobId } : {}),
       subjectType: request.subjectType,
       subjectId: request.subjectId,
       ...(request.prompt ? { prompt: request.prompt } : {}),
@@ -183,9 +186,10 @@ export class HostJobQueueService {
       where: { machineId: { eq: machineId }, status: { eq: "running" } },
     });
     const width = (lane: "write" | "read" | "chat") =>
-      Math.max(1, runners?.lanes?.[lane] ?? 1);
+      Math.max(0, runners?.lanes?.[lane] ?? 1);
     const runningIn = (lane: "write" | "read" | "chat") =>
-      running.filter((job) => this.state.lane(job) === lane).length;
+      running.filter((job) => this.state.lane(job) === lane && !job.parentJobId)
+        .length;
     const free = {
       write: width("write") - runningIn("write"),
       read: width("read") - runningIn("read"),
@@ -193,26 +197,45 @@ export class HostJobQueueService {
     };
     const laneOf = (job: HostJob): "write" | "read" | "chat" =>
       this.state.lane(job);
-    if (free.write <= 0 && free.read <= 0 && free.chat <= 0) {
-      return;
-    }
+    const activeParents = new Set(
+      running
+        .filter((job) => !job.parentJobId && Boolean(job.commandId))
+        .map((job) => job.id),
+    );
     const queued = await this.jobs.findMany({
       where: { machineId: { eq: machineId }, status: { eq: "queued" } },
       orderBy: [{ column: "queuedAt", direction: "asc" }],
       limit: 50,
     });
+    if (
+      free.write <= 0 &&
+      free.read <= 0 &&
+      free.chat <= 0 &&
+      !queued.some((job) => Boolean(job.parentJobId))
+    ) {
+      return;
+    }
     const held = new Set(
       running
-        .filter((job) => this.state.lane(job) === "write")
+        .filter(
+          (job) =>
+            this.state.lane(job) === "write" &&
+            !job.parentJobId &&
+            job.kind === "agent",
+        )
         .map((job) => `${job.projectId}/${job.input.workspace ?? ""}`),
     );
     for (const next of queued) {
-      if (free.write <= 0 && free.read <= 0 && free.chat <= 0) break;
       if (next.busyAt) continue;
+      const isChild = Boolean(next.parentJobId);
       const lane = laneOf(next);
-      if (free[lane] <= 0) continue;
+      if (isChild) {
+        if (!activeParents.has(next.parentJobId!)) continue;
+      } else {
+        if (free[lane] <= 0) continue;
+      }
       const workspace = `${next.projectId}/${next.input.workspace ?? ""}`;
-      if (next.kind === "agent" && held.has(workspace)) continue;
+      if (!isChild && next.kind === "agent" && held.has(workspace)) continue;
       if (
         !(await this.state.transition(next, { status: "running" }, ["queued"], {
           machineId,
@@ -231,8 +254,12 @@ export class HostJobQueueService {
         await this.endJob(next.id, { status: "failed", reason: refusal });
         continue;
       }
-      free[lane] -= 1;
-      if (this.state.lane(next) === "write") held.add(workspace);
+      if (!isChild) {
+        free[lane] -= 1;
+        if (this.state.lane(next) === "write" && next.kind === "agent") {
+          held.add(workspace);
+        }
+      }
       try {
         const command = await this.commands.enqueue(
           machine,
@@ -356,7 +383,30 @@ export class HostJobQueueService {
       },
       by,
     );
+    await this.cancelChildren(job.id, by);
     return job;
+  }
+
+  /**
+   * Cancels any still-queued or running child jobs inheriting `parentJobId`'s
+   * slot (#Q5505).
+   */
+  public async cancelChildren(parentJobId: string, by?: string): Promise<void> {
+    const children = await this.jobs.findMany({
+      where: {
+        parentJobId: { eq: parentJobId },
+        status: { inArray: ["queued", "running"] },
+      },
+    });
+    for (const child of children) {
+      await this.cancel(child.id, by).catch((error) =>
+        this.log.warn("Could not cancel a child job", {
+          parentJobId,
+          childJobId: child.id,
+          error,
+        }),
+      );
+    }
   }
 
   /**
@@ -388,6 +438,11 @@ export class HostJobQueueService {
       }))
     ) {
       throw new NotFoundError("No such machine");
+    }
+    if (job.parentJobId) {
+      throw new ConflictError(
+        "This child job runs inside its parent job's slot on the same machine: it cannot move",
+      );
     }
     if (this.state.lane(job) === "chat") {
       throw new ConflictError(
@@ -447,6 +502,7 @@ export class HostJobQueueService {
    * jobs are frozen (#Q4917).
    */
   protected async assertNotFrozen(request: HostJobRequest): Promise<void> {
+    if (request.kind === "ci") return;
     if (request.byHand) return;
     if (!(await this.frozenAt(request.projectId))) return;
     throw new ConflictError(
@@ -486,6 +542,7 @@ export class HostJobQueueService {
     });
     let cancelled = 0;
     for (const job of queued) {
+      if (job.kind === "ci") continue;
       if ((await this.cancel(job.id, by)).status === "cancelled") cancelled++;
     }
     return { frozenAt, cancelled };
