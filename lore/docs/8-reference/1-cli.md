@@ -519,21 +519,39 @@ project's **Quality** report. It reads `coverage/coverage-summary.json` and
 A project's git repositories on Lore, when **Build** is on. See
 [Repositories](/lore/docs/build-repositories).
 
-| Command                               | What it does                                                                                                    |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `lore clone <project>[/<repo>] [dir]` | Clone a Lore repository and install `lore` as git's credential helper for that instance.                        |
-| `lore code repo list`                 | The project's repositories, with their clone URLs.                                                              |
-| `lore code repo create <name>`        | Create an empty repository (`--default-branch`, defaults to `main`). Needs a project Admin.                     |
-| `lore code repo delete <name>`        | Delete a repository and everything in it. Needs a project Admin.                                                |
-| `lore code remote`                    | Print a clone URL; `--add` adds it as the `lore` remote of this checkout.                                       |
-| `lore code import [<repo>]`           | Push this checkout into a new or empty repository in byte-budgeted slices (`--max-mb`).                         |
-| `lore code tree [path]`               | A folder at a revision (`--ref`, `--repo`).                                                                     |
-| `lore code cat <path>`                | A file, numbered: 200 lines unless `--start-line` and `--end-line` say otherwise.                               |
-| `lore code log [path]`                | The history, newest first, 30 a page (`--page`), of one file or folder when given, each commit with its quests. |
-| `lore code show <sha>`                | One commit (a full sha or a unique prefix): its message, parents, quests and changed files.                     |
-| `lore code diff <from>..<to> [path]`  | The files changed between two revisions, or one file's diff.                                                    |
-| `lore code blame <path>`              | Each line's commit, author and quests.                                                                          |
-| `lore git-credential`                 | The credential helper git calls. Not for typing.                                                                |
+| Command                               | What it does                                                                                                          |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `lore clone <project>[/<repo>] [dir]` | Clone a Lore repository and install `lore` as git's credential helper for that instance.                              |
+| `lore code repo list`                 | The project's repositories, with their clone URLs.                                                                    |
+| `lore code repo create <name>`        | Create an empty repository (`--default-branch`, defaults to `main`). Needs a project Admin.                           |
+| `lore code repo delete <name>`        | Delete a repository and everything in it. Needs a project Admin.                                                      |
+| `lore code remote`                    | Print a clone URL; `--add` adds it as the `lore` remote of this checkout.                                             |
+| `lore code import [<repo>]`           | Push this checkout into a new or empty repository in byte-budgeted slices (`--max-mb`).                               |
+| `lore code tree [path]`               | A folder at a revision (`--ref`, `--repo`).                                                                           |
+| `lore code cat <path>`                | A file, numbered: 200 lines unless `--start-line` and `--end-line` say otherwise.                                     |
+| `lore code log [path]`                | The history, newest first, 30 a page (`--page`), of one file or folder when given, each commit with its quests.       |
+| `lore code show <sha>`                | One commit (a full sha or a unique prefix): its message, parents, quests and changed files.                           |
+| `lore code diff <from>..<to> [path]`  | The files changed between two revisions, or one file's diff.                                                          |
+| `lore code blame <path>`              | Each line's commit, author and quests.                                                                                |
+| `lore code status <sha>`              | Create or update a commit status (`--context`, `--state pending\|passing\|failing`, `--description`, `--target-url`). |
+| `lore git-credential`                 | The credential helper git calls. Not for typing.                                                                      |
+
+## Pull requests
+
+Native pull requests on Lore Git repositories, when **Build** is on. See
+[Pull requests](/lore/docs/build-pull-requests).
+
+| Command                    | What it does                                                                                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lore pr list`             | List pull requests (`--repo`, `--state open\|draft\|merged\|closed\|all`, `--head`, `--base`, `--limit`).                                               |
+| `lore pr get <number>`     | Show pull request metadata, reviews, comments, commit statuses, and optional `--diff`.                                                                  |
+| `lore pr create`           | Open a pull request (`--head`, `--base`, `--title`, `--body`, `--draft`, `--repo`).                                                                     |
+| `lore pr update <number>`  | Update a pull request's `--title`, `--body`, or `--base`.                                                                                               |
+| `lore pr ready <number>`   | Mark a draft pull request ready for review, or pass `--draft` to convert back to draft.                                                                 |
+| `lore pr comment <number>` | Post a general comment, inline diff comment (`--path`, `--side`, `--line`), reply (`--parent-id`), or toggle resolution (`--comment-id`, `--resolved`). |
+| `lore pr review <number>`  | Submit a review (`--state approved\|changes_requested\|commented`, optional `--body`).                                                                  |
+| `lore pr close <number>`   | Close an open pull request, or pass `--reopen` to reopen a closed one.                                                                                  |
+| `lore pr merge <number>`   | Merge an open pull request (`--strategy ff\|squash`, `--expected-head-sha`, `--delete-branch`, `--commit-message`).                                     |
 
 ## Apps and deploys
 
