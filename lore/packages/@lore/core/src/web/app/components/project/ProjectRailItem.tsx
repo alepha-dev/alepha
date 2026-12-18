@@ -289,6 +289,7 @@ export const ProjectRailItem = (props: ProjectRailItemProps) => {
             <HoverCardContent
               side="right"
               sideOffset={10}
+              arrow
               className="w-64 p-3"
               data-testid="project-rail-hover-card"
             >

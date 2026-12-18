@@ -269,7 +269,8 @@ const PromptJobsButton = () => {
       <PopoverContent
         side="top"
         align="start"
-        sideOffset={6}
+        sideOffset={8}
+        arrow
         className="w-96 p-0"
         data-testid="jobs-header-popover"
       >

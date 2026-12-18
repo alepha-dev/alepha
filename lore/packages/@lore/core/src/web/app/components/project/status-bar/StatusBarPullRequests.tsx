@@ -154,7 +154,8 @@ const StatusBarPullRequests = (props: StatusBarPullRequestsProps) => {
       <PopoverContent
         side="top"
         align="start"
-        sideOffset={6}
+        sideOffset={8}
+        arrow
         className="w-[26rem] max-w-[calc(100vw-2rem)] p-0"
         data-testid="status-bar-prs-popover"
       >

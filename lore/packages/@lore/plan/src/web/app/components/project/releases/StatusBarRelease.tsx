@@ -90,7 +90,8 @@ const StatusBarRelease = () => {
       <PopoverContent
         side="top"
         align="end"
-        sideOffset={6}
+        sideOffset={8}
+        arrow
         className="w-72 p-0"
         data-testid="status-bar-release-popover"
       >
