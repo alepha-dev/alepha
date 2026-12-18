@@ -4,20 +4,26 @@ import { AlephaApiParameters } from "alepha/api/parameters";
 
 import { NotificationEmailChannel } from "./channels/NotificationEmailChannel.ts";
 import { NotificationInboxChannel } from "./channels/NotificationInboxChannel.ts";
+import { NotificationPushChannel } from "./channels/NotificationPushChannel.ts";
 import { NotificationSmsChannel } from "./channels/NotificationSmsChannel.ts";
 import { AdminNotificationController } from "./controllers/AdminNotificationController.ts";
+import { NotificationDeviceController } from "./controllers/NotificationDeviceController.ts";
 import { NotificationInboxController } from "./controllers/NotificationInboxController.ts";
 import { NotificationUnsubscribeController } from "./controllers/NotificationUnsubscribeController.ts";
 import { NotificationWebhookController } from "./controllers/NotificationWebhookController.ts";
 import { NotificationJobs } from "./jobs/NotificationJobs.ts";
 import { $notification } from "./primitives/$notification.ts";
+import { FcmPushProvider } from "./providers/FcmPushProvider.ts";
+import { MemoryPushProvider } from "./providers/MemoryPushProvider.ts";
 import { NotificationEmailShellProvider } from "./providers/NotificationEmailShellProvider.ts";
 import { NotificationInboxRecipientProvider } from "./providers/NotificationInboxRecipientProvider.ts";
 import { NotificationPreferenceProvider } from "./providers/NotificationPreferenceProvider.ts";
+import { PushProvider } from "./providers/PushProvider.ts";
 import type { NotificationDeliveryEvent } from "./schemas/notificationDeliveryEventSchema.ts";
 import { NotificationAttachmentService } from "./services/NotificationAttachmentService.ts";
 import { NotificationChannelService } from "./services/NotificationChannelService.ts";
 import { NotificationDeliveryService } from "./services/NotificationDeliveryService.ts";
+import { NotificationDeviceService } from "./services/NotificationDeviceService.ts";
 import { NotificationInboxService } from "./services/NotificationInboxService.ts";
 import { NotificationIngestService } from "./services/NotificationIngestService.ts";
 import { NotificationSenderService } from "./services/NotificationSenderService.ts";
@@ -30,23 +36,30 @@ import { NotificationUnsubscribeService } from "./services/NotificationUnsubscri
 export * from "./channels/NotificationChannel.ts";
 export * from "./channels/NotificationEmailChannel.ts";
 export * from "./channels/NotificationInboxChannel.ts";
+export * from "./channels/NotificationPushChannel.ts";
 export * from "./channels/NotificationSmsChannel.ts";
 export * from "./controllers/AdminNotificationController.ts";
+export * from "./controllers/NotificationDeviceController.ts";
 export * from "./controllers/NotificationInboxController.ts";
 export * from "./controllers/NotificationUnsubscribeController.ts";
 export * from "./controllers/NotificationWebhookController.ts";
 export * from "./entities/notificationDeliveryEntity.ts";
+export * from "./entities/notificationDeviceEntity.ts";
 export * from "./entities/notificationInboxEntity.ts";
 export * from "./entities/notificationSuppressionEntity.ts";
 export * from "./jobs/NotificationJobs.ts";
 export * from "./primitives/$notification.ts";
+export * from "./providers/FcmPushProvider.ts";
+export * from "./providers/MemoryPushProvider.ts";
 export * from "./providers/NotificationEmailShellProvider.ts";
 export * from "./providers/NotificationInboxRecipientProvider.ts";
 export * from "./providers/NotificationPreferenceProvider.ts";
+export * from "./providers/PushProvider.ts";
 export * from "./schemas/notificationAttachmentSchema.ts";
 export * from "./schemas/notificationContactPreferencesSchema.ts";
 export * from "./schemas/notificationDeliveryEventSchema.ts";
 export * from "./schemas/notificationDetailResourceSchema.ts";
+export * from "./schemas/notificationDeviceSchema.ts";
 export * from "./schemas/notificationInboxCountSchema.ts";
 export * from "./schemas/notificationInboxPageSchema.ts";
 export * from "./schemas/notificationInboxQuerySchema.ts";
@@ -60,6 +73,7 @@ export * from "./schemas/notificationTemplateResourceSchema.ts";
 export * from "./services/NotificationAttachmentService.ts";
 export * from "./services/NotificationChannelService.ts";
 export * from "./services/NotificationDeliveryService.ts";
+export * from "./services/NotificationDeviceService.ts";
 export * from "./services/NotificationInboxService.ts";
 export * from "./services/NotificationIngestService.ts";
 export * from "./services/NotificationSenderService.ts";
@@ -113,6 +127,41 @@ declare module "alepha/api/notifications" {
        * you.
        */
       scopeLabel?: string | ((variables: V) => string | Promise<string>);
+    };
+
+    /**
+     * A mobile/web push notification delivered to every active device
+     * registered for the recipient in `notification_devices`.
+     */
+    push?: {
+      /**
+       * Notification title displayed by the OS.
+       */
+      title: string | ((variables: V) => string | Promise<string>);
+      /**
+       * Optional body line displayed below the title.
+       */
+      body?: string | ((variables: V) => string | Promise<string>);
+      /**
+       * Relative or app path to navigate to when the user taps the notification.
+       */
+      href?: string | ((variables: V) => string | Promise<string>);
+      /**
+       * Additional string key-value pairs forwarded in the push data payload.
+       */
+      data?:
+        | Record<string, string>
+        | ((
+            variables: V,
+          ) => Record<string, string> | Promise<Record<string, string>>);
+      /**
+       * Optional iOS badge count.
+       */
+      badge?: number | ((variables: V) => number | Promise<number>);
+      /**
+       * Optional sound name (defaults to `"default"`).
+       */
+      sound?: string;
     };
   }
 }
@@ -182,11 +231,13 @@ export const AlephaApiNotifications = $module({
     NotificationEmailChannel,
     NotificationSmsChannel,
     NotificationInboxChannel,
+    NotificationPushChannel,
     NotificationChannelService,
     NotificationSenderService,
     NotificationSettings,
     NotificationSuppressionService,
     NotificationDeliveryService,
+    NotificationDeviceService,
     NotificationAttachmentService,
     NotificationInboxService,
     NotificationIngestService,
@@ -194,10 +245,26 @@ export const AlephaApiNotifications = $module({
     NotificationPreferenceProvider,
     NotificationInboxRecipientProvider,
     NotificationEmailShellProvider,
+    PushProvider,
     NotificationJobs,
     AdminNotificationController,
+    NotificationDeviceController,
     NotificationInboxController,
     NotificationUnsubscribeController,
     NotificationWebhookController,
   ],
+  variants: [MemoryPushProvider, FcmPushProvider],
+  register: (alepha) => {
+    const hasFcm =
+      !alepha.isTest() &&
+      Boolean(
+        String(alepha.env.FCM_SERVICE_ACCOUNT_JSON ?? "").trim() ||
+          String(alepha.env.FCM_PROJECT_ID ?? "").trim(),
+      );
+    alepha.with({
+      optional: true,
+      provide: PushProvider,
+      use: hasFcm ? FcmPushProvider : MemoryPushProvider,
+    });
+  },
 });
