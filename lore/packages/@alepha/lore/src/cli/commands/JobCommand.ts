@@ -114,15 +114,41 @@ export class JobCommand {
         .boolean()
         .describe("Also print the job's log, both streams.")
         .optional(),
+      "after-stdout": z
+        .integer()
+        .min(0)
+        .describe("Start stdout from this byte offset (implies --log).")
+        .optional(),
+      "after-stderr": z
+        .integer()
+        .min(0)
+        .describe("Start stderr from this byte offset (implies --log).")
+        .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
       const job = await this.api.getJob({ params: { jobId: args } });
-      const log = flags.log ? await this.readFullLog(args) : undefined;
+      const wantLog =
+        flags.log ??
+        (flags["after-stdout"] !== undefined ||
+          flags["after-stderr"] !== undefined);
+      const log = wantLog
+        ? await this.readFullLog(args, {
+            stdout: flags["after-stdout"] ?? 0,
+            stderr: flags["after-stderr"] ?? 0,
+          })
+        : undefined;
       if (flags.output === "json") {
         this.render.json(print, {
           ...job,
-          ...(log ? { stdout: log.stdout, stderr: log.stderr } : {}),
+          ...(log
+            ? {
+                stdout: log.stdout,
+                stderr: log.stderr,
+                next: log.next,
+                more: log.more,
+              }
+            : {}),
         });
         return;
       }
@@ -478,10 +504,17 @@ export class JobCommand {
    */
   protected async readFullLog(
     jobId: string,
-  ): Promise<{ stdout: string; stderr: string }> {
+    start: { stdout: number; stderr: number } = { stdout: 0, stderr: 0 },
+  ): Promise<{
+    stdout: string;
+    stderr: string;
+    next: { stdout: number; stderr: number };
+    more: boolean;
+  }> {
     let stdout = "";
     let stderr = "";
-    let after = { stdout: 0, stderr: 0 };
+    let after = { stdout: start.stdout, stderr: start.stderr };
+    let more = false;
     for (;;) {
       const part = await this.api.getJobLog({
         params: { jobId },
@@ -492,9 +525,10 @@ export class JobCommand {
       const advanced =
         part.next.stdout > after.stdout || part.next.stderr > after.stderr;
       after = part.next;
+      more = Boolean(part.more);
       if (!part.more || !advanced) break;
     }
-    return { stdout, stderr };
+    return { stdout, stderr, next: after, more };
   }
 
   protected freezeCommand(frozen: boolean) {
