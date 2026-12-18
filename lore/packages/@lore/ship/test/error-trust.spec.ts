@@ -416,4 +416,69 @@ describe("error group Trust", () => {
     expect(row?.origin).toBe("server");
     expect(row?.trustedAt).toBeFalsy();
   });
+
+  it("filters by trusted and untrusted for members while preserving the agent trust gate (#Q5585)", async ({
+    expect,
+  }) => {
+    await report(w, "server-crash", "server");
+    await report(w, "client-untrusted", "client");
+    await report(w, "client-trusted", "client");
+
+    const clientTrusted = await group(w, "client-trusted");
+    await w.controller.trustProjectError.run(
+      { params: { projectId: w.projectId, errorId: clientTrusted.id } },
+      { user: w.owner },
+    );
+
+    const all = await w.controller.listProjectErrors.run(
+      { params: { projectId: w.projectId }, query: {} },
+      { user: w.owner },
+    );
+    expect(all.items.map((it) => it.message).sort()).toEqual([
+      "client-trusted",
+      "client-untrusted",
+      "server-crash",
+    ]);
+    expect(all.total).toBe(3);
+
+    const trustedOnly = await w.controller.listProjectErrors.run(
+      { params: { projectId: w.projectId }, query: { trusted: "trusted" } },
+      { user: w.owner },
+    );
+    expect(trustedOnly.items.map((it) => it.message).sort()).toEqual([
+      "client-trusted",
+      "server-crash",
+    ]);
+    expect(trustedOnly.total).toBe(2);
+
+    const untrustedOnly = await w.controller.listProjectErrors.run(
+      { params: { projectId: w.projectId }, query: { trusted: "untrusted" } },
+      { user: w.owner },
+    );
+    expect(untrustedOnly.items.map((it) => it.message)).toEqual([
+      "client-untrusted",
+    ]);
+    expect(untrustedOnly.total).toBe(1);
+
+    // Security invariant: an agent cannot read untrusted groups even by
+    // explicitly requesting `trusted: "untrusted"`.
+    const job = await asJob(w);
+    const agentTrusted = await w.controller.listProjectErrors.run(
+      { params: { projectId: w.projectId }, query: { trusted: "trusted" } },
+      { user: job },
+    );
+    expect(agentTrusted.items.map((it) => it.message).sort()).toEqual([
+      "client-trusted",
+      "server-crash",
+    ]);
+    expect(agentTrusted.total).toBe(2);
+
+    const agentUntrusted = await w.controller.listProjectErrors.run(
+      { params: { projectId: w.projectId }, query: { trusted: "untrusted" } },
+      { user: job },
+    );
+    expect(agentUntrusted.items).toEqual([]);
+    expect(agentUntrusted.total).toBe(0);
+    expect(agentUntrusted.awaitingTrust).toBe(1);
+  });
 });
