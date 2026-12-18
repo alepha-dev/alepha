@@ -57,7 +57,7 @@ describe("a run's reply by email", () => {
   it("emails a succeeded run's reply to its member, the caller by default, rendered and linked", async ({
     expect,
   }) => {
-    const { jobId } = await run();
+    const { jobId, roomId } = await run();
     const row = await w.repos.jobs.getOne({ where: { id: { eq: jobId } } });
     expect(row.args?.[0]).toMatchObject({ type: "member", value: w.owner.id });
     await end(jobId, "done", {
@@ -72,7 +72,7 @@ describe("a run's reply by email", () => {
     expect(sent[0]?.body).toContain("lore-badge-success");
     expect(sent[0]?.body).toContain("The week Shipped two quests.");
     expect(sent[0]?.body).toContain("<strong>two</strong>");
-    expect(sent[0]?.body).toContain(`/jobs/${jobId}`);
+    expect(sent[0]?.body).toContain(`/agents/${roomId}`);
     expect(sent[0]?.body).toContain("The reply was cut");
   });
 

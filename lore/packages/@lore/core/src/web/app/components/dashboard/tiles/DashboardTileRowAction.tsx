@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import type { HostJobController } from "../../../../../api/controllers/HostJobController.ts";
 import type { DashboardCardValue } from "../../../../../api/schemas/dashboardCardValueSchema.ts";
+import { jobHref } from "../../../../../api/schemas/jobHref.ts";
 
 export interface DashboardTileRowActionProps {
   action: NonNullable<
@@ -28,6 +29,7 @@ const DashboardTileRowAction = (props: DashboardTileRowActionProps) => {
     | {
         action: DashboardTileRowActionProps["action"];
         jobId: string;
+        sessionRoomId?: string;
       }
     | undefined
   >();
@@ -39,7 +41,11 @@ const DashboardTileRowAction = (props: DashboardTileRowActionProps) => {
         const res = await jobApi.fixProjectPullRequest({
           params: { projectId: action.projectId, number: action.number },
         });
-        setStarted({ action, jobId: res.jobId });
+        setStarted({
+          action,
+          jobId: res.jobId,
+          ...(res.roomId ? { sessionRoomId: res.roomId } : {}),
+        });
         toaster.success(
           tr("statusBar.prs.fixStarted", { args: [String(action.number)] }),
         );
@@ -54,11 +60,19 @@ const DashboardTileRowAction = (props: DashboardTileRowActionProps) => {
   // server row data never leaves the row stuck on "Fixing…".
   const activeJobId =
     (started?.action === action ? started.jobId : undefined) ?? action.jobId;
+  const activeSessionRoomId =
+    (started?.action === action ? started.sessionRoomId : undefined) ??
+    action.sessionRoomId;
   if (activeJobId) {
     if (action.projectSlug) {
       return (
         <Link
-          href={`/${action.projectSlug}/jobs/${activeJobId}`}
+          href={jobHref(action.projectSlug, {
+            id: activeJobId,
+            ...(activeSessionRoomId
+              ? { sessionRoomId: activeSessionRoomId }
+              : {}),
+          })}
           className="text-primary inline-flex shrink-0 items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium hover:underline"
           data-testid={`tile-row-fixing-pr-${action.number}`}
         >

@@ -11,7 +11,7 @@ import {
 } from "@alepha/ui";
 import type { HostJobController } from "@lore/core/api";
 import type { HostJobResource, PullRequestState } from "@lore/core/schemas";
-import { currentProjectAtom, useRank } from "@lore/core/web";
+import { currentProjectAtom, jobHref, useRank } from "@lore/core/web";
 import { useAction, useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
@@ -278,10 +278,8 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
           {ended &&
             pr.state === "open" &&
             (() => {
-              const fixJobId = fixing.find(
-                (it) => it.number === pr.number,
-              )?.jobId;
-              if (fixJobId) {
+              const activeFix = fixing.find((it) => it.number === pr.number);
+              if (activeFix) {
                 return (
                   <span
                     className="text-muted-foreground flex items-center gap-1 text-xs"
@@ -290,7 +288,10 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
                     <LoaderCircle className="size-3 shrink-0 animate-spin" />
                     {props.projectSlug ? (
                       <Link
-                        href={`/${props.projectSlug}/jobs/${fixJobId}`}
+                        href={jobHref(props.projectSlug, {
+                          id: activeFix.jobId,
+                          sessionRoomId: activeFix.sessionRoomId,
+                        })}
                         className={textLinkClassName}
                       >
                         {tr("jobs.fix.busy")}
@@ -314,7 +315,10 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
                     <LoaderCircle className="size-3 shrink-0 animate-spin" />
                     {props.projectSlug ? (
                       <Link
-                        href={`/${props.projectSlug}/jobs/${activeLanding.jobId}`}
+                        href={jobHref(props.projectSlug, {
+                          id: activeLanding.jobId,
+                          sessionRoomId: activeLanding.sessionRoomId,
+                        })}
                         className={textLinkClassName}
                       >
                         {tr("jobs.land.busy")}

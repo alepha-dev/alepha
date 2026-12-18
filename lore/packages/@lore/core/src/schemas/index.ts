@@ -411,6 +411,7 @@ export {
   agentHostToolSignIn,
   agentHostToolSignInSchema,
 } from "../api/schemas/agentHostToolSignIn.ts";
+export { jobHref } from "../api/schemas/jobHref.ts";
 export {
   type PromptResource,
   promptResourceSchema,

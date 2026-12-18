@@ -7,6 +7,7 @@ import {
   type DashboardReadShare,
   JobPullRequestLander,
   JobPullRequestService,
+  JobSessions,
   LandingBatchService,
   ProjectRepositoryService,
   ProjectSecurityService,
@@ -72,6 +73,7 @@ export class JobPullRequestAttention {
   protected readonly promptRegistry = $inject(PromptRegistry);
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly agentJobs = $inject(AgentJobs);
+  protected readonly jobSessions = $inject(JobSessions);
   protected readonly forges = $inject(CodeForgeRegistry);
 
   constructor() {
@@ -227,6 +229,12 @@ export class JobPullRequestAttention {
         ? await this.agentJobs.choices(project.id).catch(() => [])
         : [];
     const projectCanFix = hasFixableRow && canQuestUpdate && choices.length > 0;
+    const roomIds = await this.jobSessions.roomIdsForJobs(
+      shown.flatMap(({ entry: { row, job } }) => {
+        const fixJobId = this.lander.fixJobIdFor(row, activeWrites);
+        return [...(job ? [job.id] : []), ...(fixJobId ? [fixJobId] : [])];
+      }),
+    );
     return {
       items: shown.map(({ entry: { row, job }, why, reason }) => {
         const stuck =
@@ -236,26 +244,34 @@ export class JobPullRequestAttention {
           why === "failed" ||
           row.checks === "failing" ||
           row.mergeableState === "dirty";
+        const roomId = job ? roomIds.get(job.id) : undefined;
+        const landQuery =
+          row.state === "open" && why !== "landing" && why !== "workflows"
+            ? { query: { land: String(row.number) } }
+            : {};
         const link: DashboardAttentionItem["row"]["link"] = !slug
           ? undefined
           : job
-            ? {
-                route: "projectJob",
-                params: { projectSlug: slug, jobId: job.id },
-                // Opens Land the PR on the job's page (#Q4696), which a
-                // draft, a landing pull request and one modifying workflows
-                // do not offer.
-                ...(row.state === "open" &&
-                why !== "landing" &&
-                why !== "workflows"
-                  ? { query: { land: String(row.number) } }
-                  : {}),
-              }
+            ? roomId
+              ? {
+                  route: "projectAgentConversation",
+                  params: { projectSlug: slug, conversationId: roomId },
+                  ...landQuery,
+                }
+              : {
+                  route: "projectJob",
+                  params: { projectSlug: slug, jobId: job.id },
+                  // Opens Land the PR on the job's page (#Q4696), which a
+                  // draft, a landing pull request and one modifying workflows
+                  // do not offer.
+                  ...landQuery,
+                }
             : {
                 route: "projectSettingsPromptJobs",
                 params: { projectSlug: slug },
               };
         const fixJobId = this.lander.fixJobIdFor(row, activeWrites);
+        const fixRoomId = fixJobId ? roomIds.get(fixJobId) : undefined;
         const canFix = projectCanFix && rowCanRequestFix(row, why, fixJobId);
         const action: DashboardAttentionItem["row"]["action"] =
           canFix || fixJobId
@@ -264,6 +280,7 @@ export class JobPullRequestAttention {
                 projectId: project.id,
                 number: row.number,
                 ...(fixJobId ? { jobId: fixJobId } : {}),
+                ...(fixRoomId ? { sessionRoomId: fixRoomId } : {}),
                 ...(slug ? { projectSlug: slug } : {}),
               }
             : undefined;

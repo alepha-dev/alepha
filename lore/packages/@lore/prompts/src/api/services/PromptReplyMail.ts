@@ -1,6 +1,7 @@
 import {
   AgentJobs,
   type HostJobSummary,
+  JobSessions,
   LoreEmail,
   LoreInboxNotifications,
   ProjectRecipients,
@@ -79,6 +80,7 @@ export class PromptReplyMail {
   protected readonly recipients = $inject(ProjectRecipients);
   protected readonly registry = $inject(PromptRegistry);
   protected readonly agents = $inject(AgentJobs);
+  protected readonly jobSessions = $inject(JobSessions);
   protected readonly users = $repository(users);
   protected readonly projects = $repository(projects);
   protected readonly prompts = $repository(prompts);
@@ -153,6 +155,7 @@ export class PromptReplyMail {
     });
     const base = String(this.alepha.env.PUBLIC_URL ?? "").replace(/\/+$/, "");
     const slug = project?.slug || `project-${job.projectId}`;
+    const roomId = await this.jobSessions.roomIdForJob(job.id);
     const reply = job.result ?? "";
     await this.email.push({
       contact: account.email,
@@ -162,7 +165,9 @@ export class PromptReplyMail {
         promptTitle: await this.titleOf(job),
         html: this.markdown.render(reply),
         text: reply,
-        url: `${base}/${slug}/jobs/${job.id}`,
+        url: roomId
+          ? `${base}/${slug}/agents/${roomId}`
+          : `${base}/${slug}/jobs/${job.id}`,
         lang: this.lang,
         cut: !!job.resultTruncated,
         missing: job.result === undefined,

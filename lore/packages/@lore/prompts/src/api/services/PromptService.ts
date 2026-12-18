@@ -4,6 +4,7 @@ import {
   ChatSkillDirectory,
   type ChatSkillSummary,
   CodeForgeRegistry,
+  JobSessions,
   ProjectRepositoryService,
   ProjectRoster,
   ProjectSecurityService,
@@ -55,6 +56,7 @@ export class PromptService {
   protected readonly rows = $repository(prompts);
   protected readonly projects = $repository(projects);
   protected readonly registry = $inject(PromptRegistry);
+  protected readonly jobSessions = $inject(JobSessions);
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly roster = $inject(ProjectRoster);
   protected readonly agents = $inject(AgentJobs);
@@ -192,14 +194,31 @@ export class PromptService {
       }),
       this.promptContextOf(projectId),
     ]);
+    const lastJobIds = rows.flatMap((r) => (r.lastJobId ? [r.lastJobId] : []));
+    const roomIds = lastJobIds.length
+      ? await this.jobSessions.roomIdsForJobs(lastJobIds)
+      : new Map<string, string>();
     const byName = new Map(rows.map((row) => [row.name, row]));
-    const builtins = (await this.usable(projectId)).map((builtin) =>
-      this.toResource(builtin, byName.get(builtin.name), promptContext),
-    );
+    const builtins = (await this.usable(projectId)).map((builtin) => {
+      const row = byName.get(builtin.name);
+      return this.toResource(
+        builtin,
+        row,
+        promptContext,
+        row?.lastJobId ? roomIds.get(row.lastJobId) : undefined,
+      );
+    });
     const custom = rows
       .filter((row) => !row.builtin)
       .sort((a, b) => a.name.localeCompare(b.name))
-      .map((row) => this.toResource(undefined, row, promptContext));
+      .map((row) =>
+        this.toResource(
+          undefined,
+          row,
+          promptContext,
+          row.lastJobId ? roomIds.get(row.lastJobId) : undefined,
+        ),
+      );
     return [...builtins, ...custom];
   }
 
@@ -217,10 +236,11 @@ export class PromptService {
 
   public async get(projectId: number, name: string): Promise<PromptResource> {
     const { builtin, row } = await this.find(projectId, name);
-    const promptContext = builtin?.textFor
-      ? await this.promptContextOf(projectId)
-      : undefined;
-    return this.toResource(builtin, row, promptContext);
+    const [promptContext, lastJobSessionRoomId] = await Promise.all([
+      builtin?.textFor ? this.promptContextOf(projectId) : undefined,
+      row?.lastJobId ? this.jobSessions.roomIdForJob(row.lastJobId) : undefined,
+    ]);
+    return this.toResource(builtin, row, promptContext, lastJobSessionRoomId);
   }
 
   /**
@@ -859,6 +879,7 @@ export class PromptService {
     builtin: BuiltinPrompt | undefined,
     row: Prompt | undefined,
     context?: { codeProvider?: CodeProvider; hasCiPipelines?: boolean },
+    lastJobSessionRoomId?: string,
   ): PromptResource {
     return {
       name: builtin?.name ?? row!.name,
@@ -902,6 +923,7 @@ export class PromptService {
       ...(row?.nextRunAt ? { nextRunAt: row.nextRunAt } : {}),
       ...(row?.lastRunAt ? { lastRunAt: row.lastRunAt } : {}),
       ...(row?.lastJobId ? { lastJobId: row.lastJobId } : {}),
+      ...(lastJobSessionRoomId ? { lastJobSessionRoomId } : {}),
       ...(row?.lastSkippedAt ? { lastSkippedAt: row.lastSkippedAt } : {}),
       ...(row?.lastSkippedReason
         ? { lastSkippedReason: row.lastSkippedReason }

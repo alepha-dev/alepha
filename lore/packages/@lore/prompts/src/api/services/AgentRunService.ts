@@ -191,10 +191,13 @@ export class AgentRunService {
         : {}),
     });
     const project = await this.projects.getById(projectId);
+    const projectUrl = this.registry.projectUrlOf(project);
     return {
       jobId: job.id,
       ...(sessionRef?.roomId ? { roomId: sessionRef.roomId } : {}),
-      url: `${this.registry.projectUrlOf(project)}/jobs/${job.id}`,
+      url: sessionRef?.roomId
+        ? `${projectUrl}/agents/${sessionRef.roomId}`
+        : `${projectUrl}/jobs/${job.id}`,
     };
   }
 

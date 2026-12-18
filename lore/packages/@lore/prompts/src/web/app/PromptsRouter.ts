@@ -46,10 +46,9 @@ export class PromptsRouter {
   });
 
   /**
-   * One host job with its live log (#Q3984). The list is the Jobs tab of
-   * Settings > Prompts (#Q4281): a job belongs to the project, not to a
-   * host, and the reads are gated server-side on `machine:read`. The path is
-   * kept from core's (#E175): Plan's feedback links to it by URL.
+   * Clean redirect for `/jobs/:jobId` (#E236, #Q5600): session-backed runs
+   * redirect to `/<project>/agents/:sessionRoomId` (preserving `?land=<n>`),
+   * and `kind: "ci"` jobs redirect to `Code > CI > Run`.
    */
   projectJob = $pageProject({
     loading: ProjectPageSkeleton,
@@ -60,9 +59,18 @@ export class PromptsRouter {
     head: (_props, previous) => ({
       title: `${previous?.title ?? ""} › Job`,
     }),
-    lazy: () => import("./components/host-jobs/ProjectJob.tsx"),
+    lazy: () => import("./components/host-jobs/ProjectJobRedirect.tsx"),
     loader: async ({ params }) => {
-      this.gate();
+      const project = this.alepha.store.get(currentProjectAtom);
+      if (!project) {
+        throw new NotFoundError("Project not found");
+      }
+      if (
+        !hasCapability(project, "prompts") &&
+        !hasCapability(project, "build")
+      ) {
+        throw new NotFoundError("Prompts is not enabled for this project");
+      }
       return { jobId: params.jobId };
     },
   });

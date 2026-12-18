@@ -648,7 +648,9 @@ export class PromptCommand {
         );
         return;
       }
-      const url = `${this.client.hostname()}/${project}/jobs/${started.jobId}`;
+      const url = started.roomId
+        ? `${this.client.hostname()}/${project}/agents/${started.roomId}`
+        : `${this.client.hostname()}/${project}/jobs/${started.jobId}`;
       if (!flags.wait) {
         this.render.written(
           print,

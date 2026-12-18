@@ -13,6 +13,7 @@ import { ArrowRight } from "lucide-react";
 
 import type { HostJobController } from "../../../../api/controllers/HostJobController.ts";
 import type { ProjectMachineController } from "../../../../api/controllers/ProjectMachineController.ts";
+import { jobHref } from "../../../../api/schemas/jobHref.ts";
 import type {
   MachineDoctorCheck,
   MachineResource,
@@ -149,7 +150,7 @@ const MachinePanel = (props: MachinePanelProps) => {
                   <span className="flex items-center gap-2">
                     {job.readable && job.projectSlug ? (
                       <Link
-                        href={`/${job.projectSlug}/jobs/${job.id}`}
+                        href={jobHref(job.projectSlug, job)}
                         className={`${textLinkUnderlineClassName} truncate font-medium`}
                       >
                         {job.prompt ?? job.kind}

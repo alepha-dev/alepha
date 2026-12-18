@@ -184,8 +184,27 @@ export class HostJobController {
       const prWork = hasOpenPr
         ? await this.lander.pullRequestWorkOf(row)
         : undefined;
-      const landing = prWork?.landing ?? [];
-      const fixing = prWork?.fixing ?? [];
+      const rawLanding = prWork?.landing ?? [];
+      const rawFixing = prWork?.fixing ?? [];
+      const followUpIds = [
+        ...rawLanding.map((it) => it.jobId),
+        ...rawFixing.map((it) => it.jobId),
+      ];
+      const followUpRooms = followUpIds.length
+        ? await this.jobSessions.roomIdsForJobs(followUpIds)
+        : new Map<string, string>();
+      const landing = rawLanding.map((it) => ({
+        ...it,
+        ...(followUpRooms.has(it.jobId)
+          ? { sessionRoomId: followUpRooms.get(it.jobId) }
+          : {}),
+      }));
+      const fixing = rawFixing.map((it) => ({
+        ...it,
+        ...(followUpRooms.has(it.jobId)
+          ? { sessionRoomId: followUpRooms.get(it.jobId) }
+          : {}),
+      }));
       const skippedNumbers = prWork?.skippedNumbers ?? new Set<number>();
       const pullRequests =
         skippedNumbers.size > 0 && job?.pullRequests
@@ -397,10 +416,14 @@ export class HostJobController {
         query.headRef,
       );
       const readableIds = await this.jobsPort.canReadJobs(rows, user?.id);
+      const visibleRows = rows.filter((row) => readableIds.has(row.id));
+      const roomIds = await this.jobSessions.roomIdsForJobs(
+        visibleRows.map((row) => row.id),
+      );
       return {
-        items: rows
-          .filter((row) => readableIds.has(row.id))
-          .map((row) => ({
+        items: visibleRows.map((row) => {
+          const sessionRoomId = roomIds.get(row.id);
+          return {
             id: row.id,
             status: row.status,
             ...(row.prompt ? { prompt: row.prompt } : {}),
@@ -415,7 +438,9 @@ export class HostJobController {
             queuedAt: row.queuedAt,
             ...(row.startedAt ? { startedAt: row.startedAt } : {}),
             ...(row.endedAt ? { endedAt: row.endedAt } : {}),
-          })),
+            ...(sessionRoomId ? { sessionRoomId } : {}),
+          };
+        }),
       };
     },
   });
@@ -476,15 +501,21 @@ export class HostJobController {
       }),
       response: z.object({
         jobId: z.uuid(),
+        roomId: z.string().optional(),
       }),
     },
     handler: async ({ params, user }) => {
-      return await this.lander.fixPullRequest({
+      const started = await this.lander.fixPullRequest({
         projectId: params.projectId,
         number: params.number,
         startedBy: user.id,
         user,
       });
+      const roomId = await this.jobSessions.roomIdForJob(started.jobId);
+      return {
+        jobId: started.jobId,
+        ...(roomId ? { roomId } : {}),
+      };
     },
   });
 
@@ -673,6 +704,22 @@ export class HostJobController {
           columns: ["id", "username"],
         })
       : [];
+    const openIds = rows
+      .filter((row) => rowOpen.get(row.id) === true)
+      .map((row) => row.id);
+    const openCiIds = rows
+      .filter((row) => rowOpen.get(row.id) === true && row.kind === "ci")
+      .map((row) => row.id);
+    const [sessionRoomIds, ciRunTargets] = await Promise.all([
+      openIds.length
+        ? this.jobSessions.roomIdsForJobs(openIds)
+        : Promise.resolve(new Map<string, string>()),
+      openCiIds.length
+        ? this.jobSessions.ciRunTargetsForJobs(openCiIds)
+        : Promise.resolve(
+            new Map<string, { repoSlug: string; runId: string }>(),
+          ),
+    ]);
     return rows.map((row) => {
       const project = projectList.find((it) => it.id === row.projectId);
       const open = rowOpen.get(row.id) === true;
@@ -704,6 +751,12 @@ export class HostJobController {
               ...(row.subjectType ? { subjectType: row.subjectType } : {}),
               ...(row.subjectId ? { subjectId: row.subjectId } : {}),
               ...(starter ? { startedByName: starter } : {}),
+              ...(sessionRoomIds.has(row.id)
+                ? { sessionRoomId: sessionRoomIds.get(row.id) }
+                : {}),
+              ...(ciRunTargets.has(row.id)
+                ? { ciRunTarget: ciRunTargets.get(row.id) }
+                : {}),
               ...(row.input.agent ? { agent: row.input.agent } : {}),
               ...(row.input.agentAccount
                 ? { agentAccount: row.input.agentAccount.name }
@@ -800,6 +853,12 @@ export class HostJobController {
     const sessionRoomIds = await this.jobSessions.roomIdsForJobs(
       rows.map((row) => row.id),
     );
+    const ciJobIds = rows
+      .filter((row) => row.kind === "ci")
+      .map((row) => row.id);
+    const ciRunTargets = ciJobIds.length
+      ? await this.jobSessions.ciRunTargetsForJobs(ciJobIds)
+      : new Map();
     const now = this.dateTime.nowMillis();
     return rows.map((row) => ({
       ...(pullRequests.has(row.id)
@@ -810,6 +869,9 @@ export class HostJobController {
         : {}),
       ...(sessionRoomIds.has(row.id)
         ? { sessionRoomId: sessionRoomIds.get(row.id) }
+        : {}),
+      ...(ciRunTargets.has(row.id)
+        ? { ciRunTarget: ciRunTargets.get(row.id) }
         : {}),
       ...(steps.has(row.id) ? { steps: steps.get(row.id) } : {}),
       // The pace of a running job's steps, and its ceiling warning (#Q4436).

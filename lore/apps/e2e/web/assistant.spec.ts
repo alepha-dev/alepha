@@ -890,4 +890,183 @@ test.describe("host-backed chat agent", () => {
       await host.close();
     }
   });
+
+  test("runs a prompt in a Job Agent Session, steers mid-run with a file, resumes on reply, and redirects /jobs/:id (#E236, #Q5600)", async ({
+    page,
+    baseURL,
+  }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    const t = Date.now();
+    await registerAndVerify(page, `job-sess-${t}@example.com`, "GoodPassw0rd");
+    const project = await createProjectViaWizard(page, `JS${t}`.slice(0, 20), {
+      capabilities: ["plan", "prompts"],
+    });
+
+    const apiCall = async <T>(
+      action: string,
+      method: string,
+      path: Record<string, string | number>,
+      body?: unknown,
+    ): Promise<T> => {
+      let url = await apiPath(page, action);
+      for (const [key, value] of Object.entries(path)) {
+        url = url.replace(`:${key}`, String(value));
+      }
+      return (await page.evaluate(
+        async ({ url, method, body }) => {
+          const r = await fetch(url, {
+            method,
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          });
+          if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+          return r.status === 204 ? null : r.json();
+        },
+        { url, method, body },
+      )) as T;
+    };
+
+    const { token } = await createMachineInProject(
+      page,
+      baseURL!,
+      project.id,
+      "agent-job-e2e",
+    );
+
+    const jobMessages: string[] = [];
+    let releaseFirstJob!: () => void;
+    const firstJobHold = new Promise<void>((resolve) => {
+      releaseFirstJob = resolve;
+    });
+    let runCount = 0;
+
+    const host = await playMachine(baseURL!, token, {
+      onCommand: async (command, m) => {
+        if (command.kind === "job-message") {
+          const payload = command.payload as { message?: string };
+          jobMessages.push(payload.message ?? "");
+          m.send({ type: "ack", id: command.id, status: "done" });
+          releaseFirstJob();
+          return;
+        }
+        if (command.kind !== "job-run") {
+          m.send({ type: "ack", id: command.id, status: "done" });
+          return;
+        }
+        runCount += 1;
+        const turn = runCount;
+        m.send({ type: "ack", id: command.id, status: "running" });
+        if (turn === 1) {
+          await firstJobHold;
+          await m.outcome(command.id, {
+            status: "done",
+            exitCode: 0,
+            result: "Pass 1 completed after live steer.",
+          });
+          m.send({ type: "ack", id: command.id, status: "done" });
+          return;
+        }
+        await m.jobSpec(command.id);
+        await m.outcome(command.id, {
+          status: "done",
+          exitCode: 0,
+          result: "Pass 2 completed after resume-by-reply.",
+        });
+        m.send({ type: "ack", id: command.id, status: "done" });
+      },
+    });
+
+    try {
+      await apiCall(
+        "createAccount",
+        "POST",
+        { projectId: project.id },
+        {
+          name: "team",
+          provider: "claude",
+          config: { kind: "subscription" },
+          secret: "sk-ant-oat01-e2e-job-session-0000",
+        },
+      );
+
+      await expect
+        .poll(
+          async () =>
+            (
+              await apiCall<{ hosts: string[] }>("listPromptHosts", "GET", {
+                projectId: project.id,
+              })
+            ).hosts,
+          { timeout: 30_000 },
+        )
+        .toEqual(["agent-job-e2e"]);
+
+      // Start a prompt run via API (returns both jobId and roomId).
+      const started = await apiCall<{ jobId?: string; roomId?: string }>(
+        "runPrompt",
+        "POST",
+        { projectId: project.id, name: "security-check" },
+        {},
+      );
+      expect(started.jobId).toBeTruthy();
+      expect(started.roomId).toBeTruthy();
+
+      // Open `/jobs/:jobId` and confirm it redirects cleanly to `/agents/:roomId` (even with `chat` OFF!).
+      await page.goto(`/${project.slug}/jobs/${started.jobId}`);
+      await page.waitForURL(`**/${project.slug}/agents/${started.roomId}`, {
+        timeout: 20_000,
+      });
+
+      // While job #1 is running, steer it live with a message + file attachment!
+      await expect(page.getByTestId("assistant-steer-notice")).toBeVisible({
+        timeout: 20_000,
+      });
+      await page.getByTestId("assistant-file-input").setInputFiles({
+        name: "context.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("Extra context for the running job"),
+      });
+      await expect(
+        page.getByTestId("assistant-pending-files").getByText("context.txt"),
+      ).toBeVisible({
+        timeout: 15_000,
+      });
+      const input = page.getByTestId("assistant-composer-input");
+      await input.fill("Check the attached context file");
+      await expect(page.getByTestId("assistant-composer-send")).toBeEnabled({
+        timeout: 15_000,
+      });
+      await input.press("Enter");
+
+      await expect
+        .poll(() => jobMessages.length, { timeout: 20_000 })
+        .toBeGreaterThanOrEqual(1);
+      expect(jobMessages[0]).toContain("Check the attached context file");
+      expect(jobMessages[0]).toContain("chat_attachment_get");
+
+      await expect(page.getByTestId("ai-chat-thread")).toContainText(
+        "Pass 1 completed after live steer.",
+        { timeout: 20_000 },
+      );
+
+      // Reply after the Job session succeeded to resume in the same session room!
+      await expect(page.getByTestId("assistant-steer-notice")).toHaveCount(0, {
+        timeout: 15_000,
+      });
+      await input.fill("Run one final verification pass");
+      await input.press("Enter");
+
+      await expect(page.getByTestId("ai-chat-thread")).toContainText(
+        "Pass 2 completed after resume-by-reply.",
+        { timeout: 20_000 },
+      );
+      expect(page.url()).toContain(`/${project.slug}/agents/${started.roomId}`);
+    } finally {
+      releaseFirstJob();
+      await host.close();
+    }
+  });
 });

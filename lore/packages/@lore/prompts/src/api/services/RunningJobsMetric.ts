@@ -2,6 +2,7 @@ import {
   type DashboardMetricResolver,
   DashboardMetricRegistry,
   type DashboardResolvable,
+  JobSessions,
 } from "@lore/core/api";
 import {
   type DashboardCardValue,
@@ -39,6 +40,7 @@ export class RunningJobsMetric implements DashboardMetricResolver {
 
   protected readonly catalog = $inject(DashboardMetricCatalog);
   protected readonly titles = $inject(AgentJobProjectEvents);
+  protected readonly jobSessions = $inject(JobSessions);
   protected readonly jobs = $repository(hostJobs);
   protected readonly machines = $repository(machines);
 
@@ -82,30 +84,41 @@ export class RunningJobsMetric implements DashboardMetricResolver {
         ...running,
         ...rows.filter((row) => row.status !== "running"),
       ];
+      const roomIds = await this.jobSessions.roomIdsForJobs(
+        ordered.map((row) => row.id),
+      );
       const listed = await Promise.all(
-        ordered.map(async (row) => ({
-          id: hostList.find((host) => host.id === row.machineId)?.slug,
-          title: await this.titles.titleOf({
-            projectId: row.projectId,
-            prompt: row.prompt ?? undefined,
-            args: row.args ?? undefined,
-            subjectType: row.subjectType ?? undefined,
-          }),
-          badge: row.status,
-          state:
-            row.status === "running"
-              ? ("accent" as const)
-              : ("neutral" as const),
-          at: row.startedAt ?? row.queuedAt,
-          ...(slug
-            ? {
-                link: {
-                  route: "projectJob",
-                  params: { projectSlug: slug, jobId: row.id },
-                },
-              }
-            : {}),
-        })),
+        ordered.map(async (row) => {
+          const roomId = roomIds.get(row.id);
+          return {
+            id: hostList.find((host) => host.id === row.machineId)?.slug,
+            title: await this.titles.titleOf({
+              projectId: row.projectId,
+              prompt: row.prompt ?? undefined,
+              args: row.args ?? undefined,
+              subjectType: row.subjectType ?? undefined,
+            }),
+            badge: row.status,
+            state:
+              row.status === "running"
+                ? ("accent" as const)
+                : ("neutral" as const),
+            at: row.startedAt ?? row.queuedAt,
+            ...(slug
+              ? {
+                  link: (roomId
+                    ? {
+                        route: "projectAgentConversation",
+                        params: { projectSlug: slug, conversationId: roomId },
+                      }
+                    : {
+                        route: "projectJob",
+                        params: { projectSlug: slug, jobId: row.id },
+                      }) as DashboardCardValue["link"],
+                }
+              : {}),
+          };
+        }),
       );
       out.set(entry.card.id, {
         value: running.length,

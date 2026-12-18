@@ -60,6 +60,10 @@ export const projectStatusBarSchema = z.object({
            * request (#Q5545).
            */
           fixJobId: z.uuid().optional(),
+          /**
+           * Backing `Job` Agent Session room for `fixJobId` (#E236, #Q5600).
+           */
+          fixJobSessionRoomId: z.string().optional(),
         }),
       ),
     })

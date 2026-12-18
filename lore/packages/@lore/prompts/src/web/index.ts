@@ -39,6 +39,14 @@ export { PromptsRouter } from "./app/PromptsRouter.ts";
 export { PromptsShell } from "./app/shell/PromptsShell.ts";
 export { promptPageAtom } from "./app/atoms/promptPageAtom.ts";
 export {
+  default as JobSessionActions,
+  type JobSessionActionsProps,
+} from "./app/components/host-jobs/JobSessionActions.tsx";
+export {
+  default as JobSessionOperationalSection,
+  type JobSessionOperationalSectionProps,
+} from "./app/components/host-jobs/JobSessionOperationalSection.tsx";
+export {
   default as PromptRunDialog,
   type PromptRunDialogProps,
 } from "./app/components/run/PromptRunDialog.tsx";

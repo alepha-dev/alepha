@@ -47,8 +47,6 @@ export interface UseAssistantChat extends UseAiChat {
 
 export interface UseAssistantChatOptions {
   projectId: number;
-  projectSlug?: string;
-  canReadMachine?: boolean;
   agentId?: string;
   invalidates?: unknown[][];
   onToolsRan?: (names: string[]) => void;
@@ -78,7 +76,6 @@ const upsertMessage = (
 const deriveView = (
   messages: ChatMessageResource[],
   optimisticUser?: { id: string; body: string; files?: AiChatFile[] },
-  traceContext?: { projectSlug?: string; canReadMachine?: boolean },
 ) => {
   const items: AiChatItem[] = [];
   const jobIdByMessageId: Record<string, string> = {};
@@ -105,10 +102,6 @@ const deriveView = (
     if (run?.jobId) {
       jobIdByMessageId[msg.id] = run.jobId;
     }
-    const jobUrl =
-      traceContext?.canReadMachine && traceContext.projectSlug && run?.jobId
-        ? `/${traceContext.projectSlug}/jobs/${run.jobId}`
-        : undefined;
     const isLast = index === messages.length - 1;
     const tools = run?.tools ?? [];
 
@@ -137,7 +130,6 @@ const deriveView = (
         ...(step.summary ? { summary: step.summary } : {}),
         ...(run?.startedAt ? { turnStartedAt: run.startedAt } : {}),
         ...(run?.finishedAt ? { turnFinishedAt: run.finishedAt } : {}),
-        ...(jobUrl ? { jobUrl } : {}),
       });
     };
 
@@ -255,12 +247,13 @@ export const useAssistantChat = (
         projectIdRef.current,
         agentIdRef.current,
       ]);
-      queries.invalidate([
-        "assistant-session",
-        projectIdRef.current,
-        roomIdRef.current,
-        agentIdRef.current,
-      ]);
+      if (roomIdRef.current) {
+        queries.invalidate([
+          "assistant-session",
+          projectIdRef.current,
+          roomIdRef.current,
+        ]);
+      }
 
       const succeeded = (msg.agentRun.tools ?? [])
         .filter((step) => step.state === "done")
@@ -369,12 +362,13 @@ export const useAssistantChat = (
           projectIdRef.current,
           agentIdRef.current,
         ]);
-        queries.invalidate([
-          "assistant-session",
-          projectIdRef.current,
-          roomIdRef.current,
-          agentIdRef.current,
-        ]);
+        if (roomIdRef.current) {
+          queries.invalidate([
+            "assistant-session",
+            projectIdRef.current,
+            roomIdRef.current,
+          ]);
+        }
       }
     });
 
@@ -481,20 +475,15 @@ export const useAssistantChat = (
             return next;
           });
 
-          queries.invalidate([
-            "assistant-conversations",
-            projectId,
-            requestAgentId,
-          ]);
-          queries.invalidate([
-            "assistant-session",
-            projectId,
-            res.roomId,
-            requestAgentId,
-          ]);
-
           if (res.answer?.agentRun?.status === "done") {
             notifyToolsDone(res.answer);
+          } else if (res.answer || !requestRoomId) {
+            queries.invalidate([
+              "assistant-conversations",
+              projectId,
+              requestAgentId,
+            ]);
+            queries.invalidate(["assistant-session", projectId, res.roomId]);
           }
         } catch (err) {
           setOptimisticUser(undefined);
@@ -624,12 +613,8 @@ export const useAssistantChat = (
   );
 
   const view = useMemo(
-    () =>
-      deriveView(messages, optimisticUser, {
-        projectSlug: options.projectSlug,
-        canReadMachine: options.canReadMachine,
-      }),
-    [messages, optimisticUser, options.projectSlug, options.canReadMachine],
+    () => deriveView(messages, optimisticUser),
+    [messages, optimisticUser],
   );
 
   const decideAction = useAction<[decision: "approve" | "deny"], void>(

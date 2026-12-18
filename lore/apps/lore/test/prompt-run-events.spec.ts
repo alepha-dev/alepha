@@ -61,7 +61,7 @@ describe("prompt run events", () => {
   it("tells nobody of a run by hand without a subscription, not even its starter, and a subscriber once, linking to the job's page (#Q4307)", async ({
     expect,
   }) => {
-    const { jobId } = await w.alepha
+    const { jobId, roomId } = await w.alepha
       .inject(PromptRunService)
       .run(w.projectId, w.owner, "weekly-status", {});
     await end(jobId, "done", {
@@ -78,7 +78,7 @@ describe("prompt run events", () => {
       starter_id: w.owner.id,
     });
     expect(String(event?.fields.title)).toMatch(/^Weekly status/);
-    expect(String(event?.fields.url)).toMatch(new RegExp(`/jobs/${jobId}$`));
+    expect(String(event?.fields.url)).toMatch(new RegExp(`/agents/${roomId}$`));
     await deliver();
     expect(
       await w.repos.inbox.findMany({ where: { userId: { eq: w.owner.id } } }),
@@ -103,7 +103,9 @@ describe("prompt run events", () => {
     });
     expect(inbox).toHaveLength(1);
     expect(inbox[0]?.title ?? "").toContain("Security check failed in");
-    expect(inbox[0]?.href ?? "").toMatch(new RegExp(`/jobs/${second.jobId}$`));
+    expect(inbox[0]?.href ?? "").toMatch(
+      new RegExp(`/agents/${second.roomId}$`),
+    );
   });
 
   it("narrows a subscription to one prompt, and lists the project's prompts for the picker (#Q4997)", async ({

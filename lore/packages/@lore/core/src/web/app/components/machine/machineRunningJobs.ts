@@ -22,6 +22,8 @@ export interface MachineRunningJob {
   /** The quest it works, `#Q12` and its title, from its arguments. */
   quest?: { reference: string; title?: string };
   prompt?: string;
+  sessionRoomId?: string;
+  ciRunTarget?: { repoSlug: string; runId: string };
 }
 
 const questOf = (
@@ -74,6 +76,8 @@ export const machineRunningJobs = async (
         ...(job.project.slug ? { projectSlug: job.project.slug } : {}),
         ...(questOf(job.args) ? { quest: questOf(job.args) } : {}),
         ...(job.prompt ? { prompt: job.prompt } : {}),
+        ...(job.sessionRoomId ? { sessionRoomId: job.sessionRoomId } : {}),
+        ...(job.ciRunTarget ? { ciRunTarget: job.ciRunTarget } : {}),
       }));
   }
   const { items } = await api.listProjectJobs({
@@ -91,5 +95,7 @@ export const machineRunningJobs = async (
       ...(project.slug ? { projectSlug: project.slug } : {}),
       ...(questOf(job.args) ? { quest: questOf(job.args) } : {}),
       ...(job.prompt ? { prompt: job.prompt } : {}),
+      ...(job.sessionRoomId ? { sessionRoomId: job.sessionRoomId } : {}),
+      ...(job.ciRunTarget ? { ciRunTarget: job.ciRunTarget } : {}),
     }));
 };

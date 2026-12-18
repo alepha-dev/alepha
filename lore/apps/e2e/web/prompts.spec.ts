@@ -291,32 +291,37 @@ test.describe("Settings > Prompts", () => {
         "Security check",
       );
       await panel.getByTestId("job-panel-open").click();
-      await page.waitForURL(new RegExp(`/${project.slug}/jobs/[^/]+$`), {
+      await page.waitForURL(new RegExp(`/${project.slug}/agents/[^/]+$`), {
         timeout: 20_000,
       });
       await expect(page.getByText("Page not found")).toHaveCount(0);
     });
 
-    await test.step("the job page reads as a transcript with its reply, and its crumb leads to the Jobs tab", async () => {
-      await expect(page.getByTestId("job-run-prompt")).toHaveText(
-        "Security check",
-        { timeout: 15_000 },
-      );
-      await expect(page.getByTestId("job-aside")).toBeVisible();
-      await expect(
-        page.getByText("By hand", { exact: false }).first(),
-      ).toBeVisible();
-      await expect(page.getByTestId("job-reply")).toContainText("All clear", {
+    await test.step("the Job Agent Session renders the reply, operational controls, and /jobs/:id redirects to it (#E236, #Q5600)", async () => {
+      const sessionUrl = page.url();
+      await expect(page.getByTestId("agents-workspace")).toBeVisible({
         timeout: 15_000,
       });
-      await expect(page.getByTestId("job-reply").locator("strong")).toHaveText(
-        "no",
+      await expect(page.getByTestId("ai-chat-thread")).toContainText(
+        "All clear",
+        { timeout: 15_000 },
       );
-      await page
-        .getByRole("link", { name: "Jobs", exact: true })
-        .first()
-        .click();
-      await page.waitForURL(`**/${project.slug}/settings/prompts/jobs`);
+      await expect(page.getByTestId("job-session-actions")).toBeVisible({
+        timeout: 15_000,
+      });
+
+      // Verify `/jobs/:jobId` redirects cleanly back to the same Job Agent Session.
+      const jobsList = await apiCall<{ items: Array<{ id: string }> }>(
+        page,
+        "listProjectJobs",
+        "GET",
+        { projectId: project.id },
+      );
+      const jobId = jobsList.items[0]!.id;
+      await page.goto(`/${project.slug}/jobs/${jobId}`);
+      await page.waitForURL(sessionUrl, { timeout: 20_000 });
+
+      await page.goto(`/${project.slug}/settings/prompts/jobs`);
       await expect(page.getByTestId("job-prompt").first()).toHaveText(
         "Security check",
         { timeout: 15_000 },

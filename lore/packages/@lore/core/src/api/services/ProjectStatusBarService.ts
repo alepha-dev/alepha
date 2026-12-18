@@ -16,6 +16,7 @@ import { AgentJobs } from "./AgentJobs.ts";
 import { CodeForgeRegistry } from "./CodeForgeRegistry.ts";
 import { HostJobs } from "./HostJobs.ts";
 import { JobPullRequestLander } from "./JobPullRequestLander.ts";
+import { JobSessions } from "./JobSessions.ts";
 import { LandingBatchService } from "./LandingBatchService.ts";
 import { MachineConsoleService } from "./MachineConsoleService.ts";
 import { ProjectRepositoryService } from "./ProjectRepositoryService.ts";
@@ -42,6 +43,7 @@ export class ProjectStatusBarService {
   protected readonly repositories = $inject(ProjectRepositoryService);
   protected readonly pullRequestStates = $inject(PullRequestStateService);
   protected readonly lander = $inject(JobPullRequestLander);
+  protected readonly jobSessions = $inject(JobSessions);
   protected readonly batches = $inject(LandingBatchService);
   protected readonly forges = $inject(CodeForgeRegistry);
   protected readonly agentJobs = $inject(AgentJobs);
@@ -215,6 +217,14 @@ export class ProjectStatusBarService {
       ? await this.lander.canWriteWorkflows(connection)
       : true;
 
+    const fixJobIds = rows
+      .map((row) => this.lander.fixJobIdFor(row, activeWrites))
+      .filter((id): id is string => Boolean(id));
+    const fixRoomIds =
+      fixJobIds.length > 0
+        ? await this.jobSessions.roomIdsForJobs(fixJobIds)
+        : new Map<string, string>();
+
     const items = rows.map((row) => {
       const state = this.pullRequestStates.stateOf(row);
       const skipped = skippedIds.has(row.id);
@@ -222,6 +232,9 @@ export class ProjectStatusBarService {
       const isWorkflows = Boolean(row.workflows) && !workflowsAllowed;
       const inOpenBatch = openBatchPrIds.has(row.id);
       const fixJobId = this.lander.fixJobIdFor(row, activeWrites);
+      const fixJobSessionRoomId = fixJobId
+        ? fixRoomIds.get(fixJobId)
+        : undefined;
       const otherWriteActive =
         !fixJobId && activeWrites.byBranch.has(row.headRef);
       const itemCanLand =
@@ -262,6 +275,7 @@ export class ProjectStatusBarService {
         ...(itemCanFix ? { canFix: true } : {}),
         ...(fixDisabledReason ? { fixDisabledReason } : {}),
         ...(fixJobId ? { fixJobId } : {}),
+        ...(fixJobSessionRoomId ? { fixJobSessionRoomId } : {}),
       };
     });
 

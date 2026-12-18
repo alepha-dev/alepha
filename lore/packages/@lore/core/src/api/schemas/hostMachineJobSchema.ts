@@ -72,6 +72,13 @@ export const hostMachineJobSchema = z.object({
    */
   agentAccount: z.string().optional(),
   reason: z.string().optional(),
+  sessionRoomId: z.uuid().optional(),
+  ciRunTarget: z
+    .object({
+      repoSlug: z.string(),
+      runId: z.uuid(),
+    })
+    .optional(),
 });
 
 export type HostMachineJob = Infer<typeof hostMachineJobSchema>;

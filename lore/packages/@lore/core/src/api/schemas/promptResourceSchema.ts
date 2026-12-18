@@ -66,6 +66,7 @@ export const promptResourceSchema = z.object({
   nextRunAt: z.string().optional(),
   lastRunAt: z.string().optional(),
   lastJobId: z.uuid().optional(),
+  lastJobSessionRoomId: z.uuid().optional(),
   lastSkippedAt: z.string().optional(),
   lastSkippedReason: z.string().optional(),
   consecutiveFailures: z.integer(),

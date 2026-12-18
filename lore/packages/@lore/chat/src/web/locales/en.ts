@@ -57,7 +57,6 @@ export default {
   "chat.bot.trace.other.other": "$1 tools",
   "chat.bot.thinking": "Thinking…",
   "chat.bot.waitingFor": "Waiting for $1 to decide.",
-  "chat.bot.viewJob": "View job log",
   "chat.room.typing.one": "$1 is typing…",
   "chat.room.typing.many": "$1 people are typing…",
   "chat.message.files": "Files",
