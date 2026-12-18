@@ -57,6 +57,9 @@ const PEOPLE = [
 ];
 
 let copyState = "ready";
+let personasList: PersonaResource[] = PEOPLE;
+let getPersonaAppCopyCalls = 0;
+let getPersonaAppCopiesCalls = 0;
 
 const CHANGES = {
   lastRunAt: "2026-11-12T10:00:00.000Z",
@@ -132,15 +135,38 @@ class FakeLinkProvider extends LinkProvider {
   // matches the real client's own loose virtual-action shape
   override client(): any {
     return virtualClientFake({
-      getPersonas: async () => PEOPLE,
+      getPersonas: async () => personasList,
       getUseCases: async () => useCases,
       getPersonaChanges: async () => CHANGES,
-      getPersonaAppCopy: async () => ({
-        state: copyState,
-        app: "acme",
-        env: copyState === "production" ? "production" : "staging",
-        url: copyState === "ready" ? "https://staging.acme.example" : undefined,
-      }),
+      getPersonaAppCopy: async () => {
+        getPersonaAppCopyCalls += 1;
+        return {
+          state: copyState,
+          app: "acme",
+          env: copyState === "production" ? "production" : "staging",
+          url:
+            copyState === "ready" ? "https://staging.acme.example" : undefined,
+        };
+      },
+      getPersonaAppCopies: async () => {
+        getPersonaAppCopiesCalls += 1;
+        return Object.fromEntries(
+          personasList.map((persona) => [
+            String(persona.number),
+            persona.environmentApp && persona.environmentEnv
+              ? {
+                  state: copyState,
+                  app: persona.environmentApp,
+                  env: persona.environmentEnv,
+                  url:
+                    copyState === "ready"
+                      ? "https://staging.acme.example"
+                      : undefined,
+                }
+              : { state: "none" },
+          ]),
+        );
+      },
       getPersonaShowcase: async () => SHOWCASE,
     });
   }
@@ -186,6 +212,9 @@ describe("Personas screens", () => {
     await alepha?.stop();
     alepha = undefined;
     copyState = "ready";
+    personasList = PEOPLE;
+    getPersonaAppCopyCalls = 0;
+    getPersonaAppCopiesCalls = 0;
     useCases = ONE_USE_CASE;
   });
 
@@ -521,5 +550,68 @@ describe("Personas screens", () => {
 
     const button = await screen.findByRole("button", { name: /Open as Léa/ });
     expect(button.hasAttribute("disabled")).toBe(true);
+  });
+
+  it("batches app-copy lookups on PersonasPage for 7+ personas with zero per-card fan-out (#Q5605)", async ({
+    expect,
+  }) => {
+    personasList = Array.from({ length: 8 }, (_, index) =>
+      aPersona({
+        id: index + 1,
+        number: index + 1,
+        name: `Persona ${index + 1}`,
+        ...(index < 6
+          ? { environmentApp: "acme", environmentEnv: "staging" }
+          : {}),
+      }),
+    );
+    getPersonaAppCopyCalls = 0;
+    getPersonaAppCopiesCalls = 0;
+
+    const app = await boot(["persona:read"]);
+    render(
+      <AlephaContext.Provider value={app}>
+        <DialogProvider>
+          <PersonasPage />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByTestId("persona-card")).toHaveLength(8);
+    });
+    await waitFor(() => {
+      expect(screen.getAllByRole("button", { name: /Open as/ })).toHaveLength(
+        6,
+      );
+    });
+    expect(getPersonaAppCopiesCalls).toBe(1);
+    expect(getPersonaAppCopyCalls).toBe(0);
+  });
+
+  it("skips standalone PersonaOpenAsButton fetch when persona has no app/env (#Q5605)", async ({
+    expect,
+  }) => {
+    getPersonaAppCopyCalls = 0;
+    const app = await boot(["persona:read"]);
+    render(
+      <AlephaContext.Provider value={app}>
+        <DialogProvider>
+          <PersonaCard
+            persona={aPersona({
+              environmentApp: undefined,
+              environmentEnv: undefined,
+            })}
+            href="/acme/requirements/personas/1"
+          />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("persona-card")).toBeTruthy();
+    });
+    expect(getPersonaAppCopyCalls).toBe(0);
+    expect(screen.queryByRole("button", { name: /Open as/ })).toBeNull();
   });
 });

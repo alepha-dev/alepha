@@ -229,6 +229,70 @@ describe("persona insights", () => {
     expect((await t.appCopy()).url).toBeUndefined();
   });
 
+  it("batches project-level persona app-copy lookups and deduplicates shared app/env pairs (#Q5605)", async ({
+    expect,
+  }) => {
+    const t = await setup();
+    const insights = ctx.alepha.inject(PersonaInsightController);
+
+    // Create 6 more personas (7 total): 4 sharing acme/staging, 1 on acme/production,
+    // 1 on acme/missing-env, and 1 (t.persona #1) with no app/env configured.
+    await t.probe.copies.create({
+      projectId: ctx.projectId,
+      app: "acme",
+      env: "staging",
+      url: "https://staging.acme.example",
+    } as never);
+
+    const createdNumbers: number[] = [];
+    for (const [name, env] of [
+      ["Alex", "staging"],
+      ["Sam", "staging"],
+      ["Kim", "staging"],
+      ["Pat", "staging"],
+      ["Morgan", "production"],
+      ["Casey", "qa"],
+    ] as const) {
+      const p = (
+        await t.personas.createPersona.fetch(
+          {
+            params: { projectId: ctx.projectId },
+            body: { name, environmentApp: "acme", environmentEnv: env },
+          },
+          t.as,
+        )
+      ).data;
+      createdNumbers.push(p.number);
+    }
+
+    const batch = (
+      await insights.getPersonaAppCopies.fetch(
+        { params: { projectId: ctx.projectId } },
+        t.as,
+      )
+    ).data;
+
+    expect(batch[String(t.persona.number)]).toMatchObject({ state: "none" });
+    for (const num of createdNumbers.slice(0, 4)) {
+      expect(batch[String(num)]).toMatchObject({
+        state: "ready",
+        app: "acme",
+        env: "staging",
+        url: "https://staging.acme.example",
+      });
+    }
+    expect(batch[String(createdNumbers[4])]).toMatchObject({
+      state: "production",
+      app: "acme",
+      env: "production",
+    });
+    expect(batch[String(createdNumbers[5])]).toMatchObject({
+      state: "missing",
+      app: "acme",
+      env: "qa",
+    });
+  });
+
   it("keeps evidence for the current release and the three before, and the latest run of each, keeping every run", async ({
     expect,
   }) => {

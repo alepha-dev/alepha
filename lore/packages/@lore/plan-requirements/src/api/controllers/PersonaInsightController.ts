@@ -3,6 +3,7 @@ import { $inject, z } from "alepha";
 import { $action } from "alepha/server";
 
 import {
+  personaAppCopiesSchema,
   personaAppCopySchema,
   personaChangesSchema,
   personaShowcaseSchema,
@@ -32,6 +33,18 @@ export class PersonaInsightController {
       await this.insights.changesOf(
         await this.insights.personaByNumber(params.projectId, params.number),
       ),
+  });
+
+  getPersonaAppCopies = $action({
+    method: "GET",
+    path: "/getPersonaAppCopies/:projectId",
+    use: [this.ownsProject()],
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      response: personaAppCopiesSchema,
+    },
+    handler: async ({ params }) =>
+      await this.insights.appCopiesOfProject(params.projectId),
   });
 
   getPersonaAppCopy = $action({

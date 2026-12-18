@@ -16,7 +16,9 @@ import { Plus, UsersRound } from "lucide-react";
 import { useState } from "react";
 
 import type { PersonaController } from "../../../../api/controllers/PersonaController.ts";
+import type { PersonaInsightController } from "../../../../api/controllers/PersonaInsightController.ts";
 import type { UseCaseController } from "../../../../api/controllers/UseCaseController.ts";
+import type { PersonaAppCopies } from "../../../../api/schemas/personaInsightSchemas.ts";
 import type { PersonaResource } from "../../../../api/schemas/personaResourceSchema.ts";
 import type { UseCaseResource } from "../../../../api/schemas/useCaseResourceSchema.ts";
 import PersonaCard from "../personas/PersonaCard.tsx";
@@ -64,6 +66,20 @@ const PersonasPage = () => {
         await useCaseApi.getUseCases({ params: { projectId }, query: {} }),
     },
     [useCaseApi, projectId],
+  );
+
+  const insightApi = useClient<PersonaInsightController>();
+  const hasAnyAppCopy = (personas.data ?? []).some((it) =>
+    Boolean(it.environmentApp && it.environmentEnv),
+  );
+  const appCopies = useQuery<PersonaAppCopies>(
+    {
+      key: ["persona-app-copies", projectId],
+      enabled: projectId > 0 && hasAnyAppCopy,
+      handler: async () =>
+        await insightApi.getPersonaAppCopies({ params: { projectId } }),
+    },
+    [insightApi, projectId, hasAnyAppCopy],
   );
 
   const [kind, setKind] = useState<"all" | "human" | "system" | "agent">("all");
@@ -215,6 +231,7 @@ const PersonasPage = () => {
               <PersonaCard
                 key={persona.id}
                 persona={persona}
+                appCopy={appCopies.data?.[String(persona.number)] ?? null}
                 coverage={
                   useCases.data
                     ? personaCoverage(persona, useCases.data)
@@ -238,6 +255,7 @@ const PersonasPage = () => {
         onSubmit={() => {
           setCreating(false);
           queries.invalidate(["personas", projectId]);
+          queries.invalidate(["persona-app-copies", projectId]);
         }}
       />
     </div>
