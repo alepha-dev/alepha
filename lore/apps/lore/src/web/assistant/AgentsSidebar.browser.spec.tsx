@@ -232,6 +232,21 @@ describe("AgentsSidebar (#Q5590)", () => {
       expect(screen.getByText("Pinned session")).toBeTruthy();
       expect(screen.getByText("Today session")).toBeTruthy();
     });
+
+    // Consecutive session groups do not render sidebar-group siblings, so the
+    // tiled sidebar-group + sidebar-group border-top divider never appears
+    // between them while the separator below + New session stays present (#Q5614).
+    expect(screen.getByTestId("agents-sidebar-separator")).toBeTruthy();
+    for (const key of ["pinned", "today", "yesterday", "older"]) {
+      const groupEl = screen.getByTestId(`agents-group-${key}`);
+      expect(groupEl.getAttribute("data-slot")).toBeNull();
+    }
+    expect(
+      view.container.querySelectorAll('[data-slot="sidebar-group"]').length,
+    ).toBe(0);
+    expect(
+      view.container.querySelectorAll('[data-slot="separator"]').length,
+    ).toBe(1);
     expect(screen.queryByText("Yesterday paused")).toBeNull();
     const yDot = screen.getByTestId("agents-group-dot-yesterday");
     expect(yDot.getAttribute("data-dot")).toBe("waiting");

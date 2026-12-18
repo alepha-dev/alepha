@@ -6,7 +6,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   Separator,
-  SidebarGroup,
   SidebarGroupContent,
   SidebarMenu,
   SidebarMenuButton,
@@ -326,7 +325,7 @@ const AgentsSidebar = () => {
 
       <Separator data-testid="agents-sidebar-separator" />
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto py-1">
         {groups.length === 0 ? (
           <p className="text-muted-foreground px-4 py-2.5 text-xs">
             {tr("ai.chat.noHistory", { default: "No conversation yet" })}
@@ -336,10 +335,10 @@ const AgentsSidebar = () => {
             const open = isGroupOpen(group.key);
             const label = labelForGroup(group);
             return (
-              <SidebarGroup
+              <div
                 key={group.key}
                 data-testid={`agents-group-${group.key}`}
-                className="py-1"
+                className="relative flex w-full min-w-0 flex-col px-2 py-1"
               >
                 <button
                   type="button"
@@ -525,7 +524,7 @@ const AgentsSidebar = () => {
                       )}
                   </SidebarGroupContent>
                 )}
-              </SidebarGroup>
+              </div>
             );
           })
         )}
