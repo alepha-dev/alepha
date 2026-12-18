@@ -169,7 +169,7 @@ const ProjectQuestsTable = () => {
               onClick: () => {},
             },
           ]}
-          toolbar={<PinnedPromptsButton page="quests" />}
+          toolbar={<PinnedPromptsButton page="quests" size="icon-lg" />}
         />
       </div>
     );
@@ -199,7 +199,7 @@ const ProjectQuestsTable = () => {
             onClick: () => setCreating(true),
           },
         ]}
-        toolbar={<PinnedPromptsButton page="quests" />}
+        toolbar={<PinnedPromptsButton page="quests" size="icon-lg" />}
         filters={{
           fields: filterFields,
           fromQuery: true,

@@ -94,6 +94,7 @@ const RequirementDetail = (props: RequirementDetailProps) => {
         <span className="ms-auto">
           <PinnedPromptsButton
             page="requirement"
+            size="icon-sm"
             item={{ type: "requirement", value: String(it.number) }}
           />
         </span>

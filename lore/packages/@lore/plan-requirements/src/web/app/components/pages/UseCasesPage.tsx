@@ -265,7 +265,7 @@ const UseCasesPage = () => {
           <div className="flex items-center gap-2">
             {/* The prompts pinned on the Use case list (#Q4412):
                 `test-stale-use-cases` among them (#Q4752). */}
-            <PinnedPromptsButton page="use-cases" />
+            <PinnedPromptsButton page="use-cases" size="icon-lg" />
             <div className="w-44">
               <Control
                 input={grouping.input.group}
