@@ -113,6 +113,15 @@ export const hostInventoryBackupSchema = z.object({
       key: text.optional(),
       ok: z.boolean(),
       error: text.optional(),
+      durationMs: count.optional(),
+      counts: z
+        .object({
+          tables: count,
+          foreignKeys: count.optional(),
+          indexes: count.optional(),
+          sequences: count.optional(),
+        })
+        .optional(),
     })
     .optional(),
   restore: z

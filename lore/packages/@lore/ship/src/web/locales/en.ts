@@ -1168,6 +1168,7 @@ export default {
   "stacks.tab.routes": "Routes",
   "stacks.tab.variables": "Variables",
   "stacks.tab.volumes": "Volumes",
+  "stacks.tab.backups": "Backups",
   "stacks.tab.settings": "Settings",
   "stacks.services.col.service": "Service",
   "stacks.services.col.kind": "Kind",
@@ -1247,6 +1248,9 @@ export default {
   "stacks.volumes.unknown": "not reported yet",
   "stacks.volumes.sizes":
     "Sizes are read on the machine, with bay stack volumes: measuring them is too costly for every report.",
+  "stacks.backups.empty": "No service in this stack declares a backup hook.",
+  "stacks.backups.serviceDescription":
+    "Scheduled dumps and restore tests Bay runs for this stack service.",
   "stacks.settings.host": "Machine",
   "stacks.settings.host.description": "Where this stack's environments deploy.",
   "stacks.settings.host.stack": "Default for $1",
@@ -1303,6 +1307,8 @@ export default {
   "backup.fact.verify": "Last restore test",
   "backup.verify.ok": "passed",
   "backup.verify.failed": "failed",
+  "backup.verify.counts": "$1 tables",
+  "backup.verify.countsFull": "$1 tables, $2 FKs, $3 indexes, $4 sequences",
   "backup.policy.summary": "Schedule: $1. Retention: $2.",
   "backup.policy.disabled": "Backups are turned off for this copy.",
   "backup.policy.onDeploy": "Also before every deploy.",

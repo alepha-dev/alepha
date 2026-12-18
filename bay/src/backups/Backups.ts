@@ -124,6 +124,7 @@ export interface InventoryBackupFields {
     last?: {
       at: string;
       key: string;
+      kind?: string;
       trigger?: string;
       tag?: string;
       release?: string;
@@ -147,7 +148,19 @@ export interface InventoryBackupFields {
       consecutive: number;
     };
     catalog?: AppBackupState["catalog"];
-    verify?: { at: string; key?: string; ok: boolean; error?: string };
+    verify?: {
+      at: string;
+      key?: string;
+      ok: boolean;
+      error?: string;
+      durationMs?: number;
+      counts?: {
+        tables: number;
+        foreignKeys?: number;
+        indexes?: number;
+        sequences?: number;
+      };
+    };
     restore?: {
       at: string;
       key?: string;
@@ -1092,16 +1105,16 @@ export class Backups {
   ) {
     const app = this.app(key);
     const store = this.requireTarget();
+    const backupKey = await this.resolveBackup(store, app, options);
     const at = new Date().toISOString();
-    let backupKey = "";
     try {
-      backupKey = await this.resolveBackup(store, app, options);
       const { cleanup } = await store.fetch(backupKey);
       cleanup();
       await this.patchBackup(key, (b) => {
         b.lastVerify = { at, key: backupKey, ok: true };
       });
       this.emit("verify.passed", app, { key: backupKey });
+      this.refreshInventory();
       return { key: backupKey, ok: true };
     } catch (error) {
       this.emit("verify.failed", app, {
@@ -1116,6 +1129,7 @@ export class Backups {
           error: clip((error as Error).message),
         };
       });
+      this.refreshInventory();
       this.log.error("A restore test failed", {
         app: key,
         key: backupKey,
@@ -1244,6 +1258,7 @@ export class Backups {
       env: string,
       service: string,
       key?: string,
+      options?: { reason?: string; trigger?: "cli" | "console" },
     ): Promise<Record<string, unknown>>;
     verify?(
       stack: string,
@@ -1355,6 +1370,7 @@ export class Backups {
           member.env,
           member.service,
           cmd.key,
+          { reason: cmd.reason, trigger: "console" },
         );
       }
       return this.restore(keyOf(cmd), { ...cmd, trigger: "console" });
@@ -1391,30 +1407,34 @@ export class Backups {
   }
 
   /**
-   * One app's backups for the machine inventory's `apps` list (#Q5104), in
-   * the shape a Go Bay host reports: the state word is decided here, in the
-   * Go Bay's order, so Lore never combines fields to pick a colour. Bay
-   * owns no database for a static site, an image app or a Compose service,
-   * so those report `backups: false` and no block.
+   * One app or stack service's backups for the machine inventory's `apps`
+   * list (#Q5104, #Q5486), in the shape a Go Bay host reports: the state word
+   * is decided here, so Lore never combines fields to pick a colour. Static
+   * sites, image apps, and Compose services without an `x-lore.backup` hook
+   * report `backups: false` and no block.
    */
   public inventoryFields(
     app: AppRecord,
     now = new Date(),
   ): InventoryBackupFields {
-    if (isComposeMember(app) || this.backsUp(app)) return { backups: false };
+    const compose = isComposeMember(app);
+    if (compose ? !app.stackBackup : this.backsUp(app)) {
+      return { backups: false };
+    }
     const b = app.backup ?? {};
     const policy = this.effective(app);
     const configured = Boolean(this.target());
     const lastAt = b.last ? new Date(b.last.at) : undefined;
     const stale = isStale(policy, lastAt, now);
     const next = configured ? nextBackupAt(policy, lastAt, now) : undefined;
+    const verifyFailed = b.lastVerify !== undefined && !b.lastVerify.ok;
     const state = !configured
       ? "unconfigured"
       : b.restorePending
         ? "restore-pending"
         : !policy.enabled
           ? "off"
-          : b.failure
+          : b.failure || verifyFailed
             ? "failing"
             : !b.last
               ? "never"
@@ -1427,11 +1447,27 @@ export class Backups {
         layer === "built-in" ? "builtin" : layer,
       ]),
     );
+    const hook = app.stackBackup as
+      | { postgres?: unknown; sqlite?: unknown; command?: unknown }
+      | undefined;
+    const kind =
+      compose && hook
+        ? "postgres" in hook
+          ? "postgres"
+          : "sqlite" in hook
+            ? "sqlite"
+            : "command"
+        : undefined;
+    const errorText =
+      b.failure?.error ??
+      (verifyFailed
+        ? (b.lastVerify?.error ?? "restore test failed")
+        : undefined);
     return {
       backups: true,
       ...(b.last ? { lastBackupAt: b.last.at } : {}),
       ...(b.last && stale ? { backupStale: true } : {}),
-      ...(b.failure ? { lastBackupError: b.failure.error } : {}),
+      ...(errorText ? { lastBackupError: errorText } : {}),
       backup: {
         state,
         policy: {
@@ -1472,27 +1508,32 @@ export class Backups {
               last: {
                 at: b.last.at,
                 key: clip(b.last.key),
+                ...(kind ? { kind } : {}),
                 trigger: b.last.trigger,
                 ...(b.last.tag ? { tag: b.last.tag } : {}),
                 ...(b.last.release ? { release: b.last.release } : {}),
                 rawBytes: b.last.rawBytes,
                 storedBytes: b.last.storedBytes,
                 durationMs: b.last.durationMs,
-                files: b.last.databases.length,
-                databases: b.last.databases.slice(0, 20).map((d) => ({
-                  path: clip(d.path),
-                  rawBytes: d.rawBytes,
-                  integrity: clip(d.integrity),
-                  tables: d.tables,
-                  ...(d.topTables
-                    ? {
-                        topTables: d.topTables.slice(0, 5).map((t) => ({
-                          table: clip(t.table),
-                          rows: t.rows,
-                        })),
-                      }
-                    : {}),
-                })),
+                ...(b.last.databases.length > 0 || !compose
+                  ? {
+                      files: b.last.databases.length,
+                      databases: b.last.databases.slice(0, 20).map((d) => ({
+                        path: clip(d.path),
+                        rawBytes: d.rawBytes,
+                        integrity: clip(d.integrity),
+                        tables: d.tables,
+                        ...(d.topTables
+                          ? {
+                              topTables: d.topTables.slice(0, 5).map((t) => ({
+                                table: clip(t.table),
+                                rows: t.rows,
+                              })),
+                            }
+                          : {}),
+                      })),
+                    }
+                  : {}),
                 ...(b.last.anomalies?.length
                   ? { anomalies: b.last.anomalies.slice(0, 10).map(clip) }
                   : {}),
@@ -1519,6 +1560,10 @@ export class Backups {
                 ...(b.lastVerify.error
                   ? { error: clip(b.lastVerify.error) }
                   : {}),
+                ...(b.lastVerify.durationMs !== undefined
+                  ? { durationMs: b.lastVerify.durationMs }
+                  : {}),
+                ...(b.lastVerify.counts ? { counts: b.lastVerify.counts } : {}),
               },
             }
           : {}),
@@ -1553,8 +1598,19 @@ export class Backups {
     };
   }
 
-  /** What a backup of the app deliberately leaves out. */
+  /** What a backup of the app or stack service deliberately leaves out. */
   protected notCovered(app: AppRecord): string[] {
+    if (isComposeMember(app)) {
+      const hook = app.stackBackup as { sqlite?: string } | undefined;
+      const label = app.service ?? app.name;
+      return [
+        clip(
+          hook?.sqlite
+            ? `files beside ${hook.sqlite} in the volumes of ${label}`
+            : `files in the volumes of ${label} (the hook dumps its database, not its disk)`,
+        ),
+      ];
+    }
     const out: string[] = [];
     if (!this.config.current.apps.backup.hostRecipient) {
       out.push(".env (secrets)");
@@ -1565,6 +1621,20 @@ export class Backups {
         : "storage/ (uploads live only on this machine's disk: `bay apps storage migrate` puts them in a bucket)",
     );
     return out;
+  }
+
+  /**
+   * Report a stack service backup or restore-test outcome to Lore and push a
+   * fresh inventory so the Backups tab and dashboard tile update immediately
+   * (#Q5486).
+   */
+  public reportServiceEvent(
+    app: AppRecord,
+    kind: string,
+    data: Record<string, unknown>,
+  ): void {
+    this.emit(kind, app, data);
+    this.refreshInventory();
   }
 
   /**

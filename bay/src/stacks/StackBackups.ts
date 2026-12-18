@@ -347,20 +347,33 @@ export class StackBackups {
         ...(tag ? { tag } : {}),
         pruned,
       });
+      this.backups.reportServiceEvent(member, "backup.completed", {
+        key,
+        trigger: options.trigger ?? "manual",
+        rawBytes: bytes,
+        storedBytes,
+        pruned,
+        ...(tag ? { tag } : {}),
+      });
       return { key, bytes, storedBytes, pruned, ...(tag ? { tag } : {}) };
     } catch (error) {
       if (!(error instanceof ControlRefusal)) {
+        const message = (error as Error).message.slice(0, 500);
         await this.store
           .patch(memberKey, (a) => {
             a.backup ??= {};
             a.backup.failure = {
               at: new Date().toISOString(),
               stage: "backup",
-              error: (error as Error).message.slice(0, 500),
+              error: message,
               consecutive: (a.backup.failure?.consecutive ?? 0) + 1,
             };
           })
           .catch(() => {});
+        this.backups.reportServiceEvent(member, "backup.failed", {
+          stage: "backup",
+          error: message,
+        });
       }
       throw error;
     } finally {
@@ -603,21 +616,20 @@ export class StackBackups {
         409,
       );
     }
+    const target = this.target();
+    const chosen = key ?? (await this.list(stack, env, service))[0]?.key ?? "";
+    if (!chosen)
+      throw new ControlRefusal(`service ${service} has no backup yet`, 404);
+    if (!chosen.startsWith(this.prefix(stack, env, service)))
+      throw new ControlRefusal(
+        `${chosen} is not a backup of ${stackKey(stack, env)} ${service}`,
+      );
     this.verifying.add(memberKey);
     const started = Date.now();
     const at = new Date().toISOString();
-    let chosen = key ?? "";
     const work = this.workDir(stack, env);
     const raw = join(work, `${randomBytes(6).toString("hex")}.verify`);
     try {
-      const target = this.target();
-      chosen = key ?? (await this.list(stack, env, service))[0]?.key ?? "";
-      if (!chosen)
-        throw new ControlRefusal(`service ${service} has no backup yet`, 404);
-      if (!chosen.startsWith(this.prefix(stack, env, service)))
-        throw new ControlRefusal(
-          `${chosen} is not a backup of ${stackKey(stack, env)} ${service}`,
-        );
       const manifest = await this.manifest(target, chosen);
       if (
         manifest.stack !== stack ||
@@ -766,6 +778,11 @@ export class StackBackups {
         durationMs,
         ...(counts ? { counts } : {}),
       });
+      this.backups.reportServiceEvent(member, "verify.passed", {
+        key: chosen,
+        durationMs,
+        ...(counts ? { counts } : {}),
+      });
       return {
         key: chosen,
         ok: true,
@@ -793,6 +810,11 @@ export class StackBackups {
         key: chosen,
         durationMs,
         error,
+      });
+      this.backups.reportServiceEvent(member, "verify.failed", {
+        key: chosen,
+        error: message,
+        durationMs,
       });
       throw error;
     } finally {
@@ -881,9 +903,10 @@ export class StackBackups {
     env: string,
     service: string,
     key?: string,
+    options?: { reason?: string; trigger?: "cli" | "console" },
   ): Promise<{ key: string; bytes: number }> {
     return this.ledger.run(`restore ${appKey(service, env)} of ${stack}`, () =>
-      this.putBack(stack, env, service, key),
+      this.putBack(stack, env, service, key, options),
     );
   }
 
@@ -892,6 +915,7 @@ export class StackBackups {
     env: string,
     service: string,
     key?: string,
+    options?: { reason?: string; trigger?: "cli" | "console" },
   ): Promise<{ key: string; bytes: number }> {
     const member = this.member(stack, env, service);
     const hook = member.stackBackup as StackBackup;
@@ -965,12 +989,36 @@ export class StackBackups {
         );
       else
         await this.exec(container, ["sh", "-c", hook.restore!], { stdin: raw });
+      const at = new Date().toISOString();
+      const reason = options?.reason?.slice(0, 500);
+      await this.store.patch(appKey(member.name, env), (a) => {
+        a.backup ??= {};
+        a.backup.lastRestore = {
+          at,
+          key: chosen,
+          trigger: options?.trigger ?? "cli",
+          ...(reason ? { reason } : {}),
+        };
+      });
       this.log.info("Restored a stack service", {
         stack: stackKey(stack, env),
         service,
         key: chosen,
       });
+      this.backups.reportServiceEvent(member, "restore.completed", {
+        key: chosen,
+        bytes: manifest.bytes,
+        ...(reason ? { reason } : {}),
+      });
       return { key: chosen, bytes: manifest.bytes };
+    } catch (error) {
+      if (!(error instanceof ControlRefusal)) {
+        this.backups.reportServiceEvent(member, "restore.failed", {
+          key: chosen,
+          error: (error as Error).message.slice(0, 500),
+        });
+      }
+      throw error;
     } finally {
       rmSync(raw, { force: true });
     }

@@ -167,6 +167,146 @@ export class StackMachines {
     if (!it) {
       return undefined;
     }
+    return {
+      reportedAt: row.at,
+      instance: this.parseInventoryApp(it, name, env),
+      ...(typeof it.backups === "boolean" ? { backups: it.backups } : {}),
+    };
+  }
+
+  /**
+   * Compose services of one stack environment as the machine last reported
+   * them (`apps.list` rows with `serviceKind === "service"`, #Q5486), each
+   * carrying its parsed `hostInventoryBackupSchema` block when Bay reports
+   * backups for it.
+   */
+  async reportedStackServices(
+    machineId: string,
+    stack: string,
+    env: string,
+  ): Promise<
+    | {
+        reportedAt: string;
+        services: Array<{
+          service: string;
+          name: string;
+          instance: HostInventoryApp;
+          backups?: boolean;
+        }>;
+      }
+    | undefined
+  > {
+    const [row] = await this.inventories.findMany({
+      where: { machineId: { eq: machineId } },
+      orderBy: { column: "at", direction: "desc" },
+      limit: 1,
+    });
+    const list = (row?.data as Tree | undefined)?.apps?.list;
+    if (!row || !Array.isArray(list)) {
+      return undefined;
+    }
+    const services = (list as Tree[])
+      .filter(
+        (it) =>
+          it.stack === stack &&
+          it.env === env &&
+          it.serviceKind === "service" &&
+          typeof it.service === "string" &&
+          it.service.length > 0,
+      )
+      .map((it) => {
+        const service = String(it.service);
+        const name = String(it.name || `${stack}.${service}`);
+        return {
+          service,
+          name,
+          instance: this.parseInventoryApp(it, name, env),
+          ...(typeof it.backups === "boolean" ? { backups: it.backups } : {}),
+        };
+      });
+    return { reportedAt: row.at, services };
+  }
+
+  /**
+   * Latest reported `apps.list` entries per machine, in one batched read for
+   * dashboards (`BackupFreshnessMetric`) so resolving apps and stack services
+   * across a project never issues one inventory query per row.
+   */
+  async latestAppsByMachine(machineIds: string[]): Promise<
+    Map<
+      string,
+      {
+        reportedAt: string;
+        apps: Array<{
+          name: string;
+          env: string;
+          stack?: string;
+          service?: string;
+          serviceKind?: string;
+          instance: HostInventoryApp;
+          backups?: boolean;
+        }>;
+      }
+    >
+  > {
+    const unique = [...new Set(machineIds)];
+    const out = new Map<
+      string,
+      {
+        reportedAt: string;
+        apps: Array<{
+          name: string;
+          env: string;
+          stack?: string;
+          service?: string;
+          serviceKind?: string;
+          instance: HostInventoryApp;
+          backups?: boolean;
+        }>;
+      }
+    >();
+    if (unique.length === 0) return out;
+    const rows = await this.inventories.findMany({
+      where: { machineId: { inArray: unique } },
+      orderBy: { column: "at", direction: "desc" },
+    });
+    for (const row of rows) {
+      if (out.has(row.machineId)) continue;
+      const list = (row.data as Tree | undefined)?.apps?.list;
+      if (!Array.isArray(list)) continue;
+      const apps = (list as Tree[])
+        .filter(
+          (it) =>
+            typeof it.name === "string" &&
+            it.name.length > 0 &&
+            typeof it.env === "string" &&
+            it.env.length > 0,
+        )
+        .map((it) => {
+          const name = String(it.name);
+          const env = String(it.env);
+          return {
+            name,
+            env,
+            ...(typeof it.stack === "string" ? { stack: it.stack } : {}),
+            ...(typeof it.service === "string" ? { service: it.service } : {}),
+            ...(typeof it.serviceKind === "string"
+              ? { serviceKind: it.serviceKind }
+              : {}),
+            instance: this.parseInventoryApp(it, name, env),
+            ...(typeof it.backups === "boolean" ? { backups: it.backups } : {}),
+          };
+        });
+      out.set(row.machineId, { reportedAt: row.at, apps });
+    }
+    return out;
+  }
+
+  protected parseInventoryApp(
+    it: Tree,
+    name: string,
+    env: string,
+  ): HostInventoryApp {
     const text = (value: unknown, max: number) =>
       typeof value === "string" && value.length > 0
         ? value.slice(0, max)
@@ -180,7 +320,7 @@ export class StackMachines {
       Number.isInteger(it.port) && it.port >= 0 && it.port <= 65535
         ? (it.port as number)
         : undefined;
-    const instance: HostInventoryApp = {
+    return {
       app: name,
       env,
       running: state === "running" || state === "serving",
@@ -211,11 +351,11 @@ export class StackMachines {
       ...(text(it.lastRequestAt, 40)
         ? { lastRequestAt: text(it.lastRequestAt, 40) }
         : {}),
-    };
-    return {
-      reportedAt: row.at,
-      instance,
-      ...(typeof it.backups === "boolean" ? { backups: it.backups } : {}),
+      ...(text(it.stack, 100) ? { stack: text(it.stack, 100) } : {}),
+      ...(text(it.service, 100) ? { service: text(it.service, 100) } : {}),
+      ...(text(it.serviceKind, 20)
+        ? { serviceKind: text(it.serviceKind, 20) }
+        : {}),
     };
   }
 
@@ -251,6 +391,52 @@ export class StackMachines {
         at: row.at,
         ...(row.data ? { data: row.data } : {}),
       }));
+  }
+
+  /**
+   * Batched variant of {@link backupEvents} for several service/app names on
+   * one machine (a stack environment's backed-up services, #Q5486), reading
+   * `machine_events` once.
+   */
+  async backupEventsForNames(
+    machineId: string,
+    names: string[],
+    env: string,
+    limit: number,
+  ): Promise<Map<string, AppBackupEvent[]>> {
+    const out = new Map<string, AppBackupEvent[]>();
+    for (const name of names) {
+      out.set(name, []);
+    }
+    if (names.length === 0) {
+      return out;
+    }
+    const wanted = new Set(names);
+    const rows = await this.events.findMany({
+      where: {
+        machineId: { eq: machineId },
+        or: StackMachines.BACKUP_EVENT_PREFIXES.map((prefix) => ({
+          kind: { like: `${prefix}%` },
+        })),
+      },
+      orderBy: { column: "at", direction: "desc" },
+      limit: StackMachines.BACKUP_EVENTS_READ,
+    });
+    for (const row of rows) {
+      const app = typeof row.data?.app === "string" ? row.data.app : undefined;
+      if (!app || !wanted.has(app) || row.data?.env !== env) continue;
+      const bucket = out.get(app)!;
+      if (bucket.length >= limit) continue;
+      bucket.push({
+        id: row.id,
+        kind: row.kind,
+        app,
+        env,
+        at: row.at,
+        ...(row.data ? { data: row.data } : {}),
+      });
+    }
+    return out;
   }
 
   /** The kinds a machine's backup events carry: Bay's `emit` in `Backups`. */

@@ -18,14 +18,7 @@ import type {
 } from "@lore/core/schemas";
 import { useAction } from "alepha/react";
 import { type I18nProvider, useI18n } from "alepha/react/i18n";
-import {
-  DatabaseBackup,
-  History,
-  ListOrdered,
-  Radar,
-  RotateCcw,
-  ShieldCheck,
-} from "lucide-react";
+import { DatabaseBackup, History, ListOrdered, Radar, RotateCcw, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 
 import type { AppBackupEvent } from "../../../../api/schemas/appBackupEventSchema.ts";
@@ -42,8 +35,27 @@ type TrKey = Parameters<Tr>[0];
  * real restore), which is what actually holds.
  */
 export interface BackupSource {
-  /** The machine name, typed back to confirm a restore. */
+  /**
+   * The machine name, typed back to confirm a restore.
+   */
   appLabel: string;
+  /**
+   * Optional card title override (e.g. a stack service name).
+   */
+  title?: string;
+  /**
+   * Optional card description override.
+   */
+  description?: string;
+  /**
+   * Optional badge beside the state pill (e.g. `postgres`, `sqlite`).
+   */
+  kindBadge?: string;
+  /**
+   * Whether Bay supports `restore --dry-run` on this target. True for app
+   * bundles; false for stack service dumps, which restore directly.
+   */
+  canRestoreDryRun?: boolean;
   backup?: HostInventoryBackup;
   /**
    * What to say in place of the backup facts while `backup` is absent, when
@@ -102,9 +114,7 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
   const point = {
     ...(restoreKey ? { key: restoreKey } : {}),
     ...(!restoreKey && restoreAt.trim() ? { at: restoreAt.trim() } : {}),
-    ...(source.canRestoreFrom && restoreFrom.trim()
-      ? { from: restoreFrom.trim() }
-      : {}),
+    ...(source.canRestoreFrom && restoreFrom.trim() ? { from: restoreFrom.trim() } : {}),
   };
   const pointId = JSON.stringify(point);
 
@@ -143,7 +153,10 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
         const done = { kind: body.kind, command, result };
         setOutcome(done);
         if (body.kind === "backups-list" && result) {
-          setListed(result as HostBackupsListResult);
+          const normalized = normalizeListResult(result);
+          if (normalized) {
+            setListed(normalized);
+          }
         }
         if (body.kind === "restore" && body.dryRun) {
           setDryRunFor(command.status === "done" ? pointId : undefined);
@@ -209,16 +222,15 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
         <CardHeader className="flex flex-row items-start justify-between gap-3">
           <div className="flex flex-col gap-1.5">
             <CardTitle className="flex items-center gap-2 text-base">
-              {tr("backup.title")}
+              {source.title ?? tr("backup.title")}
+              {source.kindBadge && <Badge variant="outline">{source.kindBadge}</Badge>}
               {backup && <BackupStateBadge state={backup.state} />}
             </CardTitle>
-            <CardDescription>{tr("backup.description")}</CardDescription>
+            <CardDescription>{source.description ?? tr("backup.description")}</CardDescription>
           </div>
         </CardHeader>
         <CardContent className="flex flex-col gap-4 text-sm">
-          {!source.online && (
-            <p className="text-muted-foreground">{tr("backup.offline")}</p>
-          )}
+          {!source.online && <p className="text-muted-foreground">{tr("backup.offline")}</p>}
           {!backup ? (
             <p className="text-muted-foreground" data-testid="backup-notice">
               {source.notice ?? tr("backup.notReported")}
@@ -230,9 +242,7 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
                   {tr("backup.restorePending", {
                     args: [l(backup.restorePending.since, { date: "fromNow" })],
                   })}
-                  {backup.restorePending.reason
-                    ? ` ${backup.restorePending.reason}`
-                    : ""}
+                  {backup.restorePending.reason ? ` ${backup.restorePending.reason}` : ""}
                 </p>
               )}
               {backup.failure && (
@@ -253,19 +263,11 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
               <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
                 <Fact
                   label={tr("backup.fact.last")}
-                  value={
-                    backup.last
-                      ? l(backup.last.at, { date: "fromNow" })
-                      : undefined
-                  }
+                  value={backup.last ? l(backup.last.at, { date: "fromNow" }) : undefined}
                 />
                 <Fact
                   label={tr("backup.fact.next")}
-                  value={
-                    backup.nextAt
-                      ? l(backup.nextAt, { date: "fromNow" })
-                      : undefined
-                  }
+                  value={backup.nextAt ? l(backup.nextAt, { date: "fromNow" }) : undefined}
                 />
                 <Fact
                   label={tr("backup.fact.size")}
@@ -283,14 +285,8 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
                       : `${(backup.last.durationMs / 1000).toFixed(1)}s`
                   }
                 />
-                <Fact
-                  label={tr("backup.fact.target")}
-                  value={backup.target?.status}
-                />
-                <Fact
-                  label={tr("backup.fact.bucket")}
-                  value={backup.target?.bucket}
-                />
+                <Fact label={tr("backup.fact.target")} value={backup.target?.status} />
+                <Fact label={tr("backup.fact.bucket")} value={backup.target?.bucket} />
                 <Fact
                   label={tr("backup.fact.points")}
                   value={
@@ -301,11 +297,7 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
                 />
                 <Fact
                   label={tr("backup.fact.verify")}
-                  value={
-                    backup.verify
-                      ? `${backup.verify.ok ? tr("backup.verify.ok") : tr("backup.verify.failed")} · ${l(backup.verify.at, { date: "fromNow" })}`
-                      : undefined
-                  }
+                  value={backup.verify ? formatVerify(backup.verify, tr, l) : undefined}
                 />
               </dl>
 
@@ -316,28 +308,19 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
                         args: [backup.policy.schedule, backup.policy.retention],
                       })
                     : tr("backup.policy.disabled")}
-                  {backup.policy.onDeploy
-                    ? ` ${tr("backup.policy.onDeploy")}`
-                    : ""}
+                  {backup.policy.onDeploy ? ` ${tr("backup.policy.onDeploy")}` : ""}
                 </p>
               )}
               {backup.target?.lastError && (
-                <p className="text-muted-foreground font-mono text-xs">
-                  {backup.target.lastError}
-                </p>
+                <p className="text-muted-foreground font-mono text-xs">{backup.target.lastError}</p>
               )}
               {backup.verify?.error && (
-                <p className="text-muted-foreground font-mono text-xs">
-                  {backup.verify.error}
-                </p>
+                <p className="text-danger-text font-mono text-xs">{backup.verify.error}</p>
               )}
               {backup.restore && (
                 <p className="text-muted-foreground">
                   {tr("backup.lastRestore", {
-                    args: [
-                      backup.restore.status,
-                      l(backup.restore.at, { date: "fromNow" }),
-                    ],
+                    args: [backup.restore.status, l(backup.restore.at, { date: "fromNow" })],
                   })}
                   {backup.restore.reason ? ` ${backup.restore.reason}` : ""}
                   {backup.restore.error ? ` ${backup.restore.error}` : ""}
@@ -362,27 +345,17 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
                 <table className="w-full text-xs">
                   <thead className="text-muted-foreground text-left">
                     <tr>
-                      <th className="py-1 font-normal">
-                        {tr("backup.db.path")}
-                      </th>
-                      <th className="py-1 font-normal">
-                        {tr("backup.db.size")}
-                      </th>
-                      <th className="py-1 font-normal">
-                        {tr("backup.db.tables")}
-                      </th>
-                      <th className="py-1 font-normal">
-                        {tr("backup.db.integrity")}
-                      </th>
+                      <th className="py-1 font-normal">{tr("backup.db.path")}</th>
+                      <th className="py-1 font-normal">{tr("backup.db.size")}</th>
+                      <th className="py-1 font-normal">{tr("backup.db.tables")}</th>
+                      <th className="py-1 font-normal">{tr("backup.db.integrity")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {backup.last.databases.map((db) => (
                       <tr key={db.path} className="border-t">
                         <td className="py-1 font-mono">{db.path}</td>
-                        <td className="py-1 tabular-nums">
-                          {formatBytes(db.rawBytes)}
-                        </td>
+                        <td className="py-1 tabular-nums">{formatBytes(db.rawBytes)}</td>
                         <td className="py-1 tabular-nums">{db.tables}</td>
                         <td className="py-1">{db.integrity ?? "-"}</td>
                       </tr>
@@ -470,10 +443,7 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
             <div className="flex flex-col gap-2">
               <p className="text-muted-foreground">
                 {tr("backup.listed", {
-                  args: [
-                    String(listed.catalog.count),
-                    formatBytes(listed.catalog.totalBytes),
-                  ],
+                  args: [String(listed.catalog.count), formatBytes(listed.catalog.totalBytes)],
                 })}
                 {listed.truncated
                   ? ` ${tr("backup.truncated", { args: [String(listed.truncated)] })}`
@@ -483,15 +453,9 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
                 <table className="w-full text-xs" data-testid="backup-points">
                   <thead className="text-muted-foreground text-left">
                     <tr>
-                      <th className="py-1 font-normal">
-                        {tr("backup.point.at")}
-                      </th>
-                      <th className="py-1 font-normal">
-                        {tr("backup.point.kind")}
-                      </th>
-                      <th className="py-1 font-normal">
-                        {tr("backup.point.size")}
-                      </th>
+                      <th className="py-1 font-normal">{tr("backup.point.at")}</th>
+                      <th className="py-1 font-normal">{tr("backup.point.kind")}</th>
+                      <th className="py-1 font-normal">{tr("backup.point.size")}</th>
                       <th className="py-1 font-normal" />
                     </tr>
                   </thead>
@@ -499,11 +463,7 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
                     {listed.backups.map((item) => (
                       <tr
                         key={item.key}
-                        className={
-                          item.key === restoreKey
-                            ? "bg-muted border-t"
-                            : "border-t"
-                        }
+                        className={item.key === restoreKey ? "bg-muted border-t" : "border-t"}
                       >
                         <td className="py-1" title={item.key}>
                           {l(item.at, { date: "fromNow" })}
@@ -514,18 +474,12 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
                           ) : null}
                         </td>
                         <td className="py-1">{item.kind ?? "-"}</td>
-                        <td className="py-1 tabular-nums">
-                          {formatBytes(item.bytes)}
-                        </td>
+                        <td className="py-1 tabular-nums">{formatBytes(item.bytes)}</td>
                         <td className="py-1 text-right">
                           <Button
                             variant="minimal"
                             size="sm"
-                            onClick={() =>
-                              setRestoreKey(
-                                item.key === restoreKey ? "" : item.key,
-                              )
-                            }
+                            onClick={() => setRestoreKey(item.key === restoreKey ? "" : item.key)}
                             data-testid="backup-point-choose"
                           >
                             {item.key === restoreKey
@@ -558,24 +512,14 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
             />
             {policyError && <p className="text-danger">{policyError}</p>}
             {!source.deployAllowed && (
-              <p className="text-muted-foreground">
-                {tr("backup.deployRefused")}
-              </p>
+              <p className="text-muted-foreground">{tr("backup.deployRefused")}</p>
             )}
             <div className="flex flex-wrap gap-2">
               <Button
                 variant="solid"
                 size="sm"
-                disabled={
-                  !writable ||
-                  busy ||
-                  !source.deployAllowed ||
-                  !policyDraft.trim()
-                }
-                loading={spins(
-                  (body) =>
-                    body.kind === "backup-policy" && body.policy !== null,
-                )}
+                disabled={!writable || busy || !source.deployAllowed || !policyDraft.trim()}
+                loading={spins((body) => body.kind === "backup-policy" && body.policy !== null)}
                 onClick={() => applyPolicy(false)}
                 data-testid="backup-policy-apply"
               >
@@ -585,10 +529,7 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
                 variant="outlined"
                 size="sm"
                 disabled={!writable || busy || !source.deployAllowed}
-                loading={spins(
-                  (body) =>
-                    body.kind === "backup-policy" && body.policy === null,
-                )}
+                loading={spins((body) => body.kind === "backup-policy" && body.policy === null)}
                 onClick={() => applyPolicy(true)}
                 data-testid="backup-policy-clear"
               >
@@ -608,26 +549,30 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
                 ? tr("backup.restore.point", { args: [restoreKey] })
                 : tr("backup.restore.latest")}
             </p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Input
-                placeholder={tr("backup.restore.at")}
-                value={restoreAt}
-                maxLength={40}
-                onChange={(event) => setRestoreAt(event.target.value)}
-                disabled={!writable || busy || !!restoreKey}
-                data-testid="backup-restore-at"
-              />
-              {source.canRestoreFrom && (
-                <Input
-                  placeholder={tr("backup.restore.from")}
-                  value={restoreFrom}
-                  maxLength={200}
-                  onChange={(event) => setRestoreFrom(event.target.value)}
-                  disabled={!writable || busy}
-                  data-testid="backup-restore-from"
-                />
-              )}
-            </div>
+            {(source.canRestoreDryRun !== false || source.canRestoreFrom) && (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {source.canRestoreDryRun !== false && (
+                  <Input
+                    placeholder={tr("backup.restore.at")}
+                    value={restoreAt}
+                    maxLength={40}
+                    onChange={(event) => setRestoreAt(event.target.value)}
+                    disabled={!writable || busy || !!restoreKey}
+                    data-testid="backup-restore-at"
+                  />
+                )}
+                {source.canRestoreFrom && (
+                  <Input
+                    placeholder={tr("backup.restore.from")}
+                    value={restoreFrom}
+                    maxLength={200}
+                    onChange={(event) => setRestoreFrom(event.target.value)}
+                    disabled={!writable || busy}
+                    data-testid="backup-restore-from"
+                  />
+                )}
+              </div>
+            )}
             <Input
               placeholder={tr("backup.restore.reason")}
               value={restoreReason}
@@ -645,31 +590,29 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
               disabled={!writable || busy}
               data-testid="backup-restore-confirm"
             />
-            {dryRunFor !== pointId && (
-              <p className="text-muted-foreground">
-                {tr("backup.restore.dryRunFirst")}
-              </p>
+            {source.canRestoreDryRun !== false && dryRunFor !== pointId && (
+              <p className="text-muted-foreground">{tr("backup.restore.dryRunFirst")}</p>
             )}
             <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outlined"
-                size="sm"
-                disabled={!writable || busy}
-                loading={spins(
-                  (body) => body.kind === "restore" && !!body.dryRun,
-                )}
-                onClick={() => restore(true)}
-                data-testid="backup-restore-dry"
-              >
-                <History className="size-4" aria-hidden />
-                {tr("backup.restore.dryRun")}
-              </Button>
+              {source.canRestoreDryRun !== false && (
+                <Button
+                  variant="outlined"
+                  size="sm"
+                  disabled={!writable || busy}
+                  loading={spins((body) => body.kind === "restore" && !!body.dryRun)}
+                  onClick={() => restore(true)}
+                  data-testid="backup-restore-dry"
+                >
+                  <History className="size-4" aria-hidden />
+                  {tr("backup.restore.dryRun")}
+                </Button>
+              )}
               <Button
                 variant="solid"
                 intent="danger"
                 size="sm"
-                // A dry run of this very point first, a reason Bay records,
-                // and the machine name typed back: three deliberate steps
+                // A dry run of this very point first (when supported), a reason
+                // Bay records, and the machine name typed back: deliberate steps
                 // before the one write that replaces live data.
                 disabled={
                   !writable ||
@@ -677,11 +620,9 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
                   !source.deployAllowed ||
                   !reason ||
                   !confirmed ||
-                  dryRunFor !== pointId
+                  (source.canRestoreDryRun !== false && dryRunFor !== pointId)
                 }
-                loading={spins(
-                  (body) => body.kind === "restore" && !body.dryRun,
-                )}
+                loading={spins((body) => body.kind === "restore" && !body.dryRun)}
                 onClick={() => restore(false)}
                 data-testid="backup-restore-run"
               >
@@ -754,9 +695,7 @@ const CommandOutcome = (props: { outcome: Outcome; busy: boolean; tr: Tr }) => {
       {/* Bay's own sentence, untranslated, so this screen and the box read
           the same. */}
       {command.reason && (
-        <p className="text-muted-foreground font-mono text-xs">
-          {command.reason}
-        </p>
+        <p className="text-muted-foreground font-mono text-xs">{command.reason}</p>
       )}
       {outcome.result !== undefined && outcome.kind !== "backups-list" && (
         <pre className="bg-muted max-h-64 overflow-auto rounded p-2 text-xs">
@@ -775,11 +714,7 @@ interface FactProps {
 const Fact = (props: FactProps) => (
   <div className="flex flex-col gap-0.5">
     <dt className="text-muted-foreground text-xs">{props.label}</dt>
-    <dd
-      className={
-        props.value ? "font-medium tabular-nums" : "text-muted-foreground"
-      }
-    >
+    <dd className={props.value ? "font-medium tabular-nums" : "text-muted-foreground"}>
       {props.value ?? "-"}
     </dd>
   </div>
@@ -806,6 +741,36 @@ export const eventSummary = (event: Pick<AppBackupEvent, "data">) => {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const formatVerify = (
+  verify: NonNullable<HostInventoryBackup["verify"]>,
+  tr: Tr,
+  l: I18nProvider["l"],
+): string => {
+  const parts = [
+    `${verify.ok ? tr("backup.verify.ok") : tr("backup.verify.failed")} · ${l(verify.at, { date: "fromNow" })}`,
+  ];
+  const details: string[] = [];
+  if (verify.durationMs !== undefined) {
+    details.push(`${(verify.durationMs / 1000).toFixed(1)}s`);
+  }
+  if (verify.counts) {
+    const c = verify.counts;
+    if (c.foreignKeys !== undefined && c.indexes !== undefined && c.sequences !== undefined) {
+      details.push(
+        tr("backup.verify.countsFull", {
+          args: [String(c.tables), String(c.foreignKeys), String(c.indexes), String(c.sequences)],
+        }),
+      );
+    } else {
+      details.push(tr("backup.verify.counts", { args: [String(c.tables)] }));
+    }
+  }
+  if (details.length > 0) {
+    parts.push(`(${details.join(" · ")})`);
+  }
+  return parts.join(" ");
+};
+
 const STATE_LABELS: Record<string, TrKey> = {
   ok: "backup.state.ok",
   stale: "backup.state.stale",
@@ -822,6 +787,66 @@ const RESULT_KINDS = new Set<HostBackupCommandBody["kind"]>([
   "target-probe",
   "restore",
 ]);
+
+/**
+ * Normalize a `backups-list` command result to {@link HostBackupsListResult}.
+ *
+ * Go Bay hosts upload `{ catalog, backups, truncated? }` directly; TypeScript
+ * Bay machines upload `{ status: "done", backup: { count, backups } }` where
+ * each entry carries `storedBytes` instead of `bytes`.
+ */
+const normalizeListResult = (raw: unknown): HostBackupsListResult | undefined => {
+  if (!raw || typeof raw !== "object") {
+    return undefined;
+  }
+  const obj = raw as Record<string, unknown>;
+  if (obj.catalog && typeof obj.catalog === "object" && Array.isArray(obj.backups)) {
+    return raw as HostBackupsListResult;
+  }
+  const inner =
+    obj.backup && typeof obj.backup === "object" ? (obj.backup as Record<string, unknown>) : obj;
+  if (!Array.isArray(inner.backups)) {
+    return undefined;
+  }
+  const backups: HostBackupsListResult["backups"] = [];
+  let totalBytes = 0;
+  for (const item of inner.backups) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    if (typeof row.key !== "string" || typeof row.at !== "string") continue;
+    const bytes =
+      typeof row.bytes === "number"
+        ? row.bytes
+        : typeof row.storedBytes === "number"
+          ? row.storedBytes
+          : 0;
+    totalBytes += bytes;
+    backups.push({
+      key: row.key,
+      at: row.at,
+      bytes,
+      ...(typeof row.kind === "string" ? { kind: row.kind } : {}),
+      ...(typeof row.files === "number" ? { files: row.files } : {}),
+      ...(typeof row.tag === "string" ? { tag: row.tag } : {}),
+    });
+  }
+  const count = typeof inner.count === "number" ? inner.count : backups.length;
+  return {
+    catalog: {
+      listedAt: new Date().toISOString(),
+      count,
+      totalBytes,
+      ...(backups.length > 0
+        ? {
+            newestAt: backups[0]?.at,
+            oldestAt: backups[backups.length - 1]?.at,
+          }
+        : {}),
+    },
+    backups,
+    ...(count > backups.length ? { truncated: count - backups.length } : {}),
+  };
+};
 
 const POLICY_EXAMPLE = `{
   "schedule": { "every": "6h" },
