@@ -1552,3 +1552,17 @@ body::before {
   border-inline-start: 1px solid
     color-mix(in oklch, var(--border) 65%, transparent);
 }
+
+/*
+ * Project sidebar icons (#Q5565): the icon alone carries its band's tone,
+ * with no tile behind it; the active entry gets a soft tile in that tone.
+ * The extra `[data-nav-style]` outranks the kit's light and dark tile rules.
+ */
+[data-nav-style="tiles"] [data-slot="sidebar-nav-tile"]:not([data-active]) {
+  background-color: transparent;
+}
+
+[data-nav-style="tiles"] [data-slot="sidebar-nav-tile"][data-active] {
+  background-color: color-mix(in oklch, var(--tile-tone) 20%, transparent);
+  color: var(--tile-tone);
+}

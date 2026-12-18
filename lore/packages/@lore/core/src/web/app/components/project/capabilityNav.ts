@@ -1,4 +1,4 @@
-import type { NavBadgeTone } from "@alepha/ui/shell";
+import type { NavBadgeTone, NavTone } from "@alepha/ui/shell";
 import type { Atom, Infer, TAtomObject } from "alepha";
 import { Activity, BarChart3, Gauge } from "lucide-react";
 
@@ -56,6 +56,11 @@ export interface CapabilityNavEntry {
    * Route names that light this entry up, beyond its own.
    */
   activeOn?: (routeName: string) => boolean;
+  /**
+   * Optional icon-tile accent tone overriding the band's default
+   * ({@link BAND_TONES}). Only Errors overrides today (`"danger"`).
+   */
+  tone?: NavTone;
   /**
    * A count, or a short text when a count needs a mark: Chat's `@3` says
    * that some of the three unread mention the reader.
@@ -116,6 +121,18 @@ export const NAV_BANDS: CapabilityNavEntry["group"][] = [
   "ops",
   "config",
 ];
+
+/**
+ * Default icon-tile accent tone per sidebar band (#Q5477).
+ */
+export const BAND_TONES: Record<CapabilityNavEntry["group"], NavTone> = {
+  activity: "primary",
+  work: "indigo",
+  requirements: "success",
+  record: "warning",
+  ops: "info",
+  config: "neutral",
+};
 
 /**
  * The sidebar's groups: one per band, Settings joining the last band rather

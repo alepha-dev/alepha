@@ -17,6 +17,7 @@ import HeaderSearchButton from "../shared/header/HeaderSearchButton.tsx";
 import { projectAccentColor } from "../shared/projectMonogram.ts";
 import { useAtomsVersion } from "../shared/useAtomsVersion.ts";
 import {
+  BAND_TONES,
   type CapabilityNavEntry,
   NAV_BANDS,
   type ProjectShellContext,
@@ -145,6 +146,7 @@ const ProjectView = () => {
   const toItem = (entry: CapabilityNavEntry): NavGroup["items"][number] => ({
     label: tr(entry.labelKey),
     icon: entry.icon,
+    tone: entry.tone ?? BAND_TONES[entry.group],
     href: router.path(entry.route, { params: { projectSlug } }),
     active: entry.activeOn ? entry.activeOn(name) : name === entry.route,
     badge: entry.badge?.(context),
@@ -176,6 +178,7 @@ const ProjectView = () => {
     // is in General, which always is.
     label: tr("project.menu.settings"),
     icon: Cog,
+    tone: "neutral",
     children: shell.settingsSections().flatMap((section) => {
       const tabs = visibleSettingsTabs(section, project, context.get);
       const first = tabs[0];
