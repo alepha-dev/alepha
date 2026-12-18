@@ -251,6 +251,8 @@ export interface CodeForgePullRequest {
   authorLogin?: string;
   authorExternalId?: number;
   mergeableState?: string;
+  checks?: "none" | "pending" | "passing" | "failing";
+  review?: "none" | "requested" | "approved" | "changes_requested";
   autoMerge?: boolean;
   fork?: boolean;
   updatedAt?: string;
