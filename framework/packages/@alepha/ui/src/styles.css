@@ -947,14 +947,10 @@
   --tile-tone: var(--nav-tone-primary);
   color: var(--tile-tone);
   background-color: color-mix(in oklch, var(--tile-tone) 12%, transparent);
-  box-shadow: inset 0 0 0 1px
-    color-mix(in oklch, var(--tile-tone) 22%, transparent);
 }
 
 .dark [data-slot="sidebar-nav-tile"] {
   background-color: color-mix(in oklch, var(--tile-tone) 15%, transparent);
-  box-shadow: inset 0 0 0 1px
-    color-mix(in oklch, var(--tile-tone) 28%, transparent);
 }
 
 [data-slot="sidebar-nav-tile"] > svg {
@@ -987,7 +983,6 @@
 [data-slot="sidebar-nav-tile"][data-active] {
   background-color: var(--tile-tone);
   color: var(--nav-tone-active-fg);
-  box-shadow: none;
 }
 
 [data-slot="sidebar-menu-badge"][data-badge-tone] {
