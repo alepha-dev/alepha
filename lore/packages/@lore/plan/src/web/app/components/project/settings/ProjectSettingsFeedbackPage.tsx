@@ -69,22 +69,25 @@ const ProjectSettingsFeedbackPage = () => {
   const reporters = query.data ?? [];
 
   return (
-    <div className="flex flex-col gap-4" data-testid="trusted-reporters">
-      <SettingsSection
-        title={tr("feedback.trustedReporters.title")}
-        description={tr("feedback.trustedReporters.description")}
-      >
-        {!allowed ? (
-          <SettingsRow label={tr("feedback.trustedReporters.forbidden")} />
-        ) : reporters.length === 0 ? (
-          <SettingsRow
-            label={
-              query.loading
+    <div data-testid="trusted-reporters">
+      <SettingsSection id="feedback" title={tr("project.menu.feedback")}>
+        <SettingsRow
+          label={tr("feedback.trustedReporters.title")}
+          description={tr("feedback.trustedReporters.description")}
+        >
+          {!allowed ? (
+            <span className="text-muted-foreground text-sm">
+              {tr("feedback.trustedReporters.forbidden")}
+            </span>
+          ) : reporters.length === 0 ? (
+            <span className="text-muted-foreground text-sm">
+              {query.loading
                 ? tr("feedback.trustedReporters.loading")
-                : tr("feedback.trustedReporters.empty")
-            }
-          />
-        ) : (
+                : tr("feedback.trustedReporters.empty")}
+            </span>
+          ) : null}
+        </SettingsRow>
+        {allowed &&
           reporters.map((reporter) => (
             <SettingsRow
               key={reporter.userId}
@@ -111,8 +114,7 @@ const ProjectSettingsFeedbackPage = () => {
                 {tr("feedback.trustedReporters.withdraw")}
               </Button>
             </SettingsRow>
-          ))
-        )}
+          ))}
       </SettingsSection>
     </div>
   );

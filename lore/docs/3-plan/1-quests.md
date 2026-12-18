@@ -71,14 +71,14 @@ With **Timer**, it records how long it actually took, from a timer you start
 and pause on the quest. With **Reminders**, whoever holds the quest can ask for
 a daily, weekly or monthly nudge, which Lore sends at the top of the hour it
 falls due (see [Quest reminders](/lore/docs/project-notifications#quest-reminders)).
-All three are switched in **Settings ▸ Plan ▸ Quests**. **Export**, on
+All three are switched in **Settings ▸ General ▸ Quests**. **Export**, on
 **Settings ▸ General**, takes the project's quests and epics as CSV files and
 its folios as Markdown, several kinds together in one zip (see
 [Export](/lore/docs/project-export)).
 
 ### Areas
 
-Areas are the project's map of itself. The **Areas** section of **Settings ▸ Plan ▸ Quests** lists them
+Areas are the project's map of itself. The **Areas** section of **Settings ▸ General ▸ Quests** lists them
 with their open quests, and lets someone whose rank may manage areas describe,
 rename, merge and delete them. Renaming an area onto an existing one merges the
 two. An area that still holds quests cannot be deleted: merge it into another
@@ -273,7 +273,7 @@ columns. The page reopens on the tab you used last.
 The board starts with **Draft**, **To do**, **In Progress** and **Completed**.
 Someone whose rank may change the project's settings (the owner and Admins, by
 default) keeps one to five columns between To do and Completed, adding them
-with **Add a column** on the board or under **Board** in **Settings ▸ Plan ▸ Quests**. A
+with **Add a column** on the board or under **Board** in **Settings ▸ General ▸ Quests**. A
 column's menu on the board renames it, colours it or deletes it once it is
 empty, as long as another column remains. The settings page orders the columns and
 sets, for each one:
@@ -392,7 +392,7 @@ partial, rather than claim a quest is missing from it.
 ## What a quest cost
 
 Cost shows in a project that turns on the Plan option **Cost**, in
-**Settings ▸ Plan**. It is off by default. Usage is recorded either way, by
+**Settings ▸ General ▸ Quests**. It is off by default. Usage is recorded either way, by
 jobs, `lore quest usage add` and the `quest_usage_add` tool, so turning the
 option on later shows the history.
 

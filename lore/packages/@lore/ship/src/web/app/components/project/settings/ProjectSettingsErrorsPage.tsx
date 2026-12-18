@@ -33,10 +33,10 @@ const ProjectSettingsErrorsPage = () => {
   if (!project || !hasCapability(project, "ship")) return null;
 
   return (
-    <div className="flex flex-col gap-6">
-      <ProjectSettingsTrustServerErrors />
-      <ProjectSettingsErrorAutoResolve />
-      <SettingsSection>
+    <>
+      <SettingsSection id="errors" title={tr("project.menu.errors")}>
+        <ProjectSettingsTrustServerErrors />
+        <ProjectSettingsErrorAutoResolve />
         <SettingsRow
           label={tr("errors.rules.title")}
           description={tr("errors.rules.settingsDescription")}
@@ -46,15 +46,15 @@ const ProjectSettingsErrorsPage = () => {
             {tr("errors.rules.manage")}
           </Button>
         </SettingsRow>
+        <ProjectSettingsThreshold kind="errors" bare />
       </SettingsSection>
-      <ProjectSettingsThreshold kind="errors" />
 
       <ProjectErrorRulesDialog
         open={rulesOpen}
         projectId={project.id}
         onOpenChange={setRulesOpen}
       />
-    </div>
+    </>
   );
 };
 

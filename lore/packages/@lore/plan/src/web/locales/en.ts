@@ -328,7 +328,6 @@ export default {
   "quest.view.actions.assignToMe": "Assign to me",
   "quest.view.assignedTo": "Assigned to $1, who starts it",
   "project.settings.tab.quests": "Quests",
-  "project.settings.tab.entries": "Entries",
   "project.settings.tab.requirements": "Requirements",
   "project.settings.areas.title": "Areas",
   "project.settings.areas.description":
@@ -976,7 +975,7 @@ export default {
     "Trust the person in this project: their pending items now, and what they send later, with no click per item.",
   "feedback.trust.reporter.confirmTitle": "Trust $1?",
   "feedback.trust.reporter.confirm":
-    "Their pending items in this project are trusted now, and what they send later arrives trusted: an agent reads it with no member reading it first. You can withdraw this in Settings > Plan > Feedback; the items already trusted stay trusted.",
+    "Their pending items in this project are trusted now, and what they send later arrives trusted: an agent reads it with no member reading it first. You can withdraw this in Settings > General > Quests; the items already trusted stay trusted.",
   "feedback.trust.reporter.confirmLabel": "Trust reporter",
   "feedback.trust.reporter.done": "$1 is trusted in this project",
   "feedback.invite.reporter": "Invite $1",

@@ -1,5 +1,5 @@
 import { Control } from "@alepha/ui/form";
-import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
+import { SettingsRow } from "@alepha/ui/settings";
 import type { ProjectController } from "@lore/core/api";
 import { currentProjectAtom, setCurrentProject, useRank } from "@lore/core/web";
 import { z } from "alepha";
@@ -48,21 +48,19 @@ const ProjectSettingsTrustServerErrors = () => {
   if (!project) return null;
 
   return (
-    <SettingsSection>
-      <SettingsRow
-        label={tr("errors.trustServer.title")}
-        description={tr("errors.trustServer.description")}
-      >
-        <span data-testid="trust-server-errors">
-          <Control
-            input={form.input.trusted}
-            aria-label={tr("errors.trustServer.title")}
-            disabled={save.loading || !can("project:update")}
-            switch
-          />
-        </span>
-      </SettingsRow>
-    </SettingsSection>
+    <SettingsRow
+      label={tr("errors.trustServer.title")}
+      description={tr("errors.trustServer.description")}
+    >
+      <span data-testid="trust-server-errors">
+        <Control
+          input={form.input.trusted}
+          aria-label={tr("errors.trustServer.title")}
+          disabled={save.loading || !can("project:update")}
+          switch
+        />
+      </span>
+    </SettingsRow>
   );
 };
 

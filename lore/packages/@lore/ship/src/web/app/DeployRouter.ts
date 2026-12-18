@@ -550,9 +550,9 @@ export class DeployRouter {
    * section since #Q2565.
    */
   /**
-   * The old Plan > Errors tab (#Q3703), merged into Entries (#Q5174), where
-   * `DeployShell` lends its section: the route stays for the links people
-   * hold, and lands on the Entries tab.
+   * The old Plan > Errors tab (#Q3703), consolidated into General > Quests
+   * (#Q5574), where `DeployShell` lends its section: the route stays for the
+   * links people hold, and lands on `#errors`.
    */
   projectSettingsErrors = $pageProjectSettings({
     name: "projectSettingsErrors",
@@ -561,7 +561,7 @@ export class DeployRouter {
     // Annotated `Promise<void>` because it always throws.
     loader: async ({ url }): Promise<void> => {
       throw new Redirection({
-        redirect: url.pathname.replace(/\/errors\/?$/, "/entries"),
+        redirect: url.pathname.replace(/\/errors\/?$/, "/work#errors"),
       });
     },
   });
