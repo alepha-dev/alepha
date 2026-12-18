@@ -1,5 +1,6 @@
 import { AgentJobs } from "@lore/core/api";
 import {
+  type CodeProvider,
   type HostJobSource,
   type JobMergePolicy,
   projects,
@@ -86,12 +87,20 @@ export class AgentRunPreamble {
     source: HostJobSource,
     repository?: string,
     mergePolicy?: JobMergePolicy,
+    codeProvider?: CodeProvider,
   ): string {
     const ref = source.ref ? `\`${source.ref}\`` : "its default branch";
+    const lorePrLine =
+      codeProvider === "lore"
+        ? [
+            "- **Pull requests live in Lore**: use Lore's `pr_*` MCP tools (`pr_create`, `pr_get`, `pr_list`, `pr_update`, `pr_ready`, `pr_comment`, `pr_review`, `pr_close`). Never run `gh`, and never run the `lore pr` CLI (a job key reaches `/mcp` only).",
+          ]
+        : [];
     const code =
       source.mode === "read"
         ? [
             `- **The code of ${repository} at ${ref}** is in \`./src\`, checked out before you started (\`git -C src rev-parse HEAD\` gives the commit, \`git -C src log\` its history). It is read-only: this run writes only to Lore. Do not clone, fetch or check out anything.`,
+            ...lorePrLine,
           ]
         : source.mode === "write"
           ? [
@@ -103,6 +112,7 @@ export class AgentRunPreamble {
                 : []),
               "- **Push before you finish**: unpushed work is kept on the host, not delivered.",
               ...AgentRunPreamble.landing(mergePolicy),
+              ...lorePrLine,
             ]
           : [
               "- **This project names no repository** in Lore, so the workspace holds no code. Work from Lore alone, unless the project's procedure below says where its code lives.",

@@ -57,6 +57,8 @@ const ALIASES: Record<string, string> = {
   // git's own verbs (#Q4139, #Q5379): `lore code cat` reads a file, `show` a commit.
   code_file: "code cat",
   code_commit: "code show",
+  // Commit check statuses live at `lore code status <sha>` (#Q5444).
+  code_status_set: "code status",
   // The URL is the tool's answer; the command is `lore persona signin` (#Q4599).
   persona_signin_url: "persona signin",
   // The machine is the positional argument: `lore machine jobs <machine>`.

@@ -3,6 +3,7 @@ import { $inject, Alepha, AlephaError } from "alepha";
 import type { ProjectEvent } from "../entities/projectEvents.ts";
 import type { Project } from "../entities/projects.ts";
 import type { CapabilityKey } from "../schemas/capabilityKeySchema.ts";
+import type { CodeProvider } from "../schemas/codeProviderSchema.ts";
 import type { PromptArg } from "../schemas/promptArgSchema.ts";
 import type { PromptJobCause } from "../schemas/promptJobCauseSchema.ts";
 import type { PromptResource } from "../schemas/promptResourceSchema.ts";
@@ -216,6 +217,13 @@ export interface BuiltinPrompt {
    * calls.
    */
   text: string;
+  /**
+   * Optional forge-aware text builder (#Q5444): when present, `PromptService`
+   * resolves the prompt's text with the project's `codeProvider` so Lore-hosted
+   * projects instruct agents to use `pr_*` MCP tools instead of `gh`. `text`
+   * remains the default fallback for direct readers without a project context.
+   */
+  textFor?: (context: { codeProvider?: CodeProvider }) => string;
   /**
    * What a copy of it says that a run of it does not (#Q5139): appended to
    * the text `render` answers (Copy, `prompt_render`, `lore prompt render`),

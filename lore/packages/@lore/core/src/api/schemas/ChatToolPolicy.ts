@@ -31,6 +31,8 @@ export class ChatToolPolicy {
     "Turns a project's capabilities on and off, which widens or narrows what every rank may do: stays on Settings > Capabilities (#Q4727).";
   public static readonly MACHINE =
     "Enrols, upgrades, reconfigures, lends or deletes a machine running Bay (#Q4951): a member does it on the Machines page, never a chat agent.";
+  public static readonly MERGE =
+    "Merges code or writes commit check statuses (#Q5444): Lore's lander or a member does that, never a chat agent.";
 
   /**
    * The project-agent-only memory rewrite tool (#Q4612, #Q4897): never shown
@@ -77,6 +79,7 @@ export class ChatToolPolicy {
     chat_message_list: ChatToolPolicy.ROOM,
     chat_message_send: ChatToolPolicy.ROOM,
     chat_room_list: ChatToolPolicy.ROOM,
+    code_status_set: ChatToolPolicy.MERGE,
     feedback_attachment_get: ChatToolPolicy.FILES,
     feedback_comment_add: ChatToolPolicy.REPORTER,
     folio_attachment_add: ChatToolPolicy.FILES,
@@ -111,6 +114,7 @@ export class ChatToolPolicy {
     persona_delete: ChatToolPolicy.REDEPLOYS,
     persona_signin_url: ChatToolPolicy.SECRET,
     persona_update: ChatToolPolicy.REDEPLOYS,
+    pr_merge: ChatToolPolicy.MERGE,
     project_list: ChatToolPolicy.CROSS,
     project_capability_set: ChatToolPolicy.SETTINGS,
     project_merge: ChatToolPolicy.CROSS,

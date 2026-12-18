@@ -14,6 +14,7 @@ import {
   PROMPT_ARG_STATUSES,
   PROMPT_CHOICE_OPTION,
   AGENT_JOB_TIMEOUT_SECONDS,
+  type CodeProvider,
   type Project,
   type PromptArg,
   type PromptResource,
@@ -181,17 +182,20 @@ export class PromptService {
    * name. A built-in the project cannot use (`needs`) is left out.
    */
   public async list(projectId: number): Promise<PromptResource[]> {
-    const rows = await this.rows.findMany({
-      where: { projectId: { eq: projectId } },
-    });
+    const [rows, codeProvider] = await Promise.all([
+      this.rows.findMany({
+        where: { projectId: { eq: projectId } },
+      }),
+      this.codeProviderOf(projectId),
+    ]);
     const byName = new Map(rows.map((row) => [row.name, row]));
     const builtins = (await this.usable(projectId)).map((builtin) =>
-      this.toResource(builtin, byName.get(builtin.name)),
+      this.toResource(builtin, byName.get(builtin.name), codeProvider),
     );
     const custom = rows
       .filter((row) => !row.builtin)
       .sort((a, b) => a.name.localeCompare(b.name))
-      .map((row) => this.toResource(undefined, row));
+      .map((row) => this.toResource(undefined, row, codeProvider));
     return [...builtins, ...custom];
   }
 
@@ -208,8 +212,11 @@ export class PromptService {
   }
 
   public async get(projectId: number, name: string): Promise<PromptResource> {
-    const { builtin, row } = await this.find(projectId, name);
-    return this.toResource(builtin, row);
+    const [{ builtin, row }, codeProvider] = await Promise.all([
+      this.find(projectId, name),
+      this.codeProviderOf(projectId),
+    ]);
+    return this.toResource(builtin, row, codeProvider);
   }
 
   /**
@@ -221,9 +228,12 @@ export class PromptService {
     projectId: number,
     name: string,
   ): Promise<{ prompt: PromptResource; timeoutSet?: number }> {
-    const { builtin, row } = await this.find(projectId, name);
+    const [{ builtin, row }, codeProvider] = await Promise.all([
+      this.find(projectId, name),
+      this.codeProviderOf(projectId),
+    ]);
     return {
-      prompt: this.toResource(builtin, row),
+      prompt: this.toResource(builtin, row, codeProvider),
       timeoutSet: row?.timeoutSeconds ?? undefined,
     };
   }
@@ -305,6 +315,7 @@ export class PromptService {
       }
     }
     await this.assertWhere(projectId, body, row);
+    const codeProvider = await this.codeProviderOf(projectId);
     const patch: Record<string, unknown> = {
       ...this.wherePatch(body),
       ...(body.source === undefined ? {} : { source: body.source }),
@@ -330,7 +341,7 @@ export class PromptService {
       // triggers read this service.
       ...this.alepha
         .inject(PromptTriggers)
-        .patch(this.toResource(builtin, row), row, body),
+        .patch(this.toResource(builtin, row, codeProvider), row, body),
     };
     // A trigger runs as its owner: whoever set it last owns it.
     if (
@@ -359,12 +370,12 @@ export class PromptService {
         createdBy: user.id,
         ...(patch as Partial<Prompt>),
       });
-      return this.toResource(builtin, created);
+      return this.toResource(builtin, created, codeProvider);
     }
     const updated = Object.keys(patch).length
       ? await this.rows.updateById(row.id, patch as never)
       : row;
-    return this.toResource(builtin, updated);
+    return this.toResource(builtin, updated, codeProvider);
   }
 
   /**
@@ -817,9 +828,20 @@ export class PromptService {
     return normalized;
   }
 
+  protected async codeProviderOf(
+    projectId: number,
+  ): Promise<CodeProvider | undefined> {
+    const project = await this.projects.findOne(
+      { where: { id: { eq: projectId } } },
+      { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
+    );
+    return project?.repositoryProvider ?? undefined;
+  }
+
   public toResource(
     builtin: BuiltinPrompt | undefined,
     row: Prompt | undefined,
+    codeProvider?: CodeProvider,
   ): PromptResource {
     return {
       name: builtin?.name ?? row!.name,
@@ -827,7 +849,9 @@ export class PromptService {
       title: builtin?.title ?? row?.title ?? row!.name,
       description: builtin?.description ?? row?.description ?? "",
       args: builtin?.args ?? row?.args ?? [],
-      text: builtin?.text ?? row?.text ?? "",
+      text: builtin
+        ? (builtin.textFor?.({ codeProvider }) ?? builtin.text)
+        : (row?.text ?? ""),
       source: row?.source ?? builtin?.source ?? "read",
       ...(row?.ref ? { ref: row.ref } : {}),
       ...(row?.host ? { host: row.host } : {}),
