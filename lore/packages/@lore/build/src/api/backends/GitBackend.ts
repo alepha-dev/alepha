@@ -140,6 +140,16 @@ export abstract class GitBackend {
   ): Promise<{ kind: "ok"; value: boolean } | { kind: "cap" }>;
 
   /**
+   * Count commits ahead (`head` not in `base`) and behind (`base` not in
+   * `head`) between two commits (`git rev-list --left-right --count`).
+   */
+  public abstract revListCount(
+    ref: string,
+    base: string,
+    head: string,
+  ): Promise<{ aheadBy: number; behindBy: number }>;
+
+  /**
    * Update a ref (`refs/heads/*` or `refs/pull/*`), optionally with a
    * compare-and-swap `oldSha` guard.
    */
