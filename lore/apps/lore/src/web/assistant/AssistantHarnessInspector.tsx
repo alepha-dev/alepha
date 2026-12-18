@@ -1,4 +1,11 @@
-import { Button, cn, PaneTabs } from "@alepha/ui";
+import {
+  Button,
+  cn,
+  PaneTabs,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@alepha/ui";
 import type {
   AssistantSessionResource,
   ChatMessageResource,
@@ -147,17 +154,25 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
         ]}
         trailing={
           props.onClose ? (
-            <Button
-              type="button"
-              variant="minimal"
-              size="icon-sm"
-              aria-label={props.closeLabel ?? "Close session details"}
-              title={props.closeLabel ?? "Close session details"}
-              data-testid="assistant-inspector-collapse"
-              onClick={props.onClose}
-            >
-              <PanelRightClose className="size-3.5" />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="minimal"
+                    size="icon-sm"
+                    aria-label={props.closeLabel ?? "Close session details"}
+                    data-testid="assistant-inspector-collapse"
+                    onClick={props.onClose}
+                  />
+                }
+              >
+                <PanelRightClose className="size-3.5" />
+              </TooltipTrigger>
+              <TooltipContent>
+                {props.closeLabel ?? "Close session details"}
+              </TooltipContent>
+            </Tooltip>
           ) : undefined
         }
       />
@@ -474,22 +489,57 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
             )}
 
             <div className="border-border mx-[19px] border-t pt-3">
-              <Button
-                type="button"
-                size="sm"
-                variant="outlined"
-                disabled={restartDisabled}
-                title={restartReason}
-                data-testid="inspector-restart-warm"
-                onClick={props.onRestartWarmSession}
-                className="w-full gap-1.5"
-              >
-                <RefreshCw
-                  className={cn("size-3.5", props.restarting && "animate-spin")}
-                  aria-hidden="true"
-                />
-                <span>Restart warm session</span>
-              </Button>
+              {restartReason ? (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <span
+                        className="block w-full"
+                        data-testid="inspector-restart-warm-tooltip-trigger"
+                      />
+                    }
+                  >
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outlined"
+                      disabled={restartDisabled}
+                      data-testid="inspector-restart-warm"
+                      onClick={props.onRestartWarmSession}
+                      className="w-full gap-1.5"
+                    >
+                      <RefreshCw
+                        className={cn(
+                          "size-3.5",
+                          props.restarting && "animate-spin",
+                        )}
+                        aria-hidden="true"
+                      />
+                      <span>Restart warm session</span>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>{restartReason}</TooltipContent>
+                </Tooltip>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outlined"
+                  disabled={restartDisabled}
+                  data-testid="inspector-restart-warm"
+                  onClick={props.onRestartWarmSession}
+                  className="w-full gap-1.5"
+                >
+                  <RefreshCw
+                    className={cn(
+                      "size-3.5",
+                      props.restarting && "animate-spin",
+                    )}
+                    aria-hidden="true"
+                  />
+                  <span>Restart warm session</span>
+                </Button>
+              )}
               {restartReason && (
                 <p className="text-muted-foreground mt-1.5 text-xs">
                   {restartReason}

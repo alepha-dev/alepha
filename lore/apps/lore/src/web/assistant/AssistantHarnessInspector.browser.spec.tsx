@@ -1,4 +1,11 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { TooltipProvider } from "@alepha/ui";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import AssistantHarnessInspector from "./AssistantHarnessInspector.tsx";
@@ -192,5 +199,63 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
     expect(readInspectorOpen()).toBe(false);
     writeInspectorOpen(true);
     expect(readInspectorOpen()).toBe(true);
+  });
+
+  it("renders @alepha/ui Tooltip instead of native title on collapse and disabled restart buttons (#Q5608)", async () => {
+    render(
+      <TooltipProvider delay={0}>
+        <AssistantHarnessInspector
+          projectSlug="alepha"
+          messages={[]}
+          session={{
+            machineSlug: "vps-3",
+            runner: "claude",
+            model: "claude-sonnet-4-6",
+            availableModels: [],
+            source: "read",
+            defaultSource: "read",
+            skills: [],
+            warm: true,
+            activeStatus: "running",
+          }}
+          onFocusStep={vi.fn()}
+          onRestartWarmSession={vi.fn()}
+          onClose={vi.fn()}
+          closeLabel="Close session details"
+        />
+      </TooltipProvider>,
+    );
+
+    const collapseBtn = screen.getByTestId("assistant-inspector-collapse");
+    expect(collapseBtn.hasAttribute("title")).toBe(false);
+    expect(collapseBtn.getAttribute("aria-label")).toBe(
+      "Close session details",
+    );
+
+    fireEvent.focus(collapseBtn);
+    await waitFor(() => {
+      const tip = document.querySelector('[data-slot="tooltip-content"]');
+      expect(tip?.textContent).toBe("Close session details");
+    });
+    fireEvent.blur(collapseBtn);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Session" }));
+    const restartBtn = screen.getByTestId(
+      "inspector-restart-warm",
+    ) as HTMLButtonElement;
+    expect(restartBtn.disabled).toBe(true);
+    expect(restartBtn.hasAttribute("title")).toBe(false);
+
+    const restartTrigger = screen.getByTestId(
+      "inspector-restart-warm-tooltip-trigger",
+    );
+    fireEvent.pointerMove(restartTrigger);
+    fireEvent.mouseEnter(restartTrigger);
+    await waitFor(() => {
+      const tip = document.querySelector('[data-slot="tooltip-content"]');
+      expect(tip?.textContent).toBe(
+        "Wait for the active turn or confirmation to finish before restarting.",
+      );
+    });
   });
 });

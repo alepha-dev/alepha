@@ -5,6 +5,9 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
 } from "@alepha/ui";
 import { ChatAgentAvatar } from "@lore/chat/web";
 import { useI18n } from "alepha/react/i18n";
@@ -31,19 +34,25 @@ const AssistantAgentPicker = (props: AssistantAgentPickerProps) => {
   const label = tr("assistant.agent.pick");
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            size="icon-sm"
-            variant="minimal"
-            aria-label={label}
-            title={label}
-            data-testid="assistant-agent-picker"
-          />
-        }
-      >
-        <ChevronsUpDown className="size-4" />
-      </DropdownMenuTrigger>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  size="icon-sm"
+                  variant="minimal"
+                  aria-label={label}
+                  data-testid="assistant-agent-picker"
+                />
+              }
+            />
+          }
+        >
+          <ChevronsUpDown className="size-4" />
+        </TooltipTrigger>
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
       <DropdownMenuContent align="end">
         <DropdownMenuRadioGroup
           value={props.selected?.id ?? ""}
