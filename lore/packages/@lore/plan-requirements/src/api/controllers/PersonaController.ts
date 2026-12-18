@@ -3,6 +3,8 @@ import {
   BestEffort,
   auditActor,
   auditScope,
+  parseRefNumbers,
+  type RefRow,
 } from "@lore/core/api";
 import { formatReference, projects, type Project } from "@lore/core/schemas";
 import { appInstances } from "@lore/ship/schemas";
@@ -17,7 +19,6 @@ import {
 } from "alepha/server";
 
 import { type Persona, personas } from "../entities/personas.ts";
-import { parseRefNumbers, type RefRow } from "../helpers/parseRefNumbers.ts";
 import { PersonaEmail } from "../schemas/PersonaEmail.ts";
 import {
   type PersonaInput,

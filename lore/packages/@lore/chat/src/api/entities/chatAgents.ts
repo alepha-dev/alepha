@@ -91,7 +91,7 @@ export const chatAgents = $entity({
     createdBy: db.ref(z.uuid().optional(), () => users.cols.id, {
       onDelete: "set null",
     }),
-    deletedAt: z.datetime().optional(),
+    deletedAt: db.deletedAt(),
   }),
   indexes: [{ columns: ["projectId", "handle"], unique: true }],
 });

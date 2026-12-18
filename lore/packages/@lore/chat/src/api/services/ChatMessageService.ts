@@ -143,7 +143,6 @@ export class ChatMessageService {
         this.agents.findMany({
           where: {
             projectId: { eq: room.projectId },
-            deletedAt: { isNull: true },
           },
         }),
       ]);
@@ -680,10 +679,13 @@ export class ChatMessageService {
           })
         : Promise.resolve([]),
       agentIds.length
-        ? this.agents.findMany({
-            where: { id: { inArray: agentIds } },
-            columns: ["id", "name", "avatar"],
-          })
+        ? this.agents.findMany(
+            {
+              where: { id: { inArray: agentIds } },
+              columns: ["id", "name", "avatar"],
+            },
+            { force: true },
+          )
         : Promise.resolve([]),
     ]);
     const fileById = new Map(files.map((file) => [file.id, file]));

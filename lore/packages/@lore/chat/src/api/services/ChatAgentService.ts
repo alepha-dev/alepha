@@ -113,7 +113,7 @@ export class ChatAgentService {
     const [project, own, hosts, accounts, hostEngine] = await Promise.all([
       this.projects.findOne({ where: { id: { eq: projectId } } }),
       this.agents.findMany({
-        where: { projectId: { eq: projectId }, deletedAt: { isNull: true } },
+        where: { projectId: { eq: projectId } },
         orderBy: [{ column: "createdAt", direction: "asc" }],
       }),
       this.hostJobs.agentHosts(projectId),
@@ -527,7 +527,6 @@ export class ChatAgentService {
       where: {
         id: { eq: agentId },
         projectId: { eq: projectId },
-        deletedAt: { isNull: true },
       },
     });
     if (!agent) throw new NotFoundError("Agent not found");
@@ -729,7 +728,6 @@ export class ChatAgentService {
       where: {
         projectId: { eq: projectId },
         handle: { eq: handle },
-        deletedAt: { isNull: true },
       },
     });
     if (taken && taken.id !== selfId) {

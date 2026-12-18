@@ -2,11 +2,13 @@ import {
   BestEffort,
   CommentService,
   HostJobs,
+  MAX_REF_NUMBERS,
   MentionNotifier,
   $ownsProject,
   ProjectSecurityService,
   ResourceLinkService,
   auditResource,
+  parseRefNumbers,
 } from "@lore/core/api";
 import {
   formatReference,
@@ -195,7 +197,7 @@ export class QuestController {
    * quests than this is not one anybody writes by hand; the cap keeps a
    * crafted query from turning into dozens of D1 statements.
    */
-  static readonly MAX_REF_IDS = 500;
+  static readonly MAX_REF_IDS = MAX_REF_NUMBERS;
 
   /**
    * How many quests `listQuestRefs` answers without `shortIds`: the `[[`
@@ -203,9 +205,9 @@ export class QuestController {
    */
   static readonly PICKER_REF_COUNT = 100;
 
-  log = $logger();
-  quests = $repository(quests);
-  feedback = $repository(feedback);
+  protected readonly log = $logger();
+  protected readonly quests = $repository(quests);
+  protected readonly feedback = $repository(feedback);
   /**
    * Read-only here, and only so a history line can name the epic or release a
    * quest moved to by its `number` / `tag` rather than by a row id nobody
@@ -213,17 +215,17 @@ export class QuestController {
    * attaching to a release still goes through `ReleaseAttachmentService`
    * because a published release has to refuse it.
    */
-  epics = $repository(epics);
+  protected readonly epics = $repository(epics);
   /**
    * Read only to name a quest's assignee in `acceptQuest`'s refusal.
    */
   protected readonly users = $repository(users);
-  releases = $repository(releases);
+  protected readonly releases = $repository(releases);
   /**
    * Where a finished quest goes when nobody said where (#E48). Read-only from
    * here, and best effort: see `attachToDefaultRelease`.
    */
-  defaults = $inject(DefaultReleaseService);
+  protected readonly defaults = $inject(DefaultReleaseService);
   /**
    * Write-only here, and for one act: `holdQuest` posts its reason into the
    * Discussion instead of into a `heldReason` column, so that `@mentions`
@@ -235,24 +237,24 @@ export class QuestController {
    * (`logQuest("hold", …)`), and reaching through another controller to get
    * a row inserted would couple the two for the sake of eight lines.
    */
-  comments = $inject(CommentService);
+  protected readonly comments = $inject(CommentService);
   protected readonly ranks = $inject(RankService);
   protected readonly epicController = $inject(EpicController);
   protected readonly liveQuests = $inject(PlanLiveQuests);
   protected readonly landing = $inject(QuestLandingService);
   protected readonly jobStamp = $inject(QuestJobStamp);
   protected readonly commitTrail = $inject(QuestCommitTrail);
-  mentions = $inject(MentionNotifier);
-  dt = $inject(DateTimeProvider);
-  audits = $inject(PlanAudits);
-  owned = $inject(OwnedResourceProvider);
+  protected readonly mentions = $inject(MentionNotifier);
+  protected readonly dt = $inject(DateTimeProvider);
+  protected readonly audits = $inject(PlanAudits);
+  protected readonly owned = $inject(OwnedResourceProvider);
   /**
    * Kept for {@link isMemberById} alone - the assignee check in
    * `assignQuest` and the member filter of `getQuests` (#Q4820), which ask
    * about somebody other than the caller and so are not gates. Every gate on
    * this class is `$ownsProject`.
    */
-  security = $inject(ProjectSecurityService);
+  protected readonly security = $inject(ProjectSecurityService);
   /**
    * The epic phase gate (epic #31): a quest can be worked only while its
    * epic is `ready` or `in_progress`, and deleted only while it is `draft`
@@ -261,21 +263,21 @@ export class QuestController {
    * performs the epic's two automatic moves (#Q2223), which the accept,
    * assign, complete and shelve handlers trigger after their own write.
    */
-  epicWorkflow = $inject(EpicWorkflowService);
+  protected readonly epicWorkflow = $inject(EpicWorkflowService);
   protected readonly database = $inject(DatabaseProvider);
   protected readonly questEvents = $inject(QuestEventSources);
-  openQuests = $inject(OpenQuestScope);
-  fileService = $inject(FileService);
-  questMapper = $inject(QuestResourceMapper);
-  questService = $inject(QuestService);
-  deletion = $inject(QuestDeletionService);
-  shelving = $inject(QuestShelvingService);
-  drafts = $inject(QuestDraftService);
-  areaService = $inject(AreaService);
-  releaseAttachment = $inject(ReleaseAttachmentService);
-  linkService = $inject(ResourceLinkService);
-  bestEffort = $inject(BestEffort);
-  hostJobs = $inject(HostJobs);
+  protected readonly openQuests = $inject(OpenQuestScope);
+  protected readonly fileService = $inject(FileService);
+  protected readonly questMapper = $inject(QuestResourceMapper);
+  protected readonly questService = $inject(QuestService);
+  protected readonly deletion = $inject(QuestDeletionService);
+  protected readonly shelving = $inject(QuestShelvingService);
+  protected readonly drafts = $inject(QuestDraftService);
+  protected readonly areaService = $inject(AreaService);
+  protected readonly releaseAttachment = $inject(ReleaseAttachmentService);
+  protected readonly linkService = $inject(ResourceLinkService);
+  protected readonly bestEffort = $inject(BestEffort);
+  protected readonly hostJobs = $inject(HostJobs);
   protected readonly usage = $inject(QuestUsageService);
 
   /**
@@ -2023,14 +2025,6 @@ export class QuestController {
         id: r.id,
         status: this.questMapper.questStatus(r),
       });
-      const numbers = (list: string) =>
-        [
-          ...new Set(
-            this.parseList(list)
-              .map((entry) => Number(entry))
-              .filter((n) => Number.isSafeInteger(n) && n > 0),
-          ),
-        ].slice(0, QuestController.MAX_REF_IDS);
       if (query.shortIds === undefined && query.ids === undefined) {
         // The picker's page: the most recently updated quests, as getQuests
         // answered it with whole rows (description and all) for a few
@@ -2057,7 +2051,7 @@ export class QuestController {
         shortId: r.shortId,
         title: r.title,
       });
-      const parsed = numbers(byId ? (query.ids ?? "") : (query.shortIds ?? ""));
+      const parsed = parseRefNumbers(byId ? query.ids : query.shortIds) ?? [];
       if (parsed.length === 0) return [];
       const rows = await this.quests.findMany({
         where: {

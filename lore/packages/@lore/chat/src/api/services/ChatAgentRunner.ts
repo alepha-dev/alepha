@@ -39,7 +39,6 @@ export class ChatAgentRunner {
             where: {
               projectId: { eq: room.projectId },
               handle: { eq: normalized },
-              deletedAt: { isNull: true },
             },
           });
     if (normalized !== "lore" && !agentRow) {

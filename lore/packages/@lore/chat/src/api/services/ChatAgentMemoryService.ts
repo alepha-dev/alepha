@@ -117,7 +117,6 @@ export class ChatAgentMemoryService {
       where: {
         id: { eq: agentId },
         projectId: { eq: projectId },
-        deletedAt: { isNull: true },
       },
     });
     if (!agent) {

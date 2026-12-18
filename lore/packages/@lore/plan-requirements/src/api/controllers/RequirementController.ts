@@ -4,6 +4,8 @@ import {
   ResourceLinkService,
   auditActor,
   auditScope,
+  parseRefNumbers,
+  type RefRow,
 } from "@lore/core/api";
 import { releases } from "@lore/plan/schemas";
 import { folioRevisions, folios } from "@lore/remember/schemas";
@@ -20,7 +22,6 @@ import {
 import { type Requirement, requirements } from "../entities/requirements.ts";
 import { useCaseCriteria } from "../entities/useCaseCriteria.ts";
 import { useCases } from "../entities/useCases.ts";
-import { parseRefNumbers, type RefRow } from "../helpers/parseRefNumbers.ts";
 import { releaseMoveSchema } from "../schemas/releaseMoveSchema.ts";
 import { requirementInputSchema } from "../schemas/requirementInputSchema.ts";
 import { requirementPrioritySchema } from "../schemas/requirementPrioritySchema.ts";

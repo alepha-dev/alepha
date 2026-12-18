@@ -27,9 +27,12 @@ export class ChatFileAccess {
     $inject(FileAccessRegistry).register(
       ChatBuckets.AGENT_AVATAR_BUCKET,
       async (fileId) => {
-        const agent = await this.agents.findOne({
-          where: { avatar: { eq: fileId } },
-        });
+        const agent = await this.agents.findOne(
+          {
+            where: { avatar: { eq: fileId } },
+          },
+          { force: true },
+        );
         return agent
           ? { projectId: agent.projectId, permission: "chat:read" }
           : undefined;

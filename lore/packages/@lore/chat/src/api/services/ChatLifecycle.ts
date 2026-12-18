@@ -97,10 +97,13 @@ export class ChatLifecycle {
     await this.rooms.deleteMany({ projectId: { eq: projectId } });
     // The project's agents (#E170), deleted ones included, and their
     // pictures.
-    const agents = await this.agents.findMany({
-      where: { projectId: { eq: projectId } },
-      columns: ["avatar"],
-    });
+    const agents = await this.agents.findMany(
+      {
+        where: { projectId: { eq: projectId } },
+        columns: ["avatar"],
+      },
+      { force: true },
+    );
     const avatars = agents.flatMap((it) => (it.avatar ? [it.avatar] : []));
     if (avatars.length > 0) {
       await this.database.afterCommit(async () => {
@@ -109,7 +112,10 @@ export class ChatLifecycle {
         });
       });
     }
-    await this.agents.deleteMany({ projectId: { eq: projectId } });
+    await this.agents.deleteMany(
+      { projectId: { eq: projectId } },
+      { force: true },
+    );
   }
 
   public async deleteAccount(userId: string): Promise<void> {
@@ -155,6 +161,7 @@ export class ChatLifecycle {
     await this.agents.updateMany(
       { createdBy: { eq: userId } },
       { createdBy: null },
+      { force: true },
     );
   }
 }

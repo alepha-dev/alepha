@@ -103,7 +103,7 @@ export class ChatRoomMerge {
   ): Promise<ProjectMergeConflict[]> {
     const live = (projectId: number) =>
       this.agents.findMany({
-        where: { projectId: { eq: projectId }, deletedAt: { isNull: true } },
+        where: { projectId: { eq: projectId } },
         columns: ["id", "handle"],
       });
     const [source, target] = await Promise.all([

@@ -592,7 +592,6 @@ export class ChatPersonalRoomService {
       where: {
         id: { eq: agentId },
         projectId: { eq: projectId },
-        deletedAt: { isNull: true },
       },
     });
     return row ?? undefined;
