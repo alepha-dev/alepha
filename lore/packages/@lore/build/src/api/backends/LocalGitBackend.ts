@@ -527,6 +527,34 @@ exit 1
     return { kind: "ok", value: code === 0 };
   }
 
+  public async revListCount(
+    ref: string,
+    base: string,
+    head: string,
+  ): Promise<{ aheadBy: number; behindBy: number }> {
+    if (
+      !GitBackend.isSha(base) ||
+      !GitBackend.isSha(head) ||
+      !(await this.ensureOnDisk(ref))
+    ) {
+      return { aheadBy: 0, behindBy: 0 };
+    }
+    const { code, out } = await this.run([
+      "--git-dir",
+      this.pathOf(ref),
+      "rev-list",
+      "--left-right",
+      "--count",
+      `${base}...${head}`,
+    ]);
+    if (code !== 0) return { aheadBy: 0, behindBy: 0 };
+    const [behindRaw = "0", aheadRaw = "0"] = out.trim().split(/\s+/);
+    return {
+      behindBy: Number.parseInt(behindRaw, 10) || 0,
+      aheadBy: Number.parseInt(aheadRaw, 10) || 0,
+    };
+  }
+
   public async updateRef(
     ref: string,
     refName: string,

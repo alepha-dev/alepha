@@ -644,6 +644,8 @@ export class PullRequestStateService {
       ...(mergeable && mergeable !== "unknown"
         ? { mergeableState: mergeable }
         : {}),
+      ...(pr.checks !== undefined ? { checks: pr.checks } : {}),
+      ...(pr.review !== undefined ? { review: pr.review } : {}),
       ...(pr.mergedAt ? { mergedAt: pr.mergedAt.slice(0, 40) } : {}),
       ...(pr.closedAt ? { closedAt: pr.closedAt.slice(0, 40) } : {}),
     };
@@ -696,7 +698,7 @@ export class PullRequestStateService {
               : {}),
             ...(newHead
               ? {
-                  checks: "pending" as const,
+                  checks: pr.checks ?? ("pending" as const),
                   suites: {},
                   statuses: {},
                   failingChecks: [],
@@ -711,11 +713,12 @@ export class PullRequestStateService {
             ...fields,
             headSha,
             ...(updatedAt ? { githubUpdatedAt: updatedAt } : {}),
-            checks: "pending" as const,
+            checks: pr.checks ?? ("pending" as const),
             review:
-              meta.action === "review_requested"
+              pr.review ??
+              (meta.action === "review_requested"
                 ? ("requested" as const)
-                : ("none" as const),
+                : ("none" as const)),
           };
       // A stale delivery with nothing left to write changes nothing.
       if (before && stale && Object.keys(patch).length === 0) return before;

@@ -340,13 +340,12 @@ export class JobPullRequestLander {
         }
         // A fork's head (`owner:branch`) is never landed: nothing to decide.
         if (row.headRef.includes(":")) return;
-        await this.onRow(change.connection.projectId, row, before).catch(
-          (error) =>
-            this.log.warn("Pull request change not handled by the lander", {
-              projectId: change.connection.projectId,
-              number: row.number,
-              error,
-            }),
+        await this.onRow(change.connection, row, before).catch((error) =>
+          this.log.warn("Pull request change not handled by the lander", {
+            projectId: change.connection.projectId,
+            number: row.number,
+            error,
+          }),
         );
       });
       this.batches.onEnd(async ({ batch }) => {
@@ -383,19 +382,25 @@ export class JobPullRequestLander {
   // ---- edges ------------------------------------------------------------
 
   protected async onRow(
-    projectId: number,
+    connection: ProjectRepository,
     row: PullRequestRow,
     before: PullRequestRow | undefined,
   ): Promise<void> {
+    const projectId = connection.projectId;
     if (row.headRef === JobPullRequestLander.LANDING_BRANCH) {
       await this.onLandingRow(projectId, row);
       return;
     }
     if (row.state !== "open") return;
+    const reviewCleared =
+      connection.codeProvider === "lore" &&
+      before?.review === "changes_requested" &&
+      row.review !== "changes_requested";
     const moved =
       !before ||
       before.headSha !== row.headSha ||
-      (before.state === "draft" && row.state === "open");
+      (before.state === "draft" && row.state === "open") ||
+      reviewCleared;
     if (moved) {
       const ready = await this.ready(projectId);
       if (ready.some((it) => it.row.id === row.id)) {
@@ -1512,6 +1517,9 @@ export class JobPullRequestLander {
     for (const it of landable) {
       if (!this.eligible(connection, it.row)) continue;
       if (it.row.workflows && !workflowsAllowed) continue;
+      if (this.reviewBlocksLanding(connection, it.row.review)) {
+        continue;
+      }
       if (
         it.job &&
         it.row.id !== include &&
@@ -1660,13 +1668,20 @@ export class JobPullRequestLander {
     if (ready.length === 0) return { outcome: "nothing" };
     if (ready.length === 1) {
       const lone = await this.lone(connection, policy, ready[0]!.row);
+      if (lone === "blocked") {
+        return { outcome: "waiting" };
+      }
       if (lone === "settling") {
         // Green, its mergeable state not settled: no delivery says when it
         // does, so the wait looks again.
         await this.arm(projectId);
         return { outcome: "waiting" };
       }
-      if (lone === "pending" && this.recentlyEnded(ready[0]!)) {
+      if (
+        lone === "pending" &&
+        this.recentlyEnded(ready[0]!) &&
+        this.landingForgeOf(connection)?.refreshChecks
+      ) {
         // Its checks still pending: their delivery decides, and a recheck
         // reads them again from GitHub in case it was lost (#Q5142), for
         // {@link PENDING_HOURS} after its job ended, so a repository with
@@ -1731,22 +1746,55 @@ export class JobPullRequestLander {
     policy: JobMergePolicy,
     row: PullRequestRow,
   ): Promise<
-    "merged" | "auto-merge" | "waiting" | "pending" | "settling" | "work"
+    | "merged"
+    | "auto-merge"
+    | "waiting"
+    | "pending"
+    | "settling"
+    | "blocked"
+    | "work"
   > {
     const fresh = await this.refresh(connection, row);
     if (!fresh) return "waiting";
     if (fresh.headSha !== row.headSha) return "waiting";
+    if (this.reviewBlocksLanding(connection, fresh.review)) return "blocked";
     if (fresh.checks === "failing") return "work";
     if (fresh.mergeable === "dirty" || fresh.mergeable === "behind") {
       return "work";
     }
     if (fresh.checks === "pending") return "pending";
-    if (fresh.checks !== "passing") return "waiting";
+    if (!this.checksReady(connection, fresh.checks)) return "waiting";
     if (fresh.mergeable !== "clean") return "settling";
     // Verified on an older main (#Q5207): the landing job stacks it on
     // today's, and Verify runs on what main would become.
     if (await this.behindBase(connection, fresh.headSha)) return "work";
     return await this.mergeByPolicy(connection, policy, row);
+  }
+
+  /**
+   * Whether a PR's checks rollup satisfies landing: `"passing"` everywhere,
+   * plus `"none"` on native Lore PRs when no commit statuses exist yet
+   * (#Q5443). Once any status exists for `headSha`, `"passing"` is required.
+   */
+  protected checksReady(
+    connection: ProjectRepository,
+    checks: string,
+  ): boolean {
+    return (
+      checks === "passing" ||
+      (connection.codeProvider === "lore" && checks === "none")
+    );
+  }
+
+  /**
+   * Native Lore PRs with `changes_requested` never auto-merge (#E225 review
+   * decision #1, #Q5443); `none` and `approved` are allowed.
+   */
+  protected reviewBlocksLanding(
+    connection: ProjectRepository,
+    review: PullRequestRow["review"],
+  ): boolean {
+    return connection.codeProvider === "lore" && review === "changes_requested";
   }
 
   /**
@@ -1999,12 +2047,14 @@ export class JobPullRequestLander {
     }
     const fresh = await this.refresh(connection, row);
     if (!fresh) return "waiting";
+    if (this.reviewBlocksLanding(connection, fresh.review)) return "waiting";
+    const checksOk = this.checksReady(connection, fresh.checks);
     // Compare against the default branch whenever the PR is passing+clean or
     // reports behind/dirty (#Q5207, #Q5533): a ghost rebase-merge leaves the
     // PR open while advancing `defaultBranch` to the exact same tree SHA,
     // which would otherwise cause `stuck` to loop redundant landing runs.
     const compared =
-      (fresh.checks === "passing" && fresh.mergeable === "clean") ||
+      (checksOk && fresh.mergeable === "clean") ||
       fresh.mergeable === "behind" ||
       fresh.mergeable === "dirty"
         ? await this.compareWithBase(connection, fresh.headSha)
@@ -2027,7 +2077,7 @@ export class JobPullRequestLander {
       fresh.checks === "failing" ||
       fresh.mergeable === "dirty" ||
       fresh.mergeable === "behind" ||
-      (fresh.checks === "passing" &&
+      (checksOk &&
         fresh.mergeable === "clean" &&
         (compared?.behindBy ?? 0) > 0);
     if (stuck) {
@@ -2040,11 +2090,12 @@ export class JobPullRequestLander {
       const jobId = await this.startRun(batch, startedBy ? { startedBy } : {});
       return jobId ? "landing" : "nothing";
     }
-    if (fresh.checks !== "passing" || fresh.mergeable !== "clean") {
+    if (!checksOk || fresh.mergeable !== "clean") {
       // GitHub's auto-merge waits on the checks itself.
       if (policy === "github" && !fresh.autoMerge) {
-        await this.autoMerge(projectId, row.number);
-        return "auto-merge";
+        if (await this.autoMerge(projectId, row.number)) {
+          return "auto-merge";
+        }
       }
       return "waiting";
     }
@@ -2322,7 +2373,13 @@ export class JobPullRequestLander {
     connection: ProjectRepository,
     row: PullRequestRow,
   ): Promise<
-    | { headSha: string; checks: string; mergeable: string; autoMerge: boolean }
+    | {
+        headSha: string;
+        checks: string;
+        review: PullRequestRow["review"];
+        mergeable: string;
+        autoMerge: boolean;
+      }
     | undefined
   > {
     const forge = this.forges.get(connection.codeProvider);
@@ -2351,7 +2408,8 @@ export class JobPullRequestLander {
         : kept;
     return {
       headSha: fresh.headSha,
-      checks: checked?.checks ?? row.checks,
+      checks: checked?.checks ?? fresh.checks ?? row.checks,
+      review: checked?.review ?? fresh.review ?? row.review,
       mergeable: fresh.mergeableState ?? "unknown",
       autoMerge: !!fresh.autoMerge,
     };
@@ -2505,6 +2563,11 @@ export class JobPullRequestLander {
         `Pull request #${row.number} is not one Lore lands`,
       );
     }
+    if (this.reviewBlocksLanding(connection, row.review)) {
+      throw new BadRequestError(
+        `Pull request #${row.number} has changes requested: resolve the review before landing`,
+      );
+    }
     if (await this.blocksWorkflows(connection, row)) {
       throw new BadRequestError(
         `Pull request #${row.number} modifies .github/workflows/: this GitHub App installation lacks workflows write permission, so merge it on GitHub`,
@@ -2582,6 +2645,11 @@ export class JobPullRequestLander {
     if ((await this.atWorkOn(job.projectId, [branch!])).has(branch!)) {
       throw new ConflictError(
         `A job is still working on ${branch}: Lore lands it once that job ends`,
+      );
+    }
+    if (this.reviewBlocksLanding(connection, row.review)) {
+      throw new BadRequestError(
+        `Pull request #${row.number} has changes requested: resolve the review before landing`,
       );
     }
     if (await this.blocksWorkflows(connection, row)) {

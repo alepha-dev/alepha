@@ -107,6 +107,7 @@ export class CodePullRequestService {
     repository: CodeRepository,
     filter: {
       state?: CodePullRequestState | "all";
+      states?: CodePullRequestState[];
       headRef?: string;
       baseRef?: string;
       authorId?: string;
@@ -117,9 +118,11 @@ export class CodePullRequestService {
   ): Promise<{ pullRequests: CodePullRequestSummary[]; total: number }> {
     const where: Record<string, unknown> = {
       repositoryId: { eq: repository.id },
-      ...(filter.state && filter.state !== "all"
-        ? { state: { eq: filter.state } }
-        : {}),
+      ...(filter.states && filter.states.length > 0
+        ? { state: { inArray: filter.states } }
+        : filter.state && filter.state !== "all"
+          ? { state: { eq: filter.state } }
+          : {}),
       ...(filter.headRef ? { headRef: { eq: filter.headRef } } : {}),
       ...(filter.baseRef ? { baseRef: { eq: filter.baseRef } } : {}),
       ...(filter.authorId ? { authorId: { eq: filter.authorId } } : {}),
