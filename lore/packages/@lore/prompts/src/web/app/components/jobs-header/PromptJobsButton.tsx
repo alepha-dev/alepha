@@ -307,16 +307,26 @@ const PromptJobsButton = () => {
         )}
         {listed.length > 0 && (
           <ul className="max-h-[28rem] overflow-y-auto">
-            {listed.map((job) => (
-              <PromptJobsRow
-                key={job.id}
-                job={job}
-                title={titleOf(job.prompt) || job.kind}
-                now={now}
-                open={open}
-                onOpen={openJob}
-              />
-            ))}
+            {(() => {
+              let runningSeen = 0;
+              return listed.map((job) => {
+                const tailPreview =
+                  job.status === "running"
+                    ? runningSeen++ < PromptJobsButton.MAX_LIVE_TAIL_PREVIEWS
+                    : false;
+                return (
+                  <PromptJobsRow
+                    key={job.id}
+                    job={job}
+                    title={titleOf(job.prompt) || job.kind}
+                    now={now}
+                    open={open}
+                    tailPreview={tailPreview}
+                    onOpen={openJob}
+                  />
+                );
+              });
+            })()}
           </ul>
         )}
         <Link
@@ -337,6 +347,13 @@ const PromptJobsButton = () => {
  * How long an ended job stays listed: 15 minutes (#Q4514).
  */
 PromptJobsButton.RECENT_MS = 15 * 60_000;
+
+/**
+ * Maximum number of concurrently running rows that fetch live log tail
+ * previews when the popover opens (#Q5626): bounds N+1 fan-out and keeps
+ * requests below the `ui.repeated-action` threshold.
+ */
+PromptJobsButton.MAX_LIVE_TAIL_PREVIEWS = 5;
 
 /**
  * How long the button says a job's name: about three seconds.

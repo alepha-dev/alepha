@@ -23,6 +23,11 @@ export interface PromptJobsRowProps {
    * The list is open: a running job's last line is read only then.
    */
   open: boolean;
+  /**
+   * Whether this row should poll the job's log tail while open (#Q5626).
+   * Defaults to true; `PromptJobsButton` caps this across many concurrent jobs.
+   */
+  tailPreview?: boolean;
   onOpen: (job: HostJobResource) => void;
 }
 
@@ -38,7 +43,11 @@ const PromptJobsRow = (props: PromptJobsRowProps) => {
   const status = JOB_STATUS_ICON[job.status];
   const Glyph = status.icon;
   const running = job.status === "running";
-  const last = useJobLastLine(job.id, job.input.agent, props.open && running);
+  const last = useJobLastLine(
+    job.id,
+    job.input.agent,
+    props.open && running && (props.tailPreview ?? true),
+  );
   const args = [
     jobArgsText(job),
     landingBatchSummaryText(job.landingBatchSummary, tr),

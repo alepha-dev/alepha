@@ -29,10 +29,21 @@ export const useJobLastLine = (
     hub.refresh(["host-job-last-line", jobId]);
   });
   const readLast = async (): Promise<string> => {
-    const part = await api.getJobLog({
-      params: { jobId },
-      query: { tail: TAIL_BYTES },
-    });
+    const part = await api.getJobLog(
+      {
+        params: { jobId },
+        query: { tail: TAIL_BYTES },
+      },
+      {
+        rules: {
+          "ui.repeated-action": {
+            enabled: false,
+            reason:
+              "bounded per-running-job tail previews in the jobs popover (#Q5626)",
+          },
+        },
+      },
+    );
     // A read from the middle starts inside a line: drop it.
     const text =
       (part.start ?? 0) > 0
@@ -50,6 +61,7 @@ export const useJobLastLine = (
       enabled,
       key: ["host-job-last-line", jobId],
       keepPreviousData: true,
+      staleTime: [2500, "milliseconds"],
       runEvery: enabled ? 3000 : undefined,
       handler: readLast,
       onError: () => {},
