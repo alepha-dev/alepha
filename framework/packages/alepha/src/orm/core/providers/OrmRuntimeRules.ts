@@ -310,10 +310,12 @@ export class OrmRuntimeRules {
     // Only a traced statement needs the depth, and a deeper capture costs
     // Node about 10 µs more per statement.
     if (!this.tracer.recording || depth >= OrmRuntimeRules.STACK_DEPTH) {
+      // alepha-allow no-bare-error: captures a diagnostic stack trace only, never thrown
       return new Error();
     }
     Error.stackTraceLimit = OrmRuntimeRules.STACK_DEPTH;
     try {
+      // alepha-allow no-bare-error: captures a diagnostic stack trace only, never thrown
       return new Error();
     } finally {
       Error.stackTraceLimit = depth;

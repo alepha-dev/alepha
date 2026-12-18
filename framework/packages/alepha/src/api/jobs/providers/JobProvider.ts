@@ -3395,6 +3395,7 @@ export class JobProvider {
     // Still a plain `Error` with a fixed prefix: a sigil fingerprints on the
     // error's name and throw site, never its message, so the timestamps do
     // not split one recurring crash into many groups, while a new name would.
+    // alepha-allow no-bare-error: plain Error preserves Sigil crash-group fingerprinting on error name
     const error = new Error(
       `Execution assumed crashed (recovered by sweep): started ${exec.startedAt ?? "never"}, lease last renewed ${exec.updatedAt}, no renewal within ${Math.round(this.crashThresholdMs(registration) / 1000)}s`,
     );

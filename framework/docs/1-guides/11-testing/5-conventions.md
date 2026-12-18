@@ -23,7 +23,7 @@ The full list, with each rule's description and fix as the installed version pri
 
 ## What it reads
 
-Every `.ts` and `.tsx` file from the project root down, `.d.ts` excluded. It skips `node_modules`, `dist`, `.gen` and every dot-directory, and honours the root `.gitignore`. Rules about application code skip tests (`*.spec.*`, `*.test.*`, and anything under `__tests__/`, `test/`, `e2e/` or `fixtures/`); the two test rules read only those.
+Every `.ts` and `.tsx` file from the project root down, `.d.ts` excluded. It skips `node_modules`, `dist`, `.gen` and every dot-directory, and honours the root `.gitignore`. Rules about application code skip tests (`*.spec.*`, `*.test.*`, and anything under `__tests__/`, `test/`, `e2e/` or `fixtures/`); the test rules read only those.
 
 ## The rules
 
@@ -56,7 +56,7 @@ export class SessionService {
 
 ### `no-bare-error`
 
-A bare `Error` has no name a caller can catch by type, and the browser cannot rebuild it from a response body. `AlephaError` is the plain failure; an `$error` constant is one a caller can act on. Only `Error` itself is refused: `TypeError` and the other built-ins are not.
+A bare `Error` has no name a caller can catch by type, and the browser cannot rebuild it from a response body. Any `new Error(...)` or `Error(...)` construction is refused, whether thrown, rejected, stored or passed to a callback. `AlephaError` is the plain failure; an `$error` constant is one a caller can act on. Only `Error` itself is refused: `TypeError` and the other built-ins are not.
 
 ```typescript check
 export const findOrder = (id: string) => {
@@ -165,9 +165,37 @@ describe("math", () => {
 });
 ```
 
+### `no-to-throw-error`
+
+`toThrowError()` is a deprecated Vitest alias of `toThrow()`. Both are the same matcher, and lint rules that trace imported `expect` miss specs that take `expect` from the test fixture (`it("...", ({ expect }) => ...)`).
+
+```typescript check
+import { describe, it } from "vitest";
+
+describe("math", () => {
+  it("throws on divide by zero", ({ expect }) => {
+    expect(() => {
+      throw new RangeError("divide by zero");
+    }).toThrowError();
+  });
+});
+```
+
+```typescript check
+import { describe, it } from "vitest";
+
+describe("math", () => {
+  it("throws on divide by zero", ({ expect }) => {
+    expect(() => {
+      throw new RangeError("divide by zero");
+    }).toThrow();
+  });
+});
+```
+
 ### `no-module-code`
 
-A function or a constant beside the class, in a `services/`, `providers/`, `controllers/` or `jobs/` directory, cannot be substituted through the container: a test cannot replace it and a subclass cannot override it. On the class, as a `protected` member, it can. `schemas/`, `entities/`, `atoms/` and `errors/` hold module-level constants by definition and are never read; a second class, an `enum`, a `type` or an `interface` is not reported.
+A function or a constant beside the class, in a `services/`, `providers/`, `controllers/`, `jobs/`, `commands/` or `tasks/` directory, cannot be substituted through the container: a test cannot replace it and a subclass cannot override it. On the class, as a `protected` member, it can. Barrel files (`index.ts`, `index.browser.ts`, ...) and non-service subdirectories (`schemas/`, `entities/`, `atoms/`, `errors/`, `primitives/`, `types/`, `interfaces/`, `constants/`, `helpers/`, `components/`, `hooks/`, `templates/`) are skipped even when nested inside a service-shaped directory; a second class, an `enum`, a `type` or an `interface` is not reported.
 
 ```typescript check
 const TTL_MS = 60_000;
@@ -208,6 +236,34 @@ export const useRemove = () => {
     if (!(await dialog.confirm({ title: `Delete ${id}?` }))) return;
   };
 };
+```
+
+### `job-name`
+
+A `$job` name is its identity in `job_executions`, so renaming it later loses its history. Every `$job({ ... })` must declare a string literal `name` in `<domain>.<action>` lowercase kebab-case. The `system.` prefix is reserved for framework packages and refused in application code.
+
+```typescript check
+import { $job } from "alepha/api/jobs";
+
+export class BillingJobs {
+  sweep = $job({
+    name: "Billing:Sweep",
+    description: "Sweep expired invoices",
+    handler: async () => {},
+  });
+}
+```
+
+```typescript check
+import { $job } from "alepha/api/jobs";
+
+export class BillingJobs {
+  sweep = $job({
+    name: "billing.sweep",
+    description: "Sweep expired invoices",
+    handler: async () => {},
+  });
+}
 ```
 
 ## Exemptions

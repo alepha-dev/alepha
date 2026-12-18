@@ -16,7 +16,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
-import { JobNameRule } from "./conventions/job-name-rule.ts";
 import { LorePackageGraph } from "./conventions/lore-package-graph.ts";
 import { RetiredPillarsRule } from "./conventions/retired-pillars-rule.ts";
 import { RetiredWordsRule } from "./conventions/retired-words-rule.ts";
@@ -411,75 +410,6 @@ if (setupViolations.length > 0) {
   process.exit(1);
 }
 
-// Untracked files too (`-o`), so a spec written five minutes ago is checked
-// where it is cheap to fix rather than on the CI run after the commit.
-const specFiles = [
-  ...new Set(
-    execFileSync(
-      "git",
-      ["ls-files", "-c", "-o", "--exclude-standard", "*.spec.ts", "*.spec.tsx"],
-      { encoding: "utf8" },
-    )
-      .split("\n")
-      .filter(Boolean),
-  ),
-].filter(
-  (file) =>
-    existsSync(file) && !file.includes("/e2e/") && !file.startsWith(".vendor/"),
-);
-
-/**
- * No `toThrowError`, the alias Vitest 5 deprecates in favour of `toThrow`.
- *
- * The two are one matcher, so this is about the strike-through in every editor
- * and about `AGENTS.md` recommending the dead spelling - not behaviour. Why a
- * grep here when `.oxlintrc.json` turns on `vitest/no-alias-methods`: that rule
- * only recognises an `expect` it can trace to an import, and almost every spec
- * in this repo takes `expect` from the test fixture instead
- * (`it("…", async ({ expect }) => …)`). On the sweep that removed the alias
- * its fixer rewrote 174 of 570 call sites and saw none of the other 396, so
- * the rule alone would let the alias back in one fixture spec at a time.
- *
- * Spec files and the shared helpers under `__tests__/`, which are not specs
- * but hold assertions all the same.
- */
-const THROW_ERROR_ALIAS = /\.toThrowError\(/;
-
-const assertionFiles = [
-  ...new Set([
-    ...specFiles,
-    ...execFileSync(
-      "git",
-      ["ls-files", "-c", "-o", "--exclude-standard", "*/__tests__/*.ts"],
-      { encoding: "utf8" },
-    )
-      .split("\n")
-      .filter(Boolean),
-  ]),
-].filter((file) => existsSync(file) && !file.startsWith(".vendor/"));
-
-const aliasViolations: string[] = [];
-
-for (const file of assertionFiles) {
-  const lines = readFileSync(file, "utf8").split("\n");
-  for (const [index, line] of lines.entries()) {
-    if (THROW_ERROR_ALIAS.test(line)) {
-      aliasViolations.push(`  ${file}:${index + 1}\n    → .toThrow(`);
-    }
-  }
-}
-
-if (aliasViolations.length > 0) {
-  console.error(
-    `\n${aliasViolations.length} toThrowError call(s):\n\n` +
-      `${aliasViolations.join("\n")}\n\n` +
-      "`toThrowError` is a deprecated alias of `toThrow`, the same matcher.\n" +
-      "Rename it; `vitest/no-alias-methods` cannot see an `expect` that comes\n" +
-      "from the test fixture, so this check is what keeps it out.\n",
-  );
-  process.exit(1);
-}
-
 /*
  * 6. A workspace holding spec files owns a Vitest config, and the root config
  *    knows about it.
@@ -669,92 +599,6 @@ if (projectAtomViolations.length > 0) {
       "A direct write therefore hides every rank-gated control on the page -\n" +
       "the whole sidebar - until the next navigation. `setCurrentProject`\n" +
       "carries the two loader-only fields forward.\n",
-  );
-  process.exit(1);
-}
-
-/**
- * Every `$job` names itself `[system.]<domain>.<action>`, and `system.` means
- * shipped from `packages/`.
- *
- * ## Why a mechanical rule rather than a comment
- *
- * There was a comment: the `name` JSDoc recommended `api:module:jobName`, and
- * the name was optional with a `ClassName.propertyKey` default. Twenty-four
- * jobs ended up in four naming styles, and the name is a job's identity in
- * `job_executions`, so every later fix is a rename that loses history. The
- * registration checks the shape at boot; what it cannot see is where a job
- * comes from, which is the half this rule checks: a framework job must never
- * collide with an application's, so everything under `packages/` is
- * `system.*` and nothing under `apps/` is, except `packages/@lore/`: Lore
- * itself, split into modules, whose jobs keep their application names. The
- * per-file check is `JobNameRule` (`scripts/conventions/job-name-rule.ts`).
- *
- * The name has to be a string literal inside the `$job({ ... })` call, or this
- * rule cannot read it. Specs are exempt: they declare jobs for pretend
- * applications, and the registration check still binds them. Files are read
- * whole rather than through `grep`, which skips a file holding a NUL byte as
- * binary (`packages/@lore/ship/src/api/jobs/SigilJobs.ts` has one on purpose).
- */
-const jobNameViolations: string[] = [];
-const jobTimeoutViolations: string[] = [];
-
-const jobSources = execFileSync("git", ["ls-files", "packages", "apps"], {
-  encoding: "utf8",
-})
-  .trim()
-  .split("\n")
-  .filter(
-    (file) =>
-      existsSync(file) &&
-      /\.tsx?$/.test(file) &&
-      !file.includes(".spec.") &&
-      !file.includes("/__tests__/") &&
-      !file.includes("/e2e/"),
-  );
-
-const jobNameRule = new JobNameRule();
-for (const file of jobSources) {
-  const { names, timeouts } = jobNameRule.check(
-    file,
-    readFileSync(file, "utf8"),
-  );
-  jobNameViolations.push(...names);
-  jobTimeoutViolations.push(...timeouts);
-}
-
-if (jobNameViolations.length > 0) {
-  console.error(
-    `\n${jobNameViolations.length} job name(s) off the convention:\n\n` +
-      `${jobNameViolations.join("\n")}\n\n` +
-      "A job is named [system.]<domain>.<action> in lowercase kebab-case, with\n" +
-      "system. for everything shipped from packages/ and never in an app. The\n" +
-      "name is the job's identity in job_executions: renaming it later loses\n" +
-      "its history, so get it right at declaration.\n",
-  );
-  process.exit(1);
-}
-
-/*
- * Every job the framework ships declares a `timeout` (#Q2452).
- *
- * A `system.*` job lands in every app that mounts its module. With no
- * `timeout`, two numbers nobody chose do the work: the cron lock falls back to
- * five minutes and crash recovery to the jobs `runTimeout` (30 minutes), and
- * on Cloudflare's direct mode, where a job gets about 30s of wall clock,
- * `BuildCloudflareTask` warned about each of them on every build of every app.
- * Sixteen did. Read by the naming rule's loop above, so the two cannot
- * disagree about what a job declaration is. Only `system.*`: an application's
- * own jobs are its author's call, and the Cloudflare build already tells them.
- */
-if (jobTimeoutViolations.length > 0) {
-  console.error(
-    `\n${jobTimeoutViolations.length} system job(s) without a timeout:\n\n` +
-      `${jobTimeoutViolations.join("\n")}\n\n` +
-      "A job shipped from packages/ lands in every app that mounts its module,\n" +
-      "and with no timeout its cron lock and crash recovery fall back to\n" +
-      "defaults nobody chose. Declare one, at most 30 seconds unless the job\n" +
-      "needs a queue: that is Cloudflare's direct-mode budget.\n",
   );
   process.exit(1);
 }

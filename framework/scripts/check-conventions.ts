@@ -18,8 +18,10 @@ import { dirname, join } from "node:path";
 import { Alepha } from "alepha";
 import {
   AlephaCliServices,
+  type ConventionFile,
   ConventionRunner,
-  NoModuleCodeRule,
+  type ConventionRuleFinding,
+  JobNameRule,
 } from "alepha/cli";
 import { parseAst } from "rolldown/parseAst";
 
@@ -267,14 +269,6 @@ const NO_MODULE_CODE_TREES = [
   `${SRC}/api/users`,
   `${SRC}/system`,
 ];
-const SERVICE_DIRS = [
-  "services",
-  "providers",
-  "commands",
-  "tasks",
-  "controllers",
-  "jobs",
-];
 
 /**
  * Blank out comments and string bodies, keeping every newline, so a line
@@ -343,24 +337,55 @@ const stripLiterals = (src: string): string => {
  * `no-window-dialog` are not run: `packages/alepha` is the one place that
  * imports `zod`, and the framework's dialogs are the ones `useDialog` renders.
  */
-class FrameworkNoModuleCodeRule extends NoModuleCodeRule {
-  // The framework keeps commands and tasks in their own service-shaped
-  // directories, which a user's app does not have.
-  protected override readonly directories = SERVICE_DIRS;
+/**
+ * Framework-side `job-name` rule: jobs under `packages/` must use the
+ * `system.` prefix and declare an explicit `timeout` (#Q2452), while jobs
+ * under `apps/` must not use `system.`.
+ */
+class FrameworkJobNameRule extends JobNameRule {
+  protected override isFrameworkPath(relativePath: string): boolean {
+    return relativePath.startsWith("packages/");
+  }
+
+  protected override checkJob(
+    file: ConventionFile,
+    call: any,
+    config: any,
+    name: string,
+    isFramework: boolean,
+  ): ConventionRuleFinding[] {
+    if (
+      isFramework &&
+      name.startsWith("system.") &&
+      !this.findProperty(config, "timeout")
+    ) {
+      return [
+        this.at(
+          file,
+          call,
+          `'${name}' ships from packages/ and declares no timeout. Declare one, at most 30 seconds unless the job needs a queue.`,
+        ),
+      ];
+    }
+    return [];
+  }
 }
 
 const conventions = Alepha.create({ env: { LOG_LEVEL: "error" } })
-  .with({ provide: NoModuleCodeRule, use: FrameworkNoModuleCodeRule })
+  .with({ provide: JobNameRule, use: FrameworkJobNameRule })
   .with(AlephaCliServices)
   .inject(ConventionRunner);
 
 const SHIPPED_RULE_RUNS: Array<{ rules: string[]; paths: string[] }> = [
   { rules: ["no-bare-error", "no-date-now"], paths: SRC_ROOTS },
   // Every `.ts` and `.tsx` of the framework's packages and apps.
-  { rules: ["no-error-class"], paths: ["packages", "apps"] },
+  { rules: ["no-error-class", "job-name"], paths: ["packages", "apps"] },
   // Every spec of the framework (the rule skips `e2e/` and Playwright), and
   // the docs site's, which publishes the guide stating the rule.
-  { rules: ["describe-it", "no-vi-mock"], paths: ["packages", "apps"] },
+  {
+    rules: ["describe-it", "no-vi-mock", "no-to-throw-error"],
+    paths: ["packages", "apps"],
+  },
   { rules: ["no-vi-mock"], paths: ["../docs/test"] },
   // Only the trees that are clean (see NO_MODULE_CODE_TREES).
   { rules: ["no-module-code"], paths: NO_MODULE_CODE_TREES },
@@ -595,72 +620,6 @@ if (setupViolations.length > 0) {
   process.exit(1);
 }
 
-// Untracked files too (`-o`), so a spec written five minutes ago is checked
-// where it is cheap to fix rather than on the CI run after the commit.
-const specFiles = [
-  ...new Set(
-    execFileSync(
-      "git",
-      ["ls-files", "-c", "-o", "--exclude-standard", "*.spec.ts", "*.spec.tsx"],
-      { encoding: "utf8" },
-    )
-      .split("\n")
-      .filter(Boolean),
-  ),
-].filter((file) => existsSync(file) && !file.includes("/e2e/"));
-
-/**
- * No `toThrowError`, the alias Vitest 5 deprecates in favour of `toThrow`.
- *
- * The two are one matcher, so this is about the strike-through in every editor
- * and about `AGENTS.md` recommending the dead spelling - not behaviour. Why a
- * grep here when `.oxlintrc.json` turns on `vitest/no-alias-methods`: that rule
- * only recognises an `expect` it can trace to an import, and almost every spec
- * in this repo takes `expect` from the test fixture instead
- * (`it("…", async ({ expect }) => …)`). On the sweep that removed the alias
- * its fixer rewrote 174 of 570 call sites and saw none of the other 396, so
- * the rule alone would let the alias back in one fixture spec at a time.
- *
- * Spec files and the shared helpers under `__tests__/`, which are not specs
- * (`$repository-tests.ts` and its siblings) but hold assertions all the same.
- */
-const THROW_ERROR_ALIAS = /\.toThrowError\(/;
-
-const assertionFiles = [
-  ...new Set([
-    ...specFiles,
-    ...execFileSync(
-      "git",
-      ["ls-files", "-c", "-o", "--exclude-standard", "*/__tests__/*.ts"],
-      { encoding: "utf8" },
-    )
-      .split("\n")
-      .filter(Boolean),
-  ]),
-].filter((file) => existsSync(file));
-
-const aliasViolations: string[] = [];
-
-for (const file of assertionFiles) {
-  const lines = readFileSync(file, "utf8").split("\n");
-  for (const [index, line] of lines.entries()) {
-    if (THROW_ERROR_ALIAS.test(line)) {
-      aliasViolations.push(`  ${file}:${index + 1}\n    → .toThrow(`);
-    }
-  }
-}
-
-if (aliasViolations.length > 0) {
-  console.error(
-    `\n${aliasViolations.length} toThrowError call(s):\n\n` +
-      `${aliasViolations.join("\n")}\n\n` +
-      "`toThrowError` is a deprecated alias of `toThrow`, the same matcher.\n" +
-      "Rename it; `vitest/no-alias-methods` cannot see an `expect` that comes\n" +
-      "from the test fixture, so this check is what keeps it out.\n",
-  );
-  process.exit(1);
-}
-
 /**
  * No bare `useRouter()` in a package (#Q3187).
  *
@@ -834,139 +793,6 @@ if (vitestViolations.length > 0) {
       "`workspaceProjects`, and the root vitest.config.ts imports it. That is\n" +
       "what makes `yarn w <workspace> test` mean what it says and keeps\n" +
       "`yarn test` the union of every workspace.\n",
-  );
-  process.exit(1);
-}
-
-/**
- * Every `$job` names itself `[system.]<domain>.<action>`, and `system.` means
- * shipped from `packages/`.
- *
- * ## Why a mechanical rule rather than a comment
- *
- * There was a comment: the `name` JSDoc recommended `api:module:jobName`, and
- * the name was optional with a `ClassName.propertyKey` default. Twenty-four
- * jobs ended up in four naming styles, and the name is a job's identity in
- * `job_executions`, so every later fix is a rename that loses history. The
- * registration checks the shape at boot; what it cannot see is where a job
- * comes from, which is the half this rule checks: a framework job must never
- * collide with an application's, so everything under `packages/` is
- * `system.*` and nothing under `apps/` is.
- *
- * The name has to be a string literal inside the `$job({ ... })` call, or this
- * rule cannot read it. Specs are exempt: they declare jobs for pretend
- * applications, and the registration check still binds them. Files are read
- * whole rather than through `grep`, which skips a file holding a NUL byte as
- * binary (Lore's `SigilJobs.ts` had one on purpose).
- */
-const JOB_NAME = /^(system\.)?[a-z0-9]+(-[a-z0-9]+)*\.[a-z0-9]+(-[a-z0-9]+)*$/;
-const jobNameViolations: string[] = [];
-const jobTimeoutViolations: string[] = [];
-
-const jobSources = execFileSync("git", ["ls-files", "packages", "apps"], {
-  encoding: "utf8",
-})
-  .trim()
-  .split("\n")
-  .filter(
-    (file) =>
-      existsSync(file) &&
-      /\.tsx?$/.test(file) &&
-      !file.includes(".spec.") &&
-      !file.includes("/__tests__/") &&
-      !file.includes("/e2e/"),
-  );
-
-for (const file of jobSources) {
-  const source = readFileSync(file, "utf8");
-  // A declaration is an assignment: `work = $job({`. Prose, JSDoc examples
-  // and strings that merely mention `$job({ cron })` never assign it.
-  for (const call of source.matchAll(/=\s*\$job\(\{/g)) {
-    const open = (call.index ?? 0) + call[0].length;
-    let depth = 1;
-    let end = open;
-    while (depth > 0 && end < source.length) {
-      const char = source[end];
-      if (char === "{") depth++;
-      else if (char === "}") depth--;
-      end++;
-    }
-    // Only the call's own properties: blank every nested object first.
-    let top = source.slice(open, end - 1);
-    let previous = "";
-    while (previous !== top) {
-      previous = top;
-      top = top.replace(/\{[^{}]*\}/g, "");
-    }
-    const line = source.slice(0, call.index).split("\n").length;
-    const literal = /(?:^|[\n,])\s*name\s*:\s*(["'])([^"'\n]*)\1/.exec(top);
-    if (!literal) {
-      jobNameViolations.push(
-        `  ${file}:${line}\n    → names its job with no string literal; write \`name: "<domain>.<action>"\``,
-      );
-      continue;
-    }
-    const name = literal[2];
-    const fromPackages = file.startsWith("packages/");
-    if (!JOB_NAME.test(name)) {
-      jobNameViolations.push(
-        `  ${file}:${line}\n    → '${name}' is not <domain>.<action> in lowercase kebab-case`,
-      );
-    } else if (fromPackages && !name.startsWith("system.")) {
-      jobNameViolations.push(
-        `  ${file}:${line}\n    → '${name}' ships from packages/ and must be system.<domain>.<action>`,
-      );
-    } else if (!fromPackages && name.startsWith("system.")) {
-      jobNameViolations.push(
-        `  ${file}:${line}\n    → '${name}' is an application job; system. is reserved for packages/`,
-      );
-    }
-    // A top-level key only: `top` has every nested object blanked, so a
-    // `timeout` passed to a call inside the handler is not the job's.
-    if (
-      fromPackages &&
-      name.startsWith("system.") &&
-      !/(?:^|[\n,])\s*timeout\s*:/.test(top)
-    ) {
-      jobTimeoutViolations.push(
-        `  ${file}:${line}\n    → '${name}' declares no timeout`,
-      );
-    }
-  }
-}
-
-if (jobNameViolations.length > 0) {
-  console.error(
-    `\n${jobNameViolations.length} job name(s) off the convention:\n\n` +
-      `${jobNameViolations.join("\n")}\n\n` +
-      "A job is named [system.]<domain>.<action> in lowercase kebab-case, with\n" +
-      "system. for everything shipped from packages/ and never in an app. The\n" +
-      "name is the job's identity in job_executions: renaming it later loses\n" +
-      "its history, so get it right at declaration.\n",
-  );
-  process.exit(1);
-}
-
-/*
- * Every job the framework ships declares a `timeout` (#Q2452).
- *
- * A `system.*` job lands in every app that mounts its module. With no
- * `timeout`, two numbers nobody chose do the work: the cron lock falls back to
- * five minutes and crash recovery to the jobs `runTimeout` (30 minutes), and
- * on Cloudflare's direct mode, where a job gets about 30s of wall clock,
- * `BuildCloudflareTask` warned about each of them on every build of every app.
- * Sixteen did. Read by the naming rule's loop above, so the two cannot
- * disagree about what a job declaration is. Only `system.*`: an application's
- * own jobs are its author's call, and the Cloudflare build already tells them.
- */
-if (jobTimeoutViolations.length > 0) {
-  console.error(
-    `\n${jobTimeoutViolations.length} system job(s) without a timeout:\n\n` +
-      `${jobTimeoutViolations.join("\n")}\n\n` +
-      "A job shipped from packages/ lands in every app that mounts its module,\n" +
-      "and with no timeout its cron lock and crash recovery fall back to\n" +
-      "defaults nobody chose. Declare one, at most 30 seconds unless the job\n" +
-      "needs a queue: that is Cloudflare's direct-mode budget.\n",
   );
   process.exit(1);
 }

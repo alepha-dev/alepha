@@ -12,8 +12,7 @@ const RULE = "no-module-code";
 class WiderNoModuleCodeRule extends NoModuleCodeRule {
   protected override readonly directories = [
     ...new NoModuleCodeRule()["directories"],
-    "commands",
-    "tasks",
+    "workers",
   ];
 }
 
@@ -43,7 +42,7 @@ describe("no-module-code", () => {
     expect(report.findings[0].message).toContain("const TTL");
   });
 
-  it("reads services, providers, controllers and jobs, at any depth", async () => {
+  it("reads services, providers, controllers, jobs, commands and tasks, at any depth", async () => {
     const report = await checkFiles(
       {
         "src/api/services/a.ts": "const a = 1;\n",
@@ -51,13 +50,17 @@ describe("no-module-code", () => {
         "src/api/controllers/c.ts": "const c = 1;\n",
         "src/api/jobs/d.ts": "const d = 1;\n",
         "src/api/orders/services/deep/e.ts": "const e = 1;\n",
+        "src/cli/commands/build.ts": "const f = 1;\n",
+        "src/cli/tasks/BuildTask.ts": "const g = 1;\n",
+        "src/api/jobs/providers/JobProvider.ts": "const h = 1;\n",
+        "src/orm/core/providers/drivers/PostgresDriver.ts": "const i = 1;\n",
       },
       RULE,
     );
-    expect(report.findings).toHaveLength(5);
+    expect(report.findings).toHaveLength(9);
   });
 
-  it("never reads schemas, entities, atoms, errors or other directories", async () => {
+  it("never reads index barrels, schemas, entities, atoms, errors or non-service subdirectories", async () => {
     const report = await checkFiles(
       {
         "src/api/schemas/orderSchema.ts": "export const orderSchema = 1;\n",
@@ -65,7 +68,14 @@ describe("no-module-code", () => {
         "src/api/atoms/options.ts": "export const options = 1;\n",
         "src/api/errors/NotFound.ts": "export const NotFound = 1;\n",
         "src/web/components/Button.tsx": "export const Button = () => null;\n",
-        "src/api/commands/build.ts": "const a = 1;\n",
+        "src/api/jobs/index.ts": "export const AlephaApiJobs = 1;\n",
+        "src/api/jobs/index.browser.ts": "export const AlephaApiJobs = 1;\n",
+        "src/api/jobs/entities/jobExecutions.ts":
+          "export const jobExecutions = 1;\n",
+        "src/api/jobs/schemas/jobSchema.ts": "export const jobSchema = 1;\n",
+        "src/api/jobs/errors/JobError.ts": "export const JobError = 1;\n",
+        "src/api/jobs/primitives/$job.ts": "export const $job = () => 1;\n",
+        "src/api/workers/sync.ts": "const w = 1;\n",
       },
       RULE,
     );
@@ -125,13 +135,12 @@ describe("no-module-code", () => {
   it("reads more directories through a subclass that extends the list", async () => {
     const report = await checkFiles(
       {
-        "src/cli/commands/build.ts": "const a = 1;\n",
-        "src/cli/tasks/BuildTask.ts": "const b = 1;\n",
+        "src/api/workers/sync.ts": "const a = 1;\n",
       },
       RULE,
       (alepha) =>
         alepha.with({ provide: NoModuleCodeRule, use: WiderNoModuleCodeRule }),
     );
-    expect(report.findings).toHaveLength(2);
+    expect(report.findings).toHaveLength(1);
   });
 });

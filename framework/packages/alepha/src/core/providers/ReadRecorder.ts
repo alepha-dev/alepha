@@ -138,6 +138,7 @@ export class ReadRecorder {
   }
 
   protected captureStack(): string | undefined {
+    // alepha-allow no-bare-error: captures a diagnostic stack trace only, never thrown
     const stack = new Error("read").stack;
     if (!stack) {
       return undefined;

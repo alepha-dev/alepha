@@ -1,4 +1,4 @@
-import { $inject } from "alepha";
+import { $inject, AlephaError } from "alepha";
 import { BadRequestError, ServiceUnavailableError } from "alepha/server";
 
 import type {
@@ -122,7 +122,7 @@ export class GitLabTransport {
         },
       );
       outgoing.on("timeout", () =>
-        outgoing.destroy(new Error("GitLab did not answer in time")),
+        outgoing.destroy(new AlephaError("GitLab did not answer in time")),
       );
       outgoing.on("error", reject);
       if (body) outgoing.write(body);
