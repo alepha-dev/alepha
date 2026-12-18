@@ -350,23 +350,79 @@ export class GitHubClient {
   }
 
   /**
-   * How `head` stands against `base` (#Q5207): GitHub's `ahead_by` and
-   * `behind_by`, the commits of each side the other lacks.
+   * How `head` stands against `base` (#Q5207, #Q5533): GitHub's `ahead_by`
+   * and `behind_by`, plus the tree SHAs of `base`, `head` and their
+   * merge-base so the lander can tell a ghost rebase-merge (same tree as the
+   * default branch tip) from a head genuinely behind `base`.
    */
   async compareCommits(
     token: string,
     repo: { owner: string; name: string },
     base: string,
     head: string,
-  ): Promise<{ aheadBy: number; behindBy: number }> {
+  ): Promise<{
+    aheadBy: number;
+    behindBy: number;
+    baseTreeSha?: string;
+    headTreeSha?: string;
+    mergeBaseTreeSha?: string;
+  }> {
     const data = (
       await this.request(
         "GET",
         `/repos/${this.slug(repo)}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`,
         { auth: { as: "token", token } },
       )
-    ).data as { ahead_by?: number; behind_by?: number };
-    return { aheadBy: data?.ahead_by ?? 0, behindBy: data?.behind_by ?? 0 };
+    ).data as {
+      ahead_by?: number;
+      behind_by?: number;
+      base_commit?: { commit?: { tree?: { sha?: string } } };
+      merge_base_commit?: { commit?: { tree?: { sha?: string } } };
+      commits?: Array<{ sha?: string; commit?: { tree?: { sha?: string } } }>;
+    };
+    const aheadBy = data?.ahead_by ?? 0;
+    const behindBy = data?.behind_by ?? 0;
+    const baseTreeSha =
+      typeof data?.base_commit?.commit?.tree?.sha === "string"
+        ? data.base_commit.commit.tree.sha
+        : undefined;
+    const mergeBaseTreeSha =
+      typeof data?.merge_base_commit?.commit?.tree?.sha === "string"
+        ? data.merge_base_commit.commit.tree.sha
+        : undefined;
+    const commits = Array.isArray(data?.commits) ? data.commits : [];
+    const tip = commits.length > 0 ? commits[commits.length - 1] : undefined;
+    let headTreeSha =
+      tip &&
+      (tip.sha === head || (aheadBy > 0 && commits.length >= aheadBy)) &&
+      typeof tip.commit?.tree?.sha === "string"
+        ? tip.commit.tree.sha
+        : undefined;
+    // GitHub caps `commits` at 250 in compare responses; fall back to reading
+    // the head commit directly only when diverged and the tip was truncated.
+    if (!headTreeSha && behindBy > 0 && aheadBy > 0 && baseTreeSha) {
+      try {
+        const commit = (
+          await this.request<{ commit?: { tree?: { sha?: string } } }>(
+            "GET",
+            `/repos/${this.slug(repo)}/commits/${encodeURIComponent(head)}`,
+            { auth: { as: "token", token } },
+          )
+        ).data;
+        if (typeof commit?.commit?.tree?.sha === "string") {
+          headTreeSha = commit.commit.tree.sha;
+        }
+      } catch {
+        // Leave headTreeSha undefined: caller treats the comparison as behindBase.
+      }
+    }
+    return {
+      aheadBy,
+      behindBy,
+      ...(baseTreeSha ? { baseTreeSha } : {}),
+      ...(headTreeSha ? { headTreeSha } : {}),
+      ...(mergeBaseTreeSha ? { mergeBaseTreeSha } : {}),
+    };
   }
 
   /**
