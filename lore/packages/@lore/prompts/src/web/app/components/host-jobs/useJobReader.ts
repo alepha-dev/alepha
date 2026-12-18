@@ -79,10 +79,21 @@ export const useJobReader = (
             read.current.jobId === id
               ? read.current.next
               : { stdout: 0, stderr: 0 };
-          const part = await api.getJobLog({
-            params: { jobId: id },
-            query: from,
-          });
+          const part = await api.getJobLog(
+            {
+              params: { jobId: id },
+              query: from,
+            },
+            {
+              rules: {
+                "ui.repeated-action": {
+                  enabled: false,
+                  reason:
+                    "chunked log draining reads 1 MB slices back-to-back to stay under response.too-large (#Q5494, #Q5626)",
+                },
+              },
+            },
+          );
           if (signal?.aborted) break;
           // Two reads can be in flight from the same offset (StrictMode runs
           // a dev server's effects twice, a refresh lands on a tick): the
