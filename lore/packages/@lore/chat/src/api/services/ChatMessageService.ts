@@ -298,10 +298,18 @@ export class ChatMessageService {
         { signal: AbortSignal.timeout(ChatMessageService.AFTER_SEND_MS) },
       ),
     );
-    // Who was named and is away hears of it (#Q3931).
+    // Who was named and is away hears of it (#Q3931). In a direct message
+    // room every message is addressed to the other member (#Q5588).
+    const directRecipient = room.directKey
+      ?.split(":")
+      .find((id) => id !== userId);
+    const notifyRecipients =
+      directRecipient && allowedSet.has(directRecipient)
+        ? [...new Set([...parsed.userIds, directRecipient])]
+        : parsed.userIds;
     this.alepha
       .inject(ChatMentionNotifier)
-      .notify(room, message, userId, parsed.userIds);
+      .notify(room, message, userId, notifyRecipients);
     return { message: resource!, mentioned: parsed.userIds };
   }
 
@@ -536,7 +544,7 @@ export class ChatMessageService {
         SELECT ${member.roomId} AS room_id,
           ${member.notifyLevel} AS notify_level,
           COUNT(${message.id}) AS unread,
-          COUNT(${mention.id}) AS mentions
+          COUNT(CASE WHEN ${room.directKey} IS NOT NULL THEN ${message.id} ELSE ${mention.id} END) AS mentions
         FROM ${member}
         JOIN ${room} ON ${room.id} = ${member.roomId}
         JOIN ${message} ON ${message.roomId} = ${member.roomId}

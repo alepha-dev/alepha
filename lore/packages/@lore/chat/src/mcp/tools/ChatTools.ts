@@ -1,7 +1,8 @@
+import { ProjectRoster } from "@lore/core/api";
 import { AttachmentContentService, ProjectTools } from "@lore/core/mcp";
 import { $inject, z } from "alepha";
 import { $tool } from "alepha/mcp";
-import { NotFoundError } from "alepha/server";
+import { BadRequestError, NotFoundError } from "alepha/server";
 
 import { ChatAgentController } from "../../api/controllers/ChatAgentController.ts";
 import { ChatMessageController } from "../../api/controllers/ChatMessageController.ts";
@@ -25,6 +26,7 @@ export class ChatTools {
   protected readonly messages = $inject(ChatMessageController);
   protected readonly agents = $inject(ChatAgentController);
   protected readonly projectTools = $inject(ProjectTools);
+  protected readonly roster = $inject(ProjectRoster);
   protected readonly attachmentContent = $inject(AttachmentContentService);
 
   protected readonly projectParams = {
@@ -54,6 +56,7 @@ export class ChatTools {
             joined: z.boolean(),
             unread: z.integer(),
             mentions: z.integer(),
+            direct: z.text().optional(),
           }),
         ),
       }),
@@ -76,6 +79,9 @@ export class ChatTools {
           joined: room.joined,
           unread: counts.get(room.id)?.unread ?? 0,
           mentions: counts.get(room.id)?.mentions ?? 0,
+          ...(room.direct
+            ? { direct: room.direct.handle ?? room.direct.userId }
+            : {}),
         })),
       };
     },
@@ -83,14 +89,21 @@ export class ChatTools {
 
   chat_message_list = $tool({
     description:
-      "Read a chat room's latest messages, newest first. Pass `before` (a message id from the last page) for the page before it.",
+      "Read a chat room's or direct message's latest messages, newest first. Pass either `room` or `to` (a member's handle). Pass `before` (a message id from the last page) for the page before it.",
     title: "Read chat messages",
     annotations: { readOnlyHint: true },
     schema: {
       params: z.object({
         room: z
           .string()
-          .describe("The room's name, as chat_room_list gives it: `general`."),
+          .describe("The room's name, as chat_room_list gives it: `general`.")
+          .optional(),
+        to: z
+          .string()
+          .describe(
+            "A project member's handle (e.g. `alice` or `@alice`) to read your direct messages with them, in place of `room`.",
+          )
+          .optional(),
         before: z
           .string()
           .describe("A message id: return the messages older than it.")
@@ -119,7 +132,11 @@ export class ChatTools {
       }),
     },
     handler: async ({ params }) => {
-      const { projectId, roomId } = await this.room(params);
+      const target = await this.roomOrDirect(params, false);
+      if (!target) {
+        return { messages: [], hasMore: false };
+      }
+      const { projectId, roomId } = target;
       const page = await this.messages.listChatMessages({
         params: { projectId, roomId },
         query: {
@@ -184,19 +201,26 @@ export class ChatTools {
 
   chat_message_send = $tool({
     description:
-      "Post a message in a chat room, as you. Markdown, 4000 characters at most. `@name` mentions a member who can see the room and notifies them; `@lore`, or a project agent's handle (chat_agent_list), asks that agent, which answers in the room with your rights. `#Q12` references link.",
+      "Post a message in a chat room or direct message, as you. Pass either `room` or `to` (a member's handle; opens the direct room on first send). Markdown, 4000 characters at most. `@name` mentions a member who can see the room and notifies them; `@lore`, or a project agent's handle (chat_agent_list), asks that agent, which answers in the room with your rights. `#Q12` references link.",
     title: "Send a chat message",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: z.object({
-        room: z.string().describe("The room's name: `general`."),
+        room: z.string().describe("The room's name: `general`.").optional(),
+        to: z
+          .string()
+          .describe(
+            "A project member's handle (e.g. `alice` or `@alice`) to send a direct message to, in place of `room`.",
+          )
+          .optional(),
         body: z.string().describe("The message, in Markdown."),
         ...this.projectParams,
       }),
       result: z.object({ id: z.text() }),
     },
     handler: async ({ params }) => {
-      const { projectId, roomId } = await this.room(params);
+      const target = await this.roomOrDirect(params, true);
+      const { projectId, roomId } = target!;
       const sent = await this.messages.sendChatMessage({
         params: { projectId, roomId },
         body: { body: params.body },
@@ -472,6 +496,66 @@ export class ChatTools {
       );
     }
     return { projectId, agentId: agent.id };
+  }
+
+  /**
+   * Resolve either a named room or a direct message with a member handle
+   * (`to`). When `createIfMissing` is true (send), opens the direct room on
+   * first send; when false (list), returns `undefined` if no direct room exists
+   * yet so read-only calls create nothing.
+   */
+  protected async roomOrDirect(
+    params: {
+      room?: string;
+      to?: string;
+      project?: number;
+      project_name?: string;
+    },
+    createIfMissing: boolean,
+  ): Promise<{ projectId: number; roomId: string } | undefined> {
+    if (params.room && params.to) {
+      throw new BadRequestError("Pass either `room` or `to`, not both.");
+    }
+    if (!params.room && !params.to) {
+      throw new BadRequestError("Pass `room` or `to`.");
+    }
+    if (params.room) {
+      return this.room({
+        room: params.room,
+        project: params.project,
+        project_name: params.project_name,
+      });
+    }
+    const projectId = await this.projectTools.resolveProjectId(
+      params.project,
+      params.project_name,
+    );
+    const wanted = params.to!.trim().replace(/^@/, "").toLowerCase();
+    const roster = await this.roster.of(projectId);
+    const member = roster.find(
+      (it) =>
+        it.name.toLowerCase() === wanted ||
+        it.userId.toLowerCase() === wanted ||
+        it.label.toLowerCase() === wanted,
+    );
+    if (!member) {
+      throw new NotFoundError(`Member "${params.to}" not found`);
+    }
+    if (createIfMissing) {
+      const direct = await this.rooms.openDirectChatRoom({
+        params: { projectId },
+        body: { userId: member.userId },
+      });
+      return { projectId, roomId: direct.id };
+    }
+    const rooms = await this.rooms.listChatRooms({ params: { projectId } });
+    const existing = rooms.items.find(
+      (it) => it.direct?.userId === member.userId,
+    );
+    if (!existing) {
+      return undefined;
+    }
+    return { projectId, roomId: existing.id };
   }
 
   /**

@@ -21,6 +21,16 @@ export const chatRoomResourceSchema = z.object({
   joined: z.boolean(),
   notifyLevel: z.enum(["mentions", "muted"]).optional(),
   /**
+   * Present on a two-person direct message room (#Q5588), identifying the
+   * other member for display in the sidebar, header, CLI and MCP.
+   */
+  direct: z
+    .object({
+      userId: z.uuid(),
+      handle: z.text().optional(),
+    })
+    .optional(),
+  /**
    * The newest message, for the room list's preview: its first line, cut
    * at {@link CHAT_PREVIEW_LENGTH} characters. Absent in a room nobody has
    * written in.
