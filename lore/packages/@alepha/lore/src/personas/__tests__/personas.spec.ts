@@ -412,4 +412,33 @@ describe("@alepha/lore/personas", () => {
     expect((await open(host, "x.y")).status).toBe(404);
     await alepha.stop();
   });
+
+  it("mints session tokens via tokensFor() using the same account and hook path (#Q5643)", async () => {
+    seen.length = 0;
+    const { alepha } = await boot();
+    const personas = alepha.inject(PersonaSignInService);
+
+    const spent = await personas.spend(await ticket(alepha));
+    const result = await personas.tokensFor(spent.persona, "app");
+
+    expect(result.access_token).toBeTruthy();
+    expect(result.user).toMatchObject({
+      email: lea.email,
+      firstName: "Léa",
+      lastName: "Martin",
+      roles: ["manager"],
+      enabled: true,
+    });
+    expect(seen).toEqual([{ email: lea.email, persona: "41", team: "north" }]);
+
+    const { users, identities } = await accounts(alepha);
+    expect(users).toHaveLength(1);
+    expect(identities).toEqual([
+      expect.objectContaining({
+        provider: "lore-persona",
+        providerUserId: "users:41",
+      }),
+    ]);
+    await alepha.stop();
+  });
 });
