@@ -360,4 +360,246 @@ describe("AgentsSidebar (#Q5590)", () => {
     expect(separator).toBeTruthy();
     expect(separator.getAttribute("data-slot")).toBe("separator");
   });
+
+  it("shows empty Pinned Drop here target during drag and pins on drop (#Q5609)", async ({
+    expect,
+  }) => {
+    const now = new Date();
+    const pinCalls: Array<{ roomId: string; pinned: boolean }> = [];
+    const opened: string[] = [];
+    const items: AgentSessionListItem[] = [
+      makeItem("00000000-0000-4000-8000-000000000010", now, {
+        title: "Unpinned today",
+      }),
+    ];
+
+    class FakeLinkProvider extends LinkProvider {
+      override client(): any {
+        return virtualClientFake({
+          listAssistantConversations: async () => ({
+            items,
+            hasMore: false,
+          }),
+          setAssistantConversationPinned: async (args: {
+            params: { roomId: string };
+            body: { pinned: boolean };
+          }) => {
+            pinCalls.push({
+              roomId: args.params.roomId,
+              pinned: args.body.pinned,
+            });
+            return { id: args.params.roomId, pinned: args.body.pinned };
+          },
+        });
+      }
+    }
+
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(Routes);
+    alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({ capabilities: ["chat"] }),
+    );
+    publishAssistantRuntime({
+      project: { id: 1, slug: "acme", title: "Acme" },
+      available: true,
+      agents: [],
+      selectedAgent: undefined,
+      selectAgent: () => {},
+      syncAgentForConversation: () => {},
+      chat: { loading: false } as never,
+      effectiveSource: "read",
+      restarting: false,
+      inspectorOpen: true,
+      setInspectorOpen: () => {},
+      toggleInspector: () => {},
+      focusStep: () => {},
+      panelKey: 0,
+      title: "Lore",
+      panelProps: {} as never,
+      expandedEmptyHero: null,
+      renderMessageActions: () => null,
+      onRestartWarmSession: () => {},
+      onNewSession: () => {},
+      onOpenConversation: (id) => opened.push(id),
+    });
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <SidebarProvider>
+          <AgentsSidebar />
+        </SidebarProvider>
+      </AlephaContext.Provider>,
+    );
+
+    const rowButton = await screen.findByText("Unpinned today");
+    const rowItem = rowButton.closest("li")!;
+    expect(rowItem.getAttribute("draggable")).toBe("true");
+
+    // Idle with no pinned sessions: Pinned section is omitted.
+    expect(screen.queryByTestId("agents-group-pinned")).toBeNull();
+    expect(screen.queryByTestId("agents-pinned-drop-target")).toBeNull();
+
+    // Drag start reveals expanded Pinned section with "Drop here" target
+    // on the next animation frame so drag-image capture never shifts layout.
+    fireEvent.dragStart(rowItem);
+    const dropTarget = await screen.findByTestId("agents-pinned-drop-target");
+    expect(dropTarget.textContent).toContain("Drop here");
+
+    // Ending drag without dropping hides the empty Pinned target again.
+    fireEvent.dragEnd(rowItem);
+    expect(screen.queryByTestId("agents-group-pinned")).toBeNull();
+
+    // Dragging and dropping onto the empty Pinned target calls pin(id, true).
+    fireEvent.dragStart(rowItem);
+    const pinnedZone = await screen.findByTestId("agents-group-pinned");
+    fireEvent.dragOver(pinnedZone);
+    expect(pinnedZone.getAttribute("data-drop-active")).toBe("true");
+    fireEvent.drop(pinnedZone);
+
+    await waitFor(() => {
+      expect(pinCalls).toEqual([
+        { roomId: "00000000-0000-4000-8000-000000000010", pinned: true },
+      ]);
+    });
+
+    // Clicking the draggable row and opening its ellipsis menu still work.
+    fireEvent.click(screen.getByText("Unpinned today"));
+    expect(opened).toEqual(["00000000-0000-4000-8000-000000000010"]);
+    fireEvent.click(screen.getByTestId("assistant-rail-actions"));
+    expect(await screen.findByTestId("assistant-rail-pin-action")).toBeTruthy();
+  });
+
+  it("supports drag-to-pin when Pinned is non-empty, drag-to-unpin, and ignores same-zone drops (#Q5609)", async ({
+    expect,
+  }) => {
+    const now = new Date();
+    const pinCalls: Array<{ roomId: string; pinned: boolean }> = [];
+    const items: AgentSessionListItem[] = [
+      makeItem("00000000-0000-4000-8000-000000000021", now, {
+        title: "Already pinned",
+        pinned: true,
+        pinnedAt: now.toISOString(),
+      }),
+      makeItem("00000000-0000-4000-8000-000000000022", now, {
+        title: "Still unpinned",
+      }),
+    ];
+
+    class FakeLinkProvider extends LinkProvider {
+      override client(): any {
+        return virtualClientFake({
+          listAssistantConversations: async () => ({
+            items,
+            hasMore: false,
+          }),
+          setAssistantConversationPinned: async (args: {
+            params: { roomId: string };
+            body: { pinned: boolean };
+          }) => {
+            pinCalls.push({
+              roomId: args.params.roomId,
+              pinned: args.body.pinned,
+            });
+            return { id: args.params.roomId, pinned: args.body.pinned };
+          },
+        });
+      }
+    }
+
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(Routes);
+    alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({ capabilities: ["chat"] }),
+    );
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <SidebarProvider>
+          <AgentsSidebar />
+        </SidebarProvider>
+      </AlephaContext.Provider>,
+    );
+
+    const pinnedItem = (await screen.findByText("Already pinned")).closest(
+      "li",
+    )!;
+    const unpinnedItem = screen.getByText("Still unpinned").closest("li")!;
+    const pinnedZone = screen.getByTestId("agents-group-pinned");
+    const unpinnedZone = screen.getByTestId("agents-unpinned-zone");
+
+    // Dropping an already-pinned session onto Pinned is a no-op.
+    fireEvent.dragStart(pinnedItem);
+    fireEvent.dragOver(pinnedZone);
+    expect(pinnedZone.getAttribute("data-drop-active")).toBe("false");
+    fireEvent.drop(pinnedZone);
+    expect(pinCalls).toEqual([]);
+
+    // Dropping an unpinned session onto Unpinned is a no-op.
+    fireEvent.dragStart(unpinnedItem);
+    fireEvent.dragOver(unpinnedZone);
+    expect(unpinnedZone.getAttribute("data-drop-active")).toBe("false");
+    fireEvent.drop(unpinnedZone);
+    expect(pinCalls).toEqual([]);
+
+    // Drag unpinned session onto non-empty Pinned zone -> pins it.
+    fireEvent.dragStart(unpinnedItem);
+    await waitFor(() => {
+      expect(unpinnedItem.className).toContain("opacity-50");
+    });
+    fireEvent.dragOver(pinnedZone);
+    expect(pinnedZone.getAttribute("data-drop-active")).toBe("true");
+    fireEvent.drop(pinnedZone);
+    await waitFor(() => {
+      expect(pinCalls).toEqual([
+        { roomId: "00000000-0000-4000-8000-000000000022", pinned: true },
+      ]);
+      expect(
+        screen
+          .getByText("Already pinned")
+          .closest("li")
+          ?.getAttribute("draggable"),
+      ).toBe("true");
+    });
+
+    // Drag pinned session onto Unpinned zone -> unpins it.
+    const refreshedPinnedItem = screen
+      .getByText("Already pinned")
+      .closest("li")!;
+    const refreshedUnpinnedZone = screen.getByTestId("agents-unpinned-zone");
+    fireEvent.dragStart(refreshedPinnedItem);
+    await waitFor(() => {
+      expect(refreshedPinnedItem.className).toContain("opacity-50");
+    });
+    fireEvent.dragOver(refreshedUnpinnedZone);
+    expect(refreshedUnpinnedZone.getAttribute("data-drop-active")).toBe("true");
+    fireEvent.drop(refreshedUnpinnedZone);
+    await waitFor(() => {
+      expect(pinCalls).toEqual([
+        { roomId: "00000000-0000-4000-8000-000000000022", pinned: true },
+        { roomId: "00000000-0000-4000-8000-000000000021", pinned: false },
+      ]);
+    });
+  });
 });
