@@ -30,7 +30,7 @@ import {
   stackProject,
 } from "../apps/AppStore.ts";
 import { AppSupervisor } from "../apps/AppSupervisor.ts";
-import { containerName } from "../apps/DockerClient.ts";
+import { containerName, RESTORE_TEST_LABEL } from "../apps/DockerClient.ts";
 import { Backups } from "../backups/Backups.ts";
 import {
   type BackupTarget,
@@ -47,6 +47,7 @@ import {
   planRetention,
   type RetentionRules,
 } from "../backups/retention.ts";
+import { inspectionOk, verify as verifySqlite } from "../backups/sqlite.ts";
 import { ControlRefusal } from "../control/ControlServer.ts";
 import { Ledger } from "../daemon/Ledger.ts";
 import { compose, composeCommand } from "./compose.ts";
@@ -165,6 +166,7 @@ export class StackBackups {
   protected readonly supervisor = $inject(AppSupervisor);
   protected readonly ledger = $inject(Ledger);
   protected readonly running = new Set<string>();
+  protected readonly verifying = new Set<string>();
 
   protected target(): BackupTarget {
     const store = this.backups.target();
@@ -525,6 +527,351 @@ export class StackBackups {
   }
 
   /**
+   * Sweep leftover throwaway restore-test containers on Bay startup (in case
+   * Bay died mid-test) (#Q5436).
+   */
+  public async sweepRestoreTests(): Promise<number> {
+    const ids = await this.supervisor.docker.listByLabel(
+      `${RESTORE_TEST_LABEL}=1`,
+    );
+    for (const id of ids) {
+      await this.supervisor.docker.removeContainer(id);
+    }
+    if (ids.length) {
+      this.log.info("Swept leftover stack restore-test containers", {
+        count: ids.length,
+      });
+    }
+    return ids.length;
+  }
+
+  /**
+   * Restore-test a stack service's newest (or named) dump in an isolated
+   * throwaway container (`--network none`, no published port, no live volume,
+   * using the live container's image ID) — or via SQLite `integrity_check` for
+   * SQLite hooks (#Q5436). Never touches the live service.
+   */
+  public verify(
+    stack: string,
+    env: string,
+    service: string,
+    key?: string,
+  ): Promise<{
+    key: string;
+    ok: boolean;
+    durationMs: number;
+    counts?: {
+      tables: number;
+      foreignKeys?: number;
+      indexes?: number;
+      sequences?: number;
+    };
+  }> {
+    return this.ledger.run(
+      `verify backup ${appKey(service, env)} of ${stack}`,
+      () => this.runVerify(stack, env, service, key),
+    );
+  }
+
+  protected async runVerify(
+    stack: string,
+    env: string,
+    service: string,
+    key?: string,
+  ): Promise<{
+    key: string;
+    ok: boolean;
+    durationMs: number;
+    counts?: {
+      tables: number;
+      foreignKeys?: number;
+      indexes?: number;
+      sequences?: number;
+    };
+  }> {
+    const member = this.member(stack, env, service);
+    const memberKey = appKey(member.name, env);
+    const hook = member.stackBackup as StackBackup;
+    if ("command" in hook && !hook.restore) {
+      throw new ControlRefusal(
+        `service ${service} declares no x-lore.backup.restore: cannot restore-test a command hook without one`,
+      );
+    }
+    if (this.verifying.has(memberKey)) {
+      throw new ControlRefusal(
+        `a restore test of ${stackKey(stack, env)} ${service} is already running`,
+        409,
+      );
+    }
+    this.verifying.add(memberKey);
+    const started = Date.now();
+    const at = new Date().toISOString();
+    let chosen = key ?? "";
+    const work = this.workDir(stack, env);
+    const raw = join(work, `${randomBytes(6).toString("hex")}.verify`);
+    try {
+      const target = this.target();
+      chosen = key ?? (await this.list(stack, env, service))[0]?.key ?? "";
+      if (!chosen)
+        throw new ControlRefusal(`service ${service} has no backup yet`, 404);
+      if (!chosen.startsWith(this.prefix(stack, env, service)))
+        throw new ControlRefusal(
+          `${chosen} is not a backup of ${stackKey(stack, env)} ${service}`,
+        );
+      const manifest = await this.manifest(target, chosen);
+      if (
+        manifest.stack !== stack ||
+        manifest.env !== env ||
+        manifest.service !== service ||
+        manifest.kind !== kindOf(hook)
+      )
+        throw new ControlRefusal(
+          `${chosen} is a ${manifest.kind} dump of ${manifest.stack}/${manifest.env} ${manifest.service}, not one this service restores`,
+        );
+
+      // Download, gunzip, and verify sha256 against the signed manifest.
+      const sha256 = createHash("sha256");
+      await pipeline(
+        Readable.fromWeb((await target.stream(chosen)) as any),
+        createGunzip(),
+        async function* (source) {
+          for await (const chunk of source) {
+            sha256.update(chunk);
+            yield chunk;
+          }
+        },
+        createWriteStream(raw, { mode: 0o600 }),
+      );
+      if (sha256.digest("hex") !== manifest.sha256)
+        throw new Error(
+          `${chosen} does not match its manifest: it was changed after it was taken`,
+        );
+
+      let counts:
+        | {
+            tables: number;
+            foreignKeys?: number;
+            indexes?: number;
+            sequences?: number;
+          }
+        | undefined;
+
+      if ("sqlite" in hook) {
+        const inspection = verifySqlite(raw);
+        if (!inspectionOk(inspection))
+          throw new Error(
+            `sqlite restore test failed integrity_check: ${inspection.integrity}`,
+          );
+        counts = { tables: inspection.tables };
+      } else {
+        // Read-only inspect of the live container to pin the exact running image ID.
+        const liveContainer = containerName(memberKey);
+        const liveInfo = await this.supervisor.docker.inspect(liveContainer);
+        const imageId = liveInfo?.Image;
+        if (typeof imageId !== "string" || !imageId) {
+          throw new Error(
+            `cannot determine image ID of live container ${liveContainer}`,
+          );
+        }
+        const testContainer = `bay-restore-test-${randomBytes(6).toString("hex")}`;
+        if ("postgres" in hook) {
+          const password = randomBytes(16).toString("hex");
+          try {
+            await this.supervisor.docker.create(testContainer, {
+              key: testContainer,
+              image: imageId,
+              env: {
+                POSTGRES_USER: hook.postgres.user,
+                POSTGRES_DB: hook.postgres.db,
+                POSTGRES_PASSWORD: password,
+              },
+              mounts: [],
+              noNetwork: true,
+              noRestart: true,
+              extraLabels: { [RESTORE_TEST_LABEL]: "1" },
+            });
+            await this.waitPgReady(
+              testContainer,
+              hook.postgres.user,
+              hook.postgres.db,
+            );
+            await this.exec(
+              testContainer,
+              [
+                "pg_restore",
+                "--clean",
+                "--if-exists",
+                "--no-owner",
+                "--single-transaction",
+                "-U",
+                hook.postgres.user,
+                "-d",
+                hook.postgres.db,
+              ],
+              { stdin: raw, env: { PGPASSWORD: password } },
+            );
+            counts = await this.postgresCounts(
+              testContainer,
+              hook.postgres.user,
+              hook.postgres.db,
+              password,
+            );
+          } finally {
+            await this.supervisor.docker
+              .removeContainer(testContainer)
+              .catch(() => {});
+          }
+        } else {
+          // Command hook with restore: keep the throwaway --network none container
+          // alive for the exec even if the image's default CMD exits immediately.
+          try {
+            await this.supervisor.docker.create(testContainer, {
+              key: testContainer,
+              image: imageId,
+              cmd: ["sh", "-c", "sleep 3600"],
+              env: {},
+              mounts: [],
+              noNetwork: true,
+              noRestart: true,
+              extraLabels: { [RESTORE_TEST_LABEL]: "1" },
+            });
+            await this.exec(testContainer, ["sh", "-c", hook.restore!], {
+              stdin: raw,
+            });
+          } finally {
+            await this.supervisor.docker
+              .removeContainer(testContainer)
+              .catch(() => {});
+          }
+        }
+      }
+
+      const durationMs = Date.now() - started;
+      await this.store
+        .patch(memberKey, (a) => {
+          a.backup ??= {};
+          a.backup.lastVerify = {
+            at,
+            key: chosen,
+            ok: true,
+            durationMs,
+            ...(counts ? { counts } : {}),
+          };
+        })
+        .catch(() => {});
+      this.log.info("Stack service restore test passed", {
+        stack: stackKey(stack, env),
+        service,
+        key: chosen,
+        durationMs,
+        ...(counts ? { counts } : {}),
+      });
+      return {
+        key: chosen,
+        ok: true,
+        durationMs,
+        ...(counts ? { counts } : {}),
+      };
+    } catch (error) {
+      const durationMs = Date.now() - started;
+      const message = (error as Error).message.slice(0, 500);
+      await this.store
+        .patch(memberKey, (a) => {
+          a.backup ??= {};
+          a.backup.lastVerify = {
+            at,
+            key: chosen,
+            ok: false,
+            error: message,
+            durationMs,
+          };
+        })
+        .catch(() => {});
+      this.log.error("Stack service restore test failed", {
+        stack: stackKey(stack, env),
+        service,
+        key: chosen,
+        durationMs,
+        error,
+      });
+      throw error;
+    } finally {
+      this.verifying.delete(memberKey);
+      rmSync(raw, { force: true });
+    }
+  }
+
+  protected async waitPgReady(
+    container: string,
+    user: string,
+    db: string,
+    timeoutMs = 30_000,
+  ): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    let lastError = "";
+    while (Date.now() < deadline) {
+      try {
+        // Probe TCP loopback (`-h 127.0.0.1`) so we do not race Postgres's
+        // temporary Unix-socket-only server during docker-entrypoint initdb.
+        await this.exec(container, [
+          "pg_isready",
+          "-h",
+          "127.0.0.1",
+          "-U",
+          user,
+          "-d",
+          db,
+        ]);
+        return;
+      } catch (error) {
+        lastError = (error as Error).message;
+        await Bun.sleep(250);
+      }
+    }
+    throw new Error(
+      `throwaway postgres ${container} did not become ready within ${timeoutMs}ms: ${lastError}`,
+    );
+  }
+
+  protected async postgresCounts(
+    container: string,
+    user: string,
+    db: string,
+    password: string,
+  ): Promise<{
+    tables: number;
+    foreignKeys: number;
+    indexes: number;
+    sequences: number;
+  }> {
+    const sql = [
+      "SELECT",
+      "(SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'),",
+      "(SELECT count(*) FROM information_schema.table_constraints WHERE constraint_type = 'FOREIGN KEY' AND table_schema = 'public'),",
+      "(SELECT count(*) FROM pg_indexes WHERE schemaname = 'public'),",
+      "(SELECT count(*) FROM information_schema.sequences WHERE sequence_schema = 'public');",
+    ].join(" ");
+    const out = await this.execCapture(
+      container,
+      ["psql", "-U", user, "-d", db, "-t", "-A", "-c", sql],
+      { env: { PGPASSWORD: password } },
+    );
+    const parts = out
+      .trim()
+      .split("|")
+      .map((n) => Number.parseInt(n.trim(), 10));
+    if (parts.length !== 4 || parts.some((n) => Number.isNaN(n))) {
+      throw new Error(`unexpected postgres count output: "${out.trim()}"`);
+    }
+    return {
+      tables: parts[0]!,
+      foreignKeys: parts[1]!,
+      indexes: parts[2]!,
+      sequences: parts[3]!,
+    };
+  }
+
+  /**
    * Put a dump back in place of the service's live data: the newest, or
    * the one named. Refuses a dump whose manifest is missing, not signed
    * with this target's key, or not of this service.
@@ -773,17 +1120,22 @@ export class StackBackups {
     }
   }
 
-  /** `docker exec` in a service's container, its stdin and stdout files. */
+  /** `docker exec` in a service's container, its stdin, stdout files, and env. */
   protected async exec(
     container: string,
     argv: string[],
-    io: { stdin?: string; stdout?: string } = {},
+    io: { stdin?: string; stdout?: string; env?: Record<string, string> } = {},
   ): Promise<void> {
+    const envFlags = Object.entries(io.env ?? {}).flatMap(([k, v]) => [
+      "-e",
+      `${k}=${v}`,
+    ]);
     const proc = Bun.spawn(
       [
         composeCommand.bin,
         "exec",
         ...(io.stdin ? ["-i"] : []),
+        ...envFlags,
         container,
         ...argv,
       ],
@@ -798,5 +1150,35 @@ export class StackBackups {
       throw new Error(
         `${argv.join(" ")} in ${container} failed: ${err.trim().split("\n").slice(-5).join("\n")}`,
       );
+  }
+
+  /** `docker exec` capturing stdout as text. */
+  protected async execCapture(
+    container: string,
+    argv: string[],
+    io: { env?: Record<string, string> } = {},
+  ): Promise<string> {
+    const envFlags = Object.entries(io.env ?? {}).flatMap(([k, v]) => [
+      "-e",
+      `${k}=${v}`,
+    ]);
+    const proc = Bun.spawn(
+      [composeCommand.bin, "exec", ...envFlags, container, ...argv],
+      {
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+    const [stdout, err, code] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    if (code !== 0)
+      throw new Error(
+        `${argv.join(" ")} in ${container} failed: ${err.trim().split("\n").slice(-5).join("\n")}`,
+      );
+    return stdout;
   }
 }

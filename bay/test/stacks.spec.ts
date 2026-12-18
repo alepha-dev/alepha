@@ -18,6 +18,7 @@ import { Alepha } from "alepha";
 import { AppDeployer } from "../src/apps/AppDeployer.ts";
 import { AppStore } from "../src/apps/AppStore.ts";
 import { stackAppEnv } from "../src/apps/AppSupervisor.ts";
+import { createBody, RESTORE_TEST_LABEL } from "../src/apps/DockerClient.ts";
 import { Backups } from "../src/backups/Backups.ts";
 import { type BackupTarget, DirTarget } from "../src/backups/BackupTarget.ts";
 import { stdinAssignments } from "../src/commands/StacksCommand.ts";
@@ -997,6 +998,375 @@ describe("stack service dumps", () => {
     );
     expect(updated.backup?.lastVerify?.ok).toBe(true);
     expect(updated.backup?.declared).toEqual({ schedule: { every: "2h" } });
+  });
+
+  it("restore-tests postgres dumps in a throwaway --network none container using the live image ID without touching the live container (#Q5436)", async () => {
+    const { createHash, createHmac } = await import("node:crypto");
+    const { gzipSync } = await import("node:zlib");
+    const { Database } = await import("bun:sqlite");
+
+    // Verify createBody produces HostConfig.NetworkMode="none" with NO NetworkingConfig.
+    const body = createBody({
+      key: "bay-restore-test-1",
+      image: "sha256:deadbeef",
+      env: {
+        POSTGRES_USER: "lore",
+        POSTGRES_DB: "lore",
+        POSTGRES_PASSWORD: "pw",
+      },
+      mounts: [],
+      noNetwork: true,
+      noRestart: true,
+      extraLabels: { [RESTORE_TEST_LABEL]: "1" },
+    });
+    expect(body.HostConfig.NetworkMode).toBe("none");
+    expect(body.HostConfig.RestartPolicy).toEqual({ Name: "no" });
+    expect(body.HostConfig.Mounts).toEqual([]);
+    expect(body.NetworkingConfig).toBeUndefined();
+    expect(body.ExposedPorts).toBeUndefined();
+    expect(body.Labels[RESTORE_TEST_LABEL]).toBe("1");
+
+    const alepha = Alepha.create();
+    const config = alepha.inject(ConfigStore);
+    config.platform = "linux";
+    await config.load(join(dir, "config.json"));
+    await alepha.inject(StateStore).load(join(dir, "state.json"));
+    const target = new DirTarget(join(dir, "backups-verify"));
+    alepha.inject(Backups).targetOverride = target;
+    const stacks = alepha.inject(Stacks);
+    stacks.use(join(dir, "data"));
+    const store = alepha.inject(AppStore);
+    const stackBackups = alepha.inject(StackBackups);
+
+    await store.upsert({
+      name: "lore.db",
+      env: "next",
+      domains: [],
+      release: "revision 4",
+      port: 5432,
+      runtime: "image",
+      image: "postgres@sha256:abc",
+      static: false,
+      stack: "lore",
+      service: "db",
+      serviceKind: "service",
+      stackBackup: { postgres: { user: "lore", db: "lore" } },
+    });
+
+    // Write a validly signed dump to target.
+    const dumpBytes = Buffer.from("PGDMP-fake-custom-dump");
+    const key = "stacks/lore-next/db/2026-12-18T00-00-00.000Z.dump.gz";
+    await target.put(key, gzipSync(dumpBytes));
+    const manifestBody = {
+      stack: "lore",
+      env: "next",
+      service: "db",
+      kind: "postgres" as const,
+      at: "2026-12-18T00:00:00.000Z",
+      bytes: dumpBytes.length,
+      sha256: createHash("sha256").update(dumpBytes).digest("hex"),
+      excludes: [],
+    };
+    const sig = createHmac("sha256", target.signingKey)
+      .update(
+        JSON.stringify([
+          manifestBody.stack,
+          manifestBody.env,
+          manifestBody.service,
+          manifestBody.kind,
+          manifestBody.at,
+          manifestBody.bytes,
+          manifestBody.sha256,
+          manifestBody.excludes,
+        ]),
+      )
+      .digest("hex");
+    await target.put(
+      `${key}.json`,
+      JSON.stringify({ ...manifestBody, signature: sig }),
+    );
+
+    const created: Array<{ name: string; spec: any }> = [];
+    const removed: string[] = [];
+    const execContainers: string[] = [];
+    const execArgs: Array<{
+      container: string;
+      argv: string[];
+      env?: Record<string, string>;
+    }> = [];
+    const liveName = "bay-lore.db-next";
+
+    const dockerStub = {
+      inspect: async (name: string) => {
+        expect(name).toBe(liveName);
+        return { Image: "sha256:live-postgres-17-image-id" };
+      },
+      create: async (name: string, spec: any) => {
+        created.push({ name, spec });
+      },
+      removeContainer: async (name: string) => {
+        removed.push(name);
+      },
+      listByLabel: async (label: string) => {
+        expect(label).toBe(`${RESTORE_TEST_LABEL}=1`);
+        return ["stale-test-1", "stale-test-2"];
+      },
+    };
+    (stackBackups as any).supervisor = { docker: dockerStub };
+    (stackBackups as any).exec = async (
+      container: string,
+      argv: string[],
+      io: { stdin?: string; env?: Record<string, string> } = {},
+    ) => {
+      execContainers.push(container);
+      execArgs.push({ container, argv, env: io.env });
+    };
+    (stackBackups as any).execCapture = async (
+      container: string,
+      argv: string[],
+      io: { env?: Record<string, string> } = {},
+    ) => {
+      execContainers.push(container);
+      execArgs.push({ container, argv, env: io.env });
+      return "42|18|95|12\n";
+    };
+
+    const result = await stackBackups.verify("lore", "next", "db");
+    expect(result.ok).toBe(true);
+    expect(result.key).toBe(key);
+    expect(result.counts).toEqual({
+      tables: 42,
+      foreignKeys: 18,
+      indexes: 95,
+      sequences: 12,
+    });
+
+    // Live container was NEVER executed in, NEVER removed, and NO volumes/networks shared.
+    expect(execContainers.every((c) => c !== liveName)).toBe(true);
+    expect(created.length).toBe(1);
+    expect(created[0]!.spec.image).toBe("sha256:live-postgres-17-image-id");
+    expect(created[0]!.spec.noNetwork).toBe(true);
+    expect(created[0]!.spec.noRestart).toBe(true);
+    expect(created[0]!.spec.mounts).toEqual([]);
+    expect(created[0]!.spec.extraLabels).toEqual({ [RESTORE_TEST_LABEL]: "1" });
+    expect(created[0]!.spec.env.POSTGRES_USER).toBe("lore");
+    expect(created[0]!.spec.env.POSTGRES_DB).toBe("lore");
+    expect(
+      created[0]!.spec.env.POSTGRES_PASSWORD.length,
+    ).toBeGreaterThanOrEqual(16);
+    // PGPASSWORD passed on pg_restore and psql execs; pg_isready probes TCP 127.0.0.1.
+    const pgReadyCall = execArgs.find((c) => c.argv[0] === "pg_isready")!;
+    expect(pgReadyCall.argv).toContain("-h");
+    expect(pgReadyCall.argv).toContain("127.0.0.1");
+    const pgRestoreCall = execArgs.find((c) => c.argv[0] === "pg_restore")!;
+    expect(pgRestoreCall.env?.PGPASSWORD).toBe(
+      created[0]!.spec.env.POSTGRES_PASSWORD,
+    );
+    expect(pgRestoreCall.argv).toContain("--single-transaction");
+    // Throwaway container cleaned up.
+    expect(removed).toEqual([created[0]!.name]);
+
+    // Stored on member record and surfaced in summary().
+    const rec = store.get("lore.db/next")!;
+    expect(rec.backup?.lastVerify).toMatchObject({
+      key,
+      ok: true,
+      counts: { tables: 42, foreignKeys: 18, indexes: 95, sequences: 12 },
+    });
+    expect(
+      (await stackBackups.summary("lore", "next", "db")).lastVerify?.ok,
+    ).toBe(true);
+
+    // Startup sweep removes leftover restore-test containers.
+    removed.length = 0;
+    expect(await stackBackups.sweepRestoreTests()).toBe(2);
+    expect(removed).toEqual(["stale-test-1", "stale-test-2"]);
+
+    // Failure during docker.create/start still cleans up the throwaway container.
+    removed.length = 0;
+    const origCreate = dockerStub.create;
+    dockerStub.create = async () => {
+      throw new Error("start failed");
+    };
+    expect(
+      await failure(() => stackBackups.verify("lore", "next", "db")),
+    ).toContain("start failed");
+    expect(removed.length).toBe(1);
+    dockerStub.create = origCreate;
+
+    // Failure during pg_restore still removes throwaway container and records lastVerify.ok = false.
+    removed.length = 0;
+    (stackBackups as any).exec = async (_c: string, argv: string[]) => {
+      if (argv[0] === "pg_restore") throw new Error("constraint violation");
+    };
+    expect(
+      await failure(() => stackBackups.verify("lore", "next", "db")),
+    ).toContain("constraint violation");
+    expect(removed.length).toBe(1);
+    expect(store.get("lore.db/next")!.backup?.lastVerify).toMatchObject({
+      key,
+      ok: false,
+      error: "constraint violation",
+    });
+
+    // Manifest signature failure (ControlRefusal) also records lastVerify.ok = false (no silent loop).
+    await target.put(
+      `${key}.json`,
+      JSON.stringify({ ...manifestBody, signature: "00".repeat(32) }),
+    );
+    expect(
+      await failure(() => stackBackups.verify("lore", "next", "db")),
+    ).toContain("not signed with this target's key");
+    expect(store.get("lore.db/next")!.backup?.lastVerify).toMatchObject({
+      key,
+      ok: false,
+    });
+    expect(store.get("lore.db/next")!.backup?.lastVerify?.error).toContain(
+      "not signed with this target's key",
+    );
+
+    // SQLite verify runs PRAGMA integrity_check with zero Docker calls.
+    await store.upsert({
+      name: "lore.lite",
+      env: "next",
+      domains: [],
+      release: "revision 4",
+      port: 0,
+      runtime: "image",
+      image: "app@sha256:abc",
+      static: false,
+      stack: "lore",
+      service: "lite",
+      serviceKind: "service",
+      stackBackup: { sqlite: "/data/app.db" },
+    });
+    const sqPath = join(dir, "test.db");
+    const db = new Database(sqPath, { create: true });
+    db.run(
+      "CREATE TABLE items (id INTEGER PRIMARY KEY); INSERT INTO items VALUES (1);",
+    );
+    db.close(true);
+    const sqBytes = readFileSync(sqPath);
+    const sqKey = "stacks/lore-next/lite/2026-12-18T00-00-00.000Z.dump.gz";
+    await target.put(sqKey, gzipSync(sqBytes));
+    const sqManifest = {
+      stack: "lore",
+      env: "next",
+      service: "lite",
+      kind: "sqlite" as const,
+      at: "2026-12-18T00:00:00.000Z",
+      bytes: sqBytes.length,
+      sha256: createHash("sha256").update(sqBytes).digest("hex"),
+      excludes: [],
+    };
+    const sqSig = createHmac("sha256", target.signingKey)
+      .update(
+        JSON.stringify([
+          sqManifest.stack,
+          sqManifest.env,
+          sqManifest.service,
+          sqManifest.kind,
+          sqManifest.at,
+          sqManifest.bytes,
+          sqManifest.sha256,
+          sqManifest.excludes,
+        ]),
+      )
+      .digest("hex");
+    await target.put(
+      `${sqKey}.json`,
+      JSON.stringify({ ...sqManifest, signature: sqSig }),
+    );
+    const sqRes = await stackBackups.verify("lore", "next", "lite");
+    expect(sqRes.ok).toBe(true);
+    expect(sqRes.counts).toEqual({ tables: 1 });
+  });
+
+  it("schedules stack verify in Backups.tick and skips command hooks without restore (#Q5436)", async () => {
+    const alepha = Alepha.create();
+    const config = alepha.inject(ConfigStore);
+    config.platform = "linux";
+    const cfgPath = join(dir, "config.json");
+    writeFileSync(
+      cfgPath,
+      JSON.stringify({ apps: { enabled: true, backup: { enabled: true } } }),
+    );
+    await config.load(cfgPath);
+    await alepha.inject(StateStore).load(join(dir, "state.json"));
+    const backups = alepha.inject(Backups);
+    backups.targetOverride = new DirTarget(join(dir, "backups-tick-verify"));
+    const store = alepha.inject(AppStore);
+
+    const now = new Date("2026-12-18T04:00:00.000Z");
+    const recent = new Date("2026-12-18T03:30:00.000Z").toISOString();
+
+    await store.upsert({
+      name: "lore.db",
+      env: "next",
+      domains: [],
+      release: "revision 1",
+      port: 5432,
+      runtime: "image",
+      image: "postgres@sha256:abc",
+      static: false,
+      stack: "lore",
+      service: "db",
+      serviceKind: "service",
+      stackBackup: { postgres: { user: "lore", db: "lore" } },
+      backup: {
+        operator: { schedule: { every: "1h" }, verify: "24h" },
+        last: {
+          at: recent,
+          key: "k1",
+          trigger: "schedule",
+          rawBytes: 10,
+          storedBytes: 5,
+          durationMs: 1,
+          databases: [],
+        },
+      },
+    });
+    await store.upsert({
+      name: "lore.cmd",
+      env: "next",
+      domains: [],
+      release: "revision 1",
+      port: 0,
+      runtime: "image",
+      image: "busybox@sha256:abc",
+      static: false,
+      stack: "lore",
+      service: "cmd",
+      serviceKind: "service",
+      stackBackup: { command: "echo hi" }, // no restore -> must be skipped in tick!
+      backup: {
+        operator: { schedule: { every: "1h" }, verify: "24h" },
+        last: {
+          at: recent,
+          key: "k2",
+          trigger: "schedule",
+          rawBytes: 10,
+          storedBytes: 5,
+          durationMs: 1,
+          databases: [],
+        },
+      },
+    });
+
+    const verified: string[] = [];
+    backups.serviceDumps = {
+      backup: async () => ({}),
+      list: async () => [],
+      restore: async () => ({}),
+      verify: async (_s, _e, service) => {
+        verified.push(service);
+        return { ok: true };
+      },
+      isStopped: () => false,
+    };
+
+    await backups.tick(now);
+    expect(verified).toEqual(["db"]);
   });
 });
 
