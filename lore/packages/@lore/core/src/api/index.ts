@@ -193,6 +193,7 @@ import { NoteMetric } from "./services/NoteMetric.ts";
 import { ProjectActivityService } from "./services/ProjectActivityService.ts";
 import { ProjectArchiveGuard } from "./services/ProjectArchiveGuard.ts";
 import { ProjectAudience } from "./services/ProjectAudience.ts";
+import { ProjectCacheSync } from "./services/ProjectCacheSync.ts";
 import { ProjectChannelService } from "./services/ProjectChannelService.ts";
 import { ProjectDashboardCardService } from "./services/ProjectDashboardCardService.ts";
 import { ProjectDashboardPresets } from "./services/ProjectDashboardPresets.ts";
@@ -569,6 +570,7 @@ export const LoreCoreApi = $module({
     PullRequestCarrierRegistry,
     McpProjectScope,
     ProjectLimits,
+    ProjectCacheSync,
     // Where a GitLab account's requests may go (#Q5180): its parameter
     // boots with the module.
     GitLabAddressPolicy,
@@ -922,6 +924,7 @@ export {
 export { LoreAuditService } from "./services/LoreAuditService.ts";
 export { auditActor, auditResource, auditScope } from "./auditHelpers.ts";
 export { LoreAudits } from "./services/LoreAudits.ts";
+export { ProjectCacheSync } from "./services/ProjectCacheSync.ts";
 export { ProjectCountRegistry } from "./services/ProjectCountRegistry.ts";
 export {
   type ProjectDeletionGuard,
