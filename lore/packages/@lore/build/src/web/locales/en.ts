@@ -108,7 +108,6 @@ export default {
   "code.ci.secrets.deleteDescription":
     "Delete $1? Any CI pipeline referencing this secret will fail until it is recreated.",
   "code.ci.secrets.deleted": "Deleted CI secret $1",
-  "code.tab.ci": "CI",
   "code.ci.status.queued": "Queued",
   "code.ci.status.running": "Running",
   "code.ci.status.succeeded": "Succeeded",

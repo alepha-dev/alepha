@@ -99,6 +99,7 @@ export interface SettingsSectionDef {
     | "project.settings.nav.notifications"
     | "project.settings.nav.quests"
     | "project.settings.nav.prompts"
+    | "project.settings.nav.pipelines"
     | "project.settings.nav.hosts"
     | "project.settings.nav.accounts"
     | "project.settings.nav.bots"

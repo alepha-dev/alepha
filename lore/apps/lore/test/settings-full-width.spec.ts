@@ -64,6 +64,7 @@ describe("settings tabs fullWidth", () => {
     expect(keys).toEqual([
       "general",
       "members",
+      "pipelines",
       "notifications",
       "quests",
       "prompts",
@@ -71,6 +72,27 @@ describe("settings tabs fullWidth", () => {
       "accounts",
       "bots",
     ]);
+
+    const pipelinesSection = sections.find(
+      (section) => section.key === "pipelines",
+    );
+    expect(pipelinesSection).toBeDefined();
+    expect(pipelinesSection?.capability).toBe("build");
+    expect(pipelinesSection?.labelKey).toBe("project.settings.nav.pipelines");
+    expect(pipelinesSection?.tabs.map((tab) => tab.route)).toEqual([
+      "projectSettingsPipelines",
+      "projectSettingsPipelineRuns",
+      "projectSettingsPipelineOptions",
+    ]);
+    expect(
+      shell.findSettingsTab("projectSettingsPipelines")?.tab.fullWidth,
+    ).toBe(true);
+    expect(
+      shell.findSettingsTab("projectSettingsPipelineRuns")?.tab.fullWidth,
+    ).toBe(true);
+    expect(
+      shell.findSettingsTab("projectSettingsPipelineOptions")?.tab.fullWidth,
+    ).toBeUndefined();
 
     const hostsSection = sections.find((section) => section.key === "hosts");
     expect(hostsSection).toBeDefined();

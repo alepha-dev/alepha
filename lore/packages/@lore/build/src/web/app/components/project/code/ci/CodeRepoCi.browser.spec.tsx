@@ -25,8 +25,9 @@ import type { CodePullRequestDetail } from "../../../../../../api/schemas/codePu
 import { currentCodeRepoAtom } from "../../../../atoms/currentCodeRepoAtom.ts";
 import { BuildI18n } from "../../../../services/BuildI18n.ts";
 import { CiDefaultMachineCard } from "../../settings/CiDefaultMachineCard.tsx";
+import ProjectSettingsPipelineRunsPage from "../../settings/ProjectSettingsPipelineRunsPage.tsx";
+import ProjectSettingsPipelinesPage from "../../settings/ProjectSettingsPipelinesPage.tsx";
 import CodePullRequestRail from "../CodePullRequestRail.tsx";
-import CodeRepoCiPage from "./CodeRepoCiPage.tsx";
 import CodeRepoCiRunPage from "./CodeRepoCiRunPage.tsx";
 
 const RUN_ID = "11111111-1111-4111-8111-111111111111";
@@ -113,6 +114,20 @@ let calls: Array<[string, unknown]> = [];
 class FakeLinkProvider extends LinkProvider {
   override client(): any {
     return virtualClientFake({
+      listGitRepositories: async () => ({
+        repositories: [
+          {
+            id: 3,
+            projectId: 7,
+            slug: "api",
+            defaultBranch: "main",
+            backend: "local",
+            cloneUrl: "http://localhost/acme/api.git",
+            createdAt: "2026-12-18T12:00:00.000Z",
+            updatedAt: "2026-12-18T12:00:00.000Z",
+          },
+        ],
+      }),
       listCiPipelines: async () => ({ pipelines: [samplePipeline] }),
       listCiPipelinePresets: async () => ({ presets: [] }),
       listCiRuns: async () => ({ runs: [sampleRun] }),
@@ -153,12 +168,16 @@ class FakeLinkProvider extends LinkProvider {
 
 class StubRouter {
   home = $page({ path: "/", component: () => null });
-  ci = $page({
-    path: "/:projectSlug/code/:repoSlug/ci",
+  projectSettingsPipelines = $page({
+    path: "/:projectSlug/settings/pipelines",
     component: () => null,
   });
-  ciRun = $page({
-    path: "/:projectSlug/code/:repoSlug/ci/runs/:runId",
+  projectSettingsPipelineRuns = $page({
+    path: "/:projectSlug/settings/pipelines/runs",
+    component: () => null,
+  });
+  projectSettingsPipelineRun = $page({
+    path: "/:projectSlug/settings/pipelines/runs/:repoSlug/:runId",
     component: () => null,
   });
 }
@@ -213,13 +232,30 @@ describe("Lore CI web UI (#Q5508)", () => {
     cleanup();
   });
 
-  it("renders pipelines and runs on CodeRepoCiPage", async ({ expect }) => {
+  it("renders pipelines on ProjectSettingsPipelinesPage and runs on ProjectSettingsPipelineRunsPage", async ({
+    expect,
+  }) => {
     const alepha = await bootHarness();
     try {
       render(
         <AlephaContext.Provider value={alepha}>
           <DialogProvider>
-            <CodeRepoCiPage />
+            <ProjectSettingsPipelinesPage />
+          </DialogProvider>
+        </AlephaContext.Provider>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText("Verify")).toBeTruthy();
+      });
+      expect(screen.getByText("New pipeline")).toBeTruthy();
+
+      cleanup();
+
+      render(
+        <AlephaContext.Provider value={alepha}>
+          <DialogProvider>
+            <ProjectSettingsPipelineRunsPage />
           </DialogProvider>
         </AlephaContext.Provider>,
       );
@@ -227,7 +263,6 @@ describe("Lore CI web UI (#Q5508)", () => {
       await waitFor(() => {
         expect(screen.getByText("#12 Verify")).toBeTruthy();
       });
-      expect(screen.getByText("New pipeline")).toBeTruthy();
       expect(screen.getByText("feat/ci-ui")).toBeTruthy();
     } finally {
       await alepha.stop();

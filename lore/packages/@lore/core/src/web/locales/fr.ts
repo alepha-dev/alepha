@@ -1394,7 +1394,6 @@ export default {
   "permission.group.ci": "CI",
   "permission.ci.run": "Déclencher, annuler et relancer les pipelines CI",
   "permission.ci.secrets": "Gérer les secrets CI",
-  "project.settings.tab.ci": "CI",
   // Build's code browser (#E167, #Q5379)
   "project.menu.code": "Code",
   "code.clone.lore": "Lore",
@@ -1564,6 +1563,10 @@ export default {
   "assistant.suggest.reports.summary":
     "Résume ces rapports pour un point d’avancement",
   "project.settings.nav.prompts": "Invites",
+  "project.settings.nav.pipelines": "Pipelines",
+  "project.settings.tab.pipelines": "Pipelines",
+  "project.settings.tab.pipelineRuns": "Exécutions",
+  "project.settings.tab.pipelineOptions": "Options",
   "prompts.title": "Prompts",
   "project.settings.nav.accounts": "Comptes",
   "project.settings.nav.machines": "Machines",
