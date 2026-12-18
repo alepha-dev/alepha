@@ -269,6 +269,7 @@ describe("The App's pull request verbs (#Q5106)", () => {
         metadata: "read",
         contents: "write",
         pull_requests: "write",
+        workflows: "write",
       },
     });
     const [comment] = github.sent(

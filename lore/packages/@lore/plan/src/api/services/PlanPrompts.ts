@@ -1014,11 +1014,12 @@ export class PlanPrompts {
   }
 
   /**
-   * `fix-pr` (#Q5545): resolves the pull request row, refuses non-fixable
-   * pull requests upfront (closed/merged, fork, non-default base, landing PR,
-   * active write job on its branch, or `.github/workflows/*` changes), checks
-   * out `pr.headRef` natively, and appends PR context (branches, mergeable
-   * state, failing checks, and any recorded `landing_skip` reason).
+   * `fix-pr` (#Q5545, #Q5570): resolves the pull request row, refuses
+   * non-fixable pull requests upfront (closed/merged, fork, non-default base,
+   * landing PR, active write job on its branch, or `.github/workflows/*`
+   * changes when the installation lacks `workflows: "write"`), checks out
+   * `pr.headRef` natively, and appends PR context (branches, mergeable state,
+   * failing checks, and any recorded `landing_skip` reason).
    */
   protected async prepareFixPr(
     context: PromptRunContext,
@@ -1068,9 +1069,9 @@ export class PlanPrompts {
         `Pull request #${row.number} is currently held by an open landing batch: wait for it to finish before running fix-pr`,
       );
     }
-    if (await this.lander.touchesWorkflows(connection, row)) {
+    if (await this.lander.blocksWorkflows(connection, row)) {
       throw new BadRequestError(
-        `Pull request #${row.number} modifies .github/workflows/: Lore's GitHub App has no workflows permission, so fix it locally`,
+        `Pull request #${row.number} modifies .github/workflows/: this GitHub App installation lacks workflows write permission, so fix it locally`,
       );
     }
     const skip = await this.batches.latestSkipOf(

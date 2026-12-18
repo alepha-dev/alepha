@@ -1955,7 +1955,7 @@ export default {
   "statusBar.prs.fixing": "Fixing…",
   "statusBar.prs.fixStarted": "Fixing pull request #$1",
   "statusBar.prs.fixDisabled.workflows":
-    "Modifies .github/workflows/: GitHub App cannot push workflow commits",
+    "Modifies .github/workflows/: GitHub App installation lacks workflows write permission",
   "statusBar.prs.fixDisabled.fork":
     "Comes from a fork: Fix PR only runs on branches of this repository",
   "statusBar.prs.viewOnForge": "Open pull requests",

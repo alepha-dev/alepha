@@ -3,13 +3,15 @@ import { foundWorkRule } from "./foundWorkRule.ts";
 import { LANDING_ROUNDS, LANDING_WATCH_MINUTES } from "./landingRule.ts";
 
 /**
- * `fix-pr` (#Q5545): repair a conflicting, failing, or landing-skipped pull
- * request directly on its head branch without blocking the `lore/land` queue.
+ * `fix-pr` (#Q5545, #Q5570): repair a conflicting, failing, or landing-skipped
+ * pull request directly on its head branch without blocking the `lore/land`
+ * queue.
  *
  * `PlanPrompts.prepareFixPr` resolves the pull request row, refuses closed,
- * fork, non-default-base, landing, busy, and workflow-modifying pull requests
- * upfront, checks out `pr.headRef` natively, and appends PR context (branches,
- * mergeable state, failing checks, and any recorded `landing_skip` reason).
+ * fork, non-default-base, landing, busy, and (when the installation lacks
+ * `workflows: "write"`) workflow-modifying pull requests upfront, checks out
+ * `pr.headRef` natively, and appends PR context (branches, mergeable state,
+ * failing checks, and any recorded `landing_skip` reason).
  *
  * ⚠️ English, never localized: its words name the tools it calls. No
  * secret ever goes in: it leaves Lore on a clipboard or in a job.

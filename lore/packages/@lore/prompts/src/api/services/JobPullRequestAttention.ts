@@ -25,8 +25,8 @@ import { $inject } from "alepha";
  * - `landing`: a landing pull request still open after its run ended.
  * - `unfinished`, `failed`, `idle`: what the lander calls stalled
  *   (#Q5203, #Q5205), a pull request nothing moved for hours.
- * - `workflows`: modifies `.github/workflows/`, which Lore's GitHub App has no
- *   permission to push or merge (#Q5413).
+ * - `workflows`: modifies `.github/workflows/` while the GitHub App
+ *   installation lacks `workflows: "write"` permission (#Q5413, #Q5570).
  */
 type Waiting =
   | "skipped"
@@ -184,6 +184,9 @@ export class JobPullRequestAttention {
     const forgeSupportsFix =
       this.forges.get(connection.codeProvider)?.supportsLanding === true;
     const defaultBranch = connection.defaultBranch;
+    const workflowsAllowed = shown.some(({ entry: { row } }) => row.workflows)
+      ? await this.lander.canWriteWorkflows(connection)
+      : true;
     const rowCanRequestFix = (
       row: (typeof open)[number]["row"],
       why: Waiting,
@@ -197,7 +200,7 @@ export class JobPullRequestAttention {
         row.state === "open" &&
         why !== "landing" &&
         why !== "workflows" &&
-        !row.workflows &&
+        (!row.workflows || workflowsAllowed) &&
         row.headRef !== JobPullRequestLander.LANDING_BRANCH &&
         !row.headRef.includes(":") &&
         (!defaultBranch || row.baseRef === defaultBranch) &&

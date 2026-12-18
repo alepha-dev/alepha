@@ -402,7 +402,7 @@ export class JobCommand {
   public readonly stalled = $command({
     name: "stalled",
     description:
-      "The pull requests nothing moves: a job's draft its job left, a job's pull request whose job failed, a ready one no landing took, or one modifying .github/workflows/, each with why",
+      "The pull requests nothing moves: a job's draft its job left, a job's pull request whose job failed, a ready one no landing took, or one modifying .github/workflows/ without workflows write permission, each with why",
     use: [$projectFlag()],
     flags: z.object({
       ...LoreOutput.FLAGS,

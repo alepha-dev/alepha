@@ -233,7 +233,7 @@ export class JobTools {
   job_stalled = $tool({
     title: "List the stalled pull requests",
     description:
-      "The project's pull requests into its default branch that nothing will move on its own: a job's draft its job left (`unfinished`), a job's pull request whose job did not succeed (`failed`), a ready one no landing wait took (`idle`), or one modifying `.github/workflows/` (`workflows`, which Lore's GitHub App cannot push or merge). Each with its reason, checks and mergeable state, oldest first. Land one with job_pull_request_land, or merge/close it on GitHub. Needs host:read.",
+      "The project's pull requests into its default branch that nothing will move on its own: a job's draft its job left (`unfinished`), a job's pull request whose job did not succeed (`failed`), a ready one no landing wait took (`idle`), or one modifying `.github/workflows/` when the GitHub App installation lacks workflows write permission (`workflows`). Each with its reason, checks and mergeable state, oldest first. Land one with job_pull_request_land, or merge/close it on GitHub. Needs host:read.",
     schema: {
       params: jobProjectParamsSchema,
       result: stalledPullRequestsResponseSchema,

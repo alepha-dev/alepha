@@ -274,6 +274,108 @@ describe("installation tokens", () => {
       email: "9+acme-lore[bot]@users.noreply.github.com",
     });
   });
+
+  it("falls back without workflows: write on HTTP 422 and remembers until forgotten (#Q5570)", async ({
+    expect,
+  }) => {
+    const { tokens, github } = await setup();
+    let approved = false;
+    github.on("POST", /^\/app\/installations\/15\/access_tokens$/, (req) => {
+      const body = JSON.parse(req.body ?? "{}");
+      if (body.permissions?.workflows && !approved) {
+        return {
+          status: 422,
+          json: {
+            message:
+              "The permissions requested are not granted to this installation.",
+          },
+        };
+      }
+      return {
+        status: 201,
+        json: {
+          token: `ghs_${approved ? "with_wf" : "no_wf"}`,
+          expires_at: "2099-01-01T00:00:00Z",
+          permissions: body.permissions,
+        },
+      };
+    });
+
+    // First mint requests workflows: write, gets 422, retries without it.
+    const first = await tokens.installationToken({
+      installationId: 15,
+      repositoryId: 99,
+      permissions: { contents: "write", workflows: "write" },
+    });
+    expect(first.token).toBe("ghs_no_wf");
+    expect(await tokens.canWriteWorkflows(15)).toBe(false);
+
+    // Another repository on the same installation omits workflows immediately (no second 422).
+    const other = await tokens.installationToken({
+      installationId: 15,
+      repositoryId: 100,
+      permissions: { contents: "write", workflows: "write" },
+    });
+    expect(other.token).toBe("ghs_no_wf");
+    const sentBeforeForget = github.sent(
+      "POST",
+      /^\/app\/installations\/15\/access_tokens$/,
+    );
+    expect(sentBeforeForget).toHaveLength(3);
+    expect(JSON.parse(sentBeforeForget[2].body!).permissions).toEqual({
+      contents: "write",
+    });
+
+    // Once approved and forgotten (e.g. via new_permissions_accepted webhook),
+    // workflows: write succeeds again.
+    approved = true;
+    tokens.forget(15);
+    const refreshed = await tokens.installationToken({
+      installationId: 15,
+      repositoryId: 99,
+      permissions: { contents: "write", workflows: "write" },
+    });
+    expect(refreshed.token).toBe("ghs_with_wf");
+    expect(await tokens.canWriteWorkflows(15)).toBe(true);
+  });
+
+  it("keeps the removed-repository error when fallback without workflows also returns 422 (#Q5570)", async ({
+    expect,
+  }) => {
+    const { tokens } = await setup();
+    await expect(
+      tokens.installationToken({
+        installationId: 422,
+        repositoryId: 1,
+        permissions: { contents: "write", workflows: "write" },
+      }),
+    ).rejects.toThrow(/no longer holds this repository/);
+  });
+
+  it("reads installation permissions from GET /app/installations/:id for canWriteWorkflows (#Q5570)", async ({
+    expect,
+  }) => {
+    const { tokens, github } = await setup();
+    github.on("GET", /^\/app\/installations\/21$/, {
+      json: {
+        id: 21,
+        permissions: { contents: "write", workflows: "write" },
+      },
+    });
+    github.on("GET", /^\/app\/installations\/22$/, {
+      json: {
+        id: 22,
+        permissions: { contents: "write", pull_requests: "write" },
+      },
+    });
+    expect(await tokens.canWriteWorkflows(21)).toBe(true);
+    expect(await tokens.canWriteWorkflows(22)).toBe(false);
+    // Cached: no second HTTP request for either installation.
+    expect(await tokens.canWriteWorkflows(21)).toBe(true);
+    expect(await tokens.canWriteWorkflows(22)).toBe(false);
+    expect(github.sent("GET", /^\/app\/installations\/21$/)).toHaveLength(1);
+    expect(github.sent("GET", /^\/app\/installations\/22$/)).toHaveLength(1);
+  });
 });
 
 describe("the GitHub client", () => {

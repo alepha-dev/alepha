@@ -1852,8 +1852,46 @@ describe("the daily re-arm (#Q5176)", () => {
   });
 });
 
-describe("pull requests modifying .github/workflows/* (#Q5413)", () => {
-  it("excludes a workflow-modifying PR from a batch, merges the other solo, reports it stalled, and skips it on re-arm", async ({
+describe("pull requests modifying .github/workflows/* (#Q5413, #Q5570)", () => {
+  it("lands workflow-modifying PRs when the installation grants workflows: write (#Q5570)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    await ctx.open();
+    ctx.github.on("GET", /^\/app\/installations\/7$/, {
+      json: {
+        id: 7,
+        permissions: {
+          metadata: "read",
+          contents: "write",
+          pull_requests: "write",
+          workflows: "write",
+        },
+      },
+    });
+    ctx.github.on("GET", /^\/repos\/acme\/web\/pulls\/118\/files$/, {
+      json: [{ filename: ".github/workflows/verify.yml" }],
+    });
+
+    // Even if an earlier check had stamped workflows=true on the row, the
+    // lander still includes and merges it when workflows: write is granted.
+    await ctx.rows.pullRequests.updateMany(
+      { number: { eq: 118 } },
+      { workflows: true },
+    );
+
+    expect(
+      (await ctx.lander.ready(ctx.project.id)).map((it) => it.row.number),
+    ).toEqual([118]);
+    expect(await ctx.lander.stalled(ctx.project.id)).toEqual([]);
+    expect(await ctx.expire()).toBe("merged");
+    expect(ctx.merges().map((it) => new URL(it.url).pathname)).toEqual([
+      "/repos/acme/web/pulls/118/merge",
+    ]);
+  });
+
+  it("excludes a workflow-modifying PR from a batch, merges the other solo, reports it stalled, and skips it on re-arm when installation lacks workflows: write", async ({
     expect,
   }) => {
     const ctx = await setup();
@@ -1862,6 +1900,16 @@ describe("pull requests modifying .github/workflows/* (#Q5413)", () => {
     await ctx.job("succeeded", "lore/q6");
     await ctx.open(ctx.second());
 
+    ctx.github.on("GET", /^\/app\/installations\/7$/, {
+      json: {
+        id: 7,
+        permissions: {
+          metadata: "read",
+          contents: "write",
+          pull_requests: "write",
+        },
+      },
+    });
     ctx.github.on("GET", /^\/repos\/acme\/web\/pulls\/118\/files$/, {
       json: [{ filename: "src/login.ts" }],
     });
@@ -1901,7 +1949,7 @@ describe("pull requests modifying .github/workflows/* (#Q5413)", () => {
     expect((await ctx.projectRow()).landingDueAt).toBeUndefined();
   });
 
-  it("excludes a workflow-modifying PR from a multi-PR batch, refuses landing it by hand, and detects renames out of .github/workflows/", async ({
+  it("excludes a workflow-modifying PR from a multi-PR batch, refuses landing it by hand, and detects renames out of .github/workflows/ when installation lacks workflows: write", async ({
     expect,
   }) => {
     const ctx = await setup();
@@ -1917,6 +1965,16 @@ describe("pull requests modifying .github/workflows/* (#Q5413)", () => {
       head: { ref: "feat/ci", sha: "c".repeat(40), repo: { id: 101 } },
     });
 
+    ctx.github.on("GET", /^\/app\/installations\/7$/, {
+      json: {
+        id: 7,
+        permissions: {
+          metadata: "read",
+          contents: "write",
+          pull_requests: "write",
+        },
+      },
+    });
     ctx.github.on("GET", /^\/repos\/acme\/web\/pulls\/118\/files$/, {
       json: [{ filename: "src/a.ts" }],
     });

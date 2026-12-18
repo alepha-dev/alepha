@@ -55,6 +55,7 @@ export class GitHubCodeForgeProvider {
   public static readonly JOB_WRITE: GitHubPermissions = {
     ...GitHubCodeForgeProvider.JOB_READ,
     contents: "write",
+    workflows: "write",
   };
 
   /**
@@ -64,6 +65,7 @@ export class GitHubCodeForgeProvider {
     metadata: "read",
     contents: "write",
     pull_requests: "write",
+    workflows: "write",
   };
 
   /**
@@ -106,6 +108,7 @@ export class GitHubCodeForgeProvider {
       listPullRequests: (row, options) => this.listPullRequests(row, options),
       listPullRequestFiles: (row, number) =>
         this.listPullRequestFiles(row, number),
+      canWriteWorkflows: (row) => this.canWriteWorkflows(row),
       compareCommits: (row, base, head) => this.compareCommits(row, base, head),
       mergePullRequest: (row, number, options) =>
         this.mergePullRequest(row, number, options),
@@ -253,6 +256,11 @@ export class GitHubCodeForgeProvider {
       if (previous) paths.push(previous);
     }
     return paths;
+  }
+
+  public async canWriteWorkflows(row: ProjectRepository): Promise<boolean> {
+    if (row.installationId === undefined) return true;
+    return await this.tokens.canWriteWorkflows(row.installationId);
   }
 
   public async compareCommits(

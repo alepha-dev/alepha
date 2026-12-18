@@ -1069,8 +1069,8 @@ describe("dashboard shared reads", () => {
         ).data;
         const needsYouCard = layout.cards.find((c) => c.metric === "needsYou")!;
 
-        // 1b. Waiting PR that is not fix-eligible (workflows: true): still skips
-        //     agentJobs.choices (machines/accounts) and keeps zero violations.
+        // 1b. Waiting PR that is not fix-eligible (stale draft left by ended job):
+        //     still skips agentJobs.choices (machines/accounts) and keeps zero violations.
         await probe.prs.create({
           id: crypto.randomUUID(),
           projectId: pid,
@@ -1080,30 +1080,41 @@ describe("dashboard shared reads", () => {
           repository: "acme/web",
           externalId: 9041,
           number: 41,
-          title: "PR #41 touches workflows",
+          title: "PR #41 unfinished draft",
           url: "https://github.com/acme/web/pull/41",
-          headRef: "feat/workflows",
+          headRef: "lore/job-41",
           headSha: "c".repeat(40),
           baseRef: "main",
-          state: "open",
+          state: "draft",
           checks: "failing",
           review: "none",
           mergeableState: "dirty",
-          workflows: true,
+          githubUpdatedAt: dt.now().subtract(4, "hour").toISOString(),
         });
-        const workflowValues = await streamBoard(ownerBearer);
+        await probe.jobs.create({
+          projectId: pid,
+          machineId: machine.id,
+          kind: "agent",
+          status: "succeeded",
+          input: {
+            prompt: "work",
+            timeoutSeconds: 1800,
+            source: { mode: "write", branch: "lore/job-41" },
+          },
+          queuedAt: dt.now().subtract(5, "hour").toISOString(),
+          endedAt: dt.now().subtract(4, "hour").toISOString(),
+        });
+        const draftValues = await streamBoard(ownerBearer);
         expect(counter.of("project_repositories")).toBeLessThanOrEqual(1);
         expect(counter.of("machines")).toBe(0);
         expect(counter.of("accounts")).toBe(0);
         expect(counter.of("account_projects")).toBe(0);
-        const workflowNeedsYou = workflowValues.find(
+        const draftNeedsYou = draftValues.find(
           (v) => v.cardId === needsYouCard.id,
         )!;
-        const workflowPrRow = workflowNeedsYou.rows?.find(
-          (row) => row.id === "#41",
-        );
-        expect(workflowPrRow).toBeDefined();
-        expect(workflowPrRow?.action).toBeUndefined();
+        const draftPrRow = draftNeedsYou.rows?.find((row) => row.id === "#41");
+        expect(draftPrRow).toBeDefined();
+        expect(draftPrRow?.action).toBeUndefined();
 
         // 2. Fixable waiting PR (skipped job PR with failing checks + dirty):
         //    stream still clears sse.queries-per-event, attaches fixPr action,

@@ -882,7 +882,11 @@ describe("github code accounts", () => {
     const minted = ctx.github.sent("POST", /access_tokens$/);
     expect(JSON.parse(minted.at(-1)!.body!)).toMatchObject({
       repository_ids: [201],
-      permissions: { contents: "write", pull_requests: "write" },
+      permissions: {
+        contents: "write",
+        workflows: "write",
+        pull_requests: "write",
+      },
     });
     expect(forge.pullRequestRef(12)).toBe("pull/12/head");
     const [account] = await githubAccounts(ctx);

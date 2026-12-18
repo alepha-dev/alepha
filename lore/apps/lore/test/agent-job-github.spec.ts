@@ -233,7 +233,7 @@ describe("an agent job's GitHub token", () => {
     expect(JSON.stringify(row)).not.toContain("ghs_");
   });
 
-  it("gives a write job contents write and nothing more", async ({
+  it("gives a write job contents write and workflows write (#Q5570)", async ({
     expect,
   }) => {
     await prepare(w);
@@ -247,6 +247,7 @@ describe("an agent job's GitHub token", () => {
     const [mint] = w.github.sent("POST", /access_tokens$/);
     expect(JSON.parse(String(mint?.body)).permissions).toEqual({
       contents: "write",
+      workflows: "write",
       pull_requests: "write",
       checks: "read",
       actions: "read",

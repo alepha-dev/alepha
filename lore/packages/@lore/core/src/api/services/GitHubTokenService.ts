@@ -74,6 +74,12 @@ export class GitHubTokenService {
    */
   public static readonly MARGIN_MS = 5 * 60_000;
 
+  /**
+   * How long an installation's `workflows: "write"` grant is cached before
+   * GitHub is asked again (#Q5570): cleared immediately on {@link forget}.
+   */
+  public static readonly WORKFLOWS_TTL_MS = 15 * 60_000;
+
   protected readonly client = $inject(GitHubClient);
   protected readonly apps = $inject(GitHubAppService);
   protected readonly dateTime = $inject(DateTimeProvider);
@@ -81,6 +87,11 @@ export class GitHubTokenService {
     string,
     Promise<GitHubInstallationToken>
   >();
+  protected readonly workflowsKnown = new Map<
+    number,
+    { at: number; granted: boolean }
+  >();
+  protected readonly workflowsPending = new Map<number, Promise<boolean>>();
   protected bot?: { at: number; identity: Promise<GitHubBotIdentity> };
 
   /**
@@ -104,7 +115,14 @@ export class GitHubTokenService {
      */
     minLifetimeMs?: number;
   }): Promise<GitHubInstallationToken> {
-    const key = this.key(input);
+    const requestedWorkflows = input.permissions.workflows === "write";
+    const skipWorkflows =
+      requestedWorkflows &&
+      this.knownWorkflowsGrant(input.installationId) === false;
+    const permissions = skipWorkflows
+      ? this.withoutWorkflows(input.permissions)
+      : input.permissions;
+    const key = this.key({ ...input, permissions });
     const cached = this.cache.get(key);
     if (cached) {
       const token = await cached.catch(() => undefined);
@@ -119,29 +137,111 @@ export class GitHubTokenService {
         "An installation token for every repository only lists them",
       );
     }
-    const minting = this.client.createInstallationToken(input.installationId, {
-      ...(input.repositoryId !== undefined
-        ? { repository_ids: [input.repositoryId] }
-        : {}),
-      permissions: { ...input.permissions },
-    });
+    let workflowsDropped = false;
+    const minting = this.client
+      .createInstallationToken(input.installationId, {
+        ...(input.repositoryId !== undefined
+          ? { repository_ids: [input.repositoryId] }
+          : {}),
+        permissions: { ...permissions },
+      })
+      .then((result) => {
+        workflowsDropped = Boolean(result.workflowsDropped);
+        if (
+          requestedWorkflows &&
+          !skipWorkflows &&
+          this.cache.get(key) === minting
+        ) {
+          const granted = result.workflowsDropped
+            ? false
+            : result.permissions.workflows !== undefined
+              ? result.permissions.workflows === "write"
+              : true;
+          this.workflowsKnown.set(input.installationId, {
+            at: this.dateTime.nowMillis(),
+            granted,
+          });
+        }
+        return {
+          token: result.token,
+          expiresAt: result.expiresAt,
+          permissions: result.permissions,
+        };
+      });
     this.cache.set(key, minting);
     try {
-      return await minting;
+      const token = await minting;
+      if (
+        requestedWorkflows &&
+        !skipWorkflows &&
+        workflowsDropped &&
+        this.cache.get(key) === minting
+      ) {
+        const fallbackKey = this.key({
+          ...input,
+          permissions: this.withoutWorkflows(input.permissions),
+        });
+        this.cache.delete(key);
+        this.cache.set(fallbackKey, Promise.resolve(token));
+      }
+      return token;
     } catch (error) {
-      this.cache.delete(key);
+      if (this.cache.get(key) === minting) this.cache.delete(key);
       throw error;
     }
   }
 
   /**
-   * Drops every cached token of an installation: uninstalled, suspended, or
-   * a repository removed from it.
+   * Whether an installation has granted `workflows: "write"` (#Q5570):
+   * answered from the cached token-minting outcome or
+   * `GET /app/installations/:id`, cached for {@link WORKFLOWS_TTL_MS} and
+   * cleared on {@link forget}.
+   *
+   * When no GitHub App is configured, GitHub is unreachable, or the response
+   * omits a permissions map, answers `true` so a transient read failure never
+   * falsely blocks workflow pull requests; if the installation actually lacks
+   * `workflows: "write"`, the HTTP 422 fallback in {@link installationToken}
+   * records `false` on the next write or merge attempt.
+   */
+  async canWriteWorkflows(installationId: number): Promise<boolean> {
+    const known = this.knownWorkflowsGrant(installationId);
+    if (known !== undefined) return known;
+    const pending = this.workflowsPending.get(installationId);
+    if (pending) return await pending;
+    let lookup: Promise<boolean> | undefined;
+    lookup = (async () => {
+      if (!(await this.apps.credentials())) return true;
+      const info = await this.client.getInstallation(installationId);
+      if (!info.permissions) return true;
+      const granted = info.permissions.workflows === "write";
+      if (this.workflowsPending.get(installationId) === lookup) {
+        this.workflowsKnown.set(installationId, {
+          at: this.dateTime.nowMillis(),
+          granted,
+        });
+      }
+      return granted;
+    })()
+      .catch(() => true)
+      .finally(() => {
+        if (this.workflowsPending.get(installationId) === lookup) {
+          this.workflowsPending.delete(installationId);
+        }
+      });
+    this.workflowsPending.set(installationId, lookup);
+    return await lookup;
+  }
+
+  /**
+   * Drops every cached token of an installation: uninstalled, suspended,
+   * permissions updated, or a repository removed from it.
    */
   forget(installationId: number): void {
     for (const key of this.cache.keys()) {
       if (key.startsWith(`${installationId}:`)) this.cache.delete(key);
     }
+    this.workflowsKnown.delete(installationId);
+    this.workflowsPending.delete(installationId);
   }
 
   /**
@@ -189,6 +289,26 @@ export class GitHubTokenService {
       expires - Math.max(GitHubTokenService.MARGIN_MS, minLifetimeMs) >
         this.dateTime.nowMillis()
     );
+  }
+
+  protected knownWorkflowsGrant(installationId: number): boolean | undefined {
+    const entry = this.workflowsKnown.get(installationId);
+    if (!entry) return undefined;
+    if (
+      this.dateTime.nowMillis() - entry.at >=
+      GitHubTokenService.WORKFLOWS_TTL_MS
+    ) {
+      this.workflowsKnown.delete(installationId);
+      return undefined;
+    }
+    return entry.granted;
+  }
+
+  protected withoutWorkflows(
+    permissions: GitHubPermissions,
+  ): GitHubPermissions {
+    const { workflows: _workflows, ...rest } = permissions;
+    return rest;
   }
 
   protected key(input: {

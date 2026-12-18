@@ -211,6 +211,7 @@ export class HostJobController {
         ...(prWork?.defaultBranch
           ? { defaultBranch: prWork.defaultBranch }
           : {}),
+        ...(prWork?.workflowsBlocked ? { workflowsBlocked: true } : {}),
         ...(landingBatch ? { landingBatch } : {}),
       };
     },
