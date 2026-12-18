@@ -127,7 +127,9 @@ describe("ChatMessageRow, an agent's answer", () => {
     expect(screen.getByTestId("chat-agent-initials").textContent).toBe("OJ");
   });
 
-  it("draws the built-in agent as the bot", async ({ expect }) => {
+  it("draws the built-in agent with the default LoreLogo instead of canvas (#Q5621)", async ({
+    expect,
+  }) => {
     await mount(
       answer({ agent: "lore", agentId: undefined, agentName: undefined }),
       "Lore",
@@ -135,6 +137,14 @@ describe("ChatMessageRow, an agent's answer", () => {
 
     expect(screen.getByText("Lore")).toBeTruthy();
     expect(screen.queryByTestId("chat-agent-initials")).toBeNull();
+    const avatar = screen.getByTestId("chat-agent-avatar");
+    expect(avatar.hasAttribute("data-builtin")).toBe(true);
+    expect(avatar.querySelector("canvas")).toBeNull();
+    const imgs = Array.from(avatar.querySelectorAll("img"));
+    expect(imgs.map((img) => img.getAttribute("src"))).toEqual([
+      "/logo-512x512-light.png",
+      "/logo-512x512.png",
+    ]);
   });
 
   it("renders a mention of an agent as a mention chip", async ({ expect }) => {
