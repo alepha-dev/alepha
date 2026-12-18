@@ -156,7 +156,13 @@ const AgentsPage = (props: AgentsPageProps) => {
       });
       return;
     }
-    const newest = landingConversations.data?.items[0];
+    const items = landingConversations.data?.items ?? [];
+    // `listAssistantConversations` orders pinned sessions ahead of unpinned
+    // ones (#Q5590); bare `/agents` still lands on the newest session overall.
+    const newest = items.reduce<(typeof items)[number] | undefined>(
+      (best, item) => (!best || item.updatedAt > best.updatedAt ? item : best),
+      undefined,
+    );
     if (newest && redirectedLandingRef.current !== newest.id) {
       redirectedLandingRef.current = newest.id;
       rt.onOpenConversation(newest.id);

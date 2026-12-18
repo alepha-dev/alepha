@@ -43,11 +43,12 @@ export class ChatAssistantController {
     path: "/projects/:projectId/chat/assistant/conversations",
     use: [this.ownsProject("chat:read")],
     description:
-      "The caller's float conversations in this project with Lore or a picked project agent, newest first.",
+      "The caller's float / Agents conversations in this project with Lore or a picked project agent, pinned first then newest activity first.",
     schema: {
       params: z.object({ projectId: z.integer() }),
       query: z.object({
         agentId: z.uuid().optional(),
+        before: z.datetime().optional(),
       }),
       response: z.object({
         items: z.array(
@@ -58,17 +59,50 @@ export class ChatAssistantController {
             agent: z.text(),
             status: z.enum(["running", "paused", "idle"]),
             warm: z.boolean(),
+            pinned: z.boolean().optional(),
+            pinnedAt: z.datetime().optional(),
           }),
         ),
+        hasMore: z.boolean().optional(),
+        nextCursor: z.datetime().optional(),
       }),
     },
-    handler: async ({ params, query, user }) => ({
-      items: await this.service.listConversations(
+    handler: async ({ params, query, user }) =>
+      this.service.listConversations(
         params.projectId,
         user!.id,
         query.agentId,
+        query.before,
       ),
-    }),
+  });
+
+  public readonly setAssistantConversationPinned = $action({
+    method: "PATCH",
+    path: "/projects/:projectId/chat/assistant/conversations/:roomId/pin",
+    use: [this.ownsProject("chat:read")],
+    description:
+      "Pin or unpin one of the caller's personal agent sessions in Agents mode.",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        roomId: z.uuid(),
+      }),
+      body: z.object({
+        pinned: z.boolean(),
+      }),
+      response: z.object({
+        id: z.uuid(),
+        pinned: z.boolean(),
+        pinnedAt: z.datetime().optional(),
+      }),
+    },
+    handler: async ({ params, body, user }) =>
+      this.service.setConversationPinned(
+        params.projectId,
+        params.roomId,
+        user!.id,
+        body.pinned,
+      ),
   });
 
   public readonly sendAssistantMessage = $action({

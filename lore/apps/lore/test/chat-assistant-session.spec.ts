@@ -459,4 +459,106 @@ describe("assistant session metadata, overrides, and rich trace (#Q5417)", () =>
     const skill = session.skills.find((s) => s.name === "weekly-quality-audit");
     expect(skill?.description).toBe(longDescription);
   });
+
+  it("pins and unpins personal conversations, enforces ownership, and pages older history with before (#Q5590)", async ({
+    expect,
+  }) => {
+    const assistant = w.alepha.inject(ChatAssistantController);
+    const first = await assistant.sendAssistantMessage.run(
+      { params: { projectId: w.projectId }, body: { body: "First session" } },
+      { user: w.owner },
+    );
+    const second = await assistant.sendAssistantMessage.run(
+      { params: { projectId: w.projectId }, body: { body: "Second session" } },
+      { user: w.owner },
+    );
+
+    // Backdate `first` so we can prove pin/unpin never touches `updated_at`.
+    const oldUpdatedAt = "2025-01-01T00:00:00.000Z";
+    const roomsRepo = w.alepha.inject(
+      (await import("@lore/chat/api")).ChatPersonalRoomService,
+    );
+    const roomsDb = (roomsRepo as any).rooms;
+    await roomsDb.updateById(
+      first.roomId,
+      { updatedAt: oldUpdatedAt },
+      { touch: false },
+    );
+
+    // Pin the first session.
+    const pinned = await assistant.setAssistantConversationPinned.run(
+      {
+        params: { projectId: w.projectId, roomId: first.roomId },
+        body: { pinned: true },
+      },
+      { user: w.owner },
+    );
+    expect(pinned.pinned).toBe(true);
+    expect(pinned.pinnedAt).toBeTruthy();
+    expect((await roomsDb.findById(first.roomId))?.updatedAt).toBe(
+      oldUpdatedAt,
+    );
+
+    // Another project member gets 404 trying to pin someone else's personal session.
+    const otherUser = await w.alepha
+      .inject((await import("alepha/api/users")).UserService)
+      .createUser({
+        email: "pin-other@example.com",
+        username: "pinother",
+        roles: ["user"],
+      });
+    await createTestMemberByProjectId(w.alepha, w.projectId, otherUser.id, {
+      rank: "member",
+    });
+    const otherToken: UserAccountToken = {
+      id: otherUser.id,
+      email: otherUser.email,
+      username: otherUser.username,
+      roles: ["user"],
+    };
+    await expect(
+      assistant.setAssistantConversationPinned.run(
+        {
+          params: { projectId: w.projectId, roomId: first.roomId },
+          body: { pinned: false },
+        },
+        { user: otherToken },
+      ),
+    ).rejects.toThrow();
+
+    // List returns pinned first with pinned=true, then unpinned.
+    const listed = await assistant.listAssistantConversations.run(
+      { params: { projectId: w.projectId }, query: {} },
+      { user: w.owner },
+    );
+    expect(listed.items[0]?.id).toBe(first.roomId);
+    expect(listed.items[0]?.pinned).toBe(true);
+    expect(listed.items[1]?.id).toBe(second.roomId);
+    expect(listed.items[1]?.pinned).toBe(false);
+
+    // Paging with `before` returns only older unpinned conversations.
+    const older = await assistant.listAssistantConversations.run(
+      {
+        params: { projectId: w.projectId },
+        query: { before: "2020-01-01T00:00:00.000Z" },
+      },
+      { user: w.owner },
+    );
+    expect(older.items).toEqual([]);
+    expect(older.hasMore).toBe(false);
+
+    // Unpin clears pinnedAt.
+    const unpinned = await assistant.setAssistantConversationPinned.run(
+      {
+        params: { projectId: w.projectId, roomId: first.roomId },
+        body: { pinned: false },
+      },
+      { user: w.owner },
+    );
+    expect(unpinned.pinned).toBe(false);
+    expect(unpinned.pinnedAt).toBeUndefined();
+    expect((await roomsDb.findById(first.roomId))?.updatedAt).toBe(
+      oldUpdatedAt,
+    );
+  });
 });

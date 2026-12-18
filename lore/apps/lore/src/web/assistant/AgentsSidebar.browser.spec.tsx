@@ -1,0 +1,257 @@
+import { SidebarProvider } from "@alepha/ui";
+import { projectFixture, virtualClientFake } from "@lore/core/testing";
+import { currentProjectAtom, I18n } from "@lore/core/web";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { Alepha } from "alepha";
+import { AlephaDateTime } from "alepha/datetime";
+import { AlephaLogger } from "alepha/logger";
+import { AlephaContext, AlephaReact } from "alepha/react";
+import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
+import { $page, AlephaReactRouter } from "alepha/react/router";
+import { LinkProvider } from "alepha/server/links";
+import { setupJsdomMocks } from "alepha/testing/react";
+import { afterEach, beforeAll, describe, it } from "vitest";
+
+import { AppI18n } from "../AppI18n.ts";
+import AgentsSidebar from "./AgentsSidebar.tsx";
+import {
+  type AgentSessionListItem,
+  clearSessionGroupOpenState,
+  groupAgentSessions,
+} from "./groupAgentSessions.ts";
+
+const makeItem = (
+  id: string,
+  updatedAt: Date,
+  over: Partial<AgentSessionListItem> = {},
+): AgentSessionListItem => ({
+  id,
+  title: `Session ${id}`,
+  updatedAt: updatedAt.toISOString(),
+  agent: "lore",
+  status: "idle",
+  warm: false,
+  ...over,
+});
+
+describe("groupAgentSessions (#Q5590)", () => {
+  it("groups across local midnight into Pinned, Today, Yesterday, five day groups, and Older", ({
+    expect,
+  }) => {
+    // Local 2026-12-18 00:30 — 1 hour earlier is local Yesterday (Dec 17 23:30).
+    const now = new Date(2026, 11, 18, 0, 30, 0);
+    const todayJustAfterMidnight = new Date(2026, 11, 18, 0, 5, 0);
+    const yesterdayJustBeforeMidnight = new Date(2026, 11, 17, 23, 55, 0);
+    const twoDaysAgo = new Date(2026, 11, 16, 14, 0, 0);
+    const sixDaysAgo = new Date(2026, 11, 12, 9, 0, 0);
+    const sevenDaysAgo = new Date(2026, 11, 11, 18, 0, 0);
+
+    const pinnedOlder = makeItem("p1", sevenDaysAgo, {
+      pinned: true,
+      pinnedAt: new Date(2026, 11, 18, 0, 20, 0).toISOString(),
+    });
+    const pinnedNewer = makeItem("p2", todayJustAfterMidnight, {
+      pinned: true,
+      pinnedAt: new Date(2026, 11, 18, 0, 25, 0).toISOString(),
+    });
+
+    const groups = groupAgentSessions(
+      [
+        pinnedOlder,
+        pinnedNewer,
+        makeItem("t1", todayJustAfterMidnight),
+        makeItem("y1", yesterdayJustBeforeMidnight, { status: "running" }),
+        makeItem("d2", twoDaysAgo, { status: "paused" }),
+        makeItem("d6", sixDaysAgo),
+        makeItem("o1", sevenDaysAgo),
+      ],
+      { now, locale: "en-US" },
+    );
+
+    expect(groups.map((g) => g.kind)).toEqual([
+      "pinned",
+      "today",
+      "yesterday",
+      "day",
+      "day",
+      "older",
+    ]);
+
+    // Pinned items appear once, ordered newest pinnedAt first, never in Today/Older.
+    expect(groups[0]!.items.map((i) => i.id)).toEqual(["p2", "p1"]);
+    expect(groups[1]!.items.map((i) => i.id)).toEqual(["t1"]);
+    expect(groups[2]!.items.map((i) => i.id)).toEqual(["y1"]);
+    expect(groups[2]!.dot).toBe("running");
+    expect(groups[3]!.label).toBe("Dec 16");
+    expect(groups[3]!.dot).toBe("waiting");
+    expect(groups[4]!.label).toBe("Dec 12");
+    expect(groups[5]!.items.map((i) => i.id)).toEqual(["o1"]);
+  });
+
+  it("prioritizes waiting over running for a closed group's dot and includes empty Older when hasMore is true", ({
+    expect,
+  }) => {
+    const now = new Date(2026, 11, 18, 12, 0, 0);
+    const yesterday = new Date(2026, 11, 17, 10, 0, 0);
+
+    const groups = groupAgentSessions(
+      [
+        makeItem("r1", yesterday, { status: "running" }),
+        makeItem("w1", yesterday, { status: "paused" }),
+      ],
+      { now, locale: "en-US", hasMore: true },
+    );
+
+    expect(groups.map((g) => g.kind)).toEqual(["yesterday", "older"]);
+    expect(groups[0]!.dot).toBe("waiting");
+    expect(groups[1]!.items).toEqual([]);
+  });
+});
+
+class Routes {
+  projectAgents = $page({
+    name: "projectAgents",
+    path: "/:projectSlug/agents",
+    component: () => null,
+  });
+  projectAgentNew = $page({
+    name: "projectAgentNew",
+    path: "/:projectSlug/agents/new",
+    component: () => null,
+  });
+  projectAgentConversation = $page({
+    name: "projectAgentConversation",
+    path: "/:projectSlug/agents/:conversationId",
+    component: () => null,
+  });
+}
+
+describe("AgentsSidebar (#Q5590)", () => {
+  beforeAll(() => {
+    setupJsdomMocks();
+  });
+
+  let alepha: Alepha | undefined;
+
+  afterEach(async () => {
+    cleanup();
+    clearSessionGroupOpenState();
+    await alepha?.stop();
+    alepha = undefined;
+  });
+
+  it("keeps Pinned and Today open by default, shows closed-group dot, persists open state across remounts, and pages Older on expand", async ({
+    expect,
+  }) => {
+    const now = new Date();
+    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const tenDaysAgo = new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000);
+    const cursor = tenDaysAgo.toISOString();
+    const beforeCalls: Array<string | undefined> = [];
+
+    const firstPage: AgentSessionListItem[] = [
+      makeItem("00000000-0000-4000-8000-000000000001", now, {
+        title: "Pinned session",
+        pinned: true,
+        pinnedAt: now.toISOString(),
+      }),
+      makeItem("00000000-0000-4000-8000-000000000002", now, {
+        title: "Today session",
+      }),
+      makeItem("00000000-0000-4000-8000-000000000003", yesterday, {
+        title: "Yesterday paused",
+        status: "paused",
+      }),
+    ];
+    const olderPage: AgentSessionListItem[] = [
+      makeItem("00000000-0000-4000-8000-000000000004", tenDaysAgo, {
+        title: "Older paged session",
+      }),
+    ];
+
+    class FakeLinkProvider extends LinkProvider {
+      override client(): any {
+        return virtualClientFake({
+          listAssistantConversations: async (args: {
+            query?: { before?: string };
+          }) => {
+            beforeCalls.push(args.query?.before);
+            if (args.query?.before) {
+              return { items: olderPage, hasMore: false };
+            }
+            return { items: firstPage, hasMore: true, nextCursor: cursor };
+          },
+          setAssistantConversationPinned: async (args: {
+            params: { roomId: string };
+            body: { pinned: boolean };
+          }) => ({
+            id: args.params.roomId,
+            pinned: args.body.pinned,
+          }),
+        });
+      }
+    }
+
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(Routes);
+    alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({ capabilities: ["chat"] }),
+    );
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    const ui = () => (
+      <AlephaContext.Provider value={alepha!}>
+        <SidebarProvider>
+          <AgentsSidebar />
+        </SidebarProvider>
+      </AlephaContext.Provider>
+    );
+
+    const view = render(ui());
+
+    // Pinned and Today open by default; Yesterday closed with waiting dot.
+    await waitFor(() => {
+      expect(screen.getByText("Pinned session")).toBeTruthy();
+      expect(screen.getByText("Today session")).toBeTruthy();
+    });
+    expect(screen.queryByText("Yesterday paused")).toBeNull();
+    const yDot = screen.getByTestId("agents-group-dot-yesterday");
+    expect(yDot.getAttribute("data-dot")).toBe("waiting");
+    expect(yDot.className).toContain("bg-warning-text");
+
+    // Expand Yesterday: row appears and closed-group dot disappears.
+    fireEvent.click(screen.getByTestId("agents-group-toggle-yesterday"));
+    expect(screen.getByText("Yesterday paused")).toBeTruthy();
+    expect(screen.queryByTestId("agents-group-dot-yesterday")).toBeNull();
+
+    // Expand Older: fetches past the first 50 using `before` cursor.
+    fireEvent.click(screen.getByTestId("agents-group-toggle-older"));
+    await waitFor(() => {
+      expect(screen.getByText("Older paged session")).toBeTruthy();
+    });
+    expect(beforeCalls).toContain(cursor);
+
+    // Remount preserves open state from sessionStorage (Yesterday stays open).
+    view.unmount();
+    render(ui());
+    await waitFor(() => {
+      expect(screen.getByText("Yesterday paused")).toBeTruthy();
+    });
+  });
+});
