@@ -69,6 +69,11 @@ export class StackCommands {
         this.stacks.open();
         if (!this.config.current.apps.enabled) return;
         this.stacks.use(this.config.current.apps.dataDir ?? paths.dataDir);
+        await this.stackBackups.sweepRestoreTests().catch((error) =>
+          this.log.warn("Sweeping leftover restore-test containers failed", {
+            error,
+          }),
+        );
         await this.stacks.syncTcp();
         this.timer = setInterval(() => {
           this.stacks
@@ -103,6 +108,8 @@ export class StackCommands {
         this.stackBackups.list(stack, env, service),
       restore: (stack, env, service, key) =>
         this.stackBackups.restore(stack, env, service, key),
+      verify: (stack, env, service, key) =>
+        this.stackBackups.verify(stack, env, service, key),
       isStopped: (stack, env) => this.stacks.get(stack, env)?.stopped === true,
     };
     this.registerCommands();
@@ -346,6 +353,20 @@ export class StackCommands {
           b.policy,
         );
         return { policy: policyLine(effective) };
+      }),
+    );
+    this.control.route("POST", "/v1/stacks/backup/verify", ({ body }) =>
+      refusing(async () => {
+        const { stack, env } = keyOf(body);
+        const b = body as { service?: unknown; backup?: unknown };
+        return {
+          verify: await this.stackBackups.verify(
+            stack,
+            env,
+            textOf(b.service),
+            typeof b.backup === "string" ? b.backup : undefined,
+          ),
+        };
       }),
     );
     this.control.route("POST", "/v1/stacks/backups", ({ body }) =>

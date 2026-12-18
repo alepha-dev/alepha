@@ -1034,6 +1034,21 @@ export class Backups {
           }
           continue;
         }
+        const hook = app.stackBackup as { command?: string; restore?: string };
+        const canVerify = !hook.command || Boolean(hook.restore);
+        const verified = app.backup?.lastVerify
+          ? new Date(app.backup.lastVerify.at).getTime()
+          : 0;
+        if (
+          canVerify &&
+          policy.verifyEvery &&
+          app.backup?.last &&
+          now.getTime() - verified >= policy.verifyEvery
+        ) {
+          await this.serviceDumps
+            .verify?.(app.stack, app.env, app.service)
+            .catch(() => {});
+        }
         continue;
       }
       if (this.backsUp(app) || app.backup?.restorePending) continue;
@@ -1230,6 +1245,12 @@ export class Backups {
       service: string,
       key?: string,
     ): Promise<Record<string, unknown>>;
+    verify?(
+      stack: string,
+      env: string,
+      service: string,
+      key?: string,
+    ): Promise<Record<string, unknown>>;
     isStopped?(stack: string, env: string): boolean;
   };
 
@@ -1342,7 +1363,17 @@ export class Backups {
     // sends it (#Q5104): the newest when the payload names none.
     handle("backup-verify", async (payload) => {
       const cmd = machineAppRestorePayloadSchema.parse(flatRestore(payload));
-      return this.verify(keyOf(cmd), { key: cmd.key, at: cmd.at });
+      const key = keyOf(cmd);
+      const member = this.composeMember(key);
+      if (member && this.serviceDumps?.verify) {
+        return this.serviceDumps.verify(
+          member.stack,
+          member.env,
+          member.service,
+          cmd.key,
+        );
+      }
+      return this.verify(key, { key: cmd.key, at: cmd.at });
     });
     handle("backup-policy", async (payload) => {
       const cmd = machineAppBackupPolicyPayloadSchema.parse(payload);

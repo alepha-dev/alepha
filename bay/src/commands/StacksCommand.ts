@@ -360,13 +360,19 @@ export class StacksCommand {
   public readonly backup = $command({
     name: "backup",
     description:
-      "Back up one service now by its x-lore.backup, or set its operator backup policy",
+      "Back up one service now by its x-lore.backup, restore-test the newest dump (--verify), or set its operator backup policy",
     args: z.tuple([keyArg, z.text({ title: "service" })]),
     flags: z.object({
       user: userFlag,
       json: z.boolean().optional(),
       tag: z
         .text({ description: "Tag the backup taken (e.g. pre-deploy)" })
+        .optional(),
+      verify: z
+        .boolean()
+        .describe(
+          "Restore-test the newest dump in an isolated throwaway container (does not take a dump)",
+        )
         .optional(),
       policy: z
         .text({
@@ -376,8 +382,13 @@ export class StacksCommand {
         .optional(),
     }),
     handler: async ({ args, flags }) => {
-      if (flags.policy !== undefined && flags.tag !== undefined)
-        throw new UsageError("--policy and --tag cannot be combined");
+      const modes = [
+        flags.policy !== undefined ? "--policy" : undefined,
+        flags.verify ? "--verify" : undefined,
+        flags.tag !== undefined ? "--tag" : undefined,
+      ].filter(Boolean);
+      if (modes.length > 1)
+        throw new UsageError(`${modes.join(" and ")} cannot be combined`);
       if (flags.policy !== undefined) {
         const raw =
           flags.policy === "-" ? await Bun.stdin.text() : flags.policy;
@@ -389,6 +400,35 @@ export class StacksCommand {
         );
         if (flags.json) this.out.json(res);
         else this.out.line(res.policy);
+        return;
+      }
+      if (flags.verify) {
+        const { verify } = await this.call<{
+          verify: {
+            key: string;
+            ok: boolean;
+            durationMs: number;
+            counts?: {
+              tables: number;
+              foreignKeys?: number;
+              indexes?: number;
+              sequences?: number;
+            };
+          };
+        }>(flags.user, "/v1/stacks/backup/verify", {
+          key: args[0],
+          service: args[1],
+        });
+        if (flags.json) {
+          this.out.json(verify);
+          return;
+        }
+        const counts = verify.counts
+          ? `, ${verify.counts.tables} tables${verify.counts.foreignKeys !== undefined ? `, ${verify.counts.foreignKeys} FKs, ${verify.counts.indexes} indexes, ${verify.counts.sequences} sequences` : ""}`
+          : "";
+        this.out.line(
+          `restore test passed on ${verify.key} (${verify.durationMs} ms${counts})`,
+        );
         return;
       }
       const { backup } = await this.call<{
@@ -458,6 +498,19 @@ export class StacksCommand {
       }
       const res = await this.call<{
         policy?: string;
+        lastVerify?: {
+          at: string;
+          key: string;
+          ok: boolean;
+          error?: string;
+          durationMs?: number;
+          counts?: {
+            tables: number;
+            foreignKeys?: number;
+            indexes?: number;
+            sequences?: number;
+          };
+        };
         backups: Array<{
           key: string;
           at: string;
@@ -470,6 +523,23 @@ export class StacksCommand {
         return;
       }
       if (res.policy) this.out.line(`policy: ${res.policy}`);
+      if (res.lastVerify) {
+        const v = res.lastVerify;
+        if (v.ok) {
+          const dur = v.durationMs !== undefined ? `${v.durationMs} ms` : "";
+          const counts = v.counts
+            ? `${v.counts.tables} tables${v.counts.foreignKeys !== undefined ? `, ${v.counts.foreignKeys} FKs, ${v.counts.indexes} indexes, ${v.counts.sequences} sequences` : ""}`
+            : "";
+          const detail = [dur, counts].filter(Boolean).join(", ");
+          this.out.line(
+            `verify: ok at ${v.at}${detail ? ` (${detail})` : ""} [${v.key}]`,
+          );
+        } else {
+          this.out.line(
+            `verify: FAILED at ${v.at}: ${v.error ?? "unknown error"} [${v.key}]`,
+          );
+        }
+      }
       if (!res.backups.length) {
         this.out.line("no backup");
         return;

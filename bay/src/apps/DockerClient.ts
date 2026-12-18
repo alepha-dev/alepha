@@ -12,6 +12,7 @@ export const DOCKER_API_VERSION = "1.44";
 export const DEFAULT_DOCKER_SOCKET = "/var/run/docker.sock";
 export const DOCKER_KEY_LABEL = "dev.alepha.bay.key";
 export const DOCKER_SPEC_LABEL = "dev.alepha.bay.spec";
+export const RESTORE_TEST_LABEL = "dev.alepha.bay.restore-test";
 
 const CALL_TIMEOUT = 30_000;
 const START_TIMEOUT = 120_000;
@@ -90,6 +91,13 @@ export interface ContainerSpec {
   dns?: string[];
   /** The host's own network stack (`NetworkMode: host`): the ingress's Caddy. */
   hostNetwork?: boolean;
+  /**
+   * Isolate the container with `--network none` (`HostConfig.NetworkMode =
+   * "none"` and no `NetworkingConfig`), for throwaway restore tests (#Q5436).
+   */
+  noNetwork?: boolean;
+  /** Extra labels attached alongside `DOCKER_KEY_LABEL`. */
+  extraLabels?: Record<string, string>;
   /** Capabilities given back after `dropCapabilities` (`NET_BIND_SERVICE`). */
   addCapabilities?: string[];
 }
@@ -140,7 +148,8 @@ export const createBody = (spec: ContainerSpec): Record<string, any> => {
   };
   if (spec.dropCapabilities) host.CapDrop = ["ALL"];
   if (spec.addCapabilities?.length) host.CapAdd = [...spec.addCapabilities];
-  if (spec.hostNetwork) host.NetworkMode = "host";
+  if (spec.noNetwork) host.NetworkMode = "none";
+  else if (spec.hostNetwork) host.NetworkMode = "host";
   else if (spec.network) host.NetworkMode = spec.network;
   if (spec.dns?.length) host.Dns = [...spec.dns];
   if (spec.readOnlyRootfs) {
@@ -155,11 +164,11 @@ export const createBody = (spec: ContainerSpec): Record<string, any> => {
     Env: Object.entries(spec.env)
       .map(([k, v]) => `${k}=${v}`)
       .sort(),
-    Labels: { [DOCKER_KEY_LABEL]: spec.key },
+    Labels: { [DOCKER_KEY_LABEL]: spec.key, ...spec.extraLabels },
     StopTimeout: spec.stopGraceSeconds ?? 30,
     HostConfig: host,
   };
-  if (spec.network && !spec.hostNetwork) {
+  if (spec.network && !spec.hostNetwork && !spec.noNetwork) {
     body.NetworkingConfig = {
       EndpointsConfig: {
         [spec.network]: {
@@ -461,6 +470,21 @@ export class DockerClient {
     }).catch((error) => {
       if (!(error instanceof DockerError) || error.status !== 404) throw error;
     });
+  }
+
+  /** List container IDs (running or stopped) carrying `label` (e.g. `k=v`). */
+  public async listByLabel(label: string): Promise<string[]> {
+    const list = await this.json<Array<{ Id: string }>>(
+      "GET",
+      "/containers/json",
+      {
+        query: {
+          all: "true",
+          filters: JSON.stringify({ label: [label] }),
+        },
+      },
+    );
+    return (list ?? []).map((c) => c.Id);
   }
 
   /** SIGTERM, then SIGKILL past `graceSeconds`; no container or a stopped one is fine. */
