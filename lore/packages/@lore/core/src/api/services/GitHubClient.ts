@@ -132,6 +132,7 @@ export class GitHubClient {
     token: string;
     expiresAt: string;
     permissions: Record<string, string>;
+    workflowsDropped?: boolean;
   }> {
     try {
       const answer = await this.request<{
@@ -148,6 +149,35 @@ export class GitHubClient {
         permissions: answer.data.permissions ?? {},
       };
     } catch (error) {
+      // Backward compatibility for installations that have not re-approved
+      // `workflows: "write"` yet (#Q5570): retry without `workflows` on 422 so
+      // non-workflow jobs and merges keep working.
+      if (
+        error instanceof HttpError &&
+        error.status === 422 &&
+        body.permissions.workflows
+      ) {
+        const { workflows: _workflows, ...fallbackPermissions } =
+          body.permissions;
+        try {
+          const fallback = await this.request<{
+            token: string;
+            expires_at: string;
+            permissions: Record<string, string>;
+          }>("POST", `/app/installations/${installationId}/access_tokens`, {
+            auth: { as: "app" },
+            body: { ...body, permissions: fallbackPermissions },
+          });
+          return {
+            token: fallback.data.token,
+            expiresAt: fallback.data.expires_at,
+            permissions: fallback.data.permissions ?? {},
+            workflowsDropped: true,
+          };
+        } catch (retryError) {
+          throw this.installationError(retryError);
+        }
+      }
       throw this.installationError(error);
     }
   }
@@ -178,6 +208,7 @@ export class GitHubClient {
     id: number;
     account?: string;
     suspended: boolean;
+    permissions?: Record<string, string>;
   }> {
     try {
       const answer = await this.request(
@@ -187,10 +218,25 @@ export class GitHubClient {
           auth: { as: "app" },
         },
       );
+      const rawPermissions = answer.data?.permissions;
+      const permissions =
+        rawPermissions &&
+        typeof rawPermissions === "object" &&
+        !Array.isArray(rawPermissions)
+          ? Object.fromEntries(
+              Object.entries(rawPermissions as Record<string, unknown>).filter(
+                (entry): entry is [string, string] =>
+                  typeof entry[1] === "string",
+              ),
+            )
+          : undefined;
       return {
         id: Number(answer.data.id),
         account: this.text(answer.data.account?.login, 100) || undefined,
         suspended: Boolean(answer.data.suspended_at),
+        ...(permissions && Object.keys(permissions).length > 0
+          ? { permissions }
+          : {}),
       };
     } catch (error) {
       throw this.installationError(error);

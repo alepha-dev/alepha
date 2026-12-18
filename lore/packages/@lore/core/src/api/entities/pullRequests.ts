@@ -98,9 +98,9 @@ export const pullRequests = $entity({
     queued: z.boolean().optional(),
     /**
      * Whether the current head modifies any file under `.github/workflows/`
-     * (#Q5413): cached when the lander inspects the pull request's files, and
-     * reset on a new head sha. Lore's GitHub App has no `workflows`
-     * permission, so such pull requests are never batched or merged by Lore.
+     * (#Q5413, #Q5570): cached when the lander inspects the pull request's
+     * files, and reset on a new head sha. Blocks automated landing and `fix-pr`
+     * only when the GitHub App installation has not granted `workflows: "write"`.
      */
     workflows: z.boolean().optional(),
     checks: z.enum(PULL_REQUEST_CHECKS).meta({ mode: "text" }),

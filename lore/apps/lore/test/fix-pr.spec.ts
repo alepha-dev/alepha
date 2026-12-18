@@ -1,4 +1,5 @@
 import {
+  CodeForgeRegistry,
   HostJobController,
   JobPullRequestLander,
   LandingBatchService,
@@ -219,9 +220,19 @@ describe("fix-pr built-in prompt and PR repair actions (#Q5545)", () => {
       "already queued or running on branch lore/job-busy",
     );
 
-    // Modifies .github/workflows/*
+    // Modifies .github/workflows/*: allowed when workflows: write is granted,
+    // refused when the installation lacks workflows: write (#Q5570).
     await createPr({ number: 17, workflows: true });
-    await expect(prepare(17)).rejects.toThrow("modifies .github/workflows/");
+    const wfPlan = await prepare(17);
+    expect(wfPlan.source).toEqual({ mode: "write", branch: "lore/job-pr-17" });
+    const githubForge = w.alepha.inject(CodeForgeRegistry).require("github");
+    const restoreCanWriteWorkflows = githubForge.canWriteWorkflows;
+    githubForge.canWriteWorkflows = async () => false;
+    try {
+      await expect(prepare(17)).rejects.toThrow("modifies .github/workflows/");
+    } finally {
+      githubForge.canWriteWorkflows = restoreCanWriteWorkflows;
+    }
 
     // Currently held by an open landing batch
     const batchedPr = await createPr({ number: 18, headRef: "lore/job-18" });
@@ -421,8 +432,10 @@ describe("fix-pr built-in prompt and PR repair actions (#Q5545)", () => {
     expect(byNum.get(202)).toMatchObject({ canFix: true });
     expect(byNum.get(203)?.canFix).toBeUndefined();
     expect(byNum.get(203)?.fixDisabledReason).toBeUndefined();
-    expect(byNum.get(204)?.canFix).toBeUndefined();
-    expect(byNum.get(204)?.fixDisabledReason).toBe("workflows");
+    // With workflows: write granted, #204 is fixable and landable (#Q5570).
+    expect(byNum.get(204)?.canFix).toBe(true);
+    expect(byNum.get(204)?.canLand).toBe(true);
+    expect(byNum.get(204)?.fixDisabledReason).toBeUndefined();
     expect(byNum.get(205)?.canFix).toBeUndefined();
     expect(byNum.get(205)?.fixDisabledReason).toBe("fork");
     expect(byNum.get(206)?.canFix).toBeUndefined();
@@ -432,6 +445,56 @@ describe("fix-pr built-in prompt and PR repair actions (#Q5545)", () => {
     expect(wfPr.number).toBe(204);
     expect(forkPr.number).toBe(205);
     expect(draftPr.number).toBe(206);
+
+    // When the installation lacks workflows: write, status bar disables #204
+    // with reason "workflows", job detail sets workflowsBlocked, and Needs You
+    // omits Fix PR for #204.
+    const wfJob = await w.repos.jobs.create({
+      projectId: w.projectId,
+      machineId: w.machineId,
+      kind: "agent",
+      status: "succeeded",
+      input: {
+        prompt: "work",
+        timeoutSeconds: 1800,
+        source: { mode: "write", branch: wfPr.headRef },
+      },
+      queuedAt: "2026-12-01T09:00:00.000Z",
+      endedAt: "2026-12-01T10:00:00.000Z",
+    });
+    const wfJobPermitted = await jobs.getJob.run(
+      { params: { jobId: wfJob.id } },
+      { user: w.owner },
+    );
+    expect(wfJobPermitted.workflowsBlocked).toBeUndefined();
+
+    const githubForge = w.alepha.inject(CodeForgeRegistry).require("github");
+    const restoreCanWriteWorkflows = githubForge.canWriteWorkflows;
+    githubForge.canWriteWorkflows = async () => false;
+    try {
+      const barBlocked = await statusBar.getProjectStatusBar.run(
+        { params: { projectId: w.projectId } },
+        { user: w.owner },
+      );
+      const blocked204 = barBlocked.pullRequests?.items.find(
+        (it) => it.number === 204,
+      );
+      expect(blocked204?.canFix).toBeUndefined();
+      expect(blocked204?.canLand).toBe(false);
+      expect(blocked204?.fixDisabledReason).toBe("workflows");
+
+      const wfJobBlocked = await jobs.getJob.run(
+        { params: { jobId: wfJob.id } },
+        { user: w.owner },
+      );
+      expect(wfJobBlocked.workflowsBlocked).toBe(true);
+
+      const attBlocked = await attention.read(await project());
+      const att204Blocked = attBlocked.items.find((it) => it.row.id === "#204");
+      expect(att204Blocked?.row.action).toBeUndefined();
+    } finally {
+      githubForge.canWriteWorkflows = restoreCanWriteWorkflows;
+    }
 
     // Job detail before starting fix-pr reports skipped: true and no fixing job
     const jobBefore = await jobs.getJob.run(
@@ -444,18 +507,16 @@ describe("fix-pr built-in prompt and PR repair actions (#Q5545)", () => {
     });
     expect(jobBefore.fixing).toBeUndefined();
 
-    // Needs You attention includes Fix PR action for #201 (skipped) and omits it for #204 (workflows)
+    // Needs You attention includes Fix PR action for #201 (skipped)
     const proj = await project();
     const attBefore = await attention.read(proj);
     const att201 = attBefore.items.find((it) => it.row.id === "#201");
-    const att204 = attBefore.items.find((it) => it.row.id === "#204");
     expect(att201?.row.action).toEqual({
       kind: "fixPr",
       projectId: w.projectId,
       number: 201,
       projectSlug: proj.slug,
     });
-    expect(att204?.row.action).toBeUndefined();
 
     // Start fix-pr on #201
     const started = await jobs.fixProjectPullRequest.run(

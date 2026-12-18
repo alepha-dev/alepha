@@ -1,6 +1,7 @@
 import { $hook, $inject } from "alepha";
 
 import { GitHubText } from "./GitHubText.ts";
+import { GitHubTokenService } from "./GitHubTokenService.ts";
 import { GitHubWebhookHandlers } from "./GitHubWebhookHandlers.ts";
 import { ProjectRepositoryService } from "./ProjectRepositoryService.ts";
 
@@ -17,6 +18,7 @@ import { ProjectRepositoryService } from "./ProjectRepositoryService.ts";
 export class CoreGitHubHandlers {
   protected readonly handlers = $inject(GitHubWebhookHandlers);
   protected readonly repositories = $inject(ProjectRepositoryService);
+  protected readonly tokens = $inject(GitHubTokenService);
   protected readonly text = $inject(GitHubText);
 
   protected readonly onStart = $hook({
@@ -36,6 +38,8 @@ export class CoreGitHubHandlers {
               context.installationId,
               "suspended",
             );
+          } else if (context.action === "new_permissions_accepted") {
+            this.tokens.forget(context.installationId);
           }
         },
         { projectScoped: false },

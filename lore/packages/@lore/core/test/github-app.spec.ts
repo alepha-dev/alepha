@@ -144,12 +144,13 @@ describe("the instance GitHub App", () => {
         metadata: "read",
         contents: "write",
         actions: "write",
+        workflows: "write",
         pull_requests: "write",
         checks: "write",
         statuses: "write",
       },
     });
-    expect(manifest.default_permissions.workflows).toBeUndefined();
+    expect(manifest.default_permissions.workflows).toBe("write");
     expect(manifest.default_events).toEqual(
       expect.arrayContaining([
         "repository",

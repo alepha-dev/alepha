@@ -88,16 +88,16 @@ export class GitHubAppService {
   public static readonly API_VERSION = "2022-11-28";
 
   /**
-   * Permissions the App asks (#Q4360). Write on contents and actions from
-   * the start: agent jobs push, and workflows are dispatched later, and a
-   * permission added afterwards makes every installation re-approve.
-   * `workflows` is never asked, so a push touching `.github/workflows/` is
-   * refused by GitHub.
+   * Permissions the App asks (#Q4360, #Q5570). Write on contents, actions and
+   * workflows from the start: agent jobs push (including `.github/workflows/*`
+   * edits), Lore lands workflow pull requests, and workflows are dispatched
+   * from the Workflows page.
    */
   public static readonly PERMISSIONS = {
     metadata: "read",
     contents: "write",
     actions: "write",
+    workflows: "write",
     pull_requests: "write",
     checks: "write",
     statuses: "write",
