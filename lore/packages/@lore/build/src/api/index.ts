@@ -4,6 +4,8 @@ import { AlephaLock } from "alepha/lock";
 
 import { GitBackend } from "./backends/GitBackend.ts";
 import { LocalGitBackend } from "./backends/LocalGitBackend.ts";
+import { CiPipelineController } from "./controllers/CiPipelineController.ts";
+import { CiSecretController } from "./controllers/CiSecretController.ts";
 import { CodeBrowserController } from "./controllers/CodeBrowserController.ts";
 import { CodePullRequestController } from "./controllers/CodePullRequestController.ts";
 import { GitHttpController } from "./controllers/GitHttpController.ts";
@@ -14,6 +16,10 @@ import { CodeIndexJobs } from "./jobs/CodeIndexJobs.ts";
 import { BuildAudits } from "./services/BuildAudits.ts";
 import { BuildProjectDeletion } from "./services/BuildProjectDeletion.ts";
 import { BuildProjectMerge } from "./services/BuildProjectMerge.ts";
+import { CiGlobMatcher } from "./services/CiGlobMatcher.ts";
+import { CiPipelineService } from "./services/CiPipelineService.ts";
+import { CiPipelineValidator } from "./services/CiPipelineValidator.ts";
+import { CiSecretService } from "./services/CiSecretService.ts";
 import { CodeAuthors } from "./services/CodeAuthors.ts";
 import { CodeBlameService } from "./services/CodeBlameService.ts";
 import { CodeBrowserService } from "./services/CodeBrowserService.ts";
@@ -64,6 +70,12 @@ export const LoreBuildApi = $module({
     GitRepositoryController,
     CodeBrowserController,
     CodePullRequestController,
+    CiPipelineValidator,
+    CiGlobMatcher,
+    CiPipelineService,
+    CiSecretService,
+    CiPipelineController,
+    CiSecretController,
     LoreGitTokenService,
     LoreCodeForgeProvider,
     GitReceivePack,
@@ -99,10 +111,20 @@ export {
   type GitTreeEntry,
 } from "./backends/GitBackend.ts";
 export { LocalGitBackend } from "./backends/LocalGitBackend.ts";
+export { CiPipelineController } from "./controllers/CiPipelineController.ts";
+export { CiSecretController } from "./controllers/CiSecretController.ts";
 export { CodeBrowserController } from "./controllers/CodeBrowserController.ts";
 export { CodePullRequestController } from "./controllers/CodePullRequestController.ts";
 export { GitHttpController } from "./controllers/GitHttpController.ts";
 export { GitRepositoryController } from "./controllers/GitRepositoryController.ts";
+export {
+  type CodeCiPipelineRow,
+  codeCiPipelines,
+} from "./entities/codeCiPipelines.ts";
+export {
+  type CodeCiSecretRow,
+  codeCiSecrets,
+} from "./entities/codeCiSecrets.ts";
 export {
   type CodeBlameCacheRow,
   codeBlameCache,
@@ -140,6 +162,46 @@ export { CodeBackupJobs } from "./jobs/CodeBackupJobs.ts";
 export { CodeBlameJobs } from "./jobs/CodeBlameJobs.ts";
 export { CodeIndexJobs } from "./jobs/CodeIndexJobs.ts";
 export { buildCapabilityOptionsSchema } from "./schemas/buildCapabilityOptionsSchema.ts";
+export {
+  type CiPipelineCreate,
+  ciPipelineCreateSchema,
+} from "./schemas/ciPipelineCreateSchema.ts";
+export {
+  type CiPipelineJob,
+  ciPipelineJobSchema,
+} from "./schemas/ciPipelineJobSchema.ts";
+export {
+  type CiPipelinePreset,
+  ciPipelinePresetSchema,
+} from "./schemas/ciPipelinePresetSchema.ts";
+export {
+  type CiPipeline,
+  ciPipelineSchema,
+} from "./schemas/ciPipelineSchema.ts";
+export {
+  type CiPipelineSlug,
+  ciPipelineSlugSchema,
+} from "./schemas/ciPipelineSlugSchema.ts";
+export {
+  type CiPipelineTriggers,
+  ciPipelineTriggersSchema,
+} from "./schemas/ciPipelineTriggersSchema.ts";
+export {
+  type CiPipelineUpdate,
+  ciPipelineUpdateSchema,
+} from "./schemas/ciPipelineUpdateSchema.ts";
+export {
+  type CiSecretName,
+  ciSecretNameSchema,
+} from "./schemas/ciSecretNameSchema.ts";
+export {
+  type CiSecretSet,
+  ciSecretSetSchema,
+} from "./schemas/ciSecretSetSchema.ts";
+export {
+  type CiSecretSummary,
+  ciSecretSummarySchema,
+} from "./schemas/ciSecretSummarySchema.ts";
 export { codeAuthorSchema } from "./schemas/codeAuthorSchema.ts";
 export { codeBlameSchema } from "./schemas/codeBlameSchema.ts";
 export { codeBranchSchema } from "./schemas/codeBranchSchema.ts";
@@ -245,6 +307,10 @@ export { gitRepositorySlugSchema } from "./schemas/gitRepositorySlugSchema.ts";
 export { BuildAudits } from "./services/BuildAudits.ts";
 export { BuildProjectDeletion } from "./services/BuildProjectDeletion.ts";
 export { BuildProjectMerge } from "./services/BuildProjectMerge.ts";
+export { CiGlobMatcher } from "./services/CiGlobMatcher.ts";
+export { CiPipelineService } from "./services/CiPipelineService.ts";
+export { CiPipelineValidator } from "./services/CiPipelineValidator.ts";
+export { CiSecretService } from "./services/CiSecretService.ts";
 export { CodeAuthors } from "./services/CodeAuthors.ts";
 export {
   type BlameState,

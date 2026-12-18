@@ -1355,6 +1355,10 @@ export default {
   "permission.code.read": "Clone and fetch repositories",
   "permission.code.write": "Push to repositories",
   "permission.code.admin": "Create and delete repositories",
+  "permission.group.ci": "CI",
+  "permission.ci.run": "Dispatch, cancel, and rerun CI pipelines",
+  "permission.ci.secrets": "Manage CI secrets",
+  "project.settings.tab.ci": "CI",
   // Build's code browser (#E167, #Q5379)
   "project.menu.code": "Code",
   "code.clone.lore": "Lore",

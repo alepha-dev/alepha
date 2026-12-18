@@ -553,9 +553,9 @@ export class CapabilityRegistry {
         "code_status_set",
       ],
       searchKinds: [],
-      activityKinds: ["code"],
+      activityKinds: ["code", "ci"],
       dashboardCards: [],
-      permissionGroups: ["code"],
+      permissionGroups: ["code", "ci"],
     },
     {
       key: "ship",

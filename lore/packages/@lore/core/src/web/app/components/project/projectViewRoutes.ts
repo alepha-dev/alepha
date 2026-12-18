@@ -116,6 +116,7 @@ export const ROUTES_SETTINGS = new Set([
   "projectSettingsEntries",
   "projectSettingsRequirements",
   "projectSettingsQuality",
+  "projectSettingsCi",
   "projectSettingsPrompts",
   "projectSettingsPromptJobs",
   "projectSettingsKnowledge",

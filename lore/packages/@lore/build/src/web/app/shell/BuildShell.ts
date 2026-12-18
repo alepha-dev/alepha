@@ -25,5 +25,11 @@ export class BuildShell {
           name.startsWith("codeRepo"),
       },
     ]);
+
+    this.shell.registerSettingsTab("general", {
+      route: "projectSettingsCi",
+      labelKey: "project.settings.tab.ci",
+      capability: "build",
+    });
   }
 }
