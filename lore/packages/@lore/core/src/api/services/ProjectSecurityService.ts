@@ -585,6 +585,57 @@ export class ProjectSecurityService {
   ): boolean {
     return set[key]?.[option] === true;
   }
+
+  /**
+   * Cached single-project lookup by id.
+   */
+  public async findProjectById(id: number): Promise<Project | undefined> {
+    return (
+      (await this.projects.findOne(
+        { where: { id: { eq: id } } },
+        { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
+      )) ?? undefined
+    );
+  }
+
+  /**
+   * Map each project id to its backing organization id, omitting projects
+   * without one.
+   */
+  public async organizationIdsByProject(
+    projectIds: number[],
+  ): Promise<Map<number, string>> {
+    if (projectIds.length === 0) return new Map();
+    const rows = await this.projects.findMany({
+      where: { id: { inArray: projectIds } },
+      columns: ["id", "organizationId"],
+    });
+    return new Map(
+      rows.flatMap((row) =>
+        row.organizationId ? [[row.id, row.organizationId] as const] : [],
+      ),
+    );
+  }
+
+  /**
+   * Batch-read a user's rank key in each given organization (`"member"` when
+   * the row's rank column is unset).
+   */
+  public async memberRanksOf(
+    organizationIds: string[],
+    userId: string,
+  ): Promise<Map<string, string>> {
+    if (organizationIds.length === 0) return new Map();
+    const rows = await this.members.findMany({
+      where: {
+        organizationId: { inArray: organizationIds },
+        userId: { eq: userId },
+      },
+    });
+    return new Map(
+      rows.map((row) => [row.organizationId, row.rank ?? "member"]),
+    );
+  }
 }
 
 export interface ProjectGuard {

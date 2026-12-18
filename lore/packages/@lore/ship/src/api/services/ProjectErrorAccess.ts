@@ -115,4 +115,22 @@ export class ProjectErrorAccess {
     if (!kind?.describe || !project.organizationId) return false;
     return await this.ranks.can(project.organizationId, kind.permission, user);
   }
+
+  /**
+   * Filter error groups to the ones the caller may read: all of them for a
+   * member, only the trusted ones for an agent (#Q4233, #Q4235).
+   */
+  public async filterReadableGroups<T extends { fingerprint: string }>(
+    projectId: number,
+    groups: T[],
+    user: UserAccountToken | undefined,
+  ): Promise<T[]> {
+    if (!(await this.isAgent(user))) return groups;
+    const trusted = await this.projectErrors.findMany({
+      where: { projectId: { eq: projectId }, trustedAt: { isNotNull: true } },
+      columns: ["fingerprint"],
+    });
+    const allowed = new Set(trusted.map((row) => row.fingerprint));
+    return groups.filter((group) => allowed.has(group.fingerprint));
+  }
 }

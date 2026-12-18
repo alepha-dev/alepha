@@ -467,10 +467,13 @@ export class ChatHostPreamble {
     const agentNames = new Map(
       agentIds.length
         ? (
-            await this.agents.findMany({
-              where: { id: { inArray: agentIds } },
-              columns: ["id", "name"],
-            })
+            await this.agents.findMany(
+              {
+                where: { id: { inArray: agentIds } },
+                columns: ["id", "name"],
+              },
+              { force: true },
+            )
           ).map((it) => [it.id, it.name])
         : [],
     );

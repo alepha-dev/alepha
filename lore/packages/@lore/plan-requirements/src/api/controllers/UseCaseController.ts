@@ -5,6 +5,8 @@ import {
   ResourceRegistry,
   auditActor,
   auditScope,
+  parseRefNumbers,
+  type RefRow,
 } from "@lore/core/api";
 import type { Project } from "@lore/core/schemas";
 import { formatReference } from "@lore/core/schemas";
@@ -21,7 +23,6 @@ import {
 } from "alepha/server";
 
 import { type UseCase, useCases } from "../entities/useCases.ts";
-import { parseRefNumbers, type RefRow } from "../helpers/parseRefNumbers.ts";
 import { requirementsCommentResourceSchema } from "../schemas/requirementsCommentResourceSchema.ts";
 import { useCaseInputSchema } from "../schemas/useCaseInputSchema.ts";
 import { useCaseResourceSchema } from "../schemas/useCaseResourceSchema.ts";

@@ -1,14 +1,12 @@
-import { JobKeyService } from "@lore/core/api";
 import { ProjectTools } from "@lore/core/mcp";
 import { $inject, Alepha } from "alepha";
 import { $tool } from "alepha/mcp";
-import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { BadRequestError } from "alepha/server";
 
 import { AppController } from "../../api/controllers/AppController.ts";
 import { InsightsController } from "../../api/controllers/InsightsController.ts";
-import { projectErrors } from "../../api/entities/projectErrors.ts";
+import { ProjectErrorAccess } from "../../api/services/ProjectErrorAccess.ts";
 import {
   INSIGHTS_FILTER_KEYS,
   insightsReadParamsSchema,
@@ -39,8 +37,7 @@ export class InsightsTools {
   protected readonly apps = $inject(AppController);
   protected readonly projects = $inject(ProjectTools);
   protected readonly alepha = $inject(Alepha);
-  protected readonly jobKeys = $inject(JobKeyService);
-  protected readonly projectErrors = $repository(projectErrors);
+  protected readonly errorAccess = $inject(ProjectErrorAccess);
 
   insights_read = $tool({
     title: "Read a project's insights",
@@ -174,12 +171,10 @@ export class InsightsTools {
     const request = this.alepha.store.get("alepha.http.request") as
       | { user?: UserAccountToken }
       | undefined;
-    if (!(await this.jobKeys.scopeOf(request?.user))) return groups;
-    const trusted = await this.projectErrors.findMany({
-      where: { projectId: { eq: projectId }, trustedAt: { isNotNull: true } },
-      columns: ["fingerprint"],
-    });
-    const allowed = new Set(trusted.map((row) => row.fingerprint));
-    return groups.filter((group) => allowed.has(group.fingerprint));
+    return await this.errorAccess.filterReadableGroups(
+      projectId,
+      groups,
+      request?.user,
+    );
   }
 }

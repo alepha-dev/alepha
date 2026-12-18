@@ -58,15 +58,15 @@ import { WorkFileAccess } from "../services/WorkFileAccess.ts";
  * `CommentService` writes.
  */
 export class QuestCommentController {
-  comments = $repository(comments);
-  commentService = $inject(CommentService);
-  quests = $repository(quests);
-  dt = $inject(DateTimeProvider);
-  audits = $inject(PlanAudits);
-  owned = $inject(OwnedResourceProvider);
-  ranks = $inject(RankService);
-  mentions = $inject(MentionNotifier);
-  fileRepo = $repository(files);
+  protected readonly comments = $repository(comments);
+  protected readonly commentService = $inject(CommentService);
+  protected readonly quests = $repository(quests);
+  protected readonly dt = $inject(DateTimeProvider);
+  protected readonly audits = $inject(PlanAudits);
+  protected readonly owned = $inject(OwnedResourceProvider);
+  protected readonly ranks = $inject(RankService);
+  protected readonly mentions = $inject(MentionNotifier);
+  protected readonly fileRepo = $repository(files);
 
   /**
    * How many files one comment may carry: the feedback comment's cap.

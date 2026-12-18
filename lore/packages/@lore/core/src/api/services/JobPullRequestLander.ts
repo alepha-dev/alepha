@@ -475,6 +475,32 @@ export class JobPullRequestLander {
   }
 
   /**
+   * Look up the job row by id and resolve the open batch it lands, adopting
+   * a queued run whose id was not recorded on the batch yet.
+   */
+  public async batchOfJobId(jobId: string): Promise<LandingBatch | undefined> {
+    const job = await this.jobs.findOne({ where: { id: { eq: jobId } } });
+    return job ? await this.batchOfRun(job) : undefined;
+  }
+
+  /**
+   * Skip a pull request of the open landing batch by its project-scoped PR
+   * number, returning `undefined` when no such pull request is a source of
+   * that batch.
+   */
+  public async skipByNumber(
+    batchId: string,
+    projectId: number,
+    number: number,
+    reason: string,
+  ): Promise<LandingBatchSource | undefined> {
+    const row = await this.rows.findOne({
+      where: { projectId: { eq: projectId }, number: { eq: number } },
+    });
+    return row ? await this.batches.skip(batchId, row.id, reason) : undefined;
+  }
+
+  /**
    * Arms the project's wait, five minutes ahead, when it has a ready pull
    * request and lands them: pushed back by each new edge. With `beyond`,
    * only a ready pull request outside it arms.

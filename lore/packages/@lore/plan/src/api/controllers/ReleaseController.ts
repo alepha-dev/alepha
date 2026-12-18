@@ -46,14 +46,14 @@ import { WorkEventSources } from "../services/WorkEventSources.ts";
 export class ReleaseController {
   protected readonly eventSources = $inject(WorkEventSources);
   protected readonly publishGuards = $inject(ReleasePublishGuards);
-  releases = $repository(releases);
-  quests = $repository(quests);
-  dt = $inject(DateTimeProvider);
-  audits = $inject(PlanAudits);
+  protected readonly releases = $repository(releases);
+  protected readonly quests = $repository(quests);
+  protected readonly dt = $inject(DateTimeProvider);
+  protected readonly audits = $inject(PlanAudits);
 
-  limits = $inject(ProjectLimits);
-  contents = $inject(ReleaseContentService);
-  defaults = $inject(DefaultReleaseService);
+  protected readonly limits = $inject(ProjectLimits);
+  protected readonly contents = $inject(ReleaseContentService);
+  protected readonly defaults = $inject(DefaultReleaseService);
 
   /**
    * One project-layer audit row for something that happened to a release.
@@ -85,7 +85,7 @@ export class ReleaseController {
       ...(metadata ? { metadata } : {}),
     });
   }
-  owned = $inject(OwnedResourceProvider);
+  protected readonly owned = $inject(OwnedResourceProvider);
   protected readonly log = $logger();
 
   /**

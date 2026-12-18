@@ -2406,9 +2406,12 @@ export class ChatHostSessions {
     session: ChatSession,
   ): Promise<ChatAgent | undefined> {
     if (session.agentKey === "lore") return undefined;
-    return this.agents.findOne({
-      where: { id: { eq: session.agentKey } },
-    });
+    return this.agents.findOne(
+      {
+        where: { id: { eq: session.agentKey } },
+      },
+      { force: true },
+    );
   }
 
   protected async agentNameOf(session: ChatSession): Promise<string> {

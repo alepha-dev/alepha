@@ -268,7 +268,7 @@ describe("chat agents", () => {
       handle: "jarvis",
     });
     expect(second.id).not.toBe(first.id);
-    const kept = (await rows.agents.findById(first.id))!;
+    const kept = (await rows.agents.findById(first.id, { force: true }))!;
     expect(kept.handle ?? undefined).toBeUndefined();
     expect(kept.deletedAt).toBeDefined();
     expect(kept.name).toBe("Jarvis");

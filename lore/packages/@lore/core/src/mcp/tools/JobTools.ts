@@ -1,12 +1,9 @@
 import { $inject } from "alepha";
 import { $tool } from "alepha/mcp";
-import { $repository } from "alepha/orm";
 import { BadRequestError, ForbiddenError } from "alepha/server";
 
 import { HostJobController } from "../../api/controllers/HostJobController.ts";
 import { ProjectMachineController } from "../../api/controllers/ProjectMachineController.ts";
-import { hostJobs } from "../../api/entities/hostJobs.ts";
-import { pullRequests } from "../../api/entities/pullRequests.ts";
 import { stalledPullRequestsResponseSchema } from "../../api/schemas/stalledPullRequestsResponseSchema.ts";
 import { HostJobService } from "../../api/services/HostJobService.ts";
 import { JobKeyService } from "../../api/services/JobKeyService.ts";
@@ -48,8 +45,6 @@ export class JobTools {
   protected readonly projects = $inject(ProjectTools);
   protected readonly keys = $inject(JobKeyService);
   protected readonly batches = $inject(LandingBatchService);
-  protected readonly pullRequestRows = $repository(pullRequests);
-  protected readonly hostJobs = $repository(hostJobs);
   protected readonly lander = $inject(JobPullRequestLander);
 
   job_list = $tool({
@@ -266,13 +261,12 @@ export class JobTools {
     },
     handler: async ({ params }) => {
       const batch = await this.ownBatch(params, "records a skip");
-      const projectId = batch.projectId;
-      const row = await this.pullRequestRows.findOne({
-        where: { projectId: { eq: projectId }, number: { eq: params.number } },
-      });
-      const skipped = row
-        ? await this.batches.skip(batch.id, row.id, params.reason)
-        : undefined;
+      const skipped = await this.lander.skipByNumber(
+        batch.id,
+        batch.projectId,
+        params.number,
+        params.reason,
+      );
       if (!skipped) {
         throw new BadRequestError(
           `Pull request #${params.number} is not a source of the open landing batch`,
@@ -322,10 +316,7 @@ export class JobTools {
     if (key && open && !batch) {
       // A run that started queued behind another is adopted here, by the
       // batch its job names as its subject.
-      const keyJob = await this.hostJobs.findOne({
-        where: { id: { eq: key.jobId } },
-      });
-      const adopted = keyJob ? await this.lander.batchOfRun(keyJob) : undefined;
+      const adopted = await this.lander.batchOfJobId(key.jobId);
       if (adopted?.id === open.id) batch = adopted;
     }
     if (!key || !batch) {

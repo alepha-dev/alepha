@@ -2,14 +2,14 @@ import { ProjectController } from "@lore/core/api";
 import { Alepha, z } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
-import { AlephaOrm } from "alepha/orm";
+import { AlephaOrm, RepositoryProvider } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { AlephaFake, FakeProvider } from "alepha/testing/faker";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { QuestController } from "../src/api/index.ts";
-import { LorePlanApi } from "../src/api/index.ts";
+import { quests } from "../src/api/entities/quests.ts";
+import { LorePlanApi, QuestController } from "../src/api/index.ts";
 import {
   exceedsObjectiveCap,
   MAX_QUEST_OBJECTIVES,
@@ -179,7 +179,7 @@ describe("quest objectives cap, end to end", () => {
       questId = quest.data.id;
       // A deliberate reach past the API, and the only way to build this
       // fixture: the API is precisely what refuses to create such a row now.
-      const repo = ctx.quests.quests;
+      const repo = ctx.alepha.inject(RepositoryProvider).getRepository(quests);
       // Stored with ids, as every row is since #E74.
       await repo.updateById(questId, {
         objectives: objectives(OVER).map((it, id) => ({ ...it, id })),
