@@ -3,7 +3,11 @@ import { Readable } from "node:stream";
 import { AlephaError } from "alepha";
 import { describe, it } from "vitest";
 
-import { readRawBody, toWebRequest } from "../helpers/webRequest.ts";
+import {
+  rawBodyReadMs,
+  readRawBody,
+  toWebRequest,
+} from "../helpers/webRequest.ts";
 
 /**
  * What the Node server hands a route: a readable request with its headers.
@@ -100,5 +104,50 @@ describe("readRawBody", () => {
     expect,
   }) => {
     expect(await readRawBody({})).toBeUndefined();
+    expect(rawBodyReadMs({})).toBe(0);
+  });
+
+  it("tracks read duration for web and Node raw requests (#Q5593)", async ({
+    expect,
+  }) => {
+    let sent = false;
+    const webStream = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (sent) {
+          controller.close();
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        controller.enqueue(new Uint8Array([1, 2, 3]));
+        sent = true;
+      },
+    });
+    const webRaw = {
+      web: {
+        req: new Request("http://localhost/hook", {
+          method: "POST",
+          body: webStream,
+          duplex: "half",
+        } as RequestInit),
+      },
+    };
+    expect([...(await readRawBody(webRaw))!]).toEqual([1, 2, 3]);
+    expect(rawBodyReadMs(webRaw)).toBeGreaterThanOrEqual(15);
+
+    async function* slowChunks() {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      yield Buffer.from([4, 5]);
+    }
+    const nodeRaw = {
+      node: {
+        req: Object.assign(Readable.from(slowChunks()), {
+          method: "POST",
+          headers: {},
+        }),
+        res: undefined,
+      },
+    } as any;
+    expect([...(await readRawBody(nodeRaw))!]).toEqual([4, 5]);
+    expect(rawBodyReadMs(nodeRaw)).toBeGreaterThanOrEqual(15);
   });
 });

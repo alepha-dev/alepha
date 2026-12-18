@@ -208,7 +208,7 @@ export * from "./providers/ServerEventLoopProbe.ts";
 export * from "./providers/ServerMemoryProbe.ts";
 export * from "./providers/ServerSurfaceProvider.ts";
 export * from "./helpers/staticPage.ts";
-export * from "./helpers/webRequest.ts";
+export { readRawBody, toWebRequest } from "./helpers/webRequest.ts";
 export * from "./providers/ServerRequestMetricsProvider.ts";
 export * from "./providers/ServerTimingProvider.ts";
 export * from "./services/UserAgentParser.ts";
