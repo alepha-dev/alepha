@@ -351,15 +351,27 @@ const CodePullRequestRail = (props: CodePullRequestRailProps) => {
                     )}
                   </div>
                 </div>
-                {st.targetUrl && /^https?:\/\//i.test(st.targetUrl) && (
-                  <a
+                {st.targetUrl &&
+                st.targetUrl.startsWith("/") &&
+                !st.targetUrl.startsWith("//") ? (
+                  <Link
                     href={st.targetUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
                     className="text-muted-foreground hover:text-foreground shrink-0"
                   >
                     <ExternalLink className="size-3.5" />
-                  </a>
+                  </Link>
+                ) : (
+                  st.targetUrl &&
+                  /^https?:\/\//i.test(st.targetUrl) && (
+                    <a
+                      href={st.targetUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-muted-foreground hover:text-foreground shrink-0"
+                    >
+                      <ExternalLink className="size-3.5" />
+                    </a>
+                  )
                 )}
               </li>
             ))}

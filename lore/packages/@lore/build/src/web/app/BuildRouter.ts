@@ -100,6 +100,8 @@ export class BuildRouter {
       this.codeRepoBlame,
       this.codeRepoPulls,
       this.codeRepoPull,
+      this.codeRepoCi,
+      this.codeRepoCiRun,
     ],
     head: (_props, previous) => ({
       title: `${previous?.title ?? ""} › Code`,
@@ -401,6 +403,46 @@ export class BuildRouter {
         pullRequest,
         initialTab: query.tab ?? "overview",
         page: query.page,
+      };
+    },
+  });
+
+  /**
+   * Repository CI pipelines and runs, `/ci` (#E231, #Q5508).
+   */
+  codeRepoCi = $page({
+    name: "codeRepoCi",
+    path: "/ci",
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › CI`,
+    }),
+    lazy: () => import("./components/project/code/ci/CodeRepoCiPage.tsx"),
+    loader: async () => {
+      const repo = this.currentRepo();
+      return { projectId: repo.projectId };
+    },
+  });
+
+  /**
+   * One CI run detail and live step logs, `/ci/runs/:runId` (`?job=<jobId>`,
+   * #E231, #Q5508).
+   */
+  codeRepoCiRun = $page({
+    name: "codeRepoCiRun",
+    path: "/ci/runs/:runId",
+    schema: {
+      params: z.object({ runId: z.text() }),
+      query: z.object({ job: z.text().optional() }),
+    },
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › CI Run`,
+    }),
+    lazy: () => import("./components/project/code/ci/CodeRepoCiRunPage.tsx"),
+    loader: async ({ params, query }) => {
+      this.currentRepo();
+      return {
+        runId: params.runId,
+        initialJobId: query.job,
       };
     },
   });
