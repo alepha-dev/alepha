@@ -54,12 +54,16 @@ messages that have been READ.
 
 ### Providers
 
+- [`FcmPushProvider`](/docs/reference-providers-fcmpushprovider) - Firebase Cloud Messaging (FCM HTTP v1) push provider built exclusively on
+- [`MemoryPushProvider`](/docs/reference-providers-memorypushprovider) - In-memory push provider for tests and local development without FCM
 - [`NotificationEmailShellProvider`](/docs/reference-providers-notificationemailshellprovider) - The seam through which an app wraps every fragment-based notification email
 - [`NotificationInboxRecipientProvider`](/docs/reference-providers-notificationinboxrecipientprovider) - The seam through which an app turns a contact into one of its users.
 - [`NotificationPreferenceProvider`](/docs/reference-providers-notificationpreferenceprovider) - The seam through which an app answers "does this contact accept this
+- [`PushProvider`](/docs/reference-providers-pushprovider) - Swappable transport for delivering push notifications to a device token.
 - [`NotificationChannel`](/docs/reference-providers-notificationchannel) - One delivery channel, and the extension point of the whole module.
 - [`NotificationEmailChannel`](/docs/reference-providers-notificationemailchannel) - Email, as the first implementation of the channel contract.
 - [`NotificationInboxChannel`](/docs/reference-providers-notificationinboxchannel) - The inbox, as the third implementation of the channel contract.
+- [`NotificationPushChannel`](/docs/reference-providers-notificationpushchannel) - Push notification channel (`channel = "push"`).
 - [`NotificationSmsChannel`](/docs/reference-providers-notificationsmschannel) - SMS, as the second implementation of the channel contract.
 
 ### Environment Variables
