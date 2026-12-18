@@ -60,21 +60,25 @@ const aRepository = async (page: Page, title: string) => {
   await setCapability(page, project.id, "build", {
     enabled: true,
   });
-  const created = await page.request.post(
-    (await apiPath(page, "createGitRepository")).replace(
+  // Enabling Build seeds the project's default repository (`slug === project.slug`, #Q5629).
+  const listed = await page.request.get(
+    (await apiPath(page, "listGitRepositories")).replace(
       ":projectId",
       String(project.id),
     ),
-    { data: { slug: project.slug } },
   );
-  expect(created.ok(), await created.text()).toBe(true);
-  const repo = (await created.json()) as { id: number };
+  expect(listed.ok(), await listed.text()).toBe(true);
+  const { repositories } = (await listed.json()) as {
+    repositories: Array<{ id: number; slug: string }>;
+  };
+  const repo = repositories.find((r) => r.slug === project.slug);
+  expect(repo, "default repository created on build enable").toBeDefined();
   const connected = await page.request.post(
     (await apiPath(page, "connectCodeRepository")).replace(
       ":projectId",
       String(project.id),
     ),
-    { data: { provider: "lore", repositoryId: repo.id } },
+    { data: { provider: "lore", repositoryId: repo!.id } },
   );
   expect(connected.ok(), await connected.text()).toBe(true);
   const key = await page.request.post(await apiPath(page, "createApiKey"), {

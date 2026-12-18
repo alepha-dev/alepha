@@ -1401,9 +1401,9 @@ export default {
   "code.clone.copy": "Copier",
   "code.clone.copied": "Copié",
   "code.repos.empty.title": "Aucun dépôt pour l'instant",
-  "code.repos.empty.admin": "Créez-en un depuis un terminal, puis poussez-y.",
-  "code.repos.empty.member":
-    "Un Admin du projet en crée un depuis un terminal.",
+  "code.repos.empty.admin":
+    "Créez un dépôt ici ou depuis un terminal, puis poussez-y.",
+  "code.repos.empty.member": "Un Admin du projet peut créer un dépôt.",
   "code.repo.empty.title": "Rien n'a encore été poussé",
   "code.repo.empty.description":
     "Clonez-le, ou ajoutez-le comme remote d'un dépôt existant, puis poussez.",

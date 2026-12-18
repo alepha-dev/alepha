@@ -1,4 +1,8 @@
-import { ProjectLimits, ProjectSecurityService } from "@lore/core/api";
+import {
+  ProjectCapabilityHooks,
+  ProjectLimits,
+  ProjectSecurityService,
+} from "@lore/core/api";
 import { projects } from "@lore/core/schemas";
 import { $inject, Alepha, type Infer } from "alepha";
 import { $repository } from "alepha/orm";
@@ -10,6 +14,7 @@ import {
   codeRepositories,
 } from "../entities/codeRepositories.ts";
 import type { gitRepositorySchema } from "../schemas/gitRepositorySchema.ts";
+import { gitRepositorySlugSchema } from "../schemas/gitRepositorySlugSchema.ts";
 import { CodeBlameService } from "./CodeBlameService.ts";
 import { CodeCommitIndex } from "./CodeCommitIndex.ts";
 
@@ -29,6 +34,65 @@ export class GitRepositoryService {
   protected readonly blames = $inject(CodeBlameService);
   protected readonly repositories = $repository(codeRepositories);
   protected readonly projects = $repository(projects);
+
+  constructor() {
+    // Auto-create a default repository when `build` is enabled on a project
+    // with zero repositories, idempotently (#Q5629).
+    $inject(ProjectCapabilityHooks).register({
+      key: "build",
+      name: "build.default-repo",
+      enabled: async ({ projectId, userId }) => {
+        await this.ensureDefault(projectId, userId);
+      },
+    });
+  }
+
+  /**
+   * Ensure `projectId` has a default Lore Git repository when `build` is
+   * turned on (#Q5629): creates one with `slug = project.slug` and
+   * `defaultBranch = "main"` when the project holds zero repositories, and
+   * no-ops when any repository already exists.
+   */
+  public async ensureDefault(
+    projectId: number,
+    userId?: string,
+  ): Promise<CodeRepository | undefined> {
+    const count = await this.repositories.count({
+      projectId: { eq: projectId },
+    });
+    if (count > 0) {
+      return undefined;
+    }
+    const project = await this.projects.findById(projectId);
+    const rawSlug = project?.slug?.trim() ?? "";
+    if (!rawSlug) {
+      return undefined;
+    }
+    const normalized = gitRepositorySlugSchema.safeParse(rawSlug).success
+      ? rawSlug
+      : rawSlug
+          .toLowerCase()
+          .replace(/[^a-z0-9-]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 64)
+          .replace(/-+$/, "");
+    const slug = gitRepositorySlugSchema.safeParse(normalized).success
+      ? normalized
+      : "main";
+    try {
+      return await this.create({
+        projectId,
+        slug,
+        defaultBranch: "main",
+        ...(userId ? { createdBy: userId } : {}),
+      });
+    } catch (error) {
+      if (error instanceof ConflictError) {
+        return this.find(projectId, slug);
+      }
+      throw error;
+    }
+  }
 
   /**
    * Ensure the `build` capability is enabled on `projectId` for read routes
