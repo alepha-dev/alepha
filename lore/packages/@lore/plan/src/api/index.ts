@@ -59,6 +59,7 @@ import { PlanLiveQuestCommits } from "./services/PlanLiveQuestCommits.ts";
 import { PlanLiveQuests } from "./services/PlanLiveQuests.ts";
 import { PlanOutsideText } from "./services/PlanOutsideText.ts";
 import { PlanPrompts } from "./services/PlanPrompts.ts";
+import { PlanPullRequestCarriers } from "./services/PlanPullRequestCarriers.ts";
 import { ProjectBacklogReportService } from "./services/ProjectBacklogReportService.ts";
 import { ProjectFlowReportService } from "./services/ProjectFlowReportService.ts";
 import { ProjectPlanningReportService } from "./services/ProjectPlanningReportService.ts";
@@ -310,6 +311,7 @@ export const LorePlanApi = $module({
     PlanLiveQuests,
     // A pushed commit naming #Q<n> lands on the quest (#Q3945).
     PlanCommitReferences,
+    PlanPullRequestCarriers,
     WorkReportsSummary,
     KanbanController,
     FeedbackController,
@@ -322,6 +324,7 @@ export const LorePlanApi = $module({
 
 export { feedbackOptionsAtom } from "./atoms/feedbackOptionsAtom.ts";
 export { PlanCommitReferences } from "./services/PlanCommitReferences.ts";
+export { PlanPullRequestCarriers } from "./services/PlanPullRequestCarriers.ts";
 export { AreaController } from "./controllers/AreaController.ts";
 export { EpicController } from "./controllers/EpicController.ts";
 export { EpicReviewController } from "./controllers/EpicReviewController.ts";

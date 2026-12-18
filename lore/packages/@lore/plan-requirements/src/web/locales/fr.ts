@@ -467,4 +467,5 @@ export default {
     "Quels cas d’usage aucune épopée ne couvre ?",
   "assistant.suggest.requirements.stale":
     "Quelles exécutions sont périmées et à rejouer ?",
+  "requirements.rail.pullRequest": "Exigences couvertes",
 };

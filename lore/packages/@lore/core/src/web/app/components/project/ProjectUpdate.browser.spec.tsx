@@ -305,7 +305,7 @@ describe("ProjectUpdate", () => {
       screen.getByTestId("project-settings-repository-forge").textContent,
     ).toContain("Lore Git");
     expect(
-      screen.queryByTestId("project-settings-job-merge-policy"),
-    ).toBeNull();
+      screen.getByTestId("project-settings-job-merge-policy"),
+    ).toBeTruthy();
   });
 });

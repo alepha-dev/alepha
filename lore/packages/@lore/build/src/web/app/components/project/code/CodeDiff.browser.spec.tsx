@@ -10,6 +10,7 @@ import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
+import { BuildI18n } from "../../../services/BuildI18n.ts";
 import CodeDiff from "./CodeDiff.tsx";
 
 /**
@@ -89,9 +90,11 @@ describe("CodeDiff", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(BuildI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     const anchors: string[] = [];
+    const clickedAnchors: string[] = [];
     render(
       <AlephaContext.Provider value={alepha}>
         <CodeDiff
@@ -157,6 +160,7 @@ describe("CodeDiff", () => {
               },
             ],
           }}
+          onAddComment={(anchor) => clickedAnchors.push(anchor)}
           renderLineAfter={(anchor) => {
             anchors.push(anchor);
             return anchor === "src/a.ts:new:6" ? (
@@ -178,9 +182,13 @@ describe("CodeDiff", () => {
     expect(rows[0]?.querySelector(".hljs-keyword")?.textContent).toBe("const");
     expect(rows[1]?.id).toBe("diff-src/a.ts:new:6");
     expect(screen.getByText("thread here")).toBeTruthy();
+    expect(anchors.filter((a) => a === "src/a.ts:new:6")).toHaveLength(1);
     expect(anchors).toContain("src/a.ts:old:6");
     expect(screen.getByText("act src/a.ts")).toBeTruthy();
     expect(screen.getByText("act yarn.lock")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("diff-add-comment-src/a.ts:new:6"));
+    expect(clickedAnchors).toEqual(["src/a.ts:new:6"]);
 
     // Lines 1 to 5 hide before the hunk, 8 after it.
     fireEvent.click(screen.getByText("Show 5 hidden lines"));

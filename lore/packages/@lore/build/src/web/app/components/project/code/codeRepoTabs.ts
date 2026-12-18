@@ -27,6 +27,12 @@ export const CODE_REPO_TABS: CodeRepoTab[] = [
     routes: ["codeRepoHome", "codeRepoTree", "codeRepoBlob", "codeRepoBlame"],
   },
   {
+    key: "pulls",
+    labelKey: "code.tab.pulls",
+    href: (projectSlug, repoSlug) => `/${projectSlug}/code/${repoSlug}/pulls`,
+    routes: ["codeRepoPulls", "codeRepoPull"],
+  },
+  {
     key: "commits",
     labelKey: "code.tab.commits",
     href: (projectSlug, repoSlug, branch) =>

@@ -52,9 +52,30 @@ export class ResourceRailRegistry {
 export interface ResourceRailSubject {
   projectId: number;
   /**
-   * The resource's per-project number: a quest's `shortId`.
+   * The resource's per-project number: a quest's `shortId` or a pull request's
+   * `number`.
    */
   number: number;
+  /**
+   * Repository slug, for repository-scoped resources such as a pull request.
+   */
+  repoSlug?: string;
+  /**
+   * Canonical URL of the resource when applicable.
+   */
+  url?: string;
+  /**
+   * Head branch name of a pull request.
+   */
+  headRef?: string;
+  /**
+   * Repository ID for repository-scoped resources.
+   */
+  repositoryId?: number;
+  /**
+   * Epic numbers linked to the resource (for example, on a pull request rail).
+   */
+  epicNumbers?: number[];
 }
 
 export interface ResourceRailEntry {

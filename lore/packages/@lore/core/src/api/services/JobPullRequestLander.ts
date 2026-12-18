@@ -3034,6 +3034,60 @@ export class JobPullRequestLander {
     return out;
   }
 
+  /**
+   * Host jobs associated with a pull request (#Q5445): jobs whose source
+   * branch matches `headRef`, whose source ref targets `pull/<number>/head`,
+   * or that ran a landing batch touching this pull request. Newest first.
+   */
+  public async jobsForPullRequest(
+    projectId: number,
+    number: number,
+    headRef?: string,
+  ): Promise<HostJob[]> {
+    const prRows = await this.rows.findMany({
+      where: {
+        projectId: { eq: projectId },
+        number: { eq: number },
+      },
+      columns: ["id", "headRef"],
+    });
+    const branch = headRef || prRows[0]?.headRef || undefined;
+    const pullRef = `pull/${number}/head`;
+    const refsPullRef = `refs/pull/${number}/head`;
+    const batchJobIds = new Set(
+      await this.batches.jobIdsForPullRequest(prRows.map((it) => it.id)),
+    );
+    const recent = await this.jobs.findMany({
+      where: { projectId: { eq: projectId } },
+      orderBy: [{ column: "queuedAt", direction: "desc" }],
+      limit: 200,
+    });
+    const matched = new Map<string, HostJob>();
+    for (const job of recent) {
+      const source = job.input.source;
+      const matchesBranch = branch !== undefined && source?.branch === branch;
+      const matchesRef = source?.ref === pullRef || source?.ref === refsPullRef;
+      if (batchJobIds.has(job.id) || matchesBranch || matchesRef) {
+        matched.set(job.id, job);
+      }
+    }
+    const missingBatchIds = [...batchJobIds].filter((id) => !matched.has(id));
+    if (missingBatchIds.length > 0) {
+      const extra = await this.jobs.findMany({
+        where: {
+          projectId: { eq: projectId },
+          id: { inArray: missingBatchIds },
+        },
+      });
+      for (const job of extra) {
+        matched.set(job.id, job);
+      }
+    }
+    return [...matched.values()].sort((a, b) =>
+      b.queuedAt.localeCompare(a.queuedAt),
+    );
+  }
+
   protected async startedByOf(
     batch: LandingBatch,
   ): Promise<string | undefined> {

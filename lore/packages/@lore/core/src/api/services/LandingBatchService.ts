@@ -565,4 +565,34 @@ export class LandingBatchService {
       limit: options.limit ?? 200,
     });
   }
+
+  /**
+   * Job IDs of every landing batch that either landed this pull request as a
+   * source or used it as its landing pull request (#Q5445).
+   */
+  async jobIdsForPullRequest(rowIds: string[]): Promise<string[]> {
+    if (rowIds.length === 0) return [];
+    const [asLanding, asSources] = await Promise.all([
+      this.batches.findMany({
+        where: { landingPullRequestId: { inArray: rowIds } },
+        columns: ["jobId"],
+      }),
+      this.sources.findMany({
+        where: { pullRequestId: { inArray: rowIds } },
+        columns: ["batchId"],
+      }),
+    ]);
+    const sourceBatchIds = [...new Set(asSources.map((it) => it.batchId))];
+    const sourceBatches = sourceBatchIds.length
+      ? await this.batches.findMany({
+          where: { id: { inArray: sourceBatchIds } },
+          columns: ["jobId"],
+        })
+      : [];
+    const ids = new Set<string>();
+    for (const batch of [...asLanding, ...sourceBatches]) {
+      if (batch.jobId) ids.add(batch.jobId);
+    }
+    return [...ids];
+  }
 }

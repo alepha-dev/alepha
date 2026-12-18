@@ -30,6 +30,10 @@ export interface CodeDiffProps {
   renderFileHeaderActions?: (
     file: Infer<typeof codeDiffFileSchema>,
   ) => ReactNode;
+  /**
+   * Called when the user clicks the gutter comment button on a diff line.
+   */
+  onAddComment?: (anchor: string) => void;
 }
 
 /**
@@ -79,6 +83,7 @@ const CodeDiff = (props: CodeDiffProps) => {
           to={props.to}
           renderLineAfter={props.renderLineAfter}
           renderFileHeaderActions={props.renderFileHeaderActions}
+          onAddComment={props.onAddComment}
         />
       ))}
       {pages > 1 && props.onPage && (
