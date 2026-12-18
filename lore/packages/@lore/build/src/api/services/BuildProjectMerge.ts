@@ -11,6 +11,7 @@ import { $inject } from "alepha";
 import type { SQLLike } from "alepha/orm";
 
 import { codeCiPipelines } from "../entities/codeCiPipelines.ts";
+import { codeCiRuns } from "../entities/codeCiRuns.ts";
 import { codePullRequests } from "../entities/codePullRequests.ts";
 import { codeRepositories } from "../entities/codeRepositories.ts";
 
@@ -40,6 +41,10 @@ export class BuildProjectMerge {
     {
       kind: "ci pipeline",
       entity: codeCiPipelines,
+    },
+    {
+      kind: "ci run",
+      entity: codeCiRuns,
     },
   ];
 

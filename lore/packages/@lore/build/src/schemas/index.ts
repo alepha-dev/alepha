@@ -4,6 +4,8 @@
  * @module
  */
 export * from "../api/schemas/buildCapabilityOptionsSchema.ts";
+export * from "../api/schemas/ciDispatchSchema.ts";
+export * from "../api/schemas/ciJobSchema.ts";
 export * from "../api/schemas/ciPipelineCreateSchema.ts";
 export * from "../api/schemas/ciPipelineJobSchema.ts";
 export * from "../api/schemas/ciPipelinePresetSchema.ts";
@@ -11,6 +13,9 @@ export * from "../api/schemas/ciPipelineSchema.ts";
 export * from "../api/schemas/ciPipelineSlugSchema.ts";
 export * from "../api/schemas/ciPipelineTriggersSchema.ts";
 export * from "../api/schemas/ciPipelineUpdateSchema.ts";
+export * from "../api/schemas/ciRunDetailSchema.ts";
+export * from "../api/schemas/ciRunSummarySchema.ts";
+export * from "../api/schemas/ciRunValues.ts";
 export * from "../api/schemas/ciSecretNameSchema.ts";
 export * from "../api/schemas/ciSecretSetSchema.ts";
 export * from "../api/schemas/ciSecretSummarySchema.ts";

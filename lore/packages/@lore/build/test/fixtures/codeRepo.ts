@@ -61,6 +61,10 @@ export const bootCodeRepo = async (
      */
     probes?: Array<new () => object>;
     /**
+     * Extra providers or substitutions registered before modules start.
+     */
+    providers?: Array<Parameters<Alepha["with"]>[0]>;
+    /**
      * Also serve `/mcp` with Build's tools.
      */
     mcp?: boolean;
@@ -76,6 +80,7 @@ export const bootCodeRepo = async (
       APP_SECRET: "test-app-secret-for-lore-build-specs-0123456789",
     },
   });
+  for (const provider of options.providers ?? []) alepha.with(provider);
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
   alepha.with(AlephaSecurity);
