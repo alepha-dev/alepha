@@ -106,6 +106,8 @@ export class PlanAudits {
       // A reporter trusted, or their trust withdrawn, in the project (#Q4725).
       "trust-reporter",
       "untrust-reporter",
+      // A feedback reporter invited to join the project (#Q5567).
+      "invite-reporter",
     ],
   });
 }

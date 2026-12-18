@@ -233,12 +233,53 @@ const ProjectFeedbackDetail = (props: ProjectFeedbackDetailProps) => {
     ],
   );
 
+  // Invite the reporter into the project (#Q5567), keeping feedback trust
+  // separate until they accept. Confirmed before sending the invitation.
+  const inviteReporterAction = useAction<[], void>(
+    {
+      handler: async () => {
+        if (!project) return;
+        const confirmed = await dialog.confirm({
+          title: tr("feedback.invite.reporter.confirmTitle", {
+            args: [reporterName, project.title],
+          }),
+          description: tr("feedback.invite.reporter.confirm", {
+            args: [project.title],
+          }),
+          confirmLabel: tr("feedback.invite.reporter.confirmLabel"),
+        });
+        if (!confirmed) return;
+        await feedbackApi.inviteReporter({
+          params: { projectId: project.id, feedbackId: feedback.id },
+          body: {},
+        });
+        toaster.show(
+          tr("feedback.invite.reporter.done", { args: [reporterName] }),
+          "success",
+        );
+        props.onChanged();
+      },
+    },
+    [
+      feedbackApi,
+      project?.id,
+      project?.title,
+      feedback.id,
+      reporterName,
+      dialog,
+      props.onChanged,
+      toaster,
+      tr,
+    ],
+  );
+
   const busy =
     promoteAction.loading ||
     rejectAction.loading ||
     deleteAction.loading ||
     trustAction.loading ||
-    trustReporterAction.loading;
+    trustReporterAction.loading ||
+    inviteReporterAction.loading;
   const handlePromote = () => void promoteAction.run();
   const handleReject = () => void rejectAction.run();
   const handleDelete = () => void deleteAction.run();
@@ -315,23 +356,41 @@ const ProjectFeedbackDetail = (props: ProjectFeedbackDetailProps) => {
             the status one (#Q4726); it stays once trusted, with who
             trusted it in its tooltip. */}
         <FeedbackTrustMarker feedback={feedback} testId="feedback-untrusted" />
-        {feedback.untrusted && can("feedback:triage") && (
-          // Trust this item, or its reporter from the menu (#Q4725). The
-          // reporter on any item, whatever its state, until they are
-          // trusted (#Q4786).
-          <FeedbackTrustButton
-            feedback={feedback}
-            trustItem={!feedback.trustedAt && feedback.status === "pending"}
-            trustReporter={
-              !!feedback.reporterUserId && feedback.reporterTrusted !== true
-            }
-            disabled={busy}
-            trustingItem={trustAction.loading}
-            trustingReporter={trustReporterAction.loading}
-            onTrustItem={() => void trustAction.run()}
-            onTrustReporter={() => void trustReporterAction.run()}
-          />
-        )}
+        {(() => {
+          const canTriage = can("feedback:triage");
+          const trustItem =
+            feedback.untrusted &&
+            canTriage &&
+            !feedback.trustedAt &&
+            feedback.status === "pending";
+          const trustReporter =
+            feedback.untrusted &&
+            canTriage &&
+            !!feedback.reporterUserId &&
+            feedback.reporterTrusted !== true;
+          const inviteReporter =
+            can("invitation:create") &&
+            !!feedback.reporterUserId &&
+            feedback.reporterMembership === "none";
+          if (!trustItem && !trustReporter && !inviteReporter) return null;
+          // Trust this item, trust its reporter, or invite its reporter
+          // (#Q4725, #Q4786, #Q5567).
+          return (
+            <FeedbackTrustButton
+              feedback={feedback}
+              trustItem={trustItem}
+              trustReporter={trustReporter}
+              inviteReporter={inviteReporter}
+              disabled={busy}
+              trustingItem={trustAction.loading}
+              trustingReporter={trustReporterAction.loading}
+              invitingReporter={inviteReporterAction.loading}
+              onTrustItem={() => void trustAction.run()}
+              onTrustReporter={() => void trustReporterAction.run()}
+              onInviteReporter={() => void inviteReporterAction.run()}
+            />
+          );
+        })()}
         <FeedbackAgentJobLink feedback={feedback} />
       </div>
 
