@@ -55,6 +55,19 @@ export const capacitorOptions = $atom({
         .optional(),
 
       /**
+       * Firebase push notifications configuration. When set, `alepha capacitor
+       * sync` copies the platform config files into the native projects and
+       * ensures iOS push entitlements, background modes, and AppDelegate token
+       * forwarding are wired.
+       */
+      push: z
+        .object({
+          androidConfig: z.string().optional(),
+          iosConfig: z.string().optional(),
+        })
+        .optional(),
+
+      /**
        * Other installable apps built from this one, by name: each overrides
        * identity keys of the base (`appId`, `appName`, `scheme`, `apiUrl`,
        * `icon`, `iosTeamId`, `env`). Once any is declared, every command

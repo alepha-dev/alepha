@@ -15,9 +15,11 @@ import { NativeBackButtonProvider } from "./providers/NativeBackButtonProvider.t
 import { NativeDeepLinkProvider } from "./providers/NativeDeepLinkProvider.ts";
 import { NativeDeviceProvider } from "./providers/NativeDeviceProvider.ts";
 import { NativeHapticsProvider } from "./providers/NativeHapticsProvider.ts";
+import { NativePushNotificationsProvider } from "./providers/NativePushNotificationsProvider.ts";
 import { NativeSplashScreenProvider } from "./providers/NativeSplashScreenProvider.ts";
 import { NativeStatusBarProvider } from "./providers/NativeStatusBarProvider.ts";
 import { NativeTokenStorageProvider } from "./providers/NativeTokenStorageProvider.ts";
+import { PushNotificationsProvider } from "./providers/PushNotificationsProvider.ts";
 import { SplashScreenProvider } from "./providers/SplashScreenProvider.ts";
 import { StatusBarProvider } from "./providers/StatusBarProvider.ts";
 import { TokenStorageProvider } from "./providers/TokenStorageProvider.ts";
@@ -29,6 +31,7 @@ import { NativeSession } from "./services/NativeSession.ts";
 
 export * from "./interfaces/DeepLink.ts";
 export * from "./interfaces/DeviceInfo.ts";
+export * from "./interfaces/PushNotification.ts";
 export * from "./interfaces/WebContent.ts";
 export * from "./providers/AppStateProvider.ts";
 export * from "./providers/BackButtonProvider.ts";
@@ -44,6 +47,7 @@ export * from "./providers/MemoryContentInspector.ts";
 export * from "./providers/MemoryDeepLinkProvider.ts";
 export * from "./providers/MemoryDeviceProvider.ts";
 export * from "./providers/MemoryHapticsProvider.ts";
+export * from "./providers/MemoryPushNotificationsProvider.ts";
 export * from "./providers/MemorySplashScreenProvider.ts";
 export * from "./providers/MemoryStatusBarProvider.ts";
 export * from "./providers/MemoryTokenStorageProvider.ts";
@@ -54,9 +58,11 @@ export * from "./providers/NativeBackButtonProvider.ts";
 export * from "./providers/NativeDeepLinkProvider.ts";
 export * from "./providers/NativeDeviceProvider.ts";
 export * from "./providers/NativeHapticsProvider.ts";
+export * from "./providers/NativePushNotificationsProvider.ts";
 export * from "./providers/NativeSplashScreenProvider.ts";
 export * from "./providers/NativeStatusBarProvider.ts";
 export * from "./providers/NativeTokenStorageProvider.ts";
+export * from "./providers/PushNotificationsProvider.ts";
 export * from "./providers/SplashScreenProvider.ts";
 export * from "./providers/StatusBarProvider.ts";
 export * from "./providers/TokenStorageProvider.ts";
@@ -82,6 +88,37 @@ declare module "alepha" {
      */
     "capacitor:auth:signedOut": {
       revoked: boolean;
+    };
+    /**
+     * The native push token was issued or rotated.
+     */
+    "capacitor:push:tokenRefreshed": {
+      token: string;
+    };
+    /**
+     * A push notification arrived while the app was in the foreground.
+     */
+    "capacitor:push:received": {
+      notification: {
+        id?: string;
+        title?: string;
+        body?: string;
+        data: Record<string, string>;
+        href?: string;
+      };
+    };
+    /**
+     * The user tapped a push notification.
+     */
+    "capacitor:push:tapped": {
+      notification: {
+        id?: string;
+        title?: string;
+        body?: string;
+        data: Record<string, string>;
+        href?: string;
+      };
+      actionId?: string;
     };
   }
 }
@@ -143,6 +180,10 @@ export const AlephaCapacitor = $module({
         provide: BackButtonProvider,
         use: NativeBackButtonProvider,
       });
+      alepha.with({
+        provide: PushNotificationsProvider,
+        use: NativePushNotificationsProvider,
+      });
       alepha.with(NativeChrome);
       alepha.with({
         provide: TokenStorageProvider,
@@ -166,5 +207,6 @@ export const AlephaCapacitor = $module({
     DeepLinkProvider,
     SplashScreenProvider,
     BackButtonProvider,
+    PushNotificationsProvider,
   ],
 });

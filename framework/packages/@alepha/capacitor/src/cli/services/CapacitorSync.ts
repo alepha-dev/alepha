@@ -8,6 +8,7 @@ import type { CapacitorPlatform } from "../atoms/capacitorOptions.ts";
 import { CapacitorPackages } from "./CapacitorPackages.ts";
 import { CapacitorProject } from "./CapacitorProject.ts";
 import { NativeGuard } from "./NativeGuard.ts";
+import { NativePush } from "./NativePush.ts";
 
 /**
  * `alepha capacitor sync`: build the app shell and copy it into the native
@@ -36,6 +37,7 @@ export class CapacitorSync {
   protected readonly project = $inject(CapacitorProject);
   protected readonly packages = $inject(CapacitorPackages);
   protected readonly guard = $inject(NativeGuard);
+  protected readonly nativePush = $inject(NativePush);
 
   public async run(opts: {
     root: string;
@@ -90,6 +92,8 @@ export class CapacitorSync {
     if (platforms.length === 0) {
       return;
     }
+
+    await this.nativePush.sync(root, options, platforms);
 
     const pm = await this.pm.getPackageManager(root);
     for (const platform of platforms) {
