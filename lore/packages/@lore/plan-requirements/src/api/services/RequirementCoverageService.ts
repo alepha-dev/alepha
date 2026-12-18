@@ -7,7 +7,6 @@ import { $repository } from "alepha/orm";
 import { personas } from "../entities/personas.ts";
 import { type Requirement, requirements } from "../entities/requirements.ts";
 import { technicalEpics } from "../entities/technicalEpics.ts";
-import { useCaseCriteria } from "../entities/useCaseCriteria.ts";
 import { useCases } from "../entities/useCases.ts";
 import {
   readinessOf,
@@ -31,7 +30,6 @@ import { UseCaseService } from "./UseCaseService.ts";
 export class RequirementCoverageService {
   protected readonly requirements = $repository(requirements);
   protected readonly useCases = $repository(useCases);
-  protected readonly criteria = $repository(useCaseCriteria);
   protected readonly personas = $repository(personas);
   protected readonly personaRoles = $inject(PersonaRoleService);
   protected readonly epics = $repository(epics);
@@ -91,39 +89,38 @@ export class RequirementCoverageService {
     projectId: number,
     releaseId?: number,
   ): Promise<RequirementCoverage> {
-    const [all, cases, people, epicRows, marked, linked, release] =
-      await Promise.all([
-        this.resources(projectId),
-        this.useCases.findMany({
-          where: { projectId: { eq: projectId } },
-          orderBy: [{ column: "number", direction: "asc" }],
-        }),
-        this.personas.findMany({
-          where: { projectId: { eq: projectId } },
-          orderBy: [{ column: "number", direction: "asc" }],
-        }),
-        this.epics.findMany({
-          where: {
-            projectId: { eq: projectId },
-            status: { inArray: ["draft", "ready", "in_progress"] },
-          },
-          columns: ["id", "number", "title"],
-          orderBy: [{ column: "number", direction: "asc" }],
-        }),
-        this.technical.findMany({ where: { projectId: { eq: projectId } } }),
-        this.criteria.findMany({
-          where: { requirementId: { isNotNull: true } },
-          columns: ["useCaseId"],
-        }),
-        releaseId
-          ? this.releases.findById(releaseId)
-          : Promise.resolve(undefined),
-      ]);
+    const [all, cases, people, epicRows, marked, release] = await Promise.all([
+      this.resources(projectId),
+      this.useCases.findMany({
+        where: { projectId: { eq: projectId } },
+        orderBy: [{ column: "number", direction: "asc" }],
+      }),
+      this.personas.findMany({
+        where: { projectId: { eq: projectId } },
+        orderBy: [{ column: "number", direction: "asc" }],
+      }),
+      this.epics.findMany({
+        where: {
+          projectId: { eq: projectId },
+          status: { inArray: ["draft", "ready", "in_progress"] },
+        },
+        columns: ["id", "number", "title"],
+        orderBy: [{ column: "number", direction: "asc" }],
+      }),
+      this.technical.findMany({ where: { projectId: { eq: projectId } } }),
+      releaseId
+        ? this.releases.findById(releaseId)
+        : Promise.resolve(undefined),
+    ]);
     const rows = requirementsOfRelease(all, releaseId);
     const readiness = readinessOf(rows);
     const live = cases.filter((it) => it.status !== "deprecated");
     const resources = await this.useCaseService.toResources(live);
-    const withRequirement = new Set(linked.map((it) => it.useCaseId));
+    const withRequirement = new Set(
+      resources
+        .filter((it) => it.criteria.some((c) => c.requirementId != null))
+        .map((it) => it.id),
+    );
     const passing = new Set(
       resources
         .filter((it) => it.state === "passed")
