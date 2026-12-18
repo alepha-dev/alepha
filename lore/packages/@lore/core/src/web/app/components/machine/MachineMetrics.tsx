@@ -84,9 +84,12 @@ const MachineMetrics = () => {
     ],
   ];
   return (
-    <AccountPage variant="form" className="max-w-6xl gap-4">
+    <>
       <div
-        className="flex flex-wrap items-center justify-between gap-2"
+        // Full-bleed chrome filter bar matching `ReportsFilterBar` (#Q5523):
+        // pinned directly beneath `MachineLayout`'s folder tabs while the
+        // metrics cards scroll inside `AccountPage` below.
+        className="border-border chrome flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4 py-2"
         data-testid="machine-stats-range"
       >
         {/* Keyed on the range: Back and Forward re-seed the select from
@@ -104,23 +107,25 @@ const MachineMetrics = () => {
           {tr("machine.metrics.retention")}
         </span>
       </div>
-      <Card>
-        <CardContent>
-          <dl
-            className="grid grid-cols-2 gap-4 sm:grid-cols-4"
-            data-testid="machine-metrics-strip"
-          >
-            {strip.map(([label, value]) => (
-              <div key={label} className="flex min-w-0 flex-col gap-1">
-                <dt className="text-muted-foreground text-xs">{label}</dt>
-                <dd className="truncate text-sm font-semibold">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </CardContent>
-      </Card>
-      <MachineMetricsChart metrics={metrics.data} loading={metrics.loading} />
-    </AccountPage>
+      <AccountPage variant="form" className="max-w-6xl gap-4">
+        <Card>
+          <CardContent>
+            <dl
+              className="grid grid-cols-2 gap-4 sm:grid-cols-4"
+              data-testid="machine-metrics-strip"
+            >
+              {strip.map(([label, value]) => (
+                <div key={label} className="flex min-w-0 flex-col gap-1">
+                  <dt className="text-muted-foreground text-xs">{label}</dt>
+                  <dd className="truncate text-sm font-semibold">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </CardContent>
+        </Card>
+        <MachineMetricsChart metrics={metrics.data} loading={metrics.loading} />
+      </AccountPage>
+    </>
   );
 };
 
