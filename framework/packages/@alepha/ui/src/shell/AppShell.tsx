@@ -35,6 +35,7 @@ import {
 import { Toaster } from "../core/Toaster.tsx";
 import { TooltipProvider } from "../core/Tooltip.tsx";
 import { DialogProvider } from "../core/useDialog.tsx";
+import { useIsMobile } from "../core/useIsMobile.ts";
 import {
   ActionErrorToaster,
   type ActionErrorToasterProps,
@@ -86,6 +87,27 @@ export interface AppShellProps {
    * `useSidebar().setOpenMobile(false)` (or render a `<Link>` / `<a>`).
    */
   sidebarContent?: ReactNode;
+  /**
+   * Key identifying the current sidebar body surface (for example, a project
+   * sidebar mode such as `"project"`, `"chat"`, `"agents"`, or `"settings"`).
+   *
+   * When the key changes while {@link navAnimate} is enabled and the sidebar
+   * is expanded, the incoming sidebar body slides horizontally according to
+   * {@link sidebarTransitionDirection}. Initial mount never animates.
+   */
+  sidebarContentKey?: string;
+  /**
+   * Direction of the horizontal slide played when {@link sidebarContentKey}
+   * changes:
+   * - `"forward"`: incoming body slides in from inline-end (right in LTR,
+   *   left in RTL).
+   * - `"backward"`: incoming body slides in from inline-start (left in LTR,
+   *   right in RTL).
+   *
+   * Omit (or pass `undefined`) when a key change should swap without motion
+   * (such as switching between projects).
+   */
+  sidebarTransitionDirection?: "forward" | "backward";
   /**
    * Navigation items pinned to the sticky sidebar footer (such as Settings).
    * Participates in accordion open-state tracking and collapses to an icon
@@ -232,6 +254,7 @@ export interface AppShellProps {
  */
 export const AppShell = (props: AppShellProps) => {
   const { collapsed, setCollapsed } = useSidebarState();
+  const isMobile = useIsMobile();
   const nav = props.nav ?? [];
   const footerNav = props.footerNav ?? [];
   const navStyle = props.navStyle ?? "default";
@@ -255,6 +278,26 @@ export const AppShell = (props: AppShellProps) => {
   if (!samePath(wantedOpenPath, lastWanted)) {
     setLastWanted(wantedOpenPath);
     if (wantedOpenPath.length > 0) setOpenPath(wantedOpenPath);
+  }
+  // Directional slide state for sidebar body mode switches (#Q5619).
+  // Initial mount starts with `direction: undefined` so SSR/hydration never
+  // animates; a subsequent key change adopts `sidebarTransitionDirection`
+  // unless `navAnimate` is off or the sidebar is collapsed to the icon rail.
+  const [sidebarAnim, setSidebarAnim] = useState<{
+    key: string | undefined;
+    direction: "forward" | "backward" | undefined;
+  }>({
+    key: props.sidebarContentKey,
+    direction: undefined,
+  });
+  if (props.sidebarContentKey !== sidebarAnim.key) {
+    setSidebarAnim({
+      key: props.sidebarContentKey,
+      direction:
+        navAnimate && (isMobile || !collapsed)
+          ? props.sidebarTransitionDirection
+          : undefined,
+    });
   }
   const variant = props.variant ?? "sidebar";
   const progress = props.progress ?? true;
@@ -358,6 +401,29 @@ export const AppShell = (props: AppShellProps) => {
       {props.children ?? <NestedView />}
     </main>
   );
+  const sidebarBody =
+    props.sidebarContent ??
+    nav.map((group, gi) => (
+      <SidebarGroup key={gi}>
+        {group.label && <SidebarGroupLabel>{group.label}</SidebarGroupLabel>}
+        <SidebarGroupContent>
+          <SidebarMenu>
+            {group.items.map((item, ii) => (
+              <AppShellSidebarNavItem
+                key={item.href ?? `${gi}-${ii}`}
+                item={item}
+                path={[gi, ii]}
+                accordion={navAccordion ? { openPath, setOpenPath } : undefined}
+                animate={navAnimate}
+                toggleIcon={navToggleIcon}
+                navStyle={navStyle}
+              />
+            ))}
+          </SidebarMenu>
+        </SidebarGroupContent>
+      </SidebarGroup>
+    ));
+
   const renderBody = () => (
     <>
       {progress !== false && (
@@ -396,34 +462,36 @@ export const AppShell = (props: AppShellProps) => {
               <SidebarHeader className="relative z-10">
                 {props.brand}
               </SidebarHeader>
-              <SidebarContent className="relative z-10">
-                {props.sidebarContent ??
-                  nav.map((group, gi) => (
-                    <SidebarGroup key={gi}>
-                      {group.label && (
-                        <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
-                      )}
-                      <SidebarGroupContent>
-                        <SidebarMenu>
-                          {group.items.map((item, ii) => (
-                            <AppShellSidebarNavItem
-                              key={item.href ?? `${gi}-${ii}`}
-                              item={item}
-                              path={[gi, ii]}
-                              accordion={
-                                navAccordion
-                                  ? { openPath, setOpenPath }
-                                  : undefined
-                              }
-                              animate={navAnimate}
-                              toggleIcon={navToggleIcon}
-                              navStyle={navStyle}
-                            />
-                          ))}
-                        </SidebarMenu>
-                      </SidebarGroupContent>
-                    </SidebarGroup>
-                  ))}
+              <SidebarContent
+                className={cn(
+                  "relative z-10",
+                  props.sidebarContentKey !== undefined && "overflow-x-hidden",
+                )}
+              >
+                {props.sidebarContentKey !== undefined ? (
+                  <div
+                    key={props.sidebarContentKey}
+                    data-slot="sidebar-content-body"
+                    data-sidebar-transition={sidebarAnim.direction}
+                    onAnimationEnd={(event) => {
+                      if (
+                        event.target === event.currentTarget &&
+                        sidebarAnim.direction !== undefined
+                      ) {
+                        setSidebarAnim((prev) =>
+                          prev.direction !== undefined
+                            ? { ...prev, direction: undefined }
+                            : prev,
+                        );
+                      }
+                    }}
+                    className="flex min-h-0 flex-1 flex-col"
+                  >
+                    {sidebarBody}
+                  </div>
+                ) : (
+                  sidebarBody
+                )}
               </SidebarContent>
               {(footerNav.length > 0 || props.sidebarFooter) && (
                 <SidebarFooter

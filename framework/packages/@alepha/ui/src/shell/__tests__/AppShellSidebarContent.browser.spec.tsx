@@ -217,4 +217,145 @@ describe("AppShell sidebarContent", () => {
     expect(screen.getByLabelText("Expand sidebar")).toBeTruthy();
     expect(screen.queryByTestId("custom-mobile-row")).toBeNull();
   });
+
+  it("animates sidebar body horizontally on sidebarContentKey changes without animating on mount, navAnimate=false, or collapsed (#Q5619)", async ({
+    expect,
+  }) => {
+    alepha = Alepha.create().with(AlephaReactRouter).with(AlephaReactI18n);
+    await alepha.start();
+
+    const makeTree = (props: Partial<AppShellProps>) => (
+      <AlephaContext.Provider value={alepha!}>
+        <AppShell
+          brand={<div data-testid="shell-brand">Acme</div>}
+          nav={baseNav}
+          footerNav={baseFooterNav}
+          {...props}
+        >
+          <div data-testid="shell-main">Main</div>
+        </AppShell>
+      </AlephaContext.Provider>
+    );
+
+    const view = render(
+      makeTree({
+        sidebarContentKey: "1:project",
+        sidebarTransitionDirection: undefined,
+      }),
+    );
+
+    // Initial mount never animates.
+    const initialBody = view.container.querySelector(
+      '[data-slot="sidebar-content-body"]',
+    )!;
+    expect(initialBody).toBeTruthy();
+    expect(initialBody.getAttribute("data-sidebar-transition")).toBeNull();
+    expect(
+      view.container.querySelector('[data-slot="sidebar-content"]')?.className,
+    ).toContain("overflow-x-hidden");
+
+    // Forward mode switch sets data-sidebar-transition="forward".
+    view.rerender(
+      makeTree({
+        sidebarContentKey: "1:chat",
+        sidebarTransitionDirection: "forward",
+        sidebarContent: <div data-testid="chat-body">Chat rooms</div>,
+      }),
+    );
+    const chatBody = view.container.querySelector(
+      '[data-slot="sidebar-content-body"]',
+    )!;
+    expect(chatBody.getAttribute("data-sidebar-transition")).toBe("forward");
+    expect(screen.getByTestId("chat-body")).toBeTruthy();
+
+    // Intra-mode update (same sidebarContentKey) keeps the same DOM node
+    // mounted instead of re-triggering a mount animation.
+    view.rerender(
+      makeTree({
+        sidebarContentKey: "1:chat",
+        sidebarTransitionDirection: "forward",
+        sidebarContent: <div data-testid="chat-body">Chat room 2</div>,
+      }),
+    );
+    expect(
+      view.container.querySelector('[data-slot="sidebar-content-body"]'),
+    ).toBe(chatBody);
+    expect(screen.getByTestId("chat-body").textContent).toBe("Chat room 2");
+
+    // Backward mode switch sets data-sidebar-transition="backward".
+    view.rerender(
+      makeTree({
+        sidebarContentKey: "1:project",
+        sidebarTransitionDirection: "backward",
+      }),
+    );
+    const backBody = view.container.querySelector(
+      '[data-slot="sidebar-content-body"]',
+    )!;
+    expect(backBody.getAttribute("data-sidebar-transition")).toBe("backward");
+
+    // Project switch passes direction=undefined -> no animation.
+    view.rerender(
+      makeTree({
+        sidebarContentKey: "2:project",
+        sidebarTransitionDirection: undefined,
+      }),
+    );
+    const switchedProjectBody = view.container.querySelector(
+      '[data-slot="sidebar-content-body"]',
+    )!;
+    expect(
+      switchedProjectBody.getAttribute("data-sidebar-transition"),
+    ).toBeNull();
+
+    // navAnimate={false} suppresses transitions.
+    view.rerender(
+      makeTree({
+        navAnimate: false,
+        sidebarContentKey: "2:chat",
+        sidebarTransitionDirection: "forward",
+        sidebarContent: <div data-testid="chat-body-2">Chat rooms 2</div>,
+      }),
+    );
+    expect(
+      view.container
+        .querySelector('[data-slot="sidebar-content-body"]')
+        ?.getAttribute("data-sidebar-transition"),
+    ).toBeNull();
+
+    // Collapsed sidebar suppresses transitions.
+    alepha.store.set(uiAtom, {
+      ...uiAtom.options.default!,
+      sidebar: { collapsed: true },
+    });
+    view.rerender(
+      makeTree({
+        navAnimate: true,
+        sidebarContentKey: "2:agents",
+        sidebarTransitionDirection: "forward",
+        sidebarContent: <div data-testid="agents-body">Agents</div>,
+      }),
+    );
+    expect(
+      view.container
+        .querySelector('[data-slot="sidebar-content-body"]')
+        ?.getAttribute("data-sidebar-transition"),
+    ).toBeNull();
+
+    // Mobile sheet still animates even when desktop `collapsed` is persisted true.
+    setMobileViewport(true);
+    view.rerender(
+      makeTree({
+        navAnimate: true,
+        sidebarContentKey: "2:settings",
+        sidebarTransitionDirection: "forward",
+        sidebarContent: <div data-testid="settings-body">Settings</div>,
+      }),
+    );
+    fireEvent.click(screen.getByLabelText("Expand sidebar"));
+    const mobileBody = document.querySelector(
+      '[data-slot="sidebar-content-body"]',
+    );
+    expect(mobileBody?.getAttribute("data-sidebar-transition")).toBe("forward");
+  });
 });
