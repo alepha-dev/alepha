@@ -1,3 +1,4 @@
+import { Encrypter } from "age-encryption";
 import { AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
 
@@ -135,6 +136,15 @@ export class ConfigStore {
       );
     }
     checkKeyIsolation(config);
+    if (config.apps.backup.hostRecipient) {
+      try {
+        new Encrypter().addRecipient(config.apps.backup.hostRecipient);
+      } catch (error) {
+        throw new AlephaError(
+          `apps:backup:hostRecipient: ${(error as Error).message}`,
+        );
+      }
+    }
     if (config.runners.user === "root") {
       throw new AlephaError("runners:user: an agent job never runs as root");
     }

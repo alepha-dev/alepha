@@ -8,11 +8,14 @@ import { AppStore } from "./apps/AppStore.ts";
 import { AppSupervisor } from "./apps/AppSupervisor.ts";
 import { Backups } from "./backups/Backups.ts";
 import { BackupsDoctorChecks } from "./backups/BackupsDoctorChecks.ts";
+import { HostBackups } from "./backups/HostBackups.ts";
+import { HostChangeNotifier } from "./backups/HostChangeNotifier.ts";
 import { StorageMigrator } from "./backups/StorageMigrator.ts";
 import { AppsCommand } from "./commands/AppsCommand.ts";
 import { ConfigCommand } from "./commands/ConfigCommand.ts";
 import { DocsCommand } from "./commands/DocsCommand.ts";
 import { DoctorCommand } from "./commands/DoctorCommand.ts";
+import { HostCommand } from "./commands/HostCommand.ts";
 import { InstallCommand } from "./commands/InstallCommand.ts";
 import { LifecycleCommand } from "./commands/LifecycleCommand.ts";
 import { RunnersCommand } from "./commands/RunnersCommand.ts";
@@ -102,7 +105,9 @@ export const AlephaBay = $module({
     AppStore,
     AppDeployer,
     AppSupervisor,
+    HostChangeNotifier,
     Backups,
+    HostBackups,
     StorageMigrator,
     Apps,
     AppProxy,
@@ -136,5 +141,6 @@ export const AlephaBay = $module({
     RunnersCommand,
     AppsCommand,
     StacksCommand,
+    HostCommand,
   ],
 });

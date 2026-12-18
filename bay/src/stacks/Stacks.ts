@@ -27,6 +27,7 @@ import {
 import { AppSupervisor } from "../apps/AppSupervisor.ts";
 import { containerName } from "../apps/DockerClient.ts";
 import { untar } from "../apps/untar.ts";
+import { HostChangeNotifier } from "../backups/HostChangeNotifier.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { StateStore } from "../config/StateStore.ts";
 import { ControlRefusal } from "../control/ControlServer.ts";
@@ -156,6 +157,7 @@ export class Stacks {
   protected readonly store = $inject(AppStore);
   protected readonly supervisor = $inject(AppSupervisor);
   protected readonly ledger = $inject(Ledger);
+  protected readonly hostChanges = $inject(HostChangeNotifier);
   public readonly tcp = new TcpForwarder();
   protected readonly locks = new Map<string, Promise<unknown>>();
   protected readonly inFlight = new InFlight();
@@ -361,6 +363,7 @@ export class Stacks {
     for (const k of changed) current[k] = updates[k]!;
     mkdirSync(this.dir(stack, env), { recursive: true, mode: 0o700 });
     writeEnvFile(this.varsFile(stack, env), current);
+    this.hostChanges.notify(`stack-vars:${stackKey(stack, env)}`);
     return changed;
   }
 
@@ -370,6 +373,7 @@ export class Stacks {
     if (!removed.length) return [];
     for (const k of removed) delete current[k];
     writeEnvFile(this.varsFile(stack, env), current);
+    this.hostChanges.notify(`stack-vars:${stackKey(stack, env)}`);
     return removed;
   }
 
@@ -387,6 +391,7 @@ export class Stacks {
       JSON.stringify(credentials),
       { mode: 0o600 },
     );
+    this.hostChanges.notify(`stack-registries:${stackKey(stack, env)}`);
   }
 
   /** The `X-Registry-Auth` for an image, from the stack's logins. */
@@ -707,6 +712,7 @@ export class Stacks {
       });
       await this.syncTcp();
       this.prune(stack, env);
+      this.hostChanges.notify(`stack-deploy:${stackKey(stack, env)}`);
       return outcome;
     } finally {
       cleanup();

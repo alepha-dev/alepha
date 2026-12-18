@@ -99,6 +99,19 @@ Linux, with `apps:enabled`.
 
 See [Stacks](/bay/docs/guides-stacks).
 
+## Host backups
+
+Encrypted backups of Bay's `config.json`, `state.json`, apps' `.env`, stack
+directories and `ingress/`.
+
+| Command                                                                                 | Does                                                                                                         |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `bay host backup [--now] [--json] [--user]`                                             | show host backup status (recipient, schedule, last backup), or take an encrypted host backup now (`--now`)   |
+| `bay host backups [--json] [--user]`                                                    | list encrypted host backups in the target, newest first                                                      |
+| `bay host restore [--identity F] [--file PATH\|-] [--key K] [--force] [--json] [--user]` | restore host config/secrets locally (Bay must be stopped); accepts `.tar.age` with `--identity` or pre-decrypted `.tar` via `--file` / stdin `-`; resets missing-release apps in `state.json` |
+
+See [Host backups](/bay/docs/guides-backups#host-backups).
+
 ## Runners
 
 | Command                                            | Does                                                                                                        |

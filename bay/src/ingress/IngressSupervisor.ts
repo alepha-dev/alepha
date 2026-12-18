@@ -263,7 +263,15 @@ export class IngressSupervisor {
     chmodSync(parent, 0o700);
     mkdirSync(this.tokenDir, { recursive: true });
     const file = join(this.tokenDir, TOKEN_FILE);
-    if (existsSync(file) && readFileSync(file, "utf8") === token) return;
+    if (existsSync(file) && readFileSync(file, "utf8") === token) {
+      // Enforce replica ownership and mode even when content matches (e.g.
+      // after `bay host restore` writes files 0600 root:root).
+      chmodSync(file, 0o400);
+      this.own(file);
+      chmodSync(this.tokenDir, 0o500);
+      this.own(this.tokenDir);
+      return;
+    }
     chmodSync(this.tokenDir, 0o700);
     const tmp = `${file}.next`;
     rmSync(tmp, { force: true });
