@@ -25,7 +25,7 @@ import {
 import { $etag } from "alepha/server/etag";
 
 import { epics } from "../entities/epics.ts";
-import { type Quest, quests } from "../entities/quests.ts";
+import { quests } from "../entities/quests.ts";
 import { type Release, releases } from "../entities/releases.ts";
 import { compareReleaseTags } from "../releaseOrder.ts";
 import {
@@ -39,6 +39,7 @@ import { PlanAudits } from "../services/PlanAudits.ts";
 import {
   type ReleaseContents,
   ReleaseContentService,
+  type ReleaseQuestRow,
 } from "../services/ReleaseContentService.ts";
 import { ReleasePublishGuards } from "../services/ReleasePublishGuards.ts";
 import { WorkEventSources } from "../services/WorkEventSources.ts";
@@ -729,8 +730,9 @@ export class ReleaseController {
       // epic that does not - it would match no card and fail the `== null`
       // test for the loose group, and vanish from the page entirely.
       const epicIds = new Set(epics.map((epic) => epic.id));
-      const under = (quest: Quest, epicId: number) => quest.epicId === epicId;
-      const loose = (quest: Quest) =>
+      const under = (quest: ReleaseQuestRow, epicId: number) =>
+        quest.epicId === epicId;
+      const loose = (quest: ReleaseQuestRow) =>
         quest.epicId == null || !epicIds.has(quest.epicId);
 
       return {
@@ -761,7 +763,7 @@ export class ReleaseController {
    * One quest as `getReleaseContents` reports it. A method rather than a
    * closure so both call sites above are provably the same projection.
    */
-  protected contentQuest = (quest: Quest) => ({
+  protected contentQuest = (quest: ReleaseQuestRow) => ({
     id: quest.id,
     shortId: quest.shortId,
     title: quest.title,
@@ -932,7 +934,7 @@ export class ReleaseController {
     const looseShipped = contents.looseQuests.filter(
       (quest) => quest.completedAt != null,
     );
-    const byArea = new Map<string, Quest[]>();
+    const byArea = new Map<string, ReleaseQuestRow[]>();
     for (const quest of looseShipped) {
       const area = quest.area || "Uncategorized";
       if (!byArea.has(area)) byArea.set(area, []);
@@ -992,7 +994,9 @@ export class ReleaseController {
     };
   }
 
-  protected changelogEntry(quest: Quest): ReleaseChangelogGroup["quests"][0] {
+  protected changelogEntry(
+    quest: ReleaseQuestRow,
+  ): ReleaseChangelogGroup["quests"][0] {
     return {
       shortId: quest.shortId,
       title: quest.title,
