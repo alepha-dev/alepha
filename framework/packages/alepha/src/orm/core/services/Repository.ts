@@ -1833,7 +1833,8 @@ export abstract class Repository<T extends ZObject> {
    * @param values The rows to insert. Empty array is a no-op.
    * @param opts.target The column(s) to detect conflicts on. Defaults to the primary key.
    * @param opts.set The fields to update on conflict. Defaults to each row's own insert data (minus conflict target columns): rows that provide different columns go in separate statements, each updating its own, and the result follows that grouping rather than the order of `values`. With a shared `set` this is one clause for every row, which is why counters have to go through `excluded`.
-   * @returns The created or updated entities.
+   * @param opts.returning Return the upserted rows. Defaults to `true`. Set to `false` on non-soft-deleting tables when callers discard the returned rows to skip `RETURNING` materialization.
+   * @returns The created or updated entities, or `[]` when `opts.returning` is `false`.
    *
    * @example
    * ```ts
@@ -1855,6 +1856,7 @@ export abstract class Repository<T extends ZObject> {
     opts: StatementOptions & {
       target?: Array<keyof Infer<T>>;
       set?: WithSQL<Infer<TObjectUpdate<T>>>;
+      returning?: boolean;
     } = {},
   ): Promise<Infer<T>[]> {
     return this.guard("write", "insert", opts, async () => {
@@ -1935,6 +1937,7 @@ export abstract class Repository<T extends ZObject> {
       };
 
       try {
+        const skipReturning = opts.returning === false && !setWhere;
         const rows: any[] = [];
         for (const group of groups) {
           const setData = setFor(group[0]);
@@ -1961,17 +1964,18 @@ export abstract class Repository<T extends ZObject> {
           const batchSize = this.insertBatchSize(casted, undefined, reserved);
 
           for (let i = 0; i < casted.length; i += batchSize) {
-            rows.push(
-              ...(await statement(casted.slice(i, i + batchSize)).returning(
-                this.pgTable,
-              )),
-            );
+            const query = statement(casted.slice(i, i + batchSize));
+            if (skipReturning) {
+              await query;
+            } else {
+              rows.push(...(await query.returning(this.pgTable)));
+            }
           }
         }
 
-        const entities = rows.map((row: any) =>
-          this.clean(row, this.entity.schema),
-        );
+        const entities = skipReturning
+          ? []
+          : rows.map((row: any) => this.clean(row, this.entity.schema));
 
         await this.invalidateCache(opts);
 
@@ -1981,14 +1985,16 @@ export abstract class Repository<T extends ZObject> {
           entity: entities,
         });
 
-        // A conflict the soft-delete guard skipped neither inserts nor updates,
-        // so it only shows as a shorter result. Thrown last: the other rows are
-        // written, and the cache and the event above have to say so.
-        const refused = values.length - entities.length;
-        if (refused > 0) {
-          throw new AlephaError(
-            `Upsert on '${this.tableName}' conflicted with ${refused} already-deleted row(s); refusing to overwrite them.`,
-          );
+        if (!skipReturning) {
+          // A conflict the soft-delete guard skipped neither inserts nor updates,
+          // so it only shows as a shorter result. Thrown last: the other rows are
+          // written, and the cache and the event above have to say so.
+          const refused = values.length - entities.length;
+          if (refused > 0) {
+            throw new AlephaError(
+              `Upsert on '${this.tableName}' conflicted with ${refused} already-deleted row(s); refusing to overwrite them.`,
+            );
+          }
         }
 
         return entities;
