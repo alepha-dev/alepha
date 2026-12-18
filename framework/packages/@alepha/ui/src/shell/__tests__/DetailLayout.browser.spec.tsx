@@ -1,9 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaContext } from "alepha/react";
 import { AlephaReactRouter } from "alepha/react/router";
 import { setupJsdomMocks } from "alepha/testing/react";
-import { User } from "lucide-react";
+import { Package, User } from "lucide-react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { DetailLayout } from "../DetailLayout.tsx";
@@ -200,6 +200,9 @@ describe("DetailLayout", () => {
     // Without it the wrapper's `min-width: auto` is the strip's min-content
     // width, so it never shrinks and never scrolls.
     expect(tabWrapper?.className).toContain("min-w-0");
+    // `flex-1` keeps the wrapper tracking the toolbar's available width even
+    // after `Segmented` collapses to icon-only mode, so widening expands back.
+    expect(tabWrapper?.className).toContain("flex-1");
 
     const actions = screen.getByRole("button", {
       name: "Publish",
@@ -240,6 +243,97 @@ describe("DetailLayout", () => {
     expect(bar?.className).toContain("flex-wrap");
     expect(bar?.className).toContain("md:flex-nowrap");
     expect(bar?.className).toContain("md:h-14");
+  });
+
+  it("wires tab icons through Segmented so constrained toolbars collapse to icon-only", async () => {
+    const callbacks = new Set<ResizeObserverCallback>();
+    const prevRO = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      protected readonly cb: ResizeObserverCallback;
+      constructor(cb: ResizeObserverCallback) {
+        this.cb = cb;
+        callbacks.add(cb);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        callbacks.delete(this.cb);
+      }
+    } as unknown as typeof ResizeObserver;
+
+    try {
+      const iconTabs = [
+        { value: "overview", label: "Overview", icon: User },
+        { value: "stock", label: "Stock", icon: Package, count: 12 },
+      ];
+      const { container } = await mount(
+        <DetailLayout
+          aside={<p>identity panel</p>}
+          tabs={iconTabs}
+          tab="overview"
+          onTabChange={() => {}}
+          actions={<button type="button">Publish</button>}
+        >
+          <p>overview body</p>
+        </DetailLayout>,
+      );
+
+      const segmented = container.querySelector(
+        '[data-slot="segmented"]',
+      ) as HTMLElement;
+      const tabWrapper = segmented.parentElement as HTMLElement;
+
+      const setWidth = (el: HTMLElement, width: number) => {
+        Object.defineProperty(el, "clientWidth", {
+          configurable: true,
+          get: () => width,
+        });
+        Object.defineProperty(el, "offsetWidth", {
+          configurable: true,
+          get: () => width,
+        });
+        Object.defineProperty(el, "scrollWidth", {
+          configurable: true,
+          get: () => width,
+        });
+        el.getBoundingClientRect = () =>
+          ({
+            left: 0,
+            top: 0,
+            right: width,
+            bottom: 36,
+            width,
+            height: 36,
+            x: 0,
+            y: 0,
+            toJSON: () => {},
+          }) as DOMRect;
+      };
+
+      setWidth(tabWrapper, 150);
+      setWidth(segmented, 280);
+      act(() => {
+        for (const cb of callbacks) cb([], {} as ResizeObserver);
+      });
+
+      expect(segmented.hasAttribute("data-compact")).toBe(true);
+      expect(
+        screen.getByRole("radio", { name: "Stock (12)" }).textContent,
+      ).toBe("");
+
+      // Widening expands the labels back.
+      setWidth(tabWrapper, 360);
+      act(() => {
+        for (const cb of callbacks) cb([], {} as ResizeObserver);
+      });
+
+      expect(segmented.hasAttribute("data-compact")).toBe(false);
+      expect(
+        screen.getByRole("radio", { name: /Stock/ }).textContent,
+      ).toContain("Stock");
+    } finally {
+      globalThis.ResizeObserver = prevRO;
+    }
   });
 
   /**

@@ -71,11 +71,11 @@ test.describe("catalogue management", () => {
     await page.getByRole("cell", { name: "Collier Aurore" }).click();
     await expect(page).toHaveURL(/\/admin\/produits\/[0-9a-f-]{36}/);
 
-    await page.getByText("Stock", { exact: true }).click();
+    await page.getByRole("radio", { name: "Stock" }).click();
     await expect(page).toHaveURL(/[?&]tab=stock/);
     await expect(page.getByText("Historique des mouvements")).toBeVisible();
 
-    await page.getByText("Ventes", { exact: true }).click();
+    await page.getByRole("radio", { name: "Ventes" }).click();
     await expect(page).toHaveURL(/[?&]tab=orders/);
   });
 
@@ -133,7 +133,7 @@ test.describe("catalogue management", () => {
   }) => {
     await page.goto("/admin/produits");
     await page.getByRole("cell", { name: "Alliance Zénith" }).click();
-    await page.getByText("Déclinaisons", { exact: true }).click();
+    await page.getByRole("radio", { name: "Déclinaisons" }).click();
     await expect(page.getByText("ZENITH-58")).toBeVisible();
 
     await page
