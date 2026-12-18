@@ -1,6 +1,7 @@
 import {
   PinnedPromptsSlot,
   ProjectShellRegistry,
+  ProjectStatusBarRegistry,
   ShellExtensionRegistry,
   SpotlightSourceRegistry,
 } from "@lore/core/web";
@@ -25,6 +26,7 @@ export class PromptsShell {
   protected readonly pins = $inject(PinnedPromptsSlot);
   protected readonly spotlight = $inject(SpotlightSourceRegistry);
   protected readonly extensions = $inject(ShellExtensionRegistry);
+  protected readonly statusBar = $inject(ProjectStatusBarRegistry);
 
   constructor() {
     // Every member opens it: reading and copying a prompt needs no settings
@@ -59,12 +61,13 @@ export class PromptsShell {
       capability: "prompts",
       useGroup: usePromptSpotlightGroup,
     });
-    // The project's agent jobs in flight, beside the bell (#Q4514): before
-    // the app's own controls, which take the default order.
-    this.extensions.registerHeaderAction({
+    // The project's agent jobs in flight, in the project footer status bar
+    // right after pull requests (#Q4514, #Q5581).
+    this.statusBar.register({
       key: "prompt-jobs",
+      side: "left",
+      order: 20,
       component: PromptJobsButton,
-      order: -10,
     });
     // The job a row of that list opens, watched from any page (#Q4515).
     this.extensions.registerOverlay({

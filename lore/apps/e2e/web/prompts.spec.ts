@@ -270,17 +270,16 @@ test.describe("Settings > Prompts", () => {
       ).toContainText("agent-prompts");
       await dialog.getByTestId("prompt-run-submit").click();
       await expect(dialog).toBeHidden({ timeout: 20_000 });
-      // Run stays on the page; the header's jobs button names the job.
+      // Run stays on the page; the footer status bar's jobs item names the job (#Q5581).
       await expect(page).toHaveURL(
         new RegExp(`/${project.slug}/settings/prompts$`),
       );
-      await expect(page.getByTestId("jobs-header-announcement")).toContainText(
-        "Security check",
-        { timeout: 15_000 },
-      );
-      // Its list opens the job in the side panel, whose Open job leads to
-      // the job's page.
-      await page.getByTestId("jobs-header-button").click();
+      const statusBar = page.getByTestId("project-status-bar");
+      await expect(
+        statusBar.getByTestId("jobs-header-announcement"),
+      ).toContainText("Security check", { timeout: 15_000 });
+      // Its popover opens upward from the footer and opens the job side panel.
+      await statusBar.getByTestId("jobs-header-button").click();
       await page
         .getByTestId("jobs-header-popover")
         .getByTestId("jobs-header-row")

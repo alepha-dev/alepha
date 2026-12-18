@@ -78,6 +78,37 @@ const ProjectStatusBar = () => {
   const rightItems = registry.items("right");
   const data = status.data;
 
+  // Interleave core left segments with registered left segments by numeric
+  // order (#Q5581): pull-requests (10), prompt-jobs (20), agent-quota (30),
+  // machines (40). Core segments keep sharing `getProjectStatusBar` data.
+  const leftSegments = [
+    {
+      key: "pull-requests",
+      order: 10,
+      node: (
+        <StatusBarPullRequests key="pull-requests" data={data?.pullRequests} />
+      ),
+    },
+    {
+      key: "agent-quota",
+      order: 30,
+      node: <StatusBarAgentQuota key="agent-quota" data={data?.agentQuota} />,
+    },
+    {
+      key: "machines",
+      order: 40,
+      node: <StatusBarMachines key="machines" data={data?.machines} />,
+    },
+    ...leftItems.map((entry) => {
+      const Item = entry.component;
+      return {
+        key: entry.key,
+        order: entry.order,
+        node: <Item key={entry.key} />,
+      };
+    }),
+  ].sort((a, b) => a.order - b.order);
+
   return (
     <footer
       aria-label={tr("statusBar.ariaLabel")}
@@ -85,13 +116,7 @@ const ProjectStatusBar = () => {
       className="lore-project-status-bar chrome border-border/80 h-[26px] shrink-0 items-center justify-between overflow-hidden border-t"
     >
       <div className="lore-project-status-bar-left no-scrollbar flex min-w-0 items-center overflow-x-auto">
-        <StatusBarPullRequests data={data?.pullRequests} />
-        <StatusBarAgentQuota data={data?.agentQuota} />
-        <StatusBarMachines data={data?.machines} />
-        {leftItems.map((entry) => {
-          const Item = entry.component;
-          return <Item key={entry.key} />;
-        })}
+        {leftSegments.map((segment) => segment.node)}
       </div>
       <div className="lore-project-status-bar-right flex shrink-0 items-center">
         {rightItems.map((entry) => {

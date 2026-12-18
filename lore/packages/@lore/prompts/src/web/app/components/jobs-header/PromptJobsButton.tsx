@@ -1,10 +1,4 @@
-import {
-  Button,
-  cn,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@alepha/ui";
+import { Popover, PopoverContent, PopoverTrigger } from "@alepha/ui";
 import type { HostJobController } from "@lore/core/api";
 import {
   HOST_JOB_SAFETY_POLL_MS,
@@ -13,6 +7,7 @@ import {
 import {
   currentProjectAtom,
   hasCapability,
+  ProjectStatusBarButton,
   sidePanelAtom,
   useRank,
 } from "@lore/core/web";
@@ -20,7 +15,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { useClient, useInject, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
-import { ArrowUpRight, Bot, Coffee } from "lucide-react";
+import { ArrowUpRight, Coffee, SquareTerminal } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
@@ -36,24 +31,23 @@ import { JOB_HEADER_STATUS, jobArgsText } from "./jobsHeaderText.ts";
 import PromptJobsRow from "./PromptJobsRow.tsx";
 
 /**
- * The header's jobs button (#Q4514), registered from `PromptsShell` on
- * core's `ShellExtensionRegistry`, beside the bell: inside a project with
- * Prompts on, for a member with `machine:read`, which the jobs API asks.
+ * The project status bar's jobs item (#Q4514, #Q5581), registered from
+ * `PromptsShell` on `ProjectStatusBarRegistry` (left side, order 20, right
+ * after pull requests): inside a project with Prompts on, for a member with
+ * `machine:read`, which the jobs API asks.
  *
- * - **The button**: a robot, a ring turning around it while a job runs, and
- *   the count of jobs in flight (queued and running). With none, the icon.
- * - **Its popover**: the counts, then one row per job, newest first: the
- *   project's agent jobs in flight, whoever started them, and those that
- *   ended in the last 15 minutes with their end state (a call of the quest,
- *   the owner's to change). A row opens the job in the side panel
- *   (#Q4515).
- * - **What it says**: for about three seconds, it widens with the name of a
- *   job this tab started, once queued and once ended. No motion under
- *   reduced motion.
+ * - **The item**: `SquareTerminal` with a running dot while a job runs, and
+ *   `0 jobs` / `1 job` / `N jobs` (`0 jobs` in muted colour so the way into
+ *   the list stays reachable while Prompts is enabled).
+ * - **Its popover**: opens upward from the footer (`side="top"`), showing the
+ *   counts and one row per job in flight or ended in the last 15 minutes; a
+ *   row opens `JobSidePanel` (#Q4515).
+ * - **What it says**: for about three seconds, widens in place inside the
+ *   26 px bar with the name of a job this tab started, once queued and once
+ *   ended. No motion under reduced motion.
  *
- * One list read answers the button and the popover: every 3 s while a job
- * is in flight or the popover is open, every 30 s otherwise, never in a
- * hidden tab (`runEvery` skips it).
+ * Data freshness uses live `job.changed` frames (`useJobChanged`, #Q4760)
+ * plus a `HOST_JOB_SAFETY_POLL_MS` safety poll (never in a hidden tab).
  */
 const PromptJobsButton = () => {
   const { tr } = useI18n();
@@ -213,61 +207,49 @@ const PromptJobsButton = () => {
     setJobPanel({ jobId: job.id });
   };
 
+  const jobsCountLabel = tr(
+    inFlight === 1 ? "jobs.statusBar.one" : "jobs.statusBar.other",
+    { args: [String(inFlight)] },
+  );
+  const buttonTone =
+    announcement?.word === "succeeded"
+      ? "success"
+      : announcement?.word === "failed" || announcement?.word === "timed_out"
+        ? "danger"
+        : running > 0
+          ? "warning"
+          : inFlight > 0
+            ? "primary"
+            : "default";
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
-          <Button
-            variant="minimal"
+          <ProjectStatusBarButton
+            open={open}
+            tone={buttonTone}
             aria-label={label}
             title={label}
             data-testid="jobs-header-button"
             data-in-flight={inFlight}
-            className={cn(
-              "relative h-9 min-w-9 gap-0 rounded-full px-2",
-              "transition-[background-color,border-color,padding] duration-300 motion-reduce:transition-none",
-              announcement && "bg-card border-border border px-3",
-              announcement?.word === "succeeded" && "border-success",
-              (announcement?.word === "failed" ||
-                announcement?.word === "timed_out") &&
-                "border-danger",
-            )}
+            className="transition-[color,background-color] duration-300 motion-reduce:transition-none"
           />
         }
       >
-        <span className="relative grid size-4 place-items-center">
-          <Bot className="size-4" />
+        <span className="relative inline-flex size-3.5 shrink-0 items-center justify-center">
+          <SquareTerminal className="size-3.5" aria-hidden="true" />
           {running > 0 && (
-            <svg
-              className="text-warning pointer-events-none absolute -inset-1.5 size-7 motion-safe:animate-spin"
-              viewBox="0 0 36 36"
+            <span
               aria-hidden="true"
               data-testid="jobs-header-ring"
-            >
-              <circle
-                cx="18"
-                cy="18"
-                r="16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeDasharray="28 100"
-              />
-            </svg>
+              className="bg-warning-text ring-background absolute -top-0.5 -right-0.5 size-1.5 rounded-full ring-1 motion-safe:animate-pulse"
+            />
           )}
         </span>
-        {inFlight > 0 && !announcement && (
+        {announcement ? (
           <span
-            className="bg-primary text-primary-foreground absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[10px] font-semibold"
-            data-testid="jobs-header-count"
-          >
-            {inFlight}
-          </span>
-        )}
-        {announcement && (
-          <span
-            className="ms-2 max-w-72 truncate text-xs font-medium"
+            className="max-w-72 truncate font-medium"
             data-testid="jobs-header-announcement"
           >
             {titleOf(announcement.prompt)}
@@ -280,10 +262,14 @@ const PromptJobsButton = () => {
             {" · "}
             {tr(JOB_HEADER_STATUS[announcement.word])}
           </span>
+        ) : (
+          <span data-testid="jobs-header-count">{jobsCountLabel}</span>
         )}
       </PopoverTrigger>
       <PopoverContent
-        align="end"
+        side="top"
+        align="start"
+        sideOffset={6}
         className="w-96 p-0"
         data-testid="jobs-header-popover"
       >
