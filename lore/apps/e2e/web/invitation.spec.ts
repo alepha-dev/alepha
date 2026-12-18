@@ -124,7 +124,12 @@ test.describe("Invitation flow (in-app inbox)", () => {
 
     // The mail is queued by a fire-and-forget job, same as the verification
     // one, so poll generously rather than reading once.
-    const invitePath = await findLatestEmail(guestEmail, 20_000, sentAfter);
+    const invitePath = await findLatestEmail(
+      guestEmail,
+      20_000,
+      sentAfter,
+      (raw) => extractInviteUrl(raw) !== null,
+    );
     expect(invitePath).not.toBeNull();
     const inviteUrl = extractInviteUrl(fs.readFileSync(invitePath!, "utf-8"));
     expect(inviteUrl).not.toBeNull();
@@ -177,7 +182,12 @@ test.describe("Invitation flow (in-app inbox)", () => {
           }
           await expect(otp).toBeVisible({ timeout: 2_000 });
         }).toPass({ timeout: 30_000 });
-        const codePath = await findLatestEmail(guestEmail, 15_000, codeAfter);
+        const codePath = await findLatestEmail(
+          guestEmail,
+          15_000,
+          codeAfter,
+          (raw) => extractCode(raw) !== null,
+        );
         expect(codePath).not.toBeNull();
         const code = extractCode(fs.readFileSync(codePath!, "utf-8"));
         expect(code).toHaveLength(6);
@@ -283,7 +293,12 @@ test.describe("Invitation flow (in-app inbox)", () => {
       await page.getByRole("button", { name: /send invitation/i }).click();
       expect((await createResp).ok()).toBe(true);
 
-      const invitePath = await findLatestEmail(b.email, 20_000, sentAfter);
+      const invitePath = await findLatestEmail(
+        b.email,
+        20_000,
+        sentAfter,
+        (raw) => extractInviteUrl(raw) !== null,
+      );
       expect(invitePath).not.toBeNull();
       const inviteUrl = extractInviteUrl(fs.readFileSync(invitePath!, "utf-8"));
       expect(inviteUrl).not.toBeNull();

@@ -24,11 +24,16 @@ export const emailDirOf = (): string =>
  * Poll the dev-mail directory for the most recent message addressed to `email`.
  * The local email provider writes one JSON file per email; we sort by mtime so
  * concurrent tests don't get tripped by earlier-but-renamed siblings.
+ *
+ * Pass `match` when `email` may already have another message on disk within the
+ * 1 s mtime slack (for example, a registration/sign-in code sent just before an
+ * invitation), so polling keeps waiting for the expected mail.
  */
 export const findLatestEmail = async (
   email: string,
   maxWaitMs = 5_000,
   since?: number,
+  match?: (raw: string) => boolean,
 ): Promise<string | null> => {
   const start = Date.now();
   const sanitized = email.replace(/[^a-zA-Z0-9@.-]/g, "_");
@@ -48,8 +53,13 @@ export const findLatestEmail = async (
         }))
         .filter((f) => f.mtime >= floor)
         .sort((a, b) => b.mtime - a.mtime);
-      // A mail still being written reads as truncated JSON: wait for it.
-      if (files.length > 0 && isWhole(files[0].path)) return files[0].path;
+      for (const file of files) {
+        const raw = readWhole(file.path);
+        // A mail still being written reads as truncated JSON: wait for it
+        // rather than falling back to an older file.
+        if (raw === null) break;
+        if (!match || match(raw)) return file.path;
+      }
     }
     await new Promise((r) => setTimeout(r, 300));
   }
@@ -57,14 +67,16 @@ export const findLatestEmail = async (
 };
 
 /**
- * Whether a mail file holds its whole JSON yet.
+ * Read a mail file once it holds its whole JSON, or `null` while still being
+ * written.
  */
-const isWhole = (file: string): boolean => {
+const readWhole = (file: string): string | null => {
   try {
-    JSON.parse(fs.readFileSync(file, "utf-8"));
-    return true;
+    const raw = fs.readFileSync(file, "utf-8");
+    JSON.parse(raw);
+    return raw;
   } catch {
-    return false;
+    return null;
   }
 };
 
@@ -73,7 +85,8 @@ const isWhole = (file: string): boolean => {
  * Matches either the styled `letter-spacing` span or any 6-char span.
  */
 export const extractCode = (json: string): string | null => {
-  const body = JSON.parse(json).body as string;
+  const body = JSON.parse(json)?.body;
+  if (typeof body !== "string") return null;
   const m =
     body.match(/letter-spacing:\s*8px[^>]*>[\s\n]*([A-Z0-9]{6})[\s\n]*</i) ??
     body.match(/<span[^>]*>[\s\n]*([A-Z0-9]{6})[\s\n]*<\/span>/i);
@@ -88,7 +101,8 @@ export const extractCode = (json: string): string | null => {
  * to navigate against `baseURL` anyway.
  */
 export const extractInviteUrl = (json: string): string | null => {
-  const body = JSON.parse(json).body as string;
+  const body = JSON.parse(json)?.body;
+  if (typeof body !== "string") return null;
   const m = body.match(/href="([^"]*\/auth\/register\?invitation=[^"]+)"/i);
   return m ? m[1].replace(/&amp;/g, "&") : null;
 };
