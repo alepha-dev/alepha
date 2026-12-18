@@ -74,6 +74,17 @@ declare module "alepha" {
 }
 
 /**
+ * The tokens minted by {@link PersonaSignInService.tokensFor}, alongside the
+ * persona's user record (#Q5643).
+ */
+export interface PersonaTokenSignInResult {
+  user: UserEntity;
+  access_token: string;
+  refresh_token?: string;
+  expires_in?: number;
+}
+
+/**
  * Signs a persona in with no password (#E186): from a ticket Lore minted, or,
  * on a local build in `local` mode, from the login page's persona picker.
  *
@@ -298,13 +309,62 @@ export class PersonaSignInService {
 
   /**
    * Find or create the persona's account, run the app's hook, open the
-   * session.
+   * cookie session.
    */
   public async signIn(
     persona: LorePersona,
     cookies: Cookies,
     via: "ticket" | "card",
   ): Promise<UserEntity> {
+    const { realm, user, issuer } = await this.prepare(persona);
+
+    await this.alepha.inject(ServerAuthProvider).establishSession(
+      this.toAccount(user, realm),
+      issuer,
+      // The realm's own provider that every `$realm` registers, so a
+      // refresh finds it; a persona has no login button of its own.
+      "passkey",
+      cookies,
+      realm,
+    );
+
+    await this.audit(user, persona, realm, via);
+    return user;
+  }
+
+  /**
+   * Find or create the persona's account, run the app's hook, and mint its
+   * session tokens instead of setting cookies (#Q5643).
+   *
+   * For token-based clients (such as a proxy or mobile app holding session
+   * tokens rather than the realm's cookies): runs the exact same account,
+   * hook and audit path as {@link signIn}.
+   */
+  public async tokensFor(
+    persona: LorePersona,
+    via = "tokens",
+  ): Promise<PersonaTokenSignInResult> {
+    const { realm, user, issuer } = await this.prepare(persona);
+    const tokens = await issuer.createToken(this.toAccount(user, realm));
+    await this.audit(user, persona, realm, via);
+    return {
+      user,
+      access_token: tokens.access_token,
+      refresh_token: tokens.refresh_token,
+      expires_in: tokens.expires_in,
+    };
+  }
+
+  /**
+   * Shared pre-session step for {@link signIn} and {@link tokensFor}:
+   * resolve realm, create or repair the persona's account, run the app's
+   * `lore:persona:signIn:before` hook, and locate the realm's issuer.
+   */
+  protected async prepare(persona: LorePersona): Promise<{
+    realm: string;
+    user: UserEntity;
+    issuer: IssuerPrimitive;
+  }> {
     const realms = this.alepha.inject(RealmProvider);
     const realm = realms.getRealm(persona.realm || undefined);
     const user = await this.accountOf(persona, realm.name);
@@ -315,22 +375,24 @@ export class PersonaSignInService {
       realm: realm.name,
     });
 
-    const issuer = this.issuerOf(realm.name);
-    await this.alepha.inject(ServerAuthProvider).establishSession(
-      this.toAccount(user, realm.name),
-      issuer,
-      // The realm's own provider that every `$realm` registers, so a
-      // refresh finds it; a persona has no login button of its own.
-      "passkey",
-      cookies,
-      realm.name,
-    );
+    return {
+      realm: realm.name,
+      user,
+      issuer: this.issuerOf(realm.name),
+    };
+  }
 
+  protected async audit(
+    user: UserEntity,
+    persona: LorePersona,
+    realm: string,
+    via: string,
+  ): Promise<void> {
     if (this.alepha.has(SessionAudits)) {
       await this.alepha.inject(SessionAudits).auth.log("login", {
         userId: user.id,
         userEmail: user.email ?? undefined,
-        userRealm: realm.name,
+        userRealm: realm,
         resourceId: user.id,
         description: `Persona signed in (${via})`,
         metadata: {
@@ -340,7 +402,6 @@ export class PersonaSignInService {
         },
       });
     }
-    return user;
   }
 
   /**
