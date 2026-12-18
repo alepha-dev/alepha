@@ -100,7 +100,6 @@ export class BuildRouter {
       this.codeRepoBlame,
       this.codeRepoPulls,
       this.codeRepoPull,
-      this.codeRepoCi,
       this.codeRepoCiRun,
     ],
     head: (_props, previous) => ({
@@ -408,30 +407,85 @@ export class BuildRouter {
   });
 
   /**
-   * Repository CI pipelines and runs, `/ci` (#E231, #Q5508).
-   */
-  codeRepoCi = $page({
-    name: "codeRepoCi",
-    path: "/ci",
-    head: (_props, previous) => ({
-      title: `${previous?.title ?? ""} › CI`,
-    }),
-    lazy: () => import("./components/project/code/ci/CodeRepoCiPage.tsx"),
-    loader: async () => {
-      const repo = this.currentRepo();
-      return { projectId: repo.projectId };
-    },
-  });
-
-  /**
-   * One CI run detail and live step logs, `/ci/runs/:runId` (`?job=<jobId>`,
-   * #E231, #Q5508).
+   * Legacy CI run URL `/<project>/code/:repoSlug/ci/runs/:runId` (#E231, #Q5634):
+   * redirects into Settings > Pipelines > Runs so existing PR check links keep working.
    */
   codeRepoCiRun = $page({
     name: "codeRepoCiRun",
     path: "/ci/runs/:runId",
+    component: () => null,
     schema: {
       params: z.object({ runId: z.text() }),
+      query: z.object({ job: z.text().optional() }),
+    },
+    loader: async ({ params, query }): Promise<Record<string, never>> => {
+      const project = this.requireCode();
+      const repo = this.currentRepo();
+      const base = this.router.path("projectSettingsPipelineRun", {
+        params: {
+          projectSlug: project.slug,
+          repoSlug: repo.slug,
+          runId: params.runId,
+        },
+      });
+      throw new Redirection({
+        redirect: query.job
+          ? `${base}?job=${encodeURIComponent(query.job)}`
+          : base,
+      });
+    },
+  });
+
+  /**
+   * Settings > Pipelines > Pipelines (#Q5634): DB-defined CI pipelines across
+   * the project's repositories.
+   */
+  projectSettingsPipelines = $pageProjectSettings({
+    name: "projectSettingsPipelines",
+    path: "/pipelines",
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › Pipelines`,
+    }),
+    lazy: () =>
+      import("./components/project/settings/ProjectSettingsPipelinesPage.tsx"),
+    loader: async () => {
+      const project = this.requireCode();
+      const { repositories } = await this.repoApi.listGitRepositories({
+        params: { projectId: project.id },
+      });
+      return { projectId: project.id, repositories };
+    },
+  });
+
+  /**
+   * Settings > Pipelines > Runs (#Q5634): filtered CI runs list.
+   */
+  projectSettingsPipelineRuns = $pageProjectSettings({
+    name: "projectSettingsPipelineRuns",
+    path: "/pipelines/runs",
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › Runs`,
+    }),
+    lazy: () =>
+      import("./components/project/settings/ProjectSettingsPipelineRunsPage.tsx"),
+    loader: async () => {
+      const project = this.requireCode();
+      const { repositories } = await this.repoApi.listGitRepositories({
+        params: { projectId: project.id },
+      });
+      return { projectId: project.id, repositories };
+    },
+  });
+
+  /**
+   * Settings > Pipelines > Runs > Run detail (#E231, #Q5634): DAG jobs & live
+   * step logs (`?job=<jobId>`).
+   */
+  projectSettingsPipelineRun = $pageProjectSettings({
+    name: "projectSettingsPipelineRun",
+    path: "/pipelines/runs/:repoSlug/:runId",
+    schema: {
+      params: z.object({ repoSlug: z.text(), runId: z.text() }),
       query: z.object({ job: z.text().optional() }),
     },
     head: (_props, previous) => ({
@@ -439,8 +493,9 @@ export class BuildRouter {
     }),
     lazy: () => import("./components/project/code/ci/CodeRepoCiRunPage.tsx"),
     loader: async ({ params, query }) => {
-      this.currentRepo();
+      this.requireCode();
       return {
+        repoSlug: params.repoSlug,
         runId: params.runId,
         initialJobId: query.job,
       };
@@ -448,16 +503,38 @@ export class BuildRouter {
   });
 
   /**
-   * General > CI (#E231, #Q5506): encrypted CI secrets and CI default machine.
+   * Settings > Pipelines > Options (#E231, #Q5506, #Q5634): default CI machine
+   * picker and project-level encrypted CI secrets.
+   */
+  projectSettingsPipelineOptions = $pageProjectSettings({
+    name: "projectSettingsPipelineOptions",
+    path: "/pipelines/options",
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › Options`,
+    }),
+    lazy: () =>
+      import("./components/project/settings/ProjectSettingsCiPage.tsx"),
+    loader: async () => {
+      this.requireCode();
+      return {};
+    },
+  });
+
+  /**
+   * Legacy `/settings/ci` path (#Q5634): redirects to Settings > Pipelines > Options.
    */
   projectSettingsCi = $pageProjectSettings({
     name: "projectSettingsCi",
     path: "/ci",
-    head: (_props, previous) => ({
-      title: `${previous?.title ?? ""} › CI`,
-    }),
-    lazy: () =>
-      import("./components/project/settings/ProjectSettingsCiPage.tsx"),
+    component: () => null,
+    loader: async (): Promise<Record<string, never>> => {
+      const project = this.requireCode();
+      throw new Redirection({
+        redirect: this.router.path("projectSettingsPipelineOptions", {
+          params: { projectSlug: project.slug },
+        }),
+      });
+    },
   });
 
   /**

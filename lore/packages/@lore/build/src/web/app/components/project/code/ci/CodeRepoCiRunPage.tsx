@@ -27,12 +27,14 @@ import { formatCiDuration, parseCiStepLogs } from "./ciLogParser.ts";
 import { CiStatusBadge } from "./CiStatusBadge.tsx";
 
 export interface CodeRepoCiRunPageProps {
+  repoSlug?: string;
   runId: string;
   initialJobId?: string;
 }
 
 /**
- * `/<project>/code/<repo>/ci/runs/:runId` (`?job=<jobId>`, #E231, #Q5508):
+ * Settings > Pipelines > Runs > Run detail
+ * (`/<project>/settings/pipelines/runs/:repoSlug/:runId?job=<jobId>`, #E231, #Q5634):
  * DAG job graph/list with machine slug, duration, status, Cancel/Rerun/Rerun
  * failed actions, and live streaming collapsible step logs parsed from Bay's
  * `::group::` / `::endgroup::` markers on merged `stdout`.
@@ -48,7 +50,7 @@ const CodeRepoCiRunPage = (props: CodeRepoCiRunPageProps) => {
 
   const projectId = project?.id;
   const projectSlug = project?.slug ?? "";
-  const repoSlug = detail?.repository.slug ?? "";
+  const repoSlug = props.repoSlug ?? detail?.repository.slug ?? "";
   const canRun = project ? canInProject(project, "ci:run") : false;
 
   const [selectedJobId, setSelectedJobId] = useState<string | undefined>(
@@ -158,7 +160,7 @@ const CodeRepoCiRunPage = (props: CodeRepoCiRunPageProps) => {
             args: [String(created.runNumber)],
           }),
         );
-        await router.push("codeRepoCiRun", {
+        await router.push("projectSettingsPipelineRun", {
           params: { projectSlug, repoSlug, runId: created.id },
         });
       },
@@ -189,12 +191,12 @@ const CodeRepoCiRunPage = (props: CodeRepoCiRunPageProps) => {
   };
 
   return (
-    <div className="flex flex-col gap-5 p-4" data-testid="code-ci-run">
+    <div className="flex flex-col gap-5" data-testid="code-ci-run">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b pb-4">
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <Link
-              href={`/${projectSlug}/code/${repoSlug}/ci`}
+              href={`/${projectSlug}/settings/pipelines/runs`}
               className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
             >
               <ArrowLeft className="size-3.5" />
@@ -216,7 +218,7 @@ const CodeRepoCiRunPage = (props: CodeRepoCiRunPageProps) => {
             )}
             {run.rerunOfRunId && (
               <Link
-                href={`/${projectSlug}/code/${repoSlug}/ci/runs/${run.rerunOfRunId}`}
+                href={`/${projectSlug}/settings/pipelines/runs/${repoSlug}/${run.rerunOfRunId}`}
                 className="text-muted-foreground text-xs hover:underline"
               >
                 {tr("code.ci.run.rerunOf")}

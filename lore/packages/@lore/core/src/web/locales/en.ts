@@ -1365,7 +1365,6 @@ export default {
   "permission.group.ci": "CI",
   "permission.ci.run": "Dispatch, cancel, and rerun CI pipelines",
   "permission.ci.secrets": "Manage CI secrets",
-  "project.settings.tab.ci": "CI",
   // Build's code browser (#E167, #Q5379)
   "project.menu.code": "Code",
   "code.clone.lore": "Lore",
@@ -1525,6 +1524,10 @@ export default {
   "assistant.suggest.reports.summary":
     "Summarize these reports for a status update",
   "project.settings.nav.prompts": "Prompts",
+  "project.settings.nav.pipelines": "Pipelines",
+  "project.settings.tab.pipelines": "Pipelines",
+  "project.settings.tab.pipelineRuns": "Runs",
+  "project.settings.tab.pipelineOptions": "Options",
   "prompts.title": "Prompts",
   "project.settings.nav.accounts": "Accounts",
   "project.settings.nav.machines": "Machines",

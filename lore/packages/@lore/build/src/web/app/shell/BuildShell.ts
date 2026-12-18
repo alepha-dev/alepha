@@ -1,6 +1,6 @@
 import { ProjectShellRegistry } from "@lore/core/web";
 import { $inject } from "alepha";
-import { FolderGit2 } from "lucide-react";
+import { FolderGit2, Workflow } from "lucide-react";
 
 /**
  * Build's part of the project shell (#E162, #E219): Code in Build's sidebar
@@ -26,10 +26,29 @@ export class BuildShell {
       },
     ]);
 
-    this.shell.registerSettingsTab("general", {
-      route: "projectSettingsCi",
-      labelKey: "project.settings.tab.ci",
+    this.shell.registerSettings({
+      key: "pipelines",
       capability: "build",
+      order: 29,
+      labelKey: "project.settings.nav.pipelines",
+      icon: Workflow,
+      tabs: [
+        {
+          route: "projectSettingsPipelines",
+          labelKey: "project.settings.tab.pipelines",
+          fullWidth: true,
+        },
+        {
+          route: "projectSettingsPipelineRuns",
+          labelKey: "project.settings.tab.pipelineRuns",
+          fullWidth: true,
+          alsoOn: ["projectSettingsPipelineRun"],
+        },
+        {
+          route: "projectSettingsPipelineOptions",
+          labelKey: "project.settings.tab.pipelineOptions",
+        },
+      ],
     });
   }
 }

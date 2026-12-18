@@ -112,7 +112,6 @@ const fr: Record<keyof typeof en, string> = {
   "code.ci.secrets.deleteDescription":
     "Supprimer $1 ? Tout pipeline CI utilisant ce secret échouera jusqu'à ce qu'il soit recréé.",
   "code.ci.secrets.deleted": "Secret CI $1 supprimé",
-  "code.tab.ci": "CI",
   "code.ci.status.queued": "En attente",
   "code.ci.status.running": "En cours",
   "code.ci.status.succeeded": "Réussi",

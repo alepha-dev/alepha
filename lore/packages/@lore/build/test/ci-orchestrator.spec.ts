@@ -231,7 +231,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     });
     expect(statuses1).toHaveLength(3);
     expect(statuses1.every((s) => s.state === "pending")).toBe(true);
-    const expectedPrefix = `/${ctx.projectSlug}/code/${ctx.repository.slug}/ci/runs/${run.id}?job=`;
+    const expectedPrefix = `/${ctx.projectSlug}/settings/pipelines/runs/${ctx.repository.slug}/${run.id}?job=`;
     expect(
       statuses1.every((s) => s.targetUrl?.startsWith(expectedPrefix)),
     ).toBe(true);

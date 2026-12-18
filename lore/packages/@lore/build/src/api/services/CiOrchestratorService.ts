@@ -899,7 +899,7 @@ export class CiOrchestratorService {
           ? "pending"
           : "failing";
     const context = `${run.pipelineName} / ${job.name || job.jobKey}`;
-    const targetUrl = `/${project.slug ?? String(project.id)}/code/${repo.slug}/ci/runs/${run.id}?job=${job.id}`;
+    const targetUrl = `/${project.slug ?? String(project.id)}/settings/pipelines/runs/${repo.slug}/${run.id}?job=${job.id}`;
     await this.pullRequests
       .setStatus(
         repo,
@@ -931,7 +931,7 @@ export class CiOrchestratorService {
     if (!connection || connection.codeProvider !== "lore") return;
     const project = await this.projects.findById(run.projectId);
     if (!project) return;
-    const relativeUrl = `/${project.slug}/code/${repo.slug}/ci/runs/${run.id}`;
+    const relativeUrl = `/${project.slug}/settings/pipelines/runs/${repo.slug}/${run.id}`;
     const publicUrl =
       typeof this.alepha.env.PUBLIC_URL === "string"
         ? this.alepha.env.PUBLIC_URL.replace(/\/+$/, "")

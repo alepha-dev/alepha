@@ -27,3 +27,5 @@ export const gitRepositorySchema = z.object({
    */
   lastCommit: codeCommitSummarySchema.optional(),
 });
+
+export type GitRepository = z.Infer<typeof gitRepositorySchema>;

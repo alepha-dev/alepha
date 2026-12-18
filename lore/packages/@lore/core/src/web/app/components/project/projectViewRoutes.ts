@@ -97,7 +97,6 @@ export const ROUTES_CODE = [
   "codeRepoBlame",
   "codeRepoPulls",
   "codeRepoPull",
-  "codeRepoCi",
   "codeRepoCiRun",
 ];
 
@@ -119,6 +118,10 @@ export const ROUTES_SETTINGS = new Set([
   "projectSettingsRequirements",
   "projectSettingsQuality",
   "projectSettingsCi",
+  "projectSettingsPipelines",
+  "projectSettingsPipelineRuns",
+  "projectSettingsPipelineRun",
+  "projectSettingsPipelineOptions",
   "projectSettingsPrompts",
   "projectSettingsPromptJobs",
   "projectSettingsKnowledge",
@@ -449,5 +452,30 @@ export const SECTION_TRAILS: Record<string, SectionTrailStep[]> = {
   projectJob: [
     { labelKey: "prompts.title", route: "projectSettingsPrompts" },
     { labelKey: "jobs.title", route: "projectSettingsPromptJobs" },
+  ],
+  projectSettingsPipelines: [{ labelKey: "project.settings.nav.pipelines" }],
+  projectSettingsPipelineRuns: [
+    {
+      labelKey: "project.settings.nav.pipelines",
+      route: "projectSettingsPipelines",
+    },
+    { labelKey: "project.settings.tab.pipelineRuns" },
+  ],
+  projectSettingsPipelineRun: [
+    {
+      labelKey: "project.settings.nav.pipelines",
+      route: "projectSettingsPipelines",
+    },
+    {
+      labelKey: "project.settings.tab.pipelineRuns",
+      route: "projectSettingsPipelineRuns",
+    },
+  ],
+  projectSettingsPipelineOptions: [
+    {
+      labelKey: "project.settings.nav.pipelines",
+      route: "projectSettingsPipelines",
+    },
+    { labelKey: "project.settings.tab.pipelineOptions" },
   ],
 };
