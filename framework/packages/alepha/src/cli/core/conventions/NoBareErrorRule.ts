@@ -5,9 +5,9 @@ import {
 } from "./ConventionRule.ts";
 
 /**
- * `no-bare-error`: refuses throwing the built-in `Error` in non-spec source:
- * `throw new Error(...)`, `throw Error(...)` and
- * `Promise.reject(new Error(...))`.
+ * `no-bare-error`: refuses constructing the built-in `Error` in non-spec
+ * source (`new Error(...)` or `Error(...)`), whether thrown, rejected, stored
+ * or passed to a callback.
  *
  * A bare `Error` has no name a caller can catch by type, and the browser
  * cannot rebuild it from a response body. `AlephaError` is the plain
@@ -36,14 +36,7 @@ export class NoBareErrorRule extends ConventionRule {
   public check(file: ConventionFile, program: any): ConventionRuleFinding[] {
     const findings: ConventionRuleFinding[] = [];
     this.walk(program, (node) => {
-      if (node.type === "ThrowStatement" && this.isBareError(node.argument)) {
-        findings.push(this.at(file, node));
-      }
-      if (
-        node.type === "CallExpression" &&
-        this.isMember(node.callee, "Promise", "reject") &&
-        this.isBareError(node.arguments?.[0])
-      ) {
+      if (this.isBareError(node)) {
         findings.push(this.at(file, node));
       }
     });

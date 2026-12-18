@@ -13,12 +13,15 @@ import {
  * a `protected` member, it can.
  *
  * Service-shaped means under a directory named in {@link directories}:
- * `services`, `providers`, `controllers` and `jobs` by default, all of them
- * DI classes whose members a test substitutes. `schemas/`, `entities/`,
- * `atoms/` and `errors/` are module-level constants by definition (an
- * `$error` or an `$atom` is declared once at module level) and are never
- * read. A project that keeps services in other directories registers a
- * subclass that extends the list.
+ * `services`, `providers`, `controllers`, `jobs`, `commands` and `tasks` by
+ * default, all of them DI classes whose members a test substitutes.
+ * `schemas/`, `entities/`, `atoms/`, `errors/`, `primitives/`, `types/`,
+ * `interfaces/`, `constants/`, `helpers/`, `components/`, `hooks/` and
+ * `templates/` are skipped even when nested inside a service-shaped parent
+ * directory (for example `api/jobs/entities/jobExecutions.ts`), and barrel
+ * files (`index.ts`, `index.browser.ts`, ...) are skipped too. A project that
+ * keeps services in other directories registers a subclass that extends the
+ * list.
  *
  * Edge decisions:
  *
@@ -44,14 +47,50 @@ export class NoModuleCodeRule extends ConventionRule {
     "providers",
     "controllers",
     "jobs",
+    "commands",
+    "tasks",
+  ];
+
+  /**
+   * Subdirectories that hold declarations by design even when nested under a
+   * service-shaped directory (such as `api/jobs/entities/*`).
+   */
+  protected readonly excludedLeafDirectories: string[] = [
+    "schemas",
+    "entities",
+    "atoms",
+    "errors",
+    "primitives",
+    "types",
+    "interfaces",
+    "constants",
+    "helpers",
+    "components",
+    "hooks",
+    "templates",
   ];
 
   public appliesTo(relativePath: string): boolean {
     if (this.isTestPath(relativePath)) {
       return false;
     }
+    if (/(^|\/)index(\.[^/]+)?\.tsx?$/.test(relativePath)) {
+      return false;
+    }
     const segments = relativePath.split("/").slice(0, -1);
-    return segments.some((segment) => this.directories.includes(segment));
+    let lastMatch = -1;
+    for (let i = 0; i < segments.length; i++) {
+      if (this.directories.includes(segments[i])) {
+        lastMatch = i;
+      }
+    }
+    if (lastMatch === -1) {
+      return false;
+    }
+    const trailing = segments.slice(lastMatch + 1);
+    return !trailing.some((segment) =>
+      this.excludedLeafDirectories.includes(segment),
+    );
   }
 
   public check(file: ConventionFile, program: any): ConventionRuleFinding[] {

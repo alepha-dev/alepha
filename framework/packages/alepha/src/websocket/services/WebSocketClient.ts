@@ -384,7 +384,7 @@ export class WebSocketChannelConnection<
         };
 
         ws.onerror = () => {
-          const err = new Error("WebSocket connection error");
+          const err = new AlephaError("WebSocket connection error");
           this.isError = true;
           this.error = err;
           this.isConnecting = false;
@@ -400,7 +400,7 @@ export class WebSocketChannelConnection<
         };
       } catch (err) {
         const error =
-          err instanceof Error ? err : new Error("Connection failed");
+          err instanceof Error ? err : new AlephaError("Connection failed");
         this.isError = true;
         this.error = error;
         this.isConnecting = false;
