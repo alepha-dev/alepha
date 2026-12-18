@@ -68,7 +68,11 @@ const ChatPage = () => {
   const { tr } = useI18n();
   const router = useRouter();
   const state = useRouterState();
-  const roomName = state.params.room as string | undefined;
+  const routeName = state.name ?? "";
+  const roomName =
+    routeName === "projectChatRoom"
+      ? (state.params.room as string | undefined)
+      : undefined;
   const auth = useAuth();
   const me = auth.user?.id;
   const isMobile = useIsMobile();
@@ -148,8 +152,20 @@ const ChatPage = () => {
   );
   const fallbackRoom = regularOrdered[0] ?? rooms[0];
 
+  // Guard on `routeName === "projectChat"`: `useRouterState` is a global store
+  // that updates to the destination route before `NestedView` unmounts the
+  // outgoing page, so checking `!roomName` alone bounces any navigation away
+  // from `/chat/:room` (such as switching to Project or Agents) right back to
+  // Chat (#Q5604).
   useEffect(() => {
-    if (isMobile || roomName || roomsLoading || !projectSlug || !fallbackRoom) {
+    if (
+      isMobile ||
+      routeName !== "projectChat" ||
+      roomName ||
+      roomsLoading ||
+      !projectSlug ||
+      !fallbackRoom
+    ) {
       return;
     }
     const rememberedName = lastRoomFor(projectSlug);
@@ -163,6 +179,7 @@ const ChatPage = () => {
     });
   }, [
     isMobile,
+    routeName,
     roomName,
     roomsLoading,
     projectSlug,
@@ -172,10 +189,16 @@ const ChatPage = () => {
   ]);
 
   useEffect(() => {
-    if (!isMobile && projectSlug && roomName && room) {
+    if (
+      !isMobile &&
+      routeName === "projectChatRoom" &&
+      projectSlug &&
+      roomName &&
+      room
+    ) {
       rememberLastRoom(projectSlug, room.name);
     }
-  }, [isMobile, projectSlug, roomName, room?.name]);
+  }, [isMobile, routeName, projectSlug, roomName, room?.name]);
 
   useEffect(() => {
     if (!inspector.drawer || !inspector.open) return;
