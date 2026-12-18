@@ -148,9 +148,10 @@ export class ChatPersonalRoomService {
     projectId: number,
     userId: string,
     agentId?: string,
+    verifiedAgent?: ChatAgent,
   ): Promise<ChatRoom> {
     const agentKey = agentId ?? "lore";
-    if (agentId) {
+    if (agentId && !verifiedAgent) {
       const agent = await this.liveAgent(projectId, agentId);
       if (!agent) {
         throw new NotFoundError("Agent not found");
@@ -542,19 +543,32 @@ export class ChatPersonalRoomService {
         "Source override can only narrow read to none; it cannot widen source mode.",
       );
     }
-    await this.messageService.assertOwnUploads(attachments, user.id);
+    const uploadedFiles = await this.messageService.assertOwnUploads(
+      attachments,
+      user.id,
+    );
 
-    const room = input.roomId
-      ? await this.personalRoom(projectId, input.roomId, user.id)
-      : await this.createRoom(projectId, user.id, input.agentId);
-
-    const agentKey = room.agent ?? "lore";
-    const agentRow =
-      agentKey === "lore"
-        ? undefined
-        : await this.liveAgent(projectId, agentKey);
-    if (agentKey !== "lore" && !agentRow) {
-      throw new NotFoundError("This agent no longer exists");
+    let room: ChatRoom;
+    let agentRow: ChatAgent | undefined;
+    const isNewRoom = !input.roomId;
+    if (input.roomId) {
+      room = await this.personalRoom(projectId, input.roomId, user.id);
+      const agentKey = room.agent ?? "lore";
+      agentRow =
+        agentKey === "lore"
+          ? undefined
+          : await this.liveAgent(projectId, agentKey);
+      if (agentKey !== "lore" && !agentRow) {
+        throw new NotFoundError("This agent no longer exists");
+      }
+    } else {
+      agentRow = input.agentId
+        ? await this.liveAgent(projectId, input.agentId)
+        : undefined;
+      if (input.agentId && !agentRow) {
+        throw new NotFoundError("Agent not found");
+      }
+      room = await this.createRoom(projectId, user.id, input.agentId, agentRow);
     }
 
     const resolved = await this.engine.of(projectId, agentRow);
@@ -583,18 +597,28 @@ export class ChatPersonalRoomService {
       references: parsed.references,
       ...(attachments.length ? { attachments } : {}),
     });
-    await this.rooms.updateById(room.id, {
-      updatedAt: this.dateTime.nowISOString(),
-    });
+    if (!isNewRoom) {
+      await this.rooms.updateById(room.id, {
+        updatedAt: this.dateTime.nowISOString(),
+      });
+    }
 
-    const [decoratedMessage] = await this.messageService.decorate([
-      userMessage,
-    ]);
+    const decoratedMessage = this.messageService.toResource(userMessage, {
+      mentions: [],
+      reactions: [],
+      attachments: uploadedFiles.map((file) => ({
+        id: file.id,
+        name: file.name,
+        mimeType: file.mimeType,
+        size: file.size,
+        url: `/api/files/${file.id}`,
+      })),
+    });
     await this.live.send([user.id], {
       type: "message.created",
       projectId,
       roomId: room.id,
-      message: decoratedMessage!,
+      message: decoratedMessage,
     });
 
     const started = await this.hostSessions.startTurn(
@@ -607,6 +631,7 @@ export class ChatPersonalRoomService {
       },
       {
         pageContext: input.pageContext,
+        resolved,
         ...(input.modelOverride !== undefined
           ? { modelOverride: input.modelOverride }
           : {}),
@@ -618,12 +643,13 @@ export class ChatPersonalRoomService {
 
     const decoratedAnswer =
       started.handled && started.answer
-        ? (await this.messageService.decorate([started.answer]))[0]
+        ? (started.decoratedAnswer ??
+          (await this.messageService.decorate([started.answer]))[0])
         : undefined;
 
     return {
       roomId: room.id,
-      message: decoratedMessage!,
+      message: decoratedMessage,
       ...(decoratedAnswer ? { answer: decoratedAnswer } : {}),
     };
   }

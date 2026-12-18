@@ -1,4 +1,5 @@
 import {
+  ChatAgentController,
   ChatAssistantController,
   ChatHostSessions,
   ChatMessageController,
@@ -12,6 +13,9 @@ import {
 } from "@lore/core/api";
 import { createTestMemberByProjectId } from "@lore/core/testing";
 import { ackMachineCommand, setTestRunners } from "@lore/core/testing/machines";
+import { RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
+import { UserService } from "alepha/api/users";
+import { ormRulesOptions } from "alepha/orm";
 import { type UserAccountToken } from "alepha/security";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -560,5 +564,96 @@ describe("assistant session metadata, overrides, and rich trace (#Q5417)", () =>
     expect((await roomsDb.findById(first.roomId))?.updatedAt).toBe(
       oldUpdatedAt,
     );
+  });
+
+  it("keeps first-turn POST assistant/send with a custom bot well under the 60-query ceiling (#Q5607)", async ({
+    expect,
+  }) => {
+    const assistant = w.alepha.inject(ChatAssistantController);
+    const agentController = w.alepha.inject(ChatAgentController);
+    const runtimeRules = w.alepha.inject(RuntimeRulesProvider);
+    const violations = w.alepha.inject(RuntimeViolationRecorder);
+
+    // Enable Remember and Prompts (the full preamble path: memory + skills +
+    // capabilities + ranks) and add extra members with distinct ranks so an
+    // unoptimized ChatAudience.of(room) scan would multiply rank lookups.
+    await w.alepha.inject(ProjectCapabilityController).setCapability.run(
+      {
+        params: { projectId: w.projectId, key: "remember" },
+        body: { enabled: true },
+      },
+      { user: w.owner },
+    );
+    await w.alepha.inject(ProjectCapabilityController).setCapability.run(
+      {
+        params: { projectId: w.projectId, key: "prompts" },
+        body: { enabled: true },
+      },
+      { user: w.owner },
+    );
+    const users = w.alepha.inject(UserService);
+    const memberA = await users.createUser({
+      email: "member-a@example.com",
+      username: "membera",
+      roles: ["user"],
+    });
+    const memberB = await users.createUser({
+      email: "member-b@example.com",
+      username: "memberb",
+      roles: ["user"],
+    });
+    await createTestMemberByProjectId(w.alepha, w.projectId, memberA.id, {
+      rank: "member",
+    });
+    await createTestMemberByProjectId(w.alepha, w.projectId, memberB.id, {
+      rank: "viewer",
+    });
+
+    const bot = await agentController.createChatAgent.run(
+      {
+        params: { projectId: w.projectId },
+        body: {
+          name: "Triager",
+          handle: "triager",
+          prePrompt: "Triage incoming requests concisely.",
+        },
+      },
+      { user: w.owner },
+    );
+
+    // Lower db.too-many-queries from 60 to 50 (down from 86 before #Q5607) and
+    // disable coldStart to prove headroom on the worst-case first-turn path
+    // (new room + custom bot + remember + prompts + multiple member ranks).
+    runtimeRules.options.coldStart = false;
+    w.alepha.store.mut(ormRulesOptions, (current) => ({
+      ...current,
+      "db.too-many-queries": { ...current["db.too-many-queries"], limit: 50 },
+    }));
+    violations.clear();
+
+    const sent = await runtimeRules.runUnit(
+      {
+        kind: "request",
+        route: "POST /api/projects/:projectId/chat/assistant/send",
+      },
+      () =>
+        assistant.sendAssistantMessage.run(
+          {
+            params: { projectId: w.projectId },
+            body: {
+              agentId: bot.id,
+              body: "Summarize the open quests.",
+            },
+          },
+          { user: w.owner },
+        ),
+    );
+
+    expect(sent.message.body).toBe("Summarize the open quests.");
+    expect(sent.answer?.agent).toBe("triager");
+    expect(sent.answer?.agentName).toBe("Triager");
+    expect(sent.answer?.agentRun?.status).toBe("running");
+    expect(sent.answer?.agentRun?.jobId).toBeTruthy();
+    violations.expectNone();
   });
 });

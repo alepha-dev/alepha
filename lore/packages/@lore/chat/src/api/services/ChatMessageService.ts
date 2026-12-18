@@ -879,21 +879,28 @@ export class ChatMessageService {
   public async assertOwnUploads(
     fileIds: string[],
     userId: string,
-  ): Promise<void> {
-    if (fileIds.length === 0) return;
+  ): Promise<
+    Array<{ id: string; name: string; mimeType: string; size: number }>
+  > {
+    if (fileIds.length === 0) return [];
     const owned = await this.files.fileRepository.findMany({
       where: {
         id: { inArray: fileIds },
         creator: { eq: userId },
         bucket: { eq: ChatBuckets.ATTACHMENT_BUCKET },
       },
-      columns: ["id"],
+      columns: ["id", "name", "mimeType", "size"],
     });
     if (owned.length !== new Set(fileIds).size) {
       throw new BadRequestError(
         "A message can only carry files you uploaded to chat",
       );
     }
+    const byId = new Map(owned.map((file) => [file.id, file]));
+    return fileIds.flatMap((id) => {
+      const file = byId.get(id);
+      return file ? [file] : [];
+    });
   }
 
   protected assertOpenForWrites(room: ChatRoom): void {

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import {
+  type AgentHostRef,
   AgentJobs,
   HostJobs,
   type HostJobSummary,
@@ -19,9 +20,11 @@ import { type ChatAgent, chatAgents } from "../entities/chatAgents.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
 import { type ChatSession, chatSessions } from "../entities/chatSessions.ts";
+import type { ChatMessageResource } from "../schemas/chatMessageResourceSchema.ts";
 import {
   ChatAgentEngine,
   type ChatAgentEngineRefusal,
+  type ChatAgentEngineResolved,
 } from "./ChatAgentEngine.ts";
 import { ChatAudience } from "./ChatAudience.ts";
 import { ChatHostPreamble, type ChatPageContext } from "./ChatHostPreamble.ts";
@@ -47,7 +50,13 @@ export interface ChatHostTarget {
  * Result of attempting to handle a room mention via the Agent host engine.
  */
 export type ChatHostStartResult =
-  | { handled: true; sessionId?: string; jobId?: string; answer?: ChatMessage }
+  | {
+      handled: true;
+      sessionId?: string;
+      jobId?: string;
+      answer?: ChatMessage;
+      decoratedAnswer?: ChatMessageResource;
+    }
   | { handled: false; refusal: ChatAgentEngineRefusal };
 
 /**
@@ -291,12 +300,15 @@ export class ChatHostSessions {
       return new Set(userIds);
     }
     if (userIds.length === 0) return new Set();
-    let session = await this.sessions.findOne({
-      where: { jobId: { eq: job.id } },
-    });
-    if (!session && job.subjectType === "chat_session" && job.subjectId) {
+    let session =
+      job.subjectType === "chat_session" && job.subjectId
+        ? await this.sessions.findOne({
+            where: { sessionId: { eq: job.subjectId } },
+          })
+        : undefined;
+    if (!session) {
       session = await this.sessions.findOne({
-        where: { sessionId: { eq: job.subjectId } },
+        where: { jobId: { eq: job.id } },
       });
     }
     if (!session) return new Set();
@@ -321,6 +333,7 @@ export class ChatHostSessions {
       pageContext?: ChatPageContext;
       modelOverride?: string | null;
       sourceOverride?: "read" | "none" | null;
+      resolved?: ChatAgentEngineResolved;
     },
   ): Promise<ChatHostStartResult> {
     if (
@@ -340,7 +353,9 @@ export class ChatHostSessions {
     const agentKey = ChatHostSessions.agentKeyOf(target);
     const lockKey = ChatHostSessions.lockKeyOf(room.id, user.id, agentKey);
     return this.serialize(lockKey, async () => {
-      const resolved = await this.engine.of(room.projectId, target.agent);
+      const resolved =
+        options?.resolved ??
+        (await this.engine.of(room.projectId, target.agent));
       if (!resolved.ok) {
         return { handled: false, refusal: resolved };
       }
@@ -348,6 +363,19 @@ export class ChatHostSessions {
       const agentHandle = target.agent?.handle ?? target.handle;
       const agentId = target.agent?.id;
       const agentName = target.agent?.name ?? "Lore";
+      const messageService = this.alepha.inject(ChatMessageService);
+      const decorateFreshAnswer = (msg: ChatMessage): ChatMessageResource =>
+        messageService.toResource(msg, {
+          ...(target.agent ? { agentName: target.agent.name } : {}),
+          ...(target.agent?.avatar
+            ? { agentAvatarId: target.agent.avatar }
+            : {}),
+          mentions: [],
+          reactions: [],
+          attachments: [],
+        });
+      const recipients =
+        room.personalOf === user.id ? [user.id] : await this.audience.of(room);
 
       const existing = await this.sessions.findOne({
         where: {
@@ -387,7 +415,10 @@ export class ChatHostSessions {
         references: [],
         agentRun: { status: "running", mentionerId: user.id, startedAt: now },
       });
-      await this.publish(room, answer, "message.created");
+      await this.publish(room, answer, "message.created", {
+        resource: decorateFreshAnswer(answer),
+        recipients,
+      });
 
       let session: ChatSession;
       const needsReset =
@@ -492,6 +523,7 @@ export class ChatHostSessions {
         firstTurn: !session.started,
         prevLastMessageId,
         pageContext: options?.pageContext,
+        ...(resolved.project ? { project: resolved.project } : {}),
         ...(sourceChanged ? { sourceChanged } : {}),
       });
 
@@ -518,12 +550,21 @@ export class ChatHostSessions {
                 startedAt: now,
               },
             });
-            await this.publish(room, linked, "message.updated");
+            const decoratedLinked = await this.publish(
+              room,
+              linked,
+              "message.updated",
+              {
+                resource: decorateFreshAnswer(linked),
+                recipients,
+              },
+            );
             return {
               handled: true,
               sessionId: session.sessionId,
               jobId: liveJob.id,
               answer: linked,
+              decoratedAnswer: decoratedLinked,
             };
           } catch (error) {
             this.log.info(
@@ -562,12 +603,21 @@ export class ChatHostSessions {
             startedAt: now,
           },
         });
-        await this.publish(room, linked, "message.updated");
+        const decoratedLinked = await this.publish(
+          room,
+          linked,
+          "message.updated",
+          {
+            resource: decorateFreshAnswer(linked),
+            recipients,
+          },
+        );
         return {
           handled: true,
           sessionId: session.sessionId,
           jobId: job.id,
           answer: linked,
+          decoratedAnswer: decoratedLinked,
         };
       } catch (error) {
         const reason =
@@ -581,13 +631,23 @@ export class ChatHostSessions {
           user.id,
           reason,
           undefined,
+          undefined,
+          {
+            resource: decorateFreshAnswer,
+            recipients,
+          },
         );
         await this.sessions.updateById(session.id, {
           activeAnswerId: null as never,
           pendingCommandId: null as never,
           pendingMessage: null as never,
         });
-        return { handled: true, sessionId: session.sessionId, answer: failed };
+        return {
+          handled: true,
+          sessionId: session.sessionId,
+          answer: failed,
+          decoratedAnswer: decorateFreshAnswer(failed),
+        };
       }
     });
   }
@@ -746,7 +806,11 @@ export class ChatHostSessions {
         } catch (error) {
           this.log.info(
             "Live chat job rejected decision sendMessage; falling back to --resume",
-            { sessionId: session.sessionId, jobId: liveJob.id, error },
+            {
+              sessionId: session.sessionId,
+              jobId: liveJob.id,
+              error,
+            },
           );
         }
       }
@@ -1036,12 +1100,13 @@ export class ChatHostSessions {
   protected async launchJob(
     session: ChatSession,
     resolved: {
-      host: { id: string };
-      account?: { id: string };
+      host: AgentHostRef;
+      account?: { id: string; name: string };
       hostLogin?: boolean;
       agent: string;
       model?: string;
       source: "read" | "none";
+      repository?: string | null;
     },
     prompt: string,
     startedBy: string,
@@ -1054,6 +1119,21 @@ export class ChatHostSessions {
       ...(resolved.hostLogin || !resolved.account
         ? { agent: resolved.agent }
         : { agentAccount: resolved.account.id }),
+      resolved: {
+        host: resolved.host,
+        agent: resolved.agent,
+        ...(resolved.hostLogin || !resolved.account
+          ? { hostLogin: true }
+          : {
+              account: {
+                id: resolved.account.id,
+                name: resolved.account.name,
+              },
+            }),
+      },
+      ...(resolved.repository !== undefined
+        ? { repository: resolved.repository }
+        : {}),
       ...(resolved.model ? { model: resolved.model } : {}),
       prompt,
       workspace: session.workspace,
@@ -1785,6 +1865,10 @@ export class ChatHostSessions {
     reason: string,
     jobId: string | undefined,
     tools?: NonNullable<NonNullable<ChatMessage["agentRun"]>["tools"]>,
+    publishOptions?: {
+      resource?: (message: ChatMessage) => ChatMessageResource;
+      recipients?: string[];
+    },
   ): Promise<ChatMessage> {
     const state = this.turns.get(answer.id);
     this.turns.delete(answer.id);
@@ -1812,7 +1896,14 @@ export class ChatHostSessions {
         ...(resolvedTools?.length ? { tools: resolvedTools } : {}),
       },
     });
-    await this.publish(room, stored, "message.updated");
+    await this.publish(room, stored, "message.updated", {
+      ...(publishOptions?.resource
+        ? { resource: publishOptions.resource(stored) }
+        : {}),
+      ...(publishOptions?.recipients
+        ? { recipients: publishOptions.recipients }
+        : {}),
+    });
     return stored;
   }
 
@@ -1871,15 +1962,21 @@ export class ChatHostSessions {
     room: ChatRoom,
     message: ChatMessage,
     type: "message.created" | "message.updated",
-  ): Promise<void> {
-    const [resource] = await this.alepha
-      .inject(ChatMessageService)
-      .decorate([message]);
-    await this.live.send(await this.audience.of(room), {
+    options?: {
+      resource?: ChatMessageResource;
+      recipients?: string[];
+    },
+  ): Promise<ChatMessageResource> {
+    const resource =
+      options?.resource ??
+      (await this.alepha.inject(ChatMessageService).decorate([message]))[0]!;
+    const recipients = options?.recipients ?? (await this.audience.of(room));
+    await this.live.send(recipients, {
       type,
       projectId: room.projectId,
       roomId: room.id,
-      message: resource!,
+      message: resource,
     });
+    return resource;
   }
 }
