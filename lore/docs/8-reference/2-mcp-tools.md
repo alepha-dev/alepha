@@ -279,17 +279,27 @@ webhook channel and react in whatever it calls. See
 A project's git repositories, when Build is on. Code itself goes through git:
 clone with `lore clone`, which sets up the credentials.
 
-| Tool               | What it does                                                                           |
-| ------------------ | -------------------------------------------------------------------------------------- |
-| `code_repo_list`   | The project's repositories, with their clone URLs.                                     |
-| `code_repo_create` | Create an empty repository. An agent's connection cannot: run `lore code repo create`. |
-| `code_repo_delete` | Delete a repository. An agent's connection cannot: run `lore code repo delete`.        |
-| `code_tree`        | A folder of a repository at a branch, tag or commit.                                   |
-| `code_file`        | A file, 200 numbered lines a call (`start_line`, `end_line`).                          |
-| `code_log`         | The history, 30 a page, of one file or folder when `path` is given.                    |
-| `code_commit`      | One commit: message, parents, quests and changed files.                                |
-| `code_diff`        | Two revisions: the changed files, or one `path`'s unified diff.                        |
-| `code_blame`       | Each line's commit and quests, 200 lines a call; `pending` asks again.                 |
+| Tool               | What it does                                                                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `code_repo_list`   | The project's repositories, with their clone URLs.                                                                                               |
+| `code_repo_create` | Create an empty repository. An agent's connection cannot: run `lore code repo create`.                                                           |
+| `code_repo_delete` | Delete a repository. An agent's connection cannot: run `lore code repo delete`.                                                                  |
+| `code_tree`        | A folder of a repository at a branch, tag or commit.                                                                                             |
+| `code_file`        | A file, 200 numbered lines a call (`start_line`, `end_line`).                                                                                    |
+| `code_log`         | The history, 30 a page, of one file or folder when `path` is given.                                                                              |
+| `code_commit`      | One commit: message, parents, quests and changed files.                                                                                          |
+| `code_diff`        | Two revisions: the changed files, or one `path`'s unified diff.                                                                                  |
+| `code_blame`       | Each line's commit and quests, 200 lines a call; `pending` asks again.                                                                           |
+| `code_status_set`  | Upsert a commit status (`sha`, `context`, `state`, optional `description` and `targetUrl`). Refused to agent job keys and chat agents.           |
+| `pr_list`          | List pull requests in a Lore repository (`state`, `head`, `base`, `author`).                                                                     |
+| `pr_get`           | Read a pull request's metadata, reviews, comments, statuses, and optional bounded unified `diff`.                                                |
+| `pr_create`        | Open a pull request (`head`, `base`, `title`, optional `body`, `draft`).                                                                         |
+| `pr_update`        | Update a pull request's `title`, `body`, or `base`.                                                                                              |
+| `pr_ready`         | Mark a draft pull request ready for review, or pass `draft: true` to convert to draft.                                                           |
+| `pr_comment`       | Post a general comment, inline diff comment (`path`, `side`, `line`), reply (`parentId`), or toggle thread resolution (`commentId`, `resolved`). |
+| `pr_review`        | Submit an `approved`, `changes_requested`, or `commented` review with optional `body`.                                                           |
+| `pr_close`         | Close an open pull request, or pass `reopen: true` to reopen a closed one.                                                                       |
+| `pr_merge`         | Merge an open pull request (`ff` or `squash`, optional `expectedHeadSha`, `deleteBranch`). Refused to agent job keys and chat agents.            |
 
 ## Apps and telemetry
 
