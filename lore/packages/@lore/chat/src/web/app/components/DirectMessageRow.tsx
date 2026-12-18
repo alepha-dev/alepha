@@ -46,7 +46,7 @@ const DirectMessageRow = (props: DirectMessageRowProps) => {
         aria-current={props.selected ? "page" : undefined}
         onClick={() => props.onOpen(room)}
         className={cn(
-          "h-8 w-full gap-2 px-2 text-left [&_svg]:size-auto",
+          "h-8 w-full gap-2 px-2 text-left",
           !props.selected && "hover:bg-hover-weak",
         )}
       >
