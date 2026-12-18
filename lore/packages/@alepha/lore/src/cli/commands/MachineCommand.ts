@@ -595,7 +595,8 @@ export class MachineCommand {
 
   public readonly unlend = $command({
     name: "unlend",
-    description: "Take a machine's loan to another project back",
+    description:
+      "Take a machine's loan back from a borrowing project, or detach a lent machine from its borrower",
     args: MachineCommand.MACHINE_ARG,
     use: [$projectFlag()],
     flags: z.object({

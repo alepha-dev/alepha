@@ -55,7 +55,12 @@ class Routes {
   });
 }
 
-const world = { calls: [] as Array<{ action: string; request: unknown }> };
+const world = {
+  calls: [] as Array<{ action: string; request: unknown }>,
+  lentCan: undefined as
+    | { update: boolean; delete: boolean; lend: boolean }
+    | undefined,
+};
 
 class FakeLinkProvider extends LinkProvider {
   override client(): any {
@@ -150,7 +155,7 @@ class FakeLinkProvider extends LinkProvider {
             upgradable: false,
             ingress: "none",
             modules: ["runners"],
-            can: { update: false, delete: false, lend: false },
+            can: world.lentCan ?? { update: false, delete: false, lend: false },
             summary: {
               load: {
                 at: "2026-12-13T09:00:00.000Z",
@@ -358,6 +363,7 @@ describe("ProjectSettingsMachinesPage", () => {
     cleanup();
     localStorage.clear();
     world.calls = [];
+    world.lentCan = undefined;
     await alepha?.stop();
     alepha = undefined;
   });
@@ -797,6 +803,49 @@ describe("ProjectSettingsMachinesPage", () => {
           },
         ]);
       });
+    });
+  });
+
+  it("offers Detach instead of Delete or Re-enrol on a lent machine (#Q5526)", async ({
+    expect,
+  }) => {
+    // Even if a lent machine ever arrived with truthy `can` flags, `home: false`
+    // must still keep home-only destructive actions hidden in rowActions.
+    world.lentCan = { update: true, delete: true, lend: true };
+
+    await show();
+    const boxRow = rowOf("box");
+    const menuTrigger = within(boxRow).getByRole("button", {
+      name: /actions/i,
+    });
+    fireEvent.click(menuTrigger);
+
+    const detachItem = await screen.findByRole("menuitem", { name: "Detach" });
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+    expect(
+      screen.queryByRole("menuitem", { name: "New enrolment token" }),
+    ).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /Upgrade/i })).toBeNull();
+
+    fireEvent.click(detachItem);
+    const confirm = await screen.findByRole("alertdialog");
+    expect(confirm.textContent).toContain("Detach box?");
+    expect(confirm.textContent).toContain("infra");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Detach" }));
+
+    await waitFor(() => {
+      expect(world.calls).toEqual([
+        {
+          action: "unlendMachine",
+          request: {
+            params: {
+              projectId: 7,
+              machine: "00000000-0000-4000-8000-0000000000b1",
+              otherProjectId: 7,
+            },
+          },
+        },
+      ]);
     });
   });
 
