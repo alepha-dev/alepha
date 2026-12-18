@@ -36,9 +36,14 @@ export class EpicResourceKind {
       // Epics and releases are addressed by their per-project `number`, NOT
       // a `shortId`: that is the column they carry, and what
       // `/epics/:epicNumber` and `#E12` both mean.
-      resolveNumbers: async (projectId) => {
+      resolveNumbers: async (projectId, numbers) => {
+        const unique = this.resources.validNumbers(numbers);
+        if (unique.length === 0) return new Map();
         const rows = await this.epics.findMany({
-          where: { projectId: { eq: projectId } },
+          where: {
+            projectId: { eq: projectId },
+            number: { inArray: unique },
+          },
           columns: ["id", "number"],
         });
         return new Map(rows.map((r) => [r.number, String(r.id)]));

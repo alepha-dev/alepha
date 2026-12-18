@@ -176,9 +176,14 @@ export class ResourceLinkService {
     tokens: ParsedToken[],
     projectId: number,
   ): Promise<Map<string, Map<number, string>>> {
-    const numbers = new Map<string, number[]>();
+    const numbers = new Map<string, Set<number>>();
     for (const token of tokens) {
-      numbers.set(token.type, [...(numbers.get(token.type) ?? []), token.id]);
+      let wanted = numbers.get(token.type);
+      if (!wanted) {
+        wanted = new Set();
+        numbers.set(token.type, wanted);
+      }
+      wanted.add(token.id);
     }
     // Every kind at once (#Q2637): a body naming quests and folios used to
     // wait for the quests before it asked for the folios.
@@ -186,9 +191,12 @@ export class ResourceLinkService {
       await Promise.all(
         [...numbers].map(async ([kind, wanted]) => {
           const resolve = this.resources.get(kind)?.resolveNumbers;
+          const valid = this.resources.validNumbers([...wanted]);
           return [
             kind,
-            resolve ? await resolve(projectId, wanted) : new Map(),
+            resolve && valid.length > 0
+              ? await resolve(projectId, valid)
+              : new Map(),
           ] as [string, Map<number, string>];
         }),
       ),
