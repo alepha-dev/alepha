@@ -1,4 +1,4 @@
-import type { PrimitiveSide } from "alepha";
+import type { PrimitiveSide, RuntimeRuleOverrides } from "alepha";
 import {
   $atom,
   $inject,
@@ -230,6 +230,20 @@ export interface ToolPrimitiveOptions<
    * every tool, and `false` opts this one out of it.
    */
   timeout?: DurationLike | false;
+
+  /**
+   * This tool's exceptions to the runtime rules, by rule: a wider limit, or
+   * the rule turned off, each with the reason it is needed. Applied to the
+   * active HTTP request unit while the tool runs.
+   *
+   * @example
+   * ```ts
+   * rules: {
+   *   "response.too-large": { limit: 16 * 1024 * 1024, reason: "returns inline base64 attachments" },
+   * }
+   * ```
+   */
+  rules?: RuntimeRuleOverrides;
 
   /**
    * The handler function that executes when the tool is called.

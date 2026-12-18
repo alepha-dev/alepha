@@ -1,3 +1,4 @@
+import type { RuntimeRuleOverrides } from "alepha";
 import type { ActionMcpOptions, ActionPrimitive } from "alepha/server";
 
 import type {
@@ -65,6 +66,14 @@ export class McpActionTool {
    */
   public get requiredPermissions(): string[] {
     return securePermissionNames(this.action.handler.metadata);
+  }
+
+  /**
+   * Runtime rule overrides declared on the backing `$action`, propagated to
+   * the active HTTP request unit when invoked over MCP.
+   */
+  public get rules(): RuntimeRuleOverrides | undefined {
+    return this.action.options.rules;
   }
 
   /**

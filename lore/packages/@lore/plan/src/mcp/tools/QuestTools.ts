@@ -1333,6 +1333,13 @@ export class QuestTools {
       "Fetch the actual content of one file attached to a quest. For images the bytes come back inline as an image block, so a screenshot the owner attached to explain a bug is something you can look at, not just a filename. Text-like files (txt/csv/json/markdown) are returned decoded; other binary types return a metadata note only. Pass `attachmentId` from a `quest_get` `attachments[].id`.",
     title: "Get quest attachment",
     annotations: { readOnlyHint: true, idempotentHint: true },
+    rules: {
+      "response.too-large": {
+        limit: 16 * 1024 * 1024,
+        reason:
+          "Quest attachments up to 10 MiB are returned inline as base64 MCP content blocks (~13.3 MiB plus JSON-RPC envelope)",
+      },
+    },
     schema: {
       params: questAttachmentGetParamsSchema,
     },
