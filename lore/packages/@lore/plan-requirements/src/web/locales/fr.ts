@@ -420,8 +420,11 @@ export default {
     "Les données de départ de leur compte de démonstration.",
   "requirements.trace.commits.one": "$1 commit · dernier $2",
   "requirements.persona.filter.all": "Tous",
-  "requirements.requirement.banner":
-    "La spécification a changé : les sections citées par $1 ont été modifiées ou supprimées depuis leur dernière synchronisation.",
+  "requirements.requirement.sourceChanged.title": "Spécification modifiée",
+  "requirements.requirement.sourceChanged.count":
+    "$1 exigences dont la section de spécification a été modifiée ou supprimée",
+  "requirements.requirement.sourceChanged.count.one":
+    "$1 exigence dont la section de spécification a été modifiée ou supprimée",
   "requirements.requirement.counter.all": "exigences",
   "requirements.requirement.personas.through": "(par les cas d’usage)",
   "requirements.usecase.counter.all": "cas d’usage",

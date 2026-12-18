@@ -53,10 +53,10 @@ import {
 } from "../requirements/requirementLabels.ts";
 import RequirementPriorityBadge from "../requirements/RequirementPriorityBadge.tsx";
 import RequirementSheet from "../requirements/RequirementSheet.tsx";
+import RequirementsSourceChanged from "../requirements/RequirementsSourceChanged.tsx";
 import RequirementStatusChips from "../requirements/RequirementStatusChips.tsx";
 import ReferenceLink from "../shared/ReferenceLink.tsx";
 import RequirementsHover from "../shared/RequirementsHover.tsx";
-import WarningNotice from "../shared/WarningNotice.tsx";
 import CoverageGaps from "../traceability/CoverageGaps.tsx";
 import ImpactChain from "../traceability/ImpactChain.tsx";
 import ReadinessBanner from "../traceability/ReadinessBanner.tsx";
@@ -87,6 +87,7 @@ const RequirementsPage = () => {
   const projectId = project?.id ?? 0;
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [sourceChangedHidden, setSourceChangedHidden] = useState(false);
   const [view, setView] = useState<"list" | "matrix">("list");
   // The table's filter values, which the matrix and the readiness banner
   // read too (`filters.onChange`).
@@ -378,16 +379,13 @@ const RequirementsPage = () => {
         className="min-w-0 flex-1"
       >
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 p-2">
-          {changed.length ? (
-            <WarningNotice data-testid="source-changed-banner">
-              {tr("requirements.requirement.banner", {
-                args: [
-                  changed
-                    .map((it) => formatReference("requirement", it.number))
-                    .join(", "),
-                ],
-              })}
-            </WarningNotice>
+          {changed.length > 0 && !sourceChangedHidden ? (
+            <RequirementsSourceChanged
+              requirements={changed}
+              onSelect={select}
+              // Hidden until the page is opened again: nothing is stored.
+              onDismiss={() => setSourceChangedHidden(true)}
+            />
           ) : null}
           {releaseId ? (
             <ReadinessBanner

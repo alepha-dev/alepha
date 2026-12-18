@@ -9,7 +9,7 @@ import {
 import { PlanI18n } from "@lore/plan/web";
 import { RememberI18n } from "@lore/remember/web";
 import { ShipI18n } from "@lore/ship/web";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -24,6 +24,7 @@ import type { RequirementResource } from "../../../../api/schemas/requirementRes
 import { PlanRequirementsI18n } from "../../services/PlanRequirementsI18n.ts";
 import RequirementsPage from "../pages/RequirementsPage.tsx";
 import RequirementDetail from "./RequirementDetail.tsx";
+import RequirementsSourceChanged from "./RequirementsSourceChanged.tsx";
 
 const aRequirement = (
   over: Partial<RequirementResource>,
@@ -143,7 +144,7 @@ describe("Requirements screens", () => {
     return alepha;
   };
 
-  it("groups the list by chapter, with release, verified by and status, and names the changed sources", async ({
+  it("groups the list by chapter, with release, verified by and status, and shows a collapsible dismissible source-changed banner", async ({
     expect,
   }) => {
     const app = await boot(["requirement:read", "requirement:write"]);
@@ -162,12 +163,92 @@ describe("Requirements screens", () => {
     expect(table.textContent).toContain("2.4.0 auto");
     expect(table.textContent).toContain("2.3.1 by hand");
     expect(table.textContent).toContain("#U7 C2");
-    expect(screen.getByTestId("source-changed-banner").textContent).toContain(
-      "#S12",
+
+    // Collapsed by default: single-line title + count, list hidden.
+    const banner = screen.getByTestId("source-changed-banner");
+    const toggle = screen.getByTestId("source-changed-toggle");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(banner.textContent).toBe(
+      "Specification changed1 requirement with an edited or removed specification section",
     );
+    expect(screen.queryByTestId("source-changed-list")).toBeNull();
+
+    // Expand to reveal affected requirements and click one to open its detail pane.
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const list = screen.getByTestId("source-changed-list");
+    const items = [...list.querySelectorAll("li")].map((it) => it.textContent);
+    expect(items).toEqual(["#S12 A replayed webhook never charges twice"]);
+
+    fireEvent.click(list.querySelector("button")!);
+    const detail = await screen.findByTestId("requirement-detail");
+    expect(detail.textContent).toContain("#S12");
+    expect(detail.textContent).toContain(
+      "A replayed webhook never charges twice",
+    );
+
+    // Dismiss hides the banner for the current visit.
+    fireEvent.click(
+      banner.querySelector('button[aria-label="Close"]') as HTMLElement,
+    );
+    expect(screen.queryByTestId("source-changed-banner")).toBeNull();
+
     expect(
       screen.getByRole("button", { name: /New requirement/ }),
     ).toBeTruthy();
+  });
+
+  it("pluralizes the source-changed summary when multiple requirements changed (#Q5594)", async ({
+    expect,
+  }) => {
+    const app = await boot(["requirement:read"]);
+    const selected: number[] = [];
+    let dismissed = false;
+    render(
+      <AlephaContext.Provider value={app}>
+        <DialogProvider>
+          <RequirementsSourceChanged
+            requirements={[
+              ROWS[1],
+              aRequirement({
+                id: 3,
+                number: 18,
+                statement: "Refunds respect idempotency keys",
+                sourceChanged: true,
+                sourceChangeKind: "removed",
+              }),
+            ]}
+            onSelect={(number) => selected.push(number)}
+            onDismiss={() => {
+              dismissed = true;
+            }}
+          />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+
+    const banner = await screen.findByTestId("source-changed-banner");
+    expect(banner.textContent).toBe(
+      "Specification changed2 requirements with edited or removed specification sections",
+    );
+    expect(screen.queryByTestId("source-changed-list")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("source-changed-toggle"));
+    const buttons = [
+      ...screen.getByTestId("source-changed-list").querySelectorAll("button"),
+    ];
+    expect(buttons.map((it) => it.textContent)).toEqual([
+      "#S12 A replayed webhook never charges twice",
+      "#S18 Refunds respect idempotency keys",
+    ]);
+
+    fireEvent.click(buttons[1]);
+    expect(selected).toEqual([18]);
+
+    fireEvent.click(
+      banner.querySelector('button[aria-label="Close"]') as HTMLElement,
+    );
+    expect(dismissed).toBe(true);
   });
 
   it("draws the detail pane: release note, criteria, personas, and no write for a viewer", async ({

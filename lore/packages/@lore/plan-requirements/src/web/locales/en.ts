@@ -408,8 +408,11 @@ export default {
     "The data their demo account starts with.",
   "requirements.trace.commits.one": "$1 commit · last $2",
   "requirements.persona.filter.all": "All",
-  "requirements.requirement.banner":
-    "The specification changed: the sections cited by $1 were edited or removed since they were last synced.",
+  "requirements.requirement.sourceChanged.title": "Specification changed",
+  "requirements.requirement.sourceChanged.count":
+    "$1 requirements with edited or removed specification sections",
+  "requirements.requirement.sourceChanged.count.one":
+    "$1 requirement with an edited or removed specification section",
   "requirements.requirement.counter.all": "requirements",
   "requirements.requirement.personas.through": "(through the use cases)",
   "requirements.usecase.counter.all": "use cases",
