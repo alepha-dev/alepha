@@ -620,6 +620,7 @@ export class PullRequestStateService {
       !meta.silent &&
       before !== undefined &&
       before.state !== state &&
+      !(before.state === "merged" && state === "closed") &&
       this.sameSecond(updatedAt, before);
     let row: PullRequestRow | undefined;
     for (let attempt = 0; !row; attempt++) {
@@ -629,6 +630,11 @@ export class PullRequestStateService {
       const stale = this.olderThan(updatedAt, before);
       const newHead =
         before !== undefined && !stale && before.headSha !== headSha;
+      // A merged pull request never regresses to `closed` (#Q5533): closing a
+      // ghost-merged landing pull request on GitHub delivers a `closed`
+      // webhook with `merged: false`, which must keep the row `merged` and
+      // avoid emitting a spurious `pull_request.closed` event.
+      const mergedProtected = before?.state === "merged" && state === "closed";
       // Nor its state, title, refs, queue or mergeable state (#Q5105): a
       // synchronize from before the merge, delivered after the `closed`,
       // would read the merged row open again. Only what does not depend on
@@ -638,7 +644,11 @@ export class PullRequestStateService {
       // which a pull request's own may not reach.
       const patch = before
         ? {
-            ...(stale && !read ? {} : fields),
+            ...(stale && !read
+              ? {}
+              : mergedProtected
+                ? { ...fields, state: "merged" as const }
+                : fields),
             ...(stale ? {} : { headSha }),
             ...(updatedAt && !stale ? { githubUpdatedAt: updatedAt } : {}),
             // A draft turned ready (#Q5221): when, for the lander.

@@ -19,6 +19,7 @@ import type { LandingBatchSummary } from "../schemas/landingBatchSummarySchema.t
 import type { LandingBatchView } from "../schemas/landingBatchViewSchema.ts";
 import { AgentJobs } from "./AgentJobs.ts";
 import {
+  type CodeForgeCompareResult,
   type CodeForgeProvider,
   type CodeForgePullRequest,
   CodeForgeRegistry,
@@ -1603,6 +1604,33 @@ export class JobPullRequestLander {
   }
 
   /**
+   * Compares a head against the default branch's tip (#Q5207, #Q5533). A
+   * forge that cannot compare, or fails the request, answers `undefined`.
+   */
+  protected async compareWithBase(
+    connection: ProjectRepository,
+    headSha: string,
+  ): Promise<CodeForgeCompareResult | undefined> {
+    if (!headSha) return undefined;
+    const forge = this.landingForgeOf(connection);
+    if (!forge?.compareCommits) return undefined;
+    try {
+      return await forge.compareCommits(
+        connection,
+        connection.defaultBranch,
+        headSha,
+      );
+    } catch (error) {
+      this.log.warn("A head not compared with the default branch", {
+        projectId: connection.projectId,
+        headSha,
+        error,
+      });
+      return undefined;
+    }
+  }
+
+  /**
    * Whether a head lacks the default branch's tip (#Q5207): what CI
    * verified on it is not what the default branch would become, so it is
    * never merged as it stands. This guard is why no second Verify runs on
@@ -1613,24 +1641,36 @@ export class JobPullRequestLander {
     connection: ProjectRepository,
     headSha: string,
   ): Promise<boolean> {
-    if (!headSha) return false;
-    const forge = this.landingForgeOf(connection);
-    if (!forge?.compareCommits) return false;
-    try {
-      const { behindBy } = await forge.compareCommits(
-        connection,
-        connection.defaultBranch,
-        headSha,
-      );
-      return behindBy > 0;
-    } catch (error) {
-      this.log.warn("A head not compared with the default branch", {
-        projectId: connection.projectId,
-        headSha,
-        error,
-      });
+    const compared = await this.compareWithBase(connection, headSha);
+    return (compared?.behindBy ?? 0) > 0;
+  }
+
+  /**
+   * Whether a diverged landing PR's head tree already equals the default
+   * branch tip's tree (#Q5533): the signature of a GitHub partial/ghost
+   * rebase-merge, where `main` advanced to rebased copies of the exact same
+   * commits while the PR stayed open.
+   *
+   * Requires non-zero commits on both sides (`aheadBy > 0` and
+   * `behindBy > 0`), matching non-empty tree SHAs on `base` and `head`, and
+   * a merge-base tree SHA distinct from `headTreeSha` (when reported) so a
+   * legitimately empty PR with zero tree change is never falsely treated as
+   * merged.
+   */
+  protected isGhostMerged(
+    compared: CodeForgeCompareResult | undefined,
+  ): boolean {
+    if (!compared) return false;
+    if (compared.aheadBy <= 0 || compared.behindBy <= 0) return false;
+    if (!compared.baseTreeSha || !compared.headTreeSha) return false;
+    if (compared.baseTreeSha !== compared.headTreeSha) return false;
+    if (
+      compared.mergeBaseTreeSha &&
+      compared.mergeBaseTreeSha === compared.headTreeSha
+    ) {
       return false;
     }
+    return true;
   }
 
   /**
@@ -1807,6 +1847,26 @@ export class JobPullRequestLander {
     }
     const fresh = await this.refresh(connection, row);
     if (!fresh) return "waiting";
+    // Compare against the default branch whenever the PR is passing+clean or
+    // reports behind/dirty (#Q5207, #Q5533): a ghost rebase-merge leaves the
+    // PR open while advancing `defaultBranch` to the exact same tree SHA,
+    // which would otherwise cause `stuck` to loop redundant landing runs.
+    const compared =
+      (fresh.checks === "passing" && fresh.mergeable === "clean") ||
+      fresh.mergeable === "behind" ||
+      fresh.mergeable === "dirty"
+        ? await this.compareWithBase(connection, fresh.headSha)
+        : undefined;
+    if (this.isGhostMerged(compared)) {
+      await this.reconcileGhostMerged(
+        connection,
+        batch,
+        row,
+        fresh.headSha,
+        compared!,
+      );
+      return "merged";
+    }
     // A merge queue that ejected it turned auto-merge off: its checks or
     // its base say why, below.
     // Behind the default branch's tip (#Q5207), as GitHub says it only
@@ -1817,7 +1877,7 @@ export class JobPullRequestLander {
       fresh.mergeable === "behind" ||
       (fresh.checks === "passing" &&
         fresh.mergeable === "clean" &&
-        (await this.behindBase(connection, fresh.headSha)));
+        (compared?.behindBy ?? 0) > 0);
     if (stuck) {
       if (batch.runs >= LandingBatchService.MAX_RUNS) {
         await this.giveUp(batch, row, fresh);
@@ -1885,6 +1945,82 @@ export class JobPullRequestLander {
       );
     await this.app.close(batch.projectId, row.number).catch((error) =>
       this.log.warn("Landing pull request not closed", {
+        number: row.number,
+        error,
+      }),
+    );
+  }
+
+  /**
+   * Reconciles a landing pull request that GitHub ghost-merged onto the
+   * default branch while leaving the pull request open (#Q5533): marks the
+   * landing row `merged` and notifies listeners (so Plan clears landing
+   * quests, ends the batch `merged` and closes its source pull requests),
+   * falls back to ending the batch and closing sources directly when no Plan
+   * listener is active, and closes the superseded landing pull request on the
+   * forge with a comment explaining why.
+   */
+  protected async reconcileGhostMerged(
+    connection: ProjectRepository,
+    batch: LandingBatch,
+    row: PullRequestRow,
+    freshHeadSha: string,
+    compared: CodeForgeCompareResult,
+  ): Promise<void> {
+    const claimed = await this.rows.updateMany(
+      { id: { eq: row.id }, state: { eq: "open" } },
+      {
+        state: "merged",
+        mergedAt: this.dateTime.nowISOString(),
+        queued: false,
+      },
+    );
+    if (claimed.length === 0) return;
+    const mergedRow = await this.rows.getById(row.id);
+    this.log.warn(
+      "Landing pull request head tree already matches default branch (ghost-merged): reconciling as merged",
+      {
+        projectId: batch.projectId,
+        batchId: batch.id,
+        number: row.number,
+        headSha: freshHeadSha || row.headSha,
+        treeSha: compared.headTreeSha,
+        aheadBy: compared.aheadBy,
+        behindBy: compared.behindBy,
+      },
+    );
+    await this.states.retell(connection, mergedRow, row);
+    const reason = `Landing pull request #${row.number} head tree already matches ${connection.defaultBranch} (ghost-merged): reconciled as merged.`;
+    const ended = await this.batches.end(batch.id, "merged", reason);
+    if (!ended) {
+      await this.batches.recordReasonIfEmpty(batch.id, reason);
+    } else {
+      const landed = (await this.batches.sourcesOf(batch.id)).filter(
+        (it) => it.outcome !== "skipped",
+      );
+      if (landed.length > 0) {
+        const sourceRows = await this.rows.findMany({
+          where: { id: { inArray: landed.map((it) => it.pullRequestId) } },
+        });
+        for (const sourceRow of sourceRows) {
+          await this.closeLandedSource(batch.projectId, sourceRow, mergedRow);
+        }
+      }
+    }
+    await this.app
+      .comment(
+        batch.projectId,
+        row.number,
+        `The head tree of landing pull request #${row.number} already matches \`${connection.defaultBranch}\` (its commits were merged onto \`${connection.defaultBranch}\` while the pull request stayed open). Lore reconciled the batch as merged and closes this pull request.`,
+      )
+      .catch((error) =>
+        this.log.warn("Ghost-merged landing pull request not commented on", {
+          number: row.number,
+          error,
+        }),
+      );
+    await this.app.close(batch.projectId, row.number).catch((error) =>
+      this.log.warn("Ghost-merged landing pull request not closed", {
         number: row.number,
         error,
       }),
