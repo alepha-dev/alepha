@@ -76,23 +76,24 @@ export const REPOSITORY_FORGES: RepositoryForge[] = [
 ];
 
 /**
- * The number a recorded pull request URL ends in: GitHub's `/pull/<n>` or a
- * GitLab merge request's `/-/merge_requests/<iid>`, on any host, or
- * undefined.
+ * The number a recorded pull request URL ends in: GitHub's `/pull/<n>`, a
+ * GitLab merge request's `/-/merge_requests/<iid>`, or Lore Git's
+ * `/code/<repo>/pulls/<n>`, on any host, or undefined.
  */
 export const pullRequestNumberInUrl = (url: string): number | undefined => {
-  const match = /(?:\/pull|\/-\/merge_requests)\/(\d+)(?:[/?#]|$)/.exec(
-    url.trim(),
-  );
+  const match =
+    /(?:\/pull|\/-\/merge_requests|\/code\/[^/]+\/pulls)\/(\d+)(?:[/?#]|$)/.exec(
+      url.trim(),
+    );
   return match ? Number(match[1]) : undefined;
 };
 
 /**
  * The repository a recorded pull request URL is of: the URL up to its
- * `/pull/<n>` or `/-/merge_requests/<iid>`.
+ * `/pull/<n>`, `/-/merge_requests/<iid>`, or `/pulls/<n>`.
  */
 export const pullRequestRepositoryUrl = (url: string): string =>
-  url.replace(/(?:\/pull|\/-\/merge_requests)\/\d+.*$/, "");
+  url.replace(/(?:\/pull|\/-\/merge_requests|\/pulls)\/\d+.*$/, "");
 
 /**
  * The links of a repository on its forge, or `undefined` when the URL is

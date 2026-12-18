@@ -32,6 +32,7 @@ import { CodeAuthors } from "./CodeAuthors.ts";
 import { CodeBlameService } from "./CodeBlameService.ts";
 import { CodeCommitIndex } from "./CodeCommitIndex.ts";
 import { CodeCompareService } from "./CodeCompareService.ts";
+import { CodePullRequestService } from "./CodePullRequestService.ts";
 import { GitRepositoryService } from "./GitRepositoryService.ts";
 
 type CommitSummary = Infer<typeof codeCommitSummarySchema>;
@@ -54,6 +55,7 @@ export class CodeBrowserService {
   protected readonly audits = $inject(BuildAudits);
   protected readonly blames = $inject(CodeBlameService);
   protected readonly blameJobs = $inject(CodeBlameJobs);
+  protected readonly pullRequests = $inject(CodePullRequestService);
 
   /**
    * One commit's summary: the index's row, or the backend's commit while
@@ -702,6 +704,7 @@ export class CodeBrowserService {
     );
     if (!tip) throw new NotFoundError(`No branch named ${name}.`);
     await this.backend.deleteRef(repository.backendRef, refName, tip.sha);
+    await this.pullRequests.onBranchDeleted(repository, name, user);
     await this.audits.code.logSuccess("delete-branch", {
       ...(user ? auditActor(user) : {}),
       ...auditScope(repository.projectId),

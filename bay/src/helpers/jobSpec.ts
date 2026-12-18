@@ -147,24 +147,15 @@ export const validRepository = (
   );
 };
 
-/** A plain-http remote on the Lore this bay links to: a Lore Git repository on a local Lore. */
-const isSameOriginHttpRemote = (
-  repository: string,
-  loreUrl: string,
-): boolean => {
-  if (
-    !HTTP_REMOTE.test(repository) ||
-    repository.includes("..") ||
-    repository.includes("::")
-  ) {
-    return false;
-  }
+/** Whether `repository` is an http(s) remote on the same origin as `loreUrl`. */
+const isSameOriginRemote = (repository: string, loreUrl: string): boolean => {
+  if (repository.includes("..") || repository.includes("::")) return false;
   try {
     const repo = new URL(repository);
     const lore = new URL(loreUrl);
     return (
-      repo.protocol === "http:" &&
-      lore.protocol === "http:" &&
+      (repo.protocol === "http:" || repo.protocol === "https:") &&
+      repo.protocol === lore.protocol &&
       !repo.username &&
       !repo.password &&
       repo.host.toLowerCase() === lore.host.toLowerCase()
@@ -172,6 +163,17 @@ const isSameOriginHttpRemote = (
   } catch {
     return false;
   }
+};
+
+/** A plain-http remote on the Lore this bay links to: a Lore Git repository on a local Lore. */
+const isSameOriginHttpRemote = (
+  repository: string,
+  loreUrl: string,
+): boolean => {
+  if (!HTTP_REMOTE.test(repository)) return false;
+  return (
+    isSameOriginRemote(repository, loreUrl) && repository.startsWith("http://")
+  );
 };
 
 export const onGitHub = (repository: string, allowLocal = false): boolean =>
@@ -411,7 +413,7 @@ const validateAgent = (
       `idleSeconds ${spec.idleSeconds} is outside ${MIN_JOB_IDLE_SECONDS} to ${MAX_JOB_TIMEOUT_SECONDS}`,
     );
   }
-  validateSource(spec.source, allowLocalRepositories, loreUrl);
+  validateSource(spec.source, allowLocalRepositories, loreUrl, spec.github);
   if (spec.output && spec.output !== "json") {
     fail(`unknown output "${spec.output}": this bay prints json or the stream`);
   }
@@ -452,6 +454,7 @@ export const validateSource = (
   source?: JobSource,
   allowLocal = false,
   loreUrl?: string,
+  github?: JobGitHub,
 ): void => {
   if (!source) return;
   if (source.mode === "none") {
@@ -475,9 +478,12 @@ export const validateSource = (
   if (ref && !validRef(ref)) {
     fail(`"${ref}" is not a branch, a tag, a commit or pull/<n>/head`);
   }
-  if (PULL_REF.test(ref) && !onGitHub(repository, allowLocal)) {
+  const onLore =
+    github?.provider === "lore" ||
+    (Boolean(loreUrl) && isSameOriginRemote(repository, loreUrl!));
+  if (PULL_REF.test(ref) && !onGitHub(repository, allowLocal) && !onLore) {
     fail(
-      `${ref} is a GitHub pull request ref, and ${repository} is not on GitHub`,
+      `${ref} is a pull request ref, and ${repository} is not on GitHub or Lore`,
     );
   }
   const branch = source.branch ?? "";

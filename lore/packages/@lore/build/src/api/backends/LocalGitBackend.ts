@@ -1,5 +1,6 @@
 import { $inject, Alepha, AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
+import { ConflictError } from "alepha/server";
 
 import { GitBundleStorage } from "../services/GitBundleStorage.ts";
 import { GitRepoLock } from "../services/GitRepoLock.ts";
@@ -8,6 +9,8 @@ import {
   type GitBlobResult,
   type GitCommit,
   type GitCommitDetail,
+  type GitCommitTreeInput,
+  type GitMergeTreeResult,
   type GitPerson,
   type GitReadOptions,
   type GitRefTip,
@@ -61,14 +64,21 @@ export class LocalGitBackend extends GitBackend {
 
   /**
    * The `update` hook every receive-pack runs through `core.hooksPath`:
-   * refuses a non-fast-forward push to the branch `HEAD` names (the default
-   * branch) while allowing force-pushes on feature branches.
+   * refuses client pushes to server-managed `refs/pull/*` / `refs/pulls/*`,
+   * and refuses a non-fast-forward push to the branch `HEAD` names (the
+   * default branch) while allowing force-pushes on feature branches.
    */
   public static readonly UPDATE_HOOK = `#!/bin/sh
 ref="$1"
 old="$2"
 new="$3"
 zero=0000000000000000000000000000000000000000
+case "$ref" in
+  refs/pull/*|refs/pulls/*)
+    echo "pull request refs ($ref) are managed by Lore and cannot be pushed" >&2
+    exit 1
+    ;;
+esac
 [ "$old" = "$zero" ] && exit 0
 [ "$new" = "$zero" ] && exit 0
 head=$(git symbolic-ref -q HEAD) || exit 0
@@ -517,14 +527,134 @@ exit 1
     return { kind: "ok", value: code === 0 };
   }
 
+  public async updateRef(
+    ref: string,
+    refName: string,
+    newSha: string,
+    oldSha?: string,
+    options: { locked?: boolean } = {},
+  ): Promise<void> {
+    GitBackend.assertUpdatable(refName, newSha, oldSha);
+    await this.ensureOnDisk(ref);
+    const exec = async () => {
+      const args = [
+        "--git-dir",
+        this.pathOf(ref),
+        "update-ref",
+        refName,
+        newSha,
+      ];
+      if (oldSha !== undefined) args.push(oldSha);
+      const { code, err } = await this.run(args);
+      if (code !== 0) {
+        const message = err.trim();
+        if (
+          oldSha !== undefined &&
+          /is at|expected|cannot lock ref|but expected/i.test(message)
+        ) {
+          throw new ConflictError(
+            `Ref ${refName} moved concurrently: ${message}`,
+          );
+        }
+        throw new AlephaError(`Could not update ${refName}: ${message}`);
+      }
+    };
+    if (options.locked) await exec();
+    else await this.locks.withLock(ref, exec);
+  }
+
+  public async mergeTree(
+    ref: string,
+    baseSha: string,
+    headSha: string,
+  ): Promise<GitMergeTreeResult> {
+    if (
+      !GitBackend.isSha(baseSha) ||
+      !GitBackend.isSha(headSha) ||
+      !(await this.ensureOnDisk(ref))
+    ) {
+      throw new AlephaError("Invalid commit sha for merge-tree.");
+    }
+    const { code, out, err } = await this.run([
+      "--git-dir",
+      this.pathOf(ref),
+      "merge-tree",
+      "--write-tree",
+      "--no-messages",
+      "--name-only",
+      "-z",
+      baseSha,
+      headSha,
+    ]);
+    const parts = out.split("\0");
+    const treeSha = parts[0]?.trim() ?? "";
+    if (code === 0) {
+      if (!GitBackend.isSha(treeSha)) {
+        throw new AlephaError(
+          `git merge-tree returned invalid tree sha: ${treeSha}`,
+        );
+      }
+      return { kind: "ok", treeSha };
+    }
+    if (code === 1) {
+      const conflicts = [
+        ...new Set(parts.slice(1).filter((entry) => entry.length > 0)),
+      ].slice(0, 100);
+      return { kind: "conflict", conflicts };
+    }
+    if (/unrelated histories/i.test(err)) {
+      return { kind: "conflict", conflicts: [] };
+    }
+    throw new AlephaError(
+      `git merge-tree failed (${code}): ${err.trim() || out.trim()}`,
+    );
+  }
+
+  public async commitTree(
+    ref: string,
+    input: GitCommitTreeInput,
+  ): Promise<string> {
+    if (
+      !GitBackend.isSha(input.treeSha) ||
+      input.parents.some((parent) => !GitBackend.isSha(parent))
+    ) {
+      throw new AlephaError("Invalid tree or parent sha for commit-tree.");
+    }
+    if (!(await this.ensureOnDisk(ref))) {
+      throw new AlephaError(`Repository ${ref} is not present on disk.`);
+    }
+    const args = ["--git-dir", this.pathOf(ref), "commit-tree", input.treeSha];
+    for (const parent of input.parents) {
+      args.push("-p", parent);
+    }
+    const env: Record<string, string> = {};
+    for (const key of ["PATH", "HOME", "LANG", "TMPDIR"]) {
+      const value = globalThis.process?.env?.[key];
+      if (value) env[key] = value;
+    }
+    env.GIT_AUTHOR_NAME = input.author.name || "Lore";
+    env.GIT_AUTHOR_EMAIL = input.author.email || "lore@noreply.localhost";
+    env.GIT_AUTHOR_DATE = `${input.author.at} +0000`;
+    env.GIT_COMMITTER_NAME = input.committer.name || "Lore";
+    env.GIT_COMMITTER_EMAIL = input.committer.email || "lore@noreply.localhost";
+    env.GIT_COMMITTER_DATE = `${input.committer.at} +0000`;
+    const { code, out, err } = await this.run(args, input.message, env);
+    const sha = out.trim();
+    if (code !== 0 || !GitBackend.isSha(sha)) {
+      throw new AlephaError(`git commit-tree failed: ${err.trim() || sha}`);
+    }
+    return sha;
+  }
+
   public async deleteRef(
     ref: string,
     refName: string,
     oldSha: string,
+    options: { locked?: boolean } = {},
   ): Promise<void> {
     GitBackend.assertDeletable(refName, oldSha);
     await this.ensureOnDisk(ref);
-    await this.locks.withLock(ref, async () => {
+    const exec = async () => {
       const { code, err } = await this.run([
         "--git-dir",
         this.pathOf(ref),
@@ -536,7 +666,9 @@ exit 1
       if (code !== 0) {
         throw new AlephaError(`Could not delete ${refName}: ${err.trim()}`);
       }
-    });
+    };
+    if (options.locked) await exec();
+    else await this.locks.withLock(ref, exec);
   }
 
   public async gc(ref: string): Promise<void> {
@@ -779,10 +911,12 @@ exit 1
   public async run(
     args: string[],
     input?: string,
+    env?: Record<string, string>,
   ): Promise<{ code: number; out: string; err: string }> {
     const { spawn } = await import("node:child_process");
     return new Promise((resolve, reject) => {
       const child = spawn("git", args, {
+        ...(env ? { env } : {}),
         stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
       });
       let out = "";

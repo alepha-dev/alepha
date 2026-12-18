@@ -140,12 +140,44 @@ export abstract class GitBackend {
   ): Promise<{ kind: "ok"; value: boolean } | { kind: "cap" }>;
 
   /**
+   * Update a ref (`refs/heads/*` or `refs/pull/*`), optionally with a
+   * compare-and-swap `oldSha` guard.
+   */
+  public abstract updateRef(
+    ref: string,
+    refName: string,
+    newSha: string,
+    oldSha?: string,
+    options?: { locked?: boolean },
+  ): Promise<void>;
+
+  /**
+   * Compute a three-way merge tree in the bare repository without a worktree
+   * (`git merge-tree --write-tree`).
+   */
+  public abstract mergeTree(
+    ref: string,
+    baseSha: string,
+    headSha: string,
+  ): Promise<GitMergeTreeResult>;
+
+  /**
+   * Create a commit object in the bare repository from a tree sha and
+   * parent commit(s) (`git commit-tree`).
+   */
+  public abstract commitTree(
+    ref: string,
+    input: GitCommitTreeInput,
+  ): Promise<string>;
+
+  /**
    * Delete one branch ref if it still points at `oldSha`.
    */
   public abstract deleteRef(
     ref: string,
     refName: string,
     oldSha: string,
+    options?: { locked?: boolean },
   ): Promise<void>;
 
   /**
@@ -164,6 +196,26 @@ export abstract class GitBackend {
 
   public static readonly DEFAULT_MAX_BYTES = 8 * 1024 * 1024;
   public static readonly BINARY_PROBE_BYTES = 8000;
+
+  /**
+   * Refuse a ref update outside `refs/heads/` or `refs/pull/`, or with a
+   * malformed sha.
+   */
+  public static assertUpdatable(
+    refName: string,
+    newSha: string,
+    oldSha?: string,
+  ): void {
+    if (
+      (!refName.startsWith("refs/heads/") &&
+        !refName.startsWith("refs/pull/")) ||
+      GitBackend.refCandidates(refName).length === 0 ||
+      !GitBackend.isSha(newSha) ||
+      (oldSha !== undefined && !GitBackend.isSha(oldSha))
+    ) {
+      throw new AlephaError(`Not a ref Lore updates: ${refName}`);
+    }
+  }
 
   /**
    * Refuse a ref deletion outside `refs/heads/` or with a malformed sha.
@@ -356,4 +408,16 @@ export interface GitRepositoryInfo {
   ref: string;
   defaultBranch: string;
   sizeBytes?: number;
+}
+
+export type GitMergeTreeResult =
+  | { kind: "ok"; treeSha: string }
+  | { kind: "conflict"; conflicts: string[] };
+
+export interface GitCommitTreeInput {
+  treeSha: string;
+  parents: string[];
+  message: string;
+  author: GitPerson;
+  committer: GitPerson;
 }

@@ -244,6 +244,15 @@ export class GitHttpController {
     defaultBranch: string,
     commands: Array<{ newId: string; ref: string }>,
   ): Promise<string | undefined> {
+    if (
+      commands.some(
+        (command) =>
+          command.ref.startsWith("refs/pull/") ||
+          command.ref.startsWith("refs/pulls/"),
+      )
+    ) {
+      return "pull request refs (refs/pull/*) are managed by Lore and cannot be pushed";
+    }
     const head = `refs/heads/${defaultBranch}`;
     if (
       commands.some(

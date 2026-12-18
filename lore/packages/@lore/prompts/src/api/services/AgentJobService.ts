@@ -168,12 +168,15 @@ export class AgentJobService {
           "A read or write job needs the project's repository: set its Repository URL to a git remote (https://..., ssh://... or user@host:path) in the project's settings",
         );
       }
-      // A pull request ref is GitHub's (#Q4644): refused here, before
-      // anything is queued, rather than by Bay's spec check.
+      // A pull request ref is supported on GitHub and Lore Git (#Q4644, #Q5442):
+      // refused here for other forges before anything is queued.
       if (source.ref?.startsWith("pull/") && !isGitHubRepository(repository)) {
-        throw new BadRequestError(
-          `${source.ref} is a GitHub pull request ref, and ${repository} is not on GitHub`,
-        );
+        const project = await this.projectOf(request.projectId);
+        if (project?.repositoryProvider !== "lore") {
+          throw new BadRequestError(
+            `${source.ref} is a pull request ref, and ${repository} is not on GitHub or Lore`,
+          );
+        }
       }
     }
     // A write job not on one quest is named after itself (#Q4248); one on a

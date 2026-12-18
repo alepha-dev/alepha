@@ -746,6 +746,7 @@ export { PullRequestController } from "./controllers/PullRequestController.ts";
 export { ProjectStatusBarController } from "./controllers/ProjectStatusBarController.ts";
 export { ProjectStatusBarService } from "./services/ProjectStatusBarService.ts";
 export {
+  type NativePullRequestSync,
   PullRequestStateService,
   type PullRequestChange,
   type PullRequestTransition,
