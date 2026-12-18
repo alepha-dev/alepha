@@ -210,4 +210,67 @@ describe("RoomList", () => {
     expect(lockSvg).toBeTruthy();
     expect(lockSvg!.getAttribute("class")).toContain("size-3");
   });
+
+  it("renders plain backgroundless, borderless unread and mention counts instead of Badge pills (#Q5627)", async ({
+    expect,
+  }) => {
+    const general = room("general");
+    const alerts = room("alerts");
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with(AlephaReact)
+      .with(AlephaReactI18n);
+    alepha.inject(I18n);
+    alepha.inject(ChatI18n);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    const counts = new Map([
+      [general.id, { unread: 4, mentions: 0 }],
+      [alerts.id, { unread: 5, mentions: 2 }],
+    ]);
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <SidebarProvider>
+          <RoomList
+            rooms={[general, alerts]}
+            unread={counts}
+            onOpen={() => {}}
+          />
+        </SidebarProvider>
+      </AlephaContext.Provider>,
+    );
+
+    const rows = screen.getAllByTestId("chat-room-row");
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.querySelector('[data-slot="badge"]')).toBeNull();
+    }
+
+    const generalRow = rows.find(
+      (row) => row.getAttribute("data-room") === "general",
+    )!;
+    const alertsRow = rows.find(
+      (row) => row.getAttribute("data-room") === "alerts",
+    )!;
+
+    const generalCount = generalRow.querySelector(
+      '[data-testid="chat-unread-count"]',
+    );
+    expect(generalCount?.textContent).toBe("4");
+    expect(generalCount?.getAttribute("data-tone")).toBe("primary");
+    expect(generalCount?.className).toContain("text-primary-text");
+    expect(generalCount?.className).toContain("font-semibold");
+    expect(generalCount?.className).toContain("tabular-nums");
+
+    const alertsCount = alertsRow.querySelector(
+      '[data-testid="chat-unread-count"]',
+    );
+    expect(alertsCount?.textContent).toBe("@2");
+    expect(alertsCount?.getAttribute("data-tone")).toBe("danger");
+    expect(alertsCount?.className).toContain("text-danger-text");
+    expect(alertsCount?.className).toContain("tabular-nums");
+  });
 });

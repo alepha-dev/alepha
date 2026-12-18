@@ -1,10 +1,4 @@
-import {
-  Badge,
-  cn,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  UserAvatar,
-} from "@alepha/ui";
+import { cn, SidebarMenuButton, SidebarMenuItem, UserAvatar } from "@alepha/ui";
 import { displayName, type ProjectUser } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
@@ -69,13 +63,14 @@ const DirectMessageRow = (props: DirectMessageRowProps) => {
         </span>
         <span className="flex-1" />
         {unread > 0 && (
-          <Badge
-            variant="tint"
-            tone="red"
+          <span
+            data-testid="chat-unread-count"
+            data-tone="danger"
             aria-label={tr("chat.rooms.unread", { args: [String(unread)] })}
+            className="text-danger-text shrink-0 text-xs font-semibold tabular-nums"
           >
             {unread}
-          </Badge>
+          </span>
         )}
       </SidebarMenuButton>
     </SidebarMenuItem>

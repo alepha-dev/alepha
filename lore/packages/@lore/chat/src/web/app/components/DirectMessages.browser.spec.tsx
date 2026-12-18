@@ -186,10 +186,13 @@ describe("Direct messages UI (#Q5589)", () => {
     expect(rows[1]!.hasAttribute("data-active")).toBe(true);
     expect(rows[0]!.hasAttribute("data-active")).toBe(false);
 
-    // Unread badge uses the red tint.
-    const badge = rows[0]!.querySelector('[data-slot="badge"]');
-    expect(badge?.getAttribute("data-tone")).toBe("red");
-    expect(badge?.getAttribute("data-variant")).toBe("tint");
+    // Unread count renders as plain borderless, backgroundless danger text (#Q5627).
+    expect(rows[0]!.querySelector('[data-slot="badge"]')).toBeNull();
+    const count = rows[0]!.querySelector('[data-testid="chat-unread-count"]');
+    expect(count?.textContent).toBe("3");
+    expect(count?.getAttribute("data-tone")).toBe("danger");
+    expect(count?.className).toContain("text-danger-text");
+    expect(count?.className).toContain("tabular-nums");
 
     fireEvent.click(rows[0]!);
     expect(opened).toEqual([newerDm.id]);
