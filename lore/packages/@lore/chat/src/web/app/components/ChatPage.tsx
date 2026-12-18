@@ -542,6 +542,7 @@ const ChatPage = () => {
       }}
       onReact={(message, emoji) => void react.run(message, emoji)}
       agentLabels={agentLabels}
+      chatAgents={agentPage?.items}
       deciding={deciding}
       onDecide={(message, decision) => {
         setDeciding(message.id);
@@ -576,6 +577,7 @@ const ChatPage = () => {
         members={memberPage?.items ?? []}
         agents={memberPage?.agents ?? []}
         agentLabels={agentLabels}
+        chatAgents={agentPage?.items}
         onClose={() => {
           referencePanel.close();
           inspector.setOpen(false);

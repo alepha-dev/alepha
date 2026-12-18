@@ -40,6 +40,7 @@ const QuestDiscussionComment = (props: QuestDiscussionCommentProps) => {
   return (
     <DiscussionComment
       author={author}
+      user={user}
       // Written by a machine over MCP. `authorId` is still an account, and
       // over MCP that account is the project owner's, so without this marker
       // half of a thread reads as the owner talking to themselves.

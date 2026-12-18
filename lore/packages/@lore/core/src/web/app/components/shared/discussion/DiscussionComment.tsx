@@ -3,12 +3,20 @@ import { useI18n } from "alepha/react/i18n";
 import { Bot, MessageSquare } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { ProjectUserCard } from "../ProjectUserCard.tsx";
+import type { ProjectUser } from "../useProjectUsers.ts";
+
 export interface DiscussionCommentProps {
   /**
    * Who wrote it, already resolved to a name (or the tombstone for a
    * deleted account).
    */
   author: string;
+  /**
+   * Resolved project member for the comment author (#Q5616): when present,
+   * clicking the author name opens the standard user profile card.
+   */
+  user?: ProjectUser;
   /**
    * Set when an agent wrote it over MCP. `title` is the client's name, shown
    * on hover.
@@ -67,7 +75,16 @@ const DiscussionComment = (props: DiscussionCommentProps) => {
             rather than sitting on its text baseline. */}
         <div className="flex min-h-7 items-center gap-2 text-sm">
           <span className="min-w-0 truncate">
-            <span className="font-medium">{props.author}</span>{" "}
+            {props.user ? (
+              <ProjectUserCard
+                user={props.user}
+                triggerClassName="font-medium hover:underline"
+              >
+                {props.author}
+              </ProjectUserCard>
+            ) : (
+              <span className="font-medium">{props.author}</span>
+            )}{" "}
             <span className="text-muted-foreground">
               {tr("quest.discussion.commented")}
             </span>

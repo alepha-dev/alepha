@@ -3,6 +3,7 @@ import {
   hasCapability,
   ProjectShellRegistry,
   ShellExtensionRegistry,
+  UserCardActionRegistry,
 } from "@lore/core/web";
 import { $inject } from "alepha";
 import { Bot, MessagesSquare } from "lucide-react";
@@ -11,6 +12,7 @@ import { botsAvailableAtom } from "../atoms/botsAvailableAtom.ts";
 import { chatUnreadAtom } from "../atoms/chatUnreadAtom.ts";
 import ChatLiveFeed from "../components/ChatLiveFeed.tsx";
 import ChatSidebar from "../components/ChatSidebar.tsx";
+import UserCardDirectMessageAction from "../components/UserCardDirectMessageAction.tsx";
 
 /**
  * Chat's part of the project shell (#E161, #Q5578): the Chat sidebar mode,
@@ -21,6 +23,7 @@ import ChatSidebar from "../components/ChatSidebar.tsx";
 export class ChatShell {
   protected readonly shell = $inject(ProjectShellRegistry);
   protected readonly extensions = $inject(ShellExtensionRegistry);
+  protected readonly userCardActions = $inject(UserCardActionRegistry);
 
   constructor() {
     this.shell.registerMode({
@@ -67,6 +70,11 @@ export class ChatShell {
     this.extensions.registerOverlay({
       key: "chat-live",
       component: ChatLiveFeed,
+    });
+    this.userCardActions.register({
+      key: "direct-message",
+      order: 10,
+      component: UserCardDirectMessageAction,
     });
   }
 }
