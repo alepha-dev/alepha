@@ -2,6 +2,7 @@ import {
   Button,
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -9,7 +10,6 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  UserAvatar,
 } from "@alepha/ui";
 import { displayName, mentionHandle, type ProjectUser } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
@@ -17,10 +17,11 @@ import {
   ArrowLeft,
   Bell,
   BellOff,
+  Ellipsis,
   Hash,
   Lock,
   MessagesSquare,
-  Users,
+  PanelRightOpen,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
@@ -34,6 +35,7 @@ import ChatComposer, {
   type ChatPendingFile,
 } from "./ChatComposer.tsx";
 import ChatMessageRow from "./ChatMessageRow.tsx";
+import type { RoomListRowAction } from "./RoomListRow.tsx";
 
 /**
  * Two messages by the same author this close together share one header.
@@ -101,8 +103,15 @@ export interface ConversationProps {
    * as pending, with no actions.
    */
   sending?: ReadonlySet<string>;
-  panelOpen: boolean;
-  onTogglePanel: () => void;
+  /**
+   * Room actions for the toolbar's `...` menu (join, rename, archive, leave).
+   */
+  roomActions?: RoomListRowAction[];
+  /**
+   * Opens the inspector drawer on narrow/phone viewports where `PaneRail` is
+   * not mounted.
+   */
+  onOpenInspectorDrawer?: () => void;
   /**
    * The bell in the header: the reader's notify level for this room. Only
    * for a member; a room one has not joined notifies nothing.
@@ -259,33 +268,31 @@ const Conversation = (props: ConversationProps) => {
     );
   });
 
+  const roomActions = props.roomActions ?? [];
+
   return (
     <section
       aria-label={room.name}
-      // The scheme of a DataTable: the messages are content on `bg-card`,
-      // as a table's rows are, between two chrome bands, the header above
-      // and the composer below. The page's black background (#Q4057) beside
-      // the tinted list read as a hole.
-      className="bg-card flex h-full min-h-0 flex-col"
+      className="flex h-full min-h-0 flex-1 flex-col"
       data-testid="chat-conversation"
     >
-      <header className="chrome flex h-[46px] shrink-0 items-center gap-2 border-b pr-2.5 pl-3">
+      {/* 44 px toolbar row matching FolioModeToolbar and PaneTabs (#Q5578). */}
+      <header className="border-border flex h-11 shrink-0 items-center gap-2 border-b px-3">
         {props.onBack && (
           <Button
             variant="minimal"
-            size="icon"
+            size="icon-sm"
             aria-label={tr("chat.rooms.back")}
             onClick={props.onBack}
           >
-            <ArrowLeft className="size-4" />
+            <ArrowLeft className="size-3.5" />
           </Button>
         )}
-        {/* The room's name, plain: the list beside it is how one switches. */}
         <h2
           className="flex min-w-0 items-center gap-1.5 text-sm font-semibold"
           data-testid="chat-room-title"
         >
-          <Hash className="text-muted-foreground size-4 shrink-0" />
+          <Hash className="text-muted-foreground size-3.5 shrink-0" />
           <span className="truncate">{room.name}</span>
           {room.private && (
             <Tooltip>
@@ -297,7 +304,7 @@ const Conversation = (props: ConversationProps) => {
                   />
                 }
               >
-                <Lock className="size-3.5" />
+                <Lock className="size-3" />
               </TooltipTrigger>
               <TooltipContent>{tr("chat.room.private")}</TooltipContent>
             </Tooltip>
@@ -305,20 +312,22 @@ const Conversation = (props: ConversationProps) => {
         </h2>
         <div className="flex-1" />
         {props.onNotify && (
-          // The bell, as on Discord: the level is a choice in its menu, and
-          // a muted room shows it crossed out.
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
                 <Button
                   variant="minimal"
-                  size="icon"
+                  size="icon-sm"
                   aria-label={tr("chat.room.notify.bell")}
                   data-testid="chat-room-notify"
                 />
               }
             >
-              {room.notifyLevel === "muted" ? <BellOff /> : <Bell />}
+              {room.notifyLevel === "muted" ? (
+                <BellOff className="size-3.5" />
+              ) : (
+                <Bell className="size-3.5" />
+              )}
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuRadioGroup
@@ -339,28 +348,45 @@ const Conversation = (props: ConversationProps) => {
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        <Button
-          variant="minimal"
-          className="gap-1 px-1.5"
-          aria-pressed={props.panelOpen}
-          data-testid="chat-room-members-toggle"
-          onClick={props.onTogglePanel}
-        >
-          <span className="sr-only">{tr("chat.room.members")}</span>
-          {/* Faces, not words: the button's name is the line above. */}
-          <span className="flex -space-x-2" aria-hidden="true">
-            {props.members.slice(0, 5).map((id) => (
-              <UserAvatar
-                key={id}
-                public
-                user={userById.get(id)}
-                alt=""
-                className="ring-background size-5 ring-2"
-              />
-            ))}
-          </span>
-          <Users className="text-muted-foreground size-4" />
-        </Button>
+        {roomActions.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="minimal"
+                  size="icon-sm"
+                  aria-label={tr("chat.rooms.actions", { args: [room.name] })}
+                  data-testid="chat-room-menu"
+                />
+              }
+            >
+              <Ellipsis className="size-3.5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {roomActions.map((action) => (
+                <DropdownMenuItem
+                  key={action.key}
+                  variant={action.destructive ? "destructive" : "default"}
+                  disabled={action.disabled}
+                  onClick={action.onSelect}
+                >
+                  {action.label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        {props.onOpenInspectorDrawer && (
+          <Button
+            variant="minimal"
+            size="icon-sm"
+            aria-label={tr("chat.room.panel.open")}
+            data-testid="chat-inspector-drawer-toggle"
+            onClick={props.onOpenInspectorDrawer}
+          >
+            <PanelRightOpen className="size-3.5" />
+          </Button>
+        )}
       </header>
       <div
         ref={scroller}

@@ -1,11 +1,13 @@
+import { SidebarProvider } from "@alepha/ui";
 import { I18n } from "@lore/core/web";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
-import { afterEach, describe, it } from "vitest";
+import { setupJsdomMocks } from "alepha/testing/react";
+import { afterEach, beforeAll, describe, it } from "vitest";
 
 import type { ChatRoomResource } from "../../../schemas/index.ts";
 import { ChatI18n } from "../services/ChatI18n.ts";
@@ -51,9 +53,14 @@ const room = (
  * position order, then creation order, which nothing said in a room changes.
  */
 describe("RoomList", () => {
+  beforeAll(() => {
+    setupJsdomMocks();
+  });
+
   let alepha: Alepha | undefined;
 
   afterEach(async () => {
+    cleanup();
     await alepha?.stop();
     alepha = undefined;
   });
@@ -82,13 +89,15 @@ describe("RoomList", () => {
     );
     return render(
       <AlephaContext.Provider value={alepha}>
-        <RoomList
-          rooms={rooms}
-          unread={counts}
-          selectedId={selected ? byName.get(selected)!.id : undefined}
-          onOpen={() => {}}
-          loading={loading}
-        />
+        <SidebarProvider>
+          <RoomList
+            rooms={rooms}
+            unread={counts}
+            selectedId={selected ? byName.get(selected)!.id : undefined}
+            onOpen={() => {}}
+            loading={loading}
+          />
+        </SidebarProvider>
       </AlephaContext.Provider>,
     );
   };
@@ -164,5 +173,22 @@ describe("RoomList", () => {
     const empty = await mount([]);
     expect(empty.queryAllByTestId("chat-room-skeleton")).toHaveLength(0);
     expect(empty.getByText("No rooms yet.")).toBeTruthy();
+  });
+
+  it("renders selected room as an active SidebarMenuButton so tiles active styling applies by construction (#Q5578)", async ({
+    expect,
+  }) => {
+    await mount([room("general"), room("shipping")], {}, "shipping");
+
+    const shipping = screen
+      .getAllByTestId("chat-room-row")
+      .find((el) => el.getAttribute("data-room") === "shipping")!;
+    const general = screen
+      .getAllByTestId("chat-room-row")
+      .find((el) => el.getAttribute("data-room") === "general")!;
+
+    expect(shipping.getAttribute("data-sidebar")).toBe("menu-button");
+    expect(shipping.hasAttribute("data-active")).toBe(true);
+    expect(general.hasAttribute("data-active")).toBe(false);
   });
 });
