@@ -4,6 +4,7 @@ export default {
   "chat.direct.label": "Direct messages",
   "chat.direct.new.title": "New message",
   "chat.direct.new.member": "Member",
+  "chat.direct.new.joined": "Joined $1",
   "chat.direct.new.submit": "Message",
   "chat.direct.new.empty": "No other members in this project yet.",
   "chat.direct.archivedNotice":

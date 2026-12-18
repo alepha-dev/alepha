@@ -195,7 +195,7 @@ describe("Direct messages UI (#Q5589)", () => {
     expect(opened).toEqual([newerDm.id]);
   });
 
-  it("renders the member picker dialog for starting a direct message", async ({
+  it("renders the member picker dialog with member avatars and muted joined dates (#Q5615)", async ({
     expect,
   }) => {
     const a = await boot();
@@ -204,7 +204,10 @@ describe("Direct messages UI (#Q5589)", () => {
         <NewDirectMessageDialog
           open
           onOpenChange={() => {}}
-          members={[bob, carol]}
+          members={[
+            { ...bob, joinedAt: "2026-03-14T10:00:00.000Z" },
+            { ...carol, joinedAt: "2026-06-02T10:00:00.000Z" },
+          ]}
           busy={false}
           onPick={async () => true}
         />
@@ -213,6 +216,23 @@ describe("Direct messages UI (#Q5589)", () => {
 
     expect(screen.getByText("New message")).toBeTruthy();
     expect(screen.getByTestId("chat-new-direct-form")).toBeTruthy();
+
+    const trigger = screen.getByRole("combobox");
+    fireEvent.click(trigger);
+
+    const bobOption = await screen.findByText("Bob Chen");
+    const bobItem = bobOption.closest('[role="option"]')!;
+    expect(bobItem.querySelector(".rounded-full")?.textContent).toBe("BC");
+    expect(
+      bobItem.querySelector(".text-muted-foreground.text-xs")?.textContent,
+    ).toMatch(/Joined\s+Mar 14, 2026/);
+
+    const carolOption = await screen.findByText("Carol Diaz");
+    const carolItem = carolOption.closest('[role="option"]')!;
+    expect(carolItem.querySelector(".rounded-full")?.textContent).toBe("CD");
+    expect(
+      carolItem.querySelector(".text-muted-foreground.text-xs")?.textContent,
+    ).toMatch(/Joined\s+Jun 2, 2026/);
   });
 
   it("adapts Conversation header, composer placeholder, notifications bell, and archived state for direct rooms", async ({

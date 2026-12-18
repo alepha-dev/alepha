@@ -427,7 +427,11 @@ test.describe("Chat", () => {
       await expect(form).toBeVisible();
       await form.getByRole("combobox", { name: "Member" }).click();
       const bOption = page.getByRole("option", { name: /chat-dm-b/i }).first();
-      const bLabel = (await bOption.textContent())?.trim() ?? "chat-dm-b";
+      await expect(bOption).toContainText(/Joined/i);
+      const bLabel =
+        (
+          await bOption.locator("span.truncate").first().textContent()
+        )?.trim() ?? "chat-dm-b";
       await bOption.click();
       await form.getByRole("button", { name: /^message$/i }).click();
 
