@@ -1,18 +1,53 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { expectAccessible } from "alepha/testing/react";
 import { useState } from "react";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { Segmented, type SegmentedOption } from "../Segmented.tsx";
 
-// The thumb measures itself with a ResizeObserver, which jsdom does not ship.
-// Nothing here asserts the thumb, so a no-op is enough to let it mount.
+// Track active ResizeObserver callbacks so resize specs can fire them
+// without `vi.mock` or `vi.spyOn` (which `check:conventions` forbids).
+const resizeCallbacks = new Set<ResizeObserverCallback>();
+let previousResizeObserver: typeof ResizeObserver | undefined;
+
+const triggerResize = () => {
+  act(() => {
+    for (const cb of resizeCallbacks) {
+      cb([], {} as ResizeObserver);
+    }
+  });
+};
+
 beforeAll(() => {
-  globalThis.ResizeObserver ??= class {
+  previousResizeObserver = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class {
+    protected readonly callback: ResizeObserverCallback;
+    constructor(callback: ResizeObserverCallback) {
+      this.callback = callback;
+      resizeCallbacks.add(callback);
+    }
     observe() {}
     unobserve() {}
-    disconnect() {}
+    disconnect() {
+      resizeCallbacks.delete(this.callback);
+    }
   } as unknown as typeof ResizeObserver;
+});
+
+afterEach(() => {
+  resizeCallbacks.clear();
+});
+
+afterAll(() => {
+  if (previousResizeObserver) {
+    globalThis.ResizeObserver = previousResizeObserver;
+  }
 });
 
 const OPTIONS: SegmentedOption[] = [
@@ -210,7 +245,7 @@ describe("Segmented width", () => {
   const root = () =>
     document.querySelector('[data-slot="segmented"]') as HTMLElement;
 
-  it("is as wide as its labels by default, even in a flex column", () => {
+  it("is as wide as its labels by default, even in a flex column, and prevents segment shrinking", () => {
     render(
       <div className="flex flex-col">
         <Segmented options={OPTIONS} value="a" />
@@ -218,11 +253,436 @@ describe("Segmented width", () => {
     );
     expect(root().classList.contains("w-fit")).toBe(true);
     expect(root().classList.contains("w-full")).toBe(false);
+    expect(root().classList.contains("max-w-full")).toBe(false);
+    for (const item of screen.getAllByRole("radio")) {
+      expect(item.classList.contains("shrink-0")).toBe(true);
+      expect(item.classList.contains("min-w-0")).toBe(false);
+    }
   });
 
   it("fills the width only when asked", () => {
     render(<Segmented options={OPTIONS} value="a" fullWidth />);
     expect(root().classList.contains("w-full")).toBe(true);
     expect(root().classList.contains("w-fit")).toBe(false);
+  });
+});
+
+describe("Segmented icon option and automatic icon-only collapse", () => {
+  const iconOptions: SegmentedOption[] = [
+    {
+      value: "overview",
+      icon: <svg data-testid="icon-overview" />,
+      label: "Overview",
+    },
+    {
+      value: "quests",
+      icon: <svg data-testid="icon-quests" />,
+      label: "Quests",
+      count: 14,
+    },
+    {
+      value: "review",
+      icon: <svg data-testid="icon-review" />,
+      label: "Review",
+      count: 1,
+      title: "Epic Review",
+    },
+  ];
+
+  const setWidth = (el: HTMLElement, width: number) => {
+    Object.defineProperty(el, "clientWidth", {
+      configurable: true,
+      get: () => width,
+    });
+    Object.defineProperty(el, "offsetWidth", {
+      configurable: true,
+      get: () => width,
+    });
+    Object.defineProperty(el, "scrollWidth", {
+      configurable: true,
+      get: () => width,
+    });
+    el.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        right: width,
+        bottom: 36,
+        width,
+        height: 36,
+        x: 0,
+        y: 0,
+        toJSON: () => {},
+      }) as DOMRect;
+  };
+
+  it("renders icons beside labels when unconstrained and stays accessible", async () => {
+    render(<Segmented options={iconOptions} value="overview" />);
+
+    expect(screen.getByTestId("icon-overview")).toBeTruthy();
+    expect(screen.getByText("Overview")).toBeTruthy();
+    expect(screen.getByText("Quests")).toBeTruthy();
+    expect(screen.getByText("14")).toBeTruthy();
+    expect(
+      document
+        .querySelector('[data-slot="segmented"]')
+        ?.hasAttribute("data-compact"),
+    ).toBe(false);
+    await expectAccessible();
+  });
+
+  it("collapses to icon-only with tooltips and aria-labels when constrained, and expands back when space returns", async () => {
+    const { container } = render(
+      <div data-testid="wrapper">
+        <Segmented options={iconOptions} value="quests" />
+      </div>,
+    );
+
+    const wrapper = screen.getByTestId("wrapper");
+    const segmented = container.querySelector(
+      '[data-slot="segmented"]',
+    ) as HTMLElement;
+
+    // Natural full width is 420px; wrapper starts wide enough (500px).
+    setWidth(wrapper, 500);
+    setWidth(segmented, 420);
+    triggerResize();
+    expect(segmented.hasAttribute("data-compact")).toBe(false);
+    expect(screen.getByText("Quests")).toBeTruthy();
+
+    // Narrow wrapper below natural full width (300px < 420px) -> collapses.
+    setWidth(wrapper, 300);
+    triggerResize();
+    expect(segmented.hasAttribute("data-compact")).toBe(true);
+    expect(screen.queryByText("Overview")).toBeNull();
+    expect(screen.queryByText("Quests")).toBeNull();
+    expect(screen.queryByText("14")).toBeNull();
+    expect(screen.getByTestId("icon-overview")).toBeTruthy();
+    expect(screen.getByTestId("icon-quests")).toBeTruthy();
+
+    // Every segment keeps an accessible name (with count surfaced) and no native title.
+    const overviewBtn = screen.getByRole("radio", { name: "Overview" });
+    const questsBtn = screen.getByRole("radio", { name: "Quests (14)" });
+    const reviewBtn = screen.getByRole("radio", { name: "Epic Review (1)" });
+    expect(overviewBtn.hasAttribute("title")).toBe(false);
+    expect(questsBtn.hasAttribute("title")).toBe(false);
+    expect(reviewBtn.hasAttribute("title")).toBe(false);
+    await expectAccessible();
+
+    // Hovering a collapsed segment reveals the tooltip with the label and count.
+    fireEvent.pointerEnter(questsBtn, { pointerType: "mouse" });
+    fireEvent.mouseEnter(questsBtn);
+    fireEvent.pointerMove(questsBtn, { pointerType: "mouse" });
+    fireEvent.mouseMove(questsBtn);
+    await waitFor(
+      () =>
+        expect(
+          document.querySelector('[data-slot="tooltip-content"]')?.textContent,
+        ).toBe("Quests (14)"),
+      { timeout: 2000 },
+    );
+
+    // Even after the segmented box itself shrinks to compact width (140px),
+    // staying at 300px or at 421px (inside 2px hysteresis) does not oscillate.
+    setWidth(segmented, 140);
+    setWidth(wrapper, 421);
+    triggerResize();
+    expect(segmented.hasAttribute("data-compact")).toBe(true);
+
+    // Widening past natural full width + hysteresis expands labels back.
+    setWidth(wrapper, 460);
+    triggerResize();
+    expect(segmented.hasAttribute("data-compact")).toBe(false);
+    expect(screen.getByText("Overview")).toBeTruthy();
+    expect(screen.getByText("Quests")).toBeTruthy();
+    expect(screen.getByText("14")).toBeTruthy();
+  });
+
+  it("does not collapse when any option lacks an icon", () => {
+    const mixedOptions: SegmentedOption[] = [
+      { value: "a", icon: <svg />, label: "Alpha" },
+      { value: "b", label: "Bravo" },
+    ];
+    const { container } = render(
+      <div data-testid="wrapper">
+        <Segmented options={mixedOptions} value="a" />
+      </div>,
+    );
+
+    const wrapper = screen.getByTestId("wrapper");
+    const segmented = container.querySelector(
+      '[data-slot="segmented"]',
+    ) as HTMLElement;
+    setWidth(wrapper, 80);
+    setWidth(segmented, 240);
+    triggerResize();
+
+    expect(segmented.hasAttribute("data-compact")).toBe(false);
+    expect(screen.getByText("Alpha")).toBeTruthy();
+    expect(screen.getByText("Bravo")).toBeTruthy();
+  });
+
+  it("snaps the active thumb without sliding when switching between expanded and compact mode", () => {
+    const Stateful = () => {
+      const [val, setVal] = useState("overview");
+      return (
+        <div data-testid="wrapper">
+          <Segmented options={iconOptions} value={val} onChange={setVal} />
+        </div>
+      );
+    };
+    const { container } = render(<Stateful />);
+
+    const wrapper = screen.getByTestId("wrapper");
+    const segmented = container.querySelector(
+      '[data-slot="segmented"]',
+    ) as HTMLElement;
+
+    const mockRects = (itemWidth: number) => {
+      const items = segmented.querySelectorAll<HTMLElement>(
+        '[data-slot="segmented-item"]',
+      );
+      items.forEach((item, idx) => {
+        item.getBoundingClientRect = () =>
+          ({
+            left: 2 + idx * itemWidth,
+            top: 2,
+            right: 2 + (idx + 1) * itemWidth,
+            bottom: 34,
+            width: itemWidth,
+            height: 32,
+            x: 2 + idx * itemWidth,
+            y: 2,
+            toJSON: () => {},
+          }) as DOMRect;
+      });
+    };
+
+    setWidth(wrapper, 500);
+    setWidth(segmented, 360);
+    mockRects(118);
+    triggerResize();
+
+    // Selecting another tab slides the thumb.
+    fireEvent.click(screen.getByRole("radio", { name: /Quests/ }));
+    mockRects(118);
+    const thumbAfterClick = container.querySelector(
+      '[data-slot="segmented-thumb"]',
+    ) as HTMLElement;
+    expect(thumbAfterClick.className).toContain("transition-transform");
+
+    // Collapsing re-measures the active segment on the mode-switch pass itself
+    // and snaps without sliding.
+    mockRects(36);
+    setWidth(wrapper, 200);
+    triggerResize();
+    expect(segmented.hasAttribute("data-compact")).toBe(true);
+    const thumbCompact = container.querySelector(
+      '[data-slot="segmented-thumb"]',
+    ) as HTMLElement;
+    expect(thumbCompact.className).not.toContain("transition-transform");
+    expect(thumbCompact.style.width).toBe("36px");
+    expect(thumbCompact.style.transform).toBe("translate(38px, 2px)");
+  });
+
+  it("preserves button identity and keyboard focus across compact toggles and count updates", () => {
+    const Dynamic = () => {
+      const [count, setCount] = useState<number | undefined>(undefined);
+      return (
+        <div data-testid="wrapper">
+          <button type="button" data-testid="bump" onClick={() => setCount(14)}>
+            Bump
+          </button>
+          <Segmented
+            value="quests"
+            options={[
+              { value: "overview", icon: <svg />, label: "Overview" },
+              { value: "quests", icon: <svg />, label: "Quests", count },
+            ]}
+          />
+        </div>
+      );
+    };
+    const { container } = render(<Dynamic />);
+
+    const wrapper = screen.getByTestId("wrapper");
+    const segmented = container.querySelector(
+      '[data-slot="segmented"]',
+    ) as HTMLElement;
+    setWidth(wrapper, 500);
+    setWidth(segmented, 320);
+    triggerResize();
+
+    const questsBefore = screen.getByRole("radio", { name: /Quests/ });
+    questsBefore.focus();
+    expect(document.activeElement).toBe(questsBefore);
+
+    // Collapse to compact mode: exact same DOM node keeps focus.
+    setWidth(wrapper, 200);
+    triggerResize();
+    expect(segmented.hasAttribute("data-compact")).toBe(true);
+    expect(document.activeElement).toBe(questsBefore);
+
+    // Count arrives while compact: re-measures without dropping focus.
+    fireEvent.click(screen.getByTestId("bump"));
+    questsBefore.focus();
+    setWidth(wrapper, 500);
+    triggerResize();
+    expect(segmented.hasAttribute("data-compact")).toBe(false);
+    expect(document.activeElement).toBe(questsBefore);
+  });
+
+  it("does not falsely collapse in a shrink-wrapping parent with fractional rect width", () => {
+    const { container } = render(
+      <div data-testid="wrapper">
+        <Segmented options={iconOptions} value="overview" />
+      </div>,
+    );
+
+    const wrapper = screen.getByTestId("wrapper");
+    const segmented = container.querySelector(
+      '[data-slot="segmented"]',
+    ) as HTMLElement;
+
+    // Parent matches container offsetWidth (100px), while rect has a fractional
+    // width (100.04) where `width / (width / offsetWidth)` exceeds 100 in float.
+    setWidth(wrapper, 100);
+    setWidth(segmented, 100);
+    segmented.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        right: 100.04,
+        bottom: 36,
+        width: 100.04,
+        height: 36,
+        x: 0,
+        y: 0,
+        toJSON: () => {},
+      }) as DOMRect;
+    triggerResize();
+
+    expect(segmented.hasAttribute("data-compact")).toBe(false);
+  });
+
+  it("collapses in a flex row with zero remaining space and expands past flex-1 siblings", () => {
+    const { container } = render(
+      <div
+        data-testid="toolbar"
+        style={{
+          display: "flex",
+          flexDirection: "row",
+          flexWrap: "nowrap",
+          columnGap: "8px",
+        }}
+      >
+        <Segmented options={iconOptions} value="overview" />
+        <div data-testid="spacer" style={{ flexGrow: 1 }} />
+        <button type="button" data-testid="action" style={{ flexGrow: 0 }}>
+          Save
+        </button>
+      </div>,
+    );
+
+    const toolbar = screen.getByTestId("toolbar");
+    const spacer = screen.getByTestId("spacer");
+    const action = screen.getByTestId("action");
+    const segmented = container.querySelector(
+      '[data-slot="segmented"]',
+    ) as HTMLElement;
+
+    // Fixed action consumes the whole toolbar -> 0px remaining -> still collapses.
+    setWidth(toolbar, 200);
+    setWidth(action, 220);
+    setWidth(spacer, 0);
+    setWidth(segmented, 360);
+    triggerResize();
+    expect(segmented.hasAttribute("data-compact")).toBe(true);
+
+    // Widening toolbar lets flex-1 spacer grow, without trapping Segmented in compact mode.
+    setWidth(toolbar, 700);
+    setWidth(action, 100);
+    setWidth(spacer, 440);
+    setWidth(segmented, 140);
+    triggerResize();
+    expect(segmented.hasAttribute("data-compact")).toBe(false);
+  });
+
+  it("appends count to digit-bearing labels and omits leading space for empty labels", () => {
+    const { container } = render(
+      <div data-testid="wrapper">
+        <Segmented
+          value="q1"
+          options={[
+            { value: "q1", icon: <svg />, label: "Q1", count: 1 },
+            { value: "p10", icon: <svg />, label: "Phase 10", count: 0 },
+            {
+              value: "explicit",
+              icon: <svg />,
+              label: "Tasks",
+              tooltip: "Tasks (3)",
+              count: 3,
+            },
+            { value: "empty", icon: <svg />, label: "", count: 5 },
+          ]}
+        />
+      </div>,
+    );
+
+    const wrapper = screen.getByTestId("wrapper");
+    const segmented = container.querySelector(
+      '[data-slot="segmented"]',
+    ) as HTMLElement;
+    setWidth(wrapper, 120);
+    setWidth(segmented, 400);
+    triggerResize();
+
+    expect(segmented.hasAttribute("data-compact")).toBe(true);
+    expect(screen.getByRole("radio", { name: "Q1 (1)" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Phase 10 (0)" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Tasks (3)" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "5" })).toBeTruthy();
+  });
+
+  it("collapses and expands in fullWidth mode", () => {
+    const { container } = render(
+      <div data-testid="wrapper">
+        <Segmented options={iconOptions} value="overview" fullWidth />
+      </div>,
+    );
+
+    const segmented = container.querySelector(
+      '[data-slot="segmented"]',
+    ) as HTMLElement;
+    const items = segmented.querySelectorAll<HTMLElement>(
+      '[data-slot="segmented-item"]',
+    );
+    for (const item of items) {
+      item.style.paddingLeft = "12px";
+      item.style.paddingRight = "12px";
+      const inner = item.firstElementChild as HTMLElement;
+      inner.getBoundingClientRect = () =>
+        ({
+          left: 0,
+          top: 0,
+          right: 100,
+          bottom: 20,
+          width: 100,
+          height: 20,
+          x: 0,
+          y: 0,
+          toJSON: () => {},
+        }) as DOMRect;
+    }
+
+    // 3 items * (100 + 24) = 372px needed. Container is 260px -> collapses.
+    setWidth(segmented, 260);
+    triggerResize();
+    expect(segmented.hasAttribute("data-compact")).toBe(true);
+
+    // Container widens to 420px >= 372 + 2 -> expands back.
+    setWidth(segmented, 420);
+    triggerResize();
+    expect(segmented.hasAttribute("data-compact")).toBe(false);
   });
 });

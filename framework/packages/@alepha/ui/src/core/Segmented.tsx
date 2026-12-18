@@ -8,6 +8,15 @@ export interface SegmentedOption {
   value: string;
   label: React.ReactNode;
   /**
+   * Optional leading icon, rendered before `label`.
+   *
+   * When every option carries an `icon` and the available space is too narrow
+   * for the full labels, `Segmented` automatically collapses to icon-only mode
+   * (keeping each segment's accessible name and hover tooltip) and expands
+   * back once room returns.
+   */
+  icon?: React.ReactNode;
+  /**
    * A trailing count, rendered after the label.
    *
    * A field rather than something the caller folds into `label`, because the
@@ -107,6 +116,119 @@ const itemPadClass: Record<NonNullable<SegmentedProps["size"]>, string> = {
   xl: "px-5",
 };
 
+// Horizontal padding when collapsed to icon-only mode, keeping each segment
+// close to a square icon button.
+const compactItemPadClass: Record<
+  NonNullable<SegmentedProps["size"]>,
+  string
+> = {
+  xs: "px-1.5",
+  sm: "px-2",
+  md: "px-2",
+  lg: "px-2.5",
+  xl: "px-3",
+};
+
+const nodeText = (node: React.ReactNode): string | undefined => {
+  if (typeof node === "string") {
+    const trimmed = node.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+  }
+  if (typeof node === "number") {
+    return String(node);
+  }
+  if (Array.isArray(node)) {
+    const joined = node.map(nodeText).filter(Boolean).join(" ");
+    return joined || undefined;
+  }
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+    return nodeText(node.props.children);
+  }
+  return undefined;
+};
+
+const parsePixelValue = (value: string): number => {
+  if (!value || !value.endsWith("px")) return 0;
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+};
+
+const getFlexRowParent = (container: HTMLDivElement): HTMLElement | null => {
+  const parent = container.parentElement;
+  if (!parent) return null;
+  const parentStyle = getComputedStyle(parent);
+  const isFlexRow =
+    (parentStyle.display === "flex" || parentStyle.display === "inline-flex") &&
+    (parentStyle.flexDirection === "row" ||
+      parentStyle.flexDirection === "row-reverse");
+  if (!isFlexRow || parentStyle.flexWrap !== "nowrap") {
+    return null;
+  }
+  return parent;
+};
+
+/**
+ * Returns the width available to `container`, or `null` when detached/hidden
+ * (or unlaid-out, as in jsdom). Returning `null` separately from `0` ensures a
+ * flex row whose fixed siblings consume all horizontal space (`0` available)
+ * still collapses instead of being mistaken for a hidden node.
+ */
+const getAvailableWidth = (
+  container: HTMLDivElement,
+  fullWidth: boolean,
+): number | null => {
+  if (fullWidth) {
+    return container.offsetWidth > 0 ? container.offsetWidth : null;
+  }
+  const parent = container.parentElement;
+  if (!parent) return null;
+
+  const parentStyle = getComputedStyle(parent);
+  const padX =
+    (Number.parseFloat(parentStyle.paddingLeft) || 0) +
+    (Number.parseFloat(parentStyle.paddingRight) || 0);
+  const parentContentWidth = parent.clientWidth - padX;
+  if (parentContentWidth <= 0) return null;
+
+  if (!getFlexRowParent(container)) {
+    return parentContentWidth;
+  }
+
+  // In a single-line flex row, subtract fixed in-flow siblings and gaps.
+  // Siblings with `flex-grow > 0` (e.g. a `flex-1` spacer or truncating title)
+  // absorb whatever space `Segmented` frees when it collapses, so subtracting
+  // their stretched `offsetWidth` would trap the control in compact mode; use
+  // their explicit pixel floor (`min-width` / `flex-basis`) instead.
+  const gap = Number.parseFloat(parentStyle.columnGap) || 0;
+  let siblingsWidth = 0;
+  let siblingCount = 0;
+  for (const child of Array.from(parent.children)) {
+    if (child === container) continue;
+    const style = getComputedStyle(child);
+    if (
+      style.display === "none" ||
+      style.position === "absolute" ||
+      style.position === "fixed"
+    ) {
+      continue;
+    }
+    const flexGrow = Number.parseFloat(style.flexGrow) || 0;
+    if (flexGrow > 0) {
+      siblingsWidth += Math.max(
+        parsePixelValue(style.minWidth),
+        parsePixelValue(style.flexBasis),
+      );
+    } else if (child instanceof HTMLElement) {
+      siblingsWidth += child.offsetWidth;
+    } else {
+      siblingsWidth += Math.ceil(child.getBoundingClientRect().width);
+    }
+    siblingCount++;
+  }
+
+  return Math.max(0, parentContentWidth - siblingsWidth - gap * siblingCount);
+};
+
 interface ThumbRect {
   left: number;
   top: number;
@@ -117,10 +239,16 @@ interface ThumbRect {
    */
   index: number;
   /**
+   * Whether the control was in icon-only mode when this rect was measured.
+   * Switching between expanded and compact snaps rather than slides.
+   */
+  compact: boolean;
+  /**
    * Whether reaching this rect should SLIDE. Only a change of segment does:
    * a re-measure of the same segment (a resize, a popup settling its open
-   * animation, the first paint) snaps, or the thumb glides in from wherever
-   * the previous measurement put it every time the control appears.
+   * animation, a compact mode switch, the first paint) snaps, or the thumb
+   * glides in from wherever the previous measurement put it every time the
+   * control appears.
    */
   slide: boolean;
 }
@@ -146,11 +274,123 @@ export const Segmented = (props: SegmentedProps) => {
   );
   const value = controlled !== undefined ? controlled : uncontrolled;
 
+  const canCollapse =
+    options.length > 0 &&
+    options.every((opt) => opt.icon !== undefined && opt.icon !== null);
+  const [collapsed, setCollapsed] = React.useState(false);
+  const compact = canCollapse && collapsed;
+
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const itemRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
+  const contentRefs = React.useRef<Array<HTMLSpanElement | null>>([]);
+  const fullWidthRef = React.useRef<number | null>(null);
+  const measuredKeyRef = React.useRef<string | null>(null);
+  const compactRef = React.useRef(compact);
   const [thumb, setThumb] = React.useState<ThumbRect | null>(null);
 
   const activeIndex = options.findIndex((opt) => opt.value === value);
+
+  const contentKey = `${size}:${Boolean(fullWidth)}:${options
+    .map((opt) =>
+      [
+        opt.value,
+        nodeText(opt.label) ?? "node",
+        opt.count !== undefined && opt.count !== null
+          ? (nodeText(opt.count) ?? "node")
+          : "",
+      ].join("\u001f"),
+    )
+    .join("\u001e")}`;
+
+  const measureNaturalFullWidth = React.useCallback(
+    (container: HTMLDivElement): number => {
+      const offsetWidth = container.offsetWidth;
+      const borders = Math.max(0, offsetWidth - container.clientWidth);
+
+      if (!fullWidth) {
+        // When not `fullWidth`, the root is `w-fit` and segments are `shrink-0`,
+        // so `offsetWidth` / `scrollWidth + borders` is the natural layout width
+        // without CSS-transform or IEEE-754 scale-roundtrip distortion.
+        return Math.max(offsetWidth, container.scrollWidth + borders);
+      }
+
+      const containerRect = container.getBoundingClientRect();
+      const scale =
+        offsetWidth > 0 && containerRect.width > 0
+          ? containerRect.width / offsetWidth
+          : 1;
+
+      // In `fullWidth` mode segments stretch (`flex-1`), so sum each segment's
+      // intrinsic inner content span + horizontal padding + root padding/border.
+      const containerStyle = getComputedStyle(container);
+      const containerPadX =
+        (Number.parseFloat(containerStyle.paddingLeft) || 0) +
+        (Number.parseFloat(containerStyle.paddingRight) || 0);
+      let itemsWidth = 0;
+      let measuredItems = 0;
+      for (let i = 0; i < options.length; i++) {
+        const btn = itemRefs.current[i];
+        const inner = contentRefs.current[i];
+        if (!btn || !inner) continue;
+        const innerWidth = inner.getBoundingClientRect().width / scale;
+        if (innerWidth <= 0) continue;
+        const btnStyle = getComputedStyle(btn);
+        const btnPadX =
+          (Number.parseFloat(btnStyle.paddingLeft) || 0) +
+          (Number.parseFloat(btnStyle.paddingRight) || 0);
+        itemsWidth += innerWidth + btnPadX;
+        measuredItems++;
+      }
+      if (measuredItems === options.length && itemsWidth > 0) {
+        return Math.ceil(itemsWidth + containerPadX + borders);
+      }
+      return Math.max(offsetWidth, container.scrollWidth + borders);
+    },
+    [fullWidth, options.length],
+  );
+
+  const evaluateCompact = React.useCallback(() => {
+    if (!canCollapse) {
+      fullWidthRef.current = null;
+      measuredKeyRef.current = null;
+      if (compactRef.current) setCollapsed(false);
+      return;
+    }
+
+    const container = containerRef.current;
+    if (!container) return;
+
+    const availableWidth = getAvailableWidth(container, Boolean(fullWidth));
+    if (availableWidth === null) return;
+
+    if (measuredKeyRef.current !== contentKey) {
+      fullWidthRef.current = null;
+      if (compactRef.current) {
+        setCollapsed(false);
+        return;
+      }
+    }
+
+    if (!compactRef.current) {
+      const naturalWidth = measureNaturalFullWidth(container);
+      if (naturalWidth <= 0) return;
+      fullWidthRef.current = naturalWidth;
+      measuredKeyRef.current = contentKey;
+    }
+
+    const neededWidth = fullWidthRef.current;
+    if (neededWidth === null) return;
+
+    // 2px hysteresis on expansion avoids sub-pixel rounding flip-flops right
+    // at the threshold.
+    const nextCollapsed = compactRef.current
+      ? availableWidth < neededWidth + 2
+      : availableWidth < neededWidth;
+
+    if (nextCollapsed !== compactRef.current) {
+      setCollapsed(nextCollapsed);
+    }
+  }, [canCollapse, contentKey, fullWidth, measureNaturalFullWidth]);
 
   const measureThumb = React.useCallback(() => {
     if (activeIndex < 0) {
@@ -203,23 +443,46 @@ export const Segmented = (props: SegmentedProps) => {
       width: elRect.width / scale,
       height: elRect.height / scale,
       index: activeIndex,
-      slide: previous !== null && previous.index !== activeIndex,
+      compact: compactRef.current,
+      slide:
+        previous !== null &&
+        previous.index !== activeIndex &&
+        previous.compact === compactRef.current,
     }));
   }, [activeIndex]);
 
   React.useLayoutEffect(() => {
+    compactRef.current = compact;
     // Measures the DOM after it has been committed: there is nothing to
     // derive during render, the geometry does not exist yet.
+    evaluateCompact();
     // oxlint-disable-next-line react/set-state-in-effect -- measures committed DOM, nothing to derive during render
     measureThumb();
-  }, [measureThumb, options.length, size, fullWidth]);
+  }, [evaluateCompact, measureThumb, compact, contentKey]);
 
   React.useEffect(() => {
-    if (!containerRef.current) return;
-    const observer = new ResizeObserver(() => measureThumb());
-    observer.observe(containerRef.current);
+    const container = containerRef.current;
+    if (!container) return;
+    const observer = new ResizeObserver(() => {
+      evaluateCompact();
+      measureThumb();
+    });
+    observer.observe(container);
+    if (canCollapse && container.parentElement) {
+      observer.observe(container.parentElement);
+      const flexParent = getFlexRowParent(container);
+      if (flexParent) {
+        for (const child of Array.from(flexParent.children)) {
+          if (child === container) continue;
+          const style = getComputedStyle(child);
+          if ((Number.parseFloat(style.flexGrow) || 0) === 0) {
+            observer.observe(child);
+          }
+        }
+      }
+    }
     return () => observer.disconnect();
-  }, [measureThumb]);
+  }, [canCollapse, evaluateCompact, measureThumb]);
 
   // One Tab stop per group (WAI-ARIA radio group): the checked option, or
   // the first enabled one when none is checked. The arrow keys move inside.
@@ -288,6 +551,7 @@ export const Segmented = (props: SegmentedProps) => {
       role="radiogroup"
       aria-disabled={disabled || undefined}
       data-slot="segmented"
+      data-compact={compact ? "" : undefined}
       className={cn(
         // `overflow-hidden`: the thumb is placed from measured, fractional
         // rects, and a sub-pixel of it past the box made a scroll container
@@ -297,9 +561,10 @@ export const Segmented = (props: SegmentedProps) => {
         "border-border relative box-border inline-flex items-stretch overflow-hidden rounded-md border p-0.5",
         // `w-fit` rather than nothing: a flex item with an `auto` width is
         // stretched by a column parent, so only an explicit width keeps the
-        // control the size of its labels. `max-w-full` lets a long one wrap
-        // or shrink instead of overflowing.
-        fullWidth ? "flex w-full" : "w-fit max-w-full",
+        // control the size of its labels. No `max-w-full`: clamping the box to
+        // a narrower parent prevents an `overflow-x-auto` ancestor from
+        // scrolling and forces segments narrower than their content.
+        fullWidth ? "flex w-full" : "w-fit",
         variant === "solid" ? "bg-background" : "bg-muted/40",
         sizeClass[size],
         disabled && "opacity-50",
@@ -341,6 +606,63 @@ export const Segmented = (props: SegmentedProps) => {
         const itemDisabled = disabled || opt.disabled;
         const showDivider =
           dividers && index > 0 && !active && index - 1 !== activeIndex;
+        const hasIcon = opt.icon !== undefined && opt.icon !== null;
+        const hasLabel =
+          opt.label !== undefined && opt.label !== null && opt.label !== "";
+        const hasCount = opt.count !== undefined && opt.count !== null;
+
+        const explicitName = opt.tooltip ?? opt.title;
+        const labelText = nodeText(opt.label);
+        const countText = hasCount ? nodeText(opt.count) : undefined;
+        const compactBaseName = explicitName ?? labelText;
+        const explicitAlreadyHasCount =
+          explicitName !== undefined &&
+          countText !== undefined &&
+          explicitName.trim().endsWith(`(${countText})`);
+        const appendCountToName =
+          countText !== undefined &&
+          compactBaseName !== undefined &&
+          !explicitAlreadyHasCount;
+        const compactAriaLabel =
+          compactBaseName !== undefined
+            ? appendCountToName
+              ? `${compactBaseName} (${countText})`
+              : compactBaseName
+            : countText;
+        const tooltipContent: React.ReactNode = compact ? (
+          compactBaseName !== undefined ? (
+            hasCount ? (
+              countText !== undefined ? (
+                appendCountToName ? (
+                  `${compactBaseName} (${countText})`
+                ) : (
+                  compactBaseName
+                )
+              ) : (
+                <>
+                  {compactBaseName} ({opt.count})
+                </>
+              )
+            ) : (
+              compactBaseName
+            )
+          ) : hasLabel ? (
+            hasCount ? (
+              <>
+                {opt.label} ({opt.count})
+              </>
+            ) : (
+              opt.label
+            )
+          ) : (
+            countText
+          )
+        ) : (
+          opt.tooltip
+        );
+
+        const ariaLabel = compact ? compactAriaLabel : explicitName;
+        const nativeTitle = compact || opt.tooltip ? undefined : opt.title;
 
         const button = (
           <button
@@ -356,53 +678,81 @@ export const Segmented = (props: SegmentedProps) => {
             disabled={itemDisabled}
             data-state={active ? "active" : "inactive"}
             data-slot="segmented-item"
-            aria-label={opt.tooltip ?? opt.title}
-            title={opt.tooltip ? undefined : opt.title}
+            aria-label={ariaLabel}
+            title={nativeTitle}
             name={name}
             value={opt.value}
             onClick={() => !itemDisabled && handleSelect(opt.value)}
             onKeyDown={onKeyDown}
             className={cn(
-              "relative z-10 inline-flex min-w-0 items-center justify-center rounded-[calc(var(--radius)-2px)] font-medium whitespace-nowrap",
+              "relative z-10 inline-flex items-center justify-center rounded-[calc(var(--radius)-2px)] font-medium whitespace-nowrap",
               "transition-colors duration-150 ease-in-out",
               "focus-visible:ring-ring/50 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
-              itemPadClass[size],
+              compact ? compactItemPadClass[size] : itemPadClass[size],
               active
                 ? "text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground",
               itemDisabled && "cursor-not-allowed opacity-50",
-              fullWidth && "flex-1",
+              fullWidth ? "flex-1" : "shrink-0",
               showDivider &&
                 "before:bg-border before:absolute before:inset-y-1.5 before:start-0 before:w-px before:content-['']",
             )}
           >
-            {opt.label}
-            {opt.count !== undefined && opt.count !== null && (
-              <span
-                data-slot="segmented-count"
-                className={cn(
-                  "ms-1.5 tabular-nums",
-                  // Derived from the segment's own foreground rather than
-                  // from the resting muted token, which is chosen for a
-                  // different background. At FULL strength: white at `/70`
-                  // over the Blueprint blue primary measured 3.2:1, under
-                  // the 4.5 the Epics e2e holds it to, and at `/85` it is
-                  // still 4.0. `font-normal` keeps it secondary to the label.
-                  active
-                    ? "text-primary-foreground font-normal"
-                    : "text-muted-foreground",
-                )}
-              >
-                {opt.count}
-              </span>
-            )}
+            <span
+              ref={(el) => {
+                contentRefs.current[index] = el;
+              }}
+              className="inline-flex items-center"
+            >
+              {hasIcon && (
+                <span
+                  aria-hidden={compact || hasLabel ? true : undefined}
+                  className={cn(
+                    "inline-flex shrink-0 items-center",
+                    !compact && hasLabel && "me-1.5",
+                  )}
+                >
+                  {opt.icon}
+                </span>
+              )}
+              {!compact && opt.label}
+              {!compact && hasCount && (
+                <span
+                  data-slot="segmented-count"
+                  className={cn(
+                    "ms-1.5 tabular-nums",
+                    // Derived from the segment's own foreground rather than
+                    // from the resting muted token, which is chosen for a
+                    // different background. At FULL strength: white at `/70`
+                    // over the Blueprint blue primary measured 3.2:1, under
+                    // the 4.5 the Epics e2e holds it to, and at `/85` it is
+                    // still 4.0. `font-normal` keeps it secondary to the label.
+                    active
+                      ? "text-primary-foreground font-normal"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {opt.count}
+                </span>
+              )}
+            </span>
           </button>
         );
-        if (!opt.tooltip) return button;
+        const hasTooltip =
+          tooltipContent !== undefined &&
+          tooltipContent !== null &&
+          tooltipContent !== "";
+        // Keep the `<Tooltip>` wrapper mounted whenever `canCollapse` is true
+        // (using `disabled={!hasTooltip}` while expanded) so toggling compact
+        // mode or updating counts never unmounts the `<button>` and drops
+        // keyboard focus or in-flight pointer interactions.
+        if (!canCollapse && !hasTooltip) {
+          return button;
+        }
         return (
-          <Tooltip key={opt.value}>
+          <Tooltip key={opt.value} disabled={!hasTooltip}>
             <TooltipTrigger render={button} />
-            <TooltipContent>{opt.tooltip}</TooltipContent>
+            <TooltipContent>{tooltipContent}</TooltipContent>
           </Tooltip>
         );
       })}

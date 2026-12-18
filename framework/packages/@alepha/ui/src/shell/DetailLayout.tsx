@@ -137,14 +137,8 @@ export const DetailLayout = (props: DetailLayoutProps) => {
     return {
       value: entry.value,
       count: entry.count,
-      label: Icon ? (
-        <span className="inline-flex items-center gap-1.5">
-          <Icon className="size-4" />
-          {entry.label}
-        </span>
-      ) : (
-        entry.label
-      ),
+      icon: Icon ? <Icon className="size-4" /> : undefined,
+      label: entry.label,
     };
   });
 
@@ -223,7 +217,7 @@ export const DetailLayout = (props: DetailLayoutProps) => {
               `Overview` and put four tabs behind a scroll iOS draws no
               scrollbar for. The phone gets `DetailLayoutTabMenu` instead,
               which names the open tab and lists every one at full width. */}
-          <div className="min-w-0 overflow-x-auto py-1 max-md:hidden">
+          <div className="min-w-0 flex-1 overflow-x-auto py-1 max-md:hidden">
             <Segmented
               size="lg"
               options={options}
