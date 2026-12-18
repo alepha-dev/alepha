@@ -35,11 +35,22 @@ import {
 import { Toaster } from "../core/Toaster.tsx";
 import { TooltipProvider } from "../core/Tooltip.tsx";
 import { DialogProvider } from "../core/useDialog.tsx";
-import { ActionErrorToaster, type ActionErrorToasterProps } from "./ActionErrorToaster.tsx";
-import { findOpenPath, type NavGroup, type NavItem, samePath } from "./appShellNav.tsx";
+import {
+  ActionErrorToaster,
+  type ActionErrorToasterProps,
+} from "./ActionErrorToaster.tsx";
+import {
+  findOpenPath,
+  type NavGroup,
+  type NavItem,
+  samePath,
+} from "./appShellNav.tsx";
 import { AppShellSidebarNavItem } from "./AppShellSidebarNavItem.tsx";
 import { AppShellStatefulSidebarTrigger } from "./AppShellStatefulSidebarTrigger.tsx";
-import { NavigationProgress, type NavigationProgressOptions } from "./NavigationProgress.tsx";
+import {
+  NavigationProgress,
+  type NavigationProgressOptions,
+} from "./NavigationProgress.tsx";
 import { SidebarNavAutoClose } from "./SidebarNavAutoClose.tsx";
 
 /**
@@ -58,6 +69,23 @@ export interface AppShellProps {
    * Sidebar navigation groups.
    */
   nav?: NavGroup[];
+  /**
+   * Custom body rendered inside the scrolling `<SidebarContent>` in place of
+   * {@link nav} groups while keeping `brand`, `footerNav` and `sidebarFooter`
+   * in place. `nav` may still be passed alongside it (e.g. for command palette
+   * publishing); nothing in the shell renders `nav` while `sidebarContent` is
+   * provided.
+   *
+   * Collapsed to icons (`collapsible="icon"`): the shell does nothing special
+   * for a custom body; hide nodes that cannot shrink into the icon rail with
+   * the sidebar's `group-data-[collapsible=icon]:hidden` selector.
+   *
+   * Phone sheet: the slot renders inside the mobile sidebar sheet. Because
+   * `SidebarNavAutoClose` only closes the sheet on `<a>` clicks, custom
+   * `<button>` rows inside `sidebarContent` that navigate must call
+   * `useSidebar().setOpenMobile(false)` (or render a `<Link>` / `<a>`).
+   */
+  sidebarContent?: ReactNode;
   /**
    * Navigation items pinned to the sticky sidebar footer (such as Settings).
    * Participates in accordion open-state tracking and collapses to an icon
@@ -213,7 +241,8 @@ export const AppShell = (props: AppShellProps) => {
   const navAccordion = props.navAccordion ?? true;
   const navAnimate = props.navAnimate ?? true;
   const navToggleIcon = props.navToggleIcon ?? "caret";
-  const allNavGroups = footerNav.length > 0 ? [...nav, { items: footerNav }] : nav;
+  const allNavGroups =
+    footerNav.length > 0 ? [...nav, { items: footerNav }] : nav;
   const wantedOpenPath = findOpenPath(allNavGroups);
   const [openPath, setOpenPath] = useState(wantedOpenPath);
   // Follow the active page. Set during render of THIS component, which is the
@@ -267,9 +296,14 @@ export const AppShell = (props: AppShellProps) => {
                 <Fragment key={i}>
                   <BreadcrumbItem className="min-w-0">
                     {last || !crumb.href ? (
-                      <BreadcrumbPage className="truncate">{crumb.label}</BreadcrumbPage>
+                      <BreadcrumbPage className="truncate">
+                        {crumb.label}
+                      </BreadcrumbPage>
                     ) : (
-                      <BreadcrumbLink className="truncate" render={<Link href={crumb.href} />}>
+                      <BreadcrumbLink
+                        className="truncate"
+                        render={<Link href={crumb.href} />}
+                      >
                         {crumb.label}
                       </BreadcrumbLink>
                     )}
@@ -285,7 +319,9 @@ export const AppShell = (props: AppShellProps) => {
       {/* Wrapped rather than spread straight into the header: the actions have
           to be one `shrink-0` unit, and they keep the `gap-2` the header was
           giving them. */}
-      <div className="flex shrink-0 items-center gap-2">{props.topbarActions}</div>
+      <div className="flex shrink-0 items-center gap-2">
+        {props.topbarActions}
+      </div>
     </header>
   );
 
@@ -314,7 +350,9 @@ export const AppShell = (props: AppShellProps) => {
       className={cn(
         props.mainClassName,
         "relative",
-        props.fill ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "flex-1 overflow-auto",
+        props.fill
+          ? "flex min-h-0 flex-1 flex-col overflow-hidden"
+          : "flex-1 overflow-auto",
       )}
     >
       {props.children ?? <NestedView />}
@@ -322,7 +360,9 @@ export const AppShell = (props: AppShellProps) => {
   );
   const renderBody = () => (
     <>
-      {progress !== false && <NavigationProgress {...(progress === true ? {} : progress)} />}
+      {progress !== false && (
+        <NavigationProgress {...(progress === true ? {} : progress)} />
+      )}
       <SidebarProvider
         open={!collapsed}
         onOpenChange={(o: boolean) => setCollapsed(!o)}
@@ -353,28 +393,37 @@ export const AppShell = (props: AppShellProps) => {
                 project switcher lives in `brand` and each app puts its own
                 links in `sidebarFooter`. */}
             <SidebarNavAutoClose>
-              <SidebarHeader className="relative z-10">{props.brand}</SidebarHeader>
+              <SidebarHeader className="relative z-10">
+                {props.brand}
+              </SidebarHeader>
               <SidebarContent className="relative z-10">
-                {nav.map((group, gi) => (
-                  <SidebarGroup key={gi}>
-                    {group.label && <SidebarGroupLabel>{group.label}</SidebarGroupLabel>}
-                    <SidebarGroupContent>
-                      <SidebarMenu>
-                        {group.items.map((item, ii) => (
-                          <AppShellSidebarNavItem
-                            key={item.href ?? `${gi}-${ii}`}
-                            item={item}
-                            path={[gi, ii]}
-                            accordion={navAccordion ? { openPath, setOpenPath } : undefined}
-                            animate={navAnimate}
-                            toggleIcon={navToggleIcon}
-                            navStyle={navStyle}
-                          />
-                        ))}
-                      </SidebarMenu>
-                    </SidebarGroupContent>
-                  </SidebarGroup>
-                ))}
+                {props.sidebarContent ??
+                  nav.map((group, gi) => (
+                    <SidebarGroup key={gi}>
+                      {group.label && (
+                        <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+                      )}
+                      <SidebarGroupContent>
+                        <SidebarMenu>
+                          {group.items.map((item, ii) => (
+                            <AppShellSidebarNavItem
+                              key={item.href ?? `${gi}-${ii}`}
+                              item={item}
+                              path={[gi, ii]}
+                              accordion={
+                                navAccordion
+                                  ? { openPath, setOpenPath }
+                                  : undefined
+                              }
+                              animate={navAnimate}
+                              toggleIcon={navToggleIcon}
+                              navStyle={navStyle}
+                            />
+                          ))}
+                        </SidebarMenu>
+                      </SidebarGroupContent>
+                    </SidebarGroup>
+                  ))}
               </SidebarContent>
               {(footerNav.length > 0 || props.sidebarFooter) && (
                 <SidebarFooter
@@ -391,7 +440,9 @@ export const AppShell = (props: AppShellProps) => {
                           key={item.href ?? `footer-${ii}`}
                           item={item}
                           path={[nav.length, ii]}
-                          accordion={navAccordion ? { openPath, setOpenPath } : undefined}
+                          accordion={
+                            navAccordion ? { openPath, setOpenPath } : undefined
+                          }
                           animate={navAnimate}
                           toggleIcon={navToggleIcon}
                           navStyle={navStyle}
@@ -442,7 +493,9 @@ export const AppShell = (props: AppShellProps) => {
           {renderBody()}
           <Toaster />
           {errorToaster !== false && (
-            <ActionErrorToaster {...(typeof errorToaster === "object" ? errorToaster : {})} />
+            <ActionErrorToaster
+              {...(typeof errorToaster === "object" ? errorToaster : {})}
+            />
           )}
           {/* A temporary password an admin set is replaced before the app
             is used. Mounted nowhere before, so the mark was stored and never
