@@ -69,9 +69,11 @@ export class NeedsYouMetric implements DashboardMetricResolver {
         continue;
       }
       const held = entry.permissions?.get(project.id) ?? [];
+      const grants = (permission: string) =>
+        this.readers.grants(held, permission);
       const sources = this.attention.for(
         entry.capabilities?.get(project.id) ?? fetched?.get(project.id) ?? [],
-        (permission) => this.readers.grants(held, permission),
+        grants,
       );
       const answers = await Promise.all(
         sources.map(async (source) => ({
@@ -80,6 +82,7 @@ export class NeedsYouMetric implements DashboardMetricResolver {
             viewerId: entry.scope.viewerId,
             windowDays: entry.windowDays,
             reads: entry.reads,
+            grants,
           }),
         })),
       );
