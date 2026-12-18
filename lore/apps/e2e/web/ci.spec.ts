@@ -14,11 +14,11 @@ import {
 } from "./_helpers.ts";
 
 /**
- * End-to-end Lore CI web workflow (#Q5510, #E231):
- * - Create & edit a DB-defined CI pipeline from the repository CI tab
+ * End-to-end Lore CI web workflow (#Q5510, #Q5634, #E231):
+ * - Create & edit a DB-defined CI pipeline from Settings > Pipelines
  * - Trigger a manual dispatch and inspect the run detail page & rerun action
  * - Follow an in-app PR commit status check link directly to the CI run/job view
- * - Manage encrypted CI secrets and default CI machine in Settings > General > CI
+ * - Manage encrypted CI secrets and default CI machine in Settings > Pipelines > Options (and legacy /settings/ci redirect)
  */
 
 const gitIn =
@@ -102,8 +102,8 @@ test.describe("Lore CI web UI (#Q5510)", () => {
     await registerAndVerify(page, `ciowner${t}@example.com`, "CiPass123!");
     const { project } = await seedRepoWithBranches(page, "CI Web Project");
 
-    // 1. Open repository CI tab and create a pipeline.
-    await page.goto(`/${project.slug}/code/api/ci`);
+    // 1. Open Settings > Pipelines and create a pipeline.
+    await page.goto(`/${project.slug}/settings/pipelines`);
     await expect(
       page.getByRole("heading", { name: "Pipelines" }),
     ).toBeVisible();
@@ -117,7 +117,7 @@ test.describe("Lore CI web UI (#Q5510)", () => {
     // 2. Dispatch the pipeline manually -> lands on run detail page.
     await page.getByRole("button", { name: "Run" }).click();
     await page.getByRole("button", { name: "Start run" }).click();
-    await page.waitForURL(`**/${project.slug}/code/api/ci/runs/**`);
+    await page.waitForURL(`**/${project.slug}/settings/pipelines/runs/api/**`);
     await expect(page.getByText("#1 Verify")).toBeVisible();
 
     // 3. Trigger Rerun -> creates run #2.
@@ -142,15 +142,16 @@ test.describe("Lore CI web UI (#Q5510)", () => {
 
     await page.goto(`/${project.slug}/code/api/pulls/${pr.number}`);
     const checkLink = page.locator(
-      `a[href^="/${project.slug}/code/api/ci/runs/"]`,
+      `a[href^="/${project.slug}/settings/pipelines/runs/api/"]`,
     );
     await expect(checkLink.first()).toBeVisible();
     await expect(checkLink.first()).not.toHaveAttribute("target", "_blank");
     await checkLink.first().click();
-    await page.waitForURL(`**/${project.slug}/code/api/ci/runs/**`);
+    await page.waitForURL(`**/${project.slug}/settings/pipelines/runs/api/**`);
 
-    // 5. Settings > General > CI: default machine picker & encrypted secrets card.
+    // 5. Settings > Pipelines > Options (via legacy /settings/ci redirect): default machine picker & encrypted secrets card.
     await page.goto(`/${project.slug}/settings/ci`);
+    await page.waitForURL(`**/${project.slug}/settings/pipelines/options`);
     await expect(page.getByText("Default CI machine")).toBeVisible();
     await expect(page.getByText("CI secrets", { exact: true })).toBeVisible();
   });
