@@ -129,7 +129,7 @@ describe("ProjectController reads through relations", () => {
     ).rejects.toThrow();
   });
 
-  it("getProjectUsers returns every member exactly once", async ({
+  it("getProjectUsers returns every member exactly once with joinedAt", async ({
     expect,
   }) => {
     const owner = await createTestUser(ctx);
@@ -143,12 +143,16 @@ describe("ProjectController reads through relations", () => {
     await createTestMemberByProjectId(ctx.alepha, created.data.id, member.id);
 
     const response = await ctx.projectController.getProjectUsers.fetch(
-      { params: { id: created.data.id } },
+      { params: { id: created.data.id }, query: { ranks: true } },
       { user: owner },
     );
 
     const ids = response.data.map((u) => u.id).sort();
     expect(ids).toEqual([owner.id, member.id].sort());
+    for (const user of response.data) {
+      expect(user.joinedAt).toBeTypeOf("string");
+      expect(Number.isNaN(Date.parse(user.joinedAt!))).toBe(false);
+    }
   });
 
   it("getProjectUsers lists only the creator when nobody else is a member", async ({
