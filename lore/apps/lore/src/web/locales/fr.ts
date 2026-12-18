@@ -25,6 +25,7 @@ export default {
   "assistant.inspector.open": "Afficher les détails de la session",
   "assistant.inspector.close": "Fermer les détails de la session",
   "assistant.group.pinned": "Épinglées",
+  "assistant.group.dropToPin": "Déposer ici",
   "assistant.group.today": "Aujourd'hui",
   "assistant.group.yesterday": "Hier",
   "assistant.group.older": "Plus anciennes",

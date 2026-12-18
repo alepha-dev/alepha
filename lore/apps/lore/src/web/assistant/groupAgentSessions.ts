@@ -59,6 +59,7 @@ export const groupAgentSessions = (
     now?: Date;
     locale?: string;
     hasMore?: boolean;
+    includeEmptyPinned?: boolean;
   } = {},
 ): AgentSessionGroup[] => {
   const now = options.now ?? new Date();
@@ -116,7 +117,7 @@ export const groupAgentSessions = (
   older.sort(byUpdatedDesc);
 
   const groups: AgentSessionGroup[] = [];
-  if (pinned.length > 0) {
+  if (pinned.length > 0 || options.includeEmptyPinned) {
     groups.push({
       key: "pinned",
       kind: "pinned",
