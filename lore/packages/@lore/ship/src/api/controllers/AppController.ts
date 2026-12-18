@@ -5,6 +5,7 @@ import {
   auditScope,
 } from "@lore/core/api";
 import {
+  acceptedRuntimes,
   type Account,
   accounts,
   appNameSchema,
@@ -20,6 +21,7 @@ import { $action, BadRequestError, okSchema } from "alepha/server";
 
 import { type AppInstance, appInstances } from "../entities/appInstances.ts";
 import { appSecrets } from "../entities/appSecrets.ts";
+import { type Artifact, artifacts } from "../entities/artifacts.ts";
 import { type Sigil, sigils } from "../entities/sigils.ts";
 import { stackEnvironments } from "../entities/stackEnvironments.ts";
 import { stacks } from "../entities/stacks.ts";
@@ -73,6 +75,7 @@ export class AppController {
   protected stackEnvironments = $repository(stackEnvironments);
   protected stacks = $repository(stacks);
   protected secretRows = $repository(appSecrets);
+  protected artifactRows = $repository(artifacts);
   protected personaModes = $inject(AppPersonaModeService);
   protected protection = $inject(AppProtectionService);
   protected redeploys = $inject(AppRedeployService);
@@ -142,6 +145,7 @@ export class AppController {
 
       const items = await this.toResources(rows, {
         behind: !query.brief,
+        upgradeEligibility: !query.brief,
       });
       return {
         items,
@@ -886,7 +890,7 @@ export class AppController {
    */
   protected async toResources(
     rows: AppInstance[],
-    options: { behind?: boolean } = {},
+    options: { behind?: boolean; upgradeEligibility?: boolean } = {},
   ): Promise<AppInstanceResource[]> {
     if (rows.length === 0) {
       return [];
@@ -919,6 +923,7 @@ export class AppController {
       monitors,
       behind,
       gateRows,
+      latestArchives,
     ] = await Promise.all([
       sigilIds.length
         ? this.sigils.findMany({ where: { id: { inArray: sigilIds } } })
@@ -954,6 +959,19 @@ export class AppController {
           key: { inArray: ["SITE_GATE_USERNAME", "SITE_GATE_PASSWORD"] },
         },
       }),
+      // Runnable `latest` archives for the project (#Q5568): one batched read
+      // when `listApps` runs non-brief, skipped on `brief` reads so project
+      // switches pay no extra round trip.
+      options.upgradeEligibility
+        ? this.artifactRows.findMany({
+            where: {
+              projectId: { eq: rows[0]?.projectId as number },
+              tag: { eq: ArtifactService.MUTABLE_TAG },
+              format: { eq: ArtifactService.ARCHIVE },
+            },
+            columns: ["app", "runtime", "runtimes", "sha256"],
+          })
+        : Promise.resolve(undefined),
     ]);
     const gates = new Map<string, { username?: string; password: boolean }>();
     for (const secret of gateRows) {
@@ -963,16 +981,29 @@ export class AppController {
       gates.set(secret.instanceId, gate);
     }
 
+    const latestByApp = new Map<
+      string,
+      Array<Pick<Artifact, "app" | "runtime" | "runtimes" | "sha256">>
+    >();
+    if (latestArchives) {
+      for (const archive of latestArchives) {
+        const list = latestByApp.get(archive.app);
+        if (list) list.push(archive);
+        else latestByApp.set(archive.app, [archive]);
+      }
+    }
+
     const bySigil = new Map(sigilRows.map((row) => [row.id, row]));
     const byMachine = new Map(machineList.map((row) => [row.id, row]));
     const byAccount = new Map(accountRows.map((row) => [row.id, row]));
 
     return rows.map((row) => {
+      const deployedBuild = deployedBuilds.get(row.id);
       const resource = this.project(
         row,
         row.sigilId ? bySigil.get(row.sigilId) : undefined,
         row.machineId ? byMachine.get(row.machineId) : undefined,
-        deployedBuilds.get(row.id),
+        deployedBuild,
         row.stackEnvironmentId
           ? stackSummaries.get(row.stackEnvironmentId)
           : undefined,
@@ -988,8 +1019,60 @@ export class AppController {
           : {}),
         ...(monitor ? { monitor } : {}),
         ...(count === undefined ? {} : { behind: count }),
+        ...(latestArchives === undefined
+          ? {}
+          : {
+              canUpgradeLatest: this.canUpgradeLatestOf(
+                row,
+                deployedBuild,
+                latestByApp,
+              ),
+            }),
       };
     });
+  }
+
+  /**
+   * Whether `startDeploy({ tag: "latest" })` has a runnable `latest` archive
+   * for this copy that differs from what it is currently running (#Q5568).
+   * Mirrors `DeployService.queue`'s `acceptedRuntimes` archive preference order.
+   */
+  protected canUpgradeLatestOf(
+    row: AppInstance,
+    deployed: DeployedBuild | undefined,
+    latestByApp: Map<
+      string,
+      Array<Pick<Artifact, "app" | "runtime" | "runtimes" | "sha256">>
+    >,
+  ): boolean {
+    const targetType =
+      row.machineId || row.stackEnvironmentId
+        ? ("bay" as const)
+        : row.accountId
+          ? ("cloudflare" as const)
+          : undefined;
+    if (!targetType) return false;
+
+    const appArchives = latestByApp.get(row.app);
+    if (!appArchives?.length) return false;
+
+    const accepted = acceptedRuntimes(targetType);
+    const selected = accepted
+      .map(
+        (runtime) =>
+          appArchives.find((it) => it.runtime === runtime) ??
+          appArchives.find((it) =>
+            ArtifactService.runtimesOf(it).includes(runtime),
+          ),
+      )
+      .find((it) => it !== undefined);
+    if (!selected) return false;
+
+    return (
+      !deployed ||
+      deployed.tag !== ArtifactService.MUTABLE_TAG ||
+      deployed.sha256 !== selected.sha256
+    );
   }
 
   /**

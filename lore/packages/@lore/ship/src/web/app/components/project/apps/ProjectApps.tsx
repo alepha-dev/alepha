@@ -1,5 +1,11 @@
 import { Badge, TimeAgo, Button, Skeleton } from "@alepha/ui";
-import { DataTable, type DataTableFilterFields } from "@alepha/ui/table";
+import {
+  type BulkAction,
+  type BulkActionContext,
+  DataTable,
+  type DataTableFilterFields,
+  type RowActionEntry,
+} from "@alepha/ui/table";
 import {
   SubscriptionBell,
   capabilityOption,
@@ -12,6 +18,7 @@ import { useClient, useInject, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 import {
+  ArrowUpCircle,
   Boxes,
   ExternalLink,
   Layers,
@@ -35,6 +42,7 @@ import AppStatusDot from "./AppStatusDot.tsx";
 import AppUptimeCell from "./AppUptimeCell.tsx";
 import { appUrl, appUrlLabel } from "./appUrl.ts";
 import { useDeleteApps } from "./useDeleteApps.ts";
+import { useUpgradeApps } from "./useUpgradeApps.ts";
 
 /**
  * Every deployed copy of every app, in one flat table.
@@ -126,12 +134,13 @@ const ProjectApps = () => {
     [monitorApi, project?.id, uptimeOn],
   );
 
-  // The Version column's "N behind" badges (#Q5169). The project loader's
-  // list is `brief`, since counting them reads every quest with recorded
-  // commits, so the table asks for them here, after its first paint, the
-  // way the Uptime column does: the list never waits on them.
+  // The Version column's "N behind" badges (#Q5169) and each copy's
+  // "Upgrade to latest" eligibility (#Q5568). The project loader's list is
+  // `brief`, since counting them reads every quest with recorded commits and
+  // latest archives, so the table asks for them here, after its first paint,
+  // the way the Uptime column does: the list never waits on them.
   const appApi = useClient<AppController>();
-  const behind = useQuery(
+  const listDetails = useQuery(
     {
       enabled: Boolean(project && instances?.length),
       key: ["app-behind", project?.id],
@@ -140,21 +149,106 @@ const ProjectApps = () => {
         const { items } = await appApi.listApps({
           params: { projectId: project.id },
         });
-        return new Map(items.map((item) => [item.id, item.behind]));
+        return {
+          behind: new Map(items.map((item) => [item.id, item.behind])),
+          canUpgradeLatest: new Map(
+            items.map((item) => [item.id, item.canUpgradeLatest]),
+          ),
+        };
       },
       onError: () => {},
     },
     [appApi, project?.id, instances?.length],
   );
 
+  const isUpgradeEligible = (row: AppInstanceResource): boolean =>
+    listDetails.data?.canUpgradeLatest.get(row.id) ??
+    row.canUpgradeLatest === true;
+
+  // Bulk & single-copy Upgrade to latest (#Q5568), gated independently from
+  // Delete on `ship.deploy` + `deploy:manage`.
+  const upgradeApps = useUpgradeApps({
+    isEligible: isUpgradeEligible,
+    onDone: () => listDetails.refetch(),
+  });
+
   if (!project) {
     return null;
   }
 
-  // Creating an instance is owner-only server-side, so the action is hidden
-  // rather than shown and refused. A member reads the list and does not add to
-  // it.
+  // Creating/deleting an instance is gated on `app:manage`; upgrading copies
+  // to `latest` is gated independently on `ship.deploy` + `deploy:manage`
+  // (#Q5568), matching `DeployController.deployGate()`.
   const isOwner = can("app:manage");
+  const canDelete = isOwner && deleteApps.can;
+  const canUpgrade =
+    capabilityOption(project, "ship", "deploy") &&
+    can("deploy:manage") &&
+    upgradeApps.can;
+  const actionBusy = deleteApps.busy || upgradeApps.busy;
+  const bulkActions: BulkAction<AppInstanceResource>[] = [
+    ...(canUpgrade
+      ? [
+          {
+            icon: ArrowUpCircle,
+            label: tr("apps.upgrade.action"),
+            visible: (selected: AppInstanceResource[]) =>
+              !actionBusy && selected.some((row) => isUpgradeEligible(row)),
+            count: (selected: AppInstanceResource[]) =>
+              selected.filter((row) => isUpgradeEligible(row)).length,
+            onClick: async (
+              selected: AppInstanceResource[],
+              ctx: BulkActionContext<AppInstanceResource>,
+            ) => {
+              const result = await upgradeApps.upgrade(selected);
+              if (result.ok && result.value === true) ctx.clearSelection();
+            },
+          },
+        ]
+      : []),
+    ...(canDelete
+      ? [
+          {
+            icon: Trash2,
+            label: tr("board.bulk.delete"),
+            destructive: true,
+            visible: () => !actionBusy,
+            onClick: async (
+              selected: AppInstanceResource[],
+              ctx: BulkActionContext<AppInstanceResource>,
+            ) => {
+              if (await deleteApps.remove(selected)) ctx.clearSelection();
+            },
+          },
+        ]
+      : []),
+  ];
+  const rowActions =
+    canUpgrade || canDelete
+      ? (row: AppInstanceResource): RowActionEntry<AppInstanceResource>[] => [
+          ...(canUpgrade && isUpgradeEligible(row)
+            ? [
+                {
+                  icon: ArrowUpCircle,
+                  label: tr("apps.upgrade.action"),
+                  disabled: () => actionBusy,
+                  onClick: () => void upgradeApps.upgrade([row]),
+                },
+              ]
+            : []),
+          ...(canDelete
+            ? [
+                {
+                  icon: Trash2,
+                  label: tr("app.settings.delete.action"),
+                  destructive: true,
+                  disabled: () => actionBusy,
+                  onClick: () => void deleteApps.remove([row]),
+                },
+              ]
+            : []),
+        ]
+      : undefined;
   const now = dateTime.nowMillis();
 
   /**
@@ -455,39 +549,11 @@ const ProjectApps = () => {
           return true;
         }}
         onRowClick={openInstance}
-        // Delete is owner-only server-side (`app:manage`), so neither the
-        // checkboxes nor the row menu appear for a reader who would be
-        // refused. The checkbox column exists because this array is not
-        // empty.
-        bulkActions={
-          isOwner && deleteApps.can
-            ? [
-                {
-                  icon: Trash2,
-                  label: tr("board.bulk.delete"),
-                  destructive: true,
-                  visible: () => !deleteApps.busy,
-                  onClick: async (selected, ctx) => {
-                    if (await deleteApps.remove(selected)) ctx.clearSelection();
-                  },
-                },
-              ]
-            : undefined
-        }
-        rowActions={
-          isOwner && deleteApps.can
-            ? () => [
-                {
-                  icon: Trash2,
-                  label: tr("app.settings.delete.action"),
-                  destructive: true,
-                  disabled: () => deleteApps.busy,
-                  onClick: (row: AppInstanceResource) =>
-                    void deleteApps.remove([row]),
-                },
-              ]
-            : undefined
-        }
+        // Upgrade is gated on `ship.deploy` + `deploy:manage`, Delete on
+        // `app:manage`: neither checkboxes nor the row menu appear for a
+        // reader who holds neither.
+        bulkActions={bulkActions.length > 0 ? bulkActions : undefined}
+        rowActions={rowActions}
         columns={{
           // ⚠️ No width class here, and that is a decision rather than an
           // omission. It carried `w-full max-w-0 min-w-40`, the idiom the
@@ -559,7 +625,8 @@ const ProjectApps = () => {
                   {/* How many done quests this copy does not run yet
                       (#E154). No badge when its set is unknown or partial:
                       a count would be a guess. */}
-                  {(behind.data?.get(instance.id) ?? instance.behind) ? (
+                  {(listDetails.data?.behind.get(instance.id) ??
+                  instance.behind) ? (
                     <Badge
                       variant="outline"
                       className="shrink-0 text-xs"
@@ -568,7 +635,8 @@ const ProjectApps = () => {
                       {tr("apps.table.behind", {
                         args: [
                           String(
-                            behind.data?.get(instance.id) ?? instance.behind,
+                            listDetails.data?.behind.get(instance.id) ??
+                              instance.behind,
                           ),
                         ],
                       })}

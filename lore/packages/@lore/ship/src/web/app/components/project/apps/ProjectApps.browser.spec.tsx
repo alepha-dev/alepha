@@ -93,6 +93,27 @@ class FakeLinkProvider extends LinkProvider {
   running: string[] = [];
 
   /**
+   * Every `startDeploy` call recorded as `{ instanceId, tag }` (#Q5568).
+   */
+  deployed: Array<{ instanceId: string; tag: string }> = [];
+
+  /**
+   * Instance ids `startDeploy` should reject with a server error message.
+   */
+  deployErrors: Record<string, string> = {};
+
+  /**
+   * Optional non-brief `listApps` items returned to the table's details query.
+   */
+  listAppsItems?: AppInstanceResource[];
+  listAppsCalls = 0;
+
+  /**
+   * Whether `startDeploy.can()` reports true (mirrors app-scope action gate).
+   */
+  canStartDeploy = true;
+
+  /**
    * What `listMonitors` answers, once `releaseMonitors` lets it.
    */
   monitors: unknown[] = [];
@@ -146,8 +167,35 @@ class FakeLinkProvider extends LinkProvider {
                       this.deleted.push(copy);
                       return { ok: true };
                     }
-                  : async () => ({});
-          fn.can = () => true;
+                  : key === "startDeploy"
+                    ? async (request: {
+                        params: { instanceId: string };
+                        body: { tag: string };
+                      }) => {
+                        const errorMessage =
+                          this.deployErrors[request.params.instanceId];
+                        if (errorMessage) {
+                          throw new AlephaError(errorMessage);
+                        }
+                        this.deployed.push({
+                          instanceId: request.params.instanceId,
+                          tag: request.body.tag,
+                        });
+                        return {
+                          id: "00000000-0000-4000-8000-0000000000d1",
+                          status: "queued",
+                        };
+                      }
+                    : key === "listApps"
+                      ? async () => {
+                          this.listAppsCalls += 1;
+                          return {
+                            items: this.listAppsItems ?? [],
+                            apps: [],
+                          };
+                        }
+                      : async () => ({});
+          fn.can = () => (key === "startDeploy" ? this.canStartDeploy : true);
           return fn;
         },
       },
@@ -175,7 +223,21 @@ describe("the Apps list", () => {
 
   const mount = async (
     instances: AppInstanceResource[] | undefined,
-    { owner = true, uptime = true }: { owner?: boolean; uptime?: boolean } = {},
+    {
+      owner = true,
+      uptime = true,
+      deploy = true,
+      canStartDeploy = true,
+      permissions,
+      listAppsItems,
+    }: {
+      owner?: boolean;
+      uptime?: boolean;
+      deploy?: boolean;
+      canStartDeploy?: boolean;
+      permissions?: string[];
+      listAppsItems?: AppInstanceResource[];
+    } = {},
   ) => {
     const alepha = Alepha.create()
       .with(AlephaLogger)
@@ -190,26 +252,38 @@ describe("the Apps list", () => {
       .with(ShipI18n);
     alepha.inject(Routes);
     await alepha.start();
+    const fakeLinks = alepha.inject(FakeLinkProvider);
+    fakeLinks.canStartDeploy = canStartDeploy;
+    if (listAppsItems) {
+      fakeLinks.listAppsItems = listAppsItems;
+    }
 
     // ⚠️ "A plain member" is a PERMISSION SET now, not a boolean on the
     // membership row: every write control in the project UI asks
     // `useRank().can(...)`, which reads the effective set the server computed.
     alepha.store.set(
       currentProjectAtom,
-      (owner
-        ? uptime
-          ? aProject
+      (permissions
+        ? projectFixture({
+            title: "Alepha",
+            slug: "alepha",
+            permissions,
+            options: { ship: { uptime, deploy } },
+          })
+        : owner
+          ? uptime && deploy
+            ? aProject
+            : projectFixture({
+                title: "Alepha",
+                slug: "alepha",
+                options: { ship: { uptime, deploy } },
+              })
           : projectFixture({
               title: "Alepha",
               slug: "alepha",
-              options: { ship: { uptime: false } },
-            })
-        : projectFixture({
-            title: "Alepha",
-            slug: "alepha",
-            permissions: ["project:read", "app:read"],
-            rank: { key: "member", name: "Member" },
-          })) as never,
+              permissions: ["project:read", "app:read"],
+              rank: { key: "member", name: "Member" },
+            })) as never,
     );
     alepha.store.set(currentProjectMemberAtom, {
       id: "00000000-0000-4000-8000-000000000003",
@@ -983,6 +1057,301 @@ describe("the Apps list", () => {
       expect(rowText(view)).toHaveLength(1);
       expect(screen.queryByRole("columnheader", { name: "Uptime" })).toBeNull();
       expect(screen.queryByTestId("apps-uptime-loading")).toBeNull();
+    });
+  });
+
+  /**
+   * Bulk and single-copy Upgrade to latest (#Q5568): gated on `ship.deploy` +
+   * `deploy:manage` independently from `app:manage`, shows eligible count on
+   * mixed selections, confirms with touched and skipped copies, calls
+   * `startDeploy({ tag: "latest" })` only for eligible copies, and surfaces
+   * server refusal messages on partial/total failures.
+   */
+  describe("upgrade to latest (#Q5568)", () => {
+    it("allows a deployer without app:manage to select and bulk-upgrade eligible copies while hiding Delete", async ({
+      expect,
+    }) => {
+      const eligibleA = anInstance("api", "staging", {
+        version: "latest",
+        behind: 1,
+      });
+      const eligibleB = anInstance("web", "staging", {
+        version: "latest",
+        behind: 2,
+      });
+      const ineligible = anInstance("docs", "production", {
+        version: "latest",
+      });
+
+      const { alepha, view } = await mount([eligibleA, eligibleB, ineligible], {
+        permissions: ["project:read", "app:read", "deploy:manage"],
+        listAppsItems: [
+          { ...eligibleA, canUpgradeLatest: true },
+          { ...eligibleB, canUpgradeLatest: true },
+          { ...ineligible, canUpgradeLatest: false },
+        ],
+      });
+      const fake = alepha.inject(FakeLinkProvider);
+      await waitFor(() => expect(fake.listAppsCalls).toBeGreaterThan(0));
+
+      // Select all three rows (2 eligible + 1 ineligible).
+      for (const row of view.container.querySelectorAll("tbody tr")) {
+        fireEvent.click(within(row as HTMLElement).getByRole("checkbox"));
+      }
+
+      // Delete is hidden without app:manage; Upgrade to latest shows eligible count (2).
+      expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+      const upgradeButton = await screen.findByRole("button", {
+        name: /Upgrade to latest.*2/,
+      });
+      fireEvent.click(upgradeButton);
+
+      // Confirm dialog names both eligible copies and the skipped one.
+      const confirm = await screen.findByRole("alertdialog");
+      expect(confirm.textContent).toContain("Upgrade 2 apps to latest?");
+      expect(confirm.textContent).toContain("api/staging");
+      expect(confirm.textContent).toContain("web/staging");
+      expect(confirm.textContent).toContain(
+        "Skipped (cannot be upgraded): docs/production.",
+      );
+
+      // Cancelling fires no deploy and keeps selection intact.
+      fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      expect(fake.deployed).toEqual([]);
+
+      // Re-open and confirm.
+      fireEvent.click(
+        await screen.findByRole("button", { name: /Upgrade to latest.*2/ }),
+      );
+      const confirmAgain = await screen.findByRole("alertdialog");
+      fireEvent.click(
+        within(confirmAgain).getByRole("button", { name: "Upgrade 2 apps" }),
+      );
+
+      await waitFor(() =>
+        expect(fake.deployed).toEqual([
+          { instanceId: eligibleA.id, tag: "latest" },
+          { instanceId: eligibleB.id, tag: "latest" },
+        ]),
+      );
+      await waitFor(() =>
+        expect(document.body.textContent).toContain(
+          "Deployments of latest queued for 2 apps.",
+        ),
+      );
+      // Refetched after upgrade and selection cleared.
+      expect(fake.listAppsCalls).toBeGreaterThanOrEqual(2);
+    });
+
+    it("hides Upgrade to latest when ship.deploy is off, when deploy:manage is absent, or when no selected copy is eligible", async ({
+      expect,
+    }) => {
+      const eligible = anInstance("api", "staging", { canUpgradeLatest: true });
+      const ineligible = anInstance("docs", "production", {
+        canUpgradeLatest: false,
+      });
+
+      // 1. ship.deploy off
+      const off = await mount([eligible], { deploy: false });
+      fireEvent.click(
+        within(
+          off.view.container.querySelector("tbody tr") as HTMLElement,
+        ).getByRole("checkbox"),
+      );
+      expect(
+        await screen.findByRole("button", { name: "Delete" }),
+      ).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: /Upgrade to latest/ }),
+      ).toBeNull();
+      off.view.unmount();
+
+      // 2. app:manage without deploy:manage
+      const noPerm = await mount([eligible], {
+        permissions: ["project:read", "app:read", "app:manage"],
+      });
+      fireEvent.click(
+        within(
+          noPerm.view.container.querySelector("tbody tr") as HTMLElement,
+        ).getByRole("checkbox"),
+      );
+      expect(
+        await screen.findByRole("button", { name: "Delete" }),
+      ).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: /Upgrade to latest/ }),
+      ).toBeNull();
+      noPerm.view.unmount();
+
+      // 3. Only ineligible row selected
+      const noneFit = await mount([ineligible]);
+      fireEvent.click(
+        within(
+          noneFit.view.container.querySelector("tbody tr") as HTMLElement,
+        ).getByRole("checkbox"),
+      );
+      expect(
+        await screen.findByRole("button", { name: "Delete" }),
+      ).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: /Upgrade to latest/ }),
+      ).toBeNull();
+      noneFit.view.unmount();
+
+      // 4. App-scope startDeploy action gate off
+      const gateOff = await mount([eligible], { canStartDeploy: false });
+      fireEvent.click(
+        within(
+          gateOff.view.container.querySelector("tbody tr") as HTMLElement,
+        ).getByRole("checkbox"),
+      );
+      expect(
+        await screen.findByRole("button", { name: "Delete" }),
+      ).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: /Upgrade to latest/ }),
+      ).toBeNull();
+      gateOff.view.unmount();
+    });
+
+    it("surfaces singular and plural failure titles when every upgrade fails", async ({
+      expect,
+    }) => {
+      // Single copy fails -> singular title.
+      const one = anInstance("api", "staging", { canUpgradeLatest: true });
+      const single = await mount([one]);
+      single.alepha.inject(FakeLinkProvider).deployErrors[one.id] =
+        "Machine ovh-1 is offline.";
+      fireEvent.click(
+        within(
+          single.view.container.querySelector("tbody tr") as HTMLElement,
+        ).getByRole("checkbox"),
+      );
+      fireEvent.click(
+        await screen.findByRole("button", { name: /Upgrade to latest.*1/ }),
+      );
+      fireEvent.click(
+        within(await screen.findByRole("alertdialog")).getByRole("button", {
+          name: "Upgrade to latest",
+        }),
+      );
+      const singleAlert = await screen.findByRole("alertdialog", {
+        name: "Upgrade could not be started",
+      });
+      expect(singleAlert.textContent).toContain(
+        "api/staging: Machine ovh-1 is offline.",
+      );
+      single.view.unmount();
+
+      // Two copies fail -> plural title with count.
+      const a = anInstance("api", "staging", { canUpgradeLatest: true });
+      const b = anInstance("web", "staging", { canUpgradeLatest: true });
+      const both = await mount([a, b]);
+      const fake = both.alepha.inject(FakeLinkProvider);
+      fake.deployErrors[a.id] = "Machine ovh-1 is offline.";
+      fake.deployErrors[b.id] = "No latest archive.";
+      for (const row of both.view.container.querySelectorAll("tbody tr")) {
+        fireEvent.click(within(row as HTMLElement).getByRole("checkbox"));
+      }
+      fireEvent.click(
+        await screen.findByRole("button", { name: /Upgrade to latest.*2/ }),
+      );
+      fireEvent.click(
+        within(await screen.findByRole("alertdialog")).getByRole("button", {
+          name: "Upgrade 2 apps",
+        }),
+      );
+      const bothAlert = await screen.findByRole("alertdialog", {
+        name: "2 upgrades could not be started",
+      });
+      expect(bothAlert.textContent).toContain(
+        "api/staging: Machine ovh-1 is offline.",
+      );
+      expect(bothAlert.textContent).toContain(
+        "web/staging: No latest archive.",
+      );
+      both.view.unmount();
+    });
+
+    it("surfaces every server refusal message on partial failure", async ({
+      expect,
+    }) => {
+      const okCopy = anInstance("api", "staging", { canUpgradeLatest: true });
+      const badCopy = anInstance("web", "staging", { canUpgradeLatest: true });
+
+      const { alepha, view } = await mount([okCopy, badCopy]);
+      const fake = alepha.inject(FakeLinkProvider);
+      fake.deployErrors[badCopy.id] = "Machine ovh-1 is offline.";
+
+      for (const row of view.container.querySelectorAll("tbody tr")) {
+        fireEvent.click(within(row as HTMLElement).getByRole("checkbox"));
+      }
+      fireEvent.click(
+        await screen.findByRole("button", { name: /Upgrade to latest.*2/ }),
+      );
+      fireEvent.click(
+        within(await screen.findByRole("alertdialog")).getByRole("button", {
+          name: "Upgrade 2 apps",
+        }),
+      );
+
+      const alert = await screen.findByRole("alertdialog", {
+        name: "Upgraded 1 of 2 apps",
+      });
+      expect(alert.textContent).toContain(
+        "web/staging: Machine ovh-1 is offline.",
+      );
+      expect(fake.deployed).toEqual([{ instanceId: okCopy.id, tag: "latest" }]);
+    });
+
+    it("offers single-copy Upgrade to latest in the row menu only when eligible", async ({
+      expect,
+    }) => {
+      const eligible = anInstance("api", "staging", { canUpgradeLatest: true });
+      const ineligible = anInstance("docs", "production", {
+        canUpgradeLatest: false,
+      });
+
+      const { alepha, view } = await mount([eligible, ineligible]);
+      const fake = alepha.inject(FakeLinkProvider);
+
+      const ineligibleRow = [
+        ...view.container.querySelectorAll("tbody tr"),
+      ].find((row) => row.textContent?.includes("docs"))!;
+      fireEvent.click(
+        within(ineligibleRow as HTMLElement).getByRole("button", {
+          name: "Open row actions",
+        }),
+      );
+      expect(
+        await screen.findByRole("menuitem", { name: "Delete" }),
+      ).toBeTruthy();
+      expect(
+        screen.queryByRole("menuitem", { name: "Upgrade to latest" }),
+      ).toBeNull();
+
+      const eligibleRow = [...view.container.querySelectorAll("tbody tr")].find(
+        (row) => row.textContent?.includes("api"),
+      )!;
+      fireEvent.click(
+        within(eligibleRow as HTMLElement).getByRole("button", {
+          name: "Open row actions",
+        }),
+      );
+      fireEvent.click(
+        await screen.findByRole("menuitem", { name: "Upgrade to latest" }),
+      );
+      const confirm = await screen.findByRole("alertdialog");
+      expect(confirm.textContent).toContain("Upgrade api/staging to latest?");
+      fireEvent.click(
+        within(confirm).getByRole("button", { name: "Upgrade to latest" }),
+      );
+      await waitFor(() =>
+        expect(fake.deployed).toEqual([
+          { instanceId: eligible.id, tag: "latest" },
+        ]),
+      );
     });
   });
 });
