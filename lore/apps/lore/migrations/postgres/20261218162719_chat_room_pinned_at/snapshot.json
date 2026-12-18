@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d61815d7-482b-49f1-94fe-0009320e1518",
+  "prevIds": ["f086b72d-954e-4b93-898d-d086cbba19b2"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "chat_rooms", "pinned_at"],
+      "writes": [
+        "s|col|public.chat_rooms.pinned_at",
+        "n|col|public.chat_rooms.pinned_at",
+        "e|col|public.chat_rooms.pinned_at"
+      ],
+      "reads": ["n|tbl|public.chat_rooms", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_rooms",
+        "name": "pinned_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -43,6 +43,14 @@ export interface AssistantConversationResource {
   agent: string;
   status: "running" | "paused" | "idle";
   warm: boolean;
+  pinned: boolean;
+  pinnedAt?: string;
+}
+
+export interface AssistantConversationPage {
+  items: AssistantConversationResource[];
+  hasMore: boolean;
+  nextCursor?: string;
 }
 
 export interface AssistantSendResult {
@@ -161,26 +169,60 @@ export class ChatPersonalRoomService {
   }
 
   /**
-   * Lists the member's float conversations in `projectId` for `agentId` (or
-   * Lore when omitted), newest activity first (#Q4884, #Q4898).
+   * Lists the member's float / Agents conversations in `projectId` for
+   * `agentId` (or Lore when omitted), newest activity first (#Q4884, #Q4898,
+   * #Q5590).
+   *
+   * On the first page (`before` omitted), every pinned conversation for this
+   * agent is always included even past `MAX_HISTORY`, followed by up to
+   * `MAX_HISTORY` unpinned conversations. When `before` is provided, pages
+   * older unpinned conversations with `updatedAt < before`.
    */
   public async listConversations(
     projectId: number,
     userId: string,
     agentId?: string,
-  ): Promise<AssistantConversationResource[]> {
+    before?: string,
+  ): Promise<AssistantConversationPage> {
     const agentKey = agentId ?? "lore";
-    const rooms = await this.rooms.findMany({
-      where: {
-        projectId: { eq: projectId },
-        personalOf: { eq: userId },
-        agent: { eq: agentKey },
-      },
-      orderBy: [{ column: "updatedAt", direction: "desc" }],
-      limit: ChatPersonalRoomService.MAX_HISTORY,
-    });
+    const baseWhere = {
+      projectId: { eq: projectId },
+      personalOf: { eq: userId },
+      agent: { eq: agentKey },
+    };
+
+    const [pinnedRooms, unpinnedPage] = await Promise.all([
+      before
+        ? Promise.resolve<ChatRoom[]>([])
+        : this.rooms.findMany({
+            where: {
+              ...baseWhere,
+              pinnedAt: { isNotNull: true },
+            },
+            orderBy: [{ column: "pinnedAt", direction: "desc" }],
+          }),
+      this.rooms.findMany({
+        where: {
+          ...baseWhere,
+          pinnedAt: { isNull: true },
+          ...(before ? { updatedAt: { lt: before } } : {}),
+        },
+        orderBy: [{ column: "updatedAt", direction: "desc" }],
+        limit: ChatPersonalRoomService.MAX_HISTORY + 1,
+      }),
+    ]);
+
+    const hasMore = unpinnedPage.length > ChatPersonalRoomService.MAX_HISTORY;
+    const unpinnedRooms = hasMore
+      ? unpinnedPage.slice(0, ChatPersonalRoomService.MAX_HISTORY)
+      : unpinnedPage;
+    const nextCursor = hasMore
+      ? unpinnedRooms[unpinnedRooms.length - 1]?.updatedAt
+      : undefined;
+    const rooms = [...pinnedRooms, ...unpinnedRooms];
+
     if (rooms.length === 0) {
-      return [];
+      return { items: [], hasMore: false };
     }
     const roomIds = rooms.map((r) => r.id);
     const sessionRows = await this.sessions.findMany({
@@ -239,10 +281,50 @@ export class ChatPersonalRoomService {
           agent: room.agent ?? "lore",
           status,
           warm: liveJob?.status === "running",
+          pinned: Boolean(room.pinnedAt),
+          ...(room.pinnedAt ? { pinnedAt: room.pinnedAt } : {}),
         };
       }),
     );
-    return details.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+    const pinnedItems = details
+      .filter((it) => it.pinned)
+      .sort((a, b) =>
+        (b.pinnedAt ?? b.updatedAt).localeCompare(a.pinnedAt ?? a.updatedAt),
+      );
+    const unpinnedItems = details
+      .filter((it) => !it.pinned)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+    return {
+      items: [...pinnedItems, ...unpinnedItems],
+      hasMore,
+      ...(nextCursor ? { nextCursor } : {}),
+    };
+  }
+
+  /**
+   * Pins or unpins one of the caller's personal agent sessions (#Q5590).
+   * Non-personal rooms, foreign projects, and other members' rooms answer 404.
+   */
+  public async setConversationPinned(
+    projectId: number,
+    roomId: string,
+    userId: string,
+    pinned: boolean,
+  ): Promise<{ id: string; pinned: boolean; pinnedAt?: string }> {
+    const room = await this.personalRoom(projectId, roomId, userId);
+    const pinnedAt = pinned ? this.dateTime.nowISOString() : undefined;
+    await this.rooms.updateById(
+      room.id,
+      { pinnedAt: pinnedAt ?? null },
+      { touch: false },
+    );
+    return {
+      id: room.id,
+      pinned,
+      ...(pinnedAt ? { pinnedAt } : {}),
+    };
   }
 
   /**
