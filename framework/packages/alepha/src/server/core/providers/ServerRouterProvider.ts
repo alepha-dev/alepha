@@ -947,13 +947,9 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
         );
       }
       headers["content-type"] = reply.body.type;
-      const sanitizedName = reply.body.name
-        .replaceAll("\\", "\\\\")
-        .replaceAll('"', '\\"')
-        .replaceAll("\r", "")
-        .replaceAll("\n", "");
-      headers["content-disposition"] =
-        `attachment; filename="${sanitizedName}"`;
+      headers["content-disposition"] = this.formatContentDisposition(
+        reply.body.name,
+      );
       this.serializeFile(route, reply, reply.body, request);
       return;
     }
@@ -1010,6 +1006,50 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
 
     headers["content-type"] ??= "text/plain";
     reply.body = String(reply.body);
+  }
+
+  /**
+   * Build a `Content-Disposition: attachment` header value safe for both Fetch
+   * `Headers` (ByteString) and Node's HTTP header validator (printable ASCII).
+   *
+   * ASCII control characters (`0x00–0x1F`, `0x7F`) are stripped. Pure printable
+   * ASCII names emit `filename="<escaped>"` alone. Names carrying non-ASCII
+   * characters also emit an RFC 5987 / RFC 6266 `filename*=UTF-8''<encoded>`
+   * parameter alongside an ASCII fallback in `filename="..."`.
+   */
+  protected formatContentDisposition(filename: string): string {
+    // Strip ASCII control characters (0x00–0x1F, 0x7F) to prevent header injection
+    // and Node/Web Headers validation errors.
+    let cleaned = "";
+    for (let i = 0; i < filename.length; i++) {
+      const code = filename.charCodeAt(i);
+      if (code >= 0x20 && code !== 0x7f) {
+        cleaned += filename[i];
+      }
+    }
+
+    if (!/[^\x20-\x7E]/.test(cleaned)) {
+      const escaped = cleaned.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
+      return `attachment; filename="${escaped}"`;
+    }
+
+    const fallback = cleaned
+      .normalize("NFKD")
+      .replace(/\p{M}/gu, "")
+      .replace(/[^\x20-\x7E]/gu, "_")
+      .replaceAll("\\", "\\\\")
+      .replaceAll('"', '\\"');
+
+    const wellFormed = cleaned.replace(
+      /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
+      "\uFFFD",
+    );
+    const encoded = encodeURIComponent(wellFormed).replace(
+      /['()*]/g,
+      (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+    );
+
+    return `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`;
   }
 
   /**
