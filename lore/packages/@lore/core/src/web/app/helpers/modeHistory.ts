@@ -51,6 +51,31 @@ export const lastModePath = (
 };
 
 /**
+ * Whether a remembered path (`pathname` + optional `?search` / `#hash`) falls
+ * under one of the currently-allowed route prefixes. Uses segment-boundary
+ * matching (`prefix` or `prefix + "/"`) so a capability turned off while in
+ * Settings never sends "Back to project" or the Settings cog to a 404.
+ */
+export const matchAllowedPath = (
+  path: string,
+  allowedPrefixes: readonly string[],
+  exactOnly: readonly string[] = [],
+): boolean => {
+  const pathname = path.split(/[?#]/, 1)[0]?.replace(/\/+$/, "") || "/";
+  for (const exact of exactOnly) {
+    const normalized = exact.replace(/\/+$/, "") || "/";
+    if (pathname === normalized) return true;
+  }
+  for (const prefix of allowedPrefixes) {
+    const normalized = prefix.replace(/\/+$/, "") || "/";
+    if (pathname === normalized || pathname.startsWith(`${normalized}/`)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+/**
  * Reset the in-memory and sessionStorage mode path history (for specs).
  */
 export const clearModeHistory = (): void => {

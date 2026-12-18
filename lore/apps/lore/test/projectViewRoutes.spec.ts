@@ -1,8 +1,12 @@
 import {
+  PROJECT_MODE_KEY,
+  ProjectShellRegistry,
   ROUTES_APP,
   ROUTES_FULL_WIDTH,
+  ROUTES_SETTINGS,
   SECTION_HREF_ROUTES,
   SECTION_LABEL_KEYS,
+  SETTINGS_MODE_KEY,
 } from "@lore/core/web";
 import { Alepha, AlephaError } from "alepha";
 import { $page, AlephaReactRouter, ReactRouter } from "alepha/react/router";
@@ -68,14 +72,32 @@ describe("projectViewRoutes", () => {
     }
   });
 
-  it("lays out every settings page as the settings shell, under a Settings crumb (#Q4063)", async () => {
-    const names = await pageNamesUnder("projectSettings");
+  it("lays out every settings page as the settings shell, under a Settings crumb and Settings sidebar mode (#Q4063, #Q5603)", async () => {
+    const alepha = Alepha.create()
+      .with(AlephaReactRouter)
+      .with(ProjectShellRegistry);
+    bootLore(alepha, ["routes"]);
+    await alepha.start();
+    const shell = alepha.inject(ProjectShellRegistry);
+    const pages = [...alepha.primitives($page)];
+    const parent = pages.find((it) => it.name === "projectSettings")!;
+    const children = parent.options.children ?? [];
+    const listed = typeof children === "function" ? children() : children;
+    const adopted = pages.filter((it) => it.options.parent === parent);
+    const names = [
+      parent.name,
+      ...[...listed, ...adopted].map((it) => it.name),
+    ];
 
     // The page that shipped missing from the list. Delete this line only
     // when the page itself leaves the router.
     expect(names).toContain("projectSettingsErrors");
 
     for (const name of names) {
+      expect(
+        ROUTES_SETTINGS.has(name),
+        `${name} is missing from ROUTES_SETTINGS`,
+      ).toBe(true);
       expect(
         ROUTES_FULL_WIDTH.has(name),
         `${name} is missing from ROUTES_FULL_WIDTH (ROUTES_SETTINGS)`,
@@ -84,7 +106,14 @@ describe("projectViewRoutes", () => {
         SECTION_LABEL_KEYS[name],
         `${name} has no Settings crumb in SECTION_LABEL_KEYS (ROUTES_SETTINGS)`,
       ).toBe("project.menu.settings");
+      expect(
+        shell.modeFor(name).key,
+        `${name} must activate Settings sidebar mode so it never overwrites Project's remembered path`,
+      ).toBe(SETTINGS_MODE_KEY);
     }
+
+    expect(shell.modeFor("projectDashboard").key).toBe(PROJECT_MODE_KEY);
+    await alepha.stop();
   });
 
   /**

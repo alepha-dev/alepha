@@ -99,7 +99,7 @@ export const ROUTES_CODE = [
   "codeRepoPull",
 ];
 
-const ROUTES_SETTINGS = [
+export const ROUTES_SETTINGS = new Set([
   "projectSettings",
   "projectSettingsBanner",
   "projectSettingsCapabilities",
@@ -130,7 +130,7 @@ const ROUTES_SETTINGS = [
   // under Hosts, a redirect.
   "projectSettingsBots",
   "projectSettingsBotsUnderHosts",
-];
+]);
 
 export const ROUTES_FULL_WIDTH = new Set([
   "projectMonitor",
@@ -405,7 +405,7 @@ export const SECTION_LABEL_KEYS: Record<string, string> = {
   appEnvironment: "project.menu.apps",
   appSettings: "project.menu.apps",
   ...Object.fromEntries(
-    ROUTES_SETTINGS.map((route) => [route, "project.menu.settings"]),
+    [...ROUTES_SETTINGS].map((route) => [route, "project.menu.settings"]),
   ),
   ...Object.fromEntries(
     ROUTES_MACHINE.map((route) => [route, "project.settings.nav.machines"]),
