@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -304,6 +305,154 @@ describe("AppProxy", () => {
     expect(store.get("api/production")?.lastRequestAt).toBeDefined();
     // Started again for afterAll.
     proxy.start(dir, "127.0.0.1", 0);
+    base = `http://127.0.0.1:${proxy.port}`;
+  });
+
+  it("sanitizes abnormal (1006) and no-status (1005) WebSocket closes in both directions without crashing (#Q5636)", async () => {
+    const upstreamCloses: Array<{ code: number; reason: string }> = [];
+    let upstreamOpened: (() => void) | undefined;
+    const wsBackend = Bun.serve<undefined>({
+      port: 0,
+      fetch(request, server) {
+        if (request.headers.get("upgrade") === "websocket")
+          return server.upgrade(request)
+            ? undefined
+            : new Response("no", { status: 400 });
+        return new Response("ok");
+      },
+      websocket: {
+        open() {
+          upstreamOpened?.();
+        },
+        message(ws, message) {
+          ws.send(String(message));
+        },
+        close(_ws, code, reason) {
+          upstreamCloses.push({ code, reason });
+        },
+      },
+    });
+    const rawUpstream = createServer((socket) => {
+      let buf = "";
+      let upgraded = false;
+      socket.on("data", (chunk) => {
+        if (upgraded) return;
+        buf += chunk.toString("utf8");
+        if (!buf.includes("\r\n\r\n")) return;
+        upgraded = true;
+        const reqLine = buf.split("\r\n")[0] ?? "";
+        const keyMatch = buf.match(/sec-websocket-key:\s*([^\r\n]+)/i);
+        const key = keyMatch?.[1]?.trim() ?? "";
+        const accept = createHash("sha1")
+          .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+          .digest("base64");
+        socket.write(
+          `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
+        );
+        if (reqLine.includes("/empty-close")) {
+          // Send a close frame with empty payload (code 1005 on the receiving end).
+          setTimeout(() => {
+            socket.write(Buffer.from([0x88, 0x00]));
+            socket.end();
+          }, 30);
+        } else {
+          // Abrupt TCP drop without a close frame (code 1006 on the receiving end).
+          setTimeout(() => socket.destroy(), 30);
+        }
+      });
+    }).listen(0, "127.0.0.1");
+    await new Promise((resolve) => rawUpstream.once("listening", resolve));
+    const rawPort = (rawUpstream.address() as { port: number }).port;
+
+    try {
+      await store.upsert({
+        name: "ws-close",
+        env: "production",
+        domains: ["ws-close.example.app"],
+        release: "r1",
+        port: 3000,
+        hostPort: wsBackend.port,
+        runtime: "node",
+        static: false,
+      });
+      await store.upsert({
+        name: "ws-raw",
+        env: "production",
+        domains: ["ws-raw.example.app"],
+        release: "r1",
+        port: 3000,
+        hostPort: rawPort,
+        runtime: "node",
+        static: false,
+      });
+
+      // 1. Client -> upstream abnormal disconnect (1006) via raw TCP drop.
+      const opened1006 = new Promise<void>((resolve) => {
+        upstreamOpened = resolve;
+      });
+      const rawClient = connect({ host: "127.0.0.1", port: proxy.port! });
+      await new Promise<void>((resolve, reject) => {
+        rawClient.once("error", reject);
+        rawClient.once("connect", () => {
+          const key = Buffer.from("0123456789abcdef").toString("base64");
+          rawClient.write(
+            `GET /socket HTTP/1.1\r\nHost: ws-close.example.app\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n\r\n`,
+          );
+        });
+        rawClient.once("data", () => resolve());
+      });
+      await opened1006;
+      rawClient.destroy();
+      const deadline1 = Date.now() + 3000;
+      while (!upstreamCloses.length && Date.now() < deadline1)
+        await Bun.sleep(20);
+      expect(upstreamCloses[0]?.code).toBe(1000);
+
+      // 2. Client -> upstream no-status close (1005) via ws.close().
+      const opened1005 = new Promise<void>((resolve) => {
+        upstreamOpened = resolve;
+      });
+      const wsClient = new WebSocket(`ws://127.0.0.1:${proxy.port}/socket`, {
+        headers: { host: "ws-close.example.app" },
+      } as unknown as string[]);
+      await Promise.all([
+        opened1005,
+        new Promise((resolve) => wsClient.addEventListener("open", resolve)),
+      ]);
+      wsClient.close();
+      const deadline2 = Date.now() + 3000;
+      while (upstreamCloses.length < 2 && Date.now() < deadline2)
+        await Bun.sleep(20);
+      expect(upstreamCloses[1]?.code).toBe(1000);
+
+      // 3. Upstream -> client abnormal disconnect (1006) maps to 1011.
+      const wsUp1006 = new WebSocket(`ws://127.0.0.1:${proxy.port}/drop`, {
+        headers: { host: "ws-raw.example.app" },
+      } as unknown as string[]);
+      const codeUp1006 = await new Promise<number>((resolve) =>
+        wsUp1006.addEventListener("close", (e) => resolve(e.code)),
+      );
+      expect(codeUp1006).toBe(1011);
+
+      // 4. Upstream -> client no-status close (1005) maps to 1011.
+      const wsUp1005 = new WebSocket(
+        `ws://127.0.0.1:${proxy.port}/empty-close`,
+        {
+          headers: { host: "ws-raw.example.app" },
+        } as unknown as string[],
+      );
+      const codeUp1005 = await new Promise<number>((resolve) =>
+        wsUp1005.addEventListener("close", (e) => resolve(e.code)),
+      );
+      expect(codeUp1005).toBe(1011);
+
+      // Proxy remains healthy after all abnormal/reserved close events.
+      const healthCheck = await get("api.example.app", "/still-alive");
+      expect(healthCheck.status).toBe(200);
+    } finally {
+      await wsBackend.stop(true);
+      rawUpstream.close();
+    }
   });
 });
 
@@ -551,5 +700,50 @@ describe("proxy helpers", () => {
       "immutable",
     );
     expect(AppProxy.hashedCacheControl("/x/app.js")).toBe("no-cache");
+  });
+
+  it("sanitizes WebSocket close codes and truncates oversized reasons to 123 UTF-8 bytes (#Q5636)", () => {
+    // Reserved and out-of-range codes fall back to the caller's default (1000 or 1011).
+    for (const bad of [0, 999, 1004, 1005, 1006, 1015, 1016, 2999, 5000, NaN]) {
+      expect(AppProxy.sanitizeClose(bad, "gone", 1000)).toEqual({
+        code: 1000,
+        reason: "gone",
+      });
+      expect(AppProxy.sanitizeClose(bad, "gone", 1011)).toEqual({
+        code: 1011,
+        reason: "gone",
+      });
+    }
+
+    // Valid sendable codes are preserved in both directions.
+    for (const good of [1000, 1001, 1003, 1007, 1011, 1014, 3000, 4000, 4999]) {
+      expect(AppProxy.sanitizeClose(good, "ok", 1000)).toEqual({
+        code: good,
+        reason: "ok",
+      });
+      expect(AppProxy.sanitizeClose(good, "ok", 1011)).toEqual({
+        code: good,
+        reason: "ok",
+      });
+    }
+
+    // ASCII reason > 123 bytes is truncated to exactly 123 bytes.
+    const longAscii = "a".repeat(200);
+    const asciiResult = AppProxy.sanitizeClose(1000, longAscii, 1000);
+    expect(Buffer.byteLength(asciiResult.reason, "utf8")).toBe(123);
+    expect(asciiResult.reason).toBe("a".repeat(123));
+
+    // Multi-byte UTF-8 reason is truncated at a code-point boundary (<= 123 bytes).
+    const longEmoji = "🔥".repeat(40); // 160 bytes (4 bytes each)
+    const emojiResult = AppProxy.sanitizeClose(1006, longEmoji, 1011);
+    expect(emojiResult.code).toBe(1011);
+    expect(Buffer.byteLength(emojiResult.reason, "utf8")).toBe(120);
+    expect(emojiResult.reason).toBe("🔥".repeat(30));
+
+    // Undefined reason becomes empty string.
+    expect(AppProxy.sanitizeClose(1006, undefined, 1000)).toEqual({
+      code: 1000,
+      reason: "",
+    });
   });
 });
