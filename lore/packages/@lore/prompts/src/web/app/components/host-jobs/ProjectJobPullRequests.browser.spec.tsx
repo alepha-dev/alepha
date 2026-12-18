@@ -29,6 +29,7 @@ class JobLinkProvider extends LinkProvider {
    * Each Land the PR call, and what it answers: a refusal throws.
    */
   public static landed: unknown[] = [];
+  public static fixed: unknown[] = [];
   public static refusal?: string;
   override client(): any {
     return new Proxy(
@@ -44,7 +45,22 @@ class JobLinkProvider extends LinkProvider {
                   JobLinkProvider.landed.push(input);
                   return { jobId: "5c1d1e0f-9d8a-4f5e-9a51-4b1f0c330a13" };
                 }
-              : async () => JobLinkProvider.job,
+              : name === "fixProjectPullRequest"
+                ? async (input: {
+                    params: { projectId: number; number: number };
+                  }) => {
+                    if (JobLinkProvider.refusal) {
+                      throw new Error(JobLinkProvider.refusal);
+                    }
+                    JobLinkProvider.fixed.push(input);
+                    const jobId = "6d2e2f10-9d8a-4f5e-9a51-4b1f0c330a99";
+                    JobLinkProvider.job = {
+                      ...JobLinkProvider.job,
+                      fixing: [{ number: input.params.number, jobId }],
+                    };
+                    return { jobId };
+                  }
+                : async () => JobLinkProvider.job,
             { can: () => true },
           ),
       },
@@ -102,6 +118,7 @@ describe("ProjectJobPullRequests", () => {
   const show = async (resource: HostJobResource, land?: number) => {
     JobLinkProvider.job = resource;
     JobLinkProvider.landed = [];
+    JobLinkProvider.fixed = [];
     JobLinkProvider.refusal = undefined;
     alepha = Alepha.create()
       .with(AlephaLogger)
@@ -272,5 +289,80 @@ describe("ProjectJobPullRequests", () => {
 
     await show(job([pr({ state: "merged", checks: "passing" })]));
     expect(screen.queryByTestId("job-pull-request-land")).toBeNull();
+  });
+
+  it("offers Fix PR alongside Land the PR on failing, dirty, or skipped PRs and links active fix-pr jobs (#Q5545)", async ({
+    expect,
+  }) => {
+    // Failing PR shows both Land the PR and Fix PR, and clicking Fix PR starts the job.
+    await show(job([pr({ checks: "failing", skipped: true })]));
+    expect(screen.getByTestId("job-pull-requests").textContent).toContain(
+      "Skipped by lander",
+    );
+    expect(screen.getByTestId("job-pull-request-land")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("job-pull-request-fix"));
+    await waitFor(() => expect(JobLinkProvider.fixed).toHaveLength(1));
+    expect(JobLinkProvider.fixed[0]).toEqual({
+      params: { projectId: 1, number: 118 },
+    });
+    const fixing = await screen.findByTestId("job-pull-request-fixing");
+    expect(fixing.querySelector("a")?.getAttribute("href")).toBe(
+      "/acme/jobs/6d2e2f10-9d8a-4f5e-9a51-4b1f0c330a99",
+    );
+    cleanup();
+    await alepha?.stop();
+
+    // Active fixing job from the server links directly instead of buttons,
+    // and suppresses `?land=` dialog opening while fix-pr runs.
+    await show(
+      job([pr({ checks: "passing", mergeableState: "dirty" })], {
+        fixing: [
+          { number: 118, jobId: "7e3f3021-9d8a-4f5e-9a51-4b1f0c330a88" },
+        ],
+      }),
+      118,
+    );
+    expect(screen.queryByTestId("job-land-dialog")).toBeNull();
+    expect(screen.queryByTestId("job-pull-request-fix")).toBeNull();
+    expect(screen.queryByTestId("job-pull-request-land")).toBeNull();
+    expect(
+      screen
+        .getByTestId("job-pull-request-fixing")
+        .querySelector("a")
+        ?.getAttribute("href"),
+    ).toBe("/acme/jobs/7e3f3021-9d8a-4f5e-9a51-4b1f0c330a88");
+    cleanup();
+    await alepha?.stop();
+
+    // Non-default-base PR does not offer Fix PR.
+    await show(
+      job([pr({ checks: "failing", baseRef: "release/1.x" })], {
+        defaultBranch: "main",
+      }),
+    );
+    expect(screen.queryByTestId("job-pull-request-fix")).toBeNull();
+    cleanup();
+    await alepha?.stop();
+
+    // Clean passing non-skipped PR offers Land the PR only (no Fix PR).
+    await show(
+      job([
+        pr({ checks: "passing", mergeableState: "clean", failingChecks: [] }),
+      ]),
+    );
+    expect(screen.getByTestId("job-pull-request-land")).toBeTruthy();
+    expect(screen.queryByTestId("job-pull-request-fix")).toBeNull();
+    cleanup();
+    await alepha?.stop();
+
+    // Workflow-modifying failing PR disables Fix PR with an explanation.
+    await show(job([pr({ checks: "failing", workflows: true })]));
+    const disabledFix = screen.getByTestId(
+      "job-pull-request-fix",
+    ) as HTMLButtonElement;
+    expect(disabledFix.disabled).toBe(true);
+    expect(disabledFix.getAttribute("aria-label")).toContain(
+      ".github/workflows/",
+    );
   });
 });

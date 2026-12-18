@@ -411,6 +411,7 @@ export default {
   "pullRequest.checks.passing": "Checks passing",
   "pullRequest.checks.failing": "Checks failing",
   "pullRequest.checks.pending": "Checks running",
+  "pullRequest.skipped": "Skipped by lander",
   "project.github.guide": "The GitHub guide",
   "project.github.notConnected": "Not connected",
   "project.github.installed": "Already installed on GitHub",
@@ -1950,6 +1951,13 @@ export default {
   "statusBar.prs.landingVia": "Landing #$1",
   "statusBar.prs.landStarted": "Landing pull request #$1",
   "statusBar.prs.landNowStarted": "Landing batch started",
+  "statusBar.prs.fix": "Fix PR",
+  "statusBar.prs.fixing": "Fixing…",
+  "statusBar.prs.fixStarted": "Fixing pull request #$1",
+  "statusBar.prs.fixDisabled.workflows":
+    "Modifies .github/workflows/: GitHub App cannot push workflow commits",
+  "statusBar.prs.fixDisabled.fork":
+    "Comes from a fork: Fix PR only runs on branches of this repository",
   "statusBar.prs.viewOnForge": "Open pull requests",
   "statusBar.quota.title": "Default agent quota",
   "statusBar.quota.exhausted": "Exhausted",

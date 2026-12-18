@@ -28,6 +28,7 @@ import ProjectStatusBarButton from "./ProjectStatusBarButton.tsx";
 const apiState = {
   payload: {} as ProjectStatusBarData,
   landedNumbers: [] as number[],
+  fixedNumbers: [] as number[],
   landNowCalls: 0,
 };
 
@@ -42,6 +43,14 @@ class FakeLinkProvider extends LinkProvider {
         return {
           outcome: "started",
           jobId: "00000000-0000-0000-0000-000000000001",
+        };
+      },
+      fixProjectPullRequest: async (input: {
+        params: { projectId: number; number: number };
+      }) => {
+        apiState.fixedNumbers.push(input.params.number);
+        return {
+          jobId: "00000000-0000-0000-0000-000000000003",
         };
       },
       landNow: async () => {
@@ -76,6 +85,7 @@ describe("ProjectStatusBar", () => {
     alepha = undefined;
     apiState.payload = {};
     apiState.landedNumbers = [];
+    apiState.fixedNumbers = [];
     apiState.landNowCalls = 0;
   });
 
@@ -318,6 +328,117 @@ describe("ProjectStatusBar", () => {
     });
     expect(screen.queryByTestId("status-bar-prs-land-now")).toBeNull();
     expect(screen.queryByTestId("status-bar-pr-land-9")).toBeNull();
+  });
+
+  it("renders Fix PR action, active-job link, and disabled reasons in the PR popover (#Q5545)", async ({
+    expect,
+  }) => {
+    const activeJobId = "00000000-0000-0000-0000-000000000099";
+    apiState.payload = {
+      pullRequests: {
+        source: "github",
+        repository: "acme/app",
+        openCount: 4,
+        draftCount: 0,
+        total: 4,
+        failingCount: 3,
+        readyCount: 0,
+        canLand: true,
+        landingBusy: false,
+        items: [
+          {
+            number: 51,
+            title: "Conflicting skipped PR",
+            url: "https://github.com/acme/app/pull/51",
+            state: "open",
+            checks: "failing",
+            review: "none",
+            headRef: "lore/q51",
+            baseRef: "main",
+            mergeableState: "dirty",
+            skipped: true,
+            canLand: true,
+            canFix: true,
+          },
+          {
+            number: 52,
+            title: "Active fix-pr job",
+            url: "https://github.com/acme/app/pull/52",
+            state: "open",
+            checks: "failing",
+            review: "none",
+            headRef: "lore/q52",
+            baseRef: "main",
+            canLand: true,
+            fixJobId: activeJobId,
+          },
+          {
+            number: 53,
+            title: "Workflow change",
+            url: "https://github.com/acme/app/pull/53",
+            state: "open",
+            checks: "failing",
+            review: "none",
+            headRef: "feat/ci",
+            baseRef: "main",
+            workflows: true,
+            canLand: false,
+            fixDisabledReason: "workflows",
+          },
+          {
+            number: 54,
+            title: "External fork PR",
+            url: "https://github.com/acme/app/pull/54",
+            state: "open",
+            checks: "passing",
+            review: "none",
+            headRef: "bob:fix",
+            baseRef: "main",
+            mergeableState: "dirty",
+            canLand: false,
+            fixDisabledReason: "fork",
+          },
+        ],
+      },
+    };
+
+    await mount();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("status-bar-prs")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByTestId("status-bar-prs"));
+    await waitFor(() => {
+      expect(screen.getByTestId("status-bar-prs-popover")).toBeTruthy();
+    });
+
+    // PR #51 shows Skipped badge and enabled Fix PR button.
+    expect(screen.getByTestId("status-bar-pr-51").textContent).toContain(
+      "Skipped by lander",
+    );
+    fireEvent.click(screen.getByTestId("status-bar-pr-fix-51"));
+    await waitFor(() => {
+      expect(apiState.fixedNumbers).toEqual([51]);
+    });
+
+    // PR #52 shows running-job link to the active fix-pr job and hides Fix/Land.
+    const fixingLink = screen.getByTestId("status-bar-pr-fixing-52");
+    expect(fixingLink.getAttribute("href")).toBe(`/acme/jobs/${activeJobId}`);
+    expect(screen.queryByTestId("status-bar-pr-fix-52")).toBeNull();
+    expect(screen.queryByTestId("status-bar-pr-land-52")).toBeNull();
+
+    // PR #53 and #54 show disabled Fix PR buttons with clear explanations.
+    const wfBtn = screen.getByTestId(
+      "status-bar-pr-fix-53",
+    ) as HTMLButtonElement;
+    expect(wfBtn.disabled).toBe(true);
+    expect(wfBtn.getAttribute("aria-label")).toContain(".github/workflows/");
+
+    const forkBtn = screen.getByTestId(
+      "status-bar-pr-fix-54",
+    ) as HTMLButtonElement;
+    expect(forkBtn.disabled).toBe(true);
+    expect(forkBtn.getAttribute("aria-label")).toContain("fork");
   });
 
   it("does not render at all on mobile viewports", async ({ expect }) => {

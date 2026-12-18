@@ -182,6 +182,7 @@ describe("prompts", () => {
       "review-pr": [],
       "security-check": [],
       "dependency-update": [],
+      "fix-pr": [],
     });
     const titles = await controller.listPromptTitles.run(
       { params: { projectId: project.id } },
@@ -320,6 +321,7 @@ describe("prompts", () => {
       "security-check",
       "dependency-update",
       "land-pull-requests",
+      "fix-pr",
       "investigate-error",
     ]);
     const byName = Object.fromEntries(items.map((it) => [it.name, it]));
@@ -337,6 +339,14 @@ describe("prompts", () => {
     expect(byName["review-pr"]!.args).toEqual([
       { name: "pullRequest", type: "pullRequest" },
     ]);
+    expect(byName["fix-pr"]).toMatchObject({
+      builtin: true,
+      source: "write",
+      permission: "quest:update",
+      concurrency: "unique",
+      timeoutSeconds: 14_400,
+      args: [{ name: "pullRequest", type: "pullRequest" }],
+    });
 
     const narrow = await createTestProject(alepha, {
       capabilities: [
@@ -836,7 +846,7 @@ describe("prompts", () => {
           { user: member },
         )
       ).items.length,
-    ).toBe(12);
+    ).toBe(13);
     expect((await render("triage", {}, member)).text).toContain(
       "Triage the whole feedback inbox",
     );

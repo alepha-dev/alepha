@@ -1,4 +1,6 @@
 import {
+  AgentJobs,
+  CodeForgeRegistry,
   type DashboardAttentionItem,
   DashboardAttentionRegistry,
   type DashboardAttentionItems,
@@ -6,6 +8,9 @@ import {
   JobPullRequestLander,
   JobPullRequestService,
   LandingBatchService,
+  ProjectRepositoryService,
+  ProjectSecurityService,
+  PromptRegistry,
 } from "@lore/core/api";
 import type { Project } from "@lore/core/schemas";
 import { $inject } from "alepha";
@@ -63,32 +68,68 @@ export class JobPullRequestAttention {
   protected readonly jobPullRequests = $inject(JobPullRequestService);
   protected readonly batches = $inject(LandingBatchService);
   protected readonly lander = $inject(JobPullRequestLander);
+  protected readonly repositories = $inject(ProjectRepositoryService);
+  protected readonly promptRegistry = $inject(PromptRegistry);
+  protected readonly security = $inject(ProjectSecurityService);
+  protected readonly agentJobs = $inject(AgentJobs);
+  protected readonly forges = $inject(CodeForgeRegistry);
 
   constructor() {
     this.attention.register({
       key: "jobPullRequests",
       needs: { capability: "prompts" },
       requires: "machine:read",
-      read: (project, context) => this.read(project, context.reads),
+      read: (project, context) =>
+        this.read(project, context.reads, context.viewerId),
     });
   }
 
   async read(
     project: Project,
     reads?: DashboardReadShare,
+    viewerId?: string,
   ): Promise<DashboardAttentionItems> {
-    const load = () => this.compute(project);
+    const load = () => this.compute(project, viewerId);
     return reads
-      ? reads.once(`attention:jobPullRequests:${project.id}`, load)
+      ? reads.once(
+          `attention:jobPullRequests:${project.id}:${viewerId ?? ""}`,
+          load,
+        )
       : load();
   }
 
-  protected async compute(project: Project): Promise<DashboardAttentionItems> {
+  protected async compute(
+    project: Project,
+    viewerId?: string,
+  ): Promise<DashboardAttentionItems> {
     const slug = project.slug ?? "";
-    const [open, lastBatchOf] = await Promise.all([
+    const hasFixPrompt = Boolean(
+      this.promptRegistry.get(JobPullRequestLander.FIX_PR_PROMPT),
+    );
+    const [
+      open,
+      lastBatchOf,
+      connection,
+      activeWrites,
+      canQuestUpdate,
+      choices,
+    ] = await Promise.all([
       this.jobPullRequests.open(project.id),
       this.lastBatchOf(project.id),
+      this.repositories.connectionOf(project.id),
+      this.lander.activeWriteJobs(project.id),
+      viewerId
+        ? this.security.holds(project.id, viewerId, "quest:update")
+        : Promise.resolve(true),
+      hasFixPrompt
+        ? this.agentJobs.choices(project.id).catch(() => [])
+        : Promise.resolve([]),
     ]);
+    const forgeSupportsFix = connection
+      ? this.forges.get(connection.codeProvider)?.supportsLanding === true
+      : false;
+    const projectCanFix =
+      hasFixPrompt && canQuestUpdate && forgeSupportsFix && choices.length > 0;
     const nonLanding = open.filter(
       ({ row }) => row.headRef !== JobPullRequestLander.LANDING_BRANCH,
     );
@@ -166,6 +207,33 @@ export class JobPullRequestAttention {
                   route: "projectSettingsPromptJobs",
                   params: { projectSlug: slug },
                 };
+          const fixJobId = this.lander.fixJobIdFor(row, activeWrites);
+          const otherWriteActive =
+            !fixJobId && activeWrites.byBranch.has(row.headRef);
+          const canFix =
+            projectCanFix &&
+            !otherWriteActive &&
+            row.state === "open" &&
+            why !== "landing" &&
+            why !== "workflows" &&
+            !row.workflows &&
+            row.headRef !== JobPullRequestLander.LANDING_BRANCH &&
+            !row.headRef.includes(":") &&
+            (!connection?.defaultBranch ||
+              row.baseRef === connection.defaultBranch) &&
+            (why === "skipped" ||
+              row.mergeableState === "dirty" ||
+              row.checks === "failing");
+          const action: DashboardAttentionItem["row"]["action"] =
+            canFix || fixJobId
+              ? {
+                  kind: "fixPr",
+                  projectId: project.id,
+                  number: row.number,
+                  ...(fixJobId ? { jobId: fixJobId } : {}),
+                  ...(slug ? { projectSlug: slug } : {}),
+                }
+              : undefined;
           return {
             weight: stuck ? 35 : 25,
             row: {
@@ -182,6 +250,7 @@ export class JobPullRequestAttention {
               state: stuck ? ("bad" as const) : ("warn" as const),
               ...(job?.endedAt ? { at: job.endedAt } : {}),
               ...(link ? { link } : {}),
+              ...(action ? { action } : {}),
             },
           };
         }),

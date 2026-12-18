@@ -1,4 +1,5 @@
 import { $inject, AlephaError } from "alepha";
+import type { UserAccountToken } from "alepha/security";
 
 import { AgentJobsUnavailableError } from "../errors/AgentJobsUnavailableError.ts";
 import type { HostJobSource } from "../schemas/hostJobInputSchema.ts";
@@ -161,13 +162,23 @@ export interface AgentJobRunner {
 export interface AgentBuiltinRun {
   projectId: number;
   /**
-   * The built-in's key, `land-pull-requests`.
+   * The built-in's key, e.g. `land-pull-requests` or `fix-pr`.
    */
   name: string;
+  /**
+   * Named arguments for built-ins that declare args (e.g. `fix-pr`'s
+   * `pullRequest`, #Q5545).
+   */
+  args?: Record<string, string>;
   /**
    * Whose run it is: the permissions are theirs.
    */
   startedBy: string;
+  /**
+   * Caller token when started from an authenticated request, avoiding a
+   * redundant user lookup.
+   */
+  user?: UserAccountToken;
   cause: PromptJobCause;
 }
 

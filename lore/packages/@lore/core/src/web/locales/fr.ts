@@ -419,6 +419,7 @@ export default {
   "pullRequest.checks.passing": "Vérifications réussies",
   "pullRequest.checks.failing": "Vérifications en échec",
   "pullRequest.checks.pending": "Vérifications en cours",
+  "pullRequest.skipped": "Écartée de la fusion",
   "project.github.guide": "Le guide GitHub",
   "project.github.notConnected": "Non connecté",
   "project.github.installed": "App déjà installée sur GitHub",
@@ -1996,6 +1997,13 @@ export default {
   "statusBar.prs.landingVia": "Fusion #$1",
   "statusBar.prs.landStarted": "Fusion de la PR #$1 lancée",
   "statusBar.prs.landNowStarted": "Lot de fusion lancé",
+  "statusBar.prs.fix": "Corriger la PR",
+  "statusBar.prs.fixing": "Correction…",
+  "statusBar.prs.fixStarted": "Correction de la PR #$1 lancée",
+  "statusBar.prs.fixDisabled.workflows":
+    "Modifie .github/workflows/ : l'application GitHub ne peut pas pousser de workflows",
+  "statusBar.prs.fixDisabled.fork":
+    "Provient d'un fork : la correction ne s'exécute que sur les branches de ce dépôt",
   "statusBar.prs.viewOnForge": "Ouvrir les pull requests",
   "statusBar.quota.title": "Quota de l'agent par défaut",
   "statusBar.quota.exhausted": "Épuisé",
