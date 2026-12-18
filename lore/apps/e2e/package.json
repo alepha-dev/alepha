@@ -7,7 +7,7 @@
     "web:ui": "playwright test --ui",
     "web:headed": "playwright test --headed",
     "cli": "vitest run",
-    "machine": "E2E_MACHINE=1 vitest run cli/machine.e2e.spec.ts",
+    "machine": "E2E_MACHINE=1 vitest run cli/machine.e2e.spec.ts cli/ci-machine.e2e.spec.ts",
     "typecheck": "alepha typecheck"
   },
   "devDependencies": {

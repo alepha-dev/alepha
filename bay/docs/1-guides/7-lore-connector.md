@@ -396,6 +396,37 @@ A job's repository is any git remote: `https://...`, `ssh://...` or
   without an agent, and an HTTPS remote needs a credential helper in the jobs
   user's `~/.gitconfig`.
 
+### Lore CI runner
+
+When a Lore project runs native CI pipelines on a linked Bay machine, Bay runs
+each CI job on the `write` lane through `CiDispatcher`:
+
+- **Ephemeral worktrees and mirrors**: Bay maintains a repository-scoped bare
+  mirror under `.ci-mirrors/<repoSlug>` and checks out a fresh detached worktree
+  per job at the requested commit SHA, removing the worktree when the job ends.
+  The short-lived read-only git credential is removed from the job environment
+  before the first shell step runs.
+- **Child CI slot inheritance (`parentCommandId`)**: When an active coding or
+  landing job invokes a child CI run, Lore attaches the parent job's
+  `parentCommandId` to the CI spec. Bay runs the child job inside the parent's
+  existing `write` slot without waiting for a second slot, and aborts the child
+  automatically if the parent exits or is cancelled.
+- **Host caches**: Relative paths listed in `cachePaths` are symlinked into the
+  ephemeral worktree from `.ci-cache/<repoSlug>/<hash>` before steps start so
+  dependencies and build artifacts persist across runs. Unused caches and
+  orphaned CI worktrees are swept automatically during workspace cleanup.
+- **Docker services**: Sidecar containers declared in `services` are started on
+  `127.0.0.1` with ephemeral host ports, labelled for orphan cleanup on restart,
+  waited on until healthy or accepting TCP connections, exposed to steps via
+  `SERVICES_<NAME>_HOST` and `SERVICES_<NAME>_PORT_<PORT>`, and removed
+  unconditionally when the job finishes.
+- **Step framing and secret redaction**: Steps run sequentially with
+  `bash -eo pipefail` (falling back to `/bin/sh -e`), writing merged output with
+  `::group::<index>:<name>` and `::endgroup::<index>:<exitCode>:<durationMs>`
+  markers and reporting structured `ciSteps` in the job outcome. Every injected
+  secret and git token is scrubbed across stream chunk boundaries before any log
+  frame is sent back to Lore.
+
 ## Rotating and revoking
 
 **New enrolment token**, in the machine's row menu in Lore, mints another
