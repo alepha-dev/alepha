@@ -160,7 +160,10 @@ export { assistantAskAtom } from "./app/atoms/assistantAskAtom.ts";
 export { sidePanelAtom } from "./app/atoms/sidePanelAtom.ts";
 export { spotlightOpenAtom } from "./app/atoms/spotlightOpenAtom.ts";
 export { currentProjectMemberAtom } from "./app/atoms/currentProjectMemberAtom.ts";
-export { type ProjectNavEntry, projectNavAtom } from "./app/atoms/projectNavAtom.ts";
+export {
+  type ProjectNavEntry,
+  projectNavAtom,
+} from "./app/atoms/projectNavAtom.ts";
 export { userProjectsAtom } from "./app/atoms/userProjectsAtom.ts";
 export { LoreAccountSections } from "./app/components/account/LoreAccountSections.ts";
 export { isOAuthReturnTarget } from "./app/components/auth/oauthReturnTarget.ts";
@@ -246,7 +249,10 @@ export { default as ReportsStackedArea } from "./app/components/project/reports/
 export { useReportsDrillDown } from "./app/components/project/reports/useReportsDrillDown.ts";
 export { ReportsCsv, type ReportsCsvRow } from "./app/services/ReportsCsv.ts";
 export { ReportsSummaryMarkdown } from "./app/services/ReportsSummaryMarkdown.ts";
-export { ReportsDrillDown, type ReportsSegment } from "./app/services/ReportsDrillDown.ts";
+export {
+  ReportsDrillDown,
+  type ReportsSegment,
+} from "./app/services/ReportsDrillDown.ts";
 export { default as ProjectSettingsCapabilitySection } from "./app/components/project/settings/ProjectSettingsCapabilitySection.tsx";
 export { default as ProjectSettingsThreshold } from "./app/components/project/settings/ProjectSettingsThreshold.tsx";
 // Lore's one chat input (#Q5088): Request Feedback, the project rooms and
@@ -307,10 +313,16 @@ export { StackTraceParser } from "./app/services/StackTraceParser.ts";
 export { default as DashboardTileChart } from "./app/components/dashboard/tiles/DashboardTileChart.tsx";
 export { OutboundLink } from "./app/components/shared/OutboundLink.tsx";
 export { ProjectIcon } from "./app/components/shared/ProjectIcon.tsx";
-export { projectInitials, projectMonogramColor } from "./app/components/shared/projectMonogram.ts";
+export {
+  projectInitials,
+  projectMonogramColor,
+} from "./app/components/shared/projectMonogram.ts";
 export { default as RedirectPage } from "./app/components/shared/RedirectPage.tsx";
 export { default as ToolbarSpinner } from "./app/components/shared/ToolbarSpinner.tsx";
-export { type BulkOutcome, settleBulk } from "./app/components/shared/bulkOutcome.ts";
+export {
+  type BulkOutcome,
+  settleBulk,
+} from "./app/components/shared/bulkOutcome.ts";
 export { default as LoreEditor } from "./app/components/shared/element/LoreEditor.tsx";
 export { default as LoreViewer } from "./app/components/shared/element/LoreViewer.tsx";
 export { default as WikiLinkHoverProvider } from "./app/components/shared/element/WikiLinkHoverProvider.tsx";
@@ -354,12 +366,22 @@ export {
 } from "@alepha/ui/markdown-editor";
 export { matchProjectNav } from "./app/components/shared/spotlight/matchProjectNav.ts";
 export { useBulkReport } from "./app/components/shared/useBulkReport.ts";
-export { AgentAvatar, type AgentAvatarProps } from "./app/components/shared/AgentAvatar.tsx";
-export { AgentQuotaBar, type AgentQuotaBarProps } from "./app/components/shared/AgentQuotaBar.tsx";
+export {
+  AgentAvatar,
+  type AgentAvatarProps,
+} from "./app/components/shared/AgentAvatar.tsx";
+export {
+  AgentQuotaBar,
+  type AgentQuotaBarProps,
+} from "./app/components/shared/AgentQuotaBar.tsx";
 export {
   default as AgentJobStepper,
   type AgentJobStepperProps,
 } from "./app/components/shared/AgentJobStepper.tsx";
+export {
+  InspectorSection,
+  type InspectorSectionProps,
+} from "./app/components/shared/InspectorSection.tsx";
 export {
   default as LoreEmptyState,
   type LoreEmptyStateProps,
@@ -373,7 +395,10 @@ export {
   ProjectUserChip,
   type ProjectUserChipProps,
 } from "./app/components/shared/ProjectUserChip.tsx";
-export { type ProjectUser, useProjectUsers } from "./app/components/shared/useProjectUsers.ts";
+export {
+  type ProjectUser,
+  useProjectUsers,
+} from "./app/components/shared/useProjectUsers.ts";
 export {
   createUserPreferenceStorage,
   legacyTableState,
@@ -382,7 +407,10 @@ export {
 } from "./app/components/shared/useUserPreferenceStorage.ts";
 export { usePageCrumb } from "./app/components/shared/usePageCrumb.ts";
 export { pageCrumbAtom } from "./app/atoms/pageCrumbAtom.ts";
-export { ProjectTrail, type ProjectTrailCrumb } from "./app/services/ProjectTrail.ts";
+export {
+  ProjectTrail,
+  type ProjectTrailCrumb,
+} from "./app/services/ProjectTrail.ts";
 export { useRank } from "./app/components/shared/useRank.ts";
 export { AccountDeletionRegistry } from "./app/registries/AccountDeletionRegistry.ts";
 export {
@@ -425,7 +453,11 @@ export {
   type ProjectLoaderSubject,
 } from "./app/registries/ProjectLoaderRegistry.ts";
 export { sideRead } from "./app/helpers/sideRead.ts";
-export { clearModeHistory, lastModePath, rememberModePath } from "./app/helpers/modeHistory.ts";
+export {
+  clearModeHistory,
+  lastModePath,
+  rememberModePath,
+} from "./app/helpers/modeHistory.ts";
 export {
   PROJECT_MODE_KEY,
   type ProjectCreateDialogProps,
@@ -439,7 +471,10 @@ export {
   type ReportsTab,
   ReportsTabRegistry,
 } from "./app/registries/ReportsTabRegistry.ts";
-export { type ReportsFilterKey, ReportsUrlQuery } from "./app/services/ReportsUrlQuery.ts";
+export {
+  type ReportsFilterKey,
+  ReportsUrlQuery,
+} from "./app/services/ReportsUrlQuery.ts";
 export {
   type CapabilityRowEntry,
   type CapabilityRowProps,
@@ -469,10 +504,21 @@ export { ProjectScopeGrants } from "./app/services/ProjectScopeGrants.ts";
 export { capabilityRegistry } from "./app/helpers/capabilityRegistry.ts";
 export { setCurrentProject } from "./app/helpers/currentProjectWrite.ts";
 export { descriptionSnippet } from "./app/helpers/descriptionSnippet.ts";
-export { displayName, type DisplayNameUser, mentionHandle } from "../schemas/displayName.ts";
+export {
+  displayName,
+  type DisplayNameUser,
+  mentionHandle,
+} from "../schemas/displayName.ts";
 export { loreDocsUrl } from "./app/helpers/docsUrl.ts";
-export { matchMentions, mentionPattern, resolveMentionCapture } from "../schemas/mentions.ts";
-export { capabilityOption, hasCapability } from "./app/helpers/projectCapabilities.ts";
+export {
+  matchMentions,
+  mentionPattern,
+  resolveMentionCapture,
+} from "../schemas/mentions.ts";
+export {
+  capabilityOption,
+  hasCapability,
+} from "./app/helpers/projectCapabilities.ts";
 export { canInProject } from "./app/helpers/projectRank.ts";
 export { BrowserDownload } from "./app/services/BrowserDownload.ts";
 export { default as ProjectExportCard } from "./app/components/project/export/ProjectExportCard.tsx";

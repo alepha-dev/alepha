@@ -180,23 +180,17 @@ test.describe("Chat", () => {
       const served = await member.page.request.get(href!);
       expect(served.status()).toBe(200);
 
-      // Away from Chat, the sidebar's Chat row counts what arrives, live.
+      // Away from Chat, the mode switch's Chat segment counts what arrives, live.
       await member.page.goto(`/${slug}`);
       await member.page.waitForSelector("html[data-alepha-hydrated='true']");
-      const chatRow = member.page.getByRole("link", {
-        name: /^Chat( @?\d+)?$/,
-      });
-      await expect(chatRow).toBeVisible();
-      // The badge sits beside the link, in the same menu item. Sent until it
-      // counts (#Q5085): the page's first count is read by the server's
-      // render, and the member's socket opens after hydration, so a message
-      // sent between the two is in no count until the next one arrives. The
-      // count is the server's, so a second message reads 2, not 1.
-      const chatItem = member.page.locator("li", { has: chatRow });
+      const chatSegment = member.page
+        .getByTestId("project-mode-switch")
+        .getByRole("radio", { name: /^Chat/ });
+      await expect(chatSegment).toBeVisible();
       await expect(async () => {
         await composer.fill("badge check");
         await composer.press("Enter");
-        await expect(chatItem).toContainText(/\d/, { timeout: 3_000 });
+        await expect(chatSegment).toContainText(/\d/, { timeout: 3_000 });
       }).toPass({ timeout: 30_000 });
 
       // Back in the room, the owner typing shows under the conversation.
@@ -277,10 +271,14 @@ test.describe("Chat", () => {
       ).toBeVisible();
       await member.page.goto(`/${slug}/chat`);
 
-      // The members panel's + opens the invite dialog (#Q4267), and their
-      // list shows the invite at once.
-      await page.getByTestId("chat-room-members-toggle").click();
+      // The inspector is open by default from 1280px (or opens via its rail
+      // when collapsed). Its + opens the invite dialog (#Q4267, #Q5578), and
+      // their list shows the invite at once.
       const panel = page.getByTestId("chat-room-panel");
+      if (!(await panel.isVisible())) {
+        await page.getByTestId("chat-inspector-rail").click();
+      }
+      await expect(panel).toBeVisible();
       await panel.getByTestId("chat-room-invite").click();
       const invite = page.getByTestId("chat-room-invite-form");
       await invite.getByRole("combobox", { name: "Member" }).click();

@@ -6,6 +6,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  SidebarMenuButton,
+  SidebarMenuItem,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -77,7 +79,7 @@ const RoomListRow = (props: RoomListRowProps) => {
   const { isDragging, isOver } = item;
 
   return (
-    <li
+    <SidebarMenuItem
       // The dock's pattern (`ProjectRailItem`): the row carries dnd-kit's
       // refs and only its pointer listener, in the capture phase so the
       // menu trigger inside cannot swallow the press. The keyboard move is
@@ -86,7 +88,7 @@ const RoomListRow = (props: RoomListRowProps) => {
       onPointerDownCapture={item.onPointerDown}
       style={item.style}
       className={cn(
-        "group/room relative rounded-md",
+        "group/room rounded-md",
         sortable && "touch-none",
         // Where a drop lands, and what the keyboard holds.
         (isOver || props.picked) && "ring-primary ring-2",
@@ -94,8 +96,9 @@ const RoomListRow = (props: RoomListRowProps) => {
         isDragging && "bg-card cursor-grabbing shadow-lg",
       )}
     >
-      <button
+      <SidebarMenuButton
         type="button"
+        isActive={props.selected}
         data-testid="chat-room-row"
         data-room={room.name}
         aria-current={props.selected ? "page" : undefined}
@@ -103,17 +106,10 @@ const RoomListRow = (props: RoomListRowProps) => {
         onClick={() => props.onOpen(room)}
         onKeyDown={sortable ? props.onReorderKey : undefined}
         className={cn(
-          "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left",
+          "h-8 w-full gap-2 px-2 text-left [&_svg]:size-auto",
           // Room for the "..." at the end, so the name never runs under it.
           actions.length > 0 && "pe-8",
-          // Washes of the text colour, never a surface token: the open room
-          // on `--hover` (10%), a hovered one on `--hover-weak` (5%). A wash
-          // moves away from whatever it sits on, in light, dark and every
-          // theme; `accent` equals the list's `muted` in dark and vanished,
-          // `background` made a black hole.
-          props.selected
-            ? "bg-hover text-foreground font-medium"
-            : "hover:bg-hover-weak",
+          !props.selected && "hover:bg-hover-weak",
         )}
       >
         {/* Every room is a `#`; a private one adds a small lock after its
@@ -153,7 +149,7 @@ const RoomListRow = (props: RoomListRowProps) => {
             {mentions > 0 ? `@${mentions}` : unread}
           </Badge>
         )}
-      </button>
+      </SidebarMenuButton>
       {actions.length > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -189,7 +185,7 @@ const RoomListRow = (props: RoomListRowProps) => {
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-    </li>
+    </SidebarMenuItem>
   );
 };
 
