@@ -1,4 +1,5 @@
 import {
+  chunkList,
   type LiveQuestInstance,
   LiveQuestRegistry,
   type ProjectLiveness,
@@ -11,8 +12,14 @@ import { $repository } from "alepha/orm";
 import { appInstances } from "../entities/appInstances.ts";
 import { deployments } from "../entities/deployments.ts";
 import { CommitAncestryService } from "./CommitAncestryService.ts";
-import { CommitQuestSetService } from "./CommitQuestSetService.ts";
-import { DeployedBuildService } from "./DeployedBuildService.ts";
+import {
+  type CommitQuests,
+  CommitQuestSetService,
+} from "./CommitQuestSetService.ts";
+import {
+  type DeployedBuild,
+  DeployedBuildService,
+} from "./DeployedBuildService.ts";
 
 /**
  * Where a quest's commits run (#E154, folio #F1516): the reads over
@@ -92,15 +99,15 @@ export class LiveQuestService {
     const wanted = instanceIds ? new Set(instanceIds) : undefined;
     const copies = rows.filter((row) => !wanted || wanted.has(row.id));
     const builds = await this.builds.latest(copies.map((row) => row.id));
-    const sets = await this.sets.setsOf(projectId, [
-      ...new Set(
-        [...builds.values()].flatMap((build) =>
-          build.commitSha ? [build.commitSha] : [],
-        ),
-      ),
-    ]);
-    const appSets = await this.sets.appSetsOf(
+    const { sets, appSets } = await this.sets.setsAndAppSetsOf(
       projectId,
+      [
+        ...new Set(
+          [...builds.values()].flatMap((build) =>
+            build.commitSha ? [build.commitSha] : [],
+          ),
+        ),
+      ],
       copies.flatMap((copy) => {
         const sha = builds.get(copy.id)?.commitSha;
         return sha ? [{ app: copy.app, sha }] : [];
@@ -112,44 +119,51 @@ export class LiveQuestService {
     }
     await this.withAncestry(projectId, copies, builds, sets, recorded, linked);
 
-    return copies.map((copy): InstanceLiveState => {
-      const base = { instanceId: copy.id, app: copy.app, env: copy.env };
-      const build = builds.get(copy.id);
-      if (!build) {
-        return { ...base, state: "unknown", reason: "never-deployed" };
-      }
-      const run = {
-        ...base,
-        deploymentId: build.deploymentId,
-        dirty: build.dirty === true,
-        ...(build.finishedAt ? { at: build.finishedAt } : {}),
-      };
-      if (!build.commitSha) {
-        return { ...run, state: "unknown", reason: "no-commit" };
-      }
-      const whole = sets.get(build.commitSha.toLowerCase());
-      const scoped = appSets.get(
-        CommitQuestSetService.appKey(copy.app, build.commitSha),
-      );
-      const set = scoped ?? whole;
-      if (!set) {
-        return {
-          ...run,
-          commitSha: build.commitSha,
-          state: "unknown",
-          reason: "no-set",
-        };
-      }
+    return copies.map((copy) => this.buildState(copy, builds, sets, appSets));
+  }
+
+  protected buildState(
+    copy: { id: string; app: string; env: string },
+    builds: Map<string, DeployedBuild>,
+    sets: Map<string, CommitQuests>,
+    appSets: Map<string, CommitQuests & { paths: string }>,
+  ): InstanceLiveState {
+    const base = { instanceId: copy.id, app: copy.app, env: copy.env };
+    const build = builds.get(copy.id);
+    if (!build) {
+      return { ...base, state: "unknown", reason: "never-deployed" };
+    }
+    const run = {
+      ...base,
+      deploymentId: build.deploymentId,
+      dirty: build.dirty === true,
+      ...(build.finishedAt ? { at: build.finishedAt } : {}),
+    };
+    if (!build.commitSha) {
+      return { ...run, state: "unknown", reason: "no-commit" };
+    }
+    const whole = sets.get(build.commitSha.toLowerCase());
+    const scoped = appSets.get(
+      CommitQuestSetService.appKey(copy.app, build.commitSha),
+    );
+    const set = scoped ?? whole;
+    if (!set) {
       return {
         ...run,
         commitSha: build.commitSha,
-        numbers: set.numbers,
-        ...(scoped ? { scoped: true } : {}),
-        ...(whole?.complete ? { merged: whole.numbers } : {}),
-        state: set.complete ? "known" : "partial",
-        ...(set.complete ? {} : { reason: "partial" as const }),
+        state: "unknown",
+        reason: "no-set",
       };
-    });
+    }
+    return {
+      ...run,
+      commitSha: build.commitSha,
+      numbers: set.numbers,
+      ...(scoped ? { scoped: true } : {}),
+      ...(whole?.complete ? { merged: whole.numbers } : {}),
+      state: set.complete ? "known" : "partial",
+      ...(set.complete ? {} : { reason: "partial" as const }),
+    };
   }
 
   /**
@@ -195,46 +209,231 @@ export class LiveQuestService {
    * Liveness of several quests for post-deploy error verification (#Q5388):
    * one read of the project's copies and one batched read of their histories,
    * returning each carrying copy's `dirty`, `since`, and deployed `commitSha`,
-   * plus whether every deployed copy's commit set is known (`settled`).
+   * the project's `sigilId -> instanceId` map, and whether every deployed
+   * copy's commit set is known (`settled`).
    */
   public async verificationLiveness(
     projectId: number,
     questNumbers: readonly number[],
   ): Promise<QuestVerificationLiveness> {
-    const unique = [...new Set(questNumbers)];
-    if (unique.length === 0) {
-      return { settled: true, byQuest: new Map() };
-    }
-    const reading = this.recordedOf(projectId);
-    const states = await this.states(projectId, undefined, reading);
-    const { links } = await reading;
-    const carrying = states.filter(
-      (state) => state.numbers && unique.some((n) => state.numbers?.has(n)),
+    const byProject = await this.verificationLivenessMany(
+      new Map([[projectId, questNumbers]]),
     );
-    const histories = await this.histories(projectId, carrying, links);
-    const byQuest = new Map<number, Map<string, QuestVerificationInstance>>();
-    for (const number of unique) {
-      const copies = new Map<string, QuestVerificationInstance>();
+    return (
+      byProject.get(projectId) ?? {
+        settled: true,
+        byQuest: new Map(),
+        sigilToInstanceId: new Map(),
+      }
+    );
+  }
+
+  /**
+   * Batched variant of {@link verificationLiveness} across several projects
+   * (#Q5543): reads `app_instances`, recorded quest commits, latest builds,
+   * `commit_quest_sets`, commit ancestries, and deployment histories across
+   * all requested projects in batched queries so multi-project error
+   * verification never trips `db.repeated-query`.
+   */
+  public async verificationLivenessMany(
+    requests: ReadonlyMap<number, readonly number[]>,
+  ): Promise<Map<number, QuestVerificationLiveness>> {
+    const out = new Map<number, QuestVerificationLiveness>();
+    const uniqueQuestsByProject = new Map<number, number[]>();
+    for (const [projectId, questNumbers] of requests) {
+      const unique = [...new Set(questNumbers)];
+      if (unique.length === 0) {
+        out.set(projectId, {
+          settled: true,
+          byQuest: new Map(),
+          sigilToInstanceId: new Map(),
+        });
+      } else {
+        uniqueQuestsByProject.set(projectId, unique);
+      }
+    }
+    const projectIds = [...uniqueQuestsByProject.keys()];
+    if (projectIds.length === 0) {
+      return out;
+    }
+
+    const [instanceRows, recordedByProject] = await Promise.all([
+      this.instancesForProjects(projectIds),
+      this.recordedOfMany(projectIds),
+    ]);
+
+    const copiesByProject = new Map<
+      number,
+      Array<{ id: string; app: string; env: string; sigilId?: string | null }>
+    >(projectIds.map((id) => [id, []]));
+    const sigilToInstanceIdByProject = new Map<number, Map<string, string>>(
+      projectIds.map((id) => [id, new Map()]),
+    );
+    for (const row of instanceRows) {
+      copiesByProject.get(row.projectId)?.push(row);
+      if (row.sigilId) {
+        sigilToInstanceIdByProject.get(row.projectId)?.set(row.sigilId, row.id);
+      }
+    }
+
+    const builds = await this.builds.latest(instanceRows.map((row) => row.id));
+    const setsByProject = await this.sets.setsAndAppSetsForProjects(
+      projectIds.map((projectId) => {
+        const copies = copiesByProject.get(projectId) ?? [];
+        const shas = [
+          ...new Set(
+            copies.flatMap((copy) => {
+              const sha = builds.get(copy.id)?.commitSha;
+              return sha ? [sha] : [];
+            }),
+          ),
+        ];
+        const pairs = copies.flatMap((copy) => {
+          const sha = builds.get(copy.id)?.commitSha;
+          return sha ? [{ app: copy.app, sha }] : [];
+        });
+        return { projectId, shas, pairs };
+      }),
+    );
+
+    const linksByProject = new Map<number, QuestLinks>();
+    for (const projectId of projectIds) {
+      const recordedLinks = recordedByProject.get(projectId) ?? {
+        recorded: [],
+        links: new Map(),
+      };
+      linksByProject.set(projectId, recordedLinks.links);
+      const projectSets = setsByProject.get(projectId);
+      if (!projectSets) continue;
+      for (const set of [
+        ...projectSets.sets.values(),
+        ...projectSets.appSets.values(),
+      ]) {
+        set.numbers = this.withLinked(set.numbers, recordedLinks.links);
+      }
+    }
+
+    await this.withAncestryMany(
+      projectIds,
+      copiesByProject,
+      builds,
+      setsByProject,
+      recordedByProject,
+    );
+
+    const statesByProject = new Map<number, InstanceLiveState[]>();
+    const carryingByProject = new Map<number, InstanceLiveState[]>();
+    const allCarrying: Array<{
+      projectId: number;
+      instanceId: string;
+      app: string;
+    }> = [];
+
+    for (const projectId of projectIds) {
+      const copies = copiesByProject.get(projectId) ?? [];
+      const projectSets = setsByProject.get(projectId) ?? {
+        sets: new Map(),
+        appSets: new Map(),
+      };
+      const states = copies.map((copy) =>
+        this.buildState(copy, builds, projectSets.sets, projectSets.appSets),
+      );
+      statesByProject.set(projectId, states);
+      const unique = uniqueQuestsByProject.get(projectId)!;
+      const carrying = states.filter(
+        (state) => state.numbers && unique.some((n) => state.numbers?.has(n)),
+      );
+      carryingByProject.set(projectId, carrying);
       for (const state of carrying) {
-        if (!state.numbers?.has(number)) continue;
-        const since = this.sinceIn(
-          histories.get(state.instanceId) ?? [],
-          number,
-        );
-        copies.set(state.instanceId, {
+        allCarrying.push({
+          projectId,
           instanceId: state.instanceId,
           app: state.app,
-          env: state.env,
-          dirty: state.dirty === true,
-          ...(since ? { since } : {}),
-          ...(state.commitSha ? { commitSha: state.commitSha } : {}),
         });
       }
-      if (copies.size > 0) {
-        byQuest.set(number, copies);
-      }
     }
-    return { settled: this.settled(states), byQuest };
+
+    const histories = await this.historiesMany(allCarrying, linksByProject);
+
+    for (const projectId of projectIds) {
+      const states = statesByProject.get(projectId) ?? [];
+      const carrying = carryingByProject.get(projectId) ?? [];
+      const unique = uniqueQuestsByProject.get(projectId)!;
+      const byQuest = new Map<number, Map<string, QuestVerificationInstance>>();
+      for (const number of unique) {
+        const copies = new Map<string, QuestVerificationInstance>();
+        for (const state of carrying) {
+          if (!state.numbers?.has(number)) continue;
+          const since = this.sinceIn(
+            histories.get(state.instanceId) ?? [],
+            number,
+          );
+          copies.set(state.instanceId, {
+            instanceId: state.instanceId,
+            app: state.app,
+            env: state.env,
+            dirty: state.dirty === true,
+            ...(since ? { since } : {}),
+            ...(state.commitSha ? { commitSha: state.commitSha } : {}),
+          });
+        }
+        if (copies.size > 0) {
+          byQuest.set(number, copies);
+        }
+      }
+      out.set(projectId, {
+        settled: this.settled(states),
+        byQuest,
+        sigilToInstanceId:
+          sigilToInstanceIdByProject.get(projectId) ?? new Map(),
+      });
+    }
+
+    return out;
+  }
+
+  protected async instancesForProjects(projectIds: readonly number[]): Promise<
+    Array<{
+      id: string;
+      projectId: number;
+      app: string;
+      env: string;
+      sigilId?: string | null;
+    }>
+  > {
+    const rows: Array<{
+      id: string;
+      projectId: number;
+      app: string;
+      env: string;
+      sigilId?: string | null;
+    }> = [];
+    for (const chunk of chunkList(projectIds, 100)) {
+      rows.push(
+        ...(await this.instances.findMany({
+          where: {
+            projectId:
+              chunk.length === 1
+                ? { eq: chunk[0] as number }
+                : { inArray: chunk },
+          },
+          columns: ["id", "projectId", "app", "env", "sigilId"],
+        })),
+      );
+    }
+    return rows;
+  }
+
+  protected async recordedOfMany(
+    projectIds: readonly number[],
+  ): Promise<Map<number, RecordedLinks>> {
+    const byProject = await this.registry.recordedCommitsMany(projectIds);
+    const out = new Map<number, RecordedLinks>();
+    for (const projectId of projectIds) {
+      const recorded = byProject.get(projectId) ?? [];
+      out.set(projectId, { recorded, links: this.links(recorded) });
+    }
+    return out;
   }
 
   /**
@@ -470,6 +669,122 @@ export class LiveQuestService {
   }
 
   /**
+   * Batched variant of {@link withAncestry} across several projects (#Q5543).
+   */
+  protected async withAncestryMany(
+    projectIds: readonly number[],
+    copiesByProject: Map<number, Array<{ id: string }>>,
+    builds: Map<string, { commitSha?: string | null }>,
+    setsByProject: Map<number, { sets: Map<string, { numbers: Set<number> }> }>,
+    recordedByProject: Map<number, RecordedLinks>,
+  ): Promise<void> {
+    const pending: Array<{
+      projectId: number;
+      heads: Map<string, string[]>;
+      done: RecordedQuestCommits[];
+      sets: Map<string, { numbers: Set<number> }>;
+      links: QuestLinks;
+    }> = [];
+    const allHeadCopyIds: string[] = [];
+
+    for (const projectId of projectIds) {
+      const recordedLinks = recordedByProject.get(projectId);
+      const sets = setsByProject.get(projectId)?.sets;
+      if (!recordedLinks || !sets) continue;
+      const done = recordedLinks.recorded.filter(
+        (quest) => quest.completed && !quest.landing,
+      );
+      if (done.length === 0) continue;
+      const heads = new Map<string, string[]>();
+      for (const copy of copiesByProject.get(projectId) ?? []) {
+        const head = builds.get(copy.id)?.commitSha?.toLowerCase();
+        if (!head || !sets.has(head)) continue;
+        heads.set(head, [...(heads.get(head) ?? []), copy.id]);
+      }
+      const hasOutside = [...heads.keys()].some((head) =>
+        done.some((quest) => !sets.get(head)?.numbers.has(quest.number)),
+      );
+      if (!hasOutside) continue;
+      pending.push({
+        projectId,
+        heads,
+        done,
+        sets,
+        links: recordedLinks.links,
+      });
+      allHeadCopyIds.push(...[...heads.values()].flat());
+    }
+
+    if (pending.length === 0) return;
+
+    const [sources, first] = await Promise.all([
+      this.ancestry.sources(pending.map((p) => p.projectId)),
+      this.firstCommitRuns(allHeadCopyIds),
+    ]);
+
+    const askedByProject = new Map<
+      number,
+      Map<string, RecordedQuestCommits[]>
+    >();
+    const ancestryRequests: Array<{
+      projectId: number;
+      source: ReturnType<typeof sources.get>;
+      pairs: Array<{ sha: string; head: string }>;
+    }> = [];
+
+    for (const item of pending) {
+      const asked = new Map<string, RecordedQuestCommits[]>();
+      const pairs: Array<{ sha: string; head: string }> = [];
+      for (const [head, ids] of item.heads) {
+        const owed = item.done
+          .filter(
+            (quest) =>
+              !item.sets.get(head)?.numbers.has(quest.number) &&
+              ids.some((id) => this.owedSince(quest, first.get(id))),
+          )
+          .sort((a, b) =>
+            (b.completedAt ?? "").localeCompare(a.completedAt ?? ""),
+          );
+        asked.set(head, owed);
+        for (const quest of owed) {
+          for (const sha of quest.shas) pairs.push({ sha, head });
+        }
+      }
+      if (pairs.length > 0) {
+        askedByProject.set(item.projectId, asked);
+        ancestryRequests.push({
+          projectId: item.projectId,
+          source: sources.get(item.projectId),
+          pairs,
+        });
+      }
+    }
+
+    if (ancestryRequests.length === 0) return;
+
+    const ancestorsByProject =
+      await this.ancestry.ancestorsMany(ancestryRequests);
+    for (const item of pending) {
+      const asked = askedByProject.get(item.projectId);
+      const ancestors = ancestorsByProject.get(item.projectId);
+      if (!asked || !ancestors || ancestors.size === 0) continue;
+      for (const [head, owed] of asked) {
+        const set = item.sets.get(head);
+        if (!set) continue;
+        const found = owed.filter((quest) =>
+          quest.shas.some((sha) =>
+            ancestors.has(CommitAncestryService.key({ sha, head })),
+          ),
+        );
+        if (found.length === 0) continue;
+        const numbers = new Set(set.numbers);
+        for (const quest of found) numbers.add(quest.number);
+        set.numbers = this.withLinked(numbers, item.links);
+      }
+    }
+  }
+
+  /**
    * Who each quest's commits linked after the fact point at (#Q5128): the
    * other quests named by their messages, and the other quests recording
    * the same sha. A push never reaches such a quest unless its walk reads
@@ -567,23 +882,26 @@ export class LiveQuestService {
   protected async firstCommitRuns(
     instanceIds: string[],
   ): Promise<Map<string, number>> {
-    if (instanceIds.length === 0) {
+    const unique = [...new Set(instanceIds)];
+    if (unique.length === 0) {
       return new Map();
     }
-    const oldest = await this.runs.aggregate({
-      select: { instanceId: true, createdAt: { min: true } },
-      where: {
-        instanceId: { inArray: instanceIds },
-        status: { eq: "succeeded" },
-        commitSha: { isNotNull: true },
-      },
-      groupBy: ["instanceId"],
-    });
     const first = new Map<string, number>();
-    for (const row of oldest) {
-      if (row.createdAt.min) {
-        // An aggregate's `min` comes back in the driver's own format.
-        first.set(row.instanceId, this.dt.of(row.createdAt.min).valueOf());
+    for (const chunk of chunkList(unique, 500)) {
+      const oldest = await this.runs.aggregate({
+        select: { instanceId: true, createdAt: { min: true } },
+        where: {
+          instanceId: { inArray: chunk },
+          status: { eq: "succeeded" },
+          commitSha: { isNotNull: true },
+        },
+        groupBy: ["instanceId"],
+      });
+      for (const row of oldest) {
+        if (row.createdAt.min) {
+          // An aggregate's `min` comes back in the driver's own format.
+          first.set(row.instanceId, this.dt.of(row.createdAt.min).valueOf());
+        }
       }
     }
     return first;
@@ -702,9 +1020,8 @@ export class LiveQuestService {
         });
       }
     }
-    const [sets, appSets, linked] = await Promise.all([
-      this.sets.setsOf(projectId, shas),
-      this.sets.appSetsOf(projectId, [...pairs.values()]),
+    const [{ sets, appSets }, linked] = await Promise.all([
+      this.sets.setsAndAppSetsOf(projectId, shas, [...pairs.values()]),
       links ?? this.linksOf(projectId),
     ]);
     for (const set of [...sets.values(), ...appSets.values()]) {
@@ -720,6 +1037,139 @@ export class LiveQuestService {
           const set =
             scoped ??
             (row.commitSha ? sets.get(row.commitSha.toLowerCase()) : undefined);
+          return {
+            id: row.id,
+            createdAt: row.createdAt,
+            ...(row.finishedAt ? { finishedAt: row.finishedAt } : {}),
+            ...(set ? { numbers: set.numbers } : {}),
+            complete: set?.complete === true,
+            paths: scoped?.paths ?? "",
+          };
+        }),
+      );
+    }
+    return out;
+  }
+
+  /**
+   * Batched variant of {@link histories} across copies belonging to several
+   * projects (#Q5543): chunks deployment history reads across all copies and
+   * fetches every project's whole-history and app-scoped commit sets in one
+   * batched query.
+   */
+  protected async historiesMany(
+    copies: ReadonlyArray<{
+      projectId: number;
+      instanceId: string;
+      app: string;
+    }>,
+    linksByProject: Map<number, QuestLinks>,
+  ): Promise<Map<string, HistoryRun[]>> {
+    const out = new Map<string, HistoryRun[]>();
+    if (copies.length === 0) {
+      return out;
+    }
+    const ids = [...new Set(copies.map((copy) => copy.instanceId))];
+    const read = (instanceIds: string[]) =>
+      this.runs.findMany({
+        where: {
+          instanceId:
+            instanceIds.length === 1
+              ? { eq: instanceIds[0] as string }
+              : { inArray: instanceIds },
+          status: { eq: "succeeded" },
+        },
+        columns: ["id", "instanceId", "commitSha", "finishedAt", "createdAt"],
+        orderBy: [{ column: "createdAt", direction: "desc" }],
+        limit: LiveQuestService.HISTORY * instanceIds.length,
+      });
+    type Run = Awaited<ReturnType<typeof read>>[number];
+    const byCopy = new Map<string, Run[]>(ids.map((id) => [id, []]));
+    const keep = (rows: Run[]) => {
+      for (const row of rows) {
+        const list = byCopy.get(row.instanceId);
+        if (list && list.length < LiveQuestService.HISTORY) {
+          list.push(row);
+        }
+      }
+    };
+    const short: string[] = [];
+    for (let i = 0; i < ids.length; i += LiveQuestService.COPIES_PER_READ) {
+      const chunk = ids.slice(i, i + LiveQuestService.COPIES_PER_READ);
+      const rows = await read(chunk);
+      keep(rows);
+      if (
+        chunk.length > 1 &&
+        rows.length === LiveQuestService.HISTORY * chunk.length
+      ) {
+        short.push(
+          ...chunk.filter(
+            (id) => (byCopy.get(id)?.length ?? 0) < LiveQuestService.HISTORY,
+          ),
+        );
+      }
+    }
+    for (const id of short) {
+      byCopy.set(id, []);
+      keep(await read([id]));
+    }
+
+    const byProject = new Map<
+      number,
+      { shas: Set<string>; pairs: Map<string, { app: string; sha: string }> }
+    >();
+    for (const copy of copies) {
+      let bucket = byProject.get(copy.projectId);
+      if (!bucket) {
+        bucket = { shas: new Set(), pairs: new Map() };
+        byProject.set(copy.projectId, bucket);
+      }
+      for (const row of byCopy.get(copy.instanceId) ?? []) {
+        if (!row.commitSha) continue;
+        bucket.shas.add(row.commitSha);
+        bucket.pairs.set(
+          CommitQuestSetService.appKey(copy.app, row.commitSha),
+          {
+            app: copy.app,
+            sha: row.commitSha,
+          },
+        );
+      }
+    }
+
+    const setsByProject = await this.sets.setsAndAppSetsForProjects(
+      [...byProject.entries()].map(([projectId, bucket]) => ({
+        projectId,
+        shas: [...bucket.shas],
+        pairs: [...bucket.pairs.values()],
+      })),
+    );
+    for (const [projectId, projectSets] of setsByProject) {
+      const linked = linksByProject.get(projectId) ?? new Map();
+      for (const set of [
+        ...projectSets.sets.values(),
+        ...projectSets.appSets.values(),
+      ]) {
+        set.numbers = this.withLinked(set.numbers, linked);
+      }
+    }
+
+    for (const copy of copies) {
+      const projectSets = setsByProject.get(copy.projectId);
+      out.set(
+        copy.instanceId,
+        (byCopy.get(copy.instanceId) ?? []).map((row) => {
+          const scoped =
+            row.commitSha && projectSets
+              ? projectSets.appSets.get(
+                  CommitQuestSetService.appKey(copy.app, row.commitSha),
+                )
+              : undefined;
+          const set =
+            scoped ??
+            (row.commitSha && projectSets
+              ? projectSets.sets.get(row.commitSha.toLowerCase())
+              : undefined);
           return {
             id: row.id,
             createdAt: row.createdAt,
@@ -837,4 +1287,5 @@ export interface QuestVerificationInstance {
 export interface QuestVerificationLiveness {
   settled: boolean;
   byQuest: Map<number, Map<string, QuestVerificationInstance>>;
+  sigilToInstanceId: Map<string, string>;
 }

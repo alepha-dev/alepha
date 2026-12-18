@@ -1,5 +1,6 @@
 import {
   BestEffort,
+  chunkList,
   CommentService,
   HostJobs,
   ResourceRegistry,
@@ -85,6 +86,40 @@ export class ProjectErrorThread {
   }
 
   /**
+   * Record a batch of triage state changes in chunked `createMany` writes
+   * (#Q5543), deferred through `DatabaseProvider.afterCommit`.
+   */
+  public async recordMany(
+    entries: ReadonlyArray<{
+      errorId: number;
+      kind: ProjectErrorEventKind;
+      actorId?: string;
+      questId?: number;
+    }>,
+  ): Promise<void> {
+    if (entries.length === 0) return;
+    await this.database.afterCommit(async () => {
+      await this.bestEffort.run(
+        `Recording ${entries.length} error lifecycle event(s)`,
+        async () => {
+          for (const batch of chunkList(entries, 500)) {
+            await this.events.createMany(
+              batch.map((entry) => ({
+                projectErrorId: entry.errorId,
+                kind: entry.kind,
+                ...(entry.actorId ? { actorId: entry.actorId } : {}),
+                ...(entry.questId !== undefined
+                  ? { questId: entry.questId }
+                  : {}),
+              })),
+            );
+          }
+        },
+      );
+    });
+  }
+
+  /**
    * Record a system comment on an error thread (written by Lore itself with no
    * author, #Q5388). Best effort, strictly after the state transition (#E185).
    */
@@ -101,6 +136,33 @@ export class ProjectErrorThread {
         body,
         source: { kind: "system" },
       }),
+    );
+  }
+
+  /**
+   * Record system comments for several already-verified errors in chunked
+   * `createMany` writes (#Q5543).
+   */
+  public async recordSystemComments(
+    entries: ReadonlyArray<{
+      projectId: number;
+      errorId: number;
+      body: string;
+    }>,
+  ): Promise<void> {
+    if (entries.length === 0) return;
+    await this.bestEffort.run(
+      `Recording ${entries.length} system comment(s) on errors`,
+      () =>
+        this.comments.addMany(
+          ProjectErrorThread.SUBJECT,
+          entries.map((entry) => ({
+            projectId: entry.projectId,
+            subjectId: entry.errorId,
+            body: entry.body,
+            source: { kind: "system" as const },
+          })),
+        ),
     );
   }
 
