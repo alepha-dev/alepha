@@ -913,6 +913,23 @@ const ProjectQuestsTable = () => {
     });
   }
 
+  // Copy selected quest references (#Q5524): needs no write permission and
+  // keeps the selection intact, since nothing about the rows changed.
+  bulkActions.push({
+    icon: Hash,
+    label: tr("board.action.copyId"),
+    visible: () => !busy,
+    onClick: (selected) => {
+      const references = selected
+        .map((quest) => formatReference("quest", quest.shortId))
+        .join(", ");
+      void writeClipboard(references, {
+        copiedMessage: tr("board.action.copiedId", { args: [references] }),
+        errorMessage: tr("board.action.copyIdError"),
+      });
+    },
+  });
+
   if (questApi.shelveQuest.can()) {
     bulkActions.push({
       icon: Archive,
