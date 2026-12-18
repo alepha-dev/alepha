@@ -74,6 +74,10 @@ export interface ChatMessageRowProps {
     deciding: boolean;
     onDecide: (decision: "approve" | "deny") => void;
   };
+  /**
+   * Optional plain-click interceptor for `#Q`, `#F` and `#E` links (#Q5583).
+   */
+  onReferenceClick?: (href: string) => boolean;
 }
 
 /**
@@ -217,6 +221,7 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
                   projectSlug: props.projectSlug,
                   members: [],
                 })}
+                onReferenceClick={props.onReferenceClick}
               />
             )}
           />
@@ -268,6 +273,7 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
                 projectSlug: props.projectSlug,
                 members: props.handles,
               })}
+              onReferenceClick={props.onReferenceClick}
             />
             {message.editedAt && (
               <span className="text-muted-foreground text-xs">

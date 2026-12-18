@@ -3,7 +3,12 @@ import type {
   AssistantSessionResource,
   ChatMessageResource,
 } from "@lore/chat/schemas";
-import { InspectorSection } from "@lore/core/web";
+import {
+  type InspectorReference,
+  InspectorReferencePane,
+  InspectorSection,
+  isPlainLeftClick,
+} from "@lore/core/web";
 import {
   ExternalLink,
   FileText,
@@ -28,6 +33,12 @@ export interface AssistantHarnessInspectorProps {
    */
   onClose?: () => void;
   closeLabel?: string;
+  /**
+   * Active `#Q`, `#F` or `#E` read view occupying the inspector pane (#Q5583).
+   */
+  reference?: InspectorReference;
+  onBackReference?: () => void;
+  onOpenReference?: (href: string) => boolean;
 }
 
 /**
@@ -103,6 +114,23 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
         )
       : undefined;
 
+  if (props.reference) {
+    return (
+      <div
+        data-testid="assistant-harness-inspector"
+        className="flex h-full min-h-0 flex-col text-[13px]"
+      >
+        <InspectorReferencePane
+          reference={props.reference}
+          onBack={props.onBackReference ?? (() => {})}
+          onOpenReference={props.onOpenReference}
+          onClose={props.onClose}
+          closeLabel={props.closeLabel}
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       data-testid="assistant-harness-inspector"
@@ -156,6 +184,15 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
                           <a
                             href={href}
                             data-testid="inspector-touched-ref"
+                            onClick={(event) => {
+                              if (
+                                props.onOpenReference &&
+                                isPlainLeftClick(event) &&
+                                props.onOpenReference(href)
+                              ) {
+                                event.preventDefault();
+                              }
+                            }}
                             className="hover:bg-hover-weak -mx-1.5 flex min-h-[30px] items-center gap-2 rounded-md px-1.5 font-mono text-xs transition-colors"
                           >
                             <Hash

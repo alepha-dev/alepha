@@ -5,6 +5,7 @@ import {
 import { type MarkdownLinkRenderer, MarkdownView } from "@alepha/ui/markdown";
 import { type MouseEvent, useState } from "react";
 
+import { isPlainLeftClick } from "../../../hooks/useInspectorReference.ts";
 import type { ElementRef } from "./elementRef.ts";
 import type { WikiLinkLabel } from "./rewriteWikiLinks.ts";
 import { useElementLinks } from "./useElementLinks.ts";
@@ -33,6 +34,13 @@ export interface LoreViewerProps {
    * still names the item.
    */
   referenceLabel?: WikiLinkLabel;
+  /**
+   * Optional click handler for plain left-clicks on rendered links (#Q5583).
+   * Returning `true` prevents navigation (e.g. opening a `#Q`, `#F` or `#E`
+   * link inside the Chat or Agents inspector pane). Modifier and middle clicks
+   * bypass this handler.
+   */
+  onReferenceClick?: (href: string) => boolean;
 }
 
 /**
@@ -66,11 +74,22 @@ const LoreViewer = (props: LoreViewerProps) => {
 
   if (!props.content) return null;
 
-  // Click an image to see it full size (#Q3604), through the same lightbox
-  // as attachments, paging every image of this body. Delegated: the images
-  // are the markdown's, and an image inside a link keeps the link.
+  // Intercept plain left-clicks on references when the surface handles them
+  // in place (#Q5583); otherwise click an image to see it full size (#Q3604),
+  // through the same lightbox as attachments, paging every image of this body.
   const onClick = (event: MouseEvent<HTMLDivElement>) => {
     const target = event.target;
+    if (props.onReferenceClick && isPlainLeftClick(event)) {
+      const anchor =
+        target instanceof Element
+          ? (target.closest("a[href]") as HTMLAnchorElement | null)
+          : null;
+      const href = anchor?.getAttribute("href");
+      if (href && props.onReferenceClick(href)) {
+        event.preventDefault();
+        return;
+      }
+    }
     if (!(target instanceof HTMLImageElement) || target.closest("a")) return;
     const images = [...event.currentTarget.querySelectorAll("img")].filter(
       (img) => !img.closest("a") && img.src,

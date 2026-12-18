@@ -1,6 +1,8 @@
 import { Button, PaneTabs, UserAvatar } from "@alepha/ui";
 import {
   displayName,
+  type InspectorReference,
+  InspectorReferencePane,
   InspectorSection,
   type ProjectUser,
 } from "@lore/core/web";
@@ -38,6 +40,12 @@ export interface RoomMembersPanelProps {
    */
   agentLabels?: Record<string, string>;
   onClose: () => void;
+  /**
+   * Active `#Q`, `#F` or `#E` read view occupying the inspector pane (#Q5583).
+   */
+  reference?: InspectorReference;
+  onBackReference?: () => void;
+  onOpenReference?: (href: string) => boolean;
 }
 
 /**
@@ -101,123 +109,142 @@ const RoomMembersPanel = (props: RoomMembersPanelProps) => {
       data-testid="chat-room-panel"
       className="border-border flex h-full min-h-0 w-[320px] flex-none flex-col overflow-hidden border-l"
     >
-      <PaneTabs
-        aria-label={tr("chat.room.panel")}
-        value={activeTab}
-        onChange={setActiveTab}
-        tabs={[{ id: "members", label: tr("chat.room.members") }]}
-        trailing={
-          <Button
-            type="button"
-            variant="minimal"
-            size="icon-sm"
-            aria-label={tr("chat.room.panel.close")}
-            title={tr("chat.room.panel.close")}
-            data-testid="chat-inspector-collapse"
-            onClick={props.onClose}
-          >
-            <PanelRightClose className="size-3.5" />
-          </Button>
-        }
-      />
-
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-3.5">
-        <InspectorSection
-          title={tr("chat.room.people")}
-          action={
-            canInvite ? (
+      {props.reference ? (
+        <InspectorReferencePane
+          reference={props.reference}
+          onBack={props.onBackReference ?? (() => {})}
+          onOpenReference={props.onOpenReference}
+          onClose={props.onClose}
+          closeLabel={tr("chat.room.panel.close")}
+        />
+      ) : (
+        <>
+          <PaneTabs
+            aria-label={tr("chat.room.panel")}
+            value={activeTab}
+            onChange={setActiveTab}
+            tabs={[{ id: "members", label: tr("chat.room.members") }]}
+            trailing={
               <Button
+                type="button"
                 variant="minimal"
-                size="icon-xs"
-                aria-label={tr("chat.room.invite")}
-                title={tr("chat.room.invite")}
-                data-testid="chat-room-invite"
-                disabled={busy}
-                onClick={() => setInviting(true)}
+                size="icon-sm"
+                aria-label={tr("chat.room.panel.close")}
+                title={tr("chat.room.panel.close")}
+                data-testid="chat-inspector-collapse"
+                onClick={props.onClose}
               >
-                <Plus className="size-3.5" />
+                <PanelRightClose className="size-3.5" />
               </Button>
-            ) : undefined
-          }
-        >
-          <ul className="flex flex-col" data-testid="chat-room-members">
-            {props.members.map((member) => {
-              const user = userById.get(member.userId);
-              return (
-                <li
-                  key={member.userId}
-                  className="flex min-h-[30px] items-center gap-2.5 text-[13px]"
-                >
-                  <UserAvatar public user={user} alt="" className="size-6" />
-                  <span className="min-w-0 flex-1 truncate">
-                    {displayName(user, tr("chat.message.removedMember"))}
-                  </span>
-                  {room.private &&
-                    !room.direct &&
-                    manages &&
-                    member.userId !== props.me &&
-                    writable && (
-                      <Button
-                        variant="minimal"
-                        size="xs"
-                        disabled={busy}
-                        loading={remove.loading && removingId === member.userId}
-                        onClick={() => {
-                          setRemovingId(member.userId);
-                          void remove
-                            .run(member.userId)
-                            .finally(() => setRemovingId(undefined));
-                        }}
-                      >
-                        {tr("chat.room.remove")}
-                      </Button>
-                    )}
-                </li>
-              );
-            })}
-          </ul>
-        </InspectorSection>
-
-        {agents.length > 0 && (
-          <InspectorSection title={tr("chat.room.agents")} separator>
-            <ul className="flex flex-col" data-testid="chat-room-agents">
-              {agents.map((agent) => {
-                const name =
-                  agent.name ??
-                  props.agentLabels?.[agent.handle] ??
-                  agent.handle;
-                return (
-                  <li
-                    key={agent.agentId ?? agent.handle}
-                    data-testid="chat-room-agent"
-                    className="flex min-h-[30px] items-center gap-2.5 text-[13px]"
-                  >
-                    <ChatAgentAvatar
-                      name={name}
-                      avatarId={agent.avatarId}
-                      builtin={!agent.agentId}
-                      className="size-6 rounded-md"
-                    />
-                    <span className="min-w-0 truncate">{name}</span>
-                    <ChatAgentMark />
-                    <span className="flex-1" />
-                  </li>
-                );
-              })}
-            </ul>
-          </InspectorSection>
-        )}
-
-        {canInvite && (
-          <RoomInviteDialog
-            open={inviting}
-            onOpenChange={setInviting}
-            invitable={invitable}
-            busy={busy}
-            onInvite={async (userId) => (await invite.run(userId)).ok}
+            }
           />
-        )}
-      </div>
+
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-3.5">
+            <InspectorSection
+              title={tr("chat.room.people")}
+              action={
+                canInvite ? (
+                  <Button
+                    variant="minimal"
+                    size="icon-xs"
+                    aria-label={tr("chat.room.invite")}
+                    title={tr("chat.room.invite")}
+                    data-testid="chat-room-invite"
+                    disabled={busy}
+                    onClick={() => setInviting(true)}
+                  >
+                    <Plus className="size-3.5" />
+                  </Button>
+                ) : undefined
+              }
+            >
+              <ul className="flex flex-col" data-testid="chat-room-members">
+                {props.members.map((member) => {
+                  const user = userById.get(member.userId);
+                  return (
+                    <li
+                      key={member.userId}
+                      className="flex min-h-[30px] items-center gap-2.5 text-[13px]"
+                    >
+                      <UserAvatar
+                        public
+                        user={user}
+                        alt=""
+                        className="size-6"
+                      />
+                      <span className="min-w-0 flex-1 truncate">
+                        {displayName(user, tr("chat.message.removedMember"))}
+                      </span>
+                      {room.private &&
+                        !room.direct &&
+                        manages &&
+                        member.userId !== props.me &&
+                        writable && (
+                          <Button
+                            variant="minimal"
+                            size="xs"
+                            disabled={busy}
+                            loading={
+                              remove.loading && removingId === member.userId
+                            }
+                            onClick={() => {
+                              setRemovingId(member.userId);
+                              void remove
+                                .run(member.userId)
+                                .finally(() => setRemovingId(undefined));
+                            }}
+                          >
+                            {tr("chat.room.remove")}
+                          </Button>
+                        )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </InspectorSection>
+
+            {agents.length > 0 && (
+              <InspectorSection title={tr("chat.room.agents")} separator>
+                <ul className="flex flex-col" data-testid="chat-room-agents">
+                  {agents.map((agent) => {
+                    const name =
+                      agent.name ??
+                      props.agentLabels?.[agent.handle] ??
+                      agent.handle;
+                    return (
+                      <li
+                        key={agent.agentId ?? agent.handle}
+                        data-testid="chat-room-agent"
+                        className="flex min-h-[30px] items-center gap-2.5 text-[13px]"
+                      >
+                        <ChatAgentAvatar
+                          name={name}
+                          avatarId={agent.avatarId}
+                          builtin={!agent.agentId}
+                          className="size-6 rounded-md"
+                        />
+                        <span className="min-w-0 truncate">{name}</span>
+                        <ChatAgentMark />
+                        <span className="flex-1" />
+                      </li>
+                    );
+                  })}
+                </ul>
+              </InspectorSection>
+            )}
+
+            {canInvite && (
+              <RoomInviteDialog
+                open={inviting}
+                onOpenChange={setInviting}
+                invitable={invitable}
+                busy={busy}
+                onInvite={async (userId) => (await invite.run(userId)).ok}
+              />
+            )}
+          </div>
+        </>
+      )}
     </aside>
   );
 };

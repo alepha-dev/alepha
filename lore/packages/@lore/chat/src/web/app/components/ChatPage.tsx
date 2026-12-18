@@ -5,6 +5,7 @@ import {
   displayName,
   MemberFeedHub,
   mentionHandle,
+  useInspectorReference,
   usePageCrumb,
   useProjectUsers,
 } from "@lore/core/web";
@@ -118,6 +119,23 @@ const ChatPage = () => {
   const directCandidates = allowedDirectIds
     ? users.filter((user) => user.id !== me && allowedDirectIds.has(user.id))
     : [];
+
+  // Keep `room` unset on desktop `/<project>/chat` until the redirect above
+  // lands on the remembered or fallback room so `fallbackRoom` never briefly
+  // mounts, marks read, or overwrites `rememberLastRoom`.
+  const room: ChatRoomResource | undefined = roomName
+    ? rooms.find((it) => it.name === roomName)
+    : undefined;
+
+  const dockedInspector = !isMobile && !inspector.drawer;
+  const referencePanel = useInspectorReference({
+    surface: "chat",
+    projectId,
+    projectSlug,
+    enabled: dockedInspector,
+    scopeKey: room?.id,
+    onOpen: () => inspector.setOpen(true),
+  });
   useEffect(() => unreadBadge.hold(), [unreadBadge]);
 
   // On desktop, landing on `/<project>/chat` with no `:room` replaces the URL
@@ -152,13 +170,6 @@ const ChatPage = () => {
     rooms,
     router,
   ]);
-
-  // Keep `room` unset on desktop `/<project>/chat` until the redirect above
-  // lands on the remembered or fallback room so `fallbackRoom` never briefly
-  // mounts, marks read, or overwrites `rememberLastRoom`.
-  const room: ChatRoomResource | undefined = roomName
-    ? rooms.find((it) => it.name === roomName)
-    : undefined;
 
   useEffect(() => {
     if (!isMobile && projectSlug && roomName && room) {
@@ -518,6 +529,7 @@ const ChatPage = () => {
       onBack={isMobile ? () => openRoom() : undefined}
       typing={typing.map((it) => it.userId)}
       onTyping={onTyping}
+      onReferenceClick={dockedInspector ? referencePanel.openHref : undefined}
     />
   ) : roomsLoading ? (
     <div className="h-full flex-1" data-testid="chat-pane-loading" />
@@ -541,7 +553,13 @@ const ChatPage = () => {
         members={memberPage?.items ?? []}
         agents={memberPage?.agents ?? []}
         agentLabels={agentLabels}
-        onClose={() => inspector.setOpen(false)}
+        onClose={() => {
+          referencePanel.close();
+          inspector.setOpen(false);
+        }}
+        reference={referencePanel.active}
+        onBackReference={referencePanel.close}
+        onOpenReference={dockedInspector ? referencePanel.openHref : undefined}
       />
     ) : undefined;
 

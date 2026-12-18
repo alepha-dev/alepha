@@ -122,6 +122,10 @@ export interface ConversationProps {
    * The phone layout's way back to the room list.
    */
   onBack?: () => void;
+  /**
+   * Optional plain-click interceptor for `#Q`, `#F` and `#E` links (#Q5583).
+   */
+  onReferenceClick?: (href: string) => boolean;
 }
 
 /**
@@ -265,6 +269,7 @@ const Conversation = (props: ConversationProps) => {
             ? (emoji) => props.onReact(message, emoji)
             : undefined
         }
+        onReferenceClick={props.onReferenceClick}
       />
     );
   });
