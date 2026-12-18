@@ -192,10 +192,11 @@ describe("PromptJobsButton", () => {
     ];
     await show();
     const button = await screen.findByTestId("jobs-header-button");
+    expect(button.hasAttribute("data-status-bar-item")).toBe(true);
     await waitFor(() =>
       expect(button.getAttribute("data-in-flight")).toBe("0"),
     );
-    expect(screen.queryByTestId("jobs-header-count")).toBeNull();
+    expect(screen.getByTestId("jobs-header-count").textContent).toBe("0 jobs");
     expect(screen.queryByTestId("jobs-header-ring")).toBeNull();
     fireEvent.click(button);
     const popover = await screen.findByTestId("jobs-header-popover");
@@ -254,7 +255,7 @@ describe("PromptJobsButton", () => {
     await show();
 
     expect((await screen.findByTestId("jobs-header-count")).textContent).toBe(
-      "2",
+      "2 jobs",
     );
     expect(screen.getByTestId("jobs-header-ring")).toBeTruthy();
 
@@ -392,7 +393,7 @@ describe("PromptJobsButton", () => {
     const button = await screen.findByTestId("jobs-header-button");
     await waitFor(() => expect(world.asked.length).toBeGreaterThan(0));
     expect(button.getAttribute("data-in-flight")).toBe("0");
-    expect(screen.queryByTestId("jobs-header-count")).toBeNull();
+    expect(screen.getByTestId("jobs-header-count").textContent).toBe("0 jobs");
     expect(screen.queryByTestId("jobs-header-ring")).toBeNull();
 
     fireEvent.click(button);
@@ -421,9 +422,9 @@ describe("PromptJobsButton", () => {
     await show();
 
     expect((await screen.findByTestId("jobs-header-count")).textContent).toBe(
-      "1",
+      "1 job",
     );
-    // Only the chat session is running; the non-chat job is queued, so no spin ring.
+    // Only the chat session is running; the non-chat job is queued, so no running dot.
     expect(screen.queryByTestId("jobs-header-ring")).toBeNull();
 
     fireEvent.click(screen.getByTestId("jobs-header-button"));
@@ -451,7 +452,7 @@ describe("PromptJobsButton", () => {
     ];
     await show();
     expect((await screen.findByTestId("jobs-header-count")).textContent).toBe(
-      "1",
+      "1 job",
     );
     expect(world.asked).toHaveLength(1);
 
@@ -463,7 +464,7 @@ describe("PromptJobsButton", () => {
       </AlephaContext.Provider>,
     );
     expect((await screen.findByTestId("jobs-header-count")).textContent).toBe(
-      "1",
+      "1 job",
     );
     expect(world.asked).toHaveLength(1);
   });
