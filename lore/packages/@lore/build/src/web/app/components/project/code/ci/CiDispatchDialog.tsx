@@ -1,5 +1,6 @@
 import {
   Button,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogFooter,
@@ -16,6 +17,7 @@ import { useState } from "react";
 import type { CiRunController } from "../../../../../../api/controllers/CiRunController.ts";
 import type { CiPipeline } from "../../../../../../api/schemas/ciPipelineSchema.ts";
 import type { CiRunDetail } from "../../../../../../api/schemas/ciRunDetailSchema.ts";
+import { CiDispatchDialogChoiceInput } from "./CiDispatchDialogChoiceInput.tsx";
 
 export interface CiDispatchDialogProps {
   open: boolean;
@@ -125,28 +127,21 @@ export const CiDispatchDialog = (props: CiDispatchDialogProps) => {
                 </span>
               )}
               {def.type === "boolean" ? (
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={Boolean(inputs[key])}
-                  onChange={(e) =>
-                    setInputs((prev) => ({ ...prev, [key]: e.target.checked }))
+                  onCheckedChange={(checked) =>
+                    setInputs((prev) => ({ ...prev, [key]: checked === true }))
                   }
-                  className="size-4"
                 />
               ) : def.type === "choice" && def.options?.length ? (
-                <select
+                <CiDispatchDialogChoiceInput
+                  label={key}
+                  options={def.options}
                   value={String(inputs[key] ?? def.options[0] ?? "")}
-                  onChange={(e) =>
-                    setInputs((prev) => ({ ...prev, [key]: e.target.value }))
+                  onChange={(value) =>
+                    setInputs((prev) => ({ ...prev, [key]: value }))
                   }
-                  className="border-input bg-background rounded-md border px-3 py-1.5 text-sm"
-                >
-                  {def.options.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
+                />
               ) : (
                 <Input
                   value={String(inputs[key] ?? "")}

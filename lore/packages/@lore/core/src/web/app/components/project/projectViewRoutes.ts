@@ -97,6 +97,8 @@ export const ROUTES_CODE = [
   "codeRepoBlame",
   "codeRepoPulls",
   "codeRepoPull",
+  "codeRepoCi",
+  "codeRepoCiRun",
 ];
 
 export const ROUTES_SETTINGS = new Set([

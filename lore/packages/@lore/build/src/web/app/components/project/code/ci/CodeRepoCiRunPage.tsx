@@ -189,7 +189,7 @@ const CodeRepoCiRunPage = (props: CodeRepoCiRunPageProps) => {
   };
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5 p-4" data-testid="code-ci-run">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b pb-4">
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -304,7 +304,7 @@ const CodeRepoCiRunPage = (props: CodeRepoCiRunPageProps) => {
                   "flex flex-col gap-1.5 rounded-md border p-3 text-left transition-colors",
                   isSelected
                     ? "border-primary bg-hover"
-                    : "hover:bg-hover-weak",
+                    : "bg-card hover:bg-hover-weak",
                 )}
               >
                 <div className="flex items-center justify-between gap-2">

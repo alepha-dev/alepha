@@ -1,11 +1,13 @@
 import {
   Button,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   Input,
+  Switch,
   Textarea,
   useToast,
 } from "@alepha/ui";
@@ -388,27 +390,21 @@ export const CiPipelineEditorDialog = (props: CiPipelineEditorDialogProps) => {
             </label>
           </div>
 
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={enabled}
-              onChange={(e) => setEnabled(e.target.checked)}
-              className="size-4"
-            />
+          <label className="flex items-center gap-2.5 text-sm">
+            <Switch checked={enabled} onCheckedChange={setEnabled} />
             <span>{tr("code.ci.editor.enabled")}</span>
           </label>
 
-          <div className="flex flex-col gap-3 rounded-md border p-3">
+          <div className="bg-card flex flex-col gap-3 rounded-md border p-3.5">
             <span className="text-sm font-medium">
               {tr("code.ci.editor.triggers")}
             </span>
 
             <div className="flex flex-col gap-2">
               <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={prEnabled}
-                  onChange={(e) => setPrEnabled(e.target.checked)}
+                  onCheckedChange={(checked) => setPrEnabled(checked === true)}
                 />
                 <span>{tr("code.ci.trigger.pullRequest")}</span>
               </label>
@@ -430,10 +426,11 @@ export const CiPipelineEditorDialog = (props: CiPipelineEditorDialogProps) => {
 
             <div className="flex flex-col gap-2">
               <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={pushEnabled}
-                  onChange={(e) => setPushEnabled(e.target.checked)}
+                  onCheckedChange={(checked) =>
+                    setPushEnabled(checked === true)
+                  }
                 />
                 <span>{tr("code.ci.trigger.push")}</span>
               </label>
@@ -455,10 +452,9 @@ export const CiPipelineEditorDialog = (props: CiPipelineEditorDialogProps) => {
 
             <div className="flex flex-col gap-2">
               <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={tagEnabled}
-                  onChange={(e) => setTagEnabled(e.target.checked)}
+                  onCheckedChange={(checked) => setTagEnabled(checked === true)}
                 />
                 <span>{tr("code.ci.trigger.tag")}</span>
               </label>
@@ -474,10 +470,11 @@ export const CiPipelineEditorDialog = (props: CiPipelineEditorDialogProps) => {
             </div>
 
             <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={dispatchEnabled}
-                onChange={(e) => setDispatchEnabled(e.target.checked)}
+                onCheckedChange={(checked) =>
+                  setDispatchEnabled(checked === true)
+                }
               />
               <span>{tr("code.ci.trigger.dispatch")}</span>
             </label>

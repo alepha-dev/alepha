@@ -1,5 +1,18 @@
-import { Badge, Button, Input, TimeAgo, useDialog, useToast } from "@alepha/ui";
+import {
+  Badge,
+  Button,
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Input,
+  TimeAgo,
+  useDialog,
+  useToast,
+} from "@alepha/ui";
+import { Control } from "@alepha/ui/form";
 import { canInProject, currentProjectAtom } from "@lore/core/web";
+import { z } from "alepha";
 import {
   useAction,
   useClient,
@@ -7,10 +20,12 @@ import {
   useQueryClient,
   useStore,
 } from "alepha/react";
+import { useForm, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 import {
   GitBranch,
+  History,
   Pencil,
   Play,
   Plus,
@@ -32,6 +47,12 @@ import { CiDispatchDialog } from "./CiDispatchDialog.tsx";
 import { formatCiDuration } from "./ciLogParser.ts";
 import { CiPipelineEditorDialog } from "./CiPipelineEditorDialog.tsx";
 import { CiStatusBadge } from "./CiStatusBadge.tsx";
+
+const ciRunsFilterSchema = z.object({
+  pipeline: z.string().optional(),
+  event: z.string().optional(),
+  status: z.string().optional(),
+});
 
 export interface CodeRepoCiPageProps {
   projectId?: number;
@@ -69,10 +90,16 @@ const CodeRepoCiPage = (props: CodeRepoCiPageProps) => {
     null,
   );
 
-  const [pipelineFilter, setPipelineFilter] = useState("");
+  const filterForm = useForm({
+    schema: ciRunsFilterSchema,
+    initialValues: {},
+    handler: () => {},
+  });
+  const filterValues = useFormValues(filterForm);
+  const pipelineFilter = filterValues.pipeline ?? "";
   const [refFilter, setRefFilter] = useState("");
-  const [eventFilter, setEventFilter] = useState<CiRunEvent | "">("");
-  const [statusFilter, setStatusFilter] = useState<CiRunStatus | "">("");
+  const eventFilter = (filterValues.event ?? "") as CiRunEvent | "";
+  const statusFilter = (filterValues.status ?? "") as CiRunStatus | "";
 
   const pipelinesKey = ["ci-pipelines", projectId, repoSlug];
   const runsKey = [
@@ -160,7 +187,7 @@ const CodeRepoCiPage = (props: CodeRepoCiPageProps) => {
   const runs = runsQuery.data?.runs ?? [];
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 p-4" data-testid="code-ci">
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -185,11 +212,18 @@ const CodeRepoCiPage = (props: CodeRepoCiPageProps) => {
         </div>
 
         {pipelines.length === 0 ? (
-          <div className="text-muted-foreground rounded-md border border-dashed p-6 text-center text-sm">
-            {tr("code.ci.pipelines.empty")}
+          <div className="bg-card rounded-md border">
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Workflow />
+                </EmptyMedia>
+                <EmptyTitle>{tr("code.ci.pipelines.empty")}</EmptyTitle>
+              </EmptyHeader>
+            </Empty>
           </div>
         ) : (
-          <div className="divide-y rounded-md border">
+          <div className="bg-card divide-border divide-y rounded-md border">
             {pipelines.map((pipeline) => {
               const triggerLabels: string[] = [];
               if (pipeline.triggers.pull_request) {
@@ -304,70 +338,76 @@ const CodeRepoCiPage = (props: CodeRepoCiPageProps) => {
             {tr("code.ci.runs.title")}
           </h2>
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label={tr("code.ci.runs.filterPipeline")}
-              value={pipelineFilter}
-              onChange={(e) => setPipelineFilter(e.target.value)}
-              className="border-input bg-background rounded-md border px-2.5 py-1 text-xs"
-            >
-              <option value="">{tr("code.ci.runs.allPipelines")}</option>
-              {pipelines.map((p) => (
-                <option key={p.slug} value={p.slug}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+            <Control
+              input={filterForm.input.pipeline}
+              label=""
+              inputProps={{ "aria-label": tr("code.ci.runs.filterPipeline") }}
+              placeholder={tr("code.ci.runs.allPipelines")}
+              clearable
+              size="sm"
+              triggerClassName="w-auto min-w-36"
+              items={pipelines.map((p) => ({
+                value: p.slug,
+                label: p.name,
+              }))}
+            />
             <Input
-              className="h-8 w-36 text-xs"
+              className="h-8 w-40 text-xs"
               value={refFilter}
               onChange={(e) => setRefFilter(e.target.value)}
               placeholder={tr("code.ci.runs.filterRef")}
             />
-            <select
-              aria-label={tr("code.ci.runs.filterEvent")}
-              value={eventFilter}
-              onChange={(e) =>
-                setEventFilter(e.target.value as CiRunEvent | "")
-              }
-              className="border-input bg-background rounded-md border px-2.5 py-1 text-xs"
-            >
-              <option value="">{tr("code.ci.runs.allEvents")}</option>
-              <option value="pull_request">
-                {tr("code.ci.trigger.pullRequest")}
-              </option>
-              <option value="push">{tr("code.ci.trigger.push")}</option>
-              <option value="tag">{tr("code.ci.trigger.tag")}</option>
-              <option value="dispatch">{tr("code.ci.trigger.dispatch")}</option>
-              <option value="child">{tr("code.ci.trigger.child")}</option>
-            </select>
-            <select
-              aria-label={tr("code.ci.runs.filterStatus")}
-              value={statusFilter}
-              onChange={(e) =>
-                setStatusFilter(e.target.value as CiRunStatus | "")
-              }
-              className="border-input bg-background rounded-md border px-2.5 py-1 text-xs"
-            >
-              <option value="">{tr("code.ci.runs.allStatuses")}</option>
-              <option value="queued">{tr("code.ci.status.queued")}</option>
-              <option value="running">{tr("code.ci.status.running")}</option>
-              <option value="succeeded">
-                {tr("code.ci.status.succeeded")}
-              </option>
-              <option value="failed">{tr("code.ci.status.failed")}</option>
-              <option value="cancelled">
-                {tr("code.ci.status.cancelled")}
-              </option>
-            </select>
+            <Control
+              input={filterForm.input.event}
+              label=""
+              inputProps={{ "aria-label": tr("code.ci.runs.filterEvent") }}
+              placeholder={tr("code.ci.runs.allEvents")}
+              clearable
+              size="sm"
+              triggerClassName="w-auto min-w-32"
+              items={[
+                {
+                  value: "pull_request",
+                  label: tr("code.ci.trigger.pullRequest"),
+                },
+                { value: "push", label: tr("code.ci.trigger.push") },
+                { value: "tag", label: tr("code.ci.trigger.tag") },
+                { value: "dispatch", label: tr("code.ci.trigger.dispatch") },
+                { value: "child", label: tr("code.ci.trigger.child") },
+              ]}
+            />
+            <Control
+              input={filterForm.input.status}
+              label=""
+              inputProps={{ "aria-label": tr("code.ci.runs.filterStatus") }}
+              placeholder={tr("code.ci.runs.allStatuses")}
+              clearable
+              size="sm"
+              triggerClassName="w-auto min-w-32"
+              items={[
+                { value: "queued", label: tr("code.ci.status.queued") },
+                { value: "running", label: tr("code.ci.status.running") },
+                { value: "succeeded", label: tr("code.ci.status.succeeded") },
+                { value: "failed", label: tr("code.ci.status.failed") },
+                { value: "cancelled", label: tr("code.ci.status.cancelled") },
+              ]}
+            />
           </div>
         </div>
 
         {runs.length === 0 ? (
-          <div className="text-muted-foreground rounded-md border border-dashed p-6 text-center text-sm">
-            {tr("code.ci.runs.empty")}
+          <div className="bg-card rounded-md border">
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <History />
+                </EmptyMedia>
+                <EmptyTitle>{tr("code.ci.runs.empty")}</EmptyTitle>
+              </EmptyHeader>
+            </Empty>
           </div>
         ) : (
-          <div className="divide-y rounded-md border">
+          <div className="bg-card divide-border divide-y rounded-md border">
             {runs.map((run) => {
               const durationMs =
                 run.startedAt && run.endedAt

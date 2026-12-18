@@ -1,4 +1,13 @@
-import { Badge, Button, Segmented, TimeAgo } from "@alepha/ui";
+import {
+  Badge,
+  Button,
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Segmented,
+  TimeAgo,
+} from "@alepha/ui";
 import type { PullRequestController } from "@lore/core/api";
 import { canInProject, currentProjectAtom } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
@@ -107,11 +116,15 @@ const CodePullRequestsPage = (props: CodePullRequestsPageProps) => {
       </div>
 
       {items.length === 0 && !listQuery.loading ? (
-        <div
-          className="bg-card text-muted-foreground rounded-md border px-4 py-8 text-center text-sm"
-          data-testid="pr-list-empty"
-        >
-          {tr("code.pr.list.empty")}
+        <div className="bg-card rounded-md border" data-testid="pr-list-empty">
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <GitPullRequest />
+              </EmptyMedia>
+              <EmptyTitle>{tr("code.pr.list.empty")}</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         </div>
       ) : (
         <ul
