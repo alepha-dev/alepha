@@ -41,15 +41,19 @@ export const landingRule = (input: {
   quests?: string;
   indent?: string;
   codeProvider?: CodeProvider;
+  hasCiPipelines?: boolean;
 }): string => {
   const indent = input.indent ?? "";
   const isLore = input.codeProvider === "lore";
+  const useLoreCi = isLore && Boolean(input.hasCiPipelines);
   const stuck = input.quests
     ? `write one comment on ${input.quests} with \`quest_comment_add\`: the pull request, the check that stays red, what you tried and what it would take. Add the tag \`${QUEST_NEEDS_ANSWER_TAG}\` to them with \`quest_update\`, keeping their other tags, so the owner finds it.`
     : `file one quest with \`quest_create\`, tagged \`${QUEST_NEEDS_ANSWER_TAG}\` so the owner finds it: the pull request, the check that stays red, what you tried and what it would take.`;
-  const watchBullet = isLore
-    ? `- Check commit statuses on the pull request with \`pr_get\`: when no statuses are reported (\`checks: "none"\`), your local checks are the verification and Lore lands it once ready; when statuses are pending, wait with a bound of at most ${LANDING_WATCH_MINUTES} minutes per round before re-reading \`pr_get\`.`
-    : `- Wait on its CI with a bound: wrap every watch in \`timeout ${LANDING_WATCH_MINUTES * 60}\` (\`timeout ${LANDING_WATCH_MINUTES * 60} gh pr checks <number> --watch\`), and a watch that runs out counts as a round.`;
+  const watchBullet = useLoreCi
+    ? `- Run Lore CI on your pushed branch inside this job's write slot: list enabled \`pull_request\` pipelines with \`ci_pipeline_list\`, invoke \`ci_run\` for each matching pipeline (with bounded \`waitSeconds <= 30\`), and poll \`ci_run_get\` / inspect failures with \`ci_job_logs\` (at most ${LANDING_WATCH_MINUTES} minutes per round) until all checks reported on \`pr_get\` are green.`
+    : isLore
+      ? `- Check commit statuses on the pull request with \`pr_get\`: when no statuses are reported (\`checks: "none"\`), your local checks are the verification and Lore lands it once ready; when statuses are pending, wait with a bound of at most ${LANDING_WATCH_MINUTES} minutes per round before re-reading \`pr_get\`.`
+      : `- Wait on its CI with a bound: wrap every watch in \`timeout ${LANDING_WATCH_MINUTES * 60}\` (\`timeout ${LANDING_WATCH_MINUTES * 60} gh pr checks <number> --watch\`), and a watch that runs out counts as a round.`;
   const baseCheckBullet = isLore
     ? `- Before you write that, check whether the red is yours by reproducing the failing step on ${input.base}. If ${input.base} fails the same check, the fault is ${input.base}'s and this pull request waits on its fix: file that fix as a quest that is ready to be taken (\`quest_create\`, no \`draft\`, priority high), its description naming this pull request, and its last objective "once the check is green on ${input.base}, comment on the quests of <pull request URL> that ${input.base} is fixed: Lore lands it with its next batch, and a member asks Land the PR on it if the landing job skipped it". Name that quest in the comment above, so whoever fixes ${input.base} frees what it held.`
     : `- Before you write that, check whether the red is yours: read the latest run of the same workflow on ${input.base} (\`gh run list --branch ${input.base} --workflow <workflow> --limit 1\`), or reproduce the failing step on ${input.base}. If ${input.base} fails the same check, the fault is ${input.base}'s and this pull request waits on its fix: file that fix as a quest that is ready to be taken (\`quest_create\`, no \`draft\`, priority high), its description naming this pull request, and its last objective "once the check is green on ${input.base}, comment on the quests of <pull request URL> that ${input.base} is fixed: Lore lands it with its next batch, and a member asks Land the PR on it if the landing job skipped it". Name that quest in the comment above, so whoever fixes ${input.base} frees what it held.`;

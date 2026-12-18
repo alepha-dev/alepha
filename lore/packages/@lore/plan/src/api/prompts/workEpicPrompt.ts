@@ -17,6 +17,7 @@ import { visualCheckRule } from "./visualCheckRule.ts";
  */
 export const workEpicPromptTextFor = (context: {
   codeProvider?: CodeProvider;
+  hasCiPipelines?: boolean;
 }): string => {
   const isLore = context.codeProvider === "lore";
   return `Work epic {{epic.reference}} "{{epic.title}}" of the Lore project "{{project}}" to completion, quest by quest, in one pull request.
@@ -51,7 +52,7 @@ If main moves and the pull request conflicts, leave the conflict: Lore's landing
 
 The last quest is the last one you can work: a quest you left with a comment on why it cannot be done as written, or tagged \`${QUEST_NEEDS_ANSWER_TAG}\`, stays open and does not hold the pull request back.
 
-1. Review the pull request (below), then mark it ready for review (${isLore ? "`pr_ready`" : "`gh pr ready <number>`"}) before anything else: main receives one commit per quest, and a review fix goes into the commit of the quest it belongs to. Nothing keeps it a draft once its quests are done, a review finding left open or a red check included: those are written on their quests, and a draft is never landed. Then ${landingRule({ base: "main", quests: "the epic's quests that are in it", indent: "   ", codeProvider: context.codeProvider })}
+1. Review the pull request (below), then mark it ready for review (${isLore ? "`pr_ready`" : "`gh pr ready <number>`"}) before anything else: main receives one commit per quest, and a review fix goes into the commit of the quest it belongs to. Nothing keeps it a draft once its quests are done, a review finding left open or a red check included: those are written on their quests, and a draft is never landed. Then ${landingRule({ base: "main", quests: "the epic's quests that are in it", indent: "   ", codeProvider: context.codeProvider, hasCiPipelines: context.hasCiPipelines })}
 2. File an outcome folio under the epic (\`folio_create\` with \`epic_number\` {{epic.number}}): what shipped, where it diverged from the plan and why, what was left. Pass \`directory_shortId\` too: browse the tree with \`directory_list\` from the root, and choose the directory that holds the epic's other folios, or else the deepest one its subject belongs to. Create a directory only when none fits. Never leave it at the root, and never file it in a trash directory.
 3. If you created a local worktree yourself, remove it; in a Bay-prepared job worktree, leave removal to Bay. Then stop: do not wait for the merge.
 

@@ -20,17 +20,24 @@ import { LANDING_ROUNDS, LANDING_WATCH_MINUTES } from "./landingRule.ts";
  */
 export const fixPrPromptTextFor = (context: {
   codeProvider?: CodeProvider;
+  hasCiPipelines?: boolean;
 }): string => {
   const isLore = context.codeProvider === "lore";
+  const useLoreCi = isLore && Boolean(context.hasCiPipelines);
   const inspectStep = isLore
     ? "1. Read the pull request's state, commit statuses, review comments, and diff with `pr_get` (`number: {{pullRequest.number}}`, `diff: true`)."
     : "1. Read the pull request's state, checks, review comments, and diff: `gh pr view {{pullRequest.number}} --comments`, `gh pr checks {{pullRequest.number}}`, and `gh pr diff {{pullRequest.number}}`.";
-  const watchSteps = isLore
-    ? `2. Check commit statuses with \`pr_get\` (\`number: {{pullRequest.number}}\`): when no statuses are reported (\`checks: "none"\`), your local checks are the verification and Lore's lander picks up the new head SHA; when statuses are pending, wait with a bound of at most ${LANDING_WATCH_MINUTES} minutes per round before re-reading \`pr_get\`.
+  const watchSteps = useLoreCi
+    ? `2. Run Lore CI on the pushed head branch inside this job's write slot: list enabled \`pull_request\` pipelines with \`ci_pipeline_list\`, invoke \`ci_run\` for each matching pipeline (with bounded \`waitSeconds <= 30\`), and poll \`ci_run_get\` (at most ${LANDING_WATCH_MINUTES} minutes per round) until complete.
+3. If a CI job fails, read its logs with \`ci_job_logs\`. Before fixing, verify whether the failure is pre-existing on the base branch by reproducing the failing step on the base branch:
+   - If the base branch fails the same check, file a high-priority loose quest (\`quest_create\`, without \`draft\`) for the base fix if none is open yet, comment on the linked quests naming the pull request and the base-fix quest, and stop.
+   - Otherwise fix it in the commit it belongs to, re-run the targeted local check, push with \`--force-with-lease\`, and run \`ci_run\` again. At most ${LANDING_ROUNDS} rounds.`
+    : isLore
+      ? `2. Check commit statuses with \`pr_get\` (\`number: {{pullRequest.number}}\`): when no statuses are reported (\`checks: "none"\`), your local checks are the verification and Lore's lander picks up the new head SHA; when statuses are pending, wait with a bound of at most ${LANDING_WATCH_MINUTES} minutes per round before re-reading \`pr_get\`.
 3. If a check is red, verify whether the failure is pre-existing on the base branch by reproducing the failing step on the base branch:
    - If the base branch fails the same check, file a high-priority loose quest (\`quest_create\`, without \`draft\`) for the base fix if none is open yet, comment on the linked quests naming the pull request and the base-fix quest, and stop.
    - Otherwise fix it in the commit it belongs to, re-run the targeted local check, push with \`--force-with-lease\`, and check again with \`pr_get\`. At most ${LANDING_ROUNDS} rounds.`
-    : `2. Watch CI with a bound: \`timeout ${LANDING_WATCH_MINUTES * 60} gh pr checks {{pullRequest.number}} --watch\` (a watch that times out counts as a round).
+      : `2. Watch CI with a bound: \`timeout ${LANDING_WATCH_MINUTES * 60} gh pr checks {{pullRequest.number}} --watch\` (a watch that times out counts as a round).
 3. If a check is red, read its logs (\`gh run view <run-id> --log-failed\`). Before fixing, verify whether the failure is pre-existing on the base branch (\`gh run list --branch <baseRef> --workflow <workflow> --limit 1\` or reproduce the failing step on the base branch):
    - If the base branch fails the same check, file a high-priority loose quest (\`quest_create\`, without \`draft\`) for the base fix if none is open yet, comment on the linked quests naming the pull request and the base-fix quest, and stop.
    - Otherwise fix it in the commit it belongs to, re-run the targeted local check, push with \`--force-with-lease\`, and watch again. At most ${LANDING_ROUNDS} CI rounds.`;
