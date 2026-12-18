@@ -34,6 +34,7 @@ import type { RouteMethod } from "../constants/routeMethods.ts";
 import { errorNameByStatus, HttpError } from "../errors/HttpError.ts";
 import { ValidationError } from "../errors/ValidationError.ts";
 import type { ServerReply } from "../helpers/ServerReply.ts";
+import { rawBodyReadMs } from "../helpers/webRequest.ts";
 import type {
   RequestConfigSchema,
   ResponseKind,
@@ -766,7 +767,11 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
     timing.beginTiming("runHandler");
     // Timed for `request.slow-action` from here: after the body was parsed
     // and the request validated, so a slow upload is not a slow handler.
+    // Raw-body routes that omit `schema.body` and drain the stream via
+    // `readRawBody(request.raw)` inside the handler have that upload time
+    // excluded as well (#Q5593).
     const unit = this.runtimeRules.currentUnit();
+    const rawBodyBefore = rawBodyReadMs(request.raw);
     const handlerStarted = this.runtimeRules.now();
     try {
       const result = await route.handler.run(request);
@@ -776,7 +781,11 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
     } finally {
       timing.endTiming("runHandler");
       if (unit) {
-        unit.state.handlerMs = this.runtimeRules.now() - handlerStarted;
+        const rawBodyMs = rawBodyReadMs(request.raw) - rawBodyBefore;
+        unit.state.handlerMs = Math.max(
+          0,
+          this.runtimeRules.now() - handlerStarted - rawBodyMs,
+        );
       }
     }
 

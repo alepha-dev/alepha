@@ -8,6 +8,10 @@
  * the body GitHub signed. Runs on Node and Bun alike.
  */
 export class GitHubWebhookSignature {
+  protected readonly encoder = new TextEncoder();
+  protected verifyKeySecret?: string;
+  protected verifyKeyPromise?: Promise<CryptoKey>;
+
   async verify(
     body: Uint8Array,
     header: string | undefined,
@@ -19,13 +23,7 @@ export class GitHubWebhookSignature {
     for (let i = 0; i < 32; i++) {
       signature[i] = Number.parseInt(match[1].slice(i * 2, i * 2 + 2), 16);
     }
-    const key = await crypto.subtle.importKey(
-      "raw",
-      new TextEncoder().encode(secret),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["verify"],
-    );
+    const key = await this.verifyKey(secret);
     return await crypto.subtle.verify(
       "HMAC",
       key,
@@ -35,14 +33,44 @@ export class GitHubWebhookSignature {
   }
 
   /**
+   * Cached HMAC-SHA256 verification key for `secret`: concurrent webhook bursts
+   * share one `CryptoKey` instead of calling `crypto.subtle.importKey` on every
+   * delivery, and secret rotation replaces it immediately (#Q5593).
+   */
+  protected async verifyKey(secret: string): Promise<CryptoKey> {
+    if (this.verifyKeySecret === secret && this.verifyKeyPromise) {
+      return await this.verifyKeyPromise;
+    }
+    const promise = this.importVerifyKey(secret).catch((error) => {
+      if (this.verifyKeyPromise === promise) {
+        this.verifyKeySecret = undefined;
+        this.verifyKeyPromise = undefined;
+      }
+      throw error;
+    });
+    this.verifyKeySecret = secret;
+    this.verifyKeyPromise = promise;
+    return await promise;
+  }
+
+  protected async importVerifyKey(secret: string): Promise<CryptoKey> {
+    return await crypto.subtle.importKey(
+      "raw",
+      this.encoder.encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["verify"],
+    );
+  }
+
+  /**
    * The header GitHub would send for `body`: for specs and fixtures.
    */
   async sign(body: Uint8Array | string, secret: string): Promise<string> {
-    const bytes =
-      typeof body === "string" ? new TextEncoder().encode(body) : body;
+    const bytes = typeof body === "string" ? this.encoder.encode(body) : body;
     const key = await crypto.subtle.importKey(
       "raw",
-      new TextEncoder().encode(secret),
+      this.encoder.encode(secret),
       { name: "HMAC", hash: "SHA-256" },
       false,
       ["sign"],

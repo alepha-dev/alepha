@@ -7,7 +7,11 @@ import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import {
+  AlephaServer,
+  NodeHttpServerProvider,
+  serverRulesOptions,
+} from "alepha/server";
 import { describe, it } from "vitest";
 
 import { AdminGitHubController } from "../src/api/controllers/AdminGitHubController.ts";
@@ -19,6 +23,7 @@ import { GitHubDeliveryJobs } from "../src/api/jobs/GitHubDeliveryJobs.ts";
 import { GitHubDeliveryService } from "../src/api/services/GitHubDeliveryService.ts";
 import { GitHubTransport } from "../src/api/services/GitHubTransport.ts";
 import { GitHubWebhookHandlers } from "../src/api/services/GitHubWebhookHandlers.ts";
+import { GitHubWebhookReceiver } from "../src/api/services/GitHubWebhookReceiver.ts";
 import { GitHubWebhookSignature } from "../src/api/services/GitHubWebhookSignature.ts";
 import { ProjectRepositoryService } from "../src/api/services/ProjectRepositoryService.ts";
 import {
@@ -818,6 +823,226 @@ describe("the GitHub webhook endpoint", () => {
       expect(askedA + askedB).toBe(15);
       violations.expectNone("db.repeated-query");
       violations.expectNone("db.unbounded-read");
+    } finally {
+      await alepha.stop();
+    }
+  });
+
+  it("caches the imported HMAC verify key per secret and re-imports on secret rotation (#Q5593)", async ({
+    expect,
+  }) => {
+    class CountingSignature extends GitHubWebhookSignature {
+      public importCalls = 0;
+
+      protected override async importVerifyKey(secret: string) {
+        this.importCalls += 1;
+        return await super.importVerifyKey(secret);
+      }
+    }
+
+    const sig = new CountingSignature();
+    const bytes = new TextEncoder().encode(issue());
+    const headerA = await sig.sign(bytes, "secret-a");
+    const headerB = await sig.sign(bytes, "secret-b");
+
+    // Concurrent verifications with the same secret share a single importKey.
+    const results = await Promise.all(
+      Array.from({ length: 10 }, () => sig.verify(bytes, headerA, "secret-a")),
+    );
+    expect(results.every(Boolean)).toBe(true);
+    expect(sig.importCalls).toBe(1);
+
+    // Subsequent verifications with the same secret hit the cache.
+    expect(await sig.verify(bytes, headerA, "secret-a")).toBe(true);
+    expect(sig.importCalls).toBe(1);
+
+    // Rotating the secret imports once for the new secret.
+    expect(await sig.verify(bytes, headerB, "secret-b")).toBe(true);
+    expect(sig.importCalls).toBe(2);
+    expect(await sig.verify(bytes, headerB, "secret-b")).toBe(true);
+    expect(sig.importCalls).toBe(2);
+  });
+
+  it("decodes each webhook body once, excludes slow raw-body uploads from request.slow-action, and bounds burst concurrency (#Q5593)", async ({
+    expect,
+  }) => {
+    class CountingReceiver extends GitHubWebhookReceiver {
+      public decodeCalls = 0;
+
+      protected override decode(body: Uint8Array): string {
+        this.decodeCalls += 1;
+        return super.decode(body);
+      }
+    }
+
+    class CountingDeliveries extends GitHubDeliveryService {
+      public decodeCalls = 0;
+
+      protected override decode(body: Uint8Array): string {
+        this.decodeCalls += 1;
+        return super.decode(body);
+      }
+    }
+
+    class CountingSignature extends GitHubWebhookSignature {
+      public importCalls = 0;
+
+      protected override async importVerifyKey(secret: string) {
+        this.importCalls += 1;
+        return await super.importVerifyKey(secret);
+      }
+    }
+
+    const alepha = Alepha.create({
+      env: {
+        LOG_LEVEL: "error",
+        SERVER_PORT: 0,
+        DATABASE_URL: ":memory:",
+        APP_SECRET: "a-strong-unique-secret-for-the-github-burst-spec",
+        GITHUB_APP_ID: "4242",
+        GITHUB_APP_SLUG: "lore-acme",
+        GITHUB_APP_CLIENT_ID: "Iv1.acme",
+        GITHUB_APP_CLIENT_SECRET: "client-secret",
+        GITHUB_APP_WEBHOOK_SECRET: SECRET,
+        GITHUB_APP_PRIVATE_KEY: pkcs1,
+      },
+    });
+    alepha.with({ provide: GitHubTransport, use: MemoryGitHubTransport });
+    alepha.with({ provide: GitHubWebhookReceiver, use: CountingReceiver });
+    alepha.with({ provide: GitHubDeliveryService, use: CountingDeliveries });
+    alepha.with({ provide: GitHubWebhookSignature, use: CountingSignature });
+    alepha.with(AlephaOrm);
+    alepha.with(AlephaServer);
+    alepha.with(AlephaSecurity);
+    alepha.with(AlephaEmail);
+    alepha.with(AlephaApiUsers);
+    alepha.with(LoreCoreApi);
+    alepha.inject(CoreTestEntities);
+    const violations = alepha.inject(RuntimeViolationRecorder);
+    alepha.inject(RuntimeRulesProvider).options.coldStart = false;
+    alepha.store.mut(serverRulesOptions, (current) => ({
+      ...current,
+      "request.slow-action": { ...current["request.slow-action"], limit: 80 },
+    }));
+    const rows = alepha.inject(Rows);
+    await alepha.start();
+
+    try {
+      const project = await createTestProject(alepha, { title: "Acme burst" });
+      await rows.repositories.create({
+        id: crypto.randomUUID(),
+        projectId: project.id,
+        installationId: 7,
+        repositoryId: 101,
+        owner: "acme",
+        name: "web",
+        fullPath: "acme/web",
+        defaultBranch: "main",
+        connectedBy: project.createdBy,
+        connectedAt: "2026-12-18T10:00:00.000Z",
+      });
+
+      let inFlight = 0;
+      let maxInFlight = 0;
+      let handledCount = 0;
+      alepha.inject(GitHubWebhookHandlers).register("issues", async () => {
+        inFlight += 1;
+        if (inFlight > maxInFlight) maxInFlight = inFlight;
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        handledCount += 1;
+        inFlight -= 1;
+      });
+
+      const url = `${alepha.inject(NodeHttpServerProvider).hostname}/api/github/webhook`;
+      const signer = alepha.inject(CountingSignature);
+      const receiver = alepha.inject(CountingReceiver);
+      const deliveries = alepha.inject(CountingDeliveries);
+
+      // 1. Slow streamed upload (> 80 ms slow-action limit) must NOT trip request.slow-action.
+      const slowPayload = issue();
+      const slowSig = await signer.sign(slowPayload, SECRET);
+      let sent = false;
+      const slowStream = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          if (sent) {
+            controller.close();
+            return;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 150));
+          controller.enqueue(new TextEncoder().encode(slowPayload));
+          sent = true;
+        },
+      });
+      violations.clear();
+      const slowRes = await fetch(url, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-github-event": "issues",
+          "x-github-delivery": "d-slow-upload",
+          "x-hub-signature-256": slowSig,
+        },
+        body: slowStream,
+        duplex: "half",
+      } as RequestInit);
+      expect(slowRes.status).toBe(202);
+      violations.expectNone("request.slow-action");
+
+      // 2. Burst of 25 concurrent deliveries: all accepted, single importKey,
+      // single decode per delivery, bounded deferred concurrency.
+      alepha.store.mut(serverRulesOptions, (current) => ({
+        ...current,
+        "request.slow-action": {
+          ...current["request.slow-action"],
+          limit: 1000,
+        },
+      }));
+      violations.clear();
+      const burstPayload = issue();
+      const burstSig = await signer.sign(burstPayload, SECRET);
+      const burstResponses = await Promise.all(
+        Array.from({ length: 25 }, (_, i) =>
+          fetch(url, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-github-event": "issues",
+              "x-github-delivery": `d-burst-${i}`,
+              "x-hub-signature-256": burstSig,
+            },
+            body: burstPayload,
+          }),
+        ),
+      );
+      expect(burstResponses.every((res) => res.status === 202)).toBe(true);
+      violations.expectNone("request.slow-action");
+
+      // Wait for all 26 deliveries (1 slow upload + 25 burst) to finish handling.
+      for (let i = 0; i < 300; i++) {
+        if (handledCount === 26) break;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(handledCount).toBe(26);
+      expect(maxInFlight).toBeLessThanOrEqual(
+        GitHubDeliveryService.DEFER_CONCURRENCY,
+      );
+      expect(signer.importCalls).toBe(1);
+      expect(receiver.decodeCalls).toBe(26);
+      expect(deliveries.decodeCalls).toBe(0);
+
+      // Direct store() call without `raw` still decodes properly.
+      const directStatus = await deliveries.store({
+        delivery: "d-direct-store",
+        event: "issues",
+        body: new TextEncoder().encode(burstPayload),
+      });
+      expect(directStatus).toBe("accepted");
+      expect(deliveries.decodeCalls).toBe(1);
+      for (let i = 0; i < 200; i++) {
+        if (handledCount === 27) break;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(handledCount).toBe(27);
     } finally {
       await alepha.stop();
     }

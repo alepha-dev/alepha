@@ -8,6 +8,7 @@ import {
 import {
   $action,
   $route,
+  readRawBody,
   ServerProvider,
   serverRulesOptions,
 } from "alepha/server";
@@ -38,6 +39,25 @@ class Api {
     path: "/fast",
     schema: { body: z.object({ text: z.text({ maxLength: 100_000 }) }) },
     handler: () => "ok",
+  });
+
+  rawFast = $action({
+    method: "POST",
+    path: "/raw-fast",
+    handler: async (request) => {
+      const body = await readRawBody(request.raw);
+      return String(body?.byteLength ?? 0);
+    },
+  });
+
+  rawSlow = $action({
+    method: "POST",
+    path: "/raw-slow",
+    handler: async (request) => {
+      const body = await readRawBody(request.raw);
+      await sleep(40);
+      return String(body?.byteLength ?? 0);
+    },
   });
 
   big = $route({
@@ -117,6 +137,70 @@ describe("server runtime rules", () => {
       duplex: "half",
     } as RequestInit);
     violations.expectNone("request.slow-action");
+    await alepha.stop();
+  });
+
+  it("request.slow-action: does not time the body's upload on raw-body routes (readRawBody)", async ({
+    expect,
+  }) => {
+    const { alepha, hostname, violations } = await boot();
+    const payload = JSON.stringify({ text: "z".repeat(10) });
+    let sent = false;
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (sent) {
+          controller.close();
+          return;
+        }
+        await sleep(60);
+        controller.enqueue(new TextEncoder().encode(payload));
+        sent = true;
+      },
+    });
+    const response = await fetch(`${hostname}/api/raw-fast`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+      duplex: "half",
+    } as RequestInit);
+    expect(await response.text()).toBe(String(payload.length));
+    violations.expectNone("request.slow-action");
+    await alepha.stop();
+  });
+
+  it("request.slow-action: still catches slow handler work after a slow raw-body upload", async ({
+    expect,
+  }) => {
+    const { alepha, hostname, violations } = await boot();
+    const payload = JSON.stringify({ text: "z".repeat(10) });
+    let sent = false;
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (sent) {
+          controller.close();
+          return;
+        }
+        await sleep(120);
+        controller.enqueue(new TextEncoder().encode(payload));
+        sent = true;
+      },
+    });
+    const response = await fetch(`${hostname}/api/raw-slow`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+      duplex: "half",
+    } as RequestInit);
+    expect(await response.text()).toBe(String(payload.length));
+    const violation = violations.expectOne("request.slow-action");
+    expect(violation).toMatchObject({
+      route: "/api/raw-slow",
+      method: "POST",
+      limit: 20,
+      unit: "ms",
+    });
+    expect(violation.measured).toBeGreaterThanOrEqual(30);
+    expect(violation.measured).toBeLessThan(110);
     await alepha.stop();
   });
 
