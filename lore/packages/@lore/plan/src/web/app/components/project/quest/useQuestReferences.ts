@@ -1,10 +1,12 @@
 import {
+  ElementReferenceBatcher,
+  type ElementReference,
   type ElementReferenceSet,
   type ElementRef,
-  referencedIds,
   formatReference,
+  referencedIds,
 } from "@lore/core/web";
-import { useClient, useQuery } from "alepha/react";
+import { useClient, useInject, useQuery } from "alepha/react";
 import { useMemo } from "react";
 
 import type { QuestController } from "../../../../../api/controllers/QuestController.ts";
@@ -16,10 +18,11 @@ import type { QuestController } from "../../../../../api/controllers/QuestContro
  * The picker's list is a capped page, sized for the picker: the 100 most
  * recently updated quests, fetched when an editor is first focused, since
  * the picker has to offer a quest the moment the author types the second
- * bracket and that is too late to start a round-trip (#Q4817). A reference is resolved by the numbers the
- * body names instead, through the refs endpoint (#Q2355): before that, a
- * `[[#Q2165]]` to a quest outside the recent page rendered as a broken link
- * in a project holding thousands of them.
+ * bracket and that is too late to start a round-trip (#Q4817). A reference
+ * is resolved by the numbers the body names instead, through the refs
+ * endpoint (#Q2355) and coalesced per `projectId` by `ElementReferenceBatcher`
+ * (#Q5625) so multi-message surfaces such as Chat never trigger N+1 ref
+ * lookups.
  */
 export const useQuestReferences = (
   element: ElementRef,
@@ -27,6 +30,7 @@ export const useQuestReferences = (
   picker: boolean,
 ): ElementReferenceSet => {
   const questApi = useClient<QuestController>();
+  const batcher = useInject(ElementReferenceBatcher);
   const { projectId } = element;
 
   const namedQuestIds = useMemo(
@@ -44,38 +48,55 @@ export const useQuestReferences = (
       // `listQuestRefs` without numbers: the 100 most recently updated,
       // drafts included (#E178), two columns each. `getQuests` answered
       // the same page with whole rows, 400 KB on a real project.
-      handler: async () =>
-        await questApi.listQuestRefs({ params: { projectId }, query: {} }),
+      handler: async () => {
+        const rows = await questApi.listQuestRefs({
+          params: { projectId },
+          query: {},
+        });
+        batcher.seed(
+          `quest:${projectId}`,
+          rows.map((q) => ({ number: q.shortId, title: q.title })),
+        );
+        return rows;
+      },
       onError: () => {},
     },
-    [questApi, projectId, picker],
+    [questApi, batcher, projectId, picker],
   );
 
-  // Every quest the body names, wherever it would fall in the list above.
-  // Kept across a key change so a link does not flash broken while the
-  // author adds a reference beside it.
-  const { data: namedQuests, loading } = useQuery<QuestRow[]>(
+  // Every quest the body names, wherever it would fall in the list above,
+  // coalesced across concurrently mounted viewers via `ElementReferenceBatcher`
+  // (#Q5625). Kept across a key change so a link does not flash broken while
+  // the author adds a reference beside it.
+  const { data: namedQuests, loading } = useQuery<ElementReference[]>(
     {
       key: ["elementLinks:quest-refs", projectId, namedQuestIds],
       enabled: namedQuestIds !== "" && projectId > 0,
       staleTime: [5, "minutes"],
       keepPreviousData: true,
       handler: async () =>
-        await questApi.listQuestRefs({
-          params: { projectId },
-          query: { shortIds: namedQuestIds },
-        }),
+        batcher.load(
+          `quest:${projectId}`,
+          namedQuestIds.split(",").map(Number),
+          async (ids) =>
+            (
+              await questApi.listQuestRefs({
+                params: { projectId },
+                query: { shortIds: ids.join(",") },
+              })
+            ).map((q) => ({ number: q.shortId, title: q.title })),
+        ),
       onError: () => {},
     },
-    [questApi, projectId, namedQuestIds],
+    [questApi, batcher, projectId, namedQuestIds],
   );
 
   return useMemo(
     () => ({
-      refs: [...(quests ?? []), ...(namedQuests ?? [])].map((q) => ({
-        number: q.shortId,
-        title: q.title,
-      })),
+      refs: [
+        ...(quests ?? []).map((q) => ({ number: q.shortId, title: q.title })),
+        ...(namedQuests ?? []),
+      ],
       pending: loading,
       suggestions: (quests ?? []).map((q) => {
         const token = formatReference("quest", q.shortId);

@@ -1,7 +1,8 @@
-import { AlephaError } from "alepha";
+import { $inject, AlephaError } from "alepha";
 import type { ComponentType } from "react";
 
 import type { ElementRef } from "../components/shared/element/elementRef.ts";
+import { ElementReferenceBatcher } from "../components/shared/element/ElementReferenceBatcher.ts";
 import type {
   AttachmentRef,
   ElementReference,
@@ -29,6 +30,9 @@ import type { WikiLinkSuggestion } from "../components/shared/element/wikiLinkSu
  * changing the hook order under a mounted editor.
  */
 export class ElementReferenceRegistry {
+  // Ensure the shared ref batcher is registered before the container locks
+  // whenever any shell or spec uses `ElementReferenceRegistry` (#Q5625).
+  protected readonly batcher = $inject(ElementReferenceBatcher);
   protected readonly entries: ElementReferenceKind[] = [];
   protected frozen = false;
 
