@@ -5,7 +5,7 @@ import {
   type ResolvedDashboardScope,
 } from "@lore/core/api";
 import type { DashboardCardValue } from "@lore/core/schemas";
-import { formatReference } from "@lore/core/web";
+import { formatReference } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";

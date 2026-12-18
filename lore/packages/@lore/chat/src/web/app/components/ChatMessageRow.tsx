@@ -22,8 +22,8 @@ import type {
   ChatMessageResource,
   ChatReactionEmoji,
 } from "../../../schemas/index.ts";
+import { chatMarkdown } from "../helpers/chatMarkdown.ts";
 import { useStreamReveal } from "../hooks/useStreamReveal.ts";
-import { chatMarkdown } from "../services/chatMarkdown.ts";
 import ChatAgentAnswer from "./ChatAgentAnswer.tsx";
 import ChatAgentAvatar from "./ChatAgentAvatar.tsx";
 import ChatAgentMark from "./ChatAgentMark.tsx";

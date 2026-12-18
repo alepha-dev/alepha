@@ -3,7 +3,6 @@ import type { Alepha, Infer } from "alepha";
 import { userDockAtom } from "../atoms/userDockAtom.ts";
 import { userProjectsAtom } from "../atoms/userProjectsAtom.ts";
 
-// alepha-allow no-module-code: a plain helper module the web imports directly, not a DI service: no container builds it, so there is nothing to substitute
 /**
  * Store what `getHomeOverview` answered: the membership list in
  * `userProjectsAtom`, the dock in `userDockAtom` (#E139).

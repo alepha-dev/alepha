@@ -126,7 +126,7 @@ Lore's user documentation is `docs/`, published at `alepha.dev/lore/docs/<slug>`
 - **One folder per thing the reader is doing**: `1-start`, `2-project`, `3-plan`, `4-remember`, `6-ship`, `7-agents`, `8-reference` (Lore's three pillars side by side, since #E143; `5-build` went with Build, #Q4217). A page's slug is its folder and file name without their order prefixes, joined by a dash: `3-plan/1-quests.md` is `plan-quests`. Pre-v1, a slug may change without a redirect; every link to it changes in the same commit.
 - **A page leads with the browser**: what the thing is for, then the screens in the order a person meets them, with labels as the UI spells them. The command line and agents come last, under `## From the command line` and `## From an agent`, and the full lists live in `8-reference`.
 - **Lore stands on its own.** Never write that Lore needs Alepha. Telemetry and app deploys need an app built with Alepha, and their pages say so once, as a fact about the feature.
-- **Lore's UI links a guide through `loreDocsUrl`** (`packages/@lore/core/src/web/app/services/docsUrl.ts`), whose slug list is the type: a moved page is a type error there.
+- **Lore's UI links a guide through `loreDocsUrl`** (`packages/@lore/core/src/web/app/helpers/docsUrl.ts`), whose slug list is the type: a moved page is a type error there.
 - ⚠️ **Screenshots never come from a real instance.** They are taken on a local Lore (`bun dist` on its own port and data directory) seeded with a fictional project, `Acme`, at 1440x900, once per theme: `docs/public/screenshots/lore/<name>-light.png` and `<name>-dark.png`. A guide references the light one, `![alt](/screenshots/lore/<name>-light.png)`, and the site emits both and shows the one matching the theme.
 
 ## Testing

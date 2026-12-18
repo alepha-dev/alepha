@@ -10,7 +10,7 @@ import {
   DiagramCheckService,
   ProjectTools,
 } from "@lore/core/mcp";
-import { formatReference, displayName } from "@lore/core/web";
+import { formatReference, displayName } from "@lore/core/schemas";
 import { $inject, Alepha } from "alepha";
 import { $tool } from "alepha/mcp";
 import { currentUserAtom } from "alepha/security";

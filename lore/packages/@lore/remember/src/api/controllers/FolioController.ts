@@ -6,7 +6,7 @@ import {
   auditResource,
 } from "@lore/core/api";
 import type { LinkSourceKind, LinkTargetKind } from "@lore/core/schemas";
-import { displayName } from "@lore/core/web";
+import { displayName } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { users } from "alepha/api/users";
 import { CryptoProvider } from "alepha/crypto";

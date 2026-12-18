@@ -14,8 +14,8 @@ import { useMemo } from "react";
 
 import type { ProjectController } from "../../../../../api/controllers/ProjectController.ts";
 import type { ProjectActivityRow } from "../../../../../api/schemas/projectActivityRowSchema.ts";
+import { displayName } from "../../../../../schemas/displayName.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
-import { displayName } from "../../../services/displayName.ts";
 import { ProjectUserChip } from "../../shared/ProjectUserChip.tsx";
 import { useProjectUsers } from "../../shared/useProjectUsers.ts";
 import { ActivityDetails } from "./ActivityDetails.tsx";

@@ -3,8 +3,8 @@ import { ExportBundle, type ExportFile } from "@lore/core/api";
 import type { ExportLeftOut } from "@lore/core/schemas";
 import { $inject } from "alepha";
 
-import { folioMarkdownExport } from "../../web/app/components/folios/editor/document/folioMarkdownExport.ts";
-import { isAlreadyCompressed } from "../../web/app/components/folios/editor/document/folioZipExport.ts";
+import { folioMarkdownExport } from "../../schemas/folioMarkdownExport.ts";
+import { isAlreadyCompressed } from "../../schemas/folioZipExport.ts";
 
 /**
  * One folio as a project export writes it (#E198), already read.

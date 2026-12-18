@@ -1,4 +1,7 @@
-import { formatReference, parseTypedReference } from "./typedReference.ts";
+import {
+  formatReference,
+  parseTypedReference,
+} from "../../../../../schemas/typedReference.ts";
 
 /**
  * Minimal attachment shape needed to resolve an `assets/<name>` reference.

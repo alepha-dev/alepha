@@ -5,7 +5,6 @@ import {
   resolveMentionCapture,
 } from "@lore/core/web";
 
-// alepha-allow no-module-code: a plain helper module the page imports directly, not a DI service: no container builds it, so there is nothing to substitute
 /**
  * A message body as the conversation renders it (#E161, #Q3929): the bare
  * `#Q12` a person types becomes core's `[[#Q12]]`, which `LoreViewer`
@@ -33,7 +32,6 @@ export const chatMarkdown = (
     )
     .join("");
 
-// alepha-allow no-module-code: a plain helper module the page imports directly, not a DI service: no container builds it, so there is nothing to substitute
 const expandReferences = (segment: string): string =>
   segment.replace(
     /(^|[^\w#/[])#([A-Za-z])(\d+)\b/g,
@@ -44,7 +42,6 @@ const expandReferences = (segment: string): string =>
     },
   );
 
-// alepha-allow no-module-code: a plain helper module the page imports directly, not a DI service: no container builds it, so there is nothing to substitute
 const expandMentions = (
   segment: string,
   options: { projectSlug: string; members: Array<{ name: string }> },
@@ -62,6 +59,5 @@ const expandMentions = (
   );
 };
 
-// alepha-allow no-module-code: a plain helper module the page imports directly, not a DI service: no container builds it, so there is nothing to substitute
 const hardBreaks = (segment: string): string =>
   segment.replace(/([^\n])\n(?=[^\n])/g, "$1  \n");

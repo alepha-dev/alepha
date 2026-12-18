@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 
 import type { ProjectOverviewResource } from "../../../../api/schemas/projectResourceSchema.ts";
-import { formatReference } from "../shared/element/typedReference.ts";
+import { formatReference } from "../../../../schemas/typedReference.ts";
 import { ProjectIcon } from "../shared/ProjectIcon.tsx";
 import type { HomeSearchHit } from "./useHomeSearch.ts";
 

@@ -1,5 +1,5 @@
 import { auditResource } from "@lore/core/api";
-import { formatReference } from "@lore/core/web";
+import { formatReference } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";

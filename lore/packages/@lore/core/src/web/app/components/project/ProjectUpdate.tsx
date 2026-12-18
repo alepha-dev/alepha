@@ -14,8 +14,8 @@ import type { ProjectGitHubController } from "../../../../api/controllers/Projec
 import type { ProjectResource } from "../../../../api/schemas/projectResourceSchema.ts";
 import { ProjectSlugService } from "../../../../api/schemas/ProjectSlugService.ts";
 import { projectTitleSchema } from "../../../../api/schemas/projectTitleSchema.ts";
-import { setCurrentProject } from "../../services/currentProjectWrite.ts";
-import { mergeIntoProjectOverview } from "../../services/projectOverviewWrite.ts";
+import { setCurrentProject } from "../../helpers/currentProjectWrite.ts";
+import { mergeIntoProjectOverview } from "../../helpers/projectOverviewWrite.ts";
 
 export interface ProjectUpdateProps {
   project: ProjectResource;

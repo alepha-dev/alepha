@@ -6,7 +6,7 @@ import type { ProjectRankController } from "../../../../../api/controllers/Proje
 import type { CapabilityKey } from "../../../../../api/schemas/capabilityKeySchema.ts";
 import { LoreRankBounds } from "../../../../../api/security/LoreRankBounds.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
-import { capabilityRegistry } from "../../../services/capabilityRegistry.ts";
+import { capabilityRegistry } from "../../../helpers/capabilityRegistry.ts";
 
 const ProjectSettingsRanksPage = () => {
   const presetApi = useClient<ProjectRankController>();

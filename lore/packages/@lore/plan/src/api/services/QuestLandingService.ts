@@ -7,8 +7,11 @@ import {
   type PullRequestChange,
   PullRequestStateService,
 } from "@lore/core/api";
-import { type PullRequestRow, pullRequests } from "@lore/core/schemas";
-import { formatReference } from "@lore/core/web";
+import {
+  formatReference,
+  pullRequests,
+  type PullRequestRow,
+} from "@lore/core/schemas";
 import { $hook, $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";

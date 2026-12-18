@@ -4,8 +4,11 @@ import {
   auditActor,
   auditScope,
 } from "@lore/core/api";
-import { RELEASE_TAG_PATTERN, releaseTagSchema } from "@lore/core/schemas";
-import { formatReference } from "@lore/core/web";
+import {
+  RELEASE_TAG_PATTERN,
+  formatReference,
+  releaseTagSchema,
+} from "@lore/core/schemas";
 import { $inject, type Infer, z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";

@@ -4,8 +4,7 @@ import {
   auditActor,
   auditScope,
 } from "@lore/core/api";
-import { type Project, projects } from "@lore/core/schemas";
-import { formatReference } from "@lore/core/web";
+import { formatReference, projects, type Project } from "@lore/core/schemas";
 import { appInstances } from "@lore/ship/schemas";
 import { $inject, z } from "alepha";
 import { $repository, $sequence } from "alepha/orm";

@@ -1,6 +1,5 @@
 import type { LorePersona } from "@alepha/lore/personas";
-import { projects } from "@lore/core/schemas";
-import { formatReference } from "@lore/core/web";
+import { formatReference, projects } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import { $repository } from "alepha/orm";

@@ -8,7 +8,7 @@ import {
 } from "@alepha/ui";
 import type { ReactNode } from "react";
 
-import { displayName } from "../../services/displayName.ts";
+import { displayName } from "../../../../schemas/displayName.ts";
 import type { ProjectUser } from "./useProjectUsers.ts";
 
 export interface ProjectUserChipProps {

@@ -29,6 +29,9 @@ import { dirname, join, normalize } from "node:path";
  * - **`./web` stays browser-safe.** A file under `src/web` imports another
  *   package's `./api` or `./mcp` as `import type` only: a runtime import
  *   would bundle that package's server into the browser.
+ * - **`./api` and `./mcp` never reach `./web`.** Neither a cross-package
+ *   `@lore/<pkg>/web` import nor a relative path into `src/web/` is allowed:
+ *   shared isomorphic helpers live under `src/schemas/` (`./schemas`).
  * - **No package imports an app.** Neither `lore` (the app's own package
  *   name) nor a relative path out of the package.
  * - **No `@/`.** Vite reads the alias from `apps/lore/tsconfig.json` only, so
@@ -107,6 +110,9 @@ export class LorePackageGraph {
     }
 
     const isWeb = file.startsWith(`packages/@lore/${from}/src/web/`);
+    const isServer =
+      file.startsWith(`packages/@lore/${from}/src/api/`) ||
+      file.startsWith(`packages/@lore/${from}/src/mcp/`);
     const violations: string[] = [];
     const refuse = (specifier: string, why: string) =>
       violations.push(`  ${file}\n    → "${specifier}": ${why}`);
@@ -142,6 +148,15 @@ export class LorePackageGraph {
             specifier,
             `a relative path out of @lore/${from}; another package is imported by its name, and an app never`,
           );
+        } else if (
+          isServer &&
+          (target === `packages/@lore/${from}/src/web` ||
+            target.startsWith(`packages/@lore/${from}/src/web/`))
+        ) {
+          refuse(
+            specifier,
+            `@lore/${from} server code (src/api, src/mcp) must not import src/web; move shared isomorphic helpers into src/schemas/`,
+          );
         }
         continue;
       }
@@ -152,6 +167,23 @@ export class LorePackageGraph {
       }
       const [, to, subpath] = named;
       if (to === from) {
+        if (
+          isWeb &&
+          !typeOnly &&
+          subpath &&
+          LorePackageGraph.SERVER_SUBPATHS.includes(subpath)
+        ) {
+          refuse(
+            specifier,
+            `@lore/${from} web -> @lore/${to}/${subpath} at runtime; web code imports ./${subpath} as \`import type\` only, and takes runtime values from ./schemas or ./web`,
+          );
+        }
+        if (isServer && subpath === "web") {
+          refuse(
+            specifier,
+            `@lore/${from} server code (src/api, src/mcp) -> @lore/${to}/web; import shared isomorphic helpers from @lore/${to}/schemas instead`,
+          );
+        }
         continue;
       }
 
@@ -184,6 +216,13 @@ export class LorePackageGraph {
         refuse(
           specifier,
           `@lore/${from} web -> @lore/${to}/${subpath} at runtime; web code imports ./${subpath} as \`import type\` only, and takes runtime values from ./schemas or ./web`,
+        );
+      }
+
+      if (isServer && subpath === "web") {
+        refuse(
+          specifier,
+          `@lore/${from} server code (src/api, src/mcp) -> @lore/${to}/web; import shared isomorphic helpers from @lore/${to}/schemas instead`,
         );
       }
     }

@@ -5,7 +5,7 @@ import { Plus } from "lucide-react";
 import { useId } from "react";
 
 import type { ChatRoomResource } from "../../../schemas/index.ts";
-import { type ChatRoomUnread, orderRooms } from "../services/roomOrder.ts";
+import { type ChatRoomUnread, orderRooms } from "../helpers/roomOrder.ts";
 import RoomListRow, { type RoomListRowAction } from "./RoomListRow.tsx";
 
 export interface RoomListProps {

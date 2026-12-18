@@ -2,7 +2,7 @@ import { Button, cn, textLinkUnderlineClassName } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 import { Gauge, Plus } from "lucide-react";
 
-import { loreDocsUrl } from "../../../services/docsUrl.ts";
+import { loreDocsUrl } from "../../../helpers/docsUrl.ts";
 import { OutboundLink } from "../../shared/OutboundLink.tsx";
 
 export interface ProjectDashboardEmptyProps {

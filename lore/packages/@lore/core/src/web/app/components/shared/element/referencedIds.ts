@@ -1,4 +1,7 @@
-import { parseTypedReference, type ReferenceKind } from "./typedReference.ts";
+import {
+  parseTypedReference,
+  type ReferenceKind,
+} from "../../../../../schemas/typedReference.ts";
 
 /**
  * The per-project numbers of every `[[#<LETTER><n>]]` of one kind in a body,

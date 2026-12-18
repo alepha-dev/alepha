@@ -33,7 +33,7 @@ import { $etag } from "alepha/server/etag";
 // activity feed and on the quest page. Precedent for reaching across:
 // `FolioAttachmentService` imports `folioAssetPath` from the same tree. Pure
 // function, no imports of its own.
-import { displayName } from "../../web/app/services/displayName.ts";
+import { displayName } from "../../schemas/displayName.ts";
 import { type Project, projects } from "../entities/projects.ts";
 import type { User } from "../entities/users.ts";
 import { coreRelations } from "../relations/coreRelations.ts";

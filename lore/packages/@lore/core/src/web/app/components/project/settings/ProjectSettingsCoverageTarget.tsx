@@ -8,7 +8,7 @@ import { useI18n } from "alepha/react/i18n";
 
 import type { ProjectController } from "../../../../../api/controllers/ProjectController.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
-import { setCurrentProject } from "../../../services/currentProjectWrite.ts";
+import { setCurrentProject } from "../../../helpers/currentProjectWrite.ts";
 
 /**
  * The coverage target the Delivery tab draws as a line (#Q3010). Empty means

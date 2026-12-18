@@ -6,12 +6,12 @@ import {
   auditScope,
 } from "@lore/core/api";
 import {
-  type Comment,
-  comments,
   commentSourceSchema,
+  comments,
+  formatReference,
+  type Comment,
   type Project,
 } from "@lore/core/schemas";
-import { formatReference } from "@lore/core/web";
 import { $inject, z } from "alepha";
 import { files } from "alepha/api/files";
 import { RankService } from "alepha/api/organizations";

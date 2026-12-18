@@ -85,7 +85,7 @@ The browser side follows the same rule: core's web code (`ProjectView`, the edit
 - **One machine mark**: `source` (`commentSourceSchema`, `{ kind: "mcp" | "cli", client? }`). Absent means a person typed it.
 - **A subject's events are not comments**: a triage or history vocabulary stays in its package, and its page merges the two reads.
 - **Project merge**: `CoreProjectMerge` moves the rows by `projectId`; Plan's `WorkProjectMerge` rewrites the `[[#Q12]]` references of every body, whatever the subject.
-- **What every thread shares is core's too**: `MentionNotifier` (`@name` to a `mention` event for the member named, with its rules in its class comment), `components/shared/element/commentReferences.ts` (`#Q12` and `@member` in a body, and the stretches neither is expanded in, read by the web and by the notifier), and the `DiscussionComment` card and `DiscussionComposer` every feed draws. ⚠️ A `MentionSubject`'s `title` is never text the subject did not write itself: an error's is its kind ("Browser error"), since its `name` and `message` come from an application's runtime and would ride into an inbox and an e-mail.
+- **What every thread shares is core's too**: `MentionNotifier` (`@name` to a `mention` event for the member named, with its rules in its class comment), `src/schemas/commentReferences.ts` (`#Q12` and `@member` in a body, and the stretches neither is expanded in, read by the web and by the notifier), and the `DiscussionComment` card and `DiscussionComposer` every feed draws. ⚠️ A `MentionSubject`'s `title` is never text the subject did not write itself: an error's is its kind ("Browser error"), since its `name` and `message` come from an application's runtime and would ride into an inbox and an e-mail.
 
 ## Machines (#E205)
 
@@ -128,11 +128,11 @@ and Team reads core's activity dataset.
 
 **Where it lives.**
 
-- Declarations: `src/api/schemas/CapabilityRegistry.ts` - one class, browser-safe, holding every capability's options, MCP tools, search kinds, activity kinds, dashboard cards and permission groups. The web reads it through the module-level instance in `src/web/app/services/capabilityRegistry.ts`.
+- Declarations: `src/api/schemas/CapabilityRegistry.ts` - one class, browser-safe, holding every capability's options, MCP tools, search kinds, activity kinds, dashboard cards and permission groups. The web reads it through the module-level instance in `src/web/app/helpers/capabilityRegistry.ts`.
 - Storage: the `project_capabilities` table, `(projectId, key)` unique, with the options as JSON. **A row exists if and only if the capability is on**; there is no `enabled: false`.
 - Server read: `ProjectSecurityService.capabilitiesOf` / `capabilityRowsOf`, memoised per request and cached 30s like the project row. `capabilityRowsForProjects` is the batched form.
 - Server gate: `assertCapability`, reached three ways - the `capability` option on `$ownsProject`, a call by hand beside `assertMember` in the controllers that still gate in-handler, and MCP through the controller action's own `use:` chain.
-- Web read: `hasCapability` / `capabilityOption` in `src/web/app/services/projectCapabilities.ts`, off `currentProjectAtom`. Module-level functions because `$page` loaders read them and a loader cannot inject.
+- Web read: `hasCapability` / `capabilityOption` in `src/web/app/helpers/projectCapabilities.ts`, off `currentProjectAtom`. Module-level functions because `$page` loaders read them and a loader cannot inject.
 - The sidebar as data: `src/web/app/components/project/capabilityNav.ts`.
 
 **Three rules that are decisions, not accidents.**

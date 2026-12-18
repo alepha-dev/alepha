@@ -6,8 +6,8 @@ import type { ReactNode } from "react";
 
 import type { ProjectResource } from "../../../../api/schemas/projectResourceSchema.ts";
 import { repositoryWebUrl } from "../../../../api/schemas/repositoryForge.ts";
-import { capabilityRegistry } from "../../services/capabilityRegistry.ts";
-import { hasCapability } from "../../services/projectCapabilities.ts";
+import { capabilityRegistry } from "../../helpers/capabilityRegistry.ts";
+import { hasCapability } from "../../helpers/projectCapabilities.ts";
 import { ProjectIcon } from "../shared/ProjectIcon.tsx";
 
 export interface ProjectCardDialogProps {

@@ -49,3 +49,21 @@ export {
   type FolioRowResource,
   folioRowResourceSchema,
 } from "../api/schemas/folioRowResourceSchema.ts";
+
+// Isomorphic folio export & asset reference helpers shared between api and web (#Q5460).
+export {
+  folioAssetEmbed,
+  folioAssetPath,
+  folioAssetReferenceForms,
+  rewriteFolioAssetReferences,
+} from "./folioAssetReference.ts";
+export {
+  folioExportFilename,
+  folioMarkdownExport,
+  type FolioMarkdownExportInput,
+} from "./folioMarkdownExport.ts";
+export {
+  type FolioZipAttachment,
+  folioZipEntries,
+  isAlreadyCompressed,
+} from "./folioZipExport.ts";

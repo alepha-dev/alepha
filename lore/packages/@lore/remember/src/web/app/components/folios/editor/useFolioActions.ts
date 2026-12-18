@@ -18,6 +18,11 @@ import { useEffect, useRef, useState } from "react";
 import type { FolioController } from "../../../../../api/controllers/FolioController.ts";
 import type { FolioTableController } from "../../../../../api/controllers/FolioTableController.ts";
 import type { FolioResource as Folio } from "../../../../../api/schemas/folioResourceSchema.ts";
+import {
+  folioExportFilename,
+  folioMarkdownExport,
+} from "../../../../../schemas/folioMarkdownExport.ts";
+import { folioZipEntries } from "../../../../../schemas/folioZipExport.ts";
 import { currentFolioAttachmentsAtom } from "../../../atoms/currentFolioAttachmentsAtom.ts";
 import { userFoliosAtom } from "../../../atoms/userFoliosAtom.ts";
 import {
@@ -27,12 +32,7 @@ import {
   onProtectedKeysChange,
   rememberProtectedKey,
 } from "../protectedFolioKeys.ts";
-import {
-  folioExportFilename,
-  folioMarkdownExport,
-  triggerFolioDownload,
-} from "./document/folioMarkdownExport.ts";
-import { folioZipEntries } from "./document/folioZipExport.ts";
+import { triggerFolioDownload } from "./document/triggerFolioDownload.ts";
 import type {
   FolioActionId,
   FolioActionState,

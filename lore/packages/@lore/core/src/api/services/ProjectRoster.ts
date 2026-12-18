@@ -1,10 +1,7 @@
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
-import {
-  displayName,
-  mentionHandle,
-} from "../../web/app/services/displayName.ts";
+import { displayName, mentionHandle } from "../../schemas/displayName.ts";
 import { coreRelations } from "../relations/coreRelations.ts";
 import { ProjectSecurityService } from "./ProjectSecurityService.ts";
 

@@ -667,3 +667,34 @@ export {
   type ProjectStatusBar,
   projectStatusBarSchema,
 } from "../api/schemas/projectStatusBarSchema.ts";
+
+// Isomorphic text/reference helpers shared between api, mcp and web (#Q5460).
+export {
+  type CommentReferenceOptions,
+  expandCommentReferences,
+  outsideProtected,
+  protectedSegments,
+} from "./commentReferences.ts";
+export {
+  capitalizeName,
+  displayName,
+  type DisplayNameUser,
+  mentionHandle,
+} from "./displayName.ts";
+export {
+  type MarkdownSegment,
+  outsideMarkdownCode,
+  splitMarkdownCode,
+} from "./markdownCodeSegments.ts";
+export {
+  matchMentions,
+  mentionPattern,
+  resolveMentionCapture,
+} from "./mentions.ts";
+export {
+  formatReference,
+  isReferenceKind,
+  parseTypedReference,
+  REFERENCE_LETTERS,
+  type ReferenceKind,
+} from "./typedReference.ts";

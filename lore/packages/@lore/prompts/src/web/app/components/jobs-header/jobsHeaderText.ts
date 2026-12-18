@@ -1,5 +1,3 @@
-// alepha-allow no-module-code: a plain formatting helper the header's jobs button, its rows and the side panel share, not a DI service: nothing to substitute
-
 export { argsText as jobArgsText } from "../host-jobs/jobText.ts";
 
 /**
@@ -13,7 +11,6 @@ export const jobClock = (seconds: number): string => {
   return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`;
 };
 
-// alepha-allow no-module-code: see above
 /**
  * Each job status as the header's list and the side panel say it, by
  * literal key so the i18n audit sees every one.

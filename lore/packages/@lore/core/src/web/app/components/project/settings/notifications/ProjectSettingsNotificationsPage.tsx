@@ -35,7 +35,7 @@ import type { ProjectChannelController } from "../../../../../../api/controllers
 import type { ProjectEventController } from "../../../../../../api/controllers/ProjectEventController.ts";
 import type { SubscriptionController } from "../../../../../../api/controllers/SubscriptionController.ts";
 import { currentProjectAtom } from "../../../../atoms/currentProjectAtom.ts";
-import { canInProject } from "../../../../services/projectRank.ts";
+import { canInProject } from "../../../../helpers/projectRank.ts";
 import { useProjectUsers } from "../../../shared/useProjectUsers.ts";
 import NotificationAddDialog from "./NotificationAddDialog.tsx";
 import { NotificationLabels } from "./NotificationLabels.ts";

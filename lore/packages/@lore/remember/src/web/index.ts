@@ -50,8 +50,8 @@ export {
   folioFindMatches,
   stepFolioMatch,
 } from "./app/components/folios/editor/document/folioFindMatches.ts";
-export { folioMarkdownExport } from "./app/components/folios/editor/document/folioMarkdownExport.ts";
-export { folioZipEntries } from "./app/components/folios/editor/document/folioZipExport.ts";
+export { folioMarkdownExport } from "../schemas/folioMarkdownExport.ts";
+export { folioZipEntries } from "../schemas/folioZipExport.ts";
 export {
   type FolioOutlineHeading,
   markdownOutline,
@@ -74,7 +74,7 @@ export { default as EpicFoliosList } from "./app/components/folios/epic/EpicFoli
 export {
   folioAssetEmbed,
   folioAssetPath,
-} from "./app/components/folios/folioAssetReference.ts";
+} from "../schemas/folioAssetReference.ts";
 export { FOLIO_IMAGE_MAX_WIDTH } from "./app/components/folios/folioImageBounds.ts";
 export { KnowledgeShell } from "./app/shell/KnowledgeShell.ts";
 

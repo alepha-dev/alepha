@@ -10,7 +10,7 @@ import { useCallback } from "react";
 import type { InvitationController } from "../../../../api/controllers/InvitationController.ts";
 import type { ProjectController } from "../../../../api/controllers/ProjectController.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
-import { storeHomeOverview } from "../../services/homeOverviewWrite.ts";
+import { storeHomeOverview } from "../../helpers/homeOverviewWrite.ts";
 import { useUserProjects } from "./useUserProjects.ts";
 
 const AccountInvitations = () => {

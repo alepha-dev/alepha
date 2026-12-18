@@ -5,7 +5,7 @@ import {
   ResourceRegistry,
 } from "@lore/core/api";
 import type { Comment } from "@lore/core/schemas";
-import { displayName } from "@lore/core/web";
+import { displayName } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { users } from "alepha/api/users";
 import { $repository, DatabaseProvider } from "alepha/orm";

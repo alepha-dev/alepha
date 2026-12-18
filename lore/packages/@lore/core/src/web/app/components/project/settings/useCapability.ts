@@ -5,13 +5,13 @@ import { useState } from "react";
 import type { ProjectCapabilityController } from "../../../../../api/controllers/ProjectCapabilityController.ts";
 import type { CapabilityKey } from "../../../../../api/schemas/capabilityKeySchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
-import { capabilityRegistry } from "../../../services/capabilityRegistry.ts";
-import { setCurrentProject } from "../../../services/currentProjectWrite.ts";
+import { capabilityRegistry } from "../../../helpers/capabilityRegistry.ts";
+import { setCurrentProject } from "../../../helpers/currentProjectWrite.ts";
 import {
   capabilityOption,
   hasCapability,
-} from "../../../services/projectCapabilities.ts";
-import { mergeIntoProjectOverview } from "../../../services/projectOverviewWrite.ts";
+} from "../../../helpers/projectCapabilities.ts";
+import { mergeIntoProjectOverview } from "../../../helpers/projectOverviewWrite.ts";
 
 export interface CapabilitySwitch {
   enabled: boolean;

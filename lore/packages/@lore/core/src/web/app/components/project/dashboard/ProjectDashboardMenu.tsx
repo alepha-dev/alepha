@@ -23,7 +23,7 @@ import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import {
   capabilityOption,
   hasCapability,
-} from "../../../services/projectCapabilities.ts";
+} from "../../../helpers/projectCapabilities.ts";
 
 export interface ProjectDashboardMenuProps {
   /**

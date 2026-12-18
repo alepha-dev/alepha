@@ -1,7 +1,7 @@
 // Relative rather than `@/`: the api tree imports this module too, and a
 // workspace that compiles a Lore api file from outside the app (the sigil
 // package's typecheck does) has no `@/` alias to resolve it with.
-import type { LinkTargetKind } from "../../../../../api/schemas/linkTargetKindSchema.ts";
+import type { LinkTargetKind } from "../api/schemas/linkTargetKindSchema.ts";
 
 /**
  * The typed reference grammar: `#<LETTER><integer>`, project-scoped.

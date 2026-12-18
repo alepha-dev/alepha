@@ -4,7 +4,7 @@ import { describe, it } from "vitest";
 import {
   expandCommentReferences,
   outsideProtected,
-} from "../src/web/app/components/shared/element/commentReferences.ts";
+} from "../src/schemas/commentReferences.ts";
 
 /**
  * The roster, built the way BOTH sides have to build it: through
