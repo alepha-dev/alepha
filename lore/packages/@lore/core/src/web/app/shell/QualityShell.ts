@@ -1,8 +1,8 @@
 import { $inject } from "alepha";
 
+import { capabilityOption } from "../helpers/projectCapabilities.ts";
 import { ProjectShellRegistry } from "../registries/ProjectShellRegistry.ts";
 import { ReportsTabRegistry } from "../registries/ReportsTabRegistry.ts";
-import { capabilityOption } from "../services/projectCapabilities.ts";
 
 /**
  * Quality's part of the project shell, a part of Reports since Build went

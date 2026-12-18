@@ -34,11 +34,11 @@ import type {
   ChatServerFrame,
 } from "../../../schemas/index.ts";
 import { chatRoomListWidthAtom } from "../atoms/chatRoomListWidthAtom.ts";
+import { offeredAgents } from "../helpers/offeredAgents.ts";
 import { useRoomMessages } from "../hooks/useRoomMessages.ts";
 import { roomRenameFormSchema } from "../schemas/roomRenameFormSchema.ts";
 import { ChatFeedHub } from "../services/ChatFeedHub.ts";
 import { ChatUnread } from "../services/ChatUnread.ts";
-import { offeredAgents } from "../services/offeredAgents.ts";
 import type { ChatMentionCandidate, ChatPendingFile } from "./ChatComposer.tsx";
 import Conversation from "./Conversation.tsx";
 import NewRoomDialog from "./NewRoomDialog.tsx";

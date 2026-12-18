@@ -25,11 +25,11 @@ import { realmSettingsAtom } from "./atoms/realmSettingsAtom.ts";
 import { isOAuthReturnTarget } from "./components/auth/oauthReturnTarget.ts";
 import ErrorPage from "./components/shared/ErrorPage.tsx";
 import NotFoundPage from "./components/shared/NotFoundPage.tsx";
+import { storeHomeOverview } from "./helpers/homeOverviewWrite.ts";
+import { hasCapability } from "./helpers/projectCapabilities.ts";
+import { canInProject } from "./helpers/projectRank.ts";
 import { ProjectRouter } from "./ProjectRouter.ts";
 import { ReportsTabRegistry } from "./registries/ReportsTabRegistry.ts";
-import { storeHomeOverview } from "./services/homeOverviewWrite.ts";
-import { hasCapability } from "./services/projectCapabilities.ts";
-import { canInProject } from "./services/projectRank.ts";
 import { ReportsUrlQuery } from "./services/ReportsUrlQuery.ts";
 
 /**

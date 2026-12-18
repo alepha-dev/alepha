@@ -1,11 +1,11 @@
 import { useInject, useStore } from "alepha/react";
 
 import { currentProjectAtom } from "../../../../atoms/currentProjectAtom.ts";
+import { hasCapability } from "../../../../helpers/projectCapabilities.ts";
 import {
   type PinnedPrompts,
   PinnedPromptsSlot,
 } from "../../../../registries/PinnedPromptsSlot.ts";
-import { hasCapability } from "../../../../services/projectCapabilities.ts";
 
 export interface UsePinnedPromptsOptions {
   /**

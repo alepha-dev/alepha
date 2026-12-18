@@ -5,7 +5,7 @@ import type { ProjectOverviewResource } from "../../../../api/schemas/projectRes
 import {
   capabilityOption,
   hasCapability,
-} from "../../services/projectCapabilities.ts";
+} from "../../helpers/projectCapabilities.ts";
 import type { HomeOpenLink } from "./HomeOpenLinks.tsx";
 
 /**

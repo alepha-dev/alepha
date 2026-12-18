@@ -16,7 +16,7 @@ import type { ProjectResource } from "../../../../api/schemas/projectResourceSch
 import {
   capabilityOption,
   hasCapability,
-} from "../../services/projectCapabilities.ts";
+} from "../../helpers/projectCapabilities.ts";
 
 export interface ProjectRailHoverCardProps {
   project: {

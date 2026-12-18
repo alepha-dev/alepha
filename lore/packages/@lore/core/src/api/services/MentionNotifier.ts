@@ -1,8 +1,8 @@
 import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
 
-import { outsideProtected } from "../../web/app/components/shared/element/commentReferences.ts";
-import { matchMentions } from "../../web/app/services/mentions.ts";
+import { outsideProtected } from "../../schemas/commentReferences.ts";
+import { matchMentions } from "../../schemas/mentions.ts";
 import { MentionEvents } from "./MentionEvents.ts";
 import { ProjectRoster, type ProjectRosterEntry } from "./ProjectRoster.ts";
 

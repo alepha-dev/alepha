@@ -7,8 +7,8 @@ import { useRouter, useRouterState } from "alepha/react/router";
 
 import type { ReportsUrl } from "../../../../../api/schemas/reportsUrlSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
+import { hasCapability } from "../../../helpers/projectCapabilities.ts";
 import { ReportsTabRegistry } from "../../../registries/ReportsTabRegistry.ts";
-import { hasCapability } from "../../../services/projectCapabilities.ts";
 import { ReportsUrlQuery } from "../../../services/ReportsUrlQuery.ts";
 import ReportsFilterSelect from "./ReportsFilterSelect.tsx";
 

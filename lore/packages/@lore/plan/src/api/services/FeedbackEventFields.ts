@@ -1,4 +1,4 @@
-import { formatReference } from "@lore/core/web";
+import { formatReference } from "@lore/core/schemas";
 
 /**
  * What a `feedback.created` event carries beyond the title (#Q3541): the

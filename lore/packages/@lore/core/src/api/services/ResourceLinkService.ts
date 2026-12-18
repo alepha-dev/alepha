@@ -1,7 +1,7 @@
 import { $inject } from "alepha";
 import { $repository, DatabaseProvider } from "alepha/orm";
 
-import { splitMarkdownCode } from "../../web/app/components/shared/element/markdownCodeSegments.ts";
+import { splitMarkdownCode } from "../../schemas/markdownCodeSegments.ts";
 import { collectKeysetPages } from "../chunkList.ts";
 import { type FolioLink, folioLinks } from "../entities/folioLinks.ts";
 import {

@@ -1,7 +1,7 @@
 import type { ZObject } from "alepha";
 import { type PgQueryWhere, type Repository, type SQLLike } from "alepha/orm";
 
-import { splitMarkdownCode } from "../../web/app/components/shared/element/markdownCodeSegments.ts";
+import { splitMarkdownCode } from "../../schemas/markdownCodeSegments.ts";
 import { projectMergeWrite } from "../projectMergeWrite.ts";
 import { type ProjectMergeRenumber } from "./ProjectMergeService.ts";
 

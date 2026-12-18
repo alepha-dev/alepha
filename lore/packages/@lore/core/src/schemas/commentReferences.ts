@@ -1,7 +1,4 @@
-import {
-  mentionPattern,
-  resolveMentionCapture,
-} from "../../../services/mentions.ts";
+import { mentionPattern, resolveMentionCapture } from "./mentions.ts";
 import { formatReference, parseTypedReference } from "./typedReference.ts";
 
 /**

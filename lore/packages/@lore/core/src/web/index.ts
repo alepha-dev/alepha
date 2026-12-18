@@ -205,7 +205,7 @@ export {
   agentChoiceText,
   orderAgentChoices,
   rememberAgentChoice,
-} from "./app/services/agentChoice.ts";
+} from "./app/helpers/agentChoice.ts";
 export {
   default as PinnedPromptsButton,
   type PinnedPromptsButtonProps,
@@ -304,7 +304,7 @@ export {
   expandCommentReferences,
   outsideProtected,
   protectedSegments,
-} from "./app/components/shared/element/commentReferences.ts";
+} from "../schemas/commentReferences.ts";
 // What `StackTraceViewer` injects at render: a spec mounting it outside
 // `LoreCoreWeb` injects this before `start()`.
 export { StackTraceParser } from "./app/services/StackTraceParser.ts";
@@ -328,7 +328,7 @@ export { default as LoreViewer } from "./app/components/shared/element/LoreViewe
 export { default as WikiLinkHoverProvider } from "./app/components/shared/element/WikiLinkHoverProvider.tsx";
 export { default as WikiLinkPreviewState } from "./app/components/shared/element/WikiLinkPreviewState.tsx";
 export type { ElementRef } from "./app/components/shared/element/elementRef.ts";
-export { splitMarkdownCode } from "./app/components/shared/element/markdownCodeSegments.ts";
+export { splitMarkdownCode } from "../schemas/markdownCodeSegments.ts";
 export { referencedIds } from "./app/components/shared/element/referencedIds.ts";
 export {
   rewriteWikiLinks,
@@ -339,7 +339,7 @@ export {
   isReferenceKind,
   parseTypedReference,
   type ReferenceKind,
-} from "./app/components/shared/element/typedReference.ts";
+} from "../schemas/typedReference.ts";
 export { useElementLinks } from "./app/components/shared/element/useElementLinks.ts";
 export { useKindReferences } from "./app/components/shared/element/useKindReferences.ts";
 export { useLoreEditorControl } from "./app/components/shared/element/useLoreEditorControl.ts";
@@ -448,7 +448,7 @@ export {
   ProjectLoaderRegistry,
   type ProjectLoaderSubject,
 } from "./app/registries/ProjectLoaderRegistry.ts";
-export { sideRead } from "./app/services/sideRead.ts";
+export { sideRead } from "./app/helpers/sideRead.ts";
 export {
   type ProjectCreateDialogProps,
   ProjectShellRegistry,
@@ -489,25 +489,25 @@ export {
 } from "./app/registries/ResourceTabRegistry.ts";
 export { I18n } from "./app/services/I18n.ts";
 export { ProjectScopeGrants } from "./app/services/ProjectScopeGrants.ts";
-export { capabilityRegistry } from "./app/services/capabilityRegistry.ts";
-export { setCurrentProject } from "./app/services/currentProjectWrite.ts";
-export { descriptionSnippet } from "./app/services/descriptionSnippet.ts";
+export { capabilityRegistry } from "./app/helpers/capabilityRegistry.ts";
+export { setCurrentProject } from "./app/helpers/currentProjectWrite.ts";
+export { descriptionSnippet } from "./app/helpers/descriptionSnippet.ts";
 export {
   displayName,
   type DisplayNameUser,
   mentionHandle,
-} from "./app/services/displayName.ts";
-export { loreDocsUrl } from "./app/services/docsUrl.ts";
+} from "../schemas/displayName.ts";
+export { loreDocsUrl } from "./app/helpers/docsUrl.ts";
 export {
   matchMentions,
   mentionPattern,
   resolveMentionCapture,
-} from "./app/services/mentions.ts";
+} from "../schemas/mentions.ts";
 export {
   capabilityOption,
   hasCapability,
-} from "./app/services/projectCapabilities.ts";
-export { canInProject } from "./app/services/projectRank.ts";
+} from "./app/helpers/projectCapabilities.ts";
+export { canInProject } from "./app/helpers/projectRank.ts";
 export { BrowserDownload } from "./app/services/BrowserDownload.ts";
 export { default as ProjectExportCard } from "./app/components/project/export/ProjectExportCard.tsx";
 export { useProjectExport } from "./app/components/project/export/useProjectExport.ts";

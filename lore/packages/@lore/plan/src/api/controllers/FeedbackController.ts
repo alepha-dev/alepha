@@ -9,12 +9,12 @@ import {
 } from "@lore/core/api";
 import {
   comments,
-  type Project,
+  displayName,
   projects,
+  type Project,
   type User,
   users,
 } from "@lore/core/schemas";
-import { displayName } from "@lore/core/web";
 import { $inject, Alepha, z } from "alepha";
 import { FileService, files } from "alepha/api/files";
 import { RankService } from "alepha/api/organizations";

@@ -1,11 +1,15 @@
 import { type DashboardReadShare, ReportStatistics } from "@lore/core/api";
-import { comments, projects, type ReportsQuery } from "@lore/core/schemas";
+import {
+  comments,
+  displayName,
+  projects,
+  type ReportsQuery,
+} from "@lore/core/schemas";
 import {
   reportsOverviewSchema,
   reportsPeriodFiguresSchema,
   reportsQuestsSchema,
 } from "@lore/core/schemas";
-import { displayName } from "@lore/core/web";
 import { $inject, type Infer, z } from "alepha";
 import { organizationMembers } from "alepha/api/organizations";
 import { users } from "alepha/api/users";

@@ -1,6 +1,6 @@
 import { ProjectEventCatalog, ProjectEvents } from "@lore/core/api";
 import type { Project } from "@lore/core/schemas";
-import { formatReference } from "@lore/core/web";
+import { formatReference } from "@lore/core/schemas";
 import { $inject } from "alepha";
 
 import type { UseCase } from "../entities/useCases.ts";

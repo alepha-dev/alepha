@@ -10,7 +10,7 @@ import { BadRequestError, NotFoundError } from "alepha/server";
 import {
   folioAssetPath,
   folioAssetReferenceForms,
-} from "../../web/app/components/folios/folioAssetReference.ts";
+} from "../../schemas/folioAssetReference.ts";
 import {
   type FolioAttachment,
   folioAttachments,

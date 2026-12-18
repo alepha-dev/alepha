@@ -6,8 +6,7 @@ import {
   auditActor,
   auditScope,
 } from "@lore/core/api";
-import { type Project } from "@lore/core/schemas";
-import { formatReference } from "@lore/core/web";
+import { formatReference, type Project } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { RankService } from "alepha/api/organizations";
 import { DateTimeProvider } from "alepha/datetime";

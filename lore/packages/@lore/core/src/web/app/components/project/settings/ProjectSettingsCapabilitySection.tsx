@@ -6,9 +6,9 @@ import { Fragment } from "react";
 
 import type { CapabilityKey } from "../../../../../api/schemas/capabilityKeySchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
+import { capabilityRegistry } from "../../../helpers/capabilityRegistry.ts";
 import { CapabilityRowRegistry } from "../../../registries/CapabilityRowRegistry.ts";
 import { ProjectBlockerRegistry } from "../../../registries/ProjectBlockerRegistry.ts";
-import { capabilityRegistry } from "../../../services/capabilityRegistry.ts";
 import { useCapabilityOption, useCapabilityToggle } from "./useCapability.ts";
 
 export interface ProjectSettingsCapabilitySectionProps {

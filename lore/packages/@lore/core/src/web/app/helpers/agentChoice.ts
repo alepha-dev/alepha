@@ -9,10 +9,8 @@ export interface AgentChoice {
   agent?: string;
 }
 
-// alepha-allow no-module-code: a plain helper module the web imports directly, not a DI service: no container builds it, so there is nothing to substitute
 const key = (projectId: number) => `lore.agentChoice.${projectId}`;
 
-// alepha-allow no-module-code: a plain helper module the web imports directly, not a DI service: no container builds it, so there is nothing to substitute
 /**
  * The choices, the one this member picked last first.
  */
@@ -33,7 +31,6 @@ export const orderAgentChoices = (
   return [...choices.filter(same), ...choices.filter((it) => !same(it))];
 };
 
-// alepha-allow no-module-code: a plain helper module the web imports directly, not a DI service: no container builds it, so there is nothing to substitute
 /**
  * Remembers a member's pick for the next run.
  */
@@ -48,7 +45,6 @@ export const rememberAgentChoice = (
   }
 };
 
-// alepha-allow no-module-code: a plain helper module the web imports directly, not a DI service: no container builds it, so there is nothing to substitute
 /**
  * The words an entry adds to its label when there are several choices:
  * `claude on desktop`, or the host alone when it reported no agent yet.

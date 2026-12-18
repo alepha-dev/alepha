@@ -8,8 +8,11 @@ import {
   ResourceLinkService,
   auditResource,
 } from "@lore/core/api";
-import { type Project, prioritySchema } from "@lore/core/schemas";
-import { formatReference } from "@lore/core/web";
+import {
+  formatReference,
+  prioritySchema,
+  type Project,
+} from "@lore/core/schemas";
 import { $inject, AlephaError, createPagination, z } from "alepha";
 import { FileService } from "alepha/api/files";
 import { RankService } from "alepha/api/organizations";

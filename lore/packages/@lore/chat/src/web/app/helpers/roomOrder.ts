@@ -11,7 +11,6 @@ export interface ChatRoomUnread {
   mentions: number;
 }
 
-// alepha-allow no-module-code: a plain helper module the page imports directly, not a DI service: no container builds it, so there is nothing to substitute
 /**
  * The room list of the Chat page, in one flat ordered list (#E161, #Q3929,
  * #Q4940).

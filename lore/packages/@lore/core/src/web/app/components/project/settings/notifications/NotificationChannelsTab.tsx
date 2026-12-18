@@ -26,7 +26,7 @@ import { useState } from "react";
 import type { ProjectChannelController } from "../../../../../../api/controllers/ProjectChannelController.ts";
 import type { ProjectChannelResource } from "../../../../../../api/schemas/projectChannelResourceSchema.ts";
 import { currentProjectAtom } from "../../../../atoms/currentProjectAtom.ts";
-import { canInProject } from "../../../../services/projectRank.ts";
+import { canInProject } from "../../../../helpers/projectRank.ts";
 import NotificationChannelDialog from "./NotificationChannelDialog.tsx";
 
 export interface NotificationChannelsTabProps {

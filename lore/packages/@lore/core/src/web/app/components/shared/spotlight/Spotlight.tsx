@@ -29,6 +29,7 @@ import { Fragment, type ReactElement, useEffect, useState } from "react";
 
 import type { SearchController } from "../../../../../api/controllers/SearchController.ts";
 import type { SearchHit } from "../../../../../api/schemas/searchHitSchema.ts";
+import { formatReference } from "../../../../../schemas/typedReference.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import {
   type ProjectNavEntry,
@@ -41,7 +42,6 @@ import {
   type SpotlightSourceGroup,
   SpotlightSourceRegistry,
 } from "../../../registries/SpotlightSourceRegistry.ts";
-import { formatReference } from "../element/typedReference.ts";
 import { matchProjectNav } from "./matchProjectNav.ts";
 import { useSpotlightSources } from "./useSpotlightSources.ts";
 

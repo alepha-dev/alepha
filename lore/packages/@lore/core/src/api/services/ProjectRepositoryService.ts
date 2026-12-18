@@ -12,7 +12,7 @@ import {
   NotFoundError,
 } from "alepha/server";
 
-import { displayName } from "../../web/app/services/displayName.ts";
+import { displayName } from "../../schemas/displayName.ts";
 import {
   type ProjectRepository,
   type RepositoryKey,

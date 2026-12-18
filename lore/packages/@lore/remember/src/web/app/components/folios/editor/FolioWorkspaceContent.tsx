@@ -17,9 +17,9 @@ import { type ReactElement, useRef, useState } from "react";
 
 import type { FolioController } from "../../../../../api/controllers/FolioController.ts";
 import type { FolioResource } from "../../../../../api/schemas/folioResourceSchema.ts";
+import { rewriteFolioAssetReferences } from "../../../../../schemas/folioAssetReference.ts";
 import { currentFolioAttachmentsAtom } from "../../../atoms/currentFolioAttachmentsAtom.ts";
 import { folioModeAtom } from "../../../atoms/folioModeAtom.ts";
-import { rewriteFolioAssetReferences } from "../folioAssetReference.ts";
 import FolioDocument from "./document/FolioDocument.tsx";
 import FolioFindBar from "./document/FolioFindBar.tsx";
 import FolioModeToolbar from "./document/FolioModeToolbar.tsx";

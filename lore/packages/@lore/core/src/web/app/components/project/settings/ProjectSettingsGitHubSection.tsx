@@ -8,8 +8,8 @@ import { useState } from "react";
 import type { AdminGitHubController } from "../../../../../api/controllers/AdminGitHubController.ts";
 import type { ProjectGitHubController } from "../../../../../api/controllers/ProjectGitHubController.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
-import { loreDocsUrl } from "../../../services/docsUrl.ts";
-import { canInProject } from "../../../services/projectRank.ts";
+import { loreDocsUrl } from "../../../helpers/docsUrl.ts";
+import { canInProject } from "../../../helpers/projectRank.ts";
 import ProjectSettingsJobMergePolicy from "./ProjectSettingsJobMergePolicy.tsx";
 import ProjectSettingsRepositoryConnectDialog from "./ProjectSettingsRepositoryConnectDialog.tsx";
 

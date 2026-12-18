@@ -1,5 +1,5 @@
 import { type PromptArgContext, PromptRegistry } from "@lore/core/api";
-import { formatReference } from "@lore/core/web";
+import { formatReference } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 

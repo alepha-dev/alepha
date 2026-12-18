@@ -17,15 +17,15 @@ import {
   type SettingsSectionDef,
   type SettingsTab,
 } from "../components/project/settings/projectSettingsSections.ts";
-import { capabilityRegistry } from "../services/capabilityRegistry.ts";
+import { capabilityRegistry } from "../helpers/capabilityRegistry.ts";
 import {
   capabilityOption,
   hasCapability,
-} from "../services/projectCapabilities.ts";
+} from "../helpers/projectCapabilities.ts";
 import {
   canInProject,
   type ProjectRankSource,
-} from "../services/projectRank.ts";
+} from "../helpers/projectRank.ts";
 
 /**
  * The project shell's chrome, as each module declares it (#E75, #Q2624): the

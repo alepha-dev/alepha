@@ -11,10 +11,10 @@ import {
 import {
   AGENT_JOB_LONG_TIMEOUT_SECONDS,
   PROMPT_NEEDS_HUMAN_TAG,
+  formatReference,
   pullRequestNumberInUrl,
   pullRequests,
 } from "@lore/core/schemas";
-import { formatReference } from "@lore/core/web";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 import { BadRequestError, ForbiddenError } from "alepha/server";
