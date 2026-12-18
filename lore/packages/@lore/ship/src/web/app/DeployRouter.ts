@@ -292,6 +292,7 @@ export class DeployRouter {
       this.stackRoutes,
       this.stackVariables,
       this.stackVolumes,
+      this.stackBackups,
       this.stackSettings,
     ],
     schema: { params: z.object({ stack: z.string(), env: z.string() }) },
@@ -347,6 +348,7 @@ export class DeployRouter {
   stackRoutes = this.stackTab("stackRoutes", "/routes", "Routes");
   stackVariables = this.stackTab("stackVariables", "/variables", "Variables");
   stackVolumes = this.stackTab("stackVolumes", "/volumes", "Volumes");
+  stackBackups = this.stackTab("stackBackups", "/backups", "Backups");
   stackSettings = this.stackTab("stackSettings", "/settings", "Settings");
 
   projectApps = $pageProject({

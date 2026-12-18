@@ -14,7 +14,13 @@ import {
 import { ReadCounter } from "@lore/core/testing";
 import { createTestMachine } from "@lore/core/testing/machines";
 import { DeployAnalytics } from "@lore/ship/api";
-import { appInstances, deployments, sigils } from "@lore/ship/schemas";
+import {
+  appInstances,
+  deployments,
+  sigils,
+  stackEnvironments,
+  stacks,
+} from "@lore/ship/schemas";
 import { $inject, Alepha } from "alepha";
 import { AlephaApiUsers, users } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
@@ -77,6 +83,8 @@ class AppsRepositories {
   machines = $repository(machines);
   machineLoans = $repository(machineProjects);
   machineInventories = $repository(machineInventories);
+  stacks = $repository(stacks);
+  stackEnvironments = $repository(stackEnvironments);
 }
 
 /**
@@ -737,6 +745,143 @@ describe("dashboard apps tiles", () => {
           title: "",
           badge: undefined,
           state: "neutral",
+        },
+      ]);
+      expect(value.value).toBe(1);
+    });
+
+    it("shows backed-up stack services and surfaces failed restore tests as failing (#Q5486)", async ({
+      expect,
+    }) => {
+      const box = await repos.machines.create({
+        projectId: project.id,
+        createdBy: project.createdBy!,
+        slug: "vps-stacks",
+        config: { apps: { enabled: true } },
+      });
+      await repos.machineLoans.create({
+        machineId: box.id,
+        projectId: project.id,
+      });
+      const stack = await repos.stacks.create({
+        projectId: project.id,
+        name: "lore",
+        machineId: box.id,
+        createdBy: project.createdBy!,
+      });
+      await repos.stackEnvironments.create({
+        stackId: stack.id,
+        env: "next",
+        revision: 3,
+      });
+      await repos.machineInventories.create({
+        machineId: box.id,
+        at: dateTime.nowISOString(),
+        data: {
+          apps: {
+            list: [
+              // Backed-up Postgres service whose dump succeeded and restore test passed.
+              {
+                name: "lore.db",
+                env: "next",
+                stack: "lore",
+                service: "db",
+                serviceKind: "service",
+                state: "running",
+                backups: true,
+                lastBackupAt: ago(1),
+                backup: {
+                  state: "ok",
+                  last: {
+                    at: ago(1),
+                    key: "stacks/lore-next/db/2026-12-18T01-00-00.000Z.dump.gz",
+                    kind: "postgres",
+                    storedBytes: 4096,
+                  },
+                  verify: {
+                    at: ago(1),
+                    ok: true,
+                    durationMs: 2400,
+                    counts: {
+                      tables: 42,
+                      foreignKeys: 18,
+                      indexes: 60,
+                      sequences: 12,
+                    },
+                  },
+                },
+              },
+              // Backed-up service whose last dump succeeded, but its restore test failed.
+              {
+                name: "lore.analytics",
+                env: "next",
+                stack: "lore",
+                service: "analytics",
+                serviceKind: "service",
+                state: "running",
+                backups: true,
+                lastBackupAt: ago(2),
+                lastBackupError: "pg_restore exited 1",
+                backup: {
+                  state: "ok",
+                  last: {
+                    at: ago(2),
+                    key: "stacks/lore-next/analytics/2026-12-18T00-00-00.000Z.dump.gz",
+                    kind: "postgres",
+                    storedBytes: 1024,
+                  },
+                  verify: {
+                    at: ago(1),
+                    ok: false,
+                    error: "pg_restore exited 1",
+                    durationMs: 900,
+                  },
+                },
+              },
+              // Service without a backup hook: omitted.
+              {
+                name: "lore.redis",
+                env: "next",
+                stack: "lore",
+                service: "redis",
+                serviceKind: "service",
+                state: "running",
+                backups: false,
+              },
+            ],
+          },
+        },
+      });
+
+      const value = await resolve("backupFreshness");
+      expect(
+        value.rows?.map((row) => ({
+          id: row.id,
+          title: row.title,
+          badge: row.badge,
+          state: row.state,
+          link: row.link,
+        })),
+      ).toEqual([
+        {
+          id: "lore.analytics/next",
+          title: "1.0 KB",
+          badge: "backupFailing",
+          state: "bad",
+          link: {
+            route: "stackBackups",
+            params: { projectSlug: project.slug, stack: "lore", env: "next" },
+          },
+        },
+        {
+          id: "lore.db/next",
+          title: "4.0 KB",
+          badge: undefined,
+          state: "ok",
+          link: {
+            route: "stackBackups",
+            params: { projectSlug: project.slug, stack: "lore", env: "next" },
+          },
         },
       ]);
       expect(value.value).toBe(1);

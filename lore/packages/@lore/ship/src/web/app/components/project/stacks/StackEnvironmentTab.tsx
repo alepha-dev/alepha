@@ -1,5 +1,6 @@
 import { useRouterState } from "alepha/react/router";
 
+import StackBackupsTab from "./StackBackupsTab.tsx";
 import StackDeploysTab from "./StackDeploysTab.tsx";
 import StackRevisionsTab from "./StackRevisionsTab.tsx";
 import StackRoutesTab from "./StackRoutesTab.tsx";
@@ -52,6 +53,12 @@ const StackEnvironmentTab = () => {
       return (
         <div className="p-4">
           <StackVolumesTab target={target} />
+        </div>
+      );
+    case "stackBackups":
+      return (
+        <div className="p-4">
+          <StackBackupsTab target={target} />
         </div>
       );
     case "stackSettings":

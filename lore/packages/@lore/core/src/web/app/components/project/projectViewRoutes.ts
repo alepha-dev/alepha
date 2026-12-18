@@ -60,6 +60,7 @@ export const ROUTES_STACK = [
   "stackRoutes",
   "stackVariables",
   "stackVolumes",
+  "stackBackups",
   "stackSettings",
 ];
 
