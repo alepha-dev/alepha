@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaContext } from "alepha/react";
@@ -172,5 +175,37 @@ describe("AppShell navStyle tiles and footerNav", () => {
     expect(tiles).toHaveLength(2);
     const dot = container.querySelector('[data-slot="sidebar-nav-dot"]');
     expect(dot?.getAttribute("data-badge-tone")).toBe("danger");
+  });
+
+  it("styles sidebar-menu-badge as plain text without background, inset border, or pill radius while preserving nav-dot tones (#Q5627)", ({
+    expect,
+  }) => {
+    const css = readFileSync(
+      resolve(import.meta.dirname, "../../styles.css"),
+      "utf8",
+    );
+    const badgeStart = css.indexOf(
+      '[data-slot="sidebar-menu-badge"][data-badge-tone]',
+    );
+    const dotStart = css.indexOf(
+      '[data-slot="sidebar-nav-dot"][data-badge-tone="danger"]',
+    );
+    expect(badgeStart).toBeGreaterThan(-1);
+    expect(dotStart).toBeGreaterThan(badgeStart);
+
+    const badgeCss = css.slice(badgeStart, dotStart);
+    expect(badgeCss).toContain("background-color: transparent");
+    expect(badgeCss).toContain("box-shadow: none");
+    expect(badgeCss).toContain("border-radius: 0");
+    expect(badgeCss).not.toContain("border-radius: 9999px");
+    expect(badgeCss).not.toContain("border-radius: 0.375rem");
+    expect(badgeCss).not.toContain("inset 0 0 0 1px");
+    expect(badgeCss).toContain("color: var(--muted-foreground)");
+    expect(badgeCss).toContain("color: var(--nav-tone-primary)");
+    expect(badgeCss).toContain("color: var(--nav-tone-warning)");
+    expect(badgeCss).toContain("color: var(--nav-tone-danger)");
+
+    const dotCss = css.slice(dotStart, dotStart + 400);
+    expect(dotCss).toContain("background-color: var(--nav-tone-danger)");
   });
 });
