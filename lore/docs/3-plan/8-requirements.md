@@ -49,7 +49,7 @@ A requirement can name the folio it comes from, and the heading of its
 section. When that section changes, the requirement shows **Source changed**
 and the pane shows what changed. **Update the requirement** takes the new
 text, **Keep** dismisses the change. **Import a specification** is a prompt
-on the robot button of the Requirements page: its dialog asks the folio, and
+on the prompts button of the Requirements page: its dialog asks the folio, and
 the agent splits it into requirements.
 
 ## Agent prompts need Prompts

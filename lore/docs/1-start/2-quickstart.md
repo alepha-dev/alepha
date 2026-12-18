@@ -48,6 +48,13 @@ Nothing here is final. Every switch can be changed later in
 deleting anything. [Capabilities](/lore/docs/project-capabilities) describes
 each one.
 
+Once inside a project, the sidebar switches between **Project** (your planning,
+memory, and ops pages), **Chat** (project rooms and direct messages, when Chat
+is on), and **Agents** (full-page conversations with Lore's assistant and your
+project bots, when an Agent host is ready). Each mode remembers the last page
+you visited there. On desktop, the footer status bar tracks pull requests,
+running agent jobs, quota, and machines.
+
 ## 3. File a first quest
 
 A **quest** is one piece of work: a feature, a bug, a chore. Open **Quests** in
