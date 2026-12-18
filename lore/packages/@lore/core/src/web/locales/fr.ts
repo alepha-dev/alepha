@@ -572,6 +572,8 @@ export default {
   "project.mode.project": "Projet",
   "project.mode.chat": "Chat",
   "project.mode.agents": "Agents",
+  "user.card.you": "Vous",
+  "user.card.joined": "Membre depuis le $1",
   "project.capability.plan.label": "Planifier",
   "project.capability.plan.description":
     "Quêtes, épopées, versions, un tableau, des retours.",

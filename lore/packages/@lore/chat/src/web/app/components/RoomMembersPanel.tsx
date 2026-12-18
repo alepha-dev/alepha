@@ -4,6 +4,7 @@ import {
   type InspectorReference,
   InspectorReferencePane,
   InspectorSection,
+  ProjectUserCard,
   type ProjectUser,
 } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
@@ -13,11 +14,13 @@ import { useState } from "react";
 
 import type { ChatRoomController } from "../../../api/controllers/ChatRoomController.ts";
 import type {
+  ChatAgentResource,
   ChatRoomAgentResource,
   ChatRoomResource,
 } from "../../../schemas/index.ts";
 import ChatAgentAvatar from "./ChatAgentAvatar.tsx";
 import ChatAgentMark from "./ChatAgentMark.tsx";
+import ChatBotCard from "./ChatBotCard.tsx";
 import RoomInviteDialog from "./RoomInviteDialog.tsx";
 
 export interface RoomMembersPanelProps {
@@ -39,6 +42,11 @@ export interface RoomMembersPanelProps {
    * The page's names for the agents it offers, by handle: `@lore`'s own.
    */
   agentLabels?: Record<string, string>;
+  /**
+   * Project chat agents (`["chat-agents", projectId]`), used to populate
+   * metadata on clickable bot profile cards (#Q5616).
+   */
+  chatAgents?: ChatAgentResource[];
   onClose: () => void;
   /**
    * Active `#Q`, `#F` or `#E` read view occupying the inspector pane (#Q5583).
@@ -161,20 +169,44 @@ const RoomMembersPanel = (props: RoomMembersPanelProps) => {
               <ul className="flex flex-col" data-testid="chat-room-members">
                 {props.members.map((member) => {
                   const user = userById.get(member.userId);
+                  const memberName = displayName(
+                    user,
+                    tr("chat.message.removedMember"),
+                  );
                   return (
                     <li
                       key={member.userId}
                       className="flex min-h-[30px] items-center gap-2.5 text-[13px]"
                     >
-                      <UserAvatar
-                        public
+                      <ProjectUserCard
                         user={user}
-                        alt=""
-                        className="size-6"
-                      />
-                      <span className="min-w-0 flex-1 truncate">
-                        {displayName(user, tr("chat.message.removedMember"))}
-                      </span>
+                        side="left"
+                        align="start"
+                        triggerClassName="flex min-w-0 flex-1 items-center gap-2.5 hover:underline"
+                        fallback={
+                          <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                            <UserAvatar
+                              public
+                              user={user}
+                              alt=""
+                              className="size-6"
+                            />
+                            <span className="min-w-0 flex-1 truncate">
+                              {memberName}
+                            </span>
+                          </span>
+                        }
+                      >
+                        <UserAvatar
+                          public
+                          user={user}
+                          alt=""
+                          className="size-6"
+                        />
+                        <span className="min-w-0 flex-1 truncate">
+                          {memberName}
+                        </span>
+                      </ProjectUserCard>
                       {room.private &&
                         !room.direct &&
                         manages &&
@@ -211,19 +243,36 @@ const RoomMembersPanel = (props: RoomMembersPanelProps) => {
                       agent.name ??
                       props.agentLabels?.[agent.handle] ??
                       agent.handle;
+                    const matchedAgent = props.chatAgents?.find((candidate) =>
+                      agent.agentId
+                        ? candidate.id === agent.agentId
+                        : candidate.builtin ||
+                          candidate.handle === agent.handle,
+                    );
                     return (
                       <li
                         key={agent.agentId ?? agent.handle}
                         data-testid="chat-room-agent"
                         className="flex min-h-[30px] items-center gap-2.5 text-[13px]"
                       >
-                        <ChatAgentAvatar
+                        <ChatBotCard
                           name={name}
+                          handle={agent.handle}
                           avatarId={agent.avatarId}
                           builtin={!agent.agentId}
-                          className="size-6 rounded-md"
-                        />
-                        <span className="min-w-0 truncate">{name}</span>
+                          agent={matchedAgent}
+                          side="left"
+                          align="start"
+                          triggerClassName="flex min-w-0 items-center gap-2.5 hover:underline"
+                        >
+                          <ChatAgentAvatar
+                            name={name}
+                            avatarId={agent.avatarId}
+                            builtin={!agent.agentId}
+                            className="size-6 rounded-md"
+                          />
+                          <span className="min-w-0 truncate">{name}</span>
+                        </ChatBotCard>
                         <ChatAgentMark />
                         <span className="flex-1" />
                       </li>

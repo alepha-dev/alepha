@@ -219,6 +219,11 @@ const FeedbackThread = (props: FeedbackThreadProps) => {
             <DiscussionComment
               key={comment.id}
               author={comment.authorName ?? tr("feedback.thread.unknownAuthor")}
+              user={
+                comment.authorId
+                  ? projectUsers.find((u) => u.id === comment.authorId)
+                  : undefined
+              }
               // Written by a machine over MCP. Over MCP the account is the
               // owner's, so without this the reporter reads an agent's
               // triage note as the owner's own words.

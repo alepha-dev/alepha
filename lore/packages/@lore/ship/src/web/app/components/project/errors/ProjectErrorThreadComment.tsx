@@ -3,6 +3,7 @@ import {
   DiscussionComment,
   expandCommentReferences,
   LoreViewer,
+  type ProjectUser,
 } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Send, Trash2 } from "lucide-react";
@@ -14,6 +15,10 @@ export interface ProjectErrorThreadCommentProps {
   projectId: number;
   projectSlug: string;
   errorId: number;
+  /**
+   * Resolved project member for non-system comments (#Q5616).
+   */
+  user?: ProjectUser;
   /**
    * The project's member handles, for the `@name` links in a body.
    */
@@ -62,6 +67,7 @@ const ProjectErrorThreadComment = (props: ProjectErrorThreadCommentProps) => {
           ? "Lore"
           : entry.userName || tr("quest.discussion.author.unknown")
       }
+      user={isSystem ? undefined : props.user}
       // Over MCP and the CLI the account is the key's owner: without this
       // mark an agent's finding reads as that member's own words.
       agent={

@@ -1,5 +1,6 @@
 import { Badge, Button, Textarea, TimeAgo } from "@alepha/ui";
 import { MarkdownView } from "@alepha/ui/markdown";
+import { ProjectUserCard, useProjectUsers } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { CheckCircle2, RotateCcw } from "lucide-react";
@@ -29,6 +30,8 @@ const CodePullRequestInlineThread = (
 ) => {
   const { tr } = useI18n();
   const prApi = useClient<CodePullRequestController>();
+  const projectUsers = useProjectUsers();
+  const userById = new Map(projectUsers.map((user) => [user.id, user]));
   const [replyBody, setReplyBody] = useState("");
   const [replying, setReplying] = useState(false);
 
@@ -104,9 +107,21 @@ const CodePullRequestInlineThread = (
     >
       <div className="chrome flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-xs">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">
+          <ProjectUserCard
+            user={
+              props.root.authorId
+                ? userById.get(props.root.authorId)
+                : undefined
+            }
+            triggerClassName="font-medium hover:underline"
+            fallback={
+              <span className="font-medium">
+                {props.root.author?.name || props.root.author?.username || "—"}
+              </span>
+            }
+          >
             {props.root.author?.name || props.root.author?.username || "—"}
-          </span>
+          </ProjectUserCard>
           <span className="text-muted-foreground">
             <TimeAgo value={props.root.createdAt} />
           </span>
@@ -163,9 +178,17 @@ const CodePullRequestInlineThread = (
             data-testid="pr-inline-reply"
           >
             <div className="flex items-center gap-2 text-xs">
-              <span className="font-medium">
+              <ProjectUserCard
+                user={reply.authorId ? userById.get(reply.authorId) : undefined}
+                triggerClassName="font-medium hover:underline"
+                fallback={
+                  <span className="font-medium">
+                    {reply.author?.name || reply.author?.username || "—"}
+                  </span>
+                }
+              >
                 {reply.author?.name || reply.author?.username || "—"}
-              </span>
+              </ProjectUserCard>
               <span className="text-muted-foreground">
                 <TimeAgo value={reply.createdAt} />
               </span>

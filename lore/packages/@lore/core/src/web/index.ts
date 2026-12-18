@@ -31,6 +31,7 @@ import { ProjectStatusBarRegistry } from "./app/registries/ProjectStatusBarRegis
 import { ResourceRailRegistry } from "./app/registries/ResourceRailRegistry.ts";
 import { ShellExtensionRegistry } from "./app/registries/ShellExtensionRegistry.ts";
 import { SpotlightSourceRegistry } from "./app/registries/SpotlightSourceRegistry.ts";
+import { UserCardActionRegistry } from "./app/registries/UserCardActionRegistry.ts";
 import { BrowserDownload } from "./app/services/BrowserDownload.ts";
 import { I18n } from "./app/services/I18n.ts";
 import { MemberFeedHub } from "./app/services/MemberFeedHub.ts";
@@ -76,6 +77,7 @@ export const LoreCoreWeb = $module({
     // Read by `Layout` and `HeaderActions` on every page, so it exists before
     // the container locks whether or not the app registers anything on it.
     alepha.inject(ShellExtensionRegistry);
+    alepha.inject(UserCardActionRegistry);
     // A project export's file, handed to the browser (#E198), before the
     // lock: it is resolved when a download starts.
     alepha.inject(BrowserDownload);
@@ -407,6 +409,10 @@ export {
 } from "./app/components/shared/LoreLogoAnimated.tsx";
 export type { LoreSpriteMood } from "./app/components/shared/LoreSpriteMoods.ts";
 export {
+  ProjectUserCard,
+  type ProjectUserCardProps,
+} from "./app/components/shared/ProjectUserCard.tsx";
+export {
   ProjectUserChip,
   type ProjectUserChipProps,
 } from "./app/components/shared/ProjectUserChip.tsx";
@@ -458,6 +464,11 @@ export {
   type ShellExtension,
   ShellExtensionRegistry,
 } from "./app/registries/ShellExtensionRegistry.ts";
+export {
+  type UserCardActionEntry,
+  type UserCardActionProps,
+  UserCardActionRegistry,
+} from "./app/registries/UserCardActionRegistry.ts";
 export {
   ElementReferenceRegistry,
   type ElementReferenceSet,
