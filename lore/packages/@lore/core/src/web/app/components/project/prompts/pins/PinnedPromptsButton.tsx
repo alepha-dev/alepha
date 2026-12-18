@@ -1,3 +1,4 @@
+import type { ButtonProps } from "@alepha/ui";
 import { useInject, useStore } from "alepha/react";
 
 import { currentProjectAtom } from "../../../../atoms/currentProjectAtom.ts";
@@ -24,6 +25,12 @@ export interface PinnedPromptsButtonProps {
    * disabled, with this as its reason. The server refuses the run too.
    */
   blocked?: string;
+  /**
+   * Trigger button size (`"icon"` by default). Pass `"icon-lg"` beside
+   * `DataTable` toolbar controls (`h-9 w-9`) or `size="lg"` header actions,
+   * and `"icon-sm"` beside `size="sm"` / `size="icon-sm"` controls (#Q5618).
+   */
+  size?: ButtonProps["size"];
 }
 
 /**

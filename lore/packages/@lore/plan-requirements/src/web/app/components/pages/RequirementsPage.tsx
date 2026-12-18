@@ -455,6 +455,7 @@ const RequirementsPage = () => {
                         folio. */}
                     <PinnedPromptsButton
                       page="requirements"
+                      size="icon-lg"
                       // The open requirement's panel tells the spotlight its
                       // page, as the feedback list leaves it to its item.
                       publish={false}

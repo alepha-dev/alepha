@@ -1,4 +1,4 @@
-import { DialogProvider } from "@alepha/ui";
+import { type ButtonProps, DialogProvider } from "@alepha/ui";
 import type { PromptResource } from "@lore/core/schemas";
 import { projectFixture } from "@lore/core/testing";
 import { currentProjectAtom, I18n } from "@lore/core/web";
@@ -90,7 +90,7 @@ describe("PromptPinsMenu on a blocked item", () => {
     FakeLinks.asked = [];
   });
 
-  const mount = async (blocked?: string) => {
+  const mount = async (blocked?: string, size?: ButtonProps["size"]) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -113,6 +113,7 @@ describe("PromptPinsMenu on a blocked item", () => {
             page="error"
             item={{ type: "error", value: "42", status: "open" }}
             blocked={blocked}
+            size={size}
           />
         </DialogProvider>
       </AlephaContext.Provider>,
@@ -352,5 +353,54 @@ describe("PromptPinsMenu on a blocked item", () => {
       );
       expect(enabled).toBeTruthy();
     });
+  });
+
+  it("defaults to icon size (size-8) and forwards custom sizes to active buttons (#Q5618)", async ({
+    expect,
+  }) => {
+    await mount();
+    const defaultBtn = await screen.findByTestId("pinned-prompts");
+    expect(defaultBtn.className).toContain("size-8");
+
+    cleanup();
+    render(
+      <AlephaContext.Provider value={alepha!}>
+        <DialogProvider>
+          <PromptPinsMenu
+            page="error"
+            item={{ type: "error", value: "42", status: "open" }}
+            size="icon-lg"
+          />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+    const largeBtn = await screen.findByTestId("pinned-prompts");
+    expect(largeBtn.className).toContain("size-9");
+  });
+
+  it("forwards custom sizes to blocked buttons (#Q5618)", async ({
+    expect,
+  }) => {
+    await mount(REASON, "icon-lg");
+    const blockedLargeBtn = await screen.findByTestId("pinned-prompts");
+    expect(blockedLargeBtn.className).toContain("size-9");
+    expect(blockedLargeBtn.hasAttribute("disabled")).toBe(true);
+
+    cleanup();
+    render(
+      <AlephaContext.Provider value={alepha!}>
+        <DialogProvider>
+          <PromptPinsMenu
+            page="error"
+            item={{ type: "error", value: "42", status: "open" }}
+            blocked={REASON}
+            size="icon-sm"
+          />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+    const blockedSmallBtn = await screen.findByTestId("pinned-prompts");
+    expect(blockedSmallBtn.className).toContain("size-7");
+    expect(blockedSmallBtn.hasAttribute("disabled")).toBe(true);
   });
 });
