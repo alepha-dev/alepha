@@ -43,12 +43,43 @@ export const jobGetParamsSchema = jobIdParamsSchema.extend({
   log: z
     .boolean()
     .optional()
-    .describe("Also return the job's log, both streams, as far as it has run."),
+    .describe(
+      "Also return the job's log, both streams, as far as it has run. Large logs are returned in bounded chunks: when `more` is true, call again with `after_stdout` and `after_stderr` from `next`.",
+    ),
+  after_stdout: z
+    .integer()
+    .min(0)
+    .optional()
+    .describe(
+      "Byte offset in stdout to resume from when paging a large log (from the previous `next.stdout`). Implies `log: true` when `log` is omitted.",
+    ),
+  after_stderr: z
+    .integer()
+    .min(0)
+    .optional()
+    .describe(
+      "Byte offset in stderr to resume from when paging a large log (from the previous `next.stderr`). Implies `log: true` when `log` is omitted.",
+    ),
 });
 
 export const jobGetResultSchema = hostJobResourceSchema.extend({
   stdout: z.string().optional(),
   stderr: z.string().optional(),
+  next: z
+    .object({
+      stdout: z.integer().min(0),
+      stderr: z.integer().min(0),
+    })
+    .optional()
+    .describe(
+      "Byte offsets past the returned log chunk: pass as `after_stdout` and `after_stderr` on the next `job_get` call when `more` is true.",
+    ),
+  more: z
+    .boolean()
+    .optional()
+    .describe(
+      "True when unread log bytes remain past `next` because the chunk hit the MCP response cap.",
+    ),
 });
 
 // -----------------------------------------------------------------------------

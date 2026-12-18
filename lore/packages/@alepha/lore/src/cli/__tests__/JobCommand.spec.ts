@@ -171,4 +171,34 @@ describe("JobCommand and PromptCommand chunked getJobLog (#Q5494)", () => {
     await prompts.follow("job-1", (line) => printed.push(line));
     expect(printed).toEqual(["first-half-second-half", "Job job-1 succeeded"]);
   });
+
+  it("supports --after-stdout and --after-stderr on lore job get (#Q5535)", async ({
+    expect,
+  }) => {
+    const { jobs, printed, offsets, run } = create([
+      {
+        stdout: "tail-out\n",
+        stderr: "tail-err\n",
+        next: { stdout: 16, stderr: 11 },
+        live: false,
+        more: false,
+      },
+    ]);
+
+    await run(
+      jobs.get,
+      "job-1 --after-stdout 7 --after-stderr 2 --output json",
+    );
+    expect(offsets).toEqual([{ stdout: 7, stderr: 2 }]);
+    const parsed = JSON.parse(printed.join("\n")) as {
+      stdout: string;
+      stderr: string;
+      next: { stdout: number; stderr: number };
+      more: boolean;
+    };
+    expect(parsed.stdout).toBe("tail-out\n");
+    expect(parsed.stderr).toBe("tail-err\n");
+    expect(parsed.next).toEqual({ stdout: 16, stderr: 11 });
+    expect(parsed.more).toBe(false);
+  });
 });
