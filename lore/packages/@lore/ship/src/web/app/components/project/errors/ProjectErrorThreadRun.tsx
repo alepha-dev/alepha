@@ -1,7 +1,7 @@
 import { cn, textLinkUnderlineClassName, TimeAgo } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
-import { Bot } from "lucide-react";
+import { SquareTerminal } from "lucide-react";
 
 import type { ProjectErrorThreadJob } from "../../../../../api/schemas/projectErrorThreadJobSchema.ts";
 
@@ -28,7 +28,7 @@ const ProjectErrorThreadRun = (props: ProjectErrorThreadRunProps) => {
       data-status={job.status}
     >
       <span className="border-border text-muted-foreground flex size-7 shrink-0 items-center justify-center rounded-full border">
-        <Bot className="size-3.5" />
+        <SquareTerminal className="size-3.5" />
       </span>
       <div className="flex min-h-7 min-w-0 flex-1 items-center gap-2 text-sm">
         <span className="min-w-0">

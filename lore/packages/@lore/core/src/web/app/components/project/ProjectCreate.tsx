@@ -19,11 +19,11 @@ import {
   ArrowRight,
   BarChart3,
   BookOpen,
-  Bot,
   GitBranch,
   Hammer,
   MessagesSquare,
   SquareCheckBig,
+  SquareTerminal,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -60,7 +60,7 @@ export const CAPABILITY_ICONS: Record<
   build: GitBranch,
   ship: AppWindow,
   chat: MessagesSquare,
-  prompts: Bot,
+  prompts: SquareTerminal,
   activity: Activity,
   reports: BarChart3,
 };

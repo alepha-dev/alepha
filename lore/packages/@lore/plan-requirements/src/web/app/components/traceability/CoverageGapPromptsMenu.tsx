@@ -5,7 +5,7 @@ import {
   DropdownMenuTrigger,
 } from "@alepha/ui";
 import type { RowActionEntry } from "@alepha/ui/table";
-import { Bot } from "lucide-react";
+import { SquareTerminal } from "lucide-react";
 
 import CoverageGapPromptEntry from "./CoverageGapPromptEntry.tsx";
 
@@ -15,7 +15,7 @@ export interface CoverageGapPromptsMenuProps {
 }
 
 /**
- * A gap row's pins (#Q4752): the robot menu of the row's item, its prompts
+ * A gap row's pins (#Q4752, #Q5582): the prompts menu of the row's item, its prompts
  * each a submenu holding Copy and Run, as a table row's Prompts group
  * draws them. Nothing when nothing is pinned on the item's view.
  */
@@ -38,7 +38,7 @@ const CoverageGapPromptsMenu = (props: CoverageGapPromptsMenuProps) => {
           />
         }
       >
-        <Bot className="size-3.5" />
+        <SquareTerminal className="size-3.5" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         {entries.map((entry, index) => (
