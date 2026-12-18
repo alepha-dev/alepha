@@ -34,6 +34,12 @@ export interface UseAssistantAgents {
    * it still exists.
    */
   selected?: AssistantAgent;
+  /**
+   * The active agent id, keeping the picked id while `listChatAgents` is still
+   * loading so direct URL reloads of a project-bot session do not briefly
+   * bounce to Lore and wipe the loaded conversation (#Q5579).
+   */
+  effectiveAgentId?: string;
   select: (agentId: string | undefined) => void;
 }
 
@@ -79,11 +85,14 @@ export const useAssistantAgents = (): UseAssistantAgents => {
             ...(agent.avatarId ? { avatarId: agent.avatarId } : {}),
           }))
       : [];
+  const loading = allowed && projectId > 0 && data === undefined;
   const selected = agents.find((agent) => agent.id === picked);
+  const effectiveAgentId = selected?.id ?? (loading ? picked : undefined);
 
   return {
     agents,
     selected,
+    effectiveAgentId,
     select: (agentId) => {
       if (projectId <= 0) return;
       setPicks((current) => ({ ...current, [projectId]: agentId }));

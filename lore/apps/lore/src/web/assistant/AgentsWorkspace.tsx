@@ -1,0 +1,161 @@
+import {
+  Button,
+  cn,
+  PaneRail,
+  Sheet,
+  SheetContent,
+  SheetTitle,
+} from "@alepha/ui";
+import type { AssistantSessionResource } from "@lore/chat/schemas";
+import { PanelRightOpen, PictureInPicture2 } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+
+export interface AgentsWorkspaceProps {
+  title: string;
+  session?: AssistantSessionResource;
+  inspectorOpen: boolean;
+  onToggleInspector: () => void;
+  onFloat: () => void;
+  floatLabel: string;
+  openInspectorLabel: string;
+  center: ReactNode;
+  inspector?: ReactNode;
+}
+
+/**
+ * The Folio-style two-pane page shell for Agents mode (#Q5579): a 44 px
+ * toolbar (`h-11 border-b`) sharing one bottom border with the right
+ * inspector's `PaneTabs` on the page background, no menubar, `PaneRail` when
+ * the inspector collapses, and a `Sheet` below `lg`.
+ */
+const AgentsWorkspace = (props: AgentsWorkspaceProps) => {
+  const isBelowLg = useBelowBreakpoint(1023);
+  const sessionParts = props.session
+    ? [props.session.machineSlug, props.session.model].filter(Boolean)
+    : [];
+
+  return (
+    <div
+      data-testid="agents-workspace"
+      className="relative flex h-full min-h-0 flex-1 overflow-hidden"
+    >
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <header
+          data-testid="assistant-harness-topbar"
+          className="border-border flex h-11 shrink-0 items-center gap-2 border-b px-3"
+        >
+          <h2 className="min-w-0 truncate text-sm font-semibold">
+            {props.title}
+          </h2>
+          <div className="flex-1" />
+          {sessionParts.length > 0 && (
+            <div
+              data-testid="assistant-harness-session-strip"
+              className="text-muted-foreground hidden items-center gap-1.5 truncate text-xs md:flex"
+            >
+              <span
+                aria-label={
+                  props.session?.warm ? "Warm session" : "Cold session"
+                }
+                data-testid="assistant-harness-warm-dot"
+                className={cn(
+                  "inline-block size-2 shrink-0 rounded-full",
+                  props.session?.warm
+                    ? "bg-success-text"
+                    : "bg-muted-foreground/40",
+                )}
+              />
+              <span className="truncate">{sessionParts.join(" · ")}</span>
+            </div>
+          )}
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="minimal"
+            aria-label={props.floatLabel}
+            title={props.floatLabel}
+            data-testid="assistant-float-button"
+            onClick={props.onFloat}
+          >
+            <PictureInPicture2 className="size-3.5" />
+          </Button>
+          {props.inspector && isBelowLg && (
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="minimal"
+              aria-label={props.openInspectorLabel}
+              title={props.openInspectorLabel}
+              data-testid="assistant-inspector-sheet-toggle"
+              onClick={props.onToggleInspector}
+            >
+              <PanelRightOpen className="size-3.5" />
+            </Button>
+          )}
+        </header>
+
+        <div
+          data-testid="assistant-harness-center"
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+        >
+          {props.center}
+        </div>
+      </div>
+
+      {props.inspector && !isBelowLg && props.inspectorOpen && (
+        <aside
+          data-testid="assistant-harness-inspector-pane"
+          className="border-border flex h-full min-h-0 w-80 shrink-0 flex-col overflow-hidden border-l"
+        >
+          {props.inspector}
+        </aside>
+      )}
+
+      {props.inspector && !isBelowLg && !props.inspectorOpen && (
+        <PaneRail
+          side="right"
+          label={props.openInspectorLabel}
+          onExpand={props.onToggleInspector}
+          data-testid="assistant-inspector-rail"
+        />
+      )}
+
+      {props.inspector && isBelowLg && (
+        <Sheet
+          open={props.inspectorOpen}
+          onOpenChange={(open) => {
+            if (open !== props.inspectorOpen) props.onToggleInspector();
+          }}
+        >
+          <SheetContent side="right" className="w-80 p-0">
+            <SheetTitle className="sr-only">Session inspector</SheetTitle>
+            {props.inspector}
+          </SheetContent>
+        </Sheet>
+      )}
+    </div>
+  );
+};
+
+export default AgentsWorkspace;
+
+const useBelowBreakpoint = (maxWidthPx: number): boolean => {
+  const [matches, setMatches] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia(`(max-width: ${maxWidthPx}px)`).matches
+      : false,
+  );
+  useEffect(() => {
+    if (
+      typeof window === "undefined" ||
+      typeof window.matchMedia !== "function"
+    ) {
+      return;
+    }
+    const mq = window.matchMedia(`(max-width: ${maxWidthPx}px)`);
+    const onChange = (e: MediaQueryListEvent) => setMatches(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [maxWidthPx]);
+  return matches;
+};

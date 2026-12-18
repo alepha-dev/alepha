@@ -4,7 +4,7 @@ import { AlephaContext } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import AssistantHarnessShell from "./AssistantHarnessShell.tsx";
+import AgentsWorkspace from "./AgentsWorkspace.tsx";
 import AssistantMessageActions from "./AssistantMessageActions.tsx";
 
 const wrap = (ui: React.ReactNode) => {
@@ -14,7 +14,7 @@ const wrap = (ui: React.ReactNode) => {
   );
 };
 
-describe("Lore Bot Harness 3-pane layout (#Q5420)", () => {
+describe("Agents workspace layout (#Q5420, #Q5579)", () => {
   afterEach(() => {
     cleanup();
   });
@@ -49,19 +49,15 @@ describe("Lore Bot Harness 3-pane layout (#Q5420)", () => {
     expect(screen.queryByTestId("assistant-action-view-job")).toBeNull();
   });
 
-  it("renders the 3-pane shell with top bar session strip, rail, center, and inspector toggle", () => {
-    const onToggleRail = vi.fn();
+  it("renders the Folio-style workspace panes with 44px toolbar, session strip, Float button, and collapsible inspector rail without a Dialog", () => {
     const onToggleInspector = vi.fn();
-    const onCollapse = vi.fn();
-    const onClose = vi.fn();
+    const onFloat = vi.fn();
 
-    wrap(
-      <AssistantHarnessShell
-        icon={<span data-testid="agent-icon" />}
-        agentName="Lore"
-        conversationTitle="Check CI status"
-        projectTitle="Alepha"
+    const { rerender } = wrap(
+      <AgentsWorkspace
+        title="Check CI status"
         session={{
+          agent: "lore",
           machineSlug: "vps-3",
           runner: "claude",
           accountName: "Work Claude",
@@ -73,37 +69,55 @@ describe("Lore Bot Harness 3-pane layout (#Q5420)", () => {
           warm: true,
           activeStatus: "idle",
         }}
-        railOpen
         inspectorOpen
-        onToggleRail={onToggleRail}
         onToggleInspector={onToggleInspector}
-        onCollapse={onCollapse}
-        onClose={onClose}
-        rail={<div data-testid="mock-rail">Rail</div>}
+        onFloat={onFloat}
+        floatLabel="Float over project"
+        openInspectorLabel="Show session details"
         center={<div data-testid="mock-center">Center</div>}
         inspector={<div data-testid="mock-inspector">Inspector</div>}
       />,
     );
 
-    expect(
-      screen.getByTestId("assistant-harness-topbar").textContent,
-    ).toContain("Check CI status");
+    // No dialog and no `ai-chat-fullscreen` test id.
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByTestId("ai-chat-fullscreen")).toBeNull();
+
+    // 44px toolbar with title and plain-text live session strip (machine · model).
+    const topbar = screen.getByTestId("assistant-harness-topbar");
+    expect(topbar.className).toContain("h-11");
+    expect(topbar.textContent).toContain("Check CI status");
     expect(
       screen.getByTestId("assistant-harness-session-strip").textContent,
-    ).toContain("vps-3 · claude · claude-sonnet-5-5 · ./src read");
-    expect(screen.getByTestId("assistant-harness-rail-pane")).toBeTruthy();
+    ).toContain("vps-3 · claude-sonnet-5-5");
+
+    expect(screen.getByTestId("assistant-harness-center")).toBeTruthy();
     expect(screen.getByTestId("assistant-harness-inspector-pane")).toBeTruthy();
 
-    fireEvent.click(screen.getByTestId("assistant-harness-rail-toggle"));
-    expect(onToggleRail).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId("assistant-float-button"));
+    expect(onFloat).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByTestId("assistant-harness-inspector-toggle"));
+    // Collapsed inspector leaves a 36px PaneRail on the right.
+    const alepha = Alepha.create().with(AlephaReactI18n);
+    rerender(
+      <AlephaContext.Provider value={alepha}>
+        <AgentsWorkspace
+          title="Check CI status"
+          inspectorOpen={false}
+          onToggleInspector={onToggleInspector}
+          onFloat={onFloat}
+          floatLabel="Float over project"
+          openInspectorLabel="Show session details"
+          center={<div data-testid="mock-center">Center</div>}
+          inspector={<div data-testid="mock-inspector">Inspector</div>}
+        />
+      </AlephaContext.Provider>,
+    );
+
+    expect(screen.queryByTestId("assistant-harness-inspector-pane")).toBeNull();
+    const rail = screen.getByTestId("assistant-inspector-rail");
+    expect(rail).toBeTruthy();
+    fireEvent.click(rail.querySelector("button") ?? rail);
     expect(onToggleInspector).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(screen.getByTestId("ai-chat-maximize"));
-    expect(onCollapse).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(screen.getByTestId("assistant-harness-close"));
-    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
