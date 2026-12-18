@@ -15,6 +15,7 @@ export const pullRequestStateSchema = pullRequests.schema
     checks: true,
     review: true,
     queued: true,
+    workflows: true,
     headRef: true,
     baseRef: true,
     authorLogin: true,
@@ -24,6 +25,11 @@ export const pullRequestStateSchema = pullRequests.schema
   })
   .extend({
     url: z.string(),
+    /**
+     * Whether the lander skipped this pull request at its current head sha
+     * (#Q5545), populated on job and status-bar reads.
+     */
+    skipped: z.boolean().optional(),
   });
 
 export type PullRequestState = Infer<typeof pullRequestStateSchema>;

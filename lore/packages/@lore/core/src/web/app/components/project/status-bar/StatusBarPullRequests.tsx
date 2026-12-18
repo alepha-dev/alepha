@@ -5,10 +5,14 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   useToast,
 } from "@alepha/ui";
 import { useAction, useClient, useQueryClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
+import { Link } from "alepha/react/router";
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -18,6 +22,7 @@ import {
   GitMerge,
   GitPullRequest,
   LoaderCircle,
+  Wrench,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -45,6 +50,7 @@ const StatusBarPullRequests = (props: StatusBarPullRequestsProps) => {
   const [open, setOpen] = useState(false);
 
   const projectId = project?.id;
+  const projectSlug = project?.slug;
   const data = props.data;
 
   const landOne = useAction<[number: number], void>(
@@ -57,6 +63,23 @@ const StatusBarPullRequests = (props: StatusBarPullRequestsProps) => {
         });
         toaster.success(
           tr("statusBar.prs.landStarted", { args: [String(number)] }),
+        );
+        queryClient.invalidate(["project-status-bar", projectId]);
+        queryClient.invalidate(["host-jobs-header", projectId]);
+      },
+    },
+    [jobApi, projectId, queryClient, toaster, tr],
+  );
+
+  const fixOne = useAction<[number: number], void>(
+    {
+      handler: async (_ctx, number) => {
+        if (projectId === undefined) return;
+        await jobApi.fixProjectPullRequest({
+          params: { projectId, number },
+        });
+        toaster.success(
+          tr("statusBar.prs.fixStarted", { args: [String(number)] }),
         );
         queryClient.invalidate(["project-status-bar", projectId]);
         queryClient.invalidate(["host-jobs-header", projectId]);
@@ -82,7 +105,7 @@ const StatusBarPullRequests = (props: StatusBarPullRequestsProps) => {
     return null;
   }
 
-  const busy = landOne.loading || landAll.loading;
+  const busy = landOne.loading || landAll.loading || fixOne.loading;
   const tone =
     data.failingCount > 0 ? "danger" : data.landingBusy ? "warning" : "default";
 
@@ -248,24 +271,102 @@ const StatusBarPullRequests = (props: StatusBarPullRequestsProps) => {
                         {tr("pullRequest.behind")}
                       </Badge>
                     )}
+                    {pr.skipped && (
+                      <Badge
+                        variant="tint"
+                        tone="warning"
+                        className="h-4 px-1 text-[10px]"
+                      >
+                        {tr("pullRequest.skipped")}
+                      </Badge>
+                    )}
                   </div>
                 </div>
               </div>
-              {pr.canLand && !data.landingBusy && (
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="minimal"
-                  loading={landOne.loading}
-                  disabled={busy}
-                  onClick={() => void landOne.run(pr.number)}
-                  className="shrink-0"
-                  data-testid={`status-bar-pr-land-${pr.number}`}
-                >
-                  <GitMerge className="size-3" />
-                  {tr("statusBar.prs.land")}
-                </Button>
-              )}
+              <div className="flex shrink-0 items-center gap-1">
+                {pr.fixJobId ? (
+                  projectSlug ? (
+                    <Link
+                      href={`/${projectSlug}/jobs/${pr.fixJobId}`}
+                      onClick={() => setOpen(false)}
+                      className="text-primary inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium hover:underline"
+                      data-testid={`status-bar-pr-fixing-${pr.number}`}
+                    >
+                      <LoaderCircle className="size-3 motion-safe:animate-spin" />
+                      {tr("statusBar.prs.fixing")}
+                    </Link>
+                  ) : (
+                    <span
+                      className="text-muted-foreground inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium"
+                      data-testid={`status-bar-pr-fixing-${pr.number}`}
+                    >
+                      <LoaderCircle className="size-3 motion-safe:animate-spin" />
+                      {tr("statusBar.prs.fixing")}
+                    </span>
+                  )
+                ) : pr.fixDisabledReason ? (
+                  (() => {
+                    const reason =
+                      pr.fixDisabledReason === "workflows"
+                        ? tr("statusBar.prs.fixDisabled.workflows")
+                        : tr("statusBar.prs.fixDisabled.fork");
+                    return (
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <span className="inline-flex">
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant="minimal"
+                                disabled
+                                aria-label={reason}
+                                className="shrink-0"
+                                data-testid={`status-bar-pr-fix-${pr.number}`}
+                              >
+                                <Wrench className="size-3" />
+                                {tr("statusBar.prs.fix")}
+                              </Button>
+                            </span>
+                          }
+                        />
+                        <TooltipContent>{reason}</TooltipContent>
+                      </Tooltip>
+                    );
+                  })()
+                ) : (
+                  pr.canFix && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="minimal"
+                      loading={fixOne.loading}
+                      disabled={busy}
+                      onClick={() => void fixOne.run(pr.number)}
+                      className="shrink-0"
+                      data-testid={`status-bar-pr-fix-${pr.number}`}
+                    >
+                      <Wrench className="size-3" />
+                      {tr("statusBar.prs.fix")}
+                    </Button>
+                  )
+                )}
+                {pr.canLand && !data.landingBusy && !pr.fixJobId && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="minimal"
+                    loading={landOne.loading}
+                    disabled={busy}
+                    onClick={() => void landOne.run(pr.number)}
+                    className="shrink-0"
+                    data-testid={`status-bar-pr-land-${pr.number}`}
+                  >
+                    <GitMerge className="size-3" />
+                    {tr("statusBar.prs.land")}
+                  </Button>
+                )}
+              </div>
             </li>
           ))}
         </ul>

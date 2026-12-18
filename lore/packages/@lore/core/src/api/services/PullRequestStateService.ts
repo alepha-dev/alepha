@@ -394,6 +394,7 @@ export class PullRequestStateService {
       headRef: row.headRef,
       baseRef: row.baseRef,
       ...(row.queued !== undefined ? { queued: row.queued } : {}),
+      ...(row.workflows ? { workflows: true } : {}),
       ...(row.authorLogin ? { authorLogin: row.authorLogin } : {}),
       ...(row.mergeableState ? { mergeableState: row.mergeableState } : {}),
       ...(row.failingChecks?.length

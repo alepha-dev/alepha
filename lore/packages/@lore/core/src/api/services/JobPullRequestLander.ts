@@ -3,6 +3,7 @@ import { $job } from "alepha/api/jobs";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
+import type { UserAccountToken } from "alepha/security";
 import { BadRequestError, ConflictError, NotFoundError } from "alepha/server";
 
 import { type HostJob, hostJobs } from "../entities/hostJobs.ts";
@@ -203,6 +204,12 @@ export class JobPullRequestLander {
    * The built-in that lands a batch.
    */
   public static readonly LANDING_PROMPT = "land-pull-requests";
+
+  /**
+   * The built-in that repairs a conflicting, failing, or skipped pull request
+   * (#Q5545).
+   */
+  public static readonly FIX_PR_PROMPT = "fix-pr";
 
   /**
    * The subject of a landing job, as its `prepare` plans it.
@@ -1251,6 +1258,44 @@ export class JobPullRequestLander {
   }
 
   /**
+   * Public wrapper around {@link modifiesWorkflows} for built-ins such as
+   * `fix-pr` (#Q5545).
+   */
+  public async touchesWorkflows(
+    connection: ProjectRepository,
+    row: PullRequestRow,
+  ): Promise<boolean> {
+    return await this.modifiesWorkflows(connection, row);
+  }
+
+  /**
+   * Starts the built-in `fix-pr` prompt on one pull request of the project
+   * (#Q5545), reusing `PromptRunService` and `prepareFixPr` through
+   * `AgentJobs.runBuiltin`.
+   */
+  public async fixPullRequest(request: {
+    projectId: number;
+    number: number;
+    startedBy: string;
+    user?: UserAccountToken;
+  }): Promise<{ jobId: string }> {
+    const started = await this.agentJobs.runBuiltin({
+      projectId: request.projectId,
+      name: JobPullRequestLander.FIX_PR_PROMPT,
+      args: { pullRequest: String(request.number) },
+      startedBy: request.startedBy,
+      ...(request.user ? { user: request.user } : {}),
+      cause: { kind: "hand" },
+    });
+    if (!started.jobId) {
+      throw new ConflictError(
+        `A fix-pr job for pull request #${request.number} is already in flight`,
+      );
+    }
+    return { jobId: started.jobId };
+  }
+
+  /**
    * Whether a pull request modifies any file under `.github/workflows/`
    * (#Q5413), cached on the row for its current head sha. A forge without
    * `listPullRequestFiles` or a read failure answers `false` without
@@ -1425,28 +1470,34 @@ export class JobPullRequestLander {
   /**
    * Every open pull request the lander looks at: the job pull requests
    * left open, and the members' own (#Q5189), any branch of the repository
-   * but a job's (`lore/*`, which waits for its job) and the landing branch.
+   * but a job's (`lore/*`, which waits for its job), the landing branch, and
+   * any branch an agent write job (such as `fix-pr`, #Q5545) is currently
+   * working on.
    */
   protected async landable(
     projectId: number,
     connection: ProjectRepository,
   ): Promise<LandablePullRequest[]> {
-    const jobs: LandablePullRequest[] = await this.jobPullRequests.open(
-      projectId,
-      connection,
-    );
-    const members = await this.rows.findMany({
-      where: {
-        projectId: { eq: projectId },
-        ...this.repositories.keyWhere(connection),
-        state: { eq: "open" },
-      },
-      limit: 200,
-    });
-    const all = [
+    const [jobs, members, active] = await Promise.all([
+      this.jobPullRequests.open(projectId, connection),
+      this.rows.findMany({
+        where: {
+          projectId: { eq: projectId },
+          ...this.repositories.keyWhere(connection),
+          state: { eq: "open" },
+        },
+        limit: 200,
+      }),
+      this.activeWriteJobs(projectId),
+    ]);
+    const all: LandablePullRequest[] = [
       ...jobs,
       ...members
-        .filter((row) => !row.headRef.startsWith("lore/"))
+        .filter(
+          (row) =>
+            !row.headRef.startsWith("lore/") &&
+            !active.byBranch.has(row.headRef),
+        )
         .map((row) => ({ row })),
     ];
     return all.sort((a, b) => this.since(a).localeCompare(this.since(b)));
@@ -2238,6 +2289,20 @@ export class JobPullRequestLander {
     return forge?.supportsLanding ? forge : undefined;
   }
 
+  /**
+   * Refuses forges that do not support `fix-pr` (currently GitHub-backed
+   * landing forges, #Q5545).
+   */
+  public requireFixForge(connection: ProjectRepository): CodeForgeProvider {
+    const forge = this.forges.require(connection.codeProvider);
+    if (!forge.supportsLanding) {
+      throw new BadRequestError(
+        `fix-pr is not supported for ${forge.label} yet`,
+      );
+    }
+    return forge;
+  }
+
   protected requireLandingForge(
     connection: ProjectRepository,
   ): CodeForgeProvider {
@@ -2340,12 +2405,12 @@ export class JobPullRequestLander {
         `Pull request #${row.number} is a landing pull request: Lore merges it once its batch is green`,
       );
     }
+    if ((await this.atWorkOn(request.projectId, [row.headRef])).size > 0) {
+      throw new ConflictError(
+        `A job is still working on ${row.headRef}: Lore lands it once that job ends`,
+      );
+    }
     if (row.headRef.startsWith("lore/")) {
-      if ((await this.atWorkOn(request.projectId, [row.headRef])).size > 0) {
-        throw new ConflictError(
-          `A job is still working on ${row.headRef}: Lore lands it once that job ends`,
-        );
-      }
       throw new BadRequestError(
         `Pull request #${row.number} is on a job's branch (${row.headRef}) no recent job opened: Lore does not land it`,
       );
@@ -2509,6 +2574,85 @@ export class JobPullRequestLander {
   // ---- reads ------------------------------------------------------------
 
   /**
+   * Consolidated single-pass read of landing, active `fix-pr`, and skipped
+   * state for a job's open pull requests (#Q4696, #Q5545): matches both
+   * write branches (`source.branch`) and PR refs (`source.ref` such as
+   * `pull/<n>/head`) in one query pass.
+   */
+  async pullRequestWorkOf(job: HostJob): Promise<{
+    landing: Array<{
+      number: number;
+      jobId: string;
+      landingPullRequest?: { number: number; url: string };
+    }>;
+    fixing: Array<{ number: number; jobId: string }>;
+    skippedNumbers: Set<number>;
+    defaultBranch?: string;
+  }> {
+    const empty = {
+      landing: [],
+      fixing: [],
+      skippedNumbers: new Set<number>(),
+    };
+    const connection = await this.repositories.connectionOf(job.projectId);
+    if (!connection) return empty;
+    const rows = await this.openRowsOfJob(job, connection);
+    if (rows.length === 0) {
+      return { ...empty, defaultBranch: connection.defaultBranch };
+    }
+    const [active, skipped] = await Promise.all([
+      this.activeWriteJobs(job.projectId),
+      this.batches.skippedPullRequestIds(
+        rows.map((row) => ({ id: row.id, headSha: row.headSha ?? "" })),
+      ),
+    ]);
+    const landing: Array<{
+      number: number;
+      jobId: string;
+      landingPullRequest?: { number: number; url: string };
+    }> = [];
+    const fixing: Array<{ number: number; jobId: string }> = [];
+    const skippedNumbers = new Set<number>();
+    for (const row of rows) {
+      if (skipped.has(row.id)) skippedNumbers.add(row.number);
+      const fixJobId = this.fixJobIdFor(row, active);
+      if (fixJobId) {
+        fixing.push({ number: row.number, jobId: fixJobId });
+      }
+      const batch = await this.batches.holding(row.id);
+      const branchJob = active.byBranch.get(row.headRef);
+      const at =
+        batch?.jobId ??
+        (branchJob && branchJob.prompt !== JobPullRequestLander.FIX_PR_PROMPT
+          ? branchJob.id
+          : undefined);
+      if (at) {
+        const landingPr = batch?.landingPullRequestId
+          ? await this.rows.findById(batch.landingPullRequestId)
+          : undefined;
+        landing.push({
+          number: row.number,
+          jobId: at,
+          ...(landingPr
+            ? {
+                landingPullRequest: {
+                  number: landingPr.number,
+                  url: landingPr.url,
+                },
+              }
+            : {}),
+        });
+      }
+    }
+    return {
+      landing,
+      fixing,
+      skippedNumbers,
+      defaultBranch: connection.defaultBranch,
+    };
+  }
+
+  /**
    * The jobs at work on the job's open pull requests: the landing job of
    * the open batch holding one, or any job still on its branch. What its
    * page shows instead of Land the PR, linked. Read for one job's page,
@@ -2521,43 +2665,51 @@ export class JobPullRequestLander {
       landingPullRequest?: { number: number; url: string };
     }>
   > {
-    const branch =
-      job.input.source?.mode === "write" ? job.input.source.branch : undefined;
-    if (!branch) return [];
-    const connection = await this.repositories.connectionOf(job.projectId);
-    if (!connection) return [];
-    const rows = (
-      await this.states.ofProject(job.projectId, { headRefs: [branch] })
-    ).filter(
+    return (await this.pullRequestWorkOf(job)).landing;
+  }
+
+  protected async openRowsOfJob(
+    job: HostJob,
+    connection: ProjectRepository,
+  ): Promise<PullRequestRow[]> {
+    const source = job.input.source;
+    if (!source || source.mode === "none") return [];
+    const pull = /^(?:pull|merge-requests)\/(\d+)\/head$/.exec(
+      source.ref ?? "",
+    );
+    const rows = pull
+      ? await this.states.ofProject(job.projectId, {
+          numbers: [Number(pull[1])],
+        })
+      : source.branch
+        ? await this.states.ofProject(job.projectId, {
+            headRefs: [source.branch],
+          })
+        : [];
+    return rows.filter(
       (row) =>
         this.repositories.sameRepository(row, connection) &&
         (row.state === "open" || row.state === "draft"),
     );
-    if (rows.length === 0) return [];
-    const atWork = await this.atWorkOn(job.projectId, [branch]);
-    const out: Array<{
-      number: number;
-      jobId: string;
-      landingPullRequest?: { number: number; url: string };
-    }> = [];
-    for (const row of rows) {
-      const batch = await this.batches.holding(row.id);
-      const at = batch?.jobId ?? atWork.get(row.headRef);
-      if (!at) continue;
-      const landing = batch?.landingPullRequestId
-        ? await this.rows.findById(batch.landingPullRequestId)
-        : undefined;
-      out.push({
-        number: row.number,
-        jobId: at,
-        ...(landing
-          ? {
-              landingPullRequest: { number: landing.number, url: landing.url },
-            }
-          : {}),
-      });
-    }
-    return out;
+  }
+
+  /**
+   * Active `fix-pr` job id for a pull request row, matched by `pullRequest`
+   * arg or write branch (#Q5545).
+   */
+  public fixJobIdFor(
+    row: Pick<PullRequestRow, "number" | "headRef">,
+    active: {
+      byBranch: Map<string, { id: string; prompt?: string }>;
+      fixByPrNumber: Map<number, string>;
+    },
+  ): string | undefined {
+    const byNumber = active.fixByPrNumber.get(row.number);
+    if (byNumber) return byNumber;
+    const byBranch = active.byBranch.get(row.headRef);
+    return byBranch?.prompt === JobPullRequestLander.FIX_PR_PROMPT
+      ? byBranch.id
+      : undefined;
   }
 
   /**
@@ -2678,6 +2830,45 @@ export class JobPullRequestLander {
   }
 
   /**
+   * Queued or running agent write jobs of a project, indexed by write branch
+   * and by `fix-pr` pull request number (#Q5545).
+   */
+  public async activeWriteJobs(projectId: number): Promise<{
+    byBranch: Map<string, { id: string; prompt?: string }>;
+    fixByPrNumber: Map<number, string>;
+  }> {
+    const jobs = await this.jobs.findMany({
+      where: {
+        projectId: { eq: projectId },
+        kind: { eq: "agent" },
+        status: { inArray: ["queued", "running"] },
+      },
+      columns: ["id", "prompt", "args", "input"],
+      limit: 200,
+    });
+    const byBranch = new Map<string, { id: string; prompt?: string }>();
+    const fixByPrNumber = new Map<number, string>();
+    for (const it of jobs) {
+      if (it.prompt === JobPullRequestLander.FIX_PR_PROMPT) {
+        const arg = (it.args ?? []).find((a) => a.name === "pullRequest");
+        const num = arg ? Number(arg.value) : Number.NaN;
+        if (Number.isInteger(num) && num > 0 && !fixByPrNumber.has(num)) {
+          fixByPrNumber.set(num, it.id);
+        }
+      }
+      const source = it.input.source;
+      if (source?.mode !== "write" || !source.branch) continue;
+      if (!byBranch.has(source.branch)) {
+        byBranch.set(source.branch, {
+          id: it.id,
+          ...(it.prompt ? { prompt: it.prompt } : {}),
+        });
+      }
+    }
+    return { byBranch, fixByPrNumber };
+  }
+
+  /**
    * The project's jobs queued or running on these branches, one per branch.
    * The branch is in the job's input, so the in-flight jobs are read and
    * matched here: few by nature.
@@ -2686,22 +2877,11 @@ export class JobPullRequestLander {
     projectId: number,
     branches: string[],
   ): Promise<Map<string, string>> {
-    const jobs = await this.jobs.findMany({
-      where: {
-        projectId: { eq: projectId },
-        kind: { eq: "agent" },
-        status: { inArray: ["queued", "running"] },
-      },
-      columns: ["id", "input"],
-      limit: 200,
-    });
+    const active = await this.activeWriteJobs(projectId);
     const out = new Map<string, string>();
-    for (const it of jobs) {
-      const source = it.input.source;
-      if (source?.mode !== "write" || !source.branch) continue;
-      if (branches.includes(source.branch) && !out.has(source.branch)) {
-        out.set(source.branch, it.id);
-      }
+    for (const branch of branches) {
+      const found = active.byBranch.get(branch);
+      if (found) out.set(branch, found.id);
     }
     return out;
   }

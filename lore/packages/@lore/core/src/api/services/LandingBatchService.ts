@@ -326,6 +326,27 @@ export class LandingBatchService {
   }
 
   /**
+   * The latest recorded skip for a pull request (optionally scoped to a head
+   * sha, #Q5545): carries the landing job's skip reason even after `clearSkip`
+   * clears `skippedAt`.
+   */
+  async latestSkipOf(
+    pullRequestId: string,
+    headSha?: string,
+  ): Promise<LandingBatchSource | undefined> {
+    const rows = await this.sources.findMany({
+      where: {
+        pullRequestId: { eq: pullRequestId },
+        outcome: { eq: "skipped" },
+        ...(headSha ? { headSha: { eq: headSha } } : {}),
+      },
+      orderBy: [{ column: "createdAt", direction: "desc" }],
+      limit: 1,
+    });
+    return rows[0];
+  }
+
+  /**
    * Record a skip on a source of the batch: the landing job's
    * `landing_skip`. Answers the source, or `undefined` when the pull
    * request is not a source of that batch.

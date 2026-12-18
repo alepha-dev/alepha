@@ -952,9 +952,9 @@ export class PromptTriggers {
       this.alepha.inject(AgentJobService).registerBuiltins(async (request) => {
         const out = await this.runs.run(
           request.projectId,
-          await this.ownerToken(request.startedBy),
+          request.user ?? (await this.ownerToken(request.startedBy)),
           request.name,
-          {},
+          request.args ? { args: request.args } : {},
           request.cause,
         );
         return {

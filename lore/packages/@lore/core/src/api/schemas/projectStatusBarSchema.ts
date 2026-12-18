@@ -45,6 +45,21 @@ export const projectStatusBarSchema = z.object({
            * Whether this specific pull request can be handed to the lander.
            */
           canLand: z.boolean(),
+          /**
+           * Whether the viewer can launch `fix-pr` on this pull request
+           * (#Q5545): open, targets the default branch, in conflict / failing /
+           * skipped, and neither from a fork nor modifying workflows.
+           */
+          canFix: z.boolean().optional(),
+          /**
+           * Why Fix PR is disabled on a qualifying pull request (#Q5545).
+           */
+          fixDisabledReason: z.enum(["workflows", "fork"]).optional(),
+          /**
+           * Active `fix-pr` job currently queued or running on this pull
+           * request (#Q5545).
+           */
+          fixJobId: z.uuid().optional(),
         }),
       ),
     })
