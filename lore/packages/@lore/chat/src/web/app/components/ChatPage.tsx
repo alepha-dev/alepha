@@ -44,6 +44,7 @@ import { ChatFeedHub } from "../services/ChatFeedHub.ts";
 import { ChatUnread } from "../services/ChatUnread.ts";
 import type { ChatMentionCandidate, ChatPendingFile } from "./ChatComposer.tsx";
 import Conversation from "./Conversation.tsx";
+import NewDirectMessageDialog from "./NewDirectMessageDialog.tsx";
 import NewRoomDialog from "./NewRoomDialog.tsx";
 import RoomList from "./RoomList.tsx";
 import RoomMembersPanel from "./RoomMembersPanel.tsx";
@@ -81,6 +82,7 @@ const ChatPage = () => {
   const dateTime = useInject(DateTimeProvider);
   const inspector = useChatInspector();
   const [creating, setCreating] = useState(false);
+  const [startingDirect, setStartingDirect] = useState(false);
 
   const chat = useChatRooms();
   const {
@@ -93,11 +95,29 @@ const ChatPage = () => {
     refreshLists,
     canManage,
     canCreate,
+    canOpenDirect,
     openRoom,
+    openDirect,
     actionsFor,
     reorderRooms,
   } = chat;
 
+  const directCandidatesQuery = useQuery(
+    {
+      key: ["chat-direct-candidates", projectId],
+      staleTime: [1, "minute"],
+      enabled: startingDirect && projectId > 0,
+      handler: () =>
+        roomsApi.listChatDirectCandidates({ params: { projectId } }),
+    },
+    [roomsApi, projectId, startingDirect],
+  );
+  const allowedDirectIds = directCandidatesQuery.data?.userIds
+    ? new Set(directCandidatesQuery.data.userIds)
+    : undefined;
+  const directCandidates = allowedDirectIds
+    ? users.filter((user) => user.id !== me && allowedDirectIds.has(user.id))
+    : [];
   useEffect(() => unreadBadge.hold(), [unreadBadge]);
 
   // On desktop, landing on `/<project>/chat` with no `:room` replaces the URL
@@ -155,7 +175,15 @@ const ChatPage = () => {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [inspector.drawer, inspector.open, inspector.setOpen]);
 
-  usePageCrumb(state.name ?? "", room ? `#${room.name}` : undefined);
+  const roomCrumb = room
+    ? room.direct
+      ? displayName(
+          users.find((user) => user.id === room.direct!.userId),
+          room.direct.handle ?? tr("chat.message.removedMember"),
+        )
+      : `#${room.name}`
+    : undefined;
+  usePageCrumb(state.name ?? "", roomCrumb);
 
   const { data: memberPage } = useQuery(
     {
@@ -531,8 +559,13 @@ const ChatPage = () => {
             <RoomList
               variant="page"
               onCreate={canCreate ? () => setCreating(true) : undefined}
+              canOpenDirect={canOpenDirect}
+              onNewDirect={
+                canOpenDirect ? () => setStartingDirect(true) : undefined
+              }
               rooms={rooms}
               unread={unread}
+              users={users}
               selectedId={undefined}
               loading={roomsLoading}
               onOpen={openRoom}
@@ -548,6 +581,20 @@ const ChatPage = () => {
               projectId={projectId}
               onOpenChange={setCreating}
               onCreated={(created) => openRoom(created)}
+            />
+            <NewDirectMessageDialog
+              open={startingDirect}
+              onOpenChange={setStartingDirect}
+              members={directCandidates}
+              busy={openDirect.loading}
+              onPick={async (userId) => {
+                const result = await openDirect.run(userId);
+                if (result.ok) {
+                  openRoom(result.value);
+                  return true;
+                }
+                return false;
+              }}
             />
           </>
         )}

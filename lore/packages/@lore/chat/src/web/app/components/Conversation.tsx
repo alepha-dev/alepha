@@ -10,6 +10,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  UserAvatar,
 } from "@alepha/ui";
 import { displayName, mentionHandle, type ProjectUser } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
@@ -269,10 +270,18 @@ const Conversation = (props: ConversationProps) => {
   });
 
   const roomActions = props.roomActions ?? [];
+  const directUser = room.direct ? userById.get(room.direct.userId) : undefined;
+  const directName = room.direct
+    ? displayName(
+        directUser,
+        room.direct.handle ?? tr("chat.message.removedMember"),
+      )
+    : undefined;
+  const roomTitle = directName ?? room.name;
 
   return (
     <section
-      aria-label={room.name}
+      aria-label={roomTitle}
       className="flex h-full min-h-0 flex-1 flex-col"
       data-testid="chat-conversation"
     >
@@ -292,22 +301,36 @@ const Conversation = (props: ConversationProps) => {
           className="flex min-w-0 items-center gap-1.5 text-sm font-semibold"
           data-testid="chat-room-title"
         >
-          <Hash className="text-muted-foreground size-3.5 shrink-0" />
-          <span className="truncate">{room.name}</span>
-          {room.private && (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <span
-                    className="text-muted-foreground flex shrink-0"
-                    aria-label={tr("chat.room.private")}
-                  />
-                }
-              >
-                <Lock className="size-3" />
-              </TooltipTrigger>
-              <TooltipContent>{tr("chat.room.private")}</TooltipContent>
-            </Tooltip>
+          {room.direct ? (
+            <>
+              <UserAvatar
+                public
+                user={directUser}
+                alt=""
+                className="size-5 shrink-0"
+              />
+              <span className="truncate">{directName}</span>
+            </>
+          ) : (
+            <>
+              <Hash className="text-muted-foreground size-3.5 shrink-0" />
+              <span className="truncate">{room.name}</span>
+              {room.private && (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <span
+                        className="text-muted-foreground flex shrink-0"
+                        aria-label={tr("chat.room.private")}
+                      />
+                    }
+                  >
+                    <Lock className="size-3" />
+                  </TooltipTrigger>
+                  <TooltipContent>{tr("chat.room.private")}</TooltipContent>
+                </Tooltip>
+              )}
+            </>
           )}
         </h2>
         <div className="flex-1" />
@@ -427,11 +450,14 @@ const Conversation = (props: ConversationProps) => {
       <div className="shrink-0 pt-1" data-testid="chat-composer-band">
         {room.archivedAt ? (
           <p className="text-muted-foreground bg-muted mx-3.5 rounded-lg border p-3 text-center text-sm">
-            {tr("chat.room.archivedNotice")}
+            {room.direct
+              ? tr("chat.direct.archivedNotice")
+              : tr("chat.room.archivedNotice")}
           </p>
         ) : props.canWrite ? (
           <ChatComposer
             room={room}
+            directName={directName}
             candidates={props.candidates}
             mentionHandles={mentionHandles}
             onSend={props.onSend}

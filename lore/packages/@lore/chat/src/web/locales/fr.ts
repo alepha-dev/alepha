@@ -1,6 +1,13 @@
 export default {
   "chat.page.pick": "Choisissez un salon à gauche.",
   "chat.rooms.label": "Salons",
+  "chat.direct.label": "Messages directs",
+  "chat.direct.new.title": "Nouveau message",
+  "chat.direct.new.member": "Membre",
+  "chat.direct.new.submit": "Écrire",
+  "chat.direct.new.empty": "Aucun autre membre dans ce projet pour l'instant.",
+  "chat.direct.archivedNotice":
+    "Ce membre a quitté le projet : la conversation reste lisible et ne reçoit plus de messages.",
   "chat.rooms.none.all": "Aucun salon pour l'instant.",
   "chat.rooms.reorder.hint":
     "Appuyez sur Espace pour déplacer ce salon dans la liste, puis sur les flèches, et de nouveau sur Espace pour le poser. L’ordre est le même pour tous.",
@@ -20,6 +27,7 @@ export default {
   "chat.message.older": "Les messages plus anciens se chargent en remontant.",
   "chat.composer.label": "Message",
   "chat.composer.placeholder": "Message dans #$1",
+  "chat.composer.placeholderDirect": "Écrire à $1",
   "chat.composer.send": "Envoyer",
   "chat.bot.tag": "Bot",
   "chat.bot.trace.read": "A lu $1",
