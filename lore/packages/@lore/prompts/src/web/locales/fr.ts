@@ -348,7 +348,7 @@ export default {
   "prompts.pins.count": "$1 pages",
   "prompts.pins.title": "Épingler $1",
   "prompts.pins.description":
-    "Les pages dont le bouton robot la propose. Une vue remplit l'argument de l'invite avec son élément.",
+    "Les pages dont le bouton d'invites la propose. Une vue remplit l'argument de l'invite avec son élément.",
   "prompts.page.quests": "Liste des quêtes",
   "prompts.page.quest": "Vue d'une quête",
   "prompts.page.epics": "Liste des épopées",

@@ -6,7 +6,7 @@ import {
   SpotlightSourceRegistry,
 } from "@lore/core/web";
 import { $inject } from "alepha";
-import { Bot } from "lucide-react";
+import { SquareTerminal } from "lucide-react";
 
 import JobSidePanel from "../components/jobs-header/JobSidePanel.tsx";
 import PromptJobsButton from "../components/jobs-header/PromptJobsButton.tsx";
@@ -37,7 +37,7 @@ export class PromptsShell {
       capability: "prompts",
       order: 28,
       labelKey: "project.settings.nav.prompts",
-      icon: Bot,
+      icon: SquareTerminal,
       tabs: [
         {
           route: "projectSettingsPrompts",

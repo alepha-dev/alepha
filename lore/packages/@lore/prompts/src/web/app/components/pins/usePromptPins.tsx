@@ -6,7 +6,7 @@ import {
 } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { Bot, Copy, Play } from "lucide-react";
+import { Copy, Play, SquareTerminal } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
@@ -169,7 +169,7 @@ export const usePromptPins = (options: UsePromptPinsOptions = {}) => {
     if (entries.length === 0) return [];
     return [
       {
-        icon: Bot,
+        icon: SquareTerminal,
         label: tr("prompts.pinned.menu"),
         // One submenu per prompt, holding its Copy and Run (#Q4321).
         children: entries.map((prompt) => ({

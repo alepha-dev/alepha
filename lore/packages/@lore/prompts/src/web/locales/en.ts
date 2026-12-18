@@ -343,7 +343,7 @@ export default {
   "prompts.pins.count": "$1 pages",
   "prompts.pins.title": "Pin $1",
   "prompts.pins.description":
-    "The pages whose robot button offers it. A view fills the prompt's arg with its item.",
+    "The pages whose prompts button offers it. A view fills the prompt's arg with its item.",
   "prompts.page.quests": "Quest list",
   "prompts.page.quest": "Quest view",
   "prompts.page.epics": "Epic list",

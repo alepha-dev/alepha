@@ -4,11 +4,11 @@ import { Link } from "alepha/react/router";
 import {
   AlertTriangle,
   Bell,
-  Bot,
   Bug,
   Inbox,
   MessageSquare,
   SquareCheckBig,
+  SquareTerminal,
 } from "lucide-react";
 
 import type { DockStatusItem } from "../../../../api/schemas/dockStatusResponseSchema.ts";
@@ -120,7 +120,7 @@ export const ProjectRailHoverCard = (props: ProjectRailHoverCardProps) => {
               className={rowClass}
               data-testid="project-rail-card-agents"
             >
-              <Bot
+              <SquareTerminal
                 className={cn(
                   "size-3.5 shrink-0",
                   stalledJobs > 0 ? "text-warning-text" : "text-success-text",
