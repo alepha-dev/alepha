@@ -45,14 +45,18 @@ export class LoreAssistantShell {
       activeOn: isAgentsRoute,
       reads: [assistantStatusAtom, assistantActivityAtom],
       enabled: (project, context) => {
-        if (
-          !hasCapability(project, "chat") ||
-          !canInProject(project, "chat:read")
-        ) {
-          return false;
-        }
         const status = context.get(assistantStatusAtom);
-        return status?.projectId === project.id && status.allowed;
+        const sameProject = status?.projectId === project.id;
+        const chatAllowed =
+          hasCapability(project, "chat") &&
+          canInProject(project, "chat:read") &&
+          sameProject &&
+          status.allowed;
+        const jobsAllowed =
+          hasCapability(project, "prompts") &&
+          canInProject(project, "machine:read") &&
+          (!sameProject || status.jobsAllowed !== false);
+        return chatAllowed || jobsAllowed;
       },
       dot: (context) => {
         const activity = context.get(assistantActivityAtom);

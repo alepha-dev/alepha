@@ -1,5 +1,6 @@
 import {
   AgentJobs,
+  JobKeyService,
   LorePermissions,
   ProjectRoster,
   ProjectSecurityService,
@@ -87,6 +88,7 @@ export class ChatMessageService {
   protected readonly engine = $inject(ChatAgentEngine);
   protected readonly agentJobs = $inject(AgentJobs);
   protected readonly hostSessions = $inject(ChatHostSessions);
+  protected readonly jobKeys = $inject(JobKeyService);
 
   /**
    * A person's sends, counted per member: 30 a minute. A conversation never
@@ -349,7 +351,28 @@ export class ChatMessageService {
     userId: string,
     options: { before?: string; limit?: number } = {},
   ): Promise<{ items: ChatMessageResource[]; hasMore: boolean }> {
-    const room = await this.rooms.visibleRoom(projectId, roomId, userId);
+    const rawRoom = await this.rooms.roomById(roomId);
+    if (!rawRoom || rawRoom.projectId !== projectId) {
+      throw new NotFoundError("Room not found");
+    }
+    let room: ChatRoom;
+    if (ChatRoomService.isJobRoom(rawRoom)) {
+      await this.security.assertCapability(projectId, "prompts");
+      if (!(await this.security.holds(projectId, userId, "machine:read"))) {
+        throw new ForbiddenError(
+          "Reading Job sessions requires the machine:read permission",
+        );
+      }
+      room = rawRoom;
+    } else {
+      await this.security.assertCapability(projectId, "chat");
+      if (!(await this.security.holds(projectId, userId, "chat:read"))) {
+        throw new ForbiddenError(
+          "Reading chat messages requires the chat:read permission",
+        );
+      }
+      room = await this.rooms.visibleRoom(projectId, roomId, userId);
+    }
     const limit = options.limit ?? ChatMessageService.PAGE;
     const rows = await this.messages.findMany({
       where: {
@@ -554,6 +577,7 @@ export class ChatMessageService {
         WHERE ${member.userId} = ${userId}
           AND ${room.projectId} = ${projectId}
           AND ${room.personalOf} IS NULL
+          AND (${room.agent} IS NULL OR ${room.agent} <> 'job')
           AND ${message.deletedAt} IS NULL
           AND (${message.authorId} IS NULL OR ${message.authorId} <> ${member.userId})
         GROUP BY ${member.roomId}, ${member.notifyLevel}
@@ -603,6 +627,7 @@ export class ChatMessageService {
           AND ${member.notifyLevel} <> 'muted'
           AND ${room.projectId} IN (${ids})
           AND ${room.personalOf} IS NULL
+          AND (${room.agent} IS NULL OR ${room.agent} <> 'job')
           AND ${message.deletedAt} IS NULL
           AND (${message.authorId} IS NULL OR ${message.authorId} <> ${member.userId})
         GROUP BY ${room.projectId}
@@ -831,9 +856,42 @@ export class ChatMessageService {
   }
 
   /**
-   * A chat file as the reader may open it (#Q5160): the message listing it
-   * must be in a room of the project the reader sees, or it does not exist
-   * for them (404, as `ChatFileAccess` answers). Its bytes in base64.
+   * Asserts that `userId` may upload an attachment in `projectId`: either
+   * `chat` capability + `chat:write`, or `prompts` capability + `machine:read`
+   * (for `Job` session file drops, #E236).
+   */
+  public async assertCanUpload(
+    projectId: number,
+    userId: string,
+  ): Promise<void> {
+    const caps = await this.security.capabilitiesOf(projectId);
+    const chatOn = this.security.hasCapability(caps, "chat");
+    const promptsOn = this.security.hasCapability(caps, "prompts");
+    if (
+      chatOn &&
+      (await this.security.holds(projectId, userId, "chat:write"))
+    ) {
+      return;
+    }
+    if (
+      promptsOn &&
+      (await this.security.holds(projectId, userId, "machine:read"))
+    ) {
+      return;
+    }
+    throw new ForbiddenError(
+      chatOn
+        ? "Uploading chat attachments requires chat:write"
+        : "Uploading Job session attachments requires machine:read",
+    );
+  }
+
+  /**
+   * A chat file as the reader may open it (#Q5160, #E236): the message listing
+   * it must be in a room of the project the reader sees, or it does not exist
+   * for them (404, as `ChatFileAccess` answers). For a `Job` session room,
+   * allows members with `machine:read` or a running `ak_lorejob_*` key scoped
+   * to that room's job even when `chat` capability is off.
    */
   public async attachment(
     projectId: number,
@@ -852,9 +910,47 @@ export class ChatMessageService {
     if (!message || !(message.attachments ?? []).includes(fileId)) {
       throw new NotFoundError("File not found");
     }
-    // Throws 404 for a room of another project, or a private room the
-    // reader is not in.
-    await this.rooms.visibleRoom(projectId, message.roomId, userId);
+    const rawRoom = await this.rooms.roomById(message.roomId);
+    if (!rawRoom || rawRoom.projectId !== projectId) {
+      throw new NotFoundError("File not found");
+    }
+    if (ChatRoomService.isJobRoom(rawRoom)) {
+      await this.security.assertCapability(projectId, "prompts");
+      const jobKey = await this.jobKeys.current();
+      if (jobKey) {
+        let sameSession =
+          jobKey.projectId === projectId && rawRoom.hostJobId === jobKey.jobId;
+        if (!sameSession && jobKey.projectId === projectId) {
+          const linked = await this.messages.findOne({
+            where: {
+              roomId: { eq: rawRoom.id },
+              agent: { eq: "job" },
+              agentRun: { like: `%"jobId":"${jobKey.jobId}"%` } as never,
+            },
+          });
+          sameSession = Boolean(linked);
+        }
+        if (!sameSession) {
+          throw new NotFoundError("File not found");
+        }
+      } else if (
+        !(await this.security.holds(projectId, userId, "machine:read"))
+      ) {
+        throw new ForbiddenError(
+          "Reading Job session attachments requires the machine:read permission",
+        );
+      }
+    } else {
+      await this.security.assertCapability(projectId, "chat");
+      if (!(await this.security.holds(projectId, userId, "chat:read"))) {
+        throw new ForbiddenError(
+          "Reading chat attachments requires the chat:read permission",
+        );
+      }
+      // Throws 404 for a room of another project, or a private room the
+      // reader is not in.
+      await this.rooms.visibleRoom(projectId, message.roomId, userId);
+    }
     const bucket = this.alepha.inject(ChatBuckets).attachments;
     // Scoped to the chat bucket; a row can outlive its blob.
     const file = await bucket.get(fileId).catch(() => undefined);

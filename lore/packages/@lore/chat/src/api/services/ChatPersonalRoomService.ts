@@ -1,9 +1,19 @@
 import { randomUUID } from "node:crypto";
 
-import { HostJobs, LorePermissions } from "@lore/core/api";
+import {
+  HostJobs,
+  HostJobService,
+  LorePermissions,
+  ProjectSecurityService,
+  PullRequestStateService,
+} from "@lore/core/api";
 import {
   AGENT_MODELS,
   type AgentId,
+  type HostJob,
+  type HostJobStatus,
+  hostJobs,
+  machines,
   modelBelongsTo,
   projects,
 } from "@lore/core/schemas";
@@ -34,6 +44,8 @@ export interface AssistantStatusResource {
   enabled: boolean;
   allowed: boolean;
   reason?: "role";
+  jobsEnabled?: boolean;
+  jobsAllowed?: boolean;
 }
 
 export interface AssistantConversationResource {
@@ -45,6 +57,9 @@ export interface AssistantConversationResource {
   warm: boolean;
   pinned: boolean;
   pinnedAt?: string;
+  jobStatus?: HostJobStatus;
+  prompt?: string;
+  hostJobId?: string;
 }
 
 export interface AssistantConversationPage {
@@ -74,12 +89,17 @@ export class ChatPersonalRoomService {
 
   protected readonly projects = $repository(projects);
   protected readonly ranks = $inject(RankService);
+  protected readonly projectSecurity = $inject(ProjectSecurityService);
   protected readonly rooms = $repository(chatRooms);
   protected readonly members = $repository(chatRoomMembers);
   protected readonly messages = $repository(chatMessages);
   protected readonly agents = $repository(chatAgents);
   protected readonly sessions = $repository(chatSessions);
+  protected readonly hostJobRows = $repository(hostJobs);
+  protected readonly machineRows = $repository(machines);
   protected readonly hostJobs = $inject(HostJobs);
+  protected readonly hostJobService = $inject(HostJobService);
+  protected readonly pullRequests = $inject(PullRequestStateService);
   protected readonly preamble = $inject(ChatHostPreamble);
   protected readonly roomService = $inject(ChatRoomService);
   protected readonly messageService = $inject(ChatMessageService);
@@ -92,26 +112,62 @@ export class ChatPersonalRoomService {
   protected readonly dateTime = $inject(DateTimeProvider);
 
   /**
-   * Project-scoped assistant status backed by `ChatAgentEngine.of(projectId)`
-   * (#Q4898). Returns `enabled: false` when no host engine resolves, and
-   * `allowed: false, reason: "role"` when the caller lacks `ai:chat`.
+   * Project-scoped assistant status (#Q4898, #E236):
+   * - `enabled` / `allowed` report the interactive `Lore` chat assistant
+   *   (requires `chat` capability, host engine, and `ai:chat`).
+   * - `jobsEnabled` / `jobsAllowed` report `Job` Agent Sessions (requires
+   *   `prompts` capability and `machine:read`, independent of `chat`).
    */
   public async status(
     projectId: number,
     user: UserAccountToken,
   ): Promise<AssistantStatusResource> {
-    const resolved = await this.engine.of(projectId);
-    if (!resolved.ok) {
-      return { enabled: false, allowed: false };
+    const caps = await this.projectSecurity.capabilitiesOf(projectId);
+    const chatOn = this.projectSecurity.hasCapability(caps, "chat");
+    const promptsOn = this.projectSecurity.hasCapability(caps, "prompts");
+
+    let enabled = false;
+    let allowed = false;
+    let reason: "role" | undefined;
+    if (chatOn) {
+      const canChatRead = await this.projectSecurity.holds(
+        projectId,
+        user.id,
+        "chat:read",
+      );
+      if (canChatRead) {
+        const resolved = await this.engine.of(projectId);
+        if (resolved.ok) {
+          enabled = true;
+          allowed = this.security.checkUserPermission(
+            user,
+            LorePermissions.AI_CHAT,
+          ).isAuthorized;
+          if (!allowed) {
+            reason = "role";
+          }
+        }
+      }
     }
-    const allowed = this.security.checkUserPermission(
-      user,
-      LorePermissions.AI_CHAT,
-    ).isAuthorized;
+
+    let jobsEnabled: boolean | undefined;
+    let jobsAllowed: boolean | undefined;
+    if (promptsOn) {
+      jobsEnabled = true;
+      jobsAllowed = await this.projectSecurity.holds(
+        projectId,
+        user.id,
+        "machine:read",
+      );
+    }
+
     return {
-      enabled: true,
+      enabled,
       allowed,
-      ...(allowed ? {} : { reason: "role" as const }),
+      ...(reason ? { reason } : {}),
+      ...(jobsEnabled
+        ? { jobsEnabled, jobsAllowed: Boolean(jobsAllowed) }
+        : {}),
     };
   }
 
@@ -185,6 +241,10 @@ export class ChatPersonalRoomService {
     agentId?: string,
     before?: string,
   ): Promise<AssistantConversationPage> {
+    if (agentId === "job") {
+      return this.listJobConversations(projectId, userId, before);
+    }
+    await this.assertChatRead(projectId, userId);
     const agentKey = agentId ?? "lore";
     const baseWhere = {
       projectId: { eq: projectId },
@@ -305,8 +365,9 @@ export class ChatPersonalRoomService {
   }
 
   /**
-   * Pins or unpins one of the caller's personal agent sessions (#Q5590).
-   * Non-personal rooms, foreign projects, and other members' rooms answer 404.
+   * Pins or unpins a personal agent session or a `Job` session (#Q5590, #E236).
+   * Non-assistant rooms, foreign projects, and other members' personal rooms
+   * answer 404.
    */
   public async setConversationPinned(
     projectId: number,
@@ -314,7 +375,25 @@ export class ChatPersonalRoomService {
     userId: string,
     pinned: boolean,
   ): Promise<{ id: string; pinned: boolean; pinnedAt?: string }> {
-    const room = await this.personalRoom(projectId, roomId, userId);
+    const raw = await this.roomService.roomById(roomId);
+    if (!raw || raw.projectId !== projectId) {
+      throw new NotFoundError("Room not found");
+    }
+    let room: ChatRoom;
+    if (ChatRoomService.isJobRoom(raw)) {
+      await this.assertPromptsMachineRead(projectId, userId);
+      if (
+        !(await this.projectSecurity.holds(projectId, userId, "machine:update"))
+      ) {
+        throw new ForbiddenError(
+          "Pinning Job sessions requires the machine:update permission",
+        );
+      }
+      room = raw;
+    } else {
+      await this.assertChatRead(projectId, userId);
+      room = await this.personalRoom(projectId, roomId, userId);
+    }
     const pinnedAt = pinned ? this.dateTime.nowISOString() : undefined;
     await this.rooms.updateById(
       room.id,
@@ -330,15 +409,40 @@ export class ChatPersonalRoomService {
 
   /**
    * Caller-scoped session metadata, overrides, available models and chat
-   * skills for the expanded harness (#E223, #F1611, #Q5417). Works before
-   * turn 1 (without `roomId` or without a `chat_sessions` row) by reading the
-   * resolved engine defaults.
+   * skills for the expanded harness (#E223, #F1611, #Q5417) or a project-shared
+   * `Job` Agent Session (#E236, #Q5597).
    */
   public async getSession(
     projectId: number,
     user: UserAccountToken,
     query: { roomId?: string; agentId?: string },
   ): Promise<AssistantSessionResource> {
+    if (query.roomId) {
+      const raw = await this.roomService.roomById(query.roomId);
+      if (!raw || raw.projectId !== projectId) {
+        throw new NotFoundError("Room not found");
+      }
+      if (ChatRoomService.isJobRoom(raw)) {
+        await this.assertPromptsMachineRead(projectId, user.id);
+        return this.buildJobSessionResource(projectId, raw);
+      }
+    } else if (query.agentId === "job") {
+      await this.assertPromptsMachineRead(projectId, user.id);
+      return {
+        agent: "job",
+        model: "default",
+        availableModels: [],
+        source: "none",
+        defaultSource: "none",
+        sourceOverride: null,
+        modelOverride: null,
+        skills: [],
+        warm: false,
+        activeStatus: "idle",
+      };
+    }
+
+    await this.assertChatRead(projectId, user.id);
     const room = query.roomId
       ? await this.personalRoom(projectId, query.roomId, user.id)
       : undefined;
@@ -532,6 +636,20 @@ export class ChatPersonalRoomService {
       sourceOverride?: "read" | "none" | null;
     },
   ): Promise<AssistantSendResult> {
+    if (input.agentId === "job") {
+      throw new BadRequestError(
+        "Start a new Job session by running a prompt from the launcher",
+      );
+    }
+    if (input.roomId) {
+      const existingRoom = await this.roomService.roomById(input.roomId);
+      if (existingRoom && ChatRoomService.isJobRoom(existingRoom)) {
+        throw new BadRequestError(
+          "Live steering and reply-to-resume for Job sessions is not enabled yet",
+        );
+      }
+    }
+    await this.assertChatRead(projectId, user.id);
     this.assertCanChat(user);
     const body = input.body ?? "";
     const attachments = input.attachments ?? [];
@@ -670,15 +788,294 @@ export class ChatPersonalRoomService {
   }
 
   /**
-   * Stops the active host turn in a personal room, keeping streamed text.
+   * Stops the active host turn in a personal room, or cancels a running `Job`
+   * session's host job (#E236).
    */
   public async stop(
     projectId: number,
     roomId: string,
     user: UserAccountToken,
   ): Promise<void> {
+    const raw = await this.roomService.roomById(roomId);
+    if (!raw || raw.projectId !== projectId) {
+      throw new NotFoundError("Room not found");
+    }
+    if (ChatRoomService.isJobRoom(raw)) {
+      await this.assertPromptsMachineRead(projectId, user.id);
+      if (raw.hostJobId) {
+        await this.hostJobs.cancel(raw.hostJobId, user.id);
+      }
+      return;
+    }
+    await this.assertChatRead(projectId, user.id);
     const room = await this.personalRoom(projectId, roomId, user.id);
     await this.hostSessions.stopTurn(room, user.id);
+  }
+
+  protected async listJobConversations(
+    projectId: number,
+    userId: string,
+    before?: string,
+  ): Promise<AssistantConversationPage> {
+    await this.assertPromptsMachineRead(projectId, userId);
+    const baseWhere = {
+      projectId: { eq: projectId },
+      personalOf: { isNull: true },
+      agent: { eq: "job" },
+    };
+
+    const [pinnedRooms, unpinnedPage] = await Promise.all([
+      before
+        ? Promise.resolve<ChatRoom[]>([])
+        : this.rooms.findMany({
+            where: {
+              ...baseWhere,
+              pinnedAt: { isNotNull: true },
+            },
+            orderBy: [{ column: "pinnedAt", direction: "desc" }],
+          }),
+      this.rooms.findMany({
+        where: {
+          ...baseWhere,
+          pinnedAt: { isNull: true },
+          ...(before ? { updatedAt: { lt: before } } : {}),
+        },
+        orderBy: [{ column: "updatedAt", direction: "desc" }],
+        limit: ChatPersonalRoomService.MAX_HISTORY + 1,
+      }),
+    ]);
+
+    const hasMore = unpinnedPage.length > ChatPersonalRoomService.MAX_HISTORY;
+    const unpinnedRooms = hasMore
+      ? unpinnedPage.slice(0, ChatPersonalRoomService.MAX_HISTORY)
+      : unpinnedPage;
+    const nextCursor = hasMore
+      ? unpinnedRooms[unpinnedRooms.length - 1]?.updatedAt
+      : undefined;
+    const rooms = [...pinnedRooms, ...unpinnedRooms];
+
+    if (rooms.length === 0) {
+      return { items: [], hasMore: false };
+    }
+
+    const jobIds = [
+      ...new Set(rooms.flatMap((r) => (r.hostJobId ? [r.hostJobId] : []))),
+    ];
+    const jobRows = jobIds.length
+      ? await this.hostJobRows.findMany({
+          where: { id: { inArray: jobIds } },
+        })
+      : [];
+    const jobById = new Map(jobRows.map((j) => [j.id, j]));
+
+    const details = await Promise.all(
+      rooms.map(async (room) => {
+        const job = room.hostJobId ? jobById.get(room.hostJobId) : undefined;
+        // Defense-in-depth: never list pure `kind: "ci"` jobs in Agents.
+        if (job && job.kind !== "agent") {
+          return undefined;
+        }
+        let title = this.jobTitleOf(job);
+        if (!title) {
+          const firstMsg = await this.messages.findMany({
+            where: {
+              roomId: { eq: room.id },
+              agent: { isNull: true },
+              deletedAt: { isNull: true },
+            },
+            orderBy: [{ column: "id", direction: "asc" }],
+            limit: 1,
+          });
+          title = firstMsg[0]?.body
+            .split("\n")
+            .find((line) => line.trim())
+            ?.trim()
+            .slice(0, ChatPersonalRoomService.TITLE_LENGTH);
+        }
+        const isActive = job?.status === "queued" || job?.status === "running";
+        return {
+          id: room.id,
+          ...(title ? { title } : {}),
+          updatedAt: room.updatedAt,
+          agent: "job",
+          status: (isActive ? "running" : "idle") as
+            | "running"
+            | "paused"
+            | "idle",
+          warm: job?.status === "running",
+          pinned: Boolean(room.pinnedAt),
+          ...(room.pinnedAt ? { pinnedAt: room.pinnedAt } : {}),
+          ...(job?.status ? { jobStatus: job.status } : {}),
+          ...(job?.prompt ? { prompt: job.prompt } : {}),
+          ...(room.hostJobId ? { hostJobId: room.hostJobId } : {}),
+        };
+      }),
+    );
+
+    const valid = details.filter(
+      (item): item is NonNullable<typeof item> => item !== undefined,
+    );
+    const pinnedItems = valid
+      .filter((it) => it.pinned)
+      .sort((a, b) =>
+        (b.pinnedAt ?? b.updatedAt).localeCompare(a.pinnedAt ?? a.updatedAt),
+      );
+    const unpinnedItems = valid
+      .filter((it) => !it.pinned)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+    return {
+      items: [...pinnedItems, ...unpinnedItems],
+      hasMore,
+      ...(nextCursor ? { nextCursor } : {}),
+    };
+  }
+
+  protected async buildJobSessionResource(
+    _projectId: number,
+    room: ChatRoom,
+  ): Promise<AssistantSessionResource> {
+    const job = room.hostJobId
+      ? await this.hostJobRows.findOne({
+          where: { id: { eq: room.hostJobId } },
+        })
+      : undefined;
+    if (!job) {
+      return {
+        agent: "job",
+        model: "default",
+        availableModels: [],
+        source: "none",
+        defaultSource: "none",
+        sourceOverride: null,
+        modelOverride: null,
+        skills: [],
+        warm: false,
+        activeStatus: "idle",
+      };
+    }
+
+    const [machine, resolvedModel, prMap, runners] = await Promise.all([
+      job.machineId
+        ? this.machineRows.findOne({
+            where: { id: { eq: job.machineId } },
+          })
+        : Promise.resolve(undefined),
+      this.hostJobService.modelOf(job).catch(() => undefined),
+      this.pullRequests.ofJobs([job]),
+      job.machineId
+        ? this.hostJobService.runnersOf(job.machineId).catch(() => undefined)
+        : Promise.resolve(undefined),
+    ]);
+
+    const sourceMode = job.input.source?.mode ?? "none";
+    const branch = job.input.source?.branch ?? job.input.source?.ref;
+    const isActive = job.status === "queued" || job.status === "running";
+    const prs = prMap.get(job.id);
+    const pokeable = this.hostJobService.pokeable(job, runners?.tools);
+
+    return {
+      agent: "job",
+      ...(machine?.slug ? { machineSlug: machine.slug } : {}),
+      ...(job.input.agent ? { runner: job.input.agent } : {}),
+      ...(job.input.agentAccount?.name
+        ? { accountName: job.input.agentAccount.name }
+        : {}),
+      model: resolvedModel ?? job.input.model ?? "default",
+      modelOverride: null,
+      availableModels: [],
+      source: sourceMode,
+      defaultSource: sourceMode,
+      sourceOverride: null,
+      skills: [],
+      ...(job.input.workspace ? { workspace: job.input.workspace } : {}),
+      ...(branch ? { ref: branch } : {}),
+      ...(job.commit ? { commit: job.commit } : {}),
+      warm: job.status === "running",
+      ...(job.turns !== undefined ? { turns: job.turns } : {}),
+      ...(job.inputTokens !== undefined
+        ? { contextTokens: job.inputTokens }
+        : {}),
+      jobId: job.id,
+      activeStatus: isActive ? "running" : "idle",
+      hostJob: {
+        id: job.id,
+        status: job.status,
+        ...(job.prompt ? { prompt: job.prompt } : {}),
+        ...(job.args?.length ? { args: job.args } : {}),
+        ...(job.cause ? { cause: job.cause } : {}),
+        ...(branch ? { branch } : {}),
+        queuedAt: job.queuedAt,
+        ...(job.startedAt ? { startedAt: job.startedAt } : {}),
+        ...(job.endedAt ? { endedAt: job.endedAt } : {}),
+        ...(job.costUsd !== undefined ? { costUsd: job.costUsd } : {}),
+        ...(job.inputTokens !== undefined
+          ? { inputTokens: job.inputTokens }
+          : {}),
+        ...(job.outputTokens !== undefined
+          ? { outputTokens: job.outputTokens }
+          : {}),
+        ...(job.cacheReadTokens !== undefined
+          ? { cacheReadTokens: job.cacheReadTokens }
+          : {}),
+        ...(job.cacheWriteTokens !== undefined
+          ? { cacheWriteTokens: job.cacheWriteTokens }
+          : {}),
+        ...(job.turns !== undefined ? { turns: job.turns } : {}),
+        ...(pokeable ? { pokeable: true } : {}),
+        ...(prs?.length
+          ? {
+              pullRequests: prs.map((pr) => ({
+                number: pr.number,
+                title: pr.title,
+                url: pr.url,
+                state: pr.state,
+              })),
+            }
+          : {}),
+      },
+    };
+  }
+
+  protected jobTitleOf(job: HostJob | undefined): string | undefined {
+    if (!job) return undefined;
+    if (!job.prompt) return undefined;
+    const argParts = (job.args ?? [])
+      .map((arg) => {
+        const ref = arg.reference ?? arg.value;
+        return arg.title ? `${ref} ${arg.title}` : ref;
+      })
+      .filter(Boolean);
+    const full = argParts.length
+      ? `${job.prompt} · ${argParts.join(", ")}`
+      : job.prompt;
+    return full.slice(0, ChatPersonalRoomService.TITLE_LENGTH);
+  }
+
+  protected async assertChatRead(
+    projectId: number,
+    userId: string,
+  ): Promise<void> {
+    await this.projectSecurity.assertCapability(projectId, "chat");
+    if (!(await this.projectSecurity.holds(projectId, userId, "chat:read"))) {
+      throw new ForbiddenError(
+        "Accessing Lore chat sessions requires the chat:read permission",
+      );
+    }
+  }
+
+  protected async assertPromptsMachineRead(
+    projectId: number,
+    userId: string,
+  ): Promise<void> {
+    await this.projectSecurity.assertCapability(projectId, "prompts");
+    if (
+      !(await this.projectSecurity.holds(projectId, userId, "machine:read"))
+    ) {
+      throw new ForbiddenError(
+        "Accessing Job sessions requires the machine:read permission",
+      );
+    }
   }
 
   protected async personalRoom(

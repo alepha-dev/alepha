@@ -14,7 +14,7 @@ import { useI18n } from "alepha/react/i18n";
 import { ChevronsUpDown } from "lucide-react";
 
 import AssistantAgentPickerSelect from "./AssistantAgentPickerSelect.tsx";
-import type { AssistantAgent } from "./useAssistantAgents.ts";
+import { type AssistantAgent, JOB_AGENT_ID } from "./useAssistantAgents.ts";
 
 export interface AssistantAgentPickerProps {
   agents: AssistantAgent[];
@@ -29,6 +29,16 @@ export interface AssistantAgentPickerProps {
    * avatar and name for `AgentsSidebar` (#Q5610).
    */
   variant?: "icon" | "button";
+  /**
+   * Show the built-in `Lore` bot and custom chat agents (default `true`).
+   * Set `false` in `prompts`-only projects where `chat` is off (#E236).
+   */
+  showLore?: boolean;
+  /**
+   * Show the built-in `Job` bot (Agents mode when `prompts` + `machine:read`;
+   * excluded from the floating `AiChatFloat` card per #E236 Review Decision 5).
+   */
+  showJob?: boolean;
 }
 
 /**
@@ -39,12 +49,16 @@ export interface AssistantAgentPickerProps {
 const AssistantAgentPicker = (props: AssistantAgentPickerProps) => {
   const { tr } = useI18n();
   const label = tr("assistant.agent.pick");
+  const showLore = props.showLore !== false;
+  const showJob = Boolean(props.showJob);
 
   if (props.variant === "button") {
     return (
       <AssistantAgentPickerSelect
         agents={props.agents}
         selected={props.selected}
+        showLore={showLore}
+        showJob={showJob}
         onSelect={props.onSelect}
       />
     );
@@ -78,33 +92,50 @@ const AssistantAgentPicker = (props: AssistantAgentPickerProps) => {
             props.onSelect(value ? String(value) : undefined)
           }
         >
-          <DropdownMenuRadioItem
-            value=""
-            data-testid="assistant-agent-lore"
-            className="gap-2"
-          >
-            <ChatAgentAvatar
-              name={tr("assistant.title")}
-              builtin
-              className="size-4"
-            />
-            {tr("assistant.title")}
-          </DropdownMenuRadioItem>
-          {props.agents.map((agent) => (
+          {showLore && (
             <DropdownMenuRadioItem
-              key={agent.id}
-              value={agent.id}
-              data-testid="assistant-agent-option"
+              value=""
+              data-testid="assistant-agent-lore"
               className="gap-2"
             >
               <ChatAgentAvatar
-                name={agent.name}
-                avatarId={agent.avatarId}
+                name={tr("assistant.title")}
+                builtin="lore"
+                className="size-4"
+              />
+              {tr("assistant.title")}
+            </DropdownMenuRadioItem>
+          )}
+          {showJob && (
+            <DropdownMenuRadioItem
+              value={JOB_AGENT_ID}
+              data-testid="assistant-agent-job"
+              className="gap-2"
+            >
+              <ChatAgentAvatar
+                name={tr("assistant.job.title")}
+                builtin="job"
                 className="size-4 rounded-[4px]"
               />
-              {agent.name}
+              {tr("assistant.job.title")}
             </DropdownMenuRadioItem>
-          ))}
+          )}
+          {showLore &&
+            props.agents.map((agent) => (
+              <DropdownMenuRadioItem
+                key={agent.id}
+                value={agent.id}
+                data-testid="assistant-agent-option"
+                className="gap-2"
+              >
+                <ChatAgentAvatar
+                  name={agent.name}
+                  avatarId={agent.avatarId}
+                  className="size-4 rounded-[4px]"
+                />
+                {agent.name}
+              </DropdownMenuRadioItem>
+            ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>

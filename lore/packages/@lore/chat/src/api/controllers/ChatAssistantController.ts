@@ -1,18 +1,21 @@
 import { $ownsProject } from "@lore/core/api";
+import { HOST_JOB_STATUSES } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { $action, okSchema } from "alepha/server";
 
+import { assistantAgentIdSchema } from "../schemas/assistantAgentIdSchema.ts";
 import { assistantSessionResourceSchema } from "../schemas/assistantSessionResourceSchema.ts";
 import { chatMessageBodySchema } from "../schemas/chatMessageBodySchema.ts";
 import { chatMessageResourceSchema } from "../schemas/chatMessageResourceSchema.ts";
 import { ChatPersonalRoomService } from "../services/ChatPersonalRoomService.ts";
 
 /**
- * Project-scoped endpoints for the in-app assistant float (#Q4898).
+ * Project-scoped endpoints for the in-app assistant float (#Q4898) and
+ * Agents mode (`Lore`, custom bots, and built-in `Job` sessions, #E236).
  *
- * Every action requires the `chat` capability (`$ownsProject({ capability: "chat" })`,
- * review decision Q5 option C): hidden when `chat` is off, backed by hidden
- * personal chat rooms and Agent host sessions (`ChatHostSessions`).
+ * Capability-aware: `Lore`/custom bot endpoints require `chat` + `chat:read`
+ * (`ai:chat` to write); `Job` session endpoints require `prompts` +
+ * `machine:read` (independent of `chat`).
  */
 export class ChatAssistantController {
   protected readonly service = $inject(ChatPersonalRoomService);
@@ -20,18 +23,27 @@ export class ChatAssistantController {
   protected ownsProject = (requires: string) =>
     $ownsProject({ requires, param: "projectId", capability: "chat" });
 
+  protected ownsChatOrPrompts = () =>
+    $ownsProject({
+      requires: "project:read",
+      param: "projectId",
+      capability: ["chat", "prompts"],
+    });
+
   public readonly getAssistantStatus = $action({
     method: "GET",
     path: "/projects/:projectId/chat/assistant/status",
-    use: [this.ownsProject("project:read")],
+    use: [this.ownsChatOrPrompts()],
     description:
-      "Whether this project has a host engine for the assistant float, and whether the caller may chat (`ai:chat`).",
+      "Whether this project has a host engine for the assistant float (`Lore`), whether the caller may chat (`ai:chat`), and whether `Job` sessions (`prompts` + `machine:read`) are available.",
     schema: {
       params: z.object({ projectId: z.integer() }),
       response: z.object({
         enabled: z.boolean(),
         allowed: z.boolean(),
         reason: z.enum(["role"]).optional(),
+        jobsEnabled: z.boolean().optional(),
+        jobsAllowed: z.boolean().optional(),
       }),
     },
     handler: async ({ params, user }) =>
@@ -41,13 +53,13 @@ export class ChatAssistantController {
   public readonly listAssistantConversations = $action({
     method: "GET",
     path: "/projects/:projectId/chat/assistant/conversations",
-    use: [this.ownsProject("chat:read")],
+    use: [this.ownsChatOrPrompts()],
     description:
-      "The caller's float / Agents conversations in this project with Lore or a picked project agent, pinned first then newest activity first.",
+      'The caller\'s float / Agents conversations in this project with Lore, a picked project agent, or project-shared `Job` sessions (`agentId: "job"`), pinned first then newest activity first.',
     schema: {
       params: z.object({ projectId: z.integer() }),
       query: z.object({
-        agentId: z.uuid().optional(),
+        agentId: assistantAgentIdSchema.optional(),
         before: z.datetime().optional(),
       }),
       response: z.object({
@@ -61,6 +73,9 @@ export class ChatAssistantController {
             warm: z.boolean(),
             pinned: z.boolean().optional(),
             pinnedAt: z.datetime().optional(),
+            jobStatus: z.enum(HOST_JOB_STATUSES).optional(),
+            prompt: z.text().optional(),
+            hostJobId: z.uuid().optional(),
           }),
         ),
         hasMore: z.boolean().optional(),
@@ -79,9 +94,9 @@ export class ChatAssistantController {
   public readonly setAssistantConversationPinned = $action({
     method: "PATCH",
     path: "/projects/:projectId/chat/assistant/conversations/:roomId/pin",
-    use: [this.ownsProject("chat:read")],
+    use: [this.ownsChatOrPrompts()],
     description:
-      "Pin or unpin one of the caller's personal agent sessions in Agents mode.",
+      "Pin or unpin a personal agent session or a `Job` session in Agents mode.",
     schema: {
       params: z.object({
         projectId: z.integer(),
@@ -108,14 +123,14 @@ export class ChatAssistantController {
   public readonly sendAssistantMessage = $action({
     method: "POST",
     path: "/projects/:projectId/chat/assistant/send",
-    use: [this.ownsProject("chat:read")],
+    use: [this.ownsChatOrPrompts()],
     description:
-      "Send a message in a personal float conversation (creating one when `roomId` is omitted) and start a host session turn.",
+      "Send a message in a personal float conversation (creating one when `roomId` is omitted) or steer/resume a `Job` session.",
     schema: {
       params: z.object({ projectId: z.integer() }),
       body: z.object({
         roomId: z.uuid().optional(),
-        agentId: z.uuid().optional(),
+        agentId: assistantAgentIdSchema.optional(),
         // Optional with files (#Q5160): a message with an image may have
         // no text.
         body: chatMessageBodySchema.optional(),
@@ -170,14 +185,14 @@ export class ChatAssistantController {
   public readonly getAssistantSession = $action({
     method: "GET",
     path: "/projects/:projectId/chat/assistant/session",
-    use: [this.ownsProject("chat:read")],
+    use: [this.ownsChatOrPrompts()],
     description:
-      "Caller-scoped session metadata, overrides, available models and chat skills for the expanded assistant harness.",
+      "Caller-scoped session metadata, overrides, available models and chat skills for the expanded assistant harness or a `Job` session.",
     schema: {
       params: z.object({ projectId: z.integer() }),
       query: z.object({
         roomId: z.uuid().optional(),
-        agentId: z.uuid().optional(),
+        agentId: assistantAgentIdSchema.optional(),
       }),
       response: assistantSessionResourceSchema,
     },
@@ -228,9 +243,9 @@ export class ChatAssistantController {
   public readonly stopAssistantTurn = $action({
     method: "POST",
     path: "/projects/:projectId/chat/assistant/conversations/:roomId/stop",
-    use: [this.ownsProject("chat:read")],
+    use: [this.ownsChatOrPrompts()],
     description:
-      "Stop the running host turn in a personal float conversation, keeping whatever already streamed.",
+      "Stop the running host turn in a personal float conversation or cancel a running `Job` session.",
     schema: {
       params: z.object({
         projectId: z.integer(),

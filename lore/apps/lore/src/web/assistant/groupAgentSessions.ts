@@ -7,6 +7,9 @@ export interface AgentSessionListItem {
   warm: boolean;
   pinned?: boolean;
   pinnedAt?: string;
+  jobStatus?: string;
+  prompt?: string;
+  hostJobId?: string;
 }
 
 export type SessionGroupDot = "waiting" | "running";

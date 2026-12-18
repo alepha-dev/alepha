@@ -20,6 +20,13 @@ export class ChatMessageController {
   protected ownsProject = (requires: string) =>
     $ownsProject({ requires, param: "projectId", capability: "chat" });
 
+  protected ownsChatOrPrompts = () =>
+    $ownsProject({
+      requires: "project:read",
+      param: "projectId",
+      capability: ["chat", "prompts"],
+    });
+
   protected readonly roomParams = z.object({
     projectId: z.integer(),
     roomId: z.uuid(),
@@ -28,7 +35,7 @@ export class ChatMessageController {
   listChatMessages = $action({
     method: "GET",
     path: "/projects/:projectId/chat/rooms/:roomId/messages",
-    use: [this.ownsProject("chat:read")],
+    use: [this.ownsChatOrPrompts()],
     description:
       "The latest messages of a room, newest first; pass `before` (a message id) for the page before it.",
     schema: {
@@ -83,7 +90,7 @@ export class ChatMessageController {
   getChatAttachment = $action({
     method: "GET",
     path: "/projects/:projectId/chat/attachments/:fileId",
-    use: [this.ownsProject("chat:read")],
+    use: [this.ownsChatOrPrompts()],
     description:
       "Read one file attached to a chat message of a room you can see, its bytes in base64 (#Q5160).",
     schema: {
@@ -103,7 +110,7 @@ export class ChatMessageController {
   uploadChatAttachment = $action({
     method: "POST",
     path: "/projects/:projectId/chat/attachments",
-    use: [this.ownsProject("chat:write")],
+    use: [this.ownsChatOrPrompts()],
     description:
       "Upload a file to attach to the next message you send, 10 MB at most. Pass its id in `sendChatMessage`'s `attachments`.",
     schema: {
@@ -121,7 +128,8 @@ export class ChatMessageController {
         url: z.text(),
       }),
     },
-    handler: async ({ body, user }) => {
+    handler: async ({ params, body, user }) => {
+      await this.service.assertCanUpload(params.projectId, user!.id);
       // Resolved here, not held as a field: a controller stays pure.
       const file = await this.alepha
         .inject(ChatBuckets)

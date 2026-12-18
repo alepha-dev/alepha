@@ -1,0 +1,602 @@
+import {
+  HostJobs,
+  type HostJobSummary,
+  type JobSessionHandler,
+  type JobSessionRef,
+  JobSessions,
+  type JobSessionStartInput,
+} from "@lore/core/api";
+import { DEFAULT_AGENT, HOST_JOB_TERMINAL } from "@lore/core/schemas";
+import { $hook, $inject, Alepha } from "alepha";
+import { CryptoProvider } from "alepha/crypto";
+import { DateTimeProvider } from "alepha/datetime";
+import { $repository } from "alepha/orm";
+
+import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
+import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
+import { ChatAudience } from "./ChatAudience.ts";
+import { ChatLive } from "./ChatLive.ts";
+import { ChatMentionParser } from "./ChatMentionParser.ts";
+import { ChatMessageService } from "./ChatMessageService.ts";
+import { ChatStreamParser, type TurnStreamState } from "./ChatStreamParser.ts";
+
+interface JobStreamTracker {
+  roomId: string;
+  answerMessageId: string;
+  agentCli: string;
+  logOffset: number;
+  state: TurnStreamState;
+}
+
+/**
+ * Backs autonomous prompt runs (`PromptRunService.run`) and free-text runs
+ * (`AgentRunService.run`) with project-shared `Job` Agent Sessions in
+ * `chat_rooms` (`personalOf: null`, `agent: "job"`, `hostJobId`), streaming
+ * stdout through `ChatStreamParser` and broadcasting updates via `ChatLive`
+ * to every project member holding `machine:read` (#E236, #Q5597).
+ *
+ * Keeps `Job` runs on `lane: "write" | "read"` without setting
+ * `input.key.chatSessionId`, preserving all `ak_lorejob_*` security pins
+ * without activating `ChatToolPolicy` or interactive confirmation cards.
+ */
+export class JobSessionService implements JobSessionHandler {
+  public static readonly FLUSH_MS = 400;
+  public static readonly NIL_UUID = "00000000-0000-0000-0000-000000000000";
+
+  protected readonly alepha = $inject(Alepha);
+  protected readonly rooms = $repository(chatRooms);
+  protected readonly messages = $repository(chatMessages);
+  protected readonly hostJobs = $inject(HostJobs);
+  protected readonly jobSessions = $inject(JobSessions);
+  protected readonly streamParser = $inject(ChatStreamParser);
+  protected readonly parser = $inject(ChatMentionParser);
+  protected readonly audience = $inject(ChatAudience);
+  protected readonly live = $inject(ChatLive);
+  protected readonly crypto = $inject(CryptoProvider);
+  protected readonly dateTime = $inject(DateTimeProvider);
+
+  protected readonly locks = new Map<string, Promise<void>>();
+  protected readonly trackers = new Map<string, JobStreamTracker>();
+  protected readonly earlyLogs = new Set<string>();
+  protected readonly earlyEnded = new Map<string, HostJobSummary>();
+
+  constructor() {
+    this.jobSessions.register(this);
+  }
+
+  /**
+   * Creates a new project-shared `Job` session room (or appends into the
+   * existing room when `continueJobId` is provided), posts the opening prompt
+   * message, and creates the live running assistant answer message.
+   */
+  public async ensureSession(
+    input: JobSessionStartInput,
+  ): Promise<JobSessionRef> {
+    const now = this.dateTime.nowISOString();
+    const nowMs = this.dateTime.nowMillis();
+    const job = input.job;
+
+    let room: ChatRoom | undefined;
+    let reusedRoom = false;
+    if (input.continueJobId) {
+      const existingRoomId = await this.roomIdForJob(input.continueJobId);
+      if (existingRoomId) {
+        const found = await this.rooms.findOne({
+          where: {
+            id: { eq: existingRoomId },
+            projectId: { eq: input.projectId },
+            agent: { eq: "job" },
+          },
+        });
+        if (found && !found.personalOf) {
+          room = await this.rooms.updateById(found.id, {
+            hostJobId: job.id,
+            updatedAt: now,
+          });
+          reusedRoom = true;
+        }
+      }
+    }
+
+    if (!room) {
+      room = await this.rooms.create({
+        projectId: input.projectId,
+        name: `job-${job.id}`,
+        private: true,
+        ...(job.startedBy ? { createdBy: job.startedBy } : {}),
+        agent: "job",
+        hostJobId: job.id,
+      });
+    }
+
+    let opening: ChatMessage | undefined;
+    let answer: ChatMessage;
+    if (!input.replyMessageId) {
+      const references = this.referencesForPrompt(
+        input.openingPrompt,
+        job.args,
+      );
+      const created = await this.messages.createMany([
+        {
+          id: this.crypto.randomUUIDv7(nowMs),
+          roomId: room.id,
+          ...(job.startedBy ? { authorId: job.startedBy } : {}),
+          body: input.openingPrompt,
+          references,
+        },
+        {
+          id: this.crypto.randomUUIDv7(nowMs + 1),
+          roomId: room.id,
+          agent: "job",
+          body: "",
+          references: [],
+          agentRun: {
+            status: "running",
+            mentionerId: job.startedBy ?? JobSessionService.NIL_UUID,
+            jobId: job.id,
+            startedAt: now,
+          },
+        },
+      ]);
+      opening = created[0]!;
+      answer = created[1]!;
+    } else {
+      answer = await this.messages.create({
+        roomId: room.id,
+        agent: "job",
+        body: "",
+        references: [],
+        agentRun: {
+          status: "running",
+          mentionerId: job.startedBy ?? JobSessionService.NIL_UUID,
+          jobId: job.id,
+          startedAt: now,
+        },
+      });
+    }
+
+    // Only broadcast `message.created` immediately when appending to an
+    // existing room that a member's tab may already have open; brand-new rooms
+    // have no active subscribers yet and `job.changed` already notifies lists.
+    if (reusedRoom) {
+      const recipients = await this.audience.of(room);
+      const messageService = this.alepha.inject(ChatMessageService);
+      if (opening) {
+        await this.live.send(recipients, {
+          type: "message.created",
+          projectId: room.projectId,
+          roomId: room.id,
+          message: messageService.toResource(opening, {
+            mentions: [],
+            reactions: [],
+            attachments: [],
+          }),
+        });
+      }
+      await this.live.send(recipients, {
+        type: "message.created",
+        projectId: room.projectId,
+        roomId: room.id,
+        message: messageService.toResource(answer, {
+          mentions: [],
+          reactions: [],
+          attachments: [],
+        }),
+      });
+    }
+
+    // Register the stream tracker and reconcile any early `host:job:log` or
+    // `host:job:ended` hook that arrived before `ensureSession` finished.
+    await this.serialize(job.id, async () => {
+      if (!this.trackers.has(job.id)) {
+        this.trackers.set(job.id, {
+          roomId: room.id,
+          answerMessageId: answer.id,
+          agentCli: job.input.agent ?? DEFAULT_AGENT,
+          logOffset: 0,
+          state: {
+            text: "",
+            baseText: "",
+            assistantFallback: "",
+            sawStreamDelta: false,
+            tools: [],
+            lastTextFlushedAt: 0,
+            startedAt: now,
+          },
+        });
+      }
+      const earlyEndedJob = this.earlyEnded.get(job.id);
+      this.earlyEnded.delete(job.id);
+      const hadEarlyLog = this.earlyLogs.delete(job.id);
+      if (earlyEndedJob) {
+        await this.handleJobEndedUnlocked(earlyEndedJob, room);
+      } else if (HOST_JOB_TERMINAL.includes(job.status)) {
+        await this.handleJobEndedUnlocked(job, room);
+      } else if (hadEarlyLog) {
+        await this.consumeLogUnlocked(job.id, false, room);
+      }
+    });
+
+    return { roomId: room.id, answerMessageId: answer.id };
+  }
+
+  /**
+   * Resolves the `Job` Agent Session room id for a single `host_jobs.id`,
+   * matching both the latest job on `chat_rooms.hostJobId` and earlier jobs
+   * in a continued session thread.
+   */
+  public async roomIdForJob(jobId: string): Promise<string | undefined> {
+    const direct = await this.rooms.findOne({
+      where: {
+        hostJobId: { eq: jobId },
+        agent: { eq: "job" },
+      },
+    });
+    if (direct && !direct.personalOf) {
+      return direct.id;
+    }
+    const msg = await this.messages.findOne({
+      where: {
+        agent: { eq: "job" },
+        agentRun: { like: `%"jobId":"${jobId}"%` } as never,
+      },
+    });
+    if (!msg) return undefined;
+    const room = await this.rooms.findOne({
+      where: { id: { eq: msg.roomId }, agent: { eq: "job" } },
+    });
+    return room && !room.personalOf ? room.id : undefined;
+  }
+
+  /**
+   * Batched `host_jobs.id -> chat_rooms.id` lookup for job lists.
+   */
+  public async roomIdsForJobs(jobIds: string[]): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    if (jobIds.length === 0) return out;
+    const unique = [...new Set(jobIds)];
+    const direct = await this.rooms.findMany({
+      where: {
+        hostJobId: { inArray: unique },
+        agent: { eq: "job" },
+      },
+      columns: ["id", "hostJobId", "personalOf"],
+    });
+    for (const row of direct) {
+      if (row.hostJobId && !row.personalOf) {
+        out.set(row.hostJobId, row.id);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Waits for all in-flight per-job log and end handlers to finish (for specs).
+   */
+  public async settled(): Promise<void> {
+    await Promise.all(this.locks.values());
+  }
+
+  /**
+   * Streams `Job` stdout chunks through `ChatStreamParser` into the live
+   * assistant message and broadcasts updates to `machine:read` project members.
+   */
+  protected readonly onJobLog = $hook({
+    on: "host:job:log",
+    handler: async ({ jobId, stream }) => {
+      if (stream !== "stdout") return;
+      if (!this.trackers.has(jobId)) {
+        const room = await this.rooms.findOne({
+          where: { hostJobId: { eq: jobId }, agent: { eq: "job" } },
+        });
+        if (!room || room.personalOf) {
+          this.recordEarlyLog(jobId);
+          return;
+        }
+      }
+      await this.serialize(jobId, () => this.consumeLogUnlocked(jobId, false));
+    },
+  });
+
+  /**
+   * Finalizes the `Job` session's active answer message when the backing host
+   * job ends (succeeded, failed, cancelled, or timed_out).
+   */
+  protected readonly onJobEnded = $hook({
+    on: "host:job:ended",
+    handler: async ({ job }) => {
+      if (!this.trackers.has(job.id)) {
+        const room = await this.rooms.findOne({
+          where: { hostJobId: { eq: job.id }, agent: { eq: "job" } },
+        });
+        if (!room || room.personalOf) {
+          this.recordEarlyEnded(job);
+          return;
+        }
+      }
+      await this.serialize(job.id, () => this.handleJobEndedUnlocked(job));
+    },
+  });
+
+  protected recordEarlyLog(jobId: string): void {
+    if (this.earlyLogs.size >= 200) {
+      const oldest = this.earlyLogs.values().next().value;
+      if (oldest) this.earlyLogs.delete(oldest);
+    }
+    this.earlyLogs.add(jobId);
+  }
+
+  protected recordEarlyEnded(job: HostJobSummary): void {
+    if (this.earlyEnded.size >= 200) {
+      const oldest = this.earlyEnded.keys().next().value;
+      if (oldest) this.earlyEnded.delete(oldest);
+    }
+    this.earlyEnded.set(job.id, job);
+  }
+
+  protected async resolveTracker(
+    jobId: string,
+    knownRoom?: ChatRoom,
+  ): Promise<{ tracker: JobStreamTracker; room: ChatRoom } | undefined> {
+    const existing = this.trackers.get(jobId);
+    if (existing) {
+      const room =
+        knownRoom ??
+        (await this.rooms.findOne({
+          where: { id: { eq: existing.roomId } },
+        }));
+      if (!room) {
+        this.trackers.delete(jobId);
+        return undefined;
+      }
+      return { tracker: existing, room };
+    }
+
+    const room =
+      knownRoom ??
+      (await this.rooms.findOne({
+        where: { hostJobId: { eq: jobId }, agent: { eq: "job" } },
+      }));
+    if (!room || room.personalOf) return undefined;
+
+    const job = await this.hostJobs.get(jobId);
+    const messages = await this.messages.findMany({
+      where: { roomId: { eq: room.id }, agent: { eq: "job" } },
+      orderBy: [{ column: "id", direction: "desc" }],
+      limit: 10,
+    });
+    const answer = messages.find((m) => m.agentRun?.jobId === jobId);
+    if (!answer) return undefined;
+
+    const tracker: JobStreamTracker = {
+      roomId: room.id,
+      answerMessageId: answer.id,
+      agentCli: job?.input.agent ?? DEFAULT_AGENT,
+      logOffset: 0,
+      state: {
+        text: "",
+        baseText: "",
+        assistantFallback: "",
+        sawStreamDelta: false,
+        tools: [],
+        lastTextFlushedAt: 0,
+        startedAt: answer.agentRun?.startedAt,
+      },
+    };
+    this.trackers.set(jobId, tracker);
+    return { tracker, room };
+  }
+
+  protected async consumeLogUnlocked(
+    jobId: string,
+    forceFlush: boolean,
+    knownRoom?: ChatRoom,
+  ): Promise<void> {
+    const resolved = await this.resolveTracker(jobId, knownRoom);
+    if (!resolved) return;
+    const { tracker, room } = resolved;
+
+    const { stdout } = await this.hostJobs.readLog(jobId, {
+      stdout: tracker.logOffset,
+    });
+    if (!stdout) return;
+    const lastNewline = stdout.lastIndexOf("\n");
+    if (lastNewline < 0) return;
+
+    const complete = stdout.slice(0, lastNewline + 1);
+    const rawLines = complete.slice(0, -1).split("\n");
+    const entries = rawLines.map((line) => ({
+      line,
+      bytes: Buffer.byteLength(`${line}\n`, "utf8"),
+    }));
+
+    let cursor = 0;
+    let textChanged = false;
+    let toolChanged = false;
+    while (cursor < entries.length) {
+      const slice = entries.slice(cursor);
+      const parsed = this.streamParser.parseTurnLines(
+        tracker.agentCli,
+        slice,
+        tracker.state,
+      );
+      tracker.logOffset += parsed.consumedBytes;
+      if (parsed.textChanged) textChanged = true;
+      if (parsed.toolChanged) toolChanged = true;
+
+      let consumedCount = 0;
+      let bytesWalked = 0;
+      while (
+        consumedCount < slice.length &&
+        bytesWalked < parsed.consumedBytes
+      ) {
+        bytesWalked += slice[consumedCount]!.bytes;
+        consumedCount += 1;
+      }
+      if (consumedCount === 0) break;
+      cursor += consumedCount;
+      if (parsed.finished && cursor < entries.length) {
+        // Multi-turn stdout (e.g., mid-run steering): keep text accumulated.
+        tracker.state.baseText = tracker.state.text;
+        tracker.state.assistantFallback = "";
+        tracker.state.sawStreamDelta = false;
+        tracker.state.needsParagraphBreak = Boolean(tracker.state.text.trim());
+      }
+    }
+
+    if (forceFlush) return;
+
+    const nowMs = this.dateTime.nowMillis();
+    const shouldFlush =
+      toolChanged ||
+      (textChanged &&
+        (tracker.state.lastTextFlushedAt === 0 ||
+          nowMs - tracker.state.lastTextFlushedAt >=
+            JobSessionService.FLUSH_MS));
+    if (!shouldFlush) return;
+    if (textChanged) tracker.state.lastTextFlushedAt = nowMs;
+
+    const answer = await this.messages.findOne({
+      where: { id: { eq: tracker.answerMessageId } },
+    });
+    if (
+      !answer ||
+      (answer.agentRun?.status !== "running" &&
+        answer.agentRun?.status !== "paused")
+    ) {
+      return;
+    }
+
+    const storedTools = this.streamParser.toStoredTools(tracker.state.tools);
+    const body = tracker.state.text || tracker.state.assistantFallback;
+    const refs = this.parser.parse(body, [], []).references;
+    const updated = await this.messages.updateById(answer.id, {
+      body,
+      references: refs,
+      agentRun: {
+        ...(answer.agentRun ?? {
+          status: "running",
+          mentionerId: JobSessionService.NIL_UUID,
+        }),
+        status: "running",
+        jobId,
+        ...(tracker.state.startedAt
+          ? { startedAt: tracker.state.startedAt }
+          : {}),
+        ...(storedTools.length ? { tools: storedTools } : {}),
+      },
+    });
+    await this.publishUpdated(room, updated);
+  }
+
+  protected async handleJobEndedUnlocked(
+    job: HostJobSummary,
+    knownRoom?: ChatRoom,
+  ): Promise<void> {
+    await this.consumeLogUnlocked(job.id, true, knownRoom);
+    const resolved = await this.resolveTracker(job.id, knownRoom);
+    if (!resolved) return;
+    const { tracker, room } = resolved;
+    this.trackers.delete(job.id);
+
+    const answer = await this.messages.findOne({
+      where: { id: { eq: tracker.answerMessageId } },
+    });
+    if (
+      !answer ||
+      (answer.agentRun?.status !== "running" &&
+        answer.agentRun?.status !== "paused")
+    ) {
+      return;
+    }
+
+    const now = this.dateTime.nowISOString();
+    const succeeded = job.status === "succeeded";
+    for (const tool of tracker.state.tools) {
+      if (tool.state === "running") {
+        tool.state = succeeded ? "done" : "failed";
+      }
+    }
+    const storedTools = this.streamParser.toStoredTools(tracker.state.tools);
+    const streamed = (
+      tracker.state.text || tracker.state.assistantFallback
+    ).trim();
+    const fallbackResult = job.result?.trim() ?? "";
+    const failureNote = !succeeded
+      ? `_${job.reason?.trim() || `Job ${job.status}`}_`
+      : "";
+    const body = streamed || fallbackResult || failureNote;
+    const refs = this.parser.parse(body, [], []).references;
+
+    const updated = await this.messages.updateById(answer.id, {
+      body,
+      references: refs,
+      agentRun: {
+        ...(answer.agentRun ?? {
+          status: succeeded ? "done" : "failed",
+          mentionerId: job.startedBy ?? JobSessionService.NIL_UUID,
+        }),
+        status: succeeded ? "done" : "failed",
+        jobId: job.id,
+        ...((answer.agentRun?.startedAt ?? tracker.state.startedAt)
+          ? { startedAt: answer.agentRun?.startedAt ?? tracker.state.startedAt }
+          : {}),
+        finishedAt: job.endedAt ?? now,
+        ...(storedTools.length ? { tools: storedTools } : {}),
+      },
+    });
+    await this.rooms.updateById(room.id, { updatedAt: now });
+    await this.publishUpdated(room, updated);
+  }
+
+  protected async publishUpdated(
+    room: ChatRoom,
+    message: ChatMessage,
+  ): Promise<void> {
+    const messageService = this.alepha.inject(ChatMessageService);
+    const [decorated] = await messageService.decorate([message]);
+    if (!decorated) return;
+    const recipients = await this.audience.of(room);
+    await this.live.send(recipients, {
+      type: "message.updated",
+      projectId: room.projectId,
+      roomId: room.id,
+      message: decorated,
+    });
+  }
+
+  protected referencesForPrompt(
+    openingPrompt: string,
+    args?: HostJobSummary["args"],
+  ): string[] {
+    const refs = new Set(this.parser.parse(openingPrompt, [], []).references);
+    for (const arg of args ?? []) {
+      const ref = arg.reference?.trim();
+      if (!ref) continue;
+      const match = /^#?([QFEPR]\d+)$/i.exec(ref);
+      if (match) {
+        refs.add(match[1]!.toUpperCase());
+      }
+    }
+    return [...refs];
+  }
+
+  protected async serialize<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.locks.get(key) ?? Promise.resolve();
+    let release!: () => void;
+    const next = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const chain = prev.then(() => next);
+    this.locks.set(key, chain);
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.locks.get(key) === chain) {
+        this.locks.delete(key);
+      }
+    }
+  }
+}

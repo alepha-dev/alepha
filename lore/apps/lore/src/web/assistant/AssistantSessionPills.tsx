@@ -33,7 +33,7 @@ export interface AssistantSessionPillsProps {
  */
 const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
   const session = props.session;
-  if (!session) return null;
+  if (!session || session.agent === "job") return null;
 
   const activeModelOverride =
     !props.hasConversation && props.draftOverrides?.modelOverride !== undefined
@@ -48,7 +48,7 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
 
   const models = session.availableModels ?? [];
   const baseSource = session.defaultSource;
-  const sourceReadOnly = baseSource === "none";
+  const sourceReadOnly = baseSource !== "read";
   const effectiveSource: "read" | "none" = sourceReadOnly
     ? "none"
     : !props.hasConversation &&
@@ -58,7 +58,9 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
         : "read"
       : session.sourceOverride === "none"
         ? "none"
-        : session.source;
+        : session.source === "read"
+          ? "read"
+          : "none";
 
   const lockTooltip = "Wait for the current turn to finish before changing";
   const sourceTooltip = sourceReadOnly

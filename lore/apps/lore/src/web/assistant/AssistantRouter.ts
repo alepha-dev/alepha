@@ -67,11 +67,13 @@ export class AssistantRouter {
     if (!project) {
       throw new NotFoundError("Project not found");
     }
-    if (!hasCapability(project, "chat")) {
-      throw new NotFoundError("Chat is not enabled for this project");
-    }
-    if (!canInProject(project, "chat:read")) {
-      throw new NotFoundError("Your rank does not open Agents here");
+    const chatOn =
+      hasCapability(project, "chat") && canInProject(project, "chat:read");
+    const promptsOn =
+      hasCapability(project, "prompts") &&
+      canInProject(project, "machine:read");
+    if (!chatOn && !promptsOn) {
+      throw new NotFoundError("Agents is not enabled for this project");
     }
 
     const status = await this.assistantApi.getAssistantStatus({
@@ -81,8 +83,13 @@ export class AssistantRouter {
       projectId: project.id,
       enabled: status.enabled,
       allowed: status.allowed,
+      jobsEnabled: Boolean(status.jobsEnabled),
+      jobsAllowed: Boolean(status.jobsAllowed),
     });
-    if (!status.enabled || !status.allowed) {
+    const chatAllowed = chatOn && status.enabled && status.allowed;
+    const jobsAllowed =
+      promptsOn && Boolean(status.jobsEnabled) && Boolean(status.jobsAllowed);
+    if (!chatAllowed && !jobsAllowed) {
       throw new NotFoundError("Agents is not available for this project");
     }
 

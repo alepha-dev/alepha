@@ -29,6 +29,7 @@ export class AgentRunController {
       body: agentRunBodySchema,
       response: z.object({
         jobId: z.uuid(),
+        roomId: z.uuid().optional(),
         /**
          * The job's page: absolute when `PUBLIC_URL` is set.
          */

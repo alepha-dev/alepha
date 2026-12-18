@@ -48,6 +48,11 @@ export class ChatFileAccess {
         if (!message) return undefined;
         const room = await this.rooms.roomById(message.roomId);
         if (!room) return undefined;
+        // Project-shared `Job` Agent Session rooms (#E236, #Q5597): readable
+        // by every member holding `machine:read`, independent of `chat:read`.
+        if (ChatRoomService.isJobRoom(room)) {
+          return { projectId: room.projectId, permission: "machine:read" };
+        }
         if (
           room.private &&
           !(await this.rooms.membershipOf(room.id, reader.id))

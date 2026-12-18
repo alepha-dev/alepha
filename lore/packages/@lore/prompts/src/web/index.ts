@@ -38,6 +38,10 @@ export { PromptsI18n } from "./app/services/PromptsI18n.ts";
 export { PromptsRouter } from "./app/PromptsRouter.ts";
 export { PromptsShell } from "./app/shell/PromptsShell.ts";
 export { promptPageAtom } from "./app/atoms/promptPageAtom.ts";
+export {
+  default as PromptRunDialog,
+  type PromptRunDialogProps,
+} from "./app/components/run/PromptRunDialog.tsx";
 
 /**
  * Prompts' router in the app's router registry (#Q3187).

@@ -392,6 +392,10 @@ export class PromptController {
          */
         jobId: z.uuid().optional(),
         /**
+         * Linked `Job` Agent Session room id (`chat_rooms.id`, #E236, #Q5597).
+         */
+        roomId: z.uuid().optional(),
+        /**
          * The running job of the same args it waits behind (#Q4354), whose
          * end starts it: a prompt whose concurrency is `queue`.
          */

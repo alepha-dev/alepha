@@ -7,7 +7,10 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { McpToolShortCircuitSignal } from "alepha/mcp";
 import { $repository } from "alepha/orm";
-import type { UserAccountToken } from "alepha/security";
+import {
+  ResourceGateMemoProvider,
+  type UserAccountToken,
+} from "alepha/security";
 import { ForbiddenError } from "alepha/server";
 
 import { type JobKey, jobKeys } from "../entities/jobKeys.ts";
@@ -102,6 +105,7 @@ export class JobKeyService {
   protected readonly log = $logger();
   protected readonly alepha = $inject(Alepha);
   protected readonly rows = $repository(jobKeys);
+  protected readonly memo = $inject(ResourceGateMemoProvider);
   protected readonly projects = $repository(projects);
   protected readonly users = $repository(users);
   protected readonly apiKeys = $inject(ApiKeyService);
@@ -329,7 +333,9 @@ export class JobKeyService {
     if (credential?.type !== "api-key" || !credential.id) {
       return undefined;
     }
-    return this.rows.findOne({ where: { apiKeyId: { eq: credential.id } } });
+    return this.memo.resolve(`lore:jobKeyScope:${credential.id}`, () =>
+      this.rows.findOne({ where: { apiKeyId: { eq: credential.id } } }),
+    );
   }
 
   /**

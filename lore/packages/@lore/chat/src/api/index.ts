@@ -30,6 +30,7 @@ import { ChatRoomMerge } from "./services/ChatRoomMerge.ts";
 import { ChatRoomService } from "./services/ChatRoomService.ts";
 import { ChatStreamParser } from "./services/ChatStreamParser.ts";
 import { ChatTyping } from "./services/ChatTyping.ts";
+import { JobSessionService } from "./services/JobSessionService.ts";
 
 /**
  * The server half of `@lore/chat` (#E161): project rooms, where members talk
@@ -80,6 +81,8 @@ export const LoreChatApi = $module({
     ChatChannelRooms,
     // Prompt `room` arg, `daily-brief` built-in, and prompt-reply posting (#Q4900).
     ChatPromptBridge,
+    // Session-backed prompt & agent-run jobs (#E236, #Q5597).
+    JobSessionService,
   ],
 });
 
@@ -153,3 +156,8 @@ export { ChatMessageService } from "./services/ChatMessageService.ts";
 export { ChatPendingCallService } from "./services/ChatPendingCallService.ts";
 export { ChatTyping } from "./services/ChatTyping.ts";
 export { ChatRoomService } from "./services/ChatRoomService.ts";
+export { JobSessionService } from "./services/JobSessionService.ts";
+export {
+  type AssistantAgentId,
+  assistantAgentIdSchema,
+} from "./schemas/assistantAgentIdSchema.ts";

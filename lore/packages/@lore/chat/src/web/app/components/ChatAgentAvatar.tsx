@@ -5,6 +5,7 @@ import {
   projectInitials,
   projectMonogramColor,
 } from "@lore/core/web";
+import { SquareTerminal } from "lucide-react";
 
 export interface ChatAgentAvatarProps {
   /**
@@ -16,9 +17,10 @@ export interface ChatAgentAvatarProps {
    */
   avatarId?: string;
   /**
-   * The built-in `@lore`, drawn as the Lore companion.
+   * Built-in project bot: `true` / `"lore"` draws the Lore companion;
+   * `"job"` draws the `SquareTerminal` worker icon (#E236, #Q5597).
    */
-  builtin?: boolean;
+  builtin?: boolean | "lore" | "job";
   /**
    * Size and shape: `size-[30px]` by default.
    */
@@ -40,6 +42,18 @@ const ChatAgentAvatar = (props: ChatAgentAvatarProps) => {
     "@container flex shrink-0 items-center justify-center overflow-hidden rounded-[9px]",
     props.className ?? "size-[30px]",
   );
+  if (props.builtin === "job") {
+    return (
+      <span
+        aria-hidden
+        className={cn(box, "bg-muted text-foreground border-border border")}
+        data-testid="chat-agent-avatar"
+        data-builtin="job"
+      >
+        <SquareTerminal className="size-[62%]" aria-hidden="true" />
+      </span>
+    );
+  }
   if (props.builtin) {
     return (
       <span

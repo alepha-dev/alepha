@@ -22,8 +22,15 @@ export class ChatAudience {
   protected readonly roomMembers = $repository(chatRoomMembers);
 
   public async of(room: ChatRoom): Promise<string[]> {
+    if (room.agent === "job" && !room.personalOf) {
+      return this.readersOf(room.projectId, "machine:read");
+    }
     if (room.personalOf) {
-      return (await this.canReadChat(room.projectId, room.personalOf))
+      return (await this.canReadPermission(
+        room.projectId,
+        room.personalOf,
+        "chat:read",
+      ))
         ? [room.personalOf]
         : [];
     }
@@ -52,14 +59,36 @@ export class ChatAudience {
     if (rooms.length === 0) return allowed;
 
     const projectIds = [...new Set(rooms.map((room) => room.projectId))];
-    const canReadProject = new Map<number, boolean>();
+    const canReadChatProject = new Map<number, boolean>();
+    const canReadMachineProject = new Map<number, boolean>();
+    const hasJobRoom = rooms.some(
+      (room) => room.agent === "job" && !room.personalOf,
+    );
+    const hasChatRoom = rooms.some(
+      (room) => !(room.agent === "job" && !room.personalOf),
+    );
     for (const projectId of projectIds) {
-      canReadProject.set(projectId, await this.canReadChat(projectId, userId));
+      if (hasChatRoom) {
+        canReadChatProject.set(
+          projectId,
+          await this.canReadPermission(projectId, userId, "chat:read"),
+        );
+      }
+      if (hasJobRoom) {
+        canReadMachineProject.set(
+          projectId,
+          await this.canReadPermission(projectId, userId, "machine:read"),
+        );
+      }
     }
 
     const privateRoomIds: string[] = [];
     for (const room of rooms) {
-      if (!canReadProject.get(room.projectId)) continue;
+      if (room.agent === "job" && !room.personalOf) {
+        if (canReadMachineProject.get(room.projectId)) allowed.add(room.id);
+        continue;
+      }
+      if (!canReadChatProject.get(room.projectId)) continue;
       if (room.personalOf) {
         if (room.personalOf === userId) allowed.add(room.id);
         continue;
@@ -87,12 +116,13 @@ export class ChatAudience {
   }
 
   /**
-   * Single-member `chat:read` check (#Q5607): reads only the target member's
-   * membership and rank instead of scanning every project member and rank.
+   * Single-member permission check (#Q5607, #Q5597): reads only the target
+   * member's membership and rank instead of scanning every project member.
    */
-  protected async canReadChat(
+  protected async canReadPermission(
     projectId: number,
     userId: string,
+    permission: string,
   ): Promise<boolean> {
     const organizationId = await this.security.organizationIdOf(projectId);
     const membership = await this.security.members.findOne({
@@ -108,7 +138,7 @@ export class ChatAudience {
         organizationId,
         membership.rank ?? "member",
       )) ?? [];
-    return ranks.grants(permissions, "chat:read");
+    return ranks.grants(permissions, permission);
   }
 
   /**
@@ -116,6 +146,17 @@ export class ChatAudience {
    * the membership rows, then one rank lookup per distinct rank.
    */
   public async readers(projectId: number): Promise<string[]> {
+    return this.readersOf(projectId, "chat:read");
+  }
+
+  /**
+   * Every member of the project whose rank grants `permission`: one read of
+   * the membership rows, then one rank lookup per distinct rank (#Q5597).
+   */
+  public async readersOf(
+    projectId: number,
+    permission: string,
+  ): Promise<string[]> {
     const organizationId = await this.security.organizationIdOf(projectId);
     const members = await this.security.members.findMany({
       where: { organizationId: { eq: organizationId } },
@@ -130,7 +171,7 @@ export class ChatAudience {
       if (reads === undefined) {
         const permissions =
           (await ranks.permissionsOf(organizationId, rank)) ?? [];
-        reads = ranks.grants(permissions, "chat:read");
+        reads = ranks.grants(permissions, permission);
         grants.set(rank, reads);
       }
       if (reads) {
