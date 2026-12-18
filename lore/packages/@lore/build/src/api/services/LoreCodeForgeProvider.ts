@@ -72,8 +72,11 @@ export class LoreCodeForgeProvider implements CodeForgeProvider {
     projectId: number,
     options: { search?: string; limit?: number; baseUrl?: string } = {},
   ): Promise<CodeForgeRepository[]> {
-    const capabilities = await this.projectSecurity.capabilitiesOf(projectId);
-    if (!("build" in capabilities)) {
+    const buildEnabled = await this.projectSecurity.hasCapabilityOrRefresh(
+      projectId,
+      "build",
+    );
+    if (!buildEnabled) {
       return [];
     }
     const project = await this.projects.findById(projectId);

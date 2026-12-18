@@ -1,4 +1,11 @@
 import {
+  CodeReadAccess,
+  GitRepositoryController,
+  GitRepositoryService,
+} from "@lore/build/api";
+import {
+  ProjectCacheSync,
+  ProjectCapabilityController,
   ProjectController,
   ProjectSecurityService,
   QualityController,
@@ -10,10 +17,15 @@ import { Alepha } from "alepha";
 import { AlephaApiUsers, UserService } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
-import { AlephaOrm } from "alepha/orm";
+import { AlephaOrm, DatabaseProvider, DbCacheProvider } from "alepha/orm";
 import { AlephaSecurity, currentUserAtom } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { AlephaFake } from "alepha/testing/faker";
+import {
+  MemoryTopicProvider,
+  type SubscribeCallback,
+  TopicProvider,
+} from "alepha/topic";
 import { describe, it } from "vitest";
 
 import { bootLore } from "./fixtures/bootLore.ts";
@@ -255,6 +267,166 @@ describe("the capability gate", () => {
     );
 
     expect(pushed).toBeTruthy();
+    await ctx.alepha.stop();
+  });
+
+  it("refreshes stale cross-process project_capabilities cache on CodeReadAccess.assertRepositories and GitRepositoryService.assertBuildEnabled (#Q5631)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const security = ctx.alepha.inject(ProjectSecurityService);
+    const codeReadAccess = ctx.alepha.inject(CodeReadAccess);
+    const gitRepos = ctx.alepha.inject(GitRepositoryService);
+    const database = ctx.alepha.inject(DatabaseProvider);
+
+    const project = await ctx.asUser(ctx.owner.id, () =>
+      ctx.projectApi.createProject({
+        body: { title: "StaleBuild", capabilities: [{ key: "remember" }] },
+      }),
+    );
+
+    // Warm this process's 30s DbCacheProvider with rows lacking "build".
+    expect("build" in (await security.capabilitiesOf(project.id))).toBe(false);
+    await expect(codeReadAccess.assertRepositories(project.id)).rejects.toThrow(
+      /Build is not enabled/,
+    );
+
+    // Simulate another replica enabling Build directly in the DB without
+    // invalidating this process's in-memory DbCacheProvider.
+    await database.execute(
+      `INSERT INTO "project_capabilities" ("project_id", "key", "options") VALUES (${project.id}, 'build', '{}')`,
+    );
+
+    // Negative check re-reads uncached DB rows, refreshes cache, and passes.
+    await expect(
+      codeReadAccess.assertRepositories(project.id),
+    ).resolves.toBeUndefined();
+    await expect(
+      gitRepos.assertBuildEnabled(project.id),
+    ).resolves.toBeUndefined();
+    expect("build" in (await security.capabilitiesOf(project.id))).toBe(true);
+
+    await ctx.alepha.stop();
+  });
+
+  it("refreshes stale cross-process project_capabilities cache on ProjectSecurityService.assertCapability (#Q5631)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const security = ctx.alepha.inject(ProjectSecurityService);
+    const database = ctx.alepha.inject(DatabaseProvider);
+
+    const project = await ctx.asUser(ctx.owner.id, () =>
+      ctx.projectApi.createProject({
+        body: { title: "StalePlan", capabilities: [{ key: "remember" }] },
+      }),
+    );
+
+    // Warm the 30s cache without "plan".
+    expect("plan" in (await security.capabilitiesOf(project.id))).toBe(false);
+    await expect(security.assertCapability(project.id, "plan")).rejects.toThrow(
+      /Plan.*Turn it on in Settings/s,
+    );
+
+    // Simulate another replica enabling Plan with epics directly in the DB.
+    await database.execute(
+      `INSERT INTO "project_capabilities" ("project_id", "key", "options") VALUES (${project.id}, 'plan', '{"epics":true}')`,
+    );
+
+    await expect(
+      security.assertCapability(project.id, "plan", { option: "epics" }),
+    ).resolves.toBeUndefined();
+    expect((await security.capabilitiesOf(project.id)).plan?.epics).toBe(true);
+
+    await ctx.alepha.stop();
+  });
+
+  it("broadcasts project_capabilities DbCacheProvider invalidation across replicas via ProjectCacheSync (#Q5631)", async ({
+    expect,
+  }) => {
+    const sharedSubscriptions: Record<string, SubscribeCallback[]> = {};
+    const sharedRetained: Record<string, string> = {};
+    class BusTopicProvider extends MemoryTopicProvider {
+      protected override readonly subscriptions = sharedSubscriptions;
+      protected override readonly retained = sharedRetained;
+    }
+
+    const replicaA = Alepha.create({
+      env: { LOG_LEVEL: "error" },
+    })
+      .with(AlephaOrm)
+      .with({ provide: TopicProvider, use: BusTopicProvider })
+      .with(ProjectCacheSync);
+    const replicaB = Alepha.create({
+      env: { LOG_LEVEL: "error" },
+    })
+      .with(AlephaOrm)
+      .with({ provide: TopicProvider, use: BusTopicProvider })
+      .with(ProjectCacheSync);
+
+    const syncA = replicaA.inject(ProjectCacheSync);
+    const cacheB = replicaB.inject(DbCacheProvider);
+
+    await replicaA.start();
+    await replicaB.start();
+
+    try {
+      await cacheB.set(
+        "project_capabilities",
+        "project:1",
+        [{ key: "plan" }],
+        30_000,
+      );
+      expect(await cacheB.get("project_capabilities", "project:1")).toEqual([
+        { key: "plan" },
+      ]);
+
+      await syncA.broadcastTableInvalidation("project_capabilities");
+
+      expect(
+        await cacheB.get("project_capabilities", "project:1"),
+      ).toBeUndefined();
+    } finally {
+      await replicaA.stop();
+      await replicaB.stop();
+    }
+  });
+
+  it("enabling Build via setCapability immediately grants code:read and lets listGitRepositories succeed without 404 (#Q5631)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const capabilityApi = ctx.alepha.inject(ProjectCapabilityController);
+    const gitRepoApi = ctx.alepha.inject(GitRepositoryController);
+    const security = ctx.alepha.inject(ProjectSecurityService);
+
+    const project = await ctx.asUser(ctx.owner.id, () =>
+      ctx.projectApi.createProject({
+        body: { title: "EnableBuild", capabilities: [{ key: "plan" }] },
+      }),
+    );
+
+    // Warm the 30s cache before enabling Build.
+    expect("build" in (await security.capabilitiesOf(project.id))).toBe(false);
+
+    const updated = await ctx.asUser(ctx.owner.id, () =>
+      capabilityApi.setCapability({
+        params: { projectId: project.id, key: "build" },
+        body: { enabled: true, options: {} },
+      }),
+    );
+
+    expect(updated.capabilities.some((it) => it.key === "build")).toBe(true);
+    expect(updated.permissions).toContain("code:read");
+
+    const listed = await ctx.asUser(ctx.owner.id, () =>
+      gitRepoApi.listGitRepositories({
+        params: { projectId: project.id },
+        query: { lastCommit: true },
+      }),
+    );
+    expect(Array.isArray(listed.repositories)).toBe(true);
+
     await ctx.alepha.stop();
   });
 });

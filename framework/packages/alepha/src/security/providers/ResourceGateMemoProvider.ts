@@ -125,4 +125,28 @@ export class ResourceGateMemoProvider {
 
     return pending;
   }
+
+  /**
+   * Drop one memoised entry from the current request, if present.
+   */
+  public delete(key: string): void {
+    const memo = this.alepha.context.get<Map<string, Promise<unknown>>>(
+      ResourceGateMemoProvider.KEY,
+    );
+    memo?.delete(key);
+  }
+
+  /**
+   * Replace one memoised entry in the current request with a fresh promise.
+   *
+   * No-op outside a request layer.
+   */
+  public replace<T>(key: string, value: Promise<T>): void {
+    const memo = this.alepha.context.get<Map<string, Promise<unknown>>>(
+      ResourceGateMemoProvider.KEY,
+    );
+    if (!memo) return;
+    memo.set(key, value);
+    value.catch(() => memo.delete(key));
+  }
 }

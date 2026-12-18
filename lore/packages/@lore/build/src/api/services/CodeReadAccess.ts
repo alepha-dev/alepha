@@ -29,8 +29,11 @@ export class CodeReadAccess {
    * 404 unless the project has Build enabled.
    */
   public async assertRepositories(projectId: number): Promise<void> {
-    const set = await this.security.capabilitiesOf(projectId);
-    if (!("build" in set)) {
+    const enabled = await this.security.hasCapabilityOrRefresh(
+      projectId,
+      "build",
+    );
+    if (!enabled) {
       throw new NotFoundError("Build is not enabled for this project.");
     }
   }

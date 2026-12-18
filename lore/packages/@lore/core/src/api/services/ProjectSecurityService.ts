@@ -2,7 +2,7 @@ import { ProjectForbiddenError } from "@alepha/lore/client";
 import { $inject, Alepha } from "alepha";
 import { organizationMembers, RankService } from "alepha/api/organizations";
 import { users } from "alepha/api/users";
-import { $repository } from "alepha/orm";
+import { $repository, DbCacheProvider } from "alepha/orm";
 import {
   ResourceGateMemoProvider,
   SecurityProvider,
@@ -68,6 +68,7 @@ export class ProjectSecurityService {
    */
   capabilities = $repository(projectCapabilities);
   protected readonly registry = $inject(CapabilityRegistry);
+  protected readonly dbCache = $inject(DbCacheProvider);
   protected readonly users = $repository(users);
 
   /**
@@ -437,7 +438,14 @@ export class ProjectSecurityService {
    */
   async capabilitiesOf(projectId: number): Promise<ProjectCapabilitySet> {
     const rows = await this.capabilityRowsOf(projectId);
+    return this.toCapabilitySet(rows);
+  }
 
+  /**
+   * Fold raw `project_capabilities` rows into the normalized set of enabled
+   * capabilities and their options.
+   */
+  protected toCapabilitySet(rows: ProjectCapability[]): ProjectCapabilitySet {
     const set: ProjectCapabilitySet = {};
     for (const row of rows) {
       // A row this build has no descriptor for is skipped rather than thrown
@@ -446,6 +454,65 @@ export class ProjectSecurityService {
       set[row.key] = this.registry.optionsOf(row.key, row.options);
     }
     return set;
+  }
+
+  /**
+   * Drop the request-scoped capability memo for `projectId`, so a subsequent
+   * read inside the same request queries the current rows.
+   */
+  public invalidateCapabilityMemo(projectId: number): void {
+    this.memo.delete(
+      `${ProjectSecurityService.CAPABILITY_MEMO_PREFIX}${projectId}`,
+    );
+  }
+
+  /**
+   * Whether `projectId` has `key` (and `option`, when given) enabled,
+   * re-reading uncached DB rows when the cached lookup is negative (#Q5631).
+   *
+   * `DbCacheProvider` is a per-process map with a 30s TTL: when another
+   * replica just enabled a capability, this replica's cached rows still omit
+   * it until the invalidation topic arrives or the TTL expires. Re-reading
+   * uncached on a negative hit costs zero extra queries on the enabled hot
+   * path and eliminates stale 404/400 refusals across replicas.
+   */
+  async hasCapabilityOrRefresh(
+    projectId: number,
+    key: CapabilityKey,
+    option?: string,
+  ): Promise<boolean> {
+    const set = await this.capabilitiesOf(projectId);
+    if (this.matchesCapability(set, key, option)) {
+      return true;
+    }
+
+    const freshRows = await this.capabilities.findMany({
+      where: { projectId: { eq: projectId } },
+    });
+    const freshSet = this.toCapabilitySet(freshRows);
+    if (!this.matchesCapability(freshSet, key, option)) {
+      return false;
+    }
+
+    // Another process enabled this capability while our per-process cache
+    // still held pre-write rows: evict the stale table cache and update this
+    // request's memo so sibling checks in the same request see the fresh rows.
+    await this.dbCache.invalidateTable(this.capabilities.tableName);
+    this.memo.replace(
+      `${ProjectSecurityService.CAPABILITY_MEMO_PREFIX}${projectId}`,
+      Promise.resolve(freshRows),
+    );
+    return true;
+  }
+
+  protected matchesCapability(
+    set: ProjectCapabilitySet,
+    key: CapabilityKey,
+    option?: string,
+  ): boolean {
+    return option
+      ? this.capabilityOption(set, key, option)
+      : this.hasCapability(set, key);
   }
 
   /**
@@ -538,10 +605,11 @@ export class ProjectSecurityService {
     key: CapabilityKey,
     options: { option?: string; action?: string } = {},
   ): Promise<void> {
-    const set = await this.capabilitiesOf(projectId);
-    const allowed = options.option
-      ? this.capabilityOption(set, key, options.option)
-      : this.hasCapability(set, key);
+    const allowed = await this.hasCapabilityOrRefresh(
+      projectId,
+      key,
+      options.option,
+    );
 
     if (allowed) {
       return;
