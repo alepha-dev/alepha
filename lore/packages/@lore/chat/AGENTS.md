@@ -8,10 +8,11 @@
 
 ## Routes
 
-| Path                       | Route name        | Page (lazy)               |
-| -------------------------- | ----------------- | ------------------------- |
-| `/:projectSlug/chat`       | `projectChat`     | `components/ChatPage.tsx` |
-| `/:projectSlug/chat/:room` | `projectChatRoom` | `components/ChatPage.tsx` |
+| Path                          | Route name            | Page (lazy)                                |
+| ----------------------------- | --------------------- | ------------------------------------------ |
+| `/:projectSlug/chat`          | `projectChat`         | `components/ChatPage.tsx`                  |
+| `/:projectSlug/chat/:room`    | `projectChatRoom`     | `components/ChatPage.tsx`                  |
+| `/:projectSlug/settings/bots` | `projectSettingsBots` | `components/settings/BotsSettingsPage.tsx` |
 
 Both 404 when the project has chat off or the rank lacks `chat:read`. A room is named in the URL by its name, unique in its project; with none, a wide screen opens `general` and a phone shows the room list.
 

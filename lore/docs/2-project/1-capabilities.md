@@ -83,8 +83,8 @@ settings sections — then open **General ▸ Capabilities**. The page opens wit
 **General**: Activity, Chat, Prompts and Reports, with Reports' Quality option.
 Each pillar follows, a switch with the options that add a sidebar entry beneath
 it; Ship lists all its options there. Plan's other options are on **Settings ▸
-General ▸ Quests**, and **Block a release on a failing Must** on **Settings ▸
-General ▸ Requirements**.
+Quests**, and **Block a release on a failing Must** on **Settings ▸ Quests ▸
+Requirements**.
 
 ![The Capabilities tab of a project's settings](/screenshots/lore/capabilities-light.png)
 

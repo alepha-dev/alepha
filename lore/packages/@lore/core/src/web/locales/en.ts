@@ -536,6 +536,8 @@ export default {
   "project.settings.general.title": "Project",
   "project.settings.nav.general": "General",
   "project.settings.nav.members": "Members",
+  "project.settings.nav.quests": "Quests",
+  "project.settings.nav.bots": "Bots",
   "project.settings.nav.remember": "Remember",
   "project.settings.tab.details": "Details",
   "project.settings.tab.capabilities": "Capabilities",

@@ -17,15 +17,15 @@ that only the member who asked can approve.
 
 ## Creating a bot
 
-Open **Settings ▸ Members ▸ Bots**. The page lists `@lore`, the built-in
+Open **Settings ▸ Bots**. The page lists `@lore`, the built-in
 bot, then the project's own. Everyone who reads chat sees the list; creating,
 editing and deleting bots needs the `chat:agent` permission (**Create, edit and delete the project's bots** in the ranks table).
 
-The tab is there once the project can run a bot: it holds or borrows a
+The section is there once the project can run a bot: it holds or borrows a
 [machine](/lore/docs/project-hosts) that either has a session-capable
 [account](/lore/docs/project-accounts) with the `agent` capability or runs a
-host-signed-in runner such as Antigravity. The old address under
-**Settings ▸ Machines ▸ Bots** leads here.
+host-signed-in runner such as Antigravity. The old addresses under
+**Settings ▸ Members ▸ Bots** and **Settings ▸ Machines ▸ Bots** lead here.
 
 **New bot** asks for:
 
@@ -134,7 +134,7 @@ lists and edits bots and shows why they cannot answer yet.
 Each project bot remembers between conversations. Its memory is a folio named
 after it, in the project's **agents** folder, created with the bot: Jarvis's
 is **agents/Jarvis**. The folder wears a small robot in the folio tree, and the
-**Memory** link on the bot's row in **Settings ▸ Members ▸ Bots** opens the
+**Memory** link on the bot's row in **Settings ▸ Bots** opens the
 folio.
 
 - **It is read every time.** Whatever the folio says is included in the

@@ -127,9 +127,10 @@ export const ROUTES_SETTINGS = new Set([
   // Ship's page under Plan's section (#Q3703), missed here until #Q4063:
   // it rendered in the centred column under a "Plan" crumb.
   "projectSettingsErrors",
-  // Chat's bots (#E170), under Members since #Q5262, and their old place
-  // under Hosts, a redirect.
+  // Chat's bots (#E170), own Settings section since #Q5612, plus legacy
+  // redirects from Members (#Q5262) and Hosts (#Q4935).
   "projectSettingsBots",
+  "projectSettingsBotsUnderMembers",
   "projectSettingsBotsUnderHosts",
 ]);
 

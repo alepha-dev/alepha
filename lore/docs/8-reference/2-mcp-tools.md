@@ -480,7 +480,7 @@ Some of Lore is not reachable over MCP. Reach for the page or the
 | [Notifications](/lore/docs/project-notifications)                         | The bell. A comment naming someone reaches them.                                     |
 | Deleting a feedback report                                                | The Feedback page.                                                                   |
 | Deleting an error                                                         | The Errors page.                                                                     |
-| Error ignore rules                                                        | **Settings ▸ General ▸ Quests** (under **Errors**).                                  |
+| Error ignore rules                                                        | **Settings ▸ Quests** (under **Errors**).                                            |
 | Pushing a build                                                           | CI, with `lore artifacts push`.                                                      |
 | Building an app, or taking a deployed copy down                           | `lore deploy` and `lore apps destroy`.                                               |
 | Secrets of a deployed copy                                                | `lore secrets`, and the Environment tab.                                             |

@@ -314,7 +314,7 @@ describe("the leaf crumb of a detail page", () => {
     );
   });
 
-  it("renders Project › Settings › Machines for Machines, Accounts for Accounts (#Q5500), and Members for Bots (#Q5262)", async ({
+  it("renders Project › Settings › Machines for Machines, Accounts for Accounts (#Q5500), Quests for Quests, and Bots for Bots (#Q5612)", async ({
     expect,
   }) => {
     const { alepha } = await setup();
@@ -326,8 +326,11 @@ describe("the leaf crumb of a detail page", () => {
     expect(trail.title("projectSettingsAccounts", {})).toBe(
       "MCS › Settings › Accounts",
     );
+    expect(trail.title("projectSettingsWork", {})).toBe(
+      "MCS › Settings › Quests",
+    );
     expect(trail.title("projectSettingsBots", {})).toBe(
-      "MCS › Settings › Members",
+      "MCS › Settings › Bots",
     );
   });
 });
