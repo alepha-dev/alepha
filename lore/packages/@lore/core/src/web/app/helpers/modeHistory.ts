@@ -1,0 +1,72 @@
+const MEMORY = new Map<string, string>();
+const KEY_PREFIX = "lore:mode-path:";
+
+const storageKey = (projectSlug: string, modeKey: string) =>
+  `${KEY_PREFIX}${projectSlug}:${modeKey}`;
+
+/**
+ * Record the last visited path (pathname + search) for a project and sidebar
+ * mode, shared across the mode switch and the floating agent's Float button
+ * (#Q5577, #Q5579, #Q5580).
+ */
+export const rememberModePath = (
+  projectSlug: string,
+  modeKey: string,
+  path: string,
+): void => {
+  if (!projectSlug || !modeKey || !path.startsWith("/")) return;
+  const key = storageKey(projectSlug, modeKey);
+  MEMORY.set(key, path);
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.setItem(key, path);
+    }
+  } catch {
+    // Private browsing or quota errors fall back to in-memory storage.
+  }
+};
+
+/**
+ * Read the last remembered path for a project and sidebar mode, if any.
+ */
+export const lastModePath = (
+  projectSlug: string,
+  modeKey: string,
+): string | undefined => {
+  if (!projectSlug || !modeKey) return undefined;
+  const key = storageKey(projectSlug, modeKey);
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      const stored = sessionStorage.getItem(key);
+      if (stored && stored.startsWith("/")) {
+        MEMORY.set(key, stored);
+        return stored;
+      }
+    }
+  } catch {
+    // Fall back to in-memory storage below.
+  }
+  const cached = MEMORY.get(key);
+  return cached && cached.startsWith("/") ? cached : undefined;
+};
+
+/**
+ * Reset the in-memory and sessionStorage mode path history (for specs).
+ */
+export const clearModeHistory = (): void => {
+  MEMORY.clear();
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      const keys: string[] = [];
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const key = sessionStorage.key(i);
+        if (key?.startsWith(KEY_PREFIX)) keys.push(key);
+      }
+      for (const key of keys) {
+        sessionStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // Ignore storage errors in restricted environments.
+  }
+};

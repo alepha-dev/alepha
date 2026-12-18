@@ -1,0 +1,145 @@
+import {
+  cn,
+  Segmented,
+  type SegmentedOption,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@alepha/ui";
+import { useI18n } from "alepha/react/i18n";
+
+import type { ProjectModeContribution } from "../../registries/ProjectShellRegistry.ts";
+import type { ProjectShellContext } from "./capabilityNav.ts";
+
+export interface ProjectModeSwitchProps {
+  modes: ProjectModeContribution[];
+  activeMode: string;
+  context: ProjectShellContext;
+  onSelect: (mode: ProjectModeContribution) => void;
+}
+
+/**
+ * The Project / Chat / Agents segmented switch inside the project block at the
+ * top of the sidebar (#Q5577).
+ *
+ * Expanded, it renders a neutral frameless `Segmented` control; collapsed to
+ * the icon rail (`group-data-[collapsible=icon]`), it swaps to stacked icon
+ * buttons with tooltips so every mode stays one click away.
+ */
+const ProjectModeSwitch = (props: ProjectModeSwitchProps) => {
+  const { tr } = useI18n();
+
+  if (props.modes.length < 2) {
+    return null;
+  }
+
+  const options: SegmentedOption[] = props.modes.map((mode) => {
+    const label = tr(mode.labelKey);
+    const dot = mode.dot?.(props.context);
+    const count = mode.count?.(props.context);
+
+    return {
+      value: mode.key,
+      count,
+      label: dot ? (
+        <span className="inline-flex min-w-0 items-center gap-1">
+          <span className="truncate">{label}</span>
+          <span
+            data-slot="project-mode-dot"
+            data-state={dot}
+            className={cn(
+              "size-1.5 shrink-0 rounded-full",
+              dot === "waiting" ? "bg-warning-text" : "bg-success-text",
+            )}
+          />
+        </span>
+      ) : (
+        <span className="truncate">{label}</span>
+      ),
+    };
+  });
+
+  const handleChange = (nextKey: string) => {
+    if (nextKey === props.activeMode) return;
+    const target = props.modes.find((mode) => mode.key === nextKey);
+    if (target) props.onSelect(target);
+  };
+
+  return (
+    <>
+      <div className="group-data-[collapsible=icon]:hidden">
+        <Segmented
+          fullWidth
+          size="sm"
+          tone="neutral"
+          variant="ghost"
+          aria-label={tr("project.mode.switch")}
+          data-testid="project-mode-switch"
+          className="[&_[data-slot=segmented-count]]:ms-1 [&_[data-slot=segmented-item]]:px-1.5"
+          options={options}
+          value={props.activeMode}
+          onChange={handleChange}
+        />
+      </div>
+
+      <div
+        data-testid="project-mode-icons"
+        className="hidden group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:gap-1"
+      >
+        {props.modes.map((mode) => {
+          const Icon = mode.icon;
+          const active = mode.key === props.activeMode;
+          const label = tr(mode.labelKey);
+          const dot = mode.dot?.(props.context);
+          const count = mode.count?.(props.context);
+          const hasIndicator = dot !== undefined || count !== undefined;
+          const indicatorColor =
+            dot === "waiting"
+              ? "bg-warning-text"
+              : dot === "running"
+                ? "bg-success-text"
+                : "bg-primary";
+
+          return (
+            <Tooltip key={mode.key}>
+              <TooltipTrigger
+                render={
+                  <button
+                    type="button"
+                    aria-label={label}
+                    aria-pressed={active}
+                    data-testid={`project-mode-icon-${mode.key}`}
+                    data-active={active || undefined}
+                    onClick={() => handleChange(mode.key)}
+                    className={cn(
+                      "focus-visible:ring-ring/50 relative flex size-8 items-center justify-center rounded-md transition-colors outline-none focus-visible:ring-2",
+                      active
+                        ? "bg-hover text-foreground font-medium"
+                        : "text-muted-foreground hover:bg-hover-weak hover:text-foreground",
+                    )}
+                  />
+                }
+              >
+                <Icon className="size-4" />
+                {hasIndicator && (
+                  <span
+                    data-slot="project-mode-collapsed-dot"
+                    className={cn(
+                      "ring-sidebar absolute top-1 right-1 size-1.5 rounded-full ring-1",
+                      indicatorColor,
+                    )}
+                  />
+                )}
+              </TooltipTrigger>
+              <TooltipContent side="right">
+                {count !== undefined ? `${label} (${count})` : label}
+              </TooltipContent>
+            </Tooltip>
+          );
+        })}
+      </div>
+    </>
+  );
+};
+
+export default ProjectModeSwitch;

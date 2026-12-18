@@ -1,4 +1,5 @@
 import { AlephaError, type Atom } from "alepha";
+import { FolderKanban } from "lucide-react";
 import type { ComponentType } from "react";
 
 import {
@@ -60,6 +61,17 @@ export class ProjectShellRegistry {
   protected readonly crumbs: ProjectCrumbContribution[] = [];
   protected readonly asides: ProjectAsideContribution[] = [];
   protected readonly palette: ProjectPaletteContribution[] = [];
+  protected readonly modes: ProjectModeContribution[] = [
+    {
+      key: PROJECT_MODE_KEY,
+      labelKey: "project.mode.project",
+      icon: FolderKanban,
+      order: 0,
+      landingRoute: "projectDashboard",
+      activeOn: () => false,
+      enabled: () => true,
+    },
+  ];
 
   public registerNav(
     capability: CapabilityKey,
@@ -136,6 +148,44 @@ export class ProjectShellRegistry {
 
   public paletteContributions(): ProjectPaletteContribution[] {
     return this.palette;
+  }
+
+  /**
+   * Register a sidebar mode (such as Chat or Agents, #Q5577). Core registers
+   * the built-in `"project"` mode; feature modules register theirs from their
+   * shell service without core importing them.
+   */
+  public registerMode(mode: ProjectModeContribution): void {
+    if (this.modes.some((it) => it.key === mode.key)) {
+      throw new AlephaError(`Sidebar mode '${mode.key}' is registered twice`);
+    }
+    this.modes.push(mode);
+    this.modes.sort((a, b) => a.order - b.order);
+  }
+
+  /**
+   * Modes offered for this project and reader, in declared `order`.
+   */
+  public offeredModes(
+    project: ShellProject,
+    context: ProjectShellContext,
+  ): ProjectModeContribution[] {
+    return this.modes.filter((mode) => mode.enabled(project, context));
+  }
+
+  /**
+   * Active mode derived purely from the current route name. Any route not
+   * matched by a registered mode (including Settings) falls back to Project.
+   */
+  public modeFor(routeName: string): ProjectModeContribution {
+    const matched = this.modes.find(
+      (mode) => mode.key !== PROJECT_MODE_KEY && mode.activeOn(routeName),
+    );
+    return (
+      matched ??
+      this.modes.find((mode) => mode.key === PROJECT_MODE_KEY) ??
+      this.modes[0]!
+    );
   }
 
   /**
@@ -285,9 +335,55 @@ export class ProjectShellRegistry {
           section.tabs.flatMap((tab) => tab.reads ?? []),
         ),
         ...this.palette.flatMap((it) => it.reads ?? []),
+        ...this.modes.flatMap((it) => it.reads ?? []),
       ]),
     ];
   }
+}
+
+export const PROJECT_MODE_KEY = "project";
+
+export type ProjectModeDot = "running" | "waiting";
+
+/**
+ * One mode of the project sidebar switch (Project, Chat, Agents — #Q5577).
+ */
+export interface ProjectModeContribution {
+  key: string;
+  labelKey: string;
+  icon: ComponentType<{ className?: string }>;
+  order: number;
+  /**
+   * Route pushed the first time the mode is entered in a project (before the
+   * session remembers a deeper page for it).
+   */
+  landingRoute: string;
+  /**
+   * Predicate returning true while `routeName` belongs to this mode.
+   */
+  activeOn: (routeName: string) => boolean;
+  /**
+   * Capability, permission, and atom gate. Must be pure (read atoms via
+   * `context.get`, never hooks).
+   */
+  enabled: (project: ShellProject, context: ProjectShellContext) => boolean;
+  /**
+   * Atoms read by `enabled`, `count`, or `dot`, subscribed once by the shell.
+   */
+  reads?: Atom<any>[];
+  /**
+   * Optional unread/badge count rendered inside the mode's segment.
+   */
+  count?: (context: ProjectShellContext) => string | number | undefined;
+  /**
+   * Optional activity dot rendered inside the mode's segment label.
+   */
+  dot?: (context: ProjectShellContext) => ProjectModeDot | undefined;
+  /**
+   * Sidebar body component passed to `AppShell`'s `sidebarContent` while this
+   * mode is active. Omitted by the built-in `"project"` mode.
+   */
+  sidebar?: ComponentType;
 }
 
 /**

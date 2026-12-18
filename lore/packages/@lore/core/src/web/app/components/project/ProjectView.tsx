@@ -9,7 +9,11 @@ import { type CSSProperties, useEffect } from "react";
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
 import { pageCrumbAtom } from "../../atoms/pageCrumbAtom.ts";
 import { projectCreateOpenAtom } from "../../atoms/projectCreateOpenAtom.ts";
-import { ProjectShellRegistry } from "../../registries/ProjectShellRegistry.ts";
+import { lastModePath, rememberModePath } from "../../helpers/modeHistory.ts";
+import {
+  type ProjectModeContribution,
+  ProjectShellRegistry,
+} from "../../registries/ProjectShellRegistry.ts";
 import { ProjectTrail } from "../../services/ProjectTrail.ts";
 import HeaderActions from "../shared/header/HeaderActions.tsx";
 import HeaderRepositoryButton from "../shared/header/HeaderRepositoryButton.tsx";
@@ -25,6 +29,7 @@ import {
 import ProjectActionsCreateButton from "./ProjectActionsCreateButton.tsx";
 import ProjectAiContextPublisher from "./ProjectAiContextPublisher.tsx";
 import ProjectInboxButton from "./ProjectInboxButton.tsx";
+import ProjectModeSwitch from "./ProjectModeSwitch.tsx";
 import ProjectPageSkeleton from "./ProjectPageSkeleton.tsx";
 import ProjectRail from "./ProjectRail.tsx";
 import ProjectSwitcher from "./ProjectSwitcher.tsx";
@@ -69,6 +74,14 @@ const ProjectView = () => {
   useEffect(() => {
     if (title) setHead({ title });
   }, [title, setHead]);
+
+  const activeMode = shell.modeFor(name);
+  const currentPath = `${routerState.url.pathname}${routerState.url.search}`;
+  useEffect(() => {
+    if (!leaving && project && name) {
+      rememberModePath(project.slug, activeMode.key, currentPath);
+    }
+  }, [leaving, project, name, activeMode.key, currentPath]);
 
   if (!project) {
     return null;
@@ -213,6 +226,29 @@ const ProjectView = () => {
         "--lore-project-glow": projectAccentColor(project.slug),
       } as CSSProperties);
 
+  const offeredModes = shell.offeredModes(project, context);
+  const handleSelectMode = (mode: ProjectModeContribution) => {
+    if (mode.key === activeMode.key) return;
+    const remembered = lastModePath(projectSlug, mode.key);
+    if (remembered) {
+      void router.push(remembered);
+      return;
+    }
+    void router.push(mode.landingRoute, {
+      params: { projectSlug },
+    });
+  };
+  const modeSwitch =
+    offeredModes.length >= 2 ? (
+      <ProjectModeSwitch
+        modes={offeredModes}
+        activeMode={activeMode.key}
+        context={context}
+        onSelect={handleSelectMode}
+      />
+    ) : undefined;
+  const ActiveSidebar = activeMode.sidebar;
+
   // The trail is `ProjectTrail`'s, which the document title reads too
   // (#Q3408): one computation, so the header and the tab cannot disagree.
   const breadcrumbs = trail.crumbs(name, routerState.params);
@@ -261,8 +297,9 @@ const ProjectView = () => {
               navStyle="tiles"
               sidebarClassName="lore-project-sidebar"
               sidebarStyle={sidebarStyle}
-              brand={<ProjectSwitcher />}
+              brand={<ProjectSwitcher modeSwitch={modeSwitch} />}
               nav={nav}
+              sidebarContent={ActiveSidebar ? <ActiveSidebar /> : undefined}
               footerNav={footerNav}
               breadcrumbs={breadcrumbs}
               topbarActions={

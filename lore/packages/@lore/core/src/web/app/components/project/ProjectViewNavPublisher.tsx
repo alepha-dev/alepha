@@ -9,7 +9,10 @@ import {
   type ProjectNavEntry,
   projectNavAtom,
 } from "../../atoms/projectNavAtom.ts";
-import { ProjectShellRegistry } from "../../registries/ProjectShellRegistry.ts";
+import {
+  PROJECT_MODE_KEY,
+  ProjectShellRegistry,
+} from "../../registries/ProjectShellRegistry.ts";
 import { useAtomsVersion } from "../shared/useAtomsVersion.ts";
 
 export interface ProjectViewNavPublisherProps {
@@ -71,7 +74,9 @@ export interface ProjectViewNavPublisherProps {
  */
 const ProjectViewNavPublisher = (props: ProjectViewNavPublisherProps) => {
   const { tr } = useI18n();
-  const router = useRouter();
+  // Untyped on purpose: resolves landingRoute names registered by feature
+  // modules (`chat`, `agents`) that core's router registry does not declare.
+  const router = useRouter<any>();
   const [, setProjectNav] = useStore(projectNavAtom);
   const [project] = useStore(currentProjectAtom);
   const alepha = useAlepha();
@@ -120,6 +125,30 @@ const ProjectViewNavPublisher = (props: ProjectViewNavPublisherProps) => {
       )
     : [];
 
+  const navPageHrefs = new Set(navPages.map((entry) => entry.href));
+  const navModes: ProjectNavEntry[] = project
+    ? shell
+        .offeredModes(project, {
+          routeName: "",
+          params: {},
+          get: (atom) => alepha.store.get(atom),
+        })
+        .filter((mode) => mode.key !== PROJECT_MODE_KEY)
+        .flatMap((mode): ProjectNavEntry[] => {
+          const href = router.path(mode.landingRoute, {
+            params: { projectSlug: project.slug },
+          });
+          if (navPageHrefs.has(href)) return [];
+          return [
+            {
+              label: tr(mode.labelKey),
+              href,
+              kind: "page",
+            },
+          ];
+        })
+    : [];
+
   const navInbox: ProjectNavEntry[] = project
     ? [
         {
@@ -132,7 +161,7 @@ const ProjectViewNavPublisher = (props: ProjectViewNavPublisherProps) => {
       ]
     : [];
 
-  const entries = [...navPages, ...navInbox, ...navInstances];
+  const entries = [...navPages, ...navModes, ...navInbox, ...navInstances];
 
   // Keyed on the CONTENT, not the array: `entries` is rebuilt on every render,
   // so an effect depending on its identity would set the atom, re-render, and
