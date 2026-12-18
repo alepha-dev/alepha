@@ -13,6 +13,7 @@ import { ArtifactCommand } from "./commands/ArtifactCommand.ts";
 import { AttachmentCommand } from "./commands/AttachmentCommand.ts";
 import { ChannelCommand } from "./commands/ChannelCommand.ts";
 import { ChatCommand } from "./commands/ChatCommand.ts";
+import { CiCommand } from "./commands/CiCommand.ts";
 import { CodeCommand } from "./commands/CodeCommand.ts";
 import { CommitsCommand } from "./commands/CommitsCommand.ts";
 import { DashboardCommand } from "./commands/DashboardCommand.ts";
@@ -146,6 +147,7 @@ export const AlephaLoreCli = $module({
     EpicCommand,
     AreaCommand,
     ChatCommand,
+    CiCommand,
     PersonaCommand,
     UseCaseCommand,
     RequirementCommand,

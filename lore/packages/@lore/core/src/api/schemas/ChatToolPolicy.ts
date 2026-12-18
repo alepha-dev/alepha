@@ -79,6 +79,7 @@ export class ChatToolPolicy {
     chat_message_list: ChatToolPolicy.ROOM,
     chat_message_send: ChatToolPolicy.ROOM,
     chat_room_list: ChatToolPolicy.ROOM,
+    ci_run: ChatToolPolicy.HOST,
     code_status_set: ChatToolPolicy.MERGE,
     feedback_attachment_get: ChatToolPolicy.FILES,
     feedback_comment_add: ChatToolPolicy.REPORTER,

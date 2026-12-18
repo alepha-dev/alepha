@@ -3,6 +3,8 @@ import {
   type BuiltinPrompt,
   ChatSkillDirectory,
   type ChatSkillSummary,
+  CodeForgeRegistry,
+  ProjectRepositoryService,
   ProjectRoster,
   ProjectSecurityService,
   type PromptArgItem,
@@ -57,6 +59,8 @@ export class PromptService {
   protected readonly roster = $inject(ProjectRoster);
   protected readonly agents = $inject(AgentJobs);
   protected readonly chatSkills = $inject(ChatSkillDirectory);
+  protected readonly forges = $inject(CodeForgeRegistry);
+  protected readonly projectRepos = $inject(ProjectRepositoryService);
 
   constructor() {
     // A pull request is a number in the project's repository, recorded on a
@@ -182,20 +186,20 @@ export class PromptService {
    * name. A built-in the project cannot use (`needs`) is left out.
    */
   public async list(projectId: number): Promise<PromptResource[]> {
-    const [rows, codeProvider] = await Promise.all([
+    const [rows, promptContext] = await Promise.all([
       this.rows.findMany({
         where: { projectId: { eq: projectId } },
       }),
-      this.codeProviderOf(projectId),
+      this.promptContextOf(projectId),
     ]);
     const byName = new Map(rows.map((row) => [row.name, row]));
     const builtins = (await this.usable(projectId)).map((builtin) =>
-      this.toResource(builtin, byName.get(builtin.name), codeProvider),
+      this.toResource(builtin, byName.get(builtin.name), promptContext),
     );
     const custom = rows
       .filter((row) => !row.builtin)
       .sort((a, b) => a.name.localeCompare(b.name))
-      .map((row) => this.toResource(undefined, row, codeProvider));
+      .map((row) => this.toResource(undefined, row, promptContext));
     return [...builtins, ...custom];
   }
 
@@ -212,11 +216,11 @@ export class PromptService {
   }
 
   public async get(projectId: number, name: string): Promise<PromptResource> {
-    const [{ builtin, row }, codeProvider] = await Promise.all([
+    const [{ builtin, row }, promptContext] = await Promise.all([
       this.find(projectId, name),
-      this.codeProviderOf(projectId),
+      this.promptContextOf(projectId),
     ]);
-    return this.toResource(builtin, row, codeProvider);
+    return this.toResource(builtin, row, promptContext);
   }
 
   /**
@@ -228,12 +232,12 @@ export class PromptService {
     projectId: number,
     name: string,
   ): Promise<{ prompt: PromptResource; timeoutSet?: number }> {
-    const [{ builtin, row }, codeProvider] = await Promise.all([
+    const [{ builtin, row }, promptContext] = await Promise.all([
       this.find(projectId, name),
-      this.codeProviderOf(projectId),
+      this.promptContextOf(projectId),
     ]);
     return {
-      prompt: this.toResource(builtin, row, codeProvider),
+      prompt: this.toResource(builtin, row, promptContext),
       timeoutSet: row?.timeoutSeconds ?? undefined,
     };
   }
@@ -315,7 +319,7 @@ export class PromptService {
       }
     }
     await this.assertWhere(projectId, body, row);
-    const codeProvider = await this.codeProviderOf(projectId);
+    const promptContext = await this.promptContextOf(projectId);
     const patch: Record<string, unknown> = {
       ...this.wherePatch(body),
       ...(body.source === undefined ? {} : { source: body.source }),
@@ -341,7 +345,7 @@ export class PromptService {
       // triggers read this service.
       ...this.alepha
         .inject(PromptTriggers)
-        .patch(this.toResource(builtin, row, codeProvider), row, body),
+        .patch(this.toResource(builtin, row, promptContext), row, body),
     };
     // A trigger runs as its owner: whoever set it last owns it.
     if (
@@ -370,12 +374,12 @@ export class PromptService {
         createdBy: user.id,
         ...(patch as Partial<Prompt>),
       });
-      return this.toResource(builtin, created, codeProvider);
+      return this.toResource(builtin, created, promptContext);
     }
     const updated = Object.keys(patch).length
       ? await this.rows.updateById(row.id, patch as never)
       : row;
-    return this.toResource(builtin, updated, codeProvider);
+    return this.toResource(builtin, updated, promptContext);
   }
 
   /**
@@ -828,20 +832,33 @@ export class PromptService {
     return normalized;
   }
 
-  protected async codeProviderOf(
-    projectId: number,
-  ): Promise<CodeProvider | undefined> {
+  protected async promptContextOf(projectId: number): Promise<{
+    codeProvider?: CodeProvider;
+    hasCiPipelines?: boolean;
+  }> {
     const project = await this.projects.findOne(
       { where: { id: { eq: projectId } } },
       { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
     );
-    return project?.repositoryProvider ?? undefined;
+    const codeProvider = project?.repositoryProvider ?? undefined;
+    if (codeProvider !== "lore") {
+      return { codeProvider };
+    }
+    const conn = await this.projectRepos
+      .latestOf(projectId)
+      .catch(() => undefined);
+    const forge = conn ? this.forges.get(conn.codeProvider) : undefined;
+    const hasCiPipelines =
+      conn && forge?.hasCiPipelines
+        ? await forge.hasCiPipelines(conn).catch(() => false)
+        : false;
+    return { codeProvider, hasCiPipelines };
   }
 
   public toResource(
     builtin: BuiltinPrompt | undefined,
     row: Prompt | undefined,
-    codeProvider?: CodeProvider,
+    context?: { codeProvider?: CodeProvider; hasCiPipelines?: boolean },
   ): PromptResource {
     return {
       name: builtin?.name ?? row!.name,
@@ -850,7 +867,10 @@ export class PromptService {
       description: builtin?.description ?? row?.description ?? "",
       args: builtin?.args ?? row?.args ?? [],
       text: builtin
-        ? (builtin.textFor?.({ codeProvider }) ?? builtin.text)
+        ? (builtin.textFor?.({
+            codeProvider: context?.codeProvider,
+            hasCiPipelines: context?.hasCiPipelines,
+          }) ?? builtin.text)
         : (row?.text ?? ""),
       source: row?.source ?? builtin?.source ?? "read",
       ...(row?.ref ? { ref: row.ref } : {}),

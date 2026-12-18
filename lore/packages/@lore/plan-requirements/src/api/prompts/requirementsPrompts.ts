@@ -126,6 +126,7 @@ ${severalRunsRule}`;
 
 export const writeUseCaseSpecPromptTextFor = (context: {
   codeProvider?: CodeProvider;
+  hasCiPipelines?: boolean;
 }): string => {
   const isLore = context.codeProvider === "lore";
   return `Write the end-to-end spec of use case {{useCase.reference}}, "{{useCase.title}}", of the Lore project "{{project}}" ({{useCase.url}}).
@@ -141,7 +142,7 @@ Acceptance criteria:
 3. Sign in as {{useCase.persona}} with the \`loginAs\` fixture of \`@alepha/lore/playwright/fixtures\` (\`import { expect, test } from "@alepha/lore/playwright/fixtures"\`): \`await loginAs()\` signs a test tagged \`@U{{useCase.number}}\` in as the use case's first actor, \`await loginAs("A2")\` as another persona, through a sign-in URL Lore mints for the copy under test (\`LORE_URL\`, \`LORE_API_KEY\` an ordinary API key, \`LORE_PROJECT\`, \`LORE_APP\`, \`LORE_ENV\`). Never an account the test creates, never a committed password; \`saveStorageState\` saves one browser state per persona for a setup project.
 4. Run the project's local checks, push, and open a pull request into main${isLore ? " with `pr_create`" : ""}. If the project verifies on CI, the run on the pull request is the source of truth: fix and push until it is green.
 5. Before it lands, start a sub-agent to review the pull request: give it the diff against main, the use case with its criteria, and the repository's AGENTS.md or CLAUDE.md, never your own reasoning. Ask it for a criterion a test does not really check, a test that passes for the wrong reason, and anything the repository's instructions require. Fix each finding that holds in the same commit, and push.
-6. Then ${landingRule({ base: "main", indent: "   ", codeProvider: context.codeProvider })}
+6. Then ${landingRule({ base: "main", indent: "   ", codeProvider: context.codeProvider, hasCiPipelines: context.hasCiPipelines })}
 7. Record the spec's path and tag on the use case with \`usecase_update\` (automatedTestPath, automatedTestTag), and end with the pull request's link.`;
 };
 
