@@ -22,10 +22,12 @@ export class ChatAudience {
   protected readonly roomMembers = $repository(chatRoomMembers);
 
   public async of(room: ChatRoom): Promise<string[]> {
-    const readers = await this.readers(room.projectId);
     if (room.personalOf) {
-      return readers.includes(room.personalOf) ? [room.personalOf] : [];
+      return (await this.canReadChat(room.projectId, room.personalOf))
+        ? [room.personalOf]
+        : [];
     }
+    const readers = await this.readers(room.projectId);
     if (!room.private) {
       return readers;
     }
@@ -52,8 +54,7 @@ export class ChatAudience {
     const projectIds = [...new Set(rooms.map((room) => room.projectId))];
     const canReadProject = new Map<number, boolean>();
     for (const projectId of projectIds) {
-      const readers = await this.readers(projectId);
-      canReadProject.set(projectId, readers.includes(userId));
+      canReadProject.set(projectId, await this.canReadChat(projectId, userId));
     }
 
     const privateRoomIds: string[] = [];
@@ -83,6 +84,31 @@ export class ChatAudience {
       }
     }
     return allowed;
+  }
+
+  /**
+   * Single-member `chat:read` check (#Q5607): reads only the target member's
+   * membership and rank instead of scanning every project member and rank.
+   */
+  protected async canReadChat(
+    projectId: number,
+    userId: string,
+  ): Promise<boolean> {
+    const organizationId = await this.security.organizationIdOf(projectId);
+    const membership = await this.security.members.findOne({
+      where: {
+        organizationId: { eq: organizationId },
+        userId: { eq: userId },
+      },
+    });
+    if (!membership) return false;
+    const ranks = this.alepha.inject(RankService);
+    const permissions =
+      (await ranks.permissionsOf(
+        organizationId,
+        membership.rank ?? "member",
+      )) ?? [];
+    return ranks.grants(permissions, "chat:read");
   }
 
   /**

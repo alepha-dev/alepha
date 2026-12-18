@@ -2,6 +2,7 @@ import {
   AgentAccountService,
   type AgentHostRef,
   HostJobs,
+  ProjectSecurityService,
 } from "@lore/core/api";
 import {
   AGENT_IDS,
@@ -11,6 +12,7 @@ import {
   agentSupportsChat,
   jobRepositoryOf,
   modelBelongsTo,
+  type Project,
   projects,
 } from "@lore/core/schemas";
 import { $inject } from "alepha";
@@ -48,6 +50,16 @@ export interface ChatAgentEngineResolved {
   agent: string;
   model?: string;
   source: ChatAgentSource;
+  /**
+   * The project row loaded while resolving the engine, reused by downstream
+   * preamble and job launch paths so they do not re-query `projects` (#Q5607).
+   */
+  project?: Project;
+  /**
+   * Resolved git repository URL (`null` when none), forwarded to
+   * `AgentJobs.start` so it skips a duplicate repository lookup (#Q5607).
+   */
+  repository: string | null;
 }
 
 /**
@@ -107,9 +119,10 @@ export class ChatAgentEngine {
       "hostId" | "agentAccountId" | "agent" | "model" | "source"
     > | null,
   ): Promise<ChatAgentEngineResult> {
-    const project = await this.projects.findOne({
-      where: { id: { eq: projectId } },
-    });
+    const project = await this.projects.findOne(
+      { where: { id: { eq: projectId } } },
+      { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
+    );
     const hosts = await this.hostJobs.agentHosts(projectId);
 
     // 1. Resolve Agent host.
@@ -128,6 +141,7 @@ export class ChatAgentEngine {
       host = await this.hostJobs.defaultAgentHost(
         projectId,
         project?.defaultMachineId,
+        hosts,
       );
       if (!host) {
         return {
@@ -188,7 +202,7 @@ export class ChatAgentEngine {
       // 1) project's default host agent (#Q4914) if chat-capable,
       // 2) project's default agent account,
       // 3) zero-account fallback to first signed-in chat-capable host agent.
-      const defaultAgent = await this.agentAccounts.defaultAgentOf(projectId);
+      const defaultAgent = project?.defaultAgent ?? undefined;
       if (defaultAgent && agentSupportsChat(defaultAgent)) {
         hostLoginCli = defaultAgent;
       } else {
@@ -266,10 +280,11 @@ export class ChatAgentEngine {
     }
 
     // 4. Resolve source (`read` when project has a git remote, else `none`).
-    const hasRepo =
+    const repository =
       jobRepositoryOf(project?.repositoryUrl, {
         provider: project?.repositoryProvider,
-      }) !== undefined;
+      }) ?? null;
+    const hasRepo = repository !== null;
     const source: ChatAgentSource =
       agent?.source ??
       ChatAgentEngine.defaultSource(
@@ -299,6 +314,8 @@ export class ChatAgentEngine {
       agent: cli,
       ...(model ? { model } : {}),
       source,
+      ...(project ? { project } : {}),
+      repository,
     };
   }
 

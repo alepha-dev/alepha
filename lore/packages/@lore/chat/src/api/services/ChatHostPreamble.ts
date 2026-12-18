@@ -3,10 +3,13 @@ import {
   ProjectRoster,
   ProjectSecurityService,
 } from "@lore/core/api";
-import { jobRepositoryOf, projects } from "@lore/core/schemas";
-import { $inject } from "alepha";
+import { jobRepositoryOf, type Project, projects } from "@lore/core/schemas";
+import { $inject, Alepha } from "alepha";
 import { FileService } from "alepha/api/files";
-import { RankService } from "alepha/api/organizations";
+import {
+  currentOrganizationRankAtom,
+  RankService,
+} from "alepha/api/organizations";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
@@ -54,6 +57,7 @@ export class ChatHostPreamble {
    */
   public static readonly MEMORY_CAP = 8000;
 
+  protected readonly alepha = $inject(Alepha);
   protected readonly projects = $repository(projects);
   protected readonly messages = $repository(chatMessages);
   protected readonly files = $inject(FileService);
@@ -83,6 +87,7 @@ export class ChatHostPreamble {
     prevLastMessageId?: string;
     pageContext?: ChatPageContext;
     sourceChanged?: "read" | "none";
+    project?: Project;
   }): Promise<string> {
     const turnBody = await this.buildTurnInput({
       room: input.room,
@@ -102,6 +107,7 @@ export class ChatHostPreamble {
     }
     const preamble = await this.buildFirstTurnPreamble({
       projectId: input.room.projectId,
+      project: input.project,
       source: input.source,
       user: input.user,
       agent: input.agent,
@@ -119,14 +125,17 @@ export class ChatHostPreamble {
    */
   public async buildFirstTurnPreamble(input: {
     projectId: number;
+    project?: Project;
     source: "read" | "none";
     user: UserAccountToken;
     agent?: ChatAgent;
     where?: "room" | "panel";
   }): Promise<string> {
-    const project = await this.projects.findOne({
-      where: { id: { eq: input.projectId } },
-    });
+    const project =
+      input.project ??
+      (await this.projects.findOne({
+        where: { id: { eq: input.projectId } },
+      }));
     const repository = jobRepositoryOf(project?.repositoryUrl, {
       provider: project?.repositoryProvider,
     });
@@ -168,6 +177,17 @@ export class ChatHostPreamble {
 
     const sections: string[] = [whereBlock, rulesBlock];
 
+    // Resolve capabilities and user permissions once for memory + skills (#Q5607).
+    const capabilities = await this.security.capabilitiesOf(input.projectId);
+    const hasRemember =
+      Boolean(input.agent) &&
+      this.security.hasCapability(capabilities, "remember");
+    const hasPrompts = this.security.hasCapability(capabilities, "prompts");
+    const permissions =
+      (hasRemember || hasPrompts) && project?.organizationId
+        ? await this.userPermissions(project.organizationId, input.user)
+        : undefined;
+
     if (input.agent) {
       const where = input.where ?? "room";
       const intro =
@@ -183,10 +203,10 @@ export class ChatHostPreamble {
       sections.push(personaParts.join("\n\n"));
 
       const memoryBlock = await this.buildMemorySection(
-        project?.organizationId,
         input.projectId,
         input.agent,
-        input.user,
+        capabilities,
+        permissions,
       );
       if (memoryBlock) {
         sections.push(memoryBlock);
@@ -194,9 +214,9 @@ export class ChatHostPreamble {
     }
 
     const skillsBlock = await this.buildSkillsSection(
-      project?.organizationId,
       input.projectId,
-      input.user,
+      capabilities,
+      permissions,
       input.agent?.tools ?? undefined,
     );
     if (skillsBlock) {
@@ -295,31 +315,57 @@ export class ChatHostPreamble {
   }
 
   /**
+   * Resolves the member's effective permissions in `organizationId` once for
+   * the whole preamble (#Q5607), reusing `currentOrganizationRankAtom` when
+   * already populated by `$ownsProject`.
+   */
+  protected async userPermissions(
+    organizationId: string,
+    user: UserAccountToken,
+  ): Promise<string[]> {
+    if (user.ownership === false) return ["*"];
+    const current = this.alepha.store.get(currentOrganizationRankAtom);
+    if (current?.organizationId === organizationId) {
+      return current.permissions;
+    }
+    const membership = await this.security.members.findOne({
+      where: {
+        organizationId: { eq: organizationId },
+        userId: { eq: user.id },
+      },
+    });
+    if (!membership) return [];
+    return (
+      (await this.ranks.permissionsOf(
+        organizationId,
+        membership.rank ?? "member",
+      )) ?? []
+    );
+  }
+
+  /**
    * Reads the agent's memory folio when Remember is on and the member holds
    * `folio:read` (#Q4612, #Q4895).
    */
   protected async buildMemorySection(
-    organizationId: string | undefined,
     projectId: number,
     agent: ChatAgent,
-    user: UserAccountToken,
+    capabilities: Awaited<ReturnType<ProjectSecurityService["capabilitiesOf"]>>,
+    permissions: string[] | undefined,
   ): Promise<string | undefined> {
-    if (!organizationId) return undefined;
-    const capabilities = await this.security.capabilitiesOf(projectId);
+    if (!permissions) return undefined;
     if (!this.security.hasCapability(capabilities, "remember")) {
       return undefined;
     }
-    const canRead = await this.ranks.can(organizationId, "folio:read", user);
-    if (!canRead) return undefined;
+    if (!this.ranks.grants(permissions, "folio:read")) return undefined;
 
-    const [memory, canWrite] = await Promise.all([
+    const canWrite = this.ranks.grants(permissions, "folio:write");
+    const memory =
       agent.memoryFolioId && this.memory.read
-        ? this.memory
+        ? await this.memory
             .read(projectId, agent.memoryFolioId)
             .catch(() => undefined)
-        : Promise.resolve(undefined),
-      this.ranks.can(organizationId, "folio:write", user),
-    ]);
+        : undefined;
     const notes = memory?.content.trim();
     if (!notes && !canWrite) return undefined;
 
@@ -344,6 +390,9 @@ export class ChatHostPreamble {
   public async availableSkills(
     projectId: number,
     allowedTools?: string[],
+    capabilities?: Awaited<
+      ReturnType<ProjectSecurityService["capabilitiesOf"]>
+    >,
   ): Promise<
     Array<{
       name: string;
@@ -351,8 +400,9 @@ export class ChatHostPreamble {
       args: Array<{ name: string; type: string }>;
     }>
   > {
-    const capabilities = await this.security.capabilitiesOf(projectId);
-    if (!this.security.hasCapability(capabilities, "prompts")) {
+    const caps =
+      capabilities ?? (await this.security.capabilitiesOf(projectId));
+    if (!this.security.hasCapability(caps, "prompts")) {
       return [];
     }
     const allowSet =
@@ -376,12 +426,11 @@ export class ChatHostPreamble {
    * rule when the member holds `prompt:manage` (#Q4901).
    */
   protected async buildSkillsSection(
-    organizationId: string | undefined,
     projectId: number,
-    user: UserAccountToken,
+    capabilities: Awaited<ReturnType<ProjectSecurityService["capabilitiesOf"]>>,
+    permissions: string[] | undefined,
     allowedTools?: string[],
   ): Promise<string | undefined> {
-    const capabilities = await this.security.capabilitiesOf(projectId);
     if (!this.security.hasCapability(capabilities, "prompts")) {
       return undefined;
     }
@@ -390,12 +439,15 @@ export class ChatHostPreamble {
         ? new Set(allowedTools)
         : undefined;
     const canCreatePrompt = !allowSet || allowSet.has("prompt_create");
-    const [skills, canManagePrompts] = await Promise.all([
-      this.availableSkills(projectId, allowedTools),
-      canCreatePrompt && organizationId
-        ? this.ranks.can(organizationId, "prompt:manage", user)
-        : Promise.resolve(false),
-    ]);
+    const skills = await this.availableSkills(
+      projectId,
+      allowedTools,
+      capabilities,
+    );
+    const canManagePrompts =
+      canCreatePrompt && permissions
+        ? this.ranks.grants(permissions, "prompt:manage")
+        : false;
     const parts: string[] = [];
     if (skills.length > 0) {
       const list = skills
