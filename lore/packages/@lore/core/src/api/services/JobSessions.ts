@@ -72,12 +72,26 @@ export interface JobSessionPromptBridge {
 }
 
 /**
- * Core port connecting `@lore/prompts` and `HostJobController` to `@lore/chat`'s
- * `JobSessionService` with zero cross-package imports (#E236, #Q5597, #Q5598).
+ * Deep-link target for a `kind: "ci"` host job (`Code > CI > Run`), filled by
+ * `@lore/build`'s `CiOrchestratorService` so `/jobs/:jobId` redirects and job
+ * tables open CI runs directly (#E236, #Q5600).
+ */
+export interface JobCiRunTarget {
+  repoSlug: string;
+  runId: string;
+}
+
+/**
+ * Core port connecting `@lore/prompts`, `@lore/build`, and `HostJobController`
+ * to `@lore/chat`'s `JobSessionService` with zero cross-package imports
+ * (#E236, #Q5597, #Q5598, #Q5600).
  */
 export class JobSessions {
   protected handler?: JobSessionHandler;
   protected promptBridge?: JobSessionPromptBridge;
+  protected ciRunResolver?: (
+    jobIds: string[],
+  ) => Promise<Map<string, JobCiRunTarget>>;
 
   public register(handler: JobSessionHandler): void {
     if (this.handler) {
@@ -93,6 +107,12 @@ export class JobSessions {
       );
     }
     this.promptBridge = bridge;
+  }
+
+  public registerCiRunResolver(
+    resolver: (jobIds: string[]) => Promise<Map<string, JobCiRunTarget>>,
+  ): void {
+    this.ciRunResolver = resolver;
   }
 
   public get available(): boolean {
@@ -114,6 +134,13 @@ export class JobSessions {
   public async roomIdsForJobs(jobIds: string[]): Promise<Map<string, string>> {
     if (!this.handler || jobIds.length === 0) return new Map();
     return this.handler.roomIdsForJobs(jobIds);
+  }
+
+  public async ciRunTargetsForJobs(
+    jobIds: string[],
+  ): Promise<Map<string, JobCiRunTarget>> {
+    if (!this.ciRunResolver || jobIds.length === 0) return new Map();
+    return this.ciRunResolver(jobIds);
   }
 
   public async permissionForJob(

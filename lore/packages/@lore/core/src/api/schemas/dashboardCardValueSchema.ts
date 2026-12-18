@@ -157,6 +157,7 @@ export const dashboardCardValueSchema = z.object({
             projectId: z.integer(),
             number: z.integer().min(1),
             jobId: z.uuid().optional(),
+            sessionRoomId: z.string().optional(),
             projectSlug: z.string().optional(),
           })
           .optional(),

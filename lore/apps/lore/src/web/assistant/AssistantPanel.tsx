@@ -127,11 +127,8 @@ const AssistantPanel = () => {
     setStatusAtom,
   ]);
 
-  const canReadMachine = !!project && canInProject(project, "machine:read");
   const chat = useAssistantChat({
     projectId: projectId ?? 0,
-    projectSlug: project?.slug,
-    canReadMachine,
     agentId: effectiveAgentId,
     invalidates: refresh.invalidates,
     onToolsRan: refresh.onToolsRan,
@@ -209,11 +206,11 @@ const AssistantPanel = () => {
         });
       },
       invalidates: [
-        ["assistant-session", projectId, chat.conversationId, agent?.id],
-        ["assistant-conversations", projectId, agent?.id],
+        ["assistant-session", projectId, chat.conversationId],
+        ["assistant-conversations", projectId, effectiveAgentId],
       ],
     },
-    [assistantApi, projectId, chat.conversationId, agent?.id],
+    [assistantApi, projectId, chat.conversationId, effectiveAgentId],
   );
   const restartAction = useAction(
     {
@@ -224,21 +221,28 @@ const AssistantPanel = () => {
         });
       },
       invalidates: [
-        ["assistant-session", projectId, chat.conversationId, agent?.id],
-        ["assistant-conversations", projectId, agent?.id],
+        ["assistant-session", projectId, chat.conversationId],
+        ["assistant-conversations", projectId, effectiveAgentId],
       ],
     },
-    [assistantApi, projectId, chat.conversationId, agent?.id],
+    [assistantApi, projectId, chat.conversationId, effectiveAgentId],
   );
+  const urlConversationId =
+    routerState.name === "projectAgentConversation"
+      ? (routerState.params.conversationId as string | undefined)
+      : undefined;
+  const waitingForUrlConversation =
+    Boolean(urlConversationId) && chat.conversationId !== urlConversationId;
   const sessionQuery = useQuery(
     {
-      key: [
-        "assistant-session",
-        projectId,
-        chat.conversationId,
-        effectiveAgentId,
-      ],
-      enabled: available && (open || onAgentsRoute) && (projectId ?? 0) > 0,
+      key: chat.conversationId
+        ? ["assistant-session", projectId, chat.conversationId]
+        : ["assistant-session", projectId, undefined, effectiveAgentId],
+      enabled:
+        available &&
+        (open || onAgentsRoute) &&
+        (projectId ?? 0) > 0 &&
+        !waitingForUrlConversation,
       handler: () =>
         assistantApi.getAssistantSession({
           params: { projectId: projectId! },
@@ -631,10 +635,7 @@ const AssistantPanel = () => {
 
   const renderMessageActions = (item: AiChatItem) => {
     if (!project) return null;
-    const jobId = chat.jobIdByMessageId[item.id];
-    const jobUrl =
-      canReadMachine && jobId ? `/${project.slug}/jobs/${jobId}` : undefined;
-    return <AssistantMessageActions content={item.content} jobUrl={jobUrl} />;
+    return <AssistantMessageActions content={item.content} />;
   };
 
   const firstUser = chat.messages.find(

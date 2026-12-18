@@ -303,7 +303,11 @@ describe("fix-pr built-in prompt and PR repair actions (#Q5545)", () => {
       { user: w.owner },
     );
     expect(reviewView.fixing).toEqual([
-      { number: 301, jobId: fixStarted.jobId },
+      {
+        number: 301,
+        jobId: fixStarted.jobId,
+        sessionRoomId: expect.any(String),
+      },
     ]);
     expect(reviewView.pullRequests?.[0]?.skipped).toBe(true);
     expect(reviewView.defaultBranch).toBe("main");
@@ -540,7 +544,13 @@ describe("fix-pr built-in prompt and PR repair actions (#Q5545)", () => {
       { params: { jobId: endedJob.id } },
       { user: w.owner },
     );
-    expect(jobActive.fixing).toEqual([{ number: 201, jobId: started.jobId }]);
+    expect(jobActive.fixing).toEqual([
+      {
+        number: 201,
+        jobId: started.jobId,
+        sessionRoomId: expect.any(String),
+      },
+    ]);
     expect(jobActive.landing).toBeUndefined();
 
     // While fix-pr runs natively on pr.headRef, Needs You clears #201 because

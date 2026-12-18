@@ -1026,6 +1026,7 @@ export {
 } from "./services/ChatSkillDirectory.ts";
 export { HostJobs } from "./services/HostJobs.ts";
 export {
+  type JobCiRunTarget,
   type JobSessionHandler,
   type JobSessionPromptBridge,
   type JobSessionRef,

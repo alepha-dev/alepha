@@ -4,7 +4,8 @@ A prompt is a ready-made instruction for a coding agent: "review this epic",
 "work on this quest", "triage the inbox". You can **copy** it, filled in for
 the item you picked, and paste it into your agent. When the project has an
 [Agent host](/lore/docs/agents-jobs), you can also **run** it there: Lore
-starts the agent on the host and you read what it did on the job's page.
+starts the agent on the host and streams its progress into a shared **`Job`**
+session in **Agents** mode (`/<project>/agents/<sessionId>`).
 
 ## Turning Prompts on
 
@@ -268,9 +269,11 @@ live running dot, and announces the job's name again when it ends. Clicking it
 opens an upward list of the project's jobs in flight and those that ended in
 the last 15 minutes, each with its host, its time and, while it runs, the last
 line of its transcript; a row opens the job in a panel beside the page, its
-transcript live, and **Open job** leads to its page, where the agent's final
-reply is the first thing once the job ends. **Run again** on a job's page opens
-the new job's page. See [Agent jobs](/lore/docs/agents-jobs).
+transcript live, and **Open job** opens its **`Job`** session in **Agents**
+mode, where you can watch live tool steps and inline child CI cards, steer a
+running job with messages or files, or reply afterward to resume in the same
+workspace and branch. **Run again** in the session toolbar starts and opens the
+new **`Job`** session. See [Agent jobs](/lore/docs/agents-jobs).
 
 A prompt that takes a **member** emails its final reply to that member when
 the run succeeds: **Weekly status** run every Monday lands in your mailbox.

@@ -4,6 +4,7 @@ import {
   canInProject,
   currentProjectAtom,
   hasCapability,
+  jobHref,
   ResourceRailRegistry,
   type ResourceRailSubject,
 } from "@lore/core/web";
@@ -265,9 +266,11 @@ const CodePullRequestRail = (props: CodePullRequestRailProps) => {
           </div>
           <ul className="flex flex-col gap-2 text-xs">
             {jobs.map((job) => {
-              const jobHref = router.path("projectJob", {
-                params: { projectSlug: project.slug, jobId: job.id },
-              }) as `/${string}`;
+              const href = job.sessionRoomId
+                ? jobHref(project.slug, job)
+                : (router.path("projectJob", {
+                    params: { projectSlug: project.slug, jobId: job.id },
+                  }) as `/${string}`);
               return (
                 <li
                   key={job.id}
@@ -275,7 +278,7 @@ const CodePullRequestRail = (props: CodePullRequestRailProps) => {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <Link
-                      href={jobHref}
+                      href={href}
                       className="truncate font-medium hover:underline"
                     >
                       {job.prompt ?? job.id.slice(0, 8)}

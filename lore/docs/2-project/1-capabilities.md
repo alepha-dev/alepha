@@ -11,12 +11,12 @@ General**, and its commits link there.
 
 ## The general capabilities
 
-| Capability   | Where it lives                         | What it is for                                                        |
-| ------------ | -------------------------------------- | --------------------------------------------------------------------- |
-| **Activity** | Project sidebar (Activity)             | Every change made in the project, newest first. On by default.        |
-| **Chat**     | Sidebar switch (**Chat** / **Agents**) | Project rooms, direct messages, and Lore's assistant.                 |
-| **Prompts**  | Settings & footer status bar (Jobs)    | Prompts and the agent jobs they run on your machines. Off by default. |
-| **Reports**  | Project sidebar (Reports)              | Figures over a period, one tab per pillar. On by default.             |
+| Capability   | Where it lives                                     | What it is for                                                                      |
+| ------------ | -------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| **Activity** | Project sidebar (Activity)                         | Every change made in the project, newest first. On by default.                      |
+| **Chat**     | Sidebar switch (**Chat** / **Agents**)             | Project rooms, direct messages, and Lore's interactive assistant.                   |
+| **Prompts**  | Sidebar switch (**Agents**), Settings & footer bar | Prompts and autonomous **`Job`** sessions running on your machines. Off by default. |
+| **Reports**  | Project sidebar (Reports)                          | Figures over a period, one tab per pillar. On by default.                           |
 
 ## The four pillars
 

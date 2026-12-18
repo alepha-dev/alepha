@@ -99,6 +99,7 @@ export const hostJobResourceSchema = z.object({
       z.object({
         number: z.integer(),
         jobId: z.uuid(),
+        sessionRoomId: z.uuid().optional(),
         /**
          * The landing pull request of the batch holding it (#Q5103), once
          * its landing job opened one.
@@ -119,6 +120,7 @@ export const hostJobResourceSchema = z.object({
       z.object({
         number: z.integer(),
         jobId: z.uuid(),
+        sessionRoomId: z.uuid().optional(),
       }),
     )
     .optional(),
@@ -175,6 +177,16 @@ export const hostJobResourceSchema = z.object({
    * open `/<project>/agents/:sessionRoomId`.
    */
   sessionRoomId: z.uuid().optional(),
+  /**
+   * Linked Lore CI run target for `kind: "ci"` jobs (#E236, #Q5600), so
+   * `/jobs/:jobId` redirects and job links open `Code > CI > Run`.
+   */
+  ciRunTarget: z
+    .object({
+      repoSlug: z.string(),
+      runId: z.uuid(),
+    })
+    .optional(),
 });
 
 export type HostJobResource = Infer<typeof hostJobResourceSchema>;

@@ -3,7 +3,9 @@ import {
   auditScope,
   HostJobs,
   type HostJobSummary,
+  type JobCiRunTarget,
   JobKeyService,
+  JobSessions,
   ProjectRepositoryService,
   PullRequestStateService,
 } from "@lore/core/api";
@@ -76,7 +78,52 @@ export class CiOrchestratorService {
   protected readonly git = $inject(GitBackend);
   protected readonly audits = $inject(BuildAudits);
   protected readonly jobKeys = $inject(JobKeyService);
+  protected readonly jobSessions = $inject(JobSessions);
   protected readonly dt = $inject(DateTimeProvider);
+
+  constructor() {
+    this.jobSessions.registerCiRunResolver((jobIds) =>
+      this.ciRunTargetsForJobs(jobIds),
+    );
+  }
+
+  /**
+   * Maps `kind: "ci"` `host_jobs.id` values to their `Code > CI > Run` target
+   * so `/jobs/:jobId` redirects and job links open CI runs directly (#E236,
+   * #Q5600).
+   */
+  public async ciRunTargetsForJobs(
+    hostJobIds: string[],
+  ): Promise<Map<string, JobCiRunTarget>> {
+    const out = new Map<string, JobCiRunTarget>();
+    const unique = [...new Set(hostJobIds.filter(Boolean))];
+    if (unique.length === 0) return out;
+    const ciJobRows = await this.ciJobs.findMany({
+      where: { hostJobId: { inArray: unique } },
+    });
+    if (ciJobRows.length === 0) return out;
+    const runIds = [...new Set(ciJobRows.map((row) => row.runId))];
+    const runRows = await this.runs.findMany({
+      where: { id: { inArray: runIds } },
+    });
+    const runById = new Map(runRows.map((row) => [row.id, row]));
+    const repoIds = [...new Set(runRows.map((row) => row.repositoryId))];
+    const repoRows = repoIds.length
+      ? await this.repositories.findMany({
+          where: { id: { inArray: repoIds } },
+        })
+      : [];
+    const repoById = new Map(repoRows.map((row) => [row.id, row]));
+    for (const ciJob of ciJobRows) {
+      if (!ciJob.hostJobId) continue;
+      const run = runById.get(ciJob.runId);
+      if (!run) continue;
+      const repo = repoById.get(run.repositoryId);
+      if (!repo) continue;
+      out.set(ciJob.hostJobId, { repoSlug: repo.slug, runId: run.id });
+    }
+    return out;
+  }
 
   /**
    * Per-repository sequential run counter (`#1`, `#2`, ...) keyed by

@@ -5,6 +5,7 @@ import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 
+import { jobHref } from "../../../../api/schemas/jobHref.ts";
 import type { MachineRunnersInventory } from "../../../../machine/schemas/machineRunnersInventorySchema.ts";
 import type { MachineLane, MachineRunningJob } from "./machineRunningJobs.ts";
 
@@ -106,12 +107,16 @@ const MachineRunnersLanes = (props: MachineRunnersLanesProps) => {
                     >
                       {job.readable && job.projectSlug ? (
                         <Link
-                          href={router.path("projectJob", {
-                            params: {
-                              projectSlug: job.projectSlug,
-                              jobId: job.id,
-                            },
-                          })}
+                          href={
+                            job.sessionRoomId || job.ciRunTarget
+                              ? jobHref(job.projectSlug, job)
+                              : router.path("projectJob", {
+                                  params: {
+                                    projectSlug: job.projectSlug,
+                                    jobId: job.id,
+                                  },
+                                })
+                          }
                           className="font-medium hover:underline"
                           data-testid="machine-lane-job"
                         >

@@ -515,6 +515,7 @@ export {
   default as ProjectStatusBarButton,
   type ProjectStatusBarButtonProps,
 } from "./app/components/project/status-bar/ProjectStatusBarButton.tsx";
+export { jobHref } from "../api/schemas/jobHref.ts";
 export {
   type JobChildCardContext,
   type JobChildCardEntry,

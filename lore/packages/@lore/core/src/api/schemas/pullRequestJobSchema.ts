@@ -13,6 +13,7 @@ export const pullRequestJobSchema = z.object({
   queuedAt: z.string(),
   startedAt: z.string().optional(),
   endedAt: z.string().optional(),
+  sessionRoomId: z.string().optional(),
 });
 
 export type PullRequestJob = Infer<typeof pullRequestJobSchema>;

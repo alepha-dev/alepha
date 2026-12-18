@@ -27,6 +27,7 @@ import {
 import { useState } from "react";
 
 import type { HostJobController } from "../../../../../api/controllers/HostJobController.ts";
+import { jobHref } from "../../../../../api/schemas/jobHref.ts";
 import type { ProjectStatusBar } from "../../../../../api/schemas/projectStatusBarSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import ProjectStatusBarButton from "./ProjectStatusBarButton.tsx";
@@ -287,7 +288,12 @@ const StatusBarPullRequests = (props: StatusBarPullRequestsProps) => {
                 {pr.fixJobId ? (
                   projectSlug ? (
                     <Link
-                      href={`/${projectSlug}/jobs/${pr.fixJobId}`}
+                      href={jobHref(projectSlug, {
+                        id: pr.fixJobId,
+                        ...(pr.fixJobSessionRoomId
+                          ? { sessionRoomId: pr.fixJobSessionRoomId }
+                          : {}),
+                      })}
                       onClick={() => setOpen(false)}
                       className="text-primary inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium hover:underline"
                       data-testid={`status-bar-pr-fixing-${pr.number}`}

@@ -22,6 +22,11 @@ export interface AgentsWorkspaceProps {
   onFloat?: () => void;
   floatLabel: string;
   openInspectorLabel: string;
+  /**
+   * Optional operational controls rendered in the top bar (e.g. `JobSessionActions`
+   * for `Job` Agent Sessions, #E236, #Q5600).
+   */
+  headerActions?: ReactNode;
   center: ReactNode;
   inspector?: ReactNode;
 }
@@ -73,6 +78,7 @@ const AgentsWorkspace = (props: AgentsWorkspaceProps) => {
               <span className="truncate">{sessionParts.join(" · ")}</span>
             </div>
           )}
+          {props.headerActions}
           {props.onFloat && (
             <Tooltip>
               <TooltipTrigger

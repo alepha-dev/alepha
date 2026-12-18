@@ -212,6 +212,15 @@ const JobSidePanel = () => {
           onClick={() => {
             if (!jobId) return;
             close();
+            if (row?.sessionRoomId) {
+              void router.push("projectAgentConversation", {
+                params: {
+                  projectSlug: slug,
+                  conversationId: row.sessionRoomId,
+                },
+              });
+              return;
+            }
             void router.push("projectJob", {
               params: { projectSlug: slug, jobId },
             });

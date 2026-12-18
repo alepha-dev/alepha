@@ -18,7 +18,7 @@ import {
 } from "@alepha/ui/table";
 import type { HostJobController } from "@lore/core/api";
 import type { PromptResource } from "@lore/core/schemas";
-import { currentProjectAtom, useRank } from "@lore/core/web";
+import { currentProjectAtom, jobHref, useRank } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useQuery, useQueryClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -714,7 +714,10 @@ const ProjectSettingsPromptsPage = () => {
                 <span className="flex items-center gap-2">
                   {status && <JobStatusBadge status={status} />}
                   <Link
-                    href={`/${slug}/jobs/${row.lastJobId}`}
+                    href={jobHref(slug, {
+                      id: row.lastJobId,
+                      sessionRoomId: row.lastJobSessionRoomId,
+                    })}
                     className={cn(textLinkUnderlineClassName, "text-xs")}
                   >
                     <TimeAgo value={row.lastRunAt} />
