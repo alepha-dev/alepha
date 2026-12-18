@@ -2,6 +2,7 @@ import { AiChatPanel } from "@alepha/ui/ai";
 import type { ChatAssistantController } from "@lore/chat/api";
 import type { AssistantSessionResource } from "@lore/chat/schemas";
 import {
+  InlineTypedReferences,
   lastModePath,
   sidePanelAtom,
   useInspectorReference,
@@ -216,9 +217,19 @@ const AgentsPage = (props: AgentsPageProps) => {
     void router.push("projectDashboard", { params: { projectSlug } });
   };
 
+  const sessionTitleText = runtime.conversationTitle || runtime.title;
+  const referenceClick = !isBelowLg ? referencePanel.openHref : undefined;
+
   return (
     <AgentsWorkspace
-      title={runtime.conversationTitle || runtime.title}
+      title={
+        <InlineTypedReferences
+          text={sessionTitleText}
+          projectId={projectId}
+          projectSlug={projectSlug}
+          onReferenceClick={referenceClick}
+        />
+      }
       session={effectiveSession}
       inspectorOpen={runtime.inspectorOpen}
       isBelowLg={isBelowLg}
@@ -235,9 +246,15 @@ const AgentsPage = (props: AgentsPageProps) => {
               content={content}
               projectId={projectId}
               projectSlug={projectSlug}
-              onReferenceClick={
-                !isBelowLg ? referencePanel.openHref : undefined
-              }
+              onReferenceClick={referenceClick}
+            />
+          )}
+          renderUserContent={(content: string) => (
+            <InlineTypedReferences
+              text={content}
+              projectId={projectId}
+              projectSlug={projectSlug}
+              onReferenceClick={referenceClick}
             />
           )}
           emptyHero={runtime.expandedEmptyHero}

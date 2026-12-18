@@ -50,6 +50,12 @@ export interface WikiLinkHoverProviderProps {
    * sizing when the content must fill its parent (a table folio's grid).
    */
   className?: string;
+  /**
+   * Wrapper element tag. Defaults to `"div"`; pass `"span"` when wrapping
+   * inline phrasing content (such as inside an `<h2>` heading or a
+   * `whitespace-pre-wrap` text bubble, #Q5622).
+   */
+  as?: "div" | "span";
 }
 
 /**
@@ -190,7 +196,10 @@ const WikiLinkHoverProvider = (props: WikiLinkHoverProviderProps) => {
    * own, inside a folio's or a requirement's), and the innermost one around
    * a link answers it alone, or two cards would open on one hover.
    */
-  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const wrapperRef = useRef<HTMLElement | null>(null);
+  const setWrapperRef = useCallback((el: HTMLElement | null) => {
+    wrapperRef.current = el;
+  }, []);
   /**
    * When the last touch began, on the events' own clock. A tap fires a
    * `mouseover` after it: on a touch screen the tap follows the link, and
@@ -338,7 +347,7 @@ const WikiLinkHoverProvider = (props: WikiLinkHoverProviderProps) => {
     [scheduleClose, cancelOpen],
   );
 
-  const handleClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+  const handleClick = useCallback((e: React.MouseEvent<HTMLElement>) => {
     const el = e.target as HTMLElement;
     const anchor = el.closest("a[href]") as HTMLAnchorElement | null;
     if (!anchor) return;
@@ -360,13 +369,14 @@ const WikiLinkHoverProvider = (props: WikiLinkHoverProviderProps) => {
     }
   }, []);
 
+  const Wrapper = props.as ?? "div";
+
   return (
     // event delegation over rendered MarkdownView anchors; keyboard a11y handled by the underlying anchors.
     // Event delegation over the anchors MarkdownView renders; keyboard access
     // is the anchors' own.
-    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
-    <div
-      ref={wrapperRef}
+    <Wrapper
+      ref={setWrapperRef}
       data-wiki-hover=""
       className={`[&_a[href^='#lore-broken:']]:text-danger-text [&_a[href^='#lore-broken:']]:decoration-danger-text/40 [&_a[href^='#lore-pending:']]:text-muted-foreground relative [&_a[href^='#lore-broken:']]:cursor-help [&_a[href^='#lore-broken:']]:decoration-wavy [&_a[href^='#lore-pending:']]:cursor-progress [&_a[href^='#lore-pending:']]:no-underline ${props.className ?? ""}`}
       onTouchStart={(e) => {
@@ -395,7 +405,7 @@ const WikiLinkHoverProvider = (props: WikiLinkHoverProviderProps) => {
           onAnchorHidden={closeNow}
         />
       )}
-    </div>
+    </Wrapper>
   );
 };
 
