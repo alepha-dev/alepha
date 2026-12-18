@@ -10,8 +10,9 @@ import { $entity, db } from "alepha/orm";
  * ⚠️ A private room does not exist for anyone outside it: absent from every
  * list and count, and a 404, never a 403, on every action (#Q3925).
  *
- * No room spans projects, and there is no special two-person kind: a private
- * talk is a private room with one invite.
+ * No room spans projects. A direct message is a private room of two members
+ * carrying a canonical `directKey` (`<smallerUserId>:<largerUserId>`) and a
+ * generated `dm-*` name (#Q5588).
  */
 export const chatRooms = $entity({
   name: "chat_rooms",
@@ -53,10 +54,17 @@ export const chatRooms = $entity({
      * room follows the placed ones, by creation date.
      */
     position: z.integer().optional(),
+    /**
+     * Canonical pair key (`<minUserId>:<maxUserId>`) for a two-person direct
+     * message room (#Q5588). Unique per project; absent on regular and personal
+     * rooms.
+     */
+    directKey: z.text({ maxLength: 80 }).optional(),
   }),
   indexes: [
     { columns: ["projectId", "name"], unique: true },
     { columns: ["projectId", "personalOf"] },
+    { columns: ["projectId", "directKey"], unique: true },
   ],
 });
 

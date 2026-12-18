@@ -317,4 +317,52 @@ describe("chat tools", () => {
       await w.alepha.stop();
     }
   });
+
+  it("lists direct rooms and reads or sends direct messages by member handle via `to` (#Q5588)", async ({
+    expect,
+  }) => {
+    const ctx = await boot();
+    try {
+      // Reading before a DM exists returns empty without creating a room.
+      const empty = await ctx.call(ctx.owner.id, () =>
+        ctx.tools.chat_message_list.execute({
+          project: ctx.project.id,
+          to: ctx.member.id,
+        }),
+      );
+      expect(empty).toEqual({ messages: [], hasMore: false });
+
+      const beforeList = await ctx.call(ctx.owner.id, () =>
+        ctx.tools.chat_room_list.execute({ project: ctx.project.id }),
+      );
+      expect(beforeList.rooms.some((r) => !!r.direct)).toBe(false);
+
+      // Sending with `to` opens the direct room on first send.
+      const sent = await ctx.call(ctx.owner.id, () =>
+        ctx.tools.chat_message_send.execute({
+          project: ctx.project.id,
+          to: ctx.member.id,
+          body: "Direct hello via MCP",
+        }),
+      );
+      expect(sent.id).toBeTruthy();
+
+      const afterList = await ctx.call(ctx.owner.id, () =>
+        ctx.tools.chat_room_list.execute({ project: ctx.project.id }),
+      );
+      const directRow = afterList.rooms.find((r) => !!r.direct);
+      expect(directRow?.direct).toBeTruthy();
+
+      const readBack = await ctx.call(ctx.member.id, () =>
+        ctx.tools.chat_message_list.execute({
+          project: ctx.project.id,
+          to: ctx.owner.id,
+        }),
+      );
+      expect(readBack.messages).toHaveLength(1);
+      expect(readBack.messages[0]?.body).toBe("Direct hello via MCP");
+    } finally {
+      await ctx.alepha.stop();
+    }
+  });
 });

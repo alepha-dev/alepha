@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import {
   ChannelRoomRegistry,
   ProjectCapabilityHooks,
@@ -6,7 +8,7 @@ import {
 } from "@lore/core/api";
 import { $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository } from "alepha/orm";
+import { $repository, DbConflictError } from "alepha/orm";
 import {
   BadRequestError,
   ConflictError,
@@ -110,6 +112,15 @@ export class ChatRoomService {
     const memberships = await this.members.findMany({
       where: { roomId: { inArray: rooms.map((room) => room.id) } },
     });
+    const hasDirect = rooms.some((room) => !!room.directKey);
+    const rosterByUser = hasDirect
+      ? new Map(
+          (await this.roster.of(projectId)).map((entry) => [
+            entry.userId,
+            entry.name,
+          ]),
+        )
+      : undefined;
     const visible = rooms.flatMap((room) => {
       if (room.personalOf) {
         return [];
@@ -119,7 +130,9 @@ export class ChatRoomService {
       if (room.private && !mine) {
         return [];
       }
-      return [this.toResource(room, roomMembers.length, mine)];
+      return [
+        this.toResource(room, roomMembers.length, userId, mine, rosterByUser),
+      ];
     });
     // One indexed read per room, `(room_id, id)` backwards, at the same
     // time: a project has tens of rooms, not thousands.
@@ -191,11 +204,118 @@ export class ChatRoomService {
     const roomMembers = await this.members.findMany({
       where: { roomId: { eq: room.id } },
     });
+    const rosterByUser = room.directKey
+      ? new Map(
+          (await this.roster.of(room.projectId)).map((entry) => [
+            entry.userId,
+            entry.name,
+          ]),
+        )
+      : undefined;
     return this.toResource(
       room,
       roomMembers.length,
+      userId,
       roomMembers.find((it) => it.userId === userId),
+      rosterByUser,
     );
+  }
+
+  /**
+   * Find or create the one direct message room between `userId` and
+   * `otherUserId` in `projectId` (#Q5588). Refuses self, non-members, or
+   * members without `chat:read` with 404 so the call never leaks membership.
+   */
+  public async openDirect(
+    projectId: number,
+    userId: string,
+    otherUserId: string,
+  ): Promise<ChatRoom> {
+    if (otherUserId === userId) {
+      throw new NotFoundError("Member not found");
+    }
+    if (!(await this.security.holds(projectId, otherUserId, "chat:read"))) {
+      throw new NotFoundError("Member not found");
+    }
+    const directKey = this.directKeyOf(userId, otherUserId);
+    const existing = await this.rooms.findOne({
+      where: {
+        projectId: { eq: projectId },
+        directKey: { eq: directKey },
+      },
+    });
+    if (existing) {
+      await this.ensureDirectMembers(existing.id, userId, otherUserId);
+      if (existing.archivedAt) {
+        const reopened = await this.rooms.updateById(existing.id, {
+          archivedAt: null,
+        } as never);
+        await this.changed(reopened);
+        return reopened;
+      }
+      return existing;
+    }
+
+    const name = `dm-${randomUUID().replace(/-/g, "").slice(0, 12)}`;
+    let room: ChatRoom;
+    let created = false;
+    try {
+      room = await this.rooms.create({
+        projectId,
+        name,
+        private: true,
+        directKey,
+        createdBy: userId,
+      });
+      created = true;
+    } catch (error) {
+      if (error instanceof DbConflictError) {
+        const raced = await this.rooms.findOne({
+          where: {
+            projectId: { eq: projectId },
+            directKey: { eq: directKey },
+          },
+        });
+        if (raced) {
+          await this.ensureDirectMembers(raced.id, userId, otherUserId);
+          return raced;
+        }
+      }
+      throw error;
+    }
+
+    await this.ensureDirectMembers(room.id, userId, otherUserId);
+    if (created) {
+      await this.changed(room);
+    }
+    return room;
+  }
+
+  protected directKeyOf(a: string, b: string): string {
+    return a < b ? `${a}:${b}` : `${b}:${a}`;
+  }
+
+  protected otherDirectUserId(
+    room: ChatRoom,
+    userId: string,
+  ): string | undefined {
+    if (!room.directKey) return undefined;
+    return room.directKey.split(":").find((id) => id !== userId);
+  }
+
+  protected async ensureDirectMembers(
+    roomId: string,
+    userId: string,
+    otherUserId: string,
+  ): Promise<void> {
+    for (const memberId of [userId, otherUserId]) {
+      if (await this.membershipOf(roomId, memberId)) continue;
+      try {
+        await this.members.create({ roomId, userId: memberId });
+      } catch (error) {
+        if (!(error instanceof DbConflictError)) throw error;
+      }
+    }
   }
 
   public async create(
@@ -226,6 +346,9 @@ export class ChatRoomService {
     if (room.personalOf) {
       throw new BadRequestError("A personal assistant room cannot be renamed");
     }
+    if (room.directKey) {
+      throw new BadRequestError("A direct message room cannot be renamed");
+    }
     await this.assertManages(room, userId);
     if (room.name === name) {
       return room;
@@ -249,6 +372,9 @@ export class ChatRoomService {
     const room = await this.visibleRoom(projectId, roomId, userId);
     if (room.personalOf) {
       throw new BadRequestError("A personal assistant room cannot be archived");
+    }
+    if (room.directKey) {
+      throw new BadRequestError("A direct message room cannot be archived");
     }
     await this.assertManages(room, userId);
     const updated = await this.rooms.updateById(room.id, {
@@ -284,6 +410,9 @@ export class ChatRoomService {
     if (room.personalOf) {
       throw new BadRequestError("A personal assistant room cannot be left");
     }
+    if (room.directKey) {
+      throw new BadRequestError("A direct message room cannot be left");
+    }
     await this.members.deleteMany({
       roomId: { eq: room.id },
       userId: { eq: userId },
@@ -302,6 +431,11 @@ export class ChatRoomService {
     if (room.personalOf) {
       throw new BadRequestError(
         "Nobody can be invited into a personal assistant room",
+      );
+    }
+    if (room.directKey) {
+      throw new BadRequestError(
+        "Nobody can be invited into a direct message room",
       );
     }
     if (!room.private) {
@@ -327,6 +461,11 @@ export class ChatRoomService {
     memberId: string,
   ): Promise<void> {
     const room = await this.visibleRoom(projectId, roomId, userId);
+    if (room.directKey) {
+      throw new BadRequestError(
+        "Nobody can be removed from a direct message room",
+      );
+    }
     if (!room.private) {
       throw new BadRequestError(
         "Nobody is removed from an open room: a member leaves it",
@@ -432,20 +571,38 @@ export class ChatRoomService {
   }
 
   /**
-   * A member who leaves the project leaves every room of it.
+   * A member who leaves the project leaves every room of it. Their direct
+   * rooms are archived so the remaining member keeps reading history while
+   * nobody can write (#Q5588).
    */
   public async leaveProject(projectId: number, userId: string): Promise<void> {
     const rooms = await this.rooms.findMany({
       where: { projectId: { eq: projectId } },
-      columns: ["id"],
     });
     if (rooms.length === 0) {
       return;
+    }
+    const now = this.dateTime.nowISOString();
+    const archivedDirect: ChatRoom[] = [];
+    for (const room of rooms) {
+      if (
+        room.directKey &&
+        room.directKey.split(":").includes(userId) &&
+        !room.archivedAt
+      ) {
+        const updated = await this.rooms.updateById(room.id, {
+          archivedAt: now,
+        });
+        archivedDirect.push(updated);
+      }
     }
     await this.members.deleteMany({
       roomId: { inArray: rooms.map((room) => room.id) },
       userId: { eq: userId },
     });
+    for (const room of archivedDirect) {
+      await this.changed(room);
+    }
   }
 
   public async membershipOf(roomId: string, userId: string) {
@@ -469,15 +626,18 @@ export class ChatRoomService {
     userId: string,
     roomIds: string[],
   ): Promise<void> {
-    const visible = new Set(
-      (await this.visibleRooms(projectId, userId)).map((room) => room.id),
-    );
+    const visibleList = await this.visibleRooms(projectId, userId);
+    const visible = new Map(visibleList.map((room) => [room.id, room]));
     if (new Set(roomIds).size !== roomIds.length) {
       throw new BadRequestError("A room is listed twice");
     }
     const unknown = roomIds.find((id) => !visible.has(id));
     if (unknown) {
       throw new NotFoundError(`No room '${unknown}' in this project`);
+    }
+    const direct = roomIds.find((id) => visible.get(id)?.direct);
+    if (direct) {
+      throw new BadRequestError("Direct message rooms cannot be reordered");
     }
     // One write per room: a project has tens of rooms. In order, so a write
     // that fails leaves a prefix placed and the rest where they were.
@@ -514,8 +674,14 @@ export class ChatRoomService {
   protected toResource(
     room: ChatRoom,
     memberCount: number,
+    userId: string,
     mine?: { notifyLevel: "mentions" | "muted" },
+    rosterByUser?: Map<string, string>,
   ): ChatRoomResource {
+    const otherUserId = this.otherDirectUserId(room, userId);
+    const otherHandle = otherUserId
+      ? rosterByUser?.get(otherUserId)
+      : undefined;
     return {
       id: room.id,
       projectId: room.projectId,
@@ -528,6 +694,14 @@ export class ChatRoomService {
       memberCount,
       joined: !!mine,
       ...(mine ? { notifyLevel: mine.notifyLevel } : {}),
+      ...(otherUserId
+        ? {
+            direct: {
+              userId: otherUserId,
+              ...(otherHandle ? { handle: otherHandle } : {}),
+            },
+          }
+        : {}),
     };
   }
 }

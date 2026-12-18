@@ -102,15 +102,19 @@ export class ChatMentionNotifier {
       }
       if (!roster.some((it) => it.userId === userId)) continue;
       try {
+        const authorName = author?.label || author?.name || "";
+        const isDirect = Boolean(room.directKey);
         await this.events.emit({
           projectId: room.projectId,
           projectTitle: project.title,
           memberId: userId,
           authorId,
-          authorName: author?.label || author?.name || "",
+          authorName,
           agent: false,
-          reference: `#${room.name}`,
-          title: room.name,
+          reference: isDirect
+            ? authorName || "Direct message"
+            : `#${room.name}`,
+          title: isDirect ? authorName || "Direct message" : room.name,
           href,
           excerpt: this.excerpt(message.body),
           deferred: true,
