@@ -686,3 +686,112 @@ describe("Segmented icon option and automatic icon-only collapse", () => {
     expect(segmented.hasAttribute("data-compact")).toBe(false);
   });
 });
+
+describe("Segmented tone and ghost variant", () => {
+  const root = () =>
+    document.querySelector('[data-slot="segmented"]') as HTMLElement;
+  const thumb = () =>
+    document.querySelector('[data-slot="segmented-thumb"]') as HTMLElement;
+
+  it("keeps primary tone as the default", () => {
+    render(
+      <Segmented
+        value="a"
+        options={[
+          { value: "a", label: "Alpha", count: 3 },
+          { value: "b", label: "Bravo", count: 5 },
+        ]}
+      />,
+    );
+
+    expect(root().getAttribute("data-tone")).toBe("primary");
+    expect(thumb().className).toContain("bg-primary");
+    expect(thumb().className).not.toContain("bg-muted");
+
+    const radios = screen.getAllByRole("radio");
+    expect(radios[0]?.className).toContain("text-primary-foreground");
+    const counts = document.querySelectorAll('[data-slot="segmented-count"]');
+    expect(counts[0]?.className).toContain("text-primary-foreground");
+    expect(counts[1]?.className).toContain("text-muted-foreground");
+  });
+
+  it("applies neutral tone to thumb, active label and counts", () => {
+    render(
+      <Segmented
+        tone="neutral"
+        value="a"
+        options={[
+          { value: "a", label: "Project", count: 2 },
+          { value: "b", label: "Chat", count: "@4" },
+          { value: "c", label: "Agents" },
+        ]}
+      />,
+    );
+
+    expect(root().getAttribute("data-tone")).toBe("neutral");
+    expect(thumb().className).toContain("bg-muted");
+    expect(thumb().className).toContain("ring-1");
+    expect(thumb().className).toContain("ring-foreground/8");
+    expect(thumb().className).toContain("shadow-sm");
+    expect(thumb().className).not.toContain("bg-primary");
+
+    const radios = screen.getAllByRole("radio");
+    expect(radios[0]?.className).toContain("text-foreground");
+    expect(radios[0]?.className).not.toContain("text-primary-foreground");
+    expect(radios[1]?.className).toContain("text-muted-foreground");
+
+    const counts = document.querySelectorAll('[data-slot="segmented-count"]');
+    expect(counts[0]?.className).toContain("text-primary-text");
+    expect(counts[1]?.className).toContain("text-primary-text");
+  });
+
+  it("renders ghost variant with no border, no track and no padding while landing the thumb on its segment", () => {
+    const { rerender } = render(
+      <Segmented
+        tone="neutral"
+        variant="ghost"
+        size="sm"
+        fullWidth
+        value="a"
+        options={[
+          { value: "a", label: "Project" },
+          { value: "b", label: "Chat", count: 3 },
+          { value: "c", label: "Agents" },
+        ]}
+      />,
+    );
+
+    const el = root();
+    expect(el.getAttribute("data-variant")).toBe("ghost");
+    expect(el.className).toContain("border-0");
+    expect(el.className).toContain("bg-transparent");
+    expect(el.className).toContain("p-0");
+    expect(el.className).toContain("h-7");
+    expect(el.className).not.toContain("bg-muted/40");
+    expect(el.className).not.toContain("p-0.5");
+
+    // Simulate layout geometry for a 240x28 frameless control (0px border, 0px padding).
+    el.getBoundingClientRect = () => new DOMRect(10, 20, 240, 28);
+    const radios = screen.getAllByRole("radio");
+    radios[1]!.getBoundingClientRect = () => new DOMRect(90, 20, 80, 28);
+
+    rerender(
+      <Segmented
+        tone="neutral"
+        variant="ghost"
+        size="sm"
+        fullWidth
+        value="b"
+        options={[
+          { value: "a", label: "Project" },
+          { value: "b", label: "Chat", count: 3 },
+          { value: "c", label: "Agents" },
+        ]}
+      />,
+    );
+
+    expect(thumb().style.transform).toMatch(/^translate\(80px(?:, 0px)?\)$/);
+    expect(thumb().style.width).toBe("80px");
+    expect(thumb().style.height).toBe("28px");
+  });
+});
