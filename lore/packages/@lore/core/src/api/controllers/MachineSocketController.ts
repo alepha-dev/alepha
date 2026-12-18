@@ -1,4 +1,4 @@
-import { $inject } from "alepha";
+import { $inject, Alepha } from "alepha";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 import { $channel, $websocket } from "alepha/websocket";
@@ -28,6 +28,7 @@ import { MachineTokenService } from "../services/MachineTokenService.ts";
  */
 export class MachineSocketController {
   protected readonly log = $logger();
+  protected readonly alepha = $inject(Alepha);
   protected readonly machines = $repository(machines);
   protected readonly tokens = $inject(MachineTokenService);
   protected readonly service = $inject(MachineService);
@@ -115,6 +116,14 @@ export class MachineSocketController {
               error,
             }),
           );
+          await this.alepha.events
+            .emit("machine:hello", { machineId: machine.id })
+            .catch((error) =>
+              this.log.warn("machine:hello hook failed", {
+                machineId: machine.id,
+                error,
+              }),
+            );
           return;
         }
         case "ack":

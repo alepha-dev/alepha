@@ -26,6 +26,12 @@ export interface ContainerSpec {
   port?: number;
   /** Where it is published on the host's loopback. */
   hostPort?: number;
+  /**
+   * Multiple container ports published on the host's loopback (#Q5505).
+   * When `hostPort` is `0` or omitted, Docker binds an ephemeral host port
+   * on `127.0.0.1` (`HostPort: "0"`).
+   */
+  ports?: Array<{ containerPort: number; hostPort?: number }>;
   memoryBytes?: number;
   pidsLimit?: number;
   nanoCpus?: number;
@@ -85,6 +91,7 @@ export class DockerClient {
   public static readonly DOCKER_KEY_LABEL = "dev.alepha.bay.key";
   public static readonly DOCKER_SPEC_LABEL = "dev.alepha.bay.spec";
   public static readonly RESTORE_TEST_LABEL = "dev.alepha.bay.restore-test";
+  public static readonly CI_JOB_LABEL = "dev.alepha.bay.ci-job";
 
   protected static readonly CALL_TIMEOUT = 30_000;
   protected static readonly START_TIMEOUT = 120_000;
@@ -193,13 +200,30 @@ export class DockerClient {
     if (spec.user) body.User = spec.user;
     if (spec.cmd?.length) body.Cmd = spec.cmd;
     if (spec.workDir) body.WorkingDir = spec.workDir;
-    if (spec.port) {
+    if (spec.ports?.length) {
+      const exposed: Record<string, Record<string, never>> = {};
+      const bindings: Record<
+        string,
+        Array<{ HostIp: string; HostPort: string }>
+      > = {};
+      for (const mapping of spec.ports) {
+        const port = `${mapping.containerPort}/tcp`;
+        exposed[port] = {};
+        const hostPort =
+          mapping.hostPort === undefined || mapping.hostPort === 0
+            ? "0"
+            : String(mapping.hostPort);
+        bindings[port] = [{ HostIp: "127.0.0.1", HostPort: hostPort }];
+      }
+      body.ExposedPorts = exposed;
+      host.PortBindings = bindings;
+    } else if (spec.port) {
       const port = `${spec.port}/tcp`;
       body.ExposedPorts = { [port]: {} };
+      const hostPort =
+        spec.hostPort === undefined ? String(spec.port) : String(spec.hostPort);
       host.PortBindings = {
-        [port]: [
-          { HostIp: "127.0.0.1", HostPort: String(spec.hostPort || spec.port) },
-        ],
+        [port]: [{ HostIp: "127.0.0.1", HostPort: hostPort }],
       };
     }
     return body;
@@ -562,15 +586,47 @@ export class DockerClient {
   }
 
   /**
+   * Returns containerPort -> hostPort mappings from `NetworkSettings.Ports`
+   * for a running container (#Q5505).
+   */
+  public async publishedPorts(name: string): Promise<Map<number, number>> {
+    const info = await this.inspect(name);
+    const out = new Map<number, number>();
+    const ports = info?.NetworkSettings?.Ports as
+      | Record<string, Array<{ HostIp?: string; HostPort?: string }> | null>
+      | undefined;
+    if (!ports) return out;
+    for (const [key, bindings] of Object.entries(ports)) {
+      const containerPort = Number.parseInt(key.split("/")[0] ?? "", 10);
+      const hostPort = Number.parseInt(bindings?.[0]?.HostPort ?? "", 10);
+      if (
+        Number.isInteger(containerPort) &&
+        Number.isInteger(hostPort) &&
+        hostPort > 0
+      ) {
+        out.set(containerPort, hostPort);
+      }
+    }
+    return out;
+  }
+
+  /**
    * Wait for the image's own healthcheck. `declared` false when the image
    * has none, and the caller probes the port instead.
    */
   public async waitHealthy(
     name: string,
     timeoutMs: number,
+    signal?: AbortSignal,
   ): Promise<{ declared: boolean; error?: string }> {
     const deadline = performance.now() + timeoutMs;
     for (;;) {
+      if (signal?.aborted) {
+        return {
+          declared: true,
+          error: "aborted while waiting for healthcheck",
+        };
+      }
       const info = await this.inspect(name);
       const health = info?.State?.Health;
       if (!health) return { declared: false };

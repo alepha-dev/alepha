@@ -103,12 +103,17 @@ export class JobLog {
     return join(this.dir, `${stream}.log`);
   }
 
-  /** Redact `secret` from everything written from now on. */
-  public redact(secret?: string): void {
-    if (!secret) return;
+  /** Redact `secret` (one or many) from everything written from now on. */
+  public redact(secret?: string | string[]): void {
+    const list = Array.isArray(secret)
+      ? secret.filter((s) => s.length > 0)
+      : secret
+        ? [secret]
+        : [];
+    if (list.length === 0) return;
     this.redactors = {
-      stdout: new StreamRedactor(secret),
-      stderr: new StreamRedactor(secret),
+      stdout: new StreamRedactor(list),
+      stderr: new StreamRedactor(list),
     };
   }
 

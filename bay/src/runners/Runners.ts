@@ -1,4 +1,10 @@
-import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -12,6 +18,7 @@ import { AlephaError, $env, $hook, $inject, z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
+import { DockerClient } from "../apps/DockerClient.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { StateStore } from "../config/StateStore.ts";
 import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
@@ -32,6 +39,7 @@ import { LoreCommands } from "../link/LoreCommands.ts";
 import { MachineInventory } from "../link/MachineInventory.ts";
 import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
 import { AgentRunner, type RunJob, type RunOutcome } from "./AgentRunner.ts";
+import { CiDispatcher } from "./CiDispatcher.ts";
 import { GitCli } from "./GitCli.ts";
 import { JobCgroups } from "./JobCgroups.ts";
 import { IdleError, JobInput } from "./JobInput.ts";
@@ -60,6 +68,11 @@ interface Running {
    * {@link Runners.stopAll} waits on.
    */
   stopped: Promise<void>;
+  /**
+   * Parent `job-run` command id when this child CI job inherited its parent's
+   * `write` slot (#Q5505).
+   */
+  inheritedFrom?: string;
 }
 
 /**
@@ -117,6 +130,8 @@ export class Runners {
   protected readonly runner = $inject(ProcessRunner);
   protected readonly workspaces = $inject(Workspaces);
   protected readonly agents = $inject(AgentRunner);
+  protected readonly ci = $inject(CiDispatcher);
+  protected readonly docker = $inject(DockerClient);
   protected readonly probes = $inject(ToolProbes);
   protected readonly cgroups = $inject(JobCgroups);
   protected readonly dateTime = $inject(DateTimeProvider);
@@ -150,12 +165,17 @@ export class Runners {
         kinds: ["agent", "check"],
         run: (job) => this.agents.run(job),
       });
+      this.dispatchers.push({
+        kinds: ["ci"],
+        run: (job) => this.ci.run(job),
+      });
       this.daemon.register({
         name: "runners",
         start: ({ paths }) => {
           this.dataDir = paths.dataDir;
           this.lost = this.recordLostJobs();
           this.cgroups.setup(this.config.current.runners.enabled);
+          void this.pruneOrphanCiContainers();
           this.gcTimer = setInterval(
             () => void this.runGc(),
             this.gcIntervalMs,
@@ -238,6 +258,38 @@ export class Runners {
       .filter(([, job]) => !lane || job.lane === lane)
       .map(([id]) => id)
       .sort();
+  }
+
+  /** Running jobs that consume a slot on `lane` (excludes child CI jobs). */
+  protected slotRunningIds(lane: JobLane): string[] {
+    return [...this.running.entries()]
+      .filter(([, job]) => job.lane === lane && !job.inheritedFrom)
+      .map(([id]) => id)
+      .sort();
+  }
+
+  /**
+   * Best-effort startup cleanup of Docker service containers left behind by a
+   * crashed Bay (#Q5505). Skips quietly when no Docker socket is present.
+   */
+  public async pruneOrphanCiContainers(): Promise<number> {
+    if (!existsSync(this.docker.socket)) return 0;
+    try {
+      const ids = await this.docker.listByLabel(DockerClient.CI_JOB_LABEL);
+      let removed = 0;
+      for (const cid of ids) {
+        await this.docker.removeContainer(cid).catch(() => {});
+        removed++;
+      }
+      if (removed > 0) {
+        this.log.info("Pruned orphan CI service containers", {
+          count: removed,
+        });
+      }
+      return removed;
+    } catch {
+      return 0;
+    }
   }
 
   /**
@@ -338,8 +390,20 @@ export class Runners {
       return;
     }
     const lane = laneOf(spec);
+    let inheritedFrom: string | undefined;
+    if (spec.kind === "ci" && spec.parentCommandId) {
+      const parent = this.running.get(spec.parentCommandId);
+      if (!parent || parent.lane !== "write" || parent.inheritedFrom) {
+        ack("failed", {
+          step: "validating",
+          reason: `parent job ${spec.parentCommandId} is not actively running on this machine's write lane`,
+        });
+        return;
+      }
+      inheritedFrom = spec.parentCommandId;
+    }
     const limit = this.laneLimit(lane);
-    if (this.runningIds(lane).length >= limit) {
+    if (!inheritedFrom && this.slotRunningIds(lane).length >= limit) {
       const what =
         lane === "write"
           ? "changing code"
@@ -348,7 +412,7 @@ export class Runners {
             : "that change no code";
       ack("failed", {
         step: GitCli.STEP_BUSY,
-        reason: `this bay already runs ${limit} job(s) ${what} (${this.runningIds(lane).join(",")}), its limit: bay set runners:concurrency:${lane} raises it`,
+        reason: `this bay already runs ${limit} job(s) ${what} (${this.slotRunningIds(lane).join(",")}), its limit: bay set runners:concurrency:${lane} raises it`,
       });
       return;
     }
@@ -369,7 +433,13 @@ export class Runners {
     const input = new JobInput();
     const { promise: stopped, resolve: written } =
       Promise.withResolvers<void>();
-    this.running.set(id, { lane, controller, input, stopped });
+    this.running.set(id, {
+      lane,
+      controller,
+      input,
+      stopped,
+      ...(inheritedFrom ? { inheritedFrom } : {}),
+    });
     const deadline = setTimeout(
       () => controller.abort("timeout"),
       spec.timeoutSeconds * 1000,
@@ -386,8 +456,8 @@ export class Runners {
       ended();
       throw error;
     }
-    const secret = spec.agentAccount?.value;
-    log.redact(secret);
+    const secrets = this.secretsOf(spec);
+    log.redact(secrets);
     const streamer = setInterval(() => this.flush(log), JobLog.FLUSH_MILLIS);
     ack("running", { step: "running" });
 
@@ -425,6 +495,11 @@ export class Runners {
       clearTimeout(deadline);
       clearInterval(streamer);
       this.running.delete(id);
+      for (const [, child] of this.running) {
+        if (child.inheritedFrom === id) {
+          child.controller.abort("cancel");
+        }
+      }
       ended();
     }
 
@@ -450,7 +525,7 @@ export class Runners {
       outcome,
       runError,
       log,
-      secret,
+      secrets,
     );
     if (
       result.status !== "done" &&
@@ -465,6 +540,17 @@ export class Runners {
     this.settle(id, result);
   }
 
+  protected secretsOf(spec: JobSpec): string[] {
+    const list: string[] = [];
+    if (spec.kind === "ci") {
+      if (spec.secrets) list.push(...Object.values(spec.secrets));
+    } else if (spec.agentAccount?.value) {
+      list.push(spec.agentAccount.value);
+    }
+    if (spec.github?.token) list.push(spec.github.token);
+    return list.filter((s) => s.length > 0);
+  }
+
   /** The terminal status of a run: a cancel, a deadline, an idle kill, a refusal or the exit. */
   protected classify(
     spec: JobSpec,
@@ -472,7 +558,7 @@ export class Runners {
     outcome: RunOutcome,
     runError: unknown,
     log: JobLog,
-    secret?: string,
+    secret?: string | string[],
   ): MachineJobOutcome {
     const result: MachineJobOutcome = { status: "failed" };
     if (outcome.exitCode !== undefined) result.exitCode = outcome.exitCode;
@@ -484,6 +570,7 @@ export class Runners {
         2000,
       );
     if (outcome.totals) result.totals = outcome.totals;
+    if (outcome.ciSteps) result.ciSteps = outcome.ciSteps;
     if (outcome.result !== undefined) {
       const reply = StreamRedactor.redactString(outcome.result, secret);
       const max = 512 * 1024;
@@ -505,6 +592,13 @@ export class Runners {
       if (error instanceof BusyError) result.step = GitCli.STEP_BUSY;
     } else if (outcome.exitCode === 0) {
       result.status = "done";
+    } else if (spec.kind === "ci") {
+      const failedStep = outcome.ciSteps?.find((s) => s.status === "failed");
+      result.reason = failedStep
+        ? `CI step "${failedStep.name}" failed with status ${outcome.exitCode ?? "unknown"}`
+        : `CI job failed with status ${outcome.exitCode ?? "unknown"}`;
+      const detail = outcome.errorResult?.trim() || log.stderrTail(400).trim();
+      if (detail) result.reason += `: ${ProcessRunner.cut(detail, 400)}`;
     } else {
       result.reason = `the agent exited with status ${outcome.exitCode ?? "unknown"}`;
       const detail = outcome.errorResult?.trim() || log.stderrTail(400).trim();

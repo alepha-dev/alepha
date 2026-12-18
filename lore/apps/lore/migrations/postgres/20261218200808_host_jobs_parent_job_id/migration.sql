@@ -1,0 +1,1 @@
+ALTER TABLE "host_jobs" ADD COLUMN "parent_job_id" uuid;

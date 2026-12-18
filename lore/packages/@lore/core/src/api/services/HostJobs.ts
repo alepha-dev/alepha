@@ -1,5 +1,6 @@
 import { AlephaError } from "alepha";
 
+import type { MachineJobCiStep } from "../../machine/schemas/machineFrameSchemas.ts";
 import type { AgentJobStepsValue } from "../schemas/agentJobStepsSchema.ts";
 import type {
   HostJobToolModel,
@@ -31,6 +32,18 @@ declare module "alepha" {
        * accept-to-complete window.
        */
       steps?: AgentJobStepsValue;
+      /**
+       * Per-step outcomes for a `kind: "ci"` job (#Q5505).
+       */
+      ciSteps?: MachineJobCiStep[];
+    };
+    /**
+     * A machine completed its WebSocket `hello` handshake and resumed its
+     * queue (#Q5505): listeners (such as Lore CI's scheduler) may dispatch
+     * pending work onto it.
+     */
+    "machine:hello": {
+      machineId: string;
     };
     /**
      * A new log chunk was stored for a running host job (#Q4893): chat
@@ -69,6 +82,11 @@ export interface HostJobRequest {
   startedBy?: string;
   /** The job whose output started this one, for the chain guard. */
   startedByJobId?: string;
+  /**
+   * The running `write`-lane parent job whose slot this child job inherits on
+   * the same machine (#Q5505).
+   */
+  parentJobId?: string;
   /**
    * A member's own run (#Q4917): the one job that still starts while the
    * project's jobs are frozen. Never a trigger, a follow-up or a chain.
@@ -193,6 +211,7 @@ export interface HostJobSummary {
   status: HostJobStatus;
   startedBy?: string;
   startedByJobId?: string;
+  parentJobId?: string;
   subjectType?: string;
   subjectId?: string;
   reason?: string;
@@ -381,6 +400,16 @@ export interface HostJobVisibilityGuard {
 }
 
 /**
+ * Builds the execution spec Bay pulls for a non-agent job kind (such as
+ * `kind: "ci"`, #Q5505) at `machineJob` pull time so plaintext secrets and
+ * ephemeral tokens are never stored in `host_jobs.input`.
+ */
+export type HostJobSpecBuilder = (
+  job: HostJobSummary,
+  origin: string,
+) => Promise<Record<string, unknown>>;
+
+/**
  * The port other modules start a job through (#Q3984): the queue
  * (`HostJobService`) runs each job on a machine (#Q4968) and registers here,
  * so the agent kind (core's `AgentJobService`) reaches it through this
@@ -393,6 +422,24 @@ export class HostJobs {
   protected issuer?: HostJobKeyIssuer;
   protected agents?: AgentHostDirectory;
   protected visibilityGuards: HostJobVisibilityGuard[] = [];
+  protected readonly specBuilders = new Map<HostJobKind, HostJobSpecBuilder>();
+
+  /**
+   * Registers a pull-time spec builder for `kind` (#Q5505).
+   */
+  public registerSpecBuilder(
+    kind: HostJobKind,
+    builder: HostJobSpecBuilder,
+  ): void {
+    this.specBuilders.set(kind, builder);
+  }
+
+  /**
+   * Returns the pull-time spec builder registered for `kind`, if any (#Q5505).
+   */
+  public specBuilder(kind: HostJobKind): HostJobSpecBuilder | undefined {
+    return this.specBuilders.get(kind);
+  }
 
   public registerAgentHosts(agents: AgentHostDirectory): void {
     if (this.agents) {

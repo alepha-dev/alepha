@@ -198,6 +198,29 @@ export type MachineInventoryFrame = Infer<typeof machineInventoryFrameSchema>;
 export type MachineConfigAckFrame = Infer<typeof machineConfigAckFrameSchema>;
 
 /**
+ * One step's summary in a `kind: "ci"` job outcome (#Q5505).
+ */
+export const machineJobCiStepSchema = z.object({
+  index: z.integer().min(0),
+  name: z.string().max(200),
+  status: z.enum([
+    "pending",
+    "running",
+    "succeeded",
+    "failed",
+    "timed_out",
+    "cancelled",
+    "skipped",
+  ]),
+  exitCode: z.integer().optional(),
+  startedAt: z.string().max(40).optional(),
+  endedAt: z.string().max(40).optional(),
+  durationMs: z.integer().min(0).optional(),
+});
+
+export type MachineJobCiStep = Infer<typeof machineJobCiStepSchema>;
+
+/**
  * How a `job-run` ended, uploaded as the command's answer (one multipart
  * file, at most 1 MB) before its terminal ack, which stays `done` or
  * `failed`. `status` tells a timeout and a cancel apart; `result` is the
@@ -221,6 +244,8 @@ export const machineJobOutcomeSchema = z.object({
     .max(512 * 1024)
     .optional(),
   resultTruncated: z.boolean().optional(),
+  /** Per-step outcomes for a `kind: "ci"` job (#Q5505). */
+  ciSteps: z.array(machineJobCiStepSchema).max(64).optional(),
   /**
    * What the run cost, as its agent said (#Q4293). `inputTokens` counts the
    * cache's reads and writes; `cacheReadTokens` and `cacheWriteTokens` say

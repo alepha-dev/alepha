@@ -676,6 +676,7 @@ export class HostJobService {
       result: outcome?.result,
       resultTruncated: outcome?.resultTruncated,
       totals: outcome?.totals,
+      ciSteps: outcome?.ciSteps,
     });
   }
 
@@ -843,7 +844,7 @@ export class HostJobService {
           : undefined;
       if (errorBanner) {
         outcome = { ...outcome, status: "failed", reason: errorBanner };
-      } else {
+      } else if (job.kind === "agent") {
         const unfinished = await this.bestEffort.run(
           "read whether an ended job left its work unfinished",
           () => this.unfinished.reasonOf(job, this.stepsJobOf(job)),
@@ -922,7 +923,9 @@ export class HostJobService {
       job: this.summary(ended),
       ...(outcome.totals ? { totals: outcome.totals } : {}),
       ...(steps ? { steps } : {}),
+      ...(outcome.ciSteps ? { ciSteps: outcome.ciSteps } : {}),
     });
+    await this.queueService.cancelChildren(job.id);
     if (!job.machineId) return ended;
     await this.jobs.updateMany(
       {

@@ -228,6 +228,7 @@ export class ToolProbes {
    * request with no token of its own. An unknown sign-in lets it run.
    */
   public async requireSignedIn(user: JobsUser, spec: JobSpec): Promise<void> {
+    if (spec.kind === "ci") return;
     if (spec.kind !== "agent") return;
     const needs: string[] = [];
     if (!spec.agentAccount) needs.push(adapterFor(spec.agent).name);
