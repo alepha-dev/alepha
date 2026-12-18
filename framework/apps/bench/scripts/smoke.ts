@@ -131,6 +131,7 @@ const serve = async (runtime: "node" | "bun") => {
     }
   }
   child.kill();
+  // alepha-allow no-bare-error: standalone benchmark script outside any Alepha container
   throw new Error(`${runtime} did not start`);
 };
 

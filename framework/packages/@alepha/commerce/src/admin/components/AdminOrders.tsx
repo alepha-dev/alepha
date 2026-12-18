@@ -32,7 +32,7 @@ import { useCallback, useState } from "react";
 import type { OrderEntity, OrderStatus } from "../../entities/orders.ts";
 import { orderStatusEnum } from "../../schemas/orderStatusSchema.ts";
 import type { AdminOrderController } from "../controllers/AdminOrderController.ts";
-import { AdminOrderRefundSheet } from "./admin-order-refund-sheet.tsx";
+import { AdminOrderRefundSheet } from "./AdminOrderRefundSheet.tsx";
 
 const formatPrice = (cents: number, currency: string) =>
   new Intl.NumberFormat(undefined, { style: "currency", currency }).format(

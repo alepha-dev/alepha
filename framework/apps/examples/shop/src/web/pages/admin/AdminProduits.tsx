@@ -1,4 +1,4 @@
-import { AdminProducts } from "@alepha/commerce/admin/components/admin-products";
+import { AdminProducts } from "@alepha/commerce/admin/components";
 
 /**
  * The catalogue screen is the one shipped by `@alepha/commerce/admin` — the

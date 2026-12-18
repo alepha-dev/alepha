@@ -1,4 +1,4 @@
-import { AdminCategories } from "@alepha/commerce/admin/components/admin-categories";
+import { AdminCategories } from "@alepha/commerce/admin/components";
 
 /**
  * The catalogue's shelves, shipped by `@alepha/commerce/admin`.

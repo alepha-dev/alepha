@@ -1,3 +1,5 @@
+import { AlephaError } from "alepha";
+
 import type {
   SequenceArrowHead,
   SequenceFragment,
@@ -144,7 +146,7 @@ const readStatement = (statement: string, state: ParseState): void => {
     closeBlock(state);
     return;
   }
-  if (REFUSED.test(statement)) throw new Error("unsupported construct");
+  if (REFUSED.test(statement)) throw new AlephaError("unsupported construct");
   if (SKIPPED.test(statement) && !holdsArrow(statement)) return;
 
   // `rect rgb(0,0,0)` and `box Aqua Group` are both blocks: skipping the
@@ -218,7 +220,7 @@ const addDivider = (label: string, state: ParseState): void => {
   // `else` belongs to `alt` and nothing else. Inside an `opt` or a `loop`
   // it is not a branch, it is a mistake.
   if (!open?.fragment || open.kind !== "alt")
-    throw new Error("else outside an alt");
+    throw new AlephaError("else outside an alt");
   open.fragment.dividers.push({
     at: state.steps.length,
     label: unquote(label),
@@ -229,7 +231,7 @@ const closeBlock = (state: ParseState): void => {
   const open = state.stack.pop();
   // An `end` with nothing open means the author's nesting does not close,
   // so every box below it would be drawn around the wrong rows.
-  if (!open) throw new Error("unbalanced end");
+  if (!open) throw new AlephaError("unbalanced end");
   if (open.fragment) open.fragment.to = state.steps.length - 1;
 };
 

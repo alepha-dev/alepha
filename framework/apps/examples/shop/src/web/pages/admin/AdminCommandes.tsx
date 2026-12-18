@@ -1,4 +1,4 @@
-import { AdminOrders } from "@alepha/commerce/admin/components/admin-orders";
+import { AdminOrders } from "@alepha/commerce/admin/components";
 
 const AdminCommandes = () => <AdminOrders />;
 

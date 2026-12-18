@@ -1,3 +1,4 @@
+import { AlephaError } from "alepha";
 import type { MyPasskeyController, PasskeyProof } from "alepha/api/users";
 import { type RunResult, useAction, useClient, useInject } from "alepha/react";
 import { PasskeyClient, useAuth } from "alepha/react/auth";
@@ -45,14 +46,14 @@ export const usePasskey = (
             return false;
           }
           throw ceremony.reason === "exists"
-            ? new Error(
+            ? new AlephaError(
                 tr("passkey.alreadyRegistered", {
                   default:
                     "This device already holds a passkey for this account.",
                 }),
               )
             : (ceremony.error ??
-                new Error(
+                new AlephaError(
                   tr("passkey.unsupported", {
                     default: "This browser cannot use passkeys.",
                   }),
@@ -93,7 +94,7 @@ export const usePasskey = (
           if (ceremony.reason === "cancelled") {
             return undefined;
           }
-          throw ceremony.error ?? new Error(ceremony.reason);
+          throw ceremony.error ?? new AlephaError(ceremony.reason);
         }
         return ceremony.value;
       },

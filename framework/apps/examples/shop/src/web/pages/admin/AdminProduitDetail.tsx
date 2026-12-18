@@ -1,4 +1,4 @@
-import { AdminProductDetail } from "@alepha/commerce/admin/components/admin-product-detail";
+import { AdminProductDetail } from "@alepha/commerce/admin/components";
 
 /**
  * One product's page, shipped by `@alepha/commerce/admin`. The application

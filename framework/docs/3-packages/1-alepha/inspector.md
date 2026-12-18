@@ -43,3 +43,12 @@ which would register them whatever this guard decides.
 - [`InspectorRoutes`](/docs/reference-providers-inspectorroutes) - The inspector protocol: every endpoint a tool can call on a running app.
 - [`InspectorRunProvider`](/docs/reference-providers-inspectorrunprovider) - The run registry, write side: announces this process in
 - [`InspectorSocketServer`](/docs/reference-providers-inspectorsocketserver) - Serves the inspector's route table as HTTP over a per-process Unix socket,
+
+### Environment Variables
+
+Environment variables used to configure this module. These can be set in your `.env` file or through your deployment configuration.
+
+| Variable         | Type | Default | Description |
+| ---------------- | ---- | ------- | ----------- |
+| `ALEPHA_INSPECT` | text | -       |             |
+| `ALEPHA_RUN_DIR` | text | -       |             |

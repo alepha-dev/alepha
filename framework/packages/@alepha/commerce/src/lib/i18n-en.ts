@@ -28,6 +28,8 @@
  * component default is a template literal built from real values, while a
  * catalogue entry has to use `$1` placeholders, so those, uniquely, cannot be
  * copied across verbatim.
+ *
+ * @module alepha.commerce.i18n.en
  */
 export const commerceEn: Record<string, string> = {
   "commerce.admin.cancelLines": "Cancel lines",

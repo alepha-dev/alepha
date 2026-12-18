@@ -1,4 +1,4 @@
-import { $hook, $inject, Alepha, type Infer, z } from "alepha";
+import { $hook, $inject, Alepha } from "alepha";
 import { $logger } from "alepha/logger";
 import {
   QueueCodec,
@@ -7,26 +7,15 @@ import {
   WorkerProvider,
 } from "alepha/queue";
 
+import {
+  JOB_DISPATCH_QUEUE,
+  type JobDispatchMessage,
+  jobDispatchSchema,
+} from "../schemas/jobDispatchSchema.ts";
 import { JobDispatcher, type JobDispatchOptions } from "./JobDispatcher.ts";
 import { JobProvider } from "./JobProvider.ts";
 
-/**
- * Name of the queue `$job` dispatches through.
- *
- * Kept stable, it is the backend key, so changing it strands any message
- * still in flight across a deploy.
- */
-export const JOB_DISPATCH_QUEUE = "api:jobs:dispatch";
-
-/**
- * Wire format of a dispatch message.
- */
-export const jobDispatchSchema = z.object({
-  jobName: z.text(),
-  executionId: z.text(),
-});
-
-export type JobDispatchMessage = Infer<typeof jobDispatchSchema>;
+export { JOB_DISPATCH_QUEUE, type JobDispatchMessage, jobDispatchSchema };
 
 /**
  * Queue-backed `JobDispatcher` registered by `AlephaApiJobsQueue`.

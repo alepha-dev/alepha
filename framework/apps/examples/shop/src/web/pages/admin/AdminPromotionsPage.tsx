@@ -1,4 +1,4 @@
-import { AdminPromotions } from "@alepha/commerce/promotions/components/admin-promotions";
+import { AdminPromotions } from "@alepha/commerce/promotions/components";
 
 /**
  * Discount codes, shipped by `@alepha/commerce/promotions`.

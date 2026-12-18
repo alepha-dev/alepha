@@ -1,4 +1,4 @@
-import { AdminShipping } from "@alepha/commerce/shipping/components/admin-shipping";
+import { AdminShipping } from "@alepha/commerce/shipping/components";
 
 /**
  * Delivery zones and rates, shipped by `@alepha/commerce/shipping`. The

@@ -1,4 +1,4 @@
-import { AdminReturns } from "@alepha/commerce/admin/components/admin-returns";
+import { AdminReturns } from "@alepha/commerce/admin/components";
 
 /**
  * Returns, shipped by `@alepha/commerce/admin`.

@@ -97,6 +97,7 @@
   },
   "scripts": {
     "build": "tsdown",
+    "lint": "alepha lint",
     "test": "alepha test",
     "typecheck": "tsc --noEmit"
   },

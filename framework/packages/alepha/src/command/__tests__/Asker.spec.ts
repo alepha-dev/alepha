@@ -236,7 +236,7 @@ describe("Asker", () => {
       ],
       { default: "default" },
     );
-    await asker.ask.confirm("Include @alepha/devtools?", { default: true });
+    await asker.ask.confirm("Include PostgreSQL?", { default: true });
 
     // The `> ` lines themselves are readline's, written straight to the
     // terminal rather than through the output provider, so they are absent
@@ -254,7 +254,7 @@ describe("Asker", () => {
       "2. saas (adds @alepha/ui)",
       "", // > 2
       "",
-      "Include @alepha/devtools? [Y/n]",
+      "Include PostgreSQL? [Y/n]",
       "", // > y
       "",
     ]);

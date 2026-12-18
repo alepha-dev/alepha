@@ -21,7 +21,7 @@ yarn add @alepha/commerce @alepha/ui
 | `@alepha/commerce/downloads`     | Digital goods: expiring, counted links                                |
 | `@alepha/commerce/recovery`      | Abandoned-cart reminders, with consent                                |
 | `@alepha/commerce/webhooks`      | Order events as signed webhooks                                       |
-| `@alepha/commerce/admin`         | The back-office API; its React screens are `admin/components/*`       |
+| `@alepha/commerce/admin`         | The back-office API; its React screens are `admin/components`         |
 | `@alepha/commerce/vat`           | The VAT arithmetic alone                                              |
 
 A shop imports the ones it needs:
@@ -203,7 +203,7 @@ alepha.inject(CommerceTexts).add("de", { "invoice.title": "Rechnung" });
 `AlephaCommerceAdmin` serves the back-office API, under the permissions `admin:commerce:read`, `admin:commerce:write` and `admin:commerce:refund`. Its screens are React components you mount in your own admin:
 
 ```ts
-import { AdminOrders } from "@alepha/commerce/admin/components/admin-orders";
+import { AdminOrders } from "@alepha/commerce/admin/components";
 ```
 
 Import the Tailwind sources once, after the design system's, and spread the catalogues into your dictionaries:

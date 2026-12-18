@@ -550,9 +550,31 @@ export class DocsCommand {
       const content = await fs.readFile(filePath, "utf-8");
       if (!content.includes("$env(")) return [];
 
-      const schemaMatch = content.match(
-        /const\s+envSchema\s*=\s*z\.object\(\{([\s\S]*?)\}\);/,
+      let schemaMatch = content.match(
+        /(?:const|static\s+readonly)\s+envSchema\s*=\s*z\.object\(\{([\s\S]*?)\}\);/,
       );
+      if (!schemaMatch) {
+        const envCall = content.match(/\$env\(\s*(\w+)\s*\)/);
+        const schemaIdent = envCall?.[1];
+        if (schemaIdent) {
+          const importRe = new RegExp(
+            `import\\s*\\{[^}]*\\b${schemaIdent}\\b[^}]*\\}\\s*from\\s*["'](\\.[^"']+)["']`,
+          );
+          const importMatch = content.match(importRe);
+          if (importMatch) {
+            const targetPath = join(dirname(filePath), importMatch[1]);
+            const importedContent = await fs
+              .readFile(targetPath, "utf-8")
+              .catch(() => null);
+            if (importedContent) {
+              const exportedRe = new RegExp(
+                `export\\s+const\\s+${schemaIdent}\\s*=\\s*z\\.object\\(\\{([\\s\\S]*?)\\}\\);`,
+              );
+              schemaMatch = importedContent.match(exportedRe);
+            }
+          }
+        }
+      }
       if (!schemaMatch) return [];
 
       const schema = schemaMatch[1];
@@ -582,8 +604,10 @@ export class DocsCommand {
         if (!typeMatch) continue;
 
         const descMatch =
-          field.match(/\.describe\(\s*["']([^"']+)["']/) ??
-          field.match(/description:\s*["']([^"']+)["']/);
+          field.match(/\.describe\(\s*"([^"]+)"/) ??
+          field.match(/\.describe\(\s*'([^']+)'/) ??
+          field.match(/description:\s*"([^"]+)"/) ??
+          field.match(/description:\s*'([^']+)'/);
         const defaultMatch =
           field.match(/\.default\(\s*([^)]+)\)/) ??
           field.match(/default:\s*([^,\n}]+)/);

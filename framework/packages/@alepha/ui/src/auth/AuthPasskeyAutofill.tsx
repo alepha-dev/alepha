@@ -1,3 +1,4 @@
+import { AlephaError } from "alepha";
 import { useInject } from "alepha/react";
 import { PasskeyClient, useAuth } from "alepha/react/auth";
 import { useEffect } from "react";
@@ -57,7 +58,7 @@ export const AuthPasskeyAutofill = (props: AuthPasskeyAutofillProps) => {
       } catch (error) {
         if (!controller.signal.aborted) {
           props.onError(
-            error instanceof Error ? error : new Error(String(error)),
+            error instanceof Error ? error : new AlephaError(String(error)),
           );
         }
       }

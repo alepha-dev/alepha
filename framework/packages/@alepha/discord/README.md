@@ -6,13 +6,14 @@ does.
 
 > Hand-written rather than generated. `yarn gen` generates a README from the
 > module's `@module` block for **published** packages only, and this one is
-> still `private`. It becomes generated the day it is published.
+> still `private` and unreleased on npm. It becomes generated the day it is
+> published.
 
-## Installation
+## Status
 
-```bash
-yarn add @alepha/discord
-```
+This package is currently private (`"private": true`) and not published to npm;
+within this repository it is consumed directly via Yarn workspaces
+(`"@alepha/discord": "workspace:*"`).
 
 ## Usage
 

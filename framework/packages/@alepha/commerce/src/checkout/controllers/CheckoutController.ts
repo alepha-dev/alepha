@@ -9,20 +9,8 @@ import { publicOrderSchema } from "../../schemas/publicOrderSchema.ts";
 import { checkoutConfig } from "../checkoutConfigAtom.ts";
 import { addressInputSchema } from "../entities/addresses.ts";
 import type { CheckoutSessionEntity } from "../entities/checkoutSessions.ts";
+import { sessionSchema } from "../schemas/sessionSchema.ts";
 import { CheckoutService } from "../services/CheckoutService.ts";
-
-const sessionSchema = z.object({
-  id: z.uuid(),
-  status: z.text(),
-  subtotal: z.integer(),
-  discountTotal: z.integer(),
-  shippingTotal: z.integer(),
-  taxTotal: z.integer(),
-  grandTotal: z.integer(),
-  currency: z.text(),
-  orderId: z.uuid().optional(),
-  vatNumber: z.text().optional(),
-});
 
 /**
  * The checkout as a storefront drives it.
