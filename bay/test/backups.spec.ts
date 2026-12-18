@@ -19,8 +19,13 @@ import { loadEnvFile, writeEnvFile } from "../src/apps/appEnv.ts";
 import { type AppRecord, AppStore } from "../src/apps/AppStore.ts";
 import { AppSupervisor } from "../src/apps/AppSupervisor.ts";
 import { anomalies, Backups, flatRestore } from "../src/backups/Backups.ts";
+import { BackupsDoctorChecks } from "../src/backups/BackupsDoctorChecks.ts";
 import { BackupStore, installBundle } from "../src/backups/BackupStore.ts";
-import { S3Target } from "../src/backups/BackupTarget.ts";
+import {
+  deriveS3SigningKey,
+  DirTarget,
+  S3Target,
+} from "../src/backups/BackupTarget.ts";
 import {
   checkPolicy,
   isDue,
@@ -39,6 +44,8 @@ import { discoverSqlite, snapshot } from "../src/backups/sqlite.ts";
 import { StorageMigrator } from "../src/backups/StorageMigrator.ts";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
+import { BayDoctor } from "../src/core/BayDoctor.ts";
+import { BayPaths } from "../src/core/BayPaths.ts";
 import { MachineLink } from "../src/link/MachineLink.ts";
 import { type FakeS3, startFakeS3 } from "./fixtures/fakeS3.ts";
 
@@ -982,5 +989,184 @@ describe("Lore's restore payload", () => {
     });
     const flat = { app: "a", environment: "e", key: "k" };
     expect(flatRestore(flat)).toBe(flat);
+  });
+});
+
+describe("S3 manifest signingKey (#Q5440)", () => {
+  it("verifies old manifests after secretAccessKey changes when pinned, and refuses them unpinned", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bay-sign-"));
+    try {
+      const data = join(dir, "data");
+      mkdirSync(data, { recursive: true });
+      makeDb(join(data, "app.db"), 4).close();
+
+      const oldSecret = "old-secret-access-key";
+      const newSecret = "rotated-secret-access-key";
+
+      const original = new S3Target({
+        endpoint: s3.url,
+        bucket: s3.bucket,
+        prefix: "sign-test",
+        region: "auto",
+        accessKeyId: "k1",
+        secretAccessKey: oldSecret,
+      });
+      const r = await new BackupStore(original).backup(
+        "crm",
+        "production",
+        "crm-production",
+        data,
+        { trigger: "manual" },
+      );
+
+      // Rotating secretAccessKey without pinning signingKey orphans existing manifests.
+      const unpinned = new S3Target({
+        endpoint: s3.url,
+        bucket: s3.bucket,
+        prefix: "sign-test",
+        region: "auto",
+        accessKeyId: "k2",
+        secretAccessKey: newSecret,
+      });
+      expect(new BackupStore(unpinned).fetch(r.key)).rejects.toThrow(
+        /not signed by this backup target's credentials/,
+      );
+
+      // Pinning the derived 64-char hex signingKey lets the rotated bucket key verify old manifests.
+      const pinnedHex = deriveS3SigningKey(oldSecret).toString("hex");
+      expect(pinnedHex).toMatch(/^[0-9a-f]{64}$/);
+      const pinned = new S3Target({
+        endpoint: s3.url,
+        bucket: s3.bucket,
+        prefix: "sign-test",
+        region: "auto",
+        accessKeyId: "k2",
+        secretAccessKey: newSecret,
+        signingKey: pinnedHex,
+      });
+      expect(pinned.signingKey.equals(original.signingKey)).toBe(true);
+      const { fetched, cleanup } = await new BackupStore(pinned).fetch(r.key);
+      expect(fetched.manifest.app).toBe("crm");
+      cleanup();
+
+      expect(
+        () =>
+          new S3Target({
+            endpoint: s3.url,
+            bucket: s3.bucket,
+            prefix: "sign-test",
+            region: "auto",
+            accessKeyId: "k2",
+            secretAccessKey: newSecret,
+            signingKey: "not-hex",
+          }),
+      ).toThrow(/64-character hex/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("warns in bay doctor on S3 targets without signingKey, without shadowing enabled warning, and stays silent on DirTarget", async () => {
+    const runDoctor = async (backupConfig: Record<string, unknown>) => {
+      const dir = mkdtempSync(join(tmpdir(), "bay-doc-"));
+      try {
+        const alepha = Alepha.create();
+        const config = alepha.inject(ConfigStore);
+        config.platform = "linux";
+        const cfgPath = join(dir, "config.json");
+        writeFileSync(
+          cfgPath,
+          JSON.stringify({
+            apps: {
+              enabled: true,
+              dataDir: join(dir, "apps-data"),
+              backup: backupConfig,
+            },
+          }),
+        );
+        await config.load(cfgPath);
+        const paths = alepha.inject(BayPaths);
+        paths.forDoctor = () => ({
+          mode: "user",
+          config: cfgPath,
+          state: join(dir, "state.json"),
+          socket: join(dir, "control.sock"),
+          pidFile: join(dir, "bay.pid"),
+          dataDir: dir,
+        });
+        alepha.inject(BackupsDoctorChecks);
+        const doctor = alepha.inject(BayDoctor);
+        const report = await doctor.run({ user: true });
+        return report.checks.find((c) => c.name === "apps.backup")!;
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    const baseS3 = {
+      endpoint: s3.url,
+      bucket: s3.bucket,
+      prefix: "doc-test",
+      accessKeyId: "k",
+      secretAccessKey: "s",
+    };
+
+    const bothOffAndUnpinned = await runDoctor({ ...baseS3, enabled: false });
+    expect(bothOffAndUnpinned.status).toBe("warn");
+    expect(bothOffAndUnpinned.detail).toContain("scheduled backups are off");
+    expect(bothOffAndUnpinned.detail).toContain("apps:backup:signingKey");
+
+    const enabledUnpinned = await runDoctor({ ...baseS3, enabled: true });
+    expect(enabledUnpinned.status).toBe("warn");
+    expect(enabledUnpinned.detail).not.toContain("scheduled backups are off");
+    expect(enabledUnpinned.detail).toContain("apps:backup:signingKey");
+
+    const enabledPinned = await runDoctor({
+      ...baseS3,
+      enabled: true,
+      signingKey: deriveS3SigningKey("s").toString("hex"),
+    });
+    expect(enabledPinned.status).toBe("ok");
+
+    // DirTarget uses .bay-backup-key, so apps:backup:signingKey is never warned about.
+    const dirTargetRoot = mkdtempSync(join(tmpdir(), "bay-dirtarget-"));
+    try {
+      const alepha = Alepha.create();
+      const config = alepha.inject(ConfigStore);
+      config.platform = "linux";
+      const cfgPath = join(dirTargetRoot, "config.json");
+      writeFileSync(
+        cfgPath,
+        JSON.stringify({
+          apps: {
+            enabled: true,
+            backup: {
+              enabled: true,
+              target: "dir",
+              path: join(dirTargetRoot, "bak"),
+            },
+          },
+        }),
+      );
+      await config.load(cfgPath);
+      const backups = alepha.inject(Backups);
+      const dirTarget = new DirTarget(join(dirTargetRoot, "bak"));
+      backups.targetOverride = dirTarget;
+      const paths = alepha.inject(BayPaths);
+      paths.forDoctor = () => ({
+        mode: "user",
+        config: cfgPath,
+        state: join(dirTargetRoot, "state.json"),
+        socket: join(dirTargetRoot, "control.sock"),
+        pidFile: join(dirTargetRoot, "bay.pid"),
+        dataDir: dirTargetRoot,
+      });
+      alepha.inject(BackupsDoctorChecks);
+      const report = await alepha.inject(BayDoctor).run({ user: true });
+      const check = report.checks.find((c) => c.name === "apps.backup")!;
+      expect(check.detail).not.toContain("apps:backup:signingKey");
+    } finally {
+      rmSync(dirTargetRoot, { recursive: true, force: true });
+    }
   });
 });

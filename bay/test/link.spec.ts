@@ -15,7 +15,12 @@ import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
 import type { BayPathSet } from "../src/core/BayPaths.ts";
 import { BayDaemon } from "../src/daemon/BayDaemon.ts";
-import { MachineLink, overriddenKeys } from "../src/link/MachineLink.ts";
+import {
+  keepLocalSecrets,
+  MachineLink,
+  overriddenKeys,
+  reportedConfig,
+} from "../src/link/MachineLink.ts";
 
 /**
  * The Bay half of the link, against a socket that speaks Lore's frames: the
@@ -384,5 +389,35 @@ describe("the Lore link", () => {
       await ctx.cleanup();
     }
     expect(welcomeWritten).toBe(true);
+  });
+
+  it("strips apps:backup:signingKey from hello and preserves a host-pinned key across Lore pushes (#Q5440)", () => {
+    const signingKey = "a".repeat(64);
+    const local = {
+      lore: { url: "https://lore.example.app", token: "mch_live_1" },
+      apps: {
+        backup: {
+          bucket: "bak",
+          secretAccessKey: "s3-secret",
+          signingKey,
+        },
+      },
+    };
+    const reported = reportedConfig(local);
+    expect((reported.apps as any).backup.bucket).toBe("bak");
+    expect((reported.apps as any).backup.signingKey).toBeUndefined();
+    expect((reported.apps as any).backup.secretAccessKey).toBeUndefined();
+
+    const pushed: Record<string, unknown> = {
+      apps: {
+        backup: {
+          bucket: "bak",
+          secretAccessKey: "new-s3-secret",
+        },
+      },
+    };
+    keepLocalSecrets(local, pushed);
+    expect((pushed.apps as any).backup.signingKey).toBe(signingKey);
+    expect((pushed.apps as any).backup.secretAccessKey).toBe("new-s3-secret");
   });
 });

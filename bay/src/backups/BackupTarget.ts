@@ -53,9 +53,23 @@ export interface S3TargetOptions {
   region: string;
   accessKeyId: string;
   secretAccessKey: string;
+  /** Optional 64-character hex signing key, decoded directly when set. */
+  signingKey?: string;
 }
 
 const PART_SIZE = 8 * 1024 * 1024;
+const SIGNING_KEY_HEX = /^[0-9a-f]{64}$/i;
+
+/**
+ * Legacy manifest signing key derived from an S3 secret access key.
+ * Used when `apps:backup:signingKey` is unset, and stored by
+ * `bay set apps:backup:signingKey --pin` before rotating the bucket key.
+ */
+export const deriveS3SigningKey = (secretAccessKey: string): Buffer =>
+  createHash("sha256")
+    .update("bay-backup-manifest:v1\0")
+    .update(secretAccessKey)
+    .digest();
 
 const trimSlashes = (s: string) => s.replace(/^\/+|\/+$/g, "");
 
@@ -76,10 +90,16 @@ export class S3Target implements BackupTarget {
       accessKeyId: options.accessKeyId,
       secretAccessKey: options.secretAccessKey,
     });
-    this.signingKey = createHash("sha256")
-      .update("bay-backup-manifest:v1\0")
-      .update(options.secretAccessKey)
-      .digest();
+    if (options.signingKey !== undefined) {
+      if (!SIGNING_KEY_HEX.test(options.signingKey)) {
+        throw new Error(
+          "apps:backup:signingKey must be a 64-character hex string",
+        );
+      }
+      this.signingKey = Buffer.from(options.signingKey, "hex");
+    } else {
+      this.signingKey = deriveS3SigningKey(options.secretAccessKey);
+    }
   }
 
   protected full(key: string): string {

@@ -45,7 +45,7 @@ an agent on the machine.
 | Command                                    | Does                                                                                           |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------------- |
 | `bay get [<key>] [--reveal] [--json] [--user]` | the effective config, or one key by colon path (`apps:proxy:port`); secrets masked unless `--reveal` |
-| `bay set <key> <value> [--user]`           | set a key, validated against the whole config; `-` reads the value from stdin; a module name alone (`apps`) is its `enabled` switch; a running Bay reloads |
+| `bay set <key> [<value>] [--pin] [--user]` | set a key, validated against the whole config; `-` reads the value from stdin; `--pin` pins the derived signing key into `apps:backup:signingKey`; a module name alone (`apps`) is its `enabled` switch; a running Bay reloads |
 | `bay del <key> [--user]`                   | remove a key, back to its default; a running Bay reloads                                       |
 
 The keys are listed in [Configuration](/bay/docs/guides-installation#configuration).
