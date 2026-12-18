@@ -36,6 +36,7 @@ import { useState } from "react";
 import type { ProjectErrorController } from "../../../../../api/controllers/ProjectErrorController.ts";
 import { QUEST_STATUS_PREFIX } from "../../../../../api/schemas/projectErrorQuestStatus.ts";
 import type { ProjectErrorResource } from "../../../../../api/schemas/projectErrorResourceSchema.ts";
+import { projectErrorTrustedSchema } from "../../../../../api/schemas/projectErrorTrustedSchema.ts";
 import { projectErrorTypeSchema } from "../../../../../api/schemas/projectErrorTypeSchema.ts";
 import { currentErrorCountAtom } from "../../../atoms/currentErrorCountAtom.ts";
 import ErrorLinkedLine from "./ErrorLinkedLine.tsx";
@@ -340,6 +341,19 @@ const ProjectErrors = () => {
       control: { clearLabel: tr("errors.filter.allTypes") },
     },
     /**
+     * Trusted vs. awaiting-trust sources (#Q5585). Absent means both.
+     */
+    trusted: {
+      schema: projectErrorTrustedSchema,
+      label: tr("errors.filter.sources"),
+      icon: ShieldCheck,
+      items: [
+        { label: tr("errors.filter.trusted"), value: "trusted" },
+        { label: tr("errors.filter.untrusted"), value: "untrusted" },
+      ],
+      control: { clearLabel: tr("errors.filter.allSources") },
+    },
+    /**
      * Absent means every app, the same way an empty `status` means every
      * status. It carried a literal `"all"` until feedback #2098: the select
      * drew it as a row of its own, so "All sigils" sat in the list looking
@@ -382,6 +396,7 @@ const ProjectErrors = () => {
     // under a trigger that says "All apps", which is the worst of both.
     const sigilId = stored && stored !== "all" ? stored : undefined;
     const type = filters?.type;
+    const trusted = filters?.trusted;
     const apiSort =
       sort === "count" ||
       sort === "-count" ||
@@ -401,6 +416,7 @@ const ProjectErrors = () => {
           ? { status: knownStatuses }
           : { includeResolved: true }),
         ...(type ? { type } : {}),
+        ...(trusted ? { trusted } : {}),
         ...(sigilId ? { sigilId } : {}),
         ...(apiSort ? { sort: apiSort } : {}),
         limit,
@@ -458,7 +474,10 @@ const ProjectErrors = () => {
             // carry: read as absent, as the fetcher does.
             const oneApp = !!values.sigilId && values.sigilId !== "all";
             setNarrowed(
-              oneApp || (statuses.length > 0 && !statuses.includes("open")),
+              oneApp ||
+                !!values.type ||
+                !!values.trusted ||
+                (statuses.length > 0 && !statuses.includes("open")),
             );
           },
         }}
