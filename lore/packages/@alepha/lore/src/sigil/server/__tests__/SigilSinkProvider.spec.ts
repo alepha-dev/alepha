@@ -1,4 +1,4 @@
-import { Alepha } from "alepha";
+import { Alepha, RuntimeRulesProvider } from "alepha";
 import { BackgroundTaskProvider } from "alepha/background";
 import { DateTimeProvider } from "alepha/datetime";
 import { SecurityProvider } from "alepha/security";
@@ -41,10 +41,7 @@ const make = (env: Record<string, any> = {}) =>
     },
   }).with({ provide: HttpClient, use: RecordingHttpClient });
 
-const withSink = (
-  config: Record<string, any> = {},
-  env: Record<string, any> = {},
-) =>
+const withSink = (config: Record<string, any> = {}, env: Record<string, any> = {}) =>
   make({
     SIGIL_CONFIG: JSON.stringify(config),
     SIGIL_SINK: "https://sigil.example.com/",
@@ -85,10 +82,7 @@ describe("SigilSinkProvider", () => {
     await sink.flush();
 
     expect(sink.hasSink()).toBe(false);
-    expect(alepha.inject(HttpClient) as RecordingHttpClient).toHaveProperty(
-      "calls",
-      [],
-    );
+    expect(alepha.inject(HttpClient) as RecordingHttpClient).toHaveProperty("calls", []);
   });
 
   it("collapses a crash loop into one line with a count", async () => {
@@ -275,9 +269,7 @@ describe("SigilSinkProvider", () => {
     await sink.ingest({ views: [{ path: "/" }] });
     await sink.flush();
 
-    expect(ingests(http).at(-1)!.url).toBe(
-      "https://sigil.example.com/sigils/ingest",
-    );
+    expect(ingests(http).at(-1)!.url).toBe("https://sigil.example.com/sigils/ingest");
   });
 
   it("drops a tracker the config turned off, at the source", async () => {
@@ -353,9 +345,7 @@ describe("SigilSinkProvider", () => {
     } as any);
 
     const published = alepha.store.get(sigilClientAtom);
-    expect(published.feedbackUrl).toBe(
-      "https://sigil.example.com/demo/request",
-    );
+    expect(published.feedbackUrl).toBe("https://sigil.example.com/demo/request");
     // And stamped, so a page that outlives it can tell.
     expect(published.configAt).toBeGreaterThan(0);
   });
@@ -411,9 +401,7 @@ describe("SigilSinkProvider", () => {
     await sink.ingest({ views: [{ path: "/", ts: 1 }] });
     await sink.flush();
 
-    expect(http.calls.every((c) => c.url.endsWith("/sigils/ingest"))).toBe(
-      true,
-    );
+    expect(http.calls.every((c) => c.url.endsWith("/sigils/ingest"))).toBe(true);
   });
 
   it("flushes what it is holding when the app stops", async () => {
@@ -428,9 +416,7 @@ describe("SigilSinkProvider", () => {
 
     await alepha.stop();
 
-    expect(JSON.parse(ingests(http).at(-1)!.body).errors[0].message).toBe(
-      "last words",
-    );
+    expect(JSON.parse(ingests(http).at(-1)!.body).errors[0].message).toBe("last words");
   });
 });
 
@@ -613,10 +599,7 @@ describe("SigilSinkProvider — half-configured", () => {
       expect(sent).toHaveLength(2);
 
       const byVisitor = new Map(sent.map((e) => [e.visitor, e]));
-      expect([...byVisitor.keys()].sort((a, b) => a.localeCompare(b))).toEqual([
-        "alice",
-        "bob",
-      ]);
+      expect([...byVisitor.keys()].sort((a, b) => a.localeCompare(b))).toEqual(["alice", "bob"]);
       expect(byVisitor.get("alice")).toMatchObject({
         country: "FR",
         device: "desktop",
@@ -701,21 +684,13 @@ describe("SigilSinkProvider — half-configured", () => {
       const http = alepha.inject(HttpClient) as RecordingHttpClient;
       await alepha.start();
 
-      await sink.ingest(
-        { views: [{ path: "/a" }] },
-        { visitor: "alice", host: "alepha.dev" },
-      );
-      await sink.ingest(
-        { views: [{ path: "/b" }] },
-        { visitor: "alice", host: "www.alepha.dev" },
-      );
+      await sink.ingest({ views: [{ path: "/a" }] }, { visitor: "alice", host: "alepha.dev" });
+      await sink.ingest({ views: [{ path: "/b" }] }, { visitor: "alice", host: "www.alepha.dev" });
       await sink.flush();
 
       const sent = ingests(http).map((c) => JSON.parse(c.body));
       expect(sent).toHaveLength(2);
-      expect(new Set(sent.map((e) => e.host))).toEqual(
-        new Set(["alepha.dev", "www.alepha.dev"]),
-      );
+      expect(new Set(sent.map((e) => e.host))).toEqual(new Set(["alepha.dev", "www.alepha.dev"]));
     });
 
     it("keeps two visitors on two networks apart, each envelope carrying its own", async () => {
@@ -736,9 +711,7 @@ describe("SigilSinkProvider — half-configured", () => {
 
       const sent = ingests(http).map((c) => JSON.parse(c.body));
       expect(sent).toHaveLength(2);
-      expect(sent.map((e) => e.network.number).sort((a, b) => a - b)).toEqual([
-        13335, 16509,
-      ]);
+      expect(sent.map((e) => e.network.number).sort((a, b) => a - b)).toEqual([13335, 16509]);
     });
 
     it("keeps two periods of one hash apart", async () => {
@@ -758,9 +731,7 @@ describe("SigilSinkProvider — half-configured", () => {
       await sink.flush();
 
       const sent = ingests(http).map((c) => JSON.parse(c.body));
-      expect(new Set(sent.map((e) => e.visitorPeriod))).toEqual(
-        new Set(["2026-11", "2026-12"]),
-      );
+      expect(new Set(sent.map((e) => e.visitorPeriod))).toEqual(new Set(["2026-11", "2026-12"]));
     });
   });
 });
@@ -774,8 +745,7 @@ describe("SigilSinkProvider — half-configured", () => {
  * operator reads to decide things included the developer refreshing a page.
  */
 describe("SigilSinkProvider outside production", () => {
-  const inDev = (config: Record<string, any> = {}) =>
-    withSink(config, { NODE_ENV: "development" });
+  const inDev = (config: Record<string, any> = {}) => withSink(config, { NODE_ENV: "development" });
 
   it("captures locally and sends nothing", async () => {
     const alepha = inDev();
@@ -891,10 +861,7 @@ describe("SigilSinkProvider outside production", () => {
       expect(body.config.roles).toEqual([
         {
           realm: "users",
-          roles: [
-            { name: "admin", description: "Runs the place" },
-            { name: "agent" },
-          ],
+          roles: [{ name: "admin", description: "Runs the place" }, { name: "agent" }],
         },
         { realm: "citizens", roles: [{ name: "citizen" }] },
       ]);
@@ -955,6 +922,71 @@ describe("SigilSinkProvider outside production", () => {
       // One visitor, one envelope: the config did not split it.
       expect(calls).toHaveLength(1);
       expect(JSON.parse(calls[0]?.body).views).toHaveLength(2);
+    });
+  });
+
+  describe("runtime unit isolation (#Q5539)", () => {
+    it("isolates each flush delivery in its own job:sigil.flush RuntimeUnit instead of inheriting an active request unit", async () => {
+      const seenUnits: Array<{
+        kind: string;
+        route: string;
+        method?: string;
+        aborted: boolean;
+      }> = [];
+
+      class InspectingSinkProvider extends SigilSinkProvider {
+        protected override async deliver(): Promise<void> {
+          const unit = this.runtimeRules.currentUnit();
+          if (unit) {
+            seenUnits.push({
+              kind: unit.kind,
+              route: unit.route,
+              method: unit.method,
+              aborted: this.alepha.context.signal.aborted,
+            });
+          }
+        }
+      }
+
+      const alepha = withSink().with({
+        provide: SigilSinkProvider,
+        use: InspectingSinkProvider,
+      });
+      const sink = alepha.inject(SigilSinkProvider);
+      const runtimeRules = alepha.inject(RuntimeRulesProvider);
+      await alepha.start();
+
+      await sink.ingest({ views: [{ path: "/a" }] }, { visitor: "v1" });
+      await sink.ingest({ views: [{ path: "/b" }] }, { visitor: "v2" });
+
+      const disconnected = new AbortController();
+      disconnected.abort();
+
+      await alepha.context.withSignal(disconnected.signal, () =>
+        runtimeRules.runUnit({ kind: "request", route: "/api/trigger" }, async () => {
+          const unit = runtimeRules.currentUnit();
+          if (unit) unit.method = "POST";
+          await sink.flush();
+          // Outer request unit and signal must be intact after flush returns.
+          expect(runtimeRules.currentUnit()?.route).toBe("/api/trigger");
+          expect(alepha.context.signal.aborted).toBe(true);
+        }),
+      );
+
+      expect(seenUnits).toEqual([
+        {
+          kind: "job",
+          route: "sigil.flush",
+          method: undefined,
+          aborted: false,
+        },
+        {
+          kind: "job",
+          route: "sigil.flush",
+          method: undefined,
+          aborted: false,
+        },
+      ]);
     });
   });
 });

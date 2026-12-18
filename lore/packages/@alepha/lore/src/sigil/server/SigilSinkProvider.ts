@@ -1,4 +1,4 @@
-import { $env, $hook, $inject, Alepha } from "alepha";
+import { $env, $hook, $inject, Alepha, RuntimeRulesProvider } from "alepha";
 import { BackgroundTaskProvider } from "alepha/background";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
@@ -6,20 +6,14 @@ import { SecurityProvider } from "alepha/security";
 import { HttpClient } from "alepha/server";
 
 import type { SigilConfig } from "../shared/schemas/sigilConfig.ts";
-import type {
-  SigilEnvelope,
-  SigilForwarded,
-} from "../shared/schemas/sigilEnvelope.ts";
+import type { SigilEnvelope, SigilForwarded } from "../shared/schemas/sigilEnvelope.ts";
 import {
   type SigilReportedConfig,
   sigilNormalizeReportedConfig,
 } from "../shared/schemas/sigilReportedConfig.ts";
 import type { SigilReportedRoles } from "../shared/schemas/sigilReportedRoles.ts";
 import type { SigilViolation } from "../shared/schemas/sigilViolation.ts";
-import {
-  type SigilClientConfig,
-  sigilClientAtom,
-} from "../shared/sigilClientAtom.ts";
+import { type SigilClientConfig, sigilClientAtom } from "../shared/sigilClientAtom.ts";
 import type { SigilTracker } from "../shared/sigilFeatures.ts";
 import { sigilFingerprintSource } from "../shared/sigilFingerprint.ts";
 import { sigilKeyProject } from "../shared/sigilKey.ts";
@@ -93,6 +87,7 @@ export class SigilSinkProvider {
   protected readonly http = $inject(HttpClient);
   protected readonly log = $logger();
   protected readonly background = $inject(BackgroundTaskProvider);
+  protected readonly runtimeRules = $inject(RuntimeRulesProvider);
   protected env = $env(sigilEnv);
 
   /**
@@ -147,9 +142,7 @@ export class SigilSinkProvider {
       // there is no half-configured state left to warn about - an app either
       // was given a credential or was not.
       if (!this.hasSink()) {
-        this.log.info(
-          "Sigil not configured - capturing locally, sending nothing.",
-        );
+        this.log.info("Sigil not configured - capturing locally, sending nothing.");
         return;
       }
 
@@ -215,10 +208,7 @@ export class SigilSinkProvider {
       if (this.alepha.isBrowser()) return;
 
       this.alepha.events.on("react:server:render:begin", () => {
-        this.alepha.store.set(
-          sigilClientAtom,
-          this.clientConfig(this.renderStamp()),
-        );
+        this.alepha.store.set(sigilClientAtom, this.clientConfig(this.renderStamp()));
       });
     },
   });
@@ -258,13 +248,10 @@ export class SigilSinkProvider {
    * Also what the ingest response hands back, so a page whose stamp has gone
    * stale gets the current answer from the call it was going to make anyway.
    */
-  public clientConfig(
-    configAt: number = this.dateTime.nowMillis(),
-  ): SigilClientConfig {
+  public clientConfig(configAt: number = this.dateTime.nowMillis()): SigilClientConfig {
     return {
       enabled: this.enabledTrackers(),
-      feedbackButtonExcludedPaths:
-        this.config?.feedbackButtonExcludedPaths ?? [],
+      feedbackButtonExcludedPaths: this.config?.feedbackButtonExcludedPaths ?? [],
       feedbackUrl: this.feedbackUrl(),
       feedbackButton: this.config?.feedbackButton,
       feedbackButtonShape: this.config?.feedbackButtonShape,
@@ -322,8 +309,7 @@ export class SigilSinkProvider {
   public reports(): boolean {
     return (
       this.hasSink() &&
-      (this.alepha.isProduction() ||
-        this.config?.reportOutsideProduction === true)
+      (this.alepha.isProduction() || this.config?.reportOutsideProduction === true)
     );
   }
 
@@ -444,10 +430,7 @@ export class SigilSinkProvider {
    * Disabled trackers are dropped here rather than at the sink: the point of a
    * kill-switch is to stop the traffic, not to move where it is discarded.
    */
-  public async ingest(
-    envelope: SigilEnvelope,
-    stamp: SigilStamp = {},
-  ): Promise<void> {
+  public async ingest(envelope: SigilEnvelope, stamp: SigilStamp = {}): Promise<void> {
     const enabled = this.enabledTrackers();
     const now = this.dateTime.nowMillis();
     const batch = this.batchFor(stamp);
@@ -495,10 +478,7 @@ export class SigilSinkProvider {
    * Replacing the sample would make the stored stack drift toward the most
    * recent occurrence, which is never the informative one.
    */
-  protected aggregate(
-    batch: PendingBatch,
-    error: NonNullable<SigilEnvelope["errors"]>[number],
-  ) {
+  protected aggregate(batch: PendingBatch, error: NonNullable<SigilEnvelope["errors"]>[number]) {
     const key = sigilFingerprintSource(
       error.name,
       error.stack,
@@ -695,15 +675,9 @@ export class SigilSinkProvider {
       const engagements = batch.engagements.splice(0, this.caps.engagements);
       // Entries, so the surviving ones are deleted by the key they were stored
       // under rather than by a recomputed fingerprint.
-      const errorEntries = [...batch.errors.entries()].slice(
-        0,
-        this.caps.errors,
-      );
+      const errorEntries = [...batch.errors.entries()].slice(0, this.caps.errors);
       for (const [errorKey] of errorEntries) batch.errors.delete(errorKey);
-      const requestEntries = [...batch.requests.entries()].slice(
-        0,
-        this.caps.requests,
-      );
+      const requestEntries = [...batch.requests.entries()].slice(0, this.caps.requests);
       for (const [requestKey] of requestEntries) {
         batch.requests.delete(requestKey);
       }
@@ -714,9 +688,7 @@ export class SigilSinkProvider {
           ...(views.length ? { views } : {}),
           ...(vitals.length ? { vitals } : {}),
           ...(engagements.length ? { engagements } : {}),
-          ...(errorEntries.length
-            ? { errors: errorEntries.map(([, error]) => error) }
-            : {}),
+          ...(errorEntries.length ? { errors: errorEntries.map(([, error]) => error) } : {}),
           ...(requestEntries.length
             ? { requests: requestEntries.map(([, request]) => request) }
             : {}),
@@ -746,11 +718,21 @@ export class SigilSinkProvider {
 
     for (const { stamp, envelope } of outgoing) {
       try {
-        await this.deliver({
-          ...envelope,
-          ...stamp,
-          ...(config ? { config } : {}),
-        });
+        // Isolate telemetry delivery in its own RuntimeUnit and detach any
+        // parent request AbortSignal so flush work triggered during
+        // `server:response:after` never inherits the active HTTP request's
+        // unit (preventing `security.open-write` false positives on in-process
+        // sinks and misattributed `db.*`/`http.*` violations) or aborts when a
+        // client disconnects.
+        await this.runtimeRules.runUnit({ kind: "job", route: "sigil.flush" }, () =>
+          this.alepha.context.detachSignal(() =>
+            this.deliver({
+              ...envelope,
+              ...stamp,
+              ...(config ? { config } : {}),
+            }),
+          ),
+        );
       } catch (error) {
         // A sink that refuses or is unreachable must never surface as an app
         // error: the app is working, its observer is not. Per envelope, so one
