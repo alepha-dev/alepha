@@ -67,6 +67,14 @@ export class CloudflareProvisionClient {
    */
   protected static readonly IMPORT_RETRIES = 20;
 
+  /**
+   * Wall-clock ceiling for polling a single D1 import (#Q5642).
+   *
+   * D1 holds each poll open, so a poll-count cap alone has no time bound;
+   * 5 minutes stays well under a 15-minute deploy follow.
+   */
+  protected static readonly IMPORT_POLL_TIMEOUT_MS = 5 * 60 * 1000;
+
   protected readonly apiToken: string;
   protected readonly accountId: string;
   protected readonly jurisdiction?: "eu" | "us" | "fedramp";
@@ -217,7 +225,11 @@ export class CloudflareProvisionClient {
    * reads the row back, so a stale answer is caught there and the file run
    * again under a salt of its own.
    */
-  public async d1Import(databaseId: string, sql: string): Promise<void> {
+  public async d1Import(
+    databaseId: string,
+    sql: string,
+    options: { name?: string; maxPollMs?: number; now?: () => number } = {},
+  ): Promise<void> {
     const path = `/accounts/${this.accountId}/d1/database/${databaseId}/import`;
     const base = sql.endsWith("\n") ? sql : `${sql}\n`;
     const earlier: string[] = [];
@@ -229,15 +241,16 @@ export class CloudflareProvisionClient {
     ) {
       const variant =
         retry === 0 ? sql : `${base}-- alepha-import retry ${retry}\n`;
-      const stored = await this.importOnce(path, variant, earlier);
+      const stored = await this.importOnce(path, variant, earlier, options);
       if (!stored) {
         return;
       }
       earlier.push(this.importReason(stored));
     }
 
+    const label = options.name ? `'${options.name}'` : "this migration";
     throw new AlephaError(
-      `D1 holds ${earlier.length} failed imports of this migration and no attempt left: ${earlier.at(-1)}.`,
+      `D1 holds ${earlier.length} failed imports of ${label} and no attempt left: ${earlier.at(-1)}.`,
     );
   }
 
@@ -252,6 +265,7 @@ export class CloudflareProvisionClient {
     path: string,
     sql: string,
     earlier: string[] = [],
+    options: { name?: string; maxPollMs?: number; now?: () => number } = {},
   ): Promise<CloudflareD1Import | undefined> {
     const bytes = new TextEncoder().encode(sql);
     const etag = this.hex(md5(bytes));
@@ -289,7 +303,7 @@ export class CloudflareProvisionClient {
       });
     }
 
-    await this.pollImport(path, answer, earlier);
+    await this.pollImport(path, answer, earlier, options);
     return undefined;
   }
 
@@ -326,13 +340,21 @@ export class CloudflareProvisionClient {
 
   /**
    * Polls an import from `answer` to its end: `complete` returns, `error`
-   * throws with D1's reason, anything else is polled from its bookmark.
+   * throws with D1's reason, anything else is polled from its bookmark up to
+   * a wall-clock ceiling ({@link IMPORT_POLL_TIMEOUT_MS}, #Q5642) and a
+   * 120-poll cap.
    */
   protected async pollImport(
     path: string,
     first: CloudflareD1Import,
     earlier: string[] = [],
+    options: { name?: string; maxPollMs?: number; now?: () => number } = {},
   ): Promise<void> {
+    const now = options.now ?? (() => performance.now());
+    const startedAt = now();
+    const maxPollMs =
+      options.maxPollMs ?? CloudflareProvisionClient.IMPORT_POLL_TIMEOUT_MS;
+    const label = options.name ? `'${options.name}'` : "the migration";
     let answer = first;
     for (let attempt = 0; attempt < 120; attempt++) {
       if (this.importFailed(answer)) {
@@ -341,7 +363,7 @@ export class CloudflareProvisionClient {
             ? ` (an earlier attempt failed with: ${earlier.join("; ")})`
             : "";
         throw new AlephaError(
-          `D1 could not apply the migration: ${this.importReason(answer)}${before}.`,
+          `D1 could not apply ${label}: ${this.importReason(answer)}${before}.`,
         );
       }
       if (answer.status === "complete") {
@@ -349,7 +371,13 @@ export class CloudflareProvisionClient {
       }
       if (!answer.at_bookmark) {
         throw new AlephaError(
-          `D1 answered the migration import with status '${answer.status ?? "none"}' and no bookmark to poll: ${this.importReason(answer)}.`,
+          `D1 answered the import of ${label} with status '${answer.status ?? "none"}' and no bookmark to poll: ${this.importReason(answer)}.`,
+        );
+      }
+      const elapsed = now() - startedAt;
+      if (elapsed >= maxPollMs) {
+        throw new AlephaError(
+          `D1 did not finish applying ${label} within ${Math.round(elapsed / 1000)}s (${attempt} poll(s); last status '${answer.status ?? "none"}': ${this.importReason(answer)}).`,
         );
       }
       answer = await this.importStep(path, {
@@ -359,7 +387,7 @@ export class CloudflareProvisionClient {
     }
 
     throw new AlephaError(
-      "D1 was still applying the migration after 120 polls. It rolls back on failure, so this is safe to retry.",
+      `D1 was still applying ${label} after 120 polls (last status '${answer.status ?? "none"}': ${this.importReason(answer)}). It rolls back on failure, so this is safe to retry.`,
     );
   }
 

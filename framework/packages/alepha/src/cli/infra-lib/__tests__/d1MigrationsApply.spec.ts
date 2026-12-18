@@ -133,6 +133,11 @@ class FakeD1Transport {
   public readonly imported: string[] = [];
 
   /**
+   * The migration names passed alongside each `d1Import` call (#Q5642).
+   */
+  public readonly importNames: Array<string | undefined> = [];
+
+  /**
    * The imports D1 holds as `complete`, by content (its md5, in D1): one
    * sent again is answered done and not run, as D1 does (#Q4805).
    */
@@ -148,8 +153,13 @@ class FakeD1Transport {
     return `uuid-of-${name}`;
   }
 
-  async d1Import(_databaseId: string, sql: string) {
+  async d1Import(
+    _databaseId: string,
+    sql: string,
+    options?: { name?: string },
+  ) {
     this.imported.push(sql);
+    this.importNames.push(options?.name);
     if (this.stored.has(sql)) return;
     this.stored.add(sql);
     this.record(sql);
@@ -658,6 +668,21 @@ describe("d1MigrationsApply", () => {
 
       await expect(call()).rejects.toThrow(/not recognizable as migrations/);
     });
+  });
+
+  it("passes the migration name(s) into d1Import for both single migrations and fresh batches (#Q5642)", async ({
+    expect,
+  }) => {
+    const batch = capture(["0001_init.sql", "0002_rebuild.sql"]);
+    await batch.call();
+    expect(batch.api.importNames).toEqual(["0001_init.sql, 0002_rebuild.sql"]);
+
+    const single = capture(
+      ["0001_init.sql", "0002_rebuild.sql"],
+      ["0001_init.sql"],
+    );
+    await single.call();
+    expect(single.api.importNames).toEqual(["0002_rebuild.sql"]);
   });
 });
 

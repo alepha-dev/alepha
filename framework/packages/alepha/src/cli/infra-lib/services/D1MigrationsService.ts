@@ -43,6 +43,15 @@ export interface D1Migration {
  * 2026-09-07 against a real D1 with a five-row CASCADE child: the query
  * endpoint kept 0 of 5, the import flow kept 5 of 5. `PRAGMA
  * foreign_keys=OFF` is void under the first and honoured under the second.
+ *
+ * ⚠️ **A table-rebuild import can stay `active` indefinitely on D1 (#Q5642).**
+ * Observed on a `PRAGMA foreign_keys=OFF` table rebuild: D1 held every poll
+ * open and never left `active`, and every retry of the same SQL found the same
+ * stuck import by its md5 (`init` answers it from its bookmark). Because each
+ * poll is held open server-side, `CloudflareProvisionClient.pollImport` bounds
+ * polling in wall-clock time (5 minutes) and fails with the migration name and
+ * D1's last status/messages, and each migration name is logged before its
+ * import begins.
  */
 export class D1MigrationsService {
   protected readonly log = $logger();
@@ -184,15 +193,11 @@ export class D1MigrationsService {
     if (applied.size === 0 && pending.length > 1) {
       const batch = await this.freshBatch(pending);
       if (batch) {
+        const names = pending.map((it) => it.name);
         this.log.info(
-          `Applying ${pending.length} D1 migration(s) to an empty database in one import ...`,
+          `Applying ${pending.length} D1 migration(s) to an empty database in one import (${names.join(", ")}) ...`,
         );
-        await this.importRecorded(
-          api,
-          databaseId,
-          batch,
-          pending.map((it) => it.name),
-        );
+        await this.importRecorded(api, databaseId, batch, names);
         this.log.info(`Applied ${pending.length} D1 migration(s)`);
         return pending.length;
       }
@@ -220,7 +225,7 @@ export class D1MigrationsService {
       this.log.warn(
         `${migration.name} does not end on a terminated statement: its row is recorded apart`,
       );
-      await api.d1Import(databaseId, sql);
+      await api.d1Import(databaseId, sql, { name: migration.name });
       await api.d1Query(databaseId, this.rowOf(migration).trim());
     }
 
@@ -254,7 +259,8 @@ export class D1MigrationsService {
     sql: string,
     names: string[],
   ): Promise<void> {
-    await api.d1Import(databaseId, sql);
+    const label = names.join(", ");
+    await api.d1Import(databaseId, sql, { name: label });
     let missing = await this.missingNames(api, databaseId, names);
     if (missing.length === 0) return;
     this.log.warn(
@@ -263,6 +269,7 @@ export class D1MigrationsService {
     await api.d1Import(
       databaseId,
       `${sql}-- alepha-import rerun ${crypto.randomUUID()}\n`,
+      { name: label },
     );
     missing = await this.missingNames(api, databaseId, names);
     if (missing.length > 0) {
@@ -420,5 +427,9 @@ export class D1MigrationsService {
 export interface D1MigrationTransport {
   resolveD1Id(name: string): Promise<string>;
   d1Query(databaseId: string, sql: string): Promise<CloudflareD1QueryResult[]>;
-  d1Import(databaseId: string, sql: string): Promise<void>;
+  d1Import(
+    databaseId: string,
+    sql: string,
+    options?: { name?: string },
+  ): Promise<void>;
 }
