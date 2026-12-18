@@ -404,7 +404,7 @@ const AgentsSidebar = () => {
                                 handleOpenConversation(conversation.id)
                               }
                               className={cn(
-                                "h-8 w-full gap-2 px-2 text-left [&_svg]:size-auto",
+                                "h-8 w-full gap-2 px-2 text-left",
                                 hasDot ? "pe-12" : "pe-8",
                                 !selected && "hover:bg-hover-weak",
                               )}

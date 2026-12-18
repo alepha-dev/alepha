@@ -106,7 +106,7 @@ const RoomListRow = (props: RoomListRowProps) => {
         onClick={() => props.onOpen(room)}
         onKeyDown={sortable ? props.onReorderKey : undefined}
         className={cn(
-          "h-8 w-full gap-2 px-2 text-left [&_svg]:size-auto",
+          "h-8 w-full gap-2 px-2 text-left",
           // Room for the "..." at the end, so the name never runs under it.
           actions.length > 0 && "pe-8",
           !props.selected && "hover:bg-hover-weak",
