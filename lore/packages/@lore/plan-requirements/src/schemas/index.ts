@@ -51,6 +51,7 @@ export {
   useCaseInputSchema,
 } from "../api/schemas/useCaseInputSchema.ts";
 export { requirements } from "../api/entities/requirements.ts";
+export { requirementsCoverageDays } from "../api/entities/requirementsCoverageDays.ts";
 export {
   type RequirementType,
   requirementTypeSchema,

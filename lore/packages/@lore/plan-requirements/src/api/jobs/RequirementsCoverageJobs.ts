@@ -19,6 +19,13 @@ export class RequirementsCoverageJobs {
     cron: "0 0 * * *",
     lock: true,
     timeout: [5, "minutes"],
+    rules: {
+      "db.repeated-query": {
+        limit: 100,
+        reason:
+          "Keyset-pages enabled projects and chunks requirements across the whole instance (500 rows per chunk); each chunk runs a fixed set of batched reads.",
+      },
+    },
     handler: async () => {
       const day = this.dt.now().subtract(1, "day").toISOString().slice(0, 10);
       await this.snapshots.snapshot(undefined, day);
