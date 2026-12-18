@@ -83,6 +83,24 @@ export class ProjectErrorController {
    */
   public static readonly FINDING_MAX = 12_000;
 
+  /**
+   * Default and maximum page sizes for `listProjectErrors` (#Q5536): keeps
+   * both SQL reads well under the 1,000-row `db.unbounded-read` threshold and
+   * MCP dual-serialized (`content[0].text` + `structuredContent`) responses
+   * under the 5 MB `response.too-large` limit even when every row carries a
+   * full 4 KB stack trace.
+   */
+  public static readonly LIST_DEFAULT_LIMIT = 50;
+  public static readonly LIST_MAX_LIMIT = 100;
+
+  /**
+   * Cap on peer rows scanned when pairing `linkedError` for a single page of
+   * errors (`<= 100` distinct `requestId` values) and on project sigils listed
+   * for the inbox filter dropdown.
+   */
+  protected static readonly LINKED_PEERS_LIMIT = 500;
+  protected static readonly SIGILS_LIMIT = 200;
+
   protected currentProjectErrors = $repository(projectErrors);
   protected sigils = $repository(sigils);
   protected security = $inject(ProjectSecurityService);
@@ -110,9 +128,9 @@ export class ProjectErrorController {
   protected owned = $inject(OwnedResourceProvider);
 
   /**
-   * List errors for a project, newest-spread first (`count` desc).
+   * List errors for a project, bounded and paginated (#Q5536).
    * Open-only by default; `includeResolved` also returns `resolved` and
-   * `quest:*` rows. Owner-only.
+   * `quest:*` rows unless `status` narrows the selection explicitly.
    */
   listProjectErrors = $action({
     use: [$ownsProject({ requires: "error:read", param: "projectId" })],
@@ -123,13 +141,43 @@ export class ProjectErrorController {
       query: z.object({
         includeResolved: z.boolean().optional(),
         /**
+         * Narrow to one or more statuses (`open`, `resolved`). When set,
+         * takes precedence over `includeResolved`.
+         */
+        status: z.array(z.enum(["open", "resolved"])).optional(),
+        /**
          * `crash` keeps the failures, `violation` the runtime rule
          * violations (a row carrying `violation`); absent keeps both.
          */
         type: projectErrorTypeSchema.optional(),
+        /**
+         * Narrow to errors most recently reported by one sigil.
+         */
+        sigilId: z.uuid().optional(),
+        /**
+         * Sort order (`-count`, `count`, `-lastSeenAt`, `lastSeenAt`).
+         * Defaults to `-count` (`count` desc, `id` asc).
+         */
+        sort: z
+          .enum(["count", "-count", "lastSeenAt", "-lastSeenAt"])
+          .optional(),
+        limit: z
+          .integer()
+          .min(1)
+          .max(ProjectErrorController.LIST_MAX_LIMIT)
+          .optional(),
+        offset: z.integer().min(0).optional(),
       }),
       response: z.object({
         items: z.array(projectErrorResourceSchema),
+        /**
+         * Total number of errors matching the current filters (across all pages).
+         */
+        total: z.integer(),
+        /**
+         * True when more matching errors lie past `offset + items.length`.
+         */
+        hasMore: z.boolean(),
         openCount: z.integer(),
         /**
          * Open groups no member trusted yet (#Q4233): no agent reads them,
@@ -143,50 +191,62 @@ export class ProjectErrorController {
       // An agent reads trusted groups only (#Q4233): their text comes from
       // an ingest open to anyone.
       const agent = await this.isAgent(user);
-      const every = (
-        await this.currentProjectErrors.findMany({
-          where: { projectId: { eq: params.projectId } },
-          // `id` makes the order total, so the page's previous and next
-          // (`getProjectError`) walk the inbox in the order it shows.
-          orderBy: [
-            { column: "count", direction: "desc" },
-            { column: "id", direction: "asc" },
-          ],
-        })
-      ).sort((a, b) => b.count - a.count || a.id - b.id);
-      const all = agent ? every.filter((b) => b.trustedAt) : every;
+      const limit = query.limit ?? ProjectErrorController.LIST_DEFAULT_LIMIT;
+      const offset = query.offset ?? 0;
 
-      // The inbox's filter options: which apps report here. Listed even when
-      // they have filed nothing, so an owner can tell an app that is quiet from
-      // one that was never enrolled.
-      //
-      // The wire field stays `label` — it is what the filter shows, and renaming
-      // it would break every MCP client reading `error_list` — but its value is
-      // now the sigil's `name`, the column `label` having been folded into it.
-      const projectSigils = await this.sigils.findMany({
-        where: { projectId: { eq: params.projectId } },
-        orderBy: [{ column: "createdAt", direction: "desc" }],
-      });
+      const listWhere = this.listWhere(params.projectId, query, agent);
+      const orderBy = this.listOrderBy(query.sort);
+
+      const [rows, total, openCount, awaitingTrust, projectSigils] =
+        await Promise.all([
+          this.currentProjectErrors.findMany({
+            where: listWhere,
+            orderBy,
+            limit,
+            offset,
+          }),
+          this.currentProjectErrors.count(listWhere),
+          this.currentProjectErrors.count({
+            projectId: { eq: params.projectId },
+            status: { eq: "open" },
+            ...(agent ? { trustedAt: { isNotNull: true } } : {}),
+          }),
+          this.currentProjectErrors.count({
+            projectId: { eq: params.projectId },
+            status: { eq: "open" },
+            trustedAt: { isNull: true },
+          }),
+          // The inbox's filter options: which apps report here. Listed even
+          // when they have filed nothing, so an owner can tell an app that is
+          // quiet from one that was never enrolled.
+          //
+          // The wire field stays `label` — it is what the filter shows, and
+          // renaming it would break every MCP client reading `error_list` —
+          // but its value is now the sigil's `name`, the column `label` having
+          // been folded into it.
+          this.sigils.findMany({
+            where: { projectId: { eq: params.projectId } },
+            orderBy: [{ column: "createdAt", direction: "desc" }],
+            limit: ProjectErrorController.SIGILS_LIMIT,
+          }),
+        ]);
+
       const sigilOptions = projectSigils.map((sigil) => ({
         id: sigil.id,
         label: sigil.name,
       }));
-
-      const openCount = all.filter((b) => b.status === "open").length;
-      const items = (
-        query.includeResolved ? all : all.filter((b) => b.status === "open")
-      ).filter((b) => this.matchesType(b, query.type));
-      const awaitingTrust = every.filter(
-        (b) => b.status === "open" && !b.trustedAt,
-      ).length;
-      const trusters = await this.trusters(items);
-      const linked = this.linkedErrors(all);
+      const [trusters, linked] = await Promise.all([
+        this.trusters(rows),
+        this.linkedErrorsForPage(params.projectId, rows, agent),
+      ]);
 
       return {
-        items: items.map((b) => ({
+        items: rows.map((b) => ({
           ...this.toResource(b, trusters),
           ...(linked.get(b.id) ? { linkedError: linked.get(b.id) } : {}),
         })),
+        total,
+        hasMore: offset + rows.length < total,
         openCount,
         awaitingTrust,
         sigils: sigilOptions,
@@ -206,20 +266,14 @@ export class ProjectErrorController {
       params: z.object({ projectId: z.integer() }),
       response: z.object({ count: z.integer() }),
     },
-    handler: async ({ params, user }) => {
-      // One read of the live table, matching the inbox. The two-hop count
-      // through sigils would now return zero for every project, because
-      // nothing has written to that table since Lore stopped ingesting — the
-      // badge would sit at 0 over a full inbox.
-      const open = await this.currentProjectErrors.findMany({
-        where: {
-          projectId: { eq: params.projectId },
-          status: { eq: "open" },
-        },
-        columns: ["id"],
+    handler: async ({ params }) => {
+      // One scalar count of the live table, matching the inbox.
+      const count = await this.currentProjectErrors.count({
+        projectId: { eq: params.projectId },
+        status: { eq: "open" },
       });
 
-      return { count: open.length };
+      return { count };
     },
   });
 
@@ -1233,18 +1287,6 @@ export class ProjectErrorController {
   }
 
   /**
-   * Whether a row is of the asked type: a runtime rule violation carries
-   * `violation`, a crash does not. No type keeps both.
-   */
-  protected matchesType(
-    row: Pick<ProjectError, "violation">,
-    type: ProjectErrorType | undefined,
-  ): boolean {
-    if (!type) return true;
-    return (type === "violation") === (row.violation != null);
-  }
-
-  /**
    * Whether a model is reading: `ProjectErrorAccess.isAgent`.
    */
   protected isAgent(user: UserAccountToken | undefined): Promise<boolean> {
@@ -1284,6 +1326,103 @@ export class ProjectErrorController {
   }
 
   /**
+   * Build the ORM where filter for `listProjectErrors` (#Q5536).
+   */
+  protected listWhere(
+    projectId: number,
+    query: {
+      includeResolved?: boolean;
+      status?: Array<"open" | "resolved">;
+      type?: ProjectErrorType;
+      sigilId?: string;
+    },
+    agent: boolean,
+  ) {
+    const statuses = query.status?.length ? query.status : undefined;
+    return {
+      projectId: { eq: projectId },
+      ...(agent ? { trustedAt: { isNotNull: true } } : {}),
+      ...(statuses
+        ? {
+            status:
+              statuses.length === 1
+                ? { eq: statuses[0] }
+                : { inArray: statuses },
+          }
+        : query.includeResolved
+          ? {}
+          : { status: { eq: "open" } }),
+      ...(query.type === "violation"
+        ? { violation: { isNotNull: true } }
+        : query.type === "crash"
+          ? { violation: { isNull: true } }
+          : {}),
+      ...(query.sigilId ? { sigilId: { eq: query.sigilId } } : {}),
+    };
+  }
+
+  /**
+   * Build the ORM `orderBy` for `listProjectErrors` (#Q5536). `id` makes the
+   * order total so paging and `getProjectError`'s previous/next walk agree.
+   */
+  protected listOrderBy(
+    sort?: "count" | "-count" | "lastSeenAt" | "-lastSeenAt",
+  ): Array<{
+    column: "count" | "lastSeenAt" | "id";
+    direction: "asc" | "desc";
+  }> {
+    switch (sort) {
+      case "count":
+        return [
+          { column: "count", direction: "asc" },
+          { column: "id", direction: "asc" },
+        ];
+      case "lastSeenAt":
+        return [
+          { column: "lastSeenAt", direction: "asc" },
+          { column: "id", direction: "asc" },
+        ];
+      case "-lastSeenAt":
+        return [
+          { column: "lastSeenAt", direction: "desc" },
+          { column: "id", direction: "asc" },
+        ];
+      default:
+        return [
+          { column: "count", direction: "desc" },
+          { column: "id", direction: "asc" },
+        ];
+    }
+  }
+
+  /**
+   * Pair `linkedError` for a bounded page of errors without scanning the
+   * project's full error table (#Q5536): only groups sharing a `requestId`
+   * present on this page are queried, resolved peers included so an open
+   * browser error still names a resolved server error.
+   */
+  protected async linkedErrorsForPage(
+    projectId: number,
+    rows: ProjectError[],
+    agent: boolean,
+  ): Promise<Map<number, { id: number; origin: ProjectError["origin"] }>> {
+    const requestIds = [
+      ...new Set(rows.map((row) => row.requestId).filter(Boolean)),
+    ] as string[];
+    if (requestIds.length === 0) return new Map();
+    const peers = await this.currentProjectErrors.findMany({
+      where: {
+        projectId: { eq: projectId },
+        requestId: { inArray: requestIds },
+        ...(agent ? { trustedAt: { isNotNull: true } } : {}),
+      },
+      columns: ["id", "origin", "requestId", "route", "sourceUrl"],
+      limit: ProjectErrorController.LINKED_PEERS_LIMIT,
+    });
+    return this.linkedErrors(peers);
+  }
+
+  /**
    * Each group tied to the group on the other side of the same request
    * (#Q4404): a browser error and a server error carrying one `requestId`.
    * Read over every group the caller may see, resolved ones included, so a
@@ -1291,9 +1430,19 @@ export class ProjectErrorController {
    * is resolved.
    */
   protected linkedErrors(
-    rows: ProjectError[],
+    rows: Array<
+      Pick<ProjectError, "id" | "origin" | "requestId" | "route" | "sourceUrl">
+    >,
   ): Map<number, { id: number; origin: ProjectError["origin"] }> {
-    const byRequest = new Map<string, ProjectError[]>();
+    const byRequest = new Map<
+      string,
+      Array<
+        Pick<
+          ProjectError,
+          "id" | "origin" | "requestId" | "route" | "sourceUrl"
+        >
+      >
+    >();
     for (const row of rows) {
       if (!row.requestId) continue;
       const group = byRequest.get(row.requestId) ?? [];
@@ -1328,7 +1477,9 @@ export class ProjectErrorController {
    * The path a group failed on: a browser group's route without its method
    * (`GET /api/prompts`), a server group's `sourceUrl` (`/api/prompts`).
    */
-  protected routePath(row: ProjectError): string | undefined {
+  protected routePath(
+    row: Pick<ProjectError, "origin" | "route" | "sourceUrl">,
+  ): string | undefined {
     if (row.route) return row.route.split(" ").at(-1);
     return row.origin === "server" ? row.sourceUrl || undefined : undefined;
   }

@@ -98,6 +98,17 @@ export class ErrorCommand {
           "Only crashes, or only runtime rule violations (a slow statement, a query run in a loop). Default both.",
         )
         .optional(),
+      limit: z
+        .integer()
+        .min(1)
+        .max(100)
+        .describe("How many errors to print, at most 100. Defaults to 50.")
+        .optional(),
+      offset: z
+        .integer()
+        .min(0)
+        .describe("How many errors to skip, for the next page.")
+        .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
@@ -108,6 +119,8 @@ export class ErrorCommand {
         query: {
           includeResolved: flags["include-resolved"],
           ...(flags.type ? { type: flags.type } : {}),
+          ...(flags.limit !== undefined ? { limit: flags.limit } : {}),
+          ...(flags.offset !== undefined ? { offset: flags.offset } : {}),
         },
       });
 
@@ -127,7 +140,11 @@ export class ErrorCommand {
             ...(projectError.violation ? ["violation"] : []),
           ],
         })),
-        undefined,
+        {
+          offset: flags.offset ?? 0,
+          limit: flags.limit ?? 50,
+          total: inbox.total,
+        },
         "No open errors.",
       );
     },
