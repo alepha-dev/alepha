@@ -160,8 +160,10 @@ describe("ProjectRail", () => {
   });
 
   let alepha: Alepha | undefined;
+  let rendered: ReturnType<typeof render> | undefined;
 
   afterEach(async () => {
+    rendered = undefined;
     granted.permissions = new Set(["project:create"]);
     dockApi.saved = [];
     dockApi.fail = false;
@@ -208,9 +210,9 @@ describe("ProjectRail", () => {
     alepha.store.set(userDockAtom, dock);
     dockApi.dock = dock;
 
-    render(
+    rendered = render(
       <AlephaContext.Provider value={alepha}>
-        <ProjectRail />
+        <ProjectRail key={currentId} />
       </AlephaContext.Provider>,
     );
     return alepha;
@@ -835,10 +837,14 @@ describe("ProjectRail", () => {
         expect(screen.queryByTestId("project-rail-hover-card")).toBeNull(),
       );
 
-      // Keeping the pointer on the button (or focusing it) does not reopen it.
+      // Keeping the pointer on the button (or focusing/blurring it during
+      // navigation) does not reopen it.
       fireEvent.pointerMove(trigger, { pointerType: "mouse" });
       fireEvent.mouseMove(trigger);
       fireEvent.focus(trigger);
+      fireEvent.blur(trigger);
+      fireEvent.pointerMove(trigger, { pointerType: "mouse" });
+      fireEvent.mouseMove(trigger);
       await new Promise((resolve) => setTimeout(resolve, 350));
       expect(screen.queryByTestId("project-rail-hover-card")).toBeNull();
 
@@ -849,6 +855,90 @@ describe("ProjectRail", () => {
       fireEvent.mouseEnter(trigger);
       fireEvent.pointerMove(trigger, { pointerType: "mouse" });
       fireEvent.mouseMove(trigger);
+      await screen.findByTestId("project-rail-hover-card");
+    });
+
+    it("keeps the hover card closed across a ProjectRail remount on project switch until the pointer leaves (#Q5572)", async ({
+      expect,
+    }) => {
+      const projects = [
+        row(1, "Alpha", "2026-01-01"),
+        row(2, "Beta", "2026-01-02"),
+      ];
+      const app = await mount(projects, 1, [1, 2]);
+
+      const trigger = screen.getAllByTestId("project-rail-item")[1]!;
+
+      // Hover opens the card on Beta.
+      fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
+      fireEvent.mouseEnter(trigger);
+      fireEvent.pointerMove(trigger, { pointerType: "mouse" });
+      fireEvent.mouseMove(trigger);
+      await screen.findByTestId("project-rail-hover-card");
+
+      // Click Beta: card closes immediately.
+      fireEvent.click(trigger);
+      await waitFor(() =>
+        expect(screen.queryByTestId("project-rail-hover-card")).toBeNull(),
+      );
+
+      // Simulate `ProjectView` unmounting and remounting when `/:projectSlug`
+      // commits the new project (a new React key remounts the rail subtree).
+      app.store.set(currentProjectAtom, projects[1]);
+      rendered!.rerender(
+        <AlephaContext.Provider value={app}>
+          <ProjectRail key={2} />
+        </AlephaContext.Provider>,
+      );
+
+      const remountedTrigger = screen.getAllByTestId("project-rail-item")[1]!;
+
+      // A stationary cursor over the remounted button dispatches enter/move on
+      // the new DOM node; the hover card must stay closed.
+      fireEvent.pointerEnter(remountedTrigger, { pointerType: "mouse" });
+      fireEvent.mouseEnter(remountedTrigger);
+      fireEvent.pointerMove(remountedTrigger, { pointerType: "mouse" });
+      fireEvent.mouseMove(remountedTrigger);
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      expect(screen.queryByTestId("project-rail-hover-card")).toBeNull();
+
+      // Leaving the remounted button and re-entering re-enables the hover card.
+      fireEvent.pointerLeave(remountedTrigger, { pointerType: "mouse" });
+      fireEvent.mouseLeave(remountedTrigger);
+      fireEvent.pointerEnter(remountedTrigger, { pointerType: "mouse" });
+      fireEvent.mouseEnter(remountedTrigger);
+      fireEvent.pointerMove(remountedTrigger, { pointerType: "mouse" });
+      fireEvent.mouseMove(remountedTrigger);
+      await screen.findByTestId("project-rail-hover-card");
+    });
+
+    it("clears click-dismissal when the pointer moves outside the slot after a remount (#Q5572)", async ({
+      expect,
+    }) => {
+      const projects = [
+        row(1, "Alpha", "2026-01-01"),
+        row(2, "Beta", "2026-01-02"),
+      ];
+      const app = await mount(projects, 1, [1, 2]);
+
+      const trigger = screen.getAllByTestId("project-rail-item")[1]!;
+      fireEvent.click(trigger);
+
+      // Simulate remount while pointer moved away mid-transition (no pointerleave).
+      app.store.set(currentProjectAtom, projects[1]);
+      rendered!.rerender(
+        <AlephaContext.Provider value={app}>
+          <ProjectRail key={2} />
+        </AlephaContext.Provider>,
+      );
+
+      fireEvent.pointerMove(document.body, { pointerType: "mouse" });
+
+      const remountedTrigger = screen.getAllByTestId("project-rail-item")[1]!;
+      fireEvent.pointerEnter(remountedTrigger, { pointerType: "mouse" });
+      fireEvent.mouseEnter(remountedTrigger);
+      fireEvent.pointerMove(remountedTrigger, { pointerType: "mouse" });
+      fireEvent.mouseMove(remountedTrigger);
       await screen.findByTestId("project-rail-hover-card");
     });
   });
