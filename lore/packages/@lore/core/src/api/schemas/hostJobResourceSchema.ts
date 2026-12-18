@@ -169,6 +169,12 @@ export const hostJobResourceSchema = z.object({
    * by one job's read, never by a list.
    */
   usual: hostJobUsualSchema.optional(),
+  /**
+   * Linked `Job` Agent Session room id (`chat_rooms.id`, #E236, #Q5597),
+   * present for session-backed prompt and free-text agent runs so UI links
+   * open `/<project>/agents/:sessionRoomId`.
+   */
+  sessionRoomId: z.uuid().optional(),
 });
 
 export type HostJobResource = Infer<typeof hostJobResourceSchema>;

@@ -10,7 +10,7 @@ export interface AssistantHarnessEmptyProps {
   /**
    * Effective source mode, reflecting any pre-turn-1 `./src` override.
    */
-  effectiveSource: "read" | "none";
+  effectiveSource: "write" | "read" | "none";
   /**
    * Route starters from `AssistantSuggestionRegistry` (empty for project agents).
    */
@@ -46,7 +46,11 @@ const AssistantHarnessEmpty = (props: AssistantHarnessEmptyProps) => {
   const runner = session?.runner;
   const machine = session?.machineSlug;
   const sourceLabel =
-    props.effectiveSource === "read" ? "read-only ./src" : "no ./src";
+    props.effectiveSource === "write"
+      ? "git worktree (write)"
+      : props.effectiveSource === "read"
+        ? "read-only ./src"
+        : "no ./src";
 
   const summary =
     runner && machine

@@ -303,6 +303,12 @@ export class ChatPromptBridge implements ChatRoomPoster {
     if (room.archivedAt) {
       return { ok: false, reason: `the room #${room.name} is archived` };
     }
+    if (ChatRoomService.isJobRoom(room)) {
+      return {
+        ok: false,
+        reason: "cannot post a prompt reply into a Job session room",
+      };
+    }
     if (room.personalOf) {
       if (room.personalOf !== userId) {
         return {

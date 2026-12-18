@@ -83,12 +83,12 @@ describe("assistant float personal rooms (#Q4898)", () => {
   }) => {
     const assistant = w.alepha.inject(ChatAssistantController);
 
-    // No engine yet -> enabled: false.
+    // No engine yet -> enabled: false (prompts is still enabled on automationWorld).
     const beforeEngine = await assistant.getAssistantStatus.run(
       { params: { projectId: w.projectId } },
       { user: w.owner },
     );
-    expect(beforeEngine).toEqual({ enabled: false, allowed: false });
+    expect(beforeEngine).toMatchObject({ enabled: false, allowed: false });
 
     // Enable host engine -> enabled: true, allowed: true for member with ai:chat.
     await enableEngine();
@@ -96,7 +96,7 @@ describe("assistant float personal rooms (#Q4898)", () => {
       { params: { projectId: w.projectId } },
       { user: w.owner },
     );
-    expect(withEngine).toEqual({ enabled: true, allowed: true });
+    expect(withEngine).toMatchObject({ enabled: true, allowed: true });
 
     // User without ai:chat -> enabled: true, allowed: false, reason: "role", and send is 403.
     const guestUser = await w.entities.users.create({
@@ -117,7 +117,7 @@ describe("assistant float personal rooms (#Q4898)", () => {
       { params: { projectId: w.projectId } },
       { user: guest },
     );
-    expect(guestStatus).toEqual({
+    expect(guestStatus).toMatchObject({
       enabled: true,
       allowed: false,
       reason: "role",
@@ -132,10 +132,29 @@ describe("assistant float personal rooms (#Q4898)", () => {
       ),
     ).rejects.toThrow(/role/i);
 
-    // Turn chat off -> endpoint returns 404 (not reachable).
+    // Turn chat off while prompts is on -> Lore float is disabled, Job sessions stay enabled (#E236).
     await w.alepha.inject(ProjectCapabilityController).setCapability.run(
       {
         params: { projectId: w.projectId, key: "chat" },
+        body: { enabled: false },
+      },
+      { user: w.owner },
+    );
+    const promptsOnly = await assistant.getAssistantStatus.run(
+      { params: { projectId: w.projectId } },
+      { user: w.owner },
+    );
+    expect(promptsOnly).toMatchObject({
+      enabled: false,
+      allowed: false,
+      jobsEnabled: true,
+      jobsAllowed: true,
+    });
+
+    // Turn prompts off too -> endpoint refuses because neither chat nor prompts is on.
+    await w.alepha.inject(ProjectCapabilityController).setCapability.run(
+      {
+        params: { projectId: w.projectId, key: "prompts" },
         body: { enabled: false },
       },
       { user: w.owner },

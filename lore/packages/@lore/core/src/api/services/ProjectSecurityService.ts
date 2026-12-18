@@ -561,6 +561,30 @@ export class ProjectSecurityService {
   }
 
   /**
+   * Refuse unless this project has at least one of `keys` enabled (#E236).
+   */
+  async assertAnyCapability(
+    projectId: number,
+    keys: readonly CapabilityKey[],
+    options: { action?: string } = {},
+  ): Promise<void> {
+    const set = await this.capabilitiesOf(projectId);
+    if (keys.some((key) => this.hasCapability(set, key))) {
+      return;
+    }
+    const names = keys
+      .map((key) => {
+        const cap = this.registry.get(key);
+        return `${cap.name} (${key})`;
+      })
+      .join(" or ");
+    const prefix = options.action ? `Cannot ${options.action}: ` : "";
+    throw new BadRequestError(
+      `${prefix}this project does not have ${names}. Turn it on in Settings.`,
+    );
+  }
+
+  /**
    * Whether a capability is on. Absence of a row is disabled — there is no
    * `false` state stored anywhere, so this is a presence test and nothing
    * more.

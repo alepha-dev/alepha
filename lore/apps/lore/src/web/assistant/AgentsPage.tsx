@@ -17,6 +17,8 @@ import AssistantHarnessInspector from "./AssistantHarnessInspector.tsx";
 import { assistantOpenAtom } from "./assistantOpenAtom.ts";
 import AssistantReply from "./AssistantReply.tsx";
 import { useAssistantRuntime } from "./assistantRuntime.ts";
+import JobPromptLauncher from "./JobPromptLauncher.tsx";
+import { JOB_AGENT_ID } from "./useAssistantAgents.ts";
 
 export interface AgentsPageProps {
   session?: AssistantSessionResource;
@@ -204,6 +206,10 @@ const AgentsPage = (props: AgentsPageProps) => {
   }
 
   const effectiveSession = runtime.session ?? props.session;
+  const isJobSession =
+    selectedAgentId === JOB_AGENT_ID ||
+    effectiveSession?.agent === JOB_AGENT_ID;
+  const showJobLauncher = isJobSession && !currentConversationId;
 
   const handleFloat = () => {
     setSidePanel({ panel: "assistant" });
@@ -223,30 +229,45 @@ const AgentsPage = (props: AgentsPageProps) => {
       inspectorOpen={runtime.inspectorOpen}
       isBelowLg={isBelowLg}
       onToggleInspector={runtime.toggleInspector}
-      onFloat={handleFloat}
+      onFloat={!isJobSession && runtime.chatAllowed ? handleFloat : undefined}
       floatLabel={tr("assistant.float")}
       openInspectorLabel={tr("assistant.inspector.open")}
       center={
-        <AiChatPanel
-          key={runtime.panelKey}
-          {...runtime.panelProps}
-          renderContent={(content: string) => (
-            <AssistantReply
-              content={content}
-              projectId={projectId}
-              projectSlug={projectSlug}
-              onReferenceClick={
-                !isBelowLg ? referencePanel.openHref : undefined
+        showJobLauncher ? (
+          <JobPromptLauncher
+            projectId={projectId}
+            projectSlug={projectSlug}
+            onStarted={(roomId) => {
+              runtime.onOpenConversation(roomId);
+              if (projectSlug) {
+                void router.push("projectAgentConversation", {
+                  params: { projectSlug, conversationId: roomId },
+                });
               }
-            />
-          )}
-          emptyHero={runtime.expandedEmptyHero}
-          suggestions={[]}
-          maximized
-          hideHeader
-          focusedStepId={runtime.focusedStepId}
-          renderMessageActions={runtime.renderMessageActions}
-        />
+            }}
+          />
+        ) : (
+          <AiChatPanel
+            key={runtime.panelKey}
+            {...runtime.panelProps}
+            renderContent={(content: string) => (
+              <AssistantReply
+                content={content}
+                projectId={projectId}
+                projectSlug={projectSlug}
+                onReferenceClick={
+                  !isBelowLg ? referencePanel.openHref : undefined
+                }
+              />
+            )}
+            emptyHero={runtime.expandedEmptyHero}
+            suggestions={[]}
+            maximized
+            hideHeader
+            focusedStepId={runtime.focusedStepId}
+            renderMessageActions={runtime.renderMessageActions}
+          />
+        )
       }
       inspector={
         <AssistantHarnessInspector

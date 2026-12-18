@@ -216,10 +216,10 @@ export class PromptService {
   }
 
   public async get(projectId: number, name: string): Promise<PromptResource> {
-    const [{ builtin, row }, promptContext] = await Promise.all([
-      this.find(projectId, name),
-      this.promptContextOf(projectId),
-    ]);
+    const { builtin, row } = await this.find(projectId, name);
+    const promptContext = builtin?.textFor
+      ? await this.promptContextOf(projectId)
+      : undefined;
     return this.toResource(builtin, row, promptContext);
   }
 
@@ -232,10 +232,10 @@ export class PromptService {
     projectId: number,
     name: string,
   ): Promise<{ prompt: PromptResource; timeoutSet?: number }> {
-    const [{ builtin, row }, promptContext] = await Promise.all([
-      this.find(projectId, name),
-      this.promptContextOf(projectId),
-    ]);
+    const { builtin, row } = await this.find(projectId, name);
+    const promptContext = builtin?.textFor
+      ? await this.promptContextOf(projectId)
+      : undefined;
     return {
       prompt: this.toResource(builtin, row, promptContext),
       timeoutSet: row?.timeoutSeconds ?? undefined,

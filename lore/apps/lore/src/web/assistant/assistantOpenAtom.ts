@@ -34,6 +34,8 @@ export const assistantStatusAtom = $atom({
       projectId: z.integer(),
       enabled: z.boolean(),
       allowed: z.boolean(),
+      jobsEnabled: z.boolean().optional(),
+      jobsAllowed: z.boolean().optional(),
     })
     .optional(),
   default: undefined,

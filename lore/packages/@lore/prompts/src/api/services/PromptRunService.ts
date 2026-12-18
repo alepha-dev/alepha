@@ -5,6 +5,7 @@ import {
   type AgentJobRequest,
   AgentJobs,
   HostJobService,
+  JobSessions,
   ProjectSecurityService,
   PromptRegistry,
 } from "@lore/core/api";
@@ -69,6 +70,7 @@ export class PromptRunService {
   protected readonly jobs = $repository(hostJobs);
   protected readonly queue = $repository(promptQueue);
   protected readonly hostJobs = $inject(HostJobService);
+  protected readonly jobSessions = $inject(JobSessions);
   protected readonly credit = $inject(AccountCreditService);
   protected readonly quota = $inject(AccountQuotaService);
   protected readonly agentAccounts = $inject(AgentAccountService);
@@ -334,7 +336,21 @@ export class PromptRunService {
       },
     });
     await after?.(job.id);
-    return { jobId: job.id, skipped: skipped ?? [] };
+    const openingPrompt = body.continuationNote?.trim()
+      ? `${body.continuationNote.trim()}\n\n${text}`
+      : text;
+    const sessionRef = await this.jobSessions.ensureSession({
+      projectId,
+      job,
+      openingPrompt,
+      ...(previous ? { continueJobId: previous.id } : {}),
+      ...(body.replyMessageId ? { replyMessageId: body.replyMessageId } : {}),
+    });
+    return {
+      jobId: job.id,
+      ...(sessionRef?.roomId ? { roomId: sessionRef.roomId } : {}),
+      skipped: skipped ?? [],
+    };
   }
 
   /**
@@ -602,6 +618,11 @@ export interface PromptRunBody {
    * preamble marker (#Q4982).
    */
   continuationNote?: string;
+  /**
+   * Existing user message id when a `Job` session reply already persisted the
+   * message before triggering continuation (#E236, #Q5598).
+   */
+  replyMessageId?: string;
 }
 
 /**
@@ -610,6 +631,10 @@ export interface PromptRunBody {
  */
 export interface PromptRunOutcome {
   jobId?: string;
+  /**
+   * Linked `Job` Agent Session room id (`chat_rooms.id`, #E236, #Q5597).
+   */
+  roomId?: string;
   queuedBehind?: string;
   /**
    * Why the run waits (#Q5162): its account is out of credit and the

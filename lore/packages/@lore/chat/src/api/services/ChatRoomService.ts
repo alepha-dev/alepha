@@ -53,6 +53,17 @@ export class ChatRoomService {
    */
   public static readonly GENERAL = "general";
 
+  /**
+   * Whether `room` is a project-shared `Job` Agent Session room
+   * (`personalOf: null`, `agent: "job"`, #E236, #Q5597): excluded from Chat
+   * room lists and unreads, readable by any member holding `machine:read`.
+   */
+  public static isJobRoom(
+    room: Pick<ChatRoom, "agent" | "personalOf">,
+  ): boolean {
+    return room.agent === "job" && !room.personalOf;
+  }
+
   protected readonly rooms = $repository(chatRooms);
   protected readonly members = $repository(chatRoomMembers);
   protected readonly messages = $repository(chatMessages);
@@ -124,7 +135,7 @@ export class ChatRoomService {
         )
       : undefined;
     const visible = rooms.flatMap((room) => {
-      if (room.personalOf) {
+      if (room.personalOf || ChatRoomService.isJobRoom(room)) {
         return [];
       }
       const roomMembers = memberships.filter((it) => it.roomId === room.id);
@@ -178,6 +189,9 @@ export class ChatRoomService {
   ): Promise<ChatRoom> {
     const room = await this.rooms.findOne({ where: { id: { eq: roomId } } });
     if (!room || room.projectId !== projectId) {
+      throw new NotFoundError("Room not found");
+    }
+    if (ChatRoomService.isJobRoom(room)) {
       throw new NotFoundError("Room not found");
     }
     if (room.personalOf && room.personalOf !== userId) {
@@ -357,7 +371,7 @@ export class ChatRoomService {
     name: string,
   ): Promise<ChatRoom> {
     const room = await this.visibleRoom(projectId, roomId, userId);
-    if (room.personalOf) {
+    if (room.personalOf || ChatRoomService.isJobRoom(room)) {
       throw new BadRequestError("A personal assistant room cannot be renamed");
     }
     if (room.directKey) {
@@ -384,7 +398,7 @@ export class ChatRoomService {
     archived: boolean,
   ): Promise<ChatRoom> {
     const room = await this.visibleRoom(projectId, roomId, userId);
-    if (room.personalOf) {
+    if (room.personalOf || ChatRoomService.isJobRoom(room)) {
       throw new BadRequestError("A personal assistant room cannot be archived");
     }
     if (room.directKey) {
@@ -421,7 +435,7 @@ export class ChatRoomService {
     userId: string,
   ): Promise<void> {
     const room = await this.visibleRoom(projectId, roomId, userId);
-    if (room.personalOf) {
+    if (room.personalOf || ChatRoomService.isJobRoom(room)) {
       throw new BadRequestError("A personal assistant room cannot be left");
     }
     if (room.directKey) {
@@ -442,7 +456,7 @@ export class ChatRoomService {
     inviteeId: string,
   ): Promise<void> {
     const room = await this.visibleRoom(projectId, roomId, userId);
-    if (room.personalOf) {
+    if (room.personalOf || ChatRoomService.isJobRoom(room)) {
       throw new BadRequestError(
         "Nobody can be invited into a personal assistant room",
       );

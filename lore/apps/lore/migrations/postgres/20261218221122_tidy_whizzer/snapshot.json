@@ -1,0 +1,131 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "171b0b7a-9f25-4689-9692-74212dc6268a",
+  "prevIds": ["cc2a6462-93f1-4d46-8353-7c9ed2087562"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "chat_rooms", "host_job_id"],
+      "writes": [
+        "s|col|public.chat_rooms.host_job_id",
+        "n|col|public.chat_rooms.host_job_id",
+        "e|col|public.chat_rooms.host_job_id"
+      ],
+      "reads": ["n|tbl|public.chat_rooms", "n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "chat_rooms",
+        "chat_rooms_project_id_agent_idx"
+      ],
+      "writes": [
+        "s|idx|public.chat_rooms_project_id_agent_idx",
+        "n|idx|public.chat_rooms_project_id_agent_idx",
+        "e|idx|public.chat_rooms_project_id_agent_idx",
+        "n|rel|public.chat_rooms_project_id_agent_idx"
+      ],
+      "reads": [
+        "n|tbl|public.chat_rooms",
+        "n|sch|public",
+        "n|col|public.chat_rooms.project_id",
+        "n|col|public.chat_rooms.agent"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "chat_rooms",
+        "chat_rooms_host_job_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.chat_rooms_host_job_id_idx",
+        "n|idx|public.chat_rooms_host_job_id_idx",
+        "e|idx|public.chat_rooms_host_job_id_idx",
+        "n|rel|public.chat_rooms_host_job_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.chat_rooms",
+        "n|sch|public",
+        "n|col|public.chat_rooms.host_job_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_rooms",
+        "name": "host_job_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_rooms",
+        "name": "chat_rooms_project_id_agent_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "agent",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_rooms",
+        "name": "chat_rooms_host_job_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "host_job_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

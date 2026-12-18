@@ -1,14 +1,20 @@
+import {
+  HOST_JOB_STATUSES,
+  promptJobArgSchema,
+  promptJobCauseSchema,
+} from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
 /**
  * Caller-scoped session metadata, overrides, available models, and chat skills
- * for the expanded Lore Bot Harness (#E223, #F1611, #Q5417).
+ * for the expanded Lore Bot Harness (#E223, #F1611, #Q5417) and `Job` Agent
+ * Sessions (#E236, #Q5597).
  */
 export const assistantSessionResourceSchema = z.object({
   /**
-   * The agent this session belongs to (`"lore"` or a project bot's UUID),
-   * returned so reloading `/<project>/agents/<conversationId>` selects the
-   * right bot in the sidebar and header (#Q5579).
+   * The agent this session belongs to (`"lore"`, `"job"`, or a project bot's
+   * UUID), returned so reloading `/<project>/agents/<conversationId>` selects
+   * the right bot in the sidebar and header (#Q5579, #Q5597).
    */
   agent: z.text().optional(),
   machineSlug: z.text().optional(),
@@ -27,8 +33,8 @@ export const assistantSessionResourceSchema = z.object({
       label: z.text(),
     }),
   ),
-  source: z.enum(["read", "none"]),
-  defaultSource: z.enum(["read", "none"]),
+  source: z.enum(["write", "read", "none"]),
+  defaultSource: z.enum(["write", "read", "none"]),
   sourceOverride: z.enum(["none"]).nullable().optional(),
   skills: z.array(
     z.object({
@@ -55,6 +61,39 @@ export const assistantSessionResourceSchema = z.object({
    */
   jobId: z.uuid().optional(),
   activeStatus: z.enum(["running", "paused", "idle"]),
+  /**
+   * Backing `host_jobs` metadata for `Job` Agent Sessions (#E236, #Q5597).
+   */
+  hostJob: z
+    .object({
+      id: z.uuid(),
+      status: z.enum(HOST_JOB_STATUSES),
+      prompt: z.text().optional(),
+      args: z.array(promptJobArgSchema).optional(),
+      cause: promptJobCauseSchema.optional(),
+      branch: z.text().optional(),
+      queuedAt: z.string(),
+      startedAt: z.string().optional(),
+      endedAt: z.string().optional(),
+      costUsd: z.number().optional(),
+      inputTokens: z.integer().optional(),
+      outputTokens: z.integer().optional(),
+      cacheReadTokens: z.integer().optional(),
+      cacheWriteTokens: z.integer().optional(),
+      turns: z.integer().optional(),
+      pokeable: z.boolean().optional(),
+      pullRequests: z
+        .array(
+          z.object({
+            number: z.integer(),
+            title: z.text({ size: "rich" }),
+            url: z.text({ size: "rich" }),
+            state: z.text(),
+          }),
+        )
+        .optional(),
+    })
+    .optional(),
 });
 
 export type AssistantSessionResource = Infer<

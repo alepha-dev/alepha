@@ -45,6 +45,7 @@ import {
   readSessionGroupOpenState,
   writeSessionGroupOpenState,
 } from "./groupAgentSessions.ts";
+import { JOB_AGENT_ID } from "./useAssistantAgents.ts";
 
 /**
  * The sidebar body registered by Agents mode (#Q5579, #Q5590): agent picker,
@@ -68,6 +69,11 @@ const AgentsSidebar = () => {
   const projectSlug = runtime?.project.slug ?? project?.slug ?? "";
   const selectedAgent = runtime?.selectedAgent;
   const agents = runtime?.agents ?? [];
+  const chatAllowed = runtime?.chatAllowed ?? true;
+  const jobsAllowed = runtime?.jobsAllowed ?? false;
+  const isJobSelected = selectedAgent?.id === JOB_AGENT_ID;
+  const selectableBotCount =
+    (chatAllowed ? 1 + agents.length : 0) + (jobsAllowed ? 1 : 0);
   const currentConversationId = runtime?.chat.conversationId;
 
   const [openMap, setOpenMap] = useState<Record<string, boolean>>(() =>
@@ -254,8 +260,9 @@ const AgentsSidebar = () => {
     return group.label ?? group.key;
   };
 
-  const agentName =
-    selectedAgent?.name ?? tr("assistant.title", { default: "Lore" });
+  const agentName = isJobSelected
+    ? tr("assistant.job.title")
+    : (selectedAgent?.name ?? tr("assistant.title", { default: "Lore" }));
 
   const handleSelectAgent = (agentId: string | undefined) => {
     runtime?.selectAgent(agentId);
@@ -288,11 +295,13 @@ const AgentsSidebar = () => {
       className="flex min-h-0 flex-1 flex-col group-data-[collapsible=icon]:hidden"
     >
       <div className="flex flex-col gap-1 px-2 pt-2 pb-1.5">
-        {agents.length > 0 ? (
+        {selectableBotCount > 1 ? (
           <AssistantAgentPicker
             variant="button"
             agents={agents}
             selected={selectedAgent}
+            showLore={chatAllowed}
+            showJob={jobsAllowed}
             onSelect={handleSelectAgent}
           />
         ) : (
@@ -303,7 +312,9 @@ const AgentsSidebar = () => {
             <ChatAgentAvatar
               name={agentName}
               avatarId={selectedAgent?.avatarId}
-              builtin={!selectedAgent}
+              builtin={
+                selectedAgent?.builtin ?? (!selectedAgent ? "lore" : undefined)
+              }
               className="size-5 rounded-[5px]"
             />
             <span className="truncate text-sm font-medium">{agentName}</span>
@@ -320,7 +331,11 @@ const AgentsSidebar = () => {
           className="w-full justify-start gap-1.5"
         >
           <Plus className="size-3.5" aria-hidden="true" />
-          <span>{tr("assistant.newSession")}</span>
+          <span>
+            {isJobSelected
+              ? tr("assistant.job.newSession")
+              : tr("assistant.newSession")}
+          </span>
         </Button>
       </div>
 
@@ -386,10 +401,14 @@ const AgentsSidebar = () => {
                       {group.items.map((conversation) => {
                         const selected =
                           conversation.id === currentConversationId;
+                        const isJobFailed =
+                          conversation.jobStatus === "failed" ||
+                          conversation.jobStatus === "timed_out";
                         const hasDot =
                           conversation.status === "running" ||
                           conversation.status === "paused" ||
-                          conversation.warm;
+                          conversation.warm ||
+                          isJobFailed;
                         return (
                           <SidebarMenuItem
                             key={conversation.id}
@@ -487,7 +506,9 @@ const AgentsSidebar = () => {
                                       ? "Running"
                                       : conversation.status === "paused"
                                         ? "Waiting for confirmation"
-                                        : "Warm session"
+                                        : isJobFailed
+                                          ? "Failed"
+                                          : "Warm session"
                                   }
                                   data-testid="assistant-rail-dot"
                                   className={cn(
@@ -496,7 +517,9 @@ const AgentsSidebar = () => {
                                       ? "bg-primary animate-pulse"
                                       : conversation.status === "paused"
                                         ? "bg-warning-text"
-                                        : "bg-success-text",
+                                        : isJobFailed
+                                          ? "bg-danger-text"
+                                          : "bg-success-text",
                                   )}
                                 />
                               )}

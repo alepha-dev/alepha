@@ -34,6 +34,7 @@ import { $ownsProject } from "../security/$ownsProject.ts";
 import { HostJobs } from "../services/HostJobs.ts";
 import { HostJobService } from "../services/HostJobService.ts";
 import { JobPullRequestLander } from "../services/JobPullRequestLander.ts";
+import { JobSessions } from "../services/JobSessions.ts";
 import { MachineReadAccess } from "../services/MachineReadAccess.ts";
 import { PullRequestStateService } from "../services/PullRequestStateService.ts";
 
@@ -60,6 +61,7 @@ export class HostJobController {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly pullRequests = $inject(PullRequestStateService);
   protected readonly lander = $inject(JobPullRequestLander);
+  protected readonly jobSessions = $inject(JobSessions);
 
   protected ownsJob = (requires: string) =>
     $ownsProject({
@@ -795,6 +797,9 @@ export class HostJobController {
     const pullRequests = await this.pullRequests.ofJobs(rows);
     // Batch PR counts for `landing_batch` jobs in one batched read (#Q5393).
     const landingBatchSummaries = await this.lander.summariesOf(rows);
+    const sessionRoomIds = await this.jobSessions.roomIdsForJobs(
+      rows.map((row) => row.id),
+    );
     const now = this.dateTime.nowMillis();
     return rows.map((row) => ({
       ...(pullRequests.has(row.id)
@@ -802,6 +807,9 @@ export class HostJobController {
         : {}),
       ...(landingBatchSummaries.has(row.id)
         ? { landingBatchSummary: landingBatchSummaries.get(row.id) }
+        : {}),
+      ...(sessionRoomIds.has(row.id)
+        ? { sessionRoomId: sessionRoomIds.get(row.id) }
         : {}),
       ...(steps.has(row.id) ? { steps: steps.get(row.id) } : {}),
       // The pace of a running job's steps, and its ceiling warning (#Q4436).

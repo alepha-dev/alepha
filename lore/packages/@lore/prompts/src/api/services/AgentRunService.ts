@@ -4,6 +4,7 @@ import {
   AccountCreditService,
   AgentJobs,
   JobKeyService,
+  JobSessions,
   ProjectSecurityService,
   PromptRegistry,
 } from "@lore/core/api";
@@ -59,6 +60,7 @@ export class AgentRunService {
   protected readonly runs = $inject(PromptRunService);
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly keys = $inject(JobKeyService);
+  protected readonly jobSessions = $inject(JobSessions);
   protected readonly jobs = $repository(hostJobs);
   protected readonly projects = $repository(projects);
   protected readonly registry = $inject(PromptRegistry);
@@ -67,7 +69,7 @@ export class AgentRunService {
     projectId: number,
     user: UserAccountToken,
     body: AgentRunBody,
-  ): Promise<{ jobId: string; url: string }> {
+  ): Promise<{ jobId: string; roomId?: string; url: string }> {
     if (await this.keys.current()) {
       throw new ForbiddenError(
         "An agent job cannot run an agent: a job never starts a job",
@@ -170,9 +172,16 @@ export class AgentRunService {
       ...(resumed?.workspace ? { workspace: resumed.workspace } : {}),
       ...(resumed?.session ? { session: resumed.session } : {}),
     });
+    const sessionRef = await this.jobSessions.ensureSession({
+      projectId,
+      job,
+      openingPrompt: body.text,
+      ...(previous ? { continueJobId: previous.id } : {}),
+    });
     const project = await this.projects.getById(projectId);
     return {
       jobId: job.id,
+      ...(sessionRef?.roomId ? { roomId: sessionRef.roomId } : {}),
       url: `${this.registry.projectUrlOf(project)}/jobs/${job.id}`,
     };
   }

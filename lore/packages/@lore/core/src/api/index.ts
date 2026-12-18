@@ -163,6 +163,7 @@ import { HourlyChecks } from "./services/HourlyChecks.ts";
 import { JobKeyService } from "./services/JobKeyService.ts";
 import { JobPullRequestApp } from "./services/JobPullRequestApp.ts";
 import { JobPullRequestLander } from "./services/JobPullRequestLander.ts";
+import { JobSessions } from "./services/JobSessions.ts";
 import { LandingBatchService } from "./services/LandingBatchService.ts";
 import { LegalPages } from "./services/LegalPages.ts";
 import { LiveQuestRegistry } from "./services/LiveQuestRegistry.ts";
@@ -560,6 +561,7 @@ export const LoreCoreApi = $module({
     AgentMemoryFolioPort,
     ChatRoomPosts,
     ChatSkillDirectory,
+    JobSessions,
     // Prompts (#E174): the built-ins Plan registers. The engine is
     // `@lore/prompts`' (#E175).
     PromptRegistry,
@@ -1023,6 +1025,12 @@ export {
   type ChatSkillSummary,
 } from "./services/ChatSkillDirectory.ts";
 export { HostJobs } from "./services/HostJobs.ts";
+export {
+  type JobSessionHandler,
+  type JobSessionRef,
+  JobSessions,
+  type JobSessionStartInput,
+} from "./services/JobSessions.ts";
 export {
   type ChatToolApprovalGate,
   type ChatToolApprovalGrant,

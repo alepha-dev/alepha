@@ -290,6 +290,8 @@ describe("AgentsSidebar (#Q5590)", () => {
     publishAssistantRuntime({
       project: { id: 1, slug: "acme", title: "Acme" },
       available: true,
+      chatAllowed: true,
+      jobsAllowed: false,
       agents: [{ id: "agent-1", name: "Triager" }],
       selectedAgent: undefined,
       selectAgent: (id) => selectedAgents.push(id),
