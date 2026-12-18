@@ -205,6 +205,10 @@ const fr: Record<keyof typeof en, string> = {
     "Automatique (machine par défaut du projet)",
   "code.ci.defaultMachine.save": "Enregistrer",
   "code.ci.defaultMachine.saved": "Machine CI par défaut enregistrée",
+  "code.ci.card.openRun": "Ouvrir l'exécution",
+  "code.ci.card.expand": "Afficher les logs CI",
+  "code.ci.card.collapse": "Masquer les logs CI",
+  "code.ci.card.loadingLogs": "Chargement des logs CI…",
 };
 
 export default fr;

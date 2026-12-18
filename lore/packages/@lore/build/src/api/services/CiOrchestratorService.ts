@@ -27,6 +27,7 @@ import {
   type CodeRepository,
   codeRepositories,
 } from "../entities/codeRepositories.ts";
+import type { CiChildRun } from "../schemas/ciChildRunSchema.ts";
 import type { CiDispatch } from "../schemas/ciDispatchSchema.ts";
 import type { CiJob } from "../schemas/ciJobSchema.ts";
 import type { CiRunDetail } from "../schemas/ciRunDetailSchema.ts";
@@ -654,6 +655,41 @@ export class CiOrchestratorService {
    * Cancels any non-terminal child CI runs whose parent agent job ended
    * (#Q5507), preventing undispatched queued child runs from staying queued.
    */
+  /**
+   * Lists child Lore CI runs spawned by one or more parent `host_jobs` ids
+   * (ordered chronologically by `createdAt`), enriched with `repoSlug` and
+   * each run's DAG jobs for inline `Job` Agent Session cards (#E236, #Q5599).
+   */
+  public async listRunsByParent(
+    projectId: number,
+    parentJobIds: string[],
+  ): Promise<CiChildRun[]> {
+    const unique = [...new Set(parentJobIds.filter(Boolean))];
+    if (unique.length === 0) return [];
+    const rows = await this.runs.findMany({
+      where: {
+        projectId: { eq: projectId },
+        parentJobId: { inArray: unique },
+      },
+      orderBy: [{ column: "createdAt", direction: "asc" }],
+      limit: 50,
+    });
+    if (rows.length === 0) return [];
+    const repoIds = [...new Set(rows.map((r) => r.repositoryId))];
+    const repoRows = await this.repositories.findMany({
+      where: { id: { inArray: repoIds } },
+    });
+    const repoById = new Map(repoRows.map((r) => [r.id, r]));
+    const out: CiChildRun[] = [];
+    for (const row of rows) {
+      const repo = repoById.get(row.repositoryId);
+      if (!repo) continue;
+      const detail = await this.toDetail(row);
+      out.push({ ...detail, repoSlug: repo.slug });
+    }
+    return out;
+  }
+
   public async cancelChildRunsOfParent(parentJobId: string): Promise<void> {
     const childRuns = await this.runs.findMany({
       where: {

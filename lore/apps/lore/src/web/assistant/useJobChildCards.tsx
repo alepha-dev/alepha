@@ -1,0 +1,54 @@
+import type { AiChatToolStep } from "@alepha/ui/ai";
+import { type JobChildCardContext, JobChildCardRegistry } from "@lore/core/web";
+import { useInject } from "alepha/react";
+import { Fragment, type ReactNode } from "react";
+
+/**
+ * Evaluates every provider registered on `JobChildCardRegistry` (e.g.
+ * `@lore/build`'s child CI cards) and merges their step-anchored extras and
+ * fallback cards for `AiChatPanel` (#E236, #Q5599).
+ *
+ * The registry freezes at boot, so iterating `entries()` runs a fixed sequence
+ * of hooks on every render.
+ */
+export const useJobChildCards = (
+  context: JobChildCardContext,
+): {
+  renderToolExtra: ((step: AiChatToolStep) => ReactNode) | undefined;
+  renderAfterItems: ReactNode;
+} => {
+  const registry = useInject(JobChildCardRegistry);
+  const entries = registry.entries();
+  const renderers = entries.map((entry) => ({
+    key: entry.key,
+    renderer: entry.useCards(context),
+  }));
+
+  if (renderers.length === 0 || context.hostJobIds.length === 0) {
+    return { renderToolExtra: undefined, renderAfterItems: null };
+  }
+
+  const renderToolExtra = (step: AiChatToolStep): ReactNode => {
+    const parts: ReactNode[] = [];
+    for (const item of renderers) {
+      const node = item.renderer.renderForStep(step);
+      if (node !== null && node !== undefined) {
+        parts.push(<Fragment key={item.key}>{node}</Fragment>);
+      }
+    }
+    return parts.length > 0 ? <>{parts}</> : null;
+  };
+
+  const fallbackParts: ReactNode[] = [];
+  for (const item of renderers) {
+    const node = item.renderer.renderFallback();
+    if (node !== null && node !== undefined) {
+      fallbackParts.push(<Fragment key={item.key}>{node}</Fragment>);
+    }
+  }
+
+  return {
+    renderToolExtra,
+    renderAfterItems: fallbackParts.length > 0 ? <>{fallbackParts}</> : null,
+  };
+};

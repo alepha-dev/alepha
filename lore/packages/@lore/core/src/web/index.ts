@@ -26,6 +26,7 @@ import { QualityRouter } from "./app/QualityRouter.ts";
 import { AccountProviderUiRegistry } from "./app/registries/AccountProviderUiRegistry.ts";
 import { AssistantSuggestionRegistry } from "./app/registries/AssistantSuggestionRegistry.ts";
 import { CapabilityRowRegistry } from "./app/registries/CapabilityRowRegistry.ts";
+import { JobChildCardRegistry } from "./app/registries/JobChildCardRegistry.ts";
 import { PinnedPromptsSlot } from "./app/registries/PinnedPromptsSlot.ts";
 import { ProjectStatusBarRegistry } from "./app/registries/ProjectStatusBarRegistry.ts";
 import { ResourceRailRegistry } from "./app/registries/ResourceRailRegistry.ts";
@@ -103,6 +104,9 @@ export const LoreCoreWeb = $module({
     // Desktop project status bar segments contributed by feature modules
     // (`@lore/plan` active release, `@lore/ship` app health, #Q5518).
     alepha.inject(ProjectStatusBarRegistry);
+    // Inline child cards rendered inside `Job` Agent Sessions (e.g. `@lore/build`
+    // child CI step cards, #E236, #Q5599).
+    alepha.inject(JobChildCardRegistry);
     // Core's boot work (the 401 redirect, the global head, the reports tab
     // and services), apart from its pages so the router holds pages only
     // (#Q3400).
@@ -511,6 +515,13 @@ export {
   default as ProjectStatusBarButton,
   type ProjectStatusBarButtonProps,
 } from "./app/components/project/status-bar/ProjectStatusBarButton.tsx";
+export {
+  type JobChildCardContext,
+  type JobChildCardEntry,
+  JobChildCardRegistry,
+  type JobChildCardRenderer,
+  type JobChildCardStep,
+} from "./app/registries/JobChildCardRegistry.ts";
 export {
   type LinkedCollection,
   ResourceTabRegistry,

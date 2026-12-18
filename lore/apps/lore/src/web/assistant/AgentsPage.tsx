@@ -2,6 +2,7 @@ import { AiChatPanel } from "@alepha/ui/ai";
 import type { ChatAssistantController } from "@lore/chat/api";
 import type { AssistantSessionResource } from "@lore/chat/schemas";
 import {
+  type JobChildCardStep,
   lastModePath,
   sidePanelAtom,
   useInspectorReference,
@@ -10,7 +11,7 @@ import {
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter, useRouterState } from "alepha/react/router";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import AgentsWorkspace, { useBelowBreakpoint } from "./AgentsWorkspace.tsx";
 import AssistantHarnessInspector from "./AssistantHarnessInspector.tsx";
@@ -19,6 +20,7 @@ import AssistantReply from "./AssistantReply.tsx";
 import { useAssistantRuntime } from "./assistantRuntime.ts";
 import JobPromptLauncher from "./JobPromptLauncher.tsx";
 import { JOB_AGENT_ID } from "./useAssistantAgents.ts";
+import { useJobChildCards } from "./useJobChildCards.tsx";
 
 export interface AgentsPageProps {
   session?: AssistantSessionResource;
@@ -201,14 +203,65 @@ const AgentsPage = (props: AgentsPageProps) => {
     router,
   ]);
 
+  const effectiveSession = runtime?.session ?? props.session;
+  const isJobSession =
+    selectedAgentId === JOB_AGENT_ID ||
+    effectiveSession?.agent === JOB_AGENT_ID;
+  const primaryHostJobId =
+    effectiveSession?.hostJob?.id ?? effectiveSession?.jobId ?? "";
+  const chatMessages = runtime?.chat.messages;
+  const chatItems = runtime?.chat.items;
+  const hostJobIds = useMemo(() => {
+    if (!isJobSession) return [];
+    const ids = new Set<string>();
+    if (primaryHostJobId) ids.add(primaryHostJobId);
+    for (const msg of chatMessages ?? []) {
+      if (msg.agentRun?.jobId) ids.add(msg.agentRun.jobId);
+    }
+    return [...ids];
+  }, [isJobSession, primaryHostJobId, chatMessages]);
+  const toolSteps = useMemo<JobChildCardStep[]>(() => {
+    if (!isJobSession) return [];
+    const steps: JobChildCardStep[] = [];
+    for (const item of chatItems ?? []) {
+      if (item.role !== "tool" || !item.name) continue;
+      steps.push({
+        ...(item.stepId ? { id: item.stepId } : {}),
+        name: item.name,
+        state: item.running
+          ? "running"
+          : item.denied
+            ? "denied"
+            : item.isError
+              ? "failed"
+              : "done",
+        ...(item.detail ? { detail: item.detail } : {}),
+        ...(item.result !== undefined ? { result: item.result } : {}),
+        ...(item.summary ? { summary: item.summary } : {}),
+        ...(item.startedAt ? { startedAt: item.startedAt } : {}),
+      });
+    }
+    return steps;
+  }, [isJobSession, chatItems]);
+  const jobChildCards = useJobChildCards({
+    projectId,
+    projectSlug,
+    hostJobId: primaryHostJobId,
+    hostJobIds,
+    running:
+      isJobSession &&
+      Boolean(
+        runtime?.chat.answering ||
+        effectiveSession?.hostJob?.status === "queued" ||
+        effectiveSession?.hostJob?.status === "running",
+      ),
+    toolSteps,
+  });
+
   if (!runtime || !runtime.available) {
     return null;
   }
 
-  const effectiveSession = runtime.session ?? props.session;
-  const isJobSession =
-    selectedAgentId === JOB_AGENT_ID ||
-    effectiveSession?.agent === JOB_AGENT_ID;
   const showJobLauncher = isJobSession && !currentConversationId;
 
   const handleFloat = () => {
@@ -266,6 +319,8 @@ const AgentsPage = (props: AgentsPageProps) => {
             hideHeader
             focusedStepId={runtime.focusedStepId}
             renderMessageActions={runtime.renderMessageActions}
+            renderToolExtra={jobChildCards.renderToolExtra}
+            renderAfterItems={jobChildCards.renderAfterItems}
           />
         )
       }

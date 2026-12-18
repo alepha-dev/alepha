@@ -146,6 +146,16 @@ export interface AiChatViewProps {
    * Per-message action row rendered under finished `assistant` messages (#Q5420).
    */
   renderMessageActions?: (item: AiChatItem) => ReactNode;
+  /**
+   * Optional domain-specific extra UI anchored to a tool step inside
+   * `AiChatToolTrace` (e.g. an expandable inline child job card).
+   */
+  renderToolExtra?: (step: AiChatToolStep) => ReactNode;
+  /**
+   * Optional domain-specific nodes rendered after the thread's rows (for
+   * example timestamp-ordered fallback cards not anchored to a tool step).
+   */
+  renderAfterItems?: ReactNode;
 }
 
 /**
@@ -373,6 +383,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                     label={props.toolLabel}
                     summary={props.toolSummary}
                     renderContent={props.renderContent}
+                    renderToolExtra={props.renderToolExtra}
                   />
                 ) : (
                   <AiChatMessage
@@ -401,6 +412,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                   />
                 ),
               )}
+              {props.renderAfterItems}
               {chat.streaming && (
                 <div
                   data-testid="ai-chat-streaming"
