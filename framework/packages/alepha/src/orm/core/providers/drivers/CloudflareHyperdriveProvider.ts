@@ -7,11 +7,6 @@ import { PostgresModelBuilder } from "../../services/PostgresModelBuilder.ts";
 import { DatabaseProvider, type SQLLike } from "./DatabaseProvider.ts";
 
 /**
- * ALS key under which the per-request drizzle instance is memoised.
- */
-const HYPERDRIVE_DB_ALS_KEY = "alepha.orm.hyperdrive.db";
-
-/**
  * Cloudflare Hyperdrive PostgreSQL provider using Drizzle ORM.
  *
  * Connects to an external PostgreSQL database through Cloudflare Hyperdrive,
@@ -23,6 +18,10 @@ const HYPERDRIVE_DB_ALS_KEY = "alepha.orm.hyperdrive.db";
  * URL format: hyperdrive://BINDING_NAME
  */
 export class CloudflareHyperdriveProvider extends DatabaseProvider {
+  /**
+   * ALS key under which the per-request drizzle instance is memoised.
+   */
+  protected readonly HYPERDRIVE_DB_ALS_KEY = "alepha.orm.hyperdrive.db";
   /**
    * A statement in flight is raced against its signal, never cancelled
    * (#Q3746): the caller is released at once, the statement finishes alone.
@@ -128,7 +127,7 @@ export class CloudflareHyperdriveProvider extends DatabaseProvider {
     // with the request and takes its sockets with it, and there is no
     // fork-teardown hook to hang a close on. Bounding the count at one per
     // request is what actually mattered.
-    const cacheKey = `${HYPERDRIVE_DB_ALS_KEY}:${this.bindingName}`;
+    const cacheKey = `${this.HYPERDRIVE_DB_ALS_KEY}:${this.bindingName}`;
     if (this.als.exists()) {
       const cached = this.als.get<PgAsyncDatabase<any>>(cacheKey);
       if (cached) {

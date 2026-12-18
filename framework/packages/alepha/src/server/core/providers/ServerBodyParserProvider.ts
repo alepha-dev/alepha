@@ -2,53 +2,17 @@ import type { Duplex, Readable, Writable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 
 import type { ZType } from "alepha";
-import {
-  $atom,
-  $hook,
-  $inject,
-  $store,
-  Alepha,
-  AlephaError,
-  type Infer,
-  z,
-} from "alepha";
+import { $hook, $inject, $store, Alepha, AlephaError, z } from "alepha";
 import { $logger } from "alepha/logger";
 
+import {
+  type BodyParserOptions,
+  bodyParserOptions,
+} from "../atoms/bodyParserOptions.ts";
 import { HttpError } from "../errors/HttpError.ts";
 import { PayloadTooLargeError } from "../errors/PayloadTooLargeError.ts";
 
-// ---------------------------------------------------------------------------------------------------------------------
-
-/**
- * Body parser configuration atom.
- */
-export const bodyParserOptions = $atom({
-  name: "alepha.server.body-parser.options",
-  schema: z.object({
-    inflate: z
-      .boolean()
-      .describe("Enable decompression of request body.")
-      .default(true),
-    limit: z
-      .integer()
-      .meta({ min: 0 })
-      .describe("Maximum size of request body in bytes.")
-      .default(100_000),
-  }),
-  default: {
-    inflate: true,
-    limit: 100_000,
-  },
-  serverOnly: true,
-});
-
-export type BodyParserOptions = Infer<typeof bodyParserOptions.schema>;
-
-declare module "alepha" {
-  interface State {
-    [bodyParserOptions.key]: BodyParserOptions;
-  }
-}
+export { type BodyParserOptions, bodyParserOptions };
 
 // ---------------------------------------------------------------------------------------------------------------------
 

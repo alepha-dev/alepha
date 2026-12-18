@@ -12,8 +12,8 @@ export * from "./hooks/useFormQuerySync.ts";
 export * from "./hooks/useFormState.ts";
 export * from "./hooks/useFormValues.ts";
 export * from "./services/FormModel.ts";
-export * from "./services/parseField.ts";
-export * from "./services/prettyName.ts";
+export * from "./helpers/parseField.ts";
+export * from "./helpers/prettyName.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 

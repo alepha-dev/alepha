@@ -2,16 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 
-import {
-  $atom,
-  $env,
-  $hook,
-  $inject,
-  $store,
-  AlephaError,
-  type Infer,
-  z,
-} from "alepha";
+import { $env, $hook, $inject, $store, AlephaError } from "alepha";
 import { DataDirectory } from "alepha/system";
 import { nodeSQLiteCodecs } from "drizzle-orm/node-sqlite/codecs";
 import { migrate } from "drizzle-orm/node-sqlite/migrator";
@@ -23,6 +14,10 @@ import type { PgAsyncDatabase } from "drizzle-orm/pg-core";
 import { SQLiteAsyncDatabase } from "drizzle-orm/sqlite-core/async/db";
 import { SQLiteDialect } from "drizzle-orm/sqlite-core/dialect";
 
+import {
+  type NodeSqliteProviderOptions,
+  nodeSqliteOptions,
+} from "../../atoms/nodeSqliteOptions.ts";
 import { DbError } from "../../errors/DbError.ts";
 import type { TransactionOptions } from "../../interfaces/TransactionOptions.ts";
 import { databaseEnvSchema } from "../../schemas/databaseEnvSchema.ts";
@@ -31,34 +26,7 @@ import { SqliteModelBuilder } from "../../services/SqliteModelBuilder.ts";
 import type { StatementSite } from "../OrmRuntimeRules.ts";
 import { DatabaseProvider, type SQLLike } from "./DatabaseProvider.ts";
 
-// ---------------------------------------------------------------------------------------------------------------------
-
-const envSchema = databaseEnvSchema;
-
-/**
- * Configuration options for the Node.js SQLite database provider.
- */
-export const nodeSqliteOptions = $atom({
-  name: "alepha.postgres.node-sqlite.options",
-  schema: z.object({
-    path: z
-      .string()
-      .describe(
-        "Filepath or :memory:. If empty, provider will use DATABASE_URL from env.",
-      )
-      .optional(),
-  }),
-  default: {},
-  serverOnly: true,
-});
-
-export type NodeSqliteProviderOptions = Infer<typeof nodeSqliteOptions.schema>;
-
-declare module "alepha" {
-  interface State {
-    [nodeSqliteOptions.key]: NodeSqliteProviderOptions;
-  }
-}
+export { type NodeSqliteProviderOptions, nodeSqliteOptions };
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -71,7 +39,7 @@ declare module "alepha" {
  * would load the module before `connect()` asks for it.
  */
 export class NodeSqliteProvider extends DatabaseProvider {
-  protected readonly env = $env(envSchema);
+  protected readonly env = $env(databaseEnvSchema);
   protected readonly dataDir = $inject(DataDirectory);
   /**
    * @internal Driver plumbing, outside semver.

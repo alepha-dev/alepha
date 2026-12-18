@@ -1,4 +1,4 @@
-import { $env, z } from "alepha";
+import { $env } from "alepha";
 import {
   EmailError,
   type EmailProvider,
@@ -7,19 +7,7 @@ import {
 } from "alepha/email";
 import { $logger } from "alepha/logger";
 
-/**
- * Environment variables for Brevo configuration.
- */
-const envSchema = z.object({
-  BREVO_API_KEY: z.text({
-    description: "Brevo API key for transactional email",
-  }),
-  EMAIL_FROM: z.text({
-    // On the From header of every mail this app sends.
-    secret: false,
-    description: "Default sender email address",
-  }),
-});
+import { brevoEmailEnvSchema } from "../schemas/brevoEmailEnvSchema.ts";
 
 /**
  * Email provider using Brevo (formerly Sendinblue) transactional email API.
@@ -43,7 +31,7 @@ const envSchema = z.object({
  * ```
  */
 export class BrevoEmailProvider implements EmailProvider {
-  protected readonly env = $env(envSchema);
+  protected readonly env = $env(brevoEmailEnvSchema);
   protected readonly log = $logger();
 
   public async send(options: EmailSendOptions): Promise<EmailSendResult> {

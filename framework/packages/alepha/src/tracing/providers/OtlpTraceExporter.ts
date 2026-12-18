@@ -1,39 +1,12 @@
-import {
-  $env,
-  $hook,
-  $inject,
-  Alepha,
-  AlephaError,
-  type Infer,
-  z,
-} from "alepha";
+import { $env, $hook, $inject, Alepha, AlephaError } from "alepha";
 import { DateTimeProvider, type Timeout } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
 import type { SpanSink } from "../interfaces/SpanSink.ts";
 import type { SpanAttributeValue, SpanKind } from "../interfaces/SpanTypes.ts";
+import { otlpTraceEnvSchema } from "../schemas/otlpTraceEnvSchema.ts";
 import type { Span } from "../services/Span.ts";
 import { Tracer } from "../services/Tracer.ts";
-
-const envSchema = z.object({
-  OTEL_EXPORTER_OTLP_ENDPOINT: z
-    .text({
-      secret: false,
-      description:
-        "Base URL of an OTLP/HTTP receiver (a collector, or a hosted backend such as Grafana Cloud, Honeycomb or Axiom). Spans are posted as JSON to <endpoint>/v1/traces. Unset: no export. Node and Bun only.",
-    })
-    .optional(),
-  OTEL_EXPORTER_OTLP_HEADERS: z
-    .text({
-      description:
-        "Headers sent with every export, as comma-separated key=value pairs with URL-encoded values, e.g. `authorization=Basic%20abc,x-team=ops`.",
-    })
-    .optional(),
-});
-
-declare module "alepha" {
-  interface Env extends Partial<Infer<typeof envSchema>> {}
-}
 
 /**
  * Posts finished spans to an OTLP/HTTP receiver as JSON (`/v1/traces`).
@@ -58,7 +31,7 @@ export class OtlpTraceExporter implements SpanSink {
   protected readonly alepha = $inject(Alepha);
   protected readonly tracer = $inject(Tracer);
   protected readonly dateTime = $inject(DateTimeProvider);
-  protected readonly env = $env(envSchema);
+  protected readonly env = $env(otlpTraceEnvSchema);
   protected readonly log = $logger();
 
   public maxBatchSize = 512;

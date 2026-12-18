@@ -1,8 +1,12 @@
-import { $atom, $hook, $inject, $store, type Infer, z } from "alepha";
+import { $hook, $inject, $store } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { DataDirectory, FileSystemProvider } from "alepha/system";
 
+import {
+  type LocalEmailProviderOptions,
+  localEmailOptions,
+} from "../atoms/localEmailOptions.ts";
 import { EmailError } from "../errors/EmailError.ts";
 import type {
   EmailProvider,
@@ -10,33 +14,7 @@ import type {
   EmailSendResult,
 } from "./EmailProvider.ts";
 
-// ---------------------------------------------------------------------------------------------------------------------
-
-/**
- * Local email provider configuration atom
- */
-export const localEmailOptions = $atom({
-  name: "alepha.email.local.options",
-  schema: z.object({
-    directory: z
-      .string()
-      .describe(
-        "Directory path where email files will be stored. Empty: <DataDirectory.root>/emails.",
-      ),
-  }),
-  default: {
-    directory: "",
-  },
-  serverOnly: true,
-});
-
-export type LocalEmailProviderOptions = Infer<typeof localEmailOptions.schema>;
-
-declare module "alepha" {
-  interface State {
-    [localEmailOptions.key]: LocalEmailProviderOptions;
-  }
-}
+export { type LocalEmailProviderOptions, localEmailOptions };
 
 // ---------------------------------------------------------------------------------------------------------------------
 

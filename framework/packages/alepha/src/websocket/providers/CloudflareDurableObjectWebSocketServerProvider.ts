@@ -2,6 +2,7 @@ import { $inject, AlephaError, RuntimeRulesProvider } from "alepha";
 import { ActorHostRuntime, type ActorNamespace } from "alepha/actor";
 import { $logger } from "alepha/logger";
 
+import { WEBSOCKET_DEFAULT_BINDING } from "../constants/websocketConstants.ts";
 import type { RoomPrimitiveOptions } from "../interfaces/RoomInterfaces.ts";
 import type {
   EmitOptions,
@@ -10,11 +11,7 @@ import type {
 import type { TWSObject } from "../primitives/$channel.ts";
 import { WebSocketServerProvider } from "./WebSocketServerProvider.ts";
 
-/**
- * Cloudflare Durable Object binding name generated into wrangler.jsonc by the
- * build. Reads from `cloudflare.env[WEBSOCKET_DEFAULT_BINDING]`.
- */
-export const WEBSOCKET_DEFAULT_BINDING = "ALEPHA_WEBSOCKET";
+export { WEBSOCKET_DEFAULT_BINDING };
 
 /**
  * Minimal shape of the CF DurableObjectNamespace we depend on.

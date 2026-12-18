@@ -40,8 +40,6 @@ import {
   type Manifest,
 } from "./conventions/workspaces.ts";
 
-const SRC = "packages/alepha/src";
-
 // The docs site sits beside the framework since #Q2766 (`../docs`), and is
 // still held to the framework's rules: it renders the guides that state them.
 const SRC_ROOTS = [
@@ -149,30 +147,15 @@ if (subpathViolations.length > 0) {
  * subclass cannot override it. Everything a service uses belongs on the
  * service, which is the whole reason the container exists.
  *
- * ⚠️ SCOPE. This reads only the trees that have actually been cleaned:
- * `cli/`, `api/users/`, `api/jobs/` and `system/` in `packages/alepha/src`,
- * plus all of `packages/@alepha` and `apps`. It is not repo-wide because it
- * cannot yet be - `server/`, `react/` and `core/` still carry about a hundred
- * module-level declarations between them, and an allowlist that large is the
- * "list of things nobody dares touch" this file warns about above. Add a tree
- * here once it is clean, never an exemption inside one.
- *
  * Only service-shaped directories count. A `schemas/`, `entities/`,
- * `atoms/` or `errors/` file is module-level constants by definition - that
- * IS the file (an `$error` constant is declared once at module level, like
- * an `$atom`).
+ * `atoms/`, `constants/`, `helpers/` or `errors/` file is module-level
+ * constants by definition - that IS the file (an `$error` constant is
+ * declared once at module level, like an `$atom`).
  * `controllers/` and `jobs/` ARE service-shaped: both hold DI classes whose
  * members a test substitutes, so a helper beside one is as unreachable as a
  * helper beside a provider.
  */
-const NO_MODULE_CODE_TREES = [
-  `${SRC}/cli`,
-  `${SRC}/api/users`,
-  `${SRC}/api/jobs`,
-  `${SRC}/system`,
-  "packages/@alepha",
-  "apps",
-];
+const NO_MODULE_CODE_TREES = ["packages", "apps"];
 
 /**
  * The rules `alepha check` ships, run here through its runner, each over the
@@ -246,7 +229,7 @@ const SHIPPED_RULE_RUNS: Array<{ rules: string[]; paths: string[] }> = [
     paths: ["packages", "apps"],
   },
   { rules: ["no-vi-mock"], paths: ["../docs/test"] },
-  // Clean trees under `packages/alepha/src` plus all of `packages/@alepha` and `apps`.
+  // All framework packages and apps.
   { rules: ["no-module-code"], paths: NO_MODULE_CODE_TREES },
 ];
 

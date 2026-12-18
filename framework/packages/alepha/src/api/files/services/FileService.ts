@@ -1,15 +1,6 @@
 import { createHash } from "node:crypto";
 
-import {
-  $env,
-  $hook,
-  $inject,
-  $store,
-  Alepha,
-  type FileLike,
-  type Infer,
-  z,
-} from "alepha";
+import { $env, $hook, $inject, $store, Alepha, type FileLike } from "alepha";
 import {
   FileNotFoundError,
   FileTooLargeError,
@@ -27,7 +18,9 @@ import { NotFoundError } from "alepha/server";
 import { FileSystemProvider } from "alepha/system";
 
 import { filesOptions } from "../atoms/filesOptions.ts";
+import { DEFAULT_STORAGE } from "../constants/DEFAULT_STORAGE.ts";
 import { type FileEntity, files } from "../entities/files.ts";
+import { mimeEssence } from "../helpers/mimeEssence.ts";
 import {
   $storage,
   type StoragePrimitive,
@@ -35,49 +28,11 @@ import {
 } from "../primitives/$storage.ts";
 import type { FileQuery } from "../schemas/fileQuerySchema.ts";
 import type { FileResource } from "../schemas/fileResourceSchema.ts";
+import { filesEnvSchema } from "../schemas/filesEnvSchema.ts";
 import type { StorageStats } from "../schemas/storageStatsSchema.ts";
 import { FileSettings } from "./FileSettings.ts";
 
-// ---------------------------------------------------------------------------------------------------------------------
-
-const envSchema = z.object({
-  /**
-   * The most all stored files may add up to, in megabytes, every storage
-   * together. Seeds `filesOptions.maxTotalSize`, and wins over a value the
-   * application set in code: a quota belongs to where the app is deployed.
-   *
-   * @example
-   * FILES_MAX_TOTAL_SIZE=2048
-   */
-  FILES_MAX_TOTAL_SIZE: z
-    .number()
-    .min(0)
-    .meta({ secret: false })
-    .describe(
-      "Most megabytes all stored files may add up to, every storage together. 0 is unlimited.",
-    )
-    .optional(),
-
-  /**
-   * The most one user's uploads may add up to, in megabytes. Seeds
-   * `filesOptions.maxUserSize`, and wins over a value set in code.
-   *
-   * @example
-   * FILES_MAX_USER_SIZE=512
-   */
-  FILES_MAX_USER_SIZE: z
-    .number()
-    .min(0)
-    .meta({ secret: false })
-    .describe(
-      "Most megabytes the uploads of one user may add up to, every storage together. 0 is unlimited.",
-    )
-    .optional(),
-});
-
-declare module "alepha" {
-  interface Env extends Partial<Infer<typeof envSchema>> {}
-}
+export { DEFAULT_STORAGE, mimeEssence };
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -106,12 +61,6 @@ export interface FileScope {
   creator?: string;
 }
 
-/**
- * Default storage name used when a caller does not name one (e.g. the HTTP
- * upload endpoint's optional `bucket` field).
- */
-export const DEFAULT_STORAGE = "default";
-
 export class FileService {
   protected readonly alepha = $inject(Alepha);
   protected readonly log = $logger();
@@ -119,7 +68,7 @@ export class FileService {
   protected readonly repositoryProvider = $inject(RepositoryProvider);
   protected readonly fileSystem = $inject(FileSystemProvider);
   protected readonly settings = $inject(FileSettings);
-  protected readonly env = $env(envSchema);
+  protected readonly env = $env(filesEnvSchema);
   protected readonly options = $store(filesOptions);
   public readonly fileRepository = $repository(files);
 
@@ -1145,11 +1094,3 @@ export interface FileQuota {
   left: number;
   name: string;
 }
-
-/**
- * A MIME type without its parameters, lowercased: `application/json;
- * charset=utf-8` is `application/json`. A storage lists types, and a
- * client (Bun's `File` from a string, a browser) may add a charset.
- */
-export const mimeEssence = (mimeType: string): string =>
-  mimeType.split(";")[0]!.trim().toLowerCase();

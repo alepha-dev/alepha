@@ -3,16 +3,8 @@ import { CryptoProvider } from "alepha/crypto";
 import { $logger } from "alepha/logger";
 import { $route } from "alepha/server";
 
+import { notificationWebhookEnvSchema } from "../schemas/notificationWebhookEnvSchema.ts";
 import { NotificationIngestService } from "../services/NotificationIngestService.ts";
-
-const envSchema = z.object({
-  BREVO_WEBHOOK_SECRET: z
-    .text({
-      description:
-        "Shared secret Brevo must present on its transactional webhook, as ?secret= on the URL you register. Unset means the webhook route refuses every call.",
-    })
-    .optional(),
-});
 
 /**
  * Inbound delivery events from providers that push rather than queue.
@@ -26,7 +18,7 @@ const envSchema = z.object({
  */
 export class NotificationWebhookController {
   protected readonly url: string = "/notifications/webhooks";
-  protected readonly env = $env(envSchema);
+  protected readonly env = $env(notificationWebhookEnvSchema);
   protected readonly alepha = $inject(Alepha);
   protected readonly crypto = $inject(CryptoProvider);
   protected readonly ingest = $inject(NotificationIngestService);
