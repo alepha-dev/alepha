@@ -29,6 +29,7 @@ import {
 import { I18n } from "../../services/I18n.ts";
 import type { ProjectShellContext } from "./capabilityNav.ts";
 import ProjectModeSwitch from "./ProjectModeSwitch.tsx";
+import { nextProjectSidebarTransition } from "./projectSidebarTransition.ts";
 import ProjectViewNavPublisher from "./ProjectViewNavPublisher.tsx";
 
 const fakeChatUnreadAtom = $atom({
@@ -430,5 +431,84 @@ describe("Project sidebar modes (#Q5577)", () => {
         { label: "Agents", href: "/acme/agents", kind: "page" },
       ]),
     );
+  });
+
+  it("derives directional sidebar slide from mode order and suppresses motion on mount, intra-mode nav, leaving, and project switches (#Q5619)", ({
+    expect,
+  }) => {
+    const initial = {
+      projectId: 1,
+      modeKey: PROJECT_MODE_KEY,
+      modeOrder: 0,
+      direction: undefined,
+    };
+
+    // Intra-mode navigation returns identical state reference (no slide).
+    expect(
+      nextProjectSidebarTransition(initial, {
+        leaving: false,
+        projectId: 1,
+        modeKey: PROJECT_MODE_KEY,
+        modeOrder: 0,
+      }),
+    ).toBe(initial);
+
+    // Project (0) -> Chat (10) -> Agents (20) -> Settings (100): all forward.
+    const toChat = nextProjectSidebarTransition(initial, {
+      leaving: false,
+      projectId: 1,
+      modeKey: "chat",
+      modeOrder: 10,
+    });
+    expect(toChat.direction).toBe("forward");
+
+    const toAgents = nextProjectSidebarTransition(toChat, {
+      leaving: false,
+      projectId: 1,
+      modeKey: "agents",
+      modeOrder: 20,
+    });
+    expect(toAgents.direction).toBe("forward");
+
+    const toSettings = nextProjectSidebarTransition(toAgents, {
+      leaving: false,
+      projectId: 1,
+      modeKey: SETTINGS_MODE_KEY,
+      modeOrder: 100,
+    });
+    expect(toSettings.direction).toBe("forward");
+
+    // Settings (100) -> Project (0): backward.
+    const backToProject = nextProjectSidebarTransition(toSettings, {
+      leaving: false,
+      projectId: 1,
+      modeKey: PROJECT_MODE_KEY,
+      modeOrder: 0,
+    });
+    expect(backToProject.direction).toBe("backward");
+
+    // Leaving frame holds state without triggering a transition.
+    expect(
+      nextProjectSidebarTransition(toChat, {
+        leaving: true,
+        projectId: 1,
+        modeKey: PROJECT_MODE_KEY,
+        modeOrder: 0,
+      }),
+    ).toBe(toChat);
+
+    // Switching projects resets direction to undefined (no slide).
+    const nextProject = nextProjectSidebarTransition(toChat, {
+      leaving: false,
+      projectId: 2,
+      modeKey: PROJECT_MODE_KEY,
+      modeOrder: 0,
+    });
+    expect(nextProject).toEqual({
+      projectId: 2,
+      modeKey: PROJECT_MODE_KEY,
+      modeOrder: 0,
+      direction: undefined,
+    });
   });
 });
