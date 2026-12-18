@@ -391,10 +391,7 @@ test.describe("the assistant", () => {
       page.getByTestId("assistant-harness-inspector-pane"),
     ).toHaveCount(0);
     await expect(page.getByTestId("assistant-inspector-rail")).toBeVisible();
-    await page
-      .getByTestId("assistant-inspector-rail")
-      .locator("button")
-      .click();
+    await page.getByTestId("assistant-inspector-rail").click();
     await expect(
       page.getByTestId("assistant-harness-inspector-pane"),
     ).toBeVisible();
@@ -408,6 +405,168 @@ test.describe("the assistant", () => {
         .getByTestId("ai-chat-float")
         .getByText("Checked the repo and everything looks green."),
     ).toBeVisible();
+  });
+
+  test("pinning a session in Agents sidebar moves it to Pinned and persists across reload (#Q5590)", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const t = Date.now();
+    await registerAndVerify(page, `pinagent${t}@example.com`, "GoodPassw0rd");
+    const project = await createProjectViaWizard(page, `PA${t}`.slice(0, 20));
+    await setCapability(page, project.id, "chat", { enabled: true });
+
+    const convId = "00000000-0000-4000-8000-000000000001";
+    let pinnedAt: string | undefined;
+    const nowIso = new Date().toISOString();
+
+    const makeList = () => ({
+      items: [
+        {
+          id: convId,
+          title: "Check release notes",
+          updatedAt: nowIso,
+          agent: "lore",
+          status: "idle",
+          warm: false,
+          pinned: Boolean(pinnedAt),
+          ...(pinnedAt ? { pinnedAt } : {}),
+        },
+      ],
+      hasMore: false,
+    });
+
+    const sessionPayload = {
+      agent: "lore",
+      machineSlug: "vps-1",
+      runner: "claude",
+      model: "claude-sonnet-5-5",
+      availableModels: [],
+      source: "read",
+      defaultSource: "read",
+      skills: [],
+      warm: false,
+      activeStatus: "idle",
+    };
+
+    const handlePin = (pinned: boolean) => {
+      pinnedAt = pinned ? new Date().toISOString() : undefined;
+      return {
+        id: convId,
+        pinned,
+        ...(pinnedAt ? { pinnedAt } : {}),
+      };
+    };
+
+    await page.route("**/api/projects/*/chat/assistant/status", (route) =>
+      route.fulfill({ json: { enabled: true, allowed: true } }),
+    );
+    await page.route(
+      "**/api/projects/*/chat/assistant/conversations**",
+      (route) => route.fulfill({ json: makeList() }),
+    );
+    // Registered AFTER conversations** so Playwright's LIFO matching hits /pin first.
+    await page.route(
+      "**/api/projects/*/chat/assistant/conversations/*/pin",
+      (route) => {
+        const body = route.request().postDataJSON() as { pinned: boolean };
+        return route.fulfill({ json: handlePin(body.pinned) });
+      },
+    );
+    await page.route("**/api/projects/*/chat/assistant/session**", (route) =>
+      route.fulfill({ json: sessionPayload }),
+    );
+    await page.route("**/api/projects/*/chat/rooms/*/messages**", (route) =>
+      route.fulfill({ json: { items: [], hasMore: false } }),
+    );
+    // Alepha batches concurrent queries into `/api/_batch`; intercept there too.
+    const scriptedActions = new Set([
+      "getAssistantStatus",
+      "listAssistantConversations",
+      "getAssistantSession",
+      "setAssistantConversationPinned",
+      "listChatMessages",
+    ]);
+    await page.route("**/api/_batch**", async (route: Route) => {
+      const calls = (route.request().postDataJSON() ?? []) as Array<{
+        action: string;
+        body?: { pinned?: boolean };
+      }>;
+      if (!calls.some((call) => scriptedActions.has(call.action))) {
+        return route.continue();
+      }
+      const forward = calls.filter((call) => !scriptedActions.has(call.action));
+      let response: Awaited<ReturnType<Route["fetch"]>> | undefined;
+      let forwarded: Array<Record<string, unknown>> = [];
+      if (forward.length > 0) {
+        try {
+          response = await route.fetch({ postData: JSON.stringify(forward) });
+          forwarded = (await response.json()) as Array<Record<string, unknown>>;
+        } catch {
+          return;
+        }
+      }
+      const results: Array<Record<string, unknown>> = [];
+      for (const call of calls) {
+        if (!scriptedActions.has(call.action)) {
+          results.push(forwarded.shift() ?? {});
+          continue;
+        }
+        const data =
+          call.action === "getAssistantStatus"
+            ? { enabled: true, allowed: true }
+            : call.action === "listAssistantConversations"
+              ? makeList()
+              : call.action === "getAssistantSession"
+                ? sessionPayload
+                : call.action === "setAssistantConversationPinned"
+                  ? handlePin(Boolean(call.body?.pinned))
+                  : { items: [], hasMore: false };
+        results.push({ action: call.action, status: 200, data });
+      }
+      await route
+        .fulfill(response ? { response, json: results } : { json: results })
+        .catch(() => {});
+    });
+
+    // Navigate via Project mode so the mocked browser routes satisfy Agents'
+    // client-side loader (direct SSR goto cannot hit Playwright's page.route).
+    const openAgents = async () => {
+      await page.goto(`/${project.slug}`);
+      await page.waitForLoadState("networkidle");
+      await page
+        .getByTestId("project-mode-switch")
+        .getByRole("radio", { name: /^Agents/ })
+        .click();
+      await page.waitForURL((url) =>
+        url.pathname.startsWith(`/${project.slug}/agents`),
+      );
+    };
+
+    await openAgents();
+    await expect(page.getByTestId("agents-group-today")).toContainText(
+      "Check release notes",
+      { timeout: 15_000 },
+    );
+
+    // Pin from the row's `...` menu.
+    await page
+      .getByTestId("agents-group-today")
+      .getByTestId("assistant-rail-actions")
+      .click();
+    await page.getByTestId("assistant-rail-pin-action").click();
+    await expect(page.getByTestId("agents-group-pinned")).toContainText(
+      "Check release notes",
+      { timeout: 15_000 },
+    );
+
+    // Reload from scratch: still under Pinned.
+    await openAgents();
+    await expect(page.getByTestId("agents-group-pinned")).toContainText(
+      "Check release notes",
+      { timeout: 15_000 },
+    );
   });
 });
 

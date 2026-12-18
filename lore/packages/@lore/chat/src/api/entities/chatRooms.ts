@@ -60,6 +60,11 @@ export const chatRooms = $entity({
      * rooms.
      */
     directKey: z.text({ maxLength: 80 }).optional(),
+    /**
+     * When the owner pinned this personal agent session in Agents mode
+     * (#Q5590). Only ever set on personal rooms (`personalOf`).
+     */
+    pinnedAt: z.datetime().optional(),
   }),
   indexes: [
     { columns: ["projectId", "name"], unique: true },
