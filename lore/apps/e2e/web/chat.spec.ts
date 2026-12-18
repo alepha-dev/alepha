@@ -471,6 +471,105 @@ test.describe("Chat", () => {
       await memberC.ctx.close();
     }
   });
+
+  test("switching from Chat to Project or Agents leaves Chat without bouncing back (#Q5604)", async ({
+    page,
+  }) => {
+    await registerAndVerify(
+      page,
+      `chat-mode-switch-${crypto.randomUUID()}@example.com`,
+      "GoodPassw0rd",
+    );
+    const { slug } = await createProjectViaWizard(page, "Chat mode switch", {
+      capabilities: ["chat"],
+    });
+
+    // Expose Agents mode alongside Project and Chat by scripting the
+    // assistant status/list endpoints (no connected host machine in e2e).
+    const scripted: Record<string, unknown> = {
+      getAssistantStatus: { enabled: true, allowed: true },
+      listAssistantConversations: { items: [] },
+      getAssistantSession: {
+        agent: "lore",
+        machineSlug: "vps-1",
+        runner: "claude",
+        model: "claude-sonnet-5-5",
+        availableModels: [],
+        source: "read",
+        defaultSource: "read",
+        skills: [],
+        warm: true,
+        activeStatus: "idle",
+      },
+    };
+    await page.route("**/api/projects/*/chat/assistant/status", (route) =>
+      route.fulfill({ json: scripted.getAssistantStatus }),
+    );
+    await page.route(
+      "**/api/projects/*/chat/assistant/conversations**",
+      (route) => route.fulfill({ json: scripted.listAssistantConversations }),
+    );
+    await page.route("**/api/projects/*/chat/assistant/session**", (route) =>
+      route.fulfill({ json: scripted.getAssistantSession }),
+    );
+    await page.route("**/api/_batch**", async (route) => {
+      const calls = (route.request().postDataJSON() ?? []) as Array<{
+        action: string;
+      }>;
+      if (!calls.some((call) => call.action in scripted)) {
+        return route.continue();
+      }
+      const forward = calls.filter((call) => !(call.action in scripted));
+      let response: Awaited<ReturnType<typeof route.fetch>> | undefined;
+      let forwarded: Array<Record<string, unknown>> = [];
+      if (forward.length > 0) {
+        try {
+          response = await route.fetch({ postData: JSON.stringify(forward) });
+          forwarded = (await response.json()) as Array<Record<string, unknown>>;
+        } catch {
+          return;
+        }
+      }
+      const results = calls.map((call) =>
+        call.action in scripted
+          ? { action: call.action, status: 200, data: scripted[call.action] }
+          : (forwarded.shift() ?? {}),
+      );
+      await route
+        .fulfill(response ? { response, json: results } : { json: results })
+        .catch(() => {});
+    });
+
+    await page.goto(`/${slug}`);
+    await page.waitForSelector("html[data-alepha-hydrated='true']");
+
+    const modeSwitch = page.getByTestId("project-mode-switch");
+    const projectTab = modeSwitch.getByRole("radio", { name: /^Project/ });
+    const chatTab = modeSwitch.getByRole("radio", { name: /^Chat/ });
+    const agentsTab = modeSwitch.getByRole("radio", { name: /^Agents/ });
+    await expect(agentsTab).toBeVisible({ timeout: 15_000 });
+
+    // Enter Chat: desktop `/chat` redirects into `/chat/general`.
+    await chatTab.click();
+    await expect(page).toHaveURL(new RegExp(`/${slug}/chat/general$`));
+    await expect(page.getByTestId("chat-conversation")).toBeVisible();
+
+    // Switch back to Project: must leave `/chat/general` and stay on Project.
+    await projectTab.click();
+    await expect(page).toHaveURL(new RegExp(`/${slug}$`));
+    await expect(projectTab).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("chat-conversation")).toHaveCount(0);
+
+    // Return to Chat, then switch directly to Agents.
+    await chatTab.click();
+    await expect(page).toHaveURL(new RegExp(`/${slug}/chat/general$`));
+    await expect(page.getByTestId("chat-conversation")).toBeVisible();
+
+    await agentsTab.click();
+    await expect(page).toHaveURL(new RegExp(`/${slug}/agents`));
+    await expect(agentsTab).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("chat-conversation")).toHaveCount(0);
+  });
 });
 
 /**
