@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { randomUUID } from "node:crypto";
 
-import { Alepha, AlephaError } from "alepha";
+import { $hook, Alepha, AlephaError } from "alepha";
+import type {} from "alepha/logger";
 
 import { BunRedisProvider } from "../providers/BunRedisProvider.ts";
 import { BunRedisSubscriberProvider } from "../providers/BunRedisSubscriberProvider.ts";
@@ -552,5 +553,217 @@ describe("BunRedisSubscriberProvider", () => {
     expect(freshSub.isReady).toBe(true);
 
     await fresh.stop();
+  });
+});
+
+/**
+ * Self-contained RESP3 loopback server for testing BunRedisProvider close
+ * and graceful shutdown behavior without requiring an external Redis server.
+ */
+const startFakeRespServer = () => {
+  const sockets = new Set<{ end: () => void }>();
+  const server = Bun.listen({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: {
+      open(socket) {
+        sockets.add(socket);
+      },
+      data(socket, data) {
+        const text = Buffer.from(data).toString();
+        if (text.includes("HELLO")) {
+          socket.write("%1\r\n+proto\r\n:3\r\n");
+        } else if (text.includes("PING")) {
+          socket.write("+PONG\r\n");
+        } else {
+          socket.write("+OK\r\n");
+        }
+      },
+      close(socket) {
+        sockets.delete(socket);
+      },
+    },
+  });
+  return {
+    url: `redis://127.0.0.1:${server.port}`,
+    dropAll() {
+      for (const socket of sockets) {
+        socket.end();
+      }
+      sockets.clear();
+    },
+    stop() {
+      this.dropAll();
+      server.stop(true);
+    },
+  };
+};
+
+describe("BunRedisProvider graceful close (#Q5540)", () => {
+  it("logs no error on alepha.stop() for publisher and subscriber", async () => {
+    const fake = startFakeRespServer();
+    try {
+      const app = Alepha.create({
+        env: { REDIS_URL: fake.url, LOG_LEVEL: "silent" },
+      })
+        .with({ provide: RedisProvider, use: BunRedisProvider })
+        .with({
+          provide: RedisSubscriberProvider,
+          use: BunRedisSubscriberProvider,
+        });
+
+      const errors: string[] = [];
+      app.events.on("log:entry", ({ entry }) => {
+        if (entry.level === "ERROR") {
+          errors.push(entry.message);
+        }
+      });
+
+      const redis = app.inject(RedisProvider);
+      const sub = app.inject(RedisSubscriberProvider);
+
+      await app.start();
+      expect(redis.isReady).toBe(true);
+      expect(sub.isReady).toBe(true);
+
+      await app.stop();
+      await Bun.sleep(50);
+
+      expect(errors).toEqual([]);
+    } finally {
+      fake.stop();
+    }
+  });
+
+  it("logs no error on explicit close() while alepha is still started", async () => {
+    const fake = startFakeRespServer();
+    try {
+      const app = Alepha.create({
+        env: { REDIS_URL: fake.url, LOG_LEVEL: "silent" },
+      })
+        .with({ provide: RedisProvider, use: BunRedisProvider })
+        .with({
+          provide: RedisSubscriberProvider,
+          use: BunRedisSubscriberProvider,
+        });
+
+      const errors: string[] = [];
+      app.events.on("log:entry", ({ entry }) => {
+        if (entry.level === "ERROR") {
+          errors.push(entry.message);
+        }
+      });
+
+      const redis = app.inject(RedisProvider);
+      const sub = app.inject(RedisSubscriberProvider);
+
+      await app.start();
+      await sub.close();
+      await redis.close();
+      await Bun.sleep(50);
+
+      expect(errors).toEqual([]);
+      await app.stop();
+    } finally {
+      fake.stop();
+    }
+  });
+
+  it("suppresses onclose errors during alepha.stop() via isStopping() but still logs unexpected disconnects while running", async () => {
+    class InspectableBunRedisProvider extends BunRedisProvider {
+      public triggerClose(error: Error): void {
+        this.client?.onclose?.(error);
+      }
+    }
+
+    class InspectableBunRedisSubscriberProvider extends BunRedisSubscriberProvider {
+      public triggerClose(error: Error): void {
+        this.client?.onclose?.(error);
+      }
+    }
+
+    const fake = startFakeRespServer();
+    try {
+      // 1. Unexpected disconnect while running -> must still log ERROR.
+      const runningApp = Alepha.create({
+        env: { REDIS_URL: fake.url, LOG_LEVEL: "silent" },
+      })
+        .with({ provide: RedisProvider, use: InspectableBunRedisProvider })
+        .with({
+          provide: RedisSubscriberProvider,
+          use: InspectableBunRedisSubscriberProvider,
+        });
+
+      const runningErrors: string[] = [];
+      runningApp.events.on("log:entry", ({ entry }) => {
+        if (entry.level === "ERROR") {
+          runningErrors.push(entry.message);
+        }
+      });
+
+      const runningRedis = runningApp.inject(
+        RedisProvider,
+      ) as InspectableBunRedisProvider;
+      const runningSub = runningApp.inject(
+        RedisSubscriberProvider,
+      ) as InspectableBunRedisSubscriberProvider;
+      await runningApp.start();
+
+      runningRedis.triggerClose(new AlephaError("connection dropped"));
+      runningSub.triggerClose(new AlephaError("connection dropped"));
+      expect(runningErrors).toEqual([
+        "Redis connection closed",
+        "Redis duplicate connection closed",
+      ]);
+      await runningApp.stop();
+
+      // 2. Disconnect firing during alepha.stop() before close() detaches
+      // onclose -> suppressed by !alepha.isStopping().
+      let stoppingRedis!: InspectableBunRedisProvider;
+      let stoppingSub!: InspectableBunRedisSubscriberProvider;
+
+      class EarlyDisconnect {
+        onStop = $hook({
+          on: "stop",
+          priority: "first",
+          handler: () => {
+            stoppingRedis.triggerClose(new AlephaError("connection closed"));
+            stoppingSub.triggerClose(new AlephaError("connection closed"));
+          },
+        });
+      }
+
+      const stoppingApp = Alepha.create({
+        env: { REDIS_URL: fake.url, LOG_LEVEL: "silent" },
+      })
+        .with({ provide: RedisProvider, use: InspectableBunRedisProvider })
+        .with({
+          provide: RedisSubscriberProvider,
+          use: InspectableBunRedisSubscriberProvider,
+        })
+        .with(EarlyDisconnect);
+
+      const stoppingErrors: string[] = [];
+      stoppingApp.events.on("log:entry", ({ entry }) => {
+        if (entry.level === "ERROR") {
+          stoppingErrors.push(entry.message);
+        }
+      });
+
+      stoppingRedis = stoppingApp.inject(
+        RedisProvider,
+      ) as InspectableBunRedisProvider;
+      stoppingSub = stoppingApp.inject(
+        RedisSubscriberProvider,
+      ) as InspectableBunRedisSubscriberProvider;
+      await stoppingApp.start();
+
+      await stoppingApp.stop();
+      await Bun.sleep(50);
+
+      expect(stoppingErrors).toEqual([]);
+    } finally {
+      fake.stop();
+    }
   });
 });
