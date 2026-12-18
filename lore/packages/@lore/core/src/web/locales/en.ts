@@ -250,6 +250,9 @@ export default {
   "home.pillar.remember.title": "Remember",
   "home.pillar.remember.description":
     "A wiki of linked notes that keeps the decisions and the reasons behind them.",
+  "home.pillar.build.title": "Build",
+  "home.pillar.build.description":
+    "Host your git repositories, and browse files, commits, diffs and blame.",
   "home.pillar.ship.title": "Ship",
   "home.pillar.ship.description":
     "Deploy your apps, then follow their errors, vitals and uptime.",
