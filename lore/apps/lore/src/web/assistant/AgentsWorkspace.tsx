@@ -5,6 +5,9 @@ import {
   Sheet,
   SheetContent,
   SheetTitle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
 } from "@alepha/ui";
 import type { AssistantSessionResource } from "@lore/chat/schemas";
 import { PanelRightOpen, PictureInPicture2 } from "lucide-react";
@@ -70,29 +73,41 @@ const AgentsWorkspace = (props: AgentsWorkspaceProps) => {
               <span className="truncate">{sessionParts.join(" · ")}</span>
             </div>
           )}
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="minimal"
-            aria-label={props.floatLabel}
-            title={props.floatLabel}
-            data-testid="assistant-float-button"
-            onClick={props.onFloat}
-          >
-            <PictureInPicture2 className="size-3.5" />
-          </Button>
-          {props.inspector && isBelowLg && (
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="minimal"
-              aria-label={props.openInspectorLabel}
-              title={props.openInspectorLabel}
-              data-testid="assistant-inspector-sheet-toggle"
-              onClick={props.onToggleInspector}
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="minimal"
+                  aria-label={props.floatLabel}
+                  data-testid="assistant-float-button"
+                  onClick={props.onFloat}
+                />
+              }
             >
-              <PanelRightOpen className="size-3.5" />
-            </Button>
+              <PictureInPicture2 className="size-3.5" />
+            </TooltipTrigger>
+            <TooltipContent>{props.floatLabel}</TooltipContent>
+          </Tooltip>
+          {props.inspector && isBelowLg && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="minimal"
+                    aria-label={props.openInspectorLabel}
+                    data-testid="assistant-inspector-sheet-toggle"
+                    onClick={props.onToggleInspector}
+                  />
+                }
+              >
+                <PanelRightOpen className="size-3.5" />
+              </TooltipTrigger>
+              <TooltipContent>{props.openInspectorLabel}</TooltipContent>
+            </Tooltip>
           )}
         </header>
 

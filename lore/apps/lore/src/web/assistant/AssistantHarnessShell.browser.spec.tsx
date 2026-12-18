@@ -1,16 +1,26 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { TooltipProvider } from "@alepha/ui";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaContext } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import AgentsWorkspace from "./AgentsWorkspace.tsx";
+import AssistantAgentPicker from "./AssistantAgentPicker.tsx";
 import AssistantMessageActions from "./AssistantMessageActions.tsx";
 
 const wrap = (ui: React.ReactNode) => {
   const alepha = Alepha.create().with(AlephaReactI18n);
   return render(
-    <AlephaContext.Provider value={alepha}>{ui}</AlephaContext.Provider>,
+    <AlephaContext.Provider value={alepha}>
+      <TooltipProvider delay={0}>{ui}</TooltipProvider>
+    </AlephaContext.Provider>,
   );
 };
 
@@ -119,5 +129,58 @@ describe("Agents workspace layout (#Q5420, #Q5579)", () => {
     expect(rail).toBeTruthy();
     fireEvent.click(rail.querySelector("button") ?? rail);
     expect(onToggleInspector).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses @alepha/ui Tooltip instead of native title on AgentsWorkspace and AssistantAgentPicker icon buttons (#Q5608)", async () => {
+    wrap(
+      <>
+        <AgentsWorkspace
+          title="Tooltip check"
+          inspectorOpen={false}
+          isBelowLg
+          onToggleInspector={vi.fn()}
+          onFloat={vi.fn()}
+          floatLabel="Float over project"
+          openInspectorLabel="Show session details"
+          center={<div>Center</div>}
+          inspector={<div>Inspector</div>}
+        />
+        <AssistantAgentPicker
+          agents={[{ id: "a1", name: "Triager" }]}
+          onSelect={vi.fn()}
+        />
+      </>,
+    );
+
+    const floatBtn = screen.getByTestId("assistant-float-button");
+    const sheetBtn = screen.getByTestId("assistant-inspector-sheet-toggle");
+    const pickerBtn = screen.getByTestId("assistant-agent-picker");
+
+    expect(floatBtn.hasAttribute("title")).toBe(false);
+    expect(floatBtn.getAttribute("aria-label")).toBe("Float over project");
+    expect(sheetBtn.hasAttribute("title")).toBe(false);
+    expect(sheetBtn.getAttribute("aria-label")).toBe("Show session details");
+    expect(pickerBtn.hasAttribute("title")).toBe(false);
+    expect(pickerBtn.getAttribute("aria-label")).toBeTruthy();
+
+    fireEvent.focus(floatBtn);
+    await waitFor(() => {
+      const tip = document.querySelector('[data-slot="tooltip-content"]');
+      expect(tip?.textContent).toBe("Float over project");
+    });
+    fireEvent.blur(floatBtn);
+
+    fireEvent.focus(sheetBtn);
+    await waitFor(() => {
+      const tip = document.querySelector('[data-slot="tooltip-content"]');
+      expect(tip?.textContent).toBe("Show session details");
+    });
+    fireEvent.blur(sheetBtn);
+
+    fireEvent.focus(pickerBtn);
+    await waitFor(() => {
+      const tip = document.querySelector('[data-slot="tooltip-content"]');
+      expect(tip?.textContent).toBeTruthy();
+    });
   });
 });
