@@ -333,13 +333,22 @@ Stopped stacks are skipped.
 ```bash
 bay stacks backup   crm/production db                               # take one now
 bay stacks backup   crm/production db --tag pre-deploy              # tagged dump
+bay stacks backup   crm/production db --verify                      # restore-test newest dump in a throwaway container
 bay stacks backup   crm/production db --policy '{"schedule":{"every":"1h"},"retention":{"hourly":24,"daily":14}}'
 bay stacks backup   crm/production db --policy clear                # drop operator override
-bay stacks backups  crm/production db                               # policy line and dumps, newest first
+bay stacks backups  crm/production db                               # policy line, last verify, and dumps newest first
 bay stacks backups  crm/production db --plan                        # what retention keeps and deletes
 bay stacks restore  crm/production db                               # the newest
 bay stacks restore  crm/production db --backup <key>
 ```
+
+On the policy's `verify` interval (7 days by default), or on demand with
+`--verify`, Bay downloads the newest dump, verifies its signed manifest and
+SHA-256, and restore-tests it in a throwaway container started from the live
+container's image ID with `--network none`, no published ports, and no live
+volumes (or with `PRAGMA integrity_check` for SQLite hooks), recording the
+result, duration, and object counts in `bay stacks backups` without touching
+the live service.
 
 A restore overwrites the service's live data, with no prompt.
 

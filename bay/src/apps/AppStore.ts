@@ -110,7 +110,19 @@ export interface AppBackupState {
     preRestoreKey?: string;
     appSecret?: string;
   };
-  lastVerify?: { at: string; key: string; ok: boolean; error?: string };
+  lastVerify?: {
+    at: string;
+    key: string;
+    ok: boolean;
+    error?: string;
+    durationMs?: number;
+    counts?: {
+      tables: number;
+      foreignKeys?: number;
+      indexes?: number;
+      sequences?: number;
+    };
+  };
   catalog?: {
     listedAt: string;
     count: number;
