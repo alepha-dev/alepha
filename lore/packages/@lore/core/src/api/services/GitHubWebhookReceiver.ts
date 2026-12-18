@@ -45,6 +45,7 @@ export class GitHubWebhookReceiver {
   protected readonly apps = $inject(GitHubAppService);
   protected readonly signatures = $inject(GitHubWebhookSignature);
   protected readonly deliveries = $inject(GitHubDeliveryService);
+  protected readonly decoder = new TextDecoder();
 
   /**
    * Deliveries per installation per minute: far above a busy repository's
@@ -74,8 +75,10 @@ export class GitHubWebhookReceiver {
     if (!event || !delivery || !/^[A-Za-z0-9-]{1,64}$/.test(delivery)) {
       return "invalid";
     }
+    const oversized = input.body.byteLength > GitHubDeliveryService.MAX_BYTES;
+    const raw = oversized ? undefined : this.decode(input.body);
     const allowed = await this.limit.consume({
-      installation: this.installationOf(input.body) ?? "none",
+      installation: (raw ? this.installationOf(raw) : undefined) ?? "none",
     });
     if (!allowed.allowed) return "limited";
     if (event === "ping") await this.apps.recordPing();
@@ -83,19 +86,22 @@ export class GitHubWebhookReceiver {
       delivery,
       event,
       body: input.body,
+      raw,
     });
     return stored === "duplicate" || event === "ping"
       ? "acknowledged"
       : "accepted";
   }
 
+  protected decode(body: Uint8Array): string {
+    return this.decoder.decode(body);
+  }
+
   /**
    * The installation id, read cheaply for the rate limit's key: the first
-   * `"installation":{"id":N` of the body, or none.
+   * `"installation":{"id":N` of the decoded body, or none.
    */
-  protected installationOf(body: Uint8Array): string | undefined {
-    if (body.byteLength > GitHubDeliveryService.MAX_BYTES) return undefined;
-    const text = new TextDecoder().decode(body);
+  protected installationOf(text: string): string | undefined {
     return /"installation"\s*:\s*\{\s*"id"\s*:\s*(\d{1,20})/.exec(text)?.[1];
   }
 }

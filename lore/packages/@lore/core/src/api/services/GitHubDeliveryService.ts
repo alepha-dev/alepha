@@ -1,4 +1,4 @@
-import { $inject } from "alepha";
+import { $inject, Alepha } from "alepha";
 import { BackgroundTaskProvider } from "alepha/background";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
@@ -84,9 +84,17 @@ export class GitHubDeliveryService {
    */
   public static readonly PENDING_GRACE_MS = 60_000;
 
+  /**
+   * Maximum deferred deliveries handled concurrently per process (#Q5593):
+   * prevents a webhook burst from spawning dozens of simultaneous handlers that
+   * saturate the database pool and starve incoming `store()` inserts.
+   */
+  public static readonly DEFER_CONCURRENCY = 4;
+
   protected readonly log = $logger();
   protected static readonly PRUNE_BATCH_SIZE = 1_000;
 
+  protected readonly alepha = $inject(Alepha);
   protected readonly rows = $repository(githubDeliveries);
   protected readonly asks = $repository(githubRedeliveries);
   protected readonly handlers = $inject(GitHubWebhookHandlers);
@@ -95,6 +103,9 @@ export class GitHubDeliveryService {
   protected readonly text = $inject(GitHubText);
   protected readonly background = $inject(BackgroundTaskProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly decoder = new TextDecoder();
+  protected readonly pendingIds: string[] = [];
+  protected activeDeferred = 0;
 
   /**
    * Stores a verified delivery, then defers its handling.
@@ -103,18 +114,20 @@ export class GitHubDeliveryService {
     delivery: string;
     event: string;
     body: Uint8Array;
+    raw?: string;
   }): Promise<GitHubStoreAnswer> {
     const now = this.dateTime.nowISOString();
     const oversized = input.body.byteLength > GitHubDeliveryService.MAX_BYTES;
-    const raw = oversized ? "" : new TextDecoder().decode(input.body);
+    const raw = oversized ? "" : (input.raw ?? this.decode(input.body));
     const payload = oversized ? undefined : this.parse(raw);
     const installation = this.text.object(payload?.installation);
     const repository = this.text.object(payload?.repository);
     const repositoryId = this.text.integer(repository?.id);
     const status = oversized || !payload ? "dropped" : "pending";
+    const id = input.delivery.slice(0, 64);
     try {
       await this.rows.create({
-        id: input.delivery.slice(0, 64),
+        id,
         event: input.event.slice(0, 64),
         ...(payload && this.text.text(payload.action, 64)
           ? { action: this.text.text(payload.action, 64) }
@@ -138,10 +151,53 @@ export class GitHubDeliveryService {
       throw error;
     }
     if (status === "dropped") return "dropped";
-    this.background.defer(async () => {
-      await this.handle(input.delivery.slice(0, 64));
-    });
+    this.enqueueDeferred(id);
     return "accepted";
+  }
+
+  protected decode(body: Uint8Array): string {
+    return this.decoder.decode(body);
+  }
+
+  /**
+   * Enqueues `id` for deferred handling under a bounded concurrency pool,
+   * running each delivery in its own isolated async context so bursts neither
+   * leak request/delivery context across deliveries nor flood the DB pool, and
+   * stopping cleanly on app shutdown so queued rows stay `pending` for `sweep`
+   * (#Q5593).
+   */
+  protected enqueueDeferred(id: string): void {
+    if (this.alepha.context.appSignal.aborted) {
+      return;
+    }
+    this.pendingIds.push(id);
+    if (this.activeDeferred >= GitHubDeliveryService.DEFER_CONCURRENCY) {
+      return;
+    }
+    this.activeDeferred += 1;
+    this.background.defer(async () => {
+      try {
+        while (this.pendingIds.length > 0) {
+          if (this.alepha.context.appSignal.aborted) {
+            this.pendingIds.length = 0;
+            break;
+          }
+          const nextId = this.pendingIds.shift()!;
+          await this.alepha.context.runIsolated(async () => {
+            try {
+              await this.handle(nextId);
+            } catch (error) {
+              this.log.warn("Deferred GitHub delivery failed", {
+                delivery: nextId,
+                error,
+              });
+            }
+          });
+        }
+      } finally {
+        this.activeDeferred -= 1;
+      }
+    });
   }
 
   /**

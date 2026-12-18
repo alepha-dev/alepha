@@ -2,6 +2,17 @@ import { AlephaError } from "alepha";
 
 import type { ServerRawRequest } from "../interfaces/ServerRequest.ts";
 
+const rawBodyReadDuration = new WeakMap<ServerRawRequest, number>();
+
+/**
+ * Milliseconds spent inside {@link readRawBody} draining `raw`, used by
+ * `ServerRouterProvider` to exclude raw-body upload time from
+ * `request.slow-action` just as `ServerBodyParserProvider` excludes parsed
+ * uploads (#Q5593).
+ */
+export const rawBodyReadMs = (raw: ServerRawRequest | undefined): number =>
+  raw ? (rawBodyReadDuration.get(raw) ?? 0) : 0;
+
 /**
  * The whole body of a request that nothing has read yet, as the exact bytes
  * received.
@@ -20,27 +31,43 @@ export const readRawBody = async (
 ): Promise<Uint8Array | undefined> => {
   const web = raw?.web?.req;
   if (web) {
-    return new Uint8Array(await web.arrayBuffer());
+    const started = performance.now();
+    try {
+      return new Uint8Array(await web.arrayBuffer());
+    } finally {
+      rawBodyReadDuration.set(
+        raw,
+        (rawBodyReadDuration.get(raw) ?? 0) + (performance.now() - started),
+      );
+    }
   }
   const node = raw?.node?.req;
   if (!node) {
     return undefined;
   }
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of node as AsyncIterable<Uint8Array | string>) {
-    const bytes =
-      typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk;
-    chunks.push(bytes);
-    size += bytes.byteLength;
+  const started = performance.now();
+  try {
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for await (const chunk of node as AsyncIterable<Uint8Array | string>) {
+      const bytes =
+        typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk;
+      chunks.push(bytes);
+      size += bytes.byteLength;
+    }
+    const body = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      body.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return body;
+  } finally {
+    rawBodyReadDuration.set(
+      raw,
+      (rawBodyReadDuration.get(raw) ?? 0) + (performance.now() - started),
+    );
   }
-  const body = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return body;
 };
 
 /**
