@@ -1,5 +1,6 @@
 import { Badge, Button, Textarea, TimeAgo } from "@alepha/ui";
 import { MarkdownView } from "@alepha/ui/markdown";
+import { ProjectUserCard, useProjectUsers } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useAuth } from "alepha/react/auth";
 import { useI18n } from "alepha/react/i18n";
@@ -33,6 +34,8 @@ const CodePullRequestOverviewTab = (props: CodePullRequestOverviewTabProps) => {
   const { tr } = useI18n();
   const auth = useAuth();
   const prApi = useClient<CodePullRequestController>();
+  const projectUsers = useProjectUsers();
+  const userById = new Map(projectUsers.map((user) => [user.id, user]));
   const [commentBody, setCommentBody] = useState("");
   const [reviewBody, setReviewBody] = useState("");
 
@@ -155,9 +158,23 @@ const CodePullRequestOverviewTab = (props: CodePullRequestOverviewTabProps) => {
                   data-testid="pr-timeline-review"
                 >
                   <div className="chrome flex flex-wrap items-center gap-2 border-b px-3 py-2 text-xs">
-                    <span className="font-medium">
+                    <ProjectUserCard
+                      user={
+                        review.authorId
+                          ? userById.get(review.authorId)
+                          : undefined
+                      }
+                      triggerClassName="font-medium hover:underline"
+                      fallback={
+                        <span className="font-medium">
+                          {review.author?.name ||
+                            review.author?.username ||
+                            "—"}
+                        </span>
+                      }
+                    >
                       {review.author?.name || review.author?.username || "—"}
-                    </span>
+                    </ProjectUserCard>
                     {review.state === "approved" && (
                       <Badge variant="tint" tone="success">
                         <Check className="size-3.5" aria-hidden />
@@ -202,9 +219,23 @@ const CodePullRequestOverviewTab = (props: CodePullRequestOverviewTabProps) => {
                 data-testid="pr-timeline-comment"
               >
                 <div className="chrome flex flex-wrap items-center gap-2 border-b px-3 py-2 text-xs">
-                  <span className="font-medium">
+                  <ProjectUserCard
+                    user={
+                      comment.authorId
+                        ? userById.get(comment.authorId)
+                        : undefined
+                    }
+                    triggerClassName="font-medium hover:underline"
+                    fallback={
+                      <span className="font-medium">
+                        {comment.author?.name ||
+                          comment.author?.username ||
+                          "—"}
+                      </span>
+                    }
+                  >
                     {comment.author?.name || comment.author?.username || "—"}
-                  </span>
+                  </ProjectUserCard>
                   {comment.path && comment.line != null && (
                     <span className="text-muted-foreground font-mono">
                       {tr("code.pr.comment.lineRef", {
@@ -238,11 +269,25 @@ const CodePullRequestOverviewTab = (props: CodePullRequestOverviewTabProps) => {
                     {replies.map((reply) => (
                       <div key={reply.id} className="px-3 py-2 text-xs">
                         <div className="mb-1 flex items-center gap-2">
-                          <span className="font-medium">
+                          <ProjectUserCard
+                            user={
+                              reply.authorId
+                                ? userById.get(reply.authorId)
+                                : undefined
+                            }
+                            triggerClassName="font-medium hover:underline"
+                            fallback={
+                              <span className="font-medium">
+                                {reply.author?.name ||
+                                  reply.author?.username ||
+                                  "—"}
+                              </span>
+                            }
+                          >
                             {reply.author?.name ||
                               reply.author?.username ||
                               "—"}
-                          </span>
+                          </ProjectUserCard>
                           <span className="text-muted-foreground">
                             <TimeAgo value={reply.createdAt} />
                           </span>

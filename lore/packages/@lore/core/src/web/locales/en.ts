@@ -562,6 +562,8 @@ export default {
   "project.mode.project": "Project",
   "project.mode.chat": "Chat",
   "project.mode.agents": "Agents",
+  "user.card.you": "You",
+  "user.card.joined": "Joined $1",
   "project.capability.plan.label": "Plan",
   "project.capability.plan.description":
     "Quests, epics, releases, a board, feedback.",

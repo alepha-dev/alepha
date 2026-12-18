@@ -199,6 +199,11 @@ const ProjectErrorThread = (props: ProjectErrorThreadProps) => {
             <ProjectErrorThreadComment
               key={entry.key}
               entry={entry.entry}
+              user={
+                entry.entry.userId
+                  ? users.find((u) => u.id === entry.entry.userId)
+                  : undefined
+              }
               projectId={props.projectId}
               projectSlug={props.projectSlug}
               errorId={errorId}

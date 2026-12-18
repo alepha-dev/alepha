@@ -12,6 +12,7 @@ import {
 import {
   DiscussionAttachments,
   LoreViewer,
+  ProjectUserCard,
   type ProjectUser,
 } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
@@ -19,6 +20,7 @@ import { Pencil, SmilePlus, Trash2 } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 
 import type {
+  ChatAgentResource,
   ChatMessageResource,
   ChatReactionEmoji,
 } from "../../../schemas/index.ts";
@@ -27,6 +29,7 @@ import { useStreamReveal } from "../hooks/useStreamReveal.ts";
 import ChatAgentAnswer from "./ChatAgentAnswer.tsx";
 import ChatAgentAvatar from "./ChatAgentAvatar.tsx";
 import ChatAgentMark from "./ChatAgentMark.tsx";
+import ChatBotCard from "./ChatBotCard.tsx";
 
 export interface ChatMessageRowProps {
   message: ChatMessageResource;
@@ -36,6 +39,10 @@ export interface ChatMessageRowProps {
   pending?: boolean;
   author: string;
   user?: ProjectUser;
+  /**
+   * Full bot record for agent messages, when loaded (#Q5616).
+   */
+  botAgent?: ChatAgentResource;
   /**
    * The previous message has the same author and is recent: no header.
    */
@@ -169,24 +176,65 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
       <div className="w-[30px] shrink-0">
         {!props.continued &&
           (message.agent ? (
-            <ChatAgentAvatar
+            <ChatBotCard
               name={message.agentName ?? props.author}
+              handle={props.botAgent?.handle ?? message.agent}
               avatarId={message.agentAvatarId}
               builtin={!message.agentId}
-            />
+              agent={props.botAgent}
+              iconOnly
+              triggerClassName="rounded-[9px]"
+              triggerTestId="chat-message-bot-avatar-trigger"
+            >
+              <ChatAgentAvatar
+                name={message.agentName ?? props.author}
+                avatarId={message.agentAvatarId}
+                builtin={!message.agentId}
+              />
+            </ChatBotCard>
           ) : (
-            <UserAvatar
-              public
+            <ProjectUserCard
               user={props.user}
-              alt=""
-              className="size-[30px]"
-            />
+              iconOnly
+              triggerClassName="rounded-full"
+              triggerTestId="chat-message-user-avatar-trigger"
+            >
+              <UserAvatar
+                public
+                user={props.user}
+                alt=""
+                className="size-[30px]"
+              />
+            </ProjectUserCard>
           ))}
       </div>
       <div className="min-w-0 flex-1">
         {!props.continued && (
           <div className="flex items-baseline gap-1.5">
-            <span className="text-sm font-semibold">{props.author}</span>
+            {message.agent ? (
+              <ChatBotCard
+                name={message.agentName ?? props.author}
+                handle={props.botAgent?.handle ?? message.agent}
+                avatarId={message.agentAvatarId}
+                builtin={!message.agentId}
+                agent={props.botAgent}
+                triggerClassName="text-sm font-semibold hover:underline"
+                triggerTestId="chat-message-bot-name-trigger"
+              >
+                {props.author}
+              </ChatBotCard>
+            ) : (
+              <ProjectUserCard
+                user={props.user}
+                triggerClassName="text-sm font-semibold hover:underline"
+                triggerTestId="chat-message-user-name-trigger"
+                fallback={
+                  <span className="text-sm font-semibold">{props.author}</span>
+                }
+              >
+                {props.author}
+              </ProjectUserCard>
+            )}
             {message.agent && <ChatAgentMark />}
             {props.pending ? (
               <span className="text-muted-foreground text-[11px]">

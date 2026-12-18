@@ -12,7 +12,12 @@ import {
   TooltipTrigger,
   UserAvatar,
 } from "@alepha/ui";
-import { displayName, mentionHandle, type ProjectUser } from "@lore/core/web";
+import {
+  displayName,
+  mentionHandle,
+  ProjectUserCard,
+  type ProjectUser,
+} from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import {
   ArrowLeft,
@@ -27,6 +32,7 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
 import type {
+  ChatAgentResource,
   ChatMessageResource,
   ChatReactionEmoji,
   ChatRoomResource,
@@ -84,6 +90,11 @@ export interface ConversationProps {
    * The agents' names as the room shows them, `lore` as Lore.
    */
   agentLabels: Record<string, string>;
+  /**
+   * Project chat agents (`["chat-agents", projectId]`), used to populate
+   * metadata on clickable bot profile cards (#Q5616).
+   */
+  chatAgents?: ChatAgentResource[];
   onUpload: (file: File) => Promise<ChatPendingFile | undefined>;
   /**
    * Who is typing in the room now, other than the reader.
@@ -232,6 +243,13 @@ const Conversation = (props: ConversationProps) => {
         GROUP_WITHIN_MS;
     const own = !!props.me && message.authorId === props.me;
     const pending = !!props.sending?.has(message.id);
+    const botAgent = message.agent
+      ? props.chatAgents?.find((candidate) =>
+          message.agentId
+            ? candidate.id === message.agentId
+            : candidate.builtin || candidate.handle === message.agent,
+        )
+      : undefined;
     return (
       <ChatMessageRow
         key={message.id}
@@ -239,6 +257,7 @@ const Conversation = (props: ConversationProps) => {
         pending={pending}
         author={authorOf(message)}
         user={message.authorId ? userById.get(message.authorId) : undefined}
+        botAgent={botAgent}
         continued={continued}
         mentionsMe={!!props.me && message.mentions.includes(props.me)}
         projectId={props.projectId}
@@ -307,7 +326,21 @@ const Conversation = (props: ConversationProps) => {
           data-testid="chat-room-title"
         >
           {room.direct ? (
-            <>
+            <ProjectUserCard
+              user={directUser}
+              triggerClassName="flex min-w-0 items-center gap-1.5 hover:underline"
+              fallback={
+                <>
+                  <UserAvatar
+                    public
+                    user={directUser}
+                    alt=""
+                    className="size-5 shrink-0"
+                  />
+                  <span className="truncate">{directName}</span>
+                </>
+              }
+            >
               <UserAvatar
                 public
                 user={directUser}
@@ -315,7 +348,7 @@ const Conversation = (props: ConversationProps) => {
                 className="size-5 shrink-0"
               />
               <span className="truncate">{directName}</span>
-            </>
+            </ProjectUserCard>
           ) : (
             <>
               <Hash className="text-muted-foreground size-3.5 shrink-0" />
