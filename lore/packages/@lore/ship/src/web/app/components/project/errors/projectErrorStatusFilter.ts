@@ -8,6 +8,18 @@ export type ProjectErrorStatusChoice = "open" | "resolved";
 const CHOICES: ReadonlySet<string> = new Set(["open", "resolved"]);
 
 /**
+ * Filter a persisted or UI status selection down to currently supported
+ * choices (`open`, `resolved`), dropping retired values such as `seenAgain`
+ * (#Q5198).
+ */
+export const normalizeProjectErrorStatuses = (
+  choices: readonly string[],
+): ProjectErrorStatusChoice[] =>
+  choices.filter((choice): choice is ProjectErrorStatusChoice =>
+    CHOICES.has(choice),
+  );
+
+/**
  * Whether an error is one the Status filter asked for: any of the choices
  * picked, and every error when none is. A forwarded error matches no choice,
  * so it shows only with the filter cleared.
@@ -22,7 +34,7 @@ export const matchesProjectErrorStatus = (
   error: Pick<ProjectErrorResource, "status">,
   choices: readonly string[],
 ): boolean => {
-  const known = choices.filter((choice) => CHOICES.has(choice));
+  const known = normalizeProjectErrorStatuses(choices);
   if (known.length === 0) return true;
-  return known.includes(error.status);
+  return known.includes(error.status as ProjectErrorStatusChoice);
 };

@@ -23,10 +23,31 @@ export const projectErrorListParamsSchema = projectParamsSchema.extend({
       "`crash` for failures only, `violation` for runtime rule violations only (a slow statement, a query run in a loop, a slow request: rows carrying `violation`). Default both.",
     )
     .optional(),
+  limit: z
+    .integer()
+    .min(1)
+    .max(100)
+    .describe(
+      "Maximum number of error groups to return (1–100). Defaults to 50.",
+    )
+    .optional(),
+  offset: z
+    .integer()
+    .min(0)
+    .describe("Number of error groups to skip for pagination. Defaults to 0.")
+    .optional(),
 });
 
 export const projectErrorListResultSchema = z.object({
   errors: z.array(projectErrorResourceSchema),
+  /**
+   * Total number of errors matching the requested filters across all pages.
+   */
+  total: z.integer(),
+  /**
+   * True when more matching errors remain past `offset + errors.length`.
+   */
+  hasMore: z.boolean(),
   openCount: z.integer(),
   /**
    * Open groups no member trusted yet (#Q4233). An agent's job key lists

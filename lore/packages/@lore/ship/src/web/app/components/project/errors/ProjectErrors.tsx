@@ -43,16 +43,16 @@ import ErrorSourceCell from "./ErrorSourceCell.tsx";
 import ErrorTrustIcon from "./ErrorTrustIcon.tsx";
 import ProjectErrorOriginBadge from "./ProjectErrorOriginBadge.tsx";
 import ProjectErrorStatusBadge from "./ProjectErrorStatusBadge.tsx";
-import { matchesProjectErrorStatus } from "./projectErrorStatusFilter.ts";
+import { normalizeProjectErrorStatuses } from "./projectErrorStatusFilter.ts";
 import ProjectErrorViolationBadge from "./ProjectErrorViolationBadge.tsx";
 import { sigilNameParts } from "./sigilNameParts.ts";
 
 /**
  * Owner-facing Errors inbox, built on {@link DataTable}.
  *
- * The `listProjectErrors` endpoint returns the full deduplicated list (crashes are
- * folded by root cause, so the row count stays small), so sort + paging are
- * applied client-side here rather than round-tripping the server.
+ * Filtering, sorting, and pagination run server-side through
+ * `listProjectErrors` (#Q5536), keeping reads and responses bounded even when
+ * a long-lived project holds thousands of resolved error groups.
  *
  * ⚠️ SECURITY: `name`, `message`, `stack` and `sourceUrl` are 100%
  * attacker-controlled. They are rendered ONLY via plain React text
@@ -297,8 +297,8 @@ const ProjectErrors = () => {
     });
 
   /**
-   * Both filters are applied client-side over the already-fetched list, and
-   * both are optional: the inbox has no search box.
+   * Filters are sent server-side to `listProjectErrors`; all are optional, and
+   * the inbox has no search box.
    */
   const filterFields = {
     /**
@@ -356,8 +356,8 @@ const ProjectErrors = () => {
     },
   } satisfies DataTableFilterFields;
 
-  // Fetch the full list, keep the sidebar badge in sync, then sort + slice
-  // client-side into the `Page` shape DataTable consumes.
+  // Fetch one server-paginated slice, keep the sidebar badge and sigil filter
+  // options in sync, and map directly to the `Page` shape DataTable consumes.
   const fetchProjectErrors = async ({
     page,
     size,
@@ -372,15 +372,40 @@ const ProjectErrors = () => {
     if (!project) {
       return emptyPage(page, size);
     }
-    // Open-only (the default) hides resolved and forwarded rows server-side.
-    // Anything else needs the full set, with `resolved` narrowed client-side:
-    // an empty selection now means every status, which is the case the old
-    // `"all"` value used to name.
-    const statuses = filters?.status ?? [];
-    const openOnly = statuses.length === 1 && statuses[0] === "open";
+    const knownStatuses = normalizeProjectErrorStatuses(filters?.status ?? []);
+    const stored = filters?.sigilId;
+    // ⚠️ `"all"` is a value this filter no longer has, and it is still on the
+    // machine of anyone who used the inbox before feedback #2098 - filters
+    // persist per `persistenceKey`, and `reconcilePersistedFilters` reshapes
+    // containers rather than values, so it arrives here untouched. Read as
+    // absent: no error carries it, so the alternative is an empty table
+    // under a trigger that says "All apps", which is the worst of both.
+    const sigilId = stored && stored !== "all" ? stored : undefined;
+    const type = filters?.type;
+    const apiSort =
+      sort === "count" ||
+      sort === "-count" ||
+      sort === "lastSeenAt" ||
+      sort === "-lastSeenAt"
+        ? sort
+        : undefined;
+    const limit = Math.min(size, 100);
+    const offset = page * limit;
+
     const res = await projectErrorApi.listProjectErrors({
       params: { projectId: project.id },
-      query: { includeResolved: !openOnly },
+      query: {
+        // An empty status selection means every status, forwarded (`quest:*`)
+        // included; explicit choices narrow server-side via `status`.
+        ...(knownStatuses.length > 0
+          ? { status: knownStatuses }
+          : { includeResolved: true }),
+        ...(type ? { type } : {}),
+        ...(sigilId ? { sigilId } : {}),
+        ...(apiSort ? { sort: apiSort } : {}),
+        limit,
+        offset,
+      },
     });
     // Push the freshest open-count to the sidebar badge atom. Write-only:
     // this component never reads the badge, so it must NOT subscribe to it —
@@ -390,38 +415,18 @@ const ProjectErrors = () => {
     alepha.store.set(currentErrorCountAtom, { count: res.openCount });
     setSigilOptions(res.sigils);
 
-    const stored = filters?.sigilId;
-    // ⚠️ `"all"` is a value this filter no longer has, and it is still on the
-    // machine of anyone who used the inbox before feedback #2098 - filters
-    // persist per `persistenceKey`, and `reconcilePersistedFilters` reshapes
-    // containers rather than values, so it arrives here untouched. Read as
-    // absent: no error carries it, so the alternative is an empty table
-    // under a trigger that says "All apps", which is the worst of both.
-    const sigilId = stored === "all" ? undefined : stored;
-    const statusFiltered = res.items.filter((b) =>
-      matchesProjectErrorStatus(b, statuses),
-    );
-    const type = filters?.type;
-    const filtered = statusFiltered.filter(
-      (b) =>
-        (!sigilId || b.sigilId === sigilId) &&
-        (!type || (type === "violation") === (b.violation != null)),
-    );
-    const rows = sortProjectErrors(filtered, sort);
-    const offset = page * size;
-    const content = rows.slice(offset, offset + size);
     return {
-      content,
+      content: res.items,
       page: {
         number: page,
-        size,
+        size: limit,
         offset,
-        numberOfElements: content.length,
-        totalElements: rows.length,
-        totalPages: Math.max(1, Math.ceil(rows.length / size)),
-        isEmpty: content.length === 0,
+        numberOfElements: res.items.length,
+        totalElements: res.total,
+        totalPages: Math.max(1, Math.ceil(res.total / limit)),
+        isEmpty: res.items.length === 0,
         isFirst: page === 0,
-        isLast: offset + size >= rows.length,
+        isLast: !res.hasMore,
       },
     };
   };
@@ -448,7 +453,7 @@ const ProjectErrors = () => {
           fields: filterFields,
           initialValues: { status: ["open"] },
           onChange: (values) => {
-            const statuses = values.status ?? [];
+            const statuses = normalizeProjectErrorStatuses(values.status ?? []);
             // `"all"` is the sigil value an old stored filter may still
             // carry: read as absent, as the fetcher does.
             const oneApp = !!values.sigilId && values.sigilId !== "all";
@@ -687,30 +692,6 @@ const ProjectErrors = () => {
 };
 
 export default ProjectErrors;
-
-/**
- * Client-side sort over the deduped error list. Supports the two sortable
- * columns (`count`, `lastSeenAt`); anything else falls back to count desc.
- */
-const sortProjectErrors = (
-  items: ProjectErrorResource[],
-  sort?: string,
-): ProjectErrorResource[] => {
-  const field = sort?.replace(/^-/, "") ?? "count";
-  const dir = sort?.startsWith("-") ? -1 : 1;
-  const rows = [...items];
-  rows.sort((a, b) => {
-    if (field === "lastSeenAt") {
-      return (
-        (new Date(a.lastSeenAt).getTime() - new Date(b.lastSeenAt).getTime()) *
-        dir
-      );
-    }
-    // Default + explicit `count`.
-    return (a.count - b.count) * (sort ? dir : -1);
-  });
-  return rows;
-};
 
 /**
  * Empty `Page` returned before the project atom is hydrated.

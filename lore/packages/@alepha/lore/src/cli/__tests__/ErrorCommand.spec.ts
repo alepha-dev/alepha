@@ -71,6 +71,8 @@ describe("lore error get, comment add and list", () => {
       projectErrorApi: {
         listProjectErrors: record("listProjectErrors", () => ({
           items: [ERROR, { ...ERROR, id: 43, status: "open" }],
+          total: 2,
+          hasMore: false,
           openCount: 1,
           awaitingTrust: 0,
           sigils: [],
@@ -241,6 +243,22 @@ describe("lore error get, comment add and list", () => {
     const out = printed.join("\n");
     expect(out).toMatch(/B42 .*resolved/);
     expect(out).toMatch(/B43 .*open/);
+  });
+
+  it("forwards --limit and --offset flags on lore error list (#Q5536)", async ({
+    expect,
+  }) => {
+    const { run, sent, errors } = create();
+    await run(errors.list, "--include-resolved --limit 25 --offset 50");
+    expect(sent).toEqual([
+      [
+        "listProjectErrors",
+        {
+          params: { projectId: 7 },
+          query: { includeResolved: true, limit: 25, offset: 50 },
+        },
+      ],
+    ]);
   });
 
   it("formats full-table db.unbounded-read violations without a '0 rows' limit (#Q5491)", async ({
