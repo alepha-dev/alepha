@@ -58,6 +58,7 @@ import type { CodePullRequestReview } from "../schemas/codePullRequestReviewSche
 import type { CodePullRequestState } from "../schemas/codePullRequestStateSchema.ts";
 import type { CodePullRequestSummary } from "../schemas/codePullRequestSummarySchema.ts";
 import type { CodePullRequestUpdate } from "../schemas/codePullRequestUpdateSchema.ts";
+import { CiOrchestratorService } from "./CiOrchestratorService.ts";
 import { CodeCommitIndex } from "./CodeCommitIndex.ts";
 import { type GitRefCommand, GitReceivePack } from "./GitReceivePack.ts";
 import { GitRepoLock } from "./GitRepoLock.ts";
@@ -288,6 +289,27 @@ export class CodePullRequestService {
 
     await this.updatePullRef(repository.backendRef, row.number, headSha);
     if (change) await this.prStates.notify(change);
+
+    await this.alepha
+      .inject(CiOrchestratorService)
+      .onPullRequest(
+        repository,
+        {
+          number: row.number,
+          headRef,
+          baseRef,
+          headSha,
+          baseSha,
+        },
+        user,
+      )
+      .catch((error) =>
+        this.log.warn("Could not trigger pull_request CI on PR create", {
+          repository: repository.id,
+          pr: row.number,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
 
     return this.detailOf(repository, row, options.baseUrl);
   }
@@ -529,6 +551,28 @@ export class CodePullRequestService {
 
       await this.updatePullRef(repository.backendRef, row.number, headSha);
       if (change) await this.prStates.notify(change);
+
+      await this.alepha
+        .inject(CiOrchestratorService)
+        .onPullRequest(
+          repository,
+          {
+            number: row.number,
+            headRef: row.headRef,
+            baseRef: row.baseRef,
+            headSha,
+            baseSha,
+          },
+          user,
+        )
+        .catch((error) =>
+          this.log.warn("Could not trigger pull_request CI on PR reopen", {
+            repository: repository.id,
+            pr: row.number,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+
       return this.detailOf(repository, row, options.baseUrl);
     }
 
@@ -728,18 +772,32 @@ export class CodePullRequestService {
     const targetUrl =
       input.targetUrl !== undefined ? input.targetUrl.trim() : undefined;
     if (targetUrl) {
-      let parsed: URL;
-      try {
-        parsed = new URL(targetUrl);
-      } catch {
-        throw new BadRequestError(
-          "Commit status targetUrl must be a valid http or https URL.",
-        );
+      let hasDisallowedChar = false;
+      for (let i = 0; i < targetUrl.length; i++) {
+        const code = targetUrl.charCodeAt(i);
+        if (code <= 0x20 || code === 0x7f) {
+          hasDisallowedChar = true;
+          break;
+        }
       }
-      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-        throw new BadRequestError(
-          "Commit status targetUrl must use http or https.",
-        );
+      const isRelativePath =
+        targetUrl.startsWith("/") &&
+        !targetUrl.startsWith("//") &&
+        !hasDisallowedChar;
+      if (!isRelativePath) {
+        let parsed: URL;
+        try {
+          parsed = new URL(targetUrl);
+        } catch {
+          throw new BadRequestError(
+            "Commit status targetUrl must be a valid http(s) URL or same-origin relative path.",
+          );
+        }
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+          throw new BadRequestError(
+            "Commit status targetUrl must use http or https.",
+          );
+        }
       }
     }
     const connection = await this.connectedConnection(repository);
@@ -1002,6 +1060,7 @@ export class CodePullRequestService {
         return {
           row: mergedRow,
           change,
+          baseSha,
           mergeCommitSha,
           landedCommits,
           branchDeleted,
@@ -1035,6 +1094,24 @@ export class CodePullRequestService {
       outcome.row.baseRef,
       outcome.mergeCommitSha,
     );
+
+    // Trigger default-branch push CI pipelines after bare-repo merge (#Q5507).
+    await this.alepha
+      .inject(CiOrchestratorService)
+      .onMerge(
+        repository,
+        outcome.row.baseRef,
+        outcome.baseSha,
+        outcome.mergeCommitSha,
+        user,
+      )
+      .catch((error) =>
+        this.log.warn("Could not trigger push CI after PR merge", {
+          repository: repository.id,
+          pr: outcome.row.number,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
 
     if (outcome.change) {
       await this.prStates.notify(outcome.change);
@@ -1132,6 +1209,28 @@ export class CodePullRequestService {
             : undefined;
         });
         if (change) await this.prStates.notify(change);
+        if (baseSha) {
+          await this.alepha
+            .inject(CiOrchestratorService)
+            .onPullRequest(
+              repository,
+              {
+                number: pr.number,
+                headRef: pr.headRef,
+                baseRef: pr.baseRef,
+                headSha: command.newId,
+                baseSha,
+              },
+              user,
+            )
+            .catch((error) =>
+              this.log.warn("Could not trigger pull_request CI on PR push", {
+                repository: repository.id,
+                pr: pr.number,
+                error: error instanceof Error ? error.message : String(error),
+              }),
+            );
+        }
       }
 
       // 2. Recompute mergeableState for open/draft PRs targeting this branch.

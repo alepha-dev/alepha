@@ -1,0 +1,530 @@
+import {
+  HostJobs,
+  HostJobStateService,
+  type HostJobSummary,
+} from "@lore/core/api";
+import { hostJobs, projects } from "@lore/core/schemas";
+import { $hook, $inject, Alepha } from "alepha";
+import { $job } from "alepha/api/jobs";
+import { DateTimeProvider } from "alepha/datetime";
+import { $logger } from "alepha/logger";
+import { $repository } from "alepha/orm";
+import { BadRequestError } from "alepha/server";
+
+import { GitBackend } from "../backends/GitBackend.ts";
+import { type CodeCiJobRow, codeCiJobs } from "../entities/codeCiJobs.ts";
+import { type CodeCiRunRow, codeCiRuns } from "../entities/codeCiRuns.ts";
+import { codeRepositories } from "../entities/codeRepositories.ts";
+import { CiOrchestratorService } from "./CiOrchestratorService.ts";
+import { CiSecretService } from "./CiSecretService.ts";
+import { LoreGitTokenService } from "./LoreGitTokenService.ts";
+
+/**
+ * Pool-aware multi-machine scheduler for Lore CI jobs on Bay's `write` lane
+ * (#E231, #Q5507), plus the pull-time `HostJobs.registerSpecBuilder("ci", ...)`
+ * builder that resolves `parentCommandId`, mints repo-scoped read-only `lgt_`
+ * tokens, and decrypts `code_ci_secrets` without storing plaintext in
+ * `host_jobs.input`.
+ */
+export class CiSchedulerService {
+  public static readonly DEFAULT_TIMEOUT_MINUTES = 30;
+  public static readonly TOKEN_MARGIN_SECONDS = 300;
+
+  protected readonly log = $logger();
+  protected readonly alepha = $inject(Alepha);
+  protected readonly runs = $repository(codeCiRuns);
+  protected readonly ciJobs = $repository(codeCiJobs);
+  protected readonly repositories = $repository(codeRepositories);
+  protected readonly projects = $repository(projects);
+  protected readonly hostJobRepo = $repository(hostJobs);
+  protected readonly hostJobsPort = $inject(HostJobs);
+  protected readonly hostJobState = $inject(HostJobStateService);
+  protected readonly secrets = $inject(CiSecretService);
+  protected readonly gitTokens = $inject(LoreGitTokenService);
+  protected readonly git = $inject(GitBackend);
+  protected readonly dt = $inject(DateTimeProvider);
+
+  protected readonly onStart = $hook({
+    on: "start",
+    handler: () => {
+      this.hostJobsPort.registerSpecBuilder("ci", (job, origin) =>
+        this.buildCiSpec(job, origin),
+      );
+    },
+  });
+
+  protected readonly onHostJobEnded = $hook({
+    on: "host:job:ended",
+    handler: async ({ job, ciSteps }) => {
+      if (job.kind === "ci") {
+        await this.alepha
+          .inject(CiOrchestratorService)
+          .onHostJobEnded(job, ciSteps)
+          .catch((error) =>
+            this.log.warn("Could not process ended CI host job", {
+              hostJobId: job.id,
+              error: error instanceof Error ? error.message : String(error),
+            }),
+          );
+      } else {
+        // Cancel any child CI runs still queued/running under this ended parent job.
+        await this.alepha
+          .inject(CiOrchestratorService)
+          .cancelChildRunsOfParent(job.id)
+          .catch((error) =>
+            this.log.warn("Could not cancel child CI runs for ended parent", {
+              parentJobId: job.id,
+              error: error instanceof Error ? error.message : String(error),
+            }),
+          );
+      }
+      if (HostJobStateService.laneOf(job) === "write") {
+        await this.schedule(job.projectId).catch((error) =>
+          this.log.warn("Could not schedule CI jobs after host job ended", {
+            projectId: job.projectId,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      }
+    },
+  });
+
+  protected readonly onHostJobBusy = $hook({
+    on: "host:job:busy",
+    handler: async ({ job }) => {
+      if (job.kind !== "ci" || job.parentJobId) return;
+      const ciJob =
+        job.subjectType === "ci_job" && job.subjectId
+          ? await this.ciJobs.findById(job.subjectId)
+          : await this.ciJobs.findOne({
+              where: { hostJobId: { eq: job.id } },
+            });
+      if (!ciJob || ciJob.status !== "running") return;
+      await this.ciJobs.updateById(ciJob.id, {
+        status: "queued",
+        machineId: null as never,
+        hostJobId: null as never,
+        startedAt: null as never,
+      });
+      await this.hostJobsPort.cancel(job.id).catch(() => {});
+      await this.schedule(job.projectId).catch((error) =>
+        this.log.warn("Could not reschedule CI job after STEP_BUSY", {
+          ciJobId: ciJob.id,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    },
+  });
+
+  protected readonly onMachineHello = $hook({
+    on: "machine:hello",
+    handler: async () => {
+      await this.schedule().catch((error) =>
+        this.log.warn("Could not schedule CI jobs on machine:hello", {
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    },
+  });
+
+  protected readonly sweepJob = $job({
+    name: "ci.sweep-queued",
+    description:
+      "Schedules queued Lore CI jobs onto attached machines with free write-lane capacity.",
+    cron: "*/2 * * * *",
+    handler: async () => {
+      await this.schedule();
+    },
+  });
+
+  /**
+   * Builds Bay's `CiJobSpec` at `machineJob` pull time (#Q5507).
+   */
+  public async buildCiSpec(
+    job: HostJobSummary,
+    origin: string,
+  ): Promise<Record<string, unknown>> {
+    const ciJob =
+      job.subjectType === "ci_job" && job.subjectId
+        ? await this.ciJobs.findById(job.subjectId)
+        : await this.ciJobs.findOne({
+            where: { hostJobId: { eq: job.id } },
+          });
+    if (!ciJob) {
+      throw new BadRequestError(`No CI job matches host job ${job.id}`);
+    }
+    const run = await this.runs.findById(ciJob.runId);
+    if (!run) {
+      throw new BadRequestError(`No CI run ${ciJob.runId} for job ${ciJob.id}`);
+    }
+    const [repo, project] = await Promise.all([
+      this.repositories.findById(run.repositoryId),
+      this.projects.findById(run.projectId),
+    ]);
+    if (!repo || !project) {
+      throw new BadRequestError(
+        `Repository or project missing for CI run ${run.id}`,
+      );
+    }
+    const jobDef = run.snapshot[ciJob.jobKey];
+    if (!jobDef) {
+      throw new BadRequestError(
+        `Job "${ciJob.jobKey}" missing from CI run ${run.id} snapshot`,
+      );
+    }
+
+    let parentCommandId: string | undefined;
+    if (job.parentJobId) {
+      const parent = await this.hostJobRepo.findOne({
+        where: { id: { eq: job.parentJobId } },
+      });
+      if (!parent || parent.status !== "running" || !parent.commandId) {
+        throw new BadRequestError(
+          `Parent job ${job.parentJobId} is no longer running`,
+        );
+      }
+      parentCommandId = parent.commandId;
+    }
+
+    const timeoutSeconds =
+      (jobDef.timeoutMinutes ?? CiSchedulerService.DEFAULT_TIMEOUT_MINUTES) *
+      60;
+    const isProtected = await this.isProtectedRun(run, repo);
+    const resolvedSecrets = await this.secrets.resolveForJob(
+      run.projectId,
+      jobDef.secrets ?? [],
+      { isProtected, ref: run.ref },
+    );
+
+    const { token, expiresAt } = this.gitTokens.mint({
+      repoId: repo.id,
+      projectId: run.projectId,
+      write: false,
+      jobId: job.id,
+      ...(run.triggeredBy ? { userId: run.triggeredBy } : {}),
+      ttlSeconds: Math.max(
+        LoreGitTokenService.TTL_SECONDS,
+        timeoutSeconds + CiSchedulerService.TOKEN_MARGIN_SECONDS,
+      ),
+    });
+
+    const normalizedOrigin = origin.replace(/\/+$/, "");
+    const parsedOrigin = new URL(normalizedOrigin);
+    const projectSlug = project.slug ?? String(project.id);
+    const repositoryUrl = `${normalizedOrigin}/${projectSlug}/${repo.slug}.git`;
+
+    const env: Record<string, string> = {
+      LORE_CI: "1",
+      LORE_PROJECT: projectSlug,
+      LORE_REPO: repo.slug,
+      LORE_PIPELINE: run.pipelineSlug,
+      LORE_RUN_ID: run.id,
+      LORE_RUN_NUMBER: String(run.runNumber),
+      LORE_JOB_KEY: ciJob.jobKey,
+      LORE_EVENT: run.event,
+      LORE_REF: run.ref,
+      LORE_SHA: run.sha,
+      ...(run.pullRequestNumber !== undefined
+        ? { LORE_PR_NUMBER: String(run.pullRequestNumber) }
+        : {}),
+      ...jobDef.env,
+    };
+    if (run.inputs) {
+      for (const [key, value] of Object.entries(run.inputs)) {
+        const envKey = `LORE_INPUT_${key.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
+        env[envKey] = String(value);
+      }
+    }
+
+    const services = jobDef.services
+      ? Object.entries(jobDef.services).map(([name, svc]) => ({
+          name,
+          image: svc.image,
+          ports: svc.ports,
+          ...(svc.env ? { env: svc.env } : {}),
+        }))
+      : undefined;
+
+    const projectDir = /^[a-z0-9][a-z0-9_-]{0,62}$/.test(projectSlug)
+      ? projectSlug
+      : String(project.id);
+
+    return {
+      kind: "ci",
+      project: projectDir,
+      repoSlug: repo.slug,
+      ...(parentCommandId ? { parentCommandId } : {}),
+      source: {
+        mode: "read",
+        repository: repositoryUrl,
+        ref: run.sha,
+      },
+      github: {
+        provider: "lore",
+        host: parsedOrigin.host,
+        username: "x-lore-token",
+        token,
+        expiresAt,
+        botName: "Lore CI",
+        botEmail: "ci@lore.local",
+      },
+      steps: jobDef.steps.map((step) => ({
+        name: step.name,
+        run: step.run,
+        ...(step.workingDirectory ? { cwd: step.workingDirectory } : {}),
+        ...(step.env ? { env: step.env } : {}),
+        ...(step.timeoutMinutes
+          ? { timeoutSeconds: step.timeoutMinutes * 60 }
+          : {}),
+      })),
+      env,
+      ...(Object.keys(resolvedSecrets).length > 0
+        ? { secrets: resolvedSecrets }
+        : {}),
+      ...(jobDef.cache?.length ? { cachePaths: jobDef.cache } : {}),
+      ...(services?.length ? { services } : {}),
+      timeoutSeconds,
+      lane: "write",
+    };
+  }
+
+  /**
+   * Dispatches all ready queued CI jobs whose dependencies have succeeded,
+   * using parent-slot inheritance for child runs and pool-aware write-lane
+   * fan-out for standalone runs (#Q5507).
+   */
+  public async schedule(projectId?: number): Promise<number> {
+    if (!this.hostJobsPort.available) return 0;
+
+    const queuedJobs = await this.ciJobs.findMany({
+      where: { status: { eq: "queued" }, hostJobId: { isNull: true } },
+      orderBy: [{ column: "createdAt", direction: "asc" }],
+      limit: 100,
+    });
+    if (queuedJobs.length === 0) return 0;
+
+    const runIds = [...new Set(queuedJobs.map((j) => j.runId))];
+    const runRows = await this.runs.findMany({
+      where: {
+        id: { inArray: runIds },
+        ...(projectId !== undefined ? { projectId: { eq: projectId } } : {}),
+      },
+    });
+    const runById = new Map(runRows.map((r) => [r.id, r]));
+    if (runById.size === 0) return 0;
+
+    const allRunJobs = await this.ciJobs.findMany({
+      where: { runId: { inArray: [...runById.keys()] } },
+    });
+    const jobsByRun = new Map<string, CodeCiJobRow[]>();
+    for (const j of allRunJobs) {
+      const list = jobsByRun.get(j.runId) ?? [];
+      list.push(j);
+      jobsByRun.set(j.runId, list);
+    }
+
+    // Track remaining free write slots per machine during this scheduling pass
+    // so parallel DAG jobs fan out across multiple pool machines.
+    const projectPools = new Map<
+      number,
+      Array<{ machineId: string; freeWrite: number }>
+    >();
+
+    let dispatched = 0;
+
+    for (const ciJob of queuedJobs) {
+      const run = runById.get(ciJob.runId);
+      if (!run) continue;
+      if (run.status === "cancelled" || run.status === "failed") continue;
+
+      const siblings = jobsByRun.get(run.id) ?? [];
+      if (!this.dependenciesSatisfied(ciJob, siblings)) continue;
+
+      let targetMachineId: string | undefined;
+      let parentJobId: string | undefined;
+
+      if (run.parentJobId) {
+        const parent = await this.hostJobRepo.findOne({
+          where: { id: { eq: run.parentJobId } },
+        });
+        if (
+          !parent ||
+          parent.status !== "running" ||
+          !parent.machineId ||
+          !parent.commandId
+        ) {
+          continue;
+        }
+        targetMachineId = parent.machineId;
+        parentJobId = parent.id;
+      } else {
+        let pool = projectPools.get(run.projectId);
+        if (!pool) {
+          pool = await this.buildProjectPool(run.projectId);
+          projectPools.set(run.projectId, pool);
+        }
+        const chosen = pool.find((entry) => entry.freeWrite > 0);
+        if (!chosen) continue;
+        targetMachineId = chosen.machineId;
+        chosen.freeWrite -= 1;
+      }
+
+      const ok = await this.dispatchOne(
+        run,
+        ciJob,
+        targetMachineId,
+        parentJobId,
+      );
+      if (ok) {
+        dispatched += 1;
+      } else if (!parentJobId) {
+        // Claim lost a race: give the free slot back in our local tracker.
+        const pool = projectPools.get(run.projectId);
+        const entry = pool?.find((e) => e.machineId === targetMachineId);
+        if (entry) entry.freeWrite += 1;
+      }
+    }
+
+    return dispatched;
+  }
+
+  protected dependenciesSatisfied(
+    job: CodeCiJobRow,
+    siblings: CodeCiJobRow[],
+  ): boolean {
+    const needs = job.needs ?? [];
+    if (needs.length === 0) return true;
+    const byKey = new Map(siblings.map((s) => [s.jobKey, s.status]));
+    return needs.every((dep) => byKey.get(dep) === "succeeded");
+  }
+
+  protected async buildProjectPool(
+    projectId: number,
+  ): Promise<Array<{ machineId: string; freeWrite: number }>> {
+    const [project, hosts] = await Promise.all([
+      this.projects.findById(projectId),
+      this.hostJobsPort.agentHosts(projectId),
+    ]);
+    const online = hosts.filter((h) => !h.offline);
+    if (online.length === 0) return [];
+
+    const ordered = [...online].sort((a, b) => {
+      const score = (id: string) => {
+        if (project?.defaultCiMachineId && id === project.defaultCiMachineId) {
+          return 0;
+        }
+        if (project?.defaultMachineId && id === project.defaultMachineId) {
+          return 1;
+        }
+        return 2;
+      };
+      const diff = score(a.id) - score(b.id);
+      if (diff !== 0) return diff;
+      return Date.parse(a.addedAt ?? "") - Date.parse(b.addedAt ?? "");
+    });
+
+    const pool: Array<{ machineId: string; freeWrite: number }> = [];
+    for (const host of ordered) {
+      const runners = await this.hostJobState.runnersOf(host.id);
+      if (!runners || runners.error) continue;
+      const writeLimit = Math.max(0, runners.lanes?.write ?? 1);
+      if (writeLimit <= 0) continue;
+      const running = await this.hostJobRepo.findMany({
+        where: { machineId: { eq: host.id }, status: { eq: "running" } },
+      });
+      const busyWrite = running.filter(
+        (j) => HostJobStateService.laneOf(j) === "write" && !j.parentJobId,
+      ).length;
+      const freeWrite = Math.max(0, writeLimit - busyWrite);
+      if (freeWrite > 0) {
+        pool.push({ machineId: host.id, freeWrite });
+      }
+    }
+    return pool;
+  }
+
+  protected async dispatchOne(
+    run: CodeCiRunRow,
+    ciJob: CodeCiJobRow,
+    machineId: string,
+    parentJobId?: string,
+  ): Promise<boolean> {
+    const now = new Date(this.dt.nowMillis()).toISOString();
+    const claimed = await this.ciJobs.updateMany(
+      {
+        id: { eq: ciJob.id },
+        status: { eq: "queued" },
+        hostJobId: { isNull: true },
+      },
+      {
+        status: "running",
+        machineId,
+        startedAt: now,
+      },
+    );
+    if (Array.isArray(claimed) ? claimed.length === 0 : !claimed) {
+      return false;
+    }
+
+    const jobDef = run.snapshot[ciJob.jobKey];
+    const timeoutSeconds =
+      (jobDef?.timeoutMinutes ?? CiSchedulerService.DEFAULT_TIMEOUT_MINUTES) *
+      60;
+
+    try {
+      const hostJob = await this.hostJobsPort.start({
+        projectId: run.projectId,
+        machineId,
+        kind: "ci",
+        ...(parentJobId ? { parentJobId } : {}),
+        ...(run.triggeredBy ? { startedBy: run.triggeredBy } : {}),
+        subjectType: "ci_job",
+        subjectId: ciJob.id,
+        input: { timeoutSeconds },
+      });
+      await this.ciJobs.updateMany(
+        { id: { eq: ciJob.id }, status: { eq: "running" } },
+        { hostJobId: hostJob.id },
+      );
+      if (run.status === "queued") {
+        await this.runs.updateMany(
+          { id: { eq: run.id }, status: { eq: "queued" } },
+          { status: "running", startedAt: now },
+        );
+      }
+      return true;
+    } catch (error) {
+      // Roll back claim so another pool machine or sweep can pick it up.
+      await this.ciJobs.updateById(ciJob.id, {
+        status: "queued",
+        machineId: null as never,
+        hostJobId: null as never,
+        startedAt: null as never,
+      });
+      this.log.warn("Failed to dispatch CI job onto machine", {
+        ciJobId: ciJob.id,
+        machineId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+  }
+
+  protected async isProtectedRun(
+    run: CodeCiRunRow,
+    repo: { defaultBranch: string; backendRef: string },
+  ): Promise<boolean> {
+    if (run.parentJobId) return false;
+    if (run.event === "pull_request" || run.event === "child") return false;
+    if (run.event === "tag") return true;
+    if (run.event === "push") {
+      return run.ref === repo.defaultBranch;
+    }
+    if (run.event === "dispatch") {
+      if (run.ref === repo.defaultBranch) return true;
+      const refs = await this.git.refs(repo.backendRef).catch(() => []);
+      return refs.some((r) => r.name === `refs/tags/${run.ref}`);
+    }
+    return false;
+  }
+}

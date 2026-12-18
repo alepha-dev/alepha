@@ -1,0 +1,1192 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "cc2a6462-93f1-4d46-8353-7c9ed2087562",
+  "prevIds": ["bc37fa69-10a8-4c2b-a300-86fb3e0dfd53"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "code_ci_jobs"],
+      "writes": [
+        "s|tbl|public.code_ci_jobs",
+        "n|tbl|public.code_ci_jobs",
+        "e|tbl|public.code_ci_jobs",
+        "n|rel|public.code_ci_jobs",
+        "n|type|public.code_ci_jobs",
+        "n|rel|public.code_ci_jobs_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "code_ci_runs"],
+      "writes": [
+        "s|tbl|public.code_ci_runs",
+        "n|tbl|public.code_ci_runs",
+        "e|tbl|public.code_ci_runs",
+        "n|rel|public.code_ci_runs",
+        "n|type|public.code_ci_runs",
+        "n|rel|public.code_ci_runs_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "projects",
+        "default_ci_machine_id"
+      ],
+      "writes": [
+        "s|col|public.projects.default_ci_machine_id",
+        "n|col|public.projects.default_ci_machine_id",
+        "e|col|public.projects.default_ci_machine_id"
+      ],
+      "reads": ["n|tbl|public.projects", "n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "code_ci_jobs",
+        "code_ci_jobs_run_id_job_key_idx"
+      ],
+      "writes": [
+        "s|idx|public.code_ci_jobs_run_id_job_key_idx",
+        "n|idx|public.code_ci_jobs_run_id_job_key_idx",
+        "e|idx|public.code_ci_jobs_run_id_job_key_idx",
+        "n|rel|public.code_ci_jobs_run_id_job_key_idx"
+      ],
+      "reads": [
+        "n|tbl|public.code_ci_jobs",
+        "n|sch|public",
+        "n|col|public.code_ci_jobs.run_id",
+        "n|col|public.code_ci_jobs.job_key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "code_ci_jobs",
+        "code_ci_jobs_status_idx"
+      ],
+      "writes": [
+        "s|idx|public.code_ci_jobs_status_idx",
+        "n|idx|public.code_ci_jobs_status_idx",
+        "e|idx|public.code_ci_jobs_status_idx",
+        "n|rel|public.code_ci_jobs_status_idx"
+      ],
+      "reads": [
+        "n|tbl|public.code_ci_jobs",
+        "n|sch|public",
+        "n|col|public.code_ci_jobs.status"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "code_ci_jobs",
+        "code_ci_jobs_host_job_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.code_ci_jobs_host_job_id_idx",
+        "n|idx|public.code_ci_jobs_host_job_id_idx",
+        "e|idx|public.code_ci_jobs_host_job_id_idx",
+        "n|rel|public.code_ci_jobs_host_job_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.code_ci_jobs",
+        "n|sch|public",
+        "n|col|public.code_ci_jobs.host_job_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "code_ci_runs",
+        "code_ci_runs_repository_id_run_number_idx"
+      ],
+      "writes": [
+        "s|idx|public.code_ci_runs_repository_id_run_number_idx",
+        "n|idx|public.code_ci_runs_repository_id_run_number_idx",
+        "e|idx|public.code_ci_runs_repository_id_run_number_idx",
+        "n|rel|public.code_ci_runs_repository_id_run_number_idx"
+      ],
+      "reads": [
+        "n|tbl|public.code_ci_runs",
+        "n|sch|public",
+        "n|col|public.code_ci_runs.repository_id",
+        "n|col|public.code_ci_runs.run_number"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "code_ci_runs",
+        "code_ci_runs_repository_id_created_at_idx"
+      ],
+      "writes": [
+        "s|idx|public.code_ci_runs_repository_id_created_at_idx",
+        "n|idx|public.code_ci_runs_repository_id_created_at_idx",
+        "e|idx|public.code_ci_runs_repository_id_created_at_idx",
+        "n|rel|public.code_ci_runs_repository_id_created_at_idx"
+      ],
+      "reads": [
+        "n|tbl|public.code_ci_runs",
+        "n|sch|public",
+        "n|col|public.code_ci_runs.repository_id",
+        "n|col|public.code_ci_runs.created_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "code_ci_runs",
+        "code_ci_runs_project_id_status_idx"
+      ],
+      "writes": [
+        "s|idx|public.code_ci_runs_project_id_status_idx",
+        "n|idx|public.code_ci_runs_project_id_status_idx",
+        "e|idx|public.code_ci_runs_project_id_status_idx",
+        "n|rel|public.code_ci_runs_project_id_status_idx"
+      ],
+      "reads": [
+        "n|tbl|public.code_ci_runs",
+        "n|sch|public",
+        "n|col|public.code_ci_runs.project_id",
+        "n|col|public.code_ci_runs.status"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "code_ci_runs",
+        "code_ci_runs_repository_id_pipeline_slug_sha_idx"
+      ],
+      "writes": [
+        "s|idx|public.code_ci_runs_repository_id_pipeline_slug_sha_idx",
+        "n|idx|public.code_ci_runs_repository_id_pipeline_slug_sha_idx",
+        "e|idx|public.code_ci_runs_repository_id_pipeline_slug_sha_idx",
+        "n|rel|public.code_ci_runs_repository_id_pipeline_slug_sha_idx"
+      ],
+      "reads": [
+        "n|tbl|public.code_ci_runs",
+        "n|sch|public",
+        "n|col|public.code_ci_runs.repository_id",
+        "n|col|public.code_ci_runs.pipeline_slug",
+        "n|col|public.code_ci_runs.sha"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "code_ci_jobs"],
+      "writes": [
+        "s|fk|public.code_ci_jobs.code_ci_jobs_run_id_code_ci_runs_id_fkey",
+        "n|fk|public.code_ci_jobs.code_ci_jobs_run_id_code_ci_runs_id_fkey",
+        "e|fk|public.code_ci_jobs.code_ci_jobs_run_id_code_ci_runs_id_fkey",
+        "n|con|public.code_ci_jobs.code_ci_jobs_run_id_code_ci_runs_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.code_ci_jobs",
+        "n|sch|public",
+        "n|tbl|public.code_ci_runs",
+        "n|sch|public",
+        "n|col|public.code_ci_jobs.run_id",
+        "n|col|public.code_ci_runs.id",
+        "e|uniqueness|public.code_ci_runs.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "code_ci_runs"],
+      "writes": [
+        "s|fk|public.code_ci_runs.code_ci_runs_project_id_projects_id_fkey",
+        "n|fk|public.code_ci_runs.code_ci_runs_project_id_projects_id_fkey",
+        "e|fk|public.code_ci_runs.code_ci_runs_project_id_projects_id_fkey",
+        "n|con|public.code_ci_runs.code_ci_runs_project_id_projects_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.code_ci_runs",
+        "n|sch|public",
+        "n|tbl|public.projects",
+        "n|sch|public",
+        "n|col|public.code_ci_runs.project_id",
+        "n|col|public.projects.id",
+        "e|uniqueness|public.projects.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "code_ci_runs"],
+      "writes": [
+        "s|fk|public.code_ci_runs.code_ci_runs_repository_id_code_repositories_id_fkey",
+        "n|fk|public.code_ci_runs.code_ci_runs_repository_id_code_repositories_id_fkey",
+        "e|fk|public.code_ci_runs.code_ci_runs_repository_id_code_repositories_id_fkey",
+        "n|con|public.code_ci_runs.code_ci_runs_repository_id_code_repositories_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.code_ci_runs",
+        "n|sch|public",
+        "n|tbl|public.code_repositories",
+        "n|sch|public",
+        "n|col|public.code_ci_runs.repository_id",
+        "n|col|public.code_repositories.id",
+        "e|uniqueness|public.code_repositories.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "code_ci_runs"],
+      "writes": [
+        "s|fk|public.code_ci_runs.code_ci_runs_pipeline_id_code_ci_pipelines_id_fkey",
+        "n|fk|public.code_ci_runs.code_ci_runs_pipeline_id_code_ci_pipelines_id_fkey",
+        "e|fk|public.code_ci_runs.code_ci_runs_pipeline_id_code_ci_pipelines_id_fkey",
+        "n|con|public.code_ci_runs.code_ci_runs_pipeline_id_code_ci_pipelines_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.code_ci_runs",
+        "n|sch|public",
+        "n|tbl|public.code_ci_pipelines",
+        "n|sch|public",
+        "n|col|public.code_ci_runs.pipeline_id",
+        "n|col|public.code_ci_pipelines.id",
+        "e|uniqueness|public.code_ci_pipelines.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "code_ci_runs"],
+      "writes": [
+        "s|fk|public.code_ci_runs.code_ci_runs_triggered_by_users_id_fkey",
+        "n|fk|public.code_ci_runs.code_ci_runs_triggered_by_users_id_fkey",
+        "e|fk|public.code_ci_runs.code_ci_runs_triggered_by_users_id_fkey",
+        "n|con|public.code_ci_runs.code_ci_runs_triggered_by_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.code_ci_runs",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.code_ci_runs.triggered_by",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "code_ci_jobs",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "code_ci_runs",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "run_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "job_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "needs",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'queued'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "machine_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "host_job_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "started_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "ended_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "exit_code",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "steps_summary",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "project_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "repository_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "pipeline_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "run_number",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "rerun_of_run_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "pipeline_slug",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "pipeline_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "event",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "ref",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "sha",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "pull_request_number",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "parent_job_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "inputs",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "snapshot",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'queued'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "started_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "ended_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "triggered_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "projects",
+        "name": "default_ci_machine_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "code_ci_jobs_run_id_job_key_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "run_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "job_key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "code_ci_jobs_status_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "code_ci_jobs_host_job_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "host_job_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "code_ci_runs_repository_id_run_number_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "repository_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "run_number",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "code_ci_runs_repository_id_created_at_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "repository_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "code_ci_runs_project_id_status_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "code_ci_runs_repository_id_pipeline_slug_sha_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "repository_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "pipeline_slug",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "sha",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "code_ci_jobs_run_id_code_ci_runs_id_fkey",
+        "nameExplicit": false,
+        "columns": ["run_id"],
+        "schemaTo": "public",
+        "tableTo": "code_ci_runs",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "code_ci_runs_project_id_projects_id_fkey",
+        "nameExplicit": false,
+        "columns": ["project_id"],
+        "schemaTo": "public",
+        "tableTo": "projects",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "code_ci_runs_repository_id_code_repositories_id_fkey",
+        "nameExplicit": false,
+        "columns": ["repository_id"],
+        "schemaTo": "public",
+        "tableTo": "code_repositories",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "code_ci_runs_pipeline_id_code_ci_pipelines_id_fkey",
+        "nameExplicit": false,
+        "columns": ["pipeline_id"],
+        "schemaTo": "public",
+        "tableTo": "code_ci_pipelines",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "code_ci_runs_triggered_by_users_id_fkey",
+        "nameExplicit": false,
+        "columns": ["triggered_by"],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "code_ci_jobs_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_runs",
+        "name": "code_ci_runs_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}
