@@ -167,6 +167,7 @@ interface Lore {
   dataDir: string;
   child: ChildProcess;
   log: () => string;
+  fullLog: () => string;
 }
 
 interface Answer<T> {
@@ -210,7 +211,13 @@ const bootLore = async (): Promise<Lore> => {
     });
     return res.ok ? true : undefined;
   });
-  return { url, dataDir, child, log: () => output.slice(-3000) };
+  return {
+    url,
+    dataDir,
+    child,
+    log: () => output.slice(-3000),
+    fullLog: () => output,
+  };
 };
 
 const request = async <T = unknown>(
@@ -554,6 +561,14 @@ describe("a machine running the installed @alepha/bay", () => {
   }, 600_000);
 
   afterAll(async () => {
+    const logDir = process.env.E2E_LOG_DIR;
+    if (logDir) {
+      try {
+        mkdirSync(logDir, { recursive: true });
+        writeFileSync(join(logDir, "machine-bay.log"), bayLog);
+        writeFileSync(join(logDir, "machine-lore.log"), lore?.fullLog() ?? "");
+      } catch {}
+    }
     // The Bay that answers now may be a successor this suite never spawned.
     if (existsSync(shim()))
       await bayCli(["stop", "--user"]).catch(() => undefined);
