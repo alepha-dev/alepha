@@ -20,6 +20,7 @@ export default {
   "assistant.placeholderAgent": "Ask $1",
   "assistant.agent.pick": "Choose who answers",
   "assistant.float": "Float over project",
+  "assistant.openInAgents": "Open in Agents",
   "assistant.newSession": "New session",
   "assistant.inspector.open": "Show session details",
   "assistant.inspector.close": "Close session details",

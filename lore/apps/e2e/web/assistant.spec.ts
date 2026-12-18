@@ -369,7 +369,9 @@ test.describe("the assistant", () => {
 
     // Expand from the float into Agents mode: URL becomes /agents/<conversationId>,
     // float closes, Agents sidebar and Folio workspace panes appear.
-    await dock.getByTestId("ai-chat-maximize").click();
+    const expandBtn = dock.getByTestId("ai-chat-maximize");
+    await expect(expandBtn).toHaveAccessibleName("Open in Agents");
+    await expandBtn.click();
     await page.waitForURL(
       (url) =>
         url.pathname ===

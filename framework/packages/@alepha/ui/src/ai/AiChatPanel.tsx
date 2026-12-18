@@ -181,6 +181,11 @@ export interface AiChatPanelProps extends AiChatViewProps {
    */
   onMaximize?: () => void;
   /**
+   * Custom accessible label and tooltip for the maximize button when not
+   * maximized (defaults to `"Full screen"`).
+   */
+  maximizeLabel?: string;
+  /**
    * The panel fills the screen: constrains thread and composer to `max-w-3xl`
    * and reads the button as the way back (#Q5420).
    */
@@ -308,7 +313,8 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                   ? tr("ai.chat.exitFullscreen", {
                       default: "Exit full screen",
                     })
-                  : tr("ai.chat.fullscreen", { default: "Full screen" })
+                  : (props.maximizeLabel ??
+                    tr("ai.chat.fullscreen", { default: "Full screen" }))
               }
               onClick={props.onMaximize}
             >
