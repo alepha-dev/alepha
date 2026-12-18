@@ -178,6 +178,7 @@ describe("primitive data-slots", () => {
     "core/Highlight.tsx": ["highlight"],
     "core/HoverCard.tsx": [
       "hover-card",
+      "hover-card-arrow",
       "hover-card-content",
       "hover-card-portal",
       "hover-card-trigger",
@@ -220,6 +221,7 @@ describe("primitive data-slots", () => {
     "core/PaneTabs.tsx": ["pane-tab", "pane-tabs"],
     "core/Popover.tsx": [
       "popover",
+      "popover-arrow",
       "popover-content",
       "popover-description",
       "popover-header",

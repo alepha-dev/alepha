@@ -667,6 +667,9 @@ describe("ProjectRail", () => {
       fireEvent.focus(trigger);
       const card = await screen.findByTestId("project-rail-hover-card");
       expect(card.textContent).toContain("Lore");
+      const arrow = card.querySelector('[data-slot="hover-card-arrow"]');
+      expect(arrow).toBeTruthy();
+      expect(arrow?.getAttribute("data-side")).toBe("right");
 
       const agentsLink = screen.getByTestId("project-rail-card-agents");
       expect(agentsLink.getAttribute("href")).toBe(

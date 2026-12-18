@@ -113,7 +113,8 @@ const StatusBarAgentQuota = (props: StatusBarAgentQuotaProps) => {
       <PopoverContent
         side="top"
         align="start"
-        sideOffset={6}
+        sideOffset={8}
+        arrow
         className="w-80 p-0"
         data-testid="status-bar-quota-popover"
       >

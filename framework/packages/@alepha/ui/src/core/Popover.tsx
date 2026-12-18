@@ -11,6 +11,7 @@ import {
   type DrawerTitleProps,
   type DrawerTriggerProps,
 } from "./Drawer.tsx";
+import { POPUP_ARROW_CLASS, PopupArrowSvg } from "./PopupArrowSvg.tsx";
 import { useIsMobile } from "./useIsMobile.ts";
 import { cn } from "./utils.ts";
 
@@ -128,8 +129,17 @@ const PopoverTrigger = (props: PopoverTriggerProps) => {
 export type PopoverContentProps = PopoverPrimitive.Popup.Props &
   Pick<
     PopoverPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset"
-  >;
+    "align" | "alignOffset" | "arrowPadding" | "side" | "sideOffset"
+  > & {
+    /**
+     * Render a floating arrow pointing toward the trigger across all 12
+     * `side` × `align` placements and collision flips (#Q5617). Ignored when
+     * the popover renders as a mobile bottom-sheet `Drawer`.
+     *
+     * @default false
+     */
+    arrow?: boolean;
+  };
 
 const PopoverContent = (props: PopoverContentProps) => {
   const ctx = React.useContext(PopoverContext);
@@ -137,8 +147,10 @@ const PopoverContent = (props: PopoverContentProps) => {
     className,
     align = "center",
     alignOffset = 0,
+    arrow = false,
+    arrowPadding = 10,
     side = "bottom",
-    sideOffset = 4,
+    sideOffset = arrow ? 8 : 4,
     children,
     ...rest
   } = props;
@@ -171,6 +183,7 @@ const PopoverContent = (props: PopoverContentProps) => {
       <PopoverPrimitive.Positioner
         align={align}
         alignOffset={alignOffset}
+        arrowPadding={arrowPadding}
         side={side}
         sideOffset={sideOffset}
         className="isolate z-50"
@@ -184,6 +197,14 @@ const PopoverContent = (props: PopoverContentProps) => {
           {...rest}
         >
           {children}
+          {arrow && (
+            <PopoverPrimitive.Arrow
+              data-slot="popover-arrow"
+              className={POPUP_ARROW_CLASS}
+            >
+              <PopupArrowSvg />
+            </PopoverPrimitive.Arrow>
+          )}
         </PopoverPrimitive.Popup>
       </PopoverPrimitive.Positioner>
     </PopoverPrimitive.Portal>

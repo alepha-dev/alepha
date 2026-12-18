@@ -87,7 +87,8 @@ const StatusBarApps = () => {
       <PopoverContent
         side="top"
         align="end"
-        sideOffset={6}
+        sideOffset={8}
+        arrow
         className="w-80 p-0"
         data-testid="status-bar-apps-popover"
       >

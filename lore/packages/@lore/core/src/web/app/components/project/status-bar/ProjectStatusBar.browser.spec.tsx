@@ -265,6 +265,11 @@ describe("ProjectStatusBar", () => {
     await waitFor(() => {
       expect(screen.getByTestId("status-bar-prs-popover")).toBeTruthy();
     });
+    expect(
+      screen
+        .getByTestId("status-bar-prs-popover")
+        .querySelector('[data-slot="popover-arrow"]'),
+    ).toBeTruthy();
     expect(screen.getByTestId("status-bar-prs-land-now")).toBeTruthy();
     fireEvent.click(screen.getByTestId("status-bar-pr-land-42"));
     await waitFor(() => {
@@ -276,6 +281,11 @@ describe("ProjectStatusBar", () => {
     await waitFor(() => {
       expect(screen.getByTestId("status-bar-machines-popover")).toBeTruthy();
     });
+    expect(
+      screen
+        .getByTestId("status-bar-machines-popover")
+        .querySelector('[data-slot="popover-arrow"]'),
+    ).toBeTruthy();
     expect(screen.getByTestId("status-bar-machine-vps-1")).toBeTruthy();
     expect(screen.getByTestId("status-bar-machine-vps-2")).toBeTruthy();
 
@@ -284,6 +294,11 @@ describe("ProjectStatusBar", () => {
     await waitFor(() => {
       expect(screen.getByTestId("status-bar-coverage-popover")).toBeTruthy();
     });
+    expect(
+      screen
+        .getByTestId("status-bar-coverage-popover")
+        .querySelector('[data-slot="popover-arrow"]'),
+    ).toBeTruthy();
     expect(
       screen.getByTestId("status-bar-coverage-popover").textContent,
     ).toContain("200/200 tests passed");
