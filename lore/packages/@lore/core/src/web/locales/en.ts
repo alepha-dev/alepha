@@ -1373,8 +1373,9 @@ export default {
   "code.clone.copy": "Copy",
   "code.clone.copied": "Copied",
   "code.repos.empty.title": "No repository yet",
-  "code.repos.empty.admin": "Create one from a shell, then push to it.",
-  "code.repos.empty.member": "A project Admin creates one from a shell.",
+  "code.repos.empty.admin":
+    "Create a repository here or from a shell, then push to it.",
+  "code.repos.empty.member": "A project Admin can create a repository.",
   "code.repo.empty.title": "Nothing pushed yet",
   "code.repo.empty.description":
     "Clone it, or add it as a remote of a repository you have, and push.",

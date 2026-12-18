@@ -116,11 +116,9 @@ describe("Lore PR MCP tools, guardrails, capability gating & prompts (#Q5444)", 
       rank: "member",
     });
 
-    const repo = await alepha.inject(GitRepositoryService).create({
-      projectId,
-      slug: "app",
-      createdBy: owner.id,
-    });
+    // Enabling `build` on project creation already seeds the default repo
+    // (#Q5629), so push commits to it rather than creating a second one.
+    const [repo] = await alepha.inject(GitRepositoryService).list(projectId);
     const origin = alepha.inject(ServerProvider).hostname;
     const forge = alepha.inject(LoreCodeForgeProvider);
     const repoInfo = await forge.getProjectRepository(

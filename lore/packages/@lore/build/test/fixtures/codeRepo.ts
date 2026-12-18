@@ -116,7 +116,11 @@ export const bootCodeRepo = async (
     },
     { user: owner },
   );
-  const repository = await alepha.inject(GitRepositoryService).create({
+  const repoService = alepha.inject(GitRepositoryService);
+  // `build` auto-creates a default repo named after `project.slug` (#Q5629);
+  // remove it so the fixture exposes only the single requested repo slug.
+  await repoService.deleteAll(project.data.id);
+  const repository = await repoService.create({
     projectId: project.data.id,
     slug: options.slug ?? "api",
     createdBy: owner.id,

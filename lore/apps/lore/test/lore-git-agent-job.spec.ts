@@ -144,6 +144,8 @@ describe("LoreCodeForgeProvider & Bay agent jobs on Lore Git (#Q5378)", () => {
     ).data;
 
     // List and connect without any Account (provider: "lore").
+    // Enabling `build` auto-creates the default repo (`project.slug`) (#Q5629),
+    // alongside the explicitly created `app` repo above.
     const listed = (
       await alepha
         .inject(CodeRepositoryController)
@@ -152,9 +154,15 @@ describe("LoreCodeForgeProvider & Bay agent jobs on Lore Git (#Q5378)", () => {
           { user: owner },
         )
     ).data;
-    expect(listed).toHaveLength(1);
-    expect(listed[0]!.id).toBe(createdRepo.id);
-    expect(listed[0]!.fullPath).toBe(`${project.slug}/app`);
+    expect(listed).toHaveLength(2);
+    expect(
+      listed.some((r) => r.fullPath === `${project.slug}/${project.slug}`),
+    ).toBe(true);
+    expect(
+      listed.some(
+        (r) => r.id === createdRepo.id && r.fullPath === `${project.slug}/app`,
+      ),
+    ).toBe(true);
 
     const connected = (
       await alepha.inject(CodeRepositoryController).connectCodeRepository.fetch(
