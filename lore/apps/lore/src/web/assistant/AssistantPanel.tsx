@@ -21,6 +21,7 @@ import {
   type ChatInputReference,
   currentProjectAtom,
   DiscussionAttachments,
+  InlineTypedReferences,
   LoreLogo,
   sidePanelAtom,
 } from "@lore/core/web";
@@ -539,6 +540,13 @@ const AssistantPanel = () => {
         renderContent: (content: string) => (
           <AssistantReply
             content={content}
+            projectId={project.id}
+            projectSlug={project.slug}
+          />
+        ),
+        renderUserContent: (content: string) => (
+          <InlineTypedReferences
+            text={content}
             projectId={project.id}
             projectSlug={project.slug}
           />

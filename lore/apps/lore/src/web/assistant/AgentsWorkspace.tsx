@@ -14,7 +14,7 @@ import { PanelRightOpen, PictureInPicture2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
 export interface AgentsWorkspaceProps {
-  title: string;
+  title: ReactNode;
   session?: AssistantSessionResource;
   inspectorOpen: boolean;
   isBelowLg?: boolean;
@@ -49,7 +49,10 @@ const AgentsWorkspace = (props: AgentsWorkspaceProps) => {
           data-testid="assistant-harness-topbar"
           className="border-border flex h-11 shrink-0 items-center gap-2 border-b px-3"
         >
-          <h2 className="min-w-0 truncate text-sm font-semibold">
+          <h2
+            data-testid="agents-workspace-title"
+            className="min-w-0 truncate text-sm font-semibold"
+          >
             {props.title}
           </h2>
           <div className="flex-1" />

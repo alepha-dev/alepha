@@ -132,6 +132,12 @@ export interface AiChatViewProps {
    */
   renderContent?: AiChatContentRenderer;
   /**
+   * How a user message's text renders, in place of raw plain text: an app
+   * that links inline references inside prompts renders them here while
+   * keeping the user bubble's `whitespace-pre-wrap` layout.
+   */
+  renderUserContent?: AiChatContentRenderer;
+  /**
    * How the files a user sent with a message render, above its text: an
    * app with attachments draws its own tiles, images zoomable. Without it,
    * each file is a link.
@@ -380,6 +386,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                     item={row.item}
                     renderLink={props.renderLink}
                     renderContent={props.renderContent}
+                    renderUserContent={props.renderUserContent}
                     renderFiles={props.renderFiles}
                     toolLabel={props.toolLabel}
                     renderActions={props.renderMessageActions}

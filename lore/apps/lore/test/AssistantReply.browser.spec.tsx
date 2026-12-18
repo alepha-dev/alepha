@@ -1,8 +1,11 @@
+import { TooltipProvider } from "@alepha/ui";
+import { AiChatMessage } from "@alepha/ui/ai";
 import { ChatI18n } from "@lore/chat/web";
 import {
   ElementReferenceRegistry,
   type ElementReferenceSet,
   I18n,
+  InlineTypedReferences,
   type WikiLinkPreviewProps,
 } from "@lore/core/web";
 import { PlanRequirementsI18n } from "@lore/plan-requirements/web";
@@ -19,6 +22,7 @@ import { $page, AlephaReactRouter } from "alepha/react/router";
 import { describe, it } from "vitest";
 
 import { AppI18n } from "@/web/AppI18n.ts";
+import AgentsWorkspace from "@/web/assistant/AgentsWorkspace.tsx";
 import AssistantReply from "@/web/assistant/AssistantReply.tsx";
 
 class Routes {
@@ -197,5 +201,137 @@ describe("AssistantReply", () => {
     expect(text).toContain("#E3: Checkout v2");
     expect(view.container.querySelectorAll("br")).toHaveLength(2);
     expect(view.container.querySelectorAll("li")).toHaveLength(1);
+  });
+
+  it("links #<Letter><ID> in Agents session title and user prompt with hover cards and click handling without double-transforming bot replies (#Q5622)", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(Routes);
+    const registry = alepha.inject(ElementReferenceRegistry);
+    const questSet: ElementReferenceSet = {
+      refs: [{ number: 12, title: "Fix the cart" }],
+    };
+    registry.register({
+      kind: "quest",
+      order: 0,
+      brokenKey: "folios.wikilink.broken.questNotFound",
+      href: (slug, ref) => `/${slug}/quests/${ref.number}`,
+      match: (path, slug) =>
+        new RegExp(`^/${slug}/quests/(\\d+)$`).exec(path)?.[1],
+      preview: Card,
+      useReferences: () => questSet,
+    });
+    alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.inject(PlanI18n);
+    alepha.inject(RememberI18n);
+    alepha.inject(ShipI18n);
+    alepha.inject(PlanRequirementsI18n);
+    alepha.inject(ChatI18n);
+    alepha.inject(PromptsI18n);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    const opened: string[] = [];
+    const onReferenceClick = (href: string) => {
+      opened.push(href);
+      return true;
+    };
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <TooltipProvider delay={0}>
+          <AgentsWorkspace
+            title={
+              <InlineTypedReferences
+                text="#Q12 are we done?"
+                projectId={1}
+                projectSlug="acme"
+                onReferenceClick={onReferenceClick}
+              />
+            }
+            inspectorOpen
+            onToggleInspector={() => {}}
+            onFloat={() => {}}
+            floatLabel="Float"
+            openInspectorLabel="Inspector"
+            center={
+              <>
+                <AiChatMessage
+                  item={{
+                    id: "u1",
+                    role: "user",
+                    content: "Check #Q12 and `#Q12`",
+                  }}
+                  renderUserContent={(content) => (
+                    <InlineTypedReferences
+                      text={content}
+                      projectId={1}
+                      projectSlug="acme"
+                      onReferenceClick={onReferenceClick}
+                    />
+                  )}
+                />
+                <AiChatMessage
+                  item={{
+                    id: "a1",
+                    role: "assistant",
+                    content: "Yes, #Q12 is done.",
+                  }}
+                  renderContent={(content) => (
+                    <AssistantReply
+                      content={content}
+                      projectId={1}
+                      projectSlug="acme"
+                      onReferenceClick={onReferenceClick}
+                    />
+                  )}
+                />
+              </>
+            }
+          />
+        </TooltipProvider>
+      </AlephaContext.Provider>,
+    );
+
+    // Session title links #Q12 inline inside truncated h2 and opens inspector on click.
+    const titleHeading = screen.getByTestId("agents-workspace-title");
+    expect(titleHeading.className).toContain("truncate");
+    const titleLink = titleHeading.querySelector("a")!;
+    expect(titleLink.textContent).toBe("#Q12");
+    expect(titleLink.getAttribute("href")).toBe("/acme/quests/12");
+    fireEvent.click(titleLink);
+
+    // User prompt links bare #Q12 while leaving `#Q12` code span as plain text.
+    const userBubble = screen.getByTestId("ai-chat-user");
+    const userLinks = userBubble.querySelectorAll("a");
+    expect(userLinks).toHaveLength(1);
+    expect(userLinks[0]!.textContent).toBe("#Q12");
+    expect(userLinks[0]!.getAttribute("href")).toBe("/acme/quests/12");
+    act(() => userLinks[0]!.focus());
+    expect((await screen.findByTestId("fake-preview")).textContent).toBe(
+      "Card 12",
+    );
+    fireEvent.click(userLinks[0]!);
+
+    // Bot reply has exactly one [data-wiki-hover] provider and one link (no double transform).
+    const botBubble = screen.getByTestId("ai-chat-assistant");
+    expect(botBubble.querySelectorAll("[data-wiki-hover]")).toHaveLength(1);
+    const botLinks = botBubble.querySelectorAll("a");
+    expect(botLinks).toHaveLength(1);
+    expect(botLinks[0]!.textContent).toBe("#Q12");
+    expect(botLinks[0]!.getAttribute("href")).toBe("/acme/quests/12");
+    fireEvent.click(botLinks[0]!);
+
+    expect(opened).toEqual([
+      "/acme/quests/12",
+      "/acme/quests/12",
+      "/acme/quests/12",
+    ]);
   });
 });

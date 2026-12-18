@@ -7,7 +7,12 @@ import {
 } from "../../../registries/ElementReferenceRegistry.ts";
 import type { ElementRef } from "./elementRef.ts";
 import { rewriteWikiLinks, type WikiLinkLabel } from "./rewriteWikiLinks.ts";
-import type { AttachmentRef, ElementReference } from "./wikiLinkResolver.ts";
+import {
+  type AttachmentRef,
+  createWikiLinkResolver,
+  type ElementReference,
+  type WikiLinkTarget,
+} from "./wikiLinkResolver.ts";
 import type { WikiLinkSuggestion } from "./wikiLinkSuggestion.ts";
 
 export interface ElementLinks {
@@ -29,6 +34,12 @@ export interface ElementLinks {
    * link to one (#Q4349).
    */
   attachments: AttachmentRef[];
+  /**
+   * Resolves one raw wiki-link token (e.g. `#Q12`) against the same loaded
+   * reference sets used by `rewriteWikiLinks`, for inline plain-text surfaces
+   * that render anchors directly without markdown parsing (#Q5622).
+   */
+  resolve: (token: string) => WikiLinkTarget | undefined;
 }
 
 /**
@@ -104,6 +115,18 @@ export const useElementLinks = (
     return { refs, pending, suggestions, attachments };
   }, [kinds, stable]);
 
+  const resolver = useMemo(
+    () =>
+      createWikiLinkResolver({
+        projectSlug: element.projectSlug,
+        kinds,
+        refs: merged.refs,
+        pending: merged.pending,
+        attachments: merged.attachments,
+      }),
+    [element.projectSlug, kinds, merged],
+  );
+
   const rendered = useMemo(
     () =>
       element.projectSlug
@@ -126,5 +149,6 @@ export const useElementLinks = (
     suggestions: merged.suggestions,
     rendered,
     attachments: merged.attachments,
+    resolve: resolver.resolve,
   };
 };
