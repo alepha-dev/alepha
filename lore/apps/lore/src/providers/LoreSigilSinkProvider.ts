@@ -3,6 +3,7 @@ import { SigilSinkProvider } from "@alepha/lore/sigil";
 import { SigilIngestService, SigilTokenService } from "@lore/ship/api";
 import type { Sigil } from "@lore/ship/schemas";
 import { $inject, AlephaError } from "alepha";
+import { withAuthorizedContext } from "alepha/security";
 
 /**
  * Lore reporting to Lore, without the network.
@@ -49,7 +50,10 @@ export class LoreSigilSinkProvider extends SigilSinkProvider {
   protected override async deliver(
     payload: SigilForwarded & SigilStamp,
   ): Promise<void> {
-    await this.ingestService.absorb(await this.ownSigil(), payload);
+    const sigil = await this.ownSigil();
+    await withAuthorizedContext(this.alepha, () =>
+      this.ingestService.absorb(sigil, payload),
+    );
   }
 
   /**
