@@ -4,10 +4,10 @@ import {
   type DashboardResolvable,
 } from "@lore/core/api";
 import {
-  type DashboardCardValue,
   DashboardMetricCatalog,
+  displayName,
+  type DashboardCardValue,
 } from "@lore/core/schemas";
-import { displayName } from "@lore/core/web";
 import { $inject } from "alepha";
 import { users } from "alepha/api/users";
 import { $repository } from "alepha/orm";

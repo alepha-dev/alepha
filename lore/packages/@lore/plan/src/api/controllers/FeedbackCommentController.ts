@@ -6,14 +6,15 @@ import {
   auditScope,
 } from "@lore/core/api";
 import {
-  type Comment,
-  comments,
   commentSourceSchema,
+  comments,
+  displayName,
+  formatReference,
   projects,
+  type Comment,
 } from "@lore/core/schemas";
 // The helper the UI labels a user with, so a name reads identically in a
 // thread and on the rest of the page. Same precedent as `ProjectController`.
-import { formatReference, displayName } from "@lore/core/web";
 import { $inject, z } from "alepha";
 import { files } from "alepha/api/files";
 import { RankService } from "alepha/api/organizations";

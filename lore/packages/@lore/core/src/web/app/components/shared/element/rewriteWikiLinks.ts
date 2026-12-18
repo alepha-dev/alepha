@@ -1,4 +1,4 @@
-import { outsideMarkdownCode } from "./markdownCodeSegments.ts";
+import { outsideMarkdownCode } from "../../../../../schemas/markdownCodeSegments.ts";
 import {
   BROKEN_HREF_PREFIX,
   createWikiLinkResolver,

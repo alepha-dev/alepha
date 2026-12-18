@@ -4,7 +4,7 @@ import { $repository, db, pageQuerySchema } from "alepha/orm";
 import { $secure } from "alepha/security";
 import { $action } from "alepha/server";
 
-import { displayName } from "../../web/app/services/displayName.ts";
+import { displayName } from "../../schemas/displayName.ts";
 import { accountProjects } from "../entities/accountProjects.ts";
 import { accounts } from "../entities/accounts.ts";
 import { projects } from "../entities/projects.ts";

@@ -20,8 +20,8 @@ import {
   type JobMergePolicy,
 } from "../../../../../api/schemas/jobMergePolicy.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
-import { setCurrentProject } from "../../../services/currentProjectWrite.ts";
-import { canInProject } from "../../../services/projectRank.ts";
+import { setCurrentProject } from "../../../helpers/currentProjectWrite.ts";
+import { canInProject } from "../../../helpers/projectRank.ts";
 
 /**
  * Settings > General > GitHub: how an agent job's pull request lands

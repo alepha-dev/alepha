@@ -7,8 +7,8 @@ import { useState } from "react";
 
 import type { ProjectExportStart } from "../../../../../api/schemas/projectExportStartSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
-import { hasCapability } from "../../../services/projectCapabilities.ts";
-import { canInProject } from "../../../services/projectRank.ts";
+import { hasCapability } from "../../../helpers/projectCapabilities.ts";
+import { canInProject } from "../../../helpers/projectRank.ts";
 import ProjectExportDialog from "./ProjectExportDialog.tsx";
 import { PROJECT_EXPORT_KINDS } from "./projectExportKinds.ts";
 import { useProjectExport } from "./useProjectExport.ts";

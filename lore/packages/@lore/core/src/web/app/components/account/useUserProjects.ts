@@ -2,7 +2,7 @@ import { useAlepha, useClient, useQuery } from "alepha/react";
 
 import type { ProjectController } from "../../../../api/controllers/ProjectController.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
-import { storeHomeOverview } from "../../services/homeOverviewWrite.ts";
+import { storeHomeOverview } from "../../helpers/homeOverviewWrite.ts";
 
 /**
  * Fills `userProjectsAtom` when nothing has yet, for the account sections that

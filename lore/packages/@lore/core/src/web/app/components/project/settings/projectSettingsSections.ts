@@ -13,11 +13,11 @@ import type { ProjectResource } from "../../../../../api/schemas/projectResource
 import {
   capabilityOption,
   hasCapability,
-} from "../../../services/projectCapabilities.ts";
+} from "../../../helpers/projectCapabilities.ts";
 import {
   canInProject,
   type ProjectRankSource,
-} from "../../../services/projectRank.ts";
+} from "../../../helpers/projectRank.ts";
 import type { ProjectShellContext } from "../capabilityNav.ts";
 
 type ProjectCapabilitySubject = Pick<ProjectResource, "capabilities"> &

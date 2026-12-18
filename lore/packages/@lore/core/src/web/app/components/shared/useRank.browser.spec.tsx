@@ -5,7 +5,7 @@ import { describe, it } from "vitest";
 
 import { projectFixture } from "../../../../testing/projectFixture.ts";
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
-import { canInProject } from "../../services/projectRank.ts";
+import { canInProject } from "../../helpers/projectRank.ts";
 import { useRank } from "./useRank.ts";
 
 /**

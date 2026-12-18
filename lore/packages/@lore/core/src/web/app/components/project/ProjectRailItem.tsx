@@ -21,7 +21,7 @@ import type { ProjectResource } from "../../../../api/schemas/projectResourceSch
 import {
   capabilityOption,
   hasCapability,
-} from "../../services/projectCapabilities.ts";
+} from "../../helpers/projectCapabilities.ts";
 import { ProjectIcon } from "../shared/ProjectIcon.tsx";
 import { ProjectRailHoverCard } from "./ProjectRailHoverCard.tsx";
 

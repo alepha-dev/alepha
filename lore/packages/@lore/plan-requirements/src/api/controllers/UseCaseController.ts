@@ -7,7 +7,7 @@ import {
   auditScope,
 } from "@lore/core/api";
 import type { Project } from "@lore/core/schemas";
-import { formatReference } from "@lore/core/web";
+import { formatReference } from "@lore/core/schemas";
 import { quests } from "@lore/plan/schemas";
 import { $inject, Alepha, z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";

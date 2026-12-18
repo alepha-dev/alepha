@@ -5,7 +5,7 @@ import { useI18n } from "alepha/react/i18n";
 import { useCallback } from "react";
 
 import type { FolioAttachmentController } from "../../../../../api/controllers/FolioAttachmentController.ts";
-import { folioAssetPath } from "../../folios/folioAssetReference.ts";
+import { folioAssetPath } from "../../../../../schemas/folioAssetReference.ts";
 import { FOLIO_IMAGE_MAX_WIDTH } from "../../folios/folioImageBounds.ts";
 import { uploadFolioFile } from "../../folios/uploadFolioFile.ts";
 

@@ -6,7 +6,7 @@ import type { ProjectResource } from "../../../api/schemas/projectResourceSchema
 import {
   capabilityOption,
   hasCapability,
-} from "../services/projectCapabilities.ts";
+} from "../helpers/projectCapabilities.ts";
 import type { ReportsFilterKey } from "../services/ReportsUrlQuery.ts";
 
 /**

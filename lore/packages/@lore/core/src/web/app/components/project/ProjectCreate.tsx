@@ -42,8 +42,8 @@ import type {
 } from "../../../../api/schemas/CapabilityRegistry.ts";
 import { projectTitleSchema } from "../../../../api/schemas/projectTitleSchema.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
-import { capabilityRegistry as registry } from "../../services/capabilityRegistry.ts";
-import { storeHomeOverview } from "../../services/homeOverviewWrite.ts";
+import { capabilityRegistry as registry } from "../../helpers/capabilityRegistry.ts";
+import { storeHomeOverview } from "../../helpers/homeOverviewWrite.ts";
 import PageHeader from "../shared/header/PageHeader.tsx";
 import ProjectCreateBackdrop from "./ProjectCreateBackdrop.tsx";
 

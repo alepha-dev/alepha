@@ -1,7 +1,7 @@
 import { useStore } from "alepha/react";
 
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
-import { canInProject } from "../../services/projectRank.ts";
+import { canInProject } from "../../helpers/projectRank.ts";
 
 /**
  * What the viewer may do in the project currently open.

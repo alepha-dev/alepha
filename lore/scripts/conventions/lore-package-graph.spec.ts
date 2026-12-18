@@ -109,6 +109,72 @@ describe("LorePackageGraph", () => {
     ).toEqual([]);
   });
 
+  it("refuses cross-package imports of ./web from src/api and src/mcp", ({
+    expect,
+  }) => {
+    for (const file of [
+      "packages/@lore/plan/src/api/controllers/QuestController.ts",
+      "packages/@lore/plan/src/mcp/tools/QuestTools.ts",
+    ]) {
+      const violations = graph.check(
+        file,
+        'import { formatReference } from "@lore/core/web";',
+      );
+      expect(violations).toHaveLength(1);
+      expect(violations[0]).toContain("@lore/core/schemas");
+    }
+  });
+
+  it("refuses intra-package relative imports of src/web from src/api and src/mcp", ({
+    expect,
+  }) => {
+    for (const file of [
+      "packages/@lore/core/src/api/services/MentionNotifier.ts",
+      "packages/@lore/remember/src/mcp/tools/FolioTools.ts",
+    ]) {
+      const violations = graph.check(
+        file,
+        'import { helper } from "../../web/app/services/helper.ts";',
+      );
+      expect(violations).toHaveLength(1);
+      expect(violations[0]).toContain("src/schemas/");
+    }
+  });
+
+  it("refuses self-package @lore/<same>/web from server code and @lore/<same>/api at runtime from web", ({
+    expect,
+  }) => {
+    const serverViolations = graph.check(
+      "packages/@lore/core/src/api/services/MentionNotifier.ts",
+      'import { helper } from "@lore/core/web";',
+    );
+    expect(serverViolations).toHaveLength(1);
+    expect(serverViolations[0]).toContain("@lore/core/schemas");
+
+    const webViolations = graph.check(
+      "packages/@lore/core/src/web/app/Page.tsx",
+      'import { ProjectService } from "@lore/core/api";',
+    );
+    expect(webViolations).toHaveLength(1);
+    expect(webViolations[0]).toContain("import type");
+  });
+
+  it("allows server code to import shared helpers from ./schemas", ({
+    expect,
+  }) => {
+    const source = [
+      'import { formatReference } from "@lore/core/schemas";',
+      'import { folioMarkdownExport } from "../../schemas/folioMarkdownExport.ts";',
+    ].join("\n");
+
+    expect(
+      graph.check(
+        "packages/@lore/remember/src/api/services/FolioBundleWriter.ts",
+        source,
+      ),
+    ).toEqual([]);
+  });
+
   it("refuses a deep import past a package's exports", ({ expect }) => {
     expect(
       graph.check(

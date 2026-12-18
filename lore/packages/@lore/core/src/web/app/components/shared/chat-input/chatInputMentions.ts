@@ -1,7 +1,7 @@
 import {
   mentionPattern,
   resolveMentionCapture,
-} from "../../../services/mentions.ts";
+} from "../../../../../schemas/mentions.ts";
 
 /**
  * One run of the composer's text: plain, a mention (`@handle`), or a Lore
@@ -15,7 +15,6 @@ export interface ComposerSegment {
 
 const REFERENCE_PATTERN = /(^|[\s(])(#(?:Q|F|E)\d+)\b/g;
 
-// alepha-allow no-module-code: a plain helper module the chat input imports directly, not a DI service: no container builds it, so there is nothing to substitute
 /**
  * The composer's text cut where a mention or reference starts and ends (#Q4867,
  * #Q5422), by the rule `chatMarkdown` applies once it is sent: code spans,

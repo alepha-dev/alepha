@@ -1,4 +1,4 @@
-import { formatReference } from "@lore/core/web";
+import { formatReference } from "@lore/core/schemas";
 import { ReleasePublishGuards } from "@lore/plan/api";
 import { $inject } from "alepha";
 import { ConflictError } from "alepha/server";

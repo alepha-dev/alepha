@@ -16,8 +16,8 @@ import {
 import { type DragEvent, type ReactElement, useRef, useState } from "react";
 
 import type { FolioAttachmentController } from "../../../../../../api/controllers/FolioAttachmentController.ts";
+import { folioAssetEmbed } from "../../../../../../schemas/folioAssetReference.ts";
 import { currentFolioAttachmentsAtom } from "../../../../atoms/currentFolioAttachmentsAtom.ts";
-import { folioAssetEmbed } from "../../folioAssetReference.ts";
 import { FOLIO_IMAGE_MAX_WIDTH } from "../../folioImageBounds.ts";
 import { uploadFolioFile } from "../../uploadFolioFile.ts";
 

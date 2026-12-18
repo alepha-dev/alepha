@@ -1,10 +1,10 @@
 import type { ProjectResource } from "../../../../../api/schemas/projectResourceSchema.ts";
+import { hasCapability } from "../../../helpers/projectCapabilities.ts";
 import type {
   SpotlightSource,
   SpotlightSourceContext,
   SpotlightSourceGroup,
 } from "../../../registries/SpotlightSourceRegistry.ts";
-import { hasCapability } from "../../../services/projectCapabilities.ts";
 
 export interface UseSpotlightSourcesOptions extends SpotlightSourceContext {
   /**

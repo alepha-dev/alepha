@@ -1,4 +1,4 @@
-import { formatReference } from "@lore/core/web";
+import { formatReference } from "@lore/core/schemas";
 import { $repository } from "alepha/orm";
 import { BadRequestError, NotFoundError } from "alepha/server";
 

@@ -1,7 +1,7 @@
 import { describe, it } from "vitest";
 
-import { capitalizeName } from "../src/web/app/services/displayName.ts";
-import { displayName, mentionHandle } from "../src/web/index.ts";
+import { capitalizeName } from "../src/schemas/displayName.ts";
+import { displayName, mentionHandle } from "../src/schemas/index.ts";
 
 describe("displayName", () => {
   it("shows a person with a name by that name, never the username", ({

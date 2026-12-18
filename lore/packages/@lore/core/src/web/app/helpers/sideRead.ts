@@ -20,7 +20,6 @@ import type { ClientRequestOptions } from "alepha/server";
  * api.listChatAgents({ params: { projectId } }, sideRead)
  * ```
  */
-// alepha-allow no-module-code: a frozen request option, nothing to substitute: a test changes what a call answers, never how it is sent
 export const sideRead: ClientRequestOptions = {
   request: { priority: "low" },
 };

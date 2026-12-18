@@ -16,7 +16,7 @@ import { Ellipsis, Hash, Lock } from "lucide-react";
 import type { KeyboardEvent } from "react";
 
 import type { ChatRoomResource } from "../../../schemas/index.ts";
-import type { ChatRoomUnread } from "../services/roomOrder.ts";
+import type { ChatRoomUnread } from "../helpers/roomOrder.ts";
 
 /**
  * One entry of a row's "..." menu, worked by the page that owns the API.

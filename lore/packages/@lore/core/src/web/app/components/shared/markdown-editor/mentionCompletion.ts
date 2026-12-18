@@ -1,6 +1,6 @@
 import type { Completion, CompletionContext } from "@codemirror/autocomplete";
 
-import { mentionPattern } from "../../../services/mentions.ts";
+import { mentionPattern } from "../../../../../schemas/mentions.ts";
 import type { SyncCompletionSource } from "./wikiLinkCompletion.ts";
 
 /**

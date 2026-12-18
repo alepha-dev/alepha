@@ -1,7 +1,7 @@
 import { useI18n } from "alepha/react/i18n";
 
 import type { ProjectActivityRow } from "../../../../../api/schemas/projectActivityRowSchema.ts";
-import { capabilityRegistry } from "../../../services/capabilityRegistry.ts";
+import { capabilityRegistry } from "../../../helpers/capabilityRegistry.ts";
 
 export interface ActivityDetailsProps {
   /**

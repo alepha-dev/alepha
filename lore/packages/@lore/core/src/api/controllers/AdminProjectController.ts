@@ -17,7 +17,7 @@ import {
   okSchema,
 } from "alepha/server";
 
-import { displayName } from "../../web/app/services/displayName.ts";
+import { displayName } from "../../schemas/displayName.ts";
 import { projects } from "../entities/projects.ts";
 import { coreRelations } from "../relations/coreRelations.ts";
 import { adminOverviewStatsSchema } from "../schemas/adminOverviewStatsSchema.ts";

@@ -15,7 +15,7 @@ import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import {
   capabilityOption,
   hasCapability,
-} from "../../services/projectCapabilities.ts";
+} from "../../helpers/projectCapabilities.ts";
 import { useProjectCreateEntry } from "../shared/useProjectCreateEntry.ts";
 import { ProjectRailItem } from "./ProjectRailItem.tsx";
 import { ProjectRailMenu } from "./ProjectRailMenu.tsx";

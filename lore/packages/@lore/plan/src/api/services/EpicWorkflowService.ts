@@ -1,6 +1,6 @@
 import { auditActor, auditScope } from "@lore/core/api";
 import type { Project } from "@lore/core/schemas";
-import { formatReference } from "@lore/core/web";
+import { formatReference } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository, DbEntityNotFoundError } from "alepha/orm";

@@ -5,10 +5,10 @@ import {
   ProjectTools,
 } from "@lore/core/mcp";
 import {
-  attachmentPushResultSchema,
   DIAGRAM_CAPABILITY,
+  attachmentPushResultSchema,
+  formatReference,
 } from "@lore/core/schemas";
-import { formatReference } from "@lore/core/web";
 import { $inject, type Infer, z } from "alepha";
 import { $tool } from "alepha/mcp";
 import { BadRequestError, NotFoundError } from "alepha/server";

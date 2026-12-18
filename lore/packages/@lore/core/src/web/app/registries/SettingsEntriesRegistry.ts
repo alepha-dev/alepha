@@ -2,7 +2,7 @@ import { AlephaError } from "alepha";
 import type { ComponentType } from "react";
 
 import type { ProjectResource } from "../../../api/schemas/projectResourceSchema.ts";
-import type { ProjectRankSource } from "../services/projectRank.ts";
+import type { ProjectRankSource } from "../helpers/projectRank.ts";
 
 /**
  * The sections of Settings > Plan > Entries (#Q5174), as each module

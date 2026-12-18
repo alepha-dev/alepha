@@ -2,7 +2,7 @@ import { CompletionContext } from "@codemirror/autocomplete";
 import { EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 
-import { matchMentions } from "../../../services/mentions.ts";
+import { matchMentions } from "../../../../../schemas/mentions.ts";
 import { createMentionCompletion } from "./mentionCompletion.ts";
 
 const HANDLES = ["nfo", "feunard", "ada.lovelace", "bob-42"];

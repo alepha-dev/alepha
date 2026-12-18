@@ -94,7 +94,7 @@ if (vitestViolations.length > 0) {
  * is untouched.
  */
 const PROJECT_ATOM_WRITER =
-  "packages/@lore/core/src/web/app/services/currentProjectWrite.ts";
+  "packages/@lore/core/src/web/app/helpers/currentProjectWrite.ts";
 const projectAtomViolations: string[] = [];
 
 const atomReaders = execFileSync(

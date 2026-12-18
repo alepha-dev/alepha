@@ -5,8 +5,12 @@ import {
   ProjectSecurityService,
   PromptRegistry,
 } from "@lore/core/api";
-import { comments, projects, renderPromptText } from "@lore/core/schemas";
-import { formatReference } from "@lore/core/web";
+import {
+  comments,
+  formatReference,
+  projects,
+  renderPromptText,
+} from "@lore/core/schemas";
 import { $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";

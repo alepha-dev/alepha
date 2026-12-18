@@ -29,9 +29,9 @@ import { useState } from "react";
 import type { ProjectController } from "../../../../../api/controllers/ProjectController.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { userProjectsAtom } from "../../../atoms/userProjectsAtom.ts";
+import { setCurrentProject } from "../../../helpers/currentProjectWrite.ts";
+import { mergeIntoProjectOverview } from "../../../helpers/projectOverviewWrite.ts";
 import { ProjectBlockerRegistry } from "../../../registries/ProjectBlockerRegistry.ts";
-import { setCurrentProject } from "../../../services/currentProjectWrite.ts";
-import { mergeIntoProjectOverview } from "../../../services/projectOverviewWrite.ts";
 import { useRank } from "../../shared/useRank.ts";
 import ProjectSettingsConfirmationModal from "./ProjectSettingsConfirmationModal.tsx";
 
