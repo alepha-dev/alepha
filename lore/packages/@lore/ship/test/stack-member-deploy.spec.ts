@@ -347,4 +347,208 @@ describe("an app deploy inside a stack", () => {
     expect(commands.map((c) => c.kind)).toEqual(["deploy"]);
     expect(StackDeployController).toBeDefined();
   });
+
+  it("picks the node archive over an earlier workerd archive on the same tag (#Q5571)", async ({
+    expect,
+  }) => {
+    const a = await arrange();
+    const artifacts = alepha.inject(ArtifactController);
+    await artifacts.pushArtifact.fetch(
+      {
+        params: { projectId: a.w.project.id },
+        body: {
+          app: "crm-api",
+          tag: "2.0.0",
+          file: await packedArtifact({
+            manifest: { runtimes: [{ runtime: "workerd" }] },
+            filler: "workerd-bytes",
+          }),
+        },
+      },
+      { user: a.w.user },
+    );
+    const nodePush = (
+      await artifacts.pushArtifact.fetch(
+        {
+          params: { projectId: a.w.project.id },
+          body: {
+            app: "crm-api",
+            tag: "2.0.0",
+            file: await packedArtifact({
+              manifest: { runtimes: [{ runtime: "node" }] },
+              filler: "node-bytes",
+            }),
+          },
+        },
+        { user: a.w.user },
+      )
+    ).data;
+
+    const row = await alepha.inject(DeployService).queue({
+      projectId: a.w.project.id,
+      instanceId: a.instance.id,
+      tag: "2.0.0",
+    });
+    expect(row.artifactId).toBe(nodePush.artifact.id);
+    expect(row.sha256).toBe(nodePush.artifact.sha256);
+  });
+
+  it("prefers node over bun when a tag holds both archives (#Q5571)", async ({
+    expect,
+  }) => {
+    const a = await arrange();
+    const artifacts = alepha.inject(ArtifactController);
+    await artifacts.pushArtifact.fetch(
+      {
+        params: { projectId: a.w.project.id },
+        body: {
+          app: "crm-api",
+          tag: "2.1.0",
+          file: await packedArtifact({
+            manifest: { runtimes: [{ runtime: "bun" }] },
+            filler: "bun-bytes",
+          }),
+        },
+      },
+      { user: a.w.user },
+    );
+    const nodePush = (
+      await artifacts.pushArtifact.fetch(
+        {
+          params: { projectId: a.w.project.id },
+          body: {
+            app: "crm-api",
+            tag: "2.1.0",
+            file: await packedArtifact({
+              manifest: { runtimes: [{ runtime: "node" }] },
+              filler: "node-bytes",
+            }),
+          },
+        },
+        { user: a.w.user },
+      )
+    ).data;
+
+    const row = await alepha.inject(DeployService).queue({
+      projectId: a.w.project.id,
+      instanceId: a.instance.id,
+      tag: "2.1.0",
+    });
+    expect(row.artifactId).toBe(nodePush.artifact.id);
+    expect(row.sha256).toBe(nodePush.artifact.sha256);
+  });
+
+  it("falls back to bun and matches multi-slice archives via runtimesOf (#Q5571)", async ({
+    expect,
+  }) => {
+    const a = await arrange();
+    const artifacts = alepha.inject(ArtifactController);
+    await artifacts.pushArtifact.fetch(
+      {
+        params: { projectId: a.w.project.id },
+        body: {
+          app: "crm-api",
+          tag: "2.2.0",
+          file: await packedArtifact({
+            manifest: { runtimes: [{ runtime: "workerd" }] },
+            filler: "workerd-only",
+          }),
+        },
+      },
+      { user: a.w.user },
+    );
+    const bunPush = (
+      await artifacts.pushArtifact.fetch(
+        {
+          params: { projectId: a.w.project.id },
+          body: {
+            app: "crm-api",
+            tag: "2.2.0",
+            file: await packedArtifact({
+              manifest: { runtimes: [{ runtime: "bun" }] },
+              filler: "bun-only",
+            }),
+          },
+        },
+        { user: a.w.user },
+      )
+    ).data;
+
+    const bunRow = await alepha.inject(DeployService).queue({
+      projectId: a.w.project.id,
+      instanceId: a.instance.id,
+      tag: "2.2.0",
+    });
+    expect(bunRow.artifactId).toBe(bunPush.artifact.id);
+
+    await artifacts.pushArtifact.fetch(
+      {
+        params: { projectId: a.w.project.id },
+        body: {
+          app: "crm-api",
+          tag: "2.3.0",
+          file: await packedArtifact({
+            manifest: { runtimes: [{ runtime: "bun" }] },
+            filler: "bun-slice",
+          }),
+        },
+      },
+      { user: a.w.user },
+    );
+    const multiSlicePush = (
+      await artifacts.pushArtifact.fetch(
+        {
+          params: { projectId: a.w.project.id },
+          body: {
+            app: "crm-api",
+            tag: "2.3.0",
+            file: await packedArtifact({
+              manifest: {
+                runtimes: [{ runtime: "workerd" }, { runtime: "node" }],
+              },
+              filler: "workerd-and-node",
+            }),
+          },
+        },
+        { user: a.w.user },
+      )
+    ).data;
+
+    const multiRow = await alepha.inject(DeployService).queue({
+      projectId: a.w.project.id,
+      instanceId: a.instance.id,
+      tag: "2.3.0",
+    });
+    expect(multiRow.artifactId).toBe(multiSlicePush.artifact.id);
+    expect(multiRow.sha256).toBe(multiSlicePush.artifact.sha256);
+  });
+
+  it("refuses a tag that only has a workerd archive without queueing a command (#Q5571)", async ({
+    expect,
+  }) => {
+    const a = await arrange();
+    await alepha.inject(ArtifactController).pushArtifact.fetch(
+      {
+        params: { projectId: a.w.project.id },
+        body: {
+          app: "crm-api",
+          tag: "2.4.0",
+          file: await packedArtifact({
+            manifest: { runtimes: [{ runtime: "workerd" }] },
+            filler: "workerd-only",
+          }),
+        },
+      },
+      { user: a.w.user },
+    );
+
+    await expect(
+      alepha.inject(DeployService).queue({
+        projectId: a.w.project.id,
+        instanceId: a.instance.id,
+        tag: "2.4.0",
+      }),
+    ).rejects.toThrow("crm-api@2.4.0 has no `node` build");
+    expect(await a.w.rows.commands.findMany({})).toEqual([]);
+  });
 });

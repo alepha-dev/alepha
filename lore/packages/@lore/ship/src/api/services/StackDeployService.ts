@@ -1,5 +1,5 @@
 import { machineAppOutcomeSchema } from "@lore/core/machine";
-import { projects } from "@lore/core/schemas";
+import { acceptedRuntimes, projects } from "@lore/core/schemas";
 import type { HostCommand } from "@lore/core/schemas";
 import { $hook, $inject } from "alepha";
 import { FileService } from "alepha/api/files";
@@ -24,6 +24,7 @@ import { AppPersonaModeService } from "./AppPersonaModeService.ts";
 import { AppSecretService } from "./AppSecretService.ts";
 import { AppService } from "./AppService.ts";
 import { ArtifactService } from "./ArtifactService.ts";
+import { DeployGate } from "./DeployGate.ts";
 import type { RegistryCredential } from "./ImageRegistryClient.ts";
 import { RegistryCredentialService } from "./RegistryCredentialService.ts";
 import { StackMachines } from "./StackMachines.ts";
@@ -76,6 +77,7 @@ export class StackDeployService {
   protected readonly variables = $inject(StackVariableService);
   protected readonly appSecrets = $inject(AppSecretService);
   protected readonly apps = $inject(AppService);
+  protected readonly gate = $inject(DeployGate);
   protected readonly registries = $inject(RegistryCredentialService);
   protected readonly targets = $inject(StackTargets);
   protected readonly onMachines = $inject(StackMachines);
@@ -351,7 +353,7 @@ export class StackDeployService {
         `${where} revision ${revision.number} has no app service for ${instance.app} (x-lore.app: ${instance.app})`,
       );
     }
-    const artifact = await this.artifacts.findOne({
+    const archives = await this.artifacts.findMany({
       where: {
         projectId: { eq: instance.projectId },
         app: { eq: instance.app },
@@ -359,11 +361,31 @@ export class StackDeployService {
         format: { eq: ArtifactService.ARCHIVE },
       },
     });
-    if (!artifact) {
+    if (archives.length === 0) {
       throw new NotFoundError(
         `${instance.app} has no archive tagged '${input.tag}'. Push one with \`lore artifacts push\`, or deploy a tag that exists.`,
       );
     }
+    const accepted = acceptedRuntimes("bay");
+    const artifact =
+      accepted
+        .map(
+          (runtime) =>
+            archives.find((it) => it.runtime === runtime) ??
+            archives.find((it) =>
+              ArtifactService.runtimesOf(it).includes(runtime),
+            ),
+        )
+        .find((it) => it !== undefined) ?? archives[0];
+    this.gate.assertRuntime({
+      host: this.gate.machineTarget(machine),
+      app: instance.app,
+      tag: input.tag,
+      runtimes: ArtifactService.runtimesOf(artifact),
+      available: [
+        ...new Set(archives.flatMap((it) => ArtifactService.runtimesOf(it))),
+      ],
+    });
     await this.refuseManagedDatabase(
       environment.id,
       service.replicas ?? 1,
