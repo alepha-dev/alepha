@@ -6,6 +6,7 @@ import { useRouter } from "alepha/react/router";
 import type { DirectoryController } from "../../../../../../api/controllers/DirectoryController.ts";
 import type { FolioController } from "../../../../../../api/controllers/FolioController.ts";
 import type { FolioTreeEntry } from "../../../../../../api/schemas/folioTreeEntrySchema.ts";
+import { folioTitleFromFileName } from "./folioDropFiles.ts";
 import type { FolioTreeNode } from "./folioTree.ts";
 import type { FolioTreeDirectoryItem } from "./useFolioTreeMove.ts";
 
@@ -90,6 +91,65 @@ export const useFolioTreeMutations = (input: UseFolioTreeMutationsInput) => {
 
   const createCalendar = async (parentId?: string): Promise<void> => {
     await createFolioAction.run(parentId, "calendar");
+  };
+
+  const importTextFilesAction = useAction<[File[], string | undefined], void>(
+    {
+      handler: async (_ctx, files: File[], parentId?: string) => {
+        const createdList: FolioTreeEntry[] = [];
+        try {
+          for (const file of files) {
+            const content = await file.text();
+            const title = folioTitleFromFileName(
+              file.name,
+              tr("folios.editor.tree.untitled-folio"),
+            );
+            const created = await folioApi.create({
+              body: {
+                projectId,
+                title,
+                content,
+                directoryId: parentId,
+              },
+            });
+            createdList.push(created);
+          }
+        } finally {
+          if (createdList.length > 0) {
+            setFolios([...createdList.toReversed(), ...folios]);
+            expandOne(parentId);
+          }
+        }
+        const lastCreated = createdList[createdList.length - 1];
+        if (!lastCreated) return;
+        await router.push(
+          router.path("projectFoliosFolio", {
+            params: {
+              projectSlug,
+              shortId: lastCreated.shortId,
+            },
+          }),
+        );
+      },
+      invalidates: [["folioTree", projectId]],
+    },
+    [
+      folios,
+      setFolios,
+      folioApi,
+      projectId,
+      projectSlug,
+      router,
+      tr,
+      expandOne,
+    ],
+  );
+
+  const importTextFiles = async (
+    files: File[],
+    parentId?: string,
+  ): Promise<void> => {
+    await importTextFilesAction.run(files, parentId);
   };
 
   const createDirectoryAction = useAction<[string | undefined], void>(
@@ -277,6 +337,7 @@ export const useFolioTreeMutations = (input: UseFolioTreeMutationsInput) => {
     createFolio,
     createTable,
     createCalendar,
+    importTextFiles,
     createDirectory,
     remove,
     duplicate,

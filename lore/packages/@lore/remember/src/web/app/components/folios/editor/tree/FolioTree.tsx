@@ -23,6 +23,7 @@ import {
 import { lazy, type ReactElement, Suspense, useEffect, useState } from "react";
 
 import FolioPassphraseDialog from "../../FolioPassphraseDialog.tsx";
+import { classifyDroppedFolioFiles } from "./folioDropFiles.ts";
 import { asFolioNode, type FolioTreeData } from "./folioTree.ts";
 import FolioTreeContextMenu from "./FolioTreeContextMenu.tsx";
 import FolioTreeDirectoryIcon from "./FolioTreeDirectoryIcon.tsx";
@@ -141,17 +142,19 @@ const FolioTree = (props: FolioTreeProps): ReactElement => {
     (tree.drop?.id === TREE_ROOT_ID ||
       (!!dropOver && !dropOver.branch && dropOver.parentId === undefined));
 
-  // A CSV import (#Q3517): from the New menu, or a `.csv` dropped on the
-  // tree (a directory row imports into it, a folio row into its directory,
-  // the empty pane into the root).
+  // OS file drops (#Q3517, #Q5586): `.csv` opens the table import dialog,
+  // `.txt` / `.md` / `.markdown` create text folios in the target directory
+  // (a directory row imports into it, a folio row into its directory, the
+  // empty pane into the root), and unsupported file types are silently ignored.
   const [importing, setImporting] = useState<
     { directoryId?: string; file?: File } | undefined
   >(undefined);
-  const csvOf = (files: File[]) =>
-    files.find((file) => /\.csv$/i.test(file.name) || file.type === "text/csv");
+  const [fileOverRoot, setFileOverRoot] = useState(false);
   const dropFiles = (id: string | undefined, files: File[]) => {
-    const file = csvOf(files);
-    if (!file || !canWrite) return;
+    setFileOverRoot(false);
+    if (!canWrite) return;
+    const { csvFile, textFiles } = classifyDroppedFolioFiles(files);
+    if (!csvFile && textFiles.length === 0) return;
     const node = id
       ? tree.rows.find((row) => row.node.id === id)?.node
       : undefined;
@@ -161,7 +164,12 @@ const FolioTree = (props: FolioTreeProps): ReactElement => {
         : node.data.kind === "directory"
           ? node.id
           : node.parentId;
-    setImporting({ directoryId, file });
+    if (textFiles.length > 0) {
+      void commands.importTextFiles(textFiles, directoryId);
+    }
+    if (csvFile) {
+      setImporting({ directoryId, file: csvFile });
+    }
   };
   useEffect(() => {
     onActions?.({
@@ -179,7 +187,28 @@ const FolioTree = (props: FolioTreeProps): ReactElement => {
         if (canWrite && [...event.dataTransfer.types].includes("Files")) {
           event.preventDefault();
           event.dataTransfer.dropEffect = "copy";
+          setFileOverRoot(true);
         }
+      }}
+      onDragOverCapture={(event) => {
+        if (!canWrite || ![...event.dataTransfer.types].includes("Files")) {
+          return;
+        }
+        const target =
+          event.target instanceof Element
+            ? event.target
+            : event.target instanceof Node
+              ? event.target.parentElement
+              : null;
+        if (target?.closest('[data-slot="tree-view-row"]')) {
+          setFileOverRoot(false);
+        }
+      }}
+      onDragLeave={(event) => {
+        if (!fileOverRoot) return;
+        const next = event.relatedTarget as Node | null;
+        if (next && event.currentTarget.contains(next)) return;
+        setFileOverRoot(false);
       }}
       onDrop={(event) => {
         if (![...event.dataTransfer.types].includes("Files")) return;
@@ -293,10 +322,10 @@ const FolioTree = (props: FolioTreeProps): ReactElement => {
           keeps its content height and the container still scrolls. */}
       <div
         className={cn(
-          "flex min-h-0 flex-1 flex-col overflow-y-auto py-1 transition-colors",
+          "[&:has([data-drop-root])]:bg-primary/15 flex min-h-0 flex-1 flex-col overflow-y-auto py-1 transition-colors",
           // The root folder is the drop's target: the whole pane lights up,
           // as a file manager lights the folder a file goes in.
-          rootTargeted && "bg-primary/15",
+          (rootTargeted || fileOverRoot) && "bg-primary/15",
         )}
         // A drag released over the empty space, or between the rows'
         // padding, goes to the root. A row handles its own drop and stops it.

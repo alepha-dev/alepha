@@ -48,6 +48,8 @@ export interface TreeViewFacade<T = undefined> {
    * Whether the tree takes OS files dropped on a row (`onFilesDrop`).
    */
   acceptsFiles: () => boolean;
+  onFileDragOver: (id: string) => void;
+  onFileDragEnd: () => void;
   onFilesDrop: (id: string, files: File[]) => void;
   onDragEnd: () => void;
   commitRename: (id: string, name: string) => void;
@@ -84,6 +86,10 @@ export interface TreeViewRowProps<T = undefined> {
    * never uses.
    */
   isDraggable: boolean;
+  /**
+   * Whether this tree accepts OS files dropped onto rows (`onFilesDrop`).
+   */
+  acceptsFiles: boolean;
   /**
    * Whether ANY row of this tree is being dragged, which is not the same
    * question as {@link TreeViewRowProps.isDragging}. `handleDragOver` needs it
@@ -197,7 +203,9 @@ const TreeViewRowImpl = <T,>(props: TreeViewRowProps<T>): ReactElement => {
     if (isFileDrag(e)) {
       // An OS file drag lands only where the consumer said files may, and is
       // never treated as a re-parent.
-      e.dataTransfer.dropEffect = facade.acceptsFiles() ? "copy" : "none";
+      const accepted = facade.acceptsFiles();
+      e.dataTransfer.dropEffect = accepted ? "copy" : "none";
+      if (accepted) facade.onFileDragOver(node.id);
       return;
     }
     if (!props.isDragActive) return;
@@ -213,6 +221,7 @@ const TreeViewRowImpl = <T,>(props: TreeViewRowProps<T>): ReactElement => {
     e.preventDefault();
     e.stopPropagation();
     if (isFileDrag(e)) {
+      facade.onFileDragEnd();
       if (facade.acceptsFiles()) {
         facade.onFilesDrop(node.id, [...e.dataTransfer.files]);
       }
@@ -220,6 +229,8 @@ const TreeViewRowImpl = <T,>(props: TreeViewRowProps<T>): ReactElement => {
     }
     facade.onDrop(node.id);
   };
+
+  const handlesDrop = props.isDraggable || props.acceptsFiles;
 
   // The row's own attributes, built once: the same element is rendered
   // directly, or handed to `ContextMenuTrigger`'s `render` prop when the
@@ -245,8 +256,8 @@ const TreeViewRowImpl = <T,>(props: TreeViewRowProps<T>): ReactElement => {
     "data-drop-block": props.inDropBlock || undefined,
     draggable: props.isDraggable && !props.isRenaming,
     onDragStart: props.isDraggable ? handleDragStart : undefined,
-    onDragOver: props.isDraggable ? handleDragOver : undefined,
-    onDrop: props.isDraggable ? handleDrop : undefined,
+    onDragOver: handlesDrop ? handleDragOver : undefined,
+    onDrop: handlesDrop ? handleDrop : undefined,
     onDragEnd: props.isDraggable ? facade.onDragEnd : undefined,
     onClick: handleClick,
     onKeyDown: handleKeyDown,
