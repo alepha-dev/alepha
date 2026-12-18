@@ -18,6 +18,7 @@ import {
 } from "../runReleases.ts";
 import type {
   InsightRelease,
+  PersonaAppCopies,
   PersonaAppCopy,
   PersonaChange,
   PersonaChanges,
@@ -424,12 +425,71 @@ export class PersonaInsightService {
     if (!app || !env) return { state: "none", app, env };
     const capabilities = await this.security.capabilitiesOf(persona.projectId);
     if (!capabilities.ship) return { state: "ship_off", app, env };
+    return this.resolveAppCopy(persona.projectId, app, env);
+  }
+
+  /**
+   * Batched "Open as" lookup for every persona of a project (#Q5605): checks
+   * Ship once and deduplicates `(app, env)` readiness checks across personas
+   * instead of running one request per card.
+   */
+  public async appCopiesOfProject(
+    projectId: number,
+  ): Promise<PersonaAppCopies> {
+    const rows = await this.personas.findMany({
+      where: { projectId: { eq: projectId } },
+    });
+    if (rows.length === 0) return {};
+
+    const result: PersonaAppCopies = {};
+    const withPair: Array<{ number: number; app: string; env: string }> = [];
+    for (const persona of rows) {
+      const app = persona.environmentApp;
+      const env = persona.environmentEnv;
+      if (!app || !env) {
+        result[String(persona.number)] = { state: "none", app, env };
+        continue;
+      }
+      withPair.push({ number: persona.number, app, env });
+    }
+    if (withPair.length === 0) return result;
+
+    const capabilities = await this.security.capabilitiesOf(projectId);
+    if (!capabilities.ship) {
+      for (const item of withPair) {
+        result[String(item.number)] = {
+          state: "ship_off",
+          app: item.app,
+          env: item.env,
+        };
+      }
+      return result;
+    }
+
+    const byPair = new Map<string, PersonaAppCopy>();
+    for (const item of withPair) {
+      const key = `${item.app}\0${item.env}`;
+      let copy = byPair.get(key);
+      if (!copy) {
+        copy = await this.resolveAppCopy(projectId, item.app, item.env);
+        byPair.set(key, copy);
+      }
+      result[String(item.number)] = copy;
+    }
+    return result;
+  }
+
+  protected async resolveAppCopy(
+    projectId: number,
+    app: string,
+    env: string,
+  ): Promise<PersonaAppCopy> {
     // Signing in is the rule now (#Q4599): a copy whose persona mode is on,
     // shipped and, on production, confirmed, is opened signed in, through a
     // ticket minted on the click.
     const ready = await this.alepha
       .inject(PersonaTicketService)
-      .readiness(persona.projectId, app, env);
+      .readiness(projectId, app, env);
     if (ready.ready) {
       return { state: "ready", app, env, url: ready.copy.url, signIn: true };
     }
@@ -439,7 +499,7 @@ export class PersonaInsightService {
     }
     const [copy] = await this.copies.findMany({
       where: {
-        projectId: { eq: persona.projectId },
+        projectId: { eq: projectId },
         app: { eq: app },
         env: { eq: env },
       },

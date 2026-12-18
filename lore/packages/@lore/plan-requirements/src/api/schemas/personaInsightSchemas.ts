@@ -60,6 +60,11 @@ export const personaAppCopySchema = z.object({
   reason: z.string().optional(),
 });
 
+export const personaAppCopiesSchema = z.record(
+  z.string(),
+  personaAppCopySchema,
+);
+
 /**
  * One recording of a persona's showcase: the latest run of a use case in a
  * release that holds a video, the file gone when retention removed it.
@@ -86,6 +91,7 @@ export const personaShowcaseSchema = z.array(
 export type PersonaChange = Infer<typeof personaChangeSchema>;
 export type PersonaChanges = Infer<typeof personaChangesSchema>;
 export type PersonaAppCopy = Infer<typeof personaAppCopySchema>;
+export type PersonaAppCopies = Infer<typeof personaAppCopiesSchema>;
 export type ShowcaseItem = Infer<typeof showcaseItemSchema>;
 export type PersonaShowcase = Infer<typeof personaShowcaseSchema>;
 export type InsightRelease = Infer<typeof insightReleaseSchema>;
