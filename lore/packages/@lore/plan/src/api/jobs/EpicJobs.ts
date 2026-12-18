@@ -51,6 +51,13 @@ export class EpicJobs {
       "Records how many quests sat in each state at the end of the day, per project, epic, release and area, nightly.",
     cron: "0 0 * * *",
     timeout: [5, "minutes"],
+    rules: {
+      "db.repeated-query": {
+        limit: 100,
+        reason:
+          "Instance-wide nightly snapshot keyset-pages all quests in 1,000-row batches and writes chunked quest_flow_daily rows across enabled projects",
+      },
+    },
     handler: async () => {
       const day = this.dt.now().subtract(1, "day").toISOString().slice(0, 10);
       const rows = await this.flow.snapshotAll(day);

@@ -1,8 +1,8 @@
-import { BestEffort, ReportStatistics } from "@lore/core/api";
+import { ReportStatistics } from "@lore/core/api";
 import { projectCapabilities, type ReportsQuery } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository, type PgQueryWhere } from "alepha/orm";
+import { $repository, DatabaseProvider, type PgQueryWhere } from "alepha/orm";
 
 import {
   type QuestFlowDaily,
@@ -41,6 +41,13 @@ export class QuestFlowService {
    */
   protected static readonly PAGE = 1000;
 
+  /**
+   * Project IDs per bulk `deleteMany` chunk so `IN (...)` stays well within
+   * SQLite and Postgres parameter limits (#Q5531).
+   */
+  protected static readonly DELETE_CHUNK = 500;
+
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly quests = $repository(quests);
   protected readonly daily = $repository(questFlowDaily);
   protected readonly capabilities = $repository(projectCapabilities);
@@ -49,7 +56,6 @@ export class QuestFlowService {
   protected readonly stats = $inject(ReportStatistics);
   protected readonly series = $inject(DashboardFlowSeries);
   protected readonly dt = $inject(DateTimeProvider);
-  protected readonly bestEffort = $inject(BestEffort);
 
   /**
    * The state counts on each day of `axis`, oldest first.
@@ -145,28 +151,43 @@ export class QuestFlowService {
   }
 
   /**
-   * Write `day` for every project with Work on. One project failing costs that
-   * project's row, not the night's.
+   * Write `day` for every project with Plan on (#Q5531): reads all enabled
+   * projects and quests in keyset-paged batches, accumulates counts per
+   * `(projectId, dimension, subject)` in one pass, and replaces the day's
+   * rows in bulk inside a transaction so same-day re-runs remain idempotent.
    */
   async snapshotAll(day: string): Promise<number> {
-    const enabled = await this.capabilities.findMany({
-      where: { key: { eq: "plan" } },
-      columns: ["projectId"],
-    });
-    let written = 0;
-    for (const { projectId } of enabled) {
-      written +=
-        (await this.bestEffort.run(
-          `quest flow snapshot of project ${projectId}`,
-          () => this.snapshot(projectId, day),
-        )) ?? 0;
+    const enabledIds = await this.readEnabledProjectIds();
+    if (enabledIds.length === 0) {
+      return 0;
     }
-    return written;
+    const enabledSet = new Set(enabledIds);
+    const rows = (await this.rows({ id: { gt: 0 } })).filter((row) =>
+      enabledSet.has(row.projectId),
+    );
+    const inserts = this.buildInserts(rows, day);
+    await this.database.transactional(async () => {
+      for (
+        let i = 0;
+        i < enabledIds.length;
+        i += QuestFlowService.DELETE_CHUNK
+      ) {
+        const chunk = enabledIds.slice(i, i + QuestFlowService.DELETE_CHUNK);
+        await this.daily.deleteMany({
+          projectId: { inArray: chunk },
+          day: { eq: day },
+        });
+      }
+      if (inserts.length > 0) {
+        await this.daily.createMany(inserts);
+      }
+    });
+    return inserts.length;
   }
 
   /**
    * The rows of `day`, replacing any already there: a retried job writes the
-   * same night twice, and D1 has no transaction to make that one write.
+   * same night twice, atomically inside a transaction.
    *
    * Every row counts drafts in `draft` (#Q4377), the project and area rows
    * included: a draft is its own band, never inside To do. Before, the
@@ -183,14 +204,69 @@ export class QuestFlowService {
     const rows = await this.rows({
       projectId: { eq: projectId },
     });
+    const inserts = this.buildInserts(rows, day);
+    await this.database.transactional(async () => {
+      await this.daily.deleteMany({
+        projectId: { eq: projectId },
+        day: { eq: day },
+      });
+      if (inserts.length > 0) {
+        await this.daily.createMany(inserts);
+      }
+    });
+    return inserts.length;
+  }
+
+  protected async readEnabledProjectIds(): Promise<number[]> {
+    const ids = new Set<number>();
+    let after: number | undefined;
+    for (;;) {
+      const page = await this.capabilities.findMany({
+        where: {
+          key: { eq: "plan" },
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+        },
+        columns: ["id", "projectId"],
+        orderBy: { column: "id", direction: "asc" },
+        limit: QuestFlowService.PAGE,
+      });
+      for (const row of page) {
+        ids.add(row.projectId);
+      }
+      if (page.length < QuestFlowService.PAGE) {
+        return [...ids];
+      }
+      after = page[page.length - 1]!.id;
+    }
+  }
+
+  protected buildInserts(
+    rows: Array<
+      QuestFlowRow & {
+        projectId: number;
+        area: string;
+        epicId?: number;
+        releaseId?: number;
+      }
+    >,
+    day: string,
+  ): Array<
+    QuestFlowCounts & {
+      projectId: number;
+      day: string;
+      dimension: QuestFlowDaily["dimension"];
+      subject: string;
+    }
+  > {
     const at = this.history.endOf(day);
     const groups = new Map<string, QuestFlowCounts>();
     const add = (
+      projectId: number,
       dimension: QuestFlowDaily["dimension"],
       subject: string,
       state: QuestFlowState,
     ) => {
-      const key = `${dimension}\u0000${subject}`;
+      const key = `${projectId}\u0000${dimension}\u0000${subject}`;
       const counts = groups.get(key) ?? this.empty();
       counts[state] += 1;
       groups.set(key, counts);
@@ -201,29 +277,30 @@ export class QuestFlowService {
       if (!state) {
         continue;
       }
-      add("project", "", state);
-      add("area", row.area, state);
+      add(row.projectId, "project", "", state);
+      add(row.projectId, "area", row.area, state);
       if (row.epicId !== undefined) {
-        add("epic", String(row.epicId), state);
+        add(row.projectId, "epic", String(row.epicId), state);
       }
       if (row.releaseId !== undefined) {
-        add("release", String(row.releaseId), state);
+        add(row.projectId, "release", String(row.releaseId), state);
       }
     }
 
-    await this.daily.deleteMany({
-      projectId: { eq: projectId },
-      day: { eq: day },
-    });
-    const inserts = [...groups.entries()].map(([key, counts]) => {
-      const [dimension, subject] = key.split("\u0000") as [
+    return [...groups.entries()].map(([key, counts]) => {
+      const [projectIdStr, dimension, subject] = key.split("\u0000") as [
+        string,
         QuestFlowDaily["dimension"],
         string,
       ];
-      return { projectId, day, dimension, subject, ...counts };
+      return {
+        projectId: Number(projectIdStr),
+        day,
+        dimension,
+        subject,
+        ...counts,
+      };
     });
-    await this.daily.createMany(inserts);
-    return inserts.length;
   }
 
   /**
@@ -320,6 +397,7 @@ export class QuestFlowService {
         },
         columns: [
           "id",
+          "projectId",
           "createdAt",
           "acceptedAt",
           "completedAt",
