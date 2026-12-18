@@ -124,6 +124,9 @@ export class KnowledgeShell {
       preview: lazyPart(
         () => import("../components/folios/FolioReferencePreview.tsx"),
       ),
+      panel: lazyPart(
+        () => import("../components/folios/FolioReferencePanel.tsx"),
+      ),
       useReferences: useFolioReferences,
       useImageUpload: useFolioElementImageUpload,
     });

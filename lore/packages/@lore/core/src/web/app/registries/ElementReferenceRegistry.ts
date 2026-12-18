@@ -96,6 +96,12 @@ export interface ElementReferenceKind extends ElementReferenceLinks {
    */
   preview: ComponentType<WikiLinkPreviewProps>;
   /**
+   * Optional read-only panel body drawn inside the Chat or Agents inspector
+   * pane when a reference of this kind is clicked (#Q5583). Kinds without a
+   * panel (such as feedback and releases) keep navigating to their page.
+   */
+  panel?: ComponentType<ReferencePanelProps>;
+  /**
    * A HOOK: the rows this kind holds for one element body, what the picker
    * offers from them, and, for the kind that has them, the element's
    * attachments. Called on every render of every editor and viewer, so it
@@ -140,4 +146,14 @@ export interface WikiLinkPreviewProps {
    * What `match` answered for the hovered link.
    */
   id: string;
+}
+
+export interface ReferencePanelProps extends WikiLinkPreviewProps {
+  projectSlug: string;
+  /**
+   * Opens another reference in the same inspector pane (e.g. a quest row
+   * inside an epic panel or a reference inside a body). Returns `true` when
+   * handled in place.
+   */
+  onOpenReference?: (href: string) => boolean;
 }

@@ -14,6 +14,7 @@ export interface AgentsWorkspaceProps {
   title: string;
   session?: AssistantSessionResource;
   inspectorOpen: boolean;
+  isBelowLg?: boolean;
   onToggleInspector: () => void;
   onFloat: () => void;
   floatLabel: string;
@@ -29,7 +30,8 @@ export interface AgentsWorkspaceProps {
  * the inspector collapses, and a `Sheet` below `lg`.
  */
 const AgentsWorkspace = (props: AgentsWorkspaceProps) => {
-  const isBelowLg = useBelowBreakpoint(1023);
+  const measuredBelowLg = useBelowBreakpoint(1023);
+  const isBelowLg = props.isBelowLg ?? measuredBelowLg;
   const sessionParts = props.session
     ? [props.session.machineSlug, props.session.model].filter(Boolean)
     : [];
@@ -139,7 +141,7 @@ const AgentsWorkspace = (props: AgentsWorkspaceProps) => {
 
 export default AgentsWorkspace;
 
-const useBelowBreakpoint = (maxWidthPx: number): boolean => {
+export const useBelowBreakpoint = (maxWidthPx: number): boolean => {
   const [matches, setMatches] = useState(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
       ? window.matchMedia(`(max-width: ${maxWidthPx}px)`).matches
