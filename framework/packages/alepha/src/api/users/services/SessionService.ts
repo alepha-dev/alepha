@@ -11,6 +11,7 @@ import {
   InvalidCredentialsError,
   PasskeyCounterRegressionError,
   type UserAccount,
+  withAuthorizedContext,
 } from "alepha/security";
 import {
   BadRequestError,
@@ -1218,7 +1219,9 @@ export class SessionService {
         sessionId: session.id,
         userId: session.userId,
       });
-      await this.sessions(userRealmName).deleteById(session.id);
+      await withAuthorizedContext(this.alepha, () =>
+        this.sessions(userRealmName).deleteById(session.id),
+      );
       throw new UnauthorizedError("Session expired");
     }
 
@@ -1238,7 +1241,9 @@ export class SessionService {
           idleMs: idleSince,
           thresholdMs: idleMs,
         });
-        await this.sessions(userRealmName).deleteById(session.id);
+        await withAuthorizedContext(this.alepha, () =>
+          this.sessions(userRealmName).deleteById(session.id),
+        );
         throw new UnauthorizedError("Session expired");
       }
     }
@@ -1267,17 +1272,23 @@ export class SessionService {
         userId: user.id,
         sessionId: session.id,
       });
-      await this.sessions(userRealmName).deleteById(session.id);
+      await withAuthorizedContext(this.alepha, () =>
+        this.sessions(userRealmName).deleteById(session.id),
+      );
       throw new UnauthorizedError("Account disabled");
     }
 
     // Auto-promote to admin if configured (handles "I promote you admin" case)
-    await this.ensureAdminRole(user, userRealmName);
+    await withAuthorizedContext(this.alepha, () =>
+      this.ensureAdminRole(user, userRealmName),
+    );
 
     // Update lastUsedAt, sliding-window for idle timeout enforcement.
-    await this.sessions(userRealmName).updateById(session.id, {
-      lastUsedAt: now.toISOString(),
-    });
+    await withAuthorizedContext(this.alepha, () =>
+      this.sessions(userRealmName).updateById(session.id, {
+        lastUsedAt: now.toISOString(),
+      }),
+    );
 
     this.log.debug("Session refreshed", {
       sessionId: session.id,
