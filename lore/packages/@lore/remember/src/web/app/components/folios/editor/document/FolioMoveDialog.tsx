@@ -75,8 +75,8 @@ const FolioMoveDialog = (props: FolioMoveDialogProps): ReactElement => {
           <button
             type="button"
             onClick={() => setPicked("__root__")}
-            className={`hover:bg-hover flex w-full items-center gap-2 px-3 py-2 text-left text-sm ${
-              selectedId === "__root__" ? "bg-muted" : ""
+            className={`hover:bg-hover-weak flex w-full items-center gap-2 px-3 py-2 text-left text-sm ${
+              selectedId === "__root__" ? "bg-hover font-medium" : ""
             }`}
           >
             <Folder className="text-muted-foreground size-4" />
@@ -92,8 +92,8 @@ const FolioMoveDialog = (props: FolioMoveDialogProps): ReactElement => {
               key={d.id}
               type="button"
               onClick={() => setPicked(d.id)}
-              className={`hover:bg-hover flex w-full items-center gap-2 px-3 py-2 text-left text-sm ${
-                selectedId === d.id ? "bg-muted" : ""
+              className={`hover:bg-hover-weak flex w-full items-center gap-2 px-3 py-2 text-left text-sm ${
+                selectedId === d.id ? "bg-hover font-medium" : ""
               }`}
             >
               <Folder className="text-primary size-4" />

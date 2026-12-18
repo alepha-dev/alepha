@@ -190,7 +190,7 @@ A class holding an `$action`, a `$page` or a `$tool` is created on its first req
 
 ### React components
 
-⚠️ These are enforced by review: `check:conventions` checks none of them here.
+`yarn check:conventions` enforces arrow components, non-destructured `props: <Name>Props` exported in the same file, one component per file, `Context exemption:` comments on `createContext`, `loading` on busy `<Button>` controls, and hover/focus/highlighted/selected surface tokens (`bg-hover` / `bg-hover-weak`, never `bg-accent` or `bg-muted`). `alepha check` enforces no `window.confirm()` / `alert()` / `prompt()`. The remaining layout and control rules below are enforced by review.
 
 - **Surfaces, three rules** (the note above `chrome` in `@alepha/ui`'s `styles.css`): content is `bg-card` (one exception: a `PlateLayout` body under folder tabs takes the shell header's `bg-background`, so header, tabs and body read as one surface with their cards on top); chrome (rails, lists that frame content, headers, toolbars, footers) is `chrome`; a selected item is `bg-hover` with `font-medium`, a hovered one `bg-hover-weak`. Never `bg-background`, `bg-accent` or `bg-muted` to mark a state: `accent` equals `muted` in dark, and `background` is a black hole there. Fields stay `bg-background` with a border. Check a change in light AND dark.
 - **One component per file.** An extracted inner `Header` of `ParentComponent.tsx` becomes `ParentComponentHeader.tsx`. The exemption is a compound family whose parts only make sense together.

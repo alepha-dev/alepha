@@ -107,7 +107,7 @@ export const AccountPasswordDialog = (props: AccountPasswordDialogProps) => {
           const { otherSessionsRevoked } = await passwordApi.changeMyPassword({
             body: { currentPassword, newPassword: password },
           });
-          toaster.show(
+          toaster.success(
             otherSessionsRevoked > 0
               ? tr("account.password.changedWithSessions", {
                   count: otherSessionsRevoked,
@@ -118,7 +118,6 @@ export const AccountPasswordDialog = (props: AccountPasswordDialogProps) => {
                   },
                 })
               : tr("account.password.changed", { default: "Password changed" }),
-            "success",
           );
         } else {
           let proof: PasskeyProof | undefined;
@@ -132,9 +131,8 @@ export const AccountPasswordDialog = (props: AccountPasswordDialogProps) => {
             proof = { assertion: assertion.value as PasskeyProof["assertion"] };
           }
           await identityApi.setMyFirstPassword({ body: { password, proof } });
-          toaster.show(
+          toaster.success(
             tr("account.password.set", { default: "Password set" }),
-            "success",
           );
         }
         await props.onDone?.();
@@ -159,11 +157,10 @@ export const AccountPasswordDialog = (props: AccountPasswordDialogProps) => {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (password !== confirmPassword) {
-      toaster.show(
+      toaster.error(
         tr("account.password.mismatch", {
           default: "The two passwords do not match",
         }),
-        "danger",
       );
       return;
     }

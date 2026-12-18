@@ -205,7 +205,7 @@ export const useAssistantChat = (
   const messageApi = useClient<ChatMessageController>();
   const hub = useInject(ChatFeedHub);
   const alepha = useAlepha();
-  const router = useRouter<any>();
+  const router = useRouter();
   const queries = useQueryClient();
 
   const [conversationId, setConversationId] = useState<string | undefined>();

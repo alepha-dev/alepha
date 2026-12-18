@@ -31,7 +31,7 @@ export const DataTableGroupRow = (props: DataTableGroupRowProps) => (
   <TableRow
     data-slot="data-table-group"
     data-group={props.groupKey}
-    className="bg-muted/40 hover:bg-muted/60"
+    className="bg-muted/40 hover:bg-hover-weak"
   >
     <TableCell
       colSpan={props.colSpan}

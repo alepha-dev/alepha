@@ -7,7 +7,9 @@ import EpicCreateSheet from "./EpicCreateSheet.tsx";
  * New epic, from the header's "+" menu (registered by `WorkShell`, #E75,
  * #Q2624). Opens the epic it made.
  */
-const EpicCreateMenuSheet = (props: ProjectCreateDialogProps) => {
+export type EpicCreateMenuSheetProps = ProjectCreateDialogProps;
+
+const EpicCreateMenuSheet = (props: EpicCreateMenuSheetProps) => {
   const router = useRouter();
 
   return (

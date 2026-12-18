@@ -119,7 +119,7 @@ const FolioInspector = (props: FolioInspectorProps): ReactElement => {
             className={cn(
               "flex h-6.5 items-center rounded-md px-2.5 text-xs font-medium transition-colors",
               tab === t.id
-                ? "bg-accent text-foreground"
+                ? "bg-hover text-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >

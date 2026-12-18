@@ -1,5 +1,4 @@
 import { Button, Card, CardContent, Stepper, useToast } from "@alepha/ui";
-import { Control } from "@alepha/ui/form";
 import { useSettingsDialog } from "@alepha/ui/settings";
 import { z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
@@ -21,31 +20,26 @@ import {
   BarChart3,
   BookOpen,
   Bot,
-  Check,
   Hammer,
-  LoaderCircle,
-  SquareCheckBig,
-  Tag,
-  X,
   MessagesSquare,
+  SquareCheckBig,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { ProjectController } from "../../../../api/controllers/ProjectController.ts";
-import {
-  type CapabilityKey,
-  GENERAL_CAPABILITY_KEYS,
-} from "../../../../api/schemas/capabilityKeySchema.ts";
-import type {
-  CapabilityDescriptor,
-  CapabilityOptionDescriptor,
-} from "../../../../api/schemas/CapabilityRegistry.ts";
+import type { CapabilityKey } from "../../../../api/schemas/capabilityKeySchema.ts";
 import { projectTitleSchema } from "../../../../api/schemas/projectTitleSchema.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import { capabilityRegistry as registry } from "../../helpers/capabilityRegistry.ts";
 import { storeHomeOverview } from "../../helpers/homeOverviewWrite.ts";
 import PageHeader from "../shared/header/PageHeader.tsx";
 import ProjectCreateBackdrop from "./ProjectCreateBackdrop.tsx";
+import ProjectCreateBuildingScreen from "./ProjectCreateBuildingScreen.tsx";
+import ProjectCreateStepCapabilities from "./ProjectCreateStepCapabilities.tsx";
+import ProjectCreateStepName, {
+  type ProjectCreateStepNameProps,
+} from "./ProjectCreateStepName.tsx";
+import ProjectCreateStepSetup from "./ProjectCreateStepSetup.tsx";
 
 const MIN_BUILD_DURATION_MS = 1500;
 
@@ -56,7 +50,7 @@ const MIN_BUILD_DURATION_MS = 1500;
  * importable by the server. Keyed by the same enum, so a fifth capability is
  * one entry here and one declaration there.
  */
-const CAPABILITY_ICONS: Record<
+export const CAPABILITY_ICONS: Record<
   CapabilityKey,
   React.ComponentType<{ className?: string }>
 > = {
@@ -280,7 +274,7 @@ const ProjectCreate = () => {
       : nameResult?.reason === "reserved"
         ? tr("project.create.name.reserved")
         : undefined);
-  const nameStatus: StepNameProps["nameStatus"] = nameError
+  const nameStatus: ProjectCreateStepNameProps["nameStatus"] = nameError
     ? "unavailable"
     : !titleValid
       ? undefined
@@ -370,7 +364,7 @@ const ProjectCreate = () => {
       <div className="bg-background relative isolate flex h-screen w-full flex-col items-center justify-center">
         <ProjectCreateBackdrop />
         <PageHeader showHome={false} />
-        <BuildingScreen message={tr("project.create.building")} />
+        <ProjectCreateBuildingScreen message={tr("project.create.building")} />
       </div>
     );
   }
@@ -418,7 +412,7 @@ const ProjectCreate = () => {
                 className="animate-in fade-in slide-in-from-right-2 flex flex-col gap-5 duration-300"
               >
                 {activeStep === 1 && (
-                  <StepName
+                  <ProjectCreateStepName
                     title={tr("project.create.step.name")}
                     nameLabel={tr("project.create.name")}
                     nameHelper={tr("project.create.name.helper")}
@@ -428,7 +422,7 @@ const ProjectCreate = () => {
                   />
                 )}
                 {activeStep === 2 && (
-                  <StepCapabilities
+                  <ProjectCreateStepCapabilities
                     title={tr("project.create.step.capabilities")}
                     helper={tr("project.create.step.capabilities.helper")}
                     capabilities={registry.all()}
@@ -440,7 +434,7 @@ const ProjectCreate = () => {
                   />
                 )}
                 {activeStep === 3 && hasSetup && (
-                  <StepSetup
+                  <ProjectCreateStepSetup
                     title={tr("project.create.step.setup")}
                     helper={tr("project.create.step.setup.helper")}
                     sections={setupSections.map((key) => ({
@@ -533,249 +527,3 @@ const ProjectCreate = () => {
 };
 
 export default ProjectCreate;
-
-interface StepNameProps {
-  title: string;
-  nameLabel: string;
-  nameHelper: string;
-  /**
-   * Why the typed name is refused, drawn as the field's error.
-   */
-  nameError?: string;
-  /**
-   * Whether the typed name is free, drawn at the right end of the field.
-   * Absent while the title is too short or malformed to be asked about.
-   */
-  nameStatus?: "checking" | "available" | "unavailable";
-  input: any;
-}
-
-const StepName = (props: StepNameProps) => {
-  return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold tracking-tight">{props.title}</h1>
-      <Control
-        input={props.input}
-        icon={Tag}
-        label={props.nameLabel}
-        description={props.nameHelper}
-        error={props.nameError}
-        trailing={
-          props.nameStatus === "checking" ? (
-            <LoaderCircle className="text-muted-foreground size-4 animate-spin" />
-          ) : props.nameStatus === "available" ? (
-            <Check className="text-success-text size-4" />
-          ) : props.nameStatus === "unavailable" ? (
-            <X className="text-danger-text size-4" />
-          ) : undefined
-        }
-      />
-    </div>
-  );
-};
-
-interface StepCapabilitiesProps {
-  title: string;
-  helper: string;
-  capabilities: CapabilityDescriptor[];
-  enabled: CapabilityKey[];
-  onToggle: (key: CapabilityKey) => void;
-  generalLabel: string;
-  pillarsLabel: string;
-  tr: (key: never) => string;
-}
-
-/**
- * "What is this project?" - the question the old step 3 never asked.
- *
- * It offered Folios, Kanban and Releases: one product, one *view* of quests,
- * and one *grouping* of quests, with nothing on screen saying what Lore is
- * for. These are the surfaces, and the reader picks the ones they came
- * for: General first (Activity, Chat, Reports), then the pillars, the same
- * layout as Settings > General > Capabilities (#Q4007).
- */
-const StepCapabilities = (props: StepCapabilitiesProps) => {
-  const general = GENERAL_CAPABILITY_KEYS.map((key) =>
-    props.capabilities.find((it) => it.key === key),
-  ).filter((it) => it !== undefined);
-  const groups = [
-    { key: "general", label: props.generalLabel, items: general },
-    {
-      key: "pillars",
-      label: props.pillarsLabel,
-      items: props.capabilities.filter((it) => it.group === "pillar"),
-    },
-  ];
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-bold tracking-tight">{props.title}</h1>
-        <p className="text-muted-foreground text-sm">{props.helper}</p>
-      </div>
-      {groups.map((group) => (
-        <div
-          key={group.key}
-          className="flex flex-col gap-2"
-          data-testid={`capability-group-${group.key}`}
-        >
-          <span className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-            {group.label}
-          </span>
-          {group.items.map((capability) => (
-            <ModuleToggle
-              key={capability.key}
-              icon={CAPABILITY_ICONS[capability.key]}
-              label={props.tr(capability.labelKey as never)}
-              helper={props.tr(capability.descriptionKey as never)}
-              checked={props.enabled.includes(capability.key)}
-              onChange={() => props.onToggle(capability.key)}
-            />
-          ))}
-        </div>
-      ))}
-    </div>
-  );
-};
-
-interface StepSetupProps {
-  title: string;
-  helper: string;
-  sections: Array<{
-    key: CapabilityKey;
-    capability: CapabilityDescriptor;
-    options: CapabilityOptionDescriptor[];
-  }>;
-  values: Record<string, Record<string, boolean>>;
-  onToggle: (key: CapabilityKey, option: string) => void;
-  soonLabel: string;
-  tr: (key: never) => string;
-}
-
-/**
- * "Set it up" - one section per enabled capability that has something to ask.
- *
- * ⚠️ A capability with no wizard options contributes nothing, which is what
- * lets a Remember-only project skip this step entirely rather than see an
- * empty screen. That is also what makes the step count variable, and the
- * button below carries a React 19 hazard because of it.
- */
-const StepSetup = (props: StepSetupProps) => {
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-bold tracking-tight">{props.title}</h1>
-        <p className="text-muted-foreground text-sm">{props.helper}</p>
-      </div>
-      {props.sections.map((section) => (
-        <div key={section.key} className="flex flex-col gap-2">
-          <span className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-            {props.tr(section.capability.labelKey as never)}
-          </span>
-          {section.options.map((option) => (
-            <ModuleToggle
-              key={option.key}
-              icon={CAPABILITY_ICONS[section.key]}
-              label={props.tr(option.labelKey as never)}
-              helper={props.tr(option.descriptionKey as never)}
-              checked={props.values[section.key]?.[option.key] === true}
-              onChange={() => props.onToggle(section.key, option.key)}
-              // Rendered disabled rather than hidden: the wizard is where
-              // someone decides what Lore is for, and hiding Deploy means the
-              // reader who deploys elsewhere never learns Lore will do it.
-              disabled={option.soon}
-              badge={option.soon ? props.soonLabel : undefined}
-            />
-          ))}
-        </div>
-      ))}
-    </div>
-  );
-};
-
-interface ModuleToggleProps {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  helper: string;
-  checked: boolean;
-  onChange: () => void;
-  disabled?: boolean;
-  /**
-   * A chip beside the label, for an option that exists but is not shipped.
-   */
-  badge?: string;
-}
-
-const ModuleToggle = (props: ModuleToggleProps) => {
-  const Icon = props.icon;
-  return (
-    <button
-      type="button"
-      onClick={props.onChange}
-      aria-pressed={props.checked}
-      disabled={props.disabled}
-      className={`flex items-start gap-3 rounded-lg border p-4 text-left transition-all ${
-        props.disabled
-          ? "border-border opacity-60"
-          : props.checked
-            ? "border-primary bg-primary/5 ring-primary/30 ring-1"
-            : "border-border hover:border-border-hover hover:bg-hover"
-      }`}
-    >
-      <div
-        className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-md ${
-          props.checked
-            ? "bg-primary/10 text-primary"
-            : "bg-muted text-muted-foreground"
-        }`}
-      >
-        <Icon className="size-4" />
-      </div>
-      <div className="flex flex-1 flex-col gap-0.5">
-        <span className="flex items-center gap-2 text-sm font-semibold">
-          {props.label}
-          {props.badge ? (
-            <span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-[10px] font-medium uppercase">
-              {props.badge}
-            </span>
-          ) : null}
-        </span>
-        <span className="text-muted-foreground text-xs">{props.helper}</span>
-      </div>
-      <div
-        aria-hidden="true"
-        className={`mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full px-0.5 transition-colors ${
-          props.checked ? "bg-primary" : "bg-muted"
-        }`}
-      >
-        <span
-          className={`bg-background block size-4 rounded-full transition-transform ${
-            props.checked ? "translate-x-4" : "translate-x-0"
-          }`}
-        />
-      </div>
-    </button>
-  );
-};
-
-interface BuildingScreenProps {
-  message: string;
-}
-
-const BuildingScreen = (props: BuildingScreenProps) => {
-  return (
-    <div className="flex flex-col items-center gap-6">
-      <div
-        className="text-primary"
-        style={{
-          animation: "1s ease-in-out infinite hammerSwing",
-          transformOrigin: "50% 80%",
-        }}
-      >
-        <Hammer className="size-16" />
-      </div>
-      <p className="text-muted-foreground text-base font-medium tracking-wide">
-        {props.message}
-      </p>
-    </div>
-  );
-};

@@ -100,7 +100,7 @@ export const ButtonTheme = (props: ButtonThemeProps) => {
               onClick={() => setTheme(t.id)}
               className={cn(
                 "flex w-full items-center gap-2.5 px-2 py-1.5 text-sm",
-                theme === t.id && "bg-accent",
+                theme === t.id && "bg-hover font-medium",
               )}
             >
               {t.swatch && <ButtonThemeSwatch colors={t.swatch} />}

@@ -235,3 +235,49 @@ export const checkBusyButtons = (files: string[]): string[] => {
 
   return violations;
 };
+
+const INTERACTIVE_SURFACE_TOKEN =
+  /\b(?:hover|focus|focus-visible|active|data-highlighted|data-\[selected\]|data-\[active\]|data-\[state=open\]|data-open|group-hover(?:\/[\w-]+)?|group-data-\[selected\](?:\/[\w-]+)?):bg-(?:accent|muted)(?:\/\d+)?(?![\w-])/;
+
+/**
+ * Interactive hover, focus, highlighted, and selected states must use
+ * `bg-hover` / `bg-hover-weak`, never `bg-accent` or `bg-muted` (in dark mode
+ * `accent` equals `muted`, so hovered or selected items vanish against muted
+ * surfaces — see `@alepha/ui/src/styles.css` and AGENTS.md, Surfaces).
+ *
+ * A genuine exception carries `// Surface token exemption: <reason>` on the
+ * line above or at the end of the line.
+ */
+export const checkSurfaceTokens = (files: string[]): string[] => {
+  const violations: string[] = [];
+
+  for (const file of files) {
+    const raw = readFileSync(file, "utf8");
+    const lines = raw.split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i] ?? "";
+      const trimmed = line.trim();
+      if (
+        trimmed.startsWith("//") ||
+        trimmed.startsWith("*") ||
+        trimmed.startsWith("/*")
+      ) {
+        continue;
+      }
+      const match = INTERACTIVE_SURFACE_TOKEN.exec(line);
+      if (!match) continue;
+      const prev = lines[i - 1] ?? "";
+      if (
+        line.includes("Surface token exemption:") ||
+        prev.includes("Surface token exemption:")
+      ) {
+        continue;
+      }
+      violations.push(
+        `  ${file}:${i + 1}\n    → \`${match[0]}\` on an interactive state; use \`bg-hover\` (selected/highlighted/focused) or \`bg-hover-weak\` (hover) instead`,
+      );
+    }
+  }
+
+  return violations;
+};

@@ -193,7 +193,7 @@ export const AdminFilesUsageCard = (props: AdminFilesUsageCardProps) => {
                   <button
                     type="button"
                     data-legend-bucket={bucket.bucket}
-                    className="focus-visible:ring-ring/50 hover:bg-muted -mx-1 flex min-h-6 items-center gap-1.5 rounded-sm px-1 text-sm outline-none focus-visible:ring-[3px]"
+                    className="focus-visible:ring-ring/50 hover:bg-hover-weak -mx-1 flex min-h-6 items-center gap-1.5 rounded-sm px-1 text-sm outline-none focus-visible:ring-[3px]"
                     {...hover(bucket)}
                   />
                 }

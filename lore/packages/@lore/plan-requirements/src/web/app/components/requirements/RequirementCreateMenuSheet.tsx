@@ -9,7 +9,9 @@ import RequirementSheet from "./RequirementSheet.tsx";
  * `RequirementsShell`). Opens the requirement it made, as New use case and
  * New persona do.
  */
-const RequirementCreateMenuSheet = (props: ProjectCreateDialogProps) => {
+export type RequirementCreateMenuSheetProps = ProjectCreateDialogProps;
+
+const RequirementCreateMenuSheet = (props: RequirementCreateMenuSheetProps) => {
   // A page of this package, named by string from a registry-driven menu.
   const router = useRouter<any>();
   const queries = useQueryClient();

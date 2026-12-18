@@ -10,7 +10,9 @@ import AppCreateDialog from "./AppCreateDialog.tsx";
  * from the header and landing back where you started is the shape that makes
  * people click twice.
  */
-const AppCreateMenuDialog = (props: ProjectCreateDialogProps) => {
+export type AppCreateMenuDialogProps = ProjectCreateDialogProps;
+
+const AppCreateMenuDialog = (props: AppCreateMenuDialogProps) => {
   const router = useRouter();
 
   return (

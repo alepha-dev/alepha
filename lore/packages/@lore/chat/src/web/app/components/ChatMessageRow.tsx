@@ -316,7 +316,9 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
                   }
                   className={cn(
                     "rounded-full border px-2 py-0.5 text-xs",
-                    mine ? "border-primary bg-primary/10" : "hover:bg-accent",
+                    mine
+                      ? "border-primary bg-primary/10"
+                      : "hover:bg-hover-weak",
                   )}
                 >
                   {reaction.emoji} {reaction.userIds.length}
@@ -349,7 +351,7 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
                     key={emoji}
                     type="button"
                     aria-label={emoji}
-                    className="hover:bg-accent rounded-md px-1.5 py-1 text-base"
+                    className="hover:bg-hover-weak rounded-md px-1.5 py-1 text-base"
                     onClick={() => props.onReact?.(emoji)}
                   >
                     {emoji}

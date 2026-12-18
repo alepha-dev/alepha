@@ -11,11 +11,15 @@ export interface ReplicaHealth {
   restarts: number;
 }
 
+export interface ReplicaBadgesProps {
+  replicas?: ReplicaHealth[];
+}
+
 /**
  * The replicas of an app running several: how many serve (`3/3 healthy`),
  * then one chip per replica. Nothing for an app running one.
  */
-const ReplicaBadges = (props: { replicas?: ReplicaHealth[] }) => {
+const ReplicaBadges = (props: ReplicaBadgesProps) => {
   const { tr } = useI18n();
   const replicas = props.replicas ?? [];
   if (replicas.length < 2) {

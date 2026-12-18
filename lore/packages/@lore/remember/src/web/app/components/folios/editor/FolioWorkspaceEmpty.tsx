@@ -60,9 +60,7 @@ const EMPTY_STATE_ACTION_STATE: FolioActionState = {
  * Distinct from create mode, which has an empty but real document to type
  * into. It renders inside `FolioWorkspaceShell`, from `FoliosLayout`.
  */
-const FolioWorkspaceEmpty = (
-  _props: FolioWorkspaceEmptyProps,
-): ReactElement => {
+const FolioWorkspaceEmpty = (): ReactElement => {
   const shell = use(FolioWorkspaceShellContext);
   if (!shell) {
     throw new AlephaError(

@@ -14,7 +14,9 @@ import { PERSONA_KIND_LABEL_KEYS } from "./personaKindLabels.ts";
  * A persona's hover card (#E153): its reference, name, kind and one-line
  * role.
  */
-const PersonaReferencePreview = (props: WikiLinkPreviewProps) => {
+export type PersonaReferencePreviewProps = WikiLinkPreviewProps;
+
+const PersonaReferencePreview = (props: PersonaReferencePreviewProps) => {
   const personaApi = useClient<PersonaController>();
   const { tr } = useI18n();
   const { projectId, id } = props;

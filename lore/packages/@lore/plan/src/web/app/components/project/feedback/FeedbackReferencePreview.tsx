@@ -11,7 +11,9 @@ import type { FeedbackController } from "../../../../../api/controllers/Feedback
 /**
  * A feedback item's hover card: its reference, title and status.
  */
-const FeedbackReferencePreview = (props: WikiLinkPreviewProps) => {
+export type FeedbackReferencePreviewProps = WikiLinkPreviewProps;
+
+const FeedbackReferencePreview = (props: FeedbackReferencePreviewProps) => {
   const { tr } = useI18n();
   const feedbackApi = useClient<FeedbackController>();
   const { projectId, id } = props;

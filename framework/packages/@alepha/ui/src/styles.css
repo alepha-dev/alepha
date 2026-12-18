@@ -1279,7 +1279,7 @@ html[data-sidebar="collapsed"]
   }
 
   [data-slot="tree-view-row"]:focus-visible {
-    @apply bg-muted/60;
+    @apply bg-hover-weak;
   }
 
   /* Indent guides: one hairline per ancestor level, a repeating gradient

@@ -14,7 +14,9 @@ import { USE_CASE_STATUS_LABEL_KEYS } from "./useCaseLabels.ts";
  * A use case's hover card (#E153): its reference, title, status, actors and
  * how many criteria it holds.
  */
-const UseCaseReferencePreview = (props: WikiLinkPreviewProps) => {
+export type UseCaseReferencePreviewProps = WikiLinkPreviewProps;
+
+const UseCaseReferencePreview = (props: UseCaseReferencePreviewProps) => {
   const useCaseApi = useClient<UseCaseController>();
   const { tr } = useI18n();
   const { projectId, id } = props;

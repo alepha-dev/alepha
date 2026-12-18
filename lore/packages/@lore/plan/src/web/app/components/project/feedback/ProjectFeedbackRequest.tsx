@@ -783,7 +783,7 @@ const ProjectFeedbackRequest = () => {
                                 type="button"
                                 onClick={() => removeAttachment(a.id)}
                                 aria-label={tr("discussion.removeAttachment")}
-                                className="bg-background border-border text-muted-foreground hover:bg-muted hover:text-foreground absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border shadow-sm transition-colors"
+                                className="bg-background border-border text-muted-foreground hover:bg-hover-weak hover:text-foreground absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border shadow-sm transition-colors"
                               >
                                 <X className="size-3" />
                               </button>

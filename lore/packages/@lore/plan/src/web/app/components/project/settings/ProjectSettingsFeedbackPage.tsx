@@ -103,7 +103,7 @@ const ProjectSettingsFeedbackPage = () => {
               <Button
                 variant="outlined"
                 size="sm"
-                disabled={withdraw.loading}
+                loading={withdraw.loading}
                 onClick={() => void withdraw.run(reporter)}
                 data-testid="trusted-reporter-withdraw"
               >

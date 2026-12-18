@@ -150,6 +150,7 @@ const ProjectSettingsGitHubSection = () => {
                 type="button"
                 variant="outlined"
                 intent="danger"
+                loading={disconnect.loading}
                 disabled={busy}
                 onClick={() => disconnect.run()}
                 data-testid="project-settings-github-disconnect"

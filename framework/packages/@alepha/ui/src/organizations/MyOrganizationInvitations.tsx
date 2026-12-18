@@ -116,11 +116,10 @@ export const MyOrganizationInvitations = (
           });
         }
         await invitations.refetch();
-        toaster.show(
+        toaster.warning(
           tr("organizations.invitations.declined", {
             default: "Invitation declined",
           }),
-          "warning",
         );
       },
     },

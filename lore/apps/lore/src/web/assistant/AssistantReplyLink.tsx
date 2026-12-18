@@ -26,7 +26,7 @@ export interface AssistantReplyLinkProps {
  * - anything else renders as its text, unlinked.
  */
 const AssistantReplyLink = (props: AssistantReplyLinkProps) => {
-  const router = useRouter<any>();
+  const router = useRouter();
   const href = props.href ?? "";
 
   if (href.startsWith(AssistantReplyLink.docsRoot)) {

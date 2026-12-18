@@ -16,7 +16,9 @@ import { type EpicStatus, STATUS_LABEL_KEYS } from "./epicStatus.ts";
  * `in_progress` is a stored value, not something to show a reader. The
  * rollup is `completed / total` quests, the one the Epics list shows.
  */
-const EpicReferencePreview = (props: WikiLinkPreviewProps) => {
+export type EpicReferencePreviewProps = WikiLinkPreviewProps;
+
+const EpicReferencePreview = (props: EpicReferencePreviewProps) => {
   const epicApi = useClient<EpicController>();
   const { tr } = useI18n();
   const { projectId, id } = props;

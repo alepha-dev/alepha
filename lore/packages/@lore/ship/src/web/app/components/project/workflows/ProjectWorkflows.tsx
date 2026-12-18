@@ -220,7 +220,7 @@ const ProjectWorkflows = () => {
                             <Button
                               size="sm"
                               variant="minimal"
-                              disabled={act.loading}
+                              loading={act.loading}
                               title={tr("workflows.cancelRun")}
                               aria-label={tr("workflows.cancelRun")}
                               onClick={() => void act.run(run, "cancel")}
@@ -233,7 +233,7 @@ const ProjectWorkflows = () => {
                                 <Button
                                   size="sm"
                                   variant="minimal"
-                                  disabled={act.loading}
+                                  loading={act.loading}
                                   onClick={() => void act.run(run, "failed")}
                                 >
                                   {tr("workflows.rerunFailed")}
@@ -242,7 +242,7 @@ const ProjectWorkflows = () => {
                               <Button
                                 size="sm"
                                 variant="minimal"
-                                disabled={act.loading}
+                                loading={act.loading}
                                 title={tr("workflows.rerun")}
                                 aria-label={tr("workflows.rerun")}
                                 onClick={() => void act.run(run, "rerun")}
