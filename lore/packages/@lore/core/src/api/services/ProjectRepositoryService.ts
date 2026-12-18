@@ -508,18 +508,21 @@ export class ProjectRepositoryService {
 
   /**
    * Whether a recorded URL may be a pull request on some forge Lore knows:
-   * GitHub's `/pull/<n>` or GitLab's `/-/merge_requests/<iid>`. A cheap test
-   * that spares a read when nothing recorded is one.
+   * GitHub's `/pull/<n>`, GitLab's `/-/merge_requests/<iid>`, or Lore Git's
+   * `/code/<repo>/pulls/<n>`. A cheap test that spares a read when nothing
+   * recorded is one.
    */
   looksLikePullRequest(url: string): boolean {
-    return /\/pull\/\d+|\/-\/merge_requests\/\d+/.test(url);
+    return /\/pull\/\d+|\/-\/merge_requests\/\d+|\/code\/[^/]+\/pulls\/\d+/.test(
+      url,
+    );
   }
 
   /**
    * The number of the pull request (a GitLab merge request's `iid`) a
    * recorded URL names on this row's repository, now or under a former
-   * name, or undefined (#E208): a URL of another forge, host or repository
-   * names nothing here, whatever its number.
+   * name, or undefined (#E208, #E225): a URL of another forge, host or
+   * repository names nothing here, whatever its number.
    */
   pullRequestNumberOf(row: ProjectRepository, raw: string): number | undefined {
     const url = raw.trim();
@@ -532,6 +535,14 @@ export class ProjectRepositoryService {
     }
     const base = `${row.baseUrl.replace(/\/+$/, "")}/`;
     if (!url.toLowerCase().startsWith(base.toLowerCase())) return undefined;
+    if (row.codeProvider === "lore") {
+      const match = /^([^/]+)\/code\/([^/]+)\/pulls\/(\d+)(?:[/?#]|$)/.exec(
+        url.slice(base.length),
+      );
+      return match && this.names(row, `${match[1]}/${match[2]}`)
+        ? Number(match[3])
+        : undefined;
+    }
     const match = /^(.+?)\/-\/merge_requests\/(\d+)(?:[/?#]|$)/.exec(
       url.slice(base.length),
     );

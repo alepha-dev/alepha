@@ -108,7 +108,8 @@ export class PlanGitHubTrail {
       branch: change.row.headRef,
     });
     if (refs.quests.length === 0 && refs.epics.length === 0) return;
-    const by = await this.memberOf(change.row.authorGithubId);
+    const by =
+      change.actorId ?? (await this.memberOf(change.row.authorGithubId));
     const at = this.dateTime.nowISOString();
     const record = {
       url: change.row.url,

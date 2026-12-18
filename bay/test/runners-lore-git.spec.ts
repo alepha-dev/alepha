@@ -62,6 +62,58 @@ describe("Bay runners Lore Git support (#Q5378)", () => {
     ).toThrow(JobSpecError);
   });
 
+  it("accepts pull/<n>/head refs on Lore remotes (with lore token or same-origin loreUrl)", () => {
+    const withToken = parseJobSpec(
+      baseSpec({
+        mcpUrl: "https://lore.alepha.app/mcp",
+        source: {
+          mode: "read",
+          repository: "https://lore.alepha.app/demo/app.git",
+          ref: "pull/17/head",
+        },
+        github: {
+          provider: "lore",
+          host: "lore.alepha.app",
+          username: "lore-job",
+          token: "lgt_eyJyZXBvSWQiOjF9.signature_abcdef1234567890",
+          expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+          botName: "Lore",
+          botEmail: "lore@noreply.lore.alepha.app",
+        },
+      }),
+      "https://lore.alepha.app",
+    );
+    expect(withToken.source?.ref).toBe("pull/17/head");
+
+    const sameOriginNoToken = parseJobSpec(
+      baseSpec({
+        source: {
+          mode: "read",
+          repository: "http://localhost:4312/demo/app.git",
+          ref: "pull/23/head",
+        },
+        github: undefined,
+      }),
+      "http://localhost:4312",
+    );
+    expect(sameOriginNoToken.source?.ref).toBe("pull/23/head");
+
+    expect(() =>
+      parseJobSpec(
+        baseSpec({
+          mcpUrl: "https://lore.alepha.app/mcp",
+          source: {
+            mode: "read",
+            repository: "https://gitlab.example.com/demo/app.git",
+            ref: "pull/5/head",
+          },
+          github: undefined,
+        }),
+        "https://lore.alepha.app",
+      ),
+    ).toThrow(JobSpecError);
+  });
+
   it("uses matching http:// or https:// scheme in GitCredentials.gitEnv and omits gh wrapper", async () => {
     const root = mkdtempSync(join(tmpdir(), "bay-lore-git-creds-"));
     try {

@@ -165,7 +165,7 @@ export class LoreCodeForgeProvider implements CodeForgeProvider {
   }
 
   public pullRequestRef(number: number): string {
-    return `refs/pulls/${number}/head`;
+    return `pull/${number}/head`;
   }
 
   public async verifyWebhook(): Promise<boolean> {

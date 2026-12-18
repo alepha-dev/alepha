@@ -1108,11 +1108,35 @@ export class PlanPrompts {
 
   /**
    * `review-pr`: a read job at the pull request's head, or with `fix` a
-   * write job on its branch (#Q4251).
+   * write job on its branch (#Q4251, #Q5442). On Lore PRs, `fix: true`
+   * resolves the head branch directly from Lore so Bay never invokes
+   * `gh pr view`.
    */
-  protected prepareReviewPr(context: PromptRunContext): PromptRunPlan {
+  protected async prepareReviewPr(
+    context: PromptRunContext,
+  ): Promise<PromptRunPlan> {
     const number = this.numberIn(context, "pullRequest");
     const fix = !!context.options.fix;
+    if (fix) {
+      const connection = await this.repositories.connectionOf(
+        context.projectId,
+      );
+      if (connection?.codeProvider === "lore") {
+        const row = await this.pullRequestStates.byNumber(connection, number);
+        if (!row) {
+          throw new NotFoundError(
+            `Pull request #${number} is not one Lore knows on ${connection.fullPath}`,
+          );
+        }
+        return {
+          source: {
+            mode: "write",
+            branch: row.headRef,
+          },
+          workspace: `pr-${number}`,
+        };
+      }
+    }
     return {
       source: {
         mode: fix ? "write" : "read",

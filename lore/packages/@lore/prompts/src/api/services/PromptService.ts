@@ -19,6 +19,7 @@ import {
   type PromptResource,
   promptPlaceholders,
   renderPromptText,
+  repositoryLinks,
   projects,
 } from "@lore/core/schemas";
 import { $inject, Alepha } from "alepha";
@@ -65,12 +66,20 @@ export class PromptService {
       resolve: async ({ project, value }) => {
         const number = PromptService.numberOf(value);
         if (number === undefined) return undefined;
+        const links = repositoryLinks(
+          project.repositoryUrl,
+          project.repositoryProvider,
+        );
         const repository = (project.repositoryUrl ?? "").replace(/\/+$/, "");
         return {
           fields: {
             number,
             id: number,
-            url: repository ? `${repository}/pull/${number}` : "",
+            url: links
+              ? links.pullRequest(number)
+              : repository
+                ? `${repository}/pull/${number}`
+                : "",
             reference: `pull request #${number}`,
             title: `pull request #${number}`,
           },

@@ -432,6 +432,8 @@ export {
 export {
   pullRequestNumberInUrl,
   pullRequestRepositoryUrl,
+  repositoryLinks,
+  repositoryWebUrl,
 } from "../api/schemas/repositoryForge.ts";
 export {
   CODE_CAPABILITY,
