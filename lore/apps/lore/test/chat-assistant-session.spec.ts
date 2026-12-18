@@ -87,6 +87,7 @@ describe("assistant session metadata, overrides, and rich trace (#Q5417)", () =>
       { params: { projectId: w.projectId }, query: {} },
       { user: w.owner },
     );
+    expect(preTurn.agent).toBe("lore");
     expect(preTurn.runner).toBe("claude");
     expect(preTurn.accountName).toBe("Work Claude");
     expect(preTurn.defaultSource).toBe("read");

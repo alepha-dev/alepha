@@ -5,6 +5,12 @@ import { type Infer, z } from "alepha";
  * for the expanded Lore Bot Harness (#E223, #F1611, #Q5417).
  */
 export const assistantSessionResourceSchema = z.object({
+  /**
+   * The agent this session belongs to (`"lore"` or a project bot's UUID),
+   * returned so reloading `/<project>/agents/<conversationId>` selects the
+   * right bot in the sidebar and header (#Q5579).
+   */
+  agent: z.text().optional(),
   machineSlug: z.text().optional(),
   runner: z.text().optional(),
   /**

@@ -29,6 +29,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 export interface UseAssistantChat extends UseAiChat {
   messages: ChatMessageResource[];
   jobIdByMessageId: Record<string, string>;
+  /**
+   * Aligns the chat's tracked agent scope without wiping the current
+   * conversation, used when loading `/<project>/agents/<conversationId>`
+   * directly for a project bot (#Q5579).
+   */
+  adoptAgent: (agentId: string | undefined) => void;
   sendWithFiles: (
     message: string,
     files: AiChatFile[],
@@ -643,6 +649,14 @@ export const useAssistantChat = (
     void stopAction.run();
   }, [stopAction]);
 
+  const adoptAgent = useCallback((nextAgentId: string | undefined) => {
+    prevScope.current = {
+      ...prevScope.current,
+      agentId: nextAgentId,
+    };
+    agentIdRef.current = nextAgentId;
+  }, []);
+
   const answering = sending || view.hasActiveRun;
   // While paused on a confirmation card, `loading` must stay false so the
   // Approve / Deny buttons on the card remain interactive until clicked.
@@ -668,5 +682,6 @@ export const useAssistantChat = (
     open,
     start,
     stop,
+    adoptAgent,
   };
 };

@@ -345,6 +345,7 @@ export class ChatPersonalRoomService {
       runStatus === "running" || runStatus === "paused" ? runStatus : "idle";
 
     return {
+      agent: agentKey,
       ...(host?.slug ? { machineSlug: host.slug } : {}),
       ...(agentCli ? { runner: agentCli } : {}),
       ...(resolved.ok && resolved.account?.name

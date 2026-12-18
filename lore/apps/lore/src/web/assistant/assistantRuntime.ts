@@ -1,0 +1,80 @@
+import type { AiChatItem, AiChatPanelProps } from "@alepha/ui/ai";
+import type { AssistantSessionResource } from "@lore/chat/schemas";
+import { type ReactNode, useSyncExternalStore } from "react";
+
+import type { AssistantAgent } from "./useAssistantAgents.ts";
+import type { UseAssistantChat } from "./useAssistantChat.ts";
+
+/**
+ * Shared runtime snapshot published by the layout-root `AssistantPanel` so
+ * `AiChatFloat`, `AgentsPage`, and `AgentsSidebar` all read and drive the exact
+ * same conversation without duplicating state (#Q5579).
+ */
+export interface AssistantRuntimeSnapshot {
+  project: {
+    id: number;
+    slug: string;
+    title: string;
+  };
+  available: boolean;
+  agents: AssistantAgent[];
+  selectedAgent?: AssistantAgent;
+  selectAgent: (agentId: string | undefined) => void;
+  /**
+   * Syncs the selected agent from a directly loaded conversation (`"lore"` or
+   * bot UUID) without wiping the conversation in `useAssistantChat`.
+   */
+  syncAgentForConversation: (agentKey: string | undefined) => void;
+  chat: UseAssistantChat;
+  session?: AssistantSessionResource;
+  effectiveSource: "read" | "none";
+  restarting: boolean;
+  inspectorOpen: boolean;
+  setInspectorOpen: (open: boolean) => void;
+  toggleInspector: () => void;
+  focusedStepId?: string;
+  focusStep: (stepId: string) => void;
+  panelKey: number;
+  title: string;
+  conversationTitle?: string;
+  panelProps: Omit<
+    AiChatPanelProps,
+    | "emptyHero"
+    | "suggestions"
+    | "maximized"
+    | "hideHeader"
+    | "focusedStepId"
+    | "renderMessageActions"
+  >;
+  expandedEmptyHero: ReactNode;
+  renderMessageActions: (item: AiChatItem) => ReactNode;
+  onRestartWarmSession: () => void;
+  onNewSession: () => void;
+  onOpenConversation: (id: string) => void;
+}
+
+let currentSnapshot: AssistantRuntimeSnapshot | undefined;
+const listeners = new Set<() => void>();
+
+export const publishAssistantRuntime = (
+  snapshot: AssistantRuntimeSnapshot | undefined,
+): void => {
+  currentSnapshot = snapshot;
+  for (const listener of listeners) {
+    listener();
+  }
+};
+
+const subscribe = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+
+const getSnapshot = (): AssistantRuntimeSnapshot | undefined => currentSnapshot;
+
+const getServerSnapshot = (): AssistantRuntimeSnapshot | undefined => undefined;
+
+export const useAssistantRuntime = (): AssistantRuntimeSnapshot | undefined =>
+  useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);

@@ -38,6 +38,18 @@ const scriptAssistant = async (
       allowed: true,
     },
     listAssistantConversations: { items: [] },
+    getAssistantSession: {
+      agent: "lore",
+      machineSlug: "vps-1",
+      runner: "claude",
+      model: "claude-sonnet-5-5",
+      availableModels: [],
+      source: "read",
+      defaultSource: "read",
+      skills: [],
+      warm: true,
+      activeStatus: "idle",
+    },
   };
 
   await page.route("**/api/projects/*/chat/assistant/status", (route) =>
@@ -46,6 +58,9 @@ const scriptAssistant = async (
   await page.route(
     "**/api/projects/*/chat/assistant/conversations**",
     (route) => route.fulfill({ json: scripted.listAssistantConversations }),
+  );
+  await page.route("**/api/projects/*/chat/assistant/session**", (route) =>
+    route.fulfill({ json: scripted.getAssistantSession }),
   );
   // The scripted turn, whichever way the browser sends it.
   const answer = async (payload: { body?: string }) => {
@@ -325,6 +340,74 @@ test.describe("the assistant", () => {
     await page.goto(`/${project.slug}`);
     await page.waitForLoadState("networkidle");
     await expect(page.getByTestId("assistant-button")).toHaveCount(0);
+  });
+
+  test("Agents mode opens on Folio panes by URL, shares the float conversation, and floats back to Project (#Q5579)", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const t = Date.now();
+    await registerAndVerify(page, `agentsmode${t}@example.com`, "GoodPassw0rd");
+    const project = await createProjectViaWizard(page, `AM${t}`.slice(0, 20));
+    await setCapability(page, project.id, "chat", { enabled: true });
+    await scriptAssistant(page, "Checked the repo and everything looks green.");
+
+    await page.goto(`/${project.slug}`);
+    await page.waitForLoadState("networkidle");
+
+    // Start a turn in the floating card.
+    await page.getByTestId("assistant-button").click();
+    const dock = page.getByTestId("ai-chat-float");
+    await expect(dock).toBeVisible();
+    const composer = dock.getByTestId("ai-chat-composer").locator("textarea");
+    await composer.fill("Status check?");
+    await composer.press("Enter");
+    await expect(
+      dock.getByText("Checked the repo and everything looks green."),
+    ).toBeVisible();
+
+    // Expand from the float into Agents mode: URL becomes /agents/<conversationId>,
+    // float closes, Agents sidebar and Folio workspace panes appear.
+    await dock.getByTestId("ai-chat-maximize").click();
+    await page.waitForURL(
+      (url) =>
+        url.pathname ===
+        `/${project.slug}/agents/00000000-0000-4000-8000-000000000001`,
+    );
+    await expect(page.getByTestId("ai-chat-float")).toHaveCount(0);
+    await expect(page.getByTestId("agents-workspace")).toBeVisible();
+    await expect(page.getByTestId("assistant-harness-rail")).toBeVisible();
+    await expect(
+      page.getByTestId("assistant-harness-inspector-pane"),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Checked the repo and everything looks green."),
+    ).toBeVisible();
+
+    // Collapse the inspector to its PaneRail and reopen.
+    await page.getByTestId("assistant-inspector-collapse").click();
+    await expect(
+      page.getByTestId("assistant-harness-inspector-pane"),
+    ).toHaveCount(0);
+    await expect(page.getByTestId("assistant-inspector-rail")).toBeVisible();
+    await page
+      .getByTestId("assistant-inspector-rail")
+      .locator("button")
+      .click();
+    await expect(
+      page.getByTestId("assistant-harness-inspector-pane"),
+    ).toBeVisible();
+
+    // Float returns to Project mode with the same conversation open in the float card.
+    await page.getByTestId("assistant-float-button").click();
+    await page.waitForURL((url) => url.pathname === `/${project.slug}`);
+    await expect(page.getByTestId("ai-chat-float")).toBeVisible();
+    await expect(
+      page
+        .getByTestId("ai-chat-float")
+        .getByText("Checked the repo and everything looks green."),
+    ).toBeVisible();
   });
 });
 

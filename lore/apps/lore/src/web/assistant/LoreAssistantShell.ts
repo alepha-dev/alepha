@@ -1,19 +1,33 @@
 import { ChatAgentUiRegistry } from "@lore/chat/web";
-import { ShellExtensionRegistry } from "@lore/core/web";
+import {
+  canInProject,
+  hasCapability,
+  ProjectShellRegistry,
+  ShellExtensionRegistry,
+} from "@lore/core/web";
 import { $inject } from "alepha";
+import { Bot } from "lucide-react";
 
+import AgentsSidebar from "./AgentsSidebar.tsx";
 import { assistantConfirmCard } from "./assistantConfirmCard.ts";
 import AssistantHeaderButton from "./AssistantHeaderButton.tsx";
+import {
+  assistantActivityAtom,
+  assistantStatusAtom,
+  isAgentsRoute,
+} from "./assistantOpenAtom.ts";
 import AssistantPanel from "./AssistantPanel.tsx";
 import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
 
 /**
- * Puts the assistant in Lore's chrome (#Q3211): its toggle in the header
- * cluster, its panel at the layout's root. Core renders both through
- * `ShellExtensionRegistry` and names neither.
+ * Puts the assistant in Lore's chrome (#Q3211, #Q5579): its toggle in the
+ * header cluster, its root runtime & floating panel, and the Agents sidebar
+ * mode registered in `ProjectShellRegistry`. Core renders all three through
+ * registries and names none of them.
  */
 export class LoreAssistantShell {
   protected readonly shell = $inject(ShellExtensionRegistry);
+  protected readonly projectShell = $inject(ProjectShellRegistry);
   protected readonly chatAgents = $inject(ChatAgentUiRegistry);
 
   constructor() {
@@ -22,6 +36,32 @@ export class LoreAssistantShell {
       component: AssistantHeaderButton,
     });
     this.shell.registerOverlay({ key: "assistant", component: AssistantPanel });
+    this.projectShell.registerMode({
+      key: "agents",
+      labelKey: "project.mode.agents",
+      icon: Bot,
+      order: 20,
+      landingRoute: "projectAgents",
+      activeOn: isAgentsRoute,
+      reads: [assistantStatusAtom, assistantActivityAtom],
+      enabled: (project, context) => {
+        if (
+          !hasCapability(project, "chat") ||
+          !canInProject(project, "chat:read")
+        ) {
+          return false;
+        }
+        const status = context.get(assistantStatusAtom);
+        return status?.projectId === project.id && status.allowed;
+      },
+      dot: (context) => {
+        const activity = context.get(assistantActivityAtom);
+        if (activity === "waiting") return "waiting";
+        if (activity === "running") return "running";
+        return undefined;
+      },
+      sidebar: AgentsSidebar,
+    });
     // `@lore` in a chat room shows the dock's own tool labels and write
     // cards (#Q3956): drawn once, in the app, and lent to chat.
     this.chatAgents.register({

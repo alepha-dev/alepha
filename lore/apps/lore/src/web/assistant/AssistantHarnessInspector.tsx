@@ -1,13 +1,15 @@
-import { Button, cn } from "@alepha/ui";
+import { Button, cn, PaneTabs } from "@alepha/ui";
 import type {
   AssistantSessionResource,
   ChatMessageResource,
 } from "@lore/chat/schemas";
+import { InspectorSection } from "@lore/core/web";
 import {
   ExternalLink,
   FileText,
   FolderGit2,
   Hash,
+  PanelRightClose,
   Paperclip,
   Pencil,
   RefreshCw,
@@ -21,19 +23,18 @@ export interface AssistantHarnessInspectorProps {
   restarting?: boolean;
   onFocusStep: (stepId: string) => void;
   onRestartWarmSession: () => void;
+  /**
+   * Collapses the inspector pane to its `PaneRail` (or closes the narrow Sheet).
+   */
+  onClose?: () => void;
+  closeLabel?: string;
 }
 
 /**
- * Collapsible right inspector of the expanded Lore Bot Harness (#Q5421):
- * - **Touched**: Lore references (`#Q`, `#F`, `#E`, `#P`) and read/edit files
- *   derived client-side from loaded messages; clicking a file focuses and
- *   scrolls to its trace step via `#Q5419`.
- * - **Workspace**: `chat-<sessionId>`, effective `./src` mode, `ref`/`commit`,
- *   and files attached in the conversation.
- * - **Session**: machine, runner, account (`"signed in on the host"` for
- *   host-login runners), model, warm dot, context meter (hidden when no
- *   `contextWindow`), turns/last duration, `machine:read`-gated Host Job link,
- *   and `Restart warm session`.
+ * Right inspector of Agents mode on the Folio workspace's panes (#Q5421,
+ * #Q5579): opened by `PaneTabs` (Touched, Workspace, Session) with a collapse
+ * button in the trailing slot, and titled `InspectorSection`s with plain 30 px
+ * rows on the page background (no bordered cards, no muted micro-labels).
  */
 const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
   const [tab, setTab] = useState<InspectorTab>("touched");
@@ -105,74 +106,71 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
   return (
     <div
       data-testid="assistant-harness-inspector"
-      className="flex h-full min-h-0 flex-col text-xs"
+      className="flex h-full min-h-0 flex-col text-[13px]"
     >
-      <div
-        role="tablist"
+      <PaneTabs
         aria-label="Session inspector"
-        className="border-border flex shrink-0 border-b px-2 pt-2"
-      >
-        {(
-          [
-            { id: "touched", label: "Touched" },
-            { id: "workspace", label: "Workspace" },
-            { id: "session", label: "Session" },
-          ] as const
-        ).map((item) => {
-          const selected = tab === item.id;
-          return (
-            <button
-              key={item.id}
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "touched", label: "Touched" },
+          { id: "workspace", label: "Workspace" },
+          { id: "session", label: "Session" },
+        ]}
+        trailing={
+          props.onClose ? (
+            <Button
               type="button"
-              role="tab"
-              aria-selected={selected}
-              data-testid={`inspector-tab-${item.id}`}
-              onClick={() => setTab(item.id)}
-              className={cn(
-                "hover:bg-hover-weak rounded-t-md px-2.5 py-1.5 text-xs transition-colors",
-                selected
-                  ? "bg-hover text-foreground font-medium"
-                  : "text-muted-foreground",
-              )}
+              variant="minimal"
+              size="icon-sm"
+              aria-label={props.closeLabel ?? "Close session details"}
+              title={props.closeLabel ?? "Close session details"}
+              data-testid="assistant-inspector-collapse"
+              onClick={props.onClose}
             >
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
+              <PanelRightClose className="size-3.5" />
+            </Button>
+          ) : undefined
+        }
+      />
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-3.5">
         {tab === "touched" && (
           <div
             data-testid="inspector-panel-touched"
-            className="flex flex-col gap-4"
+            className="flex flex-col gap-3"
           >
-            <div>
-              <h3 className="text-muted-foreground mb-1.5 text-[11px] font-medium tracking-wide uppercase">
-                Lore items
-              </h3>
+            <InspectorSection title="Lore items">
               {touched.refs.length === 0 ? (
-                <p className="text-muted-foreground">
+                <p className="text-muted-foreground flex min-h-[30px] items-center text-[13px]">
                   No Lore items referenced yet.
                 </p>
               ) : (
-                <ul className="flex flex-wrap gap-1.5">
+                <ul className="flex flex-col">
                   {touched.refs.map((ref) => {
                     const href = referenceHref(props.projectSlug, ref);
+                    const label = ref.replace(/^#/, "");
                     return (
                       <li key={ref}>
                         {href ? (
                           <a
                             href={href}
                             data-testid="inspector-touched-ref"
-                            className="bg-card hover:bg-hover-weak border-border inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[11px]"
+                            className="hover:bg-hover-weak -mx-1.5 flex min-h-[30px] items-center gap-2 rounded-md px-1.5 font-mono text-xs transition-colors"
                           >
-                            <Hash className="size-3" aria-hidden="true" />
-                            {ref.replace(/^#/, "")}
+                            <Hash
+                              className="text-muted-foreground size-3.5 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">{label}</span>
                           </a>
                         ) : (
-                          <span className="bg-card border-border inline-flex items-center rounded border px-2 py-0.5 font-mono text-[11px]">
-                            {ref}
+                          <span className="flex min-h-[30px] items-center gap-2 font-mono text-xs">
+                            <Hash
+                              className="text-muted-foreground size-3.5 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">{label}</span>
                           </span>
                         )}
                       </li>
@@ -180,16 +178,15 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
                   })}
                 </ul>
               )}
-            </div>
+            </InspectorSection>
 
-            <div>
-              <h3 className="text-muted-foreground mb-1.5 text-[11px] font-medium tracking-wide uppercase">
-                Files
-              </h3>
+            <InspectorSection title="Files" separator>
               {touched.files.length === 0 ? (
-                <p className="text-muted-foreground">No files touched yet.</p>
+                <p className="text-muted-foreground flex min-h-[30px] items-center text-[13px]">
+                  No files touched yet.
+                </p>
               ) : (
-                <ul className="flex flex-col gap-1">
+                <ul className="flex flex-col">
                   {touched.files.map((file) => (
                     <li key={file.key}>
                       <button
@@ -199,16 +196,16 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
                         onClick={() =>
                           file.stepId && props.onFocusStep(file.stepId)
                         }
-                        className="hover:bg-hover-weak flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-start font-mono text-[11px] disabled:cursor-default disabled:opacity-70"
+                        className="hover:bg-hover-weak -mx-1.5 flex min-h-[30px] w-[calc(100%+0.75rem)] items-center gap-2 rounded-md px-1.5 text-start font-mono text-xs transition-colors disabled:cursor-default disabled:opacity-70"
                       >
                         {file.kind === "edit" ? (
                           <Pencil
-                            className="text-muted-foreground size-3 shrink-0"
+                            className="text-muted-foreground size-3.5 shrink-0"
                             aria-hidden="true"
                           />
                         ) : (
                           <FileText
-                            className="text-muted-foreground size-3 shrink-0"
+                            className="text-muted-foreground size-3.5 shrink-0"
                             aria-hidden="true"
                           />
                         )}
@@ -220,7 +217,7 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
                   ))}
                 </ul>
               )}
-            </div>
+            </InspectorSection>
           </div>
         )}
 
@@ -229,74 +226,75 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
             data-testid="inspector-panel-workspace"
             className="flex flex-col gap-3"
           >
-            <dl className="flex flex-col gap-2">
-              <div className="flex items-baseline justify-between gap-2">
-                <dt className="text-muted-foreground">Workspace</dt>
-                <dd
-                  data-testid="inspector-workspace-name"
-                  className="truncate font-mono text-[11px]"
-                >
-                  {session?.workspace ?? "Not started yet"}
-                </dd>
-              </div>
-              <div className="flex items-baseline justify-between gap-2">
-                <dt className="text-muted-foreground">Source</dt>
-                <dd
-                  data-testid="inspector-workspace-source"
-                  className="inline-flex items-center gap-1 font-mono text-[11px]"
-                >
-                  <FolderGit2 className="size-3" aria-hidden="true" />
-                  {session?.source === "read"
-                    ? "./src (read)"
-                    : session?.sourceOverride === "none" &&
-                        session.defaultSource === "read"
-                      ? "none (narrowed)"
-                      : "none"}
-                </dd>
-              </div>
-              {session?.ref && (
-                <div className="flex items-baseline justify-between gap-2">
-                  <dt className="text-muted-foreground">Branch</dt>
+            <InspectorSection title="Workspace">
+              <dl className="flex flex-col">
+                <div className="flex min-h-[30px] items-center justify-between gap-2">
+                  <dt className="text-muted-foreground">Workspace</dt>
                   <dd
-                    data-testid="inspector-workspace-ref"
-                    className="truncate font-mono text-[11px]"
+                    data-testid="inspector-workspace-name"
+                    className="truncate font-mono text-xs"
                   >
-                    {session.ref}
+                    {session?.workspace ?? "Not started yet"}
                   </dd>
                 </div>
-              )}
-              {session?.commit && (
-                <div className="flex items-baseline justify-between gap-2">
-                  <dt className="text-muted-foreground">Commit</dt>
+                <div className="flex min-h-[30px] items-center justify-between gap-2">
+                  <dt className="text-muted-foreground">Source</dt>
                   <dd
-                    data-testid="inspector-workspace-commit"
-                    title={session.commit}
-                    className="font-mono text-[11px]"
+                    data-testid="inspector-workspace-source"
+                    className="inline-flex items-center gap-1.5 font-mono text-xs"
                   >
-                    {session.commit.slice(0, 7)}
+                    <FolderGit2 className="size-3.5" aria-hidden="true" />
+                    {session?.source === "read"
+                      ? "./src (read)"
+                      : session?.sourceOverride === "none" &&
+                          session.defaultSource === "read"
+                        ? "none (narrowed)"
+                        : "none"}
                   </dd>
                 </div>
-              )}
-            </dl>
+                {session?.ref && (
+                  <div className="flex min-h-[30px] items-center justify-between gap-2">
+                    <dt className="text-muted-foreground">Branch</dt>
+                    <dd
+                      data-testid="inspector-workspace-ref"
+                      className="truncate font-mono text-xs"
+                    >
+                      {session.ref}
+                    </dd>
+                  </div>
+                )}
+                {session?.commit && (
+                  <div className="flex min-h-[30px] items-center justify-between gap-2">
+                    <dt className="text-muted-foreground">Commit</dt>
+                    <dd
+                      data-testid="inspector-workspace-commit"
+                      title={session.commit}
+                      className="font-mono text-xs"
+                    >
+                      {session.commit.slice(0, 7)}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </InspectorSection>
 
-            <div className="border-border border-t pt-3">
-              <h3 className="text-muted-foreground mb-1.5 text-[11px] font-medium tracking-wide uppercase">
-                Conversation files
-              </h3>
+            <InspectorSection title="Conversation files" separator>
               {touched.attachments.length === 0 ? (
-                <p className="text-muted-foreground">No files sent yet.</p>
+                <p className="text-muted-foreground flex min-h-[30px] items-center text-[13px]">
+                  No files sent yet.
+                </p>
               ) : (
-                <ul className="flex flex-col gap-1">
+                <ul className="flex flex-col">
                   {touched.attachments.map((file) => (
                     <li key={file.id}>
                       <a
                         href={file.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="hover:bg-hover-weak flex items-center gap-1.5 rounded px-1.5 py-1 text-xs"
+                        className="hover:bg-hover-weak -mx-1.5 flex min-h-[30px] items-center gap-2 rounded-md px-1.5 text-[13px] transition-colors"
                       >
                         <Paperclip
-                          className="text-muted-foreground size-3 shrink-0"
+                          className="text-muted-foreground size-3.5 shrink-0"
                           aria-hidden="true"
                         />
                         <span className="min-w-0 flex-1 truncate">
@@ -307,7 +305,7 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
                   ))}
                 </ul>
               )}
-            </div>
+            </InspectorSection>
           </div>
         )}
 
@@ -316,125 +314,129 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
             data-testid="inspector-panel-session"
             className="flex flex-col gap-3"
           >
-            <dl className="flex flex-col gap-2">
-              {session?.machineSlug && (
-                <div className="flex items-baseline justify-between gap-2">
-                  <dt className="text-muted-foreground">Machine</dt>
-                  <dd
-                    data-testid="inspector-session-machine"
-                    className="font-mono text-[11px]"
-                  >
-                    {session.machineSlug}
-                  </dd>
-                </div>
-              )}
-              {session?.runner && (
-                <div className="flex items-baseline justify-between gap-2">
-                  <dt className="text-muted-foreground">Runner</dt>
-                  <dd
-                    data-testid="inspector-session-runner"
-                    className="font-mono text-[11px]"
-                  >
-                    {session.runner}
-                  </dd>
-                </div>
-              )}
-              {session?.runner && (
-                <div className="flex items-baseline justify-between gap-2">
-                  <dt className="text-muted-foreground">Account</dt>
-                  <dd
-                    data-testid="inspector-session-account"
-                    className="truncate text-[11px]"
-                  >
-                    {session.accountName ?? "signed in on the host"}
-                  </dd>
-                </div>
-              )}
-              {session && (
-                <div className="flex items-baseline justify-between gap-2">
-                  <dt className="text-muted-foreground">Model</dt>
-                  <dd
-                    data-testid="inspector-session-model"
-                    className="truncate font-mono text-[11px]"
-                  >
-                    {session.model}
-                    {session.modelOverride ? " (override)" : ""}
-                  </dd>
-                </div>
-              )}
-              {session && (
-                <div className="flex items-center justify-between gap-2">
-                  <dt className="text-muted-foreground">State</dt>
-                  <dd
-                    data-testid="inspector-session-warm"
-                    className="inline-flex items-center gap-1.5 text-[11px]"
-                  >
-                    <span
-                      className={cn(
-                        "inline-block size-2 rounded-full",
-                        session.warm
-                          ? "bg-success-text"
-                          : "bg-muted-foreground/40",
-                      )}
-                    />
-                    {session.warm ? "Warm" : "Cold"}
-                  </dd>
-                </div>
-              )}
-              {session?.turns !== undefined && (
-                <div className="flex items-baseline justify-between gap-2">
-                  <dt className="text-muted-foreground">Turns</dt>
-                  <dd className="font-mono text-[11px]">
-                    {session.turns}
-                    {session.lastTurnMs !== undefined
-                      ? ` · last ${formatTurnDuration(session.lastTurnMs)}`
-                      : ""}
-                  </dd>
-                </div>
-              )}
-            </dl>
-
-            {session?.contextTokens !== undefined && (
-              <div
-                data-testid="inspector-session-context"
-                className="border-border flex flex-col gap-1.5 border-t pt-3"
-              >
-                <div className="flex items-baseline justify-between text-[11px]">
-                  <span className="text-muted-foreground">Context</span>
-                  <span className="font-mono">
-                    {session.contextWindow
-                      ? `${session.contextTokens.toLocaleString()} / ${session.contextWindow.toLocaleString()}`
-                      : `${session.contextTokens.toLocaleString()} tokens`}
-                  </span>
-                </div>
-                {contextPct !== undefined && (
-                  <div
-                    data-testid="inspector-session-context-meter"
-                    className="bg-muted h-1.5 w-full overflow-hidden rounded-full"
-                  >
-                    <div
-                      className="bg-primary h-full rounded-full transition-all"
-                      style={{ width: `${contextPct}%` }}
-                    />
+            <InspectorSection title="Session">
+              <dl className="flex flex-col">
+                {session?.machineSlug && (
+                  <div className="flex min-h-[30px] items-center justify-between gap-2">
+                    <dt className="text-muted-foreground">Machine</dt>
+                    <dd
+                      data-testid="inspector-session-machine"
+                      className="font-mono text-xs"
+                    >
+                      {session.machineSlug}
+                    </dd>
                   </div>
                 )}
-              </div>
+                {session?.runner && (
+                  <div className="flex min-h-[30px] items-center justify-between gap-2">
+                    <dt className="text-muted-foreground">Runner</dt>
+                    <dd
+                      data-testid="inspector-session-runner"
+                      className="font-mono text-xs"
+                    >
+                      {session.runner}
+                    </dd>
+                  </div>
+                )}
+                {session?.runner && (
+                  <div className="flex min-h-[30px] items-center justify-between gap-2">
+                    <dt className="text-muted-foreground">Account</dt>
+                    <dd
+                      data-testid="inspector-session-account"
+                      className="truncate text-xs"
+                    >
+                      {session.accountName ?? "signed in on the host"}
+                    </dd>
+                  </div>
+                )}
+                {session && (
+                  <div className="flex min-h-[30px] items-center justify-between gap-2">
+                    <dt className="text-muted-foreground">Model</dt>
+                    <dd
+                      data-testid="inspector-session-model"
+                      className="truncate font-mono text-xs"
+                    >
+                      {session.model}
+                      {session.modelOverride ? " (override)" : ""}
+                    </dd>
+                  </div>
+                )}
+                {session && (
+                  <div className="flex min-h-[30px] items-center justify-between gap-2">
+                    <dt className="text-muted-foreground">State</dt>
+                    <dd
+                      data-testid="inspector-session-warm"
+                      className="inline-flex items-center gap-1.5 text-xs"
+                    >
+                      <span
+                        className={cn(
+                          "inline-block size-2 rounded-full",
+                          session.warm
+                            ? "bg-success-text"
+                            : "bg-muted-foreground/40",
+                        )}
+                      />
+                      {session.warm ? "Warm" : "Cold"}
+                    </dd>
+                  </div>
+                )}
+                {session?.turns !== undefined && (
+                  <div className="flex min-h-[30px] items-center justify-between gap-2">
+                    <dt className="text-muted-foreground">Turns</dt>
+                    <dd className="font-mono text-xs">
+                      {session.turns}
+                      {session.lastTurnMs !== undefined
+                        ? ` · last ${formatTurnDuration(session.lastTurnMs)}`
+                        : ""}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </InspectorSection>
+
+            {session?.contextTokens !== undefined && (
+              <InspectorSection title="Context" separator>
+                <div
+                  data-testid="inspector-session-context"
+                  className="flex flex-col gap-1.5 py-1"
+                >
+                  <div className="flex items-baseline justify-between text-xs">
+                    <span className="text-muted-foreground">Tokens</span>
+                    <span className="font-mono">
+                      {session.contextWindow
+                        ? `${session.contextTokens.toLocaleString()} / ${session.contextWindow.toLocaleString()}`
+                        : `${session.contextTokens.toLocaleString()} tokens`}
+                    </span>
+                  </div>
+                  {contextPct !== undefined && (
+                    <div
+                      data-testid="inspector-session-context-meter"
+                      className="bg-muted h-1.5 w-full overflow-hidden rounded-full"
+                    >
+                      <div
+                        className="bg-primary h-full rounded-full transition-all"
+                        style={{ width: `${contextPct}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
+              </InspectorSection>
             )}
 
             {session?.jobId && (
-              <div className="border-border border-t pt-3">
+              <InspectorSection title="Host job" separator>
                 <a
                   href={`/${props.projectSlug}/jobs/${session.jobId}`}
                   data-testid="inspector-session-job-link"
-                  className="text-primary inline-flex items-center gap-1 text-xs underline-offset-2 hover:underline"
+                  className="text-primary-text flex min-h-[30px] items-center gap-1.5 text-[13px] underline-offset-2 hover:underline"
                 >
-                  <ExternalLink className="size-3" aria-hidden="true" />
+                  <ExternalLink className="size-3.5" aria-hidden="true" />
                   <span>View Host Job</span>
                 </a>
-              </div>
+              </InspectorSection>
             )}
 
-            <div className="border-border border-t pt-3">
+            <div className="border-border mx-[19px] border-t pt-3">
               <Button
                 type="button"
                 size="sm"
@@ -452,7 +454,7 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
                 <span>Restart warm session</span>
               </Button>
               {restartReason && (
-                <p className="text-muted-foreground mt-1.5 text-[11px]">
+                <p className="text-muted-foreground mt-1.5 text-xs">
                   {restartReason}
                 </p>
               )}
