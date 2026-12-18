@@ -611,4 +611,215 @@ describe("the GitHub webhook endpoint", () => {
       await alepha.stop();
     }
   });
+
+  it("batches existence checks, ask inserts, and rollbacks on >10 failed deliveries across initial burst and repeat pass without db.repeated-query (#Q5532)", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create({
+      env: {
+        LOG_LEVEL: "error",
+        SERVER_PORT: 0,
+        DATABASE_URL: ":memory:",
+        APP_SECRET: "a-strong-unique-secret-for-the-github-redeliver-spec",
+        GITHUB_APP_ID: "4242",
+        GITHUB_APP_SLUG: "lore-acme",
+        GITHUB_APP_CLIENT_ID: "Iv1.acme",
+        GITHUB_APP_CLIENT_SECRET: "client-secret",
+        GITHUB_APP_WEBHOOK_SECRET: SECRET,
+        GITHUB_APP_PRIVATE_KEY: pkcs1,
+      },
+    });
+    alepha.with({ provide: GitHubTransport, use: MemoryGitHubTransport });
+    alepha.with(AlephaOrm);
+    alepha.with(AlephaServer);
+    alepha.with(AlephaSecurity);
+    alepha.with(AlephaEmail);
+    alepha.with(AlephaApiUsers);
+    alepha.with(AlephaApiJobs);
+    alepha.with(LoreCoreApi);
+    alepha.inject(CoreTestEntities);
+    const violations = alepha.inject(RuntimeViolationRecorder);
+    alepha.inject(RuntimeRulesProvider).options.coldStart = false;
+    const rows = alepha.inject(Rows);
+    await alepha.start();
+
+    try {
+      // Pre-seed 5 already-stored deliveries and 5 already-asked redeliveries.
+      await rows.deliveries.createMany(
+        Array.from({ length: 5 }, (_, i) => ({
+          id: `stored-guid-${i}`,
+          event: "issues",
+          action: "opened",
+          installationId: 7,
+          repositoryId: 101,
+          repository: "acme/web",
+          status: "handled" as const,
+          attempts: 1,
+          payload: issue(),
+          receivedAt: "2026-12-18T00:00:00.000Z",
+        })),
+      );
+      await rows.redeliveries.createMany(
+        Array.from({ length: 5 }, (_, i) => ({
+          id: `asked-guid-${i}`,
+          hookDeliveryId: String(100 + i),
+          askedAt: "2026-12-17T23:00:00.000Z",
+        })),
+      );
+
+      // 40 failed deliveries on one page:
+      // - 5 already stored
+      // - 5 already asked
+      // - 15 new that GitHub accepts (202)
+      // - 12 new that fail transiently (502 -> rolled back)
+      // - 3 new that GitHub refuses (422 -> kept recorded)
+      const deliveries = [
+        ...Array.from({ length: 5 }, (_, i) => ({
+          id: 1 + i,
+          guid: `stored-guid-${i}`,
+          status_code: 500,
+          delivered_at: "x",
+          redelivery: false,
+        })),
+        ...Array.from({ length: 5 }, (_, i) => ({
+          id: 100 + i,
+          guid: `asked-guid-${i}`,
+          status_code: 500,
+          delivered_at: "x",
+          redelivery: false,
+        })),
+        ...Array.from({ length: 15 }, (_, i) => ({
+          id: 200 + i,
+          guid: `ok-guid-${i}`,
+          status_code: 502,
+          delivered_at: "x",
+          redelivery: false,
+        })),
+        ...Array.from({ length: 12 }, (_, i) => ({
+          id: 300 + i,
+          guid: `retry-guid-${i}`,
+          status_code: 503,
+          delivered_at: "x",
+          redelivery: false,
+        })),
+        ...Array.from({ length: 3 }, (_, i) => ({
+          id: 400 + i,
+          guid: `refused-guid-${i}`,
+          status_code: 500,
+          delivered_at: "x",
+          redelivery: false,
+        })),
+        // Malformed entries must be skipped without aborting the page (#Q5335, #Q5532).
+        {
+          id: 901,
+          guid: "",
+          status_code: 500,
+          delivered_at: "x",
+          redelivery: false,
+        },
+        {
+          id: "not-a-number" as unknown as number,
+          guid: "malformed-id-guid",
+          status_code: 500,
+          delivered_at: "x",
+          redelivery: false,
+        },
+      ];
+
+      const github = alepha.inject(MemoryGitHubTransport);
+      github.on("GET", /^\/app\/hook\/deliveries$/, {
+        status: 200,
+        json: deliveries,
+      });
+      let transientFails = true;
+      github.on(
+        "POST",
+        /^\/app\/hook\/deliveries\/(\d+)\/attempts$/,
+        (_, match) => {
+          const id = Number(match[1]);
+          if (id >= 300 && id < 400) {
+            return transientFails
+              ? { status: 502, json: { message: "Server Error" } }
+              : { status: 202, json: {} };
+          }
+          if (id >= 400 && id < 500) {
+            return { status: 422, json: { message: "Already redelivered" } };
+          }
+          return { status: 202, json: {} };
+        },
+      );
+
+      const job = alepha.inject(GitHubDeliveryJobs).redeliverGitHubDeliveries;
+
+      // Pass 1: initial burst of 30 new failed deliveries (15 ok, 12 502 rollback, 3 422 kept).
+      violations.clear();
+      await job.trigger();
+      violations.expectNone("db.repeated-query");
+      violations.expectNone("db.unbounded-read");
+
+      const firstSent = github.sent(
+        "POST",
+        /^\/app\/hook\/deliveries\/\d+\/attempts$/,
+      );
+      expect(firstSent).toHaveLength(30);
+
+      // 5 pre-seeded + 15 ok + 3 refused = 23 asks stored; 12 502s rolled back.
+      const afterFirst = await rows.redeliveries.findMany({});
+      expect(afterFirst).toHaveLength(23);
+      expect(afterFirst.some((row) => row.id.startsWith("retry-guid-"))).toBe(
+        false,
+      );
+
+      // Pass 2: repeat hourly pass over all 40 entries — only the 12 rolled-back
+      // deliveries are retried, and now they succeed.
+      transientFails = false;
+      violations.clear();
+      await job.trigger();
+      violations.expectNone("db.repeated-query");
+      violations.expectNone("db.unbounded-read");
+
+      const secondSent = github
+        .sent("POST", /^\/app\/hook\/deliveries\/\d+\/attempts$/)
+        .slice(30);
+      expect(secondSent).toHaveLength(12);
+      expect(await rows.redeliveries.findMany({})).toHaveLength(35);
+
+      // Pass 3: steady-state hourly pass over 40 already-stored/asked deliveries.
+      violations.clear();
+      await job.trigger();
+      violations.expectNone("db.repeated-query");
+      violations.expectNone("db.unbounded-read");
+      expect(
+        github.sent("POST", /^\/app\/hook\/deliveries\/\d+\/attempts$/),
+      ).toHaveLength(42);
+
+      // Concurrent redeliver race over 15 new deliveries: first caller claims
+      // 1 GUID while second caller tries all 15, triggering DbConflictError and
+      // verifying batch retry without per-row INSERTs or double-asking GitHub.
+      const raceDeliveries = Array.from({ length: 15 }, (_, i) => ({
+        id: 500 + i,
+        guid: `race-guid-${i}`,
+        status_code: 502,
+        delivered_at: "x",
+        redelivery: false,
+      }));
+      let raceGetCount = 0;
+      github.on("GET", /^\/app\/hook\/deliveries$/, () => ({
+        status: 200,
+        json:
+          ++raceGetCount === 1 ? raceDeliveries.slice(0, 1) : raceDeliveries,
+      }));
+      const deliveriesSvc = alepha.inject(GitHubDeliveryService);
+      violations.clear();
+      const [askedA, askedB] = await Promise.all([
+        deliveriesSvc.redeliver(),
+        deliveriesSvc.redeliver(),
+      ]);
+      expect(askedA + askedB).toBe(15);
+      violations.expectNone("db.repeated-query");
+      violations.expectNone("db.unbounded-read");
+    } finally {
+      await alepha.stop();
+    }
+  });
 });
