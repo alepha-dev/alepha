@@ -1146,7 +1146,7 @@
     "cloudflare": "^7.5.0",
     "drizzle-kit": "1.0.0-rc.6",
     "jsdom": "^31.3.0",
-    "miniflare": "^5.20261210.0",
+    "miniflare": "^5.20261210.1",
     "playwright-core": "^1.66.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
