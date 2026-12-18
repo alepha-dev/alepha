@@ -21,3 +21,25 @@ export const assistantActivityAtom = $atom({
   schema: z.enum(["idle", "running", "waiting", "unread"]),
   default: "idle",
 });
+
+/**
+ * Assistant availability for the current project, published by
+ * `AssistantPanel` (and seeded by `AssistantRouter` loaders) so
+ * `ProjectShellRegistry` can gate the Agents mode without hooks (#Q5579).
+ */
+export const assistantStatusAtom = $atom({
+  name: "lore.assistant.status",
+  schema: z
+    .object({
+      projectId: z.integer(),
+      enabled: z.boolean(),
+      allowed: z.boolean(),
+    })
+    .optional(),
+  default: undefined,
+});
+
+export const isAgentsRoute = (routeName?: string): boolean =>
+  routeName === "projectAgents" ||
+  routeName === "projectAgentNew" ||
+  routeName === "projectAgentConversation";

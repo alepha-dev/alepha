@@ -1,0 +1,110 @@
+import type { ChatAssistantController } from "@lore/chat/api";
+import type { AssistantSessionResource } from "@lore/chat/schemas";
+import {
+  $pageProject,
+  canInProject,
+  currentProjectAtom,
+  hasCapability,
+} from "@lore/core/web";
+import { $inject, Alepha, z } from "alepha";
+import { HttpError, NotFoundError } from "alepha/server";
+import { $client } from "alepha/server/links";
+
+import { assistantStatusAtom } from "./assistantOpenAtom.ts";
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export interface AgentsRouteLoaderData {
+  session?: AssistantSessionResource;
+}
+
+/**
+ * Agents mode routes (#Q5579): `/<project>/agents`, `/<project>/agents/new`,
+ * and `/<project>/agents/:conversationId`. Replaces the #E223 harness dialog
+ * with dedicated URLs under the project shell.
+ */
+export class AssistantRouter {
+  protected readonly alepha = $inject(Alepha);
+  protected readonly assistantApi = $client<ChatAssistantController>();
+
+  projectAgents = $pageProject({
+    name: "projectAgents",
+    path: "/agents",
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › Agents`,
+    }),
+    lazy: () => import("./AgentsPage.tsx"),
+    loader: async (): Promise<AgentsRouteLoaderData> => this.gate(),
+  });
+
+  projectAgentNew = $pageProject({
+    name: "projectAgentNew",
+    path: "/agents/new",
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › Agents`,
+    }),
+    lazy: () => import("./AgentsPage.tsx"),
+    loader: async (): Promise<AgentsRouteLoaderData> => this.gate(),
+  });
+
+  projectAgentConversation = $pageProject({
+    name: "projectAgentConversation",
+    path: "/agents/:conversationId",
+    schema: { params: z.object({ conversationId: z.text() }) },
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › Agents`,
+    }),
+    lazy: () => import("./AgentsPage.tsx"),
+    loader: async ({ params }): Promise<AgentsRouteLoaderData> =>
+      this.gate(params.conversationId),
+  });
+
+  protected async gate(
+    conversationId?: string,
+  ): Promise<AgentsRouteLoaderData> {
+    const project = this.alepha.store.get(currentProjectAtom);
+    if (!project) {
+      throw new NotFoundError("Project not found");
+    }
+    if (!hasCapability(project, "chat")) {
+      throw new NotFoundError("Chat is not enabled for this project");
+    }
+    if (!canInProject(project, "chat:read")) {
+      throw new NotFoundError("Your rank does not open Agents here");
+    }
+
+    const status = await this.assistantApi.getAssistantStatus({
+      params: { projectId: project.id },
+    });
+    this.alepha.store.set(assistantStatusAtom, {
+      projectId: project.id,
+      enabled: status.enabled,
+      allowed: status.allowed,
+    });
+    if (!status.enabled || !status.allowed) {
+      throw new NotFoundError("Agents is not available for this project");
+    }
+
+    if (conversationId !== undefined) {
+      if (!UUID_RE.test(conversationId)) {
+        throw new NotFoundError("Conversation not found");
+      }
+      try {
+        const session = await this.assistantApi.getAssistantSession({
+          params: { projectId: project.id },
+          query: { roomId: conversationId },
+        });
+        return { session };
+      } catch (err) {
+        if (err instanceof NotFoundError) throw err;
+        if (err instanceof HttpError && err.status === 404) {
+          throw new NotFoundError("Conversation not found");
+        }
+        throw err;
+      }
+    }
+
+    return {};
+  }
+}

@@ -33,6 +33,8 @@ import { LoreShipMcp } from "@lore/ship/mcp";
 import { DeployRouter, LoreShipWeb } from "@lore/ship/web";
 import type { Alepha } from "alepha";
 
+import { AssistantRouter } from "../../src/web/assistant/AssistantRouter.ts";
+
 /**
  * Which half of Lore a scenario boots:
  *
@@ -55,7 +57,8 @@ export type LoreRouter = CoreRouter &
   BuildRouter &
   QualityRouter &
   DeployRouter &
-  PromptsRouter;
+  PromptsRouter &
+  AssistantRouter;
 
 /**
  * Boots Lore the way its entries do, for a scenario spec: one that spans
@@ -113,6 +116,7 @@ export const bootLore = (
     alepha.inject(DeployRouter);
     alepha.inject(ChatRouter);
     alepha.inject(PromptsRouter);
+    alepha.inject(AssistantRouter);
     alepha.inject(LoreAccountSections);
     alepha.inject(WorkAccountSections);
   }

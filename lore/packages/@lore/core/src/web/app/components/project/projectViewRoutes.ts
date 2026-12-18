@@ -211,6 +211,11 @@ export const ROUTES_FULL_WIDTH = new Set([
   // it is given.
   "projectChat",
   "projectChatRoom",
+  // Agents (#E234, #Q5579): sessions in the sidebar, conversation and
+  // inspector on Folio workspace panes.
+  "projectAgents",
+  "projectAgentNew",
+  "projectAgentConversation",
   // An agent job (#Q4295): a detail page with an aside, whose transcript,
   // raw log and prompt each scroll inside their pane. Capped, it sat in a
   // centred column whose outer wrapper scrolled the aside and the tabs away
@@ -262,11 +267,14 @@ export const SECTION_HREF_ROUTES: Record<
   | "projectPersonas"
   | "projectCode"
   | "projectChat"
+  | "projectAgents"
 > = {
   projectFolios: "projectFolios",
   projectFoliosNew: "projectFolios",
   projectFoliosFolio: "projectFolios",
   projectChatRoom: "projectChat",
+  projectAgentNew: "projectAgents",
+  projectAgentConversation: "projectAgents",
   projectEpic: "projectEpics",
   projectQuest: "projectQuests",
   // An error's page climbs back to the inbox (#E185).
@@ -372,6 +380,9 @@ export const SECTION_LABEL_KEYS: Record<string, string> = {
   projectArtifact: "project.menu.artifacts",
   projectChat: "project.menu.chat",
   projectChatRoom: "project.menu.chat",
+  projectAgents: "project.mode.agents",
+  projectAgentNew: "project.mode.agents",
+  projectAgentConversation: "project.mode.agents",
   projectFolios: "project.menu.folios",
   projectFoliosNew: "project.menu.folios",
   projectFoliosFolio: "project.menu.folios",

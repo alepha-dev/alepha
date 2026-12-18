@@ -87,8 +87,9 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
     expect(onFocusStep).toHaveBeenCalledWith("step-read-1");
   });
 
-  it("renders Workspace and Session tabs, host-login account, context meter, and machine:read gating", () => {
+  it("renders Workspace and Session tabs via PaneTabs, collapse button, host-login account, context meter, and machine:read gating", () => {
     const onRestart = vi.fn();
+    const onClose = vi.fn();
     const { rerender } = render(
       <AssistantHarnessInspector
         projectSlug="alepha"
@@ -112,11 +113,15 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
         }}
         onFocusStep={vi.fn()}
         onRestartWarmSession={onRestart}
+        onClose={onClose}
       />,
     );
 
+    fireEvent.click(screen.getByTestId("assistant-inspector-collapse"));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
     // Workspace tab
-    fireEvent.click(screen.getByTestId("inspector-tab-workspace"));
+    fireEvent.click(screen.getByRole("tab", { name: "Workspace" }));
     expect(screen.getByTestId("inspector-workspace-name").textContent).toBe(
       "chat-abc",
     );
@@ -128,7 +133,7 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
     );
 
     // Session tab: host-login account, no contextWindow -> no meter, no jobId -> no link
-    fireEvent.click(screen.getByTestId("inspector-tab-session"));
+    fireEvent.click(screen.getByRole("tab", { name: "Session" }));
     expect(screen.getByTestId("inspector-session-account").textContent).toBe(
       "signed in on the host",
     );

@@ -4,21 +4,27 @@ import { AppI18n } from "../AppI18n.ts";
 import {
   assistantActivityAtom,
   assistantOpenAtom,
+  assistantStatusAtom,
 } from "./assistantOpenAtom.ts";
+import { AssistantRouter } from "./AssistantRouter.ts";
 import { LoreAssistantShell } from "./LoreAssistantShell.ts";
 
 /**
- * Lore's in-app assistant, the browser half (#E120): the header toggle and
- * the dock. Registered by BOTH entries, after `LoreCoreWeb`, since SSR and
+ * Lore's in-app assistant, the browser half (#E120, #Q5579): the header
+ * toggle, the floating dock, the Agents mode sidebar, and the `/agents`
+ * routes. Registered by BOTH entries, after `LoreCoreWeb`, since SSR and
  * hydration read the same shell registry.
  *
  * @module
  */
 export const LoreAssistantWeb = $module({
   name: "lore.assistant.web",
-  atoms: [assistantOpenAtom, assistantActivityAtom],
+  atoms: [assistantOpenAtom, assistantActivityAtom, assistantStatusAtom],
   register: (alepha: Alepha) => {
     alepha.inject(AppI18n);
+    alepha.with(AssistantRouter);
     alepha.inject(LoreAssistantShell);
   },
 });
+
+export { AssistantRouter };

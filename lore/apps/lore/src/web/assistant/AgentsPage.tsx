@@ -1,0 +1,234 @@
+import { AiChatPanel } from "@alepha/ui/ai";
+import type { ChatAssistantController } from "@lore/chat/api";
+import type { AssistantSessionResource } from "@lore/chat/schemas";
+import { lastModePath, sidePanelAtom, usePageCrumb } from "@lore/core/web";
+import { useClient, useQuery, useStore } from "alepha/react";
+import { useI18n } from "alepha/react/i18n";
+import { useRouter, useRouterState } from "alepha/react/router";
+import { useEffect, useRef } from "react";
+
+import AgentsWorkspace from "./AgentsWorkspace.tsx";
+import AssistantHarnessInspector from "./AssistantHarnessInspector.tsx";
+import { assistantOpenAtom } from "./assistantOpenAtom.ts";
+import { useAssistantRuntime } from "./assistantRuntime.ts";
+
+export interface AgentsPageProps {
+  session?: AssistantSessionResource;
+}
+
+/**
+ * Agents mode page (#Q5579): binds `/<project>/agents`, `/<project>/agents/new`,
+ * and `/<project>/agents/:conversationId` to the root `AssistantRuntime` and
+ * renders the conversation and inspector on the Folio workspace's panes.
+ */
+const AgentsPage = (props: AgentsPageProps) => {
+  const { tr } = useI18n();
+  const runtime = useAssistantRuntime();
+  const state = useRouterState();
+  // Cross-module route names (`projectAgents`, `projectAgentNew`,
+  // `projectAgentConversation`, `projectDashboard`).
+  const router = useRouter<any>();
+  const [, setOpen] = useStore(assistantOpenAtom);
+  const [, setSidePanel] = useStore(sidePanelAtom);
+  const api = useClient<ChatAssistantController>();
+
+  const routeName = state.name ?? "";
+  const urlConversationId = state.params.conversationId as string | undefined;
+  const projectId = runtime?.project.id ?? 0;
+  const projectSlug = runtime?.project.slug ?? "";
+  const hasRuntime = !!runtime;
+  const currentConversationId = runtime?.chat.conversationId;
+  const selectedAgentId = runtime?.selectedAgent?.id;
+  const runtimeRef = useRef(runtime);
+  runtimeRef.current = runtime;
+
+  usePageCrumb(routeName, runtime?.title);
+
+  // Sync the selected agent from the loader/session when opening a
+  // conversation by URL, without triggering `useAssistantChat`'s wipe.
+  const syncedConversationRef = useRef<string | undefined>(undefined);
+  const loadedAgent = props.session?.agent ?? runtime?.session?.agent;
+  useEffect(() => {
+    const rt = runtimeRef.current;
+    if (!rt || routeName !== "projectAgentConversation" || !urlConversationId) {
+      return;
+    }
+    if (loadedAgent && syncedConversationRef.current !== urlConversationId) {
+      syncedConversationRef.current = urlConversationId;
+      rt.syncAgentForConversation(loadedAgent);
+    }
+  }, [hasRuntime, routeName, urlConversationId, loadedAgent]);
+
+  // Open the URL's conversation when on `/agents/:conversationId`.
+  const openedUrlRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const rt = runtimeRef.current;
+    if (!rt || routeName !== "projectAgentConversation" || !urlConversationId) {
+      openedUrlRef.current = undefined;
+      return;
+    }
+    if (
+      currentConversationId !== urlConversationId &&
+      openedUrlRef.current !== urlConversationId
+    ) {
+      openedUrlRef.current = urlConversationId;
+      rt.onOpenConversation(urlConversationId);
+    }
+  }, [hasRuntime, routeName, urlConversationId, currentConversationId]);
+
+  // Entering `/agents/new` starts empty (does not auto-open an existing
+  // session). Sending turn 1 transitions `conversationId` from `undefined` to
+  // the new room UUID and replaces the URL to `/agents/:conversationId`.
+  // Wait until an empty `currentConversationId` has been observed before
+  // navigating so StrictMode double-effects or intermediate renders while
+  // `onNewSession` flushes never bounce back to the previous conversation.
+  const requestedClearForNewRef = useRef(false);
+  const seenEmptyOnNewRef = useRef(false);
+  useEffect(() => {
+    const rt = runtimeRef.current;
+    if (!rt) return;
+    if (routeName !== "projectAgentNew") {
+      requestedClearForNewRef.current = false;
+      seenEmptyOnNewRef.current = false;
+      return;
+    }
+    if (!currentConversationId) {
+      seenEmptyOnNewRef.current = true;
+      return;
+    }
+    if (!seenEmptyOnNewRef.current) {
+      if (!requestedClearForNewRef.current) {
+        requestedClearForNewRef.current = true;
+        rt.onNewSession();
+      }
+      return;
+    }
+    if (projectSlug) {
+      void router.push("projectAgentConversation", {
+        params: {
+          projectSlug,
+          conversationId: currentConversationId,
+        },
+        replace: true,
+      });
+    }
+  }, [hasRuntime, routeName, currentConversationId, projectSlug, router]);
+
+  // Landing on `/agents` (bare): open the conversation the float last showed,
+  // else the newest conversation for the selected agent, else stay empty until
+  // turn 1 creates one. Guarded by `redirectedLandingRef` so re-renders while
+  // `router.push` resolves never repeat the open + navigation calls.
+  const needLandingList =
+    hasRuntime &&
+    routeName === "projectAgents" &&
+    !currentConversationId &&
+    projectId > 0;
+  const landingConversations = useQuery(
+    {
+      key: ["assistant-conversations", projectId, selectedAgentId],
+      staleTime: [5, "seconds"],
+      handler: () =>
+        api.listAssistantConversations({
+          params: { projectId },
+          query: selectedAgentId ? { agentId: selectedAgentId } : {},
+        }),
+      enabled: needLandingList,
+    },
+    [api, projectId, selectedAgentId, needLandingList],
+  );
+
+  const redirectedLandingRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const rt = runtimeRef.current;
+    if (!rt || routeName !== "projectAgents" || !projectSlug) {
+      redirectedLandingRef.current = undefined;
+      return;
+    }
+    if (currentConversationId) {
+      if (redirectedLandingRef.current === currentConversationId) return;
+      redirectedLandingRef.current = currentConversationId;
+      void router.push("projectAgentConversation", {
+        params: {
+          projectSlug,
+          conversationId: currentConversationId,
+        },
+        replace: true,
+      });
+      return;
+    }
+    const newest = landingConversations.data?.items[0];
+    if (newest && redirectedLandingRef.current !== newest.id) {
+      redirectedLandingRef.current = newest.id;
+      rt.onOpenConversation(newest.id);
+      void router.push("projectAgentConversation", {
+        params: {
+          projectSlug,
+          conversationId: newest.id,
+        },
+        replace: true,
+      });
+    }
+  }, [
+    hasRuntime,
+    routeName,
+    currentConversationId,
+    landingConversations.data,
+    projectSlug,
+    router,
+  ]);
+
+  if (!runtime || !runtime.available) {
+    return null;
+  }
+
+  const effectiveSession = runtime.session ?? props.session;
+
+  const handleFloat = () => {
+    setSidePanel({ panel: "assistant" });
+    setOpen(true);
+    const remembered = lastModePath(projectSlug, "project");
+    if (remembered) {
+      void router.push(remembered);
+      return;
+    }
+    void router.push("projectDashboard", { params: { projectSlug } });
+  };
+
+  return (
+    <AgentsWorkspace
+      title={runtime.conversationTitle || runtime.title}
+      session={effectiveSession}
+      inspectorOpen={runtime.inspectorOpen}
+      onToggleInspector={runtime.toggleInspector}
+      onFloat={handleFloat}
+      floatLabel={tr("assistant.float")}
+      openInspectorLabel={tr("assistant.inspector.open")}
+      center={
+        <AiChatPanel
+          key={runtime.panelKey}
+          {...runtime.panelProps}
+          emptyHero={runtime.expandedEmptyHero}
+          suggestions={[]}
+          maximized
+          hideHeader
+          focusedStepId={runtime.focusedStepId}
+          renderMessageActions={runtime.renderMessageActions}
+        />
+      }
+      inspector={
+        <AssistantHarnessInspector
+          projectSlug={projectSlug}
+          messages={runtime.chat.messages}
+          session={effectiveSession}
+          restarting={runtime.restarting}
+          onFocusStep={runtime.focusStep}
+          onRestartWarmSession={runtime.onRestartWarmSession}
+          onClose={runtime.toggleInspector}
+          closeLabel={tr("assistant.inspector.close")}
+        />
+      }
+    />
+  );
+};
+
+export default AgentsPage;
