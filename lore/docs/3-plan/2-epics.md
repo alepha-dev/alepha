@@ -298,7 +298,7 @@ epic, with a sentence naming the epic. The full list is in
 [MCP tools](/lore/docs/reference-mcp-tools).
 
 Going the other way, an epic can hand itself to an agent from the browser:
-pin **Review Epic** and **Work on epic** to the Epic view, and its robot
+pin **Review Epic** and **Work on epic** to the Epic view, and its prompts
 button copies or runs them with the epic filled in. **Review Epic** shows
 while the plan is still open (draft or ready), and **Work on epic**, which
 hands the whole epic over, quest by quest, once the epic is ready or in

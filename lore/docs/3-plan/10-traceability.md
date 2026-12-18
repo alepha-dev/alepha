@@ -35,7 +35,7 @@ the Requirements option is on.
 Beside the matrix, **Coverage gaps** lists what is missing, each with its
 fix:
 
-- **Requirements not verified**: each one's robot button offers the prompts
+- **Requirements not verified**: each one's prompts button offers the prompts
   pinned on a requirement, **Draft use cases** by default, which drafts the
   use cases it needs.
 - **Use cases without a requirement**.

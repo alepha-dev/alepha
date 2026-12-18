@@ -117,14 +117,14 @@ Each member has a persistent session of their own with each bot in each room
 (`(room, member, bot)`), so `@jarvis` does not continue what you asked
 `@lore`, and concurrent members never share a workspace.
 
-The assistant panel talks to a bot too: the picker beside its title (and the
-left rail when expanded) lists `@lore` and the project's bots. Pick one to
-start or reopen a private personal conversation with it. In the expanded
-harness, the session strip and right inspector show the bot's active runner,
-host, account (or _signed in on the host_), model, `./src` source mode,
-checked-out branch and commit, turn count, and context usage, and let you
-narrow the model or `./src` source for that conversation or restart its warm
-session without losing history.
+The assistant talks to a bot too: the agent picker in the floating card and at
+the top of the **Agents** sidebar lists `@lore` and the project's bots. Pick
+one to start or reopen a private personal conversation with it. In **Agents**
+mode (`/<project>/agents`), the session strip and right inspector show the
+bot's active runner, host, account (or _signed in on the host_), model, `./src`
+source mode, checked-out branch and commit, turn count, and context usage, and
+let you narrow the model or `./src` source for that conversation or restart its
+warm session without losing history.
 
 When no chat-ready Agent host resolves for the project, the settings page still
 lists and edits bots and shows why they cannot answer yet.

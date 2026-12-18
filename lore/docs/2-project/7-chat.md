@@ -8,40 +8,62 @@ starts without it.
 
 ## Rooms
 
-Open **Chat** in the project's sidebar. The page lists the project's rooms on
-the left and the room you opened on the right; the sidebar folds to icons
-while you are there, and its button brings it back.
+Switch the sidebar to **Chat** using the **Project / Chat / Agents** mode
+switch at the top of the project sidebar. In Chat mode, the sidebar lists the
+project's rooms and your direct messages while the active conversation fills the
+page, with a collapsible right inspector showing the room's members. Switching
+back to **Project** or **Agents** remembers the last room you had open.
+
+![Chat mode with rooms and direct messages in the sidebar, the conversation, and the collapsible Members inspector](/screenshots/lore/chat-light.png)
 
 - Every project with Chat has **general**, created when Chat is turned on.
 - A room is **open** or **private**. An open room is for everyone in the
   project who reads chat. A private room is for its members only: to anyone
   else it does not exist, in the list, by its link, in notifications and for
   agents.
-- **Create a room** with the **+** above the list: a name (lowercase letters,
-  digits and hyphens) and whether it is private. You are its first member.
-- The list shows every room in one flat list, in the order set by dragging or
-  by creation date.
-- You switch rooms from the room list beside the conversation; the room's
-  name at the top of the conversation is a plain heading.
+- **Create a room** with the **+** beside **Rooms** in the sidebar: a name
+  (lowercase letters, digits and hyphens) and whether it is private. You are
+  its first member.
+- Rooms appear under **Rooms** in the order set by dragging or by creation
+  date.
 - A room's link is `/<project>/chat/<room>`.
 
-On a phone, the list and the conversation are two screens.
+On a phone, `/<project>/chat` lists rooms and direct messages, and opening one
+shows the conversation on its own screen.
+
+## Direct messages
+
+Under **Direct messages** in the Chat sidebar, you can open a private
+one-to-one talk with any other member of the project:
+
+- Click the **+** beside **Direct messages** and pick a member. If a direct
+  conversation with them already exists, Lore opens it instead of creating a
+  second one.
+- A direct message is a private room of two members, ordered newest-message-first
+  in the **Direct messages** group. Nobody else in the project can see it, not
+  even admins.
+- Because a direct conversation is fixed to its two members, it cannot be
+  renamed, archived, left, or invited to.
+- Every message sent to you in a direct conversation notifies like a mention
+  and counts as `@N` on the **Chat** segment of the sidebar mode switch while
+  you are away.
 
 ## Members of a room
 
-The people button at the top right of a room opens its panel, which lists
-the room's members and the agents that answered in it:
+The right inspector lists the room's members and the agents that answered in
+it. On wide screens it stays open beside the conversation and collapses to a
+narrow rail on the right edge; on narrower viewports it opens as a drawer:
 
-- In a private room, its members **invite** other project members, and its
-  creator or a rank with chat management **removes** them. Someone removed
-  stops seeing the room at once.
+- In a private room (not a direct message), its members **invite** other
+  project members with the **+** button, and its creator or a rank with chat
+  management **removes** them. Someone removed stops seeing the room at once.
 
 The rest is elsewhere:
 
-- The room row's **...** menu in the room list holds **Join** (an open room,
-  to follow it) and **Leave**, and, for the room's creator or a rank with chat
-  management, **Rename** and **Archive**. An archived room stays readable and
-  takes no new message.
+- The room row's **...** menu in the sidebar (and in the conversation toolbar)
+  holds **Join** (an open room, to follow it) and **Leave**, and, for the
+  room's creator or a rank with chat management, **Rename** and **Archive**. An
+  archived room stays readable and takes no new message.
 - The bell in the room's header, once you have joined, sets when you are
   notified: when you are mentioned (the default), or never.
 
@@ -54,7 +76,11 @@ the room as they are sent.
 - **Mentions.** Type `@` to pick a member who can see the room: they are
   notified (see [Notifications](#notifications)). In a private room you can
   only mention its members.
-- **References.** `#Q12`, `#E3` or `#F7` link to that quest, epic or folio.
+- **References.** `#Q12`, `#E3` or `#F7` link to that quest, epic or folio. On
+  wide screens, clicking one opens a read-only view of the item inside the
+  right inspector without leaving the conversation, with a back arrow to return
+  to **Members** and **Open** to jump into Project mode. Cmd/Ctrl-click and
+  middle-click still open the page in a new tab.
 - **Files.** Attach with **+**, by pasting, or by dropping a file on the
   box: images show in the message, other files as a link. A private room's
   files open for its members only.
@@ -98,18 +124,20 @@ A project can also define its own agents, each with a name, an avatar, a
 playbook and a model: see [Chat agents](/lore/docs/project-chat-agents).
 
 To ask Lore something on your own, about the page you are on, open the
-[Assistant](/lore/docs/agents-assistant) from the chat button in the header,
-**Talk to Lore**, instead.
+[Assistant](/lore/docs/agents-assistant) from the **Talk to Lore** agent button
+in the top bar, or switch to **Agents** in the sidebar.
 
 ## Notifications
 
-A mention reaches the member who is away: an item in their bell, and an email
-if their notification settings ask for one. It links to the room. Someone who
-has the room open when the message arrives is not notified, nor is anyone who
-muted the room. A mention added by an edit notifies once.
+A mention (or any direct message) reaches the member who is away: an item in
+their bell, and an email if their notification settings ask for one. It links
+to the room. Someone who has the room open when the message arrives is not
+notified, nor is anyone who muted the room. A mention added by an edit notifies
+once.
 
-The Chat row in the sidebar counts what is unread in the project's rooms you
-are in, muted rooms left out, and shows `@` when some of it mentions you.
+The **Chat** segment of the sidebar mode switch counts what is unread in the
+project's rooms and direct messages you are in, muted rooms left out, and shows
+`@` when some of it mentions you or arrives in a direct message.
 
 ## Ranks
 
@@ -126,11 +154,16 @@ Viewers read; members write; admins manage. See
 
 `lore chat room list`, `lore chat message list <room>` and
 `lore chat message send <room> <text>` read and post as you, so a script can
-report into a room. `lore chat attachment get <file> [--out <path>]` reads a
-file attached to a message: text is printed, `--out` saves anything. A sent `@lore` asks Lore with your rights. See the
-[CLI reference](/lore/docs/reference-cli).
+report into a room. Pass `--to <handle>` instead of a room name to read or send
+a direct message (`lore chat message send --to alice "Ready for review?"` or
+`lore chat message list --to alice`), which opens the direct room if needed.
+`lore chat attachment get <file> [--out <path>]` reads a file attached to a
+message: text is printed, `--out` saves anything. A sent `@lore` asks Lore with
+your rights. See the [CLI reference](/lore/docs/reference-cli).
 
 ## From an agent
 
 Over MCP, `chat_room_list`, `chat_message_list`, `chat_message_send` and
-`chat_attachment_get` do the same. See [MCP tools](/lore/docs/reference-mcp-tools).
+`chat_attachment_get` do the same. Pass `to` (the member's handle or user id)
+on `chat_message_list` or `chat_message_send` to read or write a direct
+message. See [MCP tools](/lore/docs/reference-mcp-tools).

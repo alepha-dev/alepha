@@ -213,7 +213,7 @@ on an untrusted error as on any other.
 
 ## Asking an agent
 
-With the **Prompts** capability on, an error's page has a robot button: the
+With the **Prompts** capability on, an error's page has a prompts button: the
 prompts pinned to the Error view. **Investigate error** comes pinned there.
 See [Prompts](/lore/docs/agents-prompts) for Copy, Run and Agent hosts.
 
@@ -233,7 +233,7 @@ You can also act on an agent's comment yourself: **Forward to quest with this
 finding**, on the comment, creates the quest with the agent's text under the
 error's own.
 
-On an error awaiting trust the robot button is greyed out, and says why.
+On an error awaiting trust the prompts button is greyed out, and says why.
 
 ## Reported again after a resolve
 

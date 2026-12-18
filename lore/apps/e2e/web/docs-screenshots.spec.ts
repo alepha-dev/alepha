@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, Page, Route } from "@playwright/test";
 
 import { expect, test } from "./_fixtures.ts";
 import {
@@ -225,7 +225,18 @@ const useMona = async (page: Page, url: string) => {
   ]);
 };
 
+const ONLY_SHOTS = process.env.LORE_DOCS_SHOTS
+  ? new Set(
+      process.env.LORE_DOCS_SHOTS.split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    )
+  : undefined;
+
+const wantShot = (name: string) => !ONLY_SHOTS || ONLY_SHOTS.has(name);
+
 const shoot = async (page: Page, name: string) => {
+  if (!wantShot(name)) return;
   await mkdir(SHOTS, { recursive: true });
   await page.waitForLoadState("networkidle");
   for (const theme of ["light", "dark"] as const) {
@@ -905,146 +916,164 @@ test.describe("docs screenshots", () => {
 
     // --- Apps, telemetry and uptime -------------------------------------------
 
-    for (const [app, env, url] of [
-      ["web", "production", "https://shop.acme.example"],
-      ["web", "staging", "https://staging.acme.example"],
-      ["api", "production", "https://api.acme.example"],
-    ] as const) {
-      await lore(ctx, [
+    const wantShipSeed =
+      !ONLY_SHOTS ||
+      [
         "apps",
-        "instance",
+        "app-analytics",
+        "healthchecks",
+        "errors",
+        "error-page",
+        "error-trust",
+        "error-thread",
+        "notifications-bell",
+        "notifications-member",
+      ].some((name) => ONLY_SHOTS.has(name));
+
+    if (wantShipSeed) {
+      for (const [app, env, url] of [
+        ["web", "production", "https://shop.acme.example"],
+        ["web", "staging", "https://staging.acme.example"],
+        ["api", "production", "https://api.acme.example"],
+      ] as const) {
+        await lore(ctx, [
+          "apps",
+          "instance",
+          "create",
+          "--app",
+          app,
+          "--env",
+          env,
+          "--url",
+          url,
+        ]);
+      }
+      const sigil = (await lore(ctx, [
+        "sigil",
         "create",
         "--app",
-        app,
+        "web",
         "--env",
-        env,
-        "--url",
-        url,
-      ]);
-    }
-    const sigil = (await lore(ctx, [
-      "sigil",
-      "create",
-      "--app",
-      "web",
-      "--env",
-      "production",
-    ])) as {
-      token?: string;
-      sigil?: { token?: string };
-    };
-    const sigilToken = sigil.token ?? sigil.sigil?.token;
-    expect(sigilToken, "the sigil's token").toBeTruthy();
+        "production",
+      ])) as {
+        token?: string;
+        sigil?: { token?: string };
+      };
+      const sigilToken = sigil.token ?? sigil.sigil?.token;
+      expect(sigilToken, "the sigil's token").toBeTruthy();
 
-    const ingest = async (data: unknown) => {
-      const res = await page.request.post(`${baseURL}/sigils/ingest`, {
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${sigilToken}`,
-        },
-        data,
-      });
-      expect(res.status()).toBe(204);
-    };
-    const countries = ["FR", "DE", "ES", "GB", "US", "BE"];
-    const devices = ["mobile", "desktop", "mobile", "tablet"];
-    let visitor = 0;
-    for (const [path, views] of PAGES) {
-      for (let batch = 0; batch < Math.ceil(views / 20); batch++) {
-        visitor++;
+      const ingest = async (data: unknown) => {
+        const res = await page.request.post(`${baseURL}/sigils/ingest`, {
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${sigilToken}`,
+          },
+          data,
+        });
+        expect(res.status()).toBe(204);
+      };
+      const countries = ["FR", "DE", "ES", "GB", "US", "BE"];
+      const devices = ["mobile", "desktop", "mobile", "tablet"];
+      let visitor = 0;
+      for (const [path, views] of PAGES) {
+        for (let batch = 0; batch < Math.ceil(views / 20); batch++) {
+          visitor++;
+          await ingest({
+            views: Array.from({ length: 20 }, (_, i) => ({
+              path,
+              entry: i === 0,
+              referrer:
+                i === 0
+                  ? ["google.com", "instagram.com", ""][visitor % 3]
+                  : undefined,
+            })),
+            engagements: [{ path }],
+            vitals: [
+              { path, metric: "lcp", value: 1400 + (visitor % 9) * 180 },
+            ],
+            country: countries[visitor % countries.length],
+            device: devices[visitor % devices.length],
+            browser: ["chrome", "safari", "firefox"][visitor % 3],
+            os: ["ios", "android", "macos", "windows"][visitor % 4],
+            visitor: `v-${visitor}`,
+            host: "shop.acme.example",
+          });
+        }
+      }
+      for (const error of ERRORS) {
         await ingest({
-          views: Array.from({ length: 20 }, (_, i) => ({
-            path,
-            entry: i === 0,
-            referrer:
-              i === 0
-                ? ["google.com", "instagram.com", ""][visitor % 3]
-                : undefined,
-          })),
-          engagements: [{ path }],
-          vitals: [{ path, metric: "lcp", value: 1400 + (visitor % 9) * 180 }],
-          country: countries[visitor % countries.length],
-          device: devices[visitor % devices.length],
-          browser: ["chrome", "safari", "firefox"][visitor % 3],
-          os: ["ios", "android", "macos", "windows"][visitor % 4],
-          visitor: `v-${visitor}`,
+          errors: [
+            {
+              name: error.name,
+              message: error.message,
+              stack: `${error.name}: ${error.message}\n    at render (https://shop.acme.example/assets/app.js:42:10)\n    at commit (https://shop.acme.example/assets/vendor.js:1180:3)`,
+              sourceUrl: `https://shop.acme.example${error.path}`,
+              origin: "client",
+              count: error.count,
+            },
+          ],
           host: "shop.acme.example",
         });
       }
-    }
-    for (const error of ERRORS) {
-      await ingest({
-        errors: [
-          {
-            name: error.name,
-            message: error.message,
-            stack: `${error.name}: ${error.message}\n    at render (https://shop.acme.example/assets/app.js:42:10)\n    at commit (https://shop.acme.example/assets/vendor.js:1180:3)`,
-            sourceUrl: `https://shop.acme.example${error.path}`,
-            origin: "client",
-            count: error.count,
-          },
-        ],
-        host: "shop.acme.example",
-      });
-    }
 
-    // Push monitors: a worker that checks in, so a capture shows real
-    // receipts and no address of this local instance.
-    const pushUrlOf = (value: unknown): string => {
-      const found = JSON.stringify(value).match(/"(up_[A-Za-z0-9_-]+)"/);
-      if (!found) {
-        throw new Error(
-          `no push token in ${JSON.stringify(value).slice(0, 600)}`,
-        );
+      // Push monitors: a worker that checks in, so a capture shows real
+      // receipts and no address of this local instance.
+      const pushUrlOf = (value: unknown): string => {
+        const found = JSON.stringify(value).match(/"(up_[A-Za-z0-9_-]+)"/);
+        if (!found) {
+          throw new Error(
+            `no push token in ${JSON.stringify(value).slice(0, 600)}`,
+          );
+        }
+        return `${baseURL}/uptime/push/${found[1]}`;
+      };
+      for (const [app, name, interval, pushes] of [
+        ["web", "Checkout worker", "300", 6],
+        ["api", "Nightly backup", "86400", 2],
+      ] as const) {
+        const made = await lore(ctx, [
+          "monitor",
+          "create",
+          "--app",
+          app,
+          "--env",
+          "production",
+          "--name",
+          name,
+          "--kind",
+          "push",
+          "--interval-secs",
+          interval,
+        ]);
+        const pushUrl = pushUrlOf(made);
+        for (let i = 0; i < pushes; i++) {
+          const res = await page.request.get(pushUrl);
+          expect(res.ok(), `push ${name}: ${res.status()}`).toBe(true);
+          await page.waitForTimeout(250);
+        }
       }
-      return `${baseURL}/uptime/push/${found[1]}`;
-    };
-    for (const [app, name, interval, pushes] of [
-      ["web", "Checkout worker", "300", 6],
-      ["api", "Nightly backup", "86400", 2],
-    ] as const) {
-      const made = await lore(ctx, [
-        "monitor",
-        "create",
-        "--app",
-        app,
-        "--env",
-        "production",
-        "--name",
-        name,
-        "--kind",
-        "push",
-        "--interval-secs",
-        interval,
+
+      // --- The first error's thread, and who is notified of what -------------
+
+      await lore(ctx, [
+        "error",
+        "comment",
+        "add",
+        "1",
+        "--body",
+        "Started with 1.4.0-rc.2: the cart is empty for a guest who signed in during checkout.",
       ]);
-      const pushUrl = pushUrlOf(made);
-      for (let i = 0; i < pushes; i++) {
-        const res = await page.request.get(pushUrl);
-        expect(res.ok(), `push ${name}: ${res.status()}`).toBe(true);
-        await page.waitForTimeout(250);
-      }
+      await lore(ctx, [
+        "error",
+        "comment",
+        "add",
+        "1",
+        "--as",
+        "claude-code",
+        "--body",
+        "`items` is read before the merged cart loads. Guarding `cart?.items` fixes the crash; the real fix is to await the merge in `useCheckout`.",
+      ]);
     }
-
-    // --- The first error's thread, and who is notified of what -------------
-
-    await lore(ctx, [
-      "error",
-      "comment",
-      "add",
-      "1",
-      "--body",
-      "Started with 1.4.0-rc.2: the cart is empty for a guest who signed in during checkout.",
-    ]);
-    await lore(ctx, [
-      "error",
-      "comment",
-      "add",
-      "1",
-      "--as",
-      "claude-code",
-      "--body",
-      "`items` is read before the merged cart loads. Guarding `cart?.items` fixes the crash; the real fix is to await the merge in `useCheckout`.",
-    ]);
 
     for (const [event, channels] of [
       ["monitor.down", "inapp,email"],
@@ -1074,152 +1103,483 @@ test.describe("docs screenshots", () => {
       "https://hooks.acme.example/lore",
     ).catch(() => {});
 
+    // --- Chat rooms, direct messages, and scripted assistant -----------------
+
+    await lore(ctx, [
+      "chat",
+      "message",
+      "send",
+      "general",
+      `Checkout v2 is moving fast — see #Q${featured} and #F${folioNumbers["System overview"]}.`,
+    ]);
+    const theoSend = await team.theo.request.post(
+      `/api/projects/${project.id}/chat/rooms/general/messages`,
+      {
+        data: {
+          body: `Confirmed webhook idempotency against #E${epicNumbers.checkout}. Ready for a quick review before 1.4.0.`,
+        },
+      },
+    );
+    if (!theoSend.ok()) {
+      // Fallback: look up general room id and post directly.
+      const roomsRes = await team.theo.request.get(
+        `/api/projects/${project.id}/chat/rooms`,
+      );
+      if (roomsRes.ok()) {
+        const list = (await roomsRes.json()) as {
+          items?: Array<{ id: string; name: string }>;
+        };
+        const general = list.items?.find((r) => r.name === "general");
+        if (general) {
+          await team.theo.request.post(
+            `/api/projects/${project.id}/chat/rooms/${general.id}/messages`,
+            {
+              data: {
+                body: `Confirmed webhook idempotency against #E${epicNumbers.checkout}. Ready for a quick review before 1.4.0.`,
+              },
+            },
+          );
+        }
+      }
+    }
+    await lore(ctx, [
+      "chat",
+      "message",
+      "send",
+      "--to",
+      "theo",
+      "Can you double-check the Apple Pay fallback on Safari before we cut 1.4.0?",
+    ]);
+
+    // Script assistant endpoints so the mode switch shows Agents, the top bar
+    // shows Talk to Lore, and we can capture the floating card and Agents mode.
+    const convPinnedId = "00000000-0000-4000-8000-000000000011";
+    const convTodayId = "00000000-0000-4000-8000-000000000012";
+    const convYesterdayId = "00000000-0000-4000-8000-000000000013";
+    const nowMs = Date.now();
+    const todayIso = new Date(nowMs - 5 * 60_000).toISOString();
+    const yesterdayIso = new Date(nowMs - 26 * 3600_000).toISOString();
+    const pinnedIso = new Date(nowMs - 48 * 3600_000).toISOString();
+
+    const assistantConversations = {
+      items: [
+        {
+          id: convPinnedId,
+          title: "Release 1.4.0 readiness checklist",
+          updatedAt: pinnedIso,
+          agent: "lore",
+          status: "idle",
+          warm: false,
+          pinned: true,
+          pinnedAt: pinnedIso,
+        },
+        {
+          id: convTodayId,
+          title: "Check the checkout retry logic in ./src",
+          updatedAt: todayIso,
+          agent: "lore",
+          status: "idle",
+          warm: true,
+          pinned: false,
+        },
+        {
+          id: convYesterdayId,
+          title: "Summarize Checkout v2 epic gaps",
+          updatedAt: yesterdayIso,
+          agent: "lore",
+          status: "idle",
+          warm: false,
+          pinned: false,
+        },
+      ],
+      hasMore: false,
+    };
+
+    const assistantSession = {
+      agent: "lore",
+      machineSlug: "acme-builder",
+      runner: "claude",
+      model: "claude-sonnet-4-6",
+      availableModels: ["claude-sonnet-4-6", "claude-opus-4-6"],
+      source: "read",
+      defaultSource: "read",
+      workspace: "chat-00000012",
+      ref: "main",
+      commit: "7a4e91c82b0f13d",
+      turns: 2,
+      lastTurnMs: 12400,
+      contextTokens: 18400,
+      contextWindow: 200000,
+      skills: [],
+      warm: true,
+      activeStatus: "idle",
+    };
+
+    const assistantMessages = {
+      // `listChatMessages` returns newest-first; the client reverses into
+      // chronological display order (user prompt first, assistant reply below).
+      items: [
+        {
+          id: "00000000-0000-4000-8000-000000000102",
+          roomId: convTodayId,
+          createdAt: todayIso,
+          agent: "lore",
+          body: `The checkout retry helper in \`src/billing/retry.ts\` caps exponential backoff at **8 s** (\`MAX_RETRIES = 3\`) and all 4 unit tests pass.\n\nTwo items remain for #Q${featured} before release 1.4.0:\n\n1. **Add jitter on \`429\` responses** (\`src/billing/retry.ts:42\`) so concurrent retries do not synchronize.\n2. **Forward the \`Idempotency-Key\` header** on retried webhook deliveries (see #F${folioNumbers["ADR 004: Idempotency keys"]}).`,
+          references: [
+            `#Q${featured}`,
+            `#F${folioNumbers["ADR 004: Idempotency keys"]}`,
+          ],
+          mentions: [],
+          reactions: [],
+          attachments: [],
+          agentRun: {
+            status: "done",
+            mentionerId: "00000000-0000-4000-8000-000000000099",
+            durationMs: 12400,
+            tools: [
+              {
+                id: "step-1",
+                name: "quest_get",
+                kind: "mcp",
+                target: `#Q${featured}`,
+                status: "done",
+                durationMs: 180,
+                input: `{"shortId": ${featured}}`,
+                output:
+                  "One-page checkout: address, delivery and payment on a single screen (in_progress)",
+              },
+              {
+                id: "step-2",
+                name: "host_grep",
+                kind: "search",
+                target: "MAX_RETRIES",
+                status: "done",
+                durationMs: 320,
+                input: '{"pattern": "MAX_RETRIES", "path": "src/billing"}',
+                output:
+                  "src/billing/retry.ts:12: export const MAX_RETRIES = 3;",
+              },
+              {
+                id: "step-3",
+                name: "host_read",
+                kind: "read",
+                target: "src/billing/retry.ts",
+                status: "done",
+                durationMs: 210,
+                input: '{"path": "src/billing/retry.ts"}',
+                output:
+                  "export async function withRetry(fn, opts) {\n  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) { ... }\n}",
+              },
+            ],
+          },
+        },
+        {
+          id: "00000000-0000-4000-8000-000000000101",
+          roomId: convTodayId,
+          createdAt: new Date(nowMs - 6 * 60_000).toISOString(),
+          authorId: "00000000-0000-4000-8000-000000000099",
+          body: `Check the checkout retry logic in \`./src\` against #Q${featured} and summarize what still needs work for 1.4.0.`,
+          references: [`#Q${featured}`],
+          mentions: [],
+          reactions: [],
+          attachments: [],
+        },
+      ],
+      hasMore: false,
+    };
+
+    const scriptedActions = new Set([
+      "getAssistantStatus",
+      "listAssistantConversations",
+      "getAssistantSession",
+    ]);
+
+    await page.route("**/api/projects/*/chat/assistant/status", (route) =>
+      route.fulfill({ json: { enabled: true, allowed: true } }),
+    );
+    await page.route(
+      "**/api/projects/*/chat/assistant/conversations**",
+      (route) => route.fulfill({ json: assistantConversations }),
+    );
+    await page.route("**/api/projects/*/chat/assistant/session**", (route) =>
+      route.fulfill({ json: assistantSession }),
+    );
+    await page.route(
+      `**/api/projects/*/chat/rooms/${convTodayId}/messages**`,
+      (route) => route.fulfill({ json: assistantMessages }),
+    );
+    await page.route(
+      `**/api/projects/*/chat/rooms/${convPinnedId}/messages**`,
+      (route) => route.fulfill({ json: assistantMessages }),
+    );
+    await page.route("**/api/_batch**", async (route: Route) => {
+      const calls = (route.request().postDataJSON() ?? []) as Array<{
+        action: string;
+        params?: { roomId?: string };
+      }>;
+      const isAssistantRoomMsg = (call: {
+        action: string;
+        params?: { roomId?: string };
+      }) =>
+        call.action === "listChatMessages" &&
+        (call.params?.roomId === convTodayId ||
+          call.params?.roomId === convPinnedId);
+      const matches = (call: {
+        action: string;
+        params?: { roomId?: string };
+      }) => scriptedActions.has(call.action) || isAssistantRoomMsg(call);
+      if (!calls.some(matches)) return route.continue();
+      const forward = calls.filter((call) => !matches(call));
+      let response: Awaited<ReturnType<Route["fetch"]>> | undefined;
+      let forwarded: Array<Record<string, unknown>> = [];
+      if (forward.length > 0) {
+        try {
+          response = await route.fetch({ postData: JSON.stringify(forward) });
+          forwarded = (await response.json()) as Array<Record<string, unknown>>;
+        } catch {
+          return;
+        }
+      }
+      const results: Array<Record<string, unknown>> = [];
+      for (const call of calls) {
+        if (!matches(call)) {
+          results.push(forwarded.shift() ?? {});
+          continue;
+        }
+        const data =
+          call.action === "getAssistantStatus"
+            ? { enabled: true, allowed: true }
+            : call.action === "listAssistantConversations"
+              ? assistantConversations
+              : call.action === "getAssistantSession"
+                ? assistantSession
+                : assistantMessages;
+        results.push({ action: call.action, status: 200, data });
+      }
+      await route
+        .fulfill(response ? { response, json: results } : { json: results })
+        .catch(() => {});
+    });
+
     // --- Captures -------------------------------------------------------------
 
     await useMona(page, baseURL!);
     const slug = project.slug;
 
     await page.goto(`/${slug}`);
+    await expect(
+      page
+        .getByTestId("project-mode-switch")
+        .getByRole("radio", { name: /^Agents/ }),
+    ).toBeVisible({ timeout: 15_000 });
     await shoot(page, "dashboard");
 
-    await page.goto(`/${slug}/quests`);
-    await shoot(page, "quests");
+    if (
+      wantShot("assistant-float") ||
+      wantShot("assistant-harness") ||
+      wantShot("assistant-trace")
+    ) {
+      // Open Agents mode first so the seeded conversation loads into the shared runtime.
+      await page
+        .getByTestId("project-mode-switch")
+        .getByRole("radio", { name: /^Agents/ })
+        .click();
+      await page.waitForURL((url) =>
+        url.pathname.startsWith(`/${slug}/agents`),
+      );
+      await expect(page.getByTestId("agents-group-pinned")).toBeVisible({
+        timeout: 15_000,
+      });
+      await page
+        .getByTestId("agents-group-today")
+        .getByRole("button", { name: /checkout retry logic/i })
+        .click();
+      await expect(page.getByText(/caps exponential backoff/i)).toBeVisible({
+        timeout: 15_000,
+      });
+      await shoot(page, "assistant-harness");
 
-    await page
-      .getByTestId("quests-view-tabs")
-      .getByRole("tab", { name: "Board" })
-      .click();
-    await expect(page.getByTestId("kanban-board")).toBeVisible({
-      timeout: 15_000,
-    });
-    await shoot(page, "board");
+      if (wantShot("assistant-trace")) {
+        await page
+          .getByTestId("ai-chat-tool-trace")
+          .getByRole("button")
+          .first()
+          .click();
+        await expect(
+          page.getByTestId("ai-chat-tool-trace-steps"),
+        ).toBeVisible();
+        await shoot(page, "assistant-trace");
+      }
 
-    await page.goto(`/${slug}/quests/${featured}`);
-    await shoot(page, "quest");
+      if (wantShot("assistant-float")) {
+        await page.getByTestId("assistant-float-button").click();
+        await page.waitForURL((url) => url.pathname === `/${slug}`);
+        await expect(page.getByTestId("ai-chat-float")).toBeVisible({
+          timeout: 15_000,
+        });
+        await shoot(page, "assistant-float");
+        await page.keyboard.press("Escape");
+      }
+    }
 
-    await page.goto(`/${slug}/epics/${epicNumbers.checkout}`);
-    await shoot(page, "epic");
+    if (wantShot("chat")) {
+      await page.goto(`/${slug}/chat/general`);
+      await expect(page.getByTestId("chat-conversation")).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(page.getByTestId("chat-direct-row")).toHaveCount(1, {
+        timeout: 15_000,
+      });
+      await shoot(page, "chat");
+    }
 
-    await page.goto(`/${slug}/releases`);
-    await shoot(page, "releases");
+    if (wantShot("quests") || wantShot("board")) {
+      await page.goto(`/${slug}/quests`);
+      await shoot(page, "quests");
 
-    await page.goto(`/${slug}/folios/${folioNumbers["System overview"]}`);
-    await shoot(page, "folios");
-
-    await page.goto(`/${slug}/folios/${table}`);
-    await shoot(page, "folio-table");
-
-    await page.goto(`/${slug}/folios/${calendar}`);
-    await shoot(page, "folio-calendar");
-
-    await page.goto(`/${slug}/feedback`);
-    await shoot(page, "feedback-inbox");
-
-    await page.goto(`/${slug}/errors`);
-    await shoot(page, "errors");
-
-    await page.getByTestId("error-open").first().click();
-    await page.waitForURL(/\/errors\/[^/]+$/, { timeout: 15_000 });
-    await shoot(page, "error-page");
-    await page
-      .getByText("No agent reads this error yet")
-      .scrollIntoViewIfNeeded();
-    await shoot(page, "error-trust");
-    await page.getByText(/real fix is to await/).scrollIntoViewIfNeeded();
-    await shoot(page, "error-thread");
-
-    await page.goto(`/${slug}/apps/web/production/analytics`);
-    await shoot(page, "app-analytics");
-
-    await page.goto(`/${slug}/apps`);
-    await shoot(page, "apps");
-
-    await page.goto(`/${slug}/apps/web/production/uptime`);
-    await shoot(page, "healthchecks");
-
-    await page.goto(`/${slug}/reports`);
-    await shoot(page, "reports");
+      if (wantShot("board")) {
+        await page
+          .getByTestId("quests-view-tabs")
+          .getByRole("tab", { name: "Board" })
+          .click();
+        await expect(page.getByTestId("kanban-board")).toBeVisible({
+          timeout: 15_000,
+        });
+        await shoot(page, "board");
+      }
+    }
 
     for (const [path, name] of [
+      [`quests/${featured}`, "quest"],
+      [`epics/${epicNumbers.checkout}`, "epic"],
+      ["releases", "releases"],
+      [`folios/${folioNumbers["System overview"]}`, "folios"],
+      [`folios/${table}`, "folio-table"],
+      [`folios/${calendar}`, "folio-calendar"],
+      ["feedback", "feedback-inbox"],
+      ["apps/web/production/analytics", "app-analytics"],
+      ["apps", "apps"],
+      ["apps/web/production/uptime", "healthchecks"],
+      ["reports", "reports"],
       ["settings/capabilities", "capabilities"],
       ["settings/members", "members"],
       ["settings/ranks", "ranks"],
       ["settings/notifications", "notifications"],
       ["settings/prompts", "prompts"],
+      ["request", "feedback-form"],
     ] as const) {
+      if (!wantShot(name)) continue;
       await page.goto(`/${slug}/${path}`);
       await shoot(page, name);
     }
 
+    if (
+      wantShot("errors") ||
+      wantShot("error-page") ||
+      wantShot("error-trust") ||
+      wantShot("error-thread")
+    ) {
+      await page.goto(`/${slug}/errors`);
+      await shoot(page, "errors");
+      if (
+        wantShot("error-page") ||
+        wantShot("error-trust") ||
+        wantShot("error-thread")
+      ) {
+        await page.getByTestId("error-open").first().click();
+        await page.waitForURL(/\/errors\/[^/]+$/, { timeout: 15_000 });
+        await shoot(page, "error-page");
+        await page
+          .getByText("No agent reads this error yet")
+          .scrollIntoViewIfNeeded();
+        await shoot(page, "error-trust");
+        await page.getByText(/real fix is to await/).scrollIntoViewIfNeeded();
+        await shoot(page, "error-thread");
+      }
+    }
+
     // The Channels tab, with its webhook channel.
-    await page.goto(`/${slug}/settings/notifications/channels`);
-    await page.getByText("Ops webhook").first().waitFor();
-    await shoot(page, "notifications-channels");
+    if (wantShot("notifications-channels")) {
+      await page.goto(`/${slug}/settings/notifications/channels`);
+      await page.getByText("Ops webhook").first().waitFor();
+      await shoot(page, "notifications-channels");
+    }
 
     // Notify someone, with a teammate picked under Notify.
-    await page.goto(`/${slug}/settings/notifications`);
-    await page.getByRole("button", { name: "Notify someone" }).click();
-    const form = page.getByTestId("notification-form");
-    await form.getByRole("combobox", { name: "When" }).click();
-    await page.getByRole("option", { name: "Monitor down" }).click();
-    await form.getByRole("combobox", { name: /^Only for/ }).click();
-    await page.getByRole("option", { name: "Checkout worker" }).click();
-    await form.getByRole("combobox", { name: "Notify" }).click();
-    await page.getByRole("option", { name: /Théo Martin/ }).click();
-    await shoot(page, "notifications-member");
-    await page.keyboard.press("Escape");
+    if (wantShot("notifications-member")) {
+      await page.goto(`/${slug}/settings/notifications`);
+      await page.getByRole("button", { name: "Notify someone" }).click();
+      const form = page.getByTestId("notification-form");
+      await form.getByRole("combobox", { name: "When" }).click();
+      await page.getByRole("option", { name: "Monitor down" }).click();
+      await form.getByRole("combobox", { name: /^Only for/ }).click();
+      await page.getByRole("option", { name: "Checkout worker" }).click();
+      await form.getByRole("combobox", { name: "Notify" }).click();
+      await page.getByRole("option", { name: /Théo Martin/ }).click();
+      await shoot(page, "notifications-member");
+      await page.keyboard.press("Escape");
+    }
 
     // A monitor's bell, clicked again: how, and of what.
-    await page.goto(`/${slug}/apps/web/production/uptime`);
-    const bell = page.getByTestId("monitor-subscription-bell");
-    await bell.click();
-    await expect(bell).toHaveAttribute("data-subscribed", "true");
-    await bell.click();
-    await page.getByRole("dialog").waitFor();
-    await shoot(page, "notifications-bell");
-    await page.keyboard.press("Escape");
+    if (wantShot("notifications-bell")) {
+      await page.goto(`/${slug}/apps/web/production/uptime`);
+      const bell = page.getByTestId("monitor-subscription-bell");
+      await bell.click();
+      await expect(bell).toHaveAttribute("data-subscribed", "true");
+      await bell.click();
+      await page.getByRole("dialog").waitFor();
+      await shoot(page, "notifications-bell");
+      await page.keyboard.press("Escape");
+    }
 
     // The release calendar on the dashboard, as what comes next.
-    await page.goto(`/${slug}/folios/${calendar}`);
-    await page.getByRole("menuitem", { name: "Folio", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Add to dashboard…" }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Dashboard" })
-      .click();
-    await expect(
-      page.getByText(/^(Added to Dashboard\.|Dashboard was customized)/),
-    ).toBeVisible();
-    await page.goto(`/${slug}`);
-    await page.getByText("Code freeze 1.6.0").scrollIntoViewIfNeeded();
-    await shoot(page, "dashboard-folio");
+    if (wantShot("dashboard-folio")) {
+      await page.goto(`/${slug}/folios/${calendar}`);
+      await page.getByRole("menuitem", { name: "Folio", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Add to dashboard…" }).click();
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Dashboard" })
+        .click();
+      await expect(
+        page.getByText(/^(Added to Dashboard\.|Dashboard was customized)/),
+      ).toBeVisible();
+      await page.goto(`/${slug}`);
+      await page.getByText("Code freeze 1.6.0").scrollIntoViewIfNeeded();
+      await shoot(page, "dashboard-folio");
+    }
 
-    await page.goto(`/${slug}/request`);
-    await shoot(page, "feedback-form");
-
-    await openAccount(page, "api-keys");
-    await shoot(page, "api-keys");
+    if (wantShot("api-keys")) {
+      await openAccount(page, "api-keys");
+      await shoot(page, "api-keys");
+    }
 
     // The importer, with its preview, before anything is written.
-    const csv = test.info().outputPath("shipping-rates.csv");
-    writeFileSync(
-      csv,
-      "Zone,Carrier,Price,Days\nFrance,Colissimo,4.90,2\nFrance,Chronopost,9.90,1\nEurope,DHL,12.50,3\nWorld,DHL Express,29.00,5\n",
-    );
-    await page.goto(`/${slug}/folios`);
-    await page
-      .locator("[data-slot=folio-tree]")
-      .getByRole("button", { name: "New folio" })
-      .click();
-    await page.getByRole("menuitem", { name: "Import CSV…" }).click();
-    await page.locator('[role="dialog"] input[type="file"]').setInputFiles(csv);
-    await page.getByRole("button", { name: /Import 4 rows/ }).waitFor();
-    await shoot(page, "folio-table-import");
-    await page.keyboard.press("Escape");
+    if (wantShot("folio-table-import")) {
+      const csv = test.info().outputPath("shipping-rates.csv");
+      writeFileSync(
+        csv,
+        "Zone,Carrier,Price,Days\nFrance,Colissimo,4.90,2\nFrance,Chronopost,9.90,1\nEurope,DHL,12.50,3\nWorld,DHL Express,29.00,5\n",
+      );
+      await page.goto(`/${slug}/folios`);
+      await page
+        .locator("[data-slot=folio-tree]")
+        .getByRole("button", { name: "New folio" })
+        .click();
+      await page.getByRole("menuitem", { name: "Import CSV…" }).click();
+      await page
+        .locator('[role="dialog"] input[type="file"]')
+        .setInputFiles(csv);
+      await page.getByRole("button", { name: /Import 4 rows/ }).waitFor();
+      await shoot(page, "folio-table-import");
+      await page.keyboard.press("Escape");
+    }
 
-    await page.goto("/new-project");
-    await page.locator('input[type="text"]').first().fill("Acme Mobile");
-    await page.getByRole("button", { name: /^next$/i }).click();
-    await shoot(page, "new-project");
+    if (wantShot("new-project")) {
+      await page.goto("/new-project");
+      await page.locator('input[type="text"]').first().fill("Acme Mobile");
+      await page.getByRole("button", { name: /^next$/i }).click();
+      await shoot(page, "new-project");
+    }
   });
 });
