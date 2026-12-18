@@ -287,7 +287,7 @@ be told about it too.
 
 These events fire when a number crosses a line you set:
 
-- **Coverage under its threshold**: set on **Settings ▸ General ▸ Quality**. It is checked
+- **Coverage under its threshold**: set on **Settings ▸ General ▸ Reports**. It is checked
   when a push on `main` reports its coverage.
 - **Open errors over their threshold**: set on **Settings ▸ Quests**,
   under **Errors**. It is checked every hour.

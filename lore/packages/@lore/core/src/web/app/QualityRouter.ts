@@ -51,13 +51,14 @@ export class QualityRouter {
   });
 
   /**
-   * General > Quality (#Q4059): the coverage target and the coverage alert.
+   * General > Reports (#Q4059, #Q5613): the coverage target and coverage alert
+   * under the Quality section.
    */
   projectSettingsQuality = $pageProjectSettings({
     name: "projectSettingsQuality",
     path: "/quality",
     head: (_props, previous) => ({
-      title: `${previous?.title ?? ""} › Quality`,
+      title: `${previous?.title ?? ""} › Reports`,
     }),
     lazy: () =>
       import("./components/project/settings/ProjectSettingsQualityPage.tsx"),

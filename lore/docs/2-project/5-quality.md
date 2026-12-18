@@ -38,7 +38,7 @@ Until a run arrives, the report says how to push one.
 
 ## A coverage target
 
-**Settings ▸ General ▸ Quality** holds two separate fields:
+**Settings ▸ General ▸ Reports** holds two separate fields under **Quality**:
 
 - **Coverage target (%)** is drawn as a line on the coverage chart of the
   report. It alerts no one.

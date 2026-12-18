@@ -6,8 +6,9 @@ import { ReportsTabRegistry } from "../registries/ReportsTabRegistry.ts";
 
 /**
  * Quality's part of the project shell, a part of Reports since Build went
- * (#Q4217): the Quality tab of Reports and General's Quality settings tab
- * (#Q4059), both shown while Reports' `quality` option is on.
+ * (#Q4217): the Quality tab of Reports and General's Reports settings tab
+ * (#Q4059, renamed from Quality in #Q5613), both shown while Reports'
+ * `quality` option is on.
  */
 export class QualityShell {
   protected readonly reports = $inject(ReportsTabRegistry);
@@ -28,7 +29,7 @@ export class QualityShell {
 
     this.shell.registerSettingsTab("general", {
       route: "projectSettingsQuality",
-      labelKey: "project.settings.tab.quality",
+      labelKey: "project.settings.tab.reports",
       capability: "reports",
       visible: (project) => capabilityOption(project, "reports", "quality"),
     });

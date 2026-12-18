@@ -23,11 +23,13 @@ class FakeLinkProvider extends LinkProvider {
 }
 
 /**
- * General > Quality (#Q4059): the coverage target and the coverage alert,
- * which sat on Ship's Features tab until Quality moved to Build.
+ * General > Reports (#Q4059, #Q5613): groups the coverage target and the
+ * coverage alert inside a single labelled Quality `SettingsSection`.
  */
 describe("ProjectSettingsQualityPage", () => {
-  it("holds the coverage target and the coverage alert", async ({ expect }) => {
+  it("groups the coverage target and the coverage alert under a labelled Quality SettingsSection", async ({
+    expect,
+  }) => {
     const alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -48,8 +50,17 @@ describe("ProjectSettingsQualityPage", () => {
       </AlephaContext.Provider>,
     );
 
-    expect(await view.findByText(/Coverage target/)).toBeTruthy();
-    expect(await view.findByText(/Coverage alert threshold/)).toBeTruthy();
+    expect(await view.findByText("Quality")).toBeTruthy();
+    expect(
+      view.getByText(
+        "Coverage target drawn on Quality reports and the threshold that triggers alerts.",
+      ),
+    ).toBeTruthy();
+    expect(await view.findByText("Coverage target (%)")).toBeTruthy();
+    expect(await view.findByText("Coverage alert threshold (%)")).toBeTruthy();
+    const section = view.container.querySelector("#quality");
+    expect(section).toBeTruthy();
+    expect(section?.querySelectorAll('[data-slot="card"]')).toHaveLength(1);
     await alepha.stop();
   });
 });

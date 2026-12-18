@@ -95,7 +95,7 @@ A package that names a machine tells `MachineUsageRegistry`: what refers to it (
 
 ## Quality (#Q3070, core's since #Q4217)
 
-Coverage and test totals CI pushes (`lore quality push`, `QualityController`), the `quality_runs` table, Reports' Quality tab and General > Quality (`QualityRouter`, `QualityShell`), the tiles (`QualityDashboardMetrics`, `QualityNumericCatalog`), the event `coverage.dropped` and the coverage threshold (`CoverageThreshold`). Ship's, then Build's (#E162), and core's since Build went: gated by Reports' `quality` option, off by default. **A push is never gated**: `pushQualityRun` answers whatever the switches say (`capability-gate.spec.ts`).
+Coverage and test totals CI pushes (`lore quality push`, `QualityController`), the `quality_runs` table, Reports' Quality tab and General > Reports (`QualityRouter`, `QualityShell`), the tiles (`QualityDashboardMetrics`, `QualityNumericCatalog`), the event `coverage.dropped` and the coverage threshold (`CoverageThreshold`). Ship's, then Build's (#E162), and core's since Build went: gated by Reports' `quality` option, off by default. **A push is never gated**: `pushQualityRun` answers whatever the switches say (`capability-gate.spec.ts`).
 
 ## Capabilities: what a project DOES
 

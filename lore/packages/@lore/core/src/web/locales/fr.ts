@@ -551,7 +551,10 @@ export default {
   "project.settings.nav.remember": "Mémoriser",
   "project.settings.tab.details": "Détails",
   "project.settings.tab.capabilities": "Capacités",
+  "project.settings.tab.reports": "Rapports",
   "project.settings.tab.quality": "Qualité",
+  "project.settings.quality.description":
+    "Objectif de couverture affiché sur les rapports Qualité et seuil de déclenchement des alertes.",
   "project.settings.data.title": "Data",
   "project.settings.data.export.title": "Exporter",
   "project.settings.data.export.subtitle":

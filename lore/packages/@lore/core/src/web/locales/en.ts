@@ -541,7 +541,10 @@ export default {
   "project.settings.nav.remember": "Remember",
   "project.settings.tab.details": "Details",
   "project.settings.tab.capabilities": "Capabilities",
+  "project.settings.tab.reports": "Reports",
   "project.settings.tab.quality": "Quality",
+  "project.settings.quality.description":
+    "Coverage target drawn on Quality reports and the threshold that triggers alerts.",
   "project.settings.data.title": "Data",
   "project.settings.data.export.title": "Export",
   "project.settings.data.export.subtitle":

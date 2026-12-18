@@ -118,6 +118,10 @@ describe("settings tabs fullWidth", () => {
     expect(general?.tabs.map((tab) => tab.route)).not.toContain(
       "projectSettingsWork",
     );
+    expect(
+      general?.tabs.find((tab) => tab.route === "projectSettingsQuality")
+        ?.labelKey,
+    ).toBe("project.settings.tab.reports");
 
     const members = sections.find((section) => section.key === "members");
     expect(members?.tabs.map((tab) => tab.route)).toEqual([
