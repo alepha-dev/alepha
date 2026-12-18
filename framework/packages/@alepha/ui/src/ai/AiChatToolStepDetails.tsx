@@ -1,3 +1,4 @@
+import { useI18n } from "alepha/react/i18n";
 import { FileText, Pencil, Plug, Terminal, Wrench } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 
@@ -54,6 +55,7 @@ export const formatStepDuration = (ms: number): string => {
  * failed or was truncated.
  */
 export const AiChatToolStepDetails = (props: AiChatToolStepDetailsProps) => {
+  const { tr } = useI18n();
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const KindIcon = props.step.kind
     ? STEP_KIND_ICONS[props.step.kind]
@@ -99,6 +101,14 @@ export const AiChatToolStepDetails = (props: AiChatToolStepDetailsProps) => {
             )}
           </div>
         )}
+        {props.step.state === "failed" && (
+          <span
+            data-testid="ai-chat-tool-failed-badge"
+            className="text-danger-text shrink-0 text-[11px] font-medium"
+          >
+            {tr("ai.chat.failedBadge", { default: "Failed" })}
+          </span>
+        )}
         {props.step.durationMs !== undefined && (
           <span
             data-testid="ai-chat-tool-duration"
@@ -117,7 +127,7 @@ export const AiChatToolStepDetails = (props: AiChatToolStepDetailsProps) => {
         <pre
           className={cn(
             "bg-muted mt-1 max-h-64 overflow-auto rounded p-2 font-mono text-[11px] break-words whitespace-pre-wrap",
-            props.step.state === "failed" && "text-danger-text",
+            props.step.state === "failed" && "border-danger/40 border-s-2",
           )}
         >
           {props.step.result}

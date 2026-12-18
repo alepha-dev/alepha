@@ -58,17 +58,21 @@ describe("ChatAgentTrace", () => {
     expect(text).toContain("Read 3 quests, 1 folio");
   });
 
-  it("says what it changed apart from what it read", async ({ expect }) => {
+  it("says what it changed apart from what it read and appends neutral failed count (#Q5623)", async ({
+    expect,
+  }) => {
     const text = await mount([
       { name: "project_info", state: "done" },
       { name: "quest_create", state: "done" },
       { name: "folio_get", state: "failed" },
     ]);
 
-    expect(text).toContain("Read the project, changed 1 quest");
+    expect(text).toContain("Read the project, changed 1 quest, 1 failed");
+    const toggle = screen.getByRole("button");
+    expect(toggle.className).not.toContain("text-danger-text");
   });
 
-  it("folds to the summary alone, and opens on each write once, linked (#Q4869)", async ({
+  it("folds to the summary alone, and opens on each write once, linked (#Q4869, #Q5623)", async ({
     expect,
   }) => {
     await mount(
@@ -83,14 +87,21 @@ describe("ChatAgentTrace", () => {
     // Folded: the summary line, and nothing under it.
     expect(screen.queryAllByTestId("ai-chat-tool-done-line")).toHaveLength(0);
     expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByTestId("ai-chat-tool-trace-line").textContent).toBe(
+      "Read 1 quest, changed 1 quest, 1 failed",
+    );
 
     fireEvent.click(screen.getByTestId("ai-chat-tool-trace-line"));
     const steps = screen.getAllByTestId("ai-chat-tool");
     expect(steps.map((step) => step.textContent)).toEqual([
       "quest_getquest_get",
       "quest_create#Q12",
-      "folio_updatefolio_update",
+      "folio_updatefolio_updateFailed",
     ]);
+    expect(steps[2]!.className).not.toContain("text-danger-text");
+    const badge = screen.getByTestId("ai-chat-tool-failed-badge");
+    expect(badge.textContent).toBe("Failed");
+    expect(badge.className).toContain("text-danger-text");
     const lines = screen.getAllByTestId("ai-chat-tool-done-line");
     expect(lines.map((line) => line.textContent)).toEqual(["quest_create#Q12"]);
     expect(lines[0]!.querySelector("a")?.getAttribute("href")).toBe(

@@ -11,6 +11,7 @@ import { AlephaContext } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { AiChatMessage } from "../AiChatMessage.tsx";
 import { AiChatToolTrace } from "../AiChatToolTrace.tsx";
 
 const wrap = (ui: React.ReactNode) => {
@@ -171,5 +172,82 @@ describe("AiChatToolTrace (#Q5419)", () => {
     expect(stepItems[1]!.getAttribute("data-step-id")).toBe("step-2");
     const details = screen.getAllByTestId("ai-chat-tool-details");
     expect((details[1] as HTMLDetailsElement).open).toBe(true);
+  });
+
+  it("keeps trace header and step rows neutral on error and shows only a small red indicator in expanded detail (#Q5623)", () => {
+    wrap(
+      <AiChatToolTrace
+        tools={[
+          {
+            id: "step-ok",
+            name: "Read",
+            kind: "read",
+            detail: "src/index.ts",
+            result: "export {}",
+            state: "done",
+          },
+          {
+            id: "step-fail-drawer",
+            name: "Bash",
+            kind: "shell",
+            detail: "yarn test",
+            result: "Command exited with code 1",
+            state: "failed",
+          },
+          {
+            id: "step-fail-plain",
+            name: "quest_get",
+            state: "failed",
+          },
+        ]}
+      />,
+    );
+
+    const toggle = screen.getByRole("button");
+    expect(toggle.className).toContain("text-muted-foreground");
+    expect(toggle.className).not.toContain("text-danger-text");
+    expect(screen.getByTestId("ai-chat-tool-trace-line").textContent).toBe(
+      "Used 3 tools, 2 failed",
+    );
+
+    fireEvent.click(toggle);
+
+    const steps = screen.getAllByTestId("ai-chat-tool");
+    expect(steps).toHaveLength(3);
+    for (const step of steps) {
+      expect(step.className).not.toContain("text-danger-text");
+    }
+
+    const badges = screen.getAllByTestId("ai-chat-tool-failed-badge");
+    expect(badges).toHaveLength(2);
+    for (const badge of badges) {
+      expect(badge.textContent).toBe("Failed");
+      expect(badge.className).toContain("text-danger-text");
+    }
+
+    // Expanded result <pre> uses a subtle border cue rather than big red text.
+    const resultPre = screen.getByText("Command exited with code 1");
+    expect(resultPre.className).not.toContain("text-danger-text");
+    expect(resultPre.className).toContain("border-danger/40");
+  });
+
+  it("keeps standalone AiChatMessage tool row text neutral on failure (#Q5623)", () => {
+    wrap(
+      <AiChatMessage
+        item={{
+          id: "m1",
+          role: "tool",
+          name: "Bash",
+          content: "",
+          isError: true,
+        }}
+      />,
+    );
+
+    const row = screen.getByTestId("ai-chat-tool");
+    expect(row.className).not.toContain("text-danger-text");
+    expect(row.textContent).toContain("Bash failed");
+    const icon = row.querySelector("svg");
+    expect(icon?.getAttribute("class")).toContain("text-danger-text");
   });
 });
