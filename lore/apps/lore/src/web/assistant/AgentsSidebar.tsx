@@ -537,41 +537,49 @@ const AgentsSidebar = () => {
       data-testid="assistant-harness-rail"
       className="flex min-h-0 flex-1 flex-col group-data-[collapsible=icon]:hidden"
     >
-      <div className="flex flex-col gap-1 px-2 pt-2 pb-1.5">
-        {agents.length > 0 ? (
-          <AssistantAgentPicker
-            variant="button"
-            agents={agents}
-            selected={selectedAgent}
-            onSelect={handleSelectAgent}
-          />
-        ) : (
-          <div
-            data-testid="assistant-agent-static"
-            className="flex h-8 items-center gap-2 px-2"
-          >
-            <ChatAgentAvatar
-              name={agentName}
-              avatarId={selectedAgent?.avatarId}
-              builtin={!selectedAgent}
-              className="size-5 rounded-[5px]"
-            />
-            <span className="truncate text-sm font-medium">{agentName}</span>
-          </div>
-        )}
-
-        <Button
-          type="button"
-          variant="minimal"
-          size="sm"
-          disabled={runtime?.chat.loading}
-          data-testid="assistant-harness-new-session"
-          onClick={handleNewSession}
-          className="w-full justify-start gap-1.5"
+      <div className="px-2 pt-2 pb-1.5">
+        <div
+          data-slot="agents-sidebar-card"
+          data-testid="agents-sidebar-card"
+          className="border-sidebar-border/80 bg-card/65 flex flex-col gap-1 rounded-lg border p-1 dark:bg-white/[0.03]"
         >
-          <Plus className="size-3.5" aria-hidden="true" />
-          <span>{tr("assistant.newSession")}</span>
-        </Button>
+          {agents.length > 0 ? (
+            <AssistantAgentPicker
+              variant="button"
+              agents={agents}
+              selected={selectedAgent}
+              onSelect={handleSelectAgent}
+            />
+          ) : (
+            <div
+              data-testid="assistant-agent-static"
+              className="flex h-8 items-center gap-2 px-2"
+            >
+              <ChatAgentAvatar
+                name={agentName}
+                avatarId={selectedAgent?.avatarId}
+                builtin={!selectedAgent}
+                className="size-5 rounded-[5px]"
+              />
+              <span className="truncate text-sm font-medium">{agentName}</span>
+            </div>
+          )}
+
+          <Button
+            type="button"
+            variant="minimal"
+            size="sm"
+            disabled={runtime?.chat.loading}
+            data-testid="assistant-harness-new-session"
+            onClick={handleNewSession}
+            className="w-full justify-start gap-2 px-2"
+          >
+            <span className="flex size-5 shrink-0 items-center justify-center">
+              <Plus className="size-3.5" aria-hidden="true" />
+            </span>
+            <span>{tr("assistant.newSession")}</span>
+          </Button>
+        </div>
       </div>
 
       <Separator data-testid="agents-sidebar-separator" />

@@ -272,7 +272,7 @@ describe("AgentsSidebar (#Q5590)", () => {
     });
   });
 
-  it("renders full-width outlined bot selector button, minimal New session button, and horizontal separator (#Q5610)", async ({
+  it("renders framed card with minimal Control select bot picker, New session button, and horizontal separator (#Q5610)", async ({
     expect,
   }) => {
     const selectedAgents: Array<string | undefined> = [];
@@ -336,26 +336,37 @@ describe("AgentsSidebar (#Q5590)", () => {
       </AlephaContext.Provider>,
     );
 
-    // Full-width outlined bot selector button carrying avatar + name.
-    const picker = screen.getByTestId("assistant-agent-picker");
-    expect(picker.className).toContain("w-full");
-    expect(picker.className).toContain("border-border");
-    expect(picker.textContent).toContain("Lore");
+    // Framed card wrapping both the bot selector and + New session.
+    const card = screen.getByTestId("agents-sidebar-card");
+    expect(card.className).toContain("border");
+    expect(card.className).toContain("rounded-lg");
 
-    // Clicking the full-width button opens the agent menu and selects an agent.
+    // Full-width minimal <Control> select carrying avatar + name and no default icon.
+    const picker = screen.getByTestId("assistant-agent-picker");
+    expect(card.contains(picker)).toBe(true);
+    expect(picker.className).toContain("w-full");
+    expect(picker.getAttribute("data-minimal")).toBe("");
+    expect(picker.textContent).toContain("Lore");
+    expect(
+      picker.querySelector('[data-slot="trigger-option-icon"]'),
+    ).toBeTruthy();
+
+    // Clicking the trigger opens the combobox popup and selects an agent.
     fireEvent.click(picker);
-    const triagerOption = await screen.findByTestId("assistant-agent-option");
-    expect(triagerOption.textContent).toContain("Triager");
+    const triagerOption = await screen.findByRole("option", {
+      name: "Triager",
+    });
     fireEvent.click(triagerOption);
     expect(selectedAgents).toEqual(["agent-1"]);
 
-    // Minimal (borderless) full-width + New session button.
+    // Minimal (borderless) full-width + New session button inside the same card.
     const newSession = screen.getByTestId("assistant-harness-new-session");
+    expect(card.contains(newSession)).toBe(true);
     expect(newSession.className).toContain("w-full");
     expect(newSession.className).not.toContain("border-border");
     expect(newSession.textContent).toContain("New session");
 
-    // Horizontal separator below + New session.
+    // Horizontal separator below the framed card.
     const separator = screen.getByTestId("agents-sidebar-separator");
     expect(separator).toBeTruthy();
     expect(separator.getAttribute("data-slot")).toBe("separator");
