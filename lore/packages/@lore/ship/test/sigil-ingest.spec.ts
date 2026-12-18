@@ -1493,6 +1493,98 @@ describe("sigil ingest: runtime rule violations", () => {
     expect(crash.violation).toBeUndefined();
   });
 
+  it("updates route alongside violation and message for multi-flight loop.blocked (and clears when absent) while preserving crash routes (#Q5542)", async () => {
+    const { probe, post } = await setup();
+
+    const loopBlocked = (measured: number, route?: string) => ({
+      name: "RuntimeViolation: loop.blocked",
+      message: `${measured} ms over the limit of 250 ms`,
+      stack: "",
+      sourceUrl: "rule:loop.blocked",
+      origin: "server" as const,
+      action: "loop.blocked",
+      ...(route ? { route } : {}),
+      violation: {
+        rule: "loop.blocked",
+        measured,
+        limit: 250,
+        unit: "ms",
+        coldStart: false,
+      },
+    });
+
+    // Across separate envelopes: route updates to newest suspects.
+    await post({
+      errors: [loopBlocked(310, "GET /api/getReleaseContents/:id")],
+    });
+    await post({
+      errors: [loopBlocked(420, "POST /api/deploy, job:reconcile")],
+    });
+
+    let rows = await probe.projectErrors.findMany({});
+    let blocked = rows.find((r) => r.action === "loop.blocked")!;
+    expect(blocked.count).toBe(2);
+    expect(blocked.route).toBe("POST /api/deploy, job:reconcile");
+    expect(blocked.message).toBe("420 ms over the limit of 250 ms");
+
+    // Within a single envelope (foldByFingerprint): newest suspects win.
+    await post({
+      errors: [
+        loopBlocked(450, "GET /api/mid"),
+        loopBlocked(510, "POST /api/latest, GET /api/other"),
+      ],
+    });
+    rows = await probe.projectErrors.findMany({});
+    blocked = rows.find((r) => r.action === "loop.blocked")!;
+    expect(blocked.count).toBe(4);
+    expect(blocked.route).toBe("POST /api/latest, GET /api/other");
+
+    // Newer hit with no suspects (inFlight === 0) clears route on conflict.
+    await post({ errors: [loopBlocked(600)] });
+    rows = await probe.projectErrors.findMany({});
+    blocked = rows.find((r) => r.action === "loop.blocked")!;
+    expect(blocked.count).toBe(5);
+    expect(blocked.route).toBeUndefined();
+
+    // Non-violation crash preserves its original route both across envelopes
+    // and within a single envelope.
+    const crashStack = "Error\n    at renderPage (page.ts:12:3)";
+    await post({
+      errors: [
+        anError({
+          name: "RangeError",
+          message: "first crash",
+          stack: crashStack,
+          origin: "server",
+          route: "GET /api/first-route",
+        }),
+        anError({
+          name: "RangeError",
+          message: "folded crash",
+          stack: crashStack,
+          origin: "server",
+          route: "POST /api/folded-route",
+        }),
+      ],
+    });
+    await post({
+      errors: [
+        anError({
+          name: "RangeError",
+          message: "later crash",
+          stack: crashStack,
+          origin: "server",
+          route: "POST /api/later-route",
+        }),
+      ],
+    });
+
+    rows = await probe.projectErrors.findMany({});
+    const crash = rows.find((r) => r.name === "RangeError")!;
+    expect(crash.count).toBe(3);
+    expect(crash.route).toBe("GET /api/first-route");
+  });
+
   it("drops a violation a browser report claims", async () => {
     const { probe, post } = await setup();
     await post({

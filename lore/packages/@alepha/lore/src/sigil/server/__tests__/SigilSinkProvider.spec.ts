@@ -173,6 +173,81 @@ describe("SigilSinkProvider", () => {
     });
   });
 
+  it("updates route alongside violation and message for multi-flight loop.blocked while preserving crash routes (#Q5542)", async () => {
+    const alepha = withSink();
+    const sink = alepha.inject(SigilSinkProvider);
+    const http = alepha.inject(HttpClient) as RecordingHttpClient;
+    await alepha.start();
+
+    const loopBlocked = (measured: number, route?: string) => ({
+      name: "RuntimeViolation: loop.blocked",
+      message: `${measured} ms over the limit of 250 ms`,
+      stack: "",
+      sourceUrl: "rule:loop.blocked",
+      origin: "server" as const,
+      action: "loop.blocked",
+      ...(route ? { route } : {}),
+      violation: {
+        rule: "loop.blocked",
+        measured,
+        limit: 250,
+        unit: "ms",
+        coldStart: false,
+      },
+    });
+
+    await sink.ingest({
+      errors: [loopBlocked(310, "GET /api/first, POST /api/second")],
+    });
+    await sink.ingest({
+      errors: [loopBlocked(420, "POST /api/third, job:sync")],
+    });
+    await sink.flush();
+
+    let sent = JSON.parse(ingests(http).at(-1)!.body);
+    expect(sent.errors).toHaveLength(1);
+    expect(sent.errors[0].count).toBe(2);
+    expect(sent.errors[0].route).toBe("POST /api/third, job:sync");
+
+    // A newer violation with no suspects clears route in the batch.
+    await sink.ingest({
+      errors: [loopBlocked(310, "GET /api/stale")],
+    });
+    await sink.ingest({
+      errors: [loopBlocked(500)],
+    });
+    await sink.flush();
+
+    sent = JSON.parse(ingests(http).at(-1)!.body);
+    expect(sent.errors).toHaveLength(1);
+    expect(sent.errors[0].route).toBeUndefined();
+
+    // Non-violation crash preserves its first route.
+    await sink.ingest({
+      errors: [
+        {
+          ...anError("crash one"),
+          origin: "server",
+          route: "GET /api/original",
+        },
+      ],
+    });
+    await sink.ingest({
+      errors: [
+        {
+          ...anError("crash two"),
+          origin: "server",
+          route: "POST /api/other",
+        },
+      ],
+    });
+    await sink.flush();
+
+    sent = JSON.parse(ingests(http).at(-1)!.body);
+    expect(sent.errors).toHaveLength(1);
+    expect(sent.errors[0].route).toBe("GET /api/original");
+  });
+
   it("keeps distinct throw sites apart", async () => {
     const alepha = withSink();
     const sink = alepha.inject(SigilSinkProvider);

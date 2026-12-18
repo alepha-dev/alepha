@@ -494,10 +494,12 @@ export class SigilSinkProvider {
       if (error.requestId) existing.requestId = error.requestId;
       // The newest context too (#Q4748): it names the run that failed last.
       if (error.context) existing.context = error.context;
-      // And the newest measure + message: the latest crossing of the rule (#Q5492).
+      // And the newest measure + message + route: the latest crossing of the
+      // rule (#Q5492, #Q5542 — keeps multi-flight loop.blocked suspects fresh).
       if (error.violation) {
         existing.violation = error.violation;
         existing.message = error.message;
+        existing.route = error.route;
       }
       return;
     }
