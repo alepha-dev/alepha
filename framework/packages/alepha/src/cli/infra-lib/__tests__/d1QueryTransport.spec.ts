@@ -531,4 +531,47 @@ describe("the D1 query transport", () => {
       restore();
     }
   });
+
+  it("stops polling after the wall-clock ceiling and names the migration, last status and messages (#Q5642)", async ({
+    expect,
+  }) => {
+    let clock = 1_000_000;
+    const { api, calls, restore } = scripted((body) => {
+      if (body.action === "init") {
+        return { upload_url: "https://upload.example/x", filename: "f" };
+      }
+      if (body.action === "ingest") {
+        return { status: "active", at_bookmark: "b1", messages: ["Queued"] };
+      }
+      // Each poll is held open by D1 for 2 minutes.
+      clock += 120_000;
+      return {
+        status: "active",
+        at_bookmark: "b2",
+        messages: ["Still importing table rebuild"],
+      };
+    });
+
+    try {
+      await expect(
+        api.d1Import("db-uuid-1", "PRAGMA foreign_keys=OFF;", {
+          name: "20261215_table_rebuild",
+          maxPollMs: 300_000,
+          now: () => clock,
+        }),
+      ).rejects.toThrow(
+        "D1 did not finish applying '20261215_table_rebuild' within 360s (3 poll(s); last status 'active': Still importing table rebuild).",
+      );
+    } finally {
+      restore();
+    }
+
+    expect(calls.map((it) => it.action)).toEqual([
+      "init",
+      "ingest",
+      "poll",
+      "poll",
+      "poll",
+    ]);
+  });
 });
