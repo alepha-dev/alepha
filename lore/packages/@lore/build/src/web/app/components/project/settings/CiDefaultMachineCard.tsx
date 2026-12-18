@@ -1,7 +1,9 @@
 import { Button, CardContent, useToast } from "@alepha/ui";
+import { Control } from "@alepha/ui/form";
 import { SettingsSection } from "@alepha/ui/settings";
 import type { ProjectMachineController } from "@lore/core/api";
 import { canInProject, currentProjectAtom } from "@lore/core/web";
+import { z } from "alepha";
 import {
   useAction,
   useClient,
@@ -9,9 +11,13 @@ import {
   useQueryClient,
   useStore,
 } from "alepha/react";
+import { useForm, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { Server } from "lucide-react";
-import { useState } from "react";
+
+const defaultMachineFormSchema = z.object({
+  machineId: z.string().optional(),
+});
 
 export interface CiDefaultMachineCardProps {
   projectId?: number;
@@ -58,8 +64,17 @@ export const CiDefaultMachineCard = (props: CiDefaultMachineCardProps) => {
     [projectId, canRead],
   );
 
-  const [draftId, setDraftId] = useState<string | null>(null);
-  const selectedId = draftId ?? defaultQuery.data?.defaultCiMachineId ?? "";
+  const savedId = defaultQuery.data?.defaultCiMachineId ?? "";
+  const form = useForm(
+    {
+      schema: defaultMachineFormSchema,
+      initialValues: { machineId: savedId },
+      handler: () => {},
+    },
+    [savedId],
+  );
+  const values = useFormValues(form);
+  const selectedId = values.machineId ?? "";
 
   const saveAction = useAction(
     {
@@ -69,7 +84,6 @@ export const CiDefaultMachineCard = (props: CiDefaultMachineCardProps) => {
           params: { projectId },
           body: { machineId: selectedId || null },
         });
-        setDraftId(null);
         queryClient.invalidate(defaultKey);
         toast.success(tr("code.ci.defaultMachine.saved"));
       },
@@ -89,21 +103,20 @@ export const CiDefaultMachineCard = (props: CiDefaultMachineCardProps) => {
       <CardContent className="flex flex-col gap-3 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <Server className="text-muted-foreground size-4 shrink-0" />
-          <select
-            aria-label={tr("code.ci.defaultMachine.label")}
+          <Control
+            input={form.input.machineId}
+            label=""
+            inputProps={{ "aria-label": tr("code.ci.defaultMachine.label") }}
+            placeholder={tr("code.ci.defaultMachine.automatic")}
+            clearable
+            size="sm"
+            triggerClassName="min-w-[240px]"
             disabled={!canUpdate}
-            value={selectedId}
-            onChange={(e) => setDraftId(e.target.value)}
-            className="border-input bg-background min-w-[240px] rounded-md border px-3 py-1.5 text-sm"
-          >
-            <option value="">{tr("code.ci.defaultMachine.automatic")}</option>
-            {machines.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.slug}
-                {m.label ? ` (${m.label})` : ""}
-              </option>
-            ))}
-          </select>
+            items={machines.map((m) => ({
+              value: m.id,
+              label: m.label ? `${m.slug} (${m.label})` : m.slug,
+            }))}
+          />
           {canUpdate && (
             <Button
               type="button"
