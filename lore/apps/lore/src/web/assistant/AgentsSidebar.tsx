@@ -32,7 +32,7 @@ import {
   PinOff,
   Plus,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import AssistantAgentPicker from "./AssistantAgentPicker.tsx";
 import { useAssistantRuntime } from "./assistantRuntime.ts";
@@ -71,6 +71,26 @@ const AgentsSidebar = () => {
 
   const [openMap, setOpenMap] = useState<Record<string, boolean>>(() =>
     readSessionGroupOpenState(),
+  );
+  const [dragging, setDragging] = useState<{
+    id: string;
+    pinned: boolean;
+    scopeKey: string;
+  } | null>(null);
+  const [dropZone, setDropZone] = useState<"pinned" | "unpinned" | null>(null);
+  const dragRef = useRef<{
+    id: string;
+    pinned: boolean;
+    scopeKey: string;
+  } | null>(null);
+  const dragFrameRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (dragFrameRef.current !== null) {
+        cancelAnimationFrame(dragFrameRef.current);
+      }
+    },
+    [],
   );
   const [olderState, setOlderState] = useState<{
     scope: string;
@@ -236,14 +256,135 @@ const AgentsSidebar = () => {
     loadOlderAction,
   ]);
 
+  const activeDragging = useMemo(() => {
+    if (!dragging || dragging.scopeKey !== scopeKey) return null;
+    return allItems.some((item) => item.id === dragging.id) ? dragging : null;
+  }, [dragging, scopeKey, allItems]);
+  const activeDropZone = activeDragging ? dropZone : null;
+
   const groups = useMemo(
     () =>
       groupAgentSessions(allItems, {
         locale: lang,
         hasMore: effectiveHasMore,
+        includeEmptyPinned: Boolean(activeDragging && !activeDragging.pinned),
       }),
-    [allItems, lang, effectiveHasMore],
+    [allItems, lang, effectiveHasMore, activeDragging],
   );
+
+  const pinnedGroup = groups.find((group) => group.kind === "pinned");
+  const unpinnedGroups = groups.filter((group) => group.kind !== "pinned");
+
+  const clearDragState = () => {
+    if (dragFrameRef.current !== null) {
+      cancelAnimationFrame(dragFrameRef.current);
+      dragFrameRef.current = null;
+    }
+    dragRef.current = null;
+    setDragging(null);
+    setDropZone(null);
+  };
+
+  const handleDragStart = (
+    event: DragEvent<HTMLElement>,
+    conversation: AgentSessionListItem,
+  ) => {
+    if (pinAction.loading) {
+      event.preventDefault();
+      return;
+    }
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", conversation.id);
+    }
+    const next = {
+      id: conversation.id,
+      pinned: Boolean(conversation.pinned),
+      scopeKey,
+    };
+    dragRef.current = next;
+    if (dragFrameRef.current !== null) {
+      cancelAnimationFrame(dragFrameRef.current);
+    }
+    // Defer the state update past `dragstart` so inserting an empty Pinned
+    // drop target above the dragged row never shifts geometry while the
+    // browser is capturing the drag image.
+    dragFrameRef.current = requestAnimationFrame(() => {
+      dragFrameRef.current = null;
+      if (dragRef.current?.id === next.id) {
+        setDragging(next);
+      }
+    });
+  };
+
+  const handleDragEnd = () => {
+    clearDragState();
+  };
+
+  const currentDrag =
+    activeDragging ??
+    (dragRef.current?.scopeKey === scopeKey ? dragRef.current : null);
+
+  const resolveDraggedSession = (
+    event: DragEvent<HTMLElement>,
+  ): AgentSessionListItem | undefined => {
+    const id =
+      currentDrag?.id || event.dataTransfer?.getData("text/plain") || "";
+    if (!id) return undefined;
+    return allItems.find((item) => item.id === id);
+  };
+
+  const handleZoneDragOver = (
+    event: DragEvent<HTMLElement>,
+    zone: "pinned" | "unpinned",
+  ) => {
+    if (pinAction.loading) return;
+    const canDrop =
+      zone === "pinned"
+        ? Boolean(currentDrag && !currentDrag.pinned)
+        : Boolean(currentDrag?.pinned);
+    if (!canDrop) return;
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = "move";
+    }
+    if (activeDropZone !== zone) {
+      setDropZone(zone);
+    }
+  };
+
+  const handleZoneDragLeave = (
+    event: DragEvent<HTMLElement>,
+    zone: "pinned" | "unpinned",
+  ) => {
+    if (
+      event.relatedTarget instanceof Node &&
+      event.currentTarget.contains(event.relatedTarget)
+    ) {
+      return;
+    }
+    if (activeDropZone === zone) {
+      setDropZone(null);
+    }
+  };
+
+  const handleZoneDrop = (
+    event: DragEvent<HTMLElement>,
+    zone: "pinned" | "unpinned",
+  ) => {
+    event.preventDefault();
+    const session = resolveDraggedSession(event);
+    clearDragState();
+    if (!session || pinAction.loading) return;
+    const targetPinned = zone === "pinned";
+    if (Boolean(session.pinned) === targetPinned) return;
+    if (targetPinned && !isGroupOpen("pinned")) {
+      const next = { ...openMap, pinned: true };
+      setOpenMap(next);
+      writeSessionGroupOpenState(next);
+    }
+    void pinAction.run(session.id, targetPinned);
+  };
 
   const labelForGroup = (group: AgentSessionGroup): string => {
     if (group.kind === "pinned") return tr("assistant.group.pinned");
@@ -279,6 +420,116 @@ const AgentsSidebar = () => {
         params: { projectSlug, conversationId: id },
       });
     }
+  };
+
+  const renderSessionRow = (conversation: AgentSessionListItem) => {
+    const selected = conversation.id === currentConversationId;
+    const hasDot =
+      conversation.status === "running" ||
+      conversation.status === "paused" ||
+      conversation.warm;
+    return (
+      <SidebarMenuItem
+        key={conversation.id}
+        draggable={!pinAction.loading}
+        onDragStart={(event) => handleDragStart(event, conversation)}
+        onDragEnd={handleDragEnd}
+        className={cn(
+          "group/session relative rounded-md",
+          activeDragging?.id === conversation.id && "opacity-50",
+        )}
+      >
+        <SidebarMenuButton
+          type="button"
+          isActive={selected}
+          aria-current={selected ? "page" : undefined}
+          data-testid="assistant-rail-conversation"
+          data-conversation-id={conversation.id}
+          data-status={conversation.status}
+          data-warm={conversation.warm ? "true" : "false"}
+          data-pinned={conversation.pinned ? "true" : "false"}
+          onClick={() => handleOpenConversation(conversation.id)}
+          className={cn(
+            "h-8 w-full gap-2 px-2 text-left",
+            hasDot ? "pe-12" : "pe-8",
+            !selected && "hover:bg-hover-weak",
+          )}
+        >
+          <span className="min-w-0 flex-1 truncate text-sm">
+            {conversation.title ||
+              tr("ai.chat.untitled", {
+                default: "Untitled conversation",
+              })}
+          </span>
+        </SidebarMenuButton>
+
+        {/* Row `...` menu before the status dot (#Q5590). */}
+        <div className="pointer-events-none absolute inset-y-0 end-2 flex items-center gap-1.5">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="minimal"
+                  size="icon-xs"
+                  aria-label={tr("assistant.session.actions")}
+                  data-testid="assistant-rail-actions"
+                  className={cn(
+                    "pointer-events-auto",
+                    !selected &&
+                      "group-hover/session:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 md:opacity-0",
+                  )}
+                />
+              }
+            >
+              <Ellipsis className="size-3.5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                disabled={pinAction.loading}
+                data-testid="assistant-rail-pin-action"
+                onClick={() =>
+                  void pinAction.run(conversation.id, !conversation.pinned)
+                }
+              >
+                {conversation.pinned ? (
+                  <>
+                    <PinOff className="size-3.5" />
+                    <span>{tr("assistant.session.unpin")}</span>
+                  </>
+                ) : (
+                  <>
+                    <Pin className="size-3.5" />
+                    <span>{tr("assistant.session.pin")}</span>
+                  </>
+                )}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {hasDot && (
+            <span
+              aria-label={
+                conversation.status === "running"
+                  ? "Running"
+                  : conversation.status === "paused"
+                    ? "Waiting for confirmation"
+                    : "Warm session"
+              }
+              data-testid="assistant-rail-dot"
+              className={cn(
+                "inline-block size-2 shrink-0 rounded-full",
+                conversation.status === "running"
+                  ? "bg-primary animate-pulse"
+                  : conversation.status === "paused"
+                    ? "bg-warning-text"
+                    : "bg-success-text",
+              )}
+            />
+          )}
+        </div>
+      </SidebarMenuItem>
+    );
   };
 
   return (
@@ -325,30 +576,44 @@ const AgentsSidebar = () => {
 
       <Separator data-testid="agents-sidebar-separator" />
 
-      <div className="min-h-0 flex-1 overflow-y-auto py-1">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto py-1">
         {groups.length === 0 ? (
           <p className="text-muted-foreground px-4 py-2.5 text-xs">
             {tr("ai.chat.noHistory", { default: "No conversation yet" })}
           </p>
         ) : (
-          groups.map((group) => {
-            const open = isGroupOpen(group.key);
-            const label = labelForGroup(group);
-            return (
+          <>
+            {pinnedGroup && (
               <div
-                key={group.key}
-                data-testid={`agents-group-${group.key}`}
-                className="relative flex w-full min-w-0 flex-col px-2 py-1"
+                key={pinnedGroup.key}
+                data-testid="agents-group-pinned"
+                data-drop-active={
+                  activeDropZone === "pinned" ? "true" : "false"
+                }
+                onDragOver={(event) => handleZoneDragOver(event, "pinned")}
+                onDragLeave={(event) => handleZoneDragLeave(event, "pinned")}
+                onDrop={(event) => handleZoneDrop(event, "pinned")}
+                className={cn(
+                  "relative flex w-full min-w-0 flex-col px-2 py-1 transition-colors",
+                  activeDropZone === "pinned" &&
+                    pinnedGroup.items.length > 0 &&
+                    "bg-hover-weak ring-primary/40 rounded-md ring-1 ring-inset",
+                )}
               >
                 <button
                   type="button"
-                  aria-expanded={open}
-                  data-testid={`agents-group-toggle-${group.key}`}
-                  onClick={() => toggleGroup(group.key)}
+                  aria-expanded={
+                    pinnedGroup.items.length === 0
+                      ? true
+                      : isGroupOpen(pinnedGroup.key)
+                  }
+                  data-testid="agents-group-toggle-pinned"
+                  onClick={() => toggleGroup(pinnedGroup.key)}
                   className="text-muted-foreground hover:text-foreground flex h-7 w-full items-center gap-1 px-2 text-xs font-medium transition-colors"
                 >
-                  <span className="truncate">{label}</span>
-                  {open ? (
+                  <span className="truncate">{labelForGroup(pinnedGroup)}</span>
+                  {pinnedGroup.items.length === 0 ||
+                  isGroupOpen(pinnedGroup.key) ? (
                     <ChevronDown
                       className="size-3 shrink-0"
                       aria-hidden="true"
@@ -360,173 +625,152 @@ const AgentsSidebar = () => {
                     />
                   )}
                   <span className="flex-1" />
-                  {!open && group.dot && (
-                    <span
-                      aria-label={
-                        group.dot === "waiting"
-                          ? "Waiting for confirmation"
-                          : "Running"
-                      }
-                      data-testid={`agents-group-dot-${group.key}`}
-                      data-dot={group.dot}
-                      className={cn(
-                        "inline-block size-2 shrink-0 rounded-full",
-                        group.dot === "waiting"
-                          ? "bg-warning-text"
-                          : "bg-primary animate-pulse",
-                      )}
-                    />
-                  )}
+                  {pinnedGroup.items.length > 0 &&
+                    !isGroupOpen(pinnedGroup.key) &&
+                    pinnedGroup.dot && (
+                      <span
+                        aria-label={
+                          pinnedGroup.dot === "waiting"
+                            ? "Waiting for confirmation"
+                            : "Running"
+                        }
+                        data-testid="agents-group-dot-pinned"
+                        data-dot={pinnedGroup.dot}
+                        className={cn(
+                          "inline-block size-2 shrink-0 rounded-full",
+                          pinnedGroup.dot === "waiting"
+                            ? "bg-warning-text"
+                            : "bg-primary animate-pulse",
+                        )}
+                      />
+                    )}
                 </button>
 
-                {open && (
+                {(pinnedGroup.items.length === 0 ||
+                  isGroupOpen(pinnedGroup.key)) && (
                   <SidebarGroupContent>
-                    <SidebarMenu>
-                      {group.items.map((conversation) => {
-                        const selected =
-                          conversation.id === currentConversationId;
-                        const hasDot =
-                          conversation.status === "running" ||
-                          conversation.status === "paused" ||
-                          conversation.warm;
-                        return (
-                          <SidebarMenuItem
-                            key={conversation.id}
-                            className="group/session relative rounded-md"
-                          >
-                            <SidebarMenuButton
-                              type="button"
-                              isActive={selected}
-                              aria-current={selected ? "page" : undefined}
-                              data-testid="assistant-rail-conversation"
-                              data-conversation-id={conversation.id}
-                              data-status={conversation.status}
-                              data-warm={conversation.warm ? "true" : "false"}
-                              data-pinned={
-                                conversation.pinned ? "true" : "false"
-                              }
-                              onClick={() =>
-                                handleOpenConversation(conversation.id)
-                              }
-                              className={cn(
-                                "h-8 w-full gap-2 px-2 text-left",
-                                hasDot ? "pe-12" : "pe-8",
-                                !selected && "hover:bg-hover-weak",
-                              )}
-                            >
-                              <span className="min-w-0 flex-1 truncate text-sm">
-                                {conversation.title ||
-                                  tr("ai.chat.untitled", {
-                                    default: "Untitled conversation",
-                                  })}
-                              </span>
-                            </SidebarMenuButton>
-
-                            {/* Row `...` menu before the status dot (#Q5590). */}
-                            <div
-                              className={cn(
-                                "pointer-events-none absolute inset-y-0 end-2 flex items-center gap-1.5",
-                              )}
-                            >
-                              <DropdownMenu>
-                                <DropdownMenuTrigger
-                                  render={
-                                    <Button
-                                      type="button"
-                                      variant="minimal"
-                                      size="icon-xs"
-                                      aria-label={tr(
-                                        "assistant.session.actions",
-                                      )}
-                                      data-testid="assistant-rail-actions"
-                                      className={cn(
-                                        "pointer-events-auto",
-                                        !selected &&
-                                          "group-hover/session:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 md:opacity-0",
-                                      )}
-                                    />
-                                  }
-                                >
-                                  <Ellipsis className="size-3.5" />
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                  <DropdownMenuItem
-                                    disabled={pinAction.loading}
-                                    data-testid="assistant-rail-pin-action"
-                                    onClick={() =>
-                                      void pinAction.run(
-                                        conversation.id,
-                                        !conversation.pinned,
-                                      )
-                                    }
-                                  >
-                                    {conversation.pinned ? (
-                                      <>
-                                        <PinOff className="size-3.5" />
-                                        <span>
-                                          {tr("assistant.session.unpin")}
-                                        </span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Pin className="size-3.5" />
-                                        <span>
-                                          {tr("assistant.session.pin")}
-                                        </span>
-                                      </>
-                                    )}
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-
-                              {hasDot && (
-                                <span
-                                  aria-label={
-                                    conversation.status === "running"
-                                      ? "Running"
-                                      : conversation.status === "paused"
-                                        ? "Waiting for confirmation"
-                                        : "Warm session"
-                                  }
-                                  data-testid="assistant-rail-dot"
-                                  className={cn(
-                                    "inline-block size-2 shrink-0 rounded-full",
-                                    conversation.status === "running"
-                                      ? "bg-primary animate-pulse"
-                                      : conversation.status === "paused"
-                                        ? "bg-warning-text"
-                                        : "bg-success-text",
-                                  )}
-                                />
-                              )}
-                            </div>
-                          </SidebarMenuItem>
-                        );
-                      })}
-                    </SidebarMenu>
-
-                    {group.kind === "older" &&
-                      effectiveHasMore &&
-                      nextCursor && (
-                        <div className="px-2 pt-1">
-                          <Button
-                            type="button"
-                            variant="minimal"
-                            size="xs"
-                            loading={loadOlderAction.loading}
-                            data-testid="agents-older-load-more"
-                            onClick={() => void loadOlderAction.run(nextCursor)}
-                            className="text-muted-foreground w-full justify-start text-xs"
-                          >
-                            {tr("assistant.session.loadMore")}
-                          </Button>
-                        </div>
-                      )}
+                    {pinnedGroup.items.length === 0 ? (
+                      <div
+                        data-testid="agents-pinned-drop-target"
+                        data-drop-active={
+                          activeDropZone === "pinned" ? "true" : "false"
+                        }
+                        className={cn(
+                          "flex h-8 items-center gap-2 rounded-md border border-dashed px-2 text-xs transition-colors",
+                          activeDropZone === "pinned"
+                            ? "border-primary/60 bg-hover text-foreground"
+                            : "border-border/70 text-muted-foreground",
+                        )}
+                      >
+                        <Pin className="size-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">
+                          {tr("assistant.group.dropToPin")}
+                        </span>
+                      </div>
+                    ) : (
+                      <SidebarMenu>
+                        {pinnedGroup.items.map(renderSessionRow)}
+                      </SidebarMenu>
+                    )}
                   </SidebarGroupContent>
                 )}
               </div>
-            );
-          })
+            )}
+
+            <div
+              data-testid="agents-unpinned-zone"
+              data-drop-active={
+                activeDropZone === "unpinned" ? "true" : "false"
+              }
+              onDragOver={(event) => handleZoneDragOver(event, "unpinned")}
+              onDragLeave={(event) => handleZoneDragLeave(event, "unpinned")}
+              onDrop={(event) => handleZoneDrop(event, "unpinned")}
+              className={cn(
+                "flex min-h-12 flex-1 flex-col transition-colors",
+                activeDropZone === "unpinned" &&
+                  "bg-hover-weak ring-primary/40 mx-1 rounded-md ring-1 ring-inset",
+              )}
+            >
+              {unpinnedGroups.map((group) => {
+                const open = isGroupOpen(group.key);
+                const label = labelForGroup(group);
+                return (
+                  <div
+                    key={group.key}
+                    data-testid={`agents-group-${group.key}`}
+                    className="relative flex w-full min-w-0 flex-col px-2 py-1"
+                  >
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      data-testid={`agents-group-toggle-${group.key}`}
+                      onClick={() => toggleGroup(group.key)}
+                      className="text-muted-foreground hover:text-foreground flex h-7 w-full items-center gap-1 px-2 text-xs font-medium transition-colors"
+                    >
+                      <span className="truncate">{label}</span>
+                      {open ? (
+                        <ChevronDown
+                          className="size-3 shrink-0"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <ChevronRight
+                          className="size-3 shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="flex-1" />
+                      {!open && group.dot && (
+                        <span
+                          aria-label={
+                            group.dot === "waiting"
+                              ? "Waiting for confirmation"
+                              : "Running"
+                          }
+                          data-testid={`agents-group-dot-${group.key}`}
+                          data-dot={group.dot}
+                          className={cn(
+                            "inline-block size-2 shrink-0 rounded-full",
+                            group.dot === "waiting"
+                              ? "bg-warning-text"
+                              : "bg-primary animate-pulse",
+                          )}
+                        />
+                      )}
+                    </button>
+
+                    {open && (
+                      <SidebarGroupContent>
+                        <SidebarMenu>
+                          {group.items.map(renderSessionRow)}
+                        </SidebarMenu>
+
+                        {group.kind === "older" &&
+                          effectiveHasMore &&
+                          nextCursor && (
+                            <div className="px-2 pt-1">
+                              <Button
+                                type="button"
+                                variant="minimal"
+                                size="xs"
+                                loading={loadOlderAction.loading}
+                                data-testid="agents-older-load-more"
+                                onClick={() =>
+                                  void loadOlderAction.run(nextCursor)
+                                }
+                                className="text-muted-foreground w-full justify-start text-xs"
+                              >
+                                {tr("assistant.session.loadMore")}
+                              </Button>
+                            </div>
+                          )}
+                      </SidebarGroupContent>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </>
         )}
       </div>
     </div>

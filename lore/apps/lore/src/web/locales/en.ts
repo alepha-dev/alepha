@@ -25,6 +25,7 @@ export default {
   "assistant.inspector.open": "Show session details",
   "assistant.inspector.close": "Close session details",
   "assistant.group.pinned": "Pinned",
+  "assistant.group.dropToPin": "Drop here",
   "assistant.group.today": "Today",
   "assistant.group.yesterday": "Yesterday",
   "assistant.group.older": "Older",
