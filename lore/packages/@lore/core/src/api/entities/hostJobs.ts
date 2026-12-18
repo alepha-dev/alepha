@@ -57,6 +57,11 @@ export const hostJobs = $entity({
      * A soft reference, read by id.
      */
     startedByJobId: z.uuid().optional(),
+    /**
+     * The active `write`-lane job whose slot this child job inherits on the
+     * same machine (#Q5505). Soft ref to `host_jobs.id`, never a foreign key.
+     */
+    parentJobId: z.uuid().optional(),
     /** What the job is about, for its page: `feedback`, `quest`, `host`. */
     subjectType: z.string().max(32).optional(),
     subjectId: z.string().max(64).optional(),

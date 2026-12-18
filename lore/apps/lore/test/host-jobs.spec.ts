@@ -1567,7 +1567,7 @@ describe("HostJobService", () => {
     }) => {
       const target = await other();
       await setTestRunners(w.alepha, target.id, {
-        lanes: { write: 1, read: 0, chat: 1 },
+        lanes: { write: 1, read: 1, chat: 1 },
       });
       await lanes(w, { read: 2 });
       await start(w);

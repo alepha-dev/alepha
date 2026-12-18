@@ -71,6 +71,10 @@ export class HostJobSpecService {
     job: HostJob,
     origin: string,
   ): Promise<Record<string, unknown>> {
+    const builder = this.port.specBuilder(job.kind);
+    if (builder) {
+      return await builder(this.state.summary(job), origin);
+    }
     const input = job.input;
     const agent = {
       agent: input.agent ?? HostJobSpecService.DEFAULT_AGENT,

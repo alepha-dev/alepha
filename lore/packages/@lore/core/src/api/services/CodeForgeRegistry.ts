@@ -205,6 +205,11 @@ export interface CodeForgeProvider {
     row: ProjectRepository,
     headSha: string,
   ) => Promise<CodeForgeChecksSnapshot | undefined>;
+  /**
+   * Whether the connected repository has at least one enabled `pull_request`
+   * Lore CI pipeline (#Q5505, #Q5509), used by built-in prompt rendering.
+   */
+  hasCiPipelines?: (row: ProjectRepository) => Promise<boolean>;
 }
 
 export interface CodeForgeRepository {

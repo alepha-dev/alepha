@@ -297,6 +297,36 @@ export class WorkspaceCleaner {
       if (this.locks.held(GitCli.workspaceKey(project, name))) continue;
 
       const isWorktree = GitCli.isFile(join(dir, ".git"));
+      if (GitCli.isCiWorkspace(name)) {
+        const release = this.locks.tryExclusive(
+          GitCli.workspaceKey(project, name),
+        );
+        if (!release) continue;
+        try {
+          if (hasMirror) {
+            await this.gitCli
+              .git(ctx, mirror, "worktree", "remove", "--force", dir)
+              .catch(() => {});
+            await this.gitCli
+              .git(ctx, mirror, "worktree", "prune")
+              .catch(() => {});
+          }
+          if (GitCli.pathExists(dir)) {
+            await this.runner
+              .asJobsUser(ctx.user, "chmod", "-R", "--", "u+w", dir)
+              .catch(() => {});
+            await this.runner
+              .asJobsUser(ctx.user, "rm", "-rf", "--", dir)
+              .catch(() => {});
+          }
+          if (!GitCli.pathExists(dir)) {
+            removedWorkspaces.push(`${project}/${name}`);
+          }
+        } finally {
+          release();
+        }
+        continue;
+      }
       if (!isWorktree) {
         const hasSrc =
           GitCli.readLink(join(dir, GitCli.SRC_LINK)) !== undefined;
@@ -397,6 +427,27 @@ export class WorkspaceCleaner {
         }
       } finally {
         release();
+      }
+    }
+
+    const ciCacheRoot = join(projectDir, GitCli.CI_CACHE);
+    if (ttlMs > 0 && GitCli.isDir(ciCacheRoot)) {
+      for (const repoSlug of GitCli.listDir(ciCacheRoot)) {
+        const repoDir = join(ciCacheRoot, repoSlug);
+        if (!GitCli.isDir(repoDir)) continue;
+        for (const hash of GitCli.listDir(repoDir)) {
+          const entryDir = join(repoDir, hash);
+          if (!GitCli.isDir(entryDir)) continue;
+          if (now - GitCli.mtimeMillis(entryDir) < ttlMs) continue;
+          await this.runner
+            .asJobsUser(ctx.user, "rm", "-rf", "--", entryDir)
+            .catch(() => {});
+          if (!GitCli.pathExists(entryDir)) {
+            removedWorkspaces.push(
+              `${project}/${GitCli.CI_CACHE}/${repoSlug}/${hash}`,
+            );
+          }
+        }
       }
     }
 

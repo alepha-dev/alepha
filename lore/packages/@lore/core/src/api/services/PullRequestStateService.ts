@@ -193,6 +193,14 @@ export class PullRequestStateService {
     this.workflowListeners.push(listener);
   }
 
+  /**
+   * Notifies registered `onWorkflowRun` listeners of a completed workflow or
+   * native CI run (#Q5505).
+   */
+  public async notifyWorkflowRun(change: WorkflowRunChange): Promise<void> {
+    for (const listener of this.workflowListeners) await listener(change);
+  }
+
   protected readonly onStart = $hook({
     on: "start",
     handler: () => {
@@ -1230,7 +1238,7 @@ export class PullRequestStateService {
       url: this.text.text(run.html_url, 500) ?? "",
       headSha: this.text.text(run.head_sha, 64) ?? "",
     };
-    for (const listener of this.workflowListeners) await listener(change);
+    await this.notifyWorkflowRun(change);
   }
 
   protected async push(context: GitHubWebhookContext): Promise<void> {

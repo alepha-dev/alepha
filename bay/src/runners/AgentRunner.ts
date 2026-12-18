@@ -1,6 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import { join } from "node:path";
 
+import type { MachineJobCiStep } from "@lore/core/machine";
 import { AlephaError, $inject } from "alepha";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
@@ -15,7 +16,9 @@ import {
   copilotProviderOverride,
 } from "../helpers/hostChecks.ts";
 import {
+  type AgentJobSpec,
   CHECK_PROMPT,
+  type CheckJobSpec,
   type JobGitHub,
   type JobSpec,
   laneOf,
@@ -60,6 +63,8 @@ export interface RunOutcome {
   error?: Error;
   /** `memory` when the kernel killed the job's cgroup (#Q5280). */
   killedBy?: "memory";
+  /** Per-step outcomes for a `kind: "ci"` job (#Q5505). */
+  ciSteps?: MachineJobCiStep[];
 }
 
 /**
@@ -95,7 +100,7 @@ export class AgentRunner {
     return parts.length ? ` (${parts.join("; ")})` : "";
   }
 
-  public static agentRunOf(spec: JobSpec): AgentRun {
+  public static agentRunOf(spec: AgentJobSpec | CheckJobSpec): AgentRun {
     if (spec.kind === "check")
       return { prompt: CHECK_PROMPT, model: spec.model };
     const adapter = adapterFor(spec.agent);
@@ -128,10 +133,14 @@ export class AgentRunner {
   public chatIdleMillis = AcpClient.CHAT_IDLE_MILLIS;
 
   public async run(job: RunJob): Promise<RunOutcome> {
+    if (job.spec.kind === "ci") {
+      throw new AlephaError('AgentRunner does not run kind "ci" jobs');
+    }
     const { spec, log } = job;
+    const agentSpec: AgentJobSpec | CheckJobSpec = spec;
     const out: RunOutcome = {};
     const user = await this.runner.jobsUser();
-    const adapter = adapterFor(spec.agent);
+    const adapter = adapterFor(agentSpec.agent);
     let bin: string;
     try {
       bin = this.runner.lookPath(user.home, adapter.binary);
@@ -140,17 +149,17 @@ export class AgentRunner {
         `the agent CLI ${adapter.binary} is not installed for ${user.name}: ${(error as Error).message}; ${BayDocs.seeDocs(AgentRunner.AGENTS_DOCS)}`,
       );
     }
-    if (spec.agentAccount && adapter.name === "claude") {
+    if (agentSpec.agentAccount && adapter.name === "claude") {
       const why = claudeSettingsOverride(
         this.settingsFiles(user.home),
-        spec.agentAccount.env,
+        agentSpec.agentAccount.env,
       );
       if (why)
         throw new AlephaError(
           `${why}; ${BayDocs.seeDocs(AgentRunner.AGENTS_DOCS)}`,
         );
     }
-    if (adapter.name === "copilot" && spec.kind === "agent") {
+    if (adapter.name === "copilot" && agentSpec.kind === "agent") {
       const why = copilotProviderOverride(this.copilotHome(user.home));
       if (why)
         throw new AlephaError(
@@ -158,26 +167,26 @@ export class AgentRunner {
         );
     }
 
-    await this.probes.requireSignedIn(user, spec);
+    await this.probes.requireSignedIn(user, agentSpec);
 
     let credentials: GitCredentials | undefined;
     let release: (() => Promise<string | undefined>) | undefined;
     try {
-      if (spec.github) {
+      if (agentSpec.github) {
         credentials = await GitCredentials.prepare(
           this.runner,
           user,
           job.id,
-          spec.github,
-          { repository: spec.source?.repository },
+          agentSpec.github,
+          { repository: agentSpec.source?.repository },
         );
         if (job.renewGitHub) credentials.keepFresh(job.renewGitHub, log);
       }
       let dir = user.home;
-      if (spec.kind === "agent") {
+      if (agentSpec.kind === "agent") {
         const prepared = await this.workspaces.prepare(
           { user, credentials, signal: job.signal },
-          spec,
+          agentSpec,
           log,
         );
         dir = prepared.dir;
@@ -191,7 +200,7 @@ export class AgentRunner {
         }
       }
       if (job.signal.aborted) return out;
-      await this.execute(job, out, { user, bin, dir, credentials });
+      await this.execute(job, agentSpec, out, { user, bin, dir, credentials });
       return out;
     } finally {
       if (release)
@@ -204,6 +213,7 @@ export class AgentRunner {
 
   protected async execute(
     job: RunJob,
+    spec: AgentJobSpec | CheckJobSpec,
     out: RunOutcome,
     ctx: {
       user: Awaited<ReturnType<ProcessRunner["jobsUser"]>>;
@@ -212,7 +222,7 @@ export class AgentRunner {
       credentials?: GitCredentials;
     },
   ): Promise<void> {
-    const { spec, log, input } = job;
+    const { log, input } = job;
     const adapter = adapterFor(spec.agent);
     const run = AgentRunner.agentRunOf(spec);
     const isAgent = spec.kind === "agent";

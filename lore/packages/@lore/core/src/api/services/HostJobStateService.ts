@@ -113,6 +113,7 @@ export class HostJobStateService {
   public static laneOf(
     job: Pick<HostJob, "kind" | "input">,
   ): "read" | "write" | "chat" {
+    if (job.kind === "ci") return "write";
     if (job.kind !== "agent") return "read";
     if (job.input.lane) return job.input.lane;
     return job.input.source?.mode === "write" ? "write" : "read";
@@ -524,6 +525,7 @@ export class HostJobStateService {
       status: job.status,
       startedBy: job.startedBy,
       startedByJobId: job.startedByJobId,
+      ...(job.parentJobId ? { parentJobId: job.parentJobId } : {}),
       subjectType: job.subjectType,
       subjectId: job.subjectId,
       reason: job.reason,
