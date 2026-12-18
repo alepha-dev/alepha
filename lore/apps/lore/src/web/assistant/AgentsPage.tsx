@@ -1,15 +1,29 @@
 import { AiChatPanel } from "@alepha/ui/ai";
 import type { ChatAssistantController } from "@lore/chat/api";
 import type { AssistantSessionResource } from "@lore/chat/schemas";
+import type { HostJobController } from "@lore/core/api";
+import { HOST_JOB_CHANGED } from "@lore/core/schemas";
 import {
   InlineTypedReferences,
   type JobChildCardStep,
   lastModePath,
+  MemberFeedHub,
   sidePanelAtom,
   useInspectorReference,
+  useMemberFeed,
   usePageCrumb,
 } from "@lore/core/web";
-import { useClient, useQuery, useStore } from "alepha/react";
+import {
+  JobSessionActions,
+  JobSessionOperationalSection,
+} from "@lore/prompts/web";
+import {
+  useClient,
+  useInject,
+  useQuery,
+  useQueryClient,
+  useStore,
+} from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter, useRouterState } from "alepha/react/router";
 import { useEffect, useMemo, useRef } from "react";
@@ -42,6 +56,13 @@ const AgentsPage = (props: AgentsPageProps) => {
   const [, setOpen] = useStore(assistantOpenAtom);
   const [, setSidePanel] = useStore(sidePanelAtom);
   const api = useClient<ChatAssistantController>();
+  const hostJobApi = useClient<HostJobController>();
+  const queryClient = useQueryClient();
+  const memberFeedHub = useInject(MemberFeedHub);
+
+  const landAsked = Number(router.query?.land);
+  const land =
+    Number.isInteger(landAsked) && landAsked > 0 ? landAsked : undefined;
 
   const routeName = state.name ?? "";
   const urlConversationId = state.params.conversationId as string | undefined;
@@ -259,11 +280,90 @@ const AgentsPage = (props: AgentsPageProps) => {
     toolSteps,
   });
 
+  const hostJobKey = ["job-session-host-job", primaryHostJobId];
+  const hostJobQuery = useQuery(
+    {
+      key: hostJobKey,
+      enabled: Boolean(isJobSession && primaryHostJobId),
+      handler: () => hostJobApi.getJob({ params: { jobId: primaryHostJobId } }),
+    },
+    [hostJobApi, isJobSession, primaryHostJobId],
+  );
+  const hostJobDetail = hostJobQuery.data;
+  const sessionJobStatus = effectiveSession?.hostJob?.status;
+
+  // Refresh the backing host job and session metadata whenever the server
+  // pushes a `job.changed` frame (e.g., `queued` -> `running` -> terminal) or
+  // after a member-feed resync, so live steering unlocks and header/inspector
+  // operational controls stay current without polling (#E236, #Q5600).
+  useMemberFeed<{ jobId?: string }>(
+    HOST_JOB_CHANGED,
+    (frame) => {
+      if (!isJobSession || !primaryHostJobId) return;
+      if (frame.jobId !== primaryHostJobId) return;
+      memberFeedHub.refresh(["job-session-host-job", primaryHostJobId]);
+      if (currentConversationId) {
+        memberFeedHub.refresh([
+          "assistant-session",
+          projectId,
+          currentConversationId,
+        ]);
+      }
+    },
+    () => {
+      if (!isJobSession || !primaryHostJobId) return;
+      memberFeedHub.refresh(["job-session-host-job", primaryHostJobId]);
+      if (currentConversationId) {
+        memberFeedHub.refresh([
+          "assistant-session",
+          projectId,
+          currentConversationId,
+        ]);
+      }
+    },
+  );
+
+  const lastHostJobSyncRef = useRef<
+    { jobId: string; status: string | undefined } | undefined
+  >(undefined);
+  useEffect(() => {
+    if (!isJobSession || !primaryHostJobId) {
+      lastHostJobSyncRef.current = undefined;
+      return;
+    }
+    const prev = lastHostJobSyncRef.current;
+    if (
+      prev &&
+      prev.jobId === primaryHostJobId &&
+      prev.status !== sessionJobStatus &&
+      sessionJobStatus
+    ) {
+      queryClient.invalidate(["job-session-host-job", primaryHostJobId]);
+    }
+    lastHostJobSyncRef.current = {
+      jobId: primaryHostJobId,
+      status: sessionJobStatus,
+    };
+  }, [isJobSession, primaryHostJobId, sessionJobStatus, queryClient]);
+
+  // Auto-open the inspector when `?land=<number>` asks to open Land the PR (#Q5600).
+  const autoOpenedLandRef = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const rt = runtimeRef.current;
+    if (!rt || !isJobSession || !land) return;
+    if (autoOpenedLandRef.current === land) return;
+    autoOpenedLandRef.current = land;
+    if (!rt.inspectorOpen) {
+      rt.setInspectorOpen(true);
+    }
+  }, [hasRuntime, isJobSession, land]);
+
   if (!runtime || !runtime.available) {
     return null;
   }
 
-  const showJobLauncher = isJobSession && !currentConversationId;
+  const showJobLauncher =
+    isJobSession && !currentConversationId && !urlConversationId;
 
   const handleFloat = () => {
     setSidePanel({ panel: "assistant" });
@@ -296,6 +396,25 @@ const AgentsPage = (props: AgentsPageProps) => {
       onFloat={!isJobSession && runtime.chatAllowed ? handleFloat : undefined}
       floatLabel={tr("assistant.float")}
       openInspectorLabel={tr("assistant.inspector.open")}
+      headerActions={
+        isJobSession && hostJobDetail ? (
+          <JobSessionActions
+            job={hostJobDetail}
+            projectId={projectId}
+            projectSlug={projectSlug}
+            onChanged={() => {
+              queryClient.invalidate(hostJobKey);
+              if (currentConversationId) {
+                queryClient.invalidate([
+                  "assistant-session",
+                  projectId,
+                  currentConversationId,
+                ]);
+              }
+            }}
+          />
+        ) : undefined
+      }
       center={
         showJobLauncher ? (
           <JobPromptLauncher
@@ -357,6 +476,15 @@ const AgentsPage = (props: AgentsPageProps) => {
           reference={referencePanel.active}
           onBackReference={referencePanel.close}
           onOpenReference={!isBelowLg ? referencePanel.openHref : undefined}
+          jobOperational={
+            isJobSession && hostJobDetail ? (
+              <JobSessionOperationalSection
+                job={hostJobDetail}
+                projectSlug={projectSlug}
+                {...(land ? { land } : {})}
+              />
+            ) : undefined
+          }
         />
       }
     />

@@ -31,11 +31,13 @@ conversation:
   where it was.
 - **Agents mode (`/<project>/agents`).** Switch the sidebar to **Agents** using
   the **Project / Chat / Agents** mode switch, or click **Open in Agents** in
-  the floating card. Each conversation has a shareable URL
-  (`/<project>/agents/<conversationId>`, and `/<project>/agents/new` for a
-  fresh one). Clicking **Float over project** (or the top-bar agent button
-  while in Agents mode) returns to your last Project page with the same
-  conversation open in the floating card.
+  the floating card. Agents mode is available whenever **Chat** or **Prompts**
+  is enabled on the project (when only **Prompts** is enabled, Agents mode shows
+  the built-in **`Job`** bot for members holding `machine:read`). Each session
+  has a shareable URL (`/<project>/agents/<conversationId>`, and
+  `/<project>/agents/new` for a fresh one). Clicking **Float over project** (or
+  the top-bar agent button while in Agents mode) returns to your last Project
+  page with your `Lore` or custom-bot conversation open in the floating card.
 
 ![The floating assistant card over the project dashboard](/screenshots/lore/assistant-float-light.png)
 
@@ -44,30 +46,41 @@ conversation:
 Agents mode gives longer sessions a dedicated page with its own URL, built on
 two panes beside the project sidebar:
 
-- **Agents sidebar**: lists `@lore` and the project's bots, a **+ New session**
-  button, and your sessions grouped into collapsible sections — **Pinned**,
-  **Today**, **Yesterday**, the five previous local days, and **Older** (which
-  loads earlier sessions when expanded). Each session row shows a live status
-  indicator (`running`, `paused`, `warm`) and a **`...`** menu to **Pin** or
-  **Unpin** it; a collapsed group carries a dot whenever a session inside it is
-  running or waiting on confirmation.
+- **Agents sidebar**: lists the two built-in bots — **`Lore`** (for personal
+  interactive chat) and **`Job`** (for project-shared autonomous prompt runs) —
+  plus the project's custom bots, a **+ New session** button (which opens the
+  **Run prompt** launcher when **`Job`** is selected), and your sessions grouped
+  into collapsible sections — **Pinned**, **Today**, **Yesterday**, the five
+  previous local days, and **Older** (which loads earlier sessions when
+  expanded). Each session row shows a live status indicator (`running`,
+  `paused`, `warm`) and a **`...`** menu to **Pin** or **Unpin** it; a
+  collapsed group carries a dot whenever a session inside it is running or
+  waiting on confirmation.
 - **Toolbar and session strip**: sits at the top of the conversation with the
   active session title, machine and model summary, warm indicator, and **Float
-  over project**.
+  over project** (on `Lore` and custom bots) or operational job actions (**Run
+  again**, **Start fresh**, **Move to…**, **Download log**, **Prompt**, **Copy
+  prompt**, and **Cancel** on **`Job`** sessions).
 - **Conversation column**: centered at a readable measure, with per-answer
-  **Copy** (raw Markdown) and **View job** (for members with `machine:read`)
-  actions under every completed reply.
+  **Copy** (raw Markdown) actions under every completed reply. On **`Job`**
+  sessions, child CI runs triggered during the run render as expandable inline
+  step cards with pipeline status, duration, collapsible live step logs, and a
+  link to the full CI run page.
 - **Right inspector** (collapsible to a rail on desktop, remembered in the
   browser; opens in a sheet on narrow screens):
-  - **Touched**: every Lore entity (`#Q`, `#E`, `#F`) and `./src` file touched
-    in the conversation; clicking a file scrolls to and opens the step that
-    produced it.
+  - **Touched**: every Lore entity (`#Q`, `#E`, `#F`), pull request, and `./src`
+    file touched in the session; clicking a file scrolls to and opens the step
+    that produced it. On **`Job`** sessions, this pane also surfaces live step
+    progress, usual runtime bars, pull-request **Land the PR** / **Fix PR**
+    controls, and landing batch summaries.
   - **Workspace**: the session's workspace directory, checked-out branch/ref,
-    short commit SHA, source mode (`read` or `none`), and conversation files.
+    short commit SHA, source mode (`write`, `read`, or `none`), and session
+    files.
   - **Session**: machine, runner, account (or _signed in on the host_ for
-    host-signed-in runners), model, warm state, turn count, last turn duration,
-    context usage meter, and **Restart warm session**, which recycles the host
-    process while keeping the conversation history.
+    host-signed-in runners), model, warm state, turn count, token usage, cost,
+    last turn duration, context usage meter, and **Restart warm session** (on
+    warm chat sessions), which recycles the host process while keeping the
+    conversation history.
   - **References beside the conversation**: on wide screens, clicking any `#Q`,
     `#F`, or `#E` link in an answer or in the **Touched** tab opens a read-only
     view of that quest, folio, or epic inside the inspector pane (expanding it
@@ -113,12 +126,17 @@ browser offers speech recognition, types what you say.
   pill only narrows: when the agent's base source is `read`, you can switch it
   off (`none`) and back to `read`; when the agent's base source is `none`, it
   stays read-only. Both pills lock while a turn is running or paused.
-- **Queued follow-up**: while a turn is running (and not paused on a
-  confirmation card), pressing **Enter** or clicking the queue button beside
-  **Stop** holds one follow-up message (with any attached files) in a strip
-  above the box with **Edit** and **Cancel**. When the active turn finishes
-  naturally, the queued message sends automatically; if you click **Stop** or
-  the turn pauses on a confirmation card, it stays held.
+- **Queued follow-up & live `Job` steering**: on **`Lore`** and custom bots,
+  while a turn is running (and not paused on a confirmation card), pressing
+  **Enter** or clicking the queue button beside **Stop** holds one follow-up
+  message (with any attached files) in a strip above the box with **Edit** and
+  **Cancel**; it sends automatically when the turn finishes naturally. On a
+  running **`Job`** session, members holding both `machine:read` and the
+  prompt's required permission can send text or attached files live directly to
+  the running agent (with a notice when the runner interrupts the active tool
+  call). After a **`Job`** session ends, replying in the same chatbox resumes
+  the run on the same machine, workspace, and branch (starting a fresh model
+  session automatically if the previous run hit a context-window cutoff).
 
 ### Tool trace
 

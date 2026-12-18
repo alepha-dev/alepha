@@ -184,9 +184,7 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
       />,
     );
     expect(screen.getByTestId("inspector-session-context-meter")).toBeTruthy();
-    expect(
-      screen.getByTestId("inspector-session-job-link").getAttribute("href"),
-    ).toBe("/alepha/jobs/job-99");
+    expect(screen.queryByTestId("inspector-session-job-link")).toBeNull();
     expect(
       (screen.getByTestId("inspector-restart-warm") as HTMLButtonElement)
         .disabled,

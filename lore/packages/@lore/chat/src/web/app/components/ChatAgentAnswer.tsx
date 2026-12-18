@@ -2,8 +2,7 @@ import {
   type AiChatContentRenderer,
   type AiChatToolLabel,
 } from "@alepha/ui/ai";
-import { canInProject, currentProjectAtom } from "@lore/core/web";
-import { useInject, useStore } from "alepha/react";
+import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Loader2 } from "lucide-react";
 
@@ -42,7 +41,6 @@ export interface ChatAgentAnswerProps {
  */
 const ChatAgentAnswer = (props: ChatAgentAnswerProps) => {
   const { tr } = useI18n();
-  const [project] = useStore(currentProjectAtom);
   const registry = useInject(ChatAgentUiRegistry);
   const useToolLabel = registry.toolLabelHook();
   const labelOf = useToolLabel();
@@ -62,11 +60,6 @@ const ChatAgentAnswer = (props: ChatAgentAnswerProps) => {
     ...(step.previewTruncated ? { previewTruncated: true } : {}),
     ...(step.summary ? { summary: step.summary } : {}),
   }));
-  const canReadMachine = !!project && canInProject(project, "machine:read");
-  const jobUrl =
-    canReadMachine && project?.slug && run.jobId
-      ? `/${project.slug}/jobs/${run.jobId}`
-      : undefined;
   const mine = !!props.me && run.mentionerId === props.me;
   const Card = run.tool
     ? (registry.card(run.tool) ?? AssistantWriteCard)
@@ -79,7 +72,6 @@ const ChatAgentAnswer = (props: ChatAgentAnswerProps) => {
         busy={run.status === "running" && !props.message.body}
         startedAt={run.startedAt}
         finishedAt={run.finishedAt}
-        jobUrl={jobUrl}
         label={label}
         renderContent={props.renderContent}
       />
@@ -120,15 +112,6 @@ const ChatAgentAnswer = (props: ChatAgentAnswerProps) => {
             </p>
           )}
         </div>
-      )}
-      {run.status === "failed" && run.jobId && project?.slug && (
-        <a
-          href={`/${project.slug}/jobs/${run.jobId}`}
-          className="text-muted-foreground hover:text-foreground mt-1 inline-block text-xs underline underline-offset-2"
-          data-testid="chat-agent-job-link"
-        >
-          {tr("chat.bot.viewJob")}
-        </a>
       )}
     </>
   );

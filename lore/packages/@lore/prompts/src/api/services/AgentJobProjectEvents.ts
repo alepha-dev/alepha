@@ -1,6 +1,7 @@
 import {
   AgentJobs,
   type HostJobSummary,
+  JobSessions,
   ProjectEventCatalog,
   ProjectEventFilters,
   ProjectEvents,
@@ -71,6 +72,7 @@ export class AgentJobProjectEvents {
   ] as const;
 
   protected readonly catalog = $inject(ProjectEventCatalog);
+  protected readonly jobSessions = $inject(JobSessions);
   protected readonly filters = $inject(ProjectEventFilters);
   protected readonly service = $inject(PromptService);
   protected readonly events = $inject(ProjectEvents);
@@ -208,6 +210,8 @@ export class AgentJobProjectEvents {
       .split("\n")
       .map((line) => line.trim())
       .find(Boolean);
+    const slug = project.slug || `project-${project.id}`;
+    const roomId = await this.jobSessions.roomIdForJob(job.id);
     await this.events.emit({
       projectId: job.projectId,
       name:
@@ -217,7 +221,7 @@ export class AgentJobProjectEvents {
       fields: {
         project: project.title,
         title: await this.titleOf(job),
-        url: `/${project.slug || `project-${project.id}`}/jobs/${job.id}`,
+        url: roomId ? `/${slug}/agents/${roomId}` : `/${slug}/jobs/${job.id}`,
         job_id: job.id,
         prompt: job.prompt ?? job.subjectType ?? "",
         cause:

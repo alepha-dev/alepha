@@ -83,6 +83,12 @@ export const usePromptActions = (
         // one waits.
         if (out.queuedBehind) toaster.info(tr("prompts.queued"));
         if (open) {
+          if (out.roomId) {
+            await router.push("projectAgentConversation", {
+              params: { projectSlug: slug, conversationId: out.roomId },
+            });
+            return true;
+          }
           const jobId = out.jobId ?? out.queuedBehind;
           if (jobId) {
             await router.push("projectJob", {

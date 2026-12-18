@@ -18,6 +18,8 @@ export interface MachinePanelJob {
   seconds?: number;
   reason?: string;
   killedBy?: "memory";
+  sessionRoomId?: string;
+  ciRunTarget?: { repoSlug: string; runId: string };
 }
 
 const seconds = (job: { startedAt?: string; endedAt?: string }) =>
@@ -52,6 +54,8 @@ export const machinePanelJobs = async (
       ...(seconds(job) !== undefined ? { seconds: seconds(job) } : {}),
       ...(job.reason ? { reason: job.reason } : {}),
       ...(job.killedBy ? { killedBy: job.killedBy } : {}),
+      ...(job.sessionRoomId ? { sessionRoomId: job.sessionRoomId } : {}),
+      ...(job.ciRunTarget ? { ciRunTarget: job.ciRunTarget } : {}),
     }));
   }
   const { items } = await api.listProjectJobs({
@@ -69,5 +73,7 @@ export const machinePanelJobs = async (
     ...(seconds(job) !== undefined ? { seconds: seconds(job) } : {}),
     ...(job.reason ? { reason: job.reason } : {}),
     ...(job.killedBy ? { killedBy: job.killedBy } : {}),
+    ...(job.sessionRoomId ? { sessionRoomId: job.sessionRoomId } : {}),
+    ...(job.ciRunTarget ? { ciRunTarget: job.ciRunTarget } : {}),
   }));
 };

@@ -1,6 +1,7 @@
 import { Badge, cn, textLinkUnderlineClassName, TimeAgo } from "@alepha/ui";
 import { DetailAside, type DetailAsideRow } from "@alepha/ui/shell";
 import type { HostJobResource, PromptResource } from "@lore/core/schemas";
+import { jobHref } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 
@@ -87,7 +88,10 @@ const ProjectPromptAside = (props: ProjectPromptAsideProps) => {
           <span className="flex items-center gap-2">
             {props.lastStatus && <JobStatusBadge status={props.lastStatus} />}
             <Link
-              href={`/${props.projectSlug}/jobs/${prompt.lastJobId}`}
+              href={jobHref(props.projectSlug, {
+                id: prompt.lastJobId,
+                sessionRoomId: prompt.lastJobSessionRoomId,
+              })}
               className={textLinkUnderlineClassName}
             >
               <TimeAgo value={prompt.lastRunAt} />

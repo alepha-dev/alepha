@@ -50,7 +50,8 @@ describe("agent runs", () => {
       text: "Read the cart module and list its dead exports.",
       timeout: 1800,
     });
-    expect(out.url).toMatch(new RegExp(`/jobs/${out.jobId}$`));
+    expect(out.roomId).toBeTruthy();
+    expect(out.url).toMatch(new RegExp(`/agents/${out.roomId}$`));
     const row = await job(out.jobId);
     expect(row).toMatchObject({
       kind: "agent",

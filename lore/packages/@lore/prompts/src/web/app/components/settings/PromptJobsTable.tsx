@@ -12,7 +12,12 @@ import {
   HOST_JOB_SAFETY_POLL_MS,
   type HostJobResource,
 } from "@lore/core/schemas";
-import { AgentJobStepper, currentProjectAtom, useRank } from "@lore/core/web";
+import {
+  AgentJobStepper,
+  currentProjectAtom,
+  jobHref,
+  useRank,
+} from "@lore/core/web";
 import { z } from "alepha";
 import { useAction, useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -297,7 +302,7 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
           mobile: "meta",
           cell: (job) => (
             <Link
-              href={`/${slug}/jobs/${job.id}`}
+              href={jobHref(slug, job)}
               className={cn(textLinkUnderlineClassName, "text-xs")}
             >
               {l(job.queuedAt, { date: "lll" })}

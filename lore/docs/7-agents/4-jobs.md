@@ -520,11 +520,13 @@ The jobs list shows the same bar, short, under each job's status (**2/5**),
 and hovering a quest's agent icon shows it in the card, with the quest you
 came from marked.
 
-**Run again**, in the toolbar, runs the same prompt on the same items. The
-**⋮** menu beside it holds the rest: **Download log** saves the whole log,
-stderr included, **Copy prompt** copies the words the agent received (until the prompt is
-cleared, 14 days after the job ends), and
-**Cancel** stops a running job. The page follows a running job as it goes.
+**Run again**, in the **`Job`** session toolbar, runs the same prompt on the
+same items. The **⋮** menu beside it holds the rest: **Download log** saves the
+whole raw log, stderr included, **Prompt** opens the rendered prompt the agent
+received, **Copy prompt** copies it (until the prompt is cleared, 14 days after
+the job ends), and **Cancel** stops a running job. Existing `/jobs/<jobId>`
+links redirect automatically to the **`Job`** session in **Agents** mode (or to
+the CI run page for CI jobs).
 
 ### Move a queued job
 
@@ -542,30 +544,37 @@ resuming a conversation and a job continuing the worktree its machine kept
 stay on their machine. Moving a job moves that job only: a prompt pinned to a
 machine keeps its pin. It takes the same rank as Cancel.
 
-### Poke a running job
+### Live steering and resuming a `Job` session
 
-**Poke**, in the same menu, sends a running job a message. Use it when a job
-sits idle without having ended, waiting on something it started itself: a
-watcher loop with no timeout, a background command that will never finish.
-Two choices: **Wake up** tells the agent to check that its background
-watchers are still alive, to read the state it waits on directly instead of
-waiting for it, then to carry on or finish; **Message** sends your own words.
+While a **`Job`** session runs on a message-capable runner (Claude Code, GitHub
+Copilot CLI, or Antigravity), members holding both `machine:read` and the
+prompt's required permission can send messages or drop files directly in the
+session chatbox. Use it to share missing context, attach logs or screenshots,
+or nudge a run waiting on a background task.
 
-Claude Code and Antigravity read a poke after the tool call they are running
-(or at once when Claude Code sits waiting on a background task). **Copilot
-stops the tool call it is running** and reads the poke at once, then carries on
-with the whole conversation, so on Copilot a poke also ends a command that
-hangs. On Claude Code and Antigravity it does not: **Cancel** stops it. The
-transcript shows each poke where the agent read it, with who sent it.
+Claude Code and Antigravity read a mid-run message after the tool call they are
+running (or at once when Claude Code waits on a background task). **Copilot
+interrupts the running tool call** to read your message immediately before
+carrying on, and the composer shows a notice when that applies. Attached files are shared
+with the running job's scoped key only (even when the **Chat** capability is
+off). Every member holding `machine:read` can view **`Job`** sessions; members
+without the prompt's permission see the composer in read-only mode.
 
-Poke works on a running Claude Code, Copilot or Antigravity job (never a chat
-session): the menu offers it on no other job. It takes the same rank as Cancel.
+Once a **`Job`** session has ended (succeeded, failed, timed out, or
+cancelled), replying in the chatbox starts a continuation run in the same
+**`Job`** session thread on the same machine, workspace, and branch, minting a
+fresh job key bounded by the replying member's rank. If the previous run failed
+because it hit the model's context-window limit, the reply automatically starts
+a fresh model conversation in that same workspace instead of overflowing again;
+if a write branch's pull request was already merged, the reply is refused so
+you can start a new prompt run cleanly.
 
-You rarely have to: the machine pokes a job on its own once its agent has written
-nothing for twenty minutes, and stops it, **Timed out**, when as long again
-(ten minutes at most) brings still nothing. A prompt sets another window, see
-[When a run goes silent](/lore/docs/agents-prompts#when-a-run-goes-silent).
-A job its machine never ends is marked **Timed out** by Lore ten minutes past its
+You rarely need to nudge a quiet job by hand: the machine pokes a job on its
+own once its agent has written nothing for twenty minutes, and stops it,
+**Timed out**, when as long again (ten minutes at most) brings still nothing. A
+prompt sets another window, see
+[When a run goes silent](/lore/docs/agents-prompts#when-a-run-goes-silent). A
+job its machine never ends is marked **Timed out** by Lore ten minutes past its
 own time.
 
 A Copilot or Antigravity job that failed because its quota is spent says so on

@@ -18,7 +18,6 @@ import {
   isPlainLeftClick,
 } from "@lore/core/web";
 import {
-  ExternalLink,
   FileText,
   FolderGit2,
   GitPullRequest,
@@ -28,7 +27,7 @@ import {
   Pencil,
   RefreshCw,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 
 export interface AssistantHarnessInspectorProps {
   projectSlug: string;
@@ -48,6 +47,12 @@ export interface AssistantHarnessInspectorProps {
   reference?: InspectorReference;
   onBackReference?: () => void;
   onOpenReference?: (href: string) => boolean;
+  /**
+   * Operational `Job` session widgets ported from `ProjectJobAside`
+   * (`AgentJobStepper`, `JobUsualBar`, `ProjectJobPullRequests`,
+   * `ProjectJobLandingBatch`, #E236, #Q5600).
+   */
+  jobOperational?: ReactNode;
 }
 
 /**
@@ -249,7 +254,9 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
               )}
             </InspectorSection>
 
-            {jobPullRequests.length > 0 && (
+            {props.jobOperational}
+
+            {!props.jobOperational && jobPullRequests.length > 0 && (
               <InspectorSection title="Pull requests" separator>
                 <ul className="flex flex-col">
                   {jobPullRequests.map((pr) => (
@@ -581,19 +588,6 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
                     </div>
                   )}
                 </div>
-              </InspectorSection>
-            )}
-
-            {session?.jobId && (
-              <InspectorSection title="Host job" separator>
-                <a
-                  href={`/${props.projectSlug}/jobs/${session.jobId}`}
-                  data-testid="inspector-session-job-link"
-                  className="text-primary-text flex min-h-[30px] items-center gap-1.5 text-[13px] underline-offset-2 hover:underline"
-                >
-                  <ExternalLink className="size-3.5" aria-hidden="true" />
-                  <span>View Host Job</span>
-                </a>
               </InspectorSection>
             )}
 
