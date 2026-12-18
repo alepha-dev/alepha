@@ -590,10 +590,12 @@ export class SigilIngestService {
           // The newest measure of a violation likewise: the latest crossing
           // of its rule, and a report carrying none keeps the stored one.
           violation: sql`COALESCE(${this.projectErrors.excluded("violation")}, ${this.projectErrors.table.violation})`,
-          // Update `message` alongside `violation` so inbox rows do not stay
-          // stuck on the first cold-start or initial measurement (#Q5492);
-          // non-violation crash groups keep their original message stable.
+          // Update `message` and `route` alongside `violation` so inbox rows do
+          // not stay stuck on the first cold-start measurement (#Q5492) or
+          // stale multi-flight `loop.blocked` suspects (#Q5542); non-violation
+          // crash groups keep their original message and route stable.
           message: sql`CASE WHEN ${this.projectErrors.excluded("violation")} IS NOT NULL THEN ${this.projectErrors.excluded("message")} ELSE ${this.projectErrors.table.message} END`,
+          route: sql`CASE WHEN ${this.projectErrors.excluded("violation")} IS NOT NULL THEN ${this.projectErrors.excluded("route")} ELSE ${this.projectErrors.table.route} END`,
           // A resolved error reported again goes back to open (#Q5198): the
           // fix did not hold, and the inbox's open view is where that must
           // show. Only `resolved` moves: a forwarded error keeps its quest.
@@ -717,6 +719,7 @@ export class SigilIngestService {
         if (violation) {
           already.violation = violation;
           already.message = error.message;
+          already.route = error.route;
         }
         continue;
       }
