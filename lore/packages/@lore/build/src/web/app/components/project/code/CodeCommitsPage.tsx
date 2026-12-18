@@ -59,15 +59,15 @@ const CodeCommitsPage = (props: CodeCommitsPageProps) => {
           {tr("code.repo.indexing")}
         </p>
       ) : log.commits.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
+        <div className="bg-card text-muted-foreground rounded-md border p-6 text-center text-sm">
           {tr("code.commits.none")}
-        </p>
+        </div>
       ) : (
-        <ul className="divide-border divide-y rounded-md border">
+        <ul className="bg-card divide-border divide-y rounded-md border">
           {log.commits.map((commit) => (
             <li
               key={commit.sha}
-              className="flex flex-col gap-1 px-3 py-2 md:flex-row md:items-center md:gap-3"
+              className="hover:bg-hover-weak flex flex-col gap-1 px-3 py-2 md:flex-row md:items-center md:gap-3"
               data-testid="code-commit-row"
             >
               <div className="flex min-w-0 grow flex-col gap-1">

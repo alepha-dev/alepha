@@ -32,22 +32,21 @@ const CodeRepoHome = (props: CodeRepoHomeProps) => {
 
   if (!head) {
     return (
-      <div
-        className="flex max-w-3xl flex-col gap-4 p-4"
-        data-testid="code-repo-empty"
-      >
-        <div className="flex flex-col gap-1">
-          <h2 className="text-sm font-semibold">
-            {tr("code.repo.empty.title")}
-          </h2>
-          <p className="text-muted-foreground text-sm">
-            {tr("code.repo.empty.description")}
-          </p>
+      <div className="p-4" data-testid="code-repo-empty">
+        <div className="bg-card flex max-w-3xl flex-col gap-4 rounded-md border p-5">
+          <div className="flex flex-col gap-1">
+            <h2 className="text-sm font-semibold">
+              {tr("code.repo.empty.title")}
+            </h2>
+            <p className="text-muted-foreground text-sm">
+              {tr("code.repo.empty.description")}
+            </p>
+          </div>
+          {clone}
+          <pre className="bg-muted text-muted-foreground overflow-x-auto rounded-md p-3 text-xs">
+            <code>{`git remote add lore ${repository.cloneUrl}\ngit push lore ${repository.defaultBranch}`}</code>
+          </pre>
         </div>
-        {clone}
-        <pre className="bg-muted text-muted-foreground overflow-x-auto rounded-md p-3 text-xs">
-          <code>{`git remote add lore ${repository.cloneUrl}\ngit push lore ${repository.defaultBranch}`}</code>
-        </pre>
       </div>
     );
   }

@@ -98,7 +98,7 @@ const CodeTreePage = (props: CodeTreePageProps) => {
         )}
       </div>
 
-      <ul className="divide-border divide-y rounded-md border text-sm">
+      <ul className="bg-card divide-border divide-y rounded-md border text-sm">
         {tree.entries.map((entry) => {
           const commit = byName.get(entry.name);
           const Icon =
@@ -110,7 +110,7 @@ const CodeTreePage = (props: CodeTreePageProps) => {
           return (
             <li
               key={entry.name}
-              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)_auto]"
+              className="hover:bg-hover-weak grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)_auto]"
               data-testid="code-tree-entry"
             >
               <span className="flex min-w-0 items-center gap-2">
