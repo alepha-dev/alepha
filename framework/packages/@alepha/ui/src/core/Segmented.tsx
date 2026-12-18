@@ -70,9 +70,17 @@ export interface SegmentedProps extends Omit<
    * The box behind the segments. `subtle` (the default) is a translucent
    * muted wash that lets the surface show through; `solid` is the page's
    * own background, the fill of an input or an outlined button, for a
-   * control sitting in a toolbar beside them.
+   * control sitting in a toolbar beside them; `ghost` draws no border,
+   * track colour or padding, letting an outer container act as the frame.
    */
-  variant?: "subtle" | "solid";
+  variant?: "subtle" | "solid" | "ghost";
+  /**
+   * Active thumb treatment. `primary` (the default) paints the thumb in
+   * `bg-primary` with `text-primary-foreground`; `neutral` paints a grey
+   * `bg-muted` thumb with a hairline ring, `text-foreground` on the active
+   * label and `text-primary-text` on option counts.
+   */
+  tone?: "primary" | "neutral";
   /**
    * Fill the available width, the segments sharing it equally. Off by
    * default: the control is as wide as its labels, even as the child of a
@@ -261,6 +269,7 @@ export const Segmented = (props: SegmentedProps) => {
     onChange,
     size = "md",
     variant = "subtle",
+    tone = "primary",
     fullWidth,
     disabled,
     dividers = true,
@@ -290,7 +299,7 @@ export const Segmented = (props: SegmentedProps) => {
 
   const activeIndex = options.findIndex((opt) => opt.value === value);
 
-  const contentKey = `${size}:${Boolean(fullWidth)}:${options
+  const contentKey = `${size}:${variant}:${Boolean(fullWidth)}:${options
     .map((opt) =>
       [
         opt.value,
@@ -552,20 +561,26 @@ export const Segmented = (props: SegmentedProps) => {
       aria-disabled={disabled || undefined}
       data-slot="segmented"
       data-compact={compact ? "" : undefined}
+      data-variant={variant}
+      data-tone={tone}
       className={cn(
         // `overflow-hidden`: the thumb is placed from measured, fractional
         // rects, and a sub-pixel of it past the box made a scroll container
         // around the control (a detail page's tab strip) show a scrollbar
         // for some selections only. Clipped here, nothing of it reaches the
         // ancestor, so the segments' focus ring is drawn inset below.
-        "border-border relative box-border inline-flex items-stretch overflow-hidden rounded-md border p-0.5",
+        "relative box-border inline-flex items-stretch overflow-hidden rounded-md",
+        variant === "ghost"
+          ? "border-0 bg-transparent p-0"
+          : variant === "solid"
+            ? "border-border bg-background border p-0.5"
+            : "border-border bg-muted/40 border p-0.5",
         // `w-fit` rather than nothing: a flex item with an `auto` width is
         // stretched by a column parent, so only an explicit width keeps the
         // control the size of its labels. No `max-w-full`: clamping the box to
         // a narrower parent prevents an `overflow-x-auto` ancestor from
         // scrolling and forces segments narrower than their content.
         fullWidth ? "flex w-full" : "w-fit",
-        variant === "solid" ? "bg-background" : "bg-muted/40",
         sizeClass[size],
         disabled && "opacity-50",
         className,
@@ -577,7 +592,10 @@ export const Segmented = (props: SegmentedProps) => {
           aria-hidden
           data-slot="segmented-thumb"
           className={cn(
-            "bg-primary pointer-events-none absolute rounded-[calc(var(--radius)-2px)] shadow-sm",
+            "pointer-events-none absolute rounded-[calc(var(--radius)-2px)] shadow-sm",
+            tone === "neutral"
+              ? "bg-muted ring-foreground/8 ring-1 ring-inset"
+              : "bg-primary",
             // Animate only `transform`: it's GPU-composited in both browsers.
             // Transitioning width/height forces a per-frame reflow + box-shadow
             // repaint on the main thread, which Firefox handles poorly (visible
@@ -690,7 +708,9 @@ export const Segmented = (props: SegmentedProps) => {
               "focus-visible:ring-ring/50 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
               compact ? compactItemPadClass[size] : itemPadClass[size],
               active
-                ? "text-primary-foreground"
+                ? tone === "neutral"
+                  ? "text-foreground"
+                  : "text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground",
               itemDisabled && "cursor-not-allowed opacity-50",
               fullWidth ? "flex-1" : "shrink-0",
@@ -727,9 +747,11 @@ export const Segmented = (props: SegmentedProps) => {
                     // over the Blueprint blue primary measured 3.2:1, under
                     // the 4.5 the Epics e2e holds it to, and at `/85` it is
                     // still 4.0. `font-normal` keeps it secondary to the label.
-                    active
-                      ? "text-primary-foreground font-normal"
-                      : "text-muted-foreground",
+                    tone === "neutral"
+                      ? "text-primary-text"
+                      : active
+                        ? "text-primary-foreground font-normal"
+                        : "text-muted-foreground",
                   )}
                 >
                   {opt.count}

@@ -1,4 +1,4 @@
-import { Button, cn } from "@alepha/ui";
+import { Button, PaneTabs } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 import { PanelRightClose } from "lucide-react";
 import type { ReactElement } from "react";
@@ -104,45 +104,24 @@ const FolioInspector = (props: FolioInspectorProps): ReactElement => {
       data-slot="folio-inspector"
       className="border-border flex h-full min-h-0 w-[320px] flex-none flex-col overflow-hidden border-l"
     >
-      <div
-        role="tablist"
+      <PaneTabs
         aria-label={tr("folios.editor.action.toggle-inspector")}
-        className="border-border flex h-11 flex-none items-center gap-0.5 border-b px-1"
-      >
-        {tabs.map((t) => (
-          <button
-            key={t.id}
+        value={tab}
+        onChange={props.onTabChange}
+        tabs={tabs.map((t) => ({ id: t.id, label: tr(t.labelKey) }))}
+        trailing={
+          <Button
             type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => props.onTabChange(t.id)}
-            className={cn(
-              "flex h-6.5 items-center rounded-md px-2.5 text-xs font-medium transition-colors",
-              tab === t.id
-                ? "bg-hover text-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
+            size="icon-sm"
+            variant="minimal"
+            onClick={props.onCollapse}
+            aria-label={tr("folios.editor.inspector.collapse")}
+            title={tr("folios.editor.inspector.collapse")}
           >
-            {tr(t.labelKey)}
-          </button>
-        ))}
-        <div className="flex-1" />
-        {/* Collapsing the pane from inside it. Without this the only ways
-            out are ⇧⌘\ and the View menu, neither of which is visible from
-            here — the design puts a control at the end of the tab row. */}
-        {/* The kit's minimal icon button, the tree's collapse button's own,
-            so the two panel controls share one colour (#Q3693). */}
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="minimal"
-          onClick={props.onCollapse}
-          aria-label={tr("folios.editor.inspector.collapse")}
-          title={tr("folios.editor.inspector.collapse")}
-        >
-          <PanelRightClose className="size-3.5" />
-        </Button>
-      </div>
+            <PanelRightClose className="size-3.5" />
+          </Button>
+        }
+      />
 
       {/*
         All tabs stay mounted; only the active one is shown (`hidden`, not
