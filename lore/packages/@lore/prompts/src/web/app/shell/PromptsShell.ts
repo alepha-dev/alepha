@@ -35,7 +35,7 @@ export class PromptsShell {
     this.shell.registerSettings({
       key: "prompts",
       capability: "prompts",
-      order: 28,
+      order: 50,
       labelKey: "project.settings.nav.prompts",
       icon: SquareTerminal,
       tabs: [

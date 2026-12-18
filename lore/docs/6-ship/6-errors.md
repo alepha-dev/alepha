@@ -114,7 +114,7 @@ never as formatted text or a link.
   error's message filled in. A rule is a piece of a message, matched whatever
   the case, and matching reports are dropped as they arrive. What the inbox
   already holds stays, for you to delete. The rules are also in
-  **Settings ▸ General ▸ Quests**, under **Errors**.
+  **Settings ▸ Quests**, under **Errors**.
 - **Delete** removes the error for good, in any status, after a confirmation.
   Unlike resolving, it decides nothing about the future: the same failure
   reported again arrives as a new open error.
@@ -134,7 +134,7 @@ When a completed quest is **deployed** to every app instance that reported one
 of its linked errors, Lore verifies the fix automatically on its hourly sweep:
 
 - If the error stays quiet for the project's **Auto-resolve quiet window**
-  (24 hours by default, configured under **Settings ▸ General ▸ Quests**, under
+  (24 hours by default, configured under **Settings ▸ Quests**, under
   **Errors**; set to `0` to disable), Lore resolves it automatically and leaves
   a system note on its thread.
 - If the error recurs on a deployed instance after the fix went live, Lore
@@ -200,7 +200,7 @@ could be steered by a stranger. So:
   error wait the same way.
 - **A server error an app reports is trusted on arrival** by default, since
   it comes from your own server. Turn off **Trust server errors on arrival**,
-  in **Settings ▸ General ▸ Quests** under **Errors**, and server errors
+  in **Settings ▸ Quests** under **Errors**, and server errors
   wait for a member's trust too. Errors already trusted stay trusted. Changing
   it needs the `project:update` permission.
 

@@ -104,6 +104,7 @@ const NAV_ROUTE_NAMES = [
   "projectSettingsRequirements",
   "projectSettingsQuality",
   "projectSettingsPrompts",
+  "projectSettingsBots",
   // A machine's console (#Q5091): MachineLayout.tsx's tabs, and the host
   // tiles' row links (`HostsMetric`, `HostStatsMetric`, ...).
   "machine",
