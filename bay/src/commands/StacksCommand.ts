@@ -359,31 +359,127 @@ export class StacksCommand {
 
   public readonly backup = $command({
     name: "backup",
-    description: "Back up one service now, by its x-lore.backup",
+    description:
+      "Back up one service now by its x-lore.backup, or set its operator backup policy",
     args: z.tuple([keyArg, z.text({ title: "service" })]),
-    flags: z.object({ user: userFlag }),
+    flags: z.object({
+      user: userFlag,
+      json: z.boolean().optional(),
+      tag: z
+        .text({ description: "Tag the backup taken (e.g. pre-deploy)" })
+        .optional(),
+      policy: z
+        .text({
+          description:
+            "Set the operator policy as JSON (- for stdin), or `clear` to remove it (does not take a dump)",
+        })
+        .optional(),
+    }),
     handler: async ({ args, flags }) => {
+      if (flags.policy !== undefined && flags.tag !== undefined)
+        throw new UsageError("--policy and --tag cannot be combined");
+      if (flags.policy !== undefined) {
+        const raw =
+          flags.policy === "-" ? await Bun.stdin.text() : flags.policy;
+        const policy = raw.trim() === "clear" ? null : JSON.parse(raw);
+        const res = await this.call<{ policy: string }>(
+          flags.user,
+          "/v1/stacks/backup/policy",
+          { key: args[0], service: args[1], policy },
+        );
+        if (flags.json) this.out.json(res);
+        else this.out.line(res.policy);
+        return;
+      }
       const { backup } = await this.call<{
-        backup: { key: string; bytes: number };
-      }>(flags.user, "/v1/stacks/backup", { key: args[0], service: args[1] });
-      this.out.line(
-        `backed up ${args[1]}: ${backup.key} (${backup.bytes} bytes)`,
-      );
+        backup: {
+          key: string;
+          bytes: number;
+          storedBytes: number;
+          pruned: number;
+          tag?: string;
+        };
+      }>(flags.user, "/v1/stacks/backup", {
+        key: args[0],
+        service: args[1],
+        tag: flags.tag,
+      });
+      if (flags.json) this.out.json(backup);
+      else
+        this.out.line(
+          `backed up ${args[1]}: ${backup.key} (${backup.bytes} bytes, ${backup.pruned} pruned)`,
+        );
     },
   });
 
   public readonly backups = $command({
     name: "backups",
-    description: "One service's backups, newest first",
+    description: "One service's backups and policy, newest first",
     args: z.tuple([keyArg, z.text({ title: "service" })]),
-    flags: z.object({ user: userFlag }),
+    flags: z.object({
+      user: userFlag,
+      json: z.boolean().optional(),
+      plan: z
+        .boolean()
+        .describe("Show what retention keeps and deletes now, and why")
+        .optional(),
+    }),
     handler: async ({ args, flags }) => {
-      const { backups } = await this.call<{
-        backups: Array<{ key: string; at: string }>;
+      if (flags.plan) {
+        const { plan } = await this.call<{
+          plan: {
+            policy: string;
+            prunes: boolean;
+            backups: Array<{
+              key: string;
+              at: string;
+              tag?: string;
+              keep: boolean;
+              reasons: string[];
+            }>;
+          };
+        }>(flags.user, "/v1/stacks/backups", {
+          key: args[0],
+          service: args[1],
+          plan: true,
+        });
+        if (flags.json) {
+          this.out.json(plan);
+          return;
+        }
+        this.out.line(plan.policy);
+        for (const b of plan.backups) {
+          const tag = b.tag ? ` [${b.tag}]` : "";
+          this.out.line(
+            `${b.keep ? "keep  " : "delete"} ${b.at}${tag}  ${b.reasons.join(", ")}`,
+          );
+        }
+        return;
+      }
+      const res = await this.call<{
+        policy?: string;
+        backups: Array<{
+          key: string;
+          at: string;
+          storedBytes: number;
+          tag?: string;
+        }>;
       }>(flags.user, "/v1/stacks/backups", { key: args[0], service: args[1] });
-      this.out.line(
-        backups.map((b) => `${b.at}  ${b.key}`).join("\n") || "no backup",
-      );
+      if (flags.json) {
+        this.out.json(res);
+        return;
+      }
+      if (res.policy) this.out.line(`policy: ${res.policy}`);
+      if (!res.backups.length) {
+        this.out.line("no backup");
+        return;
+      }
+      for (const b of res.backups) {
+        const tag = b.tag ? `  [${b.tag}]` : "";
+        this.out.line(
+          `${b.at}  ${String(b.storedBytes).padStart(10)}  ${b.key}${tag}`,
+        );
+      }
     },
   });
 

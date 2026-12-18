@@ -19,8 +19,9 @@ import { AppDeployer } from "../src/apps/AppDeployer.ts";
 import { AppStore } from "../src/apps/AppStore.ts";
 import { stackAppEnv } from "../src/apps/AppSupervisor.ts";
 import { Backups } from "../src/backups/Backups.ts";
-import { DirTarget } from "../src/backups/BackupTarget.ts";
+import { type BackupTarget, DirTarget } from "../src/backups/BackupTarget.ts";
 import { stdinAssignments } from "../src/commands/StacksCommand.ts";
+import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
 import { caddyCertFor } from "../src/ingress/caddy.ts";
 import {
@@ -28,7 +29,7 @@ import {
   renderOverride,
   unsetVariables,
 } from "../src/stacks/compose.ts";
-import { StackBackups } from "../src/stacks/StackBackups.ts";
+import { parseDumpKey, StackBackups } from "../src/stacks/StackBackups.ts";
 import { Stacks } from "../src/stacks/Stacks.ts";
 import { TcpForwarder } from "../src/stacks/TcpForwarder.ts";
 import { parseXLore } from "../src/stacks/xlore.ts";
@@ -585,6 +586,417 @@ describe("stack service dumps", () => {
     expect(
       existsSync(join(dir, "data", "stacks", "umami-production", ".backups")),
     ).toBe(false);
+  });
+
+  it("parses x-lore.backup.policy with readPolicy validation (#Q5432)", () => {
+    const ok = parseXLore("db", {
+      backup: {
+        postgres: { user: "u", db: "d" },
+        policy: {
+          schedule: { every: "1h" },
+          retention: { hourly: 24, daily: 14, keepPreDeploy: 5 },
+        },
+      },
+    });
+    expect(ok.backup).toEqual({
+      postgres: { user: "u", db: "d" },
+      policy: {
+        schedule: { every: "1h" },
+        retention: { hourly: 24, daily: 14, keepPreDeploy: 5 },
+      },
+    });
+
+    expect(() =>
+      parseXLore("db", {
+        backup: {
+          postgres: { user: "u", db: "d" },
+          policy: { schedule: { every: "1m" } },
+        },
+      }),
+    ).toThrow(/at least 5m/);
+
+    expect(() =>
+      parseXLore("db", {
+        backup: {
+          sqlite: "/data/app.db",
+          policy: { unknownKey: true },
+        },
+      }),
+    ).toThrow();
+  });
+
+  it("resolves policy layers, lists legacy and tagged dumps, plans retention, and skips locked deletes (#Q5432)", async () => {
+    const alepha = Alepha.create();
+    const config = alepha.inject(ConfigStore);
+    config.platform = "linux";
+    const cfgPath = join(dir, "config.json");
+    writeFileSync(
+      cfgPath,
+      JSON.stringify({
+        apps: {
+          enabled: true,
+          backup: {
+            enabled: true,
+            schedule: "0 4 * * *",
+            policy: { retention: { keep: 3 } },
+          },
+        },
+      }),
+    );
+    await config.load(cfgPath);
+    await alepha.inject(StateStore).load(join(dir, "state.json"));
+    const baseTarget = new DirTarget(join(dir, "backups"));
+    alepha.inject(Backups).targetOverride = baseTarget;
+    const stacks = alepha.inject(Stacks);
+    stacks.use(join(dir, "data"));
+    const store = alepha.inject(AppStore);
+    await store.upsert({
+      name: "lore.db",
+      env: "next",
+      domains: [],
+      release: "revision 1",
+      port: 5432,
+      runtime: "image",
+      image: "postgres@sha256:abc",
+      static: false,
+      stack: "lore",
+      service: "db",
+      serviceKind: "service",
+      stackBackup: {
+        postgres: { user: "lore", db: "lore" },
+        policy: { schedule: { every: "6h" } },
+      },
+      backup: {
+        declared: { schedule: { every: "6h" } },
+      },
+    });
+
+    const stackBackups = alepha.inject(StackBackups);
+
+    // Layer resolution: global enabled + keep:3, declared every:6h, operator overrides to every:1h + keep:1.
+    expect(stackBackups.policy("lore", "next", "db")).toMatchObject({
+      enabled: true,
+      every: 6 * 3600_000,
+      keep: 3,
+    });
+    const op = await stackBackups.setPolicy("lore", "next", "db", {
+      schedule: { every: "1h" },
+      retention: { keep: 1, keepPreDeploy: 1 },
+    });
+    expect(op).toMatchObject({
+      enabled: true,
+      every: 3600_000,
+      keep: 1,
+      keepPreDeploy: 1,
+    });
+
+    // Seed legacy untagged dumps, tagged pre-deploy dumps, custom tagged dump, and an incomplete upload.
+    const prefix = "stacks/lore-next/db/";
+    const putDump = async (name: string, withManifest = true, size = 100) => {
+      const k = `${prefix}${name}.dump.gz`;
+      await baseTarget.put(k, new Uint8Array(size));
+      if (withManifest) await baseTarget.put(`${k}.json`, "{}");
+      return k;
+    };
+    const oldUntagged = await putDump("2026-12-10T03-30-00.000Z");
+    const lockedUntagged = await putDump("2026-12-15T03-30-00.000Z");
+    const newestUntagged = await putDump("2026-12-17T03-30-00.000Z");
+    const oldPreDeploy = await putDump("2026-12-16T01-00-00.000Z-pre-deploy");
+    const newPreDeploy = await putDump("2026-12-17T01-00-00.000Z-pre-deploy");
+    const customTagged = await putDump("2026-12-11T00-00-00.000Z-before-v2");
+    const incomplete = await putDump("2026-12-01T00-00-00.000Z", false);
+
+    // parseDumpKey handles both legacy and tagged keys.
+    expect(parseDumpKey(prefix, oldUntagged)?.tag).toBeUndefined();
+    expect(parseDumpKey(prefix, newPreDeploy)?.tag).toBe("pre-deploy");
+
+    // list() returns only complete dumps (newest first) with tags.
+    const listed = await stackBackups.list("lore", "next", "db");
+    expect(listed.map((d) => d.key)).toEqual([
+      newestUntagged,
+      newPreDeploy,
+      oldPreDeploy,
+      lockedUntagged,
+      customTagged,
+      oldUntagged,
+    ]);
+    expect(listed.find((d) => d.key === newPreDeploy)?.tag).toBe("pre-deploy");
+    expect(listed.find((d) => d.key === newestUntagged)?.tag).toBeUndefined();
+
+    // plan() keeps newestUntagged (last 1), newPreDeploy (last 1 pre-deploy), customTagged (tagged),
+    // and marks oldUntagged, lockedUntagged, oldPreDeploy, and dead incomplete upload for deletion.
+    const now = new Date("2026-12-18T00:00:00.000Z");
+    const plan = await stackBackups.plan("lore", "next", "db", now);
+    expect(plan.policy).toContain("every 60m");
+    const byKey = new Map(plan.backups.map((b) => [b.key, b]));
+    expect(byKey.get(newestUntagged)?.keep).toBe(true);
+    expect(byKey.get(newPreDeploy)?.keep).toBe(true);
+    expect(byKey.get(customTagged)?.keep).toBe(true);
+    expect(byKey.get(oldUntagged)?.keep).toBe(false);
+    expect(byKey.get(lockedUntagged)?.keep).toBe(false);
+    expect(byKey.get(oldPreDeploy)?.keep).toBe(false);
+    expect(byKey.get(incomplete)?.keep).toBe(false);
+
+    // Prune with a lock on lockedUntagged: manifest hit first, data untouched, older unlocked entries still pruned.
+    const deletes: string[] = [];
+    const lockedTarget: BackupTarget = {
+      label: baseTarget.label,
+      signingKey: baseTarget.signingKey,
+      putFile: (k, p) => baseTarget.putFile(k, p),
+      put: (k, b) => baseTarget.put(k, b),
+      get: (k) => baseTarget.get(k),
+      stream: (k) => baseTarget.stream(k),
+      list: (p) => baseTarget.list(p),
+      probe: () => baseTarget.probe(),
+      async delete(k) {
+        deletes.push(k);
+        if (k === lockedUntagged || k === `${lockedUntagged}.json`) {
+          const err = new Error("locked") as Error & { code: string };
+          err.code = "ObjectLockedByBucketPolicy";
+          throw err;
+        }
+        await baseTarget.delete(k);
+      },
+    };
+    alepha.inject(Backups).targetOverride = lockedTarget;
+    const pruned = await stackBackups.prune(
+      "lore",
+      "next",
+      "db",
+      undefined,
+      now,
+    );
+    expect(pruned).toBe(3); // oldUntagged, oldPreDeploy, incomplete
+    expect(deletes.filter((k) => k.startsWith(lockedUntagged))).toEqual([
+      `${lockedUntagged}.json`,
+    ]);
+    expect(await baseTarget.get(lockedUntagged)).toBeDefined();
+    expect(await baseTarget.get(`${lockedUntagged}.json`)).toBeDefined();
+    expect(await baseTarget.get(oldUntagged)).toBeUndefined();
+    expect(await baseTarget.get(oldPreDeploy)).toBeUndefined();
+    expect(await baseTarget.get(incomplete)).toBeUndefined();
+
+    // Clear operator policy falls back to declared (every 6h).
+    const cleared = await stackBackups.setPolicy("lore", "next", "db", null);
+    expect(cleared.every).toBe(6 * 3600_000);
+  });
+
+  it("schedules due stack dumps in Backups.tick, skips stopped stacks, retries on failure, and blocks concurrent dumps (#Q5432)", async () => {
+    const alepha = Alepha.create();
+    const config = alepha.inject(ConfigStore);
+    config.platform = "linux";
+    const cfgPath = join(dir, "config.json");
+    writeFileSync(
+      cfgPath,
+      JSON.stringify({
+        apps: {
+          enabled: true,
+          backup: { enabled: true },
+        },
+      }),
+    );
+    await config.load(cfgPath);
+    const state = alepha.inject(StateStore);
+    await state.load(join(dir, "state.json"));
+    const backups = alepha.inject(Backups);
+    backups.targetOverride = new DirTarget(join(dir, "backups"));
+
+    const store = alepha.inject(AppStore);
+    await store.upsert({
+      name: "lore.db",
+      env: "next",
+      domains: [],
+      release: "revision 1",
+      port: 5432,
+      runtime: "image",
+      image: "postgres@sha256:abc",
+      static: false,
+      stack: "lore",
+      service: "db",
+      serviceKind: "service",
+      stackBackup: { postgres: { user: "lore", db: "lore" } },
+      backup: { operator: { schedule: { every: "1h" } } },
+    });
+
+    const calls: Array<{
+      stack: string;
+      env: string;
+      service: string;
+      trigger?: string;
+    }> = [];
+    let stopped = true;
+    let shouldFail = false;
+    backups.serviceDumps = {
+      backup: async (stack, env, service, opts) => {
+        calls.push({ stack, env, service, trigger: opts?.trigger });
+        if (shouldFail) throw new Error("pg_dump failed");
+        await store.patch("lore.db/next", (a) => {
+          a.backup ??= {};
+          a.backup.last = {
+            at: t.toISOString(),
+            key: "k",
+            trigger: opts?.trigger ?? "schedule",
+            rawBytes: 10,
+            storedBytes: 5,
+            durationMs: 1,
+            databases: [],
+          };
+        });
+        return { key: "k" };
+      },
+      list: async () => [],
+      restore: async () => ({}),
+      isStopped: () => stopped,
+    };
+
+    // Stopped stack is skipped.
+    let t = new Date("2026-12-18T01:00:00.000Z");
+    await backups.tick(t);
+    expect(calls).toEqual([]);
+
+    // Running stack fails -> retry after 1m, not immediately at +30s.
+    stopped = false;
+    shouldFail = true;
+    await backups.tick(t);
+    expect(calls.length).toBe(1);
+    expect(calls[0]!.trigger).toBe("schedule");
+
+    await backups.tick(new Date(t.getTime() + 30_000));
+    expect(calls.length).toBe(1);
+
+    // At +60s retry fires; if it fails again, next retry waits 5m.
+    await backups.tick(new Date(t.getTime() + 60_000));
+    expect(calls.length).toBe(2);
+    await backups.tick(new Date(t.getTime() + 60_000 + 4 * 60_000));
+    expect(calls.length).toBe(2);
+
+    // At +6m retry succeeds and updates last backup; next tick 10m later is not due yet.
+    shouldFail = false;
+    t = new Date(t.getTime() + 60_000 + 5 * 60_000);
+    await backups.tick(t);
+    expect(calls.length).toBe(3);
+    await backups.tick(new Date(t.getTime() + 10 * 60_000));
+    expect(calls.length).toBe(3);
+
+    // One hour later, due again.
+    t = new Date(t.getTime() + 60 * 60_000);
+    await backups.tick(t);
+    expect(calls.length).toBe(4);
+
+    // Per-service running lock prevents concurrent dumps in StackBackups.
+    const stackBackups = alepha.inject(StackBackups);
+    const stacks = alepha.inject(Stacks);
+    stacks.use(join(dir, "data"));
+    let releaseDump!: () => void;
+    const dumpEntered = new Promise<void>((resolve) => {
+      (stackBackups as any).dump = async (
+        _c: string,
+        _h: unknown,
+        out: string,
+      ) => {
+        resolve();
+        await new Promise<void>((done) => {
+          releaseDump = done;
+        });
+        writeFileSync(out, "dump-data");
+      };
+    });
+    const first = stackBackups.backup("lore", "next", "db", {
+      tag: "pre-deploy",
+    });
+    await dumpEntered;
+    expect(
+      await failure(() => stackBackups.backup("lore", "next", "db")),
+    ).toContain("already running");
+    releaseDump();
+    const res = await first;
+    expect(res.key).toMatch(/-pre-deploy\.dump\.gz$/);
+    expect(res.tag).toBe("pre-deploy");
+    expect(store.get("lore.db/next")?.backup?.last?.tag).toBe("pre-deploy");
+  });
+
+  it("preserves AppRecord.backup on Stacks.deployNow while updating backup.declared (#Q5432)", async () => {
+    const alepha = Alepha.create();
+    const config = alepha.inject(ConfigStore);
+    config.platform = "linux";
+    await config.load(join(dir, "config.json"));
+    await alepha.inject(StateStore).load(join(dir, "state.json"));
+    const store = alepha.inject(AppStore);
+    const stacks = alepha.inject(Stacks);
+    stacks.use(join(dir, "data"));
+
+    // Seed an existing member with operator policy, last backup, and lastVerify.
+    await store.upsert({
+      name: "lore.db",
+      env: "next",
+      domains: [],
+      release: "revision 1",
+      port: 5432,
+      runtime: "image",
+      image: "postgres@sha256:old",
+      static: false,
+      stack: "lore",
+      service: "db",
+      serviceKind: "service",
+      stackBackup: { postgres: { user: "lore", db: "lore" } },
+      backup: {
+        declared: { schedule: { every: "6h" } },
+        operator: { schedule: { every: "1h" } },
+        last: {
+          at: "2026-12-17T03:30:00.000Z",
+          key: "stacks/lore-next/db/2026-12-17T03-30-00.000Z.dump.gz",
+          trigger: "schedule",
+          rawBytes: 100,
+          storedBytes: 50,
+          durationMs: 10,
+          databases: [],
+        },
+        lastVerify: {
+          at: "2026-12-17T04:00:00.000Z",
+          key: "stacks/lore-next/db/2026-12-17T03-30-00.000Z.dump.gz",
+          ok: true,
+        },
+      },
+    });
+
+    // Stub pin/up/syncTcp/proxy so deployNow runs its state update path without Docker.
+    (stacks as any).pin = async () => ({ db: "postgres@sha256:new" });
+    (stacks as any).up = async () => {};
+    (stacks as any).syncTcp = async () => {};
+    (stacks as any).proxy = { reload: async () => {} };
+
+    const bundle = join(dir, "stack.tar.gz");
+    writeFileSync(
+      bundle,
+      gzipTar([
+        {
+          name: "compose.yaml",
+          data: [
+            "services:",
+            "  db:",
+            "    image: postgres:17-alpine",
+            "    x-lore:",
+            "      backup:",
+            "        postgres:",
+            "          user: lore",
+            "          db: lore",
+            "        policy:",
+            "          schedule:",
+            "            every: 2h",
+            "",
+          ].join("\n"),
+        },
+      ]),
+    );
+    await stacks.deploy({ stack: "lore", env: "next", bundle });
+
+    const updated = store.get("lore.db/next")!;
+    expect(updated.backup?.operator).toEqual({ schedule: { every: "1h" } });
+    expect(updated.backup?.last?.key).toBe(
+      "stacks/lore-next/db/2026-12-17T03-30-00.000Z.dump.gz",
+    );
+    expect(updated.backup?.lastVerify?.ok).toBe(true);
+    expect(updated.backup?.declared).toEqual({ schedule: { every: "2h" } });
   });
 });
 

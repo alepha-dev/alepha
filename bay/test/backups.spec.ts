@@ -22,8 +22,10 @@ import { anomalies, Backups, flatRestore } from "../src/backups/Backups.ts";
 import { BackupsDoctorChecks } from "../src/backups/BackupsDoctorChecks.ts";
 import { BackupStore, installBundle } from "../src/backups/BackupStore.ts";
 import {
+  type BackupTarget,
   deriveS3SigningKey,
   DirTarget,
+  isLockedDeleteError,
   S3Target,
 } from "../src/backups/BackupTarget.ts";
 import {
@@ -1167,6 +1169,162 @@ describe("S3 manifest signingKey (#Q5440)", () => {
       expect(check.detail).not.toContain("apps:backup:signingKey");
     } finally {
       rmSync(dirTargetRoot, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("locked-delete tolerance (#Q5432)", () => {
+  it("recognizes R2's ObjectLockedByBucketPolicy HTTP 409 error from Bun.S3Client", async () => {
+    const srv = Bun.serve({
+      port: 0,
+      fetch() {
+        return new Response(
+          `<?xml version="1.0" encoding="UTF-8"?><Error><Code>ObjectLockedByBucketPolicy</Code><Message>Object is locked</Message></Error>`,
+          { status: 409, headers: { "content-type": "application/xml" } },
+        );
+      },
+    });
+    try {
+      const target = new S3Target({
+        endpoint: `http://127.0.0.1:${srv.port}`,
+        bucket: "locked-bucket",
+        prefix: "host-1",
+        region: "auto",
+        accessKeyId: "k",
+        secretAccessKey: "s",
+      });
+      let caught: unknown;
+      try {
+        await target.delete("stacks/lore-next/db/test.dump.gz.json");
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeDefined();
+      expect(isLockedDeleteError(caught)).toBe(true);
+      expect(isLockedDeleteError(new Error("other"))).toBe(false);
+    } finally {
+      await srv.stop();
+    }
+  });
+
+  it("skips locked app backups in BackupStore.prune without deleting data or failing older unlocked prunes", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bay-lock-app-"));
+    try {
+      const data = join(dir, "data");
+      mkdirSync(data, { recursive: true });
+      makeDb(join(data, "app.db"), 3).close();
+      const base = new DirTarget(join(dir, "bak"));
+      const baseStore = new BackupStore(base);
+
+      // Write 3 backups at distinct timestamps.
+      const b1 = await baseStore.backup(
+        "crm",
+        "production",
+        "crm-production",
+        data,
+        {
+          trigger: "manual",
+        },
+      );
+      await Bun.sleep(1100);
+      const b2 = await baseStore.backup(
+        "crm",
+        "production",
+        "crm-production",
+        data,
+        {
+          trigger: "manual",
+        },
+      );
+      await Bun.sleep(1100);
+      const b3 = await baseStore.backup(
+        "crm",
+        "production",
+        "crm-production",
+        data,
+        {
+          trigger: "manual",
+        },
+      );
+
+      // Lock b2 (simulating a bucket lock on newer backups), leave b1 unlocked.
+      const b2Prefix = b2.key.slice(0, -"manifest.json".length);
+      const deleteCalls: string[] = [];
+      const lockedTarget: BackupTarget = {
+        label: base.label,
+        signingKey: base.signingKey,
+        putFile: (k, p) => base.putFile(k, p),
+        put: (k, b) => base.put(k, b),
+        get: (k) => base.get(k),
+        stream: (k) => base.stream(k),
+        list: (p) => base.list(p),
+        probe: () => base.probe(),
+        async delete(key) {
+          deleteCalls.push(key);
+          if (key.startsWith(b2Prefix)) {
+            const err = new Error("locked") as Error & { code: string };
+            err.code = "ObjectLockedByBucketPolicy";
+            throw err;
+          }
+          await base.delete(key);
+        },
+      };
+
+      const lockedSeen: string[] = [];
+      const removed = await new BackupStore(lockedTarget).prune(
+        "crm-production",
+        {
+          keep: 1,
+          hourly: 0,
+          daily: 0,
+          weekly: 0,
+          monthly: 0,
+          yearly: 0,
+          maxAge: 0,
+          keepPreDeploy: 0,
+          keepTagged: true,
+          timezone: "UTC",
+        },
+        (entryKey) => lockedSeen.push(entryKey),
+      );
+
+      // b3 kept (newest), b2 deferred (manifest hit lock first -> data untouched), b1 pruned.
+      expect(removed.map((e) => e.key)).toEqual([b1.key]);
+      expect(lockedSeen).toEqual([b2.key]);
+      // Manifest of b2 was attempted first and no data file of b2 was attempted after it.
+      const b2Deletes = deleteCalls.filter((k) => k.startsWith(b2Prefix));
+      expect(b2Deletes).toEqual([b2.key]);
+      // b2 still intact on target (manifest + data); b1 gone; b3 intact.
+      const remaining = (await baseStore.list("crm-production")).map(
+        (e) => e.key,
+      );
+      expect(remaining).toEqual([b3.key, b2.key]);
+
+      // Non-lock delete error still fails the prune.
+      const brokenTarget: BackupTarget = {
+        ...lockedTarget,
+        async delete() {
+          const err = new Error("AccessDenied") as Error & { code: string };
+          err.code = "AccessDenied";
+          throw err;
+        },
+      };
+      expect(
+        new BackupStore(brokenTarget).prune("crm-production", {
+          keep: 1,
+          hourly: 0,
+          daily: 0,
+          weekly: 0,
+          monthly: 0,
+          yearly: 0,
+          maxAge: 0,
+          keepPreDeploy: 0,
+          keepTagged: true,
+          timezone: "UTC",
+        }),
+      ).rejects.toThrow(/AccessDenied/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

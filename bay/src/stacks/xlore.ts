@@ -1,4 +1,5 @@
 import { MAX_REPLICAS } from "../apps/AppStore.ts";
+import { type BackupPolicy, readPolicy } from "../backups/policy.ts";
 
 /**
  * A service's `x-lore` field: the part of a compose file only Bay reads.
@@ -29,9 +30,9 @@ export interface XLore {
  * the dump.
  */
 export type StackBackup =
-  | { postgres: { user: string; db: string } }
-  | { sqlite: string }
-  | { command: string; restore?: string };
+  | { postgres: { user: string; db: string }; policy?: BackupPolicy }
+  | { sqlite: string; policy?: BackupPolicy }
+  | { command: string; restore?: string; policy?: BackupPolicy };
 
 const ROUTE_LABEL = /^(@|[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)$/;
 
@@ -133,21 +134,25 @@ export const parseXLore = (
 
 const parseBackup = (value: unknown): StackBackup => {
   const shape =
-    'give {postgres: {user, db}}, {sqlite: "/path/in/the/container.db"} or {command: "...", restore: "..."}';
+    'give {postgres: {user, db}}, {sqlite: "/path/in/the/container.db"} or {command: "...", restore: "..."} (each with optional policy)';
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new Error(shape);
-  const m = value as Record<string, unknown>;
+  const { policy: rawPolicy, ...m } = value as Record<string, unknown>;
+  const policy = rawPolicy !== undefined ? readPolicy(rawPolicy) : undefined;
+  const withPolicy = <T extends object>(
+    base: T,
+  ): T & { policy?: BackupPolicy } => (policy ? { ...base, policy } : base);
   if (m.postgres && typeof m.postgres === "object") {
     if (Object.keys(m).length !== 1)
-      throw new Error(`postgres takes no other key: ${shape}`);
+      throw new Error(`postgres takes no other key besides policy: ${shape}`);
     const pg = m.postgres as Record<string, unknown>;
     if (typeof pg.user !== "string" || typeof pg.db !== "string")
       throw new Error("postgres needs user and db");
-    return { postgres: { user: pg.user, db: pg.db } };
+    return withPolicy({ postgres: { user: pg.user, db: pg.db } });
   }
   if (m.sqlite !== undefined) {
     if (Object.keys(m).length !== 1)
-      throw new Error(`sqlite takes no other key: ${shape}`);
+      throw new Error(`sqlite takes no other key besides policy: ${shape}`);
     if (
       typeof m.sqlite !== "string" ||
       !m.sqlite.startsWith("/") ||
@@ -156,18 +161,18 @@ const parseBackup = (value: unknown): StackBackup => {
       throw new Error(
         "sqlite is the database's absolute path in the container",
       );
-    return { sqlite: m.sqlite };
+    return withPolicy({ sqlite: m.sqlite });
   }
   if (typeof m.command !== "string" || !m.command) throw new Error(shape);
   for (const k of Object.keys(m))
     if (k !== "command" && k !== "restore")
-      throw new Error(`${k} is not a backup field (command, restore)`);
+      throw new Error(`${k} is not a backup field (command, restore, policy)`);
   if (m.restore !== undefined && (typeof m.restore !== "string" || !m.restore))
     throw new Error("restore must be a command reading the dump on stdin");
-  return {
+  return withPolicy({
     command: m.command,
     ...(m.restore ? { restore: m.restore as string } : {}),
-  };
+  });
 };
 
 /** A route label as a domain under the environment's base. */
