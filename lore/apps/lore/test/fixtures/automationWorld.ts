@@ -22,6 +22,8 @@ import {
   machineCommands,
   machineInventories,
   machines,
+  projectRepositories,
+  pullRequests,
 } from "@lore/core/schemas";
 import {
   ackMachineCommand,
@@ -80,6 +82,8 @@ class HeldQueue extends JobQueueProvider {
 export class AutomationRepos {
   executions = $repository(jobExecutionEntity);
   jobs = $repository(hostJobs);
+  repositories = $repository(projectRepositories);
+  pullRequests = $repository(pullRequests);
   logs = $repository(hostJobLogs);
   machines = $repository(machines);
   inventories = $repository(machineInventories);

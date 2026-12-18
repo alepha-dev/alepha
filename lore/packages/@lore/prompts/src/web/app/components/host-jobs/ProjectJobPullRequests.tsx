@@ -2,13 +2,17 @@ import {
   Badge,
   Button,
   cn,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   textLinkClassName,
   textLinkUnderlineClassName,
   useToast,
 } from "@alepha/ui";
 import type { HostJobController } from "@lore/core/api";
 import type { HostJobResource, PullRequestState } from "@lore/core/schemas";
-import { useAction, useClient, useQuery } from "alepha/react";
+import { currentProjectAtom, useRank } from "@lore/core/web";
+import { useAction, useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 import {
@@ -17,6 +21,7 @@ import {
   GitBranch,
   GitMerge,
   LoaderCircle,
+  Wrench,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -54,6 +59,8 @@ export interface ProjectJobPullRequestsProps {
 const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
   const { tr } = useI18n();
   const api = useClient<HostJobController>();
+  const [project] = useStore(currentProjectAtom);
+  const rank = useRank();
   const [live, setLive] = useState(
     (props.job.pullRequests ?? []).some(ProjectJobPullRequests.open),
   );
@@ -64,7 +71,12 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
         const job = await api.getJob({ params: { jobId: props.job.id } });
         const items = job.pullRequests ?? [];
         setLive(items.some(ProjectJobPullRequests.open));
-        return { items, landing: job.landing ?? [] };
+        return {
+          items,
+          landing: job.landing ?? [],
+          fixing: job.fixing ?? [],
+          defaultBranch: job.defaultBranch,
+        };
       },
       enabled: live,
       runEvery: live ? 30_000 : undefined,
@@ -75,6 +87,9 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
   );
   const items = read.data?.items ?? props.job.pullRequests ?? [];
   const landing = read.data?.landing ?? props.job.landing ?? [];
+  const fixing = read.data?.fixing ?? props.job.fixing ?? [];
+  const defaultBranch = read.data?.defaultBranch ?? props.job.defaultBranch;
+  const canUpdateQuest = project ? rank.can("quest:update") : true;
   // A job still queued or running lands its own pull request.
   const ended = props.job.status !== "queued" && props.job.status !== "running";
   const toaster = useToast();
@@ -96,6 +111,19 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
     },
     [api, props.job.id],
   );
+  const fix = useAction<[number], { jobId: string }>(
+    {
+      handler: async (_ctx, number) => {
+        const started = await api.fixProjectPullRequest({
+          params: { projectId: props.job.projectId, number },
+        });
+        toaster.success(tr("jobs.fix.started"));
+        await read.refetch();
+        return started;
+      },
+    },
+    [api, props.job.projectId, toaster, tr],
+  );
   if (items.length === 0) return null;
   // Never over a pull request a job is already at work on: a reload of
   // Needs you's `?land=` then shows the row's link, not the dialog.
@@ -103,7 +131,8 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
     (pr) =>
       pr.number === landingPr &&
       pr.state === "open" &&
-      !landing.some((it) => it.number === pr.number),
+      !landing.some((it) => it.number === pr.number) &&
+      !fixing.some((it) => it.number === pr.number),
   );
   const shared = /^lore\/q\d+$/.test(props.job.input.source?.branch ?? "");
 
@@ -187,6 +216,11 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
                 {tr("pullRequest.conflict")}
               </Badge>
             )}
+            {pr.state === "open" && pr.skipped && (
+              <Badge variant="tint" tone="warning">
+                {tr("pullRequest.skipped")}
+              </Badge>
+            )}
           </span>
           <span
             className="text-muted-foreground flex min-w-0 items-center gap-1 text-xs"
@@ -234,56 +268,131 @@ const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
               </span>
             </span>
           )}
-          {/* Land the PR (#Q4696), once the job ended: the follow-up at
-              work, linked, or the action that starts one. */}
+          {/* Land the PR (#Q4696) and Fix PR (#Q5545), once the job ended:
+              the active follow-up or fix-pr job linked, or the actions that
+              start them. */}
           {ended &&
             pr.state === "open" &&
-            (landing.some((it) => it.number === pr.number) ? (
-              <span
-                className="text-muted-foreground flex items-center gap-1 text-xs"
-                data-testid="job-pull-request-landing"
-              >
-                <LoaderCircle className="size-3 shrink-0 animate-spin" />
-                {props.projectSlug ? (
-                  <Link
-                    href={`/${props.projectSlug}/jobs/${landing.find((it) => it.number === pr.number)?.jobId}`}
-                    className={textLinkClassName}
+            (() => {
+              const fixJobId = fixing.find(
+                (it) => it.number === pr.number,
+              )?.jobId;
+              if (fixJobId) {
+                return (
+                  <span
+                    className="text-muted-foreground flex items-center gap-1 text-xs"
+                    data-testid="job-pull-request-fixing"
                   >
-                    {tr("jobs.land.busy")}
-                  </Link>
-                ) : (
-                  tr("jobs.land.busy")
-                )}
-                {/* The batch's landing pull request, once opened (#Q5103). */}
-                {(() => {
-                  const via = landing.find(
-                    (it) => it.number === pr.number,
-                  )?.landingPullRequest;
-                  return via ? (
-                    <a
-                      href={via.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={textLinkClassName}
-                      data-testid="job-pull-request-landing-pr"
-                    >
-                      {tr("jobs.land.via", { args: [String(via.number)] })}
-                    </a>
-                  ) : null;
-                })()}
-              </span>
-            ) : (
-              <Button
-                variant="outlined"
-                size="sm"
-                className="self-start"
-                onClick={() => setLandingPr(pr.number)}
-                data-testid="job-pull-request-land"
-              >
-                <GitMerge className="size-3.5" />
-                {tr("jobs.land")}
-              </Button>
-            ))}
+                    <LoaderCircle className="size-3 shrink-0 animate-spin" />
+                    {props.projectSlug ? (
+                      <Link
+                        href={`/${props.projectSlug}/jobs/${fixJobId}`}
+                        className={textLinkClassName}
+                      >
+                        {tr("jobs.fix.busy")}
+                      </Link>
+                    ) : (
+                      tr("jobs.fix.busy")
+                    )}
+                  </span>
+                );
+              }
+              const activeLanding = landing.find(
+                (it) => it.number === pr.number,
+              );
+              if (activeLanding) {
+                const via = activeLanding.landingPullRequest;
+                return (
+                  <span
+                    className="text-muted-foreground flex items-center gap-1 text-xs"
+                    data-testid="job-pull-request-landing"
+                  >
+                    <LoaderCircle className="size-3 shrink-0 animate-spin" />
+                    {props.projectSlug ? (
+                      <Link
+                        href={`/${props.projectSlug}/jobs/${activeLanding.jobId}`}
+                        className={textLinkClassName}
+                      >
+                        {tr("jobs.land.busy")}
+                      </Link>
+                    ) : (
+                      tr("jobs.land.busy")
+                    )}
+                    {/* The batch's landing pull request, once opened (#Q5103). */}
+                    {via ? (
+                      <a
+                        href={via.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={textLinkClassName}
+                        data-testid="job-pull-request-landing-pr"
+                      >
+                        {tr("jobs.land.via", { args: [String(via.number)] })}
+                      </a>
+                    ) : null}
+                  </span>
+                );
+              }
+              const needsFix =
+                canUpdateQuest &&
+                pr.headRef !== "lore/land" &&
+                (!defaultBranch || pr.baseRef === defaultBranch) &&
+                (pr.mergeableState === "dirty" ||
+                  pr.checks === "failing" ||
+                  Boolean(pr.skipped));
+              const fixDisabledMessage = pr.workflows
+                ? tr("statusBar.prs.fixDisabled.workflows")
+                : pr.headRef.includes(":")
+                  ? tr("statusBar.prs.fixDisabled.fork")
+                  : undefined;
+              return (
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    variant="outlined"
+                    size="sm"
+                    onClick={() => setLandingPr(pr.number)}
+                    data-testid="job-pull-request-land"
+                  >
+                    <GitMerge className="size-3.5" />
+                    {tr("jobs.land")}
+                  </Button>
+                  {needsFix &&
+                    (fixDisabledMessage ? (
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <span className="inline-flex">
+                              <Button
+                                variant="outlined"
+                                size="sm"
+                                disabled
+                                aria-label={fixDisabledMessage}
+                                data-testid="job-pull-request-fix"
+                              >
+                                <Wrench className="size-3.5" />
+                                {tr("jobs.fix")}
+                              </Button>
+                            </span>
+                          }
+                        />
+                        <TooltipContent>{fixDisabledMessage}</TooltipContent>
+                      </Tooltip>
+                    ) : (
+                      <Button
+                        variant="outlined"
+                        size="sm"
+                        loading={fix.loading}
+                        disabled={fix.loading}
+                        onClick={() => void fix.run(pr.number)}
+                        data-testid="job-pull-request-fix"
+                      >
+                        <Wrench className="size-3.5" />
+                        {tr("jobs.fix")}
+                      </Button>
+                    ))}
+                </span>
+              );
+            })()}
         </span>
       ))}
       {shared && (

@@ -174,12 +174,22 @@ export class HostJobController {
       const [job] = await this.present([row]);
       const model = await this.service.modelOf(row);
       const pokes = await this.pokesOf(row);
-      // The follow-ups landing its open pull requests (#Q4696).
-      const landing = job?.pullRequests?.some(
+      // The follow-ups landing or fixing its open pull requests (#Q4696, #Q5545).
+      const hasOpenPr = job?.pullRequests?.some(
         (it) => it.state === "open" || it.state === "draft",
-      )
-        ? await this.lander.landingOf(row)
-        : [];
+      );
+      const prWork = hasOpenPr
+        ? await this.lander.pullRequestWorkOf(row)
+        : undefined;
+      const landing = prWork?.landing ?? [];
+      const fixing = prWork?.fixing ?? [];
+      const skippedNumbers = prWork?.skippedNumbers ?? new Set<number>();
+      const pullRequests =
+        skippedNumbers.size > 0 && job?.pullRequests
+          ? job.pullRequests.map((pr) =>
+              skippedNumbers.has(pr.number) ? { ...pr, skipped: true } : pr,
+            )
+          : job?.pullRequests;
       // A landing run's batch (#Q5103).
       const landingBatch = await this.lander.batchOf(row);
       // A job with no steps reads its prompt's usual time (#Q4435).
@@ -189,6 +199,7 @@ export class HostJobController {
         : undefined;
       return {
         ...job,
+        ...(pullRequests ? { pullRequests } : {}),
         ...(model ? { model } : {}),
         ...(this.service.pokeable(row, runners?.tools)
           ? { pokeable: true }
@@ -196,6 +207,10 @@ export class HostJobController {
         ...(pokes.length ? { pokes } : {}),
         ...(usual ? { usual } : {}),
         ...(landing.length ? { landing } : {}),
+        ...(fixing.length ? { fixing } : {}),
+        ...(prWork?.defaultBranch
+          ? { defaultBranch: prWork.defaultBranch }
+          : {}),
         ...(landingBatch ? { landingBatch } : {}),
       };
     },
@@ -379,6 +394,40 @@ export class HostJobController {
         number: params.number,
         ...(body.note ? { note: body.note } : {}),
         ...(user?.id ? { startedBy: user.id } : {}),
+      });
+    },
+  });
+
+  /**
+   * Fix PR (#Q5545): runs the built-in `fix-pr` prompt on one open pull
+   * request of the project's connected repository, directly on its head
+   * branch without blocking the `lore/land` queue.
+   */
+  fixProjectPullRequest = $action({
+    use: [
+      $ownsProject({
+        param: "projectId",
+        capability: "prompts",
+        requires: "machine:read",
+      }),
+    ],
+    method: "POST",
+    path: "/projects/:projectId/pull-requests/:number/fix",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        number: z.integer().min(1),
+      }),
+      response: z.object({
+        jobId: z.uuid(),
+      }),
+    },
+    handler: async ({ params, user }) => {
+      return await this.lander.fixPullRequest({
+        projectId: params.projectId,
+        number: params.number,
+        startedBy: user.id,
+        user,
       });
     },
   });

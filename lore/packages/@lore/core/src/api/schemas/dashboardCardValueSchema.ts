@@ -147,6 +147,19 @@ export const dashboardCardValueSchema = z.object({
         progress: z.number().min(0).max(100).optional(),
         state: dashboardTileStateSchema.optional(),
         link: dashboardCardLinkSchema.optional(),
+        /**
+         * Direct row action offered beside the row link (e.g. `fixPr` on
+         * skipped, conflicting, or failing PR attention items, #Q5545).
+         */
+        action: z
+          .object({
+            kind: z.enum(["fixPr"]),
+            projectId: z.integer(),
+            number: z.integer().min(1),
+            jobId: z.uuid().optional(),
+            projectSlug: z.string().optional(),
+          })
+          .optional(),
       }),
     )
     .max(50)

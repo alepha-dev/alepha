@@ -110,6 +110,25 @@ export const hostJobResourceSchema = z.object({
     )
     .optional(),
   /**
+   * Active `fix-pr` jobs working on the job's open pull requests (#Q5545),
+   * by pull request number: its page links to the running job instead of
+   * offering Fix PR again. Answered by one job's read, never by a list.
+   */
+  fixing: z
+    .array(
+      z.object({
+        number: z.integer(),
+        jobId: z.uuid(),
+      }),
+    )
+    .optional(),
+  /**
+   * Default branch of the project's connected repository when open pull
+   * requests are present (#Q5545), so Fix PR hides on PRs targeting other
+   * branches.
+   */
+  defaultBranch: z.string().optional(),
+  /**
    * On a landing run's page (#Q5103): the batch it stacks. Answered by one
    * job's read, never by a list.
    */

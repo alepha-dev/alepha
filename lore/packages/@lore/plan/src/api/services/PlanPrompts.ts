@@ -1,5 +1,6 @@
 import {
   AgentJobs,
+  JobPullRequestLander,
   LandingBatchService,
   ProjectRepositoryService,
   type ProjectEvent,
@@ -7,9 +8,11 @@ import {
   PromptRegistry,
   type PromptRunContext,
   type PromptRunPlan,
+  PullRequestStateService,
 } from "@lore/core/api";
 import {
   AGENT_JOB_LONG_TIMEOUT_SECONDS,
+  AGENT_JOB_TIMEOUT_SECONDS,
   PROMPT_NEEDS_HUMAN_TAG,
   formatReference,
   pullRequestNumberInUrl,
@@ -17,12 +20,18 @@ import {
 } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
-import { BadRequestError, ForbiddenError } from "alepha/server";
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from "alepha/server";
 
 import { type Epic, epics } from "../entities/epics.ts";
 import { feedback } from "../entities/feedback.ts";
 import { quests } from "../entities/quests.ts";
 import { dependencyUpdatePromptText } from "../prompts/dependencyUpdatePrompt.ts";
+import { fixPrPromptText } from "../prompts/fixPrPrompt.ts";
 import { landPullRequestsPromptText } from "../prompts/landPullRequestsPrompt.ts";
 import { reviewEpicPromptText } from "../prompts/reviewEpicPrompt.ts";
 import { reviewPrPromptText } from "../prompts/reviewPrPrompt.ts";
@@ -42,7 +51,7 @@ import { QuestResourceMapper } from "./QuestResourceMapper.ts";
 /**
  * Plan's built-in prompts and the items its args name (#E174, #Q4274).
  *
- * The eleven built-ins of the epic, each with its args and the statuses they
+ * The built-ins of Plan, each with its args and the statuses they
  * accept (the rule each page hard-coded before), its source, the permission
  * a run needs, its timeout and what the project needs to use it. Their words
  * live in `api/prompts/`, the one place a change to them goes.
@@ -58,8 +67,10 @@ export class PlanPrompts {
   protected readonly mapper = $inject(QuestResourceMapper);
   protected readonly feedbackAgent = $inject(FeedbackAgentService);
   protected readonly batches = $inject(LandingBatchService);
+  protected readonly lander = $inject(JobPullRequestLander);
   protected readonly landing = $inject(QuestLandingService);
   protected readonly repositories = $inject(ProjectRepositoryService);
+  protected readonly pullRequestStates = $inject(PullRequestStateService);
   protected readonly pullRequestRows = $repository(pullRequests);
 
   constructor() {
@@ -259,6 +270,20 @@ export class PlanPrompts {
       prepare: (context) => this.prepareLandPullRequests(context),
       oneShot: true,
     });
+    this.registry.register({
+      name: "fix-pr",
+      title: "Fix PR",
+      description:
+        "Rebase a conflicting, failing, or landing-skipped pull request onto its base, fix its checks, and push to its branch so Lore can land it.",
+      args: [{ name: "pullRequest", type: "pullRequest" }],
+      source: "write",
+      permission: "quest:update",
+      concurrency: "unique",
+      timeoutSeconds: AGENT_JOB_TIMEOUT_SECONDS,
+      text: fixPrPromptText,
+      prepare: (context) => this.prepareFixPr(context),
+      oneShot: true,
+    });
 
     this.registry.registerArg({
       type: "epic",
@@ -431,11 +456,11 @@ export class PlanPrompts {
   }
 
   /**
-   * The pull requests recorded on the project's quests and epics, newest
-   * number first.
+   * The pull requests recorded on the project's quests and epics, plus open
+   * pull requests of its connected repository, newest number first.
    */
   protected async pullRequestOptions(projectId: number) {
-    const [quests, epics] = await Promise.all([
+    const [quests, epics, connection] = await Promise.all([
       this.quests.findMany({
         where: {
           projectId: { eq: projectId },
@@ -450,8 +475,24 @@ export class PlanPrompts {
         },
         limit: 200,
       }),
+      this.repositories.connectionOf(projectId),
     ]);
+    const openRows = connection
+      ? await this.pullRequestRows.findMany({
+          where: {
+            ...this.pullRequestStates.keyWhere(connection),
+            state: { inArray: ["open", "draft"] },
+          },
+          orderBy: [{ column: "number", direction: "desc" }],
+          limit: 100,
+        })
+      : [];
     const seen = new Map<number, string>();
+    for (const pr of openRows) {
+      if (!seen.has(pr.number)) {
+        seen.set(pr.number, `#${pr.number} ${pr.title}`);
+      }
+    }
     for (const row of [...quests, ...epics]) {
       for (const pr of row.pullRequests ?? []) {
         const number = pullRequestNumberInUrl(pr.url) ?? 0;
@@ -969,6 +1010,98 @@ export class PlanPrompts {
       workspace: "land",
       subjectType: "landing_batch",
       subjectId: batch.id,
+    };
+  }
+
+  /**
+   * `fix-pr` (#Q5545): resolves the pull request row, refuses non-fixable
+   * pull requests upfront (closed/merged, fork, non-default base, landing PR,
+   * active write job on its branch, or `.github/workflows/*` changes), checks
+   * out `pr.headRef` natively, and appends PR context (branches, mergeable
+   * state, failing checks, and any recorded `landing_skip` reason).
+   */
+  protected async prepareFixPr(
+    context: PromptRunContext,
+  ): Promise<PromptRunPlan> {
+    const number = this.numberIn(context, "pullRequest");
+    const connection = await this.repositories.connectionOf(context.projectId);
+    if (!connection) {
+      throw new BadRequestError(
+        "This project is not connected to a repository",
+      );
+    }
+    this.lander.requireFixForge(connection);
+    const row = await this.pullRequestStates.byNumber(connection, number);
+    if (!row) {
+      throw new NotFoundError(
+        `Pull request #${number} is not one Lore knows on ${connection.fullPath}`,
+      );
+    }
+    if (row.state === "merged" || row.state === "closed") {
+      throw new BadRequestError(`Pull request #${row.number} is ${row.state}`);
+    }
+    if (row.headRef === QuestLandingService.LANDING_BRANCH) {
+      throw new BadRequestError(
+        `Pull request #${row.number} is a landing pull request on ${QuestLandingService.LANDING_BRANCH}: fix its source pull request instead`,
+      );
+    }
+    if (row.headRef.includes(":")) {
+      throw new BadRequestError(
+        `Pull request #${row.number} comes from a fork (${row.headRef}): fix-pr only runs on branches of ${connection.fullPath}`,
+      );
+    }
+    if (connection.defaultBranch && row.baseRef !== connection.defaultBranch) {
+      throw new BadRequestError(
+        `Pull request #${row.number} targets ${row.baseRef}: fix-pr only runs on pull requests targeting ${connection.defaultBranch}`,
+      );
+    }
+    const active = await this.lander.activeWriteJobs(context.projectId);
+    const busy = active.byBranch.get(row.headRef);
+    if (busy) {
+      throw new ConflictError(
+        `Another write job (${busy.id}) is already queued or running on branch ${row.headRef}`,
+      );
+    }
+    const holding = await this.batches.holding(row.id);
+    if (holding) {
+      throw new ConflictError(
+        `Pull request #${row.number} is currently held by an open landing batch: wait for it to finish before running fix-pr`,
+      );
+    }
+    if (await this.lander.touchesWorkflows(connection, row)) {
+      throw new BadRequestError(
+        `Pull request #${row.number} modifies .github/workflows/: Lore's GitHub App has no workflows permission, so fix it locally`,
+      );
+    }
+    const skip = await this.batches.latestSkipOf(
+      row.id,
+      row.headSha || undefined,
+    );
+    const latestFailing = new Map<string, number>();
+    for (const check of row.failingChecks ?? []) {
+      const kept = latestFailing.get(check.name);
+      if (kept === undefined || check.id > kept) {
+        latestFailing.set(check.name, check.id);
+      }
+    }
+    const failingNames = [...latestFailing.keys()];
+    const lines = [
+      "## Pull request context",
+      "",
+      `- Pull request: #${row.number} "${row.title}" (${row.url})`,
+      `- Branch: \`${row.headRef}\` → \`${row.baseRef}\`${row.headSha ? ` (head \`${row.headSha}\`)` : ""}`,
+      `- State: \`${row.state}\`, checks: \`${row.checks}\`${row.mergeableState ? `, mergeable: \`${row.mergeableState}\`` : ""}`,
+      ...(failingNames.length
+        ? [`- Failing checks: ${failingNames.join(", ")}`]
+        : []),
+      ...(skip?.reason ? [`- Landing skip reason: ${skip.reason}`] : []),
+    ];
+    return {
+      prompt: [AgentJobs.PREAMBLE_MARKER, "", context.text, "", ...lines].join(
+        "\n",
+      ),
+      source: { mode: "write", branch: row.headRef },
+      workspace: `fix-pr-${row.number}`,
     };
   }
 
