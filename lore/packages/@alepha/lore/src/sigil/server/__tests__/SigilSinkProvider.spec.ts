@@ -1,4 +1,4 @@
-import { Alepha } from "alepha";
+import { Alepha, RuntimeRulesProvider } from "alepha";
 import { BackgroundTaskProvider } from "alepha/background";
 import { DateTimeProvider } from "alepha/datetime";
 import { SecurityProvider } from "alepha/security";
@@ -955,6 +955,74 @@ describe("SigilSinkProvider outside production", () => {
       // One visitor, one envelope: the config did not split it.
       expect(calls).toHaveLength(1);
       expect(JSON.parse(calls[0]?.body).views).toHaveLength(2);
+    });
+  });
+
+  describe("runtime unit isolation (#Q5539)", () => {
+    it("isolates each flush delivery in its own job:sigil.flush RuntimeUnit instead of inheriting an active request unit", async () => {
+      const seenUnits: Array<{
+        kind: string;
+        route: string;
+        method?: string;
+        aborted: boolean;
+      }> = [];
+
+      class InspectingSinkProvider extends SigilSinkProvider {
+        protected override async deliver(): Promise<void> {
+          const unit = this.runtimeRules.currentUnit();
+          if (unit) {
+            seenUnits.push({
+              kind: unit.kind,
+              route: unit.route,
+              method: unit.method,
+              aborted: this.alepha.context.signal.aborted,
+            });
+          }
+        }
+      }
+
+      const alepha = withSink().with({
+        provide: SigilSinkProvider,
+        use: InspectingSinkProvider,
+      });
+      const sink = alepha.inject(SigilSinkProvider);
+      const runtimeRules = alepha.inject(RuntimeRulesProvider);
+      await alepha.start();
+
+      await sink.ingest({ views: [{ path: "/a" }] }, { visitor: "v1" });
+      await sink.ingest({ views: [{ path: "/b" }] }, { visitor: "v2" });
+
+      const disconnected = new AbortController();
+      disconnected.abort();
+
+      await alepha.context.withSignal(disconnected.signal, () =>
+        runtimeRules.runUnit(
+          { kind: "request", route: "/api/trigger" },
+          async () => {
+            const unit = runtimeRules.currentUnit();
+            if (unit) unit.method = "POST";
+            await sink.flush();
+            // Outer request unit and signal must be intact after flush returns.
+            expect(runtimeRules.currentUnit()?.route).toBe("/api/trigger");
+            expect(alepha.context.signal.aborted).toBe(true);
+          },
+        ),
+      );
+
+      expect(seenUnits).toEqual([
+        {
+          kind: "job",
+          route: "sigil.flush",
+          method: undefined,
+          aborted: false,
+        },
+        {
+          kind: "job",
+          route: "sigil.flush",
+          method: undefined,
+          aborted: false,
+        },
+      ]);
     });
   });
 });

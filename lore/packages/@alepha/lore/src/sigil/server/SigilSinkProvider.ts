@@ -1,4 +1,4 @@
-import { $env, $hook, $inject, Alepha } from "alepha";
+import { $env, $hook, $inject, Alepha, RuntimeRulesProvider } from "alepha";
 import { BackgroundTaskProvider } from "alepha/background";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
@@ -93,6 +93,7 @@ export class SigilSinkProvider {
   protected readonly http = $inject(HttpClient);
   protected readonly log = $logger();
   protected readonly background = $inject(BackgroundTaskProvider);
+  protected readonly runtimeRules = $inject(RuntimeRulesProvider);
   protected env = $env(sigilEnv);
 
   /**
@@ -746,11 +747,23 @@ export class SigilSinkProvider {
 
     for (const { stamp, envelope } of outgoing) {
       try {
-        await this.deliver({
-          ...envelope,
-          ...stamp,
-          ...(config ? { config } : {}),
-        });
+        // Isolate telemetry delivery in its own RuntimeUnit and detach any
+        // parent request AbortSignal so flush work triggered during
+        // `server:response:after` never inherits the active HTTP request's
+        // unit (preventing `security.open-write` false positives on in-process
+        // sinks and misattributed `db.*`/`http.*` violations) or aborts when a
+        // client disconnects.
+        await this.runtimeRules.runUnit(
+          { kind: "job", route: "sigil.flush" },
+          () =>
+            this.alepha.context.detachSignal(() =>
+              this.deliver({
+                ...envelope,
+                ...stamp,
+                ...(config ? { config } : {}),
+              }),
+            ),
+        );
       } catch (error) {
         // A sink that refuses or is unreachable must never surface as an app
         // error: the app is working, its observer is not. Per envelope, so one
