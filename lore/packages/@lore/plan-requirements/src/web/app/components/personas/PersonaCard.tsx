@@ -6,6 +6,7 @@ import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 import { ShieldUser } from "lucide-react";
 
+import type { PersonaAppCopy } from "../../../../api/schemas/personaInsightSchemas.ts";
 import type { PersonaResource } from "../../../../api/schemas/personaResourceSchema.ts";
 import { alephaRoleLabel } from "./alephaRoleLabel.ts";
 import PersonaAvatar from "./PersonaAvatar.tsx";
@@ -25,6 +26,10 @@ export interface PersonaCardProps {
    * Absent while the use cases load: the counts and the run bar wait.
    */
   coverage?: PersonaCoverage;
+  /**
+   * Preloaded app-copy resolution from `PersonasPage`'s batched lookup (#Q5605).
+   */
+  appCopy?: PersonaAppCopy | null;
 }
 
 /**
@@ -188,7 +193,11 @@ const PersonaCard = (props: PersonaCardProps) => {
             Open as alone (#Q4752): a test or explore starts from the persona
             page's pinned prompts. With no copy to open, no footer. */}
         <div className="relative z-10 flex gap-2 border-t pt-3 empty:hidden">
-          <PersonaOpenAsButton persona={persona} className="flex-1" />
+          <PersonaOpenAsButton
+            persona={persona}
+            appCopy={props.appCopy}
+            className="flex-1"
+          />
         </div>
       </CardContent>
     </Card>

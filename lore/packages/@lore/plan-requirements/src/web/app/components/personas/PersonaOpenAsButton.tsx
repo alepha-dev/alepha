@@ -11,6 +11,13 @@ import { usePersonaOpenAs } from "./usePersonaOpenAs.ts";
 
 export interface PersonaOpenAsButtonProps {
   persona: PersonaResource;
+  /**
+   * Preloaded app-copy resolution from a batched project lookup (#Q5605).
+   * Pass `null` while the parent's batch query is still loading (or resolved
+   * to nothing) to suppress the standalone per-card query; omit (`undefined`)
+   * only when mounted standalone.
+   */
+  appCopy?: PersonaAppCopy | null;
   className?: string;
 }
 
@@ -27,6 +34,8 @@ const PersonaOpenAsButton = (props: PersonaOpenAsButtonProps) => {
   const insightApi = useClient<PersonaInsightController>();
   const projectId = project?.id ?? 0;
   const persona = props.persona;
+  const preloaded = props.appCopy !== undefined;
+  const hasAppEnv = Boolean(persona.environmentApp && persona.environmentEnv);
   const appCopy = useQuery<PersonaAppCopy>(
     {
       key: [
@@ -36,7 +45,7 @@ const PersonaOpenAsButton = (props: PersonaOpenAsButtonProps) => {
         persona.environmentApp ?? "",
         persona.environmentEnv ?? "",
       ],
-      enabled: projectId > 0,
+      enabled: !preloaded && projectId > 0 && hasAppEnv,
       handler: async () =>
         await insightApi.getPersonaAppCopy({
           params: { projectId, number: persona.number },
@@ -48,9 +57,11 @@ const PersonaOpenAsButton = (props: PersonaOpenAsButtonProps) => {
       persona.number,
       persona.environmentApp,
       persona.environmentEnv,
+      preloaded,
+      hasAppEnv,
     ],
   );
-  const copy = appCopy.data;
+  const copy = preloaded ? (props.appCopy ?? undefined) : appCopy.data;
   const openAs = usePersonaOpenAs(projectId, persona.number, copy);
   if (copy?.state !== "ready" && copy?.state !== "production") return null;
   const url = copy.state === "ready" ? copy.url : undefined;
