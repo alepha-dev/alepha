@@ -1,5 +1,9 @@
-import { DashboardMetricRegistry } from "@lore/core/api";
-import { type DashboardCardValue, projects } from "@lore/core/schemas";
+import { DashboardMetricRegistry, ProjectController } from "@lore/core/api";
+import {
+  CapabilityRegistry,
+  type DashboardCardValue,
+  projects,
+} from "@lore/core/schemas";
 import {
   PersonaController,
   RequirementController,
@@ -7,8 +11,12 @@ import {
   RunController,
   UseCaseController,
 } from "@lore/plan-requirements/api";
-import { requirements } from "@lore/plan-requirements/schemas";
+import {
+  requirements,
+  requirementsCoverageDays,
+} from "@lore/plan-requirements/schemas";
 import { ReleaseController } from "@lore/plan/api";
+import { RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { $repository } from "alepha/orm";
 import { afterEach, describe, it } from "vitest";
 
@@ -25,6 +33,7 @@ import {
 class ProjectProbe {
   projects = $repository(projects);
   requirements = $repository(requirements);
+  coverageDays = $repository(requirementsCoverageDays);
 }
 
 describe("requirements dashboard cards", () => {
@@ -35,7 +44,9 @@ describe("requirements dashboard cards", () => {
   });
 
   const setup = async () => {
-    ctx = await requirementsProject({ probes: [ProjectProbe] });
+    ctx = await requirementsProject({
+      probes: [ProjectProbe, RuntimeViolationRecorder],
+    });
     const as = ctx.as(ctx.owner);
     const personas = ctx.alepha.inject(PersonaController);
     const useCases = ctx.alepha.inject(UseCaseController);
@@ -236,5 +247,145 @@ describe("requirements dashboard cards", () => {
       .requirements.updateById(t.verified.id, { sourceChanged: true });
     const needs = await t.resolve("needsYou");
     expect(needs.rows?.map((it) => it.badge)).toContain("sourceChanged");
+  });
+
+  it("batches multi-project multi-release snapshots and same-day re-runs without db.repeated-query or db.unbounded-read (#Q5530)", async ({
+    expect,
+  }) => {
+    ctx = await requirementsProject({
+      probes: [ProjectProbe, RuntimeViolationRecorder],
+    });
+    const as = ctx.as(ctx.owner);
+    const projectApi = ctx.alepha.inject(ProjectController);
+    const capabilities = ctx.alepha.inject(CapabilityRegistry);
+    const requirementApi = ctx.alepha.inject(RequirementController);
+    const releases = ctx.alepha.inject(ReleaseController);
+    const snapshot = ctx.alepha.inject(RequirementsCoverageSnapshot);
+    const probe = ctx.alepha.inject(ProjectProbe);
+    const violations = ctx.alepha.inject(RuntimeViolationRecorder);
+    const rules = ctx.alepha.inject(RuntimeRulesProvider);
+    rules.options.coldStart = false;
+
+    // Seed 5 enabled projects (including ctx.projectId) with 2 releases each:
+    // 5 × (1 "all" + 2 "release:<id>") = 15 (project, scope) combinations (>10).
+    const enabledProjectIds: number[] = [ctx.projectId];
+    for (let i = 0; i < 4; i++) {
+      const created = await projectApi.createProject.fetch(
+        {
+          body: {
+            title: `Req Batch ${i}`,
+            capabilities: capabilities.all().map((it) =>
+              it.key === "plan"
+                ? {
+                    key: it.key,
+                    options: {
+                      epics: true,
+                      releases: true,
+                      requirements: true,
+                    },
+                  }
+                : { key: it.key },
+            ),
+          } as never,
+        },
+        as,
+      );
+      enabledProjectIds.push(created.data.id);
+    }
+
+    // Also create a project with requirements disabled so we verify it is skipped.
+    const disabled = await projectApi.createProject.fetch(
+      {
+        body: {
+          title: "Req Disabled",
+          capabilities: capabilities.all().map((it) =>
+            it.key === "plan"
+              ? {
+                  key: it.key,
+                  options: { epics: true, releases: true, requirements: false },
+                }
+              : { key: it.key },
+          ),
+        } as never,
+      },
+      as,
+    );
+
+    for (const pid of enabledProjectIds) {
+      const r1 = (
+        await releases.createRelease.fetch(
+          { params: { projectId: pid }, body: { tag: "1.0.0" } },
+          as,
+        )
+      ).data;
+      const r2 = (
+        await releases.createRelease.fetch(
+          { params: { projectId: pid }, body: { tag: "2.0.0" } },
+          as,
+        )
+      ).data;
+      await requirementApi.createRequirement.fetch(
+        {
+          params: { projectId: pid },
+          body: {
+            statement: `Requirement A for project ${pid}`,
+            targetReleaseId: r1.id,
+          },
+        },
+        as,
+      );
+      await requirementApi.createRequirement.fetch(
+        {
+          params: { projectId: pid },
+          body: {
+            statement: `Requirement B for project ${pid}`,
+            targetReleaseId: r2.id,
+          },
+        },
+        as,
+      );
+    }
+
+    const day = "2026-12-18";
+
+    // First write across all enabled projects (15 rows).
+    violations.clear();
+    const firstWritten = await rules.runUnit(
+      { kind: "job", route: "requirements.coverage-snapshot" },
+      () => snapshot.snapshot(undefined, day),
+    );
+    violations.expectNone("db.repeated-query");
+    violations.expectNone("db.unbounded-read");
+    expect(firstWritten).toBe(15);
+
+    const stored = await probe.coverageDays.findMany({
+      where: { day: { eq: day } },
+    });
+    expect(stored).toHaveLength(15);
+    expect(stored.some((row) => row.projectId === disabled.data.id)).toBe(
+      false,
+    );
+    for (const pid of enabledProjectIds) {
+      const mine = stored.filter((row) => row.projectId === pid);
+      expect(mine).toHaveLength(3);
+      expect(mine.find((r) => r.scope === "all")).toMatchObject({
+        total: 2,
+        verified: 0,
+        covered: 0,
+      });
+    }
+
+    // Same-day re-run replaces rows idempotently with zero violations.
+    violations.clear();
+    const secondWritten = await rules.runUnit(
+      { kind: "job", route: "requirements.coverage-snapshot" },
+      () => snapshot.snapshot(undefined, day),
+    );
+    violations.expectNone("db.repeated-query");
+    violations.expectNone("db.unbounded-read");
+    expect(secondWritten).toBe(15);
+    expect(
+      await probe.coverageDays.findMany({ where: { day: { eq: day } } }),
+    ).toHaveLength(15);
   });
 });
