@@ -1,4 +1,8 @@
-import { BROKEN_HREF_PREFIX, loreDocsUrl } from "@lore/core/web";
+import {
+  BROKEN_HREF_PREFIX,
+  isPlainLeftClick,
+  loreDocsUrl,
+} from "@lore/core/web";
 import { useRouter } from "alepha/react/router";
 import type { ReactNode } from "react";
 
@@ -11,6 +15,12 @@ export interface AssistantReplyLinkProps {
    * quest comment.
    */
   className?: string;
+  /**
+   * Optional plain-click interceptor for `#Q`, `#F` and `#E` links in Agents
+   * mode (#Q5583). Returning `true` keeps the reader in Agents mode and opens
+   * the item inside the inspector pane.
+   */
+  onReferenceClick?: (href: string) => boolean;
 }
 
 /**
@@ -49,9 +59,22 @@ const AssistantReplyLink = (props: AssistantReplyLinkProps) => {
     );
   }
   if (href.startsWith("/") && !href.startsWith("//") && router.matches(href)) {
+    const anchor = router.anchor(href as `/${string}`);
     return (
       <a
-        {...router.anchor(href as `/${string}`)}
+        {...anchor}
+        href={anchor.href ?? href}
+        onClick={(event) => {
+          if (
+            props.onReferenceClick &&
+            isPlainLeftClick(event) &&
+            props.onReferenceClick(href)
+          ) {
+            event.preventDefault();
+            return;
+          }
+          anchor.onClick?.(event);
+        }}
         className={props.className}
         data-testid="assistant-link"
       >

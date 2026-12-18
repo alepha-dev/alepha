@@ -1,15 +1,21 @@
 import { AiChatPanel } from "@alepha/ui/ai";
 import type { ChatAssistantController } from "@lore/chat/api";
 import type { AssistantSessionResource } from "@lore/chat/schemas";
-import { lastModePath, sidePanelAtom, usePageCrumb } from "@lore/core/web";
+import {
+  lastModePath,
+  sidePanelAtom,
+  useInspectorReference,
+  usePageCrumb,
+} from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter, useRouterState } from "alepha/react/router";
 import { useEffect, useRef } from "react";
 
-import AgentsWorkspace from "./AgentsWorkspace.tsx";
+import AgentsWorkspace, { useBelowBreakpoint } from "./AgentsWorkspace.tsx";
 import AssistantHarnessInspector from "./AssistantHarnessInspector.tsx";
 import { assistantOpenAtom } from "./assistantOpenAtom.ts";
+import AssistantReply from "./AssistantReply.tsx";
 import { useAssistantRuntime } from "./assistantRuntime.ts";
 
 export interface AgentsPageProps {
@@ -41,6 +47,16 @@ const AgentsPage = (props: AgentsPageProps) => {
   const selectedAgentId = runtime?.selectedAgent?.id;
   const runtimeRef = useRef(runtime);
   runtimeRef.current = runtime;
+
+  const isBelowLg = useBelowBreakpoint(1023);
+  const referencePanel = useInspectorReference({
+    surface: "agents",
+    projectId,
+    projectSlug,
+    enabled: !isBelowLg,
+    scopeKey: currentConversationId,
+    onOpen: () => runtimeRef.current?.setInspectorOpen(true),
+  });
 
   usePageCrumb(routeName, runtime?.title);
 
@@ -205,6 +221,7 @@ const AgentsPage = (props: AgentsPageProps) => {
       title={runtime.conversationTitle || runtime.title}
       session={effectiveSession}
       inspectorOpen={runtime.inspectorOpen}
+      isBelowLg={isBelowLg}
       onToggleInspector={runtime.toggleInspector}
       onFloat={handleFloat}
       floatLabel={tr("assistant.float")}
@@ -213,6 +230,16 @@ const AgentsPage = (props: AgentsPageProps) => {
         <AiChatPanel
           key={runtime.panelKey}
           {...runtime.panelProps}
+          renderContent={(content: string) => (
+            <AssistantReply
+              content={content}
+              projectId={projectId}
+              projectSlug={projectSlug}
+              onReferenceClick={
+                !isBelowLg ? referencePanel.openHref : undefined
+              }
+            />
+          )}
           emptyHero={runtime.expandedEmptyHero}
           suggestions={[]}
           maximized
@@ -229,8 +256,14 @@ const AgentsPage = (props: AgentsPageProps) => {
           restarting={runtime.restarting}
           onFocusStep={runtime.focusStep}
           onRestartWarmSession={runtime.onRestartWarmSession}
-          onClose={runtime.toggleInspector}
+          onClose={() => {
+            referencePanel.close();
+            runtime.toggleInspector();
+          }}
           closeLabel={tr("assistant.inspector.close")}
+          reference={referencePanel.active}
+          onBackReference={referencePanel.close}
+          onOpenReference={!isBelowLg ? referencePanel.openHref : undefined}
         />
       }
     />

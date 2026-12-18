@@ -360,6 +360,9 @@ export class WorkShell {
       preview: lazyPart(
         () => import("../components/project/quest/QuestReferencePreview.tsx"),
       ),
+      panel: lazyPart(
+        () => import("../components/project/quest/QuestReferencePanel.tsx"),
+      ),
       useReferences: useQuestReferences,
       useImageUpload: useQuestElementImageUpload,
     });
@@ -376,6 +379,9 @@ export class WorkShell {
         ),
       preview: lazyPart(
         () => import("../components/project/epics/EpicReferencePreview.tsx"),
+      ),
+      panel: lazyPart(
+        () => import("../components/project/epics/EpicReferencePanel.tsx"),
       ),
       useReferences: useEpicReferences,
     });
