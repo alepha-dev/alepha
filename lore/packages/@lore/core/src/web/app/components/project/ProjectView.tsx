@@ -329,6 +329,7 @@ const ProjectView = () => {
     void router.push(resolveSettingsHref());
   };
 
+  const headerSubtitle = shell.headerSubtitleFor(project, context);
   const offeredModes = shell.offeredModes(project, context);
   const handleSelectMode = (mode: ProjectModeContribution) => {
     if (mode.key === activeMode.key) return;
@@ -414,6 +415,7 @@ const ProjectView = () => {
               sidebarStyle={sidebarStyle}
               brand={
                 <ProjectSwitcher
+                  subtitle={headerSubtitle}
                   modeSwitch={modeSwitch}
                   settingsActive={inSettings}
                   onOpenSettings={handleOpenSettings}

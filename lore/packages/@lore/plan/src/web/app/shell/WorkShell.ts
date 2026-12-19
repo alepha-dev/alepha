@@ -30,6 +30,7 @@ import { currentEpicCountAtom } from "../atoms/currentEpicCountAtom.ts";
 import { currentFeedbackCountAtom } from "../atoms/currentFeedbackCountAtom.ts";
 import { currentQuestAtom } from "../atoms/currentQuestAtom.ts";
 import { currentQuestCountAtom } from "../atoms/currentQuestCountAtom.ts";
+import { currentReleasesAtom } from "../atoms/currentReleasesAtom.ts";
 import { useDashboardEpicOptions } from "../components/project/epics/useDashboardEpicOptions.ts";
 import { useEpicReferences } from "../components/project/epics/useEpicReferences.ts";
 import { useFeedbackReferences } from "../components/project/feedback/useFeedbackReferences.ts";
@@ -38,6 +39,7 @@ import { useAuthoredQuestsDeletionLine } from "../components/project/quest/useAu
 import { useDashboardQuestTags } from "../components/project/quest/useDashboardQuestTags.ts";
 import { useQuestElementImageUpload } from "../components/project/quest/useQuestElementImageUpload.ts";
 import { useQuestReferences } from "../components/project/quest/useQuestReferences.ts";
+import { latestReleasedVersion } from "../components/project/releases/latestReleasedVersion.ts";
 import StatusBarRelease from "../components/project/releases/StatusBarRelease.tsx";
 import { useDashboardReleaseOptions } from "../components/project/releases/useDashboardReleaseOptions.ts";
 import { useReleaseReferences } from "../components/project/releases/useReleaseReferences.ts";
@@ -508,6 +510,24 @@ export class WorkShell {
       side: "right",
       order: 10,
       component: StatusBarRelease,
+    });
+
+    // Latest published release version shown below the project name in the
+    // sidebar header (#Q5709), reading `currentReleasesAtom` with zero extra
+    // network requests.
+    this.shell.registerHeaderSubtitle({
+      order: 10,
+      reads: [currentReleasesAtom],
+      subtitle: (project, ctx) => {
+        if (
+          !hasCapability(project, "plan") ||
+          !capabilityOption(project, "plan", "releases") ||
+          !canInProject(project, "release:read")
+        ) {
+          return undefined;
+        }
+        return latestReleasedVersion(ctx.get(currentReleasesAtom));
+      },
     });
   }
 

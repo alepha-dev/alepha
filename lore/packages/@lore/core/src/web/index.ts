@@ -505,6 +505,7 @@ export {
 export {
   PROJECT_MODE_KEY,
   type ProjectCreateDialogProps,
+  type ProjectHeaderSubtitleContribution,
   type ProjectModeContribution,
   type ProjectModeDot,
   ProjectShellRegistry,
