@@ -10,10 +10,7 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { LorePlanApi, QuestController } from "../src/api/index.ts";
 import { QuestLifecycleService } from "../src/api/services/QuestLifecycleService.ts";
-import {
-  createTestProject,
-  WorkTestEntities,
-} from "../src/testing/index.ts";
+import { createTestProject, WorkTestEntities } from "../src/testing/index.ts";
 
 describe("Quest Flow: optional Review state and project reviewPolicy (#E241, #Q5712)", () => {
   let alepha: Alepha;

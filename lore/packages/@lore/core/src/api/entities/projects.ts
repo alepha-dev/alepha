@@ -4,9 +4,9 @@ import { $entity, db } from "alepha/orm";
 
 import { codeProviderSchema } from "../schemas/codeProviderSchema.ts";
 import { JOB_MERGE_POLICIES } from "../schemas/jobMergePolicy.ts";
-import { REVIEW_POLICIES } from "../schemas/reviewPolicy.ts";
 import { kanbanColumnConfigSchema } from "../schemas/kanbanColumnSchema.ts";
 import { paletteColorSchema } from "../schemas/paletteColorSchema.ts";
+import { REVIEW_POLICIES } from "../schemas/reviewPolicy.ts";
 
 export const projects = $entity({
   name: "projects",
@@ -175,10 +175,7 @@ export const projects = $entity({
      * `risk` (routes risky changes to `review`). Optional with no `db.default`,
      * so the migration is a plain additive `ALTER TABLE ADD COLUMN`.
      */
-    reviewPolicy: z
-      .enum(REVIEW_POLICIES)
-      .meta({ mode: "text" })
-      .optional(),
+    reviewPolicy: z.enum(REVIEW_POLICIES).meta({ mode: "text" }).optional(),
     /**
      * When the lander's wait runs out (#Q5101): set by a new readiness edge
      * of a job pull request (a write job's end, a new head sha, a batch's

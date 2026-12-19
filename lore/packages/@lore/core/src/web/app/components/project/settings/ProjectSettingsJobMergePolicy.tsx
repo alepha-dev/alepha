@@ -20,6 +20,11 @@ import {
   JOB_MERGE_POLICY_DEFAULT,
   type JobMergePolicy,
 } from "../../../../../api/schemas/jobMergePolicy.ts";
+import {
+  REVIEW_POLICIES,
+  REVIEW_POLICY_DEFAULT,
+  type ReviewPolicy,
+} from "../../../../../api/schemas/reviewPolicy.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { setCurrentProject } from "../../../helpers/currentProjectWrite.ts";
 import { canInProject } from "../../../helpers/projectRank.ts";
@@ -51,6 +56,8 @@ const ProjectSettingsJobMergePolicy = (
   const rawPolicy = project?.jobMergePolicy ?? JOB_MERGE_POLICY_DEFAULT;
   const policy: JobMergePolicy =
     onLore && rawPolicy === "github" ? "lore" : rawPolicy;
+  const reviewPolicy: ReviewPolicy =
+    project?.reviewPolicy ?? REVIEW_POLICY_DEFAULT;
   const canEdit = canInProject(project, "project:update");
 
   const save = useAction<[next: JobMergePolicy], void>(
@@ -61,6 +68,21 @@ const ProjectSettingsJobMergePolicy = (
           params: { id: project.id },
           body: {
             jobMergePolicy: next === JOB_MERGE_POLICY_DEFAULT ? null : next,
+          },
+        });
+        setCurrentProject(alepha, updated);
+      },
+    },
+    [projectApi, project?.id],
+  );
+  const saveReview = useAction<[next: ReviewPolicy], void>(
+    {
+      handler: async (_context, next) => {
+        if (!project) return;
+        const updated = await projectApi.updateProjectById({
+          params: { id: project.id },
+          body: {
+            reviewPolicy: next === REVIEW_POLICY_DEFAULT ? null : next,
           },
         });
         setCurrentProject(alepha, updated);
@@ -111,6 +133,18 @@ const ProjectSettingsJobMergePolicy = (
     },
     [project?.id, policy],
   );
+  const reviewForm = useForm(
+    {
+      schema: z.object({ reviewPolicy: z.enum(REVIEW_POLICIES) }),
+      initialValues: { reviewPolicy },
+      keepDirty: false,
+      handler: async () => {},
+      onChange: (_key, next) => {
+        if (next !== reviewPolicy) void saveReview.run(next as ReviewPolicy);
+      },
+    },
+    [project?.id, reviewPolicy],
+  );
 
   if (!project) return null;
 
@@ -126,46 +160,75 @@ const ProjectSettingsJobMergePolicy = (
       ];
 
   return (
-    <SettingsRow
-      label={tr("project.github.mergePolicy")}
-      description={
-        {
-          lore: onLore
-            ? tr("project.github.mergePolicy.lore.loreDescription")
-            : tr("project.github.mergePolicy.lore.description"),
-          github: tr("project.github.mergePolicy.github.description"),
-          review: tr("project.github.mergePolicy.review.description"),
-        }[policy]
-      }
-    >
-      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
+    <>
+      <SettingsRow
+        label={tr("project.github.mergePolicy")}
+        description={
+          {
+            lore: onLore
+              ? tr("project.github.mergePolicy.lore.loreDescription")
+              : tr("project.github.mergePolicy.lore.description"),
+            github: tr("project.github.mergePolicy.github.description"),
+            review: tr("project.github.mergePolicy.review.description"),
+          }[policy]
+        }
+      >
+        <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
+          <Control
+            select
+            input={form.input.policy}
+            label=""
+            disabled={save.loading || !canEdit}
+            triggerClassName="w-full sm:w-64"
+            inputProps={{
+              "aria-label": tr("project.github.mergePolicy"),
+              "data-testid": "project-settings-job-merge-policy",
+            }}
+            items={policyItems}
+          />
+          {policy !== "review" && jobApi.landNow.can() && (
+            <Button
+              type="button"
+              variant="outlined"
+              data-testid="project-settings-land-now"
+              disabled={busy}
+              title={busy ? busyReason : undefined}
+              loading={landNow.loading}
+              onClick={() => void landNow.run()}
+            >
+              {tr("project.github.landNow")}
+            </Button>
+          )}
+        </div>
+      </SettingsRow>
+      <SettingsRow
+        label={tr("project.reviewPolicy")}
+        description={
+          {
+            none: tr("project.reviewPolicy.none.description"),
+            always: tr("project.reviewPolicy.always.description"),
+            risk: tr("project.reviewPolicy.risk.description"),
+          }[reviewPolicy]
+        }
+      >
         <Control
           select
-          input={form.input.policy}
+          input={reviewForm.input.reviewPolicy}
           label=""
-          disabled={save.loading || !canEdit}
+          disabled={saveReview.loading || !canEdit}
           triggerClassName="w-full sm:w-64"
           inputProps={{
-            "aria-label": tr("project.github.mergePolicy"),
-            "data-testid": "project-settings-job-merge-policy",
+            "aria-label": tr("project.reviewPolicy"),
+            "data-testid": "project-settings-review-policy",
           }}
-          items={policyItems}
+          items={[
+            { value: "none", label: tr("project.reviewPolicy.none") },
+            { value: "always", label: tr("project.reviewPolicy.always") },
+            { value: "risk", label: tr("project.reviewPolicy.risk") },
+          ]}
         />
-        {policy !== "review" && jobApi.landNow.can() && (
-          <Button
-            type="button"
-            variant="outlined"
-            data-testid="project-settings-land-now"
-            disabled={busy}
-            title={busy ? busyReason : undefined}
-            loading={landNow.loading}
-            onClick={() => void landNow.run()}
-          >
-            {tr("project.github.landNow")}
-          </Button>
-        )}
-      </div>
-    </SettingsRow>
+      </SettingsRow>
+    </>
   );
 };
 

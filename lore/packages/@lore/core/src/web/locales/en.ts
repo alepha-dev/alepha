@@ -438,6 +438,16 @@ export default {
     "Lore turns on GitHub's auto-merge once a job's pull request is ready, and GitHub merges it.",
   "project.github.mergePolicy.review.description":
     "Nobody merges a job's pull request: it waits for you.",
+  "project.reviewPolicy": "Review policy",
+  "project.reviewPolicy.none": "None (AI Fast Lane)",
+  "project.reviewPolicy.always": "Always require review",
+  "project.reviewPolicy.risk": "Risk-gated review",
+  "project.reviewPolicy.none.description":
+    "Finished code moves straight to Landing with no manual review gate.",
+  "project.reviewPolicy.always.description":
+    "Every code quest pauses in Review until a member approves it into Landing.",
+  "project.reviewPolicy.risk.description":
+    "High-risk quests (migrations, security, auth, billing, compliance) pause in Review; routine work goes straight to Landing.",
   "project.github.landNow": "Land now",
   "project.github.landNow.busy":
     "A batch is landing: Lore takes the next one once it ends.",

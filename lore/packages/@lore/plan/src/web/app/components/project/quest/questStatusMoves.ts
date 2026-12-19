@@ -8,6 +8,9 @@ export type QuestStatusVerb =
   | "draft"
   | "accept"
   | "stop"
+  | "requestReview"
+  | "approve"
+  | "requestChanges"
   | "complete"
   | "markLanded"
   | "hold"
@@ -76,6 +79,12 @@ export const questStatusMoves = (
     case "landing":
       moves.push({ verb: "markLanded", to: "completed" });
       break;
+    case "review":
+      moves.push(
+        { verb: "approve", to: "landing" },
+        { verb: "requestChanges", to: "in_progress" },
+      );
+      break;
     case "shelved":
       // A draft shelved stays a draft underneath (`draftAt`), and reads
       // Draft again once unshelved.
@@ -102,6 +111,7 @@ export const questStatusMoves = (
     case "in_progress":
       moves.push(
         { verb: "stop", to: "todo" },
+        { verb: "requestReview", to: "review" },
         { verb: "complete", to: "completed" },
         { verb: "hold", to: "on_hold" },
         { verb: "shelve", to: "shelved" },

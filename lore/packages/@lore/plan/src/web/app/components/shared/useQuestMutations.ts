@@ -160,6 +160,9 @@ export const useQuestMutations = (): QuestMutations => {
       unassign: questApi.unassignQuest.can(),
       complete: questApi.completeQuest.can(),
       markLanded: questApi.markQuestLanded.can(),
+      requestReview: questApi.requestQuestReview.can(),
+      approve: questApi.approveQuest.can(),
+      requestChanges: questApi.requestQuestChanges.can(),
       shelve: questApi.shelveQuest.can(),
       unshelve: questApi.unshelveQuest.can(),
       hold: questApi.holdQuest.can(),
@@ -229,6 +232,32 @@ export const useQuestMutations = (): QuestMutations => {
       const quest = await questApi.markQuestLanded({ params: { id } });
       syncQuestCache(quest);
       await refreshCount();
+      return quest;
+    },
+    requestReview: async (id, message) => {
+      const quest = await questApi.requestQuestReview({
+        params: { id },
+        body: message ? { message } : {},
+      });
+      syncQuestCache(quest);
+      return quest;
+    },
+    approve: async (id, message) => {
+      const quest = await questApi.approveQuest({
+        params: { id },
+        body: message ? { message } : {},
+      });
+      dropFromAssigned(id);
+      syncQuestCache(quest);
+      await refreshCount();
+      return quest;
+    },
+    requestChanges: async (id, reason) => {
+      const quest = await questApi.requestQuestChanges({
+        params: { id },
+        body: { reason },
+      });
+      syncQuestCache(quest);
       return quest;
     },
     shelve: async (id) => {
@@ -364,6 +393,9 @@ export interface QuestMutations {
     unassign: boolean;
     complete: boolean;
     markLanded: boolean;
+    requestReview: boolean;
+    approve: boolean;
+    requestChanges: boolean;
     shelve: boolean;
     unshelve: boolean;
     hold: boolean;
@@ -392,6 +424,9 @@ export interface QuestMutations {
    * Its pull request is left alone. Callers confirm first (`useMarkLanded`).
    */
   markLanded: (id: number) => Promise<QuestResource>;
+  requestReview: (id: number, message?: string) => Promise<QuestResource>;
+  approve: (id: number, message?: string) => Promise<QuestResource>;
+  requestChanges: (id: number, reason: string) => Promise<QuestResource>;
   shelve: (id: number) => Promise<QuestResource>;
   unshelve: (id: number) => Promise<QuestResource>;
   /**
