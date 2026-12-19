@@ -1,8 +1,11 @@
+import { join } from "node:path";
+
 import {
   HostJobService,
   HostJobSpecService,
   MachineCommandTransport,
   MachineConsoleService,
+  ProjectController,
   ProjectRepositoryService,
   PullRequestStateService,
   type WorkflowRunChange,
@@ -31,9 +34,14 @@ import {
   codeCiRuns,
   codeCommitStatuses,
   codePullRequests,
+  GitRepositoryService,
   LoreCodeForgeProvider,
 } from "../src/api/index.ts";
-import { bootCodeRepo, type CodeRepoContext } from "./fixtures/codeRepo.ts";
+import {
+  bootCodeRepo,
+  type CodeRepoContext,
+  GitHistory,
+} from "./fixtures/codeRepo.ts";
 
 class RecordingTransport extends MachineCommandTransport {
   public readonly pushed: Array<{ machineId: string; frame: unknown }> = [];
@@ -826,5 +834,201 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     expect(runningJob.status).toBe("running");
     expect(runningJob.machineId).toBe(machine.id);
     expect(runningJob.hostJobId).toBeTruthy();
+  });
+
+  it("dispatches queued CI for a borrower project as soon as a shared machine write slot frees on host:job:ended or host:job:busy (#Q5692)", async ({
+    expect,
+  }) => {
+    ctx = await bootCiWorld();
+    const pipelines = ctx.alepha.inject(CiPipelineService);
+    const orchestrator = ctx.alepha.inject(CiOrchestratorService);
+    const machineConsole = ctx.alepha.inject(MachineConsoleService);
+    const hostJobsSvc = ctx.alepha.inject(HostJobService);
+    const repoService = ctx.alepha.inject(GitRepositoryService);
+
+    // Create a second project sharing the same machine via lending.
+    const borrower = await ctx.alepha
+      .inject(ProjectController)
+      .createProject.fetch(
+        {
+          body: {
+            title: `Borrower ${crypto.randomUUID().slice(0, 8)}`,
+            capabilities: [{ key: "build" as const }],
+          },
+        },
+        { user: ctx.owner },
+      );
+    const borrowerProjectId = borrower.data.id;
+    const borrowerRepos = await repoService.list(borrowerProjectId);
+    const borrowerRepo = borrowerRepos[0]!;
+
+    const borrowerHistory = new GitHistory(
+      join(ctx.dir, "work-borrower"),
+      ctx.backend.pathOf(borrowerRepo.backendRef),
+    );
+    borrowerHistory.commit("init", { "README.md": "borrower\n" });
+    borrowerHistory.push();
+
+    const machine = await createTestMachine(ctx.alepha, {
+      projectId: ctx.projectId,
+      slug: "shared-runner",
+    });
+    await setTestRunners(ctx.alepha, machine.id, {
+      lanes: { write: 1, read: 1, chat: 1 },
+    });
+    await machineConsole.lend(machine, borrowerProjectId, ctx.owner);
+
+    const borrowerPipeline = await pipelines.create(
+      borrowerProjectId,
+      borrowerRepo.slug,
+      {
+        slug: "verify",
+        name: "Verify",
+        triggers: { dispatch: {} },
+        jobs: {
+          check: { steps: [{ name: "Check", run: "echo ok" }] },
+        },
+      },
+      ctx.owner,
+    );
+
+    // 1. Project A occupies the single write slot with a non-CI write job.
+    const ownerJob = await hostJobsSvc.start({
+      projectId: ctx.projectId,
+      machineId: machine.id,
+      kind: "agent",
+      startedBy: ctx.owner.id,
+      input: {
+        agent: "claude",
+        hostLogin: true,
+        workspace: "owner-write-1",
+        source: { mode: "write", branch: "feat/owner-1" },
+        prompt: "work on project A",
+        timeoutSeconds: 600,
+      },
+    });
+    const ownerJobRow = await ctx.probe.hostJobs.getById(ownerJob.id);
+    await ackMachineCommand(ctx.alepha, machine.id, {
+      id: ownerJobRow.commandId!,
+      status: "running",
+    });
+
+    // Project B dispatches CI -> stays queued because Project A holds the slot.
+    const run1 = await orchestrator.dispatch(
+      borrowerProjectId,
+      borrowerRepo.slug,
+      borrowerPipeline.slug,
+      { ref: "main" },
+      ctx.owner,
+    );
+    expect(run1.jobs[0]!.status).toBe("queued");
+
+    // Project A's write job ends -> host:job:ended wakes Project B's queued CI immediately.
+    await finishHostJob(ctx, ownerJob.id, "done");
+
+    const run1AfterEnd = await orchestrator.getRun(
+      borrowerProjectId,
+      borrowerRepo.slug,
+      run1.id,
+    );
+    const run1Job = run1AfterEnd.jobs[0]!;
+    expect(run1Job.status).toBe("running");
+    expect(run1Job.machineId).toBe(machine.id);
+    expect(run1Job.hostJobId).toBeTruthy();
+
+    // Finish run 1 so the slot is free again.
+    await finishHostJob(ctx, run1Job.hostJobId!, "done");
+
+    // 2. Project A starts another write job, then Bay reports STEP_BUSY ->
+    // host:job:busy must NOT re-dispatch back onto the busy machine, and must
+    // immediately fail over to another free shared machine in the pool.
+    const ownerBusyJob = await hostJobsSvc.start({
+      projectId: ctx.projectId,
+      machineId: machine.id,
+      kind: "agent",
+      startedBy: ctx.owner.id,
+      input: {
+        agent: "claude",
+        hostLogin: true,
+        workspace: "owner-write-2",
+        source: { mode: "write", branch: "feat/owner-2" },
+        prompt: "work on project A again",
+        timeoutSeconds: 600,
+      },
+    });
+    const busyRow = await ctx.probe.hostJobs.getById(ownerBusyJob.id);
+    await ackMachineCommand(ctx.alepha, machine.id, {
+      id: busyRow.commandId!,
+      status: "running",
+    });
+
+    const run2 = await orchestrator.dispatch(
+      borrowerProjectId,
+      borrowerRepo.slug,
+      borrowerPipeline.slug,
+      { ref: "main" },
+      ctx.owner,
+    );
+    expect(run2.jobs[0]!.status).toBe("queued");
+
+    // With only the busy machine in the pool, STEP_BUSY must not tight-loop onto it.
+    await ackMachineCommand(ctx.alepha, machine.id, {
+      id: busyRow.commandId!,
+      status: "failed",
+      step: "busy",
+      reason: "write lane busy",
+    });
+    const run2StillQueued = await orchestrator.getRun(
+      borrowerProjectId,
+      borrowerRepo.slug,
+      run2.id,
+    );
+    expect(run2StillQueued.jobs[0]!.status).toBe("queued");
+
+    // Add a second free shared machine; when machine reports STEP_BUSY on another
+    // write job, borrower's queued CI immediately dispatches onto machine2.
+    const machine2 = await createTestMachine(ctx.alepha, {
+      projectId: ctx.projectId,
+      slug: "shared-runner-2",
+    });
+    await setTestRunners(ctx.alepha, machine2.id, {
+      lanes: { write: 1, read: 1, chat: 1 },
+    });
+    await machineConsole.lend(machine2, borrowerProjectId, ctx.owner);
+
+    const ownerBusyJob2 = await hostJobsSvc.start({
+      projectId: ctx.projectId,
+      machineId: machine.id,
+      kind: "agent",
+      startedBy: ctx.owner.id,
+      input: {
+        agent: "claude",
+        hostLogin: true,
+        workspace: "owner-write-3",
+        source: { mode: "write", branch: "feat/owner-3" },
+        prompt: "work on project A third time",
+        timeoutSeconds: 600,
+      },
+    });
+    const busyRow2 = await ctx.probe.hostJobs.getById(ownerBusyJob2.id);
+    await ackMachineCommand(ctx.alepha, machine.id, {
+      id: busyRow2.commandId!,
+      status: "running",
+    });
+    await ackMachineCommand(ctx.alepha, machine.id, {
+      id: busyRow2.commandId!,
+      status: "failed",
+      step: "busy",
+      reason: "write lane busy",
+    });
+
+    const run2AfterFailover = await orchestrator.getRun(
+      borrowerProjectId,
+      borrowerRepo.slug,
+      run2.id,
+    );
+    expect(run2AfterFailover.jobs[0]!.status).toBe("running");
+    expect(run2AfterFailover.jobs[0]!.machineId).toBe(machine2.id);
+    expect(run2AfterFailover.jobs[0]!.hostJobId).toBeTruthy();
   });
 });
