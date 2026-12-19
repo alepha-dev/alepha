@@ -295,11 +295,17 @@ export class SigilBrowserProvider {
         const ctx = violation.context ?? {};
         const explicitAction =
           typeof ctx.action === "string" && ctx.action ? ctx.action : "";
+        const eventType =
+          typeof ctx.eventType === "string" && ctx.eventType
+            ? ctx.eventType
+            : "";
         const target =
-          typeof ctx.target === "string" && ctx.target ? ctx.target : "";
+          typeof ctx.target === "string" && ctx.target && ctx.target !== route
+            ? ctx.target
+            : "";
         const action = (
           explicitAction ||
-          [clean.rule, route, target].filter(Boolean).join(" ")
+          [clean.rule, route, eventType, target].filter(Boolean).join(" ")
         ).slice(0, 200);
 
         const dedupKey = `${clean.rule}|${route}|${action}`;

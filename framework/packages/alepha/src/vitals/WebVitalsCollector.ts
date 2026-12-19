@@ -293,10 +293,54 @@ export class WebVitalsCollector {
     }
   }
 
+  protected static readonly INTERACTIVE_TAGS = new Set([
+    "button",
+    "a",
+    "input",
+    "textarea",
+    "select",
+  ]);
+
+  protected static readonly SAFE_ANCESTOR_SELECTOR =
+    "[data-testid], [role], button, a, input, textarea, select";
+
+  protected static readonly MAX_ANCESTOR_HOPS = 8;
+
+  protected formatSafeElement(el: {
+    tagName?: unknown;
+    getAttribute?: (name: string) => string | null;
+  }): { label: string; significant: boolean } | undefined {
+    if (typeof el.tagName !== "string" || !el.tagName) {
+      return undefined;
+    }
+    const tag = el.tagName.toLowerCase();
+    const testId = el.getAttribute?.("data-testid")?.trim();
+    if (testId) {
+      return {
+        label: `${tag}[data-testid="${testId.slice(0, 64)}"]`,
+        significant: true,
+      };
+    }
+    const role = el.getAttribute?.("role")?.trim();
+    if (role) {
+      return {
+        label: `${tag}[role="${role.slice(0, 32)}"]`,
+        significant: true,
+      };
+    }
+    return {
+      label: tag,
+      significant: WebVitalsCollector.INTERACTIVE_TAGS.has(tag),
+    };
+  }
+
   /**
    * Extract a strictly non-PII identifier for an interaction target: lowercase
-   * tag name plus optional `data-testid` or ARIA `role` only. Never reads
-   * `textContent`, `value`, `aria-label`, or dynamic `id`.
+   * tag name plus optional `data-testid` or ARIA `role` only. When `target` is
+   * an unlabelled non-interactive child node (such as an `<svg>`, `<path>` or
+   * `<span>` inside a button), walks up via `closest` to the nearest enclosing
+   * labelled or interactive element before falling back to its bare tag name.
+   * Never reads `textContent`, `value`, `aria-label`, or dynamic `id`.
    */
   protected safeInteractionTarget(
     target: EventTarget | null | undefined,
@@ -304,23 +348,76 @@ export class WebVitalsCollector {
     if (!target || typeof target !== "object") {
       return undefined;
     }
-    const el = target as {
+    type SafeElementLike = {
       tagName?: unknown;
       getAttribute?: (name: string) => string | null;
+      closest?: (selector: string) => unknown;
+      parentElement?: SafeElementLike | null;
+      parentNode?: unknown;
     };
-    if (typeof el.tagName !== "string" || !el.tagName) {
+    const raw = target as SafeElementLike;
+    const el =
+      typeof raw.tagName === "string" && raw.tagName
+        ? raw
+        : (raw.parentElement ?? undefined);
+    if (!el) {
       return undefined;
     }
-    const tag = el.tagName.toLowerCase();
-    const testId = el.getAttribute?.("data-testid")?.trim();
-    if (testId) {
-      return `${tag}[data-testid="${testId.slice(0, 64)}"]`;
+    const direct = this.formatSafeElement(el);
+    if (!direct) {
+      return undefined;
     }
-    const role = el.getAttribute?.("role")?.trim();
-    if (role) {
-      return `${tag}[role="${role.slice(0, 32)}"]`;
+    if (direct.significant) {
+      return direct.label;
     }
-    return tag;
+
+    const parentNode = el.parentNode as SafeElementLike | null | undefined;
+    const parent =
+      el.parentElement ??
+      (parentNode && typeof parentNode.closest === "function"
+        ? parentNode
+        : null);
+    let cursor: SafeElementLike | null | undefined = parent ?? el;
+
+    for (
+      let hops = 0;
+      hops < WebVitalsCollector.MAX_ANCESTOR_HOPS && cursor;
+      hops++
+    ) {
+      if (typeof cursor.closest !== "function") {
+        break;
+      }
+      let matched: SafeElementLike | null = null;
+      try {
+        matched = cursor.closest(
+          WebVitalsCollector.SAFE_ANCESTOR_SELECTOR,
+        ) as SafeElementLike | null;
+      } catch {
+        break;
+      }
+      if (!matched || matched === el) {
+        break;
+      }
+      const formatted = this.formatSafeElement(matched);
+      if (formatted?.significant) {
+        return formatted.label;
+      }
+      const matchedParentNode = matched.parentNode as
+        | SafeElementLike
+        | null
+        | undefined;
+      const next =
+        matched.parentElement ??
+        (matchedParentNode && typeof matchedParentNode.closest === "function"
+          ? matchedParentNode
+          : null);
+      if (!next || next === cursor) {
+        break;
+      }
+      cursor = next;
+    }
+
+    return direct.label;
   }
 
   /**
