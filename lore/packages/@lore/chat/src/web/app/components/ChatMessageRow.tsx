@@ -108,6 +108,33 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
   const clock = l(message.createdAt, { date: "HH:mm" });
   const utcExact = `${l(message.createdAt, { date: "lll", timezone: "UTC" })} UTC`;
   const exact = l(message.createdAt, { date: "lll" });
+  const utcEditedExact = message.editedAt
+    ? `${l(message.editedAt, { date: "lll", timezone: "UTC" })} UTC`
+    : undefined;
+  const editedExact = message.editedAt
+    ? l(message.editedAt, { date: "lll" })
+    : undefined;
+  const editedMarker = message.editedAt ? (
+    <ClientOnly
+      fallback={
+        <span
+          data-testid="chat-message-edited"
+          title={utcEditedExact}
+          className="text-muted-foreground text-[10px] leading-none select-none"
+        >
+          {tr("chat.message.edited")}
+        </span>
+      }
+    >
+      <span
+        data-testid="chat-message-edited"
+        title={editedExact}
+        className="text-muted-foreground text-[10px] leading-none select-none"
+      >
+        {tr("chat.message.edited")}
+      </span>
+    </ClientOnly>
+  ) : undefined;
   const [draft, setDraft] = useState<string | undefined>(undefined);
   const [saving, setSaving] = useState(false);
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -350,30 +377,28 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
           </div>
         ) : (
           <div className="text-sm">
-            <LoreViewer
-              // A chat line, not a document: no space above the first
-              // paragraph, tighter paragraphs, the room's line height.
-              className={cn(
-                "leading-[1.45]! [&_p]:my-1.5 [&>:first-child]:mt-0 [&>:last-child]:mb-0",
-                // A mention is a pill, blue on blue, as in Slack.
-                "[&_a[href*='?mention=']]:rounded [&_a[href*='?mention=']]:bg-blue-500/15 [&_a[href*='?mention=']]:px-0.5 [&_a[href*='?mention=']]:font-medium [&_a[href*='?mention=']]:text-blue-700 [&_a[href*='?mention=']]:no-underline [&_a[href*='?mention=']]:hover:bg-blue-500/25 dark:[&_a[href*='?mention=']]:text-blue-300",
-              )}
-              element={{
-                kind: "chat",
-                projectId: props.projectId,
-                projectSlug: props.projectSlug,
-                id: message.id,
-              }}
-              content={chatMarkdown(body, {
-                projectSlug: props.projectSlug,
-                members: props.handles,
-              })}
-              onReferenceClick={props.onReferenceClick}
-            />
-            {message.editedAt && (
-              <span className="text-muted-foreground text-xs">
-                {tr("chat.message.edited")}
-              </span>
+            {body.trim() && (
+              <LoreViewer
+                // A chat line, not a document: no space above the first
+                // paragraph, tighter paragraphs, the room's line height.
+                className={cn(
+                  "leading-[1.45]! [&_p]:my-1.5 [&>*:has(+[data-slot='markdown-trailing-block'])]:mb-1 [&>:first-child]:mt-0 [&>:last-child]:mb-0",
+                  // A mention is a pill, blue on blue, as in Slack.
+                  "[&_a[href*='?mention=']]:rounded [&_a[href*='?mention=']]:bg-blue-500/15 [&_a[href*='?mention=']]:px-0.5 [&_a[href*='?mention=']]:font-medium [&_a[href*='?mention=']]:text-blue-700 [&_a[href*='?mention=']]:no-underline [&_a[href*='?mention=']]:hover:bg-blue-500/25 dark:[&_a[href*='?mention=']]:text-blue-300",
+                )}
+                element={{
+                  kind: "chat",
+                  projectId: props.projectId,
+                  projectSlug: props.projectSlug,
+                  id: message.id,
+                }}
+                content={chatMarkdown(body, {
+                  projectSlug: props.projectSlug,
+                  members: props.handles,
+                })}
+                trailing={editedMarker}
+                onReferenceClick={props.onReferenceClick}
+              />
             )}
             {/* The files, as tiles: an image zooms in the lightbox, as on a
                 quest or a feedback item. */}
@@ -385,6 +410,9 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
               >
                 <DiscussionAttachments items={message.attachments} />
               </div>
+            )}
+            {!body.trim() && editedMarker && (
+              <div className="mt-0.5 leading-none">{editedMarker}</div>
             )}
           </div>
         )}

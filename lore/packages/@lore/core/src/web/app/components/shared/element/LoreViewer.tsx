@@ -3,7 +3,7 @@ import {
   type PreviewableAttachment,
 } from "@alepha/ui/lightbox";
 import { type MarkdownLinkRenderer, MarkdownView } from "@alepha/ui/markdown";
-import { type MouseEvent, useState } from "react";
+import { type MouseEvent, type ReactNode, useState } from "react";
 
 import { isPlainLeftClick } from "../../../hooks/useInspectorReference.ts";
 import type { ElementRef } from "./elementRef.ts";
@@ -41,6 +41,11 @@ export interface LoreViewerProps {
    * bypass this handler.
    */
   onReferenceClick?: (href: string) => boolean;
+  /**
+   * Optional inline node appended to the last top-level paragraph (or rendered
+   * below a non-paragraph trailing block), forwarded to `MarkdownView` (#Q5653).
+   */
+  trailing?: ReactNode;
 }
 
 /**
@@ -120,6 +125,7 @@ const LoreViewer = (props: LoreViewerProps) => {
           content={rendered}
           className={props.className}
           renderLink={props.renderLink}
+          trailing={props.trailing}
         />
       </WikiLinkHoverProvider>
       <AttachmentLightbox
