@@ -50,9 +50,7 @@ This creates a `my-app` directory with:
   Cloudflare `infra()` plugin is already enabled)
 - `src/api/` with an example controller
 - `src/web/` with a React router and page
-- `src/main.server.ts` and `src/main.browser.ts` as the entry files, plus `src/main.css`;
-  the server entry turns on a strict Content Security Policy
-  (`contentSecurityPolicy: {}`, see [Middlewares](/docs/guides-server-middlewares))
+- `src/main.server.ts` and `src/main.browser.ts` as the entry files, plus `src/main.css`
 - `AGENTS.md` so AI assistants know the project's conventions, and `.mcp.json`
   registering `alepha mcp` for coding agents that read it
 - the supporting files: `.gitignore`, `.editorconfig`, `.env.example`,
@@ -144,20 +142,11 @@ Open the entry file. It wires up the two generated modules:
 
 ```typescript filename="src/main.server.ts"
 import { Alepha, run } from "alepha";
-import { helmetOptions } from "alepha/server";
 
 import { ApiModule } from "./api/index.ts";
 import { WebModule } from "./web/index.ts";
 
 const alepha = Alepha.create();
-
-// A strict Content Security Policy: no inline script the framework did not
-// hash or nonce, no third-party host it was not told about. Allow a host with
-// alepha.inject(ServerHelmetProvider).addCspSource("script-src", "https://...").
-alepha.store.mut(helmetOptions, (old) => ({
-  ...old,
-  contentSecurityPolicy: {},
-}));
 
 alepha.with(ApiModule);
 alepha.with(WebModule);
