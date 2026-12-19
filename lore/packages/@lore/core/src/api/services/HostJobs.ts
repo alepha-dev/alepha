@@ -320,6 +320,11 @@ export interface AgentHostRef {
   /** Past its grace period without reporting (#Q3733): `host.offline`. */
   offline?: boolean;
   /**
+   * Bay version reported by the machine's `hello` handshake (#Q5679): used
+   * to guard features like `kind: "ci"` jobs introduced in Bay `1.3.0`.
+   */
+  bayVersion?: string;
+  /**
    * The agent CLIs the host's inventory reports as answering (#Q4220), by
    * adapter name. Undefined when it reported none yet.
    */

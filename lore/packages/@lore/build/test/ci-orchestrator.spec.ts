@@ -1056,4 +1056,89 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     const openRunAfter = await orchestrator.getRun(ctx.projectId, openRun.id);
     expect(openRunAfter.status).toBe("queued");
   });
+
+  it("filters out pre-1.3.0 Bay runners and surfaces queue-wait diagnostic reasons (#Q5679)", async ({
+    expect,
+  }) => {
+    ctx = await bootCiWorld();
+    await connectRepo(ctx);
+    const pipelines = ctx.alepha.inject(CiPipelineService);
+    const orchestrator = ctx.alepha.inject(CiOrchestratorService);
+
+    ctx.history.commit("init", { "README.md": "v1\n" });
+    ctx.history.push();
+
+    const pipeline = await pipelines.create(
+      ctx.projectId,
+      {
+        slug: "verify",
+        name: "Verify",
+        triggers: { dispatch: {} },
+        jobs: {
+          test: { steps: [{ name: "Test", run: "echo test" }] },
+        },
+      },
+      ctx.owner,
+    );
+
+    // 1. No attached runner -> queued with diagnostic reason.
+    const run1 = await orchestrator.dispatch(
+      ctx.projectId,
+      pipeline.slug,
+      { ref: "main" },
+      ctx.owner,
+    );
+    expect(run1.status).toBe("queued");
+    expect(run1.queueReason).toContain("No runner machine attached");
+
+    // 2. Attach a pre-1.3.0 Bay runner (1.2.1): never dispatched, reason names it.
+    const oldMachine = await createTestMachine(ctx.alepha, {
+      projectId: ctx.projectId,
+      slug: "old-bay-runner",
+      version: "1.2.1",
+    });
+    await setTestRunners(ctx.alepha, oldMachine.id, {
+      lanes: { write: 2, read: 1, chat: 1 },
+    });
+    await ctx.alepha.events.emit("machine:inventory", {
+      machineId: oldMachine.id,
+    });
+
+    const afterOld = await orchestrator.getRun(ctx.projectId, run1.id);
+    expect(afterOld.status).toBe("queued");
+    expect(afterOld.jobs[0]!.status).toBe("queued");
+    expect(afterOld.queueReason).toContain("1.3.0");
+    expect(afterOld.queueReason).toContain("old-bay-runner (1.2.1)");
+
+    const listedAfterOld = await orchestrator.listRuns(ctx.projectId, {});
+    expect(listedAfterOld[0]!.queueReason).toContain("old-bay-runner (1.2.1)");
+
+    // 3. Attach a Bay 1.3.0 runner with 1 write slot -> run1 dispatches,
+    //    and a second queued run reports "1/1 write" busy.
+    const newMachine = await createTestMachine(ctx.alepha, {
+      projectId: ctx.projectId,
+      slug: "new-bay-runner",
+      version: "1.3.0",
+    });
+    await setTestRunners(ctx.alepha, newMachine.id, {
+      lanes: { write: 1, read: 1, chat: 1 },
+    });
+    await ctx.alepha.events.emit("machine:inventory", {
+      machineId: newMachine.id,
+    });
+
+    const afterNew = await orchestrator.getRun(ctx.projectId, run1.id);
+    expect(afterNew.status).toBe("running");
+    expect(afterNew.jobs[0]!.machineId).toBe(newMachine.id);
+    expect(afterNew.queueReason).toBeUndefined();
+
+    const run2 = await orchestrator.dispatch(
+      ctx.projectId,
+      pipeline.slug,
+      { ref: "main" },
+      ctx.owner,
+    );
+    expect(run2.status).toBe("queued");
+    expect(run2.queueReason).toContain("1/1 write");
+  });
 });

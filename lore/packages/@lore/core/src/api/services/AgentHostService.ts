@@ -102,6 +102,7 @@ export class AgentHostService {
               ...(machine.offlineSince || !machine.connectedAt
                 ? { offline: true }
                 : {}),
+              ...(machine.version ? { bayVersion: machine.version } : {}),
               ...(tools ? { agents: AgentHostService.agentsOf(tools) } : {}),
               ...(messageAgents ? { messageAgents } : {}),
               ...(hostAgents ? { hostAgents } : {}),

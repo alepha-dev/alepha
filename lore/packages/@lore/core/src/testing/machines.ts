@@ -56,6 +56,7 @@ export const createTestMachine = async (
     createdBy?: string;
     runners?: Partial<MachineRunners> | false;
     lendTo?: number[];
+    version?: string;
   } = {},
 ): Promise<Machine & { projectId: number }> => {
   const projectId =
@@ -71,7 +72,7 @@ export const createTestMachine = async (
   const connected = await repos.machines.updateById(machine.id, {
     connectedAt: now,
     lastSeenAt: now,
-    version: "1.2.0",
+    version: options.version ?? "1.3.0",
   });
   if (options.runners !== false) {
     await setTestRunners(alepha, machine.id, options.runners ?? {});
