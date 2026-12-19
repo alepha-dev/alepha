@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import {
   SIGIL_FEEDBACK_CONTEXT_MAX_LEN,
@@ -56,6 +63,11 @@ export interface SigilFeedbackButtonProps {
    * the popup gets no trail.
    */
   trail?: () => SigilFeedbackTrail;
+  /**
+   * Hold duration in milliseconds before a press enters drag mode.
+   * Defaults to {@link SIGIL_FEEDBACK_DRAG_HOLD_MS} (1500 ms).
+   */
+  holdDelayMs?: number;
 }
 
 /**
@@ -77,7 +89,16 @@ export interface SigilFeedbackButtonProps {
 export const SigilFeedbackButton = (props: SigilFeedbackButtonProps) => {
   const { feedbackUrl } = props;
   const [showThanks, setShowThanks] = useState(false);
+  const [customPos, setCustomPos] = useState<DragPoint | undefined>(undefined);
+  const [dragging, setDragging] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
   const hideTimer = useRef<number | undefined>(undefined);
+  const holdTimer = useRef<number | undefined>(undefined);
+  const pendingCleanupRef = useRef<(() => void) | undefined>(undefined);
+  const pressRef = useRef<PendingPress | undefined>(undefined);
+  const dragRef = useRef<ActiveDrag | undefined>(undefined);
+  const suppressClickRef = useRef(false);
+  const suppressClickTimer = useRef<number | undefined>(undefined);
 
   // One side and one shape for both the button and the "thank you" pill. They
   // are separate fixed-position elements, so a placement applied to only one of
@@ -86,6 +107,47 @@ export const SigilFeedbackButton = (props: SigilFeedbackButtonProps) => {
   const side = position === "bottom-left" ? "left" : "right";
   const shape = props.shape ?? SIGIL_FEEDBACK_SHAPE_DEFAULT;
   const theme = props.theme ?? SIGIL_FEEDBACK_THEME_DEFAULT;
+  const holdDelayMs = props.holdDelayMs ?? SIGIL_FEEDBACK_DRAG_HOLD_MS;
+
+  const detachPendingWindowListeners = () => {
+    pendingCleanupRef.current?.();
+    pendingCleanupRef.current = undefined;
+  };
+
+  const cancelPendingPress = () => {
+    if (holdTimer.current !== undefined) {
+      window.clearTimeout(holdTimer.current);
+      holdTimer.current = undefined;
+    }
+    detachPendingWindowListeners();
+    pressRef.current = undefined;
+  };
+
+  const endDrag = () => {
+    cancelPendingPress();
+    const active = dragRef.current;
+    if (!active) return;
+    dragRef.current = undefined;
+    setDragging(false);
+    try {
+      if (
+        typeof active.element.hasPointerCapture !== "function" ||
+        active.element.hasPointerCapture(active.pointerId)
+      ) {
+        active.element.releasePointerCapture?.(active.pointerId);
+      }
+    } catch {
+      // Capture may already have been released or unavailable in jsdom.
+    }
+    suppressClickRef.current = true;
+    if (suppressClickTimer.current !== undefined) {
+      window.clearTimeout(suppressClickTimer.current);
+    }
+    suppressClickTimer.current = window.setTimeout(() => {
+      suppressClickRef.current = false;
+      suppressClickTimer.current = undefined;
+    }, CLICK_SUPPRESS_MS);
+  };
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -102,12 +164,219 @@ export const SigilFeedbackButton = (props: SigilFeedbackButtonProps) => {
       if (hideTimer.current !== undefined) {
         window.clearTimeout(hideTimer.current);
       }
+      cancelPendingPress();
+      if (suppressClickTimer.current !== undefined) {
+        window.clearTimeout(suppressClickTimer.current);
+      }
     };
   }, []);
 
-  const openFeedback = () => {
+  useEffect(() => {
+    if (!customPos) return;
+    const onResize = () => {
+      const rect = buttonRef.current?.getBoundingClientRect();
+      const width = rect?.width || 38;
+      const height = rect?.height || 38;
+      setCustomPos((prev) =>
+        prev ? clampToViewport(prev.x, prev.y, width, height) : prev,
+      );
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [Boolean(customPos)]);
+
+  const handlePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.isPrimary === false) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    cancelPendingPress();
+    const element = event.currentTarget;
+    const pending: PendingPress = {
+      pointerId: event.pointerId,
+      pointerType: event.pointerType,
+      startX: event.clientX,
+      startY: event.clientY,
+      element,
+    };
+    pressRef.current = pending;
+
+    const onWindowMove = (moveEvent: PointerEvent) => {
+      if (
+        pressRef.current !== pending ||
+        moveEvent.pointerId !== pending.pointerId
+      ) {
+        return;
+      }
+      const moved = Math.hypot(
+        moveEvent.clientX - pending.startX,
+        moveEvent.clientY - pending.startY,
+      );
+      if (moved > DRAG_SLOP_PX) {
+        cancelPendingPress();
+      }
+    };
+    const onWindowEnd = (endEvent: PointerEvent) => {
+      if (
+        pressRef.current === pending &&
+        endEvent.pointerId === pending.pointerId
+      ) {
+        cancelPendingPress();
+      }
+    };
+    const onWindowBlur = () => {
+      if (pressRef.current === pending) {
+        cancelPendingPress();
+      }
+    };
+    window.addEventListener("pointermove", onWindowMove);
+    window.addEventListener("pointerup", onWindowEnd);
+    window.addEventListener("pointercancel", onWindowEnd);
+    window.addEventListener("blur", onWindowBlur);
+    pendingCleanupRef.current = () => {
+      window.removeEventListener("pointermove", onWindowMove);
+      window.removeEventListener("pointerup", onWindowEnd);
+      window.removeEventListener("pointercancel", onWindowEnd);
+      window.removeEventListener("blur", onWindowBlur);
+    };
+
+    holdTimer.current = window.setTimeout(() => {
+      holdTimer.current = undefined;
+      if (pressRef.current !== pending) return;
+      detachPendingWindowListeners();
+      pressRef.current = undefined;
+      const rect = element.getBoundingClientRect();
+      const width = rect.width || 38;
+      const height = rect.height || 38;
+      const initial = clampToViewport(rect.left, rect.top, width, height);
+      dragRef.current = {
+        pointerId: pending.pointerId,
+        startX: pending.startX,
+        startY: pending.startY,
+        originLeft: initial.x,
+        originTop: initial.y,
+        width,
+        height,
+        element,
+      };
+      try {
+        element.setPointerCapture?.(pending.pointerId);
+      } catch {
+        // Synthetic pointer events in jsdom have no active pointer to capture.
+      }
+      setCustomPos(initial);
+      setDragging(true);
+    }, holdDelayMs);
+  };
+
+  const handlePointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const active = dragRef.current;
+    if (active && active.pointerId === event.pointerId) {
+      if (event.pointerType === "mouse" && event.buttons === 0) {
+        endDrag();
+        return;
+      }
+      const next = clampToViewport(
+        active.originLeft + (event.clientX - active.startX),
+        active.originTop + (event.clientY - active.startY),
+        active.width,
+        active.height,
+      );
+      setCustomPos(next);
+      return;
+    }
+
+    const pending = pressRef.current;
+    if (pending && pending.pointerId === event.pointerId) {
+      const moved = Math.hypot(
+        event.clientX - pending.startX,
+        event.clientY - pending.startY,
+      );
+      if (moved > DRAG_SLOP_PX) {
+        cancelPendingPress();
+      }
+    }
+  };
+
+  const handlePointerEnd = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (pressRef.current?.pointerId === event.pointerId) {
+      cancelPendingPress();
+    }
+    if (dragRef.current?.pointerId === event.pointerId) {
+      endDrag();
+    }
+  };
+
+  const handleLostPointerCapture = (
+    event: ReactPointerEvent<HTMLButtonElement>,
+  ) => {
+    if (dragRef.current?.pointerId === event.pointerId) {
+      endDrag();
+    }
+  };
+
+  const handleContextMenu = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    if (
+      dragging ||
+      dragRef.current ||
+      pressRef.current?.pointerType === "touch"
+    ) {
+      event.preventDefault();
+    }
+  };
+
+  const handleClick = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    if (suppressClickRef.current || dragRef.current) {
+      suppressClickRef.current = false;
+      if (suppressClickTimer.current !== undefined) {
+        window.clearTimeout(suppressClickTimer.current);
+        suppressClickTimer.current = undefined;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     openSigilFeedback(feedbackUrl, { trail: props.trail });
   };
+
+  const buttonStyle: CSSProperties | undefined = customPos
+    ? {
+        left: `${customPos.x}px`,
+        top: `${customPos.y}px`,
+      }
+    : undefined;
+
+  const thanksStyle: CSSProperties | undefined = (() => {
+    if (!showThanks || !customPos) return undefined;
+    const rect = buttonRef.current?.getBoundingClientRect();
+    const width = rect?.width || 38;
+    const height = rect?.height || 38;
+    const viewportWidth =
+      window.innerWidth || document.documentElement.clientWidth || 0;
+    const viewportHeight =
+      window.innerHeight || document.documentElement.clientHeight || 0;
+    const placeAbove = customPos.y >= THANKS_ABOVE_THRESHOLD_PX;
+    const alignRight = customPos.x + width / 2 > viewportWidth / 2;
+    return {
+      ...(placeAbove
+        ? {
+            bottom: `${Math.max(VIEWPORT_MARGIN_PX, viewportHeight - customPos.y + VIEWPORT_MARGIN_PX)}px`,
+            top: "auto",
+          }
+        : {
+            top: `${Math.min(Math.max(VIEWPORT_MARGIN_PX, customPos.y + height + VIEWPORT_MARGIN_PX), Math.max(VIEWPORT_MARGIN_PX, viewportHeight - 40))}px`,
+            bottom: "auto",
+          }),
+      ...(alignRight
+        ? {
+            right: `${Math.max(VIEWPORT_MARGIN_PX, viewportWidth - (customPos.x + width))}px`,
+            left: "auto",
+          }
+        : {
+            left: `${Math.max(VIEWPORT_MARGIN_PX, customPos.x)}px`,
+            right: "auto",
+          }),
+      maxWidth: `calc(100vw - ${VIEWPORT_MARGIN_PX * 2}px)`,
+    };
+  })();
 
   return (
     <>
@@ -119,6 +388,7 @@ export const SigilFeedbackButton = (props: SigilFeedbackButtonProps) => {
           className="alepha-sigil-fb-thanks"
           data-shape={shape}
           data-side={side}
+          style={thanksStyle}
         >
           {/* lucide Check */}
           <svg
@@ -139,14 +409,24 @@ export const SigilFeedbackButton = (props: SigilFeedbackButtonProps) => {
         </div>
       )}
       <button
+        ref={buttonRef}
         type="button"
         aria-label="Feedback"
         title="Send feedback"
-        onClick={openFeedback}
+        onClick={handleClick}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+        onLostPointerCapture={handleLostPointerCapture}
+        onContextMenu={handleContextMenu}
         className="alepha-sigil-fb"
         data-shape={shape}
         data-theme={theme}
         data-side={side}
+        data-positioned={customPos ? "true" : undefined}
+        data-dragging={dragging ? "true" : undefined}
+        style={buttonStyle}
       >
         {/* lucide MessageSquare. A plain bubble: the "!" it used to carry read
             as a warning about the page rather than an invitation to write. */}
@@ -170,6 +450,84 @@ export const SigilFeedbackButton = (props: SigilFeedbackButtonProps) => {
       </button>
     </>
   );
+};
+
+/**
+ * Default long-press duration (in milliseconds) to start dragging the
+ * floating feedback button (#Q5661).
+ */
+export const SIGIL_FEEDBACK_DRAG_HOLD_MS = 1500;
+
+/**
+ * Maximum pointer movement (in pixels) tolerated before the long-press hold
+ * completes; moving further cancels the hold so scrolling or sloppy clicks
+ * are never hijacked.
+ */
+const DRAG_SLOP_PX = 8;
+
+/**
+ * Viewport edge margin (in pixels) enforced while dragging and on resize.
+ */
+const VIEWPORT_MARGIN_PX = 8;
+
+/**
+ * Minimum space above the button needed to place the "Thank you!" pill above
+ * it; otherwise the pill renders below the button.
+ */
+const THANKS_ABOVE_THRESHOLD_PX = 52;
+
+/**
+ * Window (in milliseconds) after a drag release during which a trailing
+ * synthetic click (including delayed mobile touch clicks) is suppressed.
+ */
+const CLICK_SUPPRESS_MS = 400;
+
+interface DragPoint {
+  x: number;
+  y: number;
+}
+
+interface PendingPress {
+  pointerId: number;
+  pointerType: string;
+  startX: number;
+  startY: number;
+  element: HTMLButtonElement;
+}
+
+interface ActiveDrag {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  originLeft: number;
+  originTop: number;
+  width: number;
+  height: number;
+  element: HTMLButtonElement;
+}
+
+const clampToViewport = (
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+): DragPoint => {
+  const viewportWidth =
+    window.innerWidth || document.documentElement.clientWidth || 0;
+  const viewportHeight =
+    window.innerHeight || document.documentElement.clientHeight || 0;
+  const maxLeft = Math.max(
+    VIEWPORT_MARGIN_PX,
+    viewportWidth - width - VIEWPORT_MARGIN_PX,
+  );
+  const maxTop = Math.max(
+    VIEWPORT_MARGIN_PX,
+    viewportHeight - height - VIEWPORT_MARGIN_PX,
+  );
+  return {
+    x: Math.round(Math.max(VIEWPORT_MARGIN_PX, Math.min(left, maxLeft))),
+    y: Math.round(Math.max(VIEWPORT_MARGIN_PX, Math.min(top, maxTop))),
+  };
 };
 
 /**
