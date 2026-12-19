@@ -678,6 +678,8 @@ describe("DashboardTileBody", () => {
       expect(table.className).toContain("flex-1");
       expect(table.className).toContain("overflow-y-auto");
       expect(table.className).toContain("overflow-x-hidden");
+      expect(table.className).toContain("pl-3.5");
+      expect(table.className).toContain("pr-[13px]");
 
       cleanup();
 
@@ -695,6 +697,8 @@ describe("DashboardTileBody", () => {
       expect(status.className).toContain("flex-1");
       expect(status.className).toContain("overflow-y-auto");
       expect(status.className).toContain("overflow-x-hidden");
+      expect(status.className).toContain("pl-3.5");
+      expect(status.className).toContain("pr-[13px]");
     });
   });
 });

@@ -351,13 +351,24 @@ const DashboardCard = (props: DashboardCardProps) => {
    * scrollbar would trigger card navigation. Its drill-through moves to a
    * pinned "See all" link under the rows.
    */
-  const effectivePresentation = props.value?.presentation ?? props.presentation;
+  const effectivePresentation =
+    (props.value?.ok && !props.value.empty
+      ? props.value.presentation
+      : undefined) ?? props.presentation;
+  const isScrollablePresentation =
+    effectivePresentation === "list" ||
+    effectivePresentation === "feed" ||
+    effectivePresentation === "status" ||
+    effectivePresentation === "table";
+  const scrollableBody =
+    Boolean(props.value?.ok && !props.value.empty) && isScrollablePresentation;
+  const tableCellsCount = Array.isArray(props.value?.detail?.cells)
+    ? props.value.detail.cells.length
+    : 0;
   const rowsInteractive =
-    (effectivePresentation === "list" ||
-      effectivePresentation === "feed" ||
-      effectivePresentation === "status" ||
-      effectivePresentation === "table") &&
-    (props.value?.rows?.length ?? 0) > 0;
+    scrollableBody &&
+    ((props.value?.rows?.length ?? 0) > 0 ||
+      (effectivePresentation === "table" && tableCellsCount > 0));
 
   const body = (
     <DashboardTileBody
@@ -412,7 +423,7 @@ const DashboardCard = (props: DashboardCardProps) => {
       // drag-over swaps it for the 2px primary ring - which is why hover is
       // off while `over`, so the ring always wins.
       className={cn(
-        "group/tile bg-card relative flex h-full flex-col gap-2.5 rounded-xl p-3.5 shadow-[inset_0_0_0_1px_var(--border)] transition-shadow sm:[grid-column:span_var(--tile-cols)] sm:[grid-row:span_var(--tile-rows)]",
+        "group/tile bg-card relative flex h-full flex-col gap-2.5 rounded-xl py-3.5 shadow-[inset_0_0_0_1px_var(--border)] transition-shadow sm:[grid-column:span_var(--tile-cols)] sm:[grid-row:span_var(--tile-rows)]",
         !(props.over || isResizing) &&
           "hover:shadow-[inset_0_0_0_1px_var(--border-hover)]",
         props.dragging && "opacity-45",
@@ -430,7 +441,7 @@ const DashboardCard = (props: DashboardCardProps) => {
       {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions */}
       <div
         className={cn(
-          "flex shrink-0 items-center gap-2",
+          "flex shrink-0 items-center gap-2 px-3.5",
           canEdit && "cursor-grab active:cursor-grabbing",
         )}
         onMouseDown={canEdit && !isResizing ? props.onArm : undefined}
@@ -473,7 +484,7 @@ const DashboardCard = (props: DashboardCardProps) => {
       {/* Only when there is a chip: an empty row still costs the card's gap,
           which a chart tile needs for its footer. */}
       {hasChips && (
-        <div className="flex shrink-0 flex-wrap gap-[5px]">
+        <div className="flex shrink-0 flex-wrap gap-[5px] px-3.5">
           {scopeChip && (
             <span className="bg-muted inline-flex h-[19px] items-center rounded-full px-[7px] text-[11px]">
               {scopeChip}
@@ -502,12 +513,20 @@ const DashboardCard = (props: DashboardCardProps) => {
           type="button"
           onClick={open}
           data-testid="dashboard-card-open"
-          className="flex min-h-0 w-full flex-1 flex-col items-start justify-start gap-1.5 overflow-hidden text-left"
+          className={cn(
+            "flex min-h-0 w-full flex-1 flex-col items-start justify-start gap-1.5 overflow-hidden text-left",
+            scrollableBody ? "pr-px" : "px-3.5",
+          )}
         >
           {body}
         </button>
       ) : (
-        <div className="flex min-h-0 w-full flex-1 flex-col items-start justify-start gap-1.5 overflow-hidden">
+        <div
+          className={cn(
+            "flex min-h-0 w-full flex-1 flex-col items-start justify-start gap-1.5 overflow-hidden",
+            scrollableBody ? "pr-px" : "px-3.5",
+          )}
+        >
           {body}
           {link && (
             <button
@@ -521,6 +540,7 @@ const DashboardCard = (props: DashboardCardProps) => {
               className={cn(
                 textLinkClassName,
                 "mt-auto shrink-0 cursor-pointer pb-1 text-xs",
+                scrollableBody && "mx-3.5",
               )}
             >
               {tr("dashboard.card.seeAll")}
@@ -557,7 +577,7 @@ const DashboardCard = (props: DashboardCardProps) => {
             onClick={stopResizeConflict}
             onDragStart={stopResizeConflict}
             className={cn(
-              "group/handle absolute top-3 -right-1 bottom-4 z-10 hidden w-2.5 touch-none items-center justify-center sm:flex",
+              "group/handle absolute top-3 -right-2 bottom-4 z-10 hidden w-2 touch-none items-center justify-center sm:flex",
               props.busy ? "pointer-events-none" : "cursor-ew-resize",
             )}
           >
