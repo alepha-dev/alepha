@@ -33,12 +33,14 @@ const MachineLayout = () => {
   const { tr } = useI18n();
   const router = useRouter();
   const routerState = useRouterState();
-  const { machine, project, slug } = useMachine();
+  const { machine, project, runners, slug } = useMachine();
   const projectSlug = project?.slug ?? "";
 
   const tabs = useMemo(
     () =>
-      MACHINE_TABS.map((tab) => ({
+      MACHINE_TABS.filter(
+        (tab) => tab.route !== "machineRunners" || Boolean(runners),
+      ).map((tab) => ({
         key: tab.route,
         label: tr(tab.labelKey),
         icon: tab.icon,
@@ -46,7 +48,7 @@ const MachineLayout = () => {
           params: { projectSlug, machineSlug: slug },
         }),
       })),
-    [projectSlug, slug, router, tr],
+    [projectSlug, runners, slug, router, tr],
   );
 
   if (!machine) {

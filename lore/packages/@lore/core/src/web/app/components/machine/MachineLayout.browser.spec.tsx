@@ -245,12 +245,43 @@ describe("MachineLayout", () => {
     }
   });
 
+  it("shows the Runners tab when the machine reports runners and hides it otherwise (#Q5672)", async ({
+    expect,
+  }) => {
+    world.withRunners = true;
+    const withRunners = await mountAt("/acme/machines/vps-1");
+    const tabsWith = await within(withRunners.container).findByTestId(
+      "machine-tabs",
+    );
+    expect(
+      within(tabsWith).queryByRole("link", { name: "Runners" }),
+    ).toBeTruthy();
+
+    cleanup();
+    await alepha?.stop();
+    alepha = undefined;
+
+    world.withRunners = false;
+    const withoutRunners = await mountAt("/acme/machines/vps-1");
+    const tabsWithout = await within(withoutRunners.container).findByTestId(
+      "machine-tabs",
+    );
+    expect(
+      within(tabsWithout).queryByRole("link", { name: "Runners" }),
+    ).toBeNull();
+    expect(
+      within(tabsWithout).queryByRole("link", { name: "Overview" }),
+    ).toBeTruthy();
+  });
+
   it("keeps a single scroll container on Runners when the machine has no runners", async ({
     expect,
   }) => {
     world.withRunners = false;
     const view = await mountAt("/acme/machines/vps-1/runners");
     await within(view.container).findByTestId("machine-runners-empty");
+    const tabs = within(view.container).getByTestId("machine-tabs");
+    expect(within(tabs).queryByRole("link", { name: "Runners" })).toBeNull();
     const scrollers = verticalScrollContainers(view.container);
     expect(scrollers).toHaveLength(1);
     expect(scrollers[0].getAttribute("tabindex")).toBe("0");
