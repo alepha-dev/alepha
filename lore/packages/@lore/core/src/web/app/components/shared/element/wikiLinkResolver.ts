@@ -42,6 +42,7 @@ export interface ElementReference {
   title: string;
   tag?: string;
   status?: string;
+  url?: string;
 }
 
 /**

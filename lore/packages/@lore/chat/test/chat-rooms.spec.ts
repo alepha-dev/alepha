@@ -344,7 +344,11 @@ describe("chat rooms", () => {
     const kinds = kit.alepha.inject(ResourceRegistry).all();
 
     expect(
-      kinds.filter((kind) => kind.kind.startsWith("chat") || kind.search),
+      kinds.filter(
+        (kind) =>
+          kind.kind !== "pull_request" &&
+          (kind.kind.startsWith("chat") || kind.search),
+      ),
     ).toEqual([]);
   });
 

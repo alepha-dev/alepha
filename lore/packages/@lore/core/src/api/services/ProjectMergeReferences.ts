@@ -157,7 +157,7 @@ export class ProjectMergeRewriter {
 
   protected prose(text: string): string {
     let out = text.replace(
-      /\[\[(\s*)#([A-Za-z])(\d+)(\s*)\]\]/g,
+      /\[\[(\s*)#([A-Za-z]{1,2})(\d+)(\s*)\]\]/g,
       (
         match,
         before: string,

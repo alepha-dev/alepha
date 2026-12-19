@@ -34,10 +34,10 @@ export class ResourceRegistry {
   >();
 
   /**
-   * One letter, then digits, and nothing else: the reference grammar
-   * (`#Q12`), matched case-insensitively.
+   * One or two letters, then digits, and nothing else: the reference grammar
+   * (`#Q12`, `#PR42`), matched case-insensitively.
    */
-  protected readonly REFERENCE = /^#([A-Za-z])(\d+)$/;
+  protected readonly REFERENCE = /^#([A-Za-z]{1,2})(\d+)$/;
 
   /**
    * Signed 32-bit integer ceiling (Postgres `integer` upper bound). Numbers
@@ -262,6 +262,14 @@ export interface ResourceKind {
   ) => Promise<Map<number, ResourceRef[]>>;
 
   /**
+   * Optional dynamic readability check overriding the static {@link permission}
+   * check when access depends on project state (e.g. `pull_request` requires
+   * `code:read` for Lore Git repositories and `project:read` for external
+   * GitHub/GitLab repositories where `build` may be off, #Q5696).
+   */
+  canRead?: (projectId: number, granted: Set<string>) => Promise<boolean>;
+
+  /**
    * What the ⌘K palette finds of this kind.
    */
   search?: ResourceSearchSource;
@@ -332,6 +340,10 @@ export interface ResourceRef {
    * A release's tag, which is what its page is addressed by.
    */
   tag?: string;
+  /**
+   * External URL when the resource lives outside Lore (e.g. a GitHub/GitLab PR).
+   */
+  url?: string;
   /**
    * The kind's own status, where it has one (an epic's `draft`...).
    */

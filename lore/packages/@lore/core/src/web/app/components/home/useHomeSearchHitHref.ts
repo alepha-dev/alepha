@@ -53,6 +53,9 @@ export const useHomeSearchHitHref = () => {
     if (hit.kind === "requirement") {
       return `/${projectSlug}/requirements?requirement=${hit.shortId}`;
     }
+    if (hit.kind === "pull_request") {
+      return hit.url ?? `/${projectSlug}/code/pulls/${hit.shortId}`;
+    }
     // A directory has no route of its own: the workspace reaches it.
     return router.path("projectFolios", { params });
   };

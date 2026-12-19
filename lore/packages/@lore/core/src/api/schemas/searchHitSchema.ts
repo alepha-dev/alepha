@@ -21,6 +21,8 @@ export const searchHitSchema = z.object({
     "persona",
     "usecase",
     "requirement",
+    // Connected repository pull requests (#Q5696).
+    "pull_request",
   ]),
   id: z.string(),
   /**
@@ -58,6 +60,11 @@ export const searchHitSchema = z.object({
    * having to know that "protected" is a flag rather than a kind.
    */
   protected: z.boolean().optional(),
+  /**
+   * External URL for a search hit that lives outside Lore (e.g. a GitHub or
+   * GitLab pull request). Absent for native in-app hits.
+   */
+  url: z.string().optional(),
 });
 
 export type SearchHit = Infer<typeof searchHitSchema>;

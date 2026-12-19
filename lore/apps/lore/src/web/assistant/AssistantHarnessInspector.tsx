@@ -12,13 +12,18 @@ import type {
   AssistantSessionResource,
   ChatMessageResource,
 } from "@lore/chat/schemas";
+import { repositoryLinks } from "@lore/core/schemas";
 import {
+  currentProjectAtom,
+  formatReference,
   InlineTypedReferences,
   type InspectorReference,
   InspectorReferencePane,
   InspectorSection,
   isPlainLeftClick,
+  parseTypedReference,
 } from "@lore/core/web";
+import { AlephaContext } from "alepha/react";
 import {
   FileText,
   FolderGit2,
@@ -28,7 +33,7 @@ import {
   Pencil,
   RefreshCw,
 } from "lucide-react";
-import { Fragment, type ReactNode, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useContext, useMemo, useState } from "react";
 
 export interface AssistantHarnessInspectorProps {
   /**
@@ -70,6 +75,10 @@ export interface AssistantHarnessInspectorProps {
  */
 const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
   const [tab, setTab] = useState<InspectorTab>("touched");
+  const alepha = useContext(AlephaContext);
+  const currentProject = alepha
+    ? alepha.store.get(currentProjectAtom)
+    : undefined;
 
   const touched = useMemo(() => {
     const refs = new Set<string>();
@@ -85,10 +94,10 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
 
     for (const arg of props.session?.hostJob?.args ?? []) {
       const ref = arg.reference?.trim();
-      if (ref && /^#?[QFEPR]\d+$/i.test(ref)) {
-        refs.add(
-          ref.startsWith("#") ? ref.toUpperCase() : `#${ref.toUpperCase()}`,
-        );
+      if (!ref) continue;
+      const typed = parseTypedReference(ref.startsWith("#") ? ref : `#${ref}`);
+      if (typed) {
+        refs.add(formatReference(typed.kind, typed.id));
       }
     }
     for (const msg of props.messages) {
@@ -232,16 +241,28 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
                     />
                   ) : (
                     touched.refs.map((ref, index) => {
-                      const href = referenceHref(props.projectSlug, ref);
+                      const href = referenceHref(
+                        props.projectSlug,
+                        ref,
+                        currentProject?.repositoryUrl,
+                      );
+                      const isExternal = href
+                        ? /^https?:\/\//i.test(href)
+                        : false;
                       return (
                         <Fragment key={ref}>
                           {index > 0 && ", "}
                           {href ? (
                             <a
                               href={href}
+                              target={isExternal ? "_blank" : undefined}
+                              rel={
+                                isExternal ? "noopener noreferrer" : undefined
+                              }
                               data-testid="inspector-touched-ref"
                               onClick={(event) => {
                                 if (
+                                  !isExternal &&
                                   props.onOpenReference &&
                                   isPlainLeftClick(event) &&
                                   props.onOpenReference(href)
@@ -678,15 +699,21 @@ type InspectorTab = "touched" | "workspace" | "session";
 const referenceHref = (
   projectSlug: string,
   ref: string,
+  repositoryUrl?: string | null,
 ): string | undefined => {
-  const clean = ref.replace(/^#/, "");
-  const prefix = clean[0]?.toUpperCase();
-  const num = clean.slice(1);
-  if (!/^\d+$/.test(num)) return undefined;
-  if (prefix === "Q") return `/${projectSlug}/quests/${num}`;
-  if (prefix === "F") return `/${projectSlug}/folios/${num}`;
-  if (prefix === "E") return `/${projectSlug}/epics/${num}`;
-  if (prefix === "P") return `/${projectSlug}/feedback/${num}`;
+  const typed = parseTypedReference(ref.startsWith("#") ? ref : `#${ref}`);
+  if (!typed) return undefined;
+  if (typed.kind === "quest") return `/${projectSlug}/quests/${typed.id}`;
+  if (typed.kind === "folio") return `/${projectSlug}/folios/${typed.id}`;
+  if (typed.kind === "epic") return `/${projectSlug}/epics/${typed.id}`;
+  if (typed.kind === "feedback") return `/${projectSlug}/feedback/${typed.id}`;
+  if (typed.kind === "pull_request") {
+    const links = repositoryLinks(repositoryUrl);
+    if (links && links.forge !== "lore") {
+      return links.pullRequest(typed.id);
+    }
+    return `/${projectSlug}/code/pulls/${typed.id}`;
+  }
   return undefined;
 };
 

@@ -146,6 +146,7 @@ export class FolioLinkResolver {
       title: string;
       path?: { shortId: number; name: string }[];
       tag?: string;
+      url?: string;
     };
     const outbound: OutRef[] = [];
     for (const l of out) {
@@ -167,6 +168,7 @@ export class FolioLinkResolver {
           shortId: ref.shortId,
           title: ref.title,
           ...(ref.tag !== undefined ? { tag: ref.tag } : {}),
+          ...(ref.url !== undefined ? { url: ref.url } : {}),
         });
     }
     return {

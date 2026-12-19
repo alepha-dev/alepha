@@ -6,7 +6,13 @@ import {
   JobSessions,
   type JobSessionStartInput,
 } from "@lore/core/api";
-import { DEFAULT_AGENT, HOST_JOB_TERMINAL, hostJobs } from "@lore/core/schemas";
+import {
+  DEFAULT_AGENT,
+  formatReference,
+  HOST_JOB_TERMINAL,
+  hostJobs,
+  parseTypedReference,
+} from "@lore/core/schemas";
 import { $hook, $inject, Alepha } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
@@ -605,9 +611,9 @@ export class JobSessionService implements JobSessionHandler {
     for (const arg of args ?? []) {
       const ref = arg.reference?.trim();
       if (!ref) continue;
-      const match = /^#?([QFEPR]\d+)$/i.exec(ref);
-      if (match) {
-        refs.add(match[1]!.toUpperCase());
+      const typed = parseTypedReference(ref.startsWith("#") ? ref : `#${ref}`);
+      if (typed) {
+        refs.add(formatReference(typed.kind, typed.id).slice(1));
       }
     }
     return [...refs];

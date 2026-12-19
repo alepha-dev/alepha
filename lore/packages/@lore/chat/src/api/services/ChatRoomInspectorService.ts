@@ -247,10 +247,14 @@ export class ChatRoomInspectorService {
     const candidates = this.resources
       .all()
       .filter((kind) => kind.letter && kind.resolveNumbers && kind.describe);
+    const heldList = await this.security.permissionsIn(projectId, userId);
+    const held = new Set(heldList ?? []);
     const checks = await Promise.all(
       candidates.map(async (kind) => ({
         kind,
-        allowed: await this.security.holds(projectId, userId, kind.permission),
+        allowed: kind.canRead
+          ? await kind.canRead(projectId, held)
+          : held.has(kind.permission),
       })),
     );
     const out = new Map<string, RegisteredResourceKind>();
@@ -279,7 +283,7 @@ export class ChatRoomInspectorService {
 
     const described = new Map<
       string,
-      { title: string; status?: string; tag?: string }
+      { title: string; status?: string; tag?: string; url?: string }
     >();
     await Promise.all(
       [...byKind.values()].map(async ({ kind, numbers }) => {
@@ -296,6 +300,7 @@ export class ChatRoomInspectorService {
             title: ref.title,
             ...(ref.status ? { status: ref.status } : {}),
             ...(ref.tag ? { tag: ref.tag } : {}),
+            ...(ref.url ? { url: ref.url } : {}),
           });
         }
       }),
@@ -312,6 +317,7 @@ export class ChatRoomInspectorService {
         title: info.title,
         ...(info.status ? { status: info.status } : {}),
         ...(info.tag ? { tag: info.tag } : {}),
+        ...(info.url ? { url: info.url } : {}),
         messageId: candidate.messageId,
         mentionedAt: candidate.mentionedAt,
       });

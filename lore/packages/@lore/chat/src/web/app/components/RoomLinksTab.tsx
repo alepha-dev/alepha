@@ -84,6 +84,7 @@ const RoomLinksTab = (props: RoomLinksTabProps) => {
       number: link.shortId,
       title: link.title,
       ...(link.tag ? { tag: link.tag } : {}),
+      ...(link.url ? { url: link.url } : {}),
     });
   };
 
@@ -147,29 +148,43 @@ const RoomLinksTab = (props: RoomLinksTabProps) => {
             </>
           );
 
+          const isExternal = href ? /^https?:\/\//i.test(href) : false;
+
           return (
             <li
               key={`${link.kind}:${link.shortId}`}
               data-testid="chat-room-link"
             >
               {href ? (
-                <Button
-                  variant="minimal"
-                  size="sm"
-                  href={href}
-                  data-testid={`chat-room-link-${link.letter}${link.shortId}`}
-                  className="h-auto w-full items-start justify-start gap-2 px-2 py-1.5"
-                  onClick={(event) => {
-                    if (
-                      isPlainLeftClick(event) &&
-                      props.onOpenReference?.(href)
-                    ) {
-                      event.preventDefault();
-                    }
-                  }}
-                >
-                  {content}
-                </Button>
+                isExternal ? (
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid={`chat-room-link-${link.letter}${link.shortId}`}
+                    className="hover:bg-hover-weak flex w-full items-start justify-start gap-2 rounded-md px-2 py-1.5 text-sm transition-colors"
+                  >
+                    {content}
+                  </a>
+                ) : (
+                  <Button
+                    variant="minimal"
+                    size="sm"
+                    href={href}
+                    data-testid={`chat-room-link-${link.letter}${link.shortId}`}
+                    className="h-auto w-full items-start justify-start gap-2 px-2 py-1.5"
+                    onClick={(event) => {
+                      if (
+                        isPlainLeftClick(event) &&
+                        props.onOpenReference?.(href)
+                      ) {
+                        event.preventDefault();
+                      }
+                    }}
+                  >
+                    {content}
+                  </Button>
+                )
               ) : (
                 <div
                   data-testid={`chat-room-link-${link.letter}${link.shortId}`}

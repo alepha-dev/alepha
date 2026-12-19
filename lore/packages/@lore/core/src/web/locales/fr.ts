@@ -245,6 +245,7 @@ export default {
   "spotlight.group.requirements": "Exigences",
   "spotlight.group.releases": "Versions",
   "spotlight.group.feedback": "Retours",
+  "spotlight.group.pullRequests": "Pull requests",
   "spotlight.group.folios": "Folios",
   "spotlight.group.projects": "Projets",
   "home.nav": "Accueil",
@@ -328,7 +329,9 @@ export default {
   loading: "Chargement…",
   "folios.wikilink.broken.title": "Lien cassé",
   "folios.wikilink.broken.notAReference":
-    "Ce n'est pas une référence. Dans [[…]], écrivez #F12 pour un folio, #Q12 pour une quête, #E3 pour une épopée, #P120 pour un retour ou #R12 pour une release.",
+    "Ce n'est pas une référence. Dans [[…]], écrivez #F12 pour un folio, #Q12 pour une quête, #E3 pour une épopée, #P120 pour un retour, #R12 pour une release ou #PR42 pour une pull request.",
+  "folios.wikilink.broken.pullRequestNotFound":
+    "Aucune pull request du dépôt connecté à ce projet ne correspond à cette référence.",
   "folios.wikilink.broken.attachmentNotFound":
     "Aucune pièce jointe de ce folio ne correspond à cette référence.",
   "folios.wikilink.kind.quest": "Quête",
@@ -339,6 +342,7 @@ export default {
   "folios.wikilink.kind.persona": "Persona",
   "folios.wikilink.kind.usecase": "Cas d'usage",
   "folios.wikilink.kind.requirement": "Exigence",
+  "folios.wikilink.kind.pull_request": "Pull request",
   "folios.editor.action.bold": "Gras",
   "folios.editor.action.italic": "Italique",
   "folios.editor.action.code": "Code en ligne",
@@ -422,6 +426,9 @@ export default {
   "pullRequest.checks.passing": "Vérifications réussies",
   "pullRequest.checks.failing": "Vérifications en échec",
   "pullRequest.checks.pending": "Vérifications en cours",
+  "pullRequest.review.approved": "Approuvée",
+  "pullRequest.review.changes": "Modifications demandées",
+  "pullRequest.review.requested": "Revue demandée",
   "pullRequest.skipped": "Écartée de la fusion",
   "project.github.guide": "Le guide GitHub",
   "project.github.notConnected": "Non connecté",

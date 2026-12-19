@@ -143,20 +143,28 @@ export class SearchController {
         ? await this.grantedIn(params.projectId, user)
         : new Set<string>();
 
+      const allowedSources = (
+        await Promise.all(
+          sources.map(async (kind) => {
+            if (!kind.search?.numberOnly) return kind;
+            const allowed = kind.canRead
+              ? await kind.canRead(params.projectId, granted)
+              : granted.has(kind.permission);
+            return allowed ? kind : undefined;
+          }),
+        )
+      ).filter((kind): kind is NonNullable<typeof kind> => kind !== undefined);
+
       const found = await Promise.all(
-        sources
-          .filter(
-            (kind) => !kind.search?.numberOnly || granted.has(kind.permission),
-          )
-          .map((kind) =>
-            kind.search!.find({
-              projectId: params.projectId,
-              raw,
-              needle,
-              number: idFor(kind.kind),
-              limit,
-            }),
-          ),
+        allowedSources.map((kind) =>
+          kind.search!.find({
+            projectId: params.projectId,
+            raw,
+            needle,
+            number: idFor(kind.kind),
+            limit,
+          }),
+        ),
       );
       const hits = found.flat();
 

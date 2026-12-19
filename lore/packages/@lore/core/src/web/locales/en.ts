@@ -237,6 +237,7 @@ export default {
   "spotlight.group.requirements": "Requirements",
   "spotlight.group.releases": "Releases",
   "spotlight.group.feedback": "Feedback",
+  "spotlight.group.pullRequests": "Pull requests",
   "spotlight.group.folios": "Folios",
   "spotlight.group.projects": "Projects",
   "home.nav": "Home",
@@ -319,7 +320,9 @@ export default {
   loading: "Loading…",
   "folios.wikilink.broken.title": "Broken link",
   "folios.wikilink.broken.notAReference":
-    "Not a reference. Inside [[…]], write #F12 for a folio, #Q12 for a quest, #E3 for an epic, #P120 for a feedback item or #R12 for a release.",
+    "Not a reference. Inside [[…]], write #F12 for a folio, #Q12 for a quest, #E3 for an epic, #P120 for a feedback item, #R12 for a release or #PR42 for a pull request.",
+  "folios.wikilink.broken.pullRequestNotFound":
+    "No pull request of this project's connected repository matches this reference.",
   "folios.wikilink.broken.attachmentNotFound":
     "No attachment of this folio matches this reference.",
   "folios.wikilink.kind.quest": "Quest",
@@ -330,6 +333,7 @@ export default {
   "folios.wikilink.kind.persona": "Persona",
   "folios.wikilink.kind.usecase": "Use case",
   "folios.wikilink.kind.requirement": "Requirement",
+  "folios.wikilink.kind.pull_request": "Pull request",
   "folios.editor.action.bold": "Bold",
   "folios.editor.action.italic": "Italic",
   "folios.editor.action.code": "Inline code",
@@ -414,6 +418,9 @@ export default {
   "pullRequest.checks.passing": "Checks passing",
   "pullRequest.checks.failing": "Checks failing",
   "pullRequest.checks.pending": "Checks running",
+  "pullRequest.review.approved": "Approved",
+  "pullRequest.review.changes": "Changes requested",
+  "pullRequest.review.requested": "Review requested",
   "pullRequest.skipped": "Skipped by lander",
   "project.github.guide": "The GitHub guide",
   "project.github.notConnected": "Not connected",
