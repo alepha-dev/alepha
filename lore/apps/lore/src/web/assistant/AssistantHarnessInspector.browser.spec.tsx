@@ -1,4 +1,5 @@
 import { TooltipProvider } from "@alepha/ui";
+import { ElementReferenceRegistry } from "@lore/core/web";
 import {
   cleanup,
   fireEvent,
@@ -6,6 +7,9 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { Alepha } from "alepha";
+import { AlephaContext, AlephaReact } from "alepha/react";
+import { AlephaReactRouter } from "alepha/react/router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import AssistantHarnessInspector from "./AssistantHarnessInspector.tsx";
@@ -82,16 +86,88 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
       />,
     );
 
+    const container = screen.getByTestId("inspector-touched-refs");
+    expect(container.textContent).toBe("#Q5421, #F1611");
+    expect(container.querySelector("ul")).toBeNull();
+
     const refs = screen.getAllByTestId("inspector-touched-ref");
     expect(refs.map((el) => el.getAttribute("href"))).toEqual([
       "/alepha/quests/5421",
       "/alepha/folios/1611",
     ]);
+    expect(refs[0]!.className).toContain("text-link");
 
     const files = screen.getAllByTestId("inspector-touched-file");
     expect(files).toHaveLength(2);
     fireEvent.click(files[0]!);
     expect(onFocusStep).toHaveBeenCalledWith("step-read-1");
+  });
+
+  it("renders compact inline comma-separated links with InlineTypedReferences and click-to-open when projectId is provided (#Q5665)", async () => {
+    const alepha = Alepha.create().with(AlephaReact).with(AlephaReactRouter);
+    const registry = alepha.inject(ElementReferenceRegistry);
+    registry.register({
+      kind: "quest",
+      order: 0,
+      brokenKey: "folios.wikilink.broken.questNotFound",
+      href: (slug, ref) => `/${slug}/quests/${ref.number}`,
+      match: (path, slug) =>
+        new RegExp(`^/${slug}/quests/(\\d+)$`).exec(path)?.[1],
+      preview: () => null,
+      useReferences: () => ({
+        refs: [
+          { number: 5636, title: "Fix WebSocket close codes" },
+          { number: 5637, title: "Make breadcrumbs inert" },
+        ],
+      }),
+    });
+    await alepha.start();
+
+    const opened: string[] = [];
+    try {
+      render(
+        <AlephaContext.Provider value={alepha}>
+          <AssistantHarnessInspector
+            projectId={1}
+            projectSlug="alepha"
+            messages={[
+              {
+                id: "m1",
+                roomId: "r1",
+                createdAt: "2026-12-19T00:00:00Z",
+                authorId: "u1",
+                body: "Done #Q5636 and #Q5637",
+                mentions: [],
+                references: ["Q5636", "Q5637"],
+                reactions: [],
+                attachments: [],
+              },
+            ]}
+            onFocusStep={vi.fn<() => void>()}
+            onRestartWarmSession={vi.fn<() => void>()}
+            onOpenReference={(href) => {
+              opened.push(href);
+              return true;
+            }}
+          />
+        </AlephaContext.Provider>,
+      );
+
+      const container = screen.getByTestId("inspector-touched-refs");
+      expect(container.textContent).toBe("#Q5636, #Q5637");
+      expect(container.querySelector("ul")).toBeNull();
+
+      const links = screen.getAllByTestId("inspector-touched-ref");
+      expect(links.map((el) => el.getAttribute("href"))).toEqual([
+        "/alepha/quests/5636",
+        "/alepha/quests/5637",
+      ]);
+
+      fireEvent.click(links[0]!);
+      expect(opened).toEqual(["/alepha/quests/5636"]);
+    } finally {
+      await alepha.stop();
+    }
   });
 
   it("renders Workspace and Session tabs via PaneTabs, collapse button, host-login account, context meter, and machine:read gating", () => {
