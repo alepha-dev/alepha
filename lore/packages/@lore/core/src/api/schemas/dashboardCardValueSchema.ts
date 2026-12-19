@@ -148,6 +148,20 @@ export const dashboardCardValueSchema = z.object({
         state: dashboardTileStateSchema.optional(),
         link: dashboardCardLinkSchema.optional(),
         /**
+         * Structured audit fields for an activity feed row (#Q5632), kept
+         * free of localized copy so the browser renders the action badge,
+         * repeat count, localized resource fallback and `ActivityDetails`.
+         */
+        activity: z
+          .object({
+            action: z.string(),
+            type: z.string(),
+            resourceId: z.string().optional(),
+            eventCount: z.integer().min(1).optional(),
+            metadata: z.record(z.text(), z.any()).optional(),
+          })
+          .optional(),
+        /**
          * Direct row action offered beside the row link (e.g. `fixPr` on
          * skipped, conflicting, or failing PR attention items, #Q5545).
          */

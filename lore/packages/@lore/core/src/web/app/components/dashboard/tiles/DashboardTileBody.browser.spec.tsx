@@ -423,6 +423,155 @@ describe("DashboardTileBody", () => {
         screen.getByTestId("tile-row").querySelector("button"),
       ).toBeTruthy();
     });
+
+    it("renders action badges, ActivityDetails, repeat counts, and links for activity feed rows (#Q5632)", async ({
+      expect,
+    }) => {
+      await mount(
+        "feed",
+        value({
+          rows: [
+            {
+              title: "Acme",
+              at: "2026-10-14T10:00:00.000Z",
+              excerpt: "Alice",
+              activity: {
+                action: "capability",
+                type: "project",
+                metadata: { capability: "ship", enabled: true },
+              },
+            },
+            {
+              title: "Acme",
+              at: "2026-10-14T09:59:00.000Z",
+              excerpt: "Alice",
+              activity: {
+                action: "capability",
+                type: "project",
+                metadata: { capability: "ship", enabled: false },
+              },
+            },
+            {
+              title: "web/production",
+              at: "2026-10-14T09:00:00.000Z",
+              excerpt: "Bob",
+              activity: {
+                action: "deploy",
+                type: "app",
+              },
+            },
+            {
+              id: "Q169",
+              title: "Fix auth redirect",
+              at: "2026-10-14T08:00:00.000Z",
+              excerpt: "Alice",
+              link: {
+                route: "projectQuest",
+                params: { projectSlug: "acme", shortId: "169" },
+              },
+              activity: {
+                action: "complete",
+                type: "quest",
+                resourceId: "169",
+              },
+            },
+            {
+              id: "Q169",
+              title: "Fix auth redirect",
+              at: "2026-10-14T07:55:00.000Z",
+              excerpt: "Alice",
+              link: {
+                route: "projectQuest",
+                params: { projectSlug: "acme", shortId: "169" },
+              },
+              activity: {
+                action: "pull_request",
+                type: "quest",
+                resourceId: "169",
+              },
+            },
+            {
+              id: "Q169",
+              title: "Fix auth redirect",
+              at: "2026-10-14T07:50:00.000Z",
+              excerpt: "Alice",
+              link: {
+                route: "projectQuest",
+                params: { projectSlug: "acme", shortId: "169" },
+              },
+              activity: {
+                action: "update",
+                type: "quest",
+                resourceId: "169",
+                eventCount: 2,
+                metadata: { fields: ["objectives"] },
+              },
+            },
+            {
+              id: "F7",
+              title: "",
+              at: "2026-10-14T07:00:00.000Z",
+              excerpt: "Alice",
+              link: {
+                route: "projectFoliosFolio",
+                params: { projectSlug: "acme", shortId: "7" },
+              },
+              activity: {
+                action: "update",
+                type: "folio",
+                resourceId: "7",
+              },
+            },
+          ],
+        }),
+      );
+
+      const rows = screen.getAllByTestId("tile-row");
+      expect(rows).toHaveLength(7);
+
+      const actions = screen
+        .getAllByTestId("tile-row-activity-action")
+        .map((el) => el.textContent);
+      expect(actions).toEqual([
+        "capability",
+        "capability",
+        "deploy",
+        "complete",
+        "pull_request",
+        "update×2",
+        "update",
+      ]);
+
+      // Capability toggles on the same project are clearly distinguishable.
+      expect(rows[0]!.textContent).toContain("turned on");
+      expect(rows[0]!.textContent).toContain("Alice");
+      expect(rows[1]!.textContent).toContain("turned off");
+      expect(rows[0]!.textContent).not.toBe(rows[1]!.textContent);
+      expect(rows[0]!.querySelector("button")).toBeNull();
+
+      // Deploy row shows action badge, app/env title, and actor without dangling separator.
+      expect(rows[2]!.textContent).toContain("deploy");
+      expect(rows[2]!.textContent).toContain("web/production");
+      expect(rows[2]!.textContent).toContain("Bob");
+      expect(rows[2]!.textContent).not.toContain("·");
+      expect(rows[2]!.querySelector("button")).toBeNull();
+
+      // Multiple events on Q169 are distinguishable and clickable.
+      expect(rows[3]!.textContent).toContain("complete");
+      expect(rows[3]!.textContent).toContain("Q169");
+      expect(rows[3]!.querySelector("button")).toBeTruthy();
+      expect(rows[4]!.textContent).toContain("pull_request");
+      expect(rows[4]!.textContent).toContain("Q169");
+      expect(rows[4]!.querySelector("button")).toBeTruthy();
+      expect(rows[5]!.textContent).toContain("update×2");
+      expect(rows[5]!.textContent).toContain("changed objectives");
+      expect(rows[5]!.querySelector("button")).toBeTruthy();
+
+      // Empty title falls back to localized resource label on the client.
+      expect(rows[6]!.textContent).toContain("F7");
+      expect(rows[6]!.textContent).toContain("Folio");
+      expect(rows[6]!.querySelector("button")).toBeTruthy();
+    });
   });
 
   describe("status", () => {

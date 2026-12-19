@@ -139,6 +139,128 @@ describe("dashboard core tiles", () => {
       expect(value.rows?.map((row) => [row.id, row.title])).toEqual([
         ["Q12", "accepted a quest"],
       ]);
+      expect(value.rows?.[0]?.activity).toEqual({
+        action: "update",
+        type: "quest",
+        resourceId: "12",
+      });
+      expect(value.rows?.[0]?.link).toEqual({
+        route: "projectQuest",
+        params: { projectSlug: project.slug, shortId: "12" },
+      });
+    });
+
+    it("carries structured activity metadata, repeat count, and resource links without baking server copy (#Q5632)", async ({
+      expect,
+    }) => {
+      const repos = await boot();
+      const { project, user } = await projectOf({
+        capabilities: [{ key: "plan" }, { key: "remember" }, { key: "ship" }],
+      });
+      const dt = alepha.inject(DateTimeProvider);
+      const base = dt.now();
+
+      await repos.audits.create({
+        scopeType: "project",
+        scopeId: String(project.id),
+        type: "project",
+        action: "capability",
+        resourceType: "project",
+        resourceId: String(project.id),
+        description: project.title,
+        metadata: { capability: "plan", enabled: true },
+        userId: user.id,
+        createdAt: base.subtract(4, "minute").toISOString(),
+      });
+      await repos.audits.create({
+        scopeType: "project",
+        scopeId: String(project.id),
+        type: "quest",
+        action: "update",
+        resourceType: "quest",
+        resourceId: "169",
+        description: "Fix auth redirect",
+        metadata: { fields: ["objectives"] },
+        eventCount: 2,
+        userId: user.id,
+        createdAt: base.subtract(3, "minute").toISOString(),
+      });
+      await repos.audits.create({
+        scopeType: "project",
+        scopeId: String(project.id),
+        type: "quest",
+        action: "delete",
+        resourceType: "quest",
+        resourceId: "170",
+        description: "Removed quest",
+        userId: user.id,
+        createdAt: base.subtract(2, "minute").toISOString(),
+      });
+      await repos.audits.create({
+        scopeType: "project",
+        scopeId: String(project.id),
+        type: "folio",
+        action: "update",
+        resourceType: "folio",
+        resourceId: "7",
+        userId: user.id,
+        createdAt: base.subtract(1, "minute").toISOString(),
+      });
+
+      const value = await resolve(project, user, "activityFeed");
+      expect(value.rows).toHaveLength(4);
+
+      const [folioRow, deletedQuestRow, updatedQuestRow, capabilityRow] =
+        value.rows!;
+
+      // Missing description stays empty rather than baking `"update folio"` on the server.
+      expect(folioRow).toMatchObject({
+        id: "F7",
+        title: "",
+        link: {
+          route: "projectFoliosFolio",
+          params: { projectSlug: project.slug, shortId: "7" },
+        },
+        activity: {
+          action: "update",
+          type: "folio",
+          resourceId: "7",
+        },
+      });
+
+      // Deleted resources carry no dead link.
+      expect(deletedQuestRow?.link).toBeUndefined();
+      expect(deletedQuestRow?.activity).toEqual({
+        action: "delete",
+        type: "quest",
+        resourceId: "170",
+      });
+
+      // Coalesced quest update carries eventCount, metadata, and link.
+      expect(updatedQuestRow).toMatchObject({
+        id: "Q169",
+        title: "Fix auth redirect",
+        link: {
+          route: "projectQuest",
+          params: { projectSlug: project.slug, shortId: "169" },
+        },
+        activity: {
+          action: "update",
+          type: "quest",
+          resourceId: "169",
+          eventCount: 2,
+          metadata: { fields: ["objectives"] },
+        },
+      });
+
+      // Project capability toggle carries structured metadata and no resource link.
+      expect(capabilityRow?.link).toBeUndefined();
+      expect(capabilityRow?.activity).toEqual({
+        action: "capability",
+        type: "project",
+        resourceId: String(project.id),
+        metadata: { capability: "plan", enabled: true },
+      });
     });
 
     it("is empty with nothing in the window", async ({ expect }) => {

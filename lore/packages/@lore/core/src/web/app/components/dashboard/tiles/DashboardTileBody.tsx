@@ -179,7 +179,7 @@ const DashboardTileBody = (props: DashboardTileBodyProps) => {
           >
             {(value.rows ?? []).map((row, index) => (
               <DashboardTileRow
-                key={row.id ?? `${row.title}-${index}`}
+                key={`${row.id ?? row.title}-${index}`}
                 row={row}
                 variant={presentation === "feed" ? "feed" : "list"}
               />
