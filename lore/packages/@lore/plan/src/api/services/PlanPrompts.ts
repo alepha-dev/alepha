@@ -950,16 +950,45 @@ export class PlanPrompts {
   ): Promise<PromptRunPlan> {
     const batch = await this.batches.openOf(context.projectId);
     if (!batch) {
+      const branches = await this.landing.discoverLandingBranches(
+        context.projectId,
+      );
+      if (branches.length === 0) {
+        return {
+          prompt: [
+            AgentJobs.PREAMBLE_MARKER,
+            "",
+            context.text,
+            "",
+            "## The batch",
+            "",
+            "No landing batch is open: there is nothing to land. Change nothing, push nothing, and end.",
+          ].join("\n"),
+          workspace: "land",
+        };
+      }
+      const connection = await this.repositories.connectionOf(
+        context.projectId,
+      );
+      const lines = [
+        "## The batch",
+        "",
+        `Base branch: \`${connection?.defaultBranch ?? "main"}\`.`,
+        "Mode: Quest Flow (branch-native landing — no pull request).",
+        "",
+        "Sources, in order:",
+        "",
+        ...branches.map((item, i) =>
+          item.kind === "epic"
+            ? `${i + 1}. ${formatReference("epic", item.number)} "${item.title}", branch \`${item.branch}\`.`
+            : `${i + 1}. ${formatReference("quest", item.shortId)} "${item.title}", branch \`${item.branch}\`.`,
+        ),
+      ];
       return {
-        prompt: [
-          AgentJobs.PREAMBLE_MARKER,
-          "",
-          context.text,
-          "",
-          "## The batch",
-          "",
-          "No landing batch is open: there is nothing to land. Change nothing, push nothing, and end.",
-        ].join("\n"),
+        prompt: [AgentJobs.PREAMBLE_MARKER, "", context.text, "", ...lines].join(
+          "\n",
+        ),
+        source: { mode: "write", branch: QuestLandingService.LANDING_BRANCH },
         workspace: "land",
       };
     }
