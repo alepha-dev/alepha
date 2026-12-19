@@ -30,10 +30,14 @@ const CiStepLogsViewer = (props: CiStepLogsViewerProps) => {
   const [expandedSteps, setExpandedSteps] = useState<Record<number, boolean>>(
     {},
   );
+  const [expandedSubSteps, setExpandedSubSteps] = useState<
+    Record<string, boolean>
+  >({});
   const [lastResetKey, setLastResetKey] = useState(props.resetKey);
   if (lastResetKey !== props.resetKey) {
     setLastResetKey(props.resetKey);
     setExpandedSteps({});
+    setExpandedSubSteps({});
   }
 
   const parsed = parseCiStepLogs(props.stdout);
@@ -44,6 +48,13 @@ const CiStepLogsViewer = (props: CiStepLogsViewerProps) => {
     setExpandedSteps((prev) => ({
       ...prev,
       [index]: !(prev[index] ?? defaultOpen),
+    }));
+  };
+
+  const toggleSubStep = (key: string, defaultOpen: boolean) => {
+    setExpandedSubSteps((prev) => ({
+      ...prev,
+      [key]: !(prev[key] ?? defaultOpen),
     }));
   };
 
@@ -101,19 +112,79 @@ const CiStepLogsViewer = (props: CiStepLogsViewerProps) => {
                 <CiStatusBadge status={step.status} />
               </span>
             </button>
-            {isOpen && (
-              <pre
-                data-testid="ci-step-log-output"
-                className={cn(
-                  "bg-background overflow-auto border-t p-3 font-mono text-xs whitespace-pre-wrap",
-                  maxHeightClass,
-                )}
-              >
-                {step.lines.length > 0
-                  ? step.lines.join("\n")
-                  : tr("code.ci.run.emptyStep")}
-              </pre>
-            )}
+            {isOpen &&
+              (step.subSteps && step.subSteps.length > 0 ? (
+                <div
+                  data-testid="ci-step-log-output"
+                  className="bg-background flex flex-col gap-1.5 border-t p-2.5"
+                >
+                  {step.lines.length > 0 && (
+                    <pre className="bg-muted/30 overflow-auto rounded border p-2 font-mono text-xs whitespace-pre-wrap">
+                      {step.lines.join("\n")}
+                    </pre>
+                  )}
+                  {step.subSteps.map((sub) => {
+                    const subKey = `${step.index}:${sub.index}`;
+                    const subDefaultOpen =
+                      sub.status === "failed" || sub.status === "running";
+                    const subOpen = expandedSubSteps[subKey] ?? subDefaultOpen;
+                    return (
+                      <div
+                        key={subKey}
+                        data-testid="ci-substep-log-item"
+                        className="overflow-hidden rounded border"
+                      >
+                        <button
+                          type="button"
+                          aria-expanded={subOpen}
+                          onClick={() => toggleSubStep(subKey, subDefaultOpen)}
+                          className="bg-muted/20 hover:bg-hover-weak flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs font-medium"
+                        >
+                          <span className="flex items-center gap-1.5">
+                            {subOpen ? (
+                              <ChevronDown className="size-3" />
+                            ) : (
+                              <ChevronRight className="size-3" />
+                            )}
+                            <span>{sub.name}</span>
+                          </span>
+                          <span className="flex items-center gap-2">
+                            <span className="text-muted-foreground font-mono">
+                              {formatCiDuration(sub.durationMs)}
+                            </span>
+                            <CiStatusBadge status={sub.status} />
+                          </span>
+                        </button>
+                        {subOpen && (
+                          <pre
+                            data-testid="ci-substep-log-output"
+                            className={cn(
+                              "bg-background overflow-auto border-t p-2.5 font-mono text-xs whitespace-pre-wrap",
+                              maxHeightClass,
+                            )}
+                          >
+                            {sub.lines.length > 0
+                              ? sub.lines.join("\n")
+                              : tr("code.ci.run.emptyStep")}
+                          </pre>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <pre
+                  data-testid="ci-step-log-output"
+                  className={cn(
+                    "bg-background overflow-auto border-t p-3 font-mono text-xs whitespace-pre-wrap",
+                    maxHeightClass,
+                  )}
+                >
+                  {step.lines.length > 0
+                    ? step.lines.join("\n")
+                    : tr("code.ci.run.emptyStep")}
+                </pre>
+              ))}
           </div>
         );
       })}
