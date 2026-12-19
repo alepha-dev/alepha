@@ -35,6 +35,8 @@ import {
 } from "lucide-react";
 import { Fragment, type ReactNode, useContext, useMemo, useState } from "react";
 
+import { collectTouchedFiles } from "./assistantTouchedFiles.ts";
+
 export interface AssistantHarnessInspectorProps {
   /**
    * Optional project ID enabling `InlineTypedReferences` hover preview cards
@@ -73,22 +75,23 @@ export interface AssistantHarnessInspectorProps {
  * button in the trailing slot, and titled `InspectorSection`s with plain 30 px
  * rows on the page background (no bordered cards, no muted micro-labels).
  */
+const READ_FILES_INITIAL_CAP = 8;
+
 const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
   const [tab, setTab] = useState<InspectorTab>("touched");
   const alepha = useContext(AlephaContext);
   const currentProject = alepha
     ? alepha.store.get(currentProjectAtom)
     : undefined;
+  const [expandedReadFilesFor, setExpandedReadFilesFor] = useState<
+    string | null
+  >(null);
+  const readFilesScope =
+    props.session?.hostJob?.id ?? props.messages[0]?.roomId ?? "__default__";
+  const showAllReadFiles = expandedReadFilesFor === readFilesScope;
 
   const touched = useMemo(() => {
     const refs = new Set<string>();
-    const files: Array<{
-      key: string;
-      stepId?: string;
-      target: string;
-      kind: "read" | "edit";
-    }> = [];
-    const seenFiles = new Set<string>();
     const attachments: Array<{ id: string; name: string; url: string }> = [];
     const seenAttachments = new Set<string>();
 
@@ -110,27 +113,18 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
           attachments.push({ id: att.id, name: att.name, url: att.url });
         }
       }
-      for (const step of msg.agentRun?.tools ?? []) {
-        if ((step.kind === "read" || step.kind === "edit") && step.target) {
-          const dedupeKey = `${step.kind}:${step.target}`;
-          if (!seenFiles.has(dedupeKey)) {
-            seenFiles.add(dedupeKey);
-            files.push({
-              key: step.id ?? dedupeKey,
-              stepId: step.id,
-              target: step.target,
-              kind: step.kind,
-            });
-          }
-        }
-      }
     }
+    const files = collectTouchedFiles(props.messages, props.session?.workspace);
+    const editedFiles = files.filter((file) => file.kind === "edit");
+    const readFiles = files.filter((file) => file.kind === "read");
     return {
       refs: [...refs],
       files,
+      editedFiles,
+      readFiles,
       attachments,
     };
-  }, [props.messages, props.session?.hostJob?.args]);
+  }, [props.messages, props.session?.hostJob?.args, props.session?.workspace]);
 
   const session = props.session;
   const hostJob = session?.hostJob;
@@ -333,36 +327,85 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
                   No files touched yet.
                 </p>
               ) : (
-                <ul className="flex flex-col">
-                  {touched.files.map((file) => (
-                    <li key={file.key}>
-                      <button
-                        type="button"
-                        data-testid="inspector-touched-file"
-                        disabled={!file.stepId}
-                        onClick={() =>
-                          file.stepId && props.onFocusStep(file.stepId)
-                        }
-                        className="hover:bg-hover-weak -mx-1.5 flex min-h-[30px] w-[calc(100%+0.75rem)] items-center gap-2 rounded-md px-1.5 text-start font-mono text-xs transition-colors disabled:cursor-default disabled:opacity-70"
-                      >
-                        {file.kind === "edit" ? (
-                          <Pencil
-                            className="text-muted-foreground size-3.5 shrink-0"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <FileText
-                            className="text-muted-foreground size-3.5 shrink-0"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span className="min-w-0 flex-1 truncate">
-                          {file.target}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <div className="flex flex-col gap-1">
+                  <ul className="flex flex-col">
+                    {[
+                      ...touched.editedFiles,
+                      ...(showAllReadFiles
+                        ? touched.readFiles
+                        : touched.readFiles.slice(0, READ_FILES_INITIAL_CAP)),
+                    ].map((file) => (
+                      <li key={file.key}>
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <button
+                                type="button"
+                                data-testid="inspector-touched-file"
+                                data-kind={file.kind}
+                                data-path={file.path}
+                                disabled={!file.stepId}
+                                onClick={() =>
+                                  file.stepId && props.onFocusStep(file.stepId)
+                                }
+                                className="hover:bg-hover-weak -mx-1.5 flex min-h-[30px] w-[calc(100%+0.75rem)] items-center gap-2 rounded-md px-1.5 py-1 text-start transition-colors disabled:cursor-default disabled:opacity-70"
+                              />
+                            }
+                          >
+                            {file.kind === "edit" ? (
+                              <Pencil
+                                className="text-primary size-3.5 shrink-0"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <FileText
+                                className="text-muted-foreground size-3.5 shrink-0"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                              <span
+                                data-testid="inspector-touched-file-basename"
+                                className="truncate font-mono text-xs font-medium"
+                              >
+                                {file.basename}
+                              </span>
+                              {file.dir && (
+                                <span
+                                  data-testid="inspector-touched-file-dir"
+                                  className="text-muted-foreground truncate font-mono text-[11px]"
+                                >
+                                  {file.dir}
+                                </span>
+                              )}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="left">
+                            <span className="font-mono text-xs">
+                              {file.path}
+                            </span>
+                          </TooltipContent>
+                        </Tooltip>
+                      </li>
+                    ))}
+                  </ul>
+                  {touched.readFiles.length > READ_FILES_INITIAL_CAP && (
+                    <button
+                      type="button"
+                      data-testid="inspector-touched-files-toggle"
+                      onClick={() =>
+                        setExpandedReadFilesFor(
+                          showAllReadFiles ? null : readFilesScope,
+                        )
+                      }
+                      className="text-muted-foreground hover:text-foreground self-start py-0.5 text-xs transition-colors"
+                    >
+                      {showAllReadFiles
+                        ? "Show fewer"
+                        : `Show ${touched.readFiles.length - READ_FILES_INITIAL_CAP} more`}
+                    </button>
+                  )}
+                </div>
               )}
             </InspectorSection>
           </div>

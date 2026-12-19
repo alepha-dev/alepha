@@ -99,8 +99,131 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
 
     const files = screen.getAllByTestId("inspector-touched-file");
     expect(files).toHaveLength(2);
+    // Edited files are ordered before read-only files (#Q5699).
+    expect(files[0]!.getAttribute("data-kind")).toBe("edit");
+    expect(files[0]!.getAttribute("data-path")).toBe("src/index.ts");
+    expect(files[1]!.getAttribute("data-kind")).toBe("read");
+    expect(files[1]!.getAttribute("data-path")).toBe("src/app.ts");
     fireEvent.click(files[0]!);
+    expect(onFocusStep).toHaveBeenCalledWith("step-edit-2");
+    fireEvent.click(files[1]!);
     expect(onFocusStep).toHaveBeenCalledWith("step-read-1");
+  });
+
+  it("filters internal harness paths, strips Bay workspace prefixes, deduplicates read+edit, and collapses long read lists (#Q5699)", () => {
+    const onFocusStep = vi.fn();
+    const readTools = Array.from({ length: 10 }, (_, idx) => ({
+      id: `step-read-${idx + 1}`,
+      name: "read_file",
+      state: "done" as const,
+      kind: "read" as const,
+      target: `/home/bay-agent/bay-jobs/alepha/job-abc/lore/apps/lore/src/web/assistant/File${idx + 1}.tsx#L1-50`,
+    }));
+    render(
+      <TooltipProvider>
+        <AssistantHarnessInspector
+          projectSlug="alepha"
+          session={{
+            agent: "job",
+            model: "gemini-4-neon",
+            availableModels: [],
+            source: "write",
+            defaultSource: "write",
+            skills: [],
+            workspace: "job-abc",
+            warm: false,
+            activeStatus: "idle",
+          }}
+          messages={[
+            {
+              id: "m1",
+              roomId: "r1",
+              createdAt: "2026-12-19T19:00:00Z",
+              agent: "job",
+              body: "Inspected files.",
+              mentions: [],
+              references: [],
+              reactions: [],
+              attachments: [],
+              agentRun: {
+                status: "done",
+                mentionerId: "u1",
+                tools: [
+                  {
+                    id: "step-internal-1",
+                    name: "read_file",
+                    state: "done",
+                    kind: "read",
+                    target:
+                      "/home/bay-agent/.gemini/antigravity-cli/mcp/lore/quest_list.json",
+                  },
+                  {
+                    id: "step-internal-2",
+                    name: "read_file",
+                    state: "done",
+                    kind: "read",
+                    target:
+                      "/home/bay-agent/.gemini/antigravity-cli/brain/id/.system_generated/steps/1/output.txt",
+                  },
+                  {
+                    id: "step-grep",
+                    name: "grep",
+                    state: "done",
+                    kind: "read",
+                    target: "AssistantHarnessInspector in lore/apps/lore",
+                  },
+                  ...readTools,
+                  {
+                    id: "step-read-dup",
+                    name: "read_file",
+                    state: "done",
+                    kind: "read",
+                    target:
+                      "/home/bay-agent/bay-jobs/alepha/job-abc/lore/apps/lore/src/web/assistant/File1.tsx#L51-120",
+                  },
+                  {
+                    id: "step-edit-1",
+                    name: "edit_file",
+                    state: "done",
+                    kind: "edit",
+                    target:
+                      "/home/bay-agent/bay-jobs/alepha/job-abc/lore/apps/lore/src/web/assistant/File1.tsx",
+                  },
+                ],
+              },
+            },
+          ]}
+          onFocusStep={onFocusStep}
+          onRestartWarmSession={vi.fn()}
+        />
+      </TooltipProvider>,
+    );
+
+    // 1 edited file (File1.tsx) + 8 initially visible read files (File2..File9) = 9 rows.
+    const initialFiles = screen.getAllByTestId("inspector-touched-file");
+    expect(initialFiles).toHaveLength(9);
+    expect(initialFiles[0]!.getAttribute("data-kind")).toBe("edit");
+    expect(initialFiles[0]!.getAttribute("data-path")).toBe(
+      "lore/apps/lore/src/web/assistant/File1.tsx",
+    );
+    // No native HTML title attribute; Tooltip handles full path.
+    expect(initialFiles[0]!.getAttribute("title")).toBeNull();
+
+    const basenames = screen.getAllByTestId("inspector-touched-file-basename");
+    expect(basenames[0]!.textContent).toBe("File1.tsx");
+    const dirs = screen.getAllByTestId("inspector-touched-file-dir");
+    expect(dirs[0]!.textContent).toBe("…/web/assistant");
+
+    // Clicking the deduplicated edited entry scrolls to the edit step.
+    fireEvent.click(initialFiles[0]!);
+    expect(onFocusStep).toHaveBeenCalledWith("step-edit-1");
+
+    // Expand remaining read-only files (1 more: File10.tsx).
+    const toggle = screen.getByTestId("inspector-touched-files-toggle");
+    expect(toggle.textContent).toBe("Show 1 more");
+    fireEvent.click(toggle);
+    expect(screen.getAllByTestId("inspector-touched-file")).toHaveLength(10);
+    expect(toggle.textContent).toBe("Show fewer");
   });
 
   it("renders compact inline comma-separated links with InlineTypedReferences and click-to-open when projectId is provided (#Q5665)", async () => {
