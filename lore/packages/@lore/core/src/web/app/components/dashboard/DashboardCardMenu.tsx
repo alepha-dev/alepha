@@ -10,6 +10,8 @@ import {
 import { useI18n } from "alepha/react/i18n";
 import { Check, Copy, Crosshair, MoreVertical, Trash2 } from "lucide-react";
 
+import { DASHBOARD_SIZE_PRESETS } from "./dashboardResize.ts";
+
 export interface DashboardCardMenuProps {
   onChangeScope: () => void;
   /**
@@ -18,8 +20,8 @@ export interface DashboardCardMenuProps {
   size?: number;
   height?: number;
   /**
-   * Resize from the menu rather than by dragging an edge (#Q2651). Absent,
-   * the size entries are not drawn.
+   * Keyboard-accessible tile size presets alongside edge drag-to-resize
+   * (#Q2651, #Q5640). Absent, the size entries are not drawn.
    */
   onResize?: (size: { size: number; height: number }) => void;
   onDuplicate: () => void;
@@ -77,7 +79,7 @@ const DashboardCardMenu = (props: DashboardCardMenuProps) => {
               <DropdownMenuLabel className="text-muted-foreground text-[11px]">
                 {tr("dashboard.card.size")}
               </DropdownMenuLabel>
-              {SIZES.map((option) => {
+              {DASHBOARD_SIZE_PRESETS.map((option) => {
                 const current =
                   option.size === (props.size ?? 1) &&
                   option.height === (props.height ?? 1);
@@ -113,19 +115,5 @@ const DashboardCardMenu = (props: DashboardCardMenuProps) => {
     </DropdownMenu>
   );
 };
-
-/**
- * The sizes a tile may take: width in columns, height in rows. Six presets
- * rather than two free inputs, because a 5-wide tile on a 4-column grid is a
- * size nobody chose on purpose.
- */
-const SIZES = [
-  { size: 1, height: 1 },
-  { size: 2, height: 1 },
-  { size: 3, height: 1 },
-  { size: 1, height: 2 },
-  { size: 2, height: 2 },
-  { size: 3, height: 2 },
-];
 
 export default DashboardCardMenu;

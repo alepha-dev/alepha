@@ -606,5 +606,153 @@ describe("ProjectDashboard", () => {
       );
       expect(tiles[0]!.textContent).toContain("17");
     });
+
+    it("applies drag-to-resize optimistically in the same frame without refetching values and rolls back only that card on failure (#Q5640)", async () => {
+      const { app, links, values } = await boot();
+      const project = projectFixture();
+      app.store.set(currentProjectAtom, project);
+      app.store.set(projectDashboardAtom, {
+        projectId: project.id,
+        dashboardKey: "",
+        computed: false,
+        cards: [card(1), card(2)],
+      });
+
+      let resolveUpdate: ((value: unknown) => void) | undefined;
+      let rejectUpdate: ((reason: Error) => void) | undefined;
+      let nextMode: "resolve" | "reject" = "resolve";
+      const originalClient = links.client.bind(links);
+      links.client = () => {
+        const proxy = originalClient();
+        return new Proxy(proxy, {
+          get: (target, prop: string) => {
+            if (prop === "updateProjectDashboardCard") {
+              return Object.assign(
+                async (args: { body: { size: number; height: number } }) => {
+                  links.calls.push(prop);
+                  return await new Promise((resolve, reject) => {
+                    if (nextMode === "resolve") {
+                      resolveUpdate = () =>
+                        resolve({
+                          ...card(1),
+                          size: args.body.size,
+                          height: args.body.height,
+                        });
+                    } else {
+                      rejectUpdate = reject;
+                    }
+                  });
+                },
+                { can: () => true },
+              );
+            }
+            return target[prop];
+          },
+        });
+      };
+
+      mount(app);
+      const tiles = await screen.findAllByTestId("dashboard-card");
+      const tile = tiles[0]!;
+      values.push({ type: "values", values: [value(1, 42), value(2, 7)] });
+      values.push({ type: "done", refreshedAt: "2026-09-14T10:00:00.000Z" });
+      values.end();
+      await waitFor(() => expect(tile.textContent).toContain("42"));
+
+      // Enter edit mode.
+      fireEvent.click(screen.getByTestId("dashboard-edit"));
+      const bottomHandle = (
+        await screen.findAllByTestId("dashboard-card-resize-bottom")
+      )[0]!;
+      const streamCallsBefore = links.calls.filter(
+        (name) => name === "streamProjectDashboardValues",
+      ).length;
+
+      // Drag bottom edge down one row.
+      fireEvent.pointerDown(bottomHandle, {
+        pointerId: 1,
+        button: 0,
+        clientX: 100,
+        clientY: 168,
+      });
+      fireEvent.pointerMove(bottomHandle, {
+        pointerId: 1,
+        clientX: 100,
+        clientY: 350,
+      });
+      fireEvent.pointerUp(bottomHandle, {
+        pointerId: 1,
+        clientX: 100,
+        clientY: 350,
+      });
+
+      // Optimistically updated synchronously on release (zero snap-back frame),
+      // without refetching values.
+      expect(app.store.get(projectDashboardAtom).cards[0]?.height).toBe(2);
+      expect(tile.style.getPropertyValue("--tile-rows")).toBe("2");
+      expect(tile.textContent).toContain("42");
+      expect(links.calls).toContain("updateProjectDashboardCard");
+      expect(links.calls).not.toContain("getProjectDashboard");
+      expect(
+        links.calls.filter((name) => name === "streamProjectDashboardValues"),
+      ).toHaveLength(streamCallsBefore);
+
+      // Complete server write.
+      act(() => {
+        resolveUpdate?.(undefined);
+      });
+      await waitFor(() =>
+        expect(bottomHandle.className).not.toContain("pointer-events-none"),
+      );
+      expect(app.store.get(projectDashboardAtom).cards[0]?.height).toBe(2);
+
+      // Failed resize rolls back only card 1's dimensions without clobbering
+      // a concurrent reorder of the board.
+      nextMode = "reject";
+      fireEvent.pointerDown(bottomHandle, {
+        pointerId: 2,
+        button: 0,
+        clientX: 100,
+        clientY: 350,
+      });
+      fireEvent.pointerMove(bottomHandle, {
+        pointerId: 2,
+        clientX: 100,
+        clientY: 160,
+      });
+      fireEvent.pointerUp(bottomHandle, {
+        pointerId: 2,
+        clientX: 100,
+        clientY: 160,
+      });
+
+      expect(
+        app.store.get(projectDashboardAtom).cards.find((it) => it.id === 1)
+          ?.height,
+      ).toBe(1);
+
+      // Concurrent reorder while resize is still in flight.
+      const reorderedTiles = screen.getAllByTestId("dashboard-card");
+      fireEvent.dragStart(reorderedTiles[1]!);
+      fireEvent.drop(reorderedTiles[0]!);
+      await waitFor(() =>
+        expect(
+          app.store.get(projectDashboardAtom).cards.map((it) => it.id),
+        ).toEqual([2, 1]),
+      );
+
+      act(() => {
+        rejectUpdate?.(new Error("Resize failed (spec)"));
+      });
+      await waitFor(() =>
+        expect(
+          app.store.get(projectDashboardAtom).cards.find((it) => it.id === 1)
+            ?.height,
+        ).toBe(2),
+      );
+      expect(
+        app.store.get(projectDashboardAtom).cards.map((it) => it.id),
+      ).toEqual([2, 1]);
+    });
   });
 });

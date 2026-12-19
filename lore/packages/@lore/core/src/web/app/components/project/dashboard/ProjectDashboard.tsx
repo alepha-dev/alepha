@@ -1,4 +1,4 @@
-import { useDialog } from "@alepha/ui";
+import { useDialog, useOptimisticWrite } from "@alepha/ui";
 import {
   useAction,
   useAlepha,
@@ -8,7 +8,7 @@ import {
 } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import type { ProjectDashboardController } from "../../../../../api/controllers/ProjectDashboardController.ts";
 import type { DashboardCardResource } from "../../../../../api/schemas/dashboardCardResourceSchema.ts";
@@ -493,25 +493,87 @@ const ProjectDashboard = (props: ProjectDashboardProps) => {
     [alepha, boardApi, projectId],
   );
 
+  const optimistic = useOptimisticWrite();
+  const [resizing, setResizing] = useState(false);
+  const resizingRef = useRef(false);
+
   /**
-   * Width and height from the card menu (#Q2651).
+   * Width and height from the card menu or edge drag-to-resize (#Q2651, #Q5640).
+   * Uses `useOptimisticWrite` straight from the pointer/menu event rather than
+   * `useAction` so `projectDashboardAtom` updates in the release's own frame
+   * (zero snap-back flash) without re-streaming unchanged metric values, and
+   * rolls back only that card's dimensions on failure.
    */
-  const resizeAction = useAction<
-    [card: DashboardCardResource, size: { size: number; height: number }],
-    void
-  >(
-    {
-      handler: async (_ctx, card, size) => {
-        if (!projectId) return;
-        const updated = await boardApi.updateProjectDashboardCard({
-          params: { projectId, cardId: card.id },
-          body: size,
-        });
-        apply(currentCards().map((it) => (it.id === card.id ? updated : it)));
-      },
-    },
-    [alepha, boardApi, projectId],
-  );
+  const resizeCard = (
+    card: DashboardCardResource,
+    size: { size: number; height: number },
+  ) => {
+    if (!projectId || resizingRef.current) return;
+    const sameBoard = () => {
+      const held = alepha.store.get(projectDashboardAtom);
+      return (
+        held.projectId === projectId &&
+        (held.dashboardKey ?? "") === dashboardKey &&
+        !held.computed
+      );
+    };
+    if (!sameBoard()) return;
+    const previousCard = currentCards().find((it) => it.id === card.id);
+    if (!previousCard) return;
+    const previousSize = {
+      size: previousCard.size,
+      height: previousCard.height,
+    };
+    resizingRef.current = true;
+    setResizing(true);
+    let updated: DashboardCardResource | undefined;
+    void optimistic
+      .run({
+        apply: () => {
+          alepha.store.set(projectDashboardAtom, {
+            ...alepha.store.get(projectDashboardAtom),
+            projectId,
+            dashboardKey,
+            cards: currentCards().map((it) =>
+              it.id === card.id ? { ...it, ...size } : it,
+            ),
+          });
+          return () => {
+            if (!sameBoard()) return;
+            alepha.store.set(projectDashboardAtom, {
+              ...alepha.store.get(projectDashboardAtom),
+              projectId,
+              dashboardKey,
+              cards: currentCards().map((it) =>
+                it.id === card.id ? { ...it, ...previousSize } : it,
+              ),
+            });
+          };
+        },
+        commit: async () => {
+          updated = await boardApi.updateProjectDashboardCard({
+            params: { projectId, cardId: card.id },
+            body: size,
+          });
+        },
+        onCommitted: () => {
+          if (!sameBoard() || !updated) return;
+          const committed = updated;
+          alepha.store.set(projectDashboardAtom, {
+            ...alepha.store.get(projectDashboardAtom),
+            projectId,
+            dashboardKey,
+            cards: currentCards().map((it) =>
+              it.id === card.id ? committed : it,
+            ),
+          });
+        },
+      })
+      .finally(() => {
+        resizingRef.current = false;
+        setResizing(false);
+      });
+  };
 
   /**
    * Store the computed board (#Q2660): copy its tiles into stored cards in
@@ -764,7 +826,7 @@ const ProjectDashboard = (props: ProjectDashboardProps) => {
     duplicateAction.loading ||
     addAction.loading ||
     updateAction.loading ||
-    resizeAction.loading ||
+    resizing ||
     customizeAction.loading ||
     resetAction.loading ||
     presetAction.loading ||
@@ -902,7 +964,7 @@ const ProjectDashboard = (props: ProjectDashboardProps) => {
               setEditing(card);
               setCatalogueOpen(true);
             }}
-            onResize={(card, size) => void resizeAction.run(card, size)}
+            onResize={resizeCard}
             onDuplicate={(card) => void duplicateAction.run(card)}
             onRemove={(card) => void removeAction.run(card)}
             busy={busy}
