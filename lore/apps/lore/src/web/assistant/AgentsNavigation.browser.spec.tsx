@@ -1,0 +1,573 @@
+import { DialogProvider, SidebarProvider, Toaster } from "@alepha/ui";
+import { ChatFeedHub, ToolTrace } from "@lore/chat/web";
+import { projectFixture, virtualClientFake } from "@lore/core/testing";
+import {
+  AssistantSuggestionRegistry,
+  currentProjectAtom,
+  ElementReferenceRegistry,
+  I18n,
+  JobChildCardRegistry,
+  MemberFeedHub,
+  SpeechRecognitionProvider,
+} from "@lore/core/web";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { Alepha, z } from "alepha";
+import { AlephaDateTime } from "alepha/datetime";
+import { AlephaLogger } from "alepha/logger";
+import { AlephaContext, AlephaReact } from "alepha/react";
+import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
+import {
+  $page,
+  AlephaReactRouter,
+  NestedView,
+  ReactRouter,
+} from "alepha/react/router";
+import { currentUserAtom } from "alepha/security";
+import { LinkProvider } from "alepha/server/links";
+import { setupJsdomMocks } from "alepha/testing/react";
+import { afterEach, beforeAll, describe, it } from "vitest";
+
+import { AppI18n } from "../AppI18n.ts";
+import AgentsPage from "./AgentsPage.tsx";
+import AgentsSidebar from "./AgentsSidebar.tsx";
+import { assistantStatusAtom } from "./assistantOpenAtom.ts";
+import AssistantPanel from "./AssistantPanel.tsx";
+import { AssistantRouter } from "./AssistantRouter.ts";
+import { publishAssistantRuntime } from "./assistantRuntime.ts";
+import { clearSessionGroupOpenState } from "./groupAgentSessions.ts";
+
+const ROOM_A = "00000000-0000-4000-8000-0000000000a1";
+const ROOM_B = "00000000-0000-4000-8000-0000000000b2";
+const ROOM_JOB = "00000000-0000-4000-8000-0000000000c3";
+
+interface Deferred<T> {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+}
+
+const deferred = <T,>(): Deferred<T> => {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+};
+
+const makeSession = (title: string, agent = "lore") => ({
+  agent,
+  title,
+  model: "claude-sonnet-4-6",
+  availableModels: [],
+  source: "read" as const,
+  defaultSource: "read" as const,
+  sourceOverride: null,
+  modelOverride: null,
+  skills: [],
+  warm: false,
+  activeStatus: "idle" as const,
+});
+
+/**
+ * Agents mode session switching regression tests (#Q5667): verifies that when
+ * `listChatMessages` resolves faster than `AssistantRouter`'s route loader,
+ * clicking session B from session A transitions cleanly A -> B with no bounce
+ * back to A, no duplicate `listChatMessages` fetch, and no redundant
+ * `getAssistantStatus` round-trips within the same project.
+ */
+describe("AgentsNavigation (#Q5667)", () => {
+  beforeAll(() => {
+    setupJsdomMocks();
+  });
+
+  let alepha: Alepha | undefined;
+
+  afterEach(async () => {
+    cleanup();
+    clearSessionGroupOpenState();
+    publishAssistantRuntime(undefined);
+    await alepha?.stop();
+    alepha = undefined;
+  });
+
+  it("switches A -> B without bouncing back to A or fetching listChatMessages twice when the route loader is slower", async ({
+    expect,
+  }) => {
+    const now = new Date().toISOString();
+    const listMessageCalls: string[] = [];
+    let statusCalls = 0;
+    const pendingSessionLoaders = new Map<string, Deferred<unknown>[]>();
+
+    const nextLoaderDeferred = (roomId: string) => {
+      const d = deferred<unknown>();
+      const list = pendingSessionLoaders.get(roomId) ?? [];
+      list.push(d);
+      pendingSessionLoaders.set(roomId, list);
+      return d.promise;
+    };
+
+    const resolveSessionLoaders = async (roomId: string, title: string) => {
+      const list = pendingSessionLoaders.get(roomId) ?? [];
+      pendingSessionLoaders.delete(roomId);
+      await act(async () => {
+        for (const d of list) {
+          d.resolve(makeSession(title));
+        }
+        await Promise.resolve();
+      });
+    };
+
+    const project = projectFixture({
+      id: 1,
+      slug: "acme",
+      title: "Acme",
+      capabilities: ["chat"],
+    });
+
+    class FakeLinkProvider extends LinkProvider {
+      override client(): any {
+        return virtualClientFake({
+          getProjectBySlug: async () => ({
+            ...project,
+            member: undefined,
+            quests: [],
+          }),
+          countInbox: async () => ({ count: 0 }),
+          getAssistantStatus: async () => {
+            statusCalls += 1;
+            return {
+              enabled: true,
+              allowed: true,
+              jobsEnabled: false,
+              jobsAllowed: false,
+            };
+          },
+          listChatAgents: async () => [],
+          listAssistantConversations: async () => ({
+            items: [
+              {
+                id: ROOM_A,
+                title: "Session Alpha",
+                updatedAt: now,
+                agent: "lore",
+                status: "idle",
+                warm: false,
+                pinned: false,
+              },
+              {
+                id: ROOM_B,
+                title: "Session Beta",
+                updatedAt: now,
+                agent: "lore",
+                status: "idle",
+                warm: false,
+                pinned: false,
+              },
+            ],
+            hasMore: false,
+          }),
+          listChatMessages: async (args: { params: { roomId: string } }) => {
+            const roomId = args.params.roomId;
+            listMessageCalls.push(roomId);
+            return {
+              items: [
+                {
+                  id: `msg-${roomId}`,
+                  roomId,
+                  createdAt: now,
+                  authorId: "u1",
+                  body:
+                    roomId === ROOM_A ? "Hello from Alpha" : "Hello from Beta",
+                  mentions: [],
+                  references: [],
+                  reactions: [],
+                  attachments: [],
+                },
+              ],
+              hasMore: false,
+            };
+          },
+          getAssistantSession: async (args: {
+            query?: { roomId?: string };
+          }) => {
+            const roomId = args.query?.roomId;
+            if (roomId && (roomId === ROOM_A || roomId === ROOM_B)) {
+              return nextLoaderDeferred(roomId);
+            }
+            return makeSession("Lore");
+          },
+        });
+      }
+    }
+
+    class TestRouter extends AssistantRouter {
+      project = $page({
+        name: "project",
+        path: "/:projectSlug",
+      });
+      projectDashboard = $page({
+        name: "projectDashboard",
+        path: "/:projectSlug/dashboard",
+        component: () => null,
+      });
+      override projectAgents = $page({
+        name: "projectAgents",
+        parent: this.project,
+        path: "/agents",
+        component: () => null,
+        loader: async () => this.gate(),
+      }) as any;
+      override projectAgentNew = $page({
+        name: "projectAgentNew",
+        parent: this.project,
+        path: "/agents/new",
+        component: () => null,
+        loader: async () => this.gate(),
+      }) as any;
+      override projectAgentConversation = $page({
+        name: "projectAgentConversation",
+        parent: this.project,
+        path: "/agents/:conversationId",
+        schema: { params: z.object({ conversationId: z.text() }) },
+        component: () => null,
+        loader: async ({ params }) => this.gate(params.conversationId),
+      }) as any;
+    }
+
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter)
+      .with(ChatFeedHub)
+      .with(ToolTrace)
+      .with(MemberFeedHub)
+      .with(ElementReferenceRegistry)
+      .with(JobChildCardRegistry)
+      .with(SpeechRecognitionProvider)
+      .with(AssistantSuggestionRegistry);
+    alepha.inject(TestRouter);
+    alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.store.set(currentUserAtom, {
+      id: "00000000-0000-4000-8000-000000000001",
+      email: "owner@example.app",
+      name: "owner",
+      roles: ["admin"],
+    });
+    alepha.store.set(currentProjectAtom, project);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    const router = alepha.inject(ReactRouter);
+    await router.push("/acme/agents/new");
+
+    const view = render(
+      <AlephaContext.Provider value={alepha}>
+        <DialogProvider>
+          <Toaster />
+          <SidebarProvider>
+            <AssistantPanel />
+            <AgentsSidebar />
+            <AgentsPage />
+          </SidebarProvider>
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+
+    const ui = within(view.container);
+    const rowA = await ui.findByText("Session Alpha");
+    const rowB = await ui.findByText("Session Beta");
+    const statusCallsBeforeClicks = statusCalls;
+    expect(alepha.store.get(assistantStatusAtom)?.projectId).toBe(1);
+
+    // 1. From /agents/new, click session A while its route loader is slow.
+    fireEvent.click(rowA);
+
+    // Fast listChatMessages(A) resolves BEFORE getAssistantSession(A).
+    await waitFor(() => {
+      expect(ui.getAllByText("Hello from Alpha").length).toBeGreaterThan(0);
+    });
+    expect(listMessageCalls).toEqual([ROOM_A]);
+
+    // Now the route loader for A finishes and commits /agents/:ROOM_A.
+    await resolveSessionLoaders(ROOM_A, "Session Alpha");
+    await waitFor(() => {
+      expect(router.pathname).toBe(`/acme/agents/${ROOM_A}`);
+    });
+    expect(listMessageCalls).toEqual([ROOM_A]);
+
+    // 2. Click session B while its route loader is held pending.
+    fireEvent.click(rowB);
+
+    // Fast listChatMessages(B) resolves BEFORE /agents/:ROOM_B commits.
+    await waitFor(() => {
+      expect(ui.getAllByText("Hello from Beta").length).toBeGreaterThan(0);
+    });
+    const btnB = rowB.closest("button")!;
+    const btnA = rowA.closest("button")!;
+    expect(btnB.getAttribute("aria-current")).toBe("page");
+    expect(btnA.getAttribute("aria-current")).toBeNull();
+
+    // Critical check: no bounce back to A while URL is still /agents/:ROOM_A.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(ui.getAllByText("Hello from Beta").length).toBeGreaterThan(0);
+    expect(btnB.getAttribute("aria-current")).toBe("page");
+    expect(listMessageCalls).toEqual([ROOM_A, ROOM_B]);
+
+    // Now the route loader for B finishes and commits /agents/:ROOM_B.
+    await resolveSessionLoaders(ROOM_B, "Session Beta");
+    await waitFor(() => {
+      expect(router.pathname).toBe(`/acme/agents/${ROOM_B}`);
+    });
+    expect(ui.getAllByText("Hello from Beta").length).toBeGreaterThan(0);
+    expect(btnB.getAttribute("aria-current")).toBe("page");
+
+    // No duplicate listChatMessages(B), and no redundant getAssistantStatus on A -> B.
+    expect(listMessageCalls).toEqual([ROOM_A, ROOM_B]);
+    expect(statusCalls).toBe(statusCallsBeforeClicks);
+
+    // 3. Clicking + New session from /agents/:ROOM_B does not bounce back to B.
+    fireEvent.click(ui.getByTestId("assistant-harness-new-session"));
+    await waitFor(() => {
+      expect(router.pathname).toBe("/acme/agents/new");
+    });
+    expect(listMessageCalls).toEqual([ROOM_A, ROOM_B]);
+  });
+
+  it("syncs selected agent when navigating by URL across agents while messages are in flight", async ({
+    expect,
+  }) => {
+    const now = new Date().toISOString();
+    const jobMessagesDeferred = deferred<{
+      items: Array<{
+        id: string;
+        roomId: string;
+        createdAt: string;
+        authorId: string;
+        body: string;
+        mentions: [];
+        references: [];
+        reactions: [];
+        attachments: [];
+      }>;
+      hasMore: boolean;
+    }>();
+
+    const project = projectFixture({
+      id: 1,
+      slug: "acme",
+      title: "Acme",
+      capabilities: ["chat", "prompts"],
+    });
+
+    class FakeLinkProvider extends LinkProvider {
+      override client(): any {
+        return virtualClientFake({
+          getProjectBySlug: async () => ({
+            ...project,
+            member: undefined,
+            quests: [],
+          }),
+          countInbox: async () => ({ count: 0 }),
+          getAssistantStatus: async () => ({
+            enabled: true,
+            allowed: true,
+            jobsEnabled: true,
+            jobsAllowed: true,
+          }),
+          listChatAgents: async () => [],
+          listAssistantConversations: async (args: {
+            query?: { agentId?: string };
+          }) => ({
+            items:
+              args.query?.agentId === "job"
+                ? [
+                    {
+                      id: ROOM_JOB,
+                      title: "Nightly Job",
+                      updatedAt: now,
+                      agent: "job",
+                      status: "idle",
+                      warm: false,
+                      pinned: false,
+                    },
+                  ]
+                : [
+                    {
+                      id: ROOM_A,
+                      title: "Session Alpha",
+                      updatedAt: now,
+                      agent: "lore",
+                      status: "idle",
+                      warm: false,
+                      pinned: false,
+                    },
+                  ],
+            hasMore: false,
+          }),
+          listChatMessages: async (args: { params: { roomId: string } }) => {
+            if (args.params.roomId === ROOM_JOB) {
+              return jobMessagesDeferred.promise;
+            }
+            return {
+              items: [
+                {
+                  id: `msg-${args.params.roomId}`,
+                  roomId: args.params.roomId,
+                  createdAt: now,
+                  authorId: "u1",
+                  body: "Hello from Alpha",
+                  mentions: [],
+                  references: [],
+                  reactions: [],
+                  attachments: [],
+                },
+              ],
+              hasMore: false,
+            };
+          },
+          getAssistantSession: async (args: {
+            query?: { roomId?: string; agentId?: string };
+          }) => {
+            if (
+              args.query?.roomId === ROOM_JOB ||
+              args.query?.agentId === "job"
+            ) {
+              return makeSession("Nightly Job", "job");
+            }
+            return makeSession("Session Alpha", "lore");
+          },
+        });
+      }
+    }
+
+    class TestRouter extends AssistantRouter {
+      project = $page({
+        name: "project",
+        path: "/:projectSlug",
+      });
+      projectDashboard = $page({
+        name: "projectDashboard",
+        path: "/:projectSlug/dashboard",
+        component: () => null,
+      });
+      override projectAgents = $page({
+        name: "projectAgents",
+        parent: this.project,
+        path: "/agents",
+        component: AgentsPage,
+        loader: async () => this.gate(),
+      }) as any;
+      override projectAgentNew = $page({
+        name: "projectAgentNew",
+        parent: this.project,
+        path: "/agents/new",
+        component: AgentsPage,
+        loader: async () => this.gate(),
+      }) as any;
+      override projectAgentConversation = $page({
+        name: "projectAgentConversation",
+        parent: this.project,
+        path: "/agents/:conversationId",
+        schema: { params: z.object({ conversationId: z.text() }) },
+        component: AgentsPage,
+        loader: async ({ params }) => this.gate(params.conversationId),
+      }) as any;
+    }
+
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter)
+      .with(ChatFeedHub)
+      .with(ToolTrace)
+      .with(MemberFeedHub)
+      .with(ElementReferenceRegistry)
+      .with(JobChildCardRegistry)
+      .with(SpeechRecognitionProvider)
+      .with(AssistantSuggestionRegistry);
+    alepha.inject(TestRouter);
+    alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.store.set(currentUserAtom, {
+      id: "00000000-0000-4000-8000-000000000001",
+      email: "owner@example.app",
+      name: "owner",
+      roles: ["admin"],
+    });
+    alepha.store.set(currentProjectAtom, project);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    const router = alepha.inject(ReactRouter);
+    await router.push(`/acme/agents/${ROOM_A}`);
+
+    const view = render(
+      <AlephaContext.Provider value={alepha}>
+        <DialogProvider>
+          <Toaster />
+          <SidebarProvider>
+            <AssistantPanel />
+            <AgentsSidebar />
+            <NestedView />
+          </SidebarProvider>
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+
+    const ui = within(view.container);
+    await waitFor(() => {
+      expect(ui.getAllByText("Hello from Alpha").length).toBeGreaterThan(0);
+    });
+
+    // Navigate directly by URL to a Job session while its messages are still pending.
+    await act(async () => {
+      await router.push(`/acme/agents/${ROOM_JOB}`);
+    });
+
+    // The sidebar switches to the Job bot immediately from the route loader's session
+    // instead of locking `syncedConversationRef` to the stale "lore" agent.
+    await waitFor(() => {
+      expect(ui.getAllByText("Nightly Job").length).toBeGreaterThan(0);
+    });
+
+    // Resolving the job session messages displays its transcript cleanly.
+    await act(async () => {
+      jobMessagesDeferred.resolve({
+        items: [
+          {
+            id: `msg-${ROOM_JOB}`,
+            roomId: ROOM_JOB,
+            createdAt: now,
+            authorId: "u1",
+            body: "Hello from Job",
+            mentions: [],
+            references: [],
+            reactions: [],
+            attachments: [],
+          },
+        ],
+        hasMore: false,
+      });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(ui.getAllByText("Hello from Job").length).toBeGreaterThan(0);
+    });
+  });
+});

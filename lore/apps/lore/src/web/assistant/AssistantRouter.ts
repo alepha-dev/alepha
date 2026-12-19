@@ -76,21 +76,33 @@ export class AssistantRouter {
       throw new NotFoundError("Agents is not enabled for this project");
     }
 
-    const status = await this.assistantApi.getAssistantStatus({
-      params: { projectId: project.id },
-    });
-    this.alepha.store.set(assistantStatusAtom, {
-      projectId: project.id,
-      enabled: status.enabled,
-      allowed: status.allowed,
-      jobsEnabled: Boolean(status.jobsEnabled),
-      jobsAllowed: Boolean(status.jobsAllowed),
-    });
-    const chatAllowed = chatOn && status.enabled && status.allowed;
-    const jobsAllowed =
-      promptsOn && Boolean(status.jobsEnabled) && Boolean(status.jobsAllowed);
-    if (!chatAllowed && !jobsAllowed) {
-      throw new NotFoundError("Agents is not available for this project");
+    // Reuse the cached project assistant status when already verified for this
+    // project so switching between conversations avoids a redundant sequential
+    // `getAssistantStatus` round-trip before `getAssistantSession` (#Q5667).
+    const cachedStatus = this.alepha.store.get(assistantStatusAtom);
+    const cachedUsable =
+      cachedStatus?.projectId === project.id &&
+      ((chatOn && cachedStatus.enabled && cachedStatus.allowed) ||
+        (promptsOn &&
+          Boolean(cachedStatus.jobsEnabled) &&
+          Boolean(cachedStatus.jobsAllowed)));
+    if (!cachedUsable) {
+      const status = await this.assistantApi.getAssistantStatus({
+        params: { projectId: project.id },
+      });
+      this.alepha.store.set(assistantStatusAtom, {
+        projectId: project.id,
+        enabled: status.enabled,
+        allowed: status.allowed,
+        jobsEnabled: Boolean(status.jobsEnabled),
+        jobsAllowed: Boolean(status.jobsAllowed),
+      });
+      const chatAllowed = chatOn && status.enabled && status.allowed;
+      const jobsAllowed =
+        promptsOn && Boolean(status.jobsEnabled) && Boolean(status.jobsAllowed);
+      if (!chatAllowed && !jobsAllowed) {
+        throw new NotFoundError("Agents is not available for this project");
+      }
     }
 
     if (conversationId !== undefined) {
