@@ -30,6 +30,7 @@ import { machineProjects } from "../entities/machineProjects.ts";
 import { type Machine, machines } from "../entities/machines.ts";
 import { projects } from "../entities/projects.ts";
 import { BayUpgrade } from "../schemas/BayUpgrade.ts";
+import type { BorrowableMachine } from "../schemas/borrowableMachineSchema.ts";
 import { HOST_SLUG_PATTERN } from "../schemas/hostSlugSchema.ts";
 import type { MachineCommandListQuery } from "../schemas/machineCommandListQuerySchema.ts";
 import type {
@@ -50,6 +51,7 @@ import { HostJobService, type MachineRunners } from "./HostJobService.ts";
 import { MachineCommandService } from "./MachineCommandService.ts";
 import { MachineService } from "./MachineService.ts";
 import { MachineUsageRegistry } from "./MachineUsageRegistry.ts";
+import { ProjectMembershipService } from "./ProjectMembershipService.ts";
 import { ProjectSecurityService } from "./ProjectSecurityService.ts";
 
 type Tree = Record<string, unknown>;
@@ -79,6 +81,7 @@ export class MachineConsoleService {
   protected readonly usage = $inject(MachineUsageRegistry);
   protected readonly agentHosts = $inject(AgentHostService);
   protected readonly hostJobs = $inject(HostJobs);
+  protected readonly memberships = $inject(ProjectMembershipService);
 
   constructor() {
     // A job still queued or running on the machine holds it.
@@ -129,6 +132,113 @@ export class MachineConsoleService {
       projectIds: resource.projectIds.filter((id) => readable.has(id)),
       summary: summaries.get(resource.id)!,
     }));
+  }
+
+  /**
+   * Machines owned by other projects where the caller holds `machine:lend`
+   * (on top of `machine:lend` in `projectId`) and that are not yet attached
+   * to `projectId` (#Q5656).
+   */
+  async listBorrowable(
+    projectId: number,
+    user: UserAccountToken,
+  ): Promise<BorrowableMachine[]> {
+    await this.projectSecurity.assertRankIn(
+      projectId,
+      "machine:lend",
+      user,
+      "the borrower",
+    );
+    const otherProjects = await this.memberships.listProjectsOf(
+      user.id,
+      (all) =>
+        all.filter(
+          (project) => !project.archivedAt && project.id !== projectId,
+        ),
+    );
+    if (!otherProjects.length) return [];
+
+    const allowedHomes = new Map<
+      number,
+      { id: number; slug: string; title: string }
+    >();
+    for (const project of otherProjects) {
+      const org = await this.projectSecurity
+        .organizationIdOf(project.id)
+        .catch(() => undefined);
+      if (org && (await this.ranks.can(org, "machine:lend", user))) {
+        allowedHomes.set(project.id, {
+          id: project.id,
+          slug: project.slug ?? String(project.id),
+          title: project.title,
+        });
+      }
+    }
+    if (!allowedHomes.size) return [];
+
+    const [candidates, existingLoans] = await Promise.all([
+      this.machines.findMany({
+        where: { projectId: { inArray: [...allowedHomes.keys()] } },
+        orderBy: [{ column: "createdAt", direction: "desc" }],
+      }),
+      this.loans.findMany({
+        where: { projectId: { eq: projectId } },
+      }),
+    ]);
+
+    const attached = new Set(existingLoans.map((loan) => loan.machineId));
+    const available = candidates.filter((machine) => !attached.has(machine.id));
+    if (!available.length) return [];
+
+    const inventories = await this.inventories.findMany({
+      where: { machineId: { inArray: available.map((m) => m.id) } },
+    });
+    const inventoryByMachine = new Map(
+      inventories.map((inv) => [
+        inv.machineId,
+        (inv.data ?? {}) as Record<string, unknown>,
+      ]),
+    );
+
+    const items: BorrowableMachine[] = available.map((machine) => {
+      const home = allowedHomes.get(machine.projectId)!;
+      const data = inventoryByMachine.get(machine.id) ?? {};
+      const hardware =
+        typeof data.cpus === "number" || typeof data.memoryTotal === "number"
+          ? {
+              ...(typeof data.cpus === "number" ? { cpus: data.cpus } : {}),
+              ...(typeof data.cpuModel === "string"
+                ? { cpuModel: data.cpuModel }
+                : {}),
+              ...(typeof data.memoryTotal === "number"
+                ? { memoryTotal: data.memoryTotal }
+                : {}),
+            }
+          : undefined;
+      return {
+        id: machine.id,
+        slug: machine.slug,
+        ...(machine.label ? { label: machine.label } : {}),
+        homeProjectId: home.id,
+        homeProjectSlug: home.slug,
+        homeProjectTitle: home.title,
+        online: this.service.isOnline(machine),
+        enrolled: Boolean(machine.secretHash),
+        ...(machine.version ? { version: machine.version } : {}),
+        ...(machine.platform ? { platform: machine.platform } : {}),
+        ...(machine.arch ? { arch: machine.arch } : {}),
+        modules: machine.modules ?? [],
+        ...(hardware ? { hardware } : {}),
+      };
+    });
+
+    items.sort((a, b) => {
+      if (a.online !== b.online) return Number(b.online) - Number(a.online);
+      const byProject = a.homeProjectTitle.localeCompare(b.homeProjectTitle);
+      if (byProject !== 0) return byProject;
+      return a.slug.localeCompare(b.slug);
+    });
+    return items;
   }
 
   /** Of `projectIds`, those whose `project:read` the caller holds. */

@@ -80,6 +80,11 @@ describe("primitive data-slots", () => {
       "card-title",
     ],
     "core/Checkbox.tsx": ["checkbox", "checkbox-indicator"],
+    "core/ChoiceDialog.tsx": [
+      "choice-dialog-option",
+      "choice-dialog-options",
+      "choice-dialog-panel",
+    ],
     "core/Collapsible.tsx": [
       "collapsible",
       "collapsible-chevron",

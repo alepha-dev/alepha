@@ -60,6 +60,38 @@ const world = {
   lentCan: undefined as
     | { update: boolean; delete: boolean; lend: boolean }
     | undefined,
+  borrowable: [
+    {
+      id: "00000000-0000-4000-8000-0000000000e1",
+      slug: "paris-edge",
+      label: "Paris primary",
+      homeProjectId: 9,
+      homeProjectSlug: "infra",
+      homeProjectTitle: "Infra",
+      online: true,
+      enrolled: true,
+      version: "1.4.0",
+      platform: "linux",
+      arch: "x64",
+      modules: ["apps", "runners"],
+      hardware: {
+        cpus: 8,
+        memoryTotal: 17179869184,
+      },
+    },
+    {
+      id: "00000000-0000-4000-8000-0000000000e2",
+      slug: "berlin-worker",
+      homeProjectId: 11,
+      homeProjectSlug: "ops",
+      homeProjectTitle: "Ops",
+      online: false,
+      enrolled: true,
+      platform: "linux",
+      arch: "arm64",
+      modules: ["metrics"],
+    },
+  ] as Array<Record<string, unknown>>,
 };
 
 class FakeLinkProvider extends LinkProvider {
@@ -343,6 +375,10 @@ class FakeLinkProvider extends LinkProvider {
         enrolmentToken: "mch_enr_secret",
         enrolmentExpiresAt: "2026-12-13T11:00:00.000Z",
       }),
+      listBorrowableMachines: async () => ({
+        items: world.borrowable,
+      }),
+      lendMachine: record("lendMachine", machine({ slug: "paris-edge" })),
     });
   }
 }
@@ -364,6 +400,38 @@ describe("ProjectSettingsMachinesPage", () => {
     localStorage.clear();
     world.calls = [];
     world.lentCan = undefined;
+    world.borrowable = [
+      {
+        id: "00000000-0000-4000-8000-0000000000e1",
+        slug: "paris-edge",
+        label: "Paris primary",
+        homeProjectId: 9,
+        homeProjectSlug: "infra",
+        homeProjectTitle: "Infra",
+        online: true,
+        enrolled: true,
+        version: "1.4.0",
+        platform: "linux",
+        arch: "x64",
+        modules: ["apps", "runners"],
+        hardware: {
+          cpus: 8,
+          memoryTotal: 17179869184,
+        },
+      },
+      {
+        id: "00000000-0000-4000-8000-0000000000e2",
+        slug: "berlin-worker",
+        homeProjectId: 11,
+        homeProjectSlug: "ops",
+        homeProjectTitle: "Ops",
+        online: false,
+        enrolled: true,
+        platform: "linux",
+        arch: "arm64",
+        modules: ["metrics"],
+      },
+    ];
     await alepha?.stop();
     alepha = undefined;
   });
@@ -371,6 +439,7 @@ describe("ProjectSettingsMachinesPage", () => {
   const show = async (
     lang: "en" | "fr" = "en",
     query?: Record<string, string>,
+    permissions?: string[],
   ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
@@ -397,7 +466,12 @@ describe("ProjectSettingsMachinesPage", () => {
     }
     alepha.store.set(
       currentProjectAtom,
-      projectFixture({ id: 7, title: "Acme", slug: "acme" }),
+      projectFixture({
+        id: 7,
+        title: "Acme",
+        slug: "acme",
+        ...(permissions ? { permissions } : {}),
+      }),
     );
     render(
       <AlephaContext.Provider value={alepha}>
@@ -896,5 +970,95 @@ describe("ProjectSettingsMachinesPage", () => {
     await show("fr");
     expect(rowOf("ovh-2").textContent).toContain("En ligne");
     expect(rowOf("box").textContent).toContain("Prêtée par infra");
+  });
+
+  describe("Add a machine two-choice dialog (#Q5656)", () => {
+    it("borrows a machine from another project via Control select with rich details", async ({
+      expect,
+    }) => {
+      await show();
+      fireEvent.click(screen.getByRole("button", { name: "Add a machine" }));
+      await screen.findByTestId("machine-add-dialog");
+
+      const borrowChoice = screen.getByTestId("machine-add-choice-borrow");
+      fireEvent.click(borrowChoice);
+      expect(borrowChoice.getAttribute("aria-checked")).toBe("true");
+
+      // Open the Control select dropdown and verify rich metadata is shown.
+      const trigger = await screen.findByRole("combobox");
+      fireEvent.click(trigger);
+
+      const option = await screen.findByRole("option", {
+        name: /paris-edge/i,
+      });
+      expect(option.textContent).toContain("Paris primary");
+      expect(option.textContent).toContain("Infra");
+      expect(option.textContent).toContain("Online");
+      expect(option.textContent).toContain("linux/x64");
+      expect(option.textContent).toContain("apps, runners");
+
+      fireEvent.click(option);
+      const preview = await screen.findByTestId("machine-borrow-preview");
+      expect(preview.textContent).toContain("paris-edge");
+      expect(preview.textContent).toContain("Home: Infra");
+
+      fireEvent.click(screen.getByTestId("choice-dialog-confirm"));
+      await waitFor(() => {
+        expect(world.calls).toContainEqual({
+          action: "lendMachine",
+          request: {
+            params: {
+              projectId: 9,
+              machine: "00000000-0000-4000-8000-0000000000e1",
+            },
+            body: { projectId: 7 },
+          },
+        });
+      });
+    });
+
+    it("shows an empty state when no borrowable machines exist", async ({
+      expect,
+    }) => {
+      world.borrowable = [];
+      await show();
+      fireEvent.click(screen.getByRole("button", { name: "Add a machine" }));
+      await screen.findByTestId("machine-add-dialog");
+      fireEvent.click(screen.getByTestId("machine-add-choice-borrow"));
+
+      expect(await screen.findByTestId("machine-borrow-empty")).toBeTruthy();
+      expect(
+        screen.getByTestId("choice-dialog-confirm").hasAttribute("disabled"),
+      ).toBe(true);
+    });
+
+    it("gates toolbar button and choices on machine:create vs machine:lend", async ({
+      expect,
+    }) => {
+      // Only machine:lend -> button enabled, Create disabled, Borrow active.
+      await show("en", undefined, ["machine:read", "machine:lend"]);
+      const addBtn = screen.getByRole("button", { name: "Add a machine" });
+      expect(addBtn.hasAttribute("disabled")).toBe(false);
+      fireEvent.click(addBtn);
+      await screen.findByTestId("machine-add-dialog");
+      expect(
+        screen
+          .getByTestId("machine-add-choice-create")
+          .hasAttribute("disabled"),
+      ).toBe(true);
+      expect(
+        screen
+          .getByTestId("machine-add-choice-borrow")
+          .getAttribute("aria-checked"),
+      ).toBe("true");
+    });
+
+    it("disables Add a machine when neither machine:create nor machine:lend is granted", async ({
+      expect,
+    }) => {
+      await show("en", undefined, ["machine:read"]);
+      const addBtn = screen.getByRole("button", { name: "Add a machine" });
+      expect(addBtn.hasAttribute("disabled")).toBe(true);
+    });
   });
 });
