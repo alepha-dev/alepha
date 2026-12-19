@@ -1,8 +1,9 @@
 import { $inject, Alepha } from "alepha";
-import { $command } from "alepha/command";
+import { $command, type RunnerMethod } from "alepha/command";
 import { FileSystemProvider } from "alepha/system";
 
 import { checkOptions } from "../atoms/checkOptions.ts";
+import { type VerifyTask, verifyOptions } from "../atoms/verifyOptions.ts";
 import { AlephaCliUtils } from "../services/AlephaCliUtils.ts";
 import { PackageManagerUtils } from "../services/PackageManagerUtils.ts";
 
@@ -49,24 +50,61 @@ export class VerifyCommand {
    * - Build the project (skipped for Expo projects)
    * - Clean the project again
    */
+  protected async runVerifyTask(
+    run: RunnerMethod,
+    task: VerifyTask,
+  ): Promise<void> {
+    if (typeof task === "string") {
+      await run(task);
+    } else {
+      await run(task.run, { alias: task.name });
+    }
+  }
+
   public readonly verify = $command({
     name: "verify",
     description: "Verify the Alepha project",
     handler: async ({ root, run }) => {
-      await run("alepha clean");
-      await run("alepha lint");
+      const cfg = this.alepha.store.get(verifyOptions) ?? {};
+
+      if (cfg.steps) {
+        for (const task of cfg.steps) {
+          await this.runVerifyTask(run, task);
+        }
+        return;
+      }
+
+      if (cfg.before) {
+        for (const task of cfg.before) {
+          await this.runVerifyTask(run, task);
+        }
+      }
+
+      if (cfg.clean !== false) {
+        await run("alepha clean");
+      }
+
+      if (cfg.lint !== false) {
+        await run("alepha lint");
+      }
 
       // Between lint and typecheck: a convention finding is cheaper to read
       // than a type error, and often explains one. On in every app, an
       // upgraded one included, with no key to opt in: only `check: false`
-      // removes the step, and `alepha check` typed by hand still runs.
-      if (this.alepha.store.get(checkOptions)?.enabled !== false) {
+      // (or `verify.check: false`) removes the step, and `alepha check` typed
+      // by hand still runs.
+      if (
+        cfg.check !== false &&
+        this.alepha.store.get(checkOptions)?.enabled !== false
+      ) {
         await run("alepha check");
       }
 
-      await run("alepha typecheck");
+      if (cfg.typecheck !== false) {
+        await run("alepha typecheck");
+      }
 
-      if (await this.hasTests(root)) {
+      if (cfg.test !== false && (await this.hasTests(root))) {
         await run("alepha test");
       }
 
@@ -77,13 +115,24 @@ export class VerifyCommand {
       // and 500s on its first query) was waved through. The command itself
       // returns cleanly when the app has no database, so there is nothing
       // left for a gate to protect.
-      await run("alepha db migrations check");
+      if (cfg.migrations !== false) {
+        await run("alepha db migrations check");
+      }
 
       const isExpo = await this.pm.hasExpo(root);
-      if (!isExpo) {
+      if (cfg.build !== false && !isExpo) {
         await run("alepha build");
       }
-      await run("alepha clean");
+
+      if (cfg.clean !== false) {
+        await run("alepha clean");
+      }
+
+      if (cfg.after) {
+        for (const task of cfg.after) {
+          await this.runVerifyTask(run, task);
+        }
+      }
     },
   });
 }

@@ -11,6 +11,7 @@ import {
   lintOptions,
   metaOptions,
   testOptions,
+  verifyOptions,
   viteOptions,
 } from "alepha/cli";
 
@@ -40,6 +41,7 @@ export class CliConfigValidator {
       fmt: StrictConfigSchema.from(fmtOptions.schema).optional(),
       vite: StrictConfigSchema.from(viteOptions.schema).optional(),
       test: StrictConfigSchema.from(testOptions.schema).optional(),
+      verify: StrictConfigSchema.from(verifyOptions.schema).optional(),
       desktop: StrictConfigSchema.from(desktopOptions.schema).optional(),
       image: StrictConfigSchema.from(imageOptions.schema).optional(),
       meta: StrictConfigSchema.from(metaOptions.schema).optional(),
