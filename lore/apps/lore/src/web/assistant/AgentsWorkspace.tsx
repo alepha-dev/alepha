@@ -42,7 +42,7 @@ const AgentsWorkspace = (props: AgentsWorkspaceProps) => {
   return (
     <div
       data-testid="agents-workspace"
-      className="relative flex h-full min-h-0 flex-1 overflow-hidden"
+      className="bg-background relative flex h-full min-h-0 flex-1 overflow-hidden"
     >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <header

@@ -93,6 +93,11 @@ describe("Agents workspace layout (#Q5420, #Q5579)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByTestId("ai-chat-fullscreen")).toBeNull();
 
+    // Solid TopBar-matching background covering .lore-page-dots (#Q5638).
+    expect(screen.getByTestId("agents-workspace").className).toContain(
+      "bg-background",
+    );
+
     // 44px toolbar with title and plain-text live session strip (machine · model).
     const topbar = screen.getByTestId("assistant-harness-topbar");
     expect(topbar.className).toContain("h-11");
