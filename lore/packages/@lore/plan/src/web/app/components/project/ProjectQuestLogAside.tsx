@@ -44,7 +44,7 @@ const ProjectQuestLogAside = () => {
   return (
     <div
       data-testid="quest-log"
-      className="chrome relative hidden min-h-0 shrink-0 lg:flex"
+      className="bg-background relative hidden min-h-0 shrink-0 lg:flex"
       style={{ width }}
     >
       {/* The list is the lazy part; the frame around it already holds its

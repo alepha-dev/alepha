@@ -60,7 +60,9 @@ describe("ProjectQuestLogAside", () => {
     const app = await mount();
 
     expect(app.store.get(questLogCollapsedAtom).collapsed).toBe(true);
-    expect(await screen.findByTestId("quest-log-rail")).toBeDefined();
+    const rail = await screen.findByTestId("quest-log-rail");
+    expect(rail).toBeDefined();
+    expect(rail.className).toContain("bg-background");
     expect(screen.queryByTestId("quest-log")).toBeNull();
   });
 
@@ -70,7 +72,10 @@ describe("ProjectQuestLogAside", () => {
     fireEvent.click(await screen.findByTestId("quest-log-rail"));
 
     expect(app.store.get(questLogCollapsedAtom).collapsed).toBe(false);
-    expect(await screen.findByTestId("quest-log")).toBeDefined();
+    const pane = await screen.findByTestId("quest-log");
+    expect(pane).toBeDefined();
+    expect(pane.className).toContain("bg-background");
+    expect(pane.className).not.toContain("chrome");
     expect(decodeURIComponent(document.cookie)).toContain('"collapsed":false');
   });
 
@@ -78,7 +83,10 @@ describe("ProjectQuestLogAside", () => {
     const app = await mount({ collapsed: false });
 
     expect(app.store.get(questLogCollapsedAtom).collapsed).toBe(false);
-    expect(await screen.findByTestId("quest-log")).toBeDefined();
+    const pane = await screen.findByTestId("quest-log");
+    expect(pane).toBeDefined();
+    expect(pane.className).toContain("bg-background");
+    expect(pane.className).not.toContain("chrome");
     expect(screen.queryByTestId("quest-log-rail")).toBeNull();
   });
 });
