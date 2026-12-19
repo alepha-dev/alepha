@@ -50,6 +50,50 @@ describe("ciLogParser (#Q5508)", () => {
     });
   });
 
+  it("parses nested ::substep:: markers inside a ::group:: block (#Q5708)", ({
+    expect,
+  }) => {
+    const stdout = [
+      "::group::0:Verify",
+      "::substep::start:alepha lint",
+      "Starting 'alepha lint' ...",
+      "Finished 'alepha lint' after 0.4s",
+      "::substep::end:0:412",
+      "::substep::start:alepha test",
+      "Starting 'alepha test' ...",
+      "FAIL src/foo.spec.ts",
+      "::substep::end:1:920",
+      "Total time: 1.3s",
+      "::endgroup::0:1:1350",
+      "",
+    ].join("\n");
+
+    const parsed = parseCiStepLogs(stdout);
+    expect(parsed.steps).toHaveLength(1);
+    expect(parsed.steps[0]?.lines).toEqual(["Total time: 1.3s"]);
+    expect(parsed.steps[0]?.subSteps).toEqual([
+      {
+        index: 0,
+        name: "alepha lint",
+        lines: [
+          "Starting 'alepha lint' ...",
+          "Finished 'alepha lint' after 0.4s",
+        ],
+        status: "succeeded",
+        exitCode: 0,
+        durationMs: 412,
+      },
+      {
+        index: 1,
+        name: "alepha test",
+        lines: ["Starting 'alepha test' ...", "FAIL src/foo.spec.ts"],
+        status: "failed",
+        exitCode: 1,
+        durationMs: 920,
+      },
+    ]);
+  });
+
   it("formats durations cleanly", ({ expect }) => {
     expect(formatCiDuration(null)).toBe("—");
     expect(formatCiDuration(350)).toBe("350ms");
