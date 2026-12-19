@@ -54,6 +54,14 @@ declare module "alepha" {
       machineId: string;
     };
     /**
+     * A machine persisted an `inventory` frame carrying its capabilities and
+     * runner pool (#Q5628): listeners (such as Lore CI's scheduler) may
+     * immediately dispatch queued work without waiting for the sweep cron.
+     */
+    "machine:inventory": {
+      machineId: string;
+    };
+    /**
      * A new log chunk was stored for a running host job (#Q4893): chat
      * sessions consume stdout past their saved offset to stream and finalize
      * turns while the job stays live.

@@ -141,6 +141,14 @@ export class MachineSocketController {
           return;
         case "inventory":
           await this.service.recordInventory(machine, message);
+          await this.alepha.events
+            .emit("machine:inventory", { machineId: machine.id })
+            .catch((error) =>
+              this.log.warn("machine:inventory hook failed", {
+                machineId: machine.id,
+                error,
+              }),
+            );
           return;
         case "config-ack":
           await this.service.configAcked(machine, message);
