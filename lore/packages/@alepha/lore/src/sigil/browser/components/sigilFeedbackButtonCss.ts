@@ -63,6 +63,10 @@ ${themeVariables(SIGIL_FEEDBACK_THEME_COLORS[SIGIL_FEEDBACK_THEME_DEFAULT])}
   letter-spacing: 0.01em;
   text-transform: none;
   white-space: nowrap;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
   box-shadow:
     inset 0 0 0 1px var(--fb-edge),
@@ -145,6 +149,41 @@ button.alepha-sigil-fb[data-shape="tab"][data-side="left"] {
   left: 0;
   border-radius: 8px 0 0 8px;
   transform: translateY(-50%) rotate(180deg);
+}
+
+button.alepha-sigil-fb[data-shape][data-positioned="true"] {
+  right: auto;
+  bottom: auto;
+}
+button.alepha-sigil-fb[data-shape="tab"][data-positioned="true"],
+button.alepha-sigil-fb[data-shape="tab"][data-positioned="true"]:hover,
+button.alepha-sigil-fb[data-shape="tab"][data-positioned="true"]:active {
+  transform: none;
+  border-radius: 8px;
+}
+button.alepha-sigil-fb[data-shape="tab"][data-side="left"][data-positioned="true"],
+button.alepha-sigil-fb[data-shape="tab"][data-side="left"][data-positioned="true"]:hover,
+button.alepha-sigil-fb[data-shape="tab"][data-side="left"][data-positioned="true"]:active {
+  transform: rotate(180deg);
+  border-radius: 8px;
+}
+
+button.alepha-sigil-fb[data-shape][data-dragging="true"],
+button.alepha-sigil-fb[data-shape][data-dragging="true"]:hover,
+button.alepha-sigil-fb[data-shape][data-dragging="true"]:active {
+  cursor: grabbing;
+  touch-action: none;
+  transition: none;
+  transform: scale(1.06);
+  box-shadow:
+    inset 0 0 0 1px var(--fb-edge),
+    0 0 0 3px var(--fb-ring),
+    0 12px 28px -4px rgba(0, 0, 0, 0.35);
+}
+button.alepha-sigil-fb[data-shape="tab"][data-side="left"][data-dragging="true"],
+button.alepha-sigil-fb[data-shape="tab"][data-side="left"][data-dragging="true"]:hover,
+button.alepha-sigil-fb[data-shape="tab"][data-side="left"][data-dragging="true"]:active {
+  transform: rotate(180deg) scale(1.06);
 }
 
 div.alepha-sigil-fb-thanks[data-shape] {
