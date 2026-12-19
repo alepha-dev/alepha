@@ -19,8 +19,7 @@ test.describe("accessibility tree", () => {
       - button "Collapse sidebar"
       - navigation "breadcrumb":
         - list:
-          - listitem:
-            - link "Blocks"
+          - listitem: Blocks
           - listitem:
             - link "Buttons"
       - button "Search"
