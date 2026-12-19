@@ -53,14 +53,15 @@ export class GitRepositoryController {
     handler: async ({ params, query, url, user }) => {
       await this.access.assertRepositories(params.projectId);
       const base = this.repositories.baseUrl(url);
-      const rows = await this.access.readable(
-        await this.repositories.list(params.projectId),
-        user,
-      );
+      const [listed, projectSlug] = await Promise.all([
+        this.repositories.list(params.projectId),
+        this.repositories.projectSlugOf(params.projectId),
+      ]);
+      const rows = await this.access.readable(listed, user);
       return {
         repositories: await Promise.all(
           rows.map(async (row) => ({
-            ...(await this.repositories.toResource(row, base)),
+            ...(await this.repositories.toResource(row, base, projectSlug)),
             lastCommit: query.lastCommit
               ? await this.browser.head(row)
               : undefined,

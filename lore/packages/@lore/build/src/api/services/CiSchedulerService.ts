@@ -324,9 +324,19 @@ export class CiSchedulerService {
     const runById = new Map(runRows.map((r) => [r.id, r]));
     if (runById.size === 0) return 0;
 
-    const allRunJobs = await this.ciJobs.findMany({
-      where: { runId: { inArray: [...runById.keys()] } },
-    });
+    const needsRunIds = [
+      ...new Set(
+        queuedJobs
+          .filter((j) => runById.has(j.runId) && (j.needs?.length ?? 0) > 0)
+          .map((j) => j.runId),
+      ),
+    ];
+    const allRunJobs =
+      needsRunIds.length > 0
+        ? await this.ciJobs.findMany({
+            where: { runId: { inArray: needsRunIds } },
+          })
+        : [];
     const jobsByRun = new Map<string, CodeCiJobRow[]>();
     for (const j of allRunJobs) {
       const list = jobsByRun.get(j.runId) ?? [];
@@ -434,18 +444,38 @@ export class CiSchedulerService {
       return Date.parse(a.addedAt ?? "") - Date.parse(b.addedAt ?? "");
     });
 
+    const hostIds = ordered.map((host) => host.id);
+    const [runnersByMachine, runningJobs] = await Promise.all([
+      this.hostJobState.runnersOfMany(hostIds),
+      this.hostJobRepo.findMany({
+        where: {
+          machineId: { inArray: hostIds },
+          status: { eq: "running" },
+        },
+      }),
+    ]);
+
+    const busyWriteByMachine = new Map<string, number>();
+    for (const job of runningJobs) {
+      if (
+        job.machineId &&
+        HostJobStateService.laneOf(job) === "write" &&
+        !job.parentJobId
+      ) {
+        busyWriteByMachine.set(
+          job.machineId,
+          (busyWriteByMachine.get(job.machineId) ?? 0) + 1,
+        );
+      }
+    }
+
     const pool: Array<{ machineId: string; freeWrite: number }> = [];
     for (const host of ordered) {
-      const runners = await this.hostJobState.runnersOf(host.id);
+      const runners = runnersByMachine.get(host.id);
       if (!runners || runners.error) continue;
       const writeLimit = Math.max(0, runners.lanes?.write ?? 1);
       if (writeLimit <= 0) continue;
-      const running = await this.hostJobRepo.findMany({
-        where: { machineId: { eq: host.id }, status: { eq: "running" } },
-      });
-      const busyWrite = running.filter(
-        (j) => HostJobStateService.laneOf(j) === "write" && !j.parentJobId,
-      ).length;
+      const busyWrite = busyWriteByMachine.get(host.id) ?? 0;
       const freeWrite = Math.max(0, writeLimit - busyWrite);
       if (freeWrite > 0) {
         pool.push({ machineId: host.id, freeWrite });

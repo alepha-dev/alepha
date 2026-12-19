@@ -136,6 +136,27 @@ export class HostJobStateService {
   }
 
   /**
+   * Batched {@link runnersOf} for multiple machines in one query (#Q5677).
+   */
+  public async runnersOfMany(
+    machineIds: string[],
+  ): Promise<Map<string, MachineRunners>> {
+    const out = new Map<string, MachineRunners>();
+    const unique = [...new Set(machineIds.filter(Boolean))];
+    if (unique.length === 0) return out;
+    const rows = await this.inventories.findMany({
+      where: { machineId: { inArray: unique } },
+    });
+    for (const row of rows) {
+      const part = row.data?.runners;
+      if (part && typeof part === "object") {
+        out.set(row.machineId, part as MachineRunners);
+      }
+    }
+    return out;
+  }
+
+  /**
    * The machine a job runs on.
    */
   public async machineOf(job: Pick<HostJob, "machineId">): Promise<Machine> {
