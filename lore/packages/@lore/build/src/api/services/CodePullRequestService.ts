@@ -215,20 +215,20 @@ export class CodePullRequestService {
       headRef,
       headSha,
     );
-    await this.assertNoDuplicateOpen(repository.id, headRef, baseRef);
 
-    const mergeableState = await this.computeMergeableState(
-      repository.backendRef,
-      baseSha,
-      headSha,
-    );
-    const existingStatuses = await this.statuses.findMany({
-      where: { repositoryId: { eq: repository.id }, sha: { eq: headSha } },
-    });
+    const [mergeableState, existingStatuses, connection, projectSlug, authors] =
+      await Promise.all([
+        this.computeMergeableState(repository.backendRef, baseSha, headSha),
+        this.statuses.findMany({
+          where: { repositoryId: { eq: repository.id }, sha: { eq: headSha } },
+        }),
+        this.connectedConnection(repository),
+        this.projectSlugOf(repository.projectId),
+        this.loadAuthors([user?.id]),
+      ]);
     const statusRollup = this.rollupStatuses(existingStatuses);
-    const connection = await this.connectedConnection(repository);
-    const projectSlug = await this.projectSlugOf(repository.projectId);
-    const authorLogin = await this.loginOf(user?.id);
+    const author = user?.id ? authors.get(user.id) : undefined;
+    const authorLogin = author ? author.username || author.name : undefined;
     const now = this.dt.nowISOString();
     const state: CodePullRequestState = input.draft ? "draft" : "open";
 
@@ -311,7 +311,11 @@ export class CodePullRequestService {
         }),
       );
 
-    return this.detailOf(repository, row, options.baseUrl);
+    return this.detailOf(repository, row, options.baseUrl, {
+      projectSlug,
+      authors,
+      emptyRelations: true,
+    });
   }
 
   public async update(
@@ -759,12 +763,212 @@ export class CodePullRequestService {
     sha: string,
     user: UserAccountToken | undefined,
     input: CodeCommitStatusSet,
-    options: { allowSystem?: boolean } = {},
+    options: { allowSystem?: boolean; projectSlug?: string } = {},
   ): Promise<CodeCommitStatus> {
+    const [saved] = await this.setStatuses(
+      repository,
+      sha,
+      user,
+      [input],
+      options,
+    );
+    return saved;
+  }
+
+  /**
+   * Batched commit-status upsert for a single `(repository, sha)` (#Q5677):
+   * validates all inputs, performs one `statuses.findMany`, batches inserts
+   * with `createMany`, and syncs each matching open/draft PR once instead of
+   * once per status context.
+   */
+  public async setStatuses(
+    repository: CodeRepository,
+    sha: string,
+    user: UserAccountToken | undefined,
+    inputs: CodeCommitStatusSet[],
+    options: { allowSystem?: boolean; projectSlug?: string } = {},
+  ): Promise<CodeCommitStatus[]> {
     if (!options.allowSystem) {
       await this.refuseJobKey(user, "set commit statuses");
     }
     const cleanSha = this.assertSha(sha);
+    if (inputs.length === 0) return [];
+
+    const normalized: Array<{
+      context: string;
+      state: CodeCommitStatusSet["state"];
+      description: string | undefined;
+      targetUrl: string | undefined;
+    }> = [];
+    const byContext = new Map<
+      string,
+      {
+        context: string;
+        state: CodeCommitStatusSet["state"];
+        description: string | undefined;
+        targetUrl: string | undefined;
+      }
+    >();
+    for (const input of inputs) {
+      const item = this.normalizeStatusInput(input);
+      normalized.push(item);
+      byContext.set(item.context, item);
+    }
+    const uniqueItems = [...byContext.values()];
+
+    const connection = await this.connectedConnection(repository);
+    const projectSlug = connection
+      ? (options.projectSlug ??
+        (await this.projectSlugOf(repository.projectId)))
+      : "";
+
+    const { savedByContext, changes } = await this.database.transactional(
+      async () => {
+        const existingForSha = await this.statuses.findMany({
+          where: {
+            repositoryId: { eq: repository.id },
+            sha: { eq: cleanSha },
+          },
+        });
+        const existingMap = new Map<string, CodeCommitStatusRow>(
+          existingForSha.map((row) => [row.context, row]),
+        );
+
+        const toCreate: Array<{
+          id: string;
+          repositoryId: number;
+          sha: string;
+          context: string;
+          state: CodeCommitStatusSet["state"];
+          description?: string;
+          targetUrl?: string;
+          createdBy?: string;
+        }> = [];
+        const toUpdate: Array<{
+          existing: CodeCommitStatusRow;
+          item: (typeof uniqueItems)[number];
+        }> = [];
+
+        for (const item of uniqueItems) {
+          const existing = existingMap.get(item.context);
+          if (existing) {
+            toUpdate.push({ existing, item });
+          } else {
+            toCreate.push({
+              id: crypto.randomUUID(),
+              repositoryId: repository.id,
+              sha: cleanSha,
+              context: item.context,
+              state: item.state,
+              ...(item.description !== undefined
+                ? { description: item.description }
+                : {}),
+              ...(item.targetUrl ? { targetUrl: item.targetUrl } : {}),
+              ...(user?.id ? { createdBy: user.id } : {}),
+            });
+          }
+        }
+
+        const savedMap = new Map<string, CodeCommitStatusRow>();
+        if (toCreate.length > 0) {
+          const createdRows = await this.statuses.createMany(toCreate);
+          for (const row of createdRows) {
+            savedMap.set(row.context, row);
+            existingMap.set(row.context, row);
+          }
+        }
+        for (const { existing, item } of toUpdate) {
+          const nextDescription =
+            item.description !== undefined ? item.description : undefined;
+          const nextTargetUrl = item.targetUrl || undefined;
+          const unchanged =
+            existing.state === item.state &&
+            (existing.description ?? undefined) === nextDescription &&
+            (existing.targetUrl ?? undefined) === nextTargetUrl &&
+            (!user?.id || existing.createdBy === user.id);
+          if (unchanged) {
+            savedMap.set(existing.context, existing);
+            continue;
+          }
+          const updated = await this.statuses.updateById(existing.id, {
+            state: item.state,
+            description:
+              item.description !== undefined
+                ? item.description
+                : (null as never),
+            targetUrl: item.targetUrl ? item.targetUrl : (null as never),
+            ...(user?.id ? { createdBy: user.id } : {}),
+          });
+          savedMap.set(updated.context, updated);
+          existingMap.set(updated.context, updated);
+        }
+
+        const syncedChanges: PullRequestChange[] = [];
+        if (connection) {
+          const matchingPrs = await this.prs.findMany({
+            where: {
+              repositoryId: { eq: repository.id },
+              headSha: { eq: cleanSha },
+              state: { inArray: ["open", "draft"] },
+            },
+          });
+          if (matchingPrs.length > 0) {
+            const [authors, allReviews] = await Promise.all([
+              this.loadAuthors(matchingPrs.map((pr) => pr.authorId)),
+              this.reviews.findMany({
+                where: {
+                  pullRequestId: { inArray: matchingPrs.map((pr) => pr.id) },
+                },
+              }),
+            ]);
+            const reviewsByPr = new Map<string, CodePullRequestReviewRow[]>();
+            for (const review of allReviews) {
+              const list = reviewsByPr.get(review.pullRequestId) ?? [];
+              list.push(review);
+              reviewsByPr.set(review.pullRequestId, list);
+            }
+            const allStatusRows = [...existingMap.values()];
+            for (const pr of matchingPrs) {
+              const author = pr.authorId ? authors.get(pr.authorId) : undefined;
+              const authorLogin = author
+                ? author.username || author.name
+                : undefined;
+              const change = await this.syncRowInTx(
+                repository,
+                pr,
+                connection,
+                projectSlug,
+                {
+                  event: "status",
+                  action: "updated",
+                  actorId: user?.id,
+                  authorLogin,
+                  preloadedReviews: reviewsByPr.get(pr.id) ?? [],
+                  preloadedStatuses: allStatusRows,
+                },
+              );
+              syncedChanges.push(change);
+            }
+          }
+        }
+        return { savedByContext: savedMap, changes: syncedChanges };
+      },
+    );
+
+    for (const change of changes) {
+      await this.prStates.notify(change);
+    }
+    return normalized.map((item) =>
+      this.statusResource(savedByContext.get(item.context)!),
+    );
+  }
+
+  protected normalizeStatusInput(input: CodeCommitStatusSet): {
+    context: string;
+    state: CodeCommitStatusSet["state"];
+    description: string | undefined;
+    targetUrl: string | undefined;
+  } {
     const context = input.context.trim();
     if (!context) {
       throw new BadRequestError("Commit status context cannot be blank.");
@@ -800,75 +1004,12 @@ export class CodePullRequestService {
         }
       }
     }
-    const connection = await this.connectedConnection(repository);
-    const projectSlug = await this.projectSlugOf(repository.projectId);
-
-    const { statusRow, changes } = await this.database.transactional(
-      async () => {
-        const existing = await this.statuses.findOne({
-          where: {
-            repositoryId: { eq: repository.id },
-            sha: { eq: cleanSha },
-            context: { eq: context },
-          },
-        });
-        const saved = existing
-          ? await this.statuses.updateById(existing.id, {
-              state: input.state,
-              description:
-                input.description !== undefined
-                  ? input.description
-                  : (null as never),
-              targetUrl: targetUrl ? targetUrl : (null as never),
-              ...(user?.id ? { createdBy: user.id } : {}),
-            })
-          : await this.statuses.create({
-              id: crypto.randomUUID(),
-              repositoryId: repository.id,
-              sha: cleanSha,
-              context,
-              state: input.state,
-              ...(input.description !== undefined
-                ? { description: input.description }
-                : {}),
-              ...(targetUrl ? { targetUrl } : {}),
-              ...(user?.id ? { createdBy: user.id } : {}),
-            });
-
-        const syncedChanges: PullRequestChange[] = [];
-        if (connection) {
-          const matchingPrs = await this.prs.findMany({
-            where: {
-              repositoryId: { eq: repository.id },
-              headSha: { eq: cleanSha },
-              state: { inArray: ["open", "draft"] },
-            },
-          });
-          for (const pr of matchingPrs) {
-            const authorLogin = await this.loginOf(pr.authorId);
-            const change = await this.syncRowInTx(
-              repository,
-              pr,
-              connection,
-              projectSlug,
-              {
-                event: "status",
-                action: "updated",
-                actorId: user?.id,
-                authorLogin,
-              },
-            );
-            syncedChanges.push(change);
-          }
-        }
-        return { statusRow: saved, changes: syncedChanges };
-      },
-    );
-
-    for (const change of changes) {
-      await this.prStates.notify(change);
-    }
-    return this.statusResource(statusRow);
+    return {
+      context,
+      state: input.state,
+      description: input.description,
+      targetUrl,
+    };
   }
 
   // ---- bare-repo merge engine --------------------------------------------
@@ -1093,6 +1234,7 @@ export class CodePullRequestService {
       repository,
       outcome.row.baseRef,
       outcome.mergeCommitSha,
+      { connection, projectSlug },
     );
 
     // Trigger default-branch push CI pipelines after bare-repo merge (#Q5507).
@@ -1234,7 +1376,10 @@ export class CodePullRequestService {
       }
 
       // 2. Recompute mergeableState for open/draft PRs targeting this branch.
-      await this.recomputeTargetsOfBase(repository, branch, command.newId);
+      await this.recomputeTargetsOfBase(repository, branch, command.newId, {
+        connection,
+        projectSlug,
+      });
     }
   }
 
@@ -1390,6 +1535,10 @@ export class CodePullRequestService {
     repository: CodeRepository,
     baseRef: string,
     baseSha: string,
+    preloaded?: {
+      connection?: ProjectRepository;
+      projectSlug?: string;
+    },
   ): Promise<void> {
     const targets = await this.prs.findMany({
       where: {
@@ -1399,8 +1548,12 @@ export class CodePullRequestService {
       },
     });
     if (targets.length === 0) return;
-    const connection = await this.connectedConnection(repository);
-    const projectSlug = await this.projectSlugOf(repository.projectId);
+    const connection = preloaded
+      ? preloaded.connection
+      : await this.connectedConnection(repository);
+    const projectSlug =
+      preloaded?.projectSlug ??
+      (await this.projectSlugOf(repository.projectId));
     for (const pr of targets) {
       const headSha =
         (await this.backend.resolve(
@@ -1445,16 +1598,22 @@ export class CodePullRequestService {
       actorId?: string;
       authorLogin?: string;
       silent?: boolean;
+      preloadedReviews?: CodePullRequestReviewRow[];
+      preloadedStatuses?: CodeCommitStatusRow[];
     },
   ): Promise<PullRequestChange> {
     const [reviewRows, statusRows] = await Promise.all([
-      this.reviews.findMany({ where: { pullRequestId: { eq: row.id } } }),
-      this.statuses.findMany({
-        where: {
-          repositoryId: { eq: repository.id },
-          sha: { eq: row.headSha },
-        },
-      }),
+      meta.preloadedReviews
+        ? Promise.resolve(meta.preloadedReviews)
+        : this.reviews.findMany({ where: { pullRequestId: { eq: row.id } } }),
+      meta.preloadedStatuses
+        ? Promise.resolve(meta.preloadedStatuses)
+        : this.statuses.findMany({
+            where: {
+              repositoryId: { eq: repository.id },
+              sha: { eq: row.headSha },
+            },
+          }),
     ]);
     const statusRollup = this.rollupStatuses(statusRows);
     const reviewRollup = this.rollupReviews(reviewRows);
@@ -1845,18 +2004,29 @@ export class CodePullRequestService {
     repository: CodeRepository,
     row: CodePullRequestRow,
     baseUrl?: string,
+    preloaded?: {
+      projectSlug?: string;
+      authors?: Map<string, CodePullRequestAuthor>;
+      emptyRelations?: boolean;
+    },
   ): Promise<CodePullRequestDetail> {
     const [projectSlug, commentRows, reviewRows, statusRows] =
       await Promise.all([
-        this.projectSlugOf(repository.projectId),
-        this.comments.findMany({
-          where: { pullRequestId: { eq: row.id } },
-          orderBy: [{ column: "createdAt", direction: "asc" }],
-        }),
-        this.reviews.findMany({
-          where: { pullRequestId: { eq: row.id } },
-          orderBy: [{ column: "createdAt", direction: "asc" }],
-        }),
+        preloaded?.projectSlug !== undefined
+          ? Promise.resolve(preloaded.projectSlug)
+          : this.projectSlugOf(repository.projectId),
+        preloaded?.emptyRelations
+          ? Promise.resolve([] as CodePullRequestCommentRow[])
+          : this.comments.findMany({
+              where: { pullRequestId: { eq: row.id } },
+              orderBy: [{ column: "createdAt", direction: "asc" }],
+            }),
+        preloaded?.emptyRelations
+          ? Promise.resolve([] as CodePullRequestReviewRow[])
+          : this.reviews.findMany({
+              where: { pullRequestId: { eq: row.id } },
+              orderBy: [{ column: "createdAt", direction: "asc" }],
+            }),
         this.statuses.findMany({
           where: {
             repositoryId: { eq: repository.id },
@@ -1866,12 +2036,17 @@ export class CodePullRequestService {
         }),
       ]);
 
-    const authors = await this.loadAuthors([
+    const neededAuthorIds = [
       row.authorId,
       row.mergedBy,
       ...commentRows.flatMap((c) => [c.authorId, c.resolvedBy]),
       ...reviewRows.map((r) => r.authorId),
-    ]);
+    ];
+    const authors =
+      preloaded?.authors &&
+      neededAuthorIds.every((id) => !id || preloaded.authors!.has(id))
+        ? preloaded.authors
+        : await this.loadAuthors(neededAuthorIds);
     const statusRollup = this.rollupStatuses(statusRows);
     const reviewRollup = this.rollupReviews(reviewRows);
 

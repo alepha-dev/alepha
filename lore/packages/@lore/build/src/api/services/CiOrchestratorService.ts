@@ -615,35 +615,35 @@ export class CiOrchestratorService {
     });
 
     const originalByKey = new Map(originalJobs.map((j) => [j.jobKey, j]));
-    const createdJobs: CodeCiJobRow[] = [];
-    for (const [jobKey, jobDef] of Object.entries(original.snapshot)) {
-      const prev = originalByKey.get(jobKey);
-      if (options.failedOnly && prev && prev.status === "succeeded") {
-        const copied = await this.ciJobs.create({
+    const jobPayloads = Object.entries(original.snapshot).map(
+      ([jobKey, jobDef]) => {
+        const prev = originalByKey.get(jobKey);
+        if (options.failedOnly && prev && prev.status === "succeeded") {
+          return {
+            runId: newRun.id,
+            jobKey,
+            name: jobDef.name ?? jobKey,
+            ...(jobDef.needs?.length ? { needs: jobDef.needs } : {}),
+            status: "succeeded" as const,
+            ...(prev.machineId ? { machineId: prev.machineId } : {}),
+            ...(prev.hostJobId ? { hostJobId: prev.hostJobId } : {}),
+            ...(prev.startedAt ? { startedAt: prev.startedAt } : {}),
+            ...(prev.endedAt ? { endedAt: prev.endedAt } : {}),
+            ...(prev.exitCode !== undefined ? { exitCode: prev.exitCode } : {}),
+            ...(prev.stepsSummary ? { stepsSummary: prev.stepsSummary } : {}),
+          };
+        }
+        return {
           runId: newRun.id,
           jobKey,
           name: jobDef.name ?? jobKey,
           ...(jobDef.needs?.length ? { needs: jobDef.needs } : {}),
-          status: "succeeded",
-          ...(prev.machineId ? { machineId: prev.machineId } : {}),
-          ...(prev.hostJobId ? { hostJobId: prev.hostJobId } : {}),
-          ...(prev.startedAt ? { startedAt: prev.startedAt } : {}),
-          ...(prev.endedAt ? { endedAt: prev.endedAt } : {}),
-          ...(prev.exitCode !== undefined ? { exitCode: prev.exitCode } : {}),
-          ...(prev.stepsSummary ? { stepsSummary: prev.stepsSummary } : {}),
-        });
-        createdJobs.push(copied);
-      } else {
-        const fresh = await this.ciJobs.create({
-          runId: newRun.id,
-          jobKey,
-          name: jobDef.name ?? jobKey,
-          ...(jobDef.needs?.length ? { needs: jobDef.needs } : {}),
-          status: "queued",
-        });
-        createdJobs.push(fresh);
-      }
-    }
+          status: "queued" as const,
+        };
+      },
+    );
+    const createdJobs =
+      jobPayloads.length > 0 ? await this.ciJobs.createMany(jobPayloads) : [];
 
     if (
       createdJobs.length > 0 &&
@@ -758,12 +758,12 @@ export class CiOrchestratorService {
     const allJobs = await this.ciJobs.findMany({
       where: { runId: { eq: run.id } },
     });
-    await this.skipBlockedDownstream(repo, run, allJobs, now);
-
-    // Re-read jobs and check if the run is complete.
-    const latestJobs = await this.ciJobs.findMany({
-      where: { runId: { eq: run.id } },
-    });
+    const latestJobs = await this.skipBlockedDownstream(
+      repo,
+      run,
+      allJobs,
+      now,
+    );
     if (latestJobs.every((j) => CI_JOB_TERMINAL.includes(j.status))) {
       const hasFailed = latestJobs.some(
         (j) => j.status === "failed" || j.status === "timed_out",
@@ -824,17 +824,17 @@ export class CiOrchestratorService {
       ...(input.triggeredBy ? { triggeredBy: input.triggeredBy } : {}),
     });
 
-    const createdJobs: CodeCiJobRow[] = [];
-    for (const [jobKey, jobDef] of Object.entries(input.pipeline.jobs)) {
-      const row = await this.ciJobs.create({
+    const jobPayloads = Object.entries(input.pipeline.jobs).map(
+      ([jobKey, jobDef]) => ({
         runId: run.id,
         jobKey,
         name: jobDef.name ?? jobKey,
         ...(jobDef.needs?.length ? { needs: jobDef.needs } : {}),
-        status: "queued",
-      });
-      createdJobs.push(row);
-    }
+        status: "queued" as const,
+      }),
+    );
+    const createdJobs =
+      jobPayloads.length > 0 ? await this.ciJobs.createMany(jobPayloads) : [];
 
     if (input.event === "pull_request" || input.event === "child") {
       await this.syncAllJobStatuses(input.repo, run, createdJobs);
@@ -872,16 +872,25 @@ export class CiOrchestratorService {
     const jobs = await this.ciJobs.findMany({
       where: { runId: { eq: run.id } },
     });
-    for (const job of jobs) {
-      if (CI_JOB_TERMINAL.includes(job.status)) continue;
+    const activeJobs = jobs.filter(
+      (job) => !CI_JOB_TERMINAL.includes(job.status),
+    );
+    for (const job of activeJobs) {
       if (job.hostJobId && this.hostJobsPort.available) {
         await this.hostJobsPort.cancel(job.hostJobId, by).catch(() => {});
       }
-      const updated = await this.ciJobs.updateById(job.id, {
-        status: "cancelled",
+    }
+    if (activeJobs.length > 0) {
+      await this.ciJobs.updateMany(
+        { id: { inArray: activeJobs.map((job) => job.id) } },
+        { status: "cancelled", endedAt: now },
+      );
+      const cancelledJobs = activeJobs.map((job) => ({
+        ...job,
+        status: "cancelled" as const,
         endedAt: now,
-      });
-      await this.syncJobStatus(repo, run, updated);
+      }));
+      await this.syncAllJobStatuses(repo, run, cancelledJobs);
     }
     await this.runs.updateById(run.id, {
       status: "cancelled",
@@ -894,8 +903,9 @@ export class CiOrchestratorService {
     run: CodeCiRunRow,
     jobs: CodeCiJobRow[],
     now: string,
-  ): Promise<void> {
+  ): Promise<CodeCiJobRow[]> {
     const statusByKey = new Map(jobs.map((j) => [j.jobKey, j.status]));
+    const newlySkipped: CodeCiJobRow[] = [];
     let changed = true;
     while (changed) {
       changed = false;
@@ -912,16 +922,26 @@ export class CiOrchestratorService {
           );
         });
         if (blocked) {
-          const updated = await this.ciJobs.updateById(job.id, {
+          statusByKey.set(job.jobKey, "skipped");
+          newlySkipped.push({
+            ...job,
             status: "skipped",
             endedAt: now,
           });
-          statusByKey.set(job.jobKey, "skipped");
           changed = true;
-          await this.syncJobStatus(repo, run, updated);
         }
       }
     }
+    if (newlySkipped.length === 0) return jobs;
+
+    await this.ciJobs.updateMany(
+      { id: { inArray: newlySkipped.map((j) => j.id) } },
+      { status: "skipped", endedAt: now },
+    );
+    await this.syncAllJobStatuses(repo, run, newlySkipped);
+
+    const skippedById = new Map(newlySkipped.map((j) => [j.id, j]));
+    return jobs.map((job) => skippedById.get(job.id) ?? job);
   }
 
   protected async syncAllJobStatuses(
@@ -929,9 +949,32 @@ export class CiOrchestratorService {
     run: CodeCiRunRow,
     jobs: CodeCiJobRow[],
   ): Promise<void> {
-    for (const job of jobs) {
-      await this.syncJobStatus(repo, run, job);
-    }
+    if (jobs.length === 0) return;
+    const project = await this.projects.findById(run.projectId);
+    if (!project) return;
+    const projectSlug = project.slug ?? String(project.id);
+    const items = jobs.map((job) => ({
+      context: `${run.pipelineName} / ${job.name || job.jobKey}`,
+      state: (job.status === "succeeded"
+        ? "passing"
+        : job.status === "queued" || job.status === "running"
+          ? "pending"
+          : "failing") as "passing" | "pending" | "failing",
+      description: `CI job ${job.status}`,
+      targetUrl: `/${projectSlug}/settings/pipelines/runs/${run.id}?job=${job.id}`,
+    }));
+    await this.pullRequests
+      .setStatuses(repo, run.sha, undefined, items, {
+        allowSystem: true,
+        projectSlug,
+      })
+      .catch((error) =>
+        this.log.warn("Could not sync CI job commit statuses", {
+          runId: run.id,
+          jobCount: jobs.length,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
   }
 
   protected async syncJobStatus(
@@ -939,36 +982,7 @@ export class CiOrchestratorService {
     run: CodeCiRunRow,
     job: CodeCiJobRow,
   ): Promise<void> {
-    const project = await this.projects.findById(run.projectId);
-    if (!project) return;
-    const state =
-      job.status === "succeeded"
-        ? "passing"
-        : job.status === "queued" || job.status === "running"
-          ? "pending"
-          : "failing";
-    const context = `${run.pipelineName} / ${job.name || job.jobKey}`;
-    const targetUrl = `/${project.slug ?? String(project.id)}/settings/pipelines/runs/${run.id}?job=${job.id}`;
-    await this.pullRequests
-      .setStatus(
-        repo,
-        run.sha,
-        undefined,
-        {
-          context,
-          state,
-          description: `CI job ${job.status}`,
-          targetUrl,
-        },
-        { allowSystem: true },
-      )
-      .catch((error) =>
-        this.log.warn("Could not sync CI job commit status", {
-          runId: run.id,
-          jobId: job.id,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      );
+    await this.syncAllJobStatuses(repo, run, [job]);
   }
 
   protected async notifyDefaultBranchFailure(
