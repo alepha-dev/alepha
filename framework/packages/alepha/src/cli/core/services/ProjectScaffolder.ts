@@ -17,7 +17,6 @@ import { apiHelloResponseSchemaTs } from "../templates/apiHelloResponseSchemaTs.
 import { apiIndexTs } from "../templates/apiIndexTs.ts";
 import { apiRealmTs } from "../templates/apiRealmTs.ts";
 import { dummySpecTs } from "../templates/dummySpecTs.ts";
-import { editorconfig } from "../templates/editorconfig.ts";
 import { envExample } from "../templates/envExample.ts";
 import { envLocal } from "../templates/envLocal.ts";
 import { gitignore } from "../templates/gitignore.ts";
@@ -43,7 +42,7 @@ import {
  *
  * Handles creation of:
  * - Project structure (src/api, src/web)
- * - Configuration files (tsconfig, editorconfig, .vscode/settings.json)
+ * - Configuration files (tsconfig, .vscode/settings.json)
  * - Entry points (main.server.ts, main.browser.ts)
  * - Example code (HelloController, Home component)
  */
@@ -134,7 +133,6 @@ export class ProjectScaffolder {
       checkWorkspace?: boolean;
       packageJson?: boolean | DependencyModes;
       tsconfigJson?: boolean;
-      editorconfig?: boolean;
       /**
        * Write `.env.example`, the committed template for `.env`.
        *
@@ -173,9 +171,6 @@ export class ProjectScaffolder {
     }
     if (opts.tsconfigJson) {
       tasks.push(this.ensureTsConfig(root, { force }));
-    }
-    if (opts.editorconfig) {
-      tasks.push(this.ensureEditorConfig(root, { force, checkWorkspace }));
     }
     if (opts.envExample) {
       tasks.push(
@@ -220,20 +215,6 @@ export class ProjectScaffolder {
       this.fs.join(root, "tsconfig.json"),
       tsconfigJson(),
     );
-  }
-
-  public async ensureEditorConfig(
-    root: string,
-    opts: { force?: boolean; checkWorkspace?: boolean } = {},
-  ): Promise<void> {
-    if (
-      !opts.force &&
-      opts.checkWorkspace &&
-      (await this.existsInParents(root, ".editorconfig"))
-    ) {
-      return;
-    }
-    await this.ensureFile(root, ".editorconfig", editorconfig(), opts.force);
   }
 
   /**
@@ -966,7 +947,6 @@ export class ProjectScaffolder {
             ui: saas,
             lore: !!lore,
           },
-          editorconfig: !workspace.config.editorconfig,
           // Same rule as the agent files: a project root owns its env, a
           // monorepo sub-package reads the workspace root's.
           envExample: writeAgentMd && { database: saas },

@@ -55,7 +55,7 @@ This creates a `my-app` directory with:
   (`contentSecurityPolicy: {}`, see [Middlewares](/docs/guides-server-middlewares))
 - `AGENTS.md` so AI assistants know the project's conventions, and `.mcp.json`
   registering `alepha mcp` for coding agents that read it
-- the supporting files: `.gitignore`, `.editorconfig`, `.env.example`,
+- the supporting files: `.gitignore`, `.env.example`,
   `.vscode/` settings, `public/favicon.svg`, and a starter `test/dummy.spec.ts`
 
 Init then installs the dependencies, runs the linter once, and initializes a git
@@ -370,7 +370,6 @@ my-app/
   alepha.config.ts          # Build and entry point configuration
   package.json
   tsconfig.json
-  .editorconfig
   .env.example              # Documented env vars, copied to .env on the first `dev`
   .gitignore
   .vscode/                  # TypeScript workspace settings

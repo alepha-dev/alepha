@@ -28,7 +28,6 @@ export interface WorkspaceContext {
    * Config files present at workspace root.
    */
   config: {
-    editorconfig: boolean;
     tsconfigJson: boolean;
   };
 }
@@ -147,7 +146,7 @@ export class PackageManagerUtils {
       isPackage: false,
       workspaceRoot: null,
       packageManager: null,
-      config: { editorconfig: false, tsconfigJson: false },
+      config: { tsconfigJson: false },
     };
 
     // Walk up 1 to 3 levels: `monorepo/pkg` (depth 1) was never checked, so a
@@ -242,8 +241,7 @@ export class PackageManagerUtils {
     const hasLockfile = hasYarnLock || hasPnpmLock || hasNpmLock || hasBunLock;
     if (!hasLockfile) return null;
 
-    const [hasEditorConfig, hasTsConfig, hasPackageJson] = await Promise.all([
-      this.fs.exists(this.fs.join(candidate, ".editorconfig")),
+    const [hasTsConfig, hasPackageJson] = await Promise.all([
       this.fs.exists(this.fs.join(candidate, "tsconfig.json")),
       this.fs.exists(this.fs.join(candidate, "package.json")),
     ]);
@@ -261,7 +259,6 @@ export class PackageManagerUtils {
       workspaceRoot: candidate,
       packageManager,
       config: {
-        editorconfig: hasEditorConfig,
         tsconfigJson: hasTsConfig,
       },
     };
