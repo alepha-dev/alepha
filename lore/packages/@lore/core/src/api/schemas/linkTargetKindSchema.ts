@@ -30,6 +30,7 @@ export const linkTargetKindSchema = z.enum([
   "persona",
   "usecase",
   "requirement",
+  "pull_request",
 ]);
 
 export type LinkTargetKind = Infer<typeof linkTargetKindSchema>;

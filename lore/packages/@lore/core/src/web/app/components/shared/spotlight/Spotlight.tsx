@@ -16,6 +16,7 @@ import {
   FileText,
   Flag,
   Folder,
+  GitPullRequest,
   Inbox,
   Layers,
   LayoutGrid,
@@ -60,6 +61,7 @@ interface SpotlightHit {
    */
   description?: string;
   protected?: boolean;
+  url?: string;
 }
 
 /**
@@ -277,6 +279,14 @@ const Spotlight = (): ReactElement => {
       );
       return;
     }
+    if (hit.kind === "pull_request") {
+      if (hit.url && /^https?:\/\//i.test(hit.url)) {
+        window.open(hit.url, "_blank", "noopener,noreferrer");
+        return;
+      }
+      await router.push(`/${params.projectSlug}/code/pulls/${hit.shortId}`);
+      return;
+    }
     // A directory has no route of its own — the workspace is where it is
     // reachable, through the tree.
     await router.push("projectFolios", { params });
@@ -293,6 +303,7 @@ const Spotlight = (): ReactElement => {
     if (hit.kind === "persona") return <UsersRound />;
     if (hit.kind === "usecase") return <BookText />;
     if (hit.kind === "requirement") return <ListChecks />;
+    if (hit.kind === "pull_request") return <GitPullRequest />;
     if (hit.protected) return <Lock />;
     return <FileText />;
   };
@@ -372,6 +383,11 @@ const Spotlight = (): ReactElement => {
                 h.kind === "usecase" ||
                 h.kind === "requirement",
             ),
+          },
+          {
+            key: "pullRequests",
+            heading: tr("spotlight.group.pullRequests"),
+            items: hitRows((h) => h.kind === "pull_request"),
           },
           {
             key: "folios",

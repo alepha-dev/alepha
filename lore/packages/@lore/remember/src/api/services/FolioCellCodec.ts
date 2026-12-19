@@ -40,7 +40,8 @@ export class FolioCellCodec {
   protected readonly DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
   protected readonly DATETIME =
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})$/;
-  protected readonly REFERENCE = /^(?:\[\[)?\s*#([A-Za-z])(\d+)\s*(?:\]\])?$/;
+  protected readonly REFERENCE =
+    /^(?:\[\[)?\s*#([A-Za-z]{1,2})(\d+)\s*(?:\]\])?$/;
 
   /**
    * The column's type, `text` for one this build does not know.

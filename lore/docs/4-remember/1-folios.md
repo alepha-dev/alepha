@@ -96,6 +96,7 @@ reference between double brackets:
 | `[[#E3]]`   | epic 3            |
 | `[[#R12]]`  | release 12        |
 | `[[#P120]]` | feedback item 120 |
+| `[[#PR42]]` | pull request 42   |
 | `[[#A1]]`   | persona 1         |
 | `[[#U1]]`   | use case 1        |
 | `[[#S1]]`   | requirement 1     |

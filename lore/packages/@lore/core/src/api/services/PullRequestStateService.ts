@@ -6,7 +6,7 @@ import {
   DbConflictError,
   DbEntityNotFoundError,
 } from "alepha/orm";
-import { ConflictError } from "alepha/server";
+import { ConflictError, NotFoundError } from "alepha/server";
 
 import { landingBatches } from "../entities/landingBatches.ts";
 import type {
@@ -14,6 +14,7 @@ import type {
   RepositoryKey,
 } from "../entities/projectRepositories.ts";
 import { type PullRequestRow, pullRequests } from "../entities/pullRequests.ts";
+import type { PullRequestRef } from "../schemas/pullRequestRefSchema.ts";
 import type { PullRequestState } from "../schemas/pullRequestStateSchema.ts";
 import {
   type CodeForgeChecksSnapshot,
@@ -1700,5 +1701,87 @@ export class PullRequestStateService {
 
   public async notify(change: PullRequestChange): Promise<void> {
     for (const listener of this.pullRequestListeners) await listener(change);
+  }
+
+  /**
+   * Compact pull request references for the project's connected repository
+   * (#Q5696): either the specific `numbers` a body cites (capped at 500), or
+   * the 100 most recently updated PRs when populating the `[[` picker.
+   */
+  public async listRefs(
+    projectId: number,
+    numbers?: readonly number[],
+  ): Promise<PullRequestRef[]> {
+    const connection = await this.repositories.latestOf(projectId);
+    if (!connection) return [];
+    const baseWhere = this.keyWhere(connection);
+    const rows =
+      numbers !== undefined
+        ? await this.findRefsByNumbers(baseWhere, numbers)
+        : await this.rows.findMany({
+            where: baseWhere,
+            orderBy: [{ column: "updatedAt", direction: "desc" }],
+            limit: 100,
+          });
+    return rows.map((row) => this.toRef(row));
+  }
+
+  /**
+   * One pull request reference by per-repository number for hover previews
+   * (#Q5696).
+   */
+  public async findRefByNumber(
+    projectId: number,
+    number: number,
+  ): Promise<PullRequestRef> {
+    const connection = await this.repositories.latestOf(projectId);
+    if (!connection) {
+      throw new NotFoundError(`Pull request #PR${number} not found`);
+    }
+    const row = await this.rows.findOne({
+      where: {
+        ...this.keyWhere(connection),
+        number: { eq: number },
+      },
+    });
+    if (!row) {
+      throw new NotFoundError(`Pull request #PR${number} not found`);
+    }
+    return this.toRef(row);
+  }
+
+  protected async findRefsByNumbers(
+    baseWhere: ReturnType<PullRequestStateService["keyWhere"]>,
+    numbers: readonly number[],
+  ): Promise<PullRequestRow[]> {
+    const valid: number[] = [];
+    const seen = new Set<number>();
+    for (const n of numbers) {
+      if (!Number.isInteger(n) || n < 1 || n > 2_147_483_647 || seen.has(n)) {
+        continue;
+      }
+      seen.add(n);
+      valid.push(n);
+      if (valid.length >= 500) break;
+    }
+    if (valid.length === 0) return [];
+    return this.rows.findMany({
+      where: { ...baseWhere, number: { inArray: valid } },
+    });
+  }
+
+  protected toRef(row: PullRequestRow): PullRequestRef {
+    return {
+      number: row.number,
+      title: row.title,
+      state: row.state,
+      checks: row.checks,
+      review: row.review,
+      headRef: row.headRef,
+      baseRef: row.baseRef,
+      ...(row.authorLogin ? { authorLogin: row.authorLogin } : {}),
+      codeProvider: row.codeProvider,
+      url: row.url,
+    };
   }
 }

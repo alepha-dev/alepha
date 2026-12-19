@@ -121,12 +121,15 @@ const InlineTypedReferences = (props: InlineTypedReferencesProps) => {
         }
         const isPending = target.href.startsWith(PENDING_HREF_PREFIX);
         const isBroken = target.href.startsWith(BROKEN_HREF_PREFIX);
+        const isExternal = /^https?:\/\//i.test(target.href);
         const label =
           "reference" in target ? target.reference : token.formatted;
         return (
           <a
             key={index}
             href={target.href}
+            target={isExternal ? "_blank" : undefined}
+            rel={isExternal ? "noopener noreferrer" : undefined}
             data-testid={props.linkTestId ?? "inline-typed-reference"}
             onClick={(event) => handleAnchorClick(event, target.href)}
             className={cn(

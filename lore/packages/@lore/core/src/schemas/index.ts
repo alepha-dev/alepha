@@ -206,6 +206,10 @@ export {
   type PullRequestState,
 } from "../api/schemas/pullRequestStateSchema.ts";
 export {
+  pullRequestRefSchema,
+  type PullRequestRef,
+} from "../api/schemas/pullRequestRefSchema.ts";
+export {
   githubDeliveries,
   type GitHubDelivery,
   GITHUB_DELIVERY_STATUSES,

@@ -16,6 +16,7 @@ export interface HomeSearchHit {
   tag?: string;
   description?: string;
   protected?: boolean;
+  url?: string;
 }
 
 /**

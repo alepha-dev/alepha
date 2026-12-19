@@ -55,7 +55,7 @@ export class ChatMentionParser {
     for (const token of this.links.parseTokens(body)) {
       add(token.raw);
     }
-    for (const match of prose.matchAll(/(^|[^\w[#])#([A-Za-z])(\d+)\b/g)) {
+    for (const match of prose.matchAll(/(^|[^\w[#])#([A-Za-z]{1,2})(\d+)\b/g)) {
       add(`#${match[2]!.toUpperCase()}${match[3]}`);
     }
 
