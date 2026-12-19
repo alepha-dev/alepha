@@ -352,17 +352,22 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
       <div
         ref={thread}
         data-testid="ai-chat-thread"
-        // `shrink-0` on every line: in a scrolling column a card (overflow
-        // hidden, so no content minimum) would shrink to its border once
-        // the thread outgrows the panel (#Q3174). `overflow-x-hidden`: a
-        // line wider than the column scrolls inside itself, never the whole
-        // thread sideways (#Q4546).
-        className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-4 py-4"
+        // Full-height scroll container so the vertical scrollbar runs flush
+        // to the bottom edge of the pane, with the composer sticky at the foot
+        // (#Q5662). `overflow-x-hidden`: a line wider than the column scrolls
+        // inside itself, never the whole thread sideways (#Q4546).
+        className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto"
       >
         <div
           data-testid="ai-chat-thread-inner"
+          // `shrink-0` on every line: in a scrolling column a card (overflow
+          // hidden, so no content minimum) would shrink to its border once
+          // the thread outgrows the panel (#Q3174). `grow shrink-0` lets the
+          // thread fill the space above the composer when short (preserving
+          // `emptyCentered`) while never compressing overflowing content.
           className={cn(
-            "flex min-h-full w-full flex-col gap-3 *:shrink-0",
+            "flex w-full shrink-0 grow flex-col gap-3 px-4 pt-4 *:shrink-0",
+            empty ? "pb-4" : "pb-10",
             props.maximized && "mx-auto max-w-3xl",
           )}
         >
@@ -461,30 +466,30 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
             </Alert>
           )}
         </div>
-      </div>
-      <div
-        data-testid="ai-chat-composer-band"
-        className="shrink-0 px-3 pt-1 pb-2.5"
-      >
         <div
-          data-testid="ai-chat-composer-inner"
-          className={cn("w-full", props.maximized && "mx-auto max-w-3xl")}
+          data-testid="ai-chat-composer-band"
+          className="sticky bottom-0 z-10 mt-auto shrink-0 bg-[var(--ai-chat-surface,var(--background))] px-3 pt-1 pb-2.5 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-5 before:[background:linear-gradient(to_top,var(--ai-chat-surface,var(--background)),transparent)]"
         >
-          {(() => {
-            const composer: AiChatComposerProps = {
-              busy,
-              waiting: chat.pending?.kind === "confirm",
-              placeholder: props.placeholder,
-              focusOnOpen: props.focusOnOpen !== false,
-              onSend: (message) => void chat.send(message),
-              onStop: () => chat.stop(),
-            };
-            return props.renderComposer ? (
-              props.renderComposer(composer)
-            ) : (
-              <AiChatComposer {...composer} />
-            );
-          })()}
+          <div
+            data-testid="ai-chat-composer-inner"
+            className={cn("w-full", props.maximized && "mx-auto max-w-3xl")}
+          >
+            {(() => {
+              const composer: AiChatComposerProps = {
+                busy,
+                waiting: chat.pending?.kind === "confirm",
+                placeholder: props.placeholder,
+                focusOnOpen: props.focusOnOpen !== false,
+                onSend: (message) => void chat.send(message),
+                onStop: () => chat.stop(),
+              };
+              return props.renderComposer ? (
+                props.renderComposer(composer)
+              ) : (
+                <AiChatComposer {...composer} />
+              );
+            })()}
+          </div>
         </div>
       </div>
     </div>
