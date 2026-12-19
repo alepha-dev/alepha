@@ -2,16 +2,18 @@ import { SidebarProvider } from "@alepha/ui";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import { currentProjectAtom, I18n } from "@lore/core/web";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
-import { Alepha } from "alepha";
+import { Alepha, AlephaError } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
-import { AlephaContext, AlephaReact } from "alepha/react";
+import { AlephaContext, AlephaReact, QueryCache } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { $page, AlephaReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
@@ -616,5 +618,264 @@ describe("AgentsSidebar (#Q5590)", () => {
         { roomId: "00000000-0000-4000-8000-000000000021", pinned: false },
       ]);
     });
+  });
+
+  it("moves dropped session into empty Pinned immediately while PATCH is pending without invalidating or flashing empty state, and rolls back on failure (#Q5641)", async ({
+    expect,
+  }) => {
+    const now = new Date();
+    const id = "00000000-0000-4000-8000-000000000031";
+    let listCalls = 0;
+    let resolvePin!: (value: {
+      id: string;
+      pinned: boolean;
+      pinnedAt?: string;
+    }) => void;
+    let rejectPin!: (error: Error) => void;
+
+    class FakeLinkProvider extends LinkProvider {
+      override client(): any {
+        return virtualClientFake({
+          listAssistantConversations: async () => {
+            listCalls += 1;
+            return {
+              items: [makeItem(id, now, { title: "Optimistic session" })],
+              hasMore: false,
+            };
+          },
+          setAssistantConversationPinned: async () =>
+            new Promise((resolve, reject) => {
+              resolvePin = resolve;
+              rejectPin = reject;
+            }),
+        });
+      }
+    }
+
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(Routes);
+    alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({ capabilities: ["chat"] }),
+    );
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <SidebarProvider>
+          <AgentsSidebar />
+        </SidebarProvider>
+      </AlephaContext.Provider>,
+    );
+
+    const row = (await screen.findByText("Optimistic session")).closest("li")!;
+    expect(listCalls).toBe(1);
+    expect(screen.queryByTestId("agents-group-pinned")).toBeNull();
+
+    // Drag onto empty Pinned target and drop.
+    fireEvent.dragStart(row);
+    const pinnedZone = await screen.findByTestId("agents-group-pinned");
+    fireEvent.dragOver(pinnedZone);
+    fireEvent.drop(pinnedZone);
+
+    // Immediately in the drop frame (while PATCH is still pending):
+    // moved into Pinned, never blanks or flashes "No conversation yet".
+    const pinnedAfterDrop = screen.getByTestId("agents-group-pinned");
+    expect(
+      within(pinnedAfterDrop).getByText("Optimistic session"),
+    ).toBeTruthy();
+    expect(
+      within(pinnedAfterDrop)
+        .getByTestId("assistant-rail-conversation")
+        .getAttribute("data-pinned"),
+    ).toBe("true");
+    expect(screen.queryByText("No conversation yet")).toBeNull();
+    expect(listCalls).toBe(1);
+
+    // Resolve PATCH: stays in Pinned with reconciled pinnedAt, no refetch/invalidate.
+    const serverPinnedAt = new Date(now.getTime() + 5000).toISOString();
+    await act(async () => {
+      resolvePin({ id, pinned: true, pinnedAt: serverPinnedAt });
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(
+        screen
+          .getByTestId("assistant-rail-conversation")
+          .closest("li")
+          ?.getAttribute("draggable"),
+      ).toBe("true");
+    });
+    expect(listCalls).toBe(1);
+    expect(screen.queryByText("No conversation yet")).toBeNull();
+    expect(
+      within(screen.getByTestId("agents-group-pinned")).getByText(
+        "Optimistic session",
+      ),
+    ).toBeTruthy();
+
+    // Now drag back to unpinned and reject PATCH -> rolls back into Pinned.
+    const pinnedRow = within(screen.getByTestId("agents-group-pinned"))
+      .getByText("Optimistic session")
+      .closest("li")!;
+    const unpinnedZone = screen.getByTestId("agents-unpinned-zone");
+    fireEvent.dragStart(pinnedRow);
+    fireEvent.dragOver(unpinnedZone);
+    fireEvent.drop(unpinnedZone);
+
+    // Optimistically moved out of Pinned while in flight.
+    expect(screen.queryByTestId("agents-group-pinned")).toBeNull();
+    expect(
+      within(screen.getByTestId("agents-unpinned-zone")).getByText(
+        "Optimistic session",
+      ),
+    ).toBeTruthy();
+
+    // Reject PATCH -> cleanly rolled back into Pinned.
+    await act(async () => {
+      rejectPin(new AlephaError("Pin update failed"));
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(
+        within(screen.getByTestId("agents-group-pinned")).getByText(
+          "Optimistic session",
+        ),
+      ).toBeTruthy();
+    });
+    expect(screen.queryByText("No conversation yet")).toBeNull();
+  });
+
+  it("retains sessions across same-scope invalidation without leaking across agent switches (#Q5641)", async ({
+    expect,
+  }) => {
+    const now = new Date();
+    const agentA = {
+      id: "00000000-0000-4000-8000-0000000000a1",
+      name: "Agent A",
+      handle: "agent-a",
+      projectId: 1,
+    };
+    const agentB = {
+      id: "00000000-0000-4000-8000-0000000000b2",
+      name: "Agent B",
+      handle: "agent-b",
+      projectId: 1,
+    };
+    let gate!: () => void;
+    let holdNext = false;
+
+    class FakeLinkProvider extends LinkProvider {
+      override client(): any {
+        return virtualClientFake({
+          listAssistantConversations: async (args: {
+            query?: { agentId?: string };
+          }) => {
+            if (holdNext) {
+              await new Promise<void>((resolve) => {
+                gate = resolve;
+              });
+            }
+            if (args.query?.agentId === agentB.id) {
+              return {
+                items: [
+                  makeItem("00000000-0000-4000-8000-0000000000b9", now, {
+                    title: "Agent B session",
+                  }),
+                ],
+                hasMore: false,
+              };
+            }
+            return {
+              items: [
+                makeItem("00000000-0000-4000-8000-0000000000a9", now, {
+                  title: "Agent A session",
+                }),
+              ],
+              hasMore: false,
+            };
+          },
+        });
+      }
+    }
+
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(Routes);
+    alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    const project = projectFixture({
+      id: 1,
+      slug: "acme",
+      capabilities: ["chat"],
+    });
+    alepha.store.set(currentProjectAtom, project);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    const makeRuntime = (selected: typeof agentA) => ({
+      project: { id: 1, slug: "acme" },
+      agents: [agentA as never, agentB as never],
+      selectedAgent: selected as never,
+      selectAgent: () => {},
+      onNewSession: () => {},
+      onOpenConversation: () => {},
+      chat: { loading: false },
+    });
+    publishAssistantRuntime(makeRuntime(agentA) as never);
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <SidebarProvider>
+          <AgentsSidebar />
+        </SidebarProvider>
+      </AlephaContext.Provider>,
+    );
+
+    expect(await screen.findByText("Agent A session")).toBeTruthy();
+
+    // Invalidating the same scope holds Agent A's sessions while refetching.
+    holdNext = true;
+    await act(async () => {
+      alepha!
+        .inject(QueryCache)
+        .invalidate(["assistant-conversations", 1, agentA.id]);
+      await Promise.resolve();
+    });
+    expect(screen.getByText("Agent A session")).toBeTruthy();
+    expect(screen.queryByText("No conversation yet")).toBeNull();
+    await act(async () => {
+      gate();
+      await Promise.resolve();
+    });
+
+    // Switching to Agent B while Agent B's list is pending must NOT show Agent A's session.
+    holdNext = true;
+    await act(async () => {
+      publishAssistantRuntime(makeRuntime(agentB) as never);
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("Agent A session")).toBeNull();
+    expect(screen.queryByText("No conversation yet")).toBeNull();
+
+    await act(async () => {
+      gate();
+      await Promise.resolve();
+    });
+    expect(await screen.findByText("Agent B session")).toBeTruthy();
   });
 });
