@@ -333,4 +333,45 @@ describe("the leaf crumb of a detail page", () => {
       "MCS › Settings › Bots",
     );
   });
+
+  it("emits inert Chat and Agents section crumbs while keeping the project root linked (#Q5637)", async ({
+    expect,
+  }) => {
+    const { alepha } = await setup();
+    const trail = alepha.inject(ProjectTrail);
+
+    alepha.store.set(pageCrumbAtom, {
+      routeName: "projectChatRoom",
+      label: "general",
+    });
+    expect(trail.crumbs("projectChatRoom", { room: "general" })).toEqual([
+      { label: "MCS", href: "/project" },
+      { label: "Chat", href: undefined },
+      { label: "general" },
+    ]);
+
+    alepha.store.set(pageCrumbAtom, {
+      routeName: "projectAgentNew",
+      label: "Lore",
+    });
+    expect(trail.crumbs("projectAgentNew", {})).toEqual([
+      { label: "MCS", href: "/project" },
+      { label: "Agents", href: undefined },
+      { label: "Lore" },
+    ]);
+
+    alepha.store.set(pageCrumbAtom, {
+      routeName: "projectAgentConversation",
+      label: "Check CI",
+    });
+    expect(
+      trail.crumbs("projectAgentConversation", {
+        conversationId: "00000000-0000-4000-8000-000000000001",
+      }),
+    ).toEqual([
+      { label: "MCS", href: "/project" },
+      { label: "Agents", href: undefined },
+      { label: "Check CI" },
+    ]);
+  });
 });

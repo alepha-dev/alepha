@@ -275,15 +275,14 @@ export const SECTION_HREF_ROUTES: Record<
   | "projectUseCases"
   | "projectPersonas"
   | "projectCode"
-  | "projectChat"
-  | "projectAgents"
 > = {
   projectFolios: "projectFolios",
   projectFoliosNew: "projectFolios",
   projectFoliosFolio: "projectFolios",
-  projectChatRoom: "projectChat",
-  projectAgentNew: "projectAgents",
-  projectAgentConversation: "projectAgents",
+  // `projectChatRoom`, `projectAgentNew`, and `projectAgentConversation` are
+  // deliberately absent (#Q5637): on desktop, `/chat` and `/agents` redirect
+  // right back to the active room or session because the sidebar owns switching,
+  // so their middle section crumbs stay inert.
   projectEpic: "projectEpics",
   projectQuest: "projectQuests",
   // An error's page climbs back to the inbox (#E185).
