@@ -10,14 +10,17 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  useOptimisticWrite,
   useSidebar,
 } from "@alepha/ui";
 import type { ChatAssistantController } from "@lore/chat/api";
 import { ChatAgentAvatar } from "@lore/chat/web";
 import { currentProjectAtom } from "@lore/core/web";
+import { DateTimeProvider } from "alepha/datetime";
 import {
   useAction,
   useClient,
+  useInject,
   useQuery,
   useQueryClient,
   useStore,
@@ -46,6 +49,12 @@ import {
 } from "./groupAgentSessions.ts";
 import { JOB_AGENT_ID } from "./useAssistantAgents.ts";
 
+interface AssistantConversationsPage {
+  items: AgentSessionListItem[];
+  hasMore?: boolean;
+  nextCursor?: string;
+}
+
 /**
  * The sidebar body registered by Agents mode (#Q5579, #Q5590): agent picker,
  * `+ New session`, and sessions grouped into collapsible Pinned, Today,
@@ -59,6 +68,8 @@ const AgentsSidebar = () => {
   const runtime = useAssistantRuntime();
   const api = useClient<ChatAssistantController>();
   const queries = useQueryClient();
+  const dateTime = useInject(DateTimeProvider);
+  const optimistic = useOptimisticWrite();
   const { setOpenMobile } = useSidebar();
   // Cross-module route names (`projectAgentNew`, `projectAgentConversation`)
   // live on `AssistantRouter`.
@@ -111,6 +122,10 @@ const AgentsSidebar = () => {
   });
 
   const scopeKey = `${projectId}:${selectedAgent?.id ?? "lore"}`;
+  const conversationsKey = useMemo(
+    () => ["assistant-conversations", projectId, selectedAgent?.id],
+    [projectId, selectedAgent?.id],
+  );
   const activeOlder =
     olderState.scope === scopeKey
       ? olderState
@@ -124,7 +139,7 @@ const AgentsSidebar = () => {
 
   const conversations = useQuery(
     {
-      key: ["assistant-conversations", projectId, selectedAgent?.id],
+      key: conversationsKey,
       staleTime: [5, "seconds"],
       handler: () =>
         api.listAssistantConversations({
@@ -135,6 +150,28 @@ const AgentsSidebar = () => {
     },
     [api, projectId, selectedAgent?.id, currentConversationId],
   );
+
+  // Retain the last settled page for the SAME `scopeKey` so background
+  // invalidations (sending a message, updating session settings) never flash
+  // "No conversation yet" over an existing list, while switching agents or
+  // projects never leaks the previous scope's sessions (#Q5641).
+  const lastPageRef = useRef<{
+    scope: string;
+    data: AssistantConversationsPage;
+  } | null>(null);
+  if (conversations.data !== undefined) {
+    lastPageRef.current = { scope: scopeKey, data: conversations.data };
+  }
+  const activePage =
+    conversations.data ??
+    (lastPageRef.current?.scope === scopeKey
+      ? lastPageRef.current.data
+      : undefined);
+
+  const [pinning, setPinning] = useState(false);
+  const pinningRef = useRef(false);
+  const scopeKeyRef = useRef(scopeKey);
+  scopeKeyRef.current = scopeKey;
 
   const loadOlderAction = useAction<[before: string], void>(
     {
@@ -167,44 +204,7 @@ const AgentsSidebar = () => {
     [api, projectId, selectedAgent?.id, scopeKey],
   );
 
-  const pinAction = useAction<[roomId: string, pinned: boolean], void>(
-    {
-      handler: async (_ctx, roomId, pinned) => {
-        if (projectId <= 0) return;
-        await api.setAssistantConversationPinned({
-          params: { projectId, roomId },
-          body: { pinned },
-        });
-        // Update any already-paged older items locally so pinned rows leave
-        // Older without waiting for a full reset; on unpin, clear paged older
-        // state so an older unpinned session is refetched into Older cleanly.
-        setOlderState((prev) => {
-          if (prev.scope !== scopeKey) return prev;
-          if (!pinned && prev.fetchedFirstOlder) {
-            return {
-              scope: scopeKey,
-              items: [],
-              cursor: undefined,
-              hasMore: undefined,
-              fetchedFirstOlder: false,
-            };
-          }
-          return {
-            ...prev,
-            items: prev.items.filter((it) => it.id !== roomId),
-          };
-        });
-        queries.invalidate([
-          "assistant-conversations",
-          projectId,
-          selectedAgent?.id,
-        ]);
-      },
-    },
-    [api, projectId, selectedAgent?.id, queries, scopeKey],
-  );
-
-  const firstItems = conversations.data?.items ?? [];
+  const firstItems = activePage?.items ?? [];
   const allItems = useMemo(() => {
     if (activeOlder.items.length === 0) return firstItems;
     const seen = new Set(firstItems.map((it) => it.id));
@@ -217,10 +217,155 @@ const AgentsSidebar = () => {
   const effectiveHasMore =
     activeOlder.hasMore !== undefined
       ? activeOlder.hasMore
-      : Boolean(conversations.data?.hasMore);
+      : Boolean(activePage?.hasMore);
   const nextCursor = activeOlder.fetchedFirstOlder
     ? activeOlder.cursor
-    : conversations.data?.nextCursor;
+    : activePage?.nextCursor;
+
+  // Called straight from drop/click handlers (not inside `useAction`) so the
+  // cache patches in the same frame and never flickers (#Q5641).
+  const togglePin = (session: AgentSessionListItem, targetPinned: boolean) => {
+    if (projectId <= 0 || pinningRef.current) return;
+    if (Boolean(session.pinned) === targetPinned) return;
+    if (targetPinned && !isGroupOpen("pinned")) {
+      const next = { ...openMap, pinned: true };
+      setOpenMap(next);
+      writeSessionGroupOpenState(next);
+    }
+
+    const targetKey = conversationsKey;
+    const targetScope = scopeKey;
+    const targetProjectId = projectId;
+    const needsReconcileRefetch = !targetPinned && effectiveHasMore;
+
+    pinningRef.current = true;
+    setPinning(true);
+
+    void optimistic
+      .run({
+        apply: () => {
+          const prevPage =
+            queries.get<AssistantConversationsPage>(targetKey) ?? activePage;
+          const prevOlder = olderState;
+          const provisionalPinnedAt = targetPinned
+            ? dateTime.nowISOString()
+            : undefined;
+          const patched: AgentSessionListItem = {
+            ...session,
+            pinned: targetPinned,
+            pinnedAt: provisionalPinnedAt,
+          };
+
+          if (prevPage) {
+            const existsInFirst = prevPage.items.some(
+              (it) => it.id === session.id,
+            );
+            const nextItems = existsInFirst
+              ? prevPage.items.map((it) =>
+                  it.id === session.id ? patched : it,
+                )
+              : targetPinned
+                ? [patched, ...prevPage.items]
+                : prevPage.items;
+            const nextPage: AssistantConversationsPage = {
+              ...prevPage,
+              items: nextItems,
+            };
+            queries.setData(targetKey, nextPage);
+            if (lastPageRef.current?.scope === targetScope) {
+              lastPageRef.current = { scope: targetScope, data: nextPage };
+            }
+          }
+
+          setOlderState((prev) => {
+            if (prev.scope !== targetScope) return prev;
+            const inOlder = prev.items.some((it) => it.id === session.id);
+            if (!inOlder) return prev;
+            if (targetPinned) {
+              // Moved from Older into Pinned (first page).
+              return {
+                ...prev,
+                items: prev.items.filter((it) => it.id !== session.id),
+              };
+            }
+            return {
+              ...prev,
+              items: prev.items.map((it) =>
+                it.id === session.id ? patched : it,
+              ),
+            };
+          });
+
+          return () => {
+            if (prevPage !== undefined) {
+              queries.setData(targetKey, prevPage);
+              if (lastPageRef.current?.scope === targetScope) {
+                lastPageRef.current = { scope: targetScope, data: prevPage };
+              }
+            }
+            setOlderState((curr) =>
+              curr.scope === targetScope ? prevOlder : curr,
+            );
+          };
+        },
+        commit: async () => {
+          const updated = await api.setAssistantConversationPinned({
+            params: { projectId: targetProjectId, roomId: session.id },
+            body: { pinned: targetPinned },
+          });
+          // Reconcile the server-assigned `pinnedAt` directly into the cache
+          // without calling `queries.invalidate(...)`.
+          const current = queries.get<AssistantConversationsPage>(targetKey);
+          if (current) {
+            const reconciled: AssistantConversationsPage = {
+              ...current,
+              items: current.items.map((it) =>
+                it.id === session.id
+                  ? {
+                      ...it,
+                      pinned: updated.pinned,
+                      pinnedAt: updated.pinned ? updated.pinnedAt : undefined,
+                    }
+                  : it,
+              ),
+            };
+            queries.setData(targetKey, reconciled);
+            if (lastPageRef.current?.scope === targetScope) {
+              lastPageRef.current = { scope: targetScope, data: reconciled };
+            }
+          }
+        },
+        onCommitted: () => {
+          if (!needsReconcileRefetch || scopeKeyRef.current !== targetScope) {
+            return;
+          }
+          void Promise.resolve(conversations.refetch()).then(() => {
+            if (scopeKeyRef.current !== targetScope) return;
+            const fresh = queries.get<AssistantConversationsPage>(targetKey);
+            const inFirstPage =
+              fresh?.items.some((it) => it.id === session.id) ?? false;
+            if (inFirstPage) return;
+            setOlderState((prev) => {
+              if (prev.scope !== targetScope || !prev.fetchedFirstOlder) {
+                return prev;
+              }
+              if (prev.items.some((it) => it.id === session.id)) return prev;
+              return {
+                ...prev,
+                items: [
+                  { ...session, pinned: false, pinnedAt: undefined },
+                  ...prev.items,
+                ],
+              };
+            });
+          });
+        },
+      })
+      .finally(() => {
+        pinningRef.current = false;
+        setPinning(false);
+      });
+  };
 
   const isGroupOpen = (key: string): boolean =>
     key in openMap ? Boolean(openMap[key]) : defaultSessionGroupOpen(key);
@@ -295,7 +440,7 @@ const AgentsSidebar = () => {
     event: DragEvent<HTMLElement>,
     conversation: AgentSessionListItem,
   ) => {
-    if (pinAction.loading) {
+    if (pinning) {
       event.preventDefault();
       return;
     }
@@ -327,7 +472,7 @@ const AgentsSidebar = () => {
     clearDragState();
   };
 
-  const currentDrag =
+  const liveDrag = () =>
     activeDragging ??
     (dragRef.current?.scopeKey === scopeKey ? dragRef.current : null);
 
@@ -335,7 +480,7 @@ const AgentsSidebar = () => {
     event: DragEvent<HTMLElement>,
   ): AgentSessionListItem | undefined => {
     const id =
-      currentDrag?.id || event.dataTransfer?.getData("text/plain") || "";
+      liveDrag()?.id || event.dataTransfer?.getData("text/plain") || "";
     if (!id) return undefined;
     return allItems.find((item) => item.id === id);
   };
@@ -344,11 +489,10 @@ const AgentsSidebar = () => {
     event: DragEvent<HTMLElement>,
     zone: "pinned" | "unpinned",
   ) => {
-    if (pinAction.loading) return;
+    if (pinning) return;
+    const drag = liveDrag();
     const canDrop =
-      zone === "pinned"
-        ? Boolean(currentDrag && !currentDrag.pinned)
-        : Boolean(currentDrag?.pinned);
+      zone === "pinned" ? Boolean(drag && !drag.pinned) : Boolean(drag?.pinned);
     if (!canDrop) return;
     event.preventDefault();
     if (event.dataTransfer) {
@@ -381,15 +525,9 @@ const AgentsSidebar = () => {
     event.preventDefault();
     const session = resolveDraggedSession(event);
     clearDragState();
-    if (!session || pinAction.loading) return;
+    if (!session || pinning) return;
     const targetPinned = zone === "pinned";
-    if (Boolean(session.pinned) === targetPinned) return;
-    if (targetPinned && !isGroupOpen("pinned")) {
-      const next = { ...openMap, pinned: true };
-      setOpenMap(next);
-      writeSessionGroupOpenState(next);
-    }
-    void pinAction.run(session.id, targetPinned);
+    togglePin(session, targetPinned);
   };
 
   const labelForGroup = (group: AgentSessionGroup): string => {
@@ -442,7 +580,7 @@ const AgentsSidebar = () => {
     return (
       <SidebarMenuItem
         key={conversation.id}
-        draggable={!pinAction.loading}
+        draggable={!pinning}
         onDragStart={(event) => handleDragStart(event, conversation)}
         onDragEnd={handleDragEnd}
         className={cn(
@@ -497,11 +635,9 @@ const AgentsSidebar = () => {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem
-                disabled={pinAction.loading}
+                disabled={pinning}
                 data-testid="assistant-rail-pin-action"
-                onClick={() =>
-                  void pinAction.run(conversation.id, !conversation.pinned)
-                }
+                onClick={() => togglePin(conversation, !conversation.pinned)}
               >
                 {conversation.pinned ? (
                   <>
@@ -610,9 +746,11 @@ const AgentsSidebar = () => {
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto py-1">
         {groups.length === 0 ? (
-          <p className="text-muted-foreground px-4 py-2.5 text-xs">
-            {tr("ai.chat.noHistory", { default: "No conversation yet" })}
-          </p>
+          activePage !== undefined || !conversations.loading ? (
+            <p className="text-muted-foreground px-4 py-2.5 text-xs">
+              {tr("ai.chat.noHistory", { default: "No conversation yet" })}
+            </p>
+          ) : null
         ) : (
           <>
             {pinnedGroup && (
