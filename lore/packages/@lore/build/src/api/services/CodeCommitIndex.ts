@@ -42,9 +42,9 @@ import { GitTreeDiff } from "./GitTreeDiff.ts";
 export class CodeCommitIndex {
   /**
    * The most commits a push indexes before the git route answers; a larger
-   * push leaves the rest to the backfill job.
+   * push leaves the rest to the backfill job (#Q5677).
    */
-  public static readonly PUSH_INLINE = 50;
+  public static readonly PUSH_INLINE = 10;
 
   /**
    * The most commits one run of the backfill job indexes. On the Worker each
@@ -295,21 +295,46 @@ export class CodeCommitIndex {
     const unique = [...new Set(seeds.filter((sha) => GitBackend.isSha(sha)))];
     const indexedAlready = await this.known(repository.id, unique);
     const queue = unique.filter((sha) => !indexedAlready.has(sha));
-    const seen = new Set<string>();
-    let indexed = 0;
-    while (queue.length > 0 && indexed < budget) {
-      const sha = queue.shift()!;
-      if (seen.has(sha)) continue;
-      seen.add(sha);
-      const detail = await read(sha);
-      if (!detail) continue;
-      await this.write(repository, detail, read, trees);
-      indexed += 1;
-      const missing = await this.known(repository.id, detail.parents);
-      for (const parent of detail.parents) {
-        if (!missing.has(parent) && !seen.has(parent)) queue.push(parent);
+    const seen = new Set<string>(indexedAlready);
+    const collected: GitCommitDetail[] = [];
+
+    while (queue.length > 0 && collected.length < budget) {
+      const room = budget - collected.length;
+      const wave: string[] = [];
+      while (queue.length > 0 && wave.length < room) {
+        const sha = queue.shift()!;
+        if (seen.has(sha)) continue;
+        seen.add(sha);
+        wave.push(sha);
+      }
+      if (wave.length === 0) break;
+
+      const nextParents = new Set<string>();
+      for (const sha of wave) {
+        const detail = await read(sha);
+        if (!detail) continue;
+        collected.push(detail);
+        for (const parent of detail.parents) {
+          if (!seen.has(parent)) nextParents.add(parent);
+        }
+      }
+      if (nextParents.size > 0) {
+        const parentList = [...nextParents];
+        const knownParents = await this.known(repository.id, parentList);
+        for (const parent of parentList) {
+          if (knownParents.has(parent)) {
+            seen.add(parent);
+          } else if (!seen.has(parent)) {
+            queue.push(parent);
+          }
+        }
       }
     }
+
+    const indexed =
+      collected.length > 0
+        ? await this.writeBatch(repository, collected, read, trees)
+        : 0;
     const remaining =
       queue.some((sha) => !seen.has(sha)) ||
       (await this.frontier(repository.id, 1)).length > 0;
@@ -317,16 +342,104 @@ export class CodeCommitIndex {
   }
 
   /**
-   * One commit's rows: its paths and edges first, its `code_commits` row
-   * last. Rewriting a commit replaces its paths and edges, so a commit a
-   * crash left half-written is whole after the next walk.
+   * Writes a batch of commits (paths, parent edges, and `code_commits` rows)
+   * in a single transaction (#Q5677). Falls back to per-commit writes on a
+   * cross-replica unique-constraint race.
    */
-  protected async write(
+  protected async writeBatch(
+    repository: CodeRepository,
+    batch: GitCommitDetail[],
+    read: (sha: string) => Promise<GitCommitDetail | undefined>,
+    trees: Map<string, GitTreeEntry[]>,
+  ): Promise<number> {
+    const prepared = await Promise.all(
+      batch.map(async (detail) => ({
+        detail,
+        changes: await this.changesFor(repository, detail, read, trees),
+      })),
+    );
+    const shas = prepared.map((entry) => entry.detail.sha);
+    try {
+      let written = 0;
+      await this.database.transactional(async () => {
+        const already = await this.known(repository.id, shas);
+        const toWrite = prepared.filter(
+          (entry) => !already.has(entry.detail.sha),
+        );
+        if (toWrite.length === 0) return;
+
+        const writeShas = toWrite.map((entry) => entry.detail.sha);
+        await this.paths.deleteMany({
+          repositoryId: { eq: repository.id },
+          commitSha: { inArray: writeShas },
+        });
+        const pathRows = toWrite.flatMap(({ detail, changes }) =>
+          changes.map((change) => ({
+            repositoryId: repository.id,
+            commitSha: detail.sha,
+            path: change.path,
+            oldPath: change.oldPath,
+            kind: change.kind,
+            oldBlobSha: change.oldBlobSha,
+            newBlobSha: change.newBlobSha,
+          })),
+        );
+        for (let i = 0; i < pathRows.length; i += 200) {
+          await this.paths.createMany(pathRows.slice(i, i + 200));
+        }
+
+        await this.parents.deleteMany({
+          repositoryId: { eq: repository.id },
+          sha: { inArray: writeShas },
+        });
+        const parentRows = toWrite.flatMap(({ detail }) =>
+          detail.parents.map((parentSha, position) => ({
+            repositoryId: repository.id,
+            sha: detail.sha,
+            parentSha,
+            position,
+          })),
+        );
+        for (let i = 0; i < parentRows.length; i += 200) {
+          await this.parents.createMany(parentRows.slice(i, i + 200));
+        }
+
+        await this.commits.createMany(
+          toWrite.map(({ detail }) => ({
+            repositoryId: repository.id,
+            sha: detail.sha,
+            firstParent: detail.parents[0],
+            parents: detail.parents,
+            treeSha: detail.treeSha,
+            authorName: detail.author.name,
+            authorEmail: detail.author.email,
+            authoredAt: detail.author.at,
+            committerName: detail.committer.name,
+            committerEmail: detail.committer.email,
+            committedAt: detail.committer.at,
+            subject: detail.subject,
+            body: detail.body,
+          })),
+        );
+        written = toWrite.length;
+      });
+      return written;
+    } catch {
+      let written = 0;
+      for (const entry of prepared) {
+        await this.write(repository, entry.detail, read, trees);
+        written += 1;
+      }
+      return written;
+    }
+  }
+
+  protected async changesFor(
     repository: CodeRepository,
     detail: GitCommitDetail,
     read: (sha: string) => Promise<GitCommitDetail | undefined>,
     trees: Map<string, GitTreeEntry[]>,
-  ): Promise<void> {
+  ) {
     const ref = repository.backendRef;
     const first = detail.parents[0] ? await read(detail.parents[0]) : undefined;
     const main = await this.treeDiff.diff(ref, first?.treeSha, detail.treeSha, {
@@ -351,6 +464,21 @@ export class CodeCommitIndex {
         sha: detail.sha,
       });
     }
+    return changes;
+  }
+
+  /**
+   * One commit's rows: its paths and edges first, its `code_commits` row
+   * last. Rewriting a commit replaces its paths and edges, so a commit a
+   * crash left half-written is whole after the next walk.
+   */
+  protected async write(
+    repository: CodeRepository,
+    detail: GitCommitDetail,
+    read: (sha: string) => Promise<GitCommitDetail | undefined>,
+    trees: Map<string, GitTreeEntry[]>,
+  ): Promise<void> {
+    const changes = await this.changesFor(repository, detail, read, trees);
 
     const where = {
       repositoryId: { eq: repository.id },

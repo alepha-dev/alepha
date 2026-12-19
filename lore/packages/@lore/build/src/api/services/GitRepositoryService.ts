@@ -193,18 +193,29 @@ export class GitRepositoryService {
   public async toResource(
     row: CodeRepository,
     base: string,
+    projectSlug?: string,
   ): Promise<Infer<typeof gitRepositorySchema>> {
-    const project = await this.projects.findById(row.projectId);
-    const projectSlug = project?.slug ?? String(row.projectId);
+    const slug =
+      projectSlug ??
+      (await this.projects.findById(row.projectId))?.slug ??
+      String(row.projectId);
     return {
       id: row.id,
       projectId: row.projectId,
       slug: row.slug,
       defaultBranch: row.defaultBranch,
-      cloneUrl: this.cloneUrl(projectSlug, base),
+      cloneUrl: this.cloneUrl(slug, base),
       backend: this.backend.kind,
       createdAt: row.createdAt,
     };
+  }
+
+  /**
+   * Resolve the project slug once for batched {@link toResource} calls.
+   */
+  public async projectSlugOf(projectId: number): Promise<string> {
+    const project = await this.projects.findById(projectId);
+    return project?.slug ?? String(projectId);
   }
 
   /**
