@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
@@ -29,6 +30,8 @@ const world = {
   home: true,
   ack: 4,
   configError: undefined as string | undefined,
+  projectIds: [7] as number[],
+  userProjects: [] as Array<Record<string, unknown>>,
   patches: [] as unknown[],
   unlent: [] as unknown[],
 };
@@ -59,7 +62,7 @@ class FakeLinkProvider extends LinkProvider {
         home: world.home,
         homeProjectId: world.home ? 7 : 3,
         homeProjectSlug: world.home ? "acme" : "everyday",
-        projectIds: [7],
+        projectIds: world.projectIds,
         modules: ["runners"],
         upgradable: false,
         configRevision: 4,
@@ -113,6 +116,8 @@ describe("MachineSettings", () => {
     world.home = true;
     world.ack = 4;
     world.configError = undefined;
+    world.projectIds = [7];
+    world.userProjects = [];
     world.patches = [];
     world.unlent = [];
     await alepha?.stop();
@@ -136,9 +141,9 @@ describe("MachineSettings", () => {
       projectFixture({ id: 7, title: "Acme", slug: "acme" }),
     );
     alepha.store.set(userProjectsAtom, {
-      projects: [],
-      totalCount: 0,
-      ownedCount: 0,
+      projects: world.userProjects as any,
+      totalCount: world.userProjects.length,
+      ownedCount: world.userProjects.length,
       maxProjects: 10,
       canCreate: true,
     });
@@ -294,5 +299,61 @@ describe("MachineSettings", () => {
         },
       ]);
     });
+  });
+
+  it("renders ProjectIcon next to lent projects and Lend to... select choices (#Q5675)", async ({
+    expect,
+  }) => {
+    const overviewOf = (
+      over: Parameters<typeof projectFixture>[0] & { icon?: string },
+    ): Record<string, unknown> => ({
+      ...projectFixture(over),
+      ...(over.icon ? { icon: over.icon } : {}),
+      areaCount: 0,
+      owner: true,
+      openQuestCount: 0,
+      lastActivityAt: "2026-12-16T10:00:00.000Z",
+    });
+    world.projectIds = [7, 11, 12, 99];
+    world.userProjects = [
+      overviewOf({ id: 7, title: "Acme", slug: "acme" }),
+      overviewOf({
+        id: 11,
+        title: "Beacon",
+        slug: "beacon",
+        icon: "00000000-0000-4000-8000-0000000000f1",
+      }),
+      overviewOf({ id: 12, title: "Cipher", slug: "cipher" }),
+      overviewOf({ id: 13, title: "Delta", slug: "delta" }),
+    ];
+    await show();
+
+    // Known project with icon fileId renders an <img> logo beside its title.
+    const beaconRow = screen.getByTestId("machine-shared-project-11");
+    expect(beaconRow.textContent).toContain("Beacon");
+    const beaconImg = beaconRow.querySelector("img");
+    expect(beaconImg).toBeTruthy();
+    expect(beaconImg?.getAttribute("alt")).toBe("");
+
+    // Known project without icon renders the coloured initials monogram.
+    const cipherRow = screen.getByTestId("machine-shared-project-12");
+    expect(cipherRow.textContent).toContain("Cipher");
+    expect(within(cipherRow).getByTestId("project-monogram").textContent).toBe(
+      "CI",
+    );
+
+    // Unknown project ID falls back to `#99` with the image placeholder icon.
+    const unknownRow = screen.getByTestId("machine-shared-project-99");
+    expect(unknownRow.textContent).toContain("#99");
+    expect(unknownRow.querySelector("svg")).toBeTruthy();
+    expect(within(unknownRow).queryByTestId("project-monogram")).toBeNull();
+
+    // Lend to... select options render ProjectIcon while preserving exact accessible name.
+    const trigger = screen.getByRole("combobox", { name: "Lend to..." });
+    fireEvent.click(trigger);
+    const deltaOption = await screen.findByRole("option", { name: "Delta" });
+    expect(
+      within(deltaOption).getByTestId("project-monogram").textContent,
+    ).toBe("DE");
   });
 });
