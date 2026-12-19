@@ -122,8 +122,8 @@ describe("a quest worked by an agent job", () => {
     // No repository on this project: no worktree, and nothing tells the
     // agent to clone or branch (#E173).
     expect(job.input.source).toEqual({ mode: "none" });
-    expect(job.input.prompt).toContain("open a pull request into main");
-    expect(job.input.prompt).toContain("quest_pull_request_add");
+    expect(job.input.prompt).toContain("Quest Flow — no pull request");
+    expect(job.input.prompt).toContain(`q/${quest.shortId}`);
     expect(job.input.prompt).toContain(`its message naming #Q`);
     expect(job.input.prompt).not.toContain("lore/q");
     expect(job.input.prompt).toContain("Work on quest #Q");

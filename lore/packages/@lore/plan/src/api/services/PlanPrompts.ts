@@ -115,7 +115,7 @@ export class PlanPrompts {
       name: "work-epic",
       title: "Work on epic",
       description:
-        "Work an epic to completion, quest by quest, in one pull request.",
+        "Work an epic to completion, quest by quest, on one branch (e/<number>).",
       // A landing epic waiting on a fix too (#Q5102): `prepare` and the
       // arg's `triggerRefusal` hold it to one tagged needs-answer.
       args: [
@@ -146,7 +146,7 @@ export class PlanPrompts {
     this.registry.register({
       name: "work-quest",
       title: "Work on quest",
-      description: "Work one quest into a pull request.",
+      description: "Work one quest onto its branch (q/<id>).",
       args: [
         {
           name: "quest",
@@ -167,7 +167,7 @@ export class PlanPrompts {
       name: "work-feedback",
       title: "Work on feedback",
       description:
-        "Turn a feedback item into a quest and work it into a pull request.",
+        "Turn a feedback item into a quest and work it onto its branch (q/<id>).",
       args: [
         {
           name: "feedback",
@@ -208,7 +208,7 @@ export class PlanPrompts {
       name: "work-loose-quests",
       title: "Work on loose quests",
       description:
-        "Work up to 6 quests under no epic, listed once at the start, one pull request for the run.",
+        "Work up to 6 quests under no epic, listed once at the start, on one branch for the run.",
       args: [],
       source: "write",
       permission: "quest:update",
@@ -269,7 +269,7 @@ export class PlanPrompts {
       name: "dependency-update",
       title: "Dependency update",
       description:
-        "Update the dependencies a minor or a patch behind into a pull request.",
+        "Update the dependencies a minor or a patch behind onto a branch.",
       args: [],
       // A burst of events lands in one run, a minute after the first (#Q4501).
       settleSeconds: 60,
@@ -284,7 +284,7 @@ export class PlanPrompts {
       name: "land-pull-requests",
       title: "Land pull requests",
       description:
-        "Land the project's batch of job pull requests: stack them into one landing pull request on lore/land, skip the ones too hard to land, and turn it green.",
+        "Land the project's batch of landing branches: stack them onto lore/land, skip the ones too hard to land, verify once, and fast-forward the base branch.",
       args: [],
       source: "write",
       permission: "quest:update",

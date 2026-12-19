@@ -62,7 +62,7 @@ ${inspectStep}
    - Preserve the per-quest commit structure (one commit per quest); fold each conflict resolution or fix into the commit of the quest it belongs to.
    - Never drop recent fixes, migrations, or refactors that landed on the base branch since this branch diverged: inspect incoming base changes with \`git log\` / \`git show\` whenever a conflict is non-trivial.
 3. Diagnose and fix every failing check or review issue on the branch, keeping each fix inside the commit it belongs to (interactive rebase / \`git commit --fixup\` + autosquash).
-4. Run the repository's static checks locally (\`typecheck\`, \`lint\`, \`check:migrations\`, \`check:docs\`, \`check:conventions\`, \`check:i18n\`, or the equivalents named in \`AGENTS.md\`) plus **targeted** unit and E2E specs covering the affected packages and failing checks. Let sharded CI run the full suite once targeted local checks are green.
+4. Run \`alepha verify\` when available (or the repository's static checks — \`typecheck\`, \`lint\`, \`check:migrations\`, \`check:docs\`, \`check:conventions\`, \`check:i18n\`, or the equivalents named in \`AGENTS.md\` — plus **targeted** unit and E2E specs covering the affected packages and failing checks).
 5. If a fix changes a screen a user sees and \`playwright-cli\` is on the host (\`command -v playwright-cli\`), check the affected screen in light and dark mode on a local build before pushing, then stop the app.
 
 ## Push and watch CI

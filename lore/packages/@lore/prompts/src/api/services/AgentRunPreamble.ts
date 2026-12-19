@@ -52,17 +52,17 @@ export class AgentRunPreamble {
    * filed as loose quests, and the run ends cleanly.
    */
   public static readonly ONE_SHOT =
-    "- **Treat this run as autonomous (never stall waiting for a reply).** A member may send live steering messages or files mid-run, or reply afterward to resume this Job session, and you should incorporate any message that arrives — but never pause or wait for a person to answer. What you did is what you wrote to Lore; your final message is a short summary. Never end on a question or wait on a person to act: an open decision goes on the quest it belongs to (a comment, and the tag `needs-answer`), a follow-up you will not take is filed as a loose quest to do (`quest_create` without `draft`, tagged `needs-answer` or `needs-human` when it waits on a person), and a pull request is left for Lore to land: never merge it, never turn on auto-merge. Your reply may name what is left open, where your instructions ask it to, only after it is written in Lore.";
+    "- **Treat this run as autonomous (never stall waiting for a reply).** A member may send live steering messages or files mid-run, or reply afterward to resume this Job session, and you should incorporate any message that arrives — but never pause or wait for a person to answer. What you did is what you wrote to Lore; your final message is a short summary. Never end on a question or wait on a person to act: an open decision goes on the quest it belongs to (a comment, and the tag `needs-answer`), a follow-up you will not take is filed as a loose quest to do (`quest_create` without `draft`, tagged `needs-answer` or `needs-human` when it waits on a person), and a pushed branch is left for Lore's landing run: never push directly to the base branch, never open a pull request. Your reply may name what is left open, where your instructions ask it to, only after it is written in Lore.";
 
   /**
-   * How a write job's pull request lands (#Q4690, one text since #Q5102):
-   * whatever the project's merge policy, no job merges. Lore lands the
-   * ready job pull requests in batches (#Q5101), and the policy decides only
-   * what Lore does once one is green.
+   * How a write job's branch lands in Quest Flow: no job pushes directly to
+   * the base branch or opens a pull request. Lore's landing run stacks ready
+   * `landing` branches (`q/<id>`, `e/<n>`, or job branches) onto `lore/land`,
+   * verifies the batch once, and fast-forwards the base branch.
    */
   public static landing(_policy?: JobMergePolicy): string[] {
     return [
-      "- **Lore lands this project's job pull requests, never the job**: leave yours open and ready once its checks are green. Never merge it, never turn on auto-merge, and never rebase it for another pull request, whatever your instructions below say: Lore stacks the ready ones onto the latest base and lands them once your run has ended.",
+      "- **Quest Flow (no pull requests)**: verify locally with `alepha verify` (when available, or the project's equivalent checks), push your branch, and leave merging to Lore's landing run. Never push directly to the base branch, never open a pull request, and never rebase for another quest's branch: Lore stacks all `landing` branches onto the latest base and fast-forwards once green.",
     ];
   }
 
@@ -89,29 +89,29 @@ export class AgentRunPreamble {
     codeProvider?: CodeProvider,
   ): string {
     const ref = source.ref ? `\`${source.ref}\`` : "its default branch";
-    const lorePrLine =
+    const loreGitLine =
       codeProvider === "lore"
         ? [
-            "- **Pull requests live in Lore**: use Lore's `pr_*` MCP tools (`pr_create`, `pr_get`, `pr_list`, `pr_update`, `pr_ready`, `pr_comment`, `pr_review`, `pr_close`). Never run `gh`, and never run the `lore pr` CLI (a job key reaches `/mcp` only).",
+            "- **Git and CI live in Lore**: use Lore's MCP tools (`code_*`, `ci_*`). Never run `gh`, and never run the `lore` CLI (a job key reaches `/mcp` only).",
           ]
         : [];
     const code =
       source.mode === "read"
         ? [
             `- **The code of ${repository} at ${ref}** is in \`./src\`, checked out before you started (\`git -C src rev-parse HEAD\` gives the commit, \`git -C src log\` its history). It is read-only: this run writes only to Lore. Do not clone, fetch or check out anything.`,
-            ...lorePrLine,
+            ...loreGitLine,
           ]
         : source.mode === "write"
           ? [
               `- **You are already in a git worktree of ${repository}**, on branch \`${source.branch}\`, made from ${ref} or continuing the branch the remote already has. Do not make another worktree or branch, and do not rename this one. The repository's procedure may ask for a worktree of your own or a branch cut from the latest main: this run has both already, so skip those steps.`,
               ...(source.resume
                 ? [
-                    "- **This run continues an earlier one that ended unfinished** (a timeout, an error or a cancel): the worktree is as that run left it, uncommitted changes and unpushed commits included. Read `git status`, `git log` and the branch's open pull request first, and carry on from there rather than starting over.",
+                    "- **This run continues an earlier one that ended unfinished** (a timeout, an error or a cancel): the worktree is as that run left it, uncommitted changes and unpushed commits included. Read `git status`, `git log` and the quest or epic discussion first, and carry on from there rather than starting over.",
                   ]
                 : []),
               "- **Push before you finish**: unpushed work is kept on the host, not delivered.",
               ...AgentRunPreamble.landing(mergePolicy),
-              ...lorePrLine,
+              ...loreGitLine,
             ]
           : [
               "- **This project names no repository** in Lore, so the workspace holds no code. Work from Lore alone, unless the project's procedure below says where its code lives.",

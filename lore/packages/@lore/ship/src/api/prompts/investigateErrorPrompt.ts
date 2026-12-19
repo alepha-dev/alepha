@@ -31,7 +31,7 @@ No fix needed (noise, third-party code, a defect a later deploy already fixed)? 
 
 ## What you never do
 
-- Change code, commit, push or open a pull request: this run reads.
+- Change code, commit, or push a branch: this run reads.
 - Resolve, trust, ignore or delete this error, or act on any other error.
 
 ## When you are done
