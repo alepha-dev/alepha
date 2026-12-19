@@ -23,7 +23,6 @@ export interface CiDispatchDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: number;
-  repoSlug: string;
   defaultBranch: string;
   pipeline: CiPipeline | null;
   onDispatched: (run: CiRunDetail) => void;
@@ -63,7 +62,6 @@ export const CiDispatchDialog = (props: CiDispatchDialogProps) => {
         const result = await runApi.dispatchCiPipeline({
           params: {
             projectId: props.projectId,
-            slug: props.repoSlug,
             pipelineSlug: props.pipeline.slug,
           },
           body: {
@@ -80,14 +78,7 @@ export const CiDispatchDialog = (props: CiDispatchDialogProps) => {
         props.onDispatched(result);
       },
     },
-    [
-      props.projectId,
-      props.repoSlug,
-      props.pipeline,
-      props.defaultBranch,
-      ref,
-      inputs,
-    ],
+    [props.projectId, props.pipeline, props.defaultBranch, ref, inputs],
   );
 
   const inputDefs = Object.entries(

@@ -8,10 +8,6 @@ import {
 const projectRef = {
   project: z.integer().optional().describe("Project ID"),
   project_name: z.text().optional().describe("Project slug or name"),
-  repo: z
-    .text()
-    .optional()
-    .describe("Repository slug (defaults to the project's Lore Git repo)"),
 };
 
 export const ciPipelineListParamsSchema = z.object({

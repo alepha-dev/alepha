@@ -114,19 +114,19 @@ let calls: Array<[string, unknown]> = [];
 class FakeLinkProvider extends LinkProvider {
   override client(): any {
     return virtualClientFake({
-      listGitRepositories: async () => ({
-        repositories: [
-          {
-            id: 3,
-            projectId: 7,
-            slug: "api",
-            defaultBranch: "main",
-            backend: "local",
-            cloneUrl: "http://localhost/acme/api.git",
-            createdAt: "2026-12-18T12:00:00.000Z",
-            updatedAt: "2026-12-18T12:00:00.000Z",
-          },
-        ],
+      getGitRepository: async () => ({
+        repository: {
+          id: 3,
+          projectId: 7,
+          slug: "api",
+          defaultBranch: "main",
+          backend: "local",
+          cloneUrl: "http://localhost/acme.git",
+          createdAt: "2026-12-18T12:00:00.000Z",
+        },
+        branches: [],
+        tags: [],
+        indexing: false,
       }),
       listCiPipelines: async () => ({ pipelines: [samplePipeline] }),
       listCiPipelinePresets: async () => ({ presets: [] }),
@@ -177,7 +177,7 @@ class StubRouter {
     component: () => null,
   });
   projectSettingsPipelineRun = $page({
-    path: "/:projectSlug/settings/pipelines/runs/:repoSlug/:runId",
+    path: "/:projectSlug/settings/pipelines/runs/:runId",
     component: () => null,
   });
 }
@@ -324,7 +324,7 @@ describe("Lore CI web UI (#Q5508)", () => {
         mergeableState: "clean",
         authorId: "77777777-7777-4777-8777-777777777777",
         commentCount: 0,
-        url: "http://localhost/acme/code/api/pulls/4",
+        url: "http://localhost/acme/code/pulls/4",
         createdAt: "2026-12-18T12:00:00.000Z",
         updatedAt: "2026-12-18T12:00:00.000Z",
         comments: [],
@@ -337,7 +337,7 @@ describe("Lore CI web UI (#Q5508)", () => {
             sha: "a".repeat(40),
             context: "Verify / Test",
             state: "failing",
-            targetUrl: `/acme/code/api/ci/runs/${RUN_ID}?job=${JOB_TEST_ID}`,
+            targetUrl: `/acme/settings/pipelines/runs/${RUN_ID}?job=${JOB_TEST_ID}`,
             createdAt: "2026-12-18T12:00:00.000Z",
             updatedAt: "2026-12-18T12:00:00.000Z",
           },
@@ -363,7 +363,7 @@ describe("Lore CI web UI (#Q5508)", () => {
       );
 
       const inAppLink = container.querySelector(
-        `a[href="/acme/code/api/ci/runs/${RUN_ID}?job=${JOB_TEST_ID}"]`,
+        `a[href="/acme/settings/pipelines/runs/${RUN_ID}?job=${JOB_TEST_ID}"]`,
       );
       expect(inAppLink).toBeTruthy();
       expect(inAppLink?.getAttribute("target")).toBeNull();

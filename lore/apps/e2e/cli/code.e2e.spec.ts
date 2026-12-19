@@ -223,12 +223,7 @@ describe("a Lore repository from plain git and the lore CLI", () => {
     if (home) rmSync(home, { recursive: true, force: true });
   });
 
-  it("creates a repository, takes a push and gives the clone back, storing no token", async () => {
-    const created = await lore(["code", "repo", "create", "web"]);
-    expect(created.err).toBe("");
-    expect(created.code).toBe(0);
-    expect(created.out).toContain(`/${slug}/web.git`);
-
+  it("pushes to the project repository and gives the clone back, storing no token", async () => {
     const source = join(home, "source");
     git(["init", "--quiet", "-b", "main", source]);
     writeFileSync(join(source, "README.md"), "hello\n");
@@ -236,15 +231,13 @@ describe("a Lore repository from plain git and the lore CLI", () => {
     git(["commit", "--quiet", "-m", "first"], source);
     const head = git(["rev-parse", "HEAD"], source);
 
-    const remote = await lore(
-      ["code", "remote", "--repo", "web", "--add"],
-      source,
-    );
-    expect(remote.code).toBe(0);
+    const remote = await lore(["code", "remote", "--add"], source);
+    expect(remote.code, remote.err).toBe(0);
+    expect(remote.out).toContain(`/${slug}.git`);
     git(["push", "--quiet", "lore", "main"], source);
 
-    const cloned = await lore(["clone", `${slug}/web`, "cloned"]);
-    expect(cloned.code).toBe(0);
+    const cloned = await lore(["clone", slug, "cloned"]);
+    expect(cloned.code, cloned.err).toBe(0);
     expect(git(["rev-parse", "HEAD"], join(home, "cloned"))).toBe(head);
 
     // The helper line is the running binary, behind the empty entry.
@@ -260,7 +253,16 @@ describe("a Lore repository from plain git and the lore CLI", () => {
     expect(existsSync(stored) ? readFileSync(stored, "utf8") : "").toBe("");
   });
 
-  it("imports a checkout into a new repository, branches and tags with it", async () => {
+  it("imports a checkout into a project repository, branches and tags with it", async () => {
+    const importProject = await call<{ id: number; slug: string }>(
+      "createProject",
+      {
+        body: {
+          title: "Import code",
+          capabilities: [{ key: "build" }],
+        },
+      },
+    );
     const source = join(home, "existing");
     git(["init", "--quiet", "-b", "main", source]);
     for (const name of ["one", "two", "three"]) {
@@ -271,12 +273,15 @@ describe("a Lore repository from plain git and the lore CLI", () => {
     git(["tag", "v1.0.0"], source);
     git(["branch", "docs", "HEAD~1"], source);
 
-    const imported = await lore(["code", "import", "imported"], source);
-    expect(imported.code).toBe(0);
+    const imported = await lore(
+      ["code", "import", "-p", importProject.slug],
+      source,
+    );
+    expect(imported.code, imported.err).toBe(0);
     expect(imported.out).toMatch(/Imported main as main/);
 
-    const cloned = await lore(["clone", `${slug}/imported`, "imported"]);
-    expect(cloned.code).toBe(0);
+    const cloned = await lore(["clone", importProject.slug, "imported"]);
+    expect(cloned.code, cloned.err).toBe(0);
     const clone = join(home, "imported");
     expect(git(["rev-parse", "HEAD"], clone)).toBe(
       git(["rev-parse", "HEAD"], source),

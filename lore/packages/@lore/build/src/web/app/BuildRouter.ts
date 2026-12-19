@@ -13,7 +13,6 @@ import { createElement } from "react";
 
 import type { CodeBrowserController } from "../../api/controllers/CodeBrowserController.ts";
 import type { CodePullRequestController } from "../../api/controllers/CodePullRequestController.ts";
-import type { GitRepositoryController } from "../../api/controllers/GitRepositoryController.ts";
 import { CODE_PULL_REQUEST_STATES } from "../../api/schemas/codePullRequestStateSchema.ts";
 import { currentCodeRepoAtom } from "./atoms/currentCodeRepoAtom.ts";
 import {
@@ -22,13 +21,13 @@ import {
 } from "./components/project/code/codeHref.ts";
 
 /**
- * Build's pages (#E167, #E219): the code browser under `/<project>/code`.
- * Quality stays in `@lore/core` (`QualityRouter`).
+ * Build's pages (#E167, #E219, #Q5694): the code browser for the project's
+ * single Lore Git repository under `/<project>/code`. Quality stays in
+ * `@lore/core` (`QualityRouter`).
  */
 export class BuildRouter {
   alepha = $inject(Alepha);
   router = $inject(ReactRouter);
-  repoApi = $client<GitRepositoryController>();
   codeApi = $client<CodeBrowserController>();
   prApi = $client<CodePullRequestController>();
 
@@ -50,44 +49,12 @@ export class BuildRouter {
   }
 
   /**
-   * `/<project>/code`: the repositories, or the one repository itself when
-   * the project has only one, so `/alepha/code` opens this repository.
+   * The project's repository shell, `/<project>/code`: a plate over the tabs
+   * #E167's pages mount under (#Q5694).
    */
   projectCode = $pageProject({
     name: "projectCode",
     path: "/code",
-    head: (_props, previous) => ({
-      title: `${previous?.title ?? ""} › Code`,
-    }),
-    lazy: () => import("./components/project/code/CodeRepositories.tsx"),
-    loader: async () => {
-      const project = this.requireCode();
-      const { repositories } = await this.repoApi.listGitRepositories({
-        params: { projectId: project.id },
-        query: { lastCommit: true },
-      });
-      if (repositories.length === 1) {
-        throw new Redirection({
-          redirect: this.router.path("codeRepoHome", {
-            params: {
-              projectSlug: project.slug,
-              repoSlug: repositories[0]!.slug,
-            },
-          }),
-        });
-      }
-      return { repositories };
-    },
-  });
-
-  /**
-   * One repository's shell, `/<project>/code/:repoSlug`: a plate over the
-   * tabs #E167's pages mount under.
-   */
-  projectCodeRepo = $pageProject({
-    name: "projectCodeRepo",
-    path: "/code/:repoSlug",
-    schema: { params: z.object({ repoSlug: z.text() }) },
     children: () => [
       this.codeRepoHome,
       this.codeRepoTree,
@@ -106,10 +73,10 @@ export class BuildRouter {
       title: `${previous?.title ?? ""} › Code`,
     }),
     lazy: () => import("./components/project/code/CodeRepoLayout.tsx"),
-    loader: async ({ params }) => {
+    loader: async () => {
       const project = this.requireCode();
       const detail = await this.codeApi.getGitRepository({
-        params: { projectId: project.id, slug: params.repoSlug },
+        params: { projectId: project.id },
       });
       this.alepha.store.set(currentCodeRepoAtom, detail);
       return {};
@@ -180,7 +147,7 @@ export class BuildRouter {
       try {
         return {
           file: await this.codeApi.getCodeFile({
-            params: { projectId: repo.projectId, slug: repo.slug },
+            params: { projectId: repo.projectId },
             query: { at },
           }),
         };
@@ -192,7 +159,6 @@ export class BuildRouter {
           redirect: codeHref(
             "tree",
             repo.projectSlug,
-            repo.slug,
             tree.revision.name,
             tree.path,
           ),
@@ -220,7 +186,7 @@ export class BuildRouter {
       const repo = this.currentRepo();
       return {
         log: await this.codeApi.getCodeLog({
-          params: { projectId: repo.projectId, slug: repo.slug },
+          params: { projectId: repo.projectId },
           query: { at: decodeCodePath(params["*"]), page: query.page },
         }),
       };
@@ -244,7 +210,7 @@ export class BuildRouter {
     lazy: () => import("./components/project/code/CodeCommitPage.tsx"),
     loader: async ({ params, query }) => {
       const repo = this.currentRepo();
-      const ids = { projectId: repo.projectId, slug: repo.slug };
+      const ids = { projectId: repo.projectId };
       const commit = await this.codeApi.getCodeCommit({
         params: { ...ids, sha: params.sha },
       });
@@ -300,7 +266,7 @@ export class BuildRouter {
       const [base = "", head = ""] = decodeCodePath(params["*"]).split("...");
       if (!base || !head)
         throw new NotFoundError("Compare two revisions: <base>...<head>");
-      const ids = { projectId: repo.projectId, slug: repo.slug };
+      const ids = { projectId: repo.projectId };
       const compare = await this.codeApi.getCodeCompare({
         params: ids,
         query: { base, head },
@@ -336,7 +302,7 @@ export class BuildRouter {
       const repo = this.currentRepo();
       return {
         blame: await this.codeApi.getCodeBlame({
-          params: { projectId: repo.projectId, slug: repo.slug },
+          params: { projectId: repo.projectId },
           query: { at: decodeCodePath(params["*"]) },
         }),
       };
@@ -344,7 +310,7 @@ export class BuildRouter {
   });
 
   /**
-   * Pull requests of a repository, `/pulls` (#Q5445).
+   * Pull requests of the project's repository, `/pulls` (#Q5445).
    */
   codeRepoPulls = $page({
     name: "codeRepoPulls",
@@ -394,7 +360,6 @@ export class BuildRouter {
       const pullRequest = await this.prApi.getCodePullRequest({
         params: {
           projectId: repo.projectId,
-          slug: repo.slug,
           number: params.number,
         },
       });
@@ -407,8 +372,8 @@ export class BuildRouter {
   });
 
   /**
-   * Legacy CI run URL `/<project>/code/:repoSlug/ci/runs/:runId` (#E231, #Q5634):
-   * redirects into Settings > Pipelines > Runs so existing PR check links keep working.
+   * Legacy CI run URL `/<project>/code/ci/runs/:runId` (#E231, #Q5634, #Q5694):
+   * redirects into Settings > Pipelines > Runs.
    */
   codeRepoCiRun = $page({
     name: "codeRepoCiRun",
@@ -420,11 +385,9 @@ export class BuildRouter {
     },
     loader: async ({ params, query }): Promise<Record<string, never>> => {
       const project = this.requireCode();
-      const repo = this.currentRepo();
       const base = this.router.path("projectSettingsPipelineRun", {
         params: {
           projectSlug: project.slug,
-          repoSlug: repo.slug,
           runId: params.runId,
         },
       });
@@ -437,8 +400,8 @@ export class BuildRouter {
   });
 
   /**
-   * Settings > Pipelines > Pipelines (#Q5634): DB-defined CI pipelines across
-   * the project's repositories.
+   * Settings > Pipelines > Pipelines (#Q5634): DB-defined CI pipelines for the
+   * project's repository.
    */
   projectSettingsPipelines = $pageProjectSettings({
     name: "projectSettingsPipelines",
@@ -450,10 +413,7 @@ export class BuildRouter {
       import("./components/project/settings/ProjectSettingsPipelinesPage.tsx"),
     loader: async () => {
       const project = this.requireCode();
-      const { repositories } = await this.repoApi.listGitRepositories({
-        params: { projectId: project.id },
-      });
-      return { projectId: project.id, repositories };
+      return { projectId: project.id };
     },
   });
 
@@ -470,22 +430,19 @@ export class BuildRouter {
       import("./components/project/settings/ProjectSettingsPipelineRunsPage.tsx"),
     loader: async () => {
       const project = this.requireCode();
-      const { repositories } = await this.repoApi.listGitRepositories({
-        params: { projectId: project.id },
-      });
-      return { projectId: project.id, repositories };
+      return { projectId: project.id };
     },
   });
 
   /**
-   * Settings > Pipelines > Runs > Run detail (#E231, #Q5634): DAG jobs & live
-   * step logs (`?job=<jobId>`).
+   * Settings > Pipelines > Runs > Run detail (#E231, #Q5634, #Q5694): DAG jobs
+   * & live step logs (`?job=<jobId>`).
    */
   projectSettingsPipelineRun = $pageProjectSettings({
     name: "projectSettingsPipelineRun",
-    path: "/pipelines/runs/:repoSlug/:runId",
+    path: "/pipelines/runs/:runId",
     schema: {
-      params: z.object({ repoSlug: z.text(), runId: z.text() }),
+      params: z.object({ runId: z.text() }),
       query: z.object({ job: z.text().optional() }),
     },
     head: (_props, previous) => ({
@@ -495,7 +452,6 @@ export class BuildRouter {
     loader: async ({ params, query }) => {
       this.requireCode();
       return {
-        repoSlug: params.repoSlug,
         runId: params.runId,
         initialJobId: query.job,
       };
@@ -538,8 +494,8 @@ export class BuildRouter {
   });
 
   /**
-   * The repository the `projectCodeRepo` loader read, for its children,
-   * whose loaders run after it.
+   * The repository the `projectCode` loader read, for its children, whose
+   * loaders run after it.
    */
   protected currentRepo() {
     const project = this.requireCode();
@@ -549,13 +505,12 @@ export class BuildRouter {
       detail,
       projectId: project.id,
       projectSlug: project.slug,
-      slug: detail.repository.slug,
     };
   }
 
-  protected treeAt(repo: { projectId: number; slug: string }, at: string) {
+  protected treeAt(repo: { projectId: number }, at: string) {
     return this.codeApi.getCodeTree({
-      params: { projectId: repo.projectId, slug: repo.slug },
+      params: { projectId: repo.projectId },
       query: { at },
     });
   }

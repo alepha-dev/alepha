@@ -99,11 +99,9 @@ describe("Lore PR cross-package trail, URL parsing & prompt wiring (#Q5442)", ()
     });
     const quest = { data: questRowCreated };
 
-    const repo = await alepha.inject(GitRepositoryService).create({
-      projectId,
-      slug: "api",
-      createdBy: owner.id,
-    });
+    const repo = await alepha
+      .inject(GitRepositoryService)
+      .requireByProject(projectId);
     const origin = alepha.inject(ServerProvider).hostname;
     const forge = alepha.inject(LoreCodeForgeProvider);
     const repoInfo = await forge.getProjectRepository(
@@ -118,7 +116,7 @@ describe("Lore PR cross-package trail, URL parsing & prompt wiring (#Q5442)", ()
       provider: "lore",
       baseUrl: origin,
       repository: repoInfo,
-      cloneUrl: `${origin}/${projectSlug}/${repo.slug}.git`,
+      cloneUrl: `${origin}/${projectSlug}.git`,
     });
 
     const backend = alepha.inject(LocalGitBackend);
@@ -137,7 +135,7 @@ describe("Lore PR cross-package trail, URL parsing & prompt wiring (#Q5442)", ()
     const ctrl = alepha.inject(CodePullRequestController);
     const pr = await ctrl.createCodePullRequest.fetch(
       {
-        params: { projectId, slug: repo.slug },
+        params: { projectId },
         body: {
           title: `Work #Q${quest.data.shortId}`,
           headRef: `lore/q${quest.data.shortId}`,
@@ -147,7 +145,7 @@ describe("Lore PR cross-package trail, URL parsing & prompt wiring (#Q5442)", ()
     );
     expect(pullRequestNumberInUrl(pr.data.url)).toBe(1);
     expect(pullRequestRepositoryUrl(pr.data.url)).toBe(
-      `${origin}/${projectSlug}/code/${repo.slug}`,
+      `${origin}/${projectSlug}/code`,
     );
 
     const connection = (await projectRepos.connectionOf(projectId))!;
@@ -164,14 +162,12 @@ describe("Lore PR cross-package trail, URL parsing & prompt wiring (#Q5442)", ()
     const rendered = await prompts.render(projectId, owner, "review-pr", {
       pullRequest: "1",
     });
-    expect(rendered.text).toContain(
-      `${origin}/${projectSlug}/code/${repo.slug}/pulls/1`,
-    );
+    expect(rendered.text).toContain(`${origin}/${projectSlug}/code/pulls/1`);
 
     // FF merge syncs commit onto quest.commits.
     await ctrl.mergeCodePullRequest.fetch(
       {
-        params: { projectId, slug: repo.slug, number: 1 },
+        params: { projectId, number: 1 },
         body: { strategy: "ff" },
       },
       { user: owner },

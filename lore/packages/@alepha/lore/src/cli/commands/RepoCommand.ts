@@ -32,7 +32,7 @@ export class RepoCommand {
     provider: z
       .enum(["github", "gitlab", "lore"])
       .describe(
-        'Code forge provider: pass "lore" to list or connect Lore-hosted repositories without an account',
+        'Code forge provider: pass "lore" to inspect or connect the project\'s Lore-hosted repository without an account',
       )
       .optional(),
   };
@@ -114,26 +114,32 @@ export class RepoCommand {
   public readonly connect = $command({
     name: "connect",
     description:
-      "Connect a repository through a GitHub or GitLab code account the project holds, its own or lent (project:update)",
+      "Connect a repository through a GitHub or GitLab code account, or the project's Lore Git repository with --provider lore (project:update)",
     use: [$projectFlag()],
     flags: z.object({
       ...RepoCommand.ACCOUNT_FLAG,
-      repo: z.text({
-        description:
-          "The repository's full path (group/subgroup/project on GitLab) or numeric id",
-      }),
+      repo: z
+        .text({
+          description:
+            "The repository's full path (group/subgroup/project on GitLab) or numeric id (optional for --provider lore)",
+        })
+        .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const repo = flags.repo.trim();
-      const id = /^\d+$/.test(repo) ? Number(repo) : undefined;
+      const repo = flags.repo?.trim() || undefined;
+      const id = repo && /^\d+$/.test(repo) ? Number(repo) : undefined;
       const { projectId } = await this.projects.named(flags.project);
       const result = await this.api.connectCodeRepository({
         params: { projectId },
         body: {
           ...(flags.account ? { account: flags.account } : {}),
           ...(flags.provider ? { provider: flags.provider } : {}),
-          ...(id !== undefined ? { repositoryId: id } : { fullPath: repo }),
+          ...(id !== undefined
+            ? { repositoryId: id }
+            : repo
+              ? { fullPath: repo }
+              : {}),
         },
       });
       if (flags.output === "json") {

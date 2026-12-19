@@ -15,7 +15,6 @@ import type { CodeReviewState } from "../../../../../api/schemas/codeReviewState
 
 export interface CodePullRequestOverviewTabProps {
   projectId: number;
-  repoSlug: string;
   pr: CodePullRequestDetail;
   canWrite: boolean;
   onUpdated: () => void;
@@ -52,7 +51,6 @@ const CodePullRequestOverviewTab = (props: CodePullRequestOverviewTabProps) => {
         await prApi.createCodePullRequestComment({
           params: {
             projectId: props.projectId,
-            slug: props.repoSlug,
             number: props.pr.number,
           },
           body: { body: trimmed },
@@ -61,14 +59,7 @@ const CodePullRequestOverviewTab = (props: CodePullRequestOverviewTabProps) => {
         props.onUpdated();
       },
     },
-    [
-      prApi,
-      props.projectId,
-      props.repoSlug,
-      props.pr.number,
-      commentBody,
-      props.onUpdated,
-    ],
+    [prApi, props.projectId, props.pr.number, commentBody, props.onUpdated],
   );
 
   const submitReview = useAction<[state: CodeReviewState], void>(
@@ -77,7 +68,6 @@ const CodePullRequestOverviewTab = (props: CodePullRequestOverviewTabProps) => {
         await prApi.createCodePullRequestReview({
           params: {
             projectId: props.projectId,
-            slug: props.repoSlug,
             number: props.pr.number,
           },
           body: {
@@ -89,14 +79,7 @@ const CodePullRequestOverviewTab = (props: CodePullRequestOverviewTabProps) => {
         props.onUpdated();
       },
     },
-    [
-      prApi,
-      props.projectId,
-      props.repoSlug,
-      props.pr.number,
-      reviewBody,
-      props.onUpdated,
-    ],
+    [prApi, props.projectId, props.pr.number, reviewBody, props.onUpdated],
   );
 
   const isOutdatedInline = (comment: CodePullRequestComment) =>

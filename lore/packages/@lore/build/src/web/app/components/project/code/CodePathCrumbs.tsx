@@ -4,7 +4,6 @@ import { codeHref } from "./codeHref.ts";
 
 export interface CodePathCrumbsProps {
   projectSlug: string;
-  repoSlug: string;
   revision: string;
   path: string;
 }
@@ -20,15 +19,10 @@ const CodePathCrumbs = (props: CodePathCrumbsProps) => {
       data-testid="code-path"
     >
       <Link
-        href={codeHref(
-          "tree",
-          props.projectSlug,
-          props.repoSlug,
-          props.revision,
-        )}
+        href={codeHref("tree", props.projectSlug, props.revision)}
         className="font-semibold hover:underline"
       >
-        {props.repoSlug}
+        {props.projectSlug}
       </Link>
       {segments.map((segment, index) => {
         const last = index === segments.length - 1;
@@ -40,13 +34,7 @@ const CodePathCrumbs = (props: CodePathCrumbsProps) => {
               <span className="font-semibold">{segment}</span>
             ) : (
               <Link
-                href={codeHref(
-                  "tree",
-                  props.projectSlug,
-                  props.repoSlug,
-                  props.revision,
-                  path,
-                )}
+                href={codeHref("tree", props.projectSlug, props.revision, path)}
                 className="hover:underline"
               >
                 {segment}

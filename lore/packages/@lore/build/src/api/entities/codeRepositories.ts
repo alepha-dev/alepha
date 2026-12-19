@@ -32,7 +32,7 @@ export const codeRepositories = $entity({
     updatedAt: db.updatedAt(),
   }),
   indexes: [
-    { columns: ["projectId", "slug"], unique: true },
+    { columns: ["projectId"], unique: true },
     { columns: ["backendRef"], unique: true },
   ],
 });

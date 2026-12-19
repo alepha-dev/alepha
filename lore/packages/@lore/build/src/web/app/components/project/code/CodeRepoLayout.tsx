@@ -24,11 +24,7 @@ const CodeRepoLayout = () => {
   const tabs: PlateTab[] = CODE_REPO_TABS.map((tab) => ({
     key: tab.key,
     label: tr(tab.labelKey),
-    href: tab.href(
-      project.slug,
-      detail.repository.slug,
-      detail.repository.defaultBranch,
-    ),
+    href: tab.href(project.slug, detail.repository.defaultBranch),
   }));
   const activeTab =
     CODE_REPO_TABS.find((tab) => tab.routes.includes(active))?.key ?? "files";

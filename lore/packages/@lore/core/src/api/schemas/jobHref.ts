@@ -3,7 +3,7 @@
  * - Session-backed prompt / free-text agent runs open their `Job` Agent Session
  *   (`/<projectSlug>/agents/:sessionRoomId`, preserving `?land=<number>`).
  * - `kind: "ci"` jobs open their Lore CI run page
- *   (`/<projectSlug>/code/:repoSlug/ci/runs/:runId`).
+ *   (`/<projectSlug>/settings/pipelines/runs/:runId`).
  * - Fallback `/<projectSlug>/jobs/:jobId` cleanly redirects via `PromptsRouter`.
  */
 export const jobHref = (
@@ -11,7 +11,7 @@ export const jobHref = (
   job: {
     id: string;
     sessionRoomId?: string;
-    ciRunTarget?: { repoSlug: string; runId: string };
+    ciRunTarget?: { runId: string };
   },
   options?: { land?: number },
 ): `/${string}` => {
@@ -23,7 +23,7 @@ export const jobHref = (
     return `/${projectSlug}/agents/${job.sessionRoomId}${landQuery}`;
   }
   if (job.ciRunTarget) {
-    return `/${projectSlug}/code/${job.ciRunTarget.repoSlug}/ci/runs/${job.ciRunTarget.runId}`;
+    return `/${projectSlug}/settings/pipelines/runs/${job.ciRunTarget.runId}`;
   }
   return `/${projectSlug}/jobs/${job.id}${landQuery}`;
 };

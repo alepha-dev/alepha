@@ -135,7 +135,6 @@ const CodePullRequestRail = (props: CodePullRequestRailProps) => {
   const subject: ResourceRailSubject = {
     projectId: project.id,
     number: props.pr.number,
-    repoSlug: repoDetail.repository.slug,
     url: props.pr.url,
     headRef: props.pr.headRef,
     repositoryId: props.pr.repositoryId,

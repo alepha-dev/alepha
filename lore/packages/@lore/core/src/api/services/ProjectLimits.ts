@@ -50,11 +50,6 @@ export class ProjectLimits {
        */
       maxCommandsPerHost: z.integer().min(1).max(100_000).optional(),
       /**
-       * Git repositories per project (#E162). Optional for the same reason
-       * as the keys above.
-       */
-      maxRepositoriesPerProject: z.integer().min(1).max(10_000).optional(),
-      /**
        * A repository's size cap, in MiB, checked before a push is accepted
        * where the backend can measure it (bare repositories on disk).
        * Artifacts holds its own cap of 1 GB per repository.
@@ -74,7 +69,6 @@ export class ProjectLimits {
       maxReleasesPerProject: 200,
       maxQualityRunsPerProject: 500,
       maxCommandsPerHost: 200,
-      maxRepositoriesPerProject: 20,
       maxRepositorySizeMb: 1024,
     },
   });
@@ -85,13 +79,6 @@ export class ProjectLimits {
    * deploys on a busy one, which is as far back as anyone reads a queue.
    */
   public static readonly DEFAULT_MAX_COMMANDS_PER_HOST = 200;
-
-  /**
-   * Repositories per project when nothing says otherwise. The owner works
-   * with one per project; twenty leaves room for a docs or an infra
-   * repository without inviting a monorepo split into a hundred.
-   */
-  public static readonly DEFAULT_MAX_REPOSITORIES = 20;
 
   /**
    * A repository's size cap when nothing says otherwise: Artifacts' own 1 GB,
@@ -159,16 +146,6 @@ export class ProjectLimits {
     return (
       (await this.limits.get()).maxCommandsPerHost ??
       ProjectLimits.DEFAULT_MAX_COMMANDS_PER_HOST
-    );
-  }
-
-  /**
-   * Git repositories per project. Read by `CodeRepositoryService.create`.
-   */
-  public async maxRepositoriesPerProject(): Promise<number> {
-    return (
-      (await this.limits.get()).maxRepositoriesPerProject ??
-      ProjectLimits.DEFAULT_MAX_REPOSITORIES
     );
   }
 

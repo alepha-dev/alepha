@@ -51,18 +51,17 @@ const CodePullRequestPage = (props: CodePullRequestPageProps) => {
   const [titleDraft, setTitleDraft] = useState(props.pullRequest.title);
   const [mergeOpen, setMergeOpen] = useState(false);
 
-  const slug = repoDetail?.repository.slug ?? props.pullRequest.repositorySlug;
   const projectId = project?.id ?? props.pullRequest.projectId;
 
   const prQuery = useQuery(
     {
-      key: ["code-pull-request", projectId, slug, props.pullRequest.number],
+      key: ["code-pull-request", projectId, props.pullRequest.number],
       handler: () =>
         prApi.getCodePullRequest({
-          params: { projectId, slug, number: props.pullRequest.number },
+          params: { projectId, number: props.pullRequest.number },
         }),
     },
-    [projectId, slug, props.pullRequest.number],
+    [projectId, props.pullRequest.number],
   );
 
   const pr = prQuery.data ?? props.pullRequest;
@@ -70,15 +69,15 @@ const CodePullRequestPage = (props: CodePullRequestPageProps) => {
   const commitsQuery = useQuery(
     {
       enabled: tab === "commits",
-      key: ["code-pr-compare", projectId, slug, pr.baseRef, pr.headSha],
+      key: ["code-pr-compare", projectId, pr.baseRef, pr.headSha],
       handler: () =>
         codeApi.getCodeCompare({
-          params: { projectId, slug },
+          params: { projectId },
           query: { base: pr.baseRef, head: pr.headSha },
         }),
       onError: () => {},
     },
-    [tab, projectId, slug, pr.baseRef, pr.headSha],
+    [tab, projectId, pr.baseRef, pr.headSha],
   );
 
   const refresh = () => {
@@ -91,27 +90,27 @@ const CodePullRequestPage = (props: CodePullRequestPageProps) => {
         const next = titleDraft.trim();
         if (!next) return;
         await prApi.updateCodePullRequest({
-          params: { projectId, slug, number: pr.number },
+          params: { projectId, number: pr.number },
           body: { title: next },
         });
         setEditingTitle(false);
         await prQuery.refetch();
       },
     },
-    [prApi, projectId, slug, pr.number, titleDraft, prQuery],
+    [prApi, projectId, pr.number, titleDraft, prQuery],
   );
 
   const toggleReady = useAction<[draft: boolean], void>(
     {
       handler: async (_ctx, draft) => {
         await prApi.setCodePullRequestReady({
-          params: { projectId, slug, number: pr.number },
+          params: { projectId, number: pr.number },
           body: { draft },
         });
         await prQuery.refetch();
       },
     },
-    [prApi, projectId, slug, pr.number, prQuery],
+    [prApi, projectId, pr.number, prQuery],
   );
 
   const toggleClose = useAction<[reopen: boolean], void>(
@@ -128,13 +127,13 @@ const CodePullRequestPage = (props: CodePullRequestPageProps) => {
           if (!ok) return;
         }
         await prApi.closeCodePullRequest({
-          params: { projectId, slug, number: pr.number },
+          params: { projectId, number: pr.number },
           body: { reopen },
         });
         await prQuery.refetch();
       },
     },
-    [prApi, dialog, projectId, slug, pr.number, prQuery, tr],
+    [prApi, dialog, projectId, pr.number, prQuery, tr],
   );
 
   if (!project || !repoDetail) return null;
@@ -302,7 +301,6 @@ const CodePullRequestPage = (props: CodePullRequestPageProps) => {
           {tab === "overview" && (
             <CodePullRequestOverviewTab
               projectId={projectId}
-              repoSlug={slug}
               pr={pr}
               canWrite={canWrite}
               onUpdated={refresh}
@@ -323,7 +321,7 @@ const CodePullRequestPage = (props: CodePullRequestPageProps) => {
                       className="flex items-center gap-3 px-3 py-2"
                     >
                       <Link
-                        href={`/${project.slug}/code/${slug}/commit/${commit.sha}`}
+                        href={`/${project.slug}/code/commit/${commit.sha}`}
                         className="min-w-0 grow truncate hover:underline"
                       >
                         {commit.subject}
@@ -345,7 +343,6 @@ const CodePullRequestPage = (props: CodePullRequestPageProps) => {
           {tab === "files" && (
             <CodePullRequestFilesTab
               projectId={projectId}
-              repoSlug={slug}
               pr={pr}
               canWrite={canWrite}
               onUpdated={refresh}
@@ -361,7 +358,6 @@ const CodePullRequestPage = (props: CodePullRequestPageProps) => {
           open={mergeOpen}
           onOpenChange={setMergeOpen}
           projectId={projectId}
-          repoSlug={slug}
           pr={pr}
           onMerged={refresh}
         />

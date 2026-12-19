@@ -1,9 +1,8 @@
 import { ProjectTools } from "@lore/core/mcp";
-import { $inject, AlephaError, z } from "alepha";
+import { $inject, z } from "alepha";
 import { $tool } from "alepha/mcp";
 
 import { CodeBrowserController } from "../../api/controllers/CodeBrowserController.ts";
-import { GitRepositoryController } from "../../api/controllers/GitRepositoryController.ts";
 import {
   codeBlameParamsSchema,
   codeCommitParamsSchema,
@@ -28,46 +27,22 @@ export class CodeReadTools {
   public static readonly LINES = 200;
 
   protected readonly browser = $inject(CodeBrowserController);
-  protected readonly repositories = $inject(GitRepositoryController);
   protected readonly projects = $inject(ProjectTools);
 
   protected readonly anything = z.record(z.text(), z.any());
 
   /**
-   * The project and the repository a call names, the repository defaulting
-   * to the one named like the project, else the only one.
+   * The project a call names (#Q5694: 1 project = 1 repository).
    */
   protected async target(params: {
     project?: number;
     project_name?: string;
-    repo?: string;
-  }): Promise<{ projectId: number; slug: string }> {
+  }): Promise<{ projectId: number }> {
     const projectId = await this.projects.resolveProjectId(
       params.project,
       params.project_name,
     );
-    if (params.repo) return { projectId, slug: params.repo };
-    const { repositories } = await this.repositories.listGitRepositories({
-      params: { projectId },
-      query: {},
-    });
-    // The one named like the project clones from `/<project>.git`.
-    const found =
-      repositories.find((it) => {
-        try {
-          return new URL(it.cloneUrl).pathname === `/${it.slug}.git`;
-        } catch {
-          return false;
-        }
-      }) ?? (repositories.length === 1 ? repositories[0] : undefined);
-    if (!found) {
-      throw new AlephaError(
-        repositories.length === 0
-          ? "This project has no repository yet."
-          : `Name the repository: ${repositories.map((it) => it.slug).join(", ")}.`,
-      );
-    }
-    return { projectId, slug: found.slug };
+    return { projectId };
   }
 
   protected window(start?: number, end?: number) {

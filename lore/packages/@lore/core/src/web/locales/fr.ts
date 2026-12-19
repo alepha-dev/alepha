@@ -610,7 +610,7 @@ export default {
     "Des folios liés entre eux, des fichiers, des révisions.",
   "project.capability.build.label": "Construire",
   "project.capability.build.description":
-    "Des dépôts git hébergés directement dans Lore.",
+    "Un dépôt git hébergé directement dans Lore.",
   "project.capability.reports.option.quality.label": "Qualité",
   "project.capability.reports.option.quality.description":
     "Couverture et totaux de tests envoyés par la CI, dans les Rapports.",
@@ -1400,10 +1400,6 @@ export default {
   "code.clone.url": "HTTPS",
   "code.clone.copy": "Copier",
   "code.clone.copied": "Copié",
-  "code.repos.empty.title": "Aucun dépôt pour l'instant",
-  "code.repos.empty.admin":
-    "Créez un dépôt ici ou depuis un terminal, puis poussez-y.",
-  "code.repos.empty.member": "Un Admin du projet peut créer un dépôt.",
   "code.repo.empty.title": "Rien n'a encore été poussé",
   "code.repo.empty.description":
     "Clonez-le, ou ajoutez-le comme remote d'un dépôt existant, puis poussez.",

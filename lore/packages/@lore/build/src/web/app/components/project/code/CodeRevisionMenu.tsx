@@ -35,15 +35,7 @@ const CodeRevisionMenu = (props: CodeRevisionMenuProps) => {
   const [detail] = useStore(currentCodeRepoAtom);
   if (!detail) return null;
   const go = (name: string) =>
-    router.push(
-      codeHref(
-        props.kind,
-        props.projectSlug,
-        detail.repository.slug,
-        name,
-        props.path,
-      ),
-    );
+    router.push(codeHref(props.kind, props.projectSlug, name, props.path));
   const label =
     props.revision.kind === "commit"
       ? props.revision.sha.slice(0, 7)

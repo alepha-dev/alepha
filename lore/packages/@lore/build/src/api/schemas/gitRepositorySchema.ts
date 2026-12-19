@@ -12,8 +12,7 @@ export const gitRepositorySchema = z.object({
   slug: gitRepositorySlugSchema,
   defaultBranch: z.text(),
   /**
-   * The clone URL on this Lore: `/<project>/<slug>.git`, or `/<project>.git`
-   * for the repository named like its project.
+   * The clone URL on this Lore: `/<project>.git`.
    */
   cloneUrl: z.text({ maxLength: 2048 }),
   /**

@@ -13,8 +13,8 @@ merge pull requests.
 
 ## Opening a pull request
 
-Open **Code** in the sidebar and choose the **Pull requests** tab on your
-repository (`/<project>/code/<repo>/pulls`).
+Open **Code** in the sidebar and choose the **Pull requests** tab
+(`/<project>/code/pulls`).
 
 - Click **New pull request** to open the creation sheet, pick a **Head branch**
   and **Base branch**, enter a title and optional Markdown description, and
@@ -32,7 +32,7 @@ navigate directly inside Lore without opening a new tab.
 
 ## Reviewing and inline diff comments
 
-Each pull request page (`/<project>/code/<repo>/pulls/<number>`) has three tabs
+Each pull request page (`/<project>/code/pulls/<number>`) has three tabs
 alongside an agent-native sidebar rail:
 
 - **Overview**: the Markdown description, a unified chronological timeline of

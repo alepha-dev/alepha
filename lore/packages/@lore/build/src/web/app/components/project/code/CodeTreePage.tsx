@@ -32,26 +32,19 @@ const CodeTreePage = (props: CodeTreePageProps) => {
   const [detail] = useStore(currentCodeRepoAtom);
   const api = useClient<CodeBrowserController>();
   const { tree } = props;
-  const repoSlug = detail?.repository.slug ?? "";
   const at = `${tree.revision.name}${tree.path ? `/${tree.path}` : ""}`;
   const { data: commits } = useQuery(
     {
       enabled: Boolean(project && detail && tree.entries.length),
-      key: [
-        "code-tree-commits",
-        project?.id,
-        repoSlug,
-        tree.revision.sha,
-        tree.path,
-      ],
+      key: ["code-tree-commits", project?.id, tree.revision.sha, tree.path],
       handler: async () =>
         api.getCodeTreeCommits({
-          params: { projectId: project!.id, slug: repoSlug },
+          params: { projectId: project!.id },
           body: { at, names: tree.entries.map((entry) => entry.name) },
         }),
       onError: () => {},
     },
-    [project?.id, repoSlug, tree.revision.sha, tree.path],
+    [project?.id, tree.revision.sha, tree.path],
   );
   if (!project || !detail) return null;
   const byName = new Map(
@@ -70,18 +63,11 @@ const CodeTreePage = (props: CodeTreePageProps) => {
         />
         <CodePathCrumbs
           projectSlug={project.slug}
-          repoSlug={repoSlug}
           revision={revision}
           path={tree.path}
         />
         <Link
-          href={codeHref(
-            "commits",
-            project.slug,
-            repoSlug,
-            revision,
-            tree.path,
-          )}
+          href={codeHref("commits", project.slug, revision, tree.path)}
           className="text-muted-foreground hover:text-foreground ml-auto flex items-center gap-1 text-xs"
           data-testid="code-tree-commits"
         >
@@ -127,7 +113,6 @@ const CodeTreePage = (props: CodeTreePageProps) => {
                     href={codeHref(
                       entry.type === "tree" ? "tree" : "blob",
                       project.slug,
-                      repoSlug,
                       revision,
                       entry.path,
                     )}
@@ -158,7 +143,6 @@ const CodeTreePage = (props: CodeTreePageProps) => {
             path={tree.readme.path}
             projectId={project.id}
             projectSlug={project.slug}
-            repoSlug={repoSlug}
             revision={revision}
             sha={tree.revision.sha}
           />

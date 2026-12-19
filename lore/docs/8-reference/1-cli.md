@@ -516,36 +516,33 @@ project's **Quality** report. It reads `coverage/coverage-summary.json` and
 
 ## Code
 
-A project's git repositories on Lore, when **Build** is on. See
-[Repositories](/lore/docs/build-repositories).
+A project's git repository on Lore, when **Build** is on. See
+[Repository](/lore/docs/build-repositories).
 
-| Command                               | What it does                                                                                                          |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `lore clone <project>[/<repo>] [dir]` | Clone a Lore repository and install `lore` as git's credential helper for that instance.                              |
-| `lore code repo list`                 | The project's repositories, with their clone URLs.                                                                    |
-| `lore code repo create <name>`        | Create an empty repository (`--default-branch`, defaults to `main`). Needs a project Admin.                           |
-| `lore code repo delete <name>`        | Delete a repository and everything in it. Needs a project Admin.                                                      |
-| `lore code remote`                    | Print a clone URL; `--add` adds it as the `lore` remote of this checkout.                                             |
-| `lore code import [<repo>]`           | Push this checkout into a new or empty repository in byte-budgeted slices (`--max-mb`).                               |
-| `lore code tree [path]`               | A folder at a revision (`--ref`, `--repo`).                                                                           |
-| `lore code cat <path>`                | A file, numbered: 200 lines unless `--start-line` and `--end-line` say otherwise.                                     |
-| `lore code log [path]`                | The history, newest first, 30 a page (`--page`), of one file or folder when given, each commit with its quests.       |
-| `lore code show <sha>`                | One commit (a full sha or a unique prefix): its message, parents, quests and changed files.                           |
-| `lore code diff <from>..<to> [path]`  | The files changed between two revisions, or one file's diff.                                                          |
-| `lore code blame <path>`              | Each line's commit, author and quests.                                                                                |
-| `lore code status <sha>`              | Create or update a commit status (`--context`, `--state pending\|passing\|failing`, `--description`, `--target-url`). |
-| `lore git-credential`                 | The credential helper git calls. Not for typing.                                                                      |
+| Command                              | What it does                                                                                                          |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `lore clone <project> [dir]`         | Clone the project's Lore repository and install `lore` as git's credential helper for that instance.                  |
+| `lore code remote`                   | Print the clone URL; `--add` adds it as the `lore` remote of this checkout.                                           |
+| `lore code import`                   | Push this checkout into the project's repository in byte-budgeted slices (`--max-mb`).                                |
+| `lore code tree [path]`              | A folder at a revision (`--ref`).                                                                                     |
+| `lore code cat <path>`               | A file, numbered: 200 lines unless `--start-line` and `--end-line` say otherwise.                                     |
+| `lore code log [path]`               | The history, newest first, 30 a page (`--page`), of one file or folder when given, each commit with its quests.       |
+| `lore code show <sha>`               | One commit (a full sha or a unique prefix): its message, parents, quests and changed files.                           |
+| `lore code diff <from>..<to> [path]` | The files changed between two revisions, or one file's diff.                                                          |
+| `lore code blame <path>`             | Each line's commit, author and quests.                                                                                |
+| `lore code status <sha>`             | Create or update a commit status (`--context`, `--state pending\|passing\|failing`, `--description`, `--target-url`). |
+| `lore git-credential`                | The credential helper git calls. Not for typing.                                                                      |
 
 ## Pull requests
 
-Native pull requests on Lore Git repositories, when **Build** is on. See
-[Pull requests](/lore/docs/build-pull-requests).
+Native pull requests on a project's Lore Git repository, when **Build** is on.
+See [Pull requests](/lore/docs/build-pull-requests).
 
 | Command                    | What it does                                                                                                                                            |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lore pr list`             | List pull requests (`--repo`, `--state open\|draft\|merged\|closed\|all`, `--head`, `--base`, `--limit`).                                               |
+| `lore pr list`             | List pull requests (`--state open\|draft\|merged\|closed\|all`, `--head`, `--base`, `--limit`).                                                         |
 | `lore pr get <number>`     | Show pull request metadata, reviews, comments, commit statuses, and optional `--diff`.                                                                  |
-| `lore pr create`           | Open a pull request (`--head`, `--base`, `--title`, `--body`, `--draft`, `--repo`).                                                                     |
+| `lore pr create`           | Open a pull request (`--head`, `--base`, `--title`, `--body`, `--draft`).                                                                               |
 | `lore pr update <number>`  | Update a pull request's `--title`, `--body`, or `--base`.                                                                                               |
 | `lore pr ready <number>`   | Mark a draft pull request ready for review, or pass `--draft` to convert back to draft.                                                                 |
 | `lore pr comment <number>` | Post a general comment, inline diff comment (`--path`, `--side`, `--line`), reply (`--parent-id`), or toggle resolution (`--comment-id`, `--resolved`). |
@@ -557,21 +554,21 @@ Native pull requests on Lore Git repositories, when **Build** is on. See
 
 See [CI pipelines](/lore/docs/build-ci).
 
-| Command                          | What it does                                                                                  | Flags                                                             |
-| -------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `lore ci pipelines`              | List DB-defined CI pipelines configured for a repository.                                     | `--repo`, `--output`                                              |
-| `lore ci runs`                   | List recent CI runs for a repository.                                                         | `--repo`, `--pipeline`, `--ref`, `--event`, `--status`, `--limit` |
-| `lore ci run <run>`              | Show a CI run by UUID or `#runNumber`, including its DAG jobs and step summaries.             | `--repo`, `--output`                                              |
-| `lore ci logs <jobId>`           | Show logs for a CI job, optionally filtered to one step or tailed.                            | `--repo`, `--step`, `--tail`, `--output`                          |
-| `lore ci dispatch <pipeline>`    | Manually dispatch an enabled CI pipeline that declares a `dispatch` trigger.                  | `--repo`, `--ref`, `--inputs`, `--wait`, `--output`               |
-| `lore ci cancel <run>`           | Cancel a queued or running CI run and its active jobs.                                        | `--repo`, `--output`                                              |
-| `lore ci rerun <run>`            | Rerun a CI run (all jobs fresh, or only failed jobs with `--failed`).                         | `--repo`, `--failed`, `--output`                                  |
-| `lore ci pipeline create <slug>` | Create a DB-defined CI pipeline from a JSON file (`code:admin`).                              | `--repo`, `--file` / `-f`, `--output`                             |
-| `lore ci pipeline update <slug>` | Update, enable, or disable a DB-defined CI pipeline (`code:admin`).                           | `--repo`, `--file` / `-f`, `--enable`, `--disable`, `--output`    |
-| `lore ci pipeline delete <slug>` | Delete a DB-defined CI pipeline (`code:admin`); historical runs stay visible.                 | `--repo`, `--output`                                              |
-| `lore ci secret set <NAME>`      | Set an encrypted CI secret (`ci:secrets`), reading the value hidden from `/dev/tty` or stdin. | `--unprotected`, `--output`                                       |
-| `lore ci secret list`            | List encrypted CI secret names and protection metadata (`ci:secrets`).                        | `--output`                                                        |
-| `lore ci secret delete <NAME>`   | Delete an encrypted CI secret (`ci:secrets`).                                                 | `--output`                                                        |
+| Command                          | What it does                                                                                  | Flags                                                   |
+| -------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `lore ci pipelines`              | List DB-defined CI pipelines configured for the project.                                      | `--output`                                              |
+| `lore ci runs`                   | List recent CI runs for the project.                                                          | `--pipeline`, `--ref`, `--event`, `--status`, `--limit` |
+| `lore ci run <run>`              | Show a CI run by UUID or `#runNumber`, including its DAG jobs and step summaries.             | `--output`                                              |
+| `lore ci logs <jobId>`           | Show logs for a CI job, optionally filtered to one step or tailed.                            | `--step`, `--tail`, `--output`                          |
+| `lore ci dispatch <pipeline>`    | Manually dispatch an enabled CI pipeline that declares a `dispatch` trigger.                  | `--ref`, `--inputs`, `--wait`, `--output`               |
+| `lore ci cancel <run>`           | Cancel a queued or running CI run and its active jobs.                                        | `--output`                                              |
+| `lore ci rerun <run>`            | Rerun a CI run (all jobs fresh, or only failed jobs with `--failed`).                         | `--failed`, `--output`                                  |
+| `lore ci pipeline create <slug>` | Create a DB-defined CI pipeline from a JSON file (`code:admin`).                              | `--file` / `-f`, `--output`                             |
+| `lore ci pipeline update <slug>` | Update, enable, or disable a DB-defined CI pipeline (`code:admin`).                           | `--file` / `-f`, `--enable`, `--disable`, `--output`    |
+| `lore ci pipeline delete <slug>` | Delete a DB-defined CI pipeline (`code:admin`); historical runs stay visible.                 | `--output`                                              |
+| `lore ci secret set <NAME>`      | Set an encrypted CI secret (`ci:secrets`), reading the value hidden from `/dev/tty` or stdin. | `--unprotected`, `--output`                             |
+| `lore ci secret list`            | List encrypted CI secret names and protection metadata (`ci:secrets`).                        | `--output`                                              |
+| `lore ci secret delete <NAME>`   | Delete an encrypted CI secret (`ci:secrets`).                                                 | `--output`                                              |
 
 ## Apps and deploys
 

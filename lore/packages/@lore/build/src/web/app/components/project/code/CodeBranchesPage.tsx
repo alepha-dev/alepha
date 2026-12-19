@@ -33,15 +33,14 @@ const CodeBranchesPage = () => {
   const api = useClient<CodeBrowserController>();
   const [project] = useStore(currentProjectAtom);
   const [detail] = useStore(currentCodeRepoAtom);
-  const slug = detail?.repository.slug ?? "";
   const { data, refetch } = useQuery(
     {
       enabled: Boolean(project && detail),
-      key: ["code-branches", project?.id, slug],
+      key: ["code-branches", project?.id],
       handler: async () =>
-        api.listCodeBranches({ params: { projectId: project!.id, slug } }),
+        api.listCodeBranches({ params: { projectId: project!.id } }),
     },
-    [project?.id, slug],
+    [project?.id],
   );
   const remove = useAction<[branch: Branch], boolean>(
     {
@@ -54,14 +53,14 @@ const CodeBranchesPage = () => {
         });
         if (!ok) return false;
         await api.deleteCodeBranch({
-          params: { projectId: project!.id, slug },
+          params: { projectId: project!.id },
           query: { name: branch.name },
         });
         await refetch();
         return true;
       },
     },
-    [api, dialog, project?.id, slug],
+    [api, dialog, project?.id],
   );
   if (!project || !detail) return null;
   const canDelete = canInProject(project, "code:write");
@@ -92,7 +91,7 @@ const CodeBranchesPage = () => {
               data-testid="code-branch-row"
             >
               <Link
-                href={codeHref("tree", project.slug, slug, branch.name)}
+                href={codeHref("tree", project.slug, branch.name)}
                 className="font-mono font-medium hover:underline"
               >
                 {branch.name}
@@ -126,7 +125,7 @@ const CodeBranchesPage = () => {
               )}
               {!branch.isDefault && (
                 <Link
-                  href={`/${project.slug}/code/${slug}/compare/${encodeCodePath(detail.repository.defaultBranch)}...${encodeCodePath(branch.name)}`}
+                  href={`/${project.slug}/code/compare/${encodeCodePath(detail.repository.defaultBranch)}...${encodeCodePath(branch.name)}`}
                   className="text-muted-foreground hover:text-foreground"
                   aria-label={tr("code.branches.compare")}
                 >

@@ -22,7 +22,6 @@ export interface CodePullRequestCreateSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: number;
-  repoSlug: string;
   defaultBranch: string;
   initialBase?: string;
   initialHead?: string;
@@ -42,13 +41,13 @@ const CodePullRequestCreateSheet = (props: CodePullRequestCreateSheetProps) => {
   const branchesQuery = useQuery(
     {
       enabled: props.open,
-      key: ["code-branches", props.projectId, props.repoSlug],
+      key: ["code-branches", props.projectId],
       handler: () =>
         codeApi.listCodeBranches({
-          params: { projectId: props.projectId, slug: props.repoSlug },
+          params: { projectId: props.projectId },
         }),
     },
-    [props.open, props.projectId, props.repoSlug],
+    [props.open, props.projectId],
   );
 
   const branches = branchesQuery.data?.branches ?? [];
@@ -62,7 +61,7 @@ const CodePullRequestCreateSheet = (props: CodePullRequestCreateSheetProps) => {
     {
       handler: async (_ctx, values) => {
         const created = await prApi.createCodePullRequest({
-          params: { projectId: props.projectId, slug: props.repoSlug },
+          params: { projectId: props.projectId },
           body: {
             headRef: values.headRef,
             baseRef: values.baseRef,
@@ -74,15 +73,9 @@ const CodePullRequestCreateSheet = (props: CodePullRequestCreateSheetProps) => {
         props.onOpenChange(false);
         props.onCreated(created);
       },
-      invalidates: [["code-pull-requests", props.projectId, props.repoSlug]],
+      invalidates: [["code-pull-requests", props.projectId]],
     },
-    [
-      prApi,
-      props.projectId,
-      props.repoSlug,
-      props.onOpenChange,
-      props.onCreated,
-    ],
+    [prApi, props.projectId, props.onOpenChange, props.onCreated],
   );
 
   const form = useForm(

@@ -3,11 +3,8 @@ import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Copy } from "lucide-react";
 
-import { loreCloneTarget } from "./codeClone.ts";
-
 export interface CodeCloneBoxProps {
   projectSlug: string;
-  repoSlug: string;
   cloneUrl: string;
 }
 
@@ -22,7 +19,7 @@ const CodeCloneBox = (props: CodeCloneBoxProps) => {
     {
       key: "lore",
       label: tr("code.clone.lore"),
-      value: `lore clone ${loreCloneTarget(props.projectSlug, props.repoSlug)}`,
+      value: `lore clone ${props.projectSlug}`,
     },
     { key: "url", label: tr("code.clone.url"), value: props.cloneUrl },
   ];

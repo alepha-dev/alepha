@@ -74,7 +74,7 @@ describe("Lore PR core (#Q5442)", () => {
         provider: "lore",
         baseUrl: "http://localhost",
         repository: repoInfo,
-        cloneUrl: `http://localhost/${ctx.projectSlug}/${ctx.repository.slug}.git`,
+        cloneUrl: `http://localhost/${ctx.projectSlug}.git`,
       });
     }
     return { ctx, ctrl, svc, probe };
@@ -90,7 +90,7 @@ describe("Lore PR core (#Q5442)", () => {
     await expect(
       ctrl.createCodePullRequest.fetch(
         {
-          params: { projectId: ctx.projectId, slug: ctx.repository.slug },
+          params: { projectId: ctx.projectId },
           body: { title: "Bad", headRef: "main", baseRef: "main" },
         },
         { user: ctx.owner },
@@ -103,7 +103,7 @@ describe("Lore PR core (#Q5442)", () => {
     await expect(
       ctrl.createCodePullRequest.fetch(
         {
-          params: { projectId: ctx.projectId, slug: ctx.repository.slug },
+          params: { projectId: ctx.projectId },
           body: { title: "Empty", headRef: "empty-branch" },
         },
         { user: ctx.owner },
@@ -120,7 +120,7 @@ describe("Lore PR core (#Q5442)", () => {
     await expect(
       ctrl.createCodePullRequest.fetch(
         {
-          params: { projectId: ctx.projectId, slug: ctx.repository.slug },
+          params: { projectId: ctx.projectId },
           body: { title: "Viewer PR", headRef: "empty-branch" },
         },
         { user: viewer },
@@ -129,7 +129,7 @@ describe("Lore PR core (#Q5442)", () => {
 
     const created = await ctrl.createCodePullRequest.fetch(
       {
-        params: { projectId: ctx.projectId, slug: ctx.repository.slug },
+        params: { projectId: ctx.projectId },
         body: {
           title: "Add widget",
           body: "Implements widget.",
@@ -157,7 +157,7 @@ describe("Lore PR core (#Q5442)", () => {
     await expect(
       ctrl.createCodePullRequest.fetch(
         {
-          params: { projectId: ctx.projectId, slug: ctx.repository.slug },
+          params: { projectId: ctx.projectId },
           body: { title: "Dup", headRef: "empty-branch" },
         },
         { user: ctx.owner },
@@ -166,7 +166,7 @@ describe("Lore PR core (#Q5442)", () => {
 
     // Viewer can read list & detail.
     const listed = await ctrl.listCodePullRequests.fetch(
-      { params: { projectId: ctx.projectId, slug: ctx.repository.slug } },
+      { params: { projectId: ctx.projectId } },
       { user: viewer },
     );
     expect(listed.data.total).toBe(1);
@@ -174,11 +174,7 @@ describe("Lore PR core (#Q5442)", () => {
     // Ready -> Draft -> Ready -> Close -> Reopen.
     const ready = await ctrl.setCodePullRequestReady.fetch(
       {
-        params: {
-          projectId: ctx.projectId,
-          slug: ctx.repository.slug,
-          number: 1,
-        },
+        params: { projectId: ctx.projectId, number: 1 },
         body: {},
       },
       { user: ctx.owner },
@@ -188,11 +184,7 @@ describe("Lore PR core (#Q5442)", () => {
 
     const backToDraft = await ctrl.setCodePullRequestReady.fetch(
       {
-        params: {
-          projectId: ctx.projectId,
-          slug: ctx.repository.slug,
-          number: 1,
-        },
+        params: { projectId: ctx.projectId, number: 1 },
         body: { draft: true },
       },
       { user: ctx.owner },
@@ -201,11 +193,7 @@ describe("Lore PR core (#Q5442)", () => {
 
     const closed = await ctrl.closeCodePullRequest.fetch(
       {
-        params: {
-          projectId: ctx.projectId,
-          slug: ctx.repository.slug,
-          number: 1,
-        },
+        params: { projectId: ctx.projectId, number: 1 },
         body: {},
       },
       { user: ctx.owner },
@@ -214,11 +202,7 @@ describe("Lore PR core (#Q5442)", () => {
 
     const reopened = await ctrl.closeCodePullRequest.fetch(
       {
-        params: {
-          projectId: ctx.projectId,
-          slug: ctx.repository.slug,
-          number: 1,
-        },
+        params: { projectId: ctx.projectId, number: 1 },
         body: { reopen: true },
       },
       { user: ctx.owner },
@@ -241,7 +225,7 @@ describe("Lore PR core (#Q5442)", () => {
 
     await ctrl.createCodePullRequest.fetch(
       {
-        params: { projectId: ctx.projectId, slug: ctx.repository.slug },
+        params: { projectId: ctx.projectId },
         body: { title: "Review me", headRef: "feat/review" },
       },
       { user: ctx.owner },
@@ -250,11 +234,7 @@ describe("Lore PR core (#Q5442)", () => {
     // Inline comment + reply + resolve.
     const root = await ctrl.createCodePullRequestComment.fetch(
       {
-        params: {
-          projectId: ctx.projectId,
-          slug: ctx.repository.slug,
-          number: 1,
-        },
+        params: { projectId: ctx.projectId, number: 1 },
         body: { body: "Rename `a`", path: "a.ts", side: "new", line: 1 },
       },
       { user: reviewer1 },
@@ -264,11 +244,7 @@ describe("Lore PR core (#Q5442)", () => {
 
     const reply = await ctrl.createCodePullRequestComment.fetch(
       {
-        params: {
-          projectId: ctx.projectId,
-          slug: ctx.repository.slug,
-          number: 1,
-        },
+        params: { projectId: ctx.projectId, number: 1 },
         body: { body: "Done!", parentId: root.data.id },
       },
       { user: ctx.owner },
@@ -280,11 +256,7 @@ describe("Lore PR core (#Q5442)", () => {
     await expect(
       ctrl.createCodePullRequestComment.fetch(
         {
-          params: {
-            projectId: ctx.projectId,
-            slug: ctx.repository.slug,
-            number: 1,
-          },
+          params: { projectId: ctx.projectId, number: 1 },
           body: { body: "Nested", parentId: reply.data.id },
         },
         { user: reviewer1 },
@@ -297,7 +269,6 @@ describe("Lore PR core (#Q5442)", () => {
         {
           params: {
             projectId: ctx.projectId,
-            slug: ctx.repository.slug,
             number: 1,
             commentId: reply.data.id,
           },
@@ -311,7 +282,6 @@ describe("Lore PR core (#Q5442)", () => {
       {
         params: {
           projectId: ctx.projectId,
-          slug: ctx.repository.slug,
           number: 1,
           commentId: root.data.id,
         },
@@ -325,11 +295,7 @@ describe("Lore PR core (#Q5442)", () => {
     await expect(
       ctrl.createCodePullRequestReview.fetch(
         {
-          params: {
-            projectId: ctx.projectId,
-            slug: ctx.repository.slug,
-            number: 1,
-          },
+          params: { projectId: ctx.projectId, number: 1 },
           body: { state: "approved" },
         },
         { user: ctx.owner },
@@ -338,11 +304,7 @@ describe("Lore PR core (#Q5442)", () => {
 
     await ctrl.createCodePullRequestReview.fetch(
       {
-        params: {
-          projectId: ctx.projectId,
-          slug: ctx.repository.slug,
-          number: 1,
-        },
+        params: { projectId: ctx.projectId, number: 1 },
         body: { state: "commented", body: "Self note" },
       },
       { user: ctx.owner },
@@ -351,11 +313,7 @@ describe("Lore PR core (#Q5442)", () => {
     // Reviewer 1 approves -> approved.
     await ctrl.createCodePullRequestReview.fetch(
       {
-        params: {
-          projectId: ctx.projectId,
-          slug: ctx.repository.slug,
-          number: 1,
-        },
+        params: { projectId: ctx.projectId, number: 1 },
         body: { state: "approved" },
       },
       { user: reviewer1 },
@@ -368,11 +326,7 @@ describe("Lore PR core (#Q5442)", () => {
     // Reviewer 2 requests changes -> changes_requested beats approved.
     await ctrl.createCodePullRequestReview.fetch(
       {
-        params: {
-          projectId: ctx.projectId,
-          slug: ctx.repository.slug,
-          number: 1,
-        },
+        params: { projectId: ctx.projectId, number: 1 },
         body: { state: "changes_requested", body: "Fix edge case" },
       },
       { user: reviewer2 },
@@ -385,33 +339,21 @@ describe("Lore PR core (#Q5442)", () => {
     // Reviewer 2 later approves -> approved again; commented doesn't overwrite.
     await ctrl.createCodePullRequestReview.fetch(
       {
-        params: {
-          projectId: ctx.projectId,
-          slug: ctx.repository.slug,
-          number: 1,
-        },
+        params: { projectId: ctx.projectId, number: 1 },
         body: { state: "approved" },
       },
       { user: reviewer2 },
     );
     await ctrl.createCodePullRequestReview.fetch(
       {
-        params: {
-          projectId: ctx.projectId,
-          slug: ctx.repository.slug,
-          number: 1,
-        },
+        params: { projectId: ctx.projectId, number: 1 },
         body: { state: "commented", body: "LGTM!" },
       },
       { user: reviewer2 },
     );
     const detail = await ctrl.getCodePullRequest.fetch(
       {
-        params: {
-          projectId: ctx.projectId,
-          slug: ctx.repository.slug,
-          number: 1,
-        },
+        params: { projectId: ctx.projectId, number: 1 },
       },
       { user: ctx.owner },
     );
@@ -428,7 +370,7 @@ describe("Lore PR core (#Q5442)", () => {
 
     await ctrl.createCodePullRequest.fetch(
       {
-        params: { projectId: ctx.projectId, slug: ctx.repository.slug },
+        params: { projectId: ctx.projectId },
         body: { title: "CI test", headRef: "feat/ci" },
       },
       { user: ctx.owner },
@@ -442,11 +384,7 @@ describe("Lore PR core (#Q5442)", () => {
     // Pending status.
     await ctrl.setCodeCommitStatus.fetch(
       {
-        params: {
-          projectId: ctx.projectId,
-          slug: ctx.repository.slug,
-          sha: headSha,
-        },
+        params: { projectId: ctx.projectId, sha: headSha },
         body: { context: "verify", state: "pending", description: "Running" },
       },
       { user: ctx.owner },
@@ -459,11 +397,7 @@ describe("Lore PR core (#Q5442)", () => {
     // Failing beats pending/passing and populates failingChecks.
     await ctrl.setCodeCommitStatus.fetch(
       {
-        params: {
-          projectId: ctx.projectId,
-          slug: ctx.repository.slug,
-          sha: headSha,
-        },
+        params: { projectId: ctx.projectId, sha: headSha },
         body: {
           context: "lint",
           state: "failing",
@@ -482,22 +416,14 @@ describe("Lore PR core (#Q5442)", () => {
     // Upsert both to passing -> checks becomes passing.
     await ctrl.setCodeCommitStatus.fetch(
       {
-        params: {
-          projectId: ctx.projectId,
-          slug: ctx.repository.slug,
-          sha: headSha,
-        },
+        params: { projectId: ctx.projectId, sha: headSha },
         body: { context: "verify", state: "passing" },
       },
       { user: ctx.owner },
     );
     await ctrl.setCodeCommitStatus.fetch(
       {
-        params: {
-          projectId: ctx.projectId,
-          slug: ctx.repository.slug,
-          sha: headSha,
-        },
+        params: { projectId: ctx.projectId, sha: headSha },
         body: { context: "lint", state: "passing" },
       },
       { user: ctx.owner },
@@ -564,7 +490,7 @@ describe("Lore PR core (#Q5442)", () => {
 
     await ctrl.createCodePullRequest.fetch(
       {
-        params: { projectId: ctx.projectId, slug: ctx.repository.slug },
+        params: { projectId: ctx.projectId },
         body: {
           title: "Implement widget (#Q1)",
           headRef: "feat/ff",
@@ -579,11 +505,7 @@ describe("Lore PR core (#Q5442)", () => {
     await expect(
       ctrl.mergeCodePullRequest.fetch(
         {
-          params: {
-            projectId: ctx.projectId,
-            slug: ctx.repository.slug,
-            number: 1,
-          },
+          params: { projectId: ctx.projectId, number: 1 },
           body: {
             strategy: "ff",
             expectedHeadSha: "0".repeat(40),
@@ -595,11 +517,7 @@ describe("Lore PR core (#Q5442)", () => {
 
     const ffResult = await ctrl.mergeCodePullRequest.fetch(
       {
-        params: {
-          projectId: ctx.projectId,
-          slug: ctx.repository.slug,
-          number: 1,
-        },
+        params: { projectId: ctx.projectId, number: 1 },
         body: {
           strategy: "ff",
           expectedHeadSha: ffSha,
@@ -617,11 +535,7 @@ describe("Lore PR core (#Q5442)", () => {
     await expect(
       ctrl.closeCodePullRequest.fetch(
         {
-          params: {
-            projectId: ctx.projectId,
-            slug: ctx.repository.slug,
-            number: 1,
-          },
+          params: { projectId: ctx.projectId, number: 1 },
           body: { reopen: true },
         },
         { user: ctx.owner },
@@ -642,7 +556,7 @@ describe("Lore PR core (#Q5442)", () => {
 
     const pr2 = await ctrl.createCodePullRequest.fetch(
       {
-        params: { projectId: ctx.projectId, slug: ctx.repository.slug },
+        params: { projectId: ctx.projectId },
         body: {
           title: "Squash work #Q1",
           headRef: "feat/squash",
@@ -655,11 +569,7 @@ describe("Lore PR core (#Q5442)", () => {
     await expect(
       ctrl.mergeCodePullRequest.fetch(
         {
-          params: {
-            projectId: ctx.projectId,
-            slug: ctx.repository.slug,
-            number: 2,
-          },
+          params: { projectId: ctx.projectId, number: 2 },
           body: { strategy: "ff" },
         },
         { user: ctx.owner },
@@ -668,11 +578,7 @@ describe("Lore PR core (#Q5442)", () => {
 
     const squashResult = await ctrl.mergeCodePullRequest.fetch(
       {
-        params: {
-          projectId: ctx.projectId,
-          slug: ctx.repository.slug,
-          number: 2,
-        },
+        params: { projectId: ctx.projectId, number: 2 },
         body: { strategy: "squash" },
       },
       { user: ctx.owner },
@@ -697,7 +603,7 @@ describe("Lore PR core (#Q5442)", () => {
 
     const pr3 = await ctrl.createCodePullRequest.fetch(
       {
-        params: { projectId: ctx.projectId, slug: ctx.repository.slug },
+        params: { projectId: ctx.projectId },
         body: { title: "Conflict", headRef: "feat/conflict" },
       },
       { user: ctx.owner },
@@ -707,11 +613,7 @@ describe("Lore PR core (#Q5442)", () => {
     await expect(
       ctrl.mergeCodePullRequest.fetch(
         {
-          params: {
-            projectId: ctx.projectId,
-            slug: ctx.repository.slug,
-            number: 3,
-          },
+          params: { projectId: ctx.projectId, number: 3 },
           body: { strategy: "squash" },
         },
         { user: ctx.owner },
@@ -728,7 +630,7 @@ describe("Lore PR core (#Q5442)", () => {
     const key = await ctx.alepha
       .inject(ApiKeyController)
       .createApiKey.fetch({ body: { name: "git" } }, { user: ctx.owner });
-    const httpUrl = `${origin.replace("://", `://lore:${key.data.token}@`)}/${ctx.projectSlug}/${ctx.repository.slug}.git`;
+    const httpUrl = `${origin.replace("://", `://lore:${key.data.token}@`)}/${ctx.projectSlug}.git`;
 
     const cloneDir = mkdtempSync(join(tmpdir(), "lore-pr-http-"));
     cleanups.push(async () => {
@@ -766,7 +668,7 @@ describe("Lore PR core (#Q5442)", () => {
 
     const pr = await ctrl.createCodePullRequest.fetch(
       {
-        params: { projectId: ctx.projectId, slug: ctx.repository.slug },
+        params: { projectId: ctx.projectId },
         body: { title: "HTTP sync", headRef: "feat/http" },
       },
       { user: ctx.owner },
@@ -775,11 +677,7 @@ describe("Lore PR core (#Q5442)", () => {
     // Inline comment on v1.
     await ctrl.createCodePullRequestComment.fetch(
       {
-        params: {
-          projectId: ctx.projectId,
-          slug: ctx.repository.slug,
-          number: pr.data.number,
-        },
+        params: { projectId: ctx.projectId, number: pr.data.number },
         body: { body: "nit", path: "f.txt", side: "new", line: 1 },
       },
       { user: ctx.owner },
@@ -795,11 +693,7 @@ describe("Lore PR core (#Q5442)", () => {
     // Wait briefly for stream flush recorder.
     let updated = await ctrl.getCodePullRequest.fetch(
       {
-        params: {
-          projectId: ctx.projectId,
-          slug: ctx.repository.slug,
-          number: pr.data.number,
-        },
+        params: { projectId: ctx.projectId, number: pr.data.number },
       },
       { user: ctx.owner },
     );
@@ -807,11 +701,7 @@ describe("Lore PR core (#Q5442)", () => {
       await new Promise((r) => setTimeout(r, 25));
       updated = await ctrl.getCodePullRequest.fetch(
         {
-          params: {
-            projectId: ctx.projectId,
-            slug: ctx.repository.slug,
-            number: pr.data.number,
-          },
+          params: { projectId: ctx.projectId, number: pr.data.number },
         },
         { user: ctx.owner },
       );
@@ -833,11 +723,7 @@ describe("Lore PR core (#Q5442)", () => {
       await new Promise((r) => setTimeout(r, 25));
       updated = await ctrl.getCodePullRequest.fetch(
         {
-          params: {
-            projectId: ctx.projectId,
-            slug: ctx.repository.slug,
-            number: pr.data.number,
-          },
+          params: { projectId: ctx.projectId, number: pr.data.number },
         },
         { user: ctx.owner },
       );
@@ -850,11 +736,7 @@ describe("Lore PR core (#Q5442)", () => {
       await new Promise((r) => setTimeout(r, 25));
       updated = await ctrl.getCodePullRequest.fetch(
         {
-          params: {
-            projectId: ctx.projectId,
-            slug: ctx.repository.slug,
-            number: pr.data.number,
-          },
+          params: { projectId: ctx.projectId, number: pr.data.number },
         },
         { user: ctx.owner },
       );
@@ -870,25 +752,21 @@ describe("Lore PR core (#Q5442)", () => {
 
     const pr2 = await ctrl.createCodePullRequest.fetch(
       {
-        params: { projectId: ctx.projectId, slug: ctx.repository.slug },
+        params: { projectId: ctx.projectId },
         body: { title: "UI branch delete", headRef: "feat/ui-del" },
       },
       { user: ctx.owner },
     );
     await ctx.alepha.inject(CodeBrowserController).deleteCodeBranch.fetch(
       {
-        params: { projectId: ctx.projectId, slug: ctx.repository.slug },
+        params: { projectId: ctx.projectId },
         query: { name: "feat/ui-del" },
       },
       { user: ctx.owner },
     );
     const afterUiDel = await ctrl.getCodePullRequest.fetch(
       {
-        params: {
-          projectId: ctx.projectId,
-          slug: ctx.repository.slug,
-          number: pr2.data.number,
-        },
+        params: { projectId: ctx.projectId, number: pr2.data.number },
       },
       { user: ctx.owner },
     );
@@ -905,7 +783,7 @@ describe("Lore PR core (#Q5442)", () => {
 
     const pr = await ctrl.createCodePullRequest.fetch(
       {
-        params: { projectId: ctx.projectId, slug: ctx.repository.slug },
+        params: { projectId: ctx.projectId },
         body: { title: "Move me", headRef: "feat/merge" },
       },
       { user: ctx.owner },
@@ -917,14 +795,31 @@ describe("Lore PR core (#Q5442)", () => {
       }),
     ).toHaveLength(0);
 
-    // Merge project into a target project -> code_pull_requests moves with repo.
+    // Merging into a target project that already has a repo is refused.
+    const busyTarget = await ctx.alepha
+      .inject(ProjectController)
+      .createProject.fetch(
+        {
+          body: {
+            title: `Busy ${crypto.randomUUID().slice(0, 8)}`,
+            capabilities: [{ key: "build" }],
+          },
+        },
+        { user: ctx.owner },
+      );
+    await expect(
+      ctx.alepha
+        .inject(ProjectMergeService)
+        .merge(ctx.projectId, busyTarget.data.id),
+    ).rejects.toThrow(/two rows under one key|repository/);
+
+    // Merge project into a target project without a repo -> code_pull_requests moves with repo.
     const target = await ctx.alepha
       .inject(ProjectController)
       .createProject.fetch(
         {
           body: {
             title: `Target ${crypto.randomUUID().slice(0, 8)}`,
-            capabilities: [{ key: "build" }],
           },
         },
         { user: ctx.owner },
@@ -937,9 +832,7 @@ describe("Lore PR core (#Q5442)", () => {
     expect(moved?.projectId).toBe(target.data.id);
 
     // Deleting the repo cascades PR rows.
-    await ctx.alepha
-      .inject(GitRepositoryService)
-      .delete(target.data.id, ctx.repository.slug);
+    await ctx.alepha.inject(GitRepositoryService).deleteAll(target.data.id);
     expect(await probe.codePullRequests.findById(pr.data.id)).toBeUndefined();
   });
 });

@@ -300,7 +300,7 @@ describe("@lore/core CI seams (#Q5505)", () => {
         name: "Deploy",
         conclusion: "failure",
         branch: "main",
-        url: "/ci-seam/code/web/ci/runs/r1",
+        url: "/ci-seam/settings/pipelines/runs/r1",
         headSha: "a".repeat(40),
       };
       await prs.notifyWorkflowRun(payload);

@@ -135,7 +135,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       provider: "lore",
       baseUrl: "http://localhost",
       repository: repoInfo,
-      cloneUrl: `http://localhost/${world.projectSlug}/${world.repository.slug}.git`,
+      cloneUrl: `http://localhost/${world.projectSlug}.git`,
     });
   }
 
@@ -177,7 +177,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
 
     await pipelines.create(
       ctx.projectId,
-      ctx.repository.slug,
       {
         slug: "verify",
         name: "Verify",
@@ -205,11 +204,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       baseRef: "main",
     });
 
-    const runs = await orchestrator.listRuns(
-      ctx.projectId,
-      ctx.repository.slug,
-      {},
-    );
+    const runs = await orchestrator.listRuns(ctx.projectId, {});
     expect(runs).toHaveLength(1);
     const run = runs[0];
     expect(run.runNumber).toBe(1);
@@ -217,11 +212,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     expect(run.sha).toBe(headSha);
     expect(run.pullRequestNumber).toBe(pr.number);
 
-    const detail1 = await orchestrator.getRun(
-      ctx.projectId,
-      ctx.repository.slug,
-      run.id,
-    );
+    const detail1 = await orchestrator.getRun(ctx.projectId, run.id);
     const lintJob = detail1.jobs.find((j) => j.jobKey === "lint")!;
     const testJob = detail1.jobs.find((j) => j.jobKey === "test")!;
     const pkgJob = detail1.jobs.find((j) => j.jobKey === "package")!;
@@ -239,7 +230,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     });
     expect(statuses1).toHaveLength(3);
     expect(statuses1.every((s) => s.state === "pending")).toBe(true);
-    const expectedPrefix = `/${ctx.projectSlug}/settings/pipelines/runs/${ctx.repository.slug}/${run.id}?job=`;
+    const expectedPrefix = `/${ctx.projectSlug}/settings/pipelines/runs/${run.id}?job=`;
     expect(
       statuses1.every((s) => s.targetUrl?.startsWith(expectedPrefix)),
     ).toBe(true);
@@ -256,11 +247,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
         },
       ],
     });
-    const detail2 = await orchestrator.getRun(
-      ctx.projectId,
-      ctx.repository.slug,
-      run.id,
-    );
+    const detail2 = await orchestrator.getRun(ctx.projectId, run.id);
     expect(detail2.jobs.find((j) => j.jobKey === "lint")?.status).toBe(
       "succeeded",
     );
@@ -273,22 +260,14 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
 
     // Complete test -> package dispatches!
     await finishHostJob(ctx, testJob.hostJobId!, "done");
-    const detail3 = await orchestrator.getRun(
-      ctx.projectId,
-      ctx.repository.slug,
-      run.id,
-    );
+    const detail3 = await orchestrator.getRun(ctx.projectId, run.id);
     const pkgRunning = detail3.jobs.find((j) => j.jobKey === "package")!;
     expect(pkgRunning.status).toBe("running");
     expect(pkgRunning.hostJobId).toBeTruthy();
 
     // Complete package -> run succeeds and all 3 commit statuses are passing!
     await finishHostJob(ctx, pkgRunning.hostJobId!, "done");
-    const detail4 = await orchestrator.getRun(
-      ctx.projectId,
-      ctx.repository.slug,
-      run.id,
-    );
+    const detail4 = await orchestrator.getRun(ctx.projectId, run.id);
     expect(detail4.status).toBe("succeeded");
     const statusesFinal = await ctx.probe.statuses.findMany({
       where: { repositoryId: { eq: ctx.repository.id }, sha: { eq: headSha } },
@@ -324,7 +303,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
 
     const pipeline = await pipelines.create(
       ctx.projectId,
-      ctx.repository.slug,
       {
         slug: "pr-check",
         name: "PR Check",
@@ -363,18 +341,13 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       headSha,
       baseSha: mainSha,
     });
-    const beforePromote = await orchestrator.listRuns(
-      ctx.projectId,
-      ctx.repository.slug,
-      {},
-    );
+    const beforePromote = await orchestrator.listRuns(ctx.projectId, {});
     expect(beforePromote).toHaveLength(1);
     expect(beforePromote[0].status).toBe("queued");
 
     // runChild promotes the queued run instead of duplicating it!
     const promoted = await orchestrator.runChild({
       projectId: ctx.projectId,
-      repoSlug: ctx.repository.slug,
       pipelineSlug: pipeline.slug,
       ref: "feat/child",
       sha: headSha,
@@ -399,7 +372,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     await expect(
       orchestrator.runChild({
         projectId: ctx.projectId,
-        repoSlug: ctx.repository.slug,
         pipelineSlug: pipeline.slug,
         ref: "main",
         sha: mainSha,
@@ -430,7 +402,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
 
     await pipelines.create(
       ctx.projectId,
-      ctx.repository.slug,
       {
         slug: "src-verify",
         name: "Src Verify",
@@ -446,7 +417,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
 
     await pipelines.create(
       ctx.projectId,
-      ctx.repository.slug,
       {
         slug: "deploy-main",
         name: "Deploy Main",
@@ -467,9 +437,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       headRef: "docs/readme",
       baseRef: "main",
     });
-    expect(
-      await orchestrator.listRuns(ctx.projectId, ctx.repository.slug, {}),
-    ).toHaveLength(0);
+    expect(await orchestrator.listRuns(ctx.projectId, {})).toHaveLength(0);
     expect(
       await ctx.probe.statuses.findMany({
         where: {
@@ -491,11 +459,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       headRef: "feat/code",
       baseRef: "main",
     });
-    const runsAfterCreate = await orchestrator.listRuns(
-      ctx.projectId,
-      ctx.repository.slug,
-      {},
-    );
+    const runsAfterCreate = await orchestrator.listRuns(ctx.projectId, {});
     expect(runsAfterCreate).toHaveLength(1);
     expect(runsAfterCreate[0].sha).toBe(sha1);
 
@@ -511,36 +475,23 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
 
     const run1After = await orchestrator.getRun(
       ctx.projectId,
-      ctx.repository.slug,
       runsAfterCreate[0].id,
     );
     expect(run1After.status).toBe("cancelled");
 
-    const runsAfterSync = await orchestrator.listRuns(
-      ctx.projectId,
-      ctx.repository.slug,
-      {},
-    );
+    const runsAfterSync = await orchestrator.listRuns(ctx.projectId, {});
     const run2 = runsAfterSync.find((r) => r.sha === sha2)!;
     expect(run2).toBeDefined();
     expect(run2.status).toBe("running");
 
-    const run2Detail = await orchestrator.getRun(
-      ctx.projectId,
-      ctx.repository.slug,
-      run2.id,
-    );
+    const run2Detail = await orchestrator.getRun(ctx.projectId, run2.id);
     await finishHostJob(ctx, run2Detail.jobs[0].hostJobId!, "done");
 
     // 3. Merging the PR via CodePullRequestService.merge() triggers Deploy Main!
     await prs.merge(ctx.repository, codePr.number, ctx.owner, {
       strategy: "squash",
     });
-    const allRuns = await orchestrator.listRuns(
-      ctx.projectId,
-      ctx.repository.slug,
-      {},
-    );
+    const allRuns = await orchestrator.listRuns(ctx.projectId, {});
     const deployRun = allRuns.find((r) => r.pipelineSlug === "deploy-main");
     expect(deployRun).toBeDefined();
     expect(deployRun?.event).toBe("push");
@@ -594,7 +545,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
 
     const pipeline = await pipelines.create(
       ctx.projectId,
-      ctx.repository.slug,
       {
         slug: "release",
         name: "Release",
@@ -626,22 +576,12 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       headSha: prSha,
       baseSha: mainSha,
     });
-    const prRun = (
-      await orchestrator.listRuns(ctx.projectId, ctx.repository.slug, {})
-    )[0];
-    const prRunDetail = await orchestrator.getRun(
-      ctx.projectId,
-      ctx.repository.slug,
-      prRun.id,
-    );
+    const prRun = (await orchestrator.listRuns(ctx.projectId, {}))[0];
+    const prRunDetail = await orchestrator.getRun(ctx.projectId, prRun.id);
     const prBuildJob = prRunDetail.jobs.find((j) => j.jobKey === "build")!;
     await finishHostJob(ctx, prBuildJob.hostJobId!, "done");
 
-    const prRunAfterBuild = await orchestrator.getRun(
-      ctx.projectId,
-      ctx.repository.slug,
-      prRun.id,
-    );
+    const prRunAfterBuild = await orchestrator.getRun(ctx.projectId, prRun.id);
     const prDeployJob = prRunAfterBuild.jobs.find(
       (j) => j.jobKey === "deploy",
     )!;
@@ -670,25 +610,16 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       [{ ref: "refs/heads/main", oldId: "0".repeat(40), newId: mainSha }],
       ctx.owner,
     );
-    const mainRuns = await orchestrator.listRuns(
-      ctx.projectId,
-      ctx.repository.slug,
-      { pipelineSlug: pipeline.slug, event: "push" },
-    );
+    const mainRuns = await orchestrator.listRuns(ctx.projectId, {
+      pipelineSlug: pipeline.slug,
+      event: "push",
+    });
     const mainRun = mainRuns[0];
-    const mainDetail1 = await orchestrator.getRun(
-      ctx.projectId,
-      ctx.repository.slug,
-      mainRun.id,
-    );
+    const mainDetail1 = await orchestrator.getRun(ctx.projectId, mainRun.id);
     const mainBuild = mainDetail1.jobs.find((j) => j.jobKey === "build")!;
     await finishHostJob(ctx, mainBuild.hostJobId!, "done");
 
-    const mainDetail2 = await orchestrator.getRun(
-      ctx.projectId,
-      ctx.repository.slug,
-      mainRun.id,
-    );
+    const mainDetail2 = await orchestrator.getRun(ctx.projectId, mainRun.id);
     const mainDeploy = mainDetail2.jobs.find((j) => j.jobKey === "deploy")!;
     const mainDeployHostJob = await hostJobsSvc.getRow(mainDeploy.hostJobId!);
     const mainSpec = (await specService.spec(
@@ -703,11 +634,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     await finishHostJob(ctx, mainDeploy.hostJobId!, "failed", {
       reason: "deploy failed",
     });
-    const mainFailed = await orchestrator.getRun(
-      ctx.projectId,
-      ctx.repository.slug,
-      mainRun.id,
-    );
+    const mainFailed = await orchestrator.getRun(ctx.projectId, mainRun.id);
     expect(mainFailed.status).toBe("failed");
     expect(workflowEvents).toHaveLength(1);
     expect(workflowEvents[0].conclusion).toBe("failure");
@@ -716,7 +643,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     // 3. rerunFailed creates a NEW run with rerunOfRunId, preserving build as succeeded!
     const rerun = await orchestrator.rerun(
       ctx.projectId,
-      ctx.repository.slug,
       mainRun.id,
       { failedOnly: true },
       ctx.owner,
@@ -741,7 +667,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     // 4. Upstream failure skips downstream jobs.
     const dispatchRun = await orchestrator.dispatch(
       ctx.projectId,
-      ctx.repository.slug,
       pipeline.slug,
       { ref: "main" },
       ctx.owner,
@@ -750,7 +675,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     await finishHostJob(ctx, dispatchBuild.hostJobId!, "failed");
     const dispatchAfter = await orchestrator.getRun(
       ctx.projectId,
-      ctx.repository.slug,
       dispatchRun.id,
     );
     expect(dispatchAfter.status).toBe("failed");
@@ -782,7 +706,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
 
     const pipeline = await pipelines.create(
       ctx.projectId,
-      ctx.repository.slug,
       {
         slug: "check",
         name: "Check",
@@ -796,7 +719,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
 
     const dispatched = await orchestrator.dispatch(
       ctx.projectId,
-      ctx.repository.slug,
       pipeline.slug,
       { ref: "main" },
       ctx.owner,
@@ -807,11 +729,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
 
     // `machine:hello` without runners inventory leaves the job queued.
     await ctx.alepha.events.emit("machine:hello", { machineId: machine.id });
-    const afterHello = await orchestrator.getRun(
-      ctx.projectId,
-      ctx.repository.slug,
-      dispatched.id,
-    );
+    const afterHello = await orchestrator.getRun(ctx.projectId, dispatched.id);
     expect(afterHello.jobs.find((j) => j.jobKey === "verify")?.status).toBe(
       "queued",
     );
@@ -827,7 +745,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
 
     const afterInventory = await orchestrator.getRun(
       ctx.projectId,
-      ctx.repository.slug,
       dispatched.id,
     );
     const runningJob = afterInventory.jobs.find((j) => j.jobKey === "verify")!;
@@ -859,8 +776,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
         { user: ctx.owner },
       );
     const borrowerProjectId = borrower.data.id;
-    const borrowerRepos = await repoService.list(borrowerProjectId);
-    const borrowerRepo = borrowerRepos[0]!;
+    const borrowerRepo = await repoService.requireByProject(borrowerProjectId);
 
     const borrowerHistory = new GitHistory(
       join(ctx.dir, "work-borrower"),
@@ -880,7 +796,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
 
     const borrowerPipeline = await pipelines.create(
       borrowerProjectId,
-      borrowerRepo.slug,
       {
         slug: "verify",
         name: "Verify",
@@ -916,7 +831,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     // Project B dispatches CI -> stays queued because Project A holds the slot.
     const run1 = await orchestrator.dispatch(
       borrowerProjectId,
-      borrowerRepo.slug,
       borrowerPipeline.slug,
       { ref: "main" },
       ctx.owner,
@@ -926,11 +840,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     // Project A's write job ends -> host:job:ended wakes Project B's queued CI immediately.
     await finishHostJob(ctx, ownerJob.id, "done");
 
-    const run1AfterEnd = await orchestrator.getRun(
-      borrowerProjectId,
-      borrowerRepo.slug,
-      run1.id,
-    );
+    const run1AfterEnd = await orchestrator.getRun(borrowerProjectId, run1.id);
     const run1Job = run1AfterEnd.jobs[0]!;
     expect(run1Job.status).toBe("running");
     expect(run1Job.machineId).toBe(machine.id);
@@ -964,7 +874,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
 
     const run2 = await orchestrator.dispatch(
       borrowerProjectId,
-      borrowerRepo.slug,
       borrowerPipeline.slug,
       { ref: "main" },
       ctx.owner,
@@ -980,7 +889,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     });
     const run2StillQueued = await orchestrator.getRun(
       borrowerProjectId,
-      borrowerRepo.slug,
       run2.id,
     );
     expect(run2StillQueued.jobs[0]!.status).toBe("queued");
@@ -1024,7 +932,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
 
     const run2AfterFailover = await orchestrator.getRun(
       borrowerProjectId,
-      borrowerRepo.slug,
       run2.id,
     );
     expect(run2AfterFailover.jobs[0]!.status).toBe("running");

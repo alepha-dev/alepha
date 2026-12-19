@@ -127,7 +127,7 @@ describe("CodeBlamePage", () => {
       screen
         .getAllByLabelText("Blame before this commit")[0]
         ?.getAttribute("href"),
-    ).toBe(`/acme/code/api/blame/${PARENT}/f.ts`);
+    ).toBe(`/acme/code/blame/${PARENT}/f.ts`);
     expect(screen.getByTestId("code-blame-pending")).toBeTruthy();
 
     // The walk finishes: the page asks again, then stops saying pending.

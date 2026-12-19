@@ -47,14 +47,6 @@ const write = (dir: string, path: string, content: string) => {
 async function seedRepoWithBranches(page: Page, title: string) {
   const project = await createProjectViaWizard(page, title);
   await setCapability(page, project.id, "build", { enabled: true });
-  const created = await page.request.post(
-    (await apiPath(page, "createGitRepository")).replace(
-      ":projectId",
-      String(project.id),
-    ),
-    { data: { slug: "api" } },
-  );
-  expect(created.ok(), await created.text()).toBe(true);
 
   const tokenRes = await page.request.post(
     await apiPath(page, "createApiKey"),
@@ -70,7 +62,7 @@ async function seedRepoWithBranches(page: Page, title: string) {
   mkdirSync(home, { recursive: true });
   const git = gitIn(work, home);
   const remoteUrl = new URL(
-    `${new URL(page.url()).origin}/${project.slug}/api.git`,
+    `${new URL(page.url()).origin}/${project.slug}.git`,
   );
   remoteUrl.username = "x";
   remoteUrl.password = token;
@@ -117,7 +109,7 @@ test.describe("Lore CI web UI (#Q5510)", () => {
     // 2. Dispatch the pipeline manually -> lands on run detail page.
     await page.getByRole("button", { name: "Run" }).click();
     await page.getByRole("button", { name: "Start run" }).click();
-    await page.waitForURL(`**/${project.slug}/settings/pipelines/runs/api/**`);
+    await page.waitForURL(`**/${project.slug}/settings/pipelines/runs/**`);
     await expect(page.getByText("#1 Verify")).toBeVisible();
 
     // 3. Trigger Rerun -> creates run #2.
@@ -126,9 +118,10 @@ test.describe("Lore CI web UI (#Q5510)", () => {
 
     // 4. Open a PR on feat/ci-web -> PR commit status links directly to CI run in-app.
     const prRes = await page.request.post(
-      (await apiPath(page, "createCodePullRequest"))
-        .replace(":projectId", String(project.id))
-        .replace(":slug", "api"),
+      (await apiPath(page, "createCodePullRequest")).replace(
+        ":projectId",
+        String(project.id),
+      ),
       {
         data: {
           title: "Feature PR with CI",
@@ -140,14 +133,14 @@ test.describe("Lore CI web UI (#Q5510)", () => {
     expect(prRes.ok(), await prRes.text()).toBe(true);
     const pr = (await prRes.json()) as { number: number };
 
-    await page.goto(`/${project.slug}/code/api/pulls/${pr.number}`);
+    await page.goto(`/${project.slug}/code/pulls/${pr.number}`);
     const checkLink = page.locator(
-      `a[href^="/${project.slug}/settings/pipelines/runs/api/"]`,
+      `a[href^="/${project.slug}/settings/pipelines/runs/"]`,
     );
     await expect(checkLink.first()).toBeVisible();
     await expect(checkLink.first()).not.toHaveAttribute("target", "_blank");
     await checkLink.first().click();
-    await page.waitForURL(`**/${project.slug}/settings/pipelines/runs/api/**`);
+    await page.waitForURL(`**/${project.slug}/settings/pipelines/runs/**`);
 
     // 5. Settings > Pipelines > Options (via legacy /settings/ci redirect): default machine picker & encrypted secrets card.
     await page.goto(`/${project.slug}/settings/ci`);

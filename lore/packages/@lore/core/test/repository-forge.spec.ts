@@ -55,23 +55,21 @@ describe("repositoryLinks on GitLab", () => {
     expect,
   }) => {
     expect(repositoryWebUrl("https://lore.example/acme/api.git", "lore")).toBe(
-      "https://lore.example/acme/code/api",
+      "https://lore.example/acme/code",
     );
     expect(repositoryWebUrl("https://lore.example/acme.git", "lore")).toBe(
-      "https://lore.example/acme/code/acme",
+      "https://lore.example/acme/code",
     );
-    const links = repositoryLinks("https://lore.example/acme/api.git", "lore");
+    const links = repositoryLinks("https://lore.example/acme.git", "lore");
     expect(links?.forge).toBe("lore");
     expect(links?.commit("abc1234")).toBe(
-      "https://lore.example/acme/code/api/commit/abc1234",
+      "https://lore.example/acme/code/commit/abc1234",
     );
     expect(links?.pullRequest(7)).toBe(
-      "https://lore.example/acme/code/api/pulls/7",
+      "https://lore.example/acme/code/pulls/7",
     );
     // Without provider === "lore", unknown host stays unlinked.
-    expect(
-      repositoryLinks("https://lore.example/acme/api.git"),
-    ).toBeUndefined();
+    expect(repositoryLinks("https://lore.example/acme.git")).toBeUndefined();
   });
 });
 

@@ -84,11 +84,6 @@ export class CodeRepositoryService {
     body: CodeConnectBody,
     options: { baseUrl?: string } = {},
   ): Promise<CodeConnectResult> {
-    if (body.repositoryId === undefined && !body.fullPath) {
-      throw new BadRequestError(
-        "Name the repository: repositoryId or fullPath",
-      );
-    }
     if (body.provider) {
       const forge = this.forges.require(body.provider);
       if (forge.requiresAccount === false) {
@@ -115,7 +110,10 @@ export class CodeRepositoryService {
         const resolvedOrigin = (
           origin || new URL(repository.webUrl).origin
         ).replace(/\/+$/, "");
-        const cloneUrl = `${resolvedOrigin}/${repository.owner}/${repository.name}.git`;
+        const cloneUrl =
+          forge.id === "lore"
+            ? `${resolvedOrigin}/${repository.owner}.git`
+            : `${resolvedOrigin}/${repository.owner}/${repository.name}.git`;
         const connection = await this.repositories.connectAccountless({
           projectId,
           user,
@@ -126,6 +124,11 @@ export class CodeRepositoryService {
         });
         return { connection };
       }
+    }
+    if (body.repositoryId === undefined && !body.fullPath) {
+      throw new BadRequestError(
+        "Name the repository: repositoryId or fullPath",
+      );
     }
     if (!body.account) {
       throw new BadRequestError(

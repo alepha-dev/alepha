@@ -532,9 +532,6 @@ export class CapabilityRegistry {
       preselectedCapability: false,
       options: [],
       mcpTools: [
-        "code_repo_list",
-        "code_repo_create",
-        "code_repo_delete",
         "code_tree",
         "code_file",
         "code_log",

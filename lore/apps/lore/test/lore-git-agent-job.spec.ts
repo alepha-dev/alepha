@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import { GitRepositoryController } from "@lore/build/api";
+import { CodeBrowserController } from "@lore/build/api";
 import {
   AgentJobGitHub,
   CodeRepositoryController,
@@ -133,19 +133,17 @@ describe("LoreCodeForgeProvider & Bay agent jobs on Lore Git (#Q5378)", () => {
     expect(statusBefore.available).toBe(false);
     expect(statusBefore.loreAvailable).toBe(true);
 
-    // Create hosted git repo via GitRepositoryController.
-    const createdRepo = (
+    // Enabling `build` auto-creates the project's single repository.
+    const projectRepo = (
       await alepha
-        .inject(GitRepositoryController)
-        .createGitRepository.fetch(
-          { params: { projectId: project.id }, body: { slug: "app" } },
+        .inject(CodeBrowserController)
+        .getGitRepository.fetch(
+          { params: { projectId: project.id } },
           { user: owner },
         )
-    ).data;
+    ).data.repository;
 
     // List and connect without any Account (provider: "lore").
-    // Enabling `build` auto-creates the default repo (`project.slug`) (#Q5629),
-    // alongside the explicitly created `app` repo above.
     const listed = (
       await alepha
         .inject(CodeRepositoryController)
@@ -154,30 +152,22 @@ describe("LoreCodeForgeProvider & Bay agent jobs on Lore Git (#Q5378)", () => {
           { user: owner },
         )
     ).data;
-    expect(listed).toHaveLength(2);
-    expect(
-      listed.some((r) => r.fullPath === `${project.slug}/${project.slug}`),
-    ).toBe(true);
-    expect(
-      listed.some(
-        (r) => r.id === createdRepo.id && r.fullPath === `${project.slug}/app`,
-      ),
-    ).toBe(true);
+    expect(listed).toHaveLength(1);
+    expect(listed[0]?.id).toBe(projectRepo.id);
+    expect(listed[0]?.fullPath).toBe(`${project.slug}/${project.slug}`);
 
     const connected = (
       await alepha.inject(CodeRepositoryController).connectCodeRepository.fetch(
         {
           params: { projectId: project.id },
-          body: { provider: "lore", repositoryId: createdRepo.id },
+          body: { provider: "lore", repositoryId: projectRepo.id },
         },
         { user: owner },
       )
     ).data;
     expect(connected.connection.codeProvider).toBe("lore");
     expect(connected.connection.codeAccountId).toBeUndefined();
-    expect(connected.connection.url).toBe(
-      `${baseUrl}/${project.slug}/code/app`,
-    );
+    expect(connected.connection.url).toBe(`${baseUrl}/${project.slug}/code`);
 
     // Verify jobRepositoryOf accepts same-origin http:// for lore provider, refuses cross-origin http://.
     const projectAfter = (
@@ -188,16 +178,14 @@ describe("LoreCodeForgeProvider & Bay agent jobs on Lore Git (#Q5378)", () => {
           { user: owner },
         )
     ).data;
-    expect(projectAfter.repositoryUrl).toBe(
-      `${baseUrl}/${project.slug}/app.git`,
-    );
+    expect(projectAfter.repositoryUrl).toBe(`${baseUrl}/${project.slug}.git`);
     expect(projectAfter.repositoryProvider).toBe("lore");
     expect(
       jobRepositoryOf(projectAfter.repositoryUrl, {
         provider: "lore",
         origin: baseUrl,
       }),
-    ).toBe(`${baseUrl}/${project.slug}/app.git`);
+    ).toBe(`${baseUrl}/${project.slug}.git`);
     expect(
       jobRepositoryOf("http://evil.example.com/a/b.git", {
         provider: "lore",
@@ -292,7 +280,7 @@ describe("LoreCodeForgeProvider & Bay agent jobs on Lore Git (#Q5378)", () => {
       input: { ...job.input, source: { mode: "read" } },
     });
     const readFetch = await fetch(
-      `${baseUrl}/${project.slug}/app.git/info/refs?service=git-upload-pack`,
+      `${baseUrl}/${project.slug}.git/info/refs?service=git-upload-pack`,
       {
         headers: {
           authorization: `Basic ${btoa(`${readCred!.username}:${readCred!.token}`)}`,
@@ -301,7 +289,7 @@ describe("LoreCodeForgeProvider & Bay agent jobs on Lore Git (#Q5378)", () => {
     );
     expect(readFetch.status).toBe(200);
     const readPush = await fetch(
-      `${baseUrl}/${project.slug}/app.git/info/refs?service=git-receive-pack`,
+      `${baseUrl}/${project.slug}.git/info/refs?service=git-receive-pack`,
       {
         headers: {
           authorization: `Basic ${btoa(`${readCred!.username}:${readCred!.token}`)}`,
@@ -320,7 +308,7 @@ describe("LoreCodeForgeProvider & Bay agent jobs on Lore Git (#Q5378)", () => {
     ).toBeUndefined();
 
     const afterEnd = await fetch(
-      `${baseUrl}/${project.slug}/app.git/info/refs?service=git-upload-pack`,
+      `${baseUrl}/${project.slug}.git/info/refs?service=git-upload-pack`,
       {
         headers: {
           authorization: `Basic ${btoa(`${cred!.username}:${cred!.token}`)}`,

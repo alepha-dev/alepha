@@ -72,14 +72,12 @@ describe("HeaderRepositoryButton", () => {
     expect,
   }) => {
     const ui = await mount({
-      repositoryUrl: "https://lore.example/acme/api.git",
+      repositoryUrl: "https://lore.example/acme.git",
       repositoryProvider: "lore",
     });
 
     const link = ui.getByTestId(HeaderRepositoryButton.TEST_ID);
-    expect(link.getAttribute("href")).toBe(
-      "https://lore.example/acme/code/api",
-    );
+    expect(link.getAttribute("href")).toBe("https://lore.example/acme/code");
     expect(link.getAttribute("target")).toBeNull();
     expect(link.getAttribute("rel")).toBeNull();
   });

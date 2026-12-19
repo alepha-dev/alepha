@@ -6,9 +6,8 @@ import type {
   CiPipelineUpdate,
   CiRunController,
   CiSecretController,
-  GitRepositoryController,
 } from "@lore/build/api";
-import { $inject, AlephaError, z } from "alepha";
+import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { DateTimeProvider } from "alepha/datetime";
 import { $client } from "alepha/server/links";
@@ -23,7 +22,7 @@ import {
 import { LoreSecretInput } from "../services/LoreSecretInput.ts";
 
 /**
- * Lore CI from the shell (#E231, #Q5509): 1:1 with the `ci_*` MCP tools
+ * Lore CI from the shell (#E231, #Q5509, #Q5694): 1:1 with the `ci_*` MCP tools
  * (`lore ci pipelines|runs|run|logs|dispatch|cancel|rerun`), plus CLI-only
  * `lore ci pipeline create|update|delete` and `lore ci secret set|list|delete`
  * using hidden terminal/stdin input (`LoreSecretInput`).
@@ -36,9 +35,6 @@ export class CiCommand {
   protected readonly secretInput = $inject(LoreSecretInput);
   protected readonly dt = $inject(DateTimeProvider);
 
-  protected readonly repos = $client<GitRepositoryController>(
-    this.client.scope(),
-  );
   protected readonly pipelinesApi = $client<CiPipelineController>(
     this.client.scope(),
   );
@@ -70,17 +66,11 @@ export class CiCommand {
         description: "The project, by slug or id. Defaults to LORE_PROJECT.",
       })
       .optional(),
-    repo: z
-      .text({
-        description:
-          "The repository slug. Defaults to the project's Lore Git repository.",
-      })
-      .optional(),
   };
 
   protected async resolveTarget(
-    flags: { project?: string; repo?: string },
-    fn: (target: { projectId: number; slug: string }) => Promise<void>,
+    flags: { project?: string },
+    fn: (target: { projectId: number }) => Promise<void>,
   ): Promise<void> {
     const context: LoreRefusalContext = {};
     await this.refusals.guard(context, async () => {
@@ -89,30 +79,7 @@ export class CiCommand {
         context,
       );
       context.project = project;
-      if (flags.repo) {
-        await fn({ projectId, slug: flags.repo });
-        return;
-      }
-      const { repositories } = await this.repos.listGitRepositories({
-        params: { projectId },
-        query: {},
-      });
-      const found =
-        repositories.find((it) => {
-          try {
-            return new URL(it.cloneUrl).pathname === `/${it.slug}.git`;
-          } catch {
-            return false;
-          }
-        }) ?? (repositories.length === 1 ? repositories[0] : undefined);
-      if (!found) {
-        throw new AlephaError(
-          repositories.length === 0
-            ? "This project has no repository yet."
-            : `Name the repository with --repo: ${repositories.map((it) => it.slug).join(", ")}.`,
-        );
-      }
-      await fn({ projectId, slug: found.slug });
+      await fn({ projectId });
     });
   }
 

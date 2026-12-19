@@ -25,7 +25,6 @@ export interface CiPipelineEditorDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: number;
-  repoSlug: string;
   pipeline: CiPipeline | null;
   onSaved: () => void;
 }
@@ -207,14 +206,14 @@ export const CiPipelineEditorDialog = (props: CiPipelineEditorDialogProps) => {
 
   const presetsQuery = useQuery(
     {
-      key: ["ci-pipeline-presets", props.projectId, props.repoSlug],
+      key: ["ci-pipeline-presets", props.projectId],
       enabled: props.open && !isEditing,
       handler: () =>
         pipelineApi.listCiPipelinePresets({
           params: { projectId: props.projectId },
         }),
     },
-    [props.open, isEditing, props.projectId, props.repoSlug],
+    [props.open, isEditing, props.projectId],
   );
 
   const applyDefinition = (def: {
@@ -277,7 +276,6 @@ export const CiPipelineEditorDialog = (props: CiPipelineEditorDialogProps) => {
           await pipelineApi.updateCiPipeline({
             params: {
               projectId: props.projectId,
-              slug: props.repoSlug,
               pipelineSlug: props.pipeline.slug,
             },
             body: {
@@ -290,7 +288,7 @@ export const CiPipelineEditorDialog = (props: CiPipelineEditorDialogProps) => {
           toast.success(tr("code.ci.editor.updated", { args: [name.trim()] }));
         } else {
           await pipelineApi.createCiPipeline({
-            params: { projectId: props.projectId, slug: props.repoSlug },
+            params: { projectId: props.projectId },
             body: {
               slug: slug.trim(),
               name: name.trim(),
@@ -309,7 +307,6 @@ export const CiPipelineEditorDialog = (props: CiPipelineEditorDialogProps) => {
       isEditing,
       props.pipeline,
       props.projectId,
-      props.repoSlug,
       slug,
       name,
       enabled,

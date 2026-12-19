@@ -5,14 +5,13 @@ import {
   CodeBrowserController,
   CodeIndexJobs,
   GitBrowserRedirect,
-  GitRepositoryController,
 } from "../src/api/index.ts";
 import { bootCodeRepo, type CodeRepoContext } from "./fixtures/codeRepo.ts";
 
 /**
- * The code browser's first reads (#Q4133): the repository list with each
- * default branch's last commit, a repository's header, the 404 with Build's
- * `repositories` off, and where a browser opening a `.git` URL lands.
+ * The code browser's first reads (#Q4133, #Q5694): the project's single
+ * repository header, the 404 with Build off, and where a browser opening a
+ * `.git` URL lands.
  */
 describe("code browser: repositories", () => {
   let ctx: CodeRepoContext;
@@ -21,24 +20,15 @@ describe("code browser: repositories", () => {
     await ctx?.stop();
   });
 
-  const get = (slug = ctx.repository.slug) =>
+  const get = () =>
     ctx.alepha
       .inject(CodeBrowserController)
       .getGitRepository.fetch(
-        { params: { projectId: ctx.projectId, slug } },
-        { user: ctx.owner as never },
-      );
-  const list = () =>
-    ctx.alepha
-      .inject(GitRepositoryController)
-      .listGitRepositories.fetch(
-        { params: { projectId: ctx.projectId }, query: { lastCommit: true } },
+        { params: { projectId: ctx.projectId } },
         { user: ctx.owner as never },
       );
 
-  it("answers an empty repository with no head, and lists it", async ({
-    expect,
-  }) => {
+  it("answers an empty repository with no head", async ({ expect }) => {
     ctx = await bootCodeRepo();
     const detail = (await get()).data;
     expect(detail).toMatchObject({
@@ -48,10 +38,6 @@ describe("code browser: repositories", () => {
       repository: { slug: "api", defaultBranch: "main" },
     });
     expect(detail.head).toBeUndefined();
-    const listed = (await list()).data.repositories;
-    expect(listed.map((it) => [it.slug, it.lastCommit])).toEqual([
-      ["api", undefined],
-    ]);
   });
 
   it("answers branches, peeled tags and the default branch's last commit, and starts the index", async ({
@@ -86,16 +72,10 @@ describe("code browser: repositories", () => {
     // Pushed by path, so nothing indexed it: opening the page starts it.
     expect(detail.indexing).toBe(true);
     expect(started).toEqual([ctx.repository.id]);
-
-    const listed = (await list()).data.repositories;
-    expect(listed[0]?.lastCommit?.sha).toBe(tip);
   });
 
-  it("404s every read with Build off, and an unknown repository", async ({
-    expect,
-  }) => {
+  it("404s every read with Build off", async ({ expect }) => {
     ctx = await bootCodeRepo();
-    await expect(get("nope")).rejects.toMatchObject({ status: 404 });
     await ctx.alepha.inject(ProjectCapabilityController).setCapability.fetch(
       {
         params: { projectId: ctx.projectId, key: "build" },
@@ -106,7 +86,6 @@ describe("code browser: repositories", () => {
       { user: ctx.owner as never },
     );
     await expect(get()).rejects.toMatchObject({ status: 404 });
-    await expect(list()).rejects.toMatchObject({ status: 404 });
   });
 
   it("sends a browser opening a .git URL to its page, and leaves git alone", ({
@@ -118,7 +97,7 @@ describe("code browser: repositories", () => {
     ).toBe("/alepha/code");
     expect(
       GitBrowserRedirect.targetOf("GET", "/alepha/api.git", html, "Mozilla"),
-    ).toBe("/alepha/code/api");
+    ).toBe("/alepha/code");
     expect(
       GitBrowserRedirect.targetOf("GET", "/alepha.git", html, "git/2.50.1"),
     ).toBeUndefined();

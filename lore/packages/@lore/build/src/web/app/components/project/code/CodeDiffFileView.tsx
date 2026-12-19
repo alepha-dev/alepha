@@ -15,7 +15,6 @@ type DiffFile = Infer<typeof codeDiffFileSchema>;
 export interface CodeDiffFileViewProps {
   file: DiffFile;
   projectId: number;
-  repoSlug: string;
   from?: string;
   to: string;
   renderLineAfter?: (anchor: string) => ReactNode;
@@ -44,14 +43,13 @@ const CodeDiffFileView = (props: CodeDiffFileViewProps) => {
       key: [
         "code-diff-file",
         props.projectId,
-        props.repoSlug,
         props.from,
         props.to,
         initial.path,
       ],
       handler: async () =>
         api.getCodeDiffFile({
-          params: { projectId: props.projectId, slug: props.repoSlug },
+          params: { projectId: props.projectId },
           query: { from: props.from, to: props.to, path: initial.path },
         }),
     },
@@ -68,7 +66,6 @@ const CodeDiffFileView = (props: CodeDiffFileViewProps) => {
         const { lines } = await api.getCodeBlobLines({
           params: {
             projectId: props.projectId,
-            slug: props.repoSlug,
             sha: file.newSha,
           },
           query: { start, end },
@@ -76,7 +73,7 @@ const CodeDiffFileView = (props: CodeDiffFileViewProps) => {
         setGaps((current) => ({ ...current, [index]: lines }));
       },
     },
-    [api, props.projectId, props.repoSlug, file.newSha],
+    [api, props.projectId, file.newSha],
   );
 
   const row = (

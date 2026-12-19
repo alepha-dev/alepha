@@ -14,20 +14,18 @@ import { useState } from "react";
 
 import type { CiRunController } from "../../../../../../api/controllers/CiRunController.ts";
 import type { CiJob } from "../../../../../../api/schemas/ciJobSchema.ts";
-import { currentCodeRepoAtom } from "../../../../atoms/currentCodeRepoAtom.ts";
 import { formatCiDuration } from "./ciLogParser.ts";
 import { CiStatusBadge } from "./CiStatusBadge.tsx";
 import CiStepLogsViewer from "./CiStepLogsViewer.tsx";
 
 export interface CodeRepoCiRunPageProps {
-  repoSlug?: string;
   runId: string;
   initialJobId?: string;
 }
 
 /**
  * Settings > Pipelines > Runs > Run detail
- * (`/<project>/settings/pipelines/runs/:repoSlug/:runId?job=<jobId>`, #E231, #Q5634):
+ * (`/<project>/settings/pipelines/runs/:runId?job=<jobId>`, #E231, #Q5634, #Q5694):
  * DAG job graph/list with machine slug, duration, status, Cancel/Rerun/Rerun
  * failed actions, and live streaming collapsible step logs parsed from Bay's
  * `::group::` / `::endgroup::` markers on merged `stdout`.
@@ -39,33 +37,30 @@ const CodeRepoCiRunPage = (props: CodeRepoCiRunPageProps) => {
   const queryClient = useQueryClient();
   const runApi = useClient<CiRunController>();
   const [project] = useStore(currentProjectAtom);
-  const [detail] = useStore(currentCodeRepoAtom);
 
   const projectId = project?.id;
   const projectSlug = project?.slug ?? "";
-  const repoSlug = props.repoSlug ?? detail?.repository.slug ?? "";
   const canRun = project ? canInProject(project, "ci:run") : false;
 
   const [selectedJobId, setSelectedJobId] = useState<string | undefined>(
     props.initialJobId,
   );
 
-  const runKey = ["ci-run", projectId, repoSlug, props.runId];
+  const runKey = ["ci-run", projectId, props.runId];
 
   const runQuery = useQuery(
     {
       key: runKey,
-      enabled: Boolean(projectId && repoSlug && props.runId),
+      enabled: Boolean(projectId && props.runId),
       handler: () =>
         runApi.getCiRun({
           params: {
             projectId: projectId!,
-            slug: repoSlug,
             runRef: props.runId,
           },
         }),
     },
-    [projectId, repoSlug, props.runId],
+    [projectId, props.runId],
   );
 
   const run = runQuery.data;
@@ -77,11 +72,11 @@ const CodeRepoCiRunPage = (props: CodeRepoCiRunPageProps) => {
     {
       runEvery: isMoving ? [2, "seconds"] : undefined,
       handler: async () => {
-        if (!projectId || !repoSlug || !props.runId) return;
+        if (!projectId || !props.runId) return;
         queryClient.invalidate(runKey);
       },
     },
-    [projectId, repoSlug, props.runId],
+    [projectId, props.runId],
   );
 
   const jobs = run?.jobs ?? [];
@@ -92,57 +87,56 @@ const CodeRepoCiRunPage = (props: CodeRepoCiRunPageProps) => {
     jobs.find((j) => j.status === "running") ??
     jobs[0];
 
-  const logsKey = ["ci-job-logs", projectId, repoSlug, activeJob?.id];
+  const logsKey = ["ci-job-logs", projectId, activeJob?.id];
   const activeJobMoving =
     activeJob?.status === "queued" || activeJob?.status === "running";
 
   const logsQuery = useQuery(
     {
       key: logsKey,
-      enabled: Boolean(projectId && repoSlug && activeJob?.id),
+      enabled: Boolean(projectId && activeJob?.id),
       handler: () =>
         runApi.getCiJobLogs({
           params: {
             projectId: projectId!,
-            slug: repoSlug,
             jobId: activeJob!.id,
           },
         }),
     },
-    [projectId, repoSlug, activeJob?.id],
+    [projectId, activeJob?.id],
   );
 
   useAction(
     {
       runEvery: activeJobMoving ? [2, "seconds"] : undefined,
       handler: async () => {
-        if (!projectId || !repoSlug || !activeJob?.id) return;
+        if (!projectId || !activeJob?.id) return;
         queryClient.invalidate(logsKey);
       },
     },
-    [projectId, repoSlug, activeJob?.id],
+    [projectId, activeJob?.id],
   );
 
   const cancelAction = useAction(
     {
       handler: async () => {
-        if (!projectId || !repoSlug || !run) return;
+        if (!projectId || !run) return;
         await runApi.cancelCiRun({
-          params: { projectId, slug: repoSlug, runRef: run.id },
+          params: { projectId, runRef: run.id },
         });
         queryClient.invalidate(runKey);
         toast.success(tr("code.ci.run.cancelled"));
       },
     },
-    [projectId, repoSlug, run?.id],
+    [projectId, run?.id],
   );
 
   const rerunAction = useAction<[failedOnly: boolean], void>(
     {
       handler: async (_ctx, failedOnly) => {
-        if (!projectId || !repoSlug || !run) return;
+        if (!projectId || !run) return;
         const created = await runApi.rerunCiRun({
-          params: { projectId, slug: repoSlug, runRef: run.id },
+          params: { projectId, runRef: run.id },
           body: { failedOnly },
         });
         toast.success(
@@ -151,14 +145,14 @@ const CodeRepoCiRunPage = (props: CodeRepoCiRunPageProps) => {
           }),
         );
         await router.push("projectSettingsPipelineRun", {
-          params: { projectSlug, repoSlug, runId: created.id },
+          params: { projectSlug, runId: created.id },
         });
       },
     },
-    [projectId, repoSlug, projectSlug, run?.id],
+    [projectId, projectSlug, run?.id],
   );
 
-  if (!projectId || !repoSlug || !run) {
+  if (!projectId || !run) {
     return null;
   }
 
@@ -200,7 +194,7 @@ const CodeRepoCiRunPage = (props: CodeRepoCiRunPageProps) => {
             )}
             {run.rerunOfRunId && (
               <Link
-                href={`/${projectSlug}/settings/pipelines/runs/${repoSlug}/${run.rerunOfRunId}`}
+                href={`/${projectSlug}/settings/pipelines/runs/${run.rerunOfRunId}`}
                 className="text-muted-foreground text-xs hover:underline"
               >
                 {tr("code.ci.run.rerunOf")}
@@ -215,7 +209,7 @@ const CodeRepoCiRunPage = (props: CodeRepoCiRunPageProps) => {
             <span className="font-mono">{run.sha.slice(0, 7)}</span>
             {run.pullRequestNumber && (
               <Link
-                href={`/${projectSlug}/code/${repoSlug}/pulls/${run.pullRequestNumber}`}
+                href={`/${projectSlug}/code/pulls/${run.pullRequestNumber}`}
                 className="hover:underline"
               >
                 PR #{run.pullRequestNumber}

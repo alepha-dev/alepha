@@ -23,15 +23,14 @@ const CodeTagsPage = () => {
   const api = useClient<CodeBrowserController>();
   const [project] = useStore(currentProjectAtom);
   const [detail] = useStore(currentCodeRepoAtom);
-  const slug = detail?.repository.slug ?? "";
   const { data } = useQuery(
     {
       enabled: Boolean(project && detail),
-      key: ["code-tags", project?.id, slug],
+      key: ["code-tags", project?.id],
       handler: async () =>
-        api.listCodeTags({ params: { projectId: project!.id, slug } }),
+        api.listCodeTags({ params: { projectId: project!.id } }),
     },
-    [project?.id, slug],
+    [project?.id],
   );
   if (!project || !detail) return null;
   const tags = data?.tags ?? [];
@@ -57,13 +56,13 @@ const CodeTagsPage = () => {
             >
               <Tag className="text-muted-foreground size-4" aria-hidden />
               <Link
-                href={codeHref("tree", project.slug, slug, tag.name)}
+                href={codeHref("tree", project.slug, tag.name)}
                 className="font-mono font-medium hover:underline"
               >
                 {tag.name}
               </Link>
               <Link
-                href={`/${project.slug}/code/${slug}/commit/${tag.sha}`}
+                href={`/${project.slug}/code/commit/${tag.sha}`}
                 className="text-muted-foreground font-mono text-xs hover:underline"
               >
                 {tag.sha.slice(0, 7)}

@@ -107,20 +107,11 @@ export class CiOrchestratorService {
       where: { id: { inArray: runIds } },
     });
     const runById = new Map(runRows.map((row) => [row.id, row]));
-    const repoIds = [...new Set(runRows.map((row) => row.repositoryId))];
-    const repoRows = repoIds.length
-      ? await this.repositories.findMany({
-          where: { id: { inArray: repoIds } },
-        })
-      : [];
-    const repoById = new Map(repoRows.map((row) => [row.id, row]));
     for (const ciJob of ciJobRows) {
       if (!ciJob.hostJobId) continue;
       const run = runById.get(ciJob.runId);
       if (!run) continue;
-      const repo = repoById.get(run.repositoryId);
-      if (!repo) continue;
-      out.set(ciJob.hostJobId, { repoSlug: repo.slug, runId: run.id });
+      out.set(ciJob.hostJobId, { runId: run.id });
     }
     return out;
   }
@@ -135,7 +126,6 @@ export class CiOrchestratorService {
 
   public async listRuns(
     projectId: number,
-    repoSlug: string,
     filters: {
       pipelineSlug?: string;
       ref?: string;
@@ -144,7 +134,7 @@ export class CiOrchestratorService {
       limit?: number;
     } = {},
   ): Promise<CiRunSummary[]> {
-    const repo = await this.requireRepo(projectId, repoSlug);
+    const repo = await this.requireRepo(projectId);
     const rows = await this.runs.findMany({
       where: {
         projectId: { eq: projectId },
@@ -162,19 +152,14 @@ export class CiOrchestratorService {
     return rows.map((row) => this.toSummary(row));
   }
 
-  public async getRun(
-    projectId: number,
-    repoSlug: string,
-    runRef: string,
-  ): Promise<CiRunDetail> {
-    const repo = await this.requireRepo(projectId, repoSlug);
+  public async getRun(projectId: number, runRef: string): Promise<CiRunDetail> {
+    const repo = await this.requireRepo(projectId);
     const row = await this.resolveRunRow(projectId, repo.id, runRef);
     return this.toDetail(row);
   }
 
   public async getJobLogs(
     projectId: number,
-    repoSlug: string,
     jobId: string,
     after?: { stdout?: number; stderr?: number },
   ): Promise<{
@@ -183,7 +168,7 @@ export class CiOrchestratorService {
     stderr: string;
     next: { stdout: number; stderr: number };
   }> {
-    const repo = await this.requireRepo(projectId, repoSlug);
+    const repo = await this.requireRepo(projectId);
     const ciJob = await this.ciJobs.findOne({ where: { id: { eq: jobId } } });
     if (!ciJob) {
       throw new NotFoundError(`CI job "${jobId}" not found`);
@@ -411,14 +396,13 @@ export class CiOrchestratorService {
    */
   public async runChild(input: {
     projectId: number;
-    repoSlug: string;
     pipelineSlug: string;
     ref: string;
     sha?: string;
     parentJobId: string;
     user?: UserAccountToken;
   }): Promise<CiRunDetail> {
-    const repo = await this.requireRepo(input.projectId, input.repoSlug);
+    const repo = await this.requireRepo(input.projectId);
     if (input.ref === repo.defaultBranch) {
       throw new ForbiddenError(
         `Child CI runs cannot target the default branch "${repo.defaultBranch}"`,
@@ -450,7 +434,7 @@ export class CiOrchestratorService {
     });
     if (!pipeline || !pipeline.enabled) {
       throw new NotFoundError(
-        `Enabled CI pipeline "${input.pipelineSlug}" not found in "${input.repoSlug}"`,
+        `Enabled CI pipeline "${input.pipelineSlug}" not found`,
       );
     }
     if (!pipeline.triggers.pull_request) {
@@ -512,13 +496,12 @@ export class CiOrchestratorService {
    */
   public async dispatch(
     projectId: number,
-    repoSlug: string,
     pipelineSlug: string,
     body: CiDispatch,
     user?: UserAccountToken,
   ): Promise<CiRunDetail> {
     await this.refuseNonChatJobKey(user, "ci_dispatch");
-    const repo = await this.requireRepo(projectId, repoSlug);
+    const repo = await this.requireRepo(projectId);
     const pipeline = await this.pipelines.findOne({
       where: {
         projectId: { eq: projectId },
@@ -527,9 +510,7 @@ export class CiOrchestratorService {
       },
     });
     if (!pipeline) {
-      throw new NotFoundError(
-        `CI pipeline "${pipelineSlug}" not found in "${repoSlug}"`,
-      );
+      throw new NotFoundError(`CI pipeline "${pipelineSlug}" not found`);
     }
     if (!pipeline.enabled) {
       throw new BadRequestError(`CI pipeline "${pipelineSlug}" is disabled`);
@@ -560,9 +541,8 @@ export class CiOrchestratorService {
       ...auditActor(user),
       ...auditScope(projectId),
       resourceType: "ci",
-      resourceId: `${repo.slug}/${pipeline.slug}#${run.runNumber}`,
+      resourceId: `${pipeline.slug}#${run.runNumber}`,
       metadata: {
-        repoSlug: repo.slug,
         pipelineSlug: pipeline.slug,
         runId: run.id,
         runNumber: run.runNumber,
@@ -578,19 +558,18 @@ export class CiOrchestratorService {
    */
   public async cancel(
     projectId: number,
-    repoSlug: string,
     runRef: string,
     user?: UserAccountToken,
   ): Promise<CiRunDetail> {
     await this.refuseNonChatJobKey(user, "ci_cancel");
-    const repo = await this.requireRepo(projectId, repoSlug);
+    const repo = await this.requireRepo(projectId);
     const run = await this.resolveRunRow(projectId, repo.id, runRef);
     await this.cancelRunInternal(repo, run, user?.id);
     await this.audits.ci.logSuccess("cancel", {
       ...auditActor(user),
       ...auditScope(projectId),
       resourceType: "ci",
-      resourceId: `${repo.slug}/${run.pipelineSlug}#${run.runNumber}`,
+      resourceId: `${run.pipelineSlug}#${run.runNumber}`,
       metadata: { runId: run.id, runNumber: run.runNumber },
     });
     return this.toDetail(await this.runs.getById(run.id));
@@ -603,13 +582,12 @@ export class CiOrchestratorService {
    */
   public async rerun(
     projectId: number,
-    repoSlug: string,
     runRef: string,
     options: { failedOnly?: boolean } = {},
     user?: UserAccountToken,
   ): Promise<CiRunDetail> {
     await this.refuseNonChatJobKey(user, "ci_rerun");
-    const repo = await this.requireRepo(projectId, repoSlug);
+    const repo = await this.requireRepo(projectId);
     const original = await this.resolveRunRow(projectId, repo.id, runRef);
     const originalJobs = await this.ciJobs.findMany({
       where: { runId: { eq: original.id } },
@@ -699,13 +677,9 @@ export class CiOrchestratorService {
   // ---- completion & DAG progression --------------------------------------
 
   /**
-   * Cancels any non-terminal child CI runs whose parent agent job ended
-   * (#Q5507), preventing undispatched queued child runs from staying queued.
-   */
-  /**
    * Lists child Lore CI runs spawned by one or more parent `host_jobs` ids
-   * (ordered chronologically by `createdAt`), enriched with `repoSlug` and
-   * each run's DAG jobs for inline `Job` Agent Session cards (#E236, #Q5599).
+   * (ordered chronologically by `createdAt`) with each run's DAG jobs for
+   * inline `Job` Agent Session cards (#E236, #Q5599, #Q5694).
    */
   public async listRunsByParent(
     projectId: number,
@@ -722,17 +696,9 @@ export class CiOrchestratorService {
       limit: 50,
     });
     if (rows.length === 0) return [];
-    const repoIds = [...new Set(rows.map((r) => r.repositoryId))];
-    const repoRows = await this.repositories.findMany({
-      where: { id: { inArray: repoIds } },
-    });
-    const repoById = new Map(repoRows.map((r) => [r.id, r]));
     const out: CiChildRun[] = [];
     for (const row of rows) {
-      const repo = repoById.get(row.repositoryId);
-      if (!repo) continue;
-      const detail = await this.toDetail(row);
-      out.push({ ...detail, repoSlug: repo.slug });
+      out.push(await this.toDetail(row));
     }
     return out;
   }
@@ -982,7 +948,7 @@ export class CiOrchestratorService {
           ? "pending"
           : "failing";
     const context = `${run.pipelineName} / ${job.name || job.jobKey}`;
-    const targetUrl = `/${project.slug ?? String(project.id)}/settings/pipelines/runs/${repo.slug}/${run.id}?job=${job.id}`;
+    const targetUrl = `/${project.slug ?? String(project.id)}/settings/pipelines/runs/${run.id}?job=${job.id}`;
     await this.pullRequests
       .setStatus(
         repo,
@@ -1014,7 +980,7 @@ export class CiOrchestratorService {
     if (!connection || connection.codeProvider !== "lore") return;
     const project = await this.projects.findById(run.projectId);
     if (!project) return;
-    const relativeUrl = `/${project.slug}/settings/pipelines/runs/${repo.slug}/${run.id}`;
+    const relativeUrl = `/${project.slug}/settings/pipelines/runs/${run.id}`;
     const publicUrl =
       typeof this.alepha.env.PUBLIC_URL === "string"
         ? this.alepha.env.PUBLIC_URL.replace(/\/+$/, "")
@@ -1144,15 +1110,12 @@ export class CiOrchestratorService {
     return row;
   }
 
-  protected async requireRepo(
-    projectId: number,
-    slug: string,
-  ): Promise<CodeRepository> {
+  protected async requireRepo(projectId: number): Promise<CodeRepository> {
     const repo = await this.repositories.findOne({
-      where: { projectId: { eq: projectId }, slug: { eq: slug } },
+      where: { projectId: { eq: projectId } },
     });
     if (!repo) {
-      throw new NotFoundError(`Repository "${slug}" not found`);
+      throw new NotFoundError("This project has no Lore Git repository.");
     }
     return repo;
   }

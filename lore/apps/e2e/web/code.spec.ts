@@ -60,25 +60,24 @@ const aRepository = async (page: Page, title: string) => {
   await setCapability(page, project.id, "build", {
     enabled: true,
   });
-  // Enabling Build seeds the project's default repository (`slug === project.slug`, #Q5629).
-  const listed = await page.request.get(
-    (await apiPath(page, "listGitRepositories")).replace(
+  // Enabling Build seeds the project's repository (`slug === project.slug`, #Q5629).
+  const repoRes = await page.request.get(
+    (await apiPath(page, "getGitRepository")).replace(
       ":projectId",
       String(project.id),
     ),
   );
-  expect(listed.ok(), await listed.text()).toBe(true);
-  const { repositories } = (await listed.json()) as {
-    repositories: Array<{ id: number; slug: string }>;
+  expect(repoRes.ok(), await repoRes.text()).toBe(true);
+  const { repository: repo } = (await repoRes.json()) as {
+    repository: { id: number; slug: string };
   };
-  const repo = repositories.find((r) => r.slug === project.slug);
-  expect(repo, "default repository created on build enable").toBeDefined();
+  expect(repo.slug).toBe(project.slug);
   const connected = await page.request.post(
     (await apiPath(page, "connectCodeRepository")).replace(
       ":projectId",
       String(project.id),
     ),
-    { data: { provider: "lore", repositoryId: repo!.id } },
+    { data: { provider: "lore", repositoryId: repo.id } },
   );
   expect(connected.ok(), await connected.text()).toBe(true);
   const key = await page.request.post(await apiPath(page, "createApiKey"), {
@@ -173,9 +172,7 @@ test.describe("Code browser", () => {
         .getByRole("link", { name: /^code$/i })
         .first()
         .click();
-      await expect(page).toHaveURL(
-        new RegExp(`/${project.slug}/code/${project.slug}$`),
-      );
+      await expect(page).toHaveURL(new RegExp(`/${project.slug}/code$`));
       await expect(page.getByTestId("code-readme")).toContainText("Hello", {
         timeout: 15_000,
       });
@@ -185,9 +182,7 @@ test.describe("Code browser", () => {
     });
 
     await test.step("a file, highlighted and numbered, and its history", async () => {
-      await page.goto(
-        `/${project.slug}/code/${project.slug}/blob/main/src/hello.ts`,
-      );
+      await page.goto(`/${project.slug}/code/blob/main/src/hello.ts`);
       await expect(page.getByTestId("code-lines")).toContainText("world", {
         timeout: 15_000,
       });
@@ -218,9 +213,7 @@ test.describe("Code browser", () => {
     });
 
     await test.step("two branches compared, one named with a slash", async () => {
-      await page.goto(
-        `/${project.slug}/code/${project.slug}/compare/main...feat/x`,
-      );
+      await page.goto(`/${project.slug}/code/compare/main...feat/x`);
       await expect(page.getByTestId("code-compare-counts")).toContainText("1", {
         timeout: 15_000,
       });
@@ -228,9 +221,7 @@ test.describe("Code browser", () => {
     });
 
     await test.step("a blame line leading to its quest", async () => {
-      await page.goto(
-        `/${project.slug}/code/${project.slug}/blame/main/src/hello.ts`,
-      );
+      await page.goto(`/${project.slug}/code/blame/main/src/hello.ts`);
       const run = page.getByTestId("code-blame-run").nth(1);
       await expect(run).toContainText("feat: greet the world", {
         timeout: 20_000,
@@ -245,7 +236,7 @@ test.describe("Code browser", () => {
 
     await test.step("the quest's commit links back into the repository", async () => {
       const link = page
-        .locator(`a[href*="/${project.slug}/code/${project.slug}/commit/"]`)
+        .locator(`a[href*="/${project.slug}/code/commit/"]`)
         .first();
       await expect(link).toBeVisible({ timeout: 15_000 });
       await expect(link).not.toHaveAttribute("target", "_blank");
@@ -300,9 +291,8 @@ test.describe("Code browser", () => {
       );
       for (const path of [
         `/${project.slug}/code`,
-        `/${project.slug}/code/${project.slug}`,
-        `/${project.slug}/code/${project.slug}/commits/main`,
-        `/${project.slug}/code/${project.slug}/branches`,
+        `/${project.slug}/code/commits/main`,
+        `/${project.slug}/code/branches`,
       ]) {
         await reader.page.goto(path);
         await reader.page.waitForLoadState("networkidle");

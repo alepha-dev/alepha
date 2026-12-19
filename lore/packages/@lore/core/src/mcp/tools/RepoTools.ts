@@ -93,7 +93,7 @@ export class RepoTools {
   repo_connect = $tool({
     title: "Connect a repository",
     description:
-      'Connect the project to a repository through a GitHub or GitLab code account it holds, or through `provider: "lore"` for a Lore-hosted git repository (needs project:update). Name the repository by its full path or numeric id. On GitLab Lore writes its webhook there; when the token may not, `webhook.secret` is shown this once, to add by hand. A repository belongs to at most one project.',
+      'Connect the project to a repository through a GitHub or GitLab code account it holds, or through `provider: "lore"` for the project\'s Lore-hosted git repository (needs project:update). Name the repository by its full path or numeric id (optional for `provider: "lore"`). On GitLab Lore writes its webhook there; when the token may not, `webhook.secret` is shown this once, to add by hand. A repository belongs to at most one project.',
     annotations: { readOnlyHint: false, idempotentHint: true },
     schema: {
       params: projectParamsSchema
@@ -105,7 +105,10 @@ export class RepoTools {
             .trim()
             .min(1)
             .max(1000)
-            .describe("The repository's full path, or its numeric id."),
+            .optional()
+            .describe(
+              'The repository\'s full path, or its numeric id (optional when `provider` is `"lore"`).',
+            ),
         })
         .strict(),
       result: codeConnectResultSchema,
@@ -115,7 +118,10 @@ export class RepoTools {
         params.project,
         params.project_name,
       );
-      const id = /^\d+$/.test(params.repo) ? Number(params.repo) : undefined;
+      const id =
+        params.repo && /^\d+$/.test(params.repo)
+          ? Number(params.repo)
+          : undefined;
       return await this.code.connectCodeRepository({
         params: { projectId },
         body: {
@@ -123,7 +129,9 @@ export class RepoTools {
           ...(params.provider ? { provider: params.provider } : {}),
           ...(id !== undefined
             ? { repositoryId: id }
-            : { fullPath: params.repo }),
+            : params.repo
+              ? { fullPath: params.repo }
+              : {}),
         },
       });
     },

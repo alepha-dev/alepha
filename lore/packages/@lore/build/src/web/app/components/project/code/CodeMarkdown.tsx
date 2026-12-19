@@ -17,7 +17,6 @@ export interface CodeMarkdownProps {
   path: string;
   projectId: number;
   projectSlug: string;
-  repoSlug: string;
   /**
    * The revision links stay on, as the reader picked it.
    */
@@ -60,7 +59,6 @@ const CodeMarkdown = (props: CodeMarkdownProps) => {
             href={`${codeHref(
               target.folder ? "tree" : "blob",
               props.projectSlug,
-              props.repoSlug,
               props.revision,
               target.path,
             )}${target.hash}`}
@@ -79,12 +77,7 @@ const CodeMarkdown = (props: CodeMarkdownProps) => {
           <img
             src={
               target
-                ? codeRawHref(
-                    props.projectId,
-                    props.repoSlug,
-                    props.sha,
-                    target.path,
-                  )
+                ? codeRawHref(props.projectId, props.sha, target.path)
                 : src
             }
             alt={alt}

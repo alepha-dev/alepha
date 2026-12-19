@@ -1,15 +1,6 @@
 import type en from "./en.ts";
 
 const fr: Record<keyof typeof en, string> = {
-  "code.repos.create.button": "Créer un dépôt",
-  "code.repos.create.title": "Créer un dépôt",
-  "code.repos.create.slug": "Identifiant du dépôt",
-  "code.repos.create.slugPlaceholder": "mon-app",
-  "code.repos.create.slugDescription":
-    "Lettres minuscules, chiffres et tirets, commençant et finissant par une lettre ou un chiffre.",
-  "code.repos.create.defaultBranch": "Branche par défaut",
-  "code.repos.create.submit": "Créer le dépôt",
-  "code.repos.create.cancel": "Annuler",
   "code.pr.list.new": "Nouvelle pull request",
   "code.pr.list.empty": "Aucune pull request ne correspond à ce filtre.",
   "code.pr.list.filter.open": "Ouvertes",

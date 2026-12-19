@@ -1,11 +1,10 @@
 import { ProjectTools } from "@lore/core/mcp";
-import { $inject, AlephaError, z } from "alepha";
+import { $inject, z } from "alepha";
 import { $tool } from "alepha/mcp";
 import { BadRequestError } from "alepha/server";
 
 import { CodeBrowserController } from "../../api/controllers/CodeBrowserController.ts";
 import { CodePullRequestController } from "../../api/controllers/CodePullRequestController.ts";
-import { GitRepositoryController } from "../../api/controllers/GitRepositoryController.ts";
 import {
   codeStatusSetParamsSchema,
   prCloseParamsSchema,
@@ -24,7 +23,7 @@ import {
  * commit statuses (#Q5444, #E225), 1:1 with `lore pr` and `lore code status`.
  *
  * Delegates every read and write through `CodePullRequestController`,
- * `CodeBrowserController`, and `GitRepositoryController` so project pinning,
+ * `CodeBrowserController` so project pinning,
  * capability gates, rank checks, and job-key guardrails stay single-sourced.
  */
 export class CodePullRequestTools {
@@ -36,7 +35,6 @@ export class CodePullRequestTools {
 
   protected readonly prs = $inject(CodePullRequestController);
   protected readonly browser = $inject(CodeBrowserController);
-  protected readonly repositories = $inject(GitRepositoryController);
   protected readonly projects = $inject(ProjectTools);
 
   protected readonly anything = z.record(z.text(), z.any());
@@ -44,37 +42,16 @@ export class CodePullRequestTools {
   protected async target(params: {
     project?: number;
     project_name?: string;
-    repo?: string;
-  }): Promise<{ projectId: number; slug: string }> {
+  }): Promise<{ projectId: number }> {
     const projectId = await this.projects.resolveProjectId(
       params.project,
       params.project_name,
     );
-    if (params.repo) return { projectId, slug: params.repo };
-    const { repositories } = await this.repositories.listGitRepositories({
-      params: { projectId },
-      query: {},
-    });
-    const found =
-      repositories.find((it) => {
-        try {
-          return new URL(it.cloneUrl).pathname === `/${it.slug}.git`;
-        } catch {
-          return false;
-        }
-      }) ?? (repositories.length === 1 ? repositories[0] : undefined);
-    if (!found) {
-      throw new AlephaError(
-        repositories.length === 0
-          ? "This project has no repository yet."
-          : `Name the repository: ${repositories.map((it) => it.slug).join(", ")}.`,
-      );
-    }
-    return { projectId, slug: found.slug };
+    return { projectId };
   }
 
   protected async renderBoundedDiff(
-    target: { projectId: number; slug: string },
+    target: { projectId: number },
     baseRef: string,
     headSha: string,
   ): Promise<{ diff: string; diffTruncated: boolean }> {

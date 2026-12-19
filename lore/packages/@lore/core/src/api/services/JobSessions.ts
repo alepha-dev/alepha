@@ -77,7 +77,6 @@ export interface JobSessionPromptBridge {
  * tables open CI runs directly (#E236, #Q5600).
  */
 export interface JobCiRunTarget {
-  repoSlug: string;
   runId: string;
 }
 
