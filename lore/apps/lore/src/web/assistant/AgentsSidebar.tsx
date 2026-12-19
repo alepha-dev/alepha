@@ -14,7 +14,7 @@ import {
 } from "@alepha/ui";
 import type { ChatAssistantController } from "@lore/chat/api";
 import { ChatAgentAvatar } from "@lore/chat/web";
-import { currentProjectAtom } from "@lore/core/web";
+import { canInProject, currentProjectAtom } from "@lore/core/web";
 import {
   useAction,
   useClient,
@@ -28,11 +28,19 @@ import {
   ChevronDown,
   ChevronRight,
   Ellipsis,
+  Pencil,
   Pin,
   PinOff,
   Plus,
 } from "lucide-react";
-import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type DragEvent,
+  type KeyboardEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import AssistantAgentPicker from "./AssistantAgentPicker.tsx";
 import { useAssistantRuntime } from "./assistantRuntime.ts";
@@ -71,9 +79,38 @@ const AgentsSidebar = () => {
   const chatAllowed = runtime?.chatAllowed ?? true;
   const jobsAllowed = runtime?.jobsAllowed ?? false;
   const isJobSelected = selectedAgent?.id === JOB_AGENT_ID;
+  const canRename = !isJobSelected || canInProject(project, "machine:update");
   const selectableBotCount =
     (chatAllowed ? 1 + agents.length : 0) + (jobsAllowed ? 1 : 0);
   const currentConversationId = runtime?.chat.conversationId;
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingValue, setEditingValue] = useState("");
+  const [editingOriginal, setEditingOriginal] = useState("");
+  const [pendingTitles, setPendingTitles] = useState<{
+    data: unknown;
+    scopeKey: string;
+    map: Record<string, string | null>;
+  }>({
+    data: undefined,
+    scopeKey: "",
+    map: {},
+  });
+  const renameInputRef = useRef<HTMLInputElement | null>(null);
+  const renameSettledRef = useRef(false);
+
+  useEffect(() => {
+    if (!editingId) return;
+    const focusAndSelect = () => {
+      const input = renameInputRef.current;
+      if (!input) return;
+      input.focus();
+      input.select();
+    };
+    focusAndSelect();
+    const frame = requestAnimationFrame(focusAndSelect);
+    return () => cancelAnimationFrame(frame);
+  }, [editingId]);
 
   const [openMap, setOpenMap] = useState<Record<string, boolean>>(() =>
     readSessionGroupOpenState(),
@@ -204,15 +241,135 @@ const AgentsSidebar = () => {
     [api, projectId, selectedAgent?.id, queries, scopeKey],
   );
 
+  const renameAction = useAction<[roomId: string, title: string | null], void>(
+    {
+      handler: async (_ctx, roomId, title) => {
+        if (projectId <= 0) return;
+        setPendingTitles((prev) => ({
+          data: conversations.data,
+          scopeKey,
+          map: {
+            ...(prev.data === conversations.data && prev.scopeKey === scopeKey
+              ? prev.map
+              : {}),
+            [roomId]: title,
+          },
+        }));
+        try {
+          const result = await api.renameAssistantConversation({
+            params: { projectId, roomId },
+            body: { title },
+          });
+          setOlderState((prev) => {
+            if (prev.scope !== scopeKey) return prev;
+            if (
+              !result.title &&
+              prev.fetchedFirstOlder &&
+              prev.items.some((it) => it.id === roomId)
+            ) {
+              return {
+                scope: scopeKey,
+                items: [],
+                cursor: undefined,
+                hasMore: undefined,
+                fetchedFirstOlder: false,
+              };
+            }
+            return {
+              ...prev,
+              items: prev.items.map((it) =>
+                it.id === roomId
+                  ? {
+                      ...it,
+                      title: result.title,
+                    }
+                  : it,
+              ),
+            };
+          });
+          queries.invalidate([
+            "assistant-conversations",
+            projectId,
+            selectedAgent?.id,
+          ]);
+          queries.invalidate(["assistant-session", projectId, roomId]);
+        } catch (error) {
+          setPendingTitles((prev) => {
+            if (!(roomId in prev.map)) return prev;
+            const next = { ...prev.map };
+            delete next[roomId];
+            return { ...prev, map: next };
+          });
+          throw error;
+        }
+      },
+    },
+    [api, projectId, selectedAgent?.id, queries, scopeKey, conversations.data],
+  );
+
+  const startRename = (conversation: AgentSessionListItem) => {
+    if (!canRename || renameAction.loading) return;
+    const initial = conversation.title ?? "";
+    renameSettledRef.current = false;
+    setEditingId(conversation.id);
+    setEditingValue(initial);
+    setEditingOriginal(initial);
+  };
+
+  const cancelRename = () => {
+    renameSettledRef.current = true;
+    setEditingId(null);
+  };
+
+  const commitRename = (roomId: string) => {
+    if (renameSettledRef.current) return;
+    renameSettledRef.current = true;
+    const trimmed = editingValue.trim();
+    const original = editingOriginal.trim();
+    setEditingId(null);
+    if (trimmed === original) return;
+    void renameAction.run(roomId, trimmed || null);
+  };
+
+  const handleRenameKeyDown = (
+    event: KeyboardEvent<HTMLInputElement>,
+    roomId: string,
+  ) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commitRename(roomId);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      cancelRename();
+    }
+  };
+
   const firstItems = conversations.data?.items ?? [];
+  const activePendingTitles =
+    pendingTitles.data === conversations.data &&
+    pendingTitles.scopeKey === scopeKey
+      ? pendingTitles.map
+      : undefined;
   const allItems = useMemo(() => {
-    if (activeOlder.items.length === 0) return firstItems;
-    const seen = new Set(firstItems.map((it) => it.id));
-    return [
-      ...firstItems,
-      ...activeOlder.items.filter((it) => !seen.has(it.id)),
-    ];
-  }, [firstItems, activeOlder.items]);
+    const merged =
+      activeOlder.items.length === 0
+        ? firstItems
+        : [
+            ...firstItems,
+            ...activeOlder.items.filter(
+              (it) => !firstItems.some((first) => first.id === it.id),
+            ),
+          ];
+    if (!activePendingTitles || Object.keys(activePendingTitles).length === 0) {
+      return merged;
+    }
+    return merged.map((it) => {
+      const pending = activePendingTitles[it.id];
+      return typeof pending === "string" && pending
+        ? { ...it, title: pending }
+        : it;
+    });
+  }, [firstItems, activeOlder.items, activePendingTitles]);
 
   const effectiveHasMore =
     activeOlder.hasMore !== undefined
@@ -431,6 +588,7 @@ const AgentsSidebar = () => {
 
   const renderSessionRow = (conversation: AgentSessionListItem) => {
     const selected = conversation.id === currentConversationId;
+    const isEditing = editingId === conversation.id;
     const isJobFailed =
       conversation.jobStatus === "failed" ||
       conversation.jobStatus === "timed_out";
@@ -442,107 +600,153 @@ const AgentsSidebar = () => {
     return (
       <SidebarMenuItem
         key={conversation.id}
-        draggable={!pinAction.loading}
-        onDragStart={(event) => handleDragStart(event, conversation)}
+        draggable={!pinAction.loading && !isEditing}
+        onDragStart={(event) => {
+          if (isEditing) {
+            event.preventDefault();
+            return;
+          }
+          handleDragStart(event, conversation);
+        }}
         onDragEnd={handleDragEnd}
         className={cn(
           "group/session relative rounded-md",
           activeDragging?.id === conversation.id && "opacity-50",
         )}
       >
-        <SidebarMenuButton
-          type="button"
-          isActive={selected}
-          aria-current={selected ? "page" : undefined}
-          data-testid="assistant-rail-conversation"
-          data-conversation-id={conversation.id}
-          data-status={conversation.status}
-          data-warm={conversation.warm ? "true" : "false"}
-          data-pinned={conversation.pinned ? "true" : "false"}
-          onClick={() => handleOpenConversation(conversation.id)}
-          className={cn(
-            "h-8 w-full gap-2 px-2 text-left",
-            hasDot ? "pe-12" : "pe-8",
-            !selected && "hover:bg-hover-weak",
-          )}
-        >
-          <span className="min-w-0 flex-1 truncate text-sm">
-            {conversation.title ||
-              tr("ai.chat.untitled", {
-                default: "Untitled conversation",
-              })}
-          </span>
-        </SidebarMenuButton>
+        {isEditing ? (
+          <div className="flex h-8 w-full items-center px-1">
+            <input
+              ref={renameInputRef}
+              type="text"
+              maxLength={120}
+              aria-label={tr("assistant.session.renameLabel")}
+              data-testid="assistant-rail-rename-input"
+              value={editingValue}
+              onChange={(event) => setEditingValue(event.target.value)}
+              onKeyDown={(event) => handleRenameKeyDown(event, conversation.id)}
+              onBlur={() => commitRename(conversation.id)}
+              className="bg-background border-input focus-visible:ring-ring/50 h-7 w-full min-w-0 rounded-md border px-2 text-sm outline-none focus-visible:ring-2"
+            />
+          </div>
+        ) : (
+          <>
+            <SidebarMenuButton
+              type="button"
+              isActive={selected}
+              aria-current={selected ? "page" : undefined}
+              data-testid="assistant-rail-conversation"
+              data-conversation-id={conversation.id}
+              data-status={conversation.status}
+              data-warm={conversation.warm ? "true" : "false"}
+              data-pinned={conversation.pinned ? "true" : "false"}
+              onClick={() => handleOpenConversation(conversation.id)}
+              onDoubleClick={
+                canRename
+                  ? (event) => {
+                      event.preventDefault();
+                      startRename(conversation);
+                    }
+                  : undefined
+              }
+              className={cn(
+                "h-8 w-full gap-2 px-2 text-left",
+                hasDot ? "pe-12" : "pe-8",
+                !selected && "hover:bg-hover-weak",
+              )}
+            >
+              <span className="min-w-0 flex-1 truncate text-sm">
+                {conversation.title ||
+                  tr("ai.chat.untitled", {
+                    default: "Untitled conversation",
+                  })}
+              </span>
+            </SidebarMenuButton>
 
-        {/* Row `...` menu before the status dot (#Q5590). */}
-        <div className="pointer-events-none absolute inset-y-0 end-2 flex items-center gap-1.5">
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="minimal"
-                  size="icon-xs"
-                  aria-label={tr("assistant.session.actions")}
-                  data-testid="assistant-rail-actions"
+            {/* Row `...` menu before the status dot (#Q5590). */}
+            <div className="pointer-events-none absolute inset-y-0 end-2 flex items-center gap-1.5">
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="minimal"
+                      size="icon-xs"
+                      aria-label={tr("assistant.session.actions")}
+                      data-testid="assistant-rail-actions"
+                      className={cn(
+                        "pointer-events-auto",
+                        !selected &&
+                          "group-hover/session:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 md:opacity-0",
+                      )}
+                    />
+                  }
+                >
+                  <Ellipsis className="size-3.5" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="end"
+                  finalFocus={() => renameInputRef.current ?? true}
+                >
+                  {canRename && (
+                    <DropdownMenuItem
+                      disabled={renameAction.loading}
+                      data-testid="assistant-rail-rename-action"
+                      onClick={() => startRename(conversation)}
+                    >
+                      <Pencil className="size-3.5" />
+                      <span>{tr("assistant.session.rename")}</span>
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem
+                    disabled={pinAction.loading}
+                    data-testid="assistant-rail-pin-action"
+                    onClick={() =>
+                      void pinAction.run(conversation.id, !conversation.pinned)
+                    }
+                  >
+                    {conversation.pinned ? (
+                      <>
+                        <PinOff className="size-3.5" />
+                        <span>{tr("assistant.session.unpin")}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Pin className="size-3.5" />
+                        <span>{tr("assistant.session.pin")}</span>
+                      </>
+                    )}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+
+              {hasDot && (
+                <span
+                  aria-label={
+                    conversation.status === "running"
+                      ? "Running"
+                      : conversation.status === "paused"
+                        ? "Waiting for confirmation"
+                        : isJobFailed
+                          ? "Failed"
+                          : "Warm session"
+                  }
+                  data-testid="assistant-rail-dot"
                   className={cn(
-                    "pointer-events-auto",
-                    !selected &&
-                      "group-hover/session:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 md:opacity-0",
+                    "inline-block size-2 shrink-0 rounded-full",
+                    conversation.status === "running"
+                      ? "bg-primary animate-pulse"
+                      : conversation.status === "paused"
+                        ? "bg-warning-text"
+                        : isJobFailed
+                          ? "bg-danger-text"
+                          : "bg-success-text",
                   )}
                 />
-              }
-            >
-              <Ellipsis className="size-3.5" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                disabled={pinAction.loading}
-                data-testid="assistant-rail-pin-action"
-                onClick={() =>
-                  void pinAction.run(conversation.id, !conversation.pinned)
-                }
-              >
-                {conversation.pinned ? (
-                  <>
-                    <PinOff className="size-3.5" />
-                    <span>{tr("assistant.session.unpin")}</span>
-                  </>
-                ) : (
-                  <>
-                    <Pin className="size-3.5" />
-                    <span>{tr("assistant.session.pin")}</span>
-                  </>
-                )}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          {hasDot && (
-            <span
-              aria-label={
-                conversation.status === "running"
-                  ? "Running"
-                  : conversation.status === "paused"
-                    ? "Waiting for confirmation"
-                    : isJobFailed
-                      ? "Failed"
-                      : "Warm session"
-              }
-              data-testid="assistant-rail-dot"
-              className={cn(
-                "inline-block size-2 shrink-0 rounded-full",
-                conversation.status === "running"
-                  ? "bg-primary animate-pulse"
-                  : conversation.status === "paused"
-                    ? "bg-warning-text"
-                    : isJobFailed
-                      ? "bg-danger-text"
-                      : "bg-success-text",
               )}
-            />
-          )}
-        </div>
+            </div>
+          </>
+        )}
       </SidebarMenuItem>
     );
   };

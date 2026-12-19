@@ -626,4 +626,166 @@ describe("AgentsSidebar (#Q5590)", () => {
       ]);
     });
   });
+
+  it("renames a session via the ellipsis menu and double-click, disables drag while editing, and respects machine:update for Job sessions (#Q5664)", async ({
+    expect,
+  }) => {
+    const now = new Date();
+    const renameCalls: Array<{ roomId: string; title: string | null }> = [];
+    const items: AgentSessionListItem[] = [
+      makeItem("00000000-0000-4000-8000-000000000031", now, {
+        title: "land-pull-requests",
+      }),
+    ];
+
+    class FakeLinkProvider extends LinkProvider {
+      override client(): any {
+        return virtualClientFake({
+          listAssistantConversations: async () => ({
+            items,
+            hasMore: false,
+          }),
+          renameAssistantConversation: async (args: {
+            params: { roomId: string };
+            body: { title: string | null };
+          }) => {
+            renameCalls.push({
+              roomId: args.params.roomId,
+              title: args.body.title,
+            });
+            const trimmed = args.body.title?.trim() || undefined;
+            items[0] = { ...items[0]!, title: trimmed };
+            return {
+              id: args.params.roomId,
+              ...(trimmed ? { title: trimmed } : {}),
+            };
+          },
+        });
+      }
+    }
+
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(Routes);
+    alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({ capabilities: ["chat", "prompts"] }),
+    );
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    const view = render(
+      <AlephaContext.Provider value={alepha}>
+        <SidebarProvider>
+          <AgentsSidebar />
+        </SidebarProvider>
+      </AlephaContext.Provider>,
+    );
+
+    // 1. Open `...` menu -> click Rename -> inline input appears, focused, drag disabled.
+    await screen.findByText("land-pull-requests");
+    fireEvent.click(screen.getByTestId("assistant-rail-actions"));
+    const renameMenuItem = await screen.findByTestId(
+      "assistant-rail-rename-action",
+    );
+    fireEvent.click(renameMenuItem);
+
+    const input = await screen.findByTestId("assistant-rail-rename-input");
+    expect((input as HTMLInputElement).value).toBe("land-pull-requests");
+    expect(input.closest("li")?.getAttribute("draggable")).toBe("false");
+    expect(document.activeElement).toBe(input);
+
+    // Submit with Enter.
+    fireEvent.change(input, { target: { value: "PR lander run" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() => {
+      expect(renameCalls).toEqual([
+        {
+          roomId: "00000000-0000-4000-8000-000000000031",
+          title: "PR lander run",
+        },
+      ]);
+      expect(screen.getByText("PR lander run")).toBeTruthy();
+    });
+
+    // 2. Double-click activates inline rename; Escape cancels without an API call.
+    const rowButton = screen.getByTestId("assistant-rail-conversation");
+    fireEvent.doubleClick(rowButton);
+    const input2 = await screen.findByTestId("assistant-rail-rename-input");
+    fireEvent.change(input2, { target: { value: "Should cancel" } });
+    fireEvent.keyDown(input2, { key: "Escape" });
+    expect(screen.queryByTestId("assistant-rail-rename-input")).toBeNull();
+    expect(renameCalls).toHaveLength(1);
+
+    // 3. Double-click again -> blur submits cleanly.
+    fireEvent.doubleClick(screen.getByTestId("assistant-rail-conversation"));
+    const input3 = await screen.findByTestId("assistant-rail-rename-input");
+    fireEvent.change(input3, { target: { value: "Final title" } });
+    fireEvent.blur(input3);
+    await waitFor(() => {
+      expect(renameCalls).toHaveLength(2);
+      expect(renameCalls[1]).toEqual({
+        roomId: "00000000-0000-4000-8000-000000000031",
+        title: "Final title",
+      });
+    });
+
+    // 4. Job session without `machine:update` hides Rename and ignores double-click.
+    view.unmount();
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({
+        capabilities: ["prompts"],
+        permissions: ["project:read", "machine:read"],
+      }),
+    );
+    publishAssistantRuntime({
+      project: { id: 1, slug: "acme", title: "Acme" },
+      available: true,
+      chatAllowed: false,
+      jobsAllowed: true,
+      agents: [],
+      selectedAgent: { id: "job", name: "Job", builtin: "job" },
+      selectAgent: () => {},
+      syncAgentForConversation: () => {},
+      chat: { loading: false } as never,
+      effectiveSource: "none",
+      restarting: false,
+      inspectorOpen: true,
+      setInspectorOpen: () => {},
+      toggleInspector: () => {},
+      focusStep: () => {},
+      panelKey: 0,
+      title: "Job",
+      panelProps: {} as never,
+      expandedEmptyHero: null,
+      renderMessageActions: () => null,
+      onRestartWarmSession: () => {},
+      onNewSession: () => {},
+      onOpenConversation: () => {},
+    });
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <SidebarProvider>
+          <AgentsSidebar />
+        </SidebarProvider>
+      </AlephaContext.Provider>,
+    );
+
+    const jobRow = await screen.findByTestId("assistant-rail-conversation");
+    fireEvent.doubleClick(jobRow);
+    expect(screen.queryByTestId("assistant-rail-rename-input")).toBeNull();
+    fireEvent.click(screen.getByTestId("assistant-rail-actions"));
+    expect(await screen.findByTestId("assistant-rail-pin-action")).toBeTruthy();
+    expect(screen.queryByTestId("assistant-rail-rename-action")).toBeNull();
+  });
 });

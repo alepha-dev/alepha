@@ -53,6 +53,8 @@ export default {
   "assistant.group.older": "Older",
   "assistant.session.pin": "Pin",
   "assistant.session.unpin": "Unpin",
+  "assistant.session.rename": "Rename",
+  "assistant.session.renameLabel": "Rename session",
   "assistant.session.actions": "Session actions",
   "assistant.session.loadMore": "Load older sessions",
   "assistant.suggest.open": "What is still open in this project?",

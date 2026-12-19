@@ -330,11 +330,13 @@ export class ChatPersonalRoomService {
             ? this.hostJobs.get(session.jobId)
             : Promise.resolve(undefined),
         ]);
+        const customTitle = room.title?.trim() || undefined;
         const firstLine = firstHuman[0]?.body
           .split("\n")
           .find((line) => line.trim())
           ?.trim()
           .slice(0, ChatPersonalRoomService.TITLE_LENGTH);
+        const title = customTitle ?? firstLine;
         const runStatus = activeAnswer?.agentRun?.status;
         const status: "running" | "paused" | "idle" =
           runStatus === "running" || runStatus === "paused"
@@ -342,7 +344,7 @@ export class ChatPersonalRoomService {
             : "idle";
         return {
           id: room.id,
-          ...(firstLine ? { title: firstLine } : {}),
+          ...(title ? { title } : {}),
           updatedAt: latest[0]?.createdAt ?? room.updatedAt,
           agent: room.agent ?? "lore",
           status,
@@ -409,6 +411,49 @@ export class ChatPersonalRoomService {
       id: room.id,
       pinned,
       ...(pinnedAt ? { pinnedAt } : {}),
+    };
+  }
+
+  /**
+   * Renames a personal agent session or a `Job` session (#Q5664). Passing an
+   * empty/whitespace string or `null` clears the custom title so the UI falls
+   * back to the derived title. Non-assistant rooms, foreign projects, and
+   * other members' personal rooms answer 404.
+   */
+  public async renameConversation(
+    projectId: number,
+    roomId: string,
+    userId: string,
+    title: string | null,
+  ): Promise<{ id: string; title?: string }> {
+    const raw = await this.roomService.roomById(roomId);
+    if (!raw || raw.projectId !== projectId) {
+      throw new NotFoundError("Room not found");
+    }
+    let room: ChatRoom;
+    if (ChatRoomService.isJobRoom(raw)) {
+      await this.assertPromptsMachineRead(projectId, userId);
+      if (
+        !(await this.projectSecurity.holds(projectId, userId, "machine:update"))
+      ) {
+        throw new ForbiddenError(
+          "Renaming Job sessions requires the machine:update permission",
+        );
+      }
+      room = raw;
+    } else {
+      await this.assertChatRead(projectId, userId);
+      room = await this.personalRoom(projectId, roomId, userId);
+    }
+    const trimmed = title?.trim() || undefined;
+    await this.rooms.updateById(
+      room.id,
+      { title: trimmed ?? null },
+      { touch: false },
+    );
+    return {
+      id: room.id,
+      ...(trimmed ? { title: trimmed } : {}),
     };
   }
 
@@ -536,8 +581,11 @@ export class ChatPersonalRoomService {
     const activeStatus: "running" | "paused" | "idle" =
       runStatus === "running" || runStatus === "paused" ? runStatus : "idle";
 
+    const customTitle = room?.title?.trim() || undefined;
+
     return {
       agent: agentKey,
+      ...(customTitle ? { title: customTitle } : {}),
       ...(host?.slug ? { machineSlug: host.slug } : {}),
       ...(agentCli ? { runner: agentCli } : {}),
       ...(resolved.ok && resolved.account?.name
@@ -881,7 +929,7 @@ export class ChatPersonalRoomService {
         if (job && job.kind !== "agent") {
           return undefined;
         }
-        let title = this.jobTitleOf(job);
+        let title = room.title?.trim() || this.jobTitleOf(job);
         if (!title) {
           const firstMsg = await this.messages.findMany({
             where: {
@@ -1141,6 +1189,7 @@ export class ChatPersonalRoomService {
     room: ChatRoom,
     userId: string,
   ): Promise<AssistantSessionResource> {
+    const customTitle = room.title?.trim() || undefined;
     const job = room.hostJobId
       ? await this.hostJobRows.findOne({
           where: { id: { eq: room.hostJobId } },
@@ -1149,6 +1198,7 @@ export class ChatPersonalRoomService {
     if (!job) {
       return {
         agent: "job",
+        ...(customTitle ? { title: customTitle } : {}),
         model: "default",
         availableModels: [],
         source: "none",
@@ -1205,6 +1255,7 @@ export class ChatPersonalRoomService {
 
     return {
       agent: "job",
+      ...(customTitle ? { title: customTitle } : {}),
       ...(machine?.slug ? { machineSlug: machine.slug } : {}),
       ...(job.input.agent ? { runner: job.input.agent } : {}),
       ...(job.input.agentAccount?.name
