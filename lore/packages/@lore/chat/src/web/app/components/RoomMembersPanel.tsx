@@ -21,11 +21,14 @@ import type {
 import ChatAgentAvatar from "./ChatAgentAvatar.tsx";
 import ChatAgentMark from "./ChatAgentMark.tsx";
 import ChatBotCard from "./ChatBotCard.tsx";
+import RoomFilesTab from "./RoomFilesTab.tsx";
 import RoomInviteDialog from "./RoomInviteDialog.tsx";
+import RoomLinksTab from "./RoomLinksTab.tsx";
 
 export interface RoomMembersPanelProps {
   room: ChatRoomResource;
   projectId: number;
+  projectSlug: string;
   me?: string;
   /**
    * `chat:manage`: removes anyone from a private room.
@@ -48,6 +51,10 @@ export interface RoomMembersPanelProps {
    */
   chatAgents?: ChatAgentResource[];
   onClose: () => void;
+  /**
+   * Scrolls the conversation to the message that shared a file (#Q5602).
+   */
+  onJumpToMessage?: (messageId: string) => void;
   /**
    * Active `#Q`, `#F` or `#E` read view occupying the inspector pane (#Q5583).
    */
@@ -102,7 +109,9 @@ const RoomMembersPanel = (props: RoomMembersPanelProps) => {
   const busy = invite.loading || remove.loading;
   // The member whose removal runs: their button spins, the others wait.
   const [removingId, setRemovingId] = useState<string>();
-  const [activeTab, setActiveTab] = useState<"members">("members");
+  const [activeTab, setActiveTab] = useState<"members" | "files" | "links">(
+    "members",
+  );
   const agents = props.agents ?? [];
   const canInvite =
     room.private &&
@@ -131,7 +140,11 @@ const RoomMembersPanel = (props: RoomMembersPanelProps) => {
             aria-label={tr("chat.room.panel")}
             value={activeTab}
             onChange={setActiveTab}
-            tabs={[{ id: "members", label: tr("chat.room.members") }]}
+            tabs={[
+              { id: "members", label: tr("chat.room.members") },
+              { id: "files", label: tr("chat.room.files") },
+              { id: "links", label: tr("chat.room.links") },
+            ]}
             trailing={
               <Button
                 type="button"
@@ -148,43 +161,72 @@ const RoomMembersPanel = (props: RoomMembersPanelProps) => {
           />
 
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-3.5">
-            <InspectorSection
-              title={tr("chat.room.people")}
-              action={
-                canInvite ? (
-                  <Button
-                    variant="minimal"
-                    size="icon-xs"
-                    aria-label={tr("chat.room.invite")}
-                    title={tr("chat.room.invite")}
-                    data-testid="chat-room-invite"
-                    disabled={busy}
-                    onClick={() => setInviting(true)}
-                  >
-                    <Plus className="size-3.5" />
-                  </Button>
-                ) : undefined
-              }
-            >
-              <ul className="flex flex-col" data-testid="chat-room-members">
-                {props.members.map((member) => {
-                  const user = userById.get(member.userId);
-                  const memberName = displayName(
-                    user,
-                    tr("chat.message.removedMember"),
-                  );
-                  return (
-                    <li
-                      key={member.userId}
-                      className="flex min-h-[30px] items-center gap-2.5 text-[13px]"
-                    >
-                      <ProjectUserCard
-                        user={user}
-                        side="left"
-                        align="start"
-                        triggerClassName="flex min-w-0 flex-1 items-center gap-2.5 hover:underline"
-                        fallback={
-                          <span className="flex min-w-0 flex-1 items-center gap-2.5">
+            {activeTab === "files" ? (
+              <RoomFilesTab
+                projectId={projectId}
+                roomId={room.id}
+                users={props.users}
+                agentLabels={props.agentLabels}
+                onJumpToMessage={props.onJumpToMessage}
+              />
+            ) : activeTab === "links" ? (
+              <RoomLinksTab
+                projectId={projectId}
+                projectSlug={props.projectSlug}
+                roomId={room.id}
+                onOpenReference={props.onOpenReference}
+              />
+            ) : (
+              <>
+                <InspectorSection
+                  title={tr("chat.room.people")}
+                  action={
+                    canInvite ? (
+                      <Button
+                        variant="minimal"
+                        size="icon-xs"
+                        aria-label={tr("chat.room.invite")}
+                        title={tr("chat.room.invite")}
+                        data-testid="chat-room-invite"
+                        disabled={busy}
+                        onClick={() => setInviting(true)}
+                      >
+                        <Plus className="size-3.5" />
+                      </Button>
+                    ) : undefined
+                  }
+                >
+                  <ul className="flex flex-col" data-testid="chat-room-members">
+                    {props.members.map((member) => {
+                      const user = userById.get(member.userId);
+                      const memberName = displayName(
+                        user,
+                        tr("chat.message.removedMember"),
+                      );
+                      return (
+                        <li
+                          key={member.userId}
+                          className="flex min-h-[30px] items-center gap-2.5 text-[13px]"
+                        >
+                          <ProjectUserCard
+                            user={user}
+                            side="left"
+                            align="start"
+                            triggerClassName="flex min-w-0 flex-1 items-center gap-2.5 hover:underline"
+                            fallback={
+                              <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                                <UserAvatar
+                                  public
+                                  user={user}
+                                  alt=""
+                                  className="size-6"
+                                />
+                                <span className="min-w-0 flex-1 truncate">
+                                  {memberName}
+                                </span>
+                              </span>
+                            }
+                          >
                             <UserAvatar
                               public
                               user={user}
@@ -194,102 +236,96 @@ const RoomMembersPanel = (props: RoomMembersPanelProps) => {
                             <span className="min-w-0 flex-1 truncate">
                               {memberName}
                             </span>
-                          </span>
-                        }
-                      >
-                        <UserAvatar
-                          public
-                          user={user}
-                          alt=""
-                          className="size-6"
-                        />
-                        <span className="min-w-0 flex-1 truncate">
-                          {memberName}
-                        </span>
-                      </ProjectUserCard>
-                      {room.private &&
-                        !room.direct &&
-                        manages &&
-                        member.userId !== props.me &&
-                        writable && (
-                          <Button
-                            variant="minimal"
-                            size="xs"
-                            disabled={busy}
-                            loading={
-                              remove.loading && removingId === member.userId
-                            }
-                            onClick={() => {
-                              setRemovingId(member.userId);
-                              void remove
-                                .run(member.userId)
-                                .finally(() => setRemovingId(undefined));
-                            }}
+                          </ProjectUserCard>
+                          {room.private &&
+                            !room.direct &&
+                            manages &&
+                            member.userId !== props.me &&
+                            writable && (
+                              <Button
+                                variant="minimal"
+                                size="xs"
+                                disabled={busy}
+                                loading={
+                                  remove.loading && removingId === member.userId
+                                }
+                                onClick={() => {
+                                  setRemovingId(member.userId);
+                                  void remove
+                                    .run(member.userId)
+                                    .finally(() => setRemovingId(undefined));
+                                }}
+                              >
+                                {tr("chat.room.remove")}
+                              </Button>
+                            )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </InspectorSection>
+
+                {agents.length > 0 && (
+                  <InspectorSection title={tr("chat.room.agents")} separator>
+                    <ul
+                      className="flex flex-col"
+                      data-testid="chat-room-agents"
+                    >
+                      {agents.map((agent) => {
+                        const name =
+                          agent.name ??
+                          props.agentLabels?.[agent.handle] ??
+                          agent.handle;
+                        const matchedAgent = props.chatAgents?.find(
+                          (candidate) =>
+                            agent.agentId
+                              ? candidate.id === agent.agentId
+                              : candidate.builtin ||
+                                candidate.handle === agent.handle,
+                        );
+                        return (
+                          <li
+                            key={agent.agentId ?? agent.handle}
+                            data-testid="chat-room-agent"
+                            className="flex min-h-[30px] items-center gap-2.5 text-[13px]"
                           >
-                            {tr("chat.room.remove")}
-                          </Button>
-                        )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </InspectorSection>
+                            <ChatBotCard
+                              name={name}
+                              handle={agent.handle}
+                              avatarId={agent.avatarId}
+                              builtin={!agent.agentId}
+                              agent={matchedAgent}
+                              side="left"
+                              align="start"
+                              triggerClassName="flex min-w-0 items-center gap-2.5 hover:underline"
+                            >
+                              <ChatAgentAvatar
+                                name={name}
+                                avatarId={agent.avatarId}
+                                builtin={!agent.agentId}
+                                className="size-6 rounded-md"
+                              />
+                              <span className="min-w-0 truncate">{name}</span>
+                            </ChatBotCard>
+                            <ChatAgentMark />
+                            <span className="flex-1" />
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </InspectorSection>
+                )}
 
-            {agents.length > 0 && (
-              <InspectorSection title={tr("chat.room.agents")} separator>
-                <ul className="flex flex-col" data-testid="chat-room-agents">
-                  {agents.map((agent) => {
-                    const name =
-                      agent.name ??
-                      props.agentLabels?.[agent.handle] ??
-                      agent.handle;
-                    const matchedAgent = props.chatAgents?.find((candidate) =>
-                      agent.agentId
-                        ? candidate.id === agent.agentId
-                        : candidate.builtin ||
-                          candidate.handle === agent.handle,
-                    );
-                    return (
-                      <li
-                        key={agent.agentId ?? agent.handle}
-                        data-testid="chat-room-agent"
-                        className="flex min-h-[30px] items-center gap-2.5 text-[13px]"
-                      >
-                        <ChatBotCard
-                          name={name}
-                          handle={agent.handle}
-                          avatarId={agent.avatarId}
-                          builtin={!agent.agentId}
-                          agent={matchedAgent}
-                          side="left"
-                          align="start"
-                          triggerClassName="flex min-w-0 items-center gap-2.5 hover:underline"
-                        >
-                          <ChatAgentAvatar
-                            name={name}
-                            avatarId={agent.avatarId}
-                            builtin={!agent.agentId}
-                            className="size-6 rounded-md"
-                          />
-                          <span className="min-w-0 truncate">{name}</span>
-                        </ChatBotCard>
-                        <ChatAgentMark />
-                        <span className="flex-1" />
-                      </li>
-                    );
-                  })}
-                </ul>
-              </InspectorSection>
-            )}
-
-            {canInvite && (
-              <RoomInviteDialog
-                open={inviting}
-                onOpenChange={setInviting}
-                invitable={invitable}
-                busy={busy}
-                onInvite={async (userId) => (await invite.run(userId)).ok}
-              />
+                {canInvite && (
+                  <RoomInviteDialog
+                    open={inviting}
+                    onOpenChange={setInviting}
+                    invitable={invitable}
+                    busy={busy}
+                    onInvite={async (userId) => (await invite.run(userId)).ok}
+                  />
+                )}
+              </>
             )}
           </div>
         </>

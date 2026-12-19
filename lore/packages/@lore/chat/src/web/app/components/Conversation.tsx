@@ -36,6 +36,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
 
@@ -137,6 +138,12 @@ export interface ConversationProps {
    */
   onBack?: () => void;
   /**
+   * Message id to scroll into view when chosen from the Files inspector tab
+   * (#Q5602); `roomId` scopes the jump to the active room and `nonce` allows
+   * re-jumping to the same message.
+   */
+  scrollToMessage?: { roomId: string; id: string; nonce: number };
+  /**
    * Optional plain-click interceptor for `#Q`, `#F` and `#E` links (#Q5583).
    */
   onReferenceClick?: (href: string) => boolean;
@@ -160,6 +167,17 @@ const Conversation = (props: ConversationProps) => {
   const pinned = useRef(true);
   const previousHeight = useRef(0);
   const previousFirst = useRef<string | undefined>(undefined);
+  const pendingJump = useRef<{ id: string; loads: number } | undefined>(
+    undefined,
+  );
+  const highlightTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  const [highlight, setHighlight] = useState<
+    { roomId: string; id: string } | undefined
+  >(undefined);
+  const highlightedId =
+    highlight?.roomId === room.id ? highlight.id : undefined;
 
   const userById = useMemo(
     () => new Map(props.users.map((user) => [user.id, user])),
@@ -195,7 +213,82 @@ const Conversation = (props: ConversationProps) => {
   useEffect(() => {
     pinned.current = true;
     previousFirst.current = undefined;
+    pendingJump.current = undefined;
   }, [room.id]);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimer.current !== undefined) {
+        clearTimeout(highlightTimer.current);
+      }
+    };
+  }, []);
+
+  // Jump to a specific message requested by the Files inspector tab (#Q5602),
+  // paging backwards if the message is older than the currently loaded page.
+  useEffect(() => {
+    if (!props.scrollToMessage || props.scrollToMessage.roomId !== room.id) {
+      return;
+    }
+    pendingJump.current = { id: props.scrollToMessage.id, loads: 0 };
+  }, [
+    room.id,
+    props.scrollToMessage?.roomId,
+    props.scrollToMessage?.id,
+    props.scrollToMessage?.nonce,
+  ]);
+
+  useEffect(() => {
+    const target = pendingJump.current;
+    if (!target) return;
+    const found = props.messages.some((it) => it.id === target.id);
+    if (found) {
+      pendingJump.current = undefined;
+      pinned.current = false;
+      const escaped =
+        typeof CSS !== "undefined" && typeof CSS.escape === "function"
+          ? CSS.escape(target.id)
+          : target.id;
+      const node = scroller.current?.querySelector<HTMLElement>(
+        `[data-message-id="${escaped}"]`,
+      );
+      if (node && typeof node.scrollIntoView === "function") {
+        node.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      const roomId = room.id;
+      const targetId = target.id;
+      if (highlightTimer.current !== undefined) {
+        clearTimeout(highlightTimer.current);
+      }
+      highlightTimer.current = setTimeout(() => {
+        highlightTimer.current = undefined;
+        setHighlight({ roomId, id: targetId });
+      }, 0);
+      return;
+    }
+    if (props.loading) return;
+    if (props.hasMore && target.loads < 10) {
+      target.loads += 1;
+      props.onLoadOlder();
+    } else {
+      pendingJump.current = undefined;
+    }
+  }, [
+    room.id,
+    props.messages,
+    props.hasMore,
+    props.loading,
+    props.onLoadOlder,
+    props.scrollToMessage?.roomId,
+    props.scrollToMessage?.id,
+    props.scrollToMessage?.nonce,
+  ]);
+
+  useEffect(() => {
+    if (!highlight) return;
+    const timer = setTimeout(() => setHighlight(undefined), 2000);
+    return () => clearTimeout(timer);
+  }, [highlight]);
 
   // Still at the bottom when the list's box or its content changes size: the
   // bar growing with a long draft, an image arriving after its message.
@@ -297,6 +390,7 @@ const Conversation = (props: ConversationProps) => {
         botAgent={botAgent}
         continued={continued}
         mentionsMe={!!props.me && message.mentions.includes(props.me)}
+        highlighted={highlightedId === message.id}
         projectId={props.projectId}
         projectSlug={props.projectSlug}
         handles={handles}

@@ -16,6 +16,12 @@ export default {
   "chat.rooms.unread": "$1 unread",
   "chat.rooms.back": "Back to rooms",
   "chat.room.members": "Members",
+  "chat.room.files": "Files",
+  "chat.room.links": "Links",
+  "chat.room.files.empty": "No files shared in this room yet.",
+  "chat.room.links.empty": "No Lore items referenced in this room yet.",
+  "chat.room.files.open": "Open file",
+  "chat.room.loadMore": "Load more",
   "chat.room.empty": "No messages here yet. Say hello.",
   "chat.room.archivedNotice":
     "This room is archived: it stays readable and takes no new messages.",
