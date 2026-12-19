@@ -159,7 +159,22 @@ export class CiOrchestratorService {
       orderBy: [{ column: "runNumber", direction: "desc" }],
       limit: Math.min(filters.limit ?? 50, 100),
     });
-    return rows.map((row) => this.toSummary(row));
+    const hasStandaloneQueued = rows.some(
+      (row) => row.status === "queued" && !row.parentJobId,
+    );
+    const standaloneWaitReason = hasStandaloneQueued
+      ? await this.scheduler.diagnoseQueueWait(projectId)
+      : null;
+    return rows.map((row) =>
+      this.toSummary(
+        row,
+        row.status === "queued"
+          ? row.parentJobId
+            ? "Waiting on parent job slot."
+            : standaloneWaitReason
+          : null,
+      ),
+    );
   }
 
   public async getRun(
@@ -464,6 +479,12 @@ export class CiOrchestratorService {
     }
     if (parent.parentJobId) {
       throw new ForbiddenError("Nested child CI runs are not permitted");
+    }
+    const parentMachine = await this.machineRepo.findById(parent.machineId);
+    if (!CiSchedulerService.supportsCi(parentMachine?.version)) {
+      throw new BadRequestError(
+        `Machine "${parentMachine?.slug ?? parent.machineId}" runs Bay ${parentMachine?.version ?? "unknown"}, which does not support CI (requires >= ${CiSchedulerService.MIN_BAY_CI_VERSION})`,
+      );
     }
     const pipeline = await this.pipelines.findOne({
       where: {
@@ -1210,7 +1231,10 @@ export class CiOrchestratorService {
     );
   }
 
-  protected toSummary(row: CodeCiRunRow): CiRunSummary {
+  protected toSummary(
+    row: CodeCiRunRow,
+    queueReason: string | null = null,
+  ): CiRunSummary {
     return {
       id: row.id,
       projectId: row.projectId,
@@ -1226,6 +1250,7 @@ export class CiOrchestratorService {
       pullRequestNumber: row.pullRequestNumber ?? null,
       parentJobId: row.parentJobId ?? null,
       status: row.status,
+      ...(queueReason ? { queueReason } : {}),
       startedAt: row.startedAt ?? null,
       endedAt: row.endedAt ?? null,
       triggeredBy: row.triggeredBy ?? null,
@@ -1269,8 +1294,14 @@ export class CiOrchestratorService {
         })
       : [];
     const slugById = new Map(machineRows.map((m) => [m.id, m.slug]));
+    const queueReason =
+      row.status === "queued"
+        ? row.parentJobId
+          ? "Waiting on parent job slot."
+          : await this.scheduler.diagnoseQueueWait(row.projectId)
+        : null;
     return {
-      ...this.toSummary(row),
+      ...this.toSummary(row, queueReason),
       inputs: row.inputs ?? null,
       jobs: jobs.map((j) =>
         this.toJob(j, j.machineId ? (slugById.get(j.machineId) ?? null) : null),

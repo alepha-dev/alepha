@@ -14,7 +14,7 @@ import { useClient, useQuery, useStore } from "alepha/react";
 import { useForm, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
-import { FolderGit2, GitBranch, History } from "lucide-react";
+import { Clock, FolderGit2, GitBranch, History } from "lucide-react";
 import { useState } from "react";
 
 import type { CiPipelineController } from "../../../../../api/controllers/CiPipelineController.ts";
@@ -277,6 +277,15 @@ const ProjectSettingsPipelineRunsPage = (
                       </Link>
                     )}
                   </div>
+                  {run.status === "queued" && run.queueReason && (
+                    <div
+                      data-testid="ci-run-queue-reason"
+                      className="text-warning-text inline-flex items-center gap-1.5 text-xs"
+                    >
+                      <Clock className="size-3 shrink-0" />
+                      <span>{run.queueReason}</span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="text-muted-foreground flex items-center gap-4 text-xs">

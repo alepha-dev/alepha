@@ -286,6 +286,17 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
         }),
       );
 
+      // Build Bay stamped at 1.3.0 (the minimum Bay version Lore CI dispatches
+      // to, #Q5679): `bay/package.json` on main holds a placeholder 0.37.0
+      // version that release.yml only replaces on the release runner.
+      const bayDist = join(dir, "bay-dist");
+      execFileSync(
+        "bun",
+        ["scripts/build.ts", "--version", "1.3.0", "--outdir", bayDist],
+        { cwd: BAY_DIR, stdio: "pipe" },
+      );
+      const bayBin = join(bayDist, "bay.js");
+
       const bayHome = join(dir, "bay-home");
       const bayJobsDir = join(dir, "bay-jobs");
       mkdirSync(bayHome, { recursive: true });
@@ -296,16 +307,10 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
         LOG_FORMAT: "json",
       };
       for (const args of [
-        ["src/bin/bay.ts", "set", "lore:url", server.url, "--user"],
-        [
-          "src/bin/bay.ts",
-          "set",
-          "lore:token",
-          minted.enrolmentToken,
-          "--user",
-        ],
-        ["src/bin/bay.ts", "set", "runners:enabled", "true", "--user"],
-        ["src/bin/bay.ts", "set", "runners:workDir", bayJobsDir, "--user"],
+        [bayBin, "set", "lore:url", server.url, "--user"],
+        [bayBin, "set", "lore:token", minted.enrolmentToken, "--user"],
+        [bayBin, "set", "runners:enabled", "true", "--user"],
+        [bayBin, "set", "runners:workDir", bayJobsDir, "--user"],
       ]) {
         execFileSync("bun", args, {
           cwd: BAY_DIR,
@@ -315,15 +320,11 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
       }
 
       bayLog = "";
-      bayProc = spawn(
-        "bun",
-        ["src/bin/bay.ts", "start", "--user", "--foreground"],
-        {
-          cwd: BAY_DIR,
-          env: bayEnv,
-          stdio: ["ignore", "pipe", "pipe"],
-        },
-      );
+      bayProc = spawn("bun", [bayBin, "start", "--user", "--foreground"], {
+        cwd: BAY_DIR,
+        env: bayEnv,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
       bayProc.stdout?.on("data", (d) => (bayLog += d));
       bayProc.stderr?.on("data", (d) => (bayLog += d));
 

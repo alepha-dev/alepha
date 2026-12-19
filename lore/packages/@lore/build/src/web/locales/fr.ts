@@ -169,6 +169,7 @@ const fr: Record<keyof typeof en, string> = {
   "code.ci.run.noLogs": "En attente de la sortie du job…",
   "code.ci.run.emptyStep": "(aucune sortie)",
   "code.ci.run.noJobs": "Aucun job dans cette exécution.",
+  "code.ci.run.queueWait": "En attente dans la file :",
   "code.ci.dispatch.title": "Lancer $1",
   "code.ci.dispatch.ref": "Branche ou tag",
   "code.ci.dispatch.submit": "Démarrer",

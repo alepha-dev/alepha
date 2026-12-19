@@ -165,6 +165,7 @@ export default {
   "code.ci.run.noLogs": "Waiting for job output…",
   "code.ci.run.emptyStep": "(no output)",
   "code.ci.run.noJobs": "No jobs in this run.",
+  "code.ci.run.queueWait": "Waiting in queue:",
   "code.ci.dispatch.title": "Run $1",
   "code.ci.dispatch.ref": "Branch or tag",
   "code.ci.dispatch.submit": "Start run",

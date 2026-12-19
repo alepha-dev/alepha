@@ -21,6 +21,7 @@ export const ciRunSummarySchema = z.object({
   pullRequestNumber: z.integer().nullable().optional(),
   parentJobId: z.uuid().nullable().optional(),
   status: z.enum(CI_RUN_STATUSES),
+  queueReason: z.string().nullable().optional(),
   startedAt: z.string().nullable().optional(),
   endedAt: z.string().nullable().optional(),
   triggeredBy: z.uuid().nullable().optional(),

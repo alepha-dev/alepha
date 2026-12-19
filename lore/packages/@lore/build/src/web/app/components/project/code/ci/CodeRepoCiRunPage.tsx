@@ -9,7 +9,14 @@ import {
 } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
-import { ArrowLeft, GitBranch, RotateCcw, Server, Square } from "lucide-react";
+import {
+  ArrowLeft,
+  Clock,
+  GitBranch,
+  RotateCcw,
+  Server,
+  Square,
+} from "lucide-react";
 import { useState } from "react";
 
 import type { CiRunController } from "../../../../../../api/controllers/CiRunController.ts";
@@ -264,6 +271,17 @@ const CodeRepoCiRunPage = (props: CodeRepoCiRunPageProps) => {
           </div>
         )}
       </div>
+
+      {run.status === "queued" && run.queueReason && (
+        <div
+          data-testid="ci-run-queue-reason"
+          className="border-warning/30 bg-warning/10 text-warning-text flex items-center gap-2 rounded-md border px-3 py-2 text-xs"
+        >
+          <Clock className="size-3.5 shrink-0" />
+          <span className="font-medium">{tr("code.ci.run.queueWait")}</span>
+          <span>{run.queueReason}</span>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="flex flex-col gap-2 lg:col-span-4">
