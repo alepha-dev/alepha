@@ -288,6 +288,7 @@ const setup = async () => {
     rows,
     project,
     connection,
+    provider,
     prs,
     comments,
     closed,
@@ -452,6 +453,55 @@ describe("JobPullRequestLander ghost-merge reconciliation (#Q5533)", () => {
         (c) => c.before?.state === "merged" && c.row.state === "closed",
       ),
     ).toBe(false);
+  });
+
+  it("prevents a delayed concurrent refresh() from overwriting state='merged' back to 'open' (#Q5670)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { landing } = await ctx.openBatchWithLandingPr({ skipSecond: true });
+    const changes: PullRequestChange[] = [];
+    let releaseSecondRefresh!: () => void;
+    const secondRefreshGate = new Promise<void>((resolve) => {
+      releaseSecondRefresh = resolve;
+    });
+    ctx.states.onPullRequest(async (change) => {
+      changes.push(change);
+      if (change.row.id === landing.id && change.row.state === "merged") {
+        releaseSecondRefresh();
+      }
+    });
+
+    // Simulate the Postgres interleaving where call B reads `state: "open"`
+    // from the forge, pauses while call A reconciles the row to `merged`,
+    // and then runs `upsertFromForge` with the stale `"open"` snapshot.
+    const staleOpenSnapshot = { ...ctx.prs.get(701)! };
+    let getCalls = 0;
+    const baseGet = ctx.provider.getPullRequest.bind(ctx.provider);
+    ctx.provider.getPullRequest = async (connection, number) => {
+      getCalls += 1;
+      if (number === 701 && getCalls === 2) {
+        await secondRefreshGate;
+        return staleOpenSnapshot;
+      }
+      return await baseGet(connection, number);
+    };
+
+    const outcomes = await Promise.all([
+      ctx.lander.checkLanding(ctx.project.id),
+      ctx.lander.checkLanding(ctx.project.id),
+    ]);
+
+    expect(outcomes.sort()).toEqual(["merged", "waiting"]);
+    expect(ctx.comments.filter((c) => c.number === 701)).toHaveLength(1);
+    expect(ctx.closed.filter((n) => n === 701)).toHaveLength(1);
+    expect(
+      changes.filter(
+        (c) => c.row.id === landing.id && c.row.state === "merged",
+      ),
+    ).toHaveLength(1);
+    const persisted = await ctx.rows.pullRequests.getById(landing.id);
+    expect(persisted.state).toBe("merged");
   });
 
   it("still starts a rerun when behindBy > 0 and tree SHAs differ", async ({

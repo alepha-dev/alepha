@@ -664,26 +664,36 @@ export class PullRequestStateService {
     // keep no delivery order, so the order of arrival proves nothing: the
     // forge is read again once the row is written.
     const read = meta.action === "refreshed" || meta.action === "backfill";
+    const guardMerged = this.protectsMerged(state, meta);
     const tied =
       !read &&
       !meta.silent &&
       before !== undefined &&
       before.state !== state &&
-      !(before.state === "merged" && state === "closed") &&
+      !(before.state === "merged" && guardMerged) &&
       this.sameSecond(updatedAt, before);
     let row: PullRequestRow | undefined;
     for (let attempt = 0; !row; attempt++) {
+      // A silent refresh/backfill that still reads a merged pull request as
+      // non-merged on the forge (e.g. a ghost-merged landing PR still open on
+      // GitHub) must neither overwrite `state` nor emit a spurious change
+      // (#Q5670). Checked inside the loop so a `newHead` retry after another
+      // writer transitions the row to `merged` also exits untouched.
+      if (before?.state === "merged" && guardMerged && meta.silent) {
+        return before;
+      }
       // Deliveries are not ordered (#Q5096): a payload older than the row's
       // last word from the forge (a later synchronize, or the check that
       // moved the row, `adoptHead`) never moves its head back, nor its stamp.
       const stale = this.olderThan(updatedAt, before);
       const newHead =
         before !== undefined && !stale && before.headSha !== headSha;
-      // A merged pull request never regresses to `closed` (#Q5533): closing a
-      // ghost-merged landing pull request on GitHub delivers a `closed`
-      // webhook with `merged: false`, which must keep the row `merged` and
-      // avoid emitting a spurious `pull_request.closed` event.
-      const mergedProtected = before?.state === "merged" && state === "closed";
+      // A merged pull request never regresses on a `closed` webhook or a
+      // forge refresh/backfill (#Q5533, #Q5670): closing a ghost-merged
+      // landing pull request on GitHub delivers a `closed` webhook with
+      // `merged: false`, and a concurrent refresh may still read `open`.
+      // An explicit non-stale `reopened` webhook still writes `open` (#Q5105).
+      const mergedProtected = before?.state === "merged" && guardMerged;
       // Nor its state, title, refs, queue or mergeable state (#Q5105): a
       // synchronize from before the merge, delivered after the `closed`,
       // would read the merged row open again. Only what does not depend on
@@ -752,6 +762,16 @@ export class PullRequestStateService {
       before = found[0];
     }
     if (!row) return undefined;
+    // Another writer transitioned the row to `merged` while this non-merged
+    // write was in flight (#Q5670): do not notify listeners as if this call
+    // caused the `merged` transition.
+    if (
+      state !== "merged" &&
+      row.state === "merged" &&
+      before?.state !== "merged"
+    ) {
+      return row;
+    }
     // A commit status names no pull request, so one GitHub delivered before
     // the synchronize that moves the row to its head found no row and was
     // dropped (#Q5096): a delivery that moves a row to a head reads that
@@ -1021,7 +1041,7 @@ export class PullRequestStateService {
           if (!(error instanceof DbConflictError)) throw error;
           const raced = await this.byNumber(next, next.number);
           if (!raced) throw error;
-          return await this.rows.updateById(raced.id, data);
+          return await this.updateGuarded(raced.id, data, meta);
         }
       }
       try {
@@ -1039,10 +1059,10 @@ export class PullRequestStateService {
         if (!(error instanceof ConflictError)) throw error;
         const raced = await this.byNumber(next, next.number);
         if (!raced) throw error;
-        return await this.rows.updateById(raced.id, data);
+        return await this.updateGuarded(raced.id, data, meta);
       }
     }
-    if (!event) return await this.rows.updateById(before.id, data);
+    if (!event) return await this.updateGuarded(before.id, data, meta);
     try {
       return await this.sources.sourceUpdate(
         {
@@ -1058,7 +1078,57 @@ export class PullRequestStateService {
       if (!(error instanceof ConflictError)) throw error;
       // Another delivery recorded this transition already: keep the state,
       // raise nothing.
-      return await this.rows.updateById(before.id, data);
+      return await this.updateGuarded(before.id, data, meta);
+    }
+  }
+
+  /**
+   * Whether a non-merged state write must leave an already-`merged` row alone
+   * (#Q5533, #Q5670): applies to `closed` webhooks and forge reads
+   * (`refreshed` / `backfill` / silent), while leaving explicit `reopened`
+   * webhooks able to reopen a same-second delivery (#Q5105).
+   */
+  protected protectsMerged(
+    state: PullRequestRow["state"] | undefined,
+    meta: { action?: string; silent?: boolean },
+  ): boolean {
+    if (state === undefined || state === "merged") return false;
+    return (
+      state === "closed" ||
+      !!meta.silent ||
+      meta.action === "refreshed" ||
+      meta.action === "backfill"
+    );
+  }
+
+  /**
+   * Updates an existing pull request row without letting a concurrent
+   * non-merged write overwrite a row whose DB state has already transitioned
+   * to `merged` (#Q5670).
+   */
+  protected async updateGuarded(
+    id: string,
+    data: Partial<PullRequestRow>,
+    meta: { action?: string; silent?: boolean },
+  ): Promise<PullRequestRow> {
+    if (!this.protectsMerged(data.state, meta)) {
+      return await this.rows.updateById(id, data);
+    }
+    try {
+      return await this.rows.updateOne(
+        { id: { eq: id }, state: { ne: "merged" } },
+        data,
+      );
+    } catch (error) {
+      if (!(error instanceof DbEntityNotFoundError)) throw error;
+      const current = await this.rows.getById(id);
+      if (current.state === "merged") {
+        if (meta.silent) return current;
+        const { state: _ignored, ...rest } = data;
+        if (Object.keys(rest).length === 0) return current;
+        return await this.rows.updateById(id, rest);
+      }
+      return await this.rows.updateById(id, data);
     }
   }
 
@@ -1461,6 +1531,9 @@ export class PullRequestStateService {
       id: { eq: before.id },
       headSha: { eq: before.headSha },
       updatedAt: { eq: before.updatedAt },
+      ...(this.protectsMerged(data.state, meta)
+        ? { state: { ne: "merged" as const } }
+        : {}),
     };
     if (!event) {
       try {
