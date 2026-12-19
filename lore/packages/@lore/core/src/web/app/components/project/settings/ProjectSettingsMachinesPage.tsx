@@ -24,6 +24,7 @@ import {
   useClient,
   useInject,
   useQuery,
+  useQueryClient,
   useStore,
 } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -75,6 +76,7 @@ import {
 } from "../../machine/machineSummaryFormat.ts";
 import { useRank } from "../../shared/useRank.ts";
 import MachineAgentsCell from "./MachineAgentsCell.tsx";
+import ProjectSettingsMachineAddDialog from "./ProjectSettingsMachineAddDialog.tsx";
 
 const INSTALL_URL = "https://alepha.dev/bay/install.sh";
 
@@ -100,9 +102,11 @@ const ProjectSettingsMachinesPage = () => {
   const toaster = useToast();
   const dialog = useDialog();
   const api = useClient<ProjectMachineController>();
+  const queryClient = useQueryClient();
   const [project] = useStore(currentProjectAtom);
   const router = useRouter();
   const [install, setInstall] = useState<string | undefined>();
+  const [addOpen, setAddOpen] = useState(false);
   // The selection the lanes and memory cap dialog is open on (#Q5276).
   const [configFor, setConfigFor] = useState<
     | { fit: MachineResource[]; left: MachineResource[]; done: () => void }
@@ -141,31 +145,8 @@ const ProjectSettingsMachinesPage = () => {
   const line = (token: string) =>
     `curl -sSL ${INSTALL_URL} | sudo LORE_URL=${window.location.origin} LORE_TOKEN=${token} sh`;
 
-  const createAction = useAction<[], void>(
-    {
-      handler: async () => {
-        if (!project) return;
-        const slug = await dialog.prompt({
-          title: tr("machines.create.title"),
-          label: tr("machines.create.label"),
-          placeholder: "ovh-2",
-          confirmLabel: tr("machines.create.confirm"),
-          validate: (value) =>
-            /^[a-z0-9][a-z0-9-]{0,63}$/i.test(value.trim())
-              ? null
-              : tr("machines.create.invalid"),
-        });
-        if (!slug) return;
-        const minted = await api.createMachine({
-          params: { projectId: project.id },
-          body: { slug: slug.trim() },
-        });
-        setInstall(line(minted.enrolmentToken));
-        await list.refetch();
-      },
-    },
-    [api, project, dialog, list, tr],
-  );
+  const canCreate = can("machine:create");
+  const canLend = can("machine:lend");
 
   const reenrolAction = useAction<[machine: MachineResource], void>(
     {
@@ -261,11 +242,12 @@ const ProjectSettingsMachinesPage = () => {
             otherProjectId: project.id,
           },
         });
+        queryClient.invalidate(["project-machines-borrowable", project.id]);
         await list.refetch();
         toaster.success(tr("machines.toast.detached"));
       },
     },
-    [api, project, dialog, list, toaster, tr],
+    [api, project, dialog, list, queryClient, toaster, tr],
   );
 
   const rows = list.data?.items ?? [];
@@ -352,7 +334,6 @@ const ProjectSettingsMachinesPage = () => {
   if (!project) return null;
 
   const busy =
-    createAction.loading ||
     reenrolAction.loading ||
     upgradeAction.loading ||
     defaultAction.loading ||
@@ -629,8 +610,8 @@ const ProjectSettingsMachinesPage = () => {
             icon: Plus,
             label: tr("machines.action.create"),
             primary: true,
-            disabled: busy || !can("machine:create"),
-            onClick: () => void createAction.run(),
+            disabled: busy || (!canCreate && !canLend),
+            onClick: () => setAddOpen(true),
           },
         ]}
         emptyState={{ icon: Cpu, title: tr("machines.empty") }}
@@ -930,6 +911,20 @@ const ProjectSettingsMachinesPage = () => {
                 </span>
               ),
           },
+        }}
+      />
+      <ProjectSettingsMachineAddDialog
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        projectId={project.id}
+        canCreate={canCreate}
+        canLend={canLend}
+        onCreated={async (token) => {
+          setInstall(line(token));
+          await list.refetch();
+        }}
+        onBorrowed={async () => {
+          await list.refetch();
         }}
       />
       <MachineBulkConfigDialog

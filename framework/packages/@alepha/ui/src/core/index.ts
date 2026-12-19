@@ -6,8 +6,8 @@
  * family. Beside them, the small pieces every surface reaches for: `cn` for
  * class merging, `useToast` with its `Toaster`, `useDialog` with its
  * `DialogProvider`, `useClipboard` with `CopyButton`, `useOptimisticWrite`
- * alongside `useUndoable`, `SecretReveal` and `SecretRevealDialog`,
- * `DirectionProvider` for Base UI's reading direction, `useIsMobile`,
+ * alongside `useUndoable`, `SecretReveal`, `SecretRevealDialog`,
+ * `ChoiceDialog`, `DirectionProvider` for Base UI's reading direction, `useIsMobile`,
  * `TimeAgo`, `UserAvatar`, `BrandIcon`, `FileImage`, `PaneRail`,
  * `PageOutline` for an "on this page" rail, `FilterSlot`, and `Highlight` to
  * mark what a search matched in a text.
@@ -69,7 +69,12 @@ export {
   AvatarImage,
   type AvatarImageProps,
 } from "./Avatar.tsx";
-export { Badge, type BadgeProps, type BadgeTone, badgeVariants } from "./Badge.tsx";
+export {
+  Badge,
+  type BadgeProps,
+  type BadgeTone,
+  badgeVariants,
+} from "./Badge.tsx";
 export { BrandIcon, type BrandIconProps } from "./BrandIcon.tsx";
 export {
   Breadcrumb,
@@ -120,6 +125,11 @@ export {
   type CardTitleProps,
 } from "./Card.tsx";
 export { Checkbox, type CheckboxProps } from "./Checkbox.tsx";
+export {
+  ChoiceDialog,
+  type ChoiceDialogOption,
+  type ChoiceDialogProps,
+} from "./ChoiceDialog.tsx";
 export {
   Collapsible,
   type CollapsibleProps,
@@ -215,7 +225,10 @@ export {
   DialogTrigger,
   type DialogTriggerProps,
 } from "./Dialog.tsx";
-export { DirectionProvider, type DirectionProviderProps } from "./DirectionProvider.tsx";
+export {
+  DirectionProvider,
+  type DirectionProviderProps,
+} from "./DirectionProvider.tsx";
 export {
   Drawer,
   type DrawerProps,
@@ -366,7 +379,11 @@ export {
   PaginationPrevious,
   type PaginationPreviousProps,
 } from "./Pagination.tsx";
-export { outlineEntry, PageOutline, type PageOutlineProps } from "./PageOutline.tsx";
+export {
+  outlineEntry,
+  PageOutline,
+  type PageOutlineProps,
+} from "./PageOutline.tsx";
 export { PaneRail, type PaneRailProps } from "./PaneRail.tsx";
 export { PaneTabs, type PaneTab, type PaneTabsProps } from "./PaneTabs.tsx";
 export {
@@ -416,7 +433,11 @@ export {
   type SecretRevealDialogProps,
   type SecretRevealItem,
 } from "./SecretRevealDialog.tsx";
-export { Segmented, type SegmentedOption, type SegmentedProps } from "./Segmented.tsx";
+export {
+  Segmented,
+  type SegmentedOption,
+  type SegmentedProps,
+} from "./Segmented.tsx";
 export { Separator, type SeparatorProps } from "./Separator.tsx";
 export {
   Sheet,
@@ -544,8 +565,17 @@ export {
 } from "./useDialog.tsx";
 export { useIsMobile } from "./useIsMobile.ts";
 export { UserAvatar, type UserAvatarProps } from "./UserAvatar.tsx";
-export { type UserAvatarUser, userDisplayName, type UserNameParts } from "./userInitials.ts";
-export { type Toast, type ToastIntent, type ToastOptions, useToast } from "./useToast.tsx";
+export {
+  type UserAvatarUser,
+  userDisplayName,
+  type UserNameParts,
+} from "./userInitials.ts";
+export {
+  type Toast,
+  type ToastIntent,
+  type ToastOptions,
+  useToast,
+} from "./useToast.tsx";
 export {
   type OptimisticWrite,
   type OptimisticWriteOptions,

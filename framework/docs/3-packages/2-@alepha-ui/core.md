@@ -17,8 +17,8 @@ rest of the Base UI + Tailwind primitives, each file exporting its whole
 family. Beside them, the small pieces every surface reaches for: `cn` for
 class merging, `useToast` with its `Toaster`, `useDialog` with its
 `DialogProvider`, `useClipboard` with `CopyButton`, `useOptimisticWrite`
-alongside `useUndoable`, `SecretReveal` and `SecretRevealDialog`,
-`DirectionProvider` for Base UI's reading direction, `useIsMobile`,
+alongside `useUndoable`, `SecretReveal`, `SecretRevealDialog`,
+`ChoiceDialog`, `DirectionProvider` for Base UI's reading direction, `useIsMobile`,
 `TimeAgo`, `UserAvatar`, `BrandIcon`, `FileImage`, `PaneRail`,
 `PageOutline` for an "on this page" rail, `FilterSlot`, and `Highlight` to
 mark what a search matched in a text.
