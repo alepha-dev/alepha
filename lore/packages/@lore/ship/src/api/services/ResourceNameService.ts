@@ -131,11 +131,13 @@ export class ResourceNameService {
   /**
    * The name a copy would take if it deployed for the first time now.
    *
-   * ⚠️ **Cloudflare** composes it the way `NamingService.forContext` does: the
-   * runner used to hand `<project>-<app>` in as the platform name, and the
-   * service slugifies that and the env separately, then joins them. Slugifying
-   * the whole string in one go truncates at a different place past 63
-   * characters, which is where a stored name and a recomputed one would part.
+   * ⚠️ **Cloudflare** keeps newly derived `workers.dev` names short (#Q5695):
+   * - Deduplicates project & app when their slugified names match (ignoring
+   *   hyphens, e.g. `myapp1` and `my-app-1` -> `myapp1`).
+   * - Omits the `-production` suffix when `env` slugifies to `production`.
+   * Otherwise it composes `<base>-<env>` by slugifying the base and env
+   * separately, matching `NamingService.slugify` (63-char slice). Already-
+   * deployed copies keep their stored `app_instances.resourceName` untouched.
    *
    * ⚠️ **Bay** takes the three strings as they are, because that is what the
    * machine joins: a slugified name would not strip back to the segment Bay
@@ -155,7 +157,16 @@ export class ResourceNameService {
     // `slug` is optional on the column; the id is the stable fallback the rest
     // of the app already uses when a title produces nothing sluggable.
     const slug = project?.slug || `project-${instance.projectId}`;
-    return `${this.slugify(`${slug}-${instance.app}`)}-${this.slugify(instance.env)}`;
+    const projectSlug = this.slugify(slug);
+    const appSlug = this.slugify(instance.app);
+    const sameProjectAndApp =
+      projectSlug.length > 0 &&
+      projectSlug.replace(/-/g, "") === appSlug.replace(/-/g, "");
+    const base = sameProjectAndApp
+      ? projectSlug
+      : this.slugify(`${slug}-${instance.app}`);
+    const envSlug = this.slugify(instance.env);
+    return envSlug === "production" ? base : `${base}-${envSlug}`;
   }
 
   /**
