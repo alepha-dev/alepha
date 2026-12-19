@@ -586,6 +586,8 @@ export class CoreRouter {
       values: undefined,
       slots: undefined,
       pendingSlots: undefined,
+      stagedCards: undefined,
+      stagedValues: undefined,
       refreshedAt: board?.refreshedAt,
     });
     return { dashboardKey };

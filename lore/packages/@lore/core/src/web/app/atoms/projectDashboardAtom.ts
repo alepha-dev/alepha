@@ -59,10 +59,14 @@ export const projectDashboardAtom = $atom({
     values: z.array(dashboardCardValueSchema).optional(),
     /**
      * The computed board's slots in reading order, and those not decided
-     * yet, while its values stream in (#Q5144). Absent on a stored board.
+     * yet, while its values stream in (#Q5144, #Q5633). Decisions are staged
+     * until every slot settles (or `done` arrives) so out-of-order multi-span
+     * tiles never reflow already-painted tiles. Absent on a stored board.
      */
     slots: z.array(z.string()).optional(),
     pendingSlots: z.array(z.string()).optional(),
+    stagedCards: z.array(dashboardCardResourceSchema).optional(),
+    stagedValues: z.array(dashboardCardValueSchema).optional(),
     refreshedAt: z.string().optional(),
   }),
   default: { cards: [] },
