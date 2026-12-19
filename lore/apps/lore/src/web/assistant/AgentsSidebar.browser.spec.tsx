@@ -340,7 +340,7 @@ describe("AgentsSidebar (#Q5590)", () => {
       </AlephaContext.Provider>,
     );
 
-    // Framed card wrapping both the bot selector and + New session.
+    // Framed card wrapping only the bot selector (#Q5663).
     const card = screen.getByTestId("agents-sidebar-card");
     expect(card.className).toContain("border");
     expect(card.className).toContain("rounded-lg");
@@ -363,17 +363,26 @@ describe("AgentsSidebar (#Q5590)", () => {
     fireEvent.click(triagerOption);
     expect(selectedAgents).toEqual(["agent-1"]);
 
-    // Minimal (borderless) full-width + New session button inside the same card.
+    // Minimal (borderless) full-width + New session button sits directly below
+    // the bot selector card, outside it, and above the horizontal separator (#Q5663).
     const newSession = screen.getByTestId("assistant-harness-new-session");
-    expect(card.contains(newSession)).toBe(true);
+    expect(card.contains(newSession)).toBe(false);
+    expect(
+      card.compareDocumentPosition(newSession) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(newSession.className).toContain("w-full");
     expect(newSession.className).not.toContain("border-border");
     expect(newSession.textContent).toContain("New session");
 
-    // Horizontal separator below the framed card.
+    // Horizontal separator below the action button.
     const separator = screen.getByTestId("agents-sidebar-separator");
     expect(separator).toBeTruthy();
     expect(separator.getAttribute("data-slot")).toBe("separator");
+    expect(
+      newSession.compareDocumentPosition(separator) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("shows empty Pinned Drop here target during drag and pins on drop (#Q5609)", async ({
