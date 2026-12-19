@@ -21,7 +21,7 @@
     "@alepha/ui": "workspace:*",
     "@lore/core": "workspace:*",
     "alepha": "workspace:*",
-    "lucide-react": "^1.93.0",
+    "lucide-react": "^1.94.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

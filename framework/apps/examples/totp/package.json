@@ -16,15 +16,15 @@
   "dependencies": {
     "@alepha/ui": "workspace:*",
     "alepha": "workspace:^",
-    "lucide-react": "^1.93.0",
+    "lucide-react": "^1.94.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.5",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.4",
-    "wrangler": "^4.175.0"
+    "wrangler": "^4.176.0"
   }
 }

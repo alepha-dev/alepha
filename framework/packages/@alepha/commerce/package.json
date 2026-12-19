@@ -153,7 +153,7 @@
   },
   "dependencies": {
     "@alepha/ui": "workspace:*",
-    "lucide-react": "^1.93.0"
+    "lucide-react": "^1.94.0"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
@@ -162,7 +162,7 @@
     "alepha": "0.37.0",
     "react": "^19.3.1",
     "tsdown": "^0.23.10",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"
   },

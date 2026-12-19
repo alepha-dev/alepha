@@ -24,7 +24,7 @@
     "@lore/core": "workspace:*",
     "alepha": "workspace:*",
     "js-yaml": "^5.6.0",
-    "lucide-react": "^1.93.0",
+    "lucide-react": "^1.94.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-is": "^19.3.1",

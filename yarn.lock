@@ -31,7 +31,7 @@ __metadata:
     cron-schedule: "npm:^8.0.1"
     re2js: "npm:^2.11.0"
     s3mini: "npm:^1.0.3"
-    typescript: "npm:^7.0.2"
+    typescript: "npm:^7.1.2"
   bin:
     bay: dist/bay.js
   languageName: unknown
@@ -49,18 +49,18 @@ __metadata:
     "@capacitor/haptics": "npm:^9.0.0"
     "@capacitor/splash-screen": "npm:^9.0.2"
     "@capgo/capacitor-updater": "npm:^9.1.4"
-    "@capgo/cli": "npm:^8.129.5"
+    "@capgo/cli": "npm:^8.129.6"
     "@types/bun": "npm:^1.4.5"
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.4"
     alepha: "npm:0.37.0"
-    lucide-react: "npm:^1.93.0"
+    lucide-react: "npm:^1.94.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     rolldown: "npm:~1.5.1"
     sharp: "npm:^0.35.6"
     tsdown: "npm:^0.23.10"
-    typescript: "npm:^7.0.2"
+    typescript: "npm:^7.1.2"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
   peerDependencies:
@@ -105,10 +105,10 @@ __metadata:
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.4"
     alepha: "npm:0.37.0"
-    lucide-react: "npm:^1.93.0"
+    lucide-react: "npm:^1.94.0"
     react: "npm:^19.3.1"
     tsdown: "npm:^0.23.10"
-    typescript: "npm:^7.0.2"
+    typescript: "npm:^7.1.2"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
   peerDependencies:
@@ -126,7 +126,7 @@ __metadata:
     alepha: "npm:0.37.0"
     rolldown: "npm:~1.5.1"
     tsdown: "npm:^0.23.10"
-    typescript: "npm:^7.0.2"
+    typescript: "npm:^7.1.2"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
     webview-bun: "npm:2.4.0"
@@ -142,7 +142,7 @@ __metadata:
     "@types/bun": "npm:^1.4.5"
     "@types/node": "npm:^26.6.12"
     alepha: "npm:0.37.0"
-    typescript: "npm:^7.0.2"
+    typescript: "npm:^7.1.2"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
   peerDependencies:
@@ -155,7 +155,7 @@ __metadata:
   resolution: "@alepha/lore@workspace:lore/packages/@alepha/lore"
   dependencies:
     "@alepha/ui": "npm:0.37.0"
-    "@playwright/test": "npm:^1.66.0"
+    "@playwright/test": "npm:^1.66.1"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
     "@types/bun": "npm:^1.4.5"
@@ -225,7 +225,7 @@ __metadata:
     alepha: "npm:0.37.0"
     mqtt: "npm:^5.18.0"
     mqtt-packet: "npm:^10.0.0"
-    typescript: "npm:^7.0.2"
+    typescript: "npm:^7.1.2"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
   peerDependencies:
@@ -240,8 +240,8 @@ __metadata:
     "@types/bun": "npm:^1.4.5"
     "@types/node": "npm:^26.6.12"
     alepha: "npm:0.37.0"
-    stripe: "npm:^23.3.0"
-    typescript: "npm:^7.0.2"
+    stripe: "npm:^23.4.0"
+    typescript: "npm:^7.1.2"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
   peerDependencies:
@@ -258,7 +258,7 @@ __metadata:
     alepha: "npm:0.37.0"
     protobufjs: "npm:^8.8.1"
     tsdown: "npm:^0.23.10"
-    typescript: "npm:^7.0.2"
+    typescript: "npm:^7.1.2"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
   peerDependencies:
@@ -287,7 +287,7 @@ __metadata:
     "@fontsource-variable/inter": "npm:^5.3.2"
     "@fontsource-variable/jetbrains-mono": "npm:^5.3.1"
     "@lezer/highlight": "npm:^1.2.5"
-    "@playwright/test": "npm:^1.66.0"
+    "@playwright/test": "npm:^1.66.1"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
     "@types/bun": "npm:^1.4.5"
@@ -302,7 +302,7 @@ __metadata:
     highlight.js: "npm:^11.13.0"
     input-otp: "npm:^1.5.0"
     lowlight: "npm:^3.3.0"
-    lucide-react: "npm:^1.93.0"
+    lucide-react: "npm:^1.94.0"
     react: "npm:^19.3.1"
     react-day-picker: "npm:^10.0.3"
     react-dom: "npm:^19.3.1"
@@ -314,7 +314,7 @@ __metadata:
     sonner: "npm:^2.0.8"
     tsdown: "npm:^0.23.10"
     tw-animate-css: "npm:^1.5.0"
-    typescript: "npm:^7.0.2"
+    typescript: "npm:^7.1.2"
     unist-util-visit: "npm:^5.2.0"
   peerDependencies:
     "@codemirror/autocomplete": ^6
@@ -664,9 +664,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capgo/cli@npm:^8.129.5":
-  version: 8.129.5
-  resolution: "@capgo/cli@npm:8.129.5"
+"@capgo/cli@npm:^8.129.6":
+  version: 8.129.6
+  resolution: "@capgo/cli@npm:8.129.6"
   dependencies:
     "@capgo/cli-helper-darwin-arm64": "npm:^1.1.1"
     "@capgo/cli-helper-darwin-x64": "npm:^1.1.1"
@@ -699,7 +699,7 @@ __metadata:
       optional: true
   bin:
     capgo: dist/index.js
-  checksum: 10c0/1f3f022d5cc475aa00dd0c116cf67d3c8c21fbcc2df41050733879ceb7558c45bc83d08cd8f18129288049ae137d4c2780794c204ed8fbcefa10c6f07fa7a5e5
+  checksum: 10c0/c95e388cb10bdad28c1761ca749bfa805b947abb31153f3532a27c0a82039280c8625288e3b98bbdbe22d87c376f828ce687d0ecf1c5d562ae31ff825cd266f8
   languageName: node
   linkType: hard
 
@@ -723,58 +723,51 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@cloudflare/workerd-darwin-64@npm:1.20261210.1":
-  version: 1.20261210.1
-  resolution: "@cloudflare/workerd-darwin-64@npm:1.20261210.1"
+"@cloudflare/workerd-darwin-64@npm:1.20261216.1":
+  version: 1.20261216.1
+  resolution: "@cloudflare/workerd-darwin-64@npm:1.20261216.1"
   conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
 
-"@cloudflare/workerd-darwin-arm64@npm:1.20261210.1":
-  version: 1.20261210.1
-  resolution: "@cloudflare/workerd-darwin-arm64@npm:1.20261210.1"
+"@cloudflare/workerd-darwin-arm64@npm:1.20261216.1":
+  version: 1.20261216.1
+  resolution: "@cloudflare/workerd-darwin-arm64@npm:1.20261216.1"
   conditions: os=darwin & cpu=arm64
   languageName: node
   linkType: hard
 
-"@cloudflare/workerd-linux-64@npm:1.20261210.1":
-  version: 1.20261210.1
-  resolution: "@cloudflare/workerd-linux-64@npm:1.20261210.1"
+"@cloudflare/workerd-linux-64@npm:1.20261216.1":
+  version: 1.20261216.1
+  resolution: "@cloudflare/workerd-linux-64@npm:1.20261216.1"
   conditions: os=linux & cpu=x64
   languageName: node
   linkType: hard
 
-"@cloudflare/workerd-linux-arm64@npm:1.20261210.1":
-  version: 1.20261210.1
-  resolution: "@cloudflare/workerd-linux-arm64@npm:1.20261210.1"
+"@cloudflare/workerd-linux-arm64@npm:1.20261216.1":
+  version: 1.20261216.1
+  resolution: "@cloudflare/workerd-linux-arm64@npm:1.20261216.1"
   conditions: os=linux & cpu=arm64
   languageName: node
   linkType: hard
 
-"@cloudflare/workerd-windows-64@npm:1.20261210.1":
-  version: 1.20261210.1
-  resolution: "@cloudflare/workerd-windows-64@npm:1.20261210.1"
+"@cloudflare/workerd-windows-64@npm:1.20261216.1":
+  version: 1.20261216.1
+  resolution: "@cloudflare/workerd-windows-64@npm:1.20261216.1"
   conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
 
-"@cloudflare/workers-types@npm:5.20261210.1":
-  version: 5.20261210.1
-  resolution: "@cloudflare/workers-types@npm:5.20261210.1"
-  checksum: 10c0/090ceb15ae67703f2885091d9ee81bfedddb551dab1a42021ca47cae0b4527c532335541bfab9a1521bf2332b1cd1dde4a689bef3aa75c766aff53cfffeb1a9d
+"@cloudflare/workers-types@npm:5.20261216.1, @cloudflare/workers-types@npm:^5.20261216.1":
+  version: 5.20261216.1
+  resolution: "@cloudflare/workers-types@npm:5.20261216.1"
+  checksum: 10c0/ca37344b3a67310c6ffb36288ee0b49486c25ee8cc8109a97c54d23ae8e8e4083691e7cd087fbc5a92a809cd62ad068a1166cf598368e78e6af012465b6f866f
   languageName: node
   linkType: hard
 
-"@cloudflare/workers-types@npm:^5.20261214.1":
-  version: 5.20261214.1
-  resolution: "@cloudflare/workers-types@npm:5.20261214.1"
-  checksum: 10c0/bbc7ef29f86afd3da02327b0f5a39f2b21756781f077e41ae6e3d7b002339fcbdaf2d21ef966bf8a2c97c111984c290fc23bb46ae7a989b5f77d846fe2626325
-  languageName: node
-  linkType: hard
-
-"@cloudflare/workers-utils@npm:0.66.0":
-  version: 0.66.0
-  resolution: "@cloudflare/workers-utils@npm:0.66.0"
+"@cloudflare/workers-utils@npm:0.67.0":
+  version: 0.67.0
+  resolution: "@cloudflare/workers-utils@npm:0.67.0"
   dependencies:
     "@cspotcode/source-map-support": "npm:0.8.1"
     chalk: "npm:5.3.0"
@@ -785,7 +778,7 @@ __metadata:
   peerDependenciesMeta:
     vitest:
       optional: true
-  checksum: 10c0/caac3e55f1f036098527a5c62578bb32c03924a4b9c31cd761268beb5b11461e43c4c7b9a4f524c8b0d1fe7928c16b8b91a2a3b0552472f86da918f356b8b717
+  checksum: 10c0/0a9b239a9b78be9b99067826360e525e669196b327b63c3ff7c8c97f4113e4d2fc8ba9d7e212016080f7fe5de2a1a46f98bdb2b62958053e8d3de85f7de83429
   languageName: node
   linkType: hard
 
@@ -2430,7 +2423,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.93.0"
+    lucide-react: "npm:^1.94.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.4"
@@ -2450,7 +2443,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.93.0"
+    lucide-react: "npm:^1.94.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.4"
@@ -2481,7 +2474,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.93.0"
+    lucide-react: "npm:^1.94.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -2507,7 +2500,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.93.0"
+    lucide-react: "npm:^1.94.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.4"
@@ -2529,7 +2522,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.93.0"
+    lucide-react: "npm:^1.94.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -2551,7 +2544,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.93.0"
+    lucide-react: "npm:^1.94.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.4"
@@ -2573,7 +2566,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.93.0"
+    lucide-react: "npm:^1.94.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.4"
@@ -2596,7 +2589,7 @@ __metadata:
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
     js-yaml: "npm:^5.6.0"
-    lucide-react: "npm:^1.93.0"
+    lucide-react: "npm:^1.94.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -2861,44 +2854,44 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@oxlint-tsgolint/darwin-arm64@npm:7.0.2009":
-  version: 7.0.2009
-  resolution: "@oxlint-tsgolint/darwin-arm64@npm:7.0.2009"
+"@oxlint-tsgolint/darwin-arm64@npm:7.1.2000":
+  version: 7.1.2000
+  resolution: "@oxlint-tsgolint/darwin-arm64@npm:7.1.2000"
   conditions: os=darwin & cpu=arm64
   languageName: node
   linkType: hard
 
-"@oxlint-tsgolint/darwin-x64@npm:7.0.2009":
-  version: 7.0.2009
-  resolution: "@oxlint-tsgolint/darwin-x64@npm:7.0.2009"
+"@oxlint-tsgolint/darwin-x64@npm:7.1.2000":
+  version: 7.1.2000
+  resolution: "@oxlint-tsgolint/darwin-x64@npm:7.1.2000"
   conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
 
-"@oxlint-tsgolint/linux-arm64@npm:7.0.2009":
-  version: 7.0.2009
-  resolution: "@oxlint-tsgolint/linux-arm64@npm:7.0.2009"
+"@oxlint-tsgolint/linux-arm64@npm:7.1.2000":
+  version: 7.1.2000
+  resolution: "@oxlint-tsgolint/linux-arm64@npm:7.1.2000"
   conditions: os=linux & cpu=arm64
   languageName: node
   linkType: hard
 
-"@oxlint-tsgolint/linux-x64@npm:7.0.2009":
-  version: 7.0.2009
-  resolution: "@oxlint-tsgolint/linux-x64@npm:7.0.2009"
+"@oxlint-tsgolint/linux-x64@npm:7.1.2000":
+  version: 7.1.2000
+  resolution: "@oxlint-tsgolint/linux-x64@npm:7.1.2000"
   conditions: os=linux & cpu=x64
   languageName: node
   linkType: hard
 
-"@oxlint-tsgolint/win32-arm64@npm:7.0.2009":
-  version: 7.0.2009
-  resolution: "@oxlint-tsgolint/win32-arm64@npm:7.0.2009"
+"@oxlint-tsgolint/win32-arm64@npm:7.1.2000":
+  version: 7.1.2000
+  resolution: "@oxlint-tsgolint/win32-arm64@npm:7.1.2000"
   conditions: os=win32 & cpu=arm64
   languageName: node
   linkType: hard
 
-"@oxlint-tsgolint/win32-x64@npm:7.0.2009":
-  version: 7.0.2009
-  resolution: "@oxlint-tsgolint/win32-x64@npm:7.0.2009"
+"@oxlint-tsgolint/win32-x64@npm:7.1.2000":
+  version: 7.1.2000
+  resolution: "@oxlint-tsgolint/win32-x64@npm:7.1.2000"
   conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
@@ -3052,14 +3045,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@playwright/test@npm:^1.66.0":
-  version: 1.66.0
-  resolution: "@playwright/test@npm:1.66.0"
+"@playwright/test@npm:^1.66.1":
+  version: 1.66.1
+  resolution: "@playwright/test@npm:1.66.1"
   dependencies:
-    playwright: "npm:1.66.0"
+    playwright: "npm:1.66.1"
   bin:
     playwright: cli.js
-  checksum: 10c0/506a1a4d4edced164783399aa92238cd71bca78ad8d420f29c2cdb4708ca670709e87f3ba31902fb9fc018060170d3fb0afc3e809531295cbdb92812ad853433
+  checksum: 10c0/4b1f0bb01762a97bd96c1d83e425a90537dd116ce0322439d1ba005525733cee1a05ab54f8a68f76b00a264ec5177e46b276028a6a002f7e2c31154afd61cb95
   languageName: node
   linkType: hard
 
@@ -4138,142 +4131,149 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript-aix-ppc64@npm:7.0.2":
-  version: 7.0.2
-  resolution: "@typescript/typescript-aix-ppc64@npm:7.0.2"
+"@typescript/typescript-aix-ppc64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-aix-ppc64@npm:7.1.2"
   conditions: os=aix & cpu=ppc64
   languageName: node
   linkType: hard
 
-"@typescript/typescript-darwin-arm64@npm:7.0.2":
-  version: 7.0.2
-  resolution: "@typescript/typescript-darwin-arm64@npm:7.0.2"
+"@typescript/typescript-android-arm64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-android-arm64@npm:7.1.2"
+  conditions: os=android & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@typescript/typescript-darwin-arm64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-darwin-arm64@npm:7.1.2"
   conditions: os=darwin & cpu=arm64
   languageName: node
   linkType: hard
 
-"@typescript/typescript-darwin-x64@npm:7.0.2":
-  version: 7.0.2
-  resolution: "@typescript/typescript-darwin-x64@npm:7.0.2"
+"@typescript/typescript-darwin-x64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-darwin-x64@npm:7.1.2"
   conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
 
-"@typescript/typescript-freebsd-arm64@npm:7.0.2":
-  version: 7.0.2
-  resolution: "@typescript/typescript-freebsd-arm64@npm:7.0.2"
+"@typescript/typescript-freebsd-arm64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-freebsd-arm64@npm:7.1.2"
   conditions: os=freebsd & cpu=arm64
   languageName: node
   linkType: hard
 
-"@typescript/typescript-freebsd-x64@npm:7.0.2":
-  version: 7.0.2
-  resolution: "@typescript/typescript-freebsd-x64@npm:7.0.2"
+"@typescript/typescript-freebsd-x64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-freebsd-x64@npm:7.1.2"
   conditions: os=freebsd & cpu=x64
   languageName: node
   linkType: hard
 
-"@typescript/typescript-linux-arm64@npm:7.0.2":
-  version: 7.0.2
-  resolution: "@typescript/typescript-linux-arm64@npm:7.0.2"
+"@typescript/typescript-linux-arm64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-linux-arm64@npm:7.1.2"
   conditions: os=linux & cpu=arm64
   languageName: node
   linkType: hard
 
-"@typescript/typescript-linux-arm@npm:7.0.2":
-  version: 7.0.2
-  resolution: "@typescript/typescript-linux-arm@npm:7.0.2"
+"@typescript/typescript-linux-arm@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-linux-arm@npm:7.1.2"
   conditions: os=linux & cpu=arm
   languageName: node
   linkType: hard
 
-"@typescript/typescript-linux-loong64@npm:7.0.2":
-  version: 7.0.2
-  resolution: "@typescript/typescript-linux-loong64@npm:7.0.2"
+"@typescript/typescript-linux-loong64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-linux-loong64@npm:7.1.2"
   conditions: os=linux & cpu=loong64
   languageName: node
   linkType: hard
 
-"@typescript/typescript-linux-mips64el@npm:7.0.2":
-  version: 7.0.2
-  resolution: "@typescript/typescript-linux-mips64el@npm:7.0.2"
+"@typescript/typescript-linux-mips64el@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-linux-mips64el@npm:7.1.2"
   conditions: os=linux & cpu=mips64el
   languageName: node
   linkType: hard
 
-"@typescript/typescript-linux-ppc64@npm:7.0.2":
-  version: 7.0.2
-  resolution: "@typescript/typescript-linux-ppc64@npm:7.0.2"
+"@typescript/typescript-linux-ppc64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-linux-ppc64@npm:7.1.2"
   conditions: os=linux & cpu=ppc64
   languageName: node
   linkType: hard
 
-"@typescript/typescript-linux-riscv64@npm:7.0.2":
-  version: 7.0.2
-  resolution: "@typescript/typescript-linux-riscv64@npm:7.0.2"
+"@typescript/typescript-linux-riscv64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-linux-riscv64@npm:7.1.2"
   conditions: os=linux & cpu=riscv64
   languageName: node
   linkType: hard
 
-"@typescript/typescript-linux-s390x@npm:7.0.2":
-  version: 7.0.2
-  resolution: "@typescript/typescript-linux-s390x@npm:7.0.2"
+"@typescript/typescript-linux-s390x@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-linux-s390x@npm:7.1.2"
   conditions: os=linux & cpu=s390x
   languageName: node
   linkType: hard
 
-"@typescript/typescript-linux-x64@npm:7.0.2":
-  version: 7.0.2
-  resolution: "@typescript/typescript-linux-x64@npm:7.0.2"
+"@typescript/typescript-linux-x64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-linux-x64@npm:7.1.2"
   conditions: os=linux & cpu=x64
   languageName: node
   linkType: hard
 
-"@typescript/typescript-netbsd-arm64@npm:7.0.2":
-  version: 7.0.2
-  resolution: "@typescript/typescript-netbsd-arm64@npm:7.0.2"
+"@typescript/typescript-netbsd-arm64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-netbsd-arm64@npm:7.1.2"
   conditions: os=netbsd & cpu=arm64
   languageName: node
   linkType: hard
 
-"@typescript/typescript-netbsd-x64@npm:7.0.2":
-  version: 7.0.2
-  resolution: "@typescript/typescript-netbsd-x64@npm:7.0.2"
+"@typescript/typescript-netbsd-x64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-netbsd-x64@npm:7.1.2"
   conditions: os=netbsd & cpu=x64
   languageName: node
   linkType: hard
 
-"@typescript/typescript-openbsd-arm64@npm:7.0.2":
-  version: 7.0.2
-  resolution: "@typescript/typescript-openbsd-arm64@npm:7.0.2"
+"@typescript/typescript-openbsd-arm64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-openbsd-arm64@npm:7.1.2"
   conditions: os=openbsd & cpu=arm64
   languageName: node
   linkType: hard
 
-"@typescript/typescript-openbsd-x64@npm:7.0.2":
-  version: 7.0.2
-  resolution: "@typescript/typescript-openbsd-x64@npm:7.0.2"
+"@typescript/typescript-openbsd-x64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-openbsd-x64@npm:7.1.2"
   conditions: os=openbsd & cpu=x64
   languageName: node
   linkType: hard
 
-"@typescript/typescript-sunos-x64@npm:7.0.2":
-  version: 7.0.2
-  resolution: "@typescript/typescript-sunos-x64@npm:7.0.2"
+"@typescript/typescript-sunos-x64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-sunos-x64@npm:7.1.2"
   conditions: os=sunos & cpu=x64
   languageName: node
   linkType: hard
 
-"@typescript/typescript-win32-arm64@npm:7.0.2":
-  version: 7.0.2
-  resolution: "@typescript/typescript-win32-arm64@npm:7.0.2"
+"@typescript/typescript-win32-arm64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-win32-arm64@npm:7.1.2"
   conditions: os=win32 & cpu=arm64
   languageName: node
   linkType: hard
 
-"@typescript/typescript-win32-x64@npm:7.0.2":
-  version: 7.0.2
-  resolution: "@typescript/typescript-win32-x64@npm:7.0.2"
+"@typescript/typescript-win32-x64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-win32-x64@npm:7.1.2"
   conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
@@ -4560,14 +4560,14 @@ __metadata:
   resolution: "ai-example@workspace:framework/apps/examples/ai"
   dependencies:
     "@alepha/ui": "workspace:*"
-    "@playwright/test": "npm:^1.66.0"
+    "@playwright/test": "npm:^1.66.1"
     "@tailwindcss/vite": "npm:^4.3.5"
     alepha: "workspace:^"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"
     vite: "npm:^8.4.4"
-    wrangler: "npm:^4.175.0"
+    wrangler: "npm:^4.176.0"
   languageName: unknown
   linkType: soft
 
@@ -4588,7 +4588,7 @@ __metadata:
   resolution: "alepha-monorepo@workspace:framework"
   dependencies:
     "@alepha/lore": "workspace:*"
-    "@playwright/test": "npm:^1.66.0"
+    "@playwright/test": "npm:^1.66.1"
     "@types/bun": "npm:^1.4.5"
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.4"
@@ -4597,10 +4597,10 @@ __metadata:
     depcheck: "npm:^1.4.7"
     oxfmt: "npm:^0.83.0"
     oxlint: "npm:^1.98.0"
-    oxlint-tsgolint: "npm:^7.0.2009"
+    oxlint-tsgolint: "npm:^7.1.2000"
     rolldown: "npm:~1.5.1"
     tsdown: "npm:^0.23.10"
-    typescript: "npm:^7.0.2"
+    typescript: "npm:^7.1.2"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
   dependenciesMeta:
@@ -4629,10 +4629,10 @@ __metadata:
   resolution: "alepha@workspace:framework/packages/alepha"
   dependencies:
     "@axe-core/playwright": "npm:^4.14.1"
-    "@cloudflare/workers-types": "npm:^5.20261214.1"
+    "@cloudflare/workers-types": "npm:^5.20261216.1"
     "@faker-js/faker": "npm:^10.6.0"
     "@noble/hashes": "npm:^2.5.0"
-    "@playwright/test": "npm:^1.66.0"
+    "@playwright/test": "npm:^1.66.1"
     "@prometheus-io/client": "npm:^0.16.1"
     "@redis/client": "npm:^6.4.0"
     "@tailwindcss/vite": "npm:^4.3.5"
@@ -4653,25 +4653,25 @@ __metadata:
     drizzle-orm: "npm:1.0.0-rc.6"
     jose: "npm:^6.3.1"
     jsdom: "npm:^31.3.0"
-    magic-string: "npm:^1.5.0"
-    miniflare: "npm:^5.20261210.1"
+    magic-string: "npm:^1.5.1"
+    miniflare: "npm:^5.20261216.0"
     nodemailer: "npm:^10.6.7"
     openid-client: "npm:^6.9.1"
     oxfmt: "npm:^0.83.0"
     oxlint: "npm:^1.98.0"
-    oxlint-tsgolint: "npm:^7.0.2009"
-    playwright-core: "npm:^1.66.0"
+    oxlint-tsgolint: "npm:^7.1.2000"
+    playwright-core: "npm:^1.66.1"
     postgres: "npm:^4.3.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     s3mini: "npm:^1.0.3"
     tailwindcss: "npm:^4.3.5"
-    typescript: "npm:^7.0.2"
+    typescript: "npm:^7.1.2"
     uqr: "npm:^0.1.3"
     vite: "npm:^8.4.4"
     vite-bundle-analyzer: "npm:^1.3.9"
     vitest: "npm:^5.1.2"
-    ws: "npm:^8.23.2"
+    ws: "npm:^8.23.3"
     zod: "npm:^4.6.7"
   peerDependencies:
     "@axe-core/playwright": ^4.14.0
@@ -4930,7 +4930,7 @@ __metadata:
     compression: "npm:^1.8.2"
     express: "npm:^5.3.0"
     helmet: "npm:^9.0.0"
-    miniflare: "npm:^5.20261210.1"
+    miniflare: "npm:^5.20261216.0"
     pino: "npm:^10.4.0"
     vite: "npm:^8.4.4"
     zod: "npm:^4.6.7"
@@ -5886,7 +5886,7 @@ __metadata:
     "@alepha/ui": "workspace:*"
     "@fontsource/jetbrains-mono": "npm:^5.3.1"
     "@fontsource/marcellus": "npm:^5.3.1"
-    "@playwright/test": "npm:^1.66.0"
+    "@playwright/test": "npm:^1.66.1"
     "@tabler/icons-react": "npm:^3.59.0"
     "@tailwindcss/vite": "npm:^4.3.5"
     "@testing-library/dom": "npm:^10.4.2"
@@ -5903,10 +5903,10 @@ __metadata:
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"
-    typescript: "npm:^7.0.2"
+    typescript: "npm:^7.1.2"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
-    wrangler: "npm:^4.175.0"
+    wrangler: "npm:^4.176.0"
   languageName: unknown
   linkType: soft
 
@@ -6149,7 +6149,7 @@ __metadata:
   dependencies:
     ajv: "npm:^8.20.0"
     alepha: "workspace:^"
-    miniflare: "npm:^5.20261210.1"
+    miniflare: "npm:^5.20261216.0"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
   languageName: unknown
@@ -6163,14 +6163,14 @@ __metadata:
     "@axe-core/playwright": "npm:^4.14.1"
     "@lore/plan": "workspace:*"
     "@lore/ship": "workspace:*"
-    "@playwright/test": "npm:^1.66.0"
+    "@playwright/test": "npm:^1.66.1"
     "@types/bun": "npm:^1.4.5"
     "@types/ws": "npm:^8.18.2"
     alepha: "workspace:*"
-    playwright-core: "npm:^1.66.0"
+    playwright-core: "npm:^1.66.1"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
-    ws: "npm:^8.23.2"
+    ws: "npm:^8.23.3"
   languageName: unknown
   linkType: soft
 
@@ -7858,13 +7858,13 @@ __metadata:
   resolution: "lore-monorepo@workspace:lore"
   dependencies:
     "@alepha/lore": "workspace:*"
-    "@playwright/test": "npm:^1.66.0"
+    "@playwright/test": "npm:^1.66.1"
     "@types/bun": "npm:^1.4.5"
     "@types/node": "npm:^26.6.12"
     "@vitest/coverage-v8": "npm:^5.1.2"
     alepha: "workspace:*"
     depcheck: "npm:^1.4.7"
-    typescript: "npm:^7.0.2"
+    typescript: "npm:^7.1.2"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
   dependenciesMeta:
@@ -7896,7 +7896,7 @@ __metadata:
     "@types/react-dom": "npm:^19.3.0"
     "@types/ws": "npm:^8.18.2"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.93.0"
+    lucide-react: "npm:^1.94.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -7905,7 +7905,7 @@ __metadata:
     tsx: "npm:^4.23.16"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
-    ws: "npm:^8.23.2"
+    ws: "npm:^8.23.3"
   languageName: unknown
   linkType: soft
 
@@ -7934,16 +7934,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lucide-react@npm:^1.93.0":
-  version: 1.93.0
-  resolution: "lucide-react@npm:1.93.0"
+"lucide-react@npm:^1.94.0":
+  version: 1.94.0
+  resolution: "lucide-react@npm:1.94.0"
   peerDependencies:
     "@types/react": "*"
     react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/e072455dca992455b08094887aa849d547b9cd2cf12a042fce38a69e2cda9d05a13fb212cb55580a56cc4974adc32617bf22ed5fc6f83f470e42b080450f7c70
+  checksum: 10c0/bc2b318c95e38ecde654872135d0b8826a343162134e2c65e3d799d9f9c364cff994484d232ceb9189bbab7514541fa081833c318f57cf83f17908e503166b10
   languageName: node
   linkType: hard
 
@@ -7965,12 +7965,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"magic-string@npm:^1.1.0, magic-string@npm:^1.4.5, magic-string@npm:^1.5.0":
-  version: 1.5.0
-  resolution: "magic-string@npm:1.5.0"
+"magic-string@npm:^1.1.0, magic-string@npm:^1.4.5, magic-string@npm:^1.5.1":
+  version: 1.5.1
+  resolution: "magic-string@npm:1.5.1"
   dependencies:
     "@jridgewell/sourcemap-codec": "npm:^1.6.0"
-  checksum: 10c0/f0faabd1e35546fa2261f4d8f5e10d9705b6a6744efe1ad7e34e735d60950a12e54f39d1bfe7378015ee2ece7f2c5ef4729e237d4d125f88276f5662368f6cbb
+  checksum: 10c0/814ea2dc38f63d1b40a6ab1084405783d7a511878d469ac5ad1d7fdd6580f626090eaa9bb9d312557e39850c7441da7fa9c2e848d2b6e31f8a2f7f69fa6af102
   languageName: node
   linkType: hard
 
@@ -8653,16 +8653,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"miniflare@npm:5.20261210.1, miniflare@npm:^5.20261210.1":
-  version: 5.20261210.1
-  resolution: "miniflare@npm:5.20261210.1"
+"miniflare@npm:5.20261216.0, miniflare@npm:^5.20261216.0":
+  version: 5.20261216.0
+  resolution: "miniflare@npm:5.20261216.0"
   dependencies:
-    "@cloudflare/workers-types": "npm:5.20261210.1"
+    "@cloudflare/workers-types": "npm:5.20261216.1"
     "@cspotcode/source-map-support": "npm:0.8.1"
     "@types/ws": "npm:8.5.10"
     sharp: "npm:0.35.5"
     undici: "npm:8.13.1"
-    workerd: "npm:1.20261210.1"
+    workerd: "npm:1.20261216.1"
     ws: "npm:8.23.1"
     youch: "npm:4.1.0-beta.10"
     zod: "npm:4.6.6"
@@ -8671,7 +8671,7 @@ __metadata:
   peerDependenciesMeta:
     kerberos:
       optional: true
-  checksum: 10c0/c7c9b11a06f752724b63d122a6640f0f4b823f4e373991eba172671c3d9e5afc7bda773793f9ed9863faf75147acac93e397fb79f8a12b8df07e92f8638eb144
+  checksum: 10c0/167a01ef69aec3407309e39cc15a3bd253d87b95b596f069e0c71fbdaa1b788c8a11192470d7b0d746a7a58f324b26b1abda1c8c8385edb1f59b46e58f83e705
   languageName: node
   linkType: hard
 
@@ -8801,14 +8801,14 @@ __metadata:
     "@capacitor/ios": "npm:9.2.0"
     "@capacitor/splash-screen": "npm:^9.0.2"
     "@capgo/capacitor-updater": "npm:^9.1.4"
-    "@playwright/test": "npm:^1.66.0"
+    "@playwright/test": "npm:^1.66.1"
     "@tailwindcss/vite": "npm:^4.3.5"
     alepha: "workspace:^"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"
     vite: "npm:^8.4.4"
-    wrangler: "npm:^4.175.0"
+    wrangler: "npm:^4.176.0"
   languageName: unknown
   linkType: soft
 
@@ -9051,7 +9051,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "oidc-example@workspace:framework/apps/examples/oidc"
   dependencies:
-    "@playwright/test": "npm:^1.66.0"
+    "@playwright/test": "npm:^1.66.1"
     alepha: "workspace:^"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
@@ -9201,16 +9201,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"oxlint-tsgolint@npm:^7.0.2009":
-  version: 7.0.2009
-  resolution: "oxlint-tsgolint@npm:7.0.2009"
+"oxlint-tsgolint@npm:^7.1.2000":
+  version: 7.1.2000
+  resolution: "oxlint-tsgolint@npm:7.1.2000"
   dependencies:
-    "@oxlint-tsgolint/darwin-arm64": "npm:7.0.2009"
-    "@oxlint-tsgolint/darwin-x64": "npm:7.0.2009"
-    "@oxlint-tsgolint/linux-arm64": "npm:7.0.2009"
-    "@oxlint-tsgolint/linux-x64": "npm:7.0.2009"
-    "@oxlint-tsgolint/win32-arm64": "npm:7.0.2009"
-    "@oxlint-tsgolint/win32-x64": "npm:7.0.2009"
+    "@oxlint-tsgolint/darwin-arm64": "npm:7.1.2000"
+    "@oxlint-tsgolint/darwin-x64": "npm:7.1.2000"
+    "@oxlint-tsgolint/linux-arm64": "npm:7.1.2000"
+    "@oxlint-tsgolint/linux-x64": "npm:7.1.2000"
+    "@oxlint-tsgolint/win32-arm64": "npm:7.1.2000"
+    "@oxlint-tsgolint/win32-x64": "npm:7.1.2000"
   dependenciesMeta:
     "@oxlint-tsgolint/darwin-arm64":
       optional: true
@@ -9226,7 +9226,7 @@ __metadata:
       optional: true
   bin:
     tsgolint: ./bin/tsgolint.js
-  checksum: 10c0/ab4b53edcba1d68ff1fb29c864039c43c1cb1330a49c78c618fd1780ccf74d8c54ac7a6252e986d641b6a8275fb11656f6bcffd5bf679a83f9b0b5b6e847cf61
+  checksum: 10c0/dfb96ac1f1c444cb38fee8d206419ecf84ed02d90233fca09bdc22a220d92c39965d269b501fa30e8f44ec01187c84c46762d8ec31c338cec3841deac69f2ef2
   languageName: node
   linkType: hard
 
@@ -9561,23 +9561,23 @@ __metadata:
   languageName: node
   linkType: hard
 
-"playwright-core@npm:1.66.0, playwright-core@npm:^1.66.0":
-  version: 1.66.0
-  resolution: "playwright-core@npm:1.66.0"
+"playwright-core@npm:1.66.1, playwright-core@npm:^1.66.1":
+  version: 1.66.1
+  resolution: "playwright-core@npm:1.66.1"
   bin:
     playwright-core: cli.js
-  checksum: 10c0/10db7b6261ce140aed0be988c7d461e7c07b3d280f3a1c8b2c08c9fc8adb95ac3b4a211c6a43be1b84f2f373c9fff6a7d43c7df90dd08ae60dc2bdef99a1af5d
+  checksum: 10c0/756f1267b1f2d280dce04b21779852c4f39654f42da74270fa3123145a732c44077574f204f7bbc979e54fac8a75ebbf884372b5e1885f07fc2f763b66d55d9b
   languageName: node
   linkType: hard
 
-"playwright@npm:1.66.0":
-  version: 1.66.0
-  resolution: "playwright@npm:1.66.0"
+"playwright@npm:1.66.1":
+  version: 1.66.1
+  resolution: "playwright@npm:1.66.1"
   dependencies:
-    playwright-core: "npm:1.66.0"
+    playwright-core: "npm:1.66.1"
   bin:
     playwright: cli.js
-  checksum: 10c0/5d1747bb6f1a51cd0b684ee2f9cdd78c4146e166a9e2619066c66b14fbfc76d15faa4bd744c02ca16a3a9d4e4c39c1541e1d6cc84c37116dbaf25d6c68678932
+  checksum: 10c0/e1083bd9909303333a81b134ed51b11d0f8c8784cc3a5625103b0f7c0eb182bdd67802367c8270680de857e63dc52b809016d4a998f480c1ca8f1334bf112456
   languageName: node
   linkType: hard
 
@@ -9989,7 +9989,7 @@ __metadata:
   dependencies:
     alepha: "npm:^0.37.0"
     drizzle-orm: "npm:1.0.0-rc.6"
-    miniflare: "npm:^5.20261210.1"
+    miniflare: "npm:^5.20261216.0"
   languageName: unknown
   linkType: soft
 
@@ -10623,17 +10623,17 @@ __metadata:
     "@alepha/payments-stripe": "workspace:*"
     "@alepha/ui": "workspace:*"
     "@fontsource-variable/archivo": "npm:^5.3.1"
-    "@playwright/test": "npm:^1.66.0"
+    "@playwright/test": "npm:^1.66.1"
     "@tailwindcss/vite": "npm:^4.3.5"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
     alepha: "workspace:^"
-    lucide-react: "npm:^1.93.0"
+    lucide-react: "npm:^1.94.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"
     vite: "npm:^8.4.4"
-    wrangler: "npm:^4.175.0"
+    wrangler: "npm:^4.176.0"
   languageName: unknown
   linkType: soft
 
@@ -10814,12 +10814,12 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "ssr@workspace:framework/apps/examples/ssr"
   dependencies:
-    "@playwright/test": "npm:^1.66.0"
+    "@playwright/test": "npm:^1.66.1"
     alepha: "npm:^0.37.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.4"
-    wrangler: "npm:^4.175.0"
+    wrangler: "npm:^4.176.0"
   languageName: unknown
   linkType: soft
 
@@ -10920,15 +10920,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"stripe@npm:^23.3.0":
-  version: 23.3.0
-  resolution: "stripe@npm:23.3.0"
+"stripe@npm:^23.4.0":
+  version: 23.4.0
+  resolution: "stripe@npm:23.4.0"
   peerDependencies:
     "@types/node": ">=20"
   peerDependenciesMeta:
     "@types/node":
       optional: true
-  checksum: 10c0/a1a0da15d53e6a3f4f3edb60bc5dd7f49bd486a50fef4e461874d0d063431736d143f8b142d12a0af57d9eb6635223430b3934fa079714946068394ad148b35b
+  checksum: 10c0/a44fb9d362034e61842072a8a51939626d687eb4fb887ceaabc5fffbb5b1c5da6da9a86131c85ee6a4679c8ca0b539083af6934893ce2e18bb76da93773c201d
   languageName: node
   linkType: hard
 
@@ -11137,15 +11137,15 @@ __metadata:
   resolution: "totp-example@workspace:framework/apps/examples/totp"
   dependencies:
     "@alepha/ui": "workspace:*"
-    "@playwright/test": "npm:^1.66.0"
+    "@playwright/test": "npm:^1.66.1"
     "@tailwindcss/vite": "npm:^4.3.5"
     alepha: "workspace:^"
-    lucide-react: "npm:^1.93.0"
+    lucide-react: "npm:^1.94.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"
     vite: "npm:^8.4.4"
-    wrangler: "npm:^4.175.0"
+    wrangler: "npm:^4.176.0"
   languageName: unknown
   linkType: soft
 
@@ -11316,32 +11316,35 @@ __metadata:
   languageName: node
   linkType: hard
 
-"typescript@npm:^7.0.2":
-  version: 7.0.2
-  resolution: "typescript@npm:7.0.2"
+"typescript@npm:^7.1.2":
+  version: 7.1.2
+  resolution: "typescript@npm:7.1.2"
   dependencies:
-    "@typescript/typescript-aix-ppc64": "npm:7.0.2"
-    "@typescript/typescript-darwin-arm64": "npm:7.0.2"
-    "@typescript/typescript-darwin-x64": "npm:7.0.2"
-    "@typescript/typescript-freebsd-arm64": "npm:7.0.2"
-    "@typescript/typescript-freebsd-x64": "npm:7.0.2"
-    "@typescript/typescript-linux-arm": "npm:7.0.2"
-    "@typescript/typescript-linux-arm64": "npm:7.0.2"
-    "@typescript/typescript-linux-loong64": "npm:7.0.2"
-    "@typescript/typescript-linux-mips64el": "npm:7.0.2"
-    "@typescript/typescript-linux-ppc64": "npm:7.0.2"
-    "@typescript/typescript-linux-riscv64": "npm:7.0.2"
-    "@typescript/typescript-linux-s390x": "npm:7.0.2"
-    "@typescript/typescript-linux-x64": "npm:7.0.2"
-    "@typescript/typescript-netbsd-arm64": "npm:7.0.2"
-    "@typescript/typescript-netbsd-x64": "npm:7.0.2"
-    "@typescript/typescript-openbsd-arm64": "npm:7.0.2"
-    "@typescript/typescript-openbsd-x64": "npm:7.0.2"
-    "@typescript/typescript-sunos-x64": "npm:7.0.2"
-    "@typescript/typescript-win32-arm64": "npm:7.0.2"
-    "@typescript/typescript-win32-x64": "npm:7.0.2"
+    "@typescript/typescript-aix-ppc64": "npm:7.1.2"
+    "@typescript/typescript-android-arm64": "npm:7.1.2"
+    "@typescript/typescript-darwin-arm64": "npm:7.1.2"
+    "@typescript/typescript-darwin-x64": "npm:7.1.2"
+    "@typescript/typescript-freebsd-arm64": "npm:7.1.2"
+    "@typescript/typescript-freebsd-x64": "npm:7.1.2"
+    "@typescript/typescript-linux-arm": "npm:7.1.2"
+    "@typescript/typescript-linux-arm64": "npm:7.1.2"
+    "@typescript/typescript-linux-loong64": "npm:7.1.2"
+    "@typescript/typescript-linux-mips64el": "npm:7.1.2"
+    "@typescript/typescript-linux-ppc64": "npm:7.1.2"
+    "@typescript/typescript-linux-riscv64": "npm:7.1.2"
+    "@typescript/typescript-linux-s390x": "npm:7.1.2"
+    "@typescript/typescript-linux-x64": "npm:7.1.2"
+    "@typescript/typescript-netbsd-arm64": "npm:7.1.2"
+    "@typescript/typescript-netbsd-x64": "npm:7.1.2"
+    "@typescript/typescript-openbsd-arm64": "npm:7.1.2"
+    "@typescript/typescript-openbsd-x64": "npm:7.1.2"
+    "@typescript/typescript-sunos-x64": "npm:7.1.2"
+    "@typescript/typescript-win32-arm64": "npm:7.1.2"
+    "@typescript/typescript-win32-x64": "npm:7.1.2"
   dependenciesMeta:
     "@typescript/typescript-aix-ppc64":
+      optional: true
+    "@typescript/typescript-android-arm64":
       optional: true
     "@typescript/typescript-darwin-arm64":
       optional: true
@@ -11383,7 +11386,7 @@ __metadata:
       optional: true
   bin:
     tsc: bin/tsc
-  checksum: 10c0/3dcee51ec8c332492325bcdbf7df48b66668751f127e622ae7d41b6c716eb19184424a45e14f7750f50f340232388b69e6287859155f06a5ce2df76f12cb31cf
+  checksum: 10c0/88662f8805c9869218d3b006a4ff760383cb91ffc66f47acd36353582ccea1449b0ee43a814a3299f5af84e6ae3edb2bf09efb1553777780e739daa563e3f33e
   languageName: node
   linkType: hard
 
@@ -11397,32 +11400,35 @@ __metadata:
   languageName: node
   linkType: hard
 
-"typescript@patch:typescript@npm%3A^7.0.2#optional!builtin<compat/typescript>":
-  version: 7.0.2
-  resolution: "typescript@patch:typescript@npm%3A7.0.2#optional!builtin<compat/typescript>::version=7.0.2&hash=3bafbf"
+"typescript@patch:typescript@npm%3A^7.1.2#optional!builtin<compat/typescript>":
+  version: 7.1.2
+  resolution: "typescript@patch:typescript@npm%3A7.1.2#optional!builtin<compat/typescript>::version=7.1.2&hash=3bafbf"
   dependencies:
-    "@typescript/typescript-aix-ppc64": "npm:7.0.2"
-    "@typescript/typescript-darwin-arm64": "npm:7.0.2"
-    "@typescript/typescript-darwin-x64": "npm:7.0.2"
-    "@typescript/typescript-freebsd-arm64": "npm:7.0.2"
-    "@typescript/typescript-freebsd-x64": "npm:7.0.2"
-    "@typescript/typescript-linux-arm": "npm:7.0.2"
-    "@typescript/typescript-linux-arm64": "npm:7.0.2"
-    "@typescript/typescript-linux-loong64": "npm:7.0.2"
-    "@typescript/typescript-linux-mips64el": "npm:7.0.2"
-    "@typescript/typescript-linux-ppc64": "npm:7.0.2"
-    "@typescript/typescript-linux-riscv64": "npm:7.0.2"
-    "@typescript/typescript-linux-s390x": "npm:7.0.2"
-    "@typescript/typescript-linux-x64": "npm:7.0.2"
-    "@typescript/typescript-netbsd-arm64": "npm:7.0.2"
-    "@typescript/typescript-netbsd-x64": "npm:7.0.2"
-    "@typescript/typescript-openbsd-arm64": "npm:7.0.2"
-    "@typescript/typescript-openbsd-x64": "npm:7.0.2"
-    "@typescript/typescript-sunos-x64": "npm:7.0.2"
-    "@typescript/typescript-win32-arm64": "npm:7.0.2"
-    "@typescript/typescript-win32-x64": "npm:7.0.2"
+    "@typescript/typescript-aix-ppc64": "npm:7.1.2"
+    "@typescript/typescript-android-arm64": "npm:7.1.2"
+    "@typescript/typescript-darwin-arm64": "npm:7.1.2"
+    "@typescript/typescript-darwin-x64": "npm:7.1.2"
+    "@typescript/typescript-freebsd-arm64": "npm:7.1.2"
+    "@typescript/typescript-freebsd-x64": "npm:7.1.2"
+    "@typescript/typescript-linux-arm": "npm:7.1.2"
+    "@typescript/typescript-linux-arm64": "npm:7.1.2"
+    "@typescript/typescript-linux-loong64": "npm:7.1.2"
+    "@typescript/typescript-linux-mips64el": "npm:7.1.2"
+    "@typescript/typescript-linux-ppc64": "npm:7.1.2"
+    "@typescript/typescript-linux-riscv64": "npm:7.1.2"
+    "@typescript/typescript-linux-s390x": "npm:7.1.2"
+    "@typescript/typescript-linux-x64": "npm:7.1.2"
+    "@typescript/typescript-netbsd-arm64": "npm:7.1.2"
+    "@typescript/typescript-netbsd-x64": "npm:7.1.2"
+    "@typescript/typescript-openbsd-arm64": "npm:7.1.2"
+    "@typescript/typescript-openbsd-x64": "npm:7.1.2"
+    "@typescript/typescript-sunos-x64": "npm:7.1.2"
+    "@typescript/typescript-win32-arm64": "npm:7.1.2"
+    "@typescript/typescript-win32-x64": "npm:7.1.2"
   dependenciesMeta:
     "@typescript/typescript-aix-ppc64":
+      optional: true
+    "@typescript/typescript-android-arm64":
       optional: true
     "@typescript/typescript-darwin-arm64":
       optional: true
@@ -11464,7 +11470,7 @@ __metadata:
       optional: true
   bin:
     tsc: bin/tsc
-  checksum: 10c0/6b3cdc369cd829d46e00734ea64233ee84419c2825ad8fe408915adde77abced4b7a2401f7eed517d54a7a4f5d1c1869753cb99018df1c2159c761d9f33483a6
+  checksum: 10c0/d76d6b12e9bedfcf47cd52c54362ecb3d11974aeca65cc03b7b58326df3b909990585a9d39625b840b550d21af0811f84ab0ed70e800682c8dd0a93b7affa664
   languageName: node
   linkType: hard
 
@@ -11477,16 +11483,16 @@ __metadata:
     "@fontsource/ibm-plex-mono": "npm:^5.3.2"
     "@fontsource/space-grotesk": "npm:^5.3.1"
     "@fontsource/spectral": "npm:^5.3.1"
-    "@playwright/test": "npm:^1.66.0"
+    "@playwright/test": "npm:^1.66.1"
     "@tailwindcss/vite": "npm:^4.3.5"
     "@types/react": "npm:^19.3.4"
     alepha: "workspace:^"
-    lucide-react: "npm:^1.93.0"
+    lucide-react: "npm:^1.94.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"
     vite: "npm:^8.4.4"
-    wrangler: "npm:^4.175.0"
+    wrangler: "npm:^4.176.0"
   languageName: unknown
   linkType: soft
 
@@ -12021,15 +12027,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"workerd@npm:1.20261210.1":
-  version: 1.20261210.1
-  resolution: "workerd@npm:1.20261210.1"
+"workerd@npm:1.20261216.1":
+  version: 1.20261216.1
+  resolution: "workerd@npm:1.20261216.1"
   dependencies:
-    "@cloudflare/workerd-darwin-64": "npm:1.20261210.1"
-    "@cloudflare/workerd-darwin-arm64": "npm:1.20261210.1"
-    "@cloudflare/workerd-linux-64": "npm:1.20261210.1"
-    "@cloudflare/workerd-linux-arm64": "npm:1.20261210.1"
-    "@cloudflare/workerd-windows-64": "npm:1.20261210.1"
+    "@cloudflare/workerd-darwin-64": "npm:1.20261216.1"
+    "@cloudflare/workerd-darwin-arm64": "npm:1.20261216.1"
+    "@cloudflare/workerd-linux-64": "npm:1.20261216.1"
+    "@cloudflare/workerd-linux-arm64": "npm:1.20261216.1"
+    "@cloudflare/workerd-windows-64": "npm:1.20261216.1"
   dependenciesMeta:
     "@cloudflare/workerd-darwin-64":
       optional: true
@@ -12043,29 +12049,29 @@ __metadata:
       optional: true
   bin:
     workerd: bin/workerd
-  checksum: 10c0/411eb5a296c0683dceb0e03333a6174f4dcd0d9889a241999540c688e9676df193ae0e54c3a030b6663371f3c84ce5fa54e20bcc323f3ac64aefaf6995f897de
+  checksum: 10c0/6891ac582133aa3a2ea443f67576e8017eda575ef38910e719194c731995e1aa3c2e14253f29f1565eb5ed9984be6f6ba774bf4212e8b2e11033872840414f86
   languageName: node
   linkType: hard
 
-"wrangler@npm:^4.175.0":
-  version: 4.175.0
-  resolution: "wrangler@npm:4.175.0"
+"wrangler@npm:^4.176.0":
+  version: 4.176.0
+  resolution: "wrangler@npm:4.176.0"
   dependencies:
     "@cloudflare/kv-asset-handler": "npm:0.5.1"
     "@cloudflare/unenv-preset": "npm:2.16.2"
-    "@cloudflare/workers-types": "npm:5.20261210.1"
-    "@cloudflare/workers-utils": "npm:0.66.0"
+    "@cloudflare/workers-types": "npm:5.20261216.1"
+    "@cloudflare/workers-utils": "npm:0.67.0"
     "@cspotcode/source-map-support": "npm:0.8.1"
     "@types/yargs": "npm:17.0.24"
     cloudflare: "npm:5.2.0"
     devtools-protocol: "npm:0.0.1182435"
     esbuild: "npm:0.28.2"
     fsevents: "npm:2.3.3"
-    miniflare: "npm:5.20261210.1"
+    miniflare: "npm:5.20261216.0"
     path-to-regexp: "npm:6.3.0"
     undici: "npm:8.13.1"
     unenv: "npm:2.0.0-rc.24"
-    workerd: "npm:1.20261210.1"
+    workerd: "npm:1.20261216.1"
   dependenciesMeta:
     fsevents:
       optional: true
@@ -12073,7 +12079,7 @@ __metadata:
     cf-wrangler: ./bin/cf-wrangler.js
     wrangler: ./bin/wrangler.js
     wrangler2: ./bin/wrangler.js
-  checksum: 10c0/63bc4f8f8806860faf91ce60f875baa7d93d116fa28d4b309ebf2eeeaf704e9fbdbdc84bc4c51231d6f669241953078a3d4e7b25651a6ed00e246bca19367b41
+  checksum: 10c0/2699cf17aff043ab2328718e8582c77612a16ecd676babbea4474c2a42713d8cd07ea0eb7ca818c5ed748de3da61f5a2fa9127f0fe414e3daf06fabdd62a9c14
   languageName: node
   linkType: hard
 
@@ -12131,9 +12137,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ws@npm:^8.18.3, ws@npm:^8.20.0, ws@npm:^8.21.0, ws@npm:^8.23.2":
-  version: 8.23.2
-  resolution: "ws@npm:8.23.2"
+"ws@npm:^8.18.3, ws@npm:^8.20.0, ws@npm:^8.21.0, ws@npm:^8.23.3":
+  version: 8.23.3
+  resolution: "ws@npm:8.23.3"
   peerDependencies:
     bufferutil: ^4.0.1
     utf-8-validate: ">=5.0.2"
@@ -12142,7 +12148,7 @@ __metadata:
       optional: true
     utf-8-validate:
       optional: true
-  checksum: 10c0/ed6dbe8af82a68ee3cd4229ad39cd2f292543e179d0625cdb937bcc7aa9ac1978c03379c62656ed1e70c9034ad87daa839b2e2bc835bf3249ec16800addf084e
+  checksum: 10c0/ca3dae11b6a6d2f053b094c5bf3d5ecf870b6ffb871229a0e7222a52859e0e6fc67724e45c357ada3dc8a08bddcee85b38d7551be56df28516926adb4a6e1d75
   languageName: node
   linkType: hard
 

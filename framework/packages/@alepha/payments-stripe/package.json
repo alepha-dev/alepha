@@ -49,13 +49,13 @@
     "build:check": "node ../../../scripts/build-package.ts --check"
   },
   "dependencies": {
-    "stripe": "^23.3.0"
+    "stripe": "^23.4.0"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
     "@types/node": "^26.6.12",
     "alepha": "0.37.0",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"
   },
