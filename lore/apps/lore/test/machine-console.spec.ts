@@ -1,5 +1,7 @@
 import {
   BayReleaseTarget,
+  HostJobs,
+  HostJobService,
   MachineCommandService,
   MachineGaugeSeries,
   MachineService,
@@ -31,6 +33,7 @@ import {
 } from "alepha/api/analytics";
 import { RankService } from "alepha/api/organizations";
 import { AlephaApiUsers } from "alepha/api/users";
+import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
@@ -181,7 +184,10 @@ describe("ProjectMachineController", () => {
     await online(ctx, old.machine.id, "1.3.0");
     await online(ctx, fresh.machine.id, "1.4.0");
 
-    const all = await ctx.api.upgradeAllMachines({ params }, { user: ada });
+    const all = await ctx.api.upgradeAllMachines(
+      { params, body: {} },
+      { user: ada },
+    );
     expect(all.queued).toEqual([{ slug: "old", version: "1.4.0" }]);
     expect(all.skipped.map((it) => it.slug)).toEqual(["away", "fresh"]);
     expect(all.skipped[0]!.reason).toMatch(/not connected/);
@@ -232,7 +238,10 @@ describe("ProjectMachineController", () => {
       "custom",
     );
 
-    const all = await ctx.api.upgradeAllMachines({ params }, { user: ada });
+    const all = await ctx.api.upgradeAllMachines(
+      { params, body: {} },
+      { user: ada },
+    );
     expect(all.queued).toEqual([
       { slug: "older", version: "1.4.0" },
       { slug: "same", version: "1.4.0" },
@@ -254,7 +263,7 @@ describe("ProjectMachineController", () => {
     ).rejects.toThrow(/not a version/);
   });
 
-  it("refuses an upgrade while a job changing code runs, not while one only reads (#Q5301)", async ({
+  it("records a deferred pending upgrade while write jobs run, drains to 0, holds new jobs, supports offline/cancel/replace/upgradeAll, and reopens on ack (#Q5687)", async ({
     expect,
   }) => {
     const ada = await user(ctx, "ada");
@@ -266,35 +275,243 @@ describe("ProjectMachineController", () => {
     );
     const id = minted.machine.id;
     await online(ctx, id, "1.3.0");
-    const job = (lane: "write" | "read") =>
+    await ctx.repos.inventories.create({
+      machineId: id,
+      at: new Date().toISOString(),
+      data: {
+        runners: {
+          user: "bay",
+          asSelf: false,
+          running: [],
+          lanes: { write: 2, read: 2, chat: 2 },
+          tools: [
+            { kind: "agent", name: "claude", found: true, signedIn: true },
+          ],
+        },
+      },
+    });
+    const hostJobs = ctx.alepha.inject(HostJobService);
+    const createJob = (
+      lane: "write" | "read" | "chat",
+      status: "running" | "queued" = "running",
+      workspace = "w",
+    ) =>
       ctx.repos.jobs.create({
         projectId: project.id,
         machineId: id,
         kind: "agent",
-        status: "running",
+        status,
         queuedAt: new Date().toISOString(),
-        input: { workspace: "w", prompt: "p", timeoutSeconds: 60, lane },
+        input: {
+          agent: "claude",
+          hostLogin: true,
+          workspace,
+          prompt: "p",
+          timeoutSeconds: 60,
+          lane,
+        },
       });
 
-    const writer = await job("write");
-    await expect(
-      ctx.api.upgradeMachine({ params, body: {} }, { user: ada }),
-    ).rejects.toThrow(/1 job\(s\) changing code/);
-    const all = await ctx.api.upgradeAllMachines(
-      { params: { projectId: project.id } },
-      { user: ada },
-    );
-    expect(all.skipped).toEqual([
-      { slug: "box", reason: expect.stringMatching(/changing code/) },
-    ]);
-
-    await ctx.repos.jobs.updateById(writer.id, { status: "succeeded" });
-    await job("read");
-    const queued = await ctx.api.upgradeMachine(
+    // 1. Running write job -> upgrade recorded as pending, not refused.
+    const writer = await createJob("write", "running", "w1");
+    const pendingRes = await ctx.api.upgradeMachine(
       { params, body: {} },
       { user: ada },
     );
-    expect(queued.version).toBe("1.4.0");
+    expect(pendingRes).toEqual({ version: "1.4.0", pending: true });
+    expect(
+      await ctx.repos.commands.findMany({
+        where: { machineId: { eq: id }, kind: { eq: "upgrade" } },
+      }),
+    ).toHaveLength(0);
+
+    // Detail & list expose pendingUpgradeVersion.
+    const detailPending = await ctx.api.getMachine({ params }, { user: ada });
+    expect(detailPending.pendingUpgradeVersion).toBe("1.4.0");
+
+    // 2. Replace target version while pending -> updates version, never queues two.
+    const replaced = await ctx.api.upgradeMachine(
+      { params, body: { version: "1.4.1" } },
+      { user: ada },
+    );
+    expect(replaced).toEqual({ version: "1.4.1", pending: true });
+    expect(
+      (await ctx.api.getMachine({ params }, { user: ada }))
+        .pendingUpgradeVersion,
+    ).toBe("1.4.1");
+
+    // 3. New queued top-level job is held while upgrade is pending, whereas
+    // a child job whose parent is already running still dispatches (no deadlock).
+    const waitingJob = await createJob("write", "queued", "w2");
+    await ctx.repos.jobs.updateById(writer.id, {
+      commandId: "00000000-0000-4000-8000-000000000001",
+    });
+    const childJob = await ctx.repos.jobs.create({
+      projectId: project.id,
+      machineId: id,
+      kind: "agent",
+      status: "queued",
+      parentJobId: writer.id,
+      queuedAt: new Date(
+        ctx.alepha.inject(DateTimeProvider).nowMillis(),
+      ).toISOString(),
+      input: {
+        agent: "claude",
+        hostLogin: true,
+        workspace: "w1",
+        prompt: "child",
+        timeoutSeconds: 60,
+        lane: "write",
+      },
+    });
+    await hostJobs.pump(id);
+    expect((await ctx.repos.jobs.getById(waitingJob.id)).status).toBe("queued");
+    const dispatchedChild = await ctx.repos.jobs.getById(childJob.id);
+    expect(dispatchedChild.status).toBe("running");
+    await ctx.alepha.inject(MachineCommandService).ack(id, {
+      type: "ack",
+      id: dispatchedChild.commandId!,
+      status: "done",
+    });
+    await ctx.repos.jobs.updateById(writer.id, { commandId: null as never });
+
+    // 4. upgradeAll reports pending (not skipped) and can cancel all pending.
+    const allPending = await ctx.api.upgradeAllMachines(
+      { params: { projectId: project.id }, body: {} },
+      { user: ada },
+    );
+    expect(allPending.pending).toEqual([{ slug: "box", version: "1.4.0" }]);
+    expect(allPending.skipped).toEqual([]);
+
+    const allCancelled = await ctx.api.upgradeAllMachines(
+      { params: { projectId: project.id }, body: { cancel: true } },
+      { user: ada },
+    );
+    expect(allCancelled.cancelled).toEqual([{ slug: "box", version: "1.4.0" }]);
+    expect(
+      (await ctx.api.getMachine({ params }, { user: ada }))
+        .pendingUpgradeVersion,
+    ).toBeUndefined();
+    // Cancelling reopened the queue immediately so waitingJob dispatched!
+    expect((await ctx.repos.jobs.getById(waitingJob.id)).status).toBe(
+      "running",
+    );
+
+    // 5. Re-pend upgrade, cancel via single machine endpoint, then re-pend and drain offline.
+    await ctx.api.upgradeMachine({ params, body: {} }, { user: ada });
+    const cancelledOne = await ctx.api.upgradeMachine(
+      { params, body: { cancel: true } },
+      { user: ada },
+    );
+    expect(cancelledOne).toEqual({ cancelled: true, version: "1.4.0" });
+
+    // Re-pend while two write jobs run, then take machine offline before they finish.
+    await ctx.api.upgradeMachine({ params, body: {} }, { user: ada });
+    const queuedAfter = await createJob("write", "queued", "w3");
+    const dt = ctx.alepha.inject(DateTimeProvider);
+    const offlineAt = new Date(dt.nowMillis() + 1_000).toISOString();
+    await ctx.repos.machines.updateById(id, {
+      disconnectedAt: offlineAt,
+      offlineSince: offlineAt,
+    });
+    const endJob = async (jobId: string) => {
+      const row = await ctx.repos.jobs.getById(jobId);
+      if (row.commandId) {
+        await ctx.alepha
+          .inject(MachineCommandService)
+          .ack(id, { type: "ack", id: row.commandId, status: "done" });
+      } else {
+        await hostJobs.cancel(jobId);
+      }
+    };
+    await endJob(writer.id);
+    await endJob(waitingJob.id);
+    // Still offline -> pendingUpgradeVersion preserved, no command sent yet.
+    expect((await ctx.repos.machines.getById(id)).pendingUpgradeVersion).toBe(
+      "1.4.0",
+    );
+    expect(
+      await ctx.repos.commands.findMany({
+        where: { machineId: { eq: id }, kind: { eq: "upgrade" } },
+      }),
+    ).toHaveLength(0);
+    expect((await ctx.repos.jobs.getById(queuedAfter.id)).status).toBe(
+      "queued",
+    );
+
+    // 6. Machine reconnects (online + machine:hello) -> upgrade sent once idle!
+    const backAt = new Date(dt.nowMillis() + 2_000).toISOString();
+    await ctx.repos.machines.updateById(id, {
+      connectedAt: backAt,
+      lastSeenAt: backAt,
+      offlineSince: null as never,
+      version: "1.3.0",
+    });
+    await ctx.alepha.events.emit("machine:hello", { machineId: id });
+    const upgradeCmds = await ctx.repos.commands.findMany({
+      where: { machineId: { eq: id }, kind: { eq: "upgrade" } },
+    });
+    expect(upgradeCmds).toHaveLength(1);
+    expect(upgradeCmds[0]!.payload.version).toBe("1.4.0");
+    expect(
+      (await ctx.repos.machines.getById(id)).pendingUpgradeVersion,
+    ).toBeUndefined();
+    // AgentHostRef marks machine stopping while the upgrade command is open,
+    // so CI scheduler does not claim queued runs onto it during upgrade.
+    const hostJobsPort = ctx.alepha.inject(HostJobs);
+    const hostsWhileUpgrading = await hostJobsPort.agentHosts(project.id);
+    expect(hostsWhileUpgrading.find((h) => h.id === id)?.stopping).toBe(true);
+    // Queued job is still held while upgrade command is open.
+    await hostJobs.pump(id);
+    expect((await ctx.repos.jobs.getById(queuedAfter.id)).status).toBe(
+      "queued",
+    );
+
+    // 7. New Bay acks upgrade done -> queue reopens, stopping clears, and
+    // machine:inventory wakes external schedulers (CI).
+    const inventoryEvents: string[] = [];
+    ctx.alepha.events.on("machine:inventory", ({ machineId }) => {
+      inventoryEvents.push(machineId);
+    });
+    await ctx.alepha
+      .inject(MachineCommandService)
+      .ack(id, { type: "ack", id: upgradeCmds[0]!.id, status: "done" });
+    expect((await ctx.repos.jobs.getById(queuedAfter.id)).status).toBe(
+      "running",
+    );
+    expect(inventoryEvents).toContain(id);
+    const hostsAfterAck = await hostJobsPort.agentHosts(project.id);
+    expect(hostsAfterAck.find((h) => h.id === id)?.stopping).toBeUndefined();
+
+    // 8. Drain to 0 while online -> last write job ending sends upgrade immediately!
+    await endJob(queuedAfter.id);
+    await ctx.repos.machines.updateById(id, { version: "1.3.0" });
+    const onlineWriter = await createJob("write", "running", "w-online");
+    const onlinePending = await ctx.api.upgradeMachine(
+      { params, body: {} },
+      { user: ada },
+    );
+    expect(onlinePending).toEqual({ version: "1.4.0", pending: true });
+    await endJob(onlineWriter.id);
+    const afterOnlineDrain = await ctx.repos.commands.findMany({
+      where: { machineId: { eq: id }, kind: { eq: "upgrade" } },
+    });
+    expect(afterOnlineDrain).toHaveLength(2);
+    await ctx.alepha
+      .inject(MachineCommandService)
+      .ack(id, { type: "ack", id: afterOnlineDrain[1]!.id, status: "done" });
+
+    // 9. Read/chat jobs do NOT defer an upgrade: sent immediately when 0 write jobs run.
+    await ctx.repos.machines.updateById(id, { version: "1.3.0" });
+    await createJob("read", "running", "r1");
+    await createJob("chat", "running", "c1");
+    const immediate = await ctx.api.upgradeMachine(
+      { params, body: {} },
+      { user: ada },
+    );
+    expect(immediate.pending).toBe(false);
+    expect(immediate.commandId).toBeTruthy();
+    expect(immediate.version).toBe("1.4.0");
   });
 
   it("queues a Bay restart, refused offline and under a running job, and reads an older Bay's refusal as needing an upgrade (#Q5284)", async ({
@@ -783,7 +1000,7 @@ describe("ProjectMachineController", () => {
       ),
     ).rejects.toThrow(ForbiddenError);
     await expect(
-      ctx.api.upgradeAllMachines({ params }, { user: grace }),
+      ctx.api.upgradeAllMachines({ params, body: {} }, { user: grace }),
     ).rejects.toThrow(ForbiddenError);
     await expect(
       ctx.api.deleteMachine(

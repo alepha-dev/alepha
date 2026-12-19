@@ -1,5 +1,6 @@
-import { Badge } from "@alepha/ui";
+import { Badge, Button, useToast } from "@alepha/ui";
 import { PlateLayout } from "@alepha/ui/shell";
+import { useAction } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import {
   Link,
@@ -31,10 +32,28 @@ import { useMachine } from "./useMachine.ts";
  */
 const MachineLayout = () => {
   const { tr } = useI18n();
+  const toaster = useToast();
   const router = useRouter();
   const routerState = useRouterState();
-  const { machine, project, runners, slug } = useMachine();
+  const { api, machine, project, refetch, runners, slug } = useMachine();
   const projectSlug = project?.slug ?? "";
+
+  const cancelUpgrade = useAction<[], void>(
+    {
+      handler: async () => {
+        if (!project || !machine) return;
+        await api.upgradeMachine({
+          params: { projectId: project.id, machine: machine.id },
+          body: { cancel: true },
+        });
+        await refetch();
+        toaster.success(
+          tr("machines.toast.upgradeCancelled", { args: [machine.slug] }),
+        );
+      },
+    },
+    [api, machine, project, refetch, toaster, tr],
+  );
 
   const tabs = useMemo(
     () =>
@@ -80,6 +99,29 @@ const MachineLayout = () => {
             {machine.version && (
               <span className="text-muted-foreground font-mono text-xs">
                 {`Bay ${machine.version}`}
+              </span>
+            )}
+            {machine.pendingUpgradeVersion && (
+              <span className="inline-flex items-center gap-2">
+                <Badge
+                  variant="tint"
+                  tone="warning"
+                  data-testid="machine-upgrade-pending"
+                >
+                  {`${tr("machines.state.upgradePending")} (Bay ${machine.pendingUpgradeVersion})`}
+                </Badge>
+                {machine.home && machine.can.update && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outlined"
+                    loading={cancelUpgrade.loading}
+                    onClick={() => void cancelUpgrade.run()}
+                    data-testid="machine-upgrade-cancel-header"
+                  >
+                    {tr("machines.action.cancelUpgrade")}
+                  </Button>
+                )}
               </span>
             )}
             {projectSlug && (

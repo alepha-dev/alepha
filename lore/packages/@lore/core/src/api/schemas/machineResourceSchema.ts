@@ -146,6 +146,15 @@ export const machineResourceSchema = z.object({
   targetVersion: z.string().optional(),
   /** Whether the machine runs an older Bay than {@link targetVersion}. */
   upgradable: z.boolean(),
+  /**
+   * Deferred Bay upgrade target version waiting for running write jobs to
+   * finish (#Q5687).
+   */
+  pendingUpgradeVersion: z.string().optional(),
+  /**
+   * When the deferred upgrade was requested (#Q5687).
+   */
+  pendingUpgradeAt: z.string().optional(),
   configRevision: z.integer().optional(),
   configAckRevision: z.integer().optional(),
   configError: z.string().optional(),
@@ -264,9 +273,17 @@ export const machineMetricsSchema = z.object({
 
 export type MachineMetricsResource = Infer<typeof machineMetricsSchema>;
 
-/** The answer to "upgrade every machine": who was sent it, who was not. */
+/**
+ * The answer to "upgrade every machine": who was sent it, who waits, who was not.
+ */
 export const machineUpgradeAllSchema = z.object({
   queued: z.array(z.object({ slug: z.string(), version: z.string() })),
+  pending: z
+    .array(z.object({ slug: z.string(), version: z.string() }))
+    .default([]),
+  cancelled: z
+    .array(z.object({ slug: z.string(), version: z.string() }))
+    .optional(),
   skipped: z.array(z.object({ slug: z.string(), reason: z.string() })),
 });
 
