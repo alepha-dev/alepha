@@ -8,6 +8,7 @@ import { useI18n } from "alepha/react/i18n";
 import type { MachineDetail } from "../../../../api/schemas/machineResourceSchema.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import { useUserProjects } from "../account/useUserProjects.ts";
+import { ProjectIcon } from "../shared/ProjectIcon.tsx";
 import { machineLendFormSchema } from "./machineLendFormSchema.ts";
 import { useMachine } from "./useMachine.ts";
 
@@ -31,8 +32,8 @@ const MachineSharingSection = (props: MachineSharingSectionProps) => {
   const lent = props.machine.projectIds.filter(
     (id) => id !== props.machine.homeProjectId,
   );
-  const titleOf = (id: number) =>
-    projects.find((it) => it.id === id)?.title ?? `#${id}`;
+  const projectOf = (id: number) => projects.find((it) => it.id === id);
+  const titleOf = (id: number) => projectOf(id)?.title ?? `#${id}`;
   const choices = projects.filter(
     (it) =>
       it.id !== props.machine.homeProjectId &&
@@ -88,26 +89,45 @@ const MachineSharingSection = (props: MachineSharingSectionProps) => {
       {lent.length === 0 && (
         <SettingsRow label={tr("machine.settings.lending.none")} />
       )}
-      {lent.map((id) => (
-        <SettingsRow key={id} label={titleOf(id)}>
-          {props.machine.can.lend && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outlined"
-              loading={unlend.loading}
-              disabled={busy}
-              aria-label={tr("machine.settings.unlend", {
-                args: [titleOf(id)],
-              })}
-              onClick={() => void unlend.run(id)}
-              data-testid="machine-unlend"
-            >
-              {tr("machine.settings.unlend.short")}
-            </Button>
-          )}
-        </SettingsRow>
-      ))}
+      {lent.map((id) => {
+        const target = projectOf(id);
+        return (
+          <SettingsRow
+            key={id}
+            label={
+              <span
+                className="inline-flex items-center gap-2"
+                data-testid={`machine-shared-project-${id}`}
+              >
+                <ProjectIcon
+                  fileId={target?.icon}
+                  title={target?.title}
+                  seed={target?.slug}
+                  className="size-6"
+                />
+                <span>{target?.title ?? `#${id}`}</span>
+              </span>
+            }
+          >
+            {props.machine.can.lend && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outlined"
+                loading={unlend.loading}
+                disabled={busy}
+                aria-label={tr("machine.settings.unlend", {
+                  args: [titleOf(id)],
+                })}
+                onClick={() => void unlend.run(id)}
+                data-testid="machine-unlend"
+              >
+                {tr("machine.settings.unlend.short")}
+              </Button>
+            )}
+          </SettingsRow>
+        );
+      })}
       {props.machine.can.lend && choices.length > 0 && (
         <SettingsRow label={tr("machine.settings.lend.to")}>
           <div className="flex flex-wrap items-end gap-2">
@@ -121,6 +141,14 @@ const MachineSharingSection = (props: MachineSharingSectionProps) => {
               items={choices.map((it) => ({
                 value: String(it.id),
                 label: it.title,
+                icon: (
+                  <ProjectIcon
+                    fileId={it.icon}
+                    title={it.title}
+                    seed={it.slug}
+                    className="size-5"
+                  />
+                ),
               }))}
             />
             <Button
