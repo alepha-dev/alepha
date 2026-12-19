@@ -307,14 +307,83 @@ describe("AssistantComposer", () => {
     });
     expect(input.disabled).toBe(true);
     expect(screen.queryByTestId("assistant-composer-more")).toBeNull();
+    const permissionNotice = screen.getByTestId("assistant-readonly-notice");
+    expect(permissionNotice.textContent).toContain("quest:update");
+    expect(input.placeholder).toBe("");
+
+    const reset = async () => {
+      await alepha?.stop();
+      alepha = undefined;
+      document.body.innerHTML = "";
+    };
+
+    // Queued Job session: shows the queued notice once in the strip, not repeated in placeholder (#Q5666).
+    await reset();
+    const queuedView = await mount({
+      busy: true,
+      agentId: "job",
+      session: {
+        agent: "job",
+        runner: "claude",
+        model: "claude-sonnet-4-5",
+        availableModels: [],
+        source: "write",
+        defaultSource: "write",
+        sourceOverride: null,
+        modelOverride: null,
+        skills: [],
+        warm: false,
+        activeStatus: "running",
+        hostJob: {
+          id: "00000000-0000-4000-8000-0000000000a4",
+          status: "queued",
+          queuedAt: "2026-12-18T10:00:00.000Z",
+          canSteer: true,
+          steerPermission: "prompt:run",
+        },
+      },
+    });
+    expect(queuedView.input.disabled).toBe(true);
     expect(
       screen.getByTestId("assistant-readonly-notice").textContent,
-    ).toContain("quest:update");
+    ).toContain("Waiting for the job to start");
+    expect(queuedView.input.placeholder).toBe("");
+
+    // Running non-pokeable Job session: shows the notice once in the strip, not repeated in placeholder (#Q5666).
+    await reset();
+    const nonPokeableView = await mount({
+      busy: true,
+      agentId: "job",
+      session: {
+        agent: "job",
+        runner: "claude",
+        model: "claude-sonnet-4-5",
+        availableModels: [],
+        source: "write",
+        defaultSource: "write",
+        sourceOverride: null,
+        modelOverride: null,
+        skills: [],
+        warm: true,
+        activeStatus: "running",
+        hostJob: {
+          id: "00000000-0000-4000-8000-0000000000a5",
+          status: "running",
+          queuedAt: "2026-12-18T10:00:00.000Z",
+          pokeable: false,
+          canSteer: true,
+          steerPermission: "prompt:run",
+        },
+      },
+    });
+    expect(nonPokeableView.input.disabled).toBe(true);
+    expect(
+      screen.getByTestId("assistant-readonly-notice").textContent,
+    ).toContain("does not accept mid-run messages");
+    expect(nonPokeableView.input.placeholder).toBe("");
 
     // Ended Job session with `canSteer: true` accepts a reply to resume.
-    await alepha?.stop();
-    alepha = undefined;
-    document.body.innerHTML = "";
+    await reset();
     const resumed: string[] = [];
     const second = await mount({
       busy: false,
