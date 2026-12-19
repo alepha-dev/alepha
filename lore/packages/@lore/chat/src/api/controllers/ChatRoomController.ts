@@ -190,6 +190,19 @@ export class ChatRoomController {
       ),
   });
 
+  deleteChatRoom = $action({
+    method: "DELETE",
+    path: "/projects/:projectId/chat/rooms/:roomId",
+    use: [this.ownsProject("chat:write")],
+    description:
+      "Permanently delete a room and its messages. Its creator, or chat:manage.",
+    schema: { params: this.roomParams, response: okSchema },
+    handler: async ({ params, user }) => {
+      await this.service.delete(params.projectId, params.roomId, user!.id);
+      return { ok: true };
+    },
+  });
+
   joinChatRoom = $action({
     method: "POST",
     path: "/projects/:projectId/chat/rooms/:roomId/join",
