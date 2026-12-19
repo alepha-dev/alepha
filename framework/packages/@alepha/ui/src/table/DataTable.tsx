@@ -877,11 +877,13 @@ export const DataTable = <
           lose it, and then the rows close the panel themselves.
         */}
       <div
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll region must take focus for the keyboard to scroll it (WCAG 2.1.1); the lint rule does not know scroll containers
+        tabIndex={0}
         className={cn(
           // `bg-card`: the rows are content between the chrome bands, and
           // keep their own surface on a muted page (a Plate's body) instead
           // of taking the chrome's colour through a transparent panel.
-          "bg-card flex min-h-0 flex-1 flex-col overflow-auto rounded-md border",
+          "bg-card focus-visible:ring-ring/50 flex min-h-0 flex-1 flex-col overflow-auto rounded-md border outline-none focus-visible:ring-[3px] focus-visible:ring-inset",
           (showToolbar || showSummary || showMobilePresets) &&
             "-mt-2 rounded-t-none border-t-0",
           showFooter ? "rounded-b-none border-b-0" : squareRight?.bottom,

@@ -1,5 +1,4 @@
 import { Badge } from "@alepha/ui";
-import { AccountPage } from "@alepha/ui/account";
 import { DateTimeProvider } from "alepha/datetime";
 import { ClientOnly, useClient, useInject, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -53,14 +52,14 @@ const MachineRunners = () => {
   }
   if (!runners) {
     return (
-      <AccountPage variant="form" className="max-w-5xl gap-4">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 md:p-6">
         <p
           className="text-muted-foreground text-sm"
           data-testid="machine-runners-empty"
         >
           {tr("machine.runners.empty")}
         </p>
-      </AccountPage>
+      </div>
     );
   }
   const tools = runners.tools ?? [];

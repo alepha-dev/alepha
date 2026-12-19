@@ -1,5 +1,4 @@
 import { Card, CardContent, TimeAgo } from "@alepha/ui";
-import { AccountPage } from "@alepha/ui/account";
 import { useI18n } from "alepha/react/i18n";
 import type { ReactNode } from "react";
 
@@ -84,7 +83,7 @@ const MachineOverview = () => {
     ],
   ];
   return (
-    <AccountPage variant="form" className="max-w-5xl gap-4">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 md:p-6">
       {machine.configError && (
         <Card>
           <CardContent className="text-danger-text text-sm">
@@ -130,7 +129,7 @@ const MachineOverview = () => {
           ))}
         </CardContent>
       </Card>
-    </AccountPage>
+    </div>
   );
 };
 
