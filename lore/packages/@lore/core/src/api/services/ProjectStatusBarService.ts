@@ -287,7 +287,10 @@ export class ProjectStatusBarService {
     ).length;
 
     const baseUrl = connection.baseUrl.replace(/\/+$/, "");
-    const repositoryUrl = `${baseUrl}/${connection.fullPath}`;
+    const repositoryUrl =
+      connection.codeProvider === "lore"
+        ? `${baseUrl}/${connection.owner}/code`
+        : `${baseUrl}/${connection.fullPath}`;
 
     return {
       source: connection.codeProvider,

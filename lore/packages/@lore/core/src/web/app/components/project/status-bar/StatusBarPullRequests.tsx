@@ -110,6 +110,7 @@ const StatusBarPullRequests = (props: StatusBarPullRequestsProps) => {
   const tone =
     data.failingCount > 0 ? "danger" : data.landingBusy ? "warning" : "default";
 
+  const isLore = data.source === "lore";
   const pullsHref = data.repositoryUrl
     ? data.source === "gitlab"
       ? `${data.repositoryUrl}/-/merge_requests`
@@ -176,16 +177,35 @@ const StatusBarPullRequests = (props: StatusBarPullRequestsProps) => {
             >
               <LoaderCircle className="size-3 motion-safe:animate-spin" />
               {data.landingPrUrl && data.landingPrNumber ? (
-                <a
-                  href={data.landingPrUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:underline"
-                >
-                  {tr("statusBar.prs.landingVia", {
-                    args: [String(data.landingPrNumber)],
-                  })}
-                </a>
+                isLore ? (
+                  <Link
+                    href={
+                      projectSlug
+                        ? `/${projectSlug}/code/pulls/${data.landingPrNumber}`
+                        : internalPathname(data.landingPrUrl)
+                    }
+                    onClick={() => setOpen(false)}
+                    className="hover:underline"
+                    data-testid="status-bar-prs-landing-link"
+                  >
+                    {tr("statusBar.prs.landingVia", {
+                      args: [String(data.landingPrNumber)],
+                    })}
+                  </Link>
+                ) : (
+                  <a
+                    href={data.landingPrUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setOpen(false)}
+                    className="hover:underline"
+                    data-testid="status-bar-prs-landing-link"
+                  >
+                    {tr("statusBar.prs.landingVia", {
+                      args: [String(data.landingPrNumber)],
+                    })}
+                  </a>
+                )
               ) : (
                 tr("statusBar.prs.landing")
               )}
@@ -228,18 +248,37 @@ const StatusBarPullRequests = (props: StatusBarPullRequestsProps) => {
                   )}
                 </span>
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <a
-                    href={pr.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={`#${pr.number} ${pr.title}`}
-                    className="hover:text-primary flex min-w-0 items-center gap-1 text-xs font-medium"
-                  >
-                    <span className="text-muted-foreground shrink-0 font-mono">
-                      #{pr.number}
-                    </span>
-                    <span className="min-w-0 truncate">{pr.title}</span>
-                  </a>
+                  {isLore ? (
+                    <Link
+                      href={
+                        projectSlug
+                          ? `/${projectSlug}/code/pulls/${pr.number}`
+                          : internalPathname(pr.url)
+                      }
+                      onClick={() => setOpen(false)}
+                      title={`#${pr.number} ${pr.title}`}
+                      className="hover:text-primary flex min-w-0 items-center gap-1 text-xs font-medium"
+                    >
+                      <span className="text-muted-foreground shrink-0 font-mono">
+                        #{pr.number}
+                      </span>
+                      <span className="min-w-0 truncate">{pr.title}</span>
+                    </Link>
+                  ) : (
+                    <a
+                      href={pr.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setOpen(false)}
+                      title={`#${pr.number} ${pr.title}`}
+                      className="hover:text-primary flex min-w-0 items-center gap-1 text-xs font-medium"
+                    >
+                      <span className="text-muted-foreground shrink-0 font-mono">
+                        #{pr.number}
+                      </span>
+                      <span className="min-w-0 truncate">{pr.title}</span>
+                    </a>
+                  )}
                   <div className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-[11px]">
                     <span className="inline-flex max-w-44 items-center gap-1 truncate font-mono">
                       <GitBranch className="size-2.5 shrink-0" />
@@ -377,22 +416,49 @@ const StatusBarPullRequests = (props: StatusBarPullRequestsProps) => {
             </li>
           ))}
         </ul>
-        {pullsHref && (
-          <a
-            href={pullsHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => setOpen(false)}
-            className="text-muted-foreground hover:text-foreground flex items-center justify-center gap-1 border-t px-3 py-1.5 text-xs transition-colors"
-            data-testid="status-bar-prs-all"
-          >
-            {tr("statusBar.prs.viewOnForge")}
-            <ArrowUpRight className="size-3" />
-          </a>
-        )}
+        {pullsHref &&
+          (isLore ? (
+            <Link
+              href={internalPathname(pullsHref)}
+              onClick={() => setOpen(false)}
+              className="text-muted-foreground hover:text-foreground flex items-center justify-center gap-1 border-t px-3 py-1.5 text-xs transition-colors"
+              data-testid="status-bar-prs-all"
+            >
+              {tr("statusBar.prs.viewOnForge")}
+              <ArrowUpRight className="size-3" />
+            </Link>
+          ) : (
+            <a
+              href={pullsHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setOpen(false)}
+              className="text-muted-foreground hover:text-foreground flex items-center justify-center gap-1 border-t px-3 py-1.5 text-xs transition-colors"
+              data-testid="status-bar-prs-all"
+            >
+              {tr("statusBar.prs.viewOnForge")}
+              <ArrowUpRight className="size-3" />
+            </a>
+          ))}
       </PopoverContent>
     </Popover>
   );
 };
 
 export default StatusBarPullRequests;
+
+/**
+ * Strip the origin from an absolute Lore URL so Alepha Router `<Link>` can
+ * navigate in-app without opening a new tab (#Q5689).
+ */
+const internalPathname = (url: string): string => {
+  if (/^https?:\/\//i.test(url)) {
+    try {
+      const parsed = new URL(url);
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    } catch {
+      return url;
+    }
+  }
+  return url;
+};

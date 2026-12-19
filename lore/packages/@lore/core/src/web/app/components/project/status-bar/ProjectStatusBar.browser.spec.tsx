@@ -558,4 +558,141 @@ describe("ProjectStatusBar", () => {
       "status-bar-machines",
     ]);
   });
+
+  it("navigates in-app without target=_blank and closes popover for Lore PRs (#Q5689)", async ({
+    expect,
+  }) => {
+    apiState.payload = {
+      pullRequests: {
+        source: "lore",
+        repository: "acme/acme",
+        repositoryUrl: "https://lore.alepha.app/acme/code",
+        openCount: 1,
+        draftCount: 0,
+        total: 1,
+        failingCount: 0,
+        readyCount: 1,
+        canLand: true,
+        landingBusy: true,
+        landingPrNumber: 99,
+        landingPrUrl: "https://lore.alepha.app/acme/code/pulls/99",
+        items: [
+          {
+            number: 12,
+            title: "In-app PR link",
+            url: "https://lore.alepha.app/acme/code/pulls/12",
+            state: "open",
+            checks: "passing",
+            review: "none",
+            headRef: "feat/in-app",
+            baseRef: "main",
+            canLand: true,
+          },
+        ],
+      },
+    };
+
+    await mount();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("status-bar-prs")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByTestId("status-bar-prs"));
+    await waitFor(() => {
+      expect(screen.getByTestId("status-bar-prs-popover")).toBeTruthy();
+    });
+
+    const landingLink = screen.getByTestId(
+      "status-bar-prs-landing-link",
+    ) as HTMLAnchorElement;
+    expect(landingLink.getAttribute("href")).toBe("/acme/code/pulls/99");
+    expect(landingLink.getAttribute("target")).toBeNull();
+
+    const itemRow = screen.getByTestId("status-bar-pr-12");
+    const itemLink = itemRow.querySelector("a") as HTMLAnchorElement;
+    expect(itemLink.getAttribute("href")).toBe("/acme/code/pulls/12");
+    expect(itemLink.getAttribute("target")).toBeNull();
+
+    const allLink = screen.getByTestId(
+      "status-bar-prs-all",
+    ) as HTMLAnchorElement;
+    expect(allLink.getAttribute("href")).toBe("/acme/code/pulls");
+    expect(allLink.getAttribute("target")).toBeNull();
+
+    // Clicking an in-app Lore PR link closes the popover.
+    fireEvent.click(itemLink);
+    await waitFor(() => {
+      expect(screen.queryByTestId("status-bar-prs-popover")).toBeNull();
+    });
+  });
+
+  it("keeps target=_blank and external URLs for GitHub and GitLab PRs (#Q5689)", async ({
+    expect,
+  }) => {
+    apiState.payload = {
+      pullRequests: {
+        source: "gitlab",
+        repository: "acme/app",
+        repositoryUrl: "https://gitlab.com/acme/app",
+        openCount: 1,
+        draftCount: 0,
+        total: 1,
+        failingCount: 0,
+        readyCount: 1,
+        canLand: true,
+        landingBusy: true,
+        landingPrNumber: 77,
+        landingPrUrl: "https://gitlab.com/acme/app/-/merge_requests/77",
+        items: [
+          {
+            number: 5,
+            title: "External MR link",
+            url: "https://gitlab.com/acme/app/-/merge_requests/5",
+            state: "open",
+            checks: "passing",
+            review: "none",
+            headRef: "feat/external",
+            baseRef: "main",
+            canLand: true,
+          },
+        ],
+      },
+    };
+
+    await mount();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("status-bar-prs")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByTestId("status-bar-prs"));
+    await waitFor(() => {
+      expect(screen.getByTestId("status-bar-prs-popover")).toBeTruthy();
+    });
+
+    const landingLink = screen.getByTestId(
+      "status-bar-prs-landing-link",
+    ) as HTMLAnchorElement;
+    expect(landingLink.getAttribute("href")).toBe(
+      "https://gitlab.com/acme/app/-/merge_requests/77",
+    );
+    expect(landingLink.getAttribute("target")).toBe("_blank");
+    expect(landingLink.getAttribute("rel")).toBe("noopener noreferrer");
+
+    const itemRow = screen.getByTestId("status-bar-pr-5");
+    const itemLink = itemRow.querySelector("a") as HTMLAnchorElement;
+    expect(itemLink.getAttribute("href")).toBe(
+      "https://gitlab.com/acme/app/-/merge_requests/5",
+    );
+    expect(itemLink.getAttribute("target")).toBe("_blank");
+    expect(itemLink.getAttribute("rel")).toBe("noopener noreferrer");
+
+    const allLink = screen.getByTestId(
+      "status-bar-prs-all",
+    ) as HTMLAnchorElement;
+    expect(allLink.getAttribute("href")).toBe(
+      "https://gitlab.com/acme/app/-/merge_requests",
+    );
+    expect(allLink.getAttribute("target")).toBe("_blank");
+    expect(allLink.getAttribute("rel")).toBe("noopener noreferrer");
+  });
 });
