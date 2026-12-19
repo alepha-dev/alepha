@@ -833,10 +833,54 @@ jobs:
           NODE_OPTIONS: --report-on-signal --report-directory=${{ runner.temp }}/node-reports
           HANG_REPORT_DIR: ${{ runner.temp }}/node-reports
 
+      - name: Read Pinned Bay Bun Version
+        id: bay-bun
+        working-directory: .
+        run: |
+          version="$(node -p "require('./bay/package.json').bay.bun")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          case "$(uname -m)" in
+            x86_64 | amd64) asset="bun-linux-x64-baseline" ;;
+            aarch64 | arm64) asset="bun-linux-aarch64" ;;
+            *) echo "Unsupported arch: $(uname -m)" >&2; exit 1 ;;
+          esac
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Pinned Bun Release Assets
+        id: cache-bay-bun
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bay-bun-releases/bun-v${{ steps.bay-bun.outputs.version }}
+          key: bay-bun-releases-${{ runner.os }}-${{ runner.arch }}-${{ steps.bay-bun.outputs.version }}
+
+      - name: Download Pinned Bun Release Assets
+        if: steps.cache-bay-bun.outputs.cache-hit != 'true'
+        working-directory: .
+        env:
+          BUN_VERSION: ${{ steps.bay-bun.outputs.version }}
+          ASSET: ${{ steps.bay-bun.outputs.asset }}
+          CACHE_DIR: ${{ runner.temp }}/bay-bun-releases
+        run: |
+          dir="$CACHE_DIR/bun-v$BUN_VERSION"
+          mkdir -p "$dir"
+          base="https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION"
+          curl -fsSL --connect-timeout 15 --speed-time 30 --speed-limit 1024 --retry 5 --retry-delay 2 --retry-connrefused \
+            "$base/SHASUMS256.txt" -o "$dir/SHASUMS256.txt"
+          curl -fsSL --connect-timeout 15 --speed-time 30 --speed-limit 1024 --retry 5 --retry-delay 2 --retry-connrefused \
+            "$base/$ASSET.zip" -o "$dir/$ASSET.zip"
+          expected="$(grep " $ASSET.zip\$" "$dir/SHASUMS256.txt" | cut -d' ' -f1)"
+          actual="$(sha256sum "$dir/$ASSET.zip" | cut -d' ' -f1)"
+          if [ -z "$expected" ] || [ "$actual" != "$expected" ]; then
+            echo "Checksum mismatch for $ASSET.zip (got $actual, expected $expected)" >&2
+            rm -rf "$dir"
+            exit 1
+          fi
+
       - name: Run Machine E2E Tests
         timeout-minutes: 18
         env:
           E2E_LOG_DIR: ${{ runner.temp }}/e2e-machine-logs
+          BAY_BUN_CACHE_DIR: ${{ runner.temp }}/bay-bun-releases
         run: yarn e2e-machine
 
       - name: Capture Failure Diagnostics

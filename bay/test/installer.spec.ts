@@ -73,6 +73,26 @@ describe("install.sh", () => {
     ).toEqual(["install", "--user", "--version", "1.0.0"]);
   }, 60_000);
 
+  it("retries transient failures when downloading Bun release assets (#Q5624)", async () => {
+    release = await fakeRelease([{ version: "1.0.0", bun: BUN_VERSION }], {
+      transientBunFailures: 1,
+    });
+    const run = await runScript({
+      BAY_REGISTRY: release.registry,
+      BAY_BUN_RELEASES: release.buns,
+      BAY_VERSION: "1.0.0",
+    });
+    expect(run.err).not.toContain("install.sh:");
+    expect(run.code).toBe(0);
+    expect(
+      existsSync(join(run.home, "prefix", "bun", BUN_VERSION, "bun")),
+    ).toBe(true);
+    expect(
+      release.requests.filter((p) => p.endsWith("/SHASUMS256.txt")).length,
+    ).toBe(2);
+    expect(release.requests.filter((p) => p.endsWith(".zip")).length).toBe(2);
+  }, 60_000);
+
   it("refuses a Bun zip that does not match SHASUMS256.txt", async () => {
     release = await fakeRelease([{ version: "1.0.0", bun: BUN_VERSION }], {
       corruptBun: BUN_VERSION,
