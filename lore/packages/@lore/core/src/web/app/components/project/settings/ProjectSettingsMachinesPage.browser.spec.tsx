@@ -12,7 +12,7 @@ import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
-import { $page, AlephaReactRouter } from "alepha/react/router";
+import { $page, AlephaReactRouter, ReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
@@ -669,82 +669,38 @@ describe("ProjectSettingsMachinesPage", () => {
     });
   });
 
-  describe("side panel (#Q5277)", () => {
-    const openPanel = async (slug: string) => {
-      const cell = screen
-        .getAllByTestId("machine-slug")
-        .find((it) => it.textContent === slug)!;
-      fireEvent.click(cell.closest("tr")!.querySelector("td:nth-child(2)")!);
-      return await screen.findByTestId("machine-panel");
-    };
+  describe("row navigation (#Q5673)", () => {
     const actions = () => world.calls.map((it) => it.action);
 
-    it("reads nothing until a row opens it, and Escape closes it", async ({
+    it("navigates directly to the machine page on row click without opening a drawer", async ({
       expect,
     }) => {
       await show();
-      expect(actions()).not.toContain("getMachine");
-      // The slug is the machine's page, never the panel.
-      fireEvent.click(
-        screen
-          .getAllByTestId("machine-slug")
-          .find((it) => it.textContent === "studio")!,
-      );
+      const router = alepha!.inject(ReactRouter);
+      const cell = screen
+        .getAllByTestId("machine-slug")
+        .find((it) => it.textContent === "ovh-2")!;
+      fireEvent.click(cell.closest("tr")!.querySelector("td:nth-child(2)")!);
+      await waitFor(() => {
+        expect(router.state.url.pathname).toBe("/acme/machines/ovh-2");
+      });
       expect(screen.queryByTestId("machine-panel")).toBeNull();
-      const panel = await openPanel("studio");
-      expect(
-        panel.querySelector('[data-testid="machine-panel-apps"]'),
-      ).toBeNull();
-      fireEvent.keyDown(panel, { key: "Escape" });
-      await waitFor(() => {
-        expect(screen.queryByTestId("machine-panel")).toBeNull();
-      });
+      expect(actions()).not.toContain("getMachine");
     });
 
-    it("shows an app server's jobs, apps and stacks, and doctor warnings", async ({
+    it("navigates on a borrowed machine row click too without fetching panel data", async ({
       expect,
     }) => {
       await show();
-      const panel = await openPanel("ovh-2");
+      const router = alepha!.inject(ReactRouter);
+      const cell = screen
+        .getAllByTestId("machine-slug")
+        .find((it) => it.textContent === "box")!;
+      fireEvent.click(cell.closest("tr")!.querySelector("td:nth-child(2)")!);
       await waitFor(() => {
-        expect(within(panel).getAllByTestId("machine-panel-job")).toHaveLength(
-          2,
-        );
+        expect(router.state.url.pathname).toBe("/acme/machines/box");
       });
-      const [own, other] = within(panel).getAllByTestId("machine-panel-job");
-      expect(own!.textContent).toContain("work-quest");
-      expect(own!.textContent).toContain("12 min");
-      expect(within(own!).getByTestId("machine-panel-killed")).toBeTruthy();
-      // Another project's job: its project and status, no prompt, no link.
-      expect(other!.textContent).toContain("Shop");
-      expect(other!.querySelector("a")).toBeNull();
-      await waitFor(() => {
-        expect(
-          within(panel).getByTestId("machine-panel-apps").textContent,
-        ).toContain("crm / db");
-      });
-      expect(
-        within(panel).getByTestId("machine-panel-checks").textContent,
-      ).toContain("expires in 3 days");
-      fireEvent.click(within(panel).getByRole("button", { name: /close/i }));
-      await waitFor(() => {
-        expect(screen.queryByTestId("machine-panel")).toBeNull();
-      });
-    });
-
-    it("lists this project's own jobs on a borrowed machine", async ({
-      expect,
-    }) => {
-      await show();
-      const panel = await openPanel("box");
-      await waitFor(() => {
-        expect(within(panel).getAllByTestId("machine-panel-job")).toHaveLength(
-          1,
-        );
-      });
-      expect(
-        within(panel).getByTestId("machine-panel-job").textContent,
-      ).toContain("review");
+      expect(screen.queryByTestId("machine-panel")).toBeNull();
       expect(actions()).not.toContain("listHostJobs");
     });
   });
