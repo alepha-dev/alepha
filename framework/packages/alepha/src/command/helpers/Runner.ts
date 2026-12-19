@@ -7,6 +7,7 @@ import { $logger } from "alepha/logger";
 import { ShellProvider } from "alepha/system";
 
 import { CommandError } from "../errors/CommandError.ts";
+import { ConsoleOutputProvider } from "../providers/ConsoleOutputProvider.ts";
 
 export type Task = {
   name: string;
@@ -62,6 +63,7 @@ export class Runner {
   protected readonly startTime: number = this.dateTime.nowMillis();
   protected readonly alepha = $inject(Alepha);
   protected readonly shell = $inject(ShellProvider);
+  protected readonly output = $inject(ConsoleOutputProvider);
   public readonly run: RunnerMethod;
 
   constructor() {
@@ -218,8 +220,18 @@ export class Runner {
     this.finished = 0;
   }
 
+  protected isLoreCi(): boolean {
+    return this.alepha.env.LORE_CI === "1";
+  }
+
   protected async executeTask(task: Task): Promise<string> {
     const now = this.dateTime.nowMillis();
+    const emitSubstep = this.isLoreCi();
+
+    if (emitSubstep) {
+      const safeName = task.name.replace(/[\r\n]+/g, " ");
+      this.output.print(`::substep::start:${safeName}`);
+    }
 
     this.log.info(`Starting '${task.name}' ...`);
 
@@ -239,12 +251,17 @@ export class Runner {
       if (captured) {
         this.log.info(`\n\n${captured}`);
       }
+      const exitCode =
+        error instanceof CommandError ? error.data.exitCode : undefined;
+      if (emitSubstep) {
+        const durationMs = Math.max(0, this.dateTime.nowMillis() - now);
+        this.output.print(`::substep::end:${exitCode ?? 1}:${durationMs}`);
+      }
       // The wrapper names the task and keeps the exit code its cause asked
       // for, which is the only one the CLI reads.
       throw new CommandError(
         {
-          exitCode:
-            error instanceof CommandError ? error.data.exitCode : undefined,
+          exitCode,
         },
         { message: `Task '${task.name}' failed`, cause: error },
       );
@@ -252,7 +269,8 @@ export class Runner {
 
     if (stdout) this.log.trace(stdout);
 
-    const duration = ((this.dateTime.nowMillis() - now) / 1000).toFixed(1);
+    const durationMs = Math.max(0, this.dateTime.nowMillis() - now);
+    const duration = (durationMs / 1000).toFixed(1);
 
     // Shell output ends with a newline, so test for a single line AFTER
     // trimming or the suffix never shows.
@@ -260,6 +278,10 @@ export class Runner {
     const message = trimmed && !trimmed.includes("\n") ? trimmed : undefined;
     const suffix = message ? ` - ${message}` : "";
     this.log.info(`Finished '${task.name}' after ${duration}s${suffix}`);
+
+    if (emitSubstep) {
+      this.output.print(`::substep::end:0:${durationMs}`);
+    }
 
     this.finished++;
 
