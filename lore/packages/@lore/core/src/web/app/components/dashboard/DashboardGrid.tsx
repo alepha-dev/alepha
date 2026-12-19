@@ -257,4 +257,5 @@ const GRID_TEMPLATE =
  */
 const BACKDROP_CELLS = 120;
 
+export { measureDashboardGrid } from "./dashboardResize.ts";
 export default DashboardGrid;
