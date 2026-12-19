@@ -1,4 +1,4 @@
-import { formatReference } from "@lore/core/schemas";
+import { formatReference, questFlowBranchOf } from "@lore/core/schemas";
 import { BadRequestError } from "alepha/server";
 
 import type { Quest } from "../entities/quests.ts";
@@ -106,6 +106,14 @@ export class QuestResourceMapper {
           total: objectives.length,
         },
         totalTimeSpent,
+        ...(quest.epicId == null
+          ? {
+              branch: questFlowBranchOf({
+                kind: "quest",
+                shortId: quest.shortId,
+              }),
+            }
+          : {}),
       },
     };
   }

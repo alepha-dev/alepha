@@ -150,6 +150,7 @@ import { GitLabCodeAccounts } from "./services/GitLabCodeAccounts.ts";
 import { GitLabCodeForgeProvider } from "./services/GitLabCodeForgeProvider.ts";
 import { GitLabDeliveryService } from "./services/GitLabDeliveryService.ts";
 import { GitLabRepositoryService } from "./services/GitLabRepositoryService.ts";
+import { GitPushGuardRegistry } from "./services/GitPushGuardRegistry.ts";
 import { HostJobLogService } from "./services/HostJobLogService.ts";
 import { HostJobPokeService } from "./services/HostJobPokeService.ts";
 import { HostJobQueueService } from "./services/HostJobQueueService.ts";
@@ -573,6 +574,7 @@ export const LoreCoreApi = $module({
     // Commits a push names a quest in (#Q3945): Plan records, Build calls.
     ChannelRoomRegistry,
     CommitReferenceRegistry,
+    GitPushGuardRegistry,
     PullRequestCarrierRegistry,
     McpProjectScope,
     ProjectLimits,
@@ -969,6 +971,14 @@ export {
   type CommitReferenceResult,
   CommitReferenceRegistry,
 } from "./services/CommitReferenceRegistry.ts";
+export {
+  type GitPushGuard,
+  type GitPushGuardInput,
+  GitPushGuardRegistry,
+  type QuestFlowBranchTarget,
+  parseQuestFlowBranch,
+  questFlowBranchOf,
+} from "./services/GitPushGuardRegistry.ts";
 export {
   type PullRequestCarrierEpic,
   type PullRequestCarrierQuest,
