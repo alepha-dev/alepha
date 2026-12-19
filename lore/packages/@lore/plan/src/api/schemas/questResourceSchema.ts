@@ -28,6 +28,7 @@ export const questStatusSchema = z.enum([
   "todo",
   "in_progress",
   "on_hold",
+  "review",
   "landing",
   "completed",
   "shelved",

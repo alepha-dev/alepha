@@ -25,6 +25,7 @@ export class QuestResourceMapper {
       | "acceptedAt"
       | "completedAt"
       | "landingAt"
+      | "reviewAt"
       | "shelvedAt"
       | "heldAt"
       | "draftAt"
@@ -43,6 +44,10 @@ export class QuestResourceMapper {
     // so the two cannot legitimately coexist — and if a row ever carries
     // both, the completion is the one that actually happened.
     //
+    // `reviewAt` sits BELOW `heldAt` and ABOVE `acceptedAt` (#E241, #Q5712):
+    // `acceptedAt` stays set underneath so Request Changes clears `reviewAt`
+    // and returns cleanly to `in_progress`, while Approve moves to `landing`.
+    //
     // `draftAt` sits BELOW `shelvedAt` and ABOVE nothing but `todo` (#E178):
     // a draft only ever replaces `todo`. A quest of a draft epic that is
     // shelved or held keeps `draftAt` underneath and reads `shelved` or
@@ -52,20 +57,22 @@ export class QuestResourceMapper {
     // it ever does, the accept is the one that happened.
     //
     // `landingAt` only ever sits beside `completedAt` (#Q5099): a completed
-    // quest whose pull request is still open reads `landing`.
+    // quest whose branch or pull request is not merged yet reads `landing`.
     return quest.completedAt
       ? quest.landingAt
         ? "landing"
         : "completed"
       : quest.heldAt
         ? "on_hold"
-        : quest.acceptedAt
-          ? "in_progress"
-          : quest.shelvedAt
-            ? "shelved"
-            : quest.draftAt
-              ? "draft"
-              : "todo";
+        : quest.reviewAt
+          ? "review"
+          : quest.acceptedAt
+            ? "in_progress"
+            : quest.shelvedAt
+              ? "shelved"
+              : quest.draftAt
+                ? "draft"
+                : "todo";
   }
 
   mapQuestToResource(quest: Quest): QuestResource {

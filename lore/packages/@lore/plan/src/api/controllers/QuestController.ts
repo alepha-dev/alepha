@@ -432,6 +432,76 @@ export class QuestController {
       this.lifecycle.markQuestLanded(this.owned.get<Quest>(), user),
   });
 
+  requestQuestReview = $action({
+    method: "POST",
+    path: "/requestQuestReview/:id",
+    use: [this.ownsQuest("quest:update")],
+    schema: {
+      params: z.object({
+        id: z.integer(),
+      }),
+      body: z
+        .object({
+          message: z.string().max(4000).optional(),
+        })
+        .optional(),
+      response: questResourceSchema,
+    },
+    handler: async ({ body, user }) =>
+      this.lifecycle.requestReview(
+        this.owned.get<Quest>(),
+        this.owned.get<Project>(),
+        body,
+        user,
+      ),
+  });
+
+  approveQuest = $action({
+    method: "POST",
+    path: "/approveQuest/:id",
+    use: [this.ownsQuest("quest:update")],
+    schema: {
+      params: z.object({
+        id: z.integer(),
+      }),
+      body: z
+        .object({
+          message: z.string().max(4000).optional(),
+        })
+        .optional(),
+      response: questResourceSchema,
+    },
+    handler: async ({ body, user }) =>
+      this.lifecycle.approveQuest(
+        this.owned.get<Quest>(),
+        this.owned.get<Project>(),
+        body,
+        user,
+      ),
+  });
+
+  requestQuestChanges = $action({
+    method: "POST",
+    path: "/requestQuestChanges/:id",
+    use: [this.ownsQuest("quest:update")],
+    schema: {
+      params: z.object({
+        id: z.integer(),
+      }),
+      body: z.object({
+        reason: z.string().min(1).max(4000),
+      }),
+      response: questResourceSchema,
+    },
+    handler: async ({ body, user }) =>
+      this.lifecycle.requestChanges(
+        this.owned.get<Quest>(),
+        this.owned.get<Project>(),
+        body,
+        user,
+      ),
+  });
+
   draftQuest = $action({
     method: "POST",
     path: "/draftQuest/:id",

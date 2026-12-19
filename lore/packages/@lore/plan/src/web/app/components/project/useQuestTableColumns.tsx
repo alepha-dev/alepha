@@ -68,6 +68,7 @@ export const useQuestTableColumns = (
           todo: "rounded-full bg-blue-500",
           in_progress: "rounded-full bg-orange-500",
           on_hold: "justify-between",
+          review: "rounded-full border-2 border-violet-500",
           // Landing (#Q5099, #Q5488): completed, its pull request still open,
           // a cyan ring rather than the blue to-do dot.
           landing: "rounded-full border-2 border-cyan-500",

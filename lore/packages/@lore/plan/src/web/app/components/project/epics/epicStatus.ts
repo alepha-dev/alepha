@@ -6,6 +6,7 @@ import {
   CircleDashed,
   CircleDotDashed,
   CircleSlash,
+  Eye,
   GitPullRequestArrow,
 } from "lucide-react";
 
@@ -19,6 +20,7 @@ export type EpicStatusLabelKey =
   | "epic.status.inProgress"
   | "epic.status.completed"
   | "epic.status.shelved"
+  | "epic.status.review"
   | "epic.status.landing";
 
 /**
@@ -34,6 +36,7 @@ export const STATUS_LABEL_KEYS: Record<EpicStatus, EpicStatusLabelKey> = {
   draft: "epic.status.draft",
   ready: "epic.status.ready",
   in_progress: "epic.status.inProgress",
+  review: "epic.status.review",
   landing: "epic.status.landing",
   completed: "epic.status.completed",
   shelved: "epic.status.shelved",
@@ -63,6 +66,7 @@ export const STATUS_TONE: Record<EpicStatus, BadgeTone> = {
   draft: "neutral",
   ready: "info",
   in_progress: "warning",
+  review: "violet",
   landing: "cyan",
   completed: "success",
   shelved: "violet",
@@ -80,6 +84,7 @@ export const STATUS_ICONS: Record<EpicStatus, LucideIcon> = {
   draft: CircleDashed,
   ready: Circle,
   in_progress: CircleDotDashed,
+  review: Eye,
   landing: GitPullRequestArrow,
   completed: CircleCheck,
   shelved: CircleSlash,
@@ -108,9 +113,10 @@ export const STATUS_ORDER: Record<EpicStatus, number> = {
   draft: 0,
   ready: 1,
   in_progress: 2,
-  landing: 3,
-  completed: 4,
-  shelved: 5,
+  review: 3,
+  landing: 4,
+  completed: 5,
+  shelved: 6,
 };
 
 /**

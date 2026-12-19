@@ -1,7 +1,7 @@
 export interface ExportRow {
   shortId: number;
   title: string;
-  status: "todo" | "in_progress" | "landing" | "completed";
+  status: "todo" | "in_progress" | "review" | "landing" | "completed";
   priority: "optional" | "low" | "medium" | "high";
   /**
    * T-shirt size as the stored ordinal, 1 (XS) to 5 (XL). The number rather
