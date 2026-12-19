@@ -1,4 +1,4 @@
-import { Skeleton } from "@alepha/ui";
+import { cn, Skeleton } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 
 import type { DashboardCardValue } from "../../../../api/schemas/dashboardCardValueSchema.ts";
@@ -6,6 +6,7 @@ import type { DashboardCardValue } from "../../../../api/schemas/dashboardCardVa
 export interface DashboardCardFooterProps {
   metric: string;
   value?: DashboardCardValue;
+  className?: string;
 }
 
 /**
@@ -335,7 +336,13 @@ const DashboardCardFooter = (props: DashboardCardFooterProps) => {
     return null;
   }
 
-  return <div className="text-muted-foreground shrink-0 text-xs">{line}</div>;
+  return (
+    <div
+      className={cn("text-muted-foreground shrink-0 text-xs", props.className)}
+    >
+      {line}
+    </div>
+  );
 };
 
 export default DashboardCardFooter;
