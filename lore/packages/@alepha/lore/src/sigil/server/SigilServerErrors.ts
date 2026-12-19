@@ -265,7 +265,43 @@ export class SigilServerErrors {
     const relation = violation.below
       ? "under the minimum of"
       : "over the limit of";
-    return `${violation.measured} ${violation.unit} ${relation} ${violation.limit} ${violation.unit}${suffix}`;
+    const base = `${violation.measured} ${violation.unit} ${relation} ${violation.limit} ${violation.unit}`;
+    if (violation.rule === "process.heap-growth") {
+      const detail = this.formatHeapGrowthDetail(violation.context);
+      if (detail) {
+        return `${base} (${detail})${suffix}`;
+      }
+    }
+    return `${base}${suffix}`;
+  }
+
+  /**
+   * Formats heap/RSS readings from `ServerMemoryProbe` context for
+   * `process.heap-growth` violation messages (#Q5688).
+   */
+  protected formatHeapGrowthDetail(
+    context: Record<string, unknown> | undefined,
+  ): string | undefined {
+    if (!context) return undefined;
+    const num = (value: unknown): number | undefined =>
+      typeof value === "number" && Number.isFinite(value) ? value : undefined;
+
+    const startHeapMb = num(context.startHeapMb);
+    const endHeapMb = num(context.endHeapMb);
+    const rssMb = num(context.rssMb);
+    const heapUsedMb = num(context.heapUsedMb);
+    const windows = num(context.windows);
+
+    const parts: string[] = [];
+    if (startHeapMb !== undefined && endHeapMb !== undefined) {
+      parts.push(`heap ${startHeapMb} -> ${endHeapMb} MB`);
+      if (rssMb !== undefined) parts.push(`RSS ${rssMb} MB`);
+      if (windows !== undefined) parts.push(`${windows} windows`);
+    } else {
+      if (rssMb !== undefined) parts.push(`RSS ${rssMb} MB`);
+      if (heapUsedMb !== undefined) parts.push(`heap ${heapUsedMb} MB`);
+    }
+    return parts.length > 0 ? parts.join(", ") : undefined;
   }
 
   /**

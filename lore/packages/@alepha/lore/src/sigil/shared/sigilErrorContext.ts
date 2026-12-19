@@ -17,6 +17,14 @@ const KEY =
   /^(?:id|slug|[A-Za-z][A-Za-z0-9]*(?:Id|_id|Slug|_slug)|status|kind|prompt|step)$/;
 
 /**
+ * Safe numeric telemetry keys emitted by runtime rules such as
+ * `process.heap-growth` (`ServerMemoryProbe`): kept only when the value is a
+ * non-negative finite number (or its stringified form on sink re-scrubbing).
+ */
+const NUMERIC_KEY = /^(?:startHeapMb|endHeapMb|rssMb|heapUsedMb|windows)$/;
+const NUMERIC_VALUE = /^\d+(?:\.\d+)?$/;
+
+/**
  * An identifier: an id, a uuid, a slug, a status. No space, so no sentence;
  * no `@`, so no email; no `/`, `?`, `=` or `&`, so no path or URL.
  */
@@ -54,18 +62,25 @@ export const sigilErrorContext = (
   let kept = 0;
   for (const [key, value] of Object.entries(data)) {
     if (kept >= SIGIL_CONTEXT_MAX_KEYS) break;
-    if (key.length > SIGIL_CONTEXT_MAX_KEY || !KEY.test(key)) continue;
+    if (key.length > SIGIL_CONTEXT_MAX_KEY) continue;
+    const isNumericOnly = NUMERIC_KEY.test(key);
+    if (!isNumericOnly && !KEY.test(key)) continue;
     const text =
       typeof value === "number"
         ? Number.isFinite(value)
           ? String(value)
           : undefined
         : typeof value === "boolean"
-          ? String(value)
+          ? isNumericOnly
+            ? undefined
+            : String(value)
           : typeof value === "string"
             ? value
             : undefined;
-    if (!text || text.length > SIGIL_CONTEXT_MAX_VALUE || !VALUE.test(text)) {
+    if (!text || text.length > SIGIL_CONTEXT_MAX_VALUE) {
+      continue;
+    }
+    if (isNumericOnly ? !NUMERIC_VALUE.test(text) : !VALUE.test(text)) {
       continue;
     }
     out[key] = text;

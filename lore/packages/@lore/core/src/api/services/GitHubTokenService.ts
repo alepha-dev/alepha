@@ -80,6 +80,9 @@ export class GitHubTokenService {
    */
   public static readonly WORKFLOWS_TTL_MS = 15 * 60_000;
 
+  protected static readonly MAX_TOKEN_CACHE = 512;
+  protected static readonly MAX_WORKFLOWS_KNOWN = 512;
+
   protected readonly client = $inject(GitHubClient);
   protected readonly apps = $inject(GitHubAppService);
   protected readonly dateTime = $inject(DateTimeProvider);
@@ -91,6 +94,42 @@ export class GitHubTokenService {
     number,
     { at: number; granted: boolean }
   >();
+
+  protected rememberToken(
+    key: string,
+    token: Promise<GitHubInstallationToken>,
+  ): void {
+    this.cache.delete(key);
+    while (this.cache.size >= GitHubTokenService.MAX_TOKEN_CACHE) {
+      const oldest = this.cache.keys().next().value;
+      if (oldest === undefined) break;
+      this.cache.delete(oldest);
+    }
+    this.cache.set(key, token);
+  }
+
+  protected rememberWorkflowsGrant(
+    installationId: number,
+    granted: boolean,
+  ): void {
+    const now = this.dateTime.nowMillis();
+    this.workflowsKnown.delete(installationId);
+    if (this.workflowsKnown.size >= GitHubTokenService.MAX_WORKFLOWS_KNOWN) {
+      for (const [id, entry] of this.workflowsKnown) {
+        if (now - entry.at >= GitHubTokenService.WORKFLOWS_TTL_MS) {
+          this.workflowsKnown.delete(id);
+        }
+      }
+      while (
+        this.workflowsKnown.size >= GitHubTokenService.MAX_WORKFLOWS_KNOWN
+      ) {
+        const oldest = this.workflowsKnown.keys().next().value;
+        if (oldest === undefined) break;
+        this.workflowsKnown.delete(oldest);
+      }
+    }
+    this.workflowsKnown.set(installationId, { at: now, granted });
+  }
   protected readonly workflowsPending = new Map<number, Promise<boolean>>();
   protected bot?: { at: number; identity: Promise<GitHubBotIdentity> };
 
@@ -157,10 +196,7 @@ export class GitHubTokenService {
             : result.permissions.workflows !== undefined
               ? result.permissions.workflows === "write"
               : true;
-          this.workflowsKnown.set(input.installationId, {
-            at: this.dateTime.nowMillis(),
-            granted,
-          });
+          this.rememberWorkflowsGrant(input.installationId, granted);
         }
         return {
           token: result.token,
@@ -168,7 +204,7 @@ export class GitHubTokenService {
           permissions: result.permissions,
         };
       });
-    this.cache.set(key, minting);
+    this.rememberToken(key, minting);
     try {
       const token = await minting;
       if (
@@ -182,7 +218,7 @@ export class GitHubTokenService {
           permissions: this.withoutWorkflows(input.permissions),
         });
         this.cache.delete(key);
-        this.cache.set(fallbackKey, Promise.resolve(token));
+        this.rememberToken(fallbackKey, Promise.resolve(token));
       }
       return token;
     } catch (error) {
@@ -215,10 +251,7 @@ export class GitHubTokenService {
       if (!info.permissions) return true;
       const granted = info.permissions.workflows === "write";
       if (this.workflowsPending.get(installationId) === lookup) {
-        this.workflowsKnown.set(installationId, {
-          at: this.dateTime.nowMillis(),
-          granted,
-        });
+        this.rememberWorkflowsGrant(installationId, granted);
       }
       return granted;
     })()

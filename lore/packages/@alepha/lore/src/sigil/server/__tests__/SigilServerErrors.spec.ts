@@ -856,3 +856,74 @@ describe("SigilServerErrors — SCHEMA_VALIDATION fingerprinting (#Q5497)", () =
     }
   });
 });
+
+describe("SigilServerErrors — process.heap-growth violations (#Q5688)", () => {
+  it("surfaces startHeapMb -> endHeapMb, RSS, and windows on heap-mode violations and preserves context + fingerprint", async () => {
+    const alepha = make();
+    alepha.inject(SigilServerErrors);
+    await alepha.start();
+
+    await alepha.events.emit("runtime:rule:violated", {
+      rule: "process.heap-growth",
+      measured: 72.7,
+      limit: 64,
+      unit: "MB",
+      coldStart: false,
+      context: {
+        target: "heap",
+        windows: 5,
+        startHeapMb: 110,
+        endHeapMb: 183,
+        rssMb: 312,
+        stack: "none",
+      },
+    } as any);
+
+    const sink = alepha.inject(SigilSinkProvider) as FakeSink;
+    const [reported] = sink.ingested.flatMap((it) => it.errors);
+    expect(reported).toMatchObject({
+      name: "RuntimeViolation: process.heap-growth",
+      action: "process.heap-growth heap",
+      message:
+        "72.7 MB over the limit of 64 MB (heap 110 -> 183 MB, RSS 312 MB, 5 windows)",
+      context: {
+        windows: "5",
+        startHeapMb: "110",
+        endHeapMb: "183",
+        rssMb: "312",
+      },
+    });
+  });
+
+  it("surfaces RSS and heapUsedMb on rss-mode violations while keeping stable rss action", async () => {
+    const alepha = make();
+    alepha.inject(SigilServerErrors);
+    await alepha.start();
+
+    await alepha.events.emit("runtime:rule:violated", {
+      rule: "process.heap-growth",
+      measured: 1120,
+      limit: 1024,
+      unit: "MB",
+      coldStart: false,
+      context: {
+        target: "rss",
+        rssMb: 1120,
+        heapUsedMb: 640,
+        stack: "none",
+      },
+    } as any);
+
+    const sink = alepha.inject(SigilSinkProvider) as FakeSink;
+    const [reported] = sink.ingested.flatMap((it) => it.errors);
+    expect(reported).toMatchObject({
+      name: "RuntimeViolation: process.heap-growth",
+      action: "process.heap-growth rss",
+      message: "1120 MB over the limit of 1024 MB (RSS 1120 MB, heap 640 MB)",
+      context: {
+        rssMb: "1120",
+        heapUsedMb: "640",
+      },
+    });
+  });
+});

@@ -62,10 +62,22 @@ export class JobSessionService implements JobSessionHandler {
   protected readonly crypto = $inject(CryptoProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
 
+  protected static readonly MAX_TRACKERS = 200;
+
   protected readonly locks = new Map<string, Promise<void>>();
   protected readonly trackers = new Map<string, JobStreamTracker>();
   protected readonly earlyLogs = new Set<string>();
   protected readonly earlyEnded = new Map<string, HostJobSummary>();
+
+  protected rememberTracker(jobId: string, tracker: JobStreamTracker): void {
+    this.trackers.delete(jobId);
+    while (this.trackers.size >= JobSessionService.MAX_TRACKERS) {
+      const oldest = this.trackers.keys().next().value;
+      if (oldest === undefined) break;
+      this.trackers.delete(oldest);
+    }
+    this.trackers.set(jobId, tracker);
+  }
 
   constructor() {
     this.jobSessions.register(this);
@@ -196,7 +208,7 @@ export class JobSessionService implements JobSessionHandler {
     // `host:job:ended` hook that arrived before `ensureSession` finished.
     await this.serialize(job.id, async () => {
       if (!this.trackers.has(job.id)) {
-        this.trackers.set(job.id, {
+        this.rememberTracker(job.id, {
           roomId: room.id,
           answerMessageId: answer.id,
           agentCli: job.input.agent ?? DEFAULT_AGENT,
@@ -421,7 +433,7 @@ export class JobSessionService implements JobSessionHandler {
         startedAt: answer.agentRun?.startedAt,
       },
     };
-    this.trackers.set(jobId, tracker);
+    this.rememberTracker(jobId, tracker);
     return { tracker, room };
   }
 
@@ -533,9 +545,9 @@ export class JobSessionService implements JobSessionHandler {
   ): Promise<void> {
     await this.consumeLogUnlocked(job.id, true, knownRoom);
     const resolved = await this.resolveTracker(job.id, knownRoom);
+    this.trackers.delete(job.id);
     if (!resolved) return;
     const { tracker, room } = resolved;
-    this.trackers.delete(job.id);
 
     const answer = await this.messages.findOne({
       where: { id: { eq: tracker.answerMessageId } },
