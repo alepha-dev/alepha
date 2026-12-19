@@ -88,6 +88,9 @@ const ChatPage = () => {
   const inspector = useChatInspector();
   const [creating, setCreating] = useState(false);
   const [startingDirect, setStartingDirect] = useState(false);
+  const [scrollToMessage, setScrollToMessage] = useState<
+    { roomId: string; id: string; nonce: number } | undefined
+  >(undefined);
 
   const chat = useChatRooms();
   const {
@@ -273,6 +276,20 @@ const ChatPage = () => {
       const author = frame.message.authorId;
       setTyping((held) => held.filter((it) => it.userId !== author));
     }
+    if (
+      frame.type === "message.deleted" ||
+      frame.type === "message.updated" ||
+      (frame.type === "message.created" && frame.message.attachments.length > 0)
+    ) {
+      feed.refresh(["chat-room-files", projectId, frame.roomId]);
+    }
+    if (
+      frame.type === "message.deleted" ||
+      frame.type === "message.updated" ||
+      (frame.type === "message.created" && frame.message.references.length > 0)
+    ) {
+      feed.refresh(["chat-room-links", projectId, frame.roomId]);
+    }
     refreshLists();
     if (frame.type === "room.changed") {
       feed.refresh(["chat-room-members", frame.roomId]);
@@ -282,6 +299,10 @@ const ChatPage = () => {
   onResync.current = () => {
     refreshLists();
     conversation.resync();
+    if (room) {
+      feed.refresh(["chat-room-files", projectId, room.id]);
+      feed.refresh(["chat-room-links", projectId, room.id]);
+    }
   };
   useEffect(() => {
     const off = [
@@ -351,6 +372,8 @@ const ChatPage = () => {
           },
         });
         conversation.add(message);
+        queries.invalidate(["chat-room-files", projectId, roomId]);
+        queries.invalidate(["chat-room-links", projectId, roomId]);
         refreshLists();
       },
     },
@@ -425,9 +448,10 @@ const ChatPage = () => {
           body: { body },
         });
         conversation.add(updated);
+        queries.invalidate(["chat-room-links", projectId, message.roomId]);
       },
     },
-    [messagesApi, projectId, conversation.add],
+    [messagesApi, projectId, conversation.add, queries],
   );
 
   const deleteMessage = useAction<[message: ChatMessageResource], void>(
@@ -442,6 +466,8 @@ const ChatPage = () => {
           roomId: message.roomId,
           messageId: message.id,
         });
+        queries.invalidate(["chat-room-files", projectId, message.roomId]);
+        queries.invalidate(["chat-room-links", projectId, message.roomId]);
         refreshLists();
       },
     },
@@ -556,6 +582,9 @@ const ChatPage = () => {
       onBack={isMobile ? () => openRoom() : undefined}
       typing={typing.map((it) => it.userId)}
       onTyping={onTyping}
+      scrollToMessage={
+        scrollToMessage?.roomId === room.id ? scrollToMessage : undefined
+      }
       onReferenceClick={dockedInspector ? referencePanel.openHref : undefined}
     />
   ) : roomsLoading ? (
@@ -569,11 +598,24 @@ const ChatPage = () => {
     </div>
   );
 
+  const jumpToMessage = (messageId: string) => {
+    if (!room) return;
+    setScrollToMessage((prev) => ({
+      roomId: room.id,
+      id: messageId,
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
+    if (isMobile || inspector.drawer) {
+      inspector.setOpen(false);
+    }
+  };
+
   const inspectorPanel =
     room && inspector.open ? (
       <RoomMembersPanel
         room={room}
         projectId={projectId}
+        projectSlug={projectSlug}
         me={me}
         canManage={canManage}
         users={users}
@@ -585,6 +627,7 @@ const ChatPage = () => {
           referencePanel.close();
           inspector.setOpen(false);
         }}
+        onJumpToMessage={jumpToMessage}
         reference={referencePanel.active}
         onBackReference={referencePanel.close}
         onOpenReference={dockedInspector ? referencePanel.openHref : undefined}

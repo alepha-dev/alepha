@@ -41,6 +41,14 @@ export {
   type ChatRoomAgentResource,
   chatRoomAgentResourceSchema,
 } from "../api/schemas/chatRoomAgentResourceSchema.ts";
+export {
+  type ChatRoomFileResource,
+  chatRoomFileResourceSchema,
+} from "../api/schemas/chatRoomFileResourceSchema.ts";
+export {
+  type ChatRoomLinkResource,
+  chatRoomLinkResourceSchema,
+} from "../api/schemas/chatRoomLinkResourceSchema.ts";
 export { chatRoomMemberResourceSchema } from "../api/schemas/chatRoomMemberResourceSchema.ts";
 export { chatRoomNameSchema } from "../api/schemas/chatRoomNameSchema.ts";
 export {

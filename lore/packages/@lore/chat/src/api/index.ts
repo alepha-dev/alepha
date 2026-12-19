@@ -26,6 +26,7 @@ import { ChatMessageService } from "./services/ChatMessageService.ts";
 import { ChatPendingCallService } from "./services/ChatPendingCallService.ts";
 import { ChatPersonalRoomService } from "./services/ChatPersonalRoomService.ts";
 import { ChatPromptBridge } from "./services/ChatPromptBridge.ts";
+import { ChatRoomInspectorService } from "./services/ChatRoomInspectorService.ts";
 import { ChatRoomMerge } from "./services/ChatRoomMerge.ts";
 import { ChatRoomService } from "./services/ChatRoomService.ts";
 import { ChatStreamParser } from "./services/ChatStreamParser.ts";
@@ -62,6 +63,7 @@ export const LoreChatApi = $module({
     ChatLive,
     ChatMentionParser,
     ChatMessageService,
+    ChatRoomInspectorService,
     ChatMentionNotifier,
     ChatTyping,
     ChatAgentMemory,
@@ -153,6 +155,7 @@ export { ChatLifecycle } from "./services/ChatLifecycle.ts";
 export { ChatLive } from "./services/ChatLive.ts";
 export { ChatMentionNotifier } from "./services/ChatMentionNotifier.ts";
 export { ChatMessageService } from "./services/ChatMessageService.ts";
+export { ChatRoomInspectorService } from "./services/ChatRoomInspectorService.ts";
 export { ChatPendingCallService } from "./services/ChatPendingCallService.ts";
 export { ChatTyping } from "./services/ChatTyping.ts";
 export { ChatRoomService } from "./services/ChatRoomService.ts";

@@ -16,6 +16,14 @@ export default {
   "chat.rooms.unread": "$1 non lus",
   "chat.rooms.back": "Retour aux salons",
   "chat.room.members": "Membres",
+  "chat.room.files": "Fichiers",
+  "chat.room.links": "Liens",
+  "chat.room.files.empty":
+    "Aucun fichier partagé dans ce salon pour l'instant.",
+  "chat.room.links.empty":
+    "Aucun élément Lore référencé dans ce salon pour l'instant.",
+  "chat.room.files.open": "Ouvrir le fichier",
+  "chat.room.loadMore": "Charger plus",
   "chat.room.empty": "Aucun message ici pour l'instant. Dites bonjour.",
   "chat.room.archivedNotice":
     "Ce salon est archivé : il reste lisible et ne reçoit plus de messages.",

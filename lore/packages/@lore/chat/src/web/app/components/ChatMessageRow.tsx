@@ -82,6 +82,10 @@ export interface ChatMessageRowProps {
     onDecide: (decision: "approve" | "deny") => void;
   };
   /**
+   * Temporarily highlighted when jumped to from the Files inspector tab (#Q5602).
+   */
+  highlighted?: boolean;
+  /**
    * Optional plain-click interceptor for `#Q`, `#F` and `#E` links (#Q5583).
    */
   onReferenceClick?: (href: string) => boolean;
@@ -193,14 +197,17 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
   return (
     <li
       data-testid="chat-message"
+      data-message-id={message.id}
       data-continued={props.continued ? "true" : undefined}
       data-mentions-me={props.mentionsMe ? "true" : undefined}
+      data-highlighted={props.highlighted ? "true" : undefined}
       data-pending={props.pending ? "true" : undefined}
       aria-busy={props.pending || undefined}
       className={cn(
         props.pending && "opacity-60",
-        "group hover:bg-foreground/7 focus-within:bg-foreground/7 has-[[data-popup-open]]:bg-foreground/7 relative flex gap-2.5 px-3.5 py-0.5",
+        "group hover:bg-foreground/7 focus-within:bg-foreground/7 has-[[data-popup-open]]:bg-foreground/7 relative flex gap-2.5 px-3.5 py-0.5 transition-colors",
         !props.continued && "mt-2",
+        props.highlighted && "bg-hover",
         props.mentionsMe &&
           "bg-amber-500/10 shadow-[inset_2px_0_0_var(--color-amber-500)]",
       )}

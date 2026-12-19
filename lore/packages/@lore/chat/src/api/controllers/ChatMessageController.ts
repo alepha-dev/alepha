@@ -5,9 +5,12 @@ import { $action, okSchema } from "alepha/server";
 import { chatMessageBodySchema } from "../schemas/chatMessageBodySchema.ts";
 import { chatMessageResourceSchema } from "../schemas/chatMessageResourceSchema.ts";
 import { chatReactionSchema } from "../schemas/chatReactionSchema.ts";
+import { chatRoomFileResourceSchema } from "../schemas/chatRoomFileResourceSchema.ts";
+import { chatRoomLinkResourceSchema } from "../schemas/chatRoomLinkResourceSchema.ts";
 import { ChatAgentRunner } from "../services/ChatAgentRunner.ts";
 import { ChatBuckets } from "../services/ChatBuckets.ts";
 import { ChatMessageService } from "../services/ChatMessageService.ts";
+import { ChatRoomInspectorService } from "../services/ChatRoomInspectorService.ts";
 
 /**
  * The messages of a room (#E161, #Q3926). Gated on the `chat` capability and
@@ -15,6 +18,7 @@ import { ChatMessageService } from "../services/ChatMessageService.ts";
  */
 export class ChatMessageController {
   protected readonly service = $inject(ChatMessageService);
+  protected readonly inspector = $inject(ChatRoomInspectorService);
   protected readonly alepha = $inject(Alepha);
 
   protected ownsProject = (requires: string) =>
@@ -51,6 +55,58 @@ export class ChatMessageController {
     },
     handler: async ({ params, query, user }) =>
       this.service.list(params.projectId, params.roomId, user!.id, query),
+  });
+
+  listChatRoomFiles = $action({
+    method: "GET",
+    path: "/projects/:projectId/chat/rooms/:roomId/files",
+    use: [this.ownsProject("chat:read")],
+    description:
+      "Attachments shared in a room, newest first, paged on the server (#Q5602).",
+    schema: {
+      params: this.roomParams,
+      query: z.object({
+        offset: z.integer().min(0).optional(),
+        limit: z.integer().min(1).max(100).optional(),
+      }),
+      response: z.object({
+        items: z.array(chatRoomFileResourceSchema),
+        hasMore: z.boolean(),
+      }),
+    },
+    handler: async ({ params, query, user }) =>
+      this.inspector.listFiles(
+        params.projectId,
+        params.roomId,
+        user!.id,
+        query,
+      ),
+  });
+
+  listChatRoomLinks = $action({
+    method: "GET",
+    path: "/projects/:projectId/chat/rooms/:roomId/links",
+    use: [this.ownsProject("chat:read")],
+    description:
+      "Lore items referenced in a room, each once, most recently mentioned first, paged on the server (#Q5602).",
+    schema: {
+      params: this.roomParams,
+      query: z.object({
+        offset: z.integer().min(0).optional(),
+        limit: z.integer().min(1).max(100).optional(),
+      }),
+      response: z.object({
+        items: z.array(chatRoomLinkResourceSchema),
+        hasMore: z.boolean(),
+      }),
+    },
+    handler: async ({ params, query, user }) =>
+      this.inspector.listLinks(
+        params.projectId,
+        params.roomId,
+        user!.id,
+        query,
+      ),
   });
 
   sendChatMessage = $action({
