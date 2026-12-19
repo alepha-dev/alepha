@@ -288,7 +288,7 @@ const AssistantComposer = (props: AssistantComposerProps) => {
   const placeholder = waiting
     ? tr("assistant.waiting")
     : jobReadOnly
-      ? (readonlyNotice ?? tr("assistant.job.readonly.notPokeable"))
+      ? ""
       : liveSteer
         ? tr("assistant.job.steerPlaceholder")
         : isJob
