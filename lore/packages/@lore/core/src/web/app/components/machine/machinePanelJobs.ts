@@ -19,7 +19,7 @@ export interface MachinePanelJob {
   reason?: string;
   killedBy?: "memory";
   sessionRoomId?: string;
-  ciRunTarget?: { repoSlug: string; runId: string };
+  ciRunTarget?: { runId: string };
 }
 
 const seconds = (job: { startedAt?: string; endedAt?: string }) =>

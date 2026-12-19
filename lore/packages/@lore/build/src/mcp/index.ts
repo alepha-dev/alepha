@@ -5,20 +5,18 @@ import { LoreBuildApi } from "../api/index.ts";
 import { CiTools } from "./tools/CiTools.ts";
 import { CodePullRequestTools } from "./tools/CodePullRequestTools.ts";
 import { CodeReadTools } from "./tools/CodeReadTools.ts";
-import { CodeTools } from "./tools/CodeTools.ts";
 
 /**
- * The MCP half of `@lore/build` (#E162, #E219).
+ * The MCP half of `@lore/build` (#E162, #E219, #Q5694).
  *
  * @module
  */
 export const LoreBuildMcp = $module({
   name: "lore.build.mcp",
   imports: [LoreCoreMcp, LoreBuildApi],
-  services: [CodeTools, CodeReadTools, CodePullRequestTools, CiTools],
+  services: [CodeReadTools, CodePullRequestTools, CiTools],
 });
 
 export { CiTools } from "./tools/CiTools.ts";
 export { CodePullRequestTools } from "./tools/CodePullRequestTools.ts";
 export { CodeReadTools } from "./tools/CodeReadTools.ts";
-export { CodeTools } from "./tools/CodeTools.ts";

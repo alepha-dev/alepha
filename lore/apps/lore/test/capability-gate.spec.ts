@@ -1,6 +1,6 @@
 import {
+  CodeBrowserController,
   CodeReadAccess,
-  GitRepositoryController,
   GitRepositoryService,
 } from "@lore/build/api";
 import {
@@ -397,7 +397,7 @@ describe("the capability gate", () => {
   }) => {
     const ctx = await setup();
     const capabilityApi = ctx.alepha.inject(ProjectCapabilityController);
-    const gitRepoApi = ctx.alepha.inject(GitRepositoryController);
+    const codeApi = ctx.alepha.inject(CodeBrowserController);
     const security = ctx.alepha.inject(ProjectSecurityService);
 
     const project = await ctx.asUser(ctx.owner.id, () =>
@@ -419,13 +419,12 @@ describe("the capability gate", () => {
     expect(updated.capabilities.some((it) => it.key === "build")).toBe(true);
     expect(updated.permissions).toContain("code:read");
 
-    const listed = await ctx.asUser(ctx.owner.id, () =>
-      gitRepoApi.listGitRepositories({
+    const repo = await ctx.asUser(ctx.owner.id, () =>
+      codeApi.getGitRepository({
         params: { projectId: project.id },
-        query: { lastCommit: true },
       }),
     );
-    expect(Array.isArray(listed.repositories)).toBe(true);
+    expect(repo.repository.slug).toBe(project.slug);
 
     await ctx.alepha.stop();
   });

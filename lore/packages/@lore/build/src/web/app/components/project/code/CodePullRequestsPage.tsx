@@ -50,19 +50,17 @@ const CodePullRequestsPage = (props: CodePullRequestsPageProps) => {
   );
   const [creating, setCreating] = useState(Boolean(props.openCreate));
 
-  const slug = detail?.repository.slug ?? "";
-
   const listQuery = useQuery(
     {
       enabled: Boolean(project && detail),
-      key: ["code-pull-requests", project?.id, slug, filter],
+      key: ["code-pull-requests", project?.id, filter],
       handler: () =>
         prApi.listCodePullRequests({
-          params: { projectId: project!.id, slug },
+          params: { projectId: project!.id },
           query: { state: filter },
         }),
     },
-    [project?.id, slug, filter],
+    [project?.id, filter],
   );
 
   const items = listQuery.data?.pullRequests ?? [];
@@ -143,7 +141,7 @@ const CodePullRequestsPage = (props: CodePullRequestsPageProps) => {
                   <div className="flex flex-wrap items-center gap-2">
                     <CodePullRequestStateBadge state={pr.state} />
                     <Link
-                      href={`/${project.slug}/code/${slug}/pulls/${pr.number}`}
+                      href={`/${project.slug}/code/pulls/${pr.number}`}
                       className="min-w-0 truncate font-medium hover:underline"
                       data-testid={`pr-row-link-${pr.number}`}
                     >
@@ -215,14 +213,11 @@ const CodePullRequestsPage = (props: CodePullRequestsPageProps) => {
           open={creating}
           onOpenChange={setCreating}
           projectId={project.id}
-          repoSlug={slug}
           defaultBranch={detail.repository.defaultBranch}
           initialBase={props.initialBase}
           initialHead={props.initialHead}
           onCreated={(created) => {
-            void router.push(
-              `/${project.slug}/code/${slug}/pulls/${created.number}`,
-            );
+            void router.push(`/${project.slug}/code/pulls/${created.number}`);
           }}
         />
       )}

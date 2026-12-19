@@ -30,16 +30,15 @@ const CodeComparePage = (props: CodeComparePageProps) => {
   const [detail] = useStore(currentCodeRepoAtom);
   if (!project || !detail) return null;
   const { compare, diff } = props;
-  const slug = detail.repository.slug;
   const canCreatePr =
     canInProject(project, "code:write") &&
     compare.base.name !== compare.head.name &&
     compare.ahead > 0;
   const newPrHref =
-    `/${project.slug}/code/${slug}/pulls?new=1&base=${encodeURIComponent(compare.base.name)}&head=${encodeURIComponent(compare.head.name)}` as `/${string}`;
+    `/${project.slug}/code/pulls?new=1&base=${encodeURIComponent(compare.base.name)}&head=${encodeURIComponent(compare.head.name)}` as `/${string}`;
   const count = (value: number, capped: boolean) =>
     capped ? `${value}+` : String(value);
-  const self = `/${project.slug}/code/${slug}/compare/${encodeCodePath(compare.base.name)}...${encodeCodePath(compare.head.name)}`;
+  const self = `/${project.slug}/code/compare/${encodeCodePath(compare.base.name)}...${encodeCodePath(compare.head.name)}`;
 
   return (
     <div className="flex flex-col gap-4 p-4" data-testid="code-compare">
@@ -87,7 +86,7 @@ const CodeComparePage = (props: CodeComparePageProps) => {
           {compare.commits.map((commit) => (
             <li key={commit.sha} className="flex items-center gap-3 px-3 py-2">
               <Link
-                href={`/${project.slug}/code/${slug}/commit/${commit.sha}`}
+                href={`/${project.slug}/code/commit/${commit.sha}`}
                 className="min-w-0 grow truncate hover:underline"
               >
                 {commit.subject}
@@ -107,7 +106,6 @@ const CodeComparePage = (props: CodeComparePageProps) => {
         <CodeDiff
           diff={diff}
           projectId={project.id}
-          repoSlug={slug}
           from={diff.from}
           to={diff.to}
           onPage={(page) =>

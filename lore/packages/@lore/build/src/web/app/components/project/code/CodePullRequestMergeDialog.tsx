@@ -25,7 +25,6 @@ export interface CodePullRequestMergeDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: number;
-  repoSlug: string;
   pr: CodePullRequestDetail;
   onMerged: () => void;
 }
@@ -65,7 +64,6 @@ const CodePullRequestMergeDialog = (props: CodePullRequestMergeDialogProps) => {
         await prApi.mergeCodePullRequest({
           params: {
             projectId: props.projectId,
-            slug: props.repoSlug,
             number: props.pr.number,
           },
           body: {
@@ -83,7 +81,6 @@ const CodePullRequestMergeDialog = (props: CodePullRequestMergeDialogProps) => {
       prApi,
       dialog,
       props.projectId,
-      props.repoSlug,
       props.pr.number,
       props.pr.headRef,
       props.pr.baseRef,

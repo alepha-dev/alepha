@@ -23,11 +23,7 @@ const CodeRepoHome = (props: CodeRepoHomeProps) => {
   if (!project || !detail) return null;
   const { repository, head } = detail;
   const clone = (
-    <CodeCloneBox
-      projectSlug={project.slug}
-      repoSlug={repository.slug}
-      cloneUrl={repository.cloneUrl}
-    />
+    <CodeCloneBox projectSlug={project.slug} cloneUrl={repository.cloneUrl} />
   );
 
   if (!head) {

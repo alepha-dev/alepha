@@ -6,26 +6,18 @@ import { CODE_DIFF_SIDES } from "../../api/schemas/codeDiffSideSchema.ts";
 import { CODE_MERGE_STRATEGIES } from "../../api/schemas/codeMergeStrategySchema.ts";
 import { CODE_PULL_REQUEST_STATES } from "../../api/schemas/codePullRequestStateSchema.ts";
 import { CODE_PULL_REQUEST_REVIEW_STATES } from "../../api/schemas/codeReviewStateSchema.ts";
-import { gitRepositorySlugSchema } from "../../api/schemas/gitRepositorySlugSchema.ts";
 
 /**
  * Parameter schemas for Lore's 10 pull request and commit status MCP tools
- * (#Q5444, #E225), 1:1 with `lore pr` and `lore code status`.
+ * (#Q5444, #E225, #Q5694), 1:1 with `lore pr` and `lore code status`.
  */
-const repo = gitRepositorySlugSchema
-  .describe(
-    "The repository. Defaults to the one named like the project, else the project's only one.",
-  )
-  .optional();
-
 const prNumber = z
   .integer()
   .min(1)
-  .describe("The pull request number within the repository.");
+  .describe("The pull request number within the project's repository.");
 
 export const prCreateParamsSchema = projectParamsSchema
   .extend({
-    repo,
     title: z.string().min(1).max(500).describe("The pull request title."),
     head: z
       .string()
@@ -52,7 +44,6 @@ export const prCreateParamsSchema = projectParamsSchema
 
 export const prGetParamsSchema = projectParamsSchema
   .extend({
-    repo,
     number: prNumber,
     diff: z
       .boolean()
@@ -65,7 +56,6 @@ export const prGetParamsSchema = projectParamsSchema
 
 export const prListParamsSchema = projectParamsSchema
   .extend({
-    repo,
     state: z
       .enum([...CODE_PULL_REQUEST_STATES, "all"])
       .describe("Filter by state: open, draft, merged, closed, or all.")
@@ -97,7 +87,6 @@ export const prListParamsSchema = projectParamsSchema
 
 export const prUpdateParamsSchema = projectParamsSchema
   .extend({
-    repo,
     number: prNumber,
     title: z.string().min(1).max(500).describe("New title.").optional(),
     body: z.string().max(65_536).describe("New markdown body.").optional(),
@@ -107,7 +96,6 @@ export const prUpdateParamsSchema = projectParamsSchema
 
 export const prReadyParamsSchema = projectParamsSchema
   .extend({
-    repo,
     number: prNumber,
     draft: z
       .boolean()
@@ -118,7 +106,6 @@ export const prReadyParamsSchema = projectParamsSchema
 
 export const prCommentParamsSchema = projectParamsSchema
   .extend({
-    repo,
     number: prNumber,
     body: z
       .string()
@@ -160,7 +147,6 @@ export const prCommentParamsSchema = projectParamsSchema
 
 export const prReviewParamsSchema = projectParamsSchema
   .extend({
-    repo,
     number: prNumber,
     state: z
       .enum(CODE_PULL_REQUEST_REVIEW_STATES)
@@ -175,7 +161,6 @@ export const prReviewParamsSchema = projectParamsSchema
 
 export const prCloseParamsSchema = projectParamsSchema
   .extend({
-    repo,
     number: prNumber,
     reopen: z
       .boolean()
@@ -186,7 +171,6 @@ export const prCloseParamsSchema = projectParamsSchema
 
 export const prMergeParamsSchema = projectParamsSchema
   .extend({
-    repo,
     number: prNumber,
     strategy: z
       .enum(CODE_MERGE_STRATEGIES)
@@ -212,7 +196,6 @@ export const prMergeParamsSchema = projectParamsSchema
 
 export const codeStatusSetParamsSchema = projectParamsSchema
   .extend({
-    repo,
     sha: z
       .string()
       .min(40)

@@ -18,34 +18,23 @@ import {
 } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
-import {
-  FolderGit2,
-  Pencil,
-  Play,
-  Plus,
-  Power,
-  Trash2,
-  Workflow,
-} from "lucide-react";
+import { Pencil, Play, Plus, Power, Trash2, Workflow } from "lucide-react";
 import { useState } from "react";
 
 import type { CiPipelineController } from "../../../../../api/controllers/CiPipelineController.ts";
-import type { GitRepositoryController } from "../../../../../api/controllers/GitRepositoryController.ts";
+import type { CodeBrowserController } from "../../../../../api/controllers/CodeBrowserController.ts";
 import type { CiPipeline } from "../../../../../api/schemas/ciPipelineSchema.ts";
-import type { GitRepository } from "../../../../../api/schemas/gitRepositorySchema.ts";
 import { CiDispatchDialog } from "../code/ci/CiDispatchDialog.tsx";
 import { CiPipelineEditorDialog } from "../code/ci/CiPipelineEditorDialog.tsx";
-import { CiRepositorySelect } from "./CiRepositorySelect.tsx";
 
 export interface ProjectSettingsPipelinesPageProps {
   projectId?: number;
-  repositories?: GitRepository[];
 }
 
 /**
  * Settings > Pipelines > Pipelines (`/<project>/settings/pipelines`, #E231,
- * #Q5634): DB-defined CI pipelines list with create/edit, enable toggle,
- * manual dispatch, and delete.
+ * #Q5634, #Q5694): DB-defined CI pipelines list with create/edit, enable
+ * toggle, manual dispatch, and delete.
  */
 const ProjectSettingsPipelinesPage = (
   props: ProjectSettingsPipelinesPageProps,
@@ -55,32 +44,27 @@ const ProjectSettingsPipelinesPage = (
   const toast = useToast();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const repoApi = useClient<GitRepositoryController>();
+  const codeApi = useClient<CodeBrowserController>();
   const pipelineApi = useClient<CiPipelineController>();
   const [project] = useStore(currentProjectAtom);
 
   const projectId = props.projectId ?? project?.id;
   const projectSlug = project?.slug ?? "";
 
-  const reposQuery = useQuery(
+  const repoQuery = useQuery(
     {
-      key: ["ci-settings-repos", projectId],
-      enabled: Boolean(projectId) && props.repositories === undefined,
+      key: ["ci-settings-repo", projectId],
+      enabled: Boolean(projectId),
       handler: () =>
-        repoApi.listGitRepositories({
+        codeApi.getGitRepository({
           params: { projectId: projectId! },
         }),
+      onError: () => {},
     },
     [projectId],
   );
 
-  const repositories =
-    props.repositories ?? reposQuery.data?.repositories ?? [];
-  const [selectedRepoSlug, setSelectedRepoSlug] = useState<string>("");
-  const activeRepo =
-    repositories.find((r) => r.slug === selectedRepoSlug) ?? repositories[0];
-  const repoSlug = activeRepo?.slug ?? "";
-  const defaultBranch = activeRepo?.defaultBranch ?? "main";
+  const defaultBranch = repoQuery.data?.repository.defaultBranch ?? "main";
 
   const canAdmin = project ? canInProject(project, "code:admin") : false;
   const canRun = project ? canInProject(project, "ci:run") : false;
@@ -93,38 +77,38 @@ const ProjectSettingsPipelinesPage = (
     null,
   );
 
-  const pipelinesKey = ["ci-pipelines", projectId, repoSlug];
+  const pipelinesKey = ["ci-pipelines", projectId];
 
   const pipelinesQuery = useQuery(
     {
       key: pipelinesKey,
-      enabled: Boolean(projectId && repoSlug),
+      enabled: Boolean(projectId),
       handler: () =>
         pipelineApi.listCiPipelines({
-          params: { projectId: projectId!, slug: repoSlug },
+          params: { projectId: projectId! },
         }),
     },
-    [projectId, repoSlug],
+    [projectId],
   );
 
   const toggleAction = useAction<[pipeline: CiPipeline], void>(
     {
       handler: async (_ctx, pipeline) => {
-        if (!projectId || !repoSlug) return;
+        if (!projectId) return;
         await pipelineApi.updateCiPipeline({
-          params: { projectId, slug: repoSlug, pipelineSlug: pipeline.slug },
+          params: { projectId, pipelineSlug: pipeline.slug },
           body: { enabled: !pipeline.enabled },
         });
         queryClient.invalidate(pipelinesKey);
       },
     },
-    [projectId, repoSlug],
+    [projectId],
   );
 
   const deleteAction = useAction<[pipeline: CiPipeline], void>(
     {
       handler: async (_ctx, pipeline) => {
-        if (!projectId || !repoSlug) return;
+        if (!projectId) return;
         const ok = await dialog.confirm({
           title: tr("code.ci.pipeline.deleteTitle"),
           description: tr("code.ci.pipeline.deleteDescription", {
@@ -135,7 +119,7 @@ const ProjectSettingsPipelinesPage = (
         });
         if (!ok) return;
         await pipelineApi.deleteCiPipeline({
-          params: { projectId, slug: repoSlug, pipelineSlug: pipeline.slug },
+          params: { projectId, pipelineSlug: pipeline.slug },
         });
         queryClient.invalidate(pipelinesKey);
         toast.success(
@@ -143,28 +127,10 @@ const ProjectSettingsPipelinesPage = (
         );
       },
     },
-    [projectId, repoSlug],
+    [projectId],
   );
 
   if (!projectId) return null;
-
-  if (!repoSlug) {
-    return (
-      <div
-        className="bg-card rounded-md border"
-        data-testid="settings-pipelines"
-      >
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <FolderGit2 />
-            </EmptyMedia>
-            <EmptyTitle>{tr("code.repos.empty.title")}</EmptyTitle>
-          </EmptyHeader>
-        </Empty>
-      </div>
-    );
-  }
 
   const pipelines = pipelinesQuery.data?.pipelines ?? [];
 
@@ -176,11 +142,6 @@ const ProjectSettingsPipelinesPage = (
           <h2 className="text-base font-semibold">
             {tr("code.ci.pipelines.title")}
           </h2>
-          <CiRepositorySelect
-            repositories={repositories}
-            value={repoSlug}
-            onChange={setSelectedRepoSlug}
-          />
         </div>
         {canAdmin && (
           <Button
@@ -320,7 +281,6 @@ const ProjectSettingsPipelinesPage = (
         open={editorOpen}
         onOpenChange={setEditorOpen}
         projectId={projectId}
-        repoSlug={repoSlug}
         pipeline={editingPipeline}
         onSaved={() => {
           queryClient.invalidate(pipelinesKey);
@@ -334,12 +294,11 @@ const ProjectSettingsPipelinesPage = (
           if (!open) setDispatchPipeline(null);
         }}
         projectId={projectId}
-        repoSlug={repoSlug}
         defaultBranch={defaultBranch}
         pipeline={dispatchPipeline}
         onDispatched={(run) => {
           void router.push("projectSettingsPipelineRun", {
-            params: { projectSlug, repoSlug, runId: run.id },
+            params: { projectSlug, runId: run.id },
           });
         }}
       />

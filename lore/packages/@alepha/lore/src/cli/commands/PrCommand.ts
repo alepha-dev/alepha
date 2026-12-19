@@ -1,9 +1,8 @@
 import type {
   CodeBrowserController,
   CodePullRequestController,
-  GitRepositoryController,
 } from "@lore/build/api";
-import { $inject, AlephaError, z } from "alepha";
+import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 import { ShellProvider } from "alepha/system";
@@ -17,8 +16,9 @@ import {
 } from "../services/LoreRefusals.ts";
 
 /**
- * Native Lore pull requests from the shell (#Q5444, #E225), 1:1 with the
- * `pr_*` MCP tools: `lore pr create|get|list|update|ready|comment|review|close|merge`.
+ * Native Lore pull requests from the shell (#Q5444, #E225, #Q5694), 1:1 with
+ * the `pr_*` MCP tools:
+ * `lore pr create|get|list|update|ready|comment|review|close|merge`.
  */
 export class PrCommand {
   protected readonly client = $inject(LoreClientService);
@@ -27,9 +27,6 @@ export class PrCommand {
   protected readonly render = $inject(LoreOutput);
   protected readonly shell = $inject(ShellProvider);
 
-  protected readonly repos = $client<GitRepositoryController>(
-    this.client.scope(),
-  );
   protected readonly browser = $client<CodeBrowserController>(
     this.client.scope(),
   );
@@ -44,12 +41,6 @@ export class PrCommand {
         description: "The project, by slug or id. Defaults to LORE_PROJECT.",
       })
       .optional(),
-    repo: z
-      .text({
-        description:
-          "The repository. Defaults to this checkout's remote, the one named like the project, or the only one.",
-      })
-      .optional(),
   };
 
   protected parseNumber(raw: string): number {
@@ -61,14 +52,13 @@ export class PrCommand {
   }
 
   protected async resolveTarget(
-    flags: { project?: string; repo?: string },
+    flags: { project?: string },
     root: string,
-    fn: (target: { projectId: number; slug: string }) => Promise<void>,
+    fn: (target: { projectId: number }) => Promise<void>,
   ): Promise<void> {
     const context: LoreRefusalContext = {};
     await this.refusals.guard(context, async () => {
-      const detected =
-        flags.project || flags.repo ? undefined : await this.fromRemote(root);
+      const detected = flags.project ? undefined : await this.fromRemote(root);
       const { project, projectId } = detected
         ? {
             project: detected.project,
@@ -76,31 +66,13 @@ export class PrCommand {
           }
         : await this.projects.named(flags.project, context);
       context.project = project;
-      const { repositories } = await this.repos.listGitRepositories({
-        params: { projectId },
-        query: {},
-      });
-      const wanted = flags.repo ?? detected?.repo;
-      const found = wanted
-        ? repositories.find((it) => it.slug === wanted)
-        : (repositories.find((it) => it.slug === project) ??
-          (repositories.length === 1 ? repositories[0] : undefined));
-      if (!found) {
-        throw new AlephaError(
-          wanted
-            ? `Project ${project} has no repository named ${wanted}.`
-            : repositories.length === 0
-              ? `Project ${project} has no repository yet.`
-              : `Project ${project} has several repositories: pass --repo (${repositories.map((it) => it.slug).join(", ")}).`,
-        );
-      }
-      await fn({ projectId, slug: found.slug });
+      await fn({ projectId });
     });
   }
 
   protected async fromRemote(
     root: string,
-  ): Promise<{ project: string; repo?: string } | undefined> {
+  ): Promise<{ project: string } | undefined> {
     const out = await this.shell
       .run(["git", "remote", "-v"], { root, capture: true })
       .catch(() => "");
@@ -127,16 +99,16 @@ export class PrCommand {
         continue;
       }
       if (name !== "lore" && parsed.host !== host) continue;
-      const match = /^\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?\.git\/?$/.exec(
+      const match = /^\/([a-z0-9-]+)(?:\/[a-z0-9-]+)?\.git\/?$/.exec(
         parsed.pathname,
       );
-      if (match) return { project: match[1]!, repo: match[2] ?? match[1] };
+      if (match) return { project: match[1]! };
     }
     return undefined;
   }
 
   protected async renderDiff(
-    target: { projectId: number; slug: string },
+    target: { projectId: number },
     baseRef: string,
     headSha: string,
   ): Promise<string> {

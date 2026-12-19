@@ -35,7 +35,6 @@ const CodeBlamePage = (props: CodeBlamePageProps) => {
   const api = useClient<CodeBrowserController>();
   const [project] = useStore(currentProjectAtom);
   const [detail] = useStore(currentCodeRepoAtom);
-  const slug = detail?.repository.slug ?? "";
   const [polled, setPolled] = useState<Infer<typeof codeBlameSchema>>();
   const shown =
     polled &&
@@ -47,11 +46,11 @@ const CodeBlamePage = (props: CodeBlamePageProps) => {
   useQuery(
     {
       enabled: Boolean(project) && pending,
-      key: ["code-blame", project?.id, slug, shown.revision.sha, shown.path],
+      key: ["code-blame", project?.id, shown.revision.sha, shown.path],
       runEvery: pending ? [2, "seconds"] : undefined,
       handler: async () => {
         const next = await api.getCodeBlame({
-          params: { projectId: project!.id, slug },
+          params: { projectId: project!.id },
           query: { ref: shown.revision.sha, path: shown.path },
         });
         if (next.status !== "pending") setPolled(next);
@@ -59,7 +58,7 @@ const CodeBlamePage = (props: CodeBlamePageProps) => {
       },
       onError: () => {},
     },
-    [project?.id, slug, shown.revision.sha, shown.path, pending],
+    [project?.id, shown.revision.sha, shown.path, pending],
   );
   const tokens = useMemo(
     () =>
@@ -85,7 +84,6 @@ const CodeBlamePage = (props: CodeBlamePageProps) => {
         />
         <CodePathCrumbs
           projectSlug={project.slug}
-          repoSlug={slug}
           revision={shown.revision.name}
           path={shown.path}
         />
@@ -142,7 +140,7 @@ const CodeBlamePage = (props: CodeBlamePageProps) => {
                           {commit ? (
                             <>
                               <Link
-                                href={`/${project.slug}/code/${slug}/commit/${commit.sha}`}
+                                href={`/${project.slug}/code/commit/${commit.sha}`}
                                 className="truncate hover:underline"
                                 title={commit.subject}
                               >
@@ -161,7 +159,6 @@ const CodeBlamePage = (props: CodeBlamePageProps) => {
                                     href={codeHref(
                                       "blame",
                                       project.slug,
-                                      slug,
                                       commit.parents[0],
                                       range.originalPath ?? shown.path,
                                     )}

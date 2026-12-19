@@ -59,6 +59,5 @@ export * from "../api/schemas/codeRevisionSchema.ts";
 export * from "../api/schemas/codeTagSchema.ts";
 export * from "../api/schemas/codeTreeCommitsSchema.ts";
 export * from "../api/schemas/codeTreeSchema.ts";
-export * from "../api/schemas/gitRepositoryCreateSchema.ts";
 export * from "../api/schemas/gitRepositorySchema.ts";
 export * from "../api/schemas/gitRepositorySlugSchema.ts";

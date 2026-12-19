@@ -10,7 +10,6 @@ import { CiSecretController } from "./controllers/CiSecretController.ts";
 import { CodeBrowserController } from "./controllers/CodeBrowserController.ts";
 import { CodePullRequestController } from "./controllers/CodePullRequestController.ts";
 import { GitHttpController } from "./controllers/GitHttpController.ts";
-import { GitRepositoryController } from "./controllers/GitRepositoryController.ts";
 import { CodeBackupJobs } from "./jobs/CodeBackupJobs.ts";
 import { CodeBlameJobs } from "./jobs/CodeBlameJobs.ts";
 import { CodeIndexJobs } from "./jobs/CodeIndexJobs.ts";
@@ -70,7 +69,6 @@ export const LoreBuildApi = $module({
     CodeReadAccess,
     CodePullRequestService,
     CodeBrowserService,
-    GitRepositoryController,
     CodeBrowserController,
     CodePullRequestController,
     CiPipelineValidator,
@@ -123,7 +121,6 @@ export { CiSecretController } from "./controllers/CiSecretController.ts";
 export { CodeBrowserController } from "./controllers/CodeBrowserController.ts";
 export { CodePullRequestController } from "./controllers/CodePullRequestController.ts";
 export { GitHttpController } from "./controllers/GitHttpController.ts";
-export { GitRepositoryController } from "./controllers/GitRepositoryController.ts";
 export { type CodeCiJobRow, codeCiJobs } from "./entities/codeCiJobs.ts";
 export {
   type CodeCiPipelineRow,
@@ -337,7 +334,6 @@ export { codeRevisionSchema } from "./schemas/codeRevisionSchema.ts";
 export { codeTagSchema } from "./schemas/codeTagSchema.ts";
 export { codeTreeCommitsSchema } from "./schemas/codeTreeCommitsSchema.ts";
 export { codeTreeSchema } from "./schemas/codeTreeSchema.ts";
-export { gitRepositoryCreateSchema } from "./schemas/gitRepositoryCreateSchema.ts";
 export { gitRepositorySchema } from "./schemas/gitRepositorySchema.ts";
 export { gitRepositorySlugSchema } from "./schemas/gitRepositorySlugSchema.ts";
 export { BuildAudits } from "./services/BuildAudits.ts";

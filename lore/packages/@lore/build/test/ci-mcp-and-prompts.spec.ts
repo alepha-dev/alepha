@@ -111,7 +111,6 @@ describe("Lore CI MCP tools & job-key guardrails (#Q5509)", () => {
 
     await pipelines.create(
       ctx.projectId,
-      ctx.repository.slug,
       {
         slug: "verify",
         name: "Verify",
@@ -154,7 +153,6 @@ describe("Lore CI MCP tools & job-key guardrails (#Q5509)", () => {
     // 1. Job key can list pipelines and spawn a child run via ci_run.
     const listRes = await callMcp(ctx, jobToken, "ci_pipeline_list", {
       project: ctx.projectId,
-      repo: ctx.repository.slug,
     });
     expect(listRes.isError).toBe(false);
     expect(
@@ -163,7 +161,6 @@ describe("Lore CI MCP tools & job-key guardrails (#Q5509)", () => {
 
     const runRes = await callMcp(ctx, jobToken, "ci_run", {
       project: ctx.projectId,
-      repo: ctx.repository.slug,
       pipeline: "verify",
       ref: "feat/mcp",
       sha: headSha,
@@ -181,21 +178,18 @@ describe("Lore CI MCP tools & job-key guardrails (#Q5509)", () => {
     // 2. Job key can read ci_run_list, ci_run_get, and ci_job_logs.
     const runsRes = await callMcp(ctx, jobToken, "ci_run_list", {
       project: ctx.projectId,
-      repo: ctx.repository.slug,
     });
     expect(runsRes.isError).toBe(false);
     expect((runsRes.data?.runs as unknown[] | undefined)?.length).toBe(1);
 
     const getRes = await callMcp(ctx, jobToken, "ci_run_get", {
       project: ctx.projectId,
-      repo: ctx.repository.slug,
       run: run.id,
     });
     expect(getRes.isError).toBe(false);
 
     const logsRes = await callMcp(ctx, jobToken, "ci_job_logs", {
       project: ctx.projectId,
-      repo: ctx.repository.slug,
       job: run.jobs[0]!.id,
       tail: 20,
     });
@@ -204,7 +198,6 @@ describe("Lore CI MCP tools & job-key guardrails (#Q5509)", () => {
     // 3. Autonomous job key is REFUSED on ci_dispatch, ci_cancel, and ci_rerun.
     const dispatchRes = await callMcp(ctx, jobToken, "ci_dispatch", {
       project: ctx.projectId,
-      repo: ctx.repository.slug,
       pipeline: "verify",
       ref: "main",
     });
@@ -212,14 +205,12 @@ describe("Lore CI MCP tools & job-key guardrails (#Q5509)", () => {
 
     const cancelRes = await callMcp(ctx, jobToken, "ci_cancel", {
       project: ctx.projectId,
-      repo: ctx.repository.slug,
       run: run.id,
     });
     expect(cancelRes.isError).toBe(true);
 
     const rerunRes = await callMcp(ctx, jobToken, "ci_rerun", {
       project: ctx.projectId,
-      repo: ctx.repository.slug,
       run: run.id,
       failed: true,
     });
@@ -228,7 +219,6 @@ describe("Lore CI MCP tools & job-key guardrails (#Q5509)", () => {
     // Owner dispatch still succeeds directly.
     const ownerRun = await orchestrator.dispatch(
       ctx.projectId,
-      ctx.repository.slug,
       "verify",
       { ref: "main" },
       ctx.owner,

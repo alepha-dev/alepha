@@ -108,8 +108,8 @@ class StubRoutes {
     component: () => null,
   });
   ciRun = $page({
-    name: "codeRepoCiRun",
-    path: "/:projectSlug/code/:repoSlug/ci/runs/:runId",
+    name: "projectSettingsPipelineRun",
+    path: "/:projectSlug/settings/pipelines/runs/:runId",
     component: () => null,
   });
 }
@@ -238,7 +238,7 @@ describe("JobSessionActions, JobSessionOperationalSection & ProjectJobRedirect (
     currentJob = makeJob({
       kind: "ci",
       sessionRoomId: undefined,
-      ciRunTarget: { repoSlug: "web", runId: CI_RUN_ID },
+      ciRunTarget: { runId: CI_RUN_ID },
     });
     const second = await boot(`/acme/jobs/${JOB_ID}`);
     render(
@@ -248,7 +248,7 @@ describe("JobSessionActions, JobSessionOperationalSection & ProjectJobRedirect (
     );
     await waitFor(() =>
       expect(second.router.pathname).toBe(
-        `/acme/code/web/ci/runs/${CI_RUN_ID}`,
+        `/acme/settings/pipelines/runs/${CI_RUN_ID}`,
       ),
     );
   });

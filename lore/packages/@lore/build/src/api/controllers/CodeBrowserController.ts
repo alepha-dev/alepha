@@ -16,7 +16,6 @@ import { codeRepositoryDetailSchema } from "../schemas/codeRepositoryDetailSchem
 import { codeTagSchema } from "../schemas/codeTagSchema.ts";
 import { codeTreeCommitsSchema } from "../schemas/codeTreeCommitsSchema.ts";
 import { codeTreeSchema } from "../schemas/codeTreeSchema.ts";
-import { gitRepositorySlugSchema } from "../schemas/gitRepositorySlugSchema.ts";
 import { CodeBrowserService } from "../services/CodeBrowserService.ts";
 import { CodeDiffService } from "../services/CodeDiffService.ts";
 import { CodeReadAccess } from "../services/CodeReadAccess.ts";
@@ -39,7 +38,6 @@ export class CodeBrowserController {
 
   protected readonly repoParams = z.object({
     projectId: z.integer(),
-    slug: gitRepositorySlugSchema,
   });
 
   protected readGate = () =>
@@ -54,22 +52,15 @@ export class CodeBrowserController {
   getGitRepository = $action({
     use: [this.readGate()],
     method: "GET",
-    path: "/projects/:projectId/code/repos/:slug",
+    path: "/projects/:projectId/code/repo",
     description:
-      "A repository's branches, tags and the default branch's last commit.",
+      "The project's Lore Git repository: branches, tags and the default branch's last commit.",
     schema: {
-      params: z.object({
-        projectId: z.integer(),
-        slug: gitRepositorySlugSchema,
-      }),
+      params: this.repoParams,
       response: codeRepositoryDetailSchema,
     },
     handler: async ({ params, user, url }) => {
-      const row = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const row = await this.access.repository(params.projectId, user);
       return this.browser.detail(row, this.repositories.baseUrl(url));
     },
   });
@@ -77,7 +68,7 @@ export class CodeBrowserController {
   getCodeTree = $action({
     use: [this.readGate()],
     method: "GET",
-    path: "/projects/:projectId/code/repos/:slug/tree",
+    path: "/projects/:projectId/code/tree",
     description:
       "One directory of a repository at a revision, folders first, with its README.",
     schema: {
@@ -86,11 +77,7 @@ export class CodeBrowserController {
       response: codeTreeSchema,
     },
     handler: async ({ params, query, user }) => {
-      const row = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const row = await this.access.repository(params.projectId, user);
       return this.browser.tree(row, query);
     },
   });
@@ -102,7 +89,7 @@ export class CodeBrowserController {
   getCodeTreeCommits = $action({
     use: [this.readGate()],
     method: "POST",
-    path: "/projects/:projectId/code/repos/:slug/tree-commits",
+    path: "/projects/:projectId/code/tree-commits",
     description:
       "The last commit that touched each named entry of a directory, from the commit index.",
     schema: {
@@ -113,11 +100,7 @@ export class CodeBrowserController {
       response: codeTreeCommitsSchema,
     },
     handler: async ({ params, body, user }) => {
-      const row = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const row = await this.access.repository(params.projectId, user);
       const { names, ...location } = body;
       return this.browser.lastCommits(row, location, names);
     },
@@ -126,7 +109,7 @@ export class CodeBrowserController {
   getCodeFile = $action({
     use: [this.readGate()],
     method: "GET",
-    path: "/projects/:projectId/code/repos/:slug/file",
+    path: "/projects/:projectId/code/file",
     description:
       "One file of a repository at a revision, as text, or why not (binary, too large).",
     schema: {
@@ -135,11 +118,7 @@ export class CodeBrowserController {
       response: codeFileSchema,
     },
     handler: async ({ params, query, user }) => {
-      const row = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const row = await this.access.repository(params.projectId, user);
       return this.browser.file(row, query);
     },
   });
@@ -157,18 +136,14 @@ export class CodeBrowserController {
   downloadCodeRaw = $action({
     use: [this.readGate()],
     method: "GET",
-    path: "/projects/:projectId/code/repos/:slug/raw/*",
+    path: "/projects/:projectId/code/raw/*",
     description: "A file's bytes at a revision, as a download.",
     schema: {
       params: this.repoParams.extend({ "*": z.text({ maxLength: 4096 }) }),
       response: z.file(),
     },
     handler: async ({ params, user, reply }) => {
-      const row = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const row = await this.access.repository(params.projectId, user);
       let at: string;
       try {
         at = decodeURIComponent(params["*"]);
@@ -207,7 +182,7 @@ export class CodeBrowserController {
   getCodeDiff = $action({
     use: [this.readGate()],
     method: "GET",
-    path: "/projects/:projectId/code/repos/:slug/diff",
+    path: "/projects/:projectId/code/diff",
     description:
       "The diff between two revisions, a page of files with the first files' hunks; `from` omitted diffs from the empty tree.",
     schema: {
@@ -220,11 +195,7 @@ export class CodeBrowserController {
       response: codeDiffSchema,
     },
     handler: async ({ params, query, user }) => {
-      const row = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const row = await this.access.repository(params.projectId, user);
       const pair = await this.pair(row, query.from, query.to);
       return this.diffs.diff(row.backendRef, pair.from, pair.to, {
         page: query.page,
@@ -235,7 +206,7 @@ export class CodeBrowserController {
   getCodeDiffFile = $action({
     use: [this.readGate()],
     method: "GET",
-    path: "/projects/:projectId/code/repos/:slug/diff/file",
+    path: "/projects/:projectId/code/diff/file",
     description: "One file's hunks in the diff between two revisions.",
     schema: {
       params: this.repoParams,
@@ -247,11 +218,7 @@ export class CodeBrowserController {
       response: codeDiffFileSchema,
     },
     handler: async ({ params, query, user }) => {
-      const row = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const row = await this.access.repository(params.projectId, user);
       const pair = await this.pair(row, query.from, query.to);
       const file = await this.diffs.file(
         row.backendRef,
@@ -270,7 +237,7 @@ export class CodeBrowserController {
   getCodeBlobLines = $action({
     use: [this.readGate()],
     method: "GET",
-    path: "/projects/:projectId/code/repos/:slug/blobs/:sha/lines",
+    path: "/projects/:projectId/code/blobs/:sha/lines",
     description: "Lines start to end (1-based, inclusive) of a blob.",
     schema: {
       params: this.repoParams.extend({
@@ -283,11 +250,7 @@ export class CodeBrowserController {
       response: z.object({ lines: z.array(z.string()) }),
     },
     handler: async ({ params, query, user }) => {
-      const row = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const row = await this.access.repository(params.projectId, user);
       const lines = await this.diffs.lines(
         row.backendRef,
         params.sha,
@@ -302,7 +265,7 @@ export class CodeBrowserController {
   getCodeLog = $action({
     use: [this.readGate()],
     method: "GET",
-    path: "/projects/:projectId/code/repos/:slug/log",
+    path: "/projects/:projectId/code/log",
     description:
       "A revision's history, optionally of one file or folder, a page of 30 newest first, each commit with its quests.",
     schema: {
@@ -313,11 +276,7 @@ export class CodeBrowserController {
       response: codeLogSchema,
     },
     handler: async ({ params, query, user }) => {
-      const row = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const row = await this.access.repository(params.projectId, user);
       const { page, ...location } = query;
       return this.browser.log(row, location, page);
     },
@@ -326,7 +285,7 @@ export class CodeBrowserController {
   getCodeCommit = $action({
     use: [this.readGate()],
     method: "GET",
-    path: "/projects/:projectId/code/repos/:slug/commits/:sha",
+    path: "/projects/:projectId/code/commits/:sha",
     description:
       "One commit, by a full sha or a unique prefix: its message, author, committer, parents and quests.",
     schema: {
@@ -336,11 +295,7 @@ export class CodeBrowserController {
       response: codeCommitDetailSchema,
     },
     handler: async ({ params, user }) => {
-      const row = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const row = await this.access.repository(params.projectId, user);
       return this.browser.commitOf(row, params.sha);
     },
   });
@@ -348,7 +303,7 @@ export class CodeBrowserController {
   listCodeBranches = $action({
     use: [this.readGate()],
     method: "GET",
-    path: "/projects/:projectId/code/repos/:slug/branches",
+    path: "/projects/:projectId/code/branches",
     description:
       "Every branch with its last commit and how far it is ahead of and behind the default branch (capped at 100).",
     schema: {
@@ -356,11 +311,7 @@ export class CodeBrowserController {
       response: z.object({ branches: z.array(codeBranchSchema) }),
     },
     handler: async ({ params, user }) => {
-      const row = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const row = await this.access.repository(params.projectId, user);
       return { branches: await this.browser.branches(row) };
     },
   });
@@ -368,18 +319,14 @@ export class CodeBrowserController {
   listCodeTags = $action({
     use: [this.readGate()],
     method: "GET",
-    path: "/projects/:projectId/code/repos/:slug/tags",
+    path: "/projects/:projectId/code/tags",
     description: "Every tag with the commit it points at.",
     schema: {
       params: this.repoParams,
       response: z.object({ tags: z.array(codeTagSchema) }),
     },
     handler: async ({ params, user }) => {
-      const row = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const row = await this.access.repository(params.projectId, user);
       return { tags: await this.browser.tags(row) };
     },
   });
@@ -387,7 +334,7 @@ export class CodeBrowserController {
   getCodeCompare = $action({
     use: [this.readGate()],
     method: "GET",
-    path: "/projects/:projectId/code/repos/:slug/compare",
+    path: "/projects/:projectId/code/compare",
     description:
       "Two revisions compared: their merge base, the commits head has since it, and how far each is ahead (capped at 100).",
     schema: {
@@ -399,11 +346,7 @@ export class CodeBrowserController {
       response: codeCompareSchema,
     },
     handler: async ({ params, query, user }) => {
-      const row = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const row = await this.access.repository(params.projectId, user);
       return this.browser.compare(row, query.base, query.head);
     },
   });
@@ -415,7 +358,7 @@ export class CodeBrowserController {
   deleteCodeBranch = $action({
     use: [this.writeGate("delete a branch")],
     method: "DELETE",
-    path: "/projects/:projectId/code/repos/:slug/branches",
+    path: "/projects/:projectId/code/branches",
     description: "Delete a branch that is not the default one.",
     schema: {
       params: this.repoParams,
@@ -423,11 +366,7 @@ export class CodeBrowserController {
       response: z.object({ ok: z.boolean() }),
     },
     handler: async ({ params, query, user }) => {
-      const row = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const row = await this.access.repository(params.projectId, user);
       await this.browser.deleteBranch(row, query.name, user);
       return { ok: true };
     },
@@ -436,7 +375,7 @@ export class CodeBrowserController {
   getCodeBlame = $action({
     use: [this.readGate()],
     method: "GET",
-    path: "/projects/:projectId/code/repos/:slug/blame",
+    path: "/projects/:projectId/code/blame",
     description:
       "A file's blame at a revision: each run of lines with its commit and the quests behind it; pending while a long walk finishes.",
     schema: {
@@ -445,11 +384,7 @@ export class CodeBrowserController {
       response: codeBlameSchema,
     },
     handler: async ({ params, query, user }) => {
-      const row = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const row = await this.access.repository(params.projectId, user);
       return this.browser.blame(row, query);
     },
   });

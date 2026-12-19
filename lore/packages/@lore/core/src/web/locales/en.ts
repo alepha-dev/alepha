@@ -600,7 +600,7 @@ export default {
     "Wiki linked folios, files, revisions.",
   "project.capability.build.label": "Build",
   "project.capability.build.description":
-    "Git repositories hosted directly in Lore.",
+    "Git repository hosted directly in Lore.",
   "project.capability.reports.option.quality.label": "Quality",
   "project.capability.reports.option.quality.description":
     "Coverage and test totals pushed by CI, in Reports.",
@@ -1371,10 +1371,6 @@ export default {
   "code.clone.url": "HTTPS",
   "code.clone.copy": "Copy",
   "code.clone.copied": "Copied",
-  "code.repos.empty.title": "No repository yet",
-  "code.repos.empty.admin":
-    "Create a repository here or from a shell, then push to it.",
-  "code.repos.empty.member": "A project Admin can create a repository.",
   "code.repo.empty.title": "Nothing pushed yet",
   "code.repo.empty.description":
     "Clone it, or add it as a remote of a repository you have, and push.",

@@ -75,7 +75,6 @@ export const hostMachineJobSchema = z.object({
   sessionRoomId: z.uuid().optional(),
   ciRunTarget: z
     .object({
-      repoSlug: z.string(),
       runId: z.uuid(),
     })
     .optional(),

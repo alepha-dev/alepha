@@ -1,0 +1,80 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "692ea899-786b-4b3a-a0a8-9965ba112e56",
+  "prevIds": ["d6db8aab-3e9f-4c50-a24c-3211d87509df"],
+  "footprints": [
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "code_repositories",
+        "code_repositories_project_id_slug_idx"
+      ],
+      "writes": [
+        "s|idx|public.code_repositories_project_id_slug_idx",
+        "n|idx|public.code_repositories_project_id_slug_idx",
+        "e|idx|public.code_repositories_project_id_slug_idx",
+        "n|rel|public.code_repositories_project_id_slug_idx"
+      ],
+      "reads": [
+        "n|tbl|public.code_repositories",
+        "n|sch|public",
+        "e|col|public.code_repositories.project_id",
+        "e|col|public.code_repositories.slug"
+      ],
+      "sharedWrites": ["e|uniqueness|public.code_repositories.project_id.slug"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "code_repositories",
+        "code_repositories_project_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.code_repositories_project_id_idx",
+        "n|idx|public.code_repositories_project_id_idx",
+        "e|idx|public.code_repositories_project_id_idx",
+        "n|rel|public.code_repositories_project_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.code_repositories",
+        "n|sch|public",
+        "n|col|public.code_repositories.project_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_repositories",
+        "name": "code_repositories_project_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"code_repositories_project_id_slug_idx\"]"
+    }
+  ]
+}

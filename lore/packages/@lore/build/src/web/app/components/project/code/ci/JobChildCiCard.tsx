@@ -64,35 +64,32 @@ const JobChildCiCard = (props: JobChildCiCardProps) => {
 
   const activeJobMoving =
     activeJob?.status === "queued" || activeJob?.status === "running";
-  const logsKey = ["ci-job-logs", props.projectId, run.repoSlug, activeJob?.id];
+  const logsKey = ["ci-job-logs", props.projectId, activeJob?.id];
 
   const logsQuery = useQuery(
     {
       key: logsKey,
-      enabled: Boolean(
-        expanded && props.projectId && run.repoSlug && activeJob?.id,
-      ),
+      enabled: Boolean(expanded && props.projectId && activeJob?.id),
       handler: () =>
         runApi.getCiJobLogs({
           params: {
             projectId: props.projectId,
-            slug: run.repoSlug,
             jobId: activeJob!.id,
           },
         }),
     },
-    [expanded, props.projectId, run.repoSlug, activeJob?.id],
+    [expanded, props.projectId, activeJob?.id],
   );
 
   useAction(
     {
       runEvery: expanded && activeJobMoving ? [2, "seconds"] : undefined,
       handler: async () => {
-        if (!props.projectId || !run.repoSlug || !activeJob?.id) return;
+        if (!props.projectId || !activeJob?.id) return;
         queryClient.invalidate(logsKey);
       },
     },
-    [expanded, activeJobMoving, props.projectId, run.repoSlug, activeJob?.id],
+    [expanded, activeJobMoving, props.projectId, activeJob?.id],
   );
 
   const startedMs = run.startedAt ? Date.parse(run.startedAt) : Number.NaN;
@@ -105,7 +102,7 @@ const JobChildCiCard = (props: JobChildCiCardProps) => {
         : null
     : null;
 
-  const runHref = `/${props.projectSlug}/code/${run.repoSlug}/ci/runs/${run.id}`;
+  const runHref = `/${props.projectSlug}/settings/pipelines/runs/${run.id}`;
 
   return (
     <div

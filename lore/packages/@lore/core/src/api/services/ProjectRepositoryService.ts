@@ -509,11 +509,11 @@ export class ProjectRepositoryService {
   /**
    * Whether a recorded URL may be a pull request on some forge Lore knows:
    * GitHub's `/pull/<n>`, GitLab's `/-/merge_requests/<iid>`, or Lore Git's
-   * `/code/<repo>/pulls/<n>`. A cheap test that spares a read when nothing
-   * recorded is one.
+   * `/code/pulls/<n>` (and legacy `/code/<repo>/pulls/<n>`). A cheap test
+   * that spares a read when nothing recorded is one.
    */
   looksLikePullRequest(url: string): boolean {
-    return /\/pull\/\d+|\/-\/merge_requests\/\d+|\/code\/[^/]+\/pulls\/\d+/.test(
+    return /\/pull\/\d+|\/-\/merge_requests\/\d+|\/code(?:\/[^/]+)?\/pulls\/\d+/.test(
       url,
     );
   }
@@ -536,12 +536,21 @@ export class ProjectRepositoryService {
     const base = `${row.baseUrl.replace(/\/+$/, "")}/`;
     if (!url.toLowerCase().startsWith(base.toLowerCase())) return undefined;
     if (row.codeProvider === "lore") {
-      const match = /^([^/]+)\/code\/([^/]+)\/pulls\/(\d+)(?:[/?#]|$)/.exec(
-        url.slice(base.length),
-      );
-      return match && this.names(row, `${match[1]}/${match[2]}`)
-        ? Number(match[3])
-        : undefined;
+      const match =
+        /^([^/]+)\/code(?:\/([^/]+))?\/pulls\/(\d+)(?:[/?#]|$)/.exec(
+          url.slice(base.length),
+        );
+      if (!match) return undefined;
+      const [, projectSlug, legacyRepoSlug, num] = match;
+      const matchesProject =
+        projectSlug.toLowerCase() === row.owner.toLowerCase();
+      if (legacyRepoSlug) {
+        return this.names(row, `${projectSlug}/${legacyRepoSlug}`) ||
+          matchesProject
+          ? Number(num)
+          : undefined;
+      }
+      return matchesProject ? Number(num) : undefined;
     }
     const match = /^(.+?)\/-\/merge_requests\/(\d+)(?:[/?#]|$)/.exec(
       url.slice(base.length),
@@ -737,7 +746,7 @@ export class ProjectRepositoryService {
       fullName,
       url:
         row.codeProvider === "lore"
-          ? `${row.baseUrl}/${row.owner}/code/${row.name}`
+          ? `${row.baseUrl}/${row.owner}/code`
           : `${row.baseUrl}/${fullName}`,
       defaultBranch: row.defaultBranch,
       connected: !row.disconnectedAt,

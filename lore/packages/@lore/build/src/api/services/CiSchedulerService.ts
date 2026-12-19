@@ -240,7 +240,7 @@ export class CiSchedulerService {
     const normalizedOrigin = origin.replace(/\/+$/, "");
     const parsedOrigin = new URL(normalizedOrigin);
     const projectSlug = project.slug ?? String(project.id);
-    const repositoryUrl = `${normalizedOrigin}/${projectSlug}/${repo.slug}.git`;
+    const repositoryUrl = `${normalizedOrigin}/${projectSlug}.git`;
 
     const env: Record<string, string> = {
       LORE_CI: "1",

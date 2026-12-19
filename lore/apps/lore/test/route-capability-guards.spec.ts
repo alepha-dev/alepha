@@ -180,7 +180,7 @@ describe("route guards on a capability", () => {
     expect,
   }) => {
     const alepha = await bootRouter();
-    const names = ["projectCode", "projectCodeRepo"];
+    const names = ["projectCode"];
     for (const project of [
       projectFixture({ capabilities: ["plan"] }),
       projectFixture({ permissions: ["project:read"] }),
@@ -188,7 +188,7 @@ describe("route guards on a capability", () => {
       alepha.store.set(currentProjectAtom, project);
       for (const name of names) {
         await expect(
-          loaderOf(alepha, name)?.({ params: { repoSlug: "api" } } as never),
+          loaderOf(alepha, name)?.({ params: {} } as never),
           name,
         ).rejects.toThrow(/not enabled/i);
       }

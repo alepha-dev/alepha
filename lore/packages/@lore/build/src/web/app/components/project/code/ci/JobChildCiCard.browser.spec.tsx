@@ -38,7 +38,6 @@ const makeRun = (over: Partial<CiChildRun> = {}): CiChildRun => ({
   id: RUN_1_ID,
   projectId: 7,
   repositoryId: 3,
-  repoSlug: "web",
   pipelineId: "55555555-5555-4555-8555-555555555555",
   runNumber: 14,
   pipelineSlug: "verify",
@@ -225,7 +224,7 @@ describe("JobChildCiCard & matchChildCiRuns (#E236, #Q5599)", () => {
     );
     const link = screen.getByTestId("job-child-ci-link") as HTMLAnchorElement;
     expect(link.getAttribute("href")).toBe(
-      `/acme/code/web/ci/runs/${RUN_1_ID}`,
+      `/acme/settings/pipelines/runs/${RUN_1_ID}`,
     );
 
     // Collapsed initially — no logs fetched yet.

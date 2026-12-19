@@ -1,13 +1,12 @@
 import { JobKeyService } from "@lore/core/api";
 import { ProjectTools } from "@lore/core/mcp";
-import { $inject, AlephaError, z } from "alepha";
+import { $inject, z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $tool } from "alepha/mcp";
 import { ForbiddenError } from "alepha/server";
 
 import { CiPipelineController } from "../../api/controllers/CiPipelineController.ts";
 import { CiRunController } from "../../api/controllers/CiRunController.ts";
-import { GitRepositoryController } from "../../api/controllers/GitRepositoryController.ts";
 import { CiOrchestratorService } from "../../api/services/CiOrchestratorService.ts";
 import {
   ciCancelParamsSchema,
@@ -32,7 +31,6 @@ export class CiTools {
   protected readonly pipelines = $inject(CiPipelineController);
   protected readonly runs = $inject(CiRunController);
   protected readonly orchestrator = $inject(CiOrchestratorService);
-  protected readonly repositories = $inject(GitRepositoryController);
   protected readonly projects = $inject(ProjectTools);
   protected readonly jobKeys = $inject(JobKeyService);
   protected readonly dt = $inject(DateTimeProvider);
@@ -42,33 +40,12 @@ export class CiTools {
   protected async target(params: {
     project?: number;
     project_name?: string;
-    repo?: string;
-  }): Promise<{ projectId: number; slug: string }> {
+  }): Promise<{ projectId: number }> {
     const projectId = await this.projects.resolveProjectId(
       params.project,
       params.project_name,
     );
-    if (params.repo) return { projectId, slug: params.repo };
-    const { repositories } = await this.repositories.listGitRepositories({
-      params: { projectId },
-      query: {},
-    });
-    const found =
-      repositories.find((it) => {
-        try {
-          return new URL(it.cloneUrl).pathname === `/${it.slug}.git`;
-        } catch {
-          return false;
-        }
-      }) ?? (repositories.length === 1 ? repositories[0] : undefined);
-    if (!found) {
-      throw new AlephaError(
-        repositories.length === 0
-          ? "This project has no repository yet."
-          : `Name the repository: ${repositories.map((it) => it.slug).join(", ")}.`,
-      );
-    }
-    return { projectId, slug: found.slug };
+    return { projectId };
   }
 
   protected filterLogOutput(
@@ -229,7 +206,6 @@ export class CiTools {
 
       let detail = await this.orchestrator.runChild({
         projectId: target.projectId,
-        repoSlug: target.slug,
         pipelineSlug: params.pipeline,
         ref: params.ref,
         sha: params.sha,
@@ -250,11 +226,7 @@ export class CiTools {
           (detail.status === "queued" || detail.status === "running")
         ) {
           await this.dt.wait([1, "second"]);
-          detail = await this.orchestrator.getRun(
-            target.projectId,
-            target.slug,
-            detail.id,
-          );
+          detail = await this.orchestrator.getRun(target.projectId, detail.id);
         }
       }
 

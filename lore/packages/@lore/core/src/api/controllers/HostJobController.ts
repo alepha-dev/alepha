@@ -716,9 +716,7 @@ export class HostJobController {
         : Promise.resolve(new Map<string, string>()),
       openCiIds.length
         ? this.jobSessions.ciRunTargetsForJobs(openCiIds)
-        : Promise.resolve(
-            new Map<string, { repoSlug: string; runId: string }>(),
-          ),
+        : Promise.resolve(new Map<string, { runId: string }>()),
     ]);
     return rows.map((row) => {
       const project = projectList.find((it) => it.id === row.projectId);

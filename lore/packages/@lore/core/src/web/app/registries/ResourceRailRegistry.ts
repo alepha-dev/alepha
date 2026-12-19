@@ -57,10 +57,6 @@ export interface ResourceRailSubject {
    */
   number: number;
   /**
-   * Repository slug, for repository-scoped resources such as a pull request.
-   */
-  repoSlug?: string;
-  /**
    * Canonical URL of the resource when applicable.
    */
   url?: string;

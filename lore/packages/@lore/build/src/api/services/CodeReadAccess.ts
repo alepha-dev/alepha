@@ -39,30 +39,21 @@ export class CodeReadAccess {
   }
 
   /**
-   * The repository a caller may read, or a 404.
+   * The project's single repository a caller may read, or a 404.
    */
   public async repository(
     projectId: number,
-    slug: string,
     user: UserAccountToken | undefined,
   ): Promise<CodeRepository> {
     await this.assertRepositories(projectId);
-    const row = await this.repositories.find(projectId, slug);
+    let row = await this.repositories.findByProject(projectId);
+    if (!row && !(await this.jobKeys.scopeOf(user))) {
+      row = await this.repositories.ensureDefault(projectId, user?.id);
+    }
     if (!row || !(await this.pinnedTo(row, user))) {
-      throw new NotFoundError(`No repository named "${slug}".`);
+      throw new NotFoundError("This project has no Lore Git repository.");
     }
     return row;
-  }
-
-  /**
-   * The repositories a caller may read: all of them. A job key's project pin
-   * holds it to its project's (#Q4222: no repository pin any more).
-   */
-  public async readable(
-    rows: CodeRepository[],
-    _user: UserAccountToken | undefined,
-  ): Promise<CodeRepository[]> {
-    return rows;
   }
 
   protected async pinnedTo(

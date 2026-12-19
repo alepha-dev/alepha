@@ -12,7 +12,6 @@ import CodePullRequestInlineThread from "./CodePullRequestInlineThread.tsx";
 
 export interface CodePullRequestFilesTabProps {
   projectId: number;
-  repoSlug: string;
   pr: CodePullRequestDetail;
   canWrite: boolean;
   onUpdated: () => void;
@@ -53,18 +52,17 @@ const CodePullRequestFilesTab = (props: CodePullRequestFilesTabProps) => {
       key: [
         "code-pr-compare",
         props.projectId,
-        props.repoSlug,
         props.pr.baseRef,
         props.pr.headSha,
       ],
       handler: () =>
         codeApi.getCodeCompare({
-          params: { projectId: props.projectId, slug: props.repoSlug },
+          params: { projectId: props.projectId },
           query: { base: props.pr.baseRef, head: props.pr.headSha },
         }),
       onError: () => {},
     },
-    [props.projectId, props.repoSlug, props.pr.baseRef, props.pr.headSha],
+    [props.projectId, props.pr.baseRef, props.pr.headSha],
   );
 
   const fromSha = compareQuery.data?.mergeBase ?? compareQuery.data?.base.sha;
@@ -73,21 +71,14 @@ const CodePullRequestFilesTab = (props: CodePullRequestFilesTabProps) => {
   const diffQuery = useQuery(
     {
       enabled: Boolean(fromSha),
-      key: [
-        "code-pr-diff",
-        props.projectId,
-        props.repoSlug,
-        fromSha,
-        toSha,
-        page,
-      ],
+      key: ["code-pr-diff", props.projectId, fromSha, toSha, page],
       handler: () =>
         codeApi.getCodeDiff({
-          params: { projectId: props.projectId, slug: props.repoSlug },
+          params: { projectId: props.projectId },
           query: { from: fromSha, to: toSha, page },
         }),
     },
-    [props.projectId, props.repoSlug, fromSha, toSha, page],
+    [props.projectId, fromSha, toSha, page],
   );
 
   const threadsByAnchor = new Map<string, CodePullRequestComment[]>();
@@ -128,7 +119,6 @@ const CodePullRequestFilesTab = (props: CodePullRequestFilesTabProps) => {
       <CodeDiff
         diff={diff}
         projectId={props.projectId}
-        repoSlug={props.repoSlug}
         from={diff.from}
         to={diff.to}
         onPage={setPage}
@@ -144,7 +134,6 @@ const CodePullRequestFilesTab = (props: CodePullRequestFilesTabProps) => {
                 <CodePullRequestInlineThread
                   key={root.id}
                   projectId={props.projectId}
-                  repoSlug={props.repoSlug}
                   prNumber={props.pr.number}
                   headSha={props.pr.headSha}
                   root={root}
@@ -156,7 +145,6 @@ const CodePullRequestFilesTab = (props: CodePullRequestFilesTabProps) => {
               {parsed && (
                 <CodePullRequestInlineComposer
                   projectId={props.projectId}
-                  repoSlug={props.repoSlug}
                   prNumber={props.pr.number}
                   path={parsed.path}
                   side={parsed.side}

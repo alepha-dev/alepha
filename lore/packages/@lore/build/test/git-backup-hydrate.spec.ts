@@ -197,18 +197,23 @@ describe("Git bundle backups and atomic auto-hydrate", () => {
     expect,
   }) => {
     const projectsRepo = alepha.inject(ProjectSecurityService).projects;
-    const project = await projectsRepo.create({
-      title: "Sweep Project",
-      slug: "sweep-project",
+    const dirtyProject = await projectsRepo.create({
+      title: "Sweep Dirty",
+      slug: "sweep-dirty",
+      createdBy: crypto.randomUUID(),
+    });
+    const cleanProject = await projectsRepo.create({
+      title: "Sweep Clean",
+      slug: "sweep-clean",
       createdBy: crypto.randomUUID(),
     });
     const dirtyRepo = await repoService.create({
-      projectId: project.id,
-      slug: "dirty",
+      projectId: dirtyProject.id,
+      slug: "sweep-dirty",
     });
     const cleanRepo = await repoService.create({
-      projectId: project.id,
-      slug: "clean",
+      projectId: cleanProject.id,
+      slug: "sweep-clean",
     });
 
     // Push commits to both repos, back up only cleanRepo.

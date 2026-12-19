@@ -142,10 +142,10 @@ describe("code browser pages", () => {
       />,
     );
     const src = screen.getByRole("link", { name: "src" });
-    expect(src.getAttribute("href")).toBe("/acme/code/api/tree/feat/x/src");
+    expect(src.getAttribute("href")).toBe("/acme/code/tree/feat/x/src");
     expect(
       screen.getByRole("link", { name: "README.md" }).getAttribute("href"),
-    ).toBe("/acme/code/api/blob/feat/x/README.md");
+    ).toBe("/acme/code/blob/feat/x/README.md");
 
     const readme = screen.getByTestId("code-readme");
     expect(readme.querySelector("h1")?.textContent).toBe("Api");
@@ -153,19 +153,19 @@ describe("code browser pages", () => {
       it.getAttribute("href"),
     );
     expect(links).toEqual([
-      "/acme/code/api/blob/feat/x/docs/guide.md",
+      "/acme/code/blob/feat/x/docs/guide.md",
       "https://example.com",
       // Out of the repository: left as written.
       "../out",
     ]);
     expect(readme.querySelector("img")?.getAttribute("src")).toBe(
-      `/api/projects/7/code/repos/api/raw/${SHA}/docs/logo.png`,
+      `/api/projects/7/code/raw/${SHA}/docs/logo.png`,
     );
 
     // The last commits fill in from one request for the whole directory.
     expect(await screen.findByText("touch src")).toBeTruthy();
     expect(treeCommits.calls.at(-1)).toMatchObject({
-      params: { projectId: 7, slug: "api" },
+      params: { projectId: 7 },
       body: { at: "feat/x", names: ["src", "README.md"] },
     });
   });
@@ -176,7 +176,7 @@ describe("code browser pages", () => {
     window.history.replaceState(
       null,
       "",
-      "/acme/code/api/blob/feat/x/src/a.ts#L2-L3",
+      "/acme/code/blob/feat/x/src/a.ts#L2-L3",
     );
     await mount(
       <CodeBlobPage
@@ -210,7 +210,7 @@ describe("code browser pages", () => {
 
     expect(screen.getByTestId("code-permalink")).toBeTruthy();
     expect(screen.getByTestId("code-raw").getAttribute("href")).toBe(
-      `/api/projects/7/code/repos/api/raw/${SHA}/src/a.ts`,
+      `/api/projects/7/code/raw/${SHA}/src/a.ts`,
     );
   });
 
@@ -220,7 +220,7 @@ describe("code browser pages", () => {
     window.history.replaceState(
       null,
       "",
-      "/acme/code/api/blob/feat/x/docs/guide.md",
+      "/acme/code/blob/feat/x/docs/guide.md",
     );
     await mount(
       <CodeBlobPage
@@ -237,7 +237,7 @@ describe("code browser pages", () => {
     const rendered = screen.getByTestId("code-markdown");
     expect(rendered.querySelector("h1")?.textContent).toBe("Guide");
     expect(rendered.querySelector("a")?.getAttribute("href")).toBe(
-      "/acme/code/api/blob/feat/x/README.md",
+      "/acme/code/blob/feat/x/README.md",
     );
     fireEvent.click(screen.getByText("Source"));
     expect(screen.getByTestId("code-lines")).toBeTruthy();

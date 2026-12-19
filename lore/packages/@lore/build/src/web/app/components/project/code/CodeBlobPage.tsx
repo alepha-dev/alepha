@@ -55,7 +55,6 @@ const CodeBlobPage = (props: CodeBlobPageProps) => {
   // A selected line shows the source, whatever the toggle says.
   const shown = selected ? "source" : view;
   if (!project || !detail) return null;
-  const repoSlug = detail.repository.slug;
   const hash = selected
     ? selected[0] === selected[1]
       ? `#L${selected[0]}`
@@ -88,7 +87,6 @@ const CodeBlobPage = (props: CodeBlobPageProps) => {
         />
         <CodePathCrumbs
           projectSlug={project.slug}
-          repoSlug={repoSlug}
           revision={file.revision.name}
           path={file.path}
         />
@@ -123,7 +121,6 @@ const CodeBlobPage = (props: CodeBlobPageProps) => {
                 href={codeHref(
                   "commits",
                   project.slug,
-                  repoSlug,
                   file.revision.name,
                   file.path,
                 )}
@@ -144,7 +141,6 @@ const CodeBlobPage = (props: CodeBlobPageProps) => {
                   href={codeHref(
                     "blame",
                     project.slug,
-                    repoSlug,
                     file.revision.name,
                     file.path,
                   )}
@@ -163,7 +159,7 @@ const CodeBlobPage = (props: CodeBlobPageProps) => {
               data-testid="code-permalink"
               onClick={() =>
                 router.push(
-                  `${codeHref("blob", project.slug, repoSlug, file.revision.sha, file.path)}${hash}` as `/${string}`,
+                  `${codeHref("blob", project.slug, file.revision.sha, file.path)}${hash}` as `/${string}`,
                 )
               }
             >
@@ -177,12 +173,7 @@ const CodeBlobPage = (props: CodeBlobPageProps) => {
             nativeButton={false}
             render={
               <a
-                href={codeRawHref(
-                  project.id,
-                  repoSlug,
-                  file.revision.sha,
-                  file.path,
-                )}
+                href={codeRawHref(project.id, file.revision.sha, file.path)}
                 data-testid="code-raw"
               />
             }
@@ -224,7 +215,6 @@ const CodeBlobPage = (props: CodeBlobPageProps) => {
               path={file.path}
               projectId={project.id}
               projectSlug={project.slug}
-              repoSlug={repoSlug}
               revision={file.revision.name}
               sha={file.revision.sha}
             />

@@ -93,11 +93,8 @@ export class CiPipelineService {
     return CiPipelineService.PRESETS;
   }
 
-  public async list(
-    projectId: number,
-    repoSlug: string,
-  ): Promise<CiPipeline[]> {
-    const repo = await this.requireRepo(projectId, repoSlug);
+  public async list(projectId: number): Promise<CiPipeline[]> {
+    const repo = await this.requireRepo(projectId);
     const rows = await this.pipelines.findMany({
       where: {
         projectId: { eq: projectId },
@@ -129,10 +126,9 @@ export class CiPipelineService {
 
   public async get(
     projectId: number,
-    repoSlug: string,
     pipelineSlug: string,
   ): Promise<CiPipeline> {
-    const repo = await this.requireRepo(projectId, repoSlug);
+    const repo = await this.requireRepo(projectId);
     const row = await this.pipelines.findOne({
       where: {
         projectId: { eq: projectId },
@@ -141,21 +137,18 @@ export class CiPipelineService {
       },
     });
     if (!row) {
-      throw new NotFoundError(
-        `CI pipeline "${pipelineSlug}" not found in repository "${repoSlug}"`,
-      );
+      throw new NotFoundError(`CI pipeline "${pipelineSlug}" not found`);
     }
     return this.toResource(row);
   }
 
   public async create(
     projectId: number,
-    repoSlug: string,
     body: CiPipelineCreate,
     user?: UserAccountToken,
   ): Promise<CiPipeline> {
     await this.refuseJobKey(user);
-    const repo = await this.requireRepo(projectId, repoSlug);
+    const repo = await this.requireRepo(projectId);
     this.validator.validatePipeline({
       name: body.name,
       triggers: body.triggers,
@@ -169,13 +162,11 @@ export class CiPipelineService {
       columns: ["id", "slug"],
     });
     if (existing.some((row) => row.slug === body.slug)) {
-      throw new ConflictError(
-        `CI pipeline "${body.slug}" already exists in repository "${repoSlug}"`,
-      );
+      throw new ConflictError(`CI pipeline "${body.slug}" already exists`);
     }
     if (existing.length >= CiPipelineValidator.MAX_PIPELINES_PER_REPO) {
       throw new BadRequestError(
-        `Repository "${repoSlug}" already has the maximum of ${CiPipelineValidator.MAX_PIPELINES_PER_REPO} CI pipelines`,
+        `Project already has the maximum of ${CiPipelineValidator.MAX_PIPELINES_PER_REPO} CI pipelines`,
       );
     }
     const created = await this.pipelines.create({
@@ -192,21 +183,20 @@ export class CiPipelineService {
       ...auditActor(user),
       ...auditScope(projectId),
       resourceType: "ci",
-      resourceId: `${repo.slug}/${created.slug}`,
-      metadata: { repoSlug: repo.slug, pipelineSlug: created.slug },
+      resourceId: created.slug,
+      metadata: { pipelineSlug: created.slug },
     });
     return this.toResource(created);
   }
 
   public async update(
     projectId: number,
-    repoSlug: string,
     pipelineSlug: string,
     body: CiPipelineUpdate,
     user?: UserAccountToken,
   ): Promise<CiPipeline> {
     await this.refuseJobKey(user);
-    const repo = await this.requireRepo(projectId, repoSlug);
+    const repo = await this.requireRepo(projectId);
     const existing = await this.pipelines.findOne({
       where: {
         projectId: { eq: projectId },
@@ -215,9 +205,7 @@ export class CiPipelineService {
       },
     });
     if (!existing) {
-      throw new NotFoundError(
-        `CI pipeline "${pipelineSlug}" not found in repository "${repoSlug}"`,
-      );
+      throw new NotFoundError(`CI pipeline "${pipelineSlug}" not found`);
     }
     const nextName = body.name ?? existing.name;
     const nextTriggers = body.triggers ?? existing.triggers;
@@ -238,9 +226,8 @@ export class CiPipelineService {
       ...auditActor(user),
       ...auditScope(projectId),
       resourceType: "ci",
-      resourceId: `${repo.slug}/${existing.slug}`,
+      resourceId: existing.slug,
       metadata: {
-        repoSlug: repo.slug,
         pipelineSlug: existing.slug,
         enabled: updated.enabled,
       },
@@ -250,12 +237,11 @@ export class CiPipelineService {
 
   public async delete(
     projectId: number,
-    repoSlug: string,
     pipelineSlug: string,
     user?: UserAccountToken,
   ): Promise<void> {
     await this.refuseJobKey(user);
-    const repo = await this.requireRepo(projectId, repoSlug);
+    const repo = await this.requireRepo(projectId);
     const existing = await this.pipelines.findOne({
       where: {
         projectId: { eq: projectId },
@@ -264,29 +250,24 @@ export class CiPipelineService {
       },
     });
     if (!existing) {
-      throw new NotFoundError(
-        `CI pipeline "${pipelineSlug}" not found in repository "${repoSlug}"`,
-      );
+      throw new NotFoundError(`CI pipeline "${pipelineSlug}" not found`);
     }
     await this.pipelines.deleteById(existing.id);
     await this.audits.ci.logSuccess("pipeline-delete", {
       ...auditActor(user),
       ...auditScope(projectId),
       resourceType: "ci",
-      resourceId: `${repo.slug}/${existing.slug}`,
-      metadata: { repoSlug: repo.slug, pipelineSlug: existing.slug },
+      resourceId: existing.slug,
+      metadata: { pipelineSlug: existing.slug },
     });
   }
 
-  protected async requireRepo(
-    projectId: number,
-    slug: string,
-  ): Promise<CodeRepository> {
+  protected async requireRepo(projectId: number): Promise<CodeRepository> {
     const repo = await this.repositories.findOne({
-      where: { projectId: { eq: projectId }, slug: { eq: slug } },
+      where: { projectId: { eq: projectId } },
     });
     if (!repo) {
-      throw new NotFoundError(`Repository "${slug}" not found`);
+      throw new NotFoundError("This project has no Lore Git repository.");
     }
     return repo;
   }

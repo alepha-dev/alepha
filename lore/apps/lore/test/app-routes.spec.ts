@@ -63,7 +63,6 @@ const NAV_ROUTE_NAMES = [
   // Build's band and the code browser (#Q4133, #Q5379): capabilityNav.ts,
   // BuildShell.ts, codeRepoTabs.ts.
   "projectCode",
-  "projectCodeRepo",
   "codeRepoHome",
   // Reports' Quality tab (#Q4217): QualityShell.ts.
   "reportsQuality",
@@ -311,7 +310,6 @@ describe("the route table", () => {
       analyticsDimension: "path",
       monitorId: "b0a1c2d3-4e5f-4a6b-8c9d-0e1f2a3b4c5d",
       machineSlug: "ovh-2",
-      repoSlug: "api",
       stack: "shop",
     };
 

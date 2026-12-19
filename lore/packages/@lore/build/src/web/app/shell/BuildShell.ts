@@ -24,9 +24,7 @@ export class BuildShell {
         order: 10,
         permission: "code:read",
         activeOn: (name) =>
-          name === "projectCode" ||
-          name === "projectCodeRepo" ||
-          name.startsWith("codeRepo"),
+          name === "projectCode" || name.startsWith("codeRepo"),
       },
     ]);
 
