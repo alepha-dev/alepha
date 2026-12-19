@@ -2393,7 +2393,9 @@ export class JobPullRequestLander {
       action: "refreshed",
       silent: true,
     });
-    if (fresh.state !== "open") return undefined;
+    if (fresh.state !== "open" || (kept && kept.state !== "open")) {
+      return undefined;
+    }
     // Checks the row still reads as pending are read again from the forge
     // (#Q5089): a lost or interleaved check delivery left a pull request
     // green on the forge and pending here, never merged. So are failing ones
