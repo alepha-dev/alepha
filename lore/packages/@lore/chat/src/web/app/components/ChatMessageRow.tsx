@@ -205,7 +205,13 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
           "bg-amber-500/10 shadow-[inset_2px_0_0_var(--color-amber-500)]",
       )}
     >
-      <div className="flex w-[34px] shrink-0 justify-center">
+      <div
+        data-testid="chat-message-gutter"
+        className={cn(
+          "flex w-[34px] shrink-0 items-start justify-center",
+          !props.continued && "pt-0.5",
+        )}
+      >
         {!props.continued ? (
           message.agent ? (
             <ChatBotCard
