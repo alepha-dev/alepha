@@ -42,7 +42,7 @@ export class CiPipelineService {
       id: "alepha-verify",
       label: "Alepha verify",
       description:
-        "Install dependencies and run yarn v on every pull request and push to main.",
+        "Install dependencies and run alepha verify on every pull request and push to main.",
       slug: "verify",
       name: "Verify",
       triggers: {
@@ -56,7 +56,7 @@ export class CiPipelineService {
           cache: ["node_modules", ".yarn/cache"],
           steps: [
             { name: "Install", run: "yarn install --immutable" },
-            { name: "Verify", run: "yarn v" },
+            { name: "Verify", run: "yarn verify" },
           ],
           timeoutMinutes: 30,
         },
