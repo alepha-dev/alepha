@@ -60,6 +60,17 @@ const world = {
   lentCan: undefined as
     | { update: boolean; delete: boolean; lend: boolean }
     | undefined,
+  boxHealth: undefined as
+    | {
+        state: "healthy" | "warn" | "fail" | "unknown";
+        checks: Array<{
+          check: string;
+          module: string;
+          level: "warn" | "fail";
+          line: string;
+        }>;
+      }
+    | undefined,
   borrowable: [
     {
       id: "00000000-0000-4000-8000-0000000000e1",
@@ -197,7 +208,7 @@ class FakeLinkProvider extends LinkProvider {
               },
               jobs: null,
               lends: [],
-              health: {
+              health: world.boxHealth ?? {
                 state: "warn",
                 checks: [
                   {
@@ -432,6 +443,7 @@ describe("ProjectSettingsMachinesPage", () => {
         modules: ["metrics"],
       },
     ];
+    world.boxHealth = undefined;
     await alepha?.stop();
     alepha = undefined;
   });
@@ -556,12 +568,65 @@ describe("ProjectSettingsMachinesPage", () => {
     ).toBe("");
     const runners = within(rowOf("box")).getByTestId("machine-module-runners");
     expect(runners.dataset.health).toBe("unhealthy");
+    expect(runners.dataset.severity).toBe("warn");
+    expect(runners.className).toContain("text-warning-text");
+    expect(runners.className).not.toContain("text-muted-foreground");
     fireEvent.mouseEnter(runners);
     fireEvent.focus(runners);
     await waitFor(() => {
       expect(document.body.textContent).toContain("runners");
       expect(document.body.textContent).toContain("claude is not signed in");
     });
+  });
+
+  it("shows an alert indicator and hover details for both module and non-module doctor checks (#Q5674)", async ({
+    expect,
+  }) => {
+    world.boxHealth = {
+      state: "fail",
+      checks: [
+        {
+          check: "runners.claude",
+          module: "runners",
+          level: "warn",
+          line: "claude is not signed in",
+        },
+        {
+          check: "backups.stale",
+          module: "backups",
+          level: "fail",
+          line: "last backup is 48 hours old",
+        },
+        {
+          check: "core.disk",
+          module: "core",
+          level: "warn",
+          line: "root filesystem is 91% full",
+        },
+      ],
+    };
+    await show();
+    expect(within(rowOf("ovh-2")).queryByTestId("machine-alerts")).toBeNull();
+    expect(within(rowOf("studio")).queryByTestId("machine-alerts")).toBeNull();
+
+    const badge = within(rowOf("box")).getByTestId("machine-alerts");
+    expect(badge.textContent).toBe("3");
+    expect(badge.dataset.severity).toBe("fail");
+    expect(badge.className).toContain("text-danger-text");
+
+    fireEvent.mouseEnter(badge);
+    fireEvent.focus(badge);
+    const popover = await screen.findByTestId("machine-alerts-popover");
+    const items = within(popover).getAllByTestId("machine-alert-item");
+    expect(items).toHaveLength(3);
+    expect(popover.textContent).toContain("runners");
+    expect(popover.textContent).toContain("claude is not signed in");
+    expect(popover.textContent).toContain("backups");
+    expect(popover.textContent).toContain("Error");
+    expect(popover.textContent).toContain("last backup is 48 hours old");
+    expect(popover.textContent).toContain("core");
+    expect(popover.textContent).toContain("Warning");
+    expect(popover.textContent).toContain("root filesystem is 91% full");
   });
 
   it("sums each machine up compactly inline with details on hover: capacity, load, jobs, lends and version (#Q5273, #Q5525)", async ({
