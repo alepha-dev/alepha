@@ -468,6 +468,7 @@ const AgentsPage = (props: AgentsPageProps) => {
       }
       inspector={
         <AssistantHarnessInspector
+          projectId={projectId}
           projectSlug={projectSlug}
           messages={runtime.chat.messages}
           session={effectiveSession}

@@ -33,6 +33,12 @@ export interface InlineTypedReferencesProps {
    * Extra classes on rendered reference `<a>` elements.
    */
   linkClassName?: string;
+  /**
+   * Optional `data-testid` for rendered reference `<a>` elements.
+   *
+   * @default "inline-typed-reference"
+   */
+  linkTestId?: string;
 }
 
 /**
@@ -121,7 +127,7 @@ const InlineTypedReferences = (props: InlineTypedReferencesProps) => {
           <a
             key={index}
             href={target.href}
-            data-testid="inline-typed-reference"
+            data-testid={props.linkTestId ?? "inline-typed-reference"}
             onClick={(event) => handleAnchorClick(event, target.href)}
             className={cn(
               !isPending && textLinkUnderlineClassName,

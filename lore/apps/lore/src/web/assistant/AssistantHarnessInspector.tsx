@@ -3,6 +3,7 @@ import {
   Button,
   cn,
   PaneTabs,
+  textLinkUnderlineClassName,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -12,6 +13,7 @@ import type {
   ChatMessageResource,
 } from "@lore/chat/schemas";
 import {
+  InlineTypedReferences,
   type InspectorReference,
   InspectorReferencePane,
   InspectorSection,
@@ -21,15 +23,20 @@ import {
   FileText,
   FolderGit2,
   GitPullRequest,
-  Hash,
   PanelRightClose,
   Paperclip,
   Pencil,
   RefreshCw,
 } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useMemo, useState } from "react";
 
 export interface AssistantHarnessInspectorProps {
+  /**
+   * Optional project ID enabling `InlineTypedReferences` hover preview cards
+   * on touched Lore items (#Q5665). Falls back to compact inline styled links
+   * when omitted.
+   */
+  projectId?: number;
   projectSlug: string;
   messages: ChatMessageResource[];
   session?: AssistantSessionResource;
@@ -211,46 +218,52 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
                   No Lore items referenced yet.
                 </p>
               ) : (
-                <ul className="flex flex-col">
-                  {touched.refs.map((ref) => {
-                    const href = referenceHref(props.projectSlug, ref);
-                    const label = ref.replace(/^#/, "");
-                    return (
-                      <li key={ref}>
-                        {href ? (
-                          <a
-                            href={href}
-                            data-testid="inspector-touched-ref"
-                            onClick={(event) => {
-                              if (
-                                props.onOpenReference &&
-                                isPlainLeftClick(event) &&
-                                props.onOpenReference(href)
-                              ) {
-                                event.preventDefault();
-                              }
-                            }}
-                            className="hover:bg-hover-weak -mx-1.5 flex min-h-[30px] items-center gap-2 rounded-md px-1.5 font-mono text-xs transition-colors"
-                          >
-                            <Hash
-                              className="text-muted-foreground size-3.5 shrink-0"
-                              aria-hidden="true"
-                            />
-                            <span className="truncate">{label}</span>
-                          </a>
-                        ) : (
-                          <span className="flex min-h-[30px] items-center gap-2 font-mono text-xs">
-                            <Hash
-                              className="text-muted-foreground size-3.5 shrink-0"
-                              aria-hidden="true"
-                            />
-                            <span className="truncate">{label}</span>
-                          </span>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
+                <div
+                  data-testid="inspector-touched-refs"
+                  className="py-1 text-[13px] leading-relaxed"
+                >
+                  {props.projectId ? (
+                    <InlineTypedReferences
+                      text={touched.refs.join(", ")}
+                      projectId={props.projectId}
+                      projectSlug={props.projectSlug}
+                      onReferenceClick={props.onOpenReference}
+                      linkTestId="inspector-touched-ref"
+                    />
+                  ) : (
+                    touched.refs.map((ref, index) => {
+                      const href = referenceHref(props.projectSlug, ref);
+                      return (
+                        <Fragment key={ref}>
+                          {index > 0 && ", "}
+                          {href ? (
+                            <a
+                              href={href}
+                              data-testid="inspector-touched-ref"
+                              onClick={(event) => {
+                                if (
+                                  props.onOpenReference &&
+                                  isPlainLeftClick(event) &&
+                                  props.onOpenReference(href)
+                                ) {
+                                  event.preventDefault();
+                                }
+                              }}
+                              className={cn(
+                                textLinkUnderlineClassName,
+                                "text-link font-medium",
+                              )}
+                            >
+                              {ref}
+                            </a>
+                          ) : (
+                            <span className="font-medium">{ref}</span>
+                          )}
+                        </Fragment>
+                      );
+                    })
+                  )}
+                </div>
               )}
             </InspectorSection>
 
