@@ -552,11 +552,11 @@ const AgentsSidebar = () => {
       data-testid="assistant-harness-rail"
       className="flex min-h-0 flex-1 flex-col group-data-[collapsible=icon]:hidden"
     >
-      <div className="px-2 pt-2 pb-1.5">
+      <div className="flex flex-col gap-1.5 px-2 pt-2 pb-1.5">
         <div
           data-slot="agents-sidebar-card"
           data-testid="agents-sidebar-card"
-          className="border-sidebar-border/80 bg-card/65 flex flex-col gap-1 rounded-lg border p-1 dark:bg-white/[0.03]"
+          className="border-sidebar-border/80 bg-card/65 flex flex-col rounded-lg border p-1 dark:bg-white/[0.03]"
         >
           {selectableBotCount > 1 ? (
             <AssistantAgentPicker
@@ -584,26 +584,26 @@ const AgentsSidebar = () => {
               <span className="truncate text-sm font-medium">{agentName}</span>
             </div>
           )}
-
-          <Button
-            type="button"
-            variant="minimal"
-            size="sm"
-            disabled={runtime?.chat.loading}
-            data-testid="assistant-harness-new-session"
-            onClick={handleNewSession}
-            className="w-full justify-start gap-2 px-2"
-          >
-            <span className="flex size-5 shrink-0 items-center justify-center">
-              <Plus className="size-3.5" aria-hidden="true" />
-            </span>
-            <span>
-              {isJobSelected
-                ? tr("assistant.job.newSession")
-                : tr("assistant.newSession")}
-            </span>
-          </Button>
         </div>
+
+        <Button
+          type="button"
+          variant="minimal"
+          size="sm"
+          disabled={runtime?.chat.loading}
+          data-testid="assistant-harness-new-session"
+          onClick={handleNewSession}
+          className="w-full justify-start gap-2 px-3"
+        >
+          <span className="flex size-5 shrink-0 items-center justify-center">
+            <Plus className="size-3.5" aria-hidden="true" />
+          </span>
+          <span>
+            {isJobSelected
+              ? tr("assistant.job.newSession")
+              : tr("assistant.newSession")}
+          </span>
+        </Button>
       </div>
 
       <Separator data-testid="agents-sidebar-separator" />
