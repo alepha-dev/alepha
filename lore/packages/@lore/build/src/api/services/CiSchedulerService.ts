@@ -3,7 +3,7 @@ import {
   HostJobStateService,
   type HostJobSummary,
 } from "@lore/core/api";
-import { hostJobs, projects } from "@lore/core/schemas";
+import { BayUpgrade, hostJobs, projects } from "@lore/core/schemas";
 import { $hook, $inject, Alepha } from "alepha";
 import { $job } from "alepha/api/jobs";
 import { DateTimeProvider } from "alepha/datetime";
@@ -29,6 +29,32 @@ import { LoreGitTokenService } from "./LoreGitTokenService.ts";
 export class CiSchedulerService {
   public static readonly DEFAULT_TIMEOUT_MINUTES = 30;
   public static readonly TOKEN_MARGIN_SECONDS = 300;
+  /**
+   * Minimum Bay release that supports `kind: "ci"` jobs (#Q5505, #Q5679).
+   */
+  public static readonly MIN_BAY_CI_VERSION = "1.3.0";
+
+  /**
+   * Whether a Bay machine reporting `bayVersion` supports `kind: "ci"` jobs
+   * (Bay `>= 1.3.0`, post-1.3.0 git-describe builds, or local `"dev"` builds,
+   * #Q5679).
+   */
+  public static supportsCi(bayVersion: string | undefined): boolean {
+    if (!bayVersion) return false;
+    const cmp = BayUpgrade.compare(
+      bayVersion,
+      CiSchedulerService.MIN_BAY_CI_VERSION,
+    );
+    if (cmp !== undefined) return cmp >= 0;
+    const base = BayUpgrade.targetOf(bayVersion);
+    if (base) {
+      return (
+        (BayUpgrade.compare(base, CiSchedulerService.MIN_BAY_CI_VERSION) ??
+          -1) >= 0
+      );
+    }
+    return bayVersion === "dev";
+  }
 
   protected readonly log = $logger();
   protected readonly alepha = $inject(Alepha);
@@ -447,18 +473,69 @@ export class CiSchedulerService {
     return needs.every((dep) => byKey.get(dep) === "succeeded");
   }
 
+  /**
+   * Explains why a standalone queued CI run in `projectId` is currently
+   * waiting rather than running, or `null` when CI-capable write capacity is
+   * available (#Q5679).
+   */
+  public async diagnoseQueueWait(projectId: number): Promise<string | null> {
+    if (!this.hostJobsPort.available) {
+      return "No CI runner service is configured.";
+    }
+    const { waitReason } = await this.inspectProjectPool(projectId);
+    return waitReason;
+  }
+
   protected async buildProjectPool(
     projectId: number,
     freeWriteByMachine: Map<string, number>,
   ): Promise<string[]> {
+    const { pool } = await this.inspectProjectPool(
+      projectId,
+      freeWriteByMachine,
+    );
+    return pool;
+  }
+
+  protected async inspectProjectPool(
+    projectId: number,
+    freeWriteByMachine: Map<string, number> = new Map(),
+  ): Promise<{
+    pool: string[];
+    waitReason: string | null;
+  }> {
     const [project, hosts] = await Promise.all([
       this.projects.findById(projectId),
       this.hostJobsPort.agentHosts(projectId),
     ]);
+    if (hosts.length === 0) {
+      return {
+        pool: [],
+        waitReason: "No runner machine attached to this project.",
+      };
+    }
     const online = hosts.filter((h) => !h.offline);
-    if (online.length === 0) return [];
+    if (online.length === 0) {
+      return {
+        pool: [],
+        waitReason: `No online runner (${hosts.length} attached runner${hosts.length === 1 ? " is" : "s are"} offline).`,
+      };
+    }
 
-    const ordered = [...online].sort((a, b) => {
+    const ciCapable = online.filter((h) =>
+      CiSchedulerService.supportsCi(h.bayVersion),
+    );
+    if (ciCapable.length === 0) {
+      const outdated = online
+        .map((h) => `${h.slug} (${h.bayVersion ?? "unknown"})`)
+        .join(", ");
+      return {
+        pool: [],
+        waitReason: `Runner Bay version too old for CI (requires >= ${CiSchedulerService.MIN_BAY_CI_VERSION}): ${outdated}.`,
+      };
+    }
+
+    const ordered = [...ciCapable].sort((a, b) => {
       const score = (id: string) => {
         if (project?.defaultCiMachineId && id === project.defaultCiMachineId) {
           return 0;
@@ -472,6 +549,9 @@ export class CiSchedulerService {
       if (diff !== 0) return diff;
       return Date.parse(a.addedAt ?? "") - Date.parse(b.addedAt ?? "");
     });
+
+    let totalWrite = 0;
+    let totalBusyWrite = 0;
 
     const uncachedIds = ordered
       .map((host) => host.id)
@@ -513,6 +593,8 @@ export class CiSchedulerService {
           continue;
         }
         const busyWrite = busyWriteByMachine.get(id) ?? 0;
+        totalWrite += writeLimit;
+        totalBusyWrite += Math.min(busyWrite, writeLimit);
         freeWriteByMachine.set(id, Math.max(0, writeLimit - busyWrite));
       }
     }
@@ -523,7 +605,20 @@ export class CiSchedulerService {
         pool.push(host.id);
       }
     }
-    return pool;
+
+    if (pool.length > 0) {
+      return { pool, waitReason: null };
+    }
+    if (totalWrite === 0) {
+      return {
+        pool: [],
+        waitReason: "Online CI runners have no write-lane slots available.",
+      };
+    }
+    return {
+      pool: [],
+      waitReason: `All CI runners busy (${totalBusyWrite}/${totalWrite} write).`,
+    };
   }
 
   protected async dispatchOne(

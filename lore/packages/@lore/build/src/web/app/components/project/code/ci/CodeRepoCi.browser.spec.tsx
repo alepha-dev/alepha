@@ -110,6 +110,7 @@ const sampleRun: CiRunDetail = {
 };
 
 let calls: Array<[string, unknown]> = [];
+let activeRunOverride: CiRunDetail | undefined;
 
 class FakeLinkProvider extends LinkProvider {
   override client(): any {
@@ -130,8 +131,8 @@ class FakeLinkProvider extends LinkProvider {
       }),
       listCiPipelines: async () => ({ pipelines: [samplePipeline] }),
       listCiPipelinePresets: async () => ({ presets: [] }),
-      listCiRuns: async () => ({ runs: [sampleRun] }),
-      getCiRun: async () => sampleRun,
+      listCiRuns: async () => ({ runs: [activeRunOverride ?? sampleRun] }),
+      getCiRun: async () => activeRunOverride ?? sampleRun,
       getCiJobLogs: async () => ({
         job: sampleRun.jobs[1]!,
         stdout: [
@@ -184,6 +185,7 @@ class StubRouter {
 
 async function bootHarness() {
   calls = [];
+  activeRunOverride = undefined;
   const alepha = Alepha.create({ env: { LOG_LEVEL: "error" } })
     .with({ provide: LinkProvider, use: FakeLinkProvider })
     .with(AlephaLogger)
@@ -398,6 +400,62 @@ describe("Lore CI web UI (#Q5508)", () => {
       await waitFor(() => {
         expect(calls.some(([name]) => name === "setDefaultCiMachine")).toBe(
           true,
+        );
+      });
+    } finally {
+      await alepha.stop();
+    }
+  });
+
+  it("renders queue-wait diagnostic reason on queued runs in both list and detail views (#Q5679)", async ({
+    expect,
+  }) => {
+    const alepha = await bootHarness();
+    activeRunOverride = {
+      ...sampleRun,
+      status: "queued",
+      queueReason: "All CI runners busy (3/3 write).",
+      startedAt: null,
+      endedAt: null,
+      jobs: sampleRun.jobs.map((job) => ({
+        ...job,
+        status: "queued" as const,
+        machineId: null,
+        machineSlug: null,
+        startedAt: null,
+        endedAt: null,
+      })),
+    };
+    try {
+      const listView = render(
+        <AlephaContext.Provider value={alepha}>
+          <DialogProvider>
+            <ProjectSettingsPipelineRunsPage />
+          </DialogProvider>
+        </AlephaContext.Provider>,
+      );
+
+      await waitFor(() => {
+        const reason = screen.getByTestId("ci-run-queue-reason");
+        expect(reason.textContent).toContain(
+          "All CI runners busy (3/3 write).",
+        );
+      });
+      listView.unmount();
+
+      render(
+        <AlephaContext.Provider value={alepha}>
+          <DialogProvider>
+            <CodeRepoCiRunPage runId={RUN_ID} />
+          </DialogProvider>
+        </AlephaContext.Provider>,
+      );
+
+      await waitFor(() => {
+        const reason = screen.getByTestId("ci-run-queue-reason");
+        expect(reason.textContent).toContain("Waiting in queue:");
+        expect(reason.textContent).toContain(
+          "All CI runners busy (3/3 write).",
         );
       });
     } finally {

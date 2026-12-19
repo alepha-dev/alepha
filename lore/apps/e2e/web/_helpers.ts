@@ -895,7 +895,7 @@ export const createMachineInProject = async (
       "content-type": "application/json",
     },
     body: JSON.stringify({
-      version: "1.2.0",
+      version: "1.3.0",
       platform: "linux",
       arch: "x64",
     }),
@@ -1013,7 +1013,7 @@ export const playMachine = async (
     socket.on("open", () =>
       send({
         type: "hello",
-        version: "1.2.0",
+        version: "1.3.0",
         platform: "linux",
         arch: "x64",
         modules: ["runners", "apps", "metrics"],
