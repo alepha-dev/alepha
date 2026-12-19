@@ -1,4 +1,4 @@
-import { useDialog, useOptimisticWrite } from "@alepha/ui";
+import { Skeleton, useDialog, useOptimisticWrite } from "@alepha/ui";
 import {
   useAction,
   useAlepha,
@@ -269,6 +269,8 @@ const ProjectDashboard = (props: ProjectDashboardProps) => {
             values: kept,
             slots: undefined,
             pendingSlots: undefined,
+            stagedCards: undefined,
+            stagedValues: undefined,
             refreshedAt: same ? held.refreshedAt : undefined,
           });
         }
@@ -287,6 +289,26 @@ const ProjectDashboard = (props: ProjectDashboardProps) => {
             ),
           );
         }
+        // If the stream closes cleanly before a `done` event arrives, commit
+        // any buffered decisions so the board never stays stuck in loading.
+        if (holds()) {
+          const held = alepha.store.get(projectDashboardAtom);
+          if (
+            held.stagedCards !== undefined ||
+            (held.pendingSlots?.length ?? 0) > 0 ||
+            (held.computed && held.values === undefined)
+          ) {
+            alepha.store.set(projectDashboardAtom, {
+              ...held,
+              cards: held.stagedCards ?? held.cards,
+              values: held.stagedValues ?? held.values ?? [],
+              slots: undefined,
+              pendingSlots: undefined,
+              stagedCards: undefined,
+              stagedValues: undefined,
+            });
+          }
+        }
       },
       // Quiet on purpose: a board that cannot load renders its empty state,
       // and error reporting still sees it. A tile the stream never reached
@@ -297,17 +319,29 @@ const ProjectDashboard = (props: ProjectDashboardProps) => {
         const same =
           held.projectId === projectId &&
           (held.dashboardKey ?? "") === dashboardKey;
+        const committedCards =
+          same && held.stagedCards !== undefined
+            ? held.stagedCards
+            : same
+              ? held.cards
+              : [];
+        const baseValues =
+          same && held.stagedValues !== undefined
+            ? held.stagedValues
+            : same
+              ? held.values
+              : undefined;
         alepha.store.set(projectDashboardAtom, {
           ...(same ? held : {}),
           projectId,
           dashboardKey,
           computed: same ? held.computed : undefined,
-          cards: same ? held.cards : [],
+          cards: committedCards,
           // Every card the stream never reached reads as failed.
           values: same
-            ? held.cards.map(
+            ? committedCards.map(
                 (card) =>
-                  held.values?.find((value) => value.cardId === card.id) ?? {
+                  baseValues?.find((value) => value.cardId === card.id) ?? {
                     cardId: card.id,
                     ok: false,
                     detail: {},
@@ -316,6 +350,8 @@ const ProjectDashboard = (props: ProjectDashboardProps) => {
               )
             : [],
           pendingSlots: same && held.pendingSlots ? [] : undefined,
+          stagedCards: undefined,
+          stagedValues: undefined,
         });
       },
       // Never for an archived project: it has no board to load (#Q2662).
@@ -845,15 +881,14 @@ const ProjectDashboard = (props: ProjectDashboardProps) => {
   // lands `cards` is `[]` too, and treating that as empty flashed the
   // centred Add card on every open. That state is `loading`.
   /**
-   * The computed slots still deciding, each drawn as a skeleton tile
-   * (#Q5144). A computed board whose stream has not named its slots yet is
-   * still loading: its tiles are chosen by their values.
+   * The computed slots still deciding (#Q5144, #Q5633). Decisions are
+   * buffered in `stagedCards`/`stagedValues` while slots remain pending and
+   * committed together once every slot settles so the grid never reflows
+   * mid-stream.
    */
   const pending = mine ? (board.pendingSlots?.length ?? 0) : 0;
-  const loading =
-    !mine ||
-    (computed && values === undefined && board.pendingSlots === undefined);
-  const empty = !loading && cards.length === 0 && pending === 0;
+  const loading = !mine || (computed && (values === undefined || pending > 0));
+  const empty = !loading && cards.length === 0;
 
   // An archived project has no board (#Q2662): a notice and a link to what
   // it kept, rendered here, never a redirect.
@@ -879,7 +914,11 @@ const ProjectDashboard = (props: ProjectDashboardProps) => {
   // The bar, with its selector, also renders on an empty dashboard when the
   // project has more than one (#Q3300): without it a new, empty dashboard
   // would have no way back. A single empty board keeps the header-less page.
-  const boardReady = !loading && (!empty || dashboards.length > 1);
+  // Once `mine` is true, keep the real header mounted while a computed board
+  // streams (e.g. on initial load or time-window change) so controls never
+  // unmount into skeletons and the 45px bar height stays constant (#Q5633).
+  const showLoadingHeader = !mine;
+  const boardReady = mine && (loading || !empty || dashboards.length > 1);
 
   // ⚠️ The page scrolls itself: a full-width route sits in an
   // `overflow-hidden` wrapper (`ROUTES_FULL_WIDTH` in `ProjectView`), so
@@ -889,6 +928,20 @@ const ProjectDashboard = (props: ProjectDashboardProps) => {
   // tiles scroll under it.
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col">
+      {showLoadingHeader && (
+        // Reserve ProjectDashboardHeader's exact bar height above
+        // `dashboard-page` during initial loading so mounting the real header
+        // never shifts the grid downward (#Q5633).
+        <div
+          data-testid="dashboard-header-loading"
+          aria-hidden="true"
+          className="chrome flex shrink-0 items-center gap-2 border-b px-3 py-2"
+        >
+          <Skeleton className="h-7 w-32" />
+          <span className="flex-1" />
+          <Skeleton className="h-7 w-36" />
+        </div>
+      )}
       {boardReady && (
         <ProjectDashboardHeader
           canEdit={canEdit}
@@ -954,7 +1007,6 @@ const ProjectDashboard = (props: ProjectDashboardProps) => {
           <DashboardGrid
             cards={shown}
             values={values}
-            pending={pending}
             metrics={metrics}
             boardProjectId={projectId}
             canEdit={editMode}
