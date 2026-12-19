@@ -83,6 +83,20 @@ export const machines = $entity({
     gauges: z.record(z.string(), z.number()).optional(),
     /** When the machine took that reading, on its own clock. */
     gaugesAt: z.string().max(40).optional(),
+    /**
+     * Deferred Bay upgrade target version (`x.y.z`, #Q5687): held while
+     * write-lane jobs finish, preventing new dispatches until the upgrade
+     * command is sent once running write jobs reach 0.
+     */
+    pendingUpgradeVersion: z.string().max(32).optional(),
+    /**
+     * User who asked for the deferred upgrade (#Q5687).
+     */
+    pendingUpgradeBy: z.string().max(64).optional(),
+    /**
+     * When the deferred upgrade was recorded (#Q5687).
+     */
+    pendingUpgradeAt: z.string().max(40).optional(),
   }),
   indexes: [
     { columns: ["projectId", "slug"], unique: true },

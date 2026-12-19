@@ -71,6 +71,7 @@ const world = {
         }>;
       }
     | undefined,
+  pendingUpgradeVersion: undefined as string | undefined,
   borrowable: [
     {
       id: "00000000-0000-4000-8000-0000000000e1",
@@ -119,6 +120,9 @@ class FakeLinkProvider extends LinkProvider {
           machine({
             // Lent to Shop, which runs a job there (#Q5276).
             projectIds: [7, 9],
+            ...(world.pendingUpgradeVersion
+              ? { pendingUpgradeVersion: world.pendingUpgradeVersion }
+              : {}),
             summary: {
               hardware: {
                 cpus: 12,
@@ -444,6 +448,7 @@ describe("ProjectSettingsMachinesPage", () => {
       },
     ];
     world.boxHealth = undefined;
+    world.pendingUpgradeVersion = undefined;
     await alepha?.stop();
     alepha = undefined;
   });
@@ -1081,5 +1086,14 @@ describe("ProjectSettingsMachinesPage", () => {
       const addBtn = screen.getByRole("button", { name: "Add a machine" });
       expect(addBtn.hasAttribute("disabled")).toBe(true);
     });
+  });
+
+  it("shows an Upgrade pending badge on machines waiting for write jobs to drain (#Q5687)", async ({
+    expect,
+  }) => {
+    world.pendingUpgradeVersion = "1.4.0";
+    await show();
+    const badge = screen.getByTestId("machine-upgrade-pending");
+    expect(badge.textContent).toContain("Upgrade pending");
   });
 });

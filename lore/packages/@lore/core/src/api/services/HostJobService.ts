@@ -47,6 +47,7 @@ import {
   HostJobStateService,
   type MachineRunners,
 } from "./HostJobStateService.ts";
+import { MachineConsoleService } from "./MachineConsoleService.ts";
 import { UnfinishedJobCheck } from "./UnfinishedJobCheck.ts";
 
 export type { HostLogJob, MachineRunners };
@@ -554,6 +555,25 @@ export class HostJobService {
   }
 
   /**
+   * When a machine with a pending upgrade reconnects, flush the upgrade once
+   * running write jobs are at 0 (#Q5687).
+   */
+  protected readonly onMachineHello = $hook({
+    on: "machine:hello",
+    handler: async ({ machineId }) => {
+      await this.alepha
+        .inject(MachineConsoleService)
+        .tryFlushPendingUpgrade(machineId)
+        .catch((error) =>
+          this.log.warn("Could not flush pending Bay upgrade on hello", {
+            machineId,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+    },
+  });
+
+  /**
    * The job follows its command: the machine's pickup, then its end.
    */
   protected readonly onCommandProgressed = $hook({
@@ -566,6 +586,9 @@ export class HostJobService {
       ) {
         if (command.status === "done" || command.status === "failed") {
           await this.resume(command.machineId);
+          await this.alepha.events
+            .emit("machine:inventory", { machineId: command.machineId })
+            .catch(() => {});
         }
         return;
       }
@@ -934,6 +957,17 @@ export class HostJobService {
     });
     await this.queueService.cancelChildren(job.id);
     if (!job.machineId) return ended;
+    if (HostJobService.laneOf(ended) === "write") {
+      await this.alepha
+        .inject(MachineConsoleService)
+        .tryFlushPendingUpgrade(job.machineId)
+        .catch((error) =>
+          this.log.warn("Could not flush pending Bay upgrade after job ended", {
+            machineId: job.machineId,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+    }
     await this.jobs.updateMany(
       {
         machineId: { eq: job.machineId },

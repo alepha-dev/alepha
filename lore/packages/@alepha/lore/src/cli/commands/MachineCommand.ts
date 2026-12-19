@@ -328,19 +328,43 @@ export class MachineCommand {
   public readonly upgradeAll = $command({
     name: "upgrade-all",
     description:
-      "Upgrade every machine of the project that runs an older Bay than this Lore installs",
+      "Upgrade every machine of the project that runs an older Bay than this Lore installs (or cancel pending upgrades with --cancel)",
     use: [$projectFlag()],
-    flags: z.object({ ...LoreOutput.FLAGS }),
+    flags: z.object({
+      cancel: z
+        .boolean()
+        .describe("Cancel all pending upgrades and reopen their queues.")
+        .optional(),
+      ...LoreOutput.FLAGS,
+    }),
     handler: async ({ flags, print }) => {
       const { projectId } = await this.projects.named(flags.project);
       const result = await this.api.upgradeAllMachines({
         params: { projectId },
+        body: flags.cancel ? { cancel: true } : {},
       });
       if (flags.output === "json") return this.render.json(print, result);
+      if (flags.cancel) {
+        for (const it of result.cancelled ?? []) {
+          print(`${it.slug}: cancelled pending upgrade to Bay ${it.version}`);
+        }
+        if (!(result.cancelled ?? []).length) {
+          print("No pending machine upgrades.");
+        }
+        return;
+      }
       for (const it of result.queued)
         print(`${it.slug}: upgrading to Bay ${it.version}`);
+      for (const it of result.pending)
+        print(
+          `${it.slug}: upgrade pending to Bay ${it.version} (waiting for running write jobs)`,
+        );
       for (const it of result.skipped) print(`${it.slug}: ${it.reason}`);
-      if (!result.queued.length && !result.skipped.length)
+      if (
+        !result.queued.length &&
+        !result.pending.length &&
+        !result.skipped.length
+      )
         print("This project has no machine.");
     },
   });
@@ -348,25 +372,34 @@ export class MachineCommand {
   public readonly upgrade = $command({
     name: "upgrade",
     description:
-      "Upgrade a machine's Bay, to the version this Lore installs unless --version names one",
+      "Upgrade a machine's Bay, to the version this Lore installs unless --version names one (or cancel a pending upgrade with --cancel)",
     args: MachineCommand.MACHINE_ARG,
     use: [$projectFlag()],
     flags: z.object({
       version: z.text({ description: "The release, x.y.z." }).optional(),
+      cancel: z
+        .boolean()
+        .describe("Cancel a pending upgrade and reopen the job queue.")
+        .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
       const { projectId } = await this.projects.named(flags.project);
       const queued = await this.api.upgradeMachine({
         params: { projectId, machine: args },
-        body: flags.version ? { version: flags.version } : {},
+        body: {
+          ...(flags.version ? { version: flags.version } : {}),
+          ...(flags.cancel ? { cancel: true } : {}),
+        },
       });
-      this.render.written(
-        print,
-        flags.output,
-        queued,
-        `Upgrading ${args} to Bay ${queued.version}`,
-      );
+      const message = flags.cancel
+        ? queued.cancelled
+          ? `Cancelled pending upgrade of ${args}${queued.version ? ` (Bay ${queued.version})` : ""}`
+          : `${args} had no pending upgrade`
+        : queued.pending
+          ? `Upgrade pending for ${args} to Bay ${queued.version} (waiting for running write jobs)`
+          : `Upgrading ${args} to Bay ${queued.version}`;
+      this.render.written(print, flags.output, queued, message);
     },
   });
 

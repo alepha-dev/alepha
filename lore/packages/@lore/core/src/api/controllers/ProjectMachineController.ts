@@ -240,18 +240,45 @@ export class ProjectMachineController {
     method: "POST",
     path: "/projects/:projectId/machines/:machine/upgrade",
     description:
-      "Upgrade a machine's Bay, to the version this Lore installs unless one is named",
+      "Upgrade a machine's Bay, to the version this Lore installs unless one is named, or cancel a pending upgrade",
     schema: {
       params: ProjectMachineController.ONE,
-      body: z.object({ version: z.string().max(32).optional() }).optional(),
-      response: z.object({ commandId: z.uuid(), version: z.string() }),
+      body: z
+        .object({
+          version: z.string().max(32).optional(),
+          cancel: z.boolean().optional(),
+        })
+        .optional(),
+      response: z.object({
+        commandId: z.uuid().optional(),
+        version: z.string().optional(),
+        pending: z.boolean().optional(),
+        cancelled: z.boolean().optional(),
+      }),
     },
     handler: async ({ params, body, user }) => {
       const machine = await this.console.findHome(
         params.projectId,
         params.machine,
       );
-      const { command, version } = await this.console.upgrade(
+      if (body?.cancel) {
+        const result = await this.console.cancelPendingUpgrade(machine);
+        if (result.cancelled) {
+          await this.audits.machine.logSuccess("upgrade", {
+            ...this.audits.actor(user!),
+            ...this.audits.scope(params.projectId),
+            resourceType: "machine",
+            resourceId: machine.id,
+            description: machine.slug,
+            metadata: { cancelled: true, version: result.version },
+          });
+        }
+        return {
+          cancelled: result.cancelled,
+          ...(result.version ? { version: result.version } : {}),
+        };
+      }
+      const { command, version, pending } = await this.console.upgrade(
         machine,
         body?.version,
         user!.id,
@@ -262,9 +289,17 @@ export class ProjectMachineController {
         resourceType: "machine",
         resourceId: machine.id,
         description: machine.slug,
-        metadata: { from: machine.version, to: version },
+        metadata: {
+          from: machine.version,
+          to: version,
+          ...(pending ? { pending: true } : {}),
+        },
       });
-      return { commandId: command.id, version };
+      return {
+        ...(command ? { commandId: command.id } : {}),
+        version,
+        pending,
+      };
     },
   });
 
@@ -333,13 +368,16 @@ export class ProjectMachineController {
     method: "POST",
     path: "/projects/:projectId/machines/upgrade",
     description:
-      "Upgrade every machine of the project that runs an older Bay than this Lore installs",
+      "Upgrade every machine of the project that runs an older Bay than this Lore installs, or cancel all pending upgrades",
     schema: {
       params: ProjectMachineController.PROJECT,
+      body: z.object({ cancel: z.boolean().optional() }).optional(),
       response: machineUpgradeAllSchema,
     },
-    handler: async ({ params, user }) => {
-      const result = await this.console.upgradeAll(params.projectId, user!.id);
+    handler: async ({ params, body, user }) => {
+      const result = await this.console.upgradeAll(params.projectId, user!.id, {
+        cancel: body?.cancel,
+      });
       for (const queued of result.queued) {
         await this.audits.machine.logSuccess("upgrade", {
           ...this.audits.actor(user!),
@@ -347,6 +385,24 @@ export class ProjectMachineController {
           resourceType: "machine",
           description: queued.slug,
           metadata: { to: queued.version },
+        });
+      }
+      for (const pending of result.pending) {
+        await this.audits.machine.logSuccess("upgrade", {
+          ...this.audits.actor(user!),
+          ...this.audits.scope(params.projectId),
+          resourceType: "machine",
+          description: pending.slug,
+          metadata: { to: pending.version, pending: true },
+        });
+      }
+      for (const cancelled of result.cancelled ?? []) {
+        await this.audits.machine.logSuccess("upgrade", {
+          ...this.audits.actor(user!),
+          ...this.audits.scope(params.projectId),
+          resourceType: "machine",
+          description: cancelled.slug,
+          metadata: { cancelled: true, version: cancelled.version },
         });
       }
       return result;

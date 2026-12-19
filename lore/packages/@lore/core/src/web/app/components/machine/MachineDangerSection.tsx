@@ -39,14 +39,39 @@ const MachineDangerSection = (props: MachineDangerSectionProps) => {
           params: { projectId: project.id, machine: props.machine.id },
           body: {},
         });
+        await refetch();
         toaster.success(
-          tr("machines.toast.upgrading", {
-            args: [props.machine.slug, queued.version],
+          tr(
+            queued.pending
+              ? "machines.toast.upgradePending"
+              : "machines.toast.upgrading",
+            {
+              args: [props.machine.slug, queued.version ?? ""],
+            },
+          ),
+        );
+      },
+    },
+    [api, project, props.machine, refetch, toaster, tr],
+  );
+
+  const cancelUpgrade = useAction<[], void>(
+    {
+      handler: async () => {
+        if (!project) return;
+        await api.upgradeMachine({
+          params: { projectId: project.id, machine: props.machine.id },
+          body: { cancel: true },
+        });
+        await refetch();
+        toaster.success(
+          tr("machines.toast.upgradeCancelled", {
+            args: [props.machine.slug],
           }),
         );
       },
     },
-    [api, project, props.machine, toaster, tr],
+    [api, project, props.machine, refetch, toaster, tr],
   );
 
   const reenrol = useAction<[], void>(
@@ -128,7 +153,11 @@ const MachineDangerSection = (props: MachineDangerSectionProps) => {
   );
 
   const busy =
-    upgrade.loading || reenrol.loading || remove.loading || detach.loading;
+    upgrade.loading ||
+    cancelUpgrade.loading ||
+    reenrol.loading ||
+    remove.loading ||
+    detach.loading;
   return (
     <div className="flex flex-col gap-4">
       {install && (
@@ -147,30 +176,49 @@ const MachineDangerSection = (props: MachineDangerSectionProps) => {
             <SettingsRow
               label={tr("machine.settings.upgrade")}
               description={
-                props.machine.upgradable
-                  ? tr("machine.settings.upgrade.description", {
-                      args: [
-                        props.machine.version ?? "?",
-                        props.machine.targetVersion ?? "?",
-                      ],
+                props.machine.pendingUpgradeVersion
+                  ? tr("machine.settings.upgrade.pending", {
+                      args: [props.machine.pendingUpgradeVersion],
                     })
-                  : tr("machine.settings.upgrade.current")
+                  : props.machine.upgradable
+                    ? tr("machine.settings.upgrade.description", {
+                        args: [
+                          props.machine.version ?? "?",
+                          props.machine.targetVersion ?? "?",
+                        ],
+                      })
+                    : tr("machine.settings.upgrade.current")
               }
             >
-              <Button
-                type="button"
-                variant="outlined"
-                loading={upgrade.loading}
-                disabled={
-                  !props.machine.can.update || !props.machine.upgradable || busy
-                }
-                onClick={() => void upgrade.run()}
-                data-testid="machine-upgrade"
-              >
-                {tr("machines.action.upgrade", {
-                  args: [props.machine.targetVersion ?? ""],
-                })}
-              </Button>
+              {props.machine.pendingUpgradeVersion ? (
+                <Button
+                  type="button"
+                  variant="outlined"
+                  loading={cancelUpgrade.loading}
+                  disabled={!props.machine.can.update || busy}
+                  onClick={() => void cancelUpgrade.run()}
+                  data-testid="machine-upgrade-cancel"
+                >
+                  {tr("machines.action.cancelUpgrade")}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outlined"
+                  loading={upgrade.loading}
+                  disabled={
+                    !props.machine.can.update ||
+                    !props.machine.upgradable ||
+                    busy
+                  }
+                  onClick={() => void upgrade.run()}
+                  data-testid="machine-upgrade"
+                >
+                  {tr("machines.action.upgrade", {
+                    args: [props.machine.targetVersion ?? ""],
+                  })}
+                </Button>
+              )}
             </SettingsRow>
             <SettingsRow
               label={tr("machines.action.reenrol")}

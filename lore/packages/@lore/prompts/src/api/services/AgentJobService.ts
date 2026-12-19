@@ -406,7 +406,9 @@ export class AgentJobService {
         "Choose either an agent account or a host agent, not both",
       );
     }
-    const hosts = await this.port.agentHosts(projectId);
+    const hosts = await this.port.agentHosts(projectId, {
+      includeStopping: false,
+    });
     if (!hosts.length) {
       throw new ForbiddenError(
         "This project has no Agent host: make one of its hosts an Agent host first",
@@ -536,7 +538,9 @@ export class AgentJobService {
    * host agent when the project has no account (#Q4879).
    */
   public async choices(projectId: number): Promise<AgentRunOption[]> {
-    const hosts = await this.port.agentHosts(projectId);
+    const hosts = await this.port.agentHosts(projectId, {
+      includeStopping: false,
+    });
     const available = hosts.filter((host) => host.status === "available");
     if (available.length === 0) return [];
     const defaultAgent = await this.accounts.defaultAgentOf(projectId);

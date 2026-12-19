@@ -1,5 +1,11 @@
 import { DialogProvider, Toaster } from "@alepha/ui";
-import { cleanup, render, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -28,6 +34,8 @@ const MACHINE = "00000000-0000-4000-8000-0000000000a1";
 
 const world = {
   withRunners: true,
+  pendingUpgradeVersion: undefined as string | undefined,
+  upgradeCalls: [] as unknown[],
 };
 
 class MachineRoutes {
@@ -98,6 +106,9 @@ class FakeLinkProvider extends LinkProvider {
         version: "1.3.0",
         modules: ["apps", "metrics", "runners"],
         upgradable: false,
+        ...(world.pendingUpgradeVersion
+          ? { pendingUpgradeVersion: world.pendingUpgradeVersion }
+          : {}),
         configRevision: 1,
         configAckRevision: 1,
         can: { update: true, delete: true, lend: true },
@@ -138,6 +149,11 @@ class FakeLinkProvider extends LinkProvider {
       listMachineCommands: async () => ({ items: [], total: 0 }),
       getMachineIngress: async () => ({ mode: "none", tunnelTokenSet: false }),
       listAccounts: async () => ({ items: [] }),
+      upgradeMachine: async (request: unknown) => {
+        world.upgradeCalls.push(request);
+        world.pendingUpgradeVersion = undefined;
+        return { cancelled: true, version: "1.4.0" };
+      },
     });
   }
 }
@@ -285,5 +301,33 @@ describe("MachineLayout", () => {
     const scrollers = verticalScrollContainers(view.container);
     expect(scrollers).toHaveLength(1);
     expect(scrollers[0].getAttribute("tabindex")).toBe("0");
+  });
+
+  it("shows Upgrade pending and cancels it from the machine detail header and Settings danger section (#Q5687)", async ({
+    expect,
+  }) => {
+    world.withRunners = true;
+    world.pendingUpgradeVersion = "1.4.0";
+    world.upgradeCalls = [];
+    const view = await mountAt("/acme/machines/vps-1/settings");
+    const badge = await within(view.container).findByTestId(
+      "machine-upgrade-pending",
+    );
+    expect(badge.textContent).toContain("Upgrade pending");
+    expect(badge.textContent).toContain("1.4.0");
+    expect(
+      within(view.container).getByTestId("machine-upgrade-cancel"),
+    ).toBeTruthy();
+
+    fireEvent.click(
+      within(view.container).getByTestId("machine-upgrade-cancel-header"),
+    );
+    await waitFor(() => {
+      expect(world.upgradeCalls).toHaveLength(1);
+    });
+    expect(world.upgradeCalls[0]).toMatchObject({
+      body: { cancel: true },
+    });
+    world.pendingUpgradeVersion = undefined;
   });
 });

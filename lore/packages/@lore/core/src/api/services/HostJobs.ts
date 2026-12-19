@@ -325,6 +325,17 @@ export interface AgentHostRef {
    */
   bayVersion?: string;
   /**
+   * Target Bay version of a deferred upgrade draining write jobs (#Q5687):
+   * schedulers must not dispatch new jobs while this is set.
+   */
+  pendingUpgradeVersion?: string;
+  /**
+   * True while an open `upgrade` or `bay-restart` command is queued or
+   * running on the machine (#Q5687): schedulers must not claim new jobs onto
+   * it until Bay acks the command.
+   */
+  stopping?: boolean;
+  /**
    * The agent CLIs the host's inventory reports as answering (#Q4220), by
    * adapter name. Undefined when it reported none yet.
    */
@@ -377,8 +388,19 @@ export interface AgentHostRef {
  * project may run its agent jobs on, its own and those lent to it. A run
  * that names none takes the project's default (#Q4636).
  */
+export interface AgentHostListOptions {
+  /**
+   * When false, skips the `machine_commands` lookup used to populate
+   * `stopping` (#Q5687) for callers whose dispatch path checks stopping itself.
+   */
+  includeStopping?: boolean;
+}
+
 export interface AgentHostDirectory {
-  list(projectId: number): Promise<AgentHostRef[]>;
+  list(
+    projectId: number,
+    options?: AgentHostListOptions,
+  ): Promise<AgentHostRef[]>;
 }
 
 /**
@@ -474,8 +496,11 @@ export class HostJobs {
    * agent CLIs it reports (#Q4223). Empty without one: the agent entries
    * hide, and an agent job refuses to start.
    */
-  public async agentHosts(projectId: number): Promise<AgentHostRef[]> {
-    return (await this.agents?.list(projectId)) ?? [];
+  public async agentHosts(
+    projectId: number,
+    options?: AgentHostListOptions,
+  ): Promise<AgentHostRef[]> {
+    return (await this.agents?.list(projectId, options)) ?? [];
   }
 
   /**
