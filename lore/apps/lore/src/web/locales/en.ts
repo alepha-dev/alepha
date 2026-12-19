@@ -29,6 +29,15 @@ export default {
   "assistant.job.noPrompts": "No runnable prompts available for your rank.",
   "assistant.job.noHosts":
     "No Agent host is connected to run prompts on this project.",
+  "assistant.job.searchPlaceholder": "Filter prompts…",
+  "assistant.job.clearSearch": "Clear filter",
+  "assistant.job.noMatches": 'No prompts match "$1".',
+  "assistant.job.group.custom": "Custom",
+  "assistant.job.group.builtin": "Built-in",
+  "assistant.job.meta.write": "Write",
+  "assistant.job.meta.read": "Read",
+  "assistant.job.meta.inputOne": "1 input",
+  "assistant.job.meta.inputMany": "$1 inputs",
   "assistant.job.queued":
     "A run with the same arguments is already active; this run is queued behind it.",
   "assistant.job.steerPlaceholder": "Steer the running job or drop a file",

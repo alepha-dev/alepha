@@ -30,6 +30,15 @@ export default {
     "Aucun prompt exécutable disponible pour votre rôle.",
   "assistant.job.noHosts":
     "Aucun hôte d'agent n'est connecté pour exécuter des prompts sur ce projet.",
+  "assistant.job.searchPlaceholder": "Filtrer les prompts…",
+  "assistant.job.clearSearch": "Effacer le filtre",
+  "assistant.job.noMatches": "Aucun prompt ne correspond à « $1 ».",
+  "assistant.job.group.custom": "Personnalisés",
+  "assistant.job.group.builtin": "Intégrés",
+  "assistant.job.meta.write": "Écriture",
+  "assistant.job.meta.read": "Lecture",
+  "assistant.job.meta.inputOne": "1 paramètre",
+  "assistant.job.meta.inputMany": "$1 paramètres",
   "assistant.job.queued":
     "Une exécution avec les mêmes arguments est déjà active ; celle-ci est mise en file d'attente.",
   "assistant.job.steerPlaceholder":
