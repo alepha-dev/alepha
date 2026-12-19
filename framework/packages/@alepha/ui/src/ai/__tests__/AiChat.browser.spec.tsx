@@ -1927,4 +1927,11 @@ describe("AiChat", () => {
       "Card for ci_run",
     );
   });
+
+  it("floats the composer band without a top border divider (#Q5638)", async () => {
+    const { view } = await mount();
+    const band = view.getByTestId("ai-chat-composer-band");
+    expect(band.className.split(/\s+/)).not.toContain("border-t");
+    expect(band.className).not.toContain("border-border");
+  });
 });
