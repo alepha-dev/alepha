@@ -221,7 +221,10 @@ export class Runner {
   }
 
   protected isLoreCi(): boolean {
-    return this.alepha.env.LORE_CI === "1";
+    if (this.alepha.env.LORE_CI !== undefined) {
+      return this.alepha.env.LORE_CI === "1";
+    }
+    return typeof process === "object" && process.env?.LORE_CI === "1";
   }
 
   protected async executeTask(task: Task): Promise<string> {
