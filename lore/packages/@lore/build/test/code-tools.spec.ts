@@ -3,12 +3,8 @@ import { ApiKeyController } from "alepha/api/keys";
 import { NodeHttpServerProvider } from "alepha/server";
 import { afterEach, describe, it } from "vitest";
 
-import { CodeCommitIndex, GitRepositoryService } from "../src/api/index.ts";
-import {
-  bootCodeRepo,
-  type CodeRepoContext,
-  GitHistory,
-} from "./fixtures/codeRepo.ts";
+import { CodeCommitIndex } from "../src/api/index.ts";
+import { bootCodeRepo, type CodeRepoContext } from "./fixtures/codeRepo.ts";
 
 /**
  * Agents read code (#Q4139): the six tools over `/mcp`, sized for a
@@ -142,21 +138,9 @@ describe("code read tools", () => {
     ]);
   });
 
-  it("lets a job key read any repository of its project: no repository pin since #Q4222", async ({
-    expect,
-  }) => {
+  it("lets a job key read its own project's repository", async ({ expect }) => {
     ctx = await bootCodeRepo({ mcp: true });
     await seed();
-    const other = await ctx.alepha.inject(GitRepositoryService).create({
-      projectId: ctx.projectId,
-      slug: "web",
-    });
-    const web = new GitHistory(
-      `${ctx.dir}/web-work`,
-      ctx.backend.pathOf(other.backendRef),
-    );
-    web.commit("web root", { "index.html": "<p>hi</p>\n" });
-    web.push();
 
     const token = await ctx.alepha.inject(JobKeyService).mint(
       {
@@ -171,12 +155,10 @@ describe("code read tools", () => {
       {},
     );
 
-    const pinned = await call(token, "code_tree", { repo: "api" });
+    const pinned = await call(token, "code_tree", {});
     expect(pinned.error).toBeUndefined();
     expect(pinned.value.entries.length).toBeGreaterThan(0);
-    const sibling = await call(token, "code_tree", { repo: "web" });
-    expect(sibling.error).toBeUndefined();
-    const log = await call(token, "code_log", { repo: "api" });
+    const log = await call(token, "code_log", {});
     expect(log.error).toBeUndefined();
   });
 });

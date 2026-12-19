@@ -184,7 +184,7 @@ describe("code browser: files", () => {
       .createApiKey.fetch({ body: { name: "raw" } }, as());
     const base = ctx.alepha.inject(NodeHttpServerProvider).hostname;
     const response = await fetch(
-      `${base}/api/projects/${ctx.projectId}/code/repos/api/raw/main/site/index.html`,
+      `${base}/api/projects/${ctx.projectId}/code/raw/main/site/index.html`,
       { headers: { authorization: `Bearer ${key.data.token}` } },
     );
     expect(response.status).toBe(200);
@@ -196,7 +196,7 @@ describe("code browser: files", () => {
     expect(await response.text()).toBe("<script>alert(1)</script>\n");
 
     const missing = await fetch(
-      `${base}/api/projects/${ctx.projectId}/code/repos/api/raw/main/nope.txt`,
+      `${base}/api/projects/${ctx.projectId}/code/raw/main/nope.txt`,
       { headers: { authorization: `Bearer ${key.data.token}` } },
     );
     expect(missing.status).toBe(404);

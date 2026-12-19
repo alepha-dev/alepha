@@ -8,7 +8,6 @@ import type { CodeDiffSide } from "../../../../../api/schemas/codeDiffSideSchema
 
 export interface CodePullRequestInlineComposerProps {
   projectId: number;
-  repoSlug: string;
   prNumber: number;
   path: string;
   side: CodeDiffSide;
@@ -35,7 +34,6 @@ const CodePullRequestInlineComposer = (
         await prApi.createCodePullRequestComment({
           params: {
             projectId: props.projectId,
-            slug: props.repoSlug,
             number: props.prNumber,
           },
           body: {
@@ -52,7 +50,6 @@ const CodePullRequestInlineComposer = (
     [
       prApi,
       props.projectId,
-      props.repoSlug,
       props.prNumber,
       props.path,
       props.side,

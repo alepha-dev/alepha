@@ -29,9 +29,8 @@ const CodeCommitsPage = (props: CodeCommitsPageProps) => {
   const [detail] = useStore(currentCodeRepoAtom);
   if (!project || !detail) return null;
   const { log } = props;
-  const repoSlug = detail.repository.slug;
   const pageHref = (page: number) =>
-    `${codeHref("commits", project.slug, repoSlug, log.revision.name, log.path)}${page ? `?page=${page}` : ""}` as `/${string}`;
+    `${codeHref("commits", project.slug, log.revision.name, log.path)}${page ? `?page=${page}` : ""}` as `/${string}`;
 
   return (
     <div className="flex flex-col gap-4 p-4" data-testid="code-commits">
@@ -45,7 +44,6 @@ const CodeCommitsPage = (props: CodeCommitsPageProps) => {
         {log.path && (
           <CodePathCrumbs
             projectSlug={project.slug}
-            repoSlug={repoSlug}
             revision={log.revision.name}
             path={log.path}
           />
@@ -72,7 +70,7 @@ const CodeCommitsPage = (props: CodeCommitsPageProps) => {
             >
               <div className="flex min-w-0 grow flex-col gap-1">
                 <Link
-                  href={`/${project.slug}/code/${repoSlug}/commit/${commit.sha}`}
+                  href={`/${project.slug}/code/commit/${commit.sha}`}
                   className="truncate text-sm font-medium hover:underline"
                 >
                   {commit.subject}

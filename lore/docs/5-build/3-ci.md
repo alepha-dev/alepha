@@ -12,8 +12,8 @@ machine is attached to the project with runners enabled (see
 
 ## Defining pipelines
 
-Open **Code** in the sidebar, choose your repository, and switch to the **CI**
-tab (`/<project>/code/<repo>/ci`).
+Open **Settings ▸ Pipelines** (`/<project>/settings/pipelines`) to define and
+manage CI pipelines for the project's repository.
 
 Pipelines are stored in Lore's database rather than in the repository tree, so
 only administrators (`code:admin`) can create, edit, enable, disable, or delete
@@ -59,7 +59,7 @@ Lore CI shares each Bay machine's existing `write` lane with coding jobs:
 
 Every job in a pull request CI run writes its own commit status row onto the
 head commit (`<Pipeline> / <Job>`), linking directly to the in-app run and job
-log page (`/<project>/code/<repo>/ci/runs/<runId>?job=<jobId>`).
+log page (`/<project>/settings/pipelines/runs/<runId>?job=<jobId>`).
 
 - While any job is queued or running, the pull request shows pending checks.
 - Once every job succeeds, the pull request checks turn green and Lore's lander
@@ -73,7 +73,7 @@ log page (`/<project>/code/<repo>/ci/runs/<runId>?job=<jobId>`).
 
 ## Live step logs, cancel, and rerun
 
-Open any run (`/<project>/code/<repo>/ci/runs/<runId>`) to inspect its DAG jobs,
+Open any run (`/<project>/settings/pipelines/runs/<runId>`) to inspect its DAG jobs,
 the runner machine each job ran on, and its live step logs:
 
 - Each step is framed as a collapsible section showing its exit code and

@@ -116,9 +116,10 @@ describe("Lore PR MCP tools, guardrails, capability gating & prompts (#Q5444)", 
       rank: "member",
     });
 
-    // Enabling `build` on project creation already seeds the default repo
-    // (#Q5629), so push commits to it rather than creating a second one.
-    const [repo] = await alepha.inject(GitRepositoryService).list(projectId);
+    // Enabling `build` on project creation already seeds the project's repo (#Q5629).
+    const repo = await alepha
+      .inject(GitRepositoryService)
+      .requireByProject(projectId);
     const origin = alepha.inject(ServerProvider).hostname;
     const forge = alepha.inject(LoreCodeForgeProvider);
     const repoInfo = await forge.getProjectRepository(
@@ -132,7 +133,7 @@ describe("Lore PR MCP tools, guardrails, capability gating & prompts (#Q5444)", 
       provider: "lore",
       baseUrl: origin,
       repository: repoInfo,
-      cloneUrl: `${origin}/${projectSlug}/${repo.slug}.git`,
+      cloneUrl: `${origin}/${projectSlug}.git`,
     });
 
     const backend = alepha.inject(LocalGitBackend);
@@ -396,7 +397,6 @@ describe("Lore PR MCP tools, guardrails, capability gating & prompts (#Q5444)", 
       ctx.asUser(ctx.owner, () =>
         ctx.tools.pr_create.execute({
           project: noBuild.data.id,
-          repo: "app",
           title: "Blocked",
           head: "feat/x",
         }),

@@ -11,7 +11,6 @@ import CodeDiffFileView from "./CodeDiffFileView.tsx";
 export interface CodeDiffProps {
   diff: Infer<typeof codeDiffSchema>;
   projectId: number;
-  repoSlug: string;
   /**
    * The revisions a file's hunks are loaded between, as the server was
    * asked for this diff.
@@ -78,7 +77,6 @@ const CodeDiff = (props: CodeDiffProps) => {
           key={`${diff.to}:${file.path}`}
           file={file}
           projectId={props.projectId}
-          repoSlug={props.repoSlug}
           from={props.from}
           to={props.to}
           renderLineAfter={props.renderLineAfter}

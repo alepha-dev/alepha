@@ -52,7 +52,7 @@ const samplePr: CodePullRequestDetail = {
     username: "alice",
   },
   commentCount: 2,
-  url: "https://lore.example.app/acme/code/api/pulls/4",
+  url: "https://lore.example.app/acme/code/pulls/4",
   createdAt: "2026-12-18T12:00:00.000Z",
   updatedAt: "2026-12-18T12:10:00.000Z",
   comments: [

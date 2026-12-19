@@ -271,7 +271,6 @@ describe("the Lore CLI command surface", () => {
       ],
       commits: ["push"],
       code: [
-        "repo",
         "remote",
         "import",
         "tree",

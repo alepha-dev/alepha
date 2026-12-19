@@ -209,9 +209,7 @@ describe("commit index", () => {
     const tables = ctx.alepha.inject(Tables);
     await index.walk(ctx.repository, [s.m], 100);
 
-    await ctx.alepha
-      .inject(GitRepositoryService)
-      .delete(ctx.projectId, ctx.repository.slug);
+    await ctx.alepha.inject(GitRepositoryService).deleteAll(ctx.projectId);
 
     const where = { repositoryId: { eq: ctx.repository.id } };
     expect(await tables.commits.count(where)).toBe(0);

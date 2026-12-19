@@ -255,7 +255,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
       const server = lore!;
       const owner = await signUp(server);
 
-      // 1. Create project with build & ship capabilities + Lore Git repo.
+      // 1. Create project with build & ship capabilities (auto-creates Lore Git repo).
       const proj = await ok<{ id: number; slug: string }>(
         call(server, owner, "createProject", {
           body: {
@@ -265,13 +265,6 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
               { key: "ship", options: { deploy: true, stacks: true } },
             ],
           },
-        }),
-      );
-
-      await ok(
-        call(server, owner, "createGitRepository", {
-          params: { projectId: proj.id },
-          body: { slug: "app", defaultBranch: "main" },
         }),
       );
 
@@ -379,7 +372,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
           polledRuns ??
           (await ok<{ runs: Array<{ id: string; status: string }> }>(
             call(server, owner, "listCiRuns", {
-              params: { projectId: proj.id, slug: "app" },
+              params: { projectId: proj.id },
               query: { pipeline },
             }),
           )
@@ -399,7 +392,6 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
               call(server, owner, "getCiRun", {
                 params: {
                   projectId: proj.id,
-                  slug: "app",
                   runRef: runs[0].id,
                 },
               }),
@@ -413,7 +405,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
               stderr?: string;
             }>(
               call(server, owner, "getCiJobLogs", {
-                params: { projectId: proj.id, slug: "app", jobId: job.id },
+                params: { projectId: proj.id, jobId: job.id },
               }),
             ).catch((err) => ({ error: String(err) }));
           }
@@ -445,7 +437,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
 
       await ok(
         call(server, owner, "createCiPipeline", {
-          params: { projectId: proj.id, slug: "app" },
+          params: { projectId: proj.id },
           body: {
             slug: "verify",
             name: "Verify",
@@ -473,7 +465,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
 
       await ok(
         call(server, owner, "createCiPipeline", {
-          params: { projectId: proj.id, slug: "app" },
+          params: { projectId: proj.id },
           body: {
             slug: "deploy",
             name: "Deploy",
@@ -498,7 +490,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
           body: { name: "ci-machine-e2e-git" },
         }),
       );
-      const remoteUrl = `http://x:${token}@127.0.0.1:${new URL(server.url).port}/${proj.slug}/app.git`;
+      const remoteUrl = `http://x:${token}@127.0.0.1:${new URL(server.url).port}/${proj.slug}.git`;
       const git = (...args: string[]) =>
         execFileSync("git", ["-c", "credential.helper=", ...args], {
           cwd: work,
@@ -531,7 +523,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
 
       const pr = await ok<{ number: number }>(
         call(server, owner, "createCodePullRequest", {
-          params: { projectId: proj.id, slug: "app" },
+          params: { projectId: proj.id },
           body: {
             title: "Verify CI E2E",
             headRef: "feat/ci-e2e",
@@ -549,7 +541,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
             runs: Array<{ id: string; status: string }>;
           }>(
             call(server, owner, "listCiRuns", {
-              params: { projectId: proj.id, slug: "app" },
+              params: { projectId: proj.id },
               query: { pipeline: "verify" },
             }),
           );
@@ -566,7 +558,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
             jobs: Array<{ id: string; jobKey: string; status: string }>;
           }>(
             call(server, owner, "getCiRun", {
-              params: { projectId: proj.id, slug: "app", runRef: run.id },
+              params: { projectId: proj.id, runRef: run.id },
             }),
           );
         },
@@ -585,7 +577,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
       const lintJob = verifyRun.jobs.find((j) => j.jobKey === "lint")!;
       const logs = await ok<{ stdout: string }>(
         call(server, owner, "getCiJobLogs", {
-          params: { projectId: proj.id, slug: "app", jobId: lintJob.id },
+          params: { projectId: proj.id, jobId: lintJob.id },
         }),
       );
       expect(logs.stdout).not.toContain(secretVal);
@@ -595,7 +587,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
         statuses: Array<{ context: string; state: string }>;
       }>(
         call(server, owner, "listCodeCommitStatuses", {
-          params: { projectId: proj.id, slug: "app", sha: headSha },
+          params: { projectId: proj.id, sha: headSha },
         }),
       );
       expect(
@@ -612,7 +604,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
       // 6. Merge PR -> deploy pipeline must trigger on main and succeed!
       await ok(
         call(server, owner, "mergeCodePullRequest", {
-          params: { projectId: proj.id, slug: "app", number: pr.number },
+          params: { projectId: proj.id, number: pr.number },
           body: { strategy: "squash" },
         }),
       );
@@ -625,7 +617,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
             runs: Array<{ id: string; status: string }>;
           }>(
             call(server, owner, "listCiRuns", {
-              params: { projectId: proj.id, slug: "app" },
+              params: { projectId: proj.id },
               query: { pipeline: "deploy" },
             }),
           );

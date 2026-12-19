@@ -28,7 +28,7 @@ export interface RepositoryForge {
   matches: (url: URL) => boolean;
   /**
    * The repository's web root URL, when it differs from the clone URL with
-   * trailing `/` and `.git` stripped (e.g., Lore Git's `/<project>/code/<repo>`).
+   * trailing `/` and `.git` stripped (e.g., Lore Git's `/<project>/code`).
    */
   webRoot?: (url: URL) => string;
   commitPath: (sha: string) => string;
@@ -59,14 +59,8 @@ export const REPOSITORY_FORGES: RepositoryForge[] = [
         .replace(/^\/+|\/+$/g, "")
         .replace(/\.git$/i, "");
       const parts = clean.split("/").filter(Boolean);
-      if (parts.length === 1) {
-        return `${url.origin}/${parts[0]}/code/${parts[0]}`;
-      }
-      if (parts.length === 2) {
-        return `${url.origin}/${parts[0]}/code/${parts[1]}`;
-      }
-      if (parts.length === 3 && parts[1] === "code") {
-        return `${url.origin}/${parts[0]}/code/${parts[2]}`;
+      if (parts.length >= 1) {
+        return `${url.origin}/${parts[0]}/code`;
       }
       return defaultWebRoot(url);
     },
@@ -78,11 +72,12 @@ export const REPOSITORY_FORGES: RepositoryForge[] = [
 /**
  * The number a recorded pull request URL ends in: GitHub's `/pull/<n>`, a
  * GitLab merge request's `/-/merge_requests/<iid>`, or Lore Git's
- * `/code/<repo>/pulls/<n>`, on any host, or undefined.
+ * `/code/pulls/<n>` (and historical `/code/<repo>/pulls/<n>`), on any host,
+ * or undefined.
  */
 export const pullRequestNumberInUrl = (url: string): number | undefined => {
   const match =
-    /(?:\/pull|\/-\/merge_requests|\/code\/[^/]+\/pulls)\/(\d+)(?:[/?#]|$)/.exec(
+    /(?:\/pull|\/-\/merge_requests|\/code(?:\/[^/]+)?\/pulls)\/(\d+)(?:[/?#]|$)/.exec(
       url.trim(),
     );
   return match ? Number(match[1]) : undefined;

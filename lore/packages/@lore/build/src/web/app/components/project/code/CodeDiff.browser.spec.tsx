@@ -99,7 +99,6 @@ describe("CodeDiff", () => {
       <AlephaContext.Provider value={alepha}>
         <CodeDiff
           projectId={7}
-          repoSlug="api"
           from={"a".repeat(40)}
           to={NEW}
           diff={{
@@ -196,7 +195,7 @@ describe("CodeDiff", () => {
     expect(calls[0]).toEqual([
       "lines",
       {
-        params: { projectId: 7, slug: "api", sha: NEW },
+        params: { projectId: 7, sha: NEW },
         query: { start: 1, end: 5 },
       },
     ]);

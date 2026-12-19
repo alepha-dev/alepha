@@ -1,12 +1,8 @@
-import {
-  ProjectCapabilityHooks,
-  ProjectLimits,
-  ProjectSecurityService,
-} from "@lore/core/api";
+import { ProjectCapabilityHooks, ProjectSecurityService } from "@lore/core/api";
 import { projects } from "@lore/core/schemas";
 import { $inject, Alepha, type Infer } from "alepha";
 import { $repository } from "alepha/orm";
-import { BadRequestError, ConflictError, NotFoundError } from "alepha/server";
+import { ConflictError, NotFoundError } from "alepha/server";
 
 import { GitBackend } from "../backends/GitBackend.ts";
 import {
@@ -19,8 +15,8 @@ import { CodeBlameService } from "./CodeBlameService.ts";
 import { CodeCommitIndex } from "./CodeCommitIndex.ts";
 
 /**
- * Manages Lore-hosted git repositories: database rows and their underlying
- * bare repositories on disk (#E162, #E219).
+ * Manages each project's single Lore-hosted git repository: database row and
+ * underlying bare repository on disk (#E162, #E219, #Q5694).
  *
  * Named `GitRepositoryService` to avoid colliding with `@lore/core`'s
  * `CodeRepositoryService` (which manages external forge connections).
@@ -28,7 +24,6 @@ import { CodeCommitIndex } from "./CodeCommitIndex.ts";
 export class GitRepositoryService {
   protected readonly alepha = $inject(Alepha);
   protected readonly backend = $inject(GitBackend);
-  protected readonly limits = $inject(ProjectLimits);
   protected readonly projectSecurity = $inject(ProjectSecurityService);
   protected readonly index = $inject(CodeCommitIndex);
   protected readonly blames = $inject(CodeBlameService);
@@ -36,8 +31,8 @@ export class GitRepositoryService {
   protected readonly projects = $repository(projects);
 
   constructor() {
-    // Auto-create a default repository when `build` is enabled on a project
-    // with zero repositories, idempotently (#Q5629).
+    // Auto-create the project's single repository when `build` is enabled,
+    // idempotently (#Q5629, #Q5694).
     $inject(ProjectCapabilityHooks).register({
       key: "build",
       name: "build.default-repo",
@@ -48,19 +43,17 @@ export class GitRepositoryService {
   }
 
   /**
-   * Ensure `projectId` has a default Lore Git repository when `build` is
-   * turned on (#Q5629): creates one with `slug = project.slug` and
-   * `defaultBranch = "main"` when the project holds zero repositories, and
-   * no-ops when any repository already exists.
+   * Ensure `projectId` has its single Lore Git repository when `build` is
+   * turned on (#Q5629, #Q5694): creates one with `slug = project.slug` and
+   * `defaultBranch = "main"` when none exists, and no-ops when one already
+   * exists.
    */
   public async ensureDefault(
     projectId: number,
     userId?: string,
   ): Promise<CodeRepository | undefined> {
-    const count = await this.repositories.count({
-      projectId: { eq: projectId },
-    });
-    if (count > 0) {
+    const existing = await this.findByProject(projectId);
+    if (existing) {
       return undefined;
     }
     const project = await this.projects.findById(projectId);
@@ -88,7 +81,7 @@ export class GitRepositoryService {
       });
     } catch (error) {
       if (error instanceof ConflictError) {
-        return this.find(projectId, slug);
+        return this.findByProject(projectId);
       }
       throw error;
     }
@@ -109,27 +102,27 @@ export class GitRepositoryService {
   }
 
   /**
-   * All hosted repositories of `projectId`, ordered by slug.
+   * The project's single hosted repository, or undefined.
    */
-  public async list(projectId: number): Promise<CodeRepository[]> {
-    return this.repositories.findMany({
-      where: { projectId: { eq: projectId } },
-      orderBy: "slug",
-    });
-  }
-
-  /**
-   * One repository by project and slug, or undefined.
-   */
-  public async find(
+  public async findByProject(
     projectId: number,
-    slug: string,
   ): Promise<CodeRepository | undefined> {
     return (
       (await this.repositories.findOne({
-        where: { projectId: { eq: projectId }, slug: { eq: slug } },
+        where: { projectId: { eq: projectId } },
       })) ?? undefined
     );
+  }
+
+  /**
+   * The project's single hosted repository, or 404.
+   */
+  public async requireByProject(projectId: number): Promise<CodeRepository> {
+    const row = await this.findByProject(projectId);
+    if (!row) {
+      throw new NotFoundError("This project has no Lore Git repository.");
+    }
+    return row;
   }
 
   /**
@@ -140,8 +133,8 @@ export class GitRepositoryService {
   }
 
   /**
-   * Create an empty repository: row first, then bare repo on disk, rolling
-   * back the row if backend creation fails.
+   * Create the project's single empty repository: row first, then bare repo on
+   * disk, rolling back the row if backend creation fails.
    */
   public async create(input: {
     projectId: number;
@@ -149,17 +142,8 @@ export class GitRepositoryService {
     defaultBranch?: string;
     createdBy?: string;
   }): Promise<CodeRepository> {
-    if (await this.find(input.projectId, input.slug)) {
-      throw new ConflictError(
-        `This project already has a repository named "${input.slug}".`,
-      );
-    }
-    const max = await this.limits.maxRepositoriesPerProject();
-    const count = await this.repositories.count({
-      projectId: { eq: input.projectId },
-    });
-    if (count >= max) {
-      throw new BadRequestError(`A project holds at most ${max} repositories.`);
+    if (await this.findByProject(input.projectId)) {
+      throw new ConflictError("This project already has a git repository.");
     }
     const defaultBranch = input.defaultBranch ?? "main";
     const backendRef = this.backend.refFor();
@@ -180,25 +164,12 @@ export class GitRepositoryService {
   }
 
   /**
-   * Delete a repository: backend first, then row, so a backend failure never
-   * leaves an unreferenced bare directory behind.
-   */
-  public async delete(projectId: number, slug: string): Promise<void> {
-    const row = await this.find(projectId, slug);
-    if (!row) {
-      throw new NotFoundError(`No repository named "${slug}".`);
-    }
-    await this.backend.delete(row.backendRef);
-    await this.blames.deleteFor(row.id);
-    await this.index.deleteFor(row.id);
-    await this.repositories.deleteById(row.id);
-  }
-
-  /**
    * Delete every repository of a project (called by `BuildProjectDeletion`).
    */
   public async deleteAll(projectId: number): Promise<number> {
-    const rows = await this.list(projectId);
+    const rows = await this.repositories.findMany({
+      where: { projectId: { eq: projectId } },
+    });
     for (const row of rows) {
       await this.backend.delete(row.backendRef);
       await this.blames.deleteFor(row.id);
@@ -209,14 +180,11 @@ export class GitRepositoryService {
   }
 
   /**
-   * Clone URL: `/<project>/<slug>.git`, or `/<project>.git` when the
-   * repository slug matches the project slug.
+   * Clone URL: `/<project>.git` (#Q5694).
    */
-  public cloneUrl(projectSlug: string, slug: string, base: string): string {
+  public cloneUrl(projectSlug: string, base: string): string {
     const root = base.replace(/\/+$/, "");
-    return slug === projectSlug
-      ? `${root}/${projectSlug}.git`
-      : `${root}/${projectSlug}/${slug}.git`;
+    return `${root}/${projectSlug}.git`;
   }
 
   /**
@@ -233,7 +201,7 @@ export class GitRepositoryService {
       projectId: row.projectId,
       slug: row.slug,
       defaultBranch: row.defaultBranch,
-      cloneUrl: this.cloneUrl(projectSlug, row.slug, base),
+      cloneUrl: this.cloneUrl(projectSlug, base),
       backend: this.backend.kind,
       createdAt: row.createdAt,
     };

@@ -75,18 +75,18 @@ describe("CommitLink", () => {
     expect(other.queryByRole("link")).toBeNull();
   });
 
-  it("links same-tab to /<project>/code/<repo>/commit/<sha> for Lore Git (#Q5379)", async ({
+  it("links same-tab to /<project>/code/commit/<sha> for Lore Git (#Q5379)", async ({
     expect,
   }) => {
     const ui = await mount(
       <CommitLink sha={sha} />,
-      "https://lore.example/acme/api.git",
+      "https://lore.example/acme.git",
       "lore",
     );
 
     const link = ui.getByRole("link");
     expect(link.getAttribute("href")).toBe(
-      `https://lore.example/acme/code/api/commit/${sha}`,
+      `https://lore.example/acme/code/commit/${sha}`,
     );
     expect(link.getAttribute("target")).toBeNull();
     expect(link.getAttribute("rel")).toBeNull();

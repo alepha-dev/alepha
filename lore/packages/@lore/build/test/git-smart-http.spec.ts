@@ -36,7 +36,6 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 import {
   GitBackend,
   GitRepoLock,
-  GitRepositoryController,
   GitRepositoryService,
   LocalGitBackend,
   LoreBuildApi,
@@ -151,25 +150,17 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
     const viewer = await createUserWithKey();
 
     const project = await createProjectWithBuild(owner.user, "Alpha Repo");
-    const repo = (
-      await alepha
-        .inject(GitRepositoryController)
-        .createGitRepository.fetch(
-          { params: { projectId: project.id }, body: { slug: "app" } },
-          { user: owner.user },
-        )
-    ).data;
 
     // 1. Unauthenticated -> 401 with WWW-Authenticate.
     const unauth = await fetch(
-      `${baseUrl}/${project.slug}/${repo.slug}.git/info/refs?service=git-upload-pack`,
+      `${baseUrl}/${project.slug}.git/info/refs?service=git-upload-pack`,
     );
     expect(unauth.status).toBe(401);
     expect(unauth.headers.get("www-authenticate")).toContain("Basic");
 
     // 2. Stranger -> 404 (never reveals project existence).
     const strangerRes = await fetch(
-      `${baseUrl}/${project.slug}/${repo.slug}.git/info/refs?service=git-upload-pack`,
+      `${baseUrl}/${project.slug}.git/info/refs?service=git-upload-pack`,
       {
         headers: {
           authorization: `Basic ${btoa(`lore:${stranger.apiKey}`)}`,
@@ -184,7 +175,7 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
       rank: "viewer",
     });
     const viewerRead = await fetch(
-      `${baseUrl}/${project.slug}/${repo.slug}.git/info/refs?service=git-upload-pack`,
+      `${baseUrl}/${project.slug}.git/info/refs?service=git-upload-pack`,
       {
         headers: {
           authorization: `Basic ${btoa(`lore:${viewer.apiKey}`)}`,
@@ -193,7 +184,7 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
     );
     expect(viewerRead.status).toBe(200);
     const viewerWrite = await fetch(
-      `${baseUrl}/${project.slug}/${repo.slug}.git/info/refs?service=git-receive-pack`,
+      `${baseUrl}/${project.slug}.git/info/refs?service=git-receive-pack`,
       {
         headers: {
           authorization: `Basic ${btoa(`lore:${viewer.apiKey}`)}`,
@@ -213,7 +204,7 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
       { permissions: ["code:read", "code:write"] } as never,
     );
     const jobRes = await fetch(
-      `${baseUrl}/${project.slug}/${repo.slug}.git/info/refs?service=git-upload-pack`,
+      `${baseUrl}/${project.slug}.git/info/refs?service=git-upload-pack`,
       {
         headers: {
           authorization: `Basic ${btoa(`lore:${jobKey}`)}`,
@@ -231,7 +222,7 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
       { user: owner.user },
     );
     const offRead = await fetch(
-      `${baseUrl}/${project.slug}/${repo.slug}.git/info/refs?service=git-upload-pack`,
+      `${baseUrl}/${project.slug}.git/info/refs?service=git-upload-pack`,
       {
         headers: {
           authorization: `Basic ${btoa(`lore:${owner.apiKey}`)}`,
@@ -240,7 +231,7 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
     );
     expect(offRead.status).toBe(404);
     const offWrite = await fetch(
-      `${baseUrl}/${project.slug}/${repo.slug}.git/info/refs?service=git-receive-pack`,
+      `${baseUrl}/${project.slug}.git/info/refs?service=git-receive-pack`,
       {
         headers: {
           authorization: `Basic ${btoa(`lore:${owner.apiKey}`)}`,
@@ -266,17 +257,8 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
 
     const owner = await createUserWithKey();
     const project = await createProjectWithBuild(owner.user, "Beta Forge");
-    await alepha
-      .inject(GitRepositoryController)
-      .createGitRepository.fetch(
-        { params: { projectId: project.id }, body: { slug: "core" } },
-        { user: owner.user },
-      );
 
-    const remoteUrl = authedUrl(
-      `${baseUrl}/${project.slug}/core.git`,
-      owner.apiKey,
-    );
+    const remoteUrl = authedUrl(`${baseUrl}/${project.slug}.git`, owner.apiKey);
     const local = join(workDir, "local");
     await runGit(workDir, ["init", "-b", "main", local]);
     await writeFile(join(local, "README.md"), "first\n");
@@ -304,7 +286,7 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
       r.commits.some((c) => c.sha === secondSha),
     )!;
     expect(match.projectId).toBe(project.id);
-    expect(match.repo).toBe(`${project.slug}/core`);
+    expect(match.repo).toBe(project.slug);
 
     // Audit row recorded for code:push.
     const audits = (
@@ -357,7 +339,7 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
     await runGit(local, ["push", "--force", "origin", "feat"]);
   });
 
-  it("handles BuildProjectMerge (moves rows, keeps bare repo path, refuses slug collision) and BuildProjectDeletion", async ({
+  it("handles BuildProjectMerge (moves rows, keeps bare repo path, refuses when both projects hold a repo) and BuildProjectDeletion", async ({
     expect,
   }) => {
     const owner = await createUserWithKey();
@@ -366,15 +348,11 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
     const repoService = alepha.inject(GitRepositoryService);
     const backend = alepha.inject(GitBackend) as LocalGitBackend;
 
-    const repoA = await repoService.create({
-      projectId: source.id,
-      slug: "svc-a",
-    });
+    const repoA = await repoService.requireByProject(source.id);
     const repoPath = backend.pathOf(repoA.backendRef);
     expect((await stat(`${repoPath}/HEAD`)).isFile()).toBe(true);
 
-    // Colliding slug is refused on dry-run merge plan.
-    await repoService.create({ projectId: target.id, slug: "svc-a" });
+    // Both source and target have a repo -> refused on dry-run merge plan (#Q5694).
     const mergeService = alepha.inject(ProjectMergeService);
     const collisionPlan = await mergeService.merge(source.id, target.id, {
       dryRun: true,
@@ -383,13 +361,13 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
       collisionPlan.steps.flatMap((step) => step.conflicts).length,
     ).toBeGreaterThan(0);
 
-    // Removing the collision allows the merge; bare repo path on disk stays unchanged.
-    await repoService.delete(target.id, "svc-a");
+    // Removing the target's repo allows the merge; bare repo path on disk stays unchanged.
+    await repoService.deleteAll(target.id);
     const executed = await mergeService.merge(source.id, target.id, {
       dryRun: false,
     });
     expect(executed.steps.flatMap((step) => step.conflicts)).toEqual([]);
-    const moved = await repoService.find(target.id, "svc-a");
+    const moved = await repoService.findByProject(target.id);
     expect(moved?.backendRef).toBe(repoA.backendRef);
     expect((await stat(`${repoPath}/HEAD`)).isFile()).toBe(true);
 
@@ -397,7 +375,7 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
     await alepha.inject(ProjectDeletionService).deleteProject(target.id, {
       force: true,
     });
-    expect(await repoService.find(target.id, "svc-a")).toBeUndefined();
+    expect(await repoService.findByProject(target.id)).toBeUndefined();
     await expect(stat(`${repoPath}/HEAD`)).rejects.toThrow();
   });
 
@@ -407,10 +385,7 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
     const owner = await createUserWithKey();
     const project = await createProjectWithBuild(owner.user, "Busy Proj");
     const repoService = alepha.inject(GitRepositoryService);
-    const repo = await repoService.create({
-      projectId: project.id,
-      slug: "busy",
-    });
+    const repo = await repoService.requireByProject(project.id);
 
     const lock = alepha.inject(GitRepoLock);
     const previousWaitMs = lock.waitMs;
@@ -418,7 +393,7 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
     const lease = await lock.acquire(repo.backendRef, { ttlMs: 10_000 });
     try {
       const res = await fetch(
-        `${baseUrl}/${project.slug}/${repo.slug}.git/git-receive-pack`,
+        `${baseUrl}/${project.slug}.git/git-receive-pack`,
         {
           method: "POST",
           headers: {
@@ -435,23 +410,16 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
     }
   });
 
-  it("emits zero security.open-write violations on authenticated git-receive-pack pushes (short and long routes) and rejects unauthenticated pushes (#Q5676)", async ({
+  it("emits zero security.open-write violations on authenticated git-receive-pack pushes (short and legacy long routes) and rejects unauthenticated pushes (#Q5676)", async ({
     expect,
   }) => {
     const recorder = alepha.inject(RuntimeViolationRecorder);
     const owner = await createUserWithKey();
     const project = await createProjectWithBuild(owner.user, "Gamma Sec");
+    const longProject = await createProjectWithBuild(owner.user, "Delta Sec");
 
-    // 1. Short route: /:repo/git-receive-pack uses the default repository
-    // automatically provisioned with slug === project.slug when `build` turns on.
-    // 2. Long route: /:project/:repo/git-receive-pack uses an additional repo.
-    await alepha
-      .inject(GitRepositoryController)
-      .createGitRepository.fetch(
-        { params: { projectId: project.id }, body: { slug: "service" } },
-        { user: owner.user },
-      );
-
+    // 1. Short route: /:project.git/git-receive-pack uses the project's single repository.
+    // 2. Legacy long route: /:project/:project.git/git-receive-pack maps to the project's single repository.
     recorder.clear();
 
     const pushRepo = async (name: string, remoteUrl: string) => {
@@ -475,17 +443,20 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
     );
     await pushRepo(
       "long-repo",
-      authedUrl(`${baseUrl}/${project.slug}/service.git`, owner.apiKey),
+      authedUrl(
+        `${baseUrl}/${longProject.slug}/${longProject.slug}.git`,
+        owner.apiKey,
+      ),
     );
 
     // Confirm SecurityRuntimeRules is active and post-push DB writes actually executed
-    // for both the short route (project.slug) and the long route ("service").
+    // for both the short route (project.slug) and the legacy long route (longProject.slug).
     expect(alepha.has(SecurityRuntimeRules)).toBe(true);
     const audits = await alepha
       .inject(AuditService)
       .find({ type: "code", action: "push" });
     expect(new Set(audits.content.map((a) => a.resourceId))).toEqual(
-      new Set([project.slug, "service"]),
+      new Set([project.slug, longProject.slug]),
     );
 
     // Zero security.open-write violations across both routes and streamed flushes.
@@ -503,7 +474,7 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
     expect(unauthShort.status).toBe(401);
 
     const unauthLong = await fetch(
-      `${baseUrl}/${project.slug}/service.git/git-receive-pack`,
+      `${baseUrl}/${longProject.slug}/${longProject.slug}.git/git-receive-pack`,
       {
         method: "POST",
         headers: { "content-type": "application/x-git-receive-pack-request" },

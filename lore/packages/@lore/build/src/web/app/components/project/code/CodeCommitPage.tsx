@@ -30,9 +30,8 @@ const CodeCommitPage = (props: CodeCommitPageProps) => {
   const [detail] = useStore(currentCodeRepoAtom);
   if (!project || !detail) return null;
   const { commit, diff } = props;
-  const repoSlug = detail.repository.slug;
   const commitHref = (sha: string) =>
-    `/${project.slug}/code/${repoSlug}/commit/${sha}` as const;
+    `/${project.slug}/code/commit/${sha}` as const;
 
   return (
     <div className="flex flex-col gap-4 p-4" data-testid="code-commit">
@@ -62,7 +61,7 @@ const CodeCommitPage = (props: CodeCommitPageProps) => {
             {commit.sha}
           </code>
           <Link
-            href={codeHref("tree", project.slug, repoSlug, commit.sha)}
+            href={codeHref("tree", project.slug, commit.sha)}
             className="hover:text-foreground underline"
           >
             {tr("code.commit.browse")}
@@ -106,7 +105,6 @@ const CodeCommitPage = (props: CodeCommitPageProps) => {
       <CodeDiff
         diff={diff}
         projectId={project.id}
-        repoSlug={repoSlug}
         from={diff.from}
         to={diff.to}
         onPage={(page) =>

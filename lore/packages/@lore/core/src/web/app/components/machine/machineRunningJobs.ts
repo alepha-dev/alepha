@@ -23,7 +23,7 @@ export interface MachineRunningJob {
   quest?: { reference: string; title?: string };
   prompt?: string;
   sessionRoomId?: string;
-  ciRunTarget?: { repoSlug: string; runId: string };
+  ciRunTarget?: { runId: string };
 }
 
 const questOf = (

@@ -21,7 +21,7 @@ import {
 /**
  * Inline child `kind: "ci"` step cards API & sidebar isolation (#E236, #Q5599):
  * - `CiRunController.listChildCiRuns` returns child CI runs (`parentJobId` set)
- *   enriched with `repoSlug` and jobs, ordered chronologically.
+ *   enriched with jobs, ordered chronologically.
  * - `kind: "ci"` host jobs are excluded from `listAssistantConversations(agentId: "job")`.
  */
 describe("Child CI runs for Job Agent Sessions (#E236, #Q5599)", () => {
@@ -66,7 +66,7 @@ describe("Child CI runs for Job Agent Sessions (#E236, #Q5599)", () => {
     await w.alepha.stop();
   });
 
-  it("lists child CI runs with repoSlug & jobs by parentJobIds and excludes kind: ci jobs from Agents sidebar", async ({
+  it("lists child CI runs with jobs by parentJobIds and excludes kind: ci jobs from Agents sidebar", async ({
     expect,
   }) => {
     const prompts = w.alepha.inject(PromptController);
@@ -105,12 +105,10 @@ describe("Child CI runs for Job Agent Sessions (#E236, #Q5599)", () => {
     expect(codeCiRuns.name).toBe("code_ci_runs");
     expect(codeCiJobs.name).toBe("code_ci_jobs");
 
-    const repo = await repoRepo.create({
-      projectId: w.projectId,
-      slug: "backend",
-      defaultBranch: "main",
-      backendRef: "backend-repo-1",
-    });
+    const repo = (await repoRepo.findOne({
+      where: { projectId: { eq: w.projectId } },
+    }))!;
+    expect(repo).toBeDefined();
 
     const ciHostJob = await w.repos.jobs.create({
       projectId: w.projectId,
@@ -167,7 +165,6 @@ describe("Child CI runs for Job Agent Sessions (#E236, #Q5599)", () => {
     );
     expect(listed.runs).toHaveLength(1);
     expect(listed.runs[0]?.id).toBe(ciRunRow.id);
-    expect(listed.runs[0]?.repoSlug).toBe("backend");
     expect(listed.runs[0]?.pipelineName).toBe("Verify");
     expect(listed.runs[0]?.runNumber).toBe(7);
     expect(listed.runs[0]?.jobs).toHaveLength(1);

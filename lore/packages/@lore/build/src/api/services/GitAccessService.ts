@@ -36,7 +36,7 @@ export class GitAccessService {
     authorization?: string;
     url: URL;
     projectSlug: string;
-    repoSlug: string;
+    legacyRepoSlug?: string;
     service: GitService;
   }): Promise<GitAccessDecision> {
     const secret = this.passwordOf(input.authorization);
@@ -120,8 +120,15 @@ export class GitAccessService {
         : notFound;
     }
 
-    const row = await this.repositories.find(project.id, input.repoSlug);
-    if (!row) return notFound;
+    const row = await this.repositories.findByProject(project.id);
+    if (
+      !row ||
+      (input.legacyRepoSlug &&
+        input.legacyRepoSlug !== input.projectSlug &&
+        input.legacyRepoSlug !== row.slug)
+    ) {
+      return notFound;
+    }
 
     return { allowed: true, repository: row, user };
   }
@@ -135,7 +142,7 @@ export class GitAccessService {
     secret: string,
     input: {
       projectSlug: string;
-      repoSlug: string;
+      legacyRepoSlug?: string;
       service: GitService;
     },
   ): Promise<GitAccessDecision> {
@@ -177,8 +184,14 @@ export class GitAccessService {
         : notFound;
     }
 
-    const row = await this.repositories.find(project.id, input.repoSlug);
-    if (!row || row.id !== payload.repoId) {
+    const row = await this.repositories.findByProject(project.id);
+    if (
+      !row ||
+      row.id !== payload.repoId ||
+      (input.legacyRepoSlug &&
+        input.legacyRepoSlug !== input.projectSlug &&
+        input.legacyRepoSlug !== row.slug)
+    ) {
       return notFound;
     }
 

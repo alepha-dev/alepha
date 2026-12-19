@@ -1,13 +1,4 @@
 export default {
-  "code.repos.create.button": "Create repository",
-  "code.repos.create.title": "Create repository",
-  "code.repos.create.slug": "Repository slug",
-  "code.repos.create.slugPlaceholder": "my-app",
-  "code.repos.create.slugDescription":
-    "Lowercase letters, digits and hyphens, starting and ending with a letter or digit.",
-  "code.repos.create.defaultBranch": "Default branch",
-  "code.repos.create.submit": "Create repository",
-  "code.repos.create.cancel": "Cancel",
   "code.pr.list.new": "New pull request",
   "code.pr.list.empty": "No pull requests match this filter.",
   "code.pr.list.filter.open": "Open",

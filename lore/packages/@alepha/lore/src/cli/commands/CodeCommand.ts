@@ -1,9 +1,8 @@
 import type {
   CodeBrowserController,
   CodePullRequestController,
-  GitRepositoryController,
 } from "@lore/build/api";
-import { $inject, AlephaError, z } from "alepha";
+import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 import { ShellProvider } from "alepha/system";
@@ -19,9 +18,9 @@ import {
 } from "../services/LoreRefusals.ts";
 
 /**
- * Lore-hosted git repositories from a shell (#Q3934, #Q5377):
- * `lore clone`, `lore code repo list|create|delete`, `lore code remote`,
- * `lore code import`, and `lore git-credential`.
+ * A project's Lore-hosted git repository from a shell (#Q3934, #Q5377, #Q5694):
+ * `lore clone`, `lore code remote`, `lore code import`, code browser reads,
+ * commit statuses, and `lore git-credential`.
  */
 export class CodeCommand {
   protected readonly client = $inject(LoreClientService);
@@ -32,9 +31,6 @@ export class CodeCommand {
   protected readonly shell = $inject(ShellProvider);
   protected readonly importer = $inject(LoreCodeImport);
 
-  protected readonly api = $client<GitRepositoryController>(
-    this.client.scope(),
-  );
   protected readonly browser = $client<CodeBrowserController>(
     this.client.scope(),
   );
@@ -53,12 +49,6 @@ export class CodeCommand {
 
   protected static readonly READ_FLAGS = {
     ...CodeCommand.PROJECT_FLAG,
-    repo: z
-      .text({
-        description:
-          "The repository. Defaults to this checkout's remote, the one named like the project, or the only one.",
-      })
-      .optional(),
     ref: z
       .text({
         description:
@@ -69,108 +59,12 @@ export class CodeCommand {
 
   protected static readonly LINES = 200;
 
-  public readonly list = $command({
-    name: "list",
-    description: "The project's git repositories, with their clone URLs",
-    flags: z.object({ ...CodeCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
-    handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const { repositories } = await this.api.listGitRepositories({
-          params: { projectId },
-          query: {},
-        });
-        if (flags.output === "json") {
-          this.render.json(print, repositories);
-          return;
-        }
-        if (repositories.length === 0) {
-          print("No repository yet: `lore code repo create <name>`.");
-          return;
-        }
-        for (const repository of repositories) {
-          print(`${repository.slug}  ${repository.cloneUrl}`);
-        }
-      });
-    },
-  });
-
-  public readonly create = $command({
-    name: "create",
-    description: "Create an empty git repository (project Admins only)",
-    args: z.text({
-      title: "slug",
-      description: "The repository's name, [a-z0-9-]",
-    }),
-    flags: z.object({
-      ...CodeCommand.PROJECT_FLAG,
-      "default-branch": z
-        .text({ description: "The branch HEAD names. Defaults to main." })
-        .optional(),
-      ...LoreOutput.FLAGS,
-    }),
-    handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const created = await this.api.createGitRepository({
-          params: { projectId },
-          body: {
-            slug: args,
-            ...(flags["default-branch"]
-              ? { defaultBranch: flags["default-branch"] }
-              : {}),
-          },
-        });
-        if (flags.output === "json") {
-          this.render.json(print, created);
-          return;
-        }
-        print(`Created ${created.slug}: ${created.cloneUrl}`);
-      });
-    },
-  });
-
-  public readonly delete = $command({
-    name: "delete",
-    description:
-      "Delete a git repository and everything in it (project Admins only)",
-    args: z.text({ title: "slug", description: "The repository to delete" }),
-    flags: z.object({ ...CodeCommand.PROJECT_FLAG }),
-    handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        await this.api.deleteGitRepository({
-          params: { projectId, slug: args },
-        });
-        print(`Deleted ${args}`);
-      });
-    },
-  });
-
-  public readonly repo = $command({
-    name: "repo",
-    description: "Manage a project's git repositories on Lore",
-    children: [this.list, this.create, this.delete],
-    handler: async ({ help }) => {
-      help();
-    },
-  });
-
   public readonly remote = $command({
     name: "remote",
     description:
-      "Print a repository's clone URL, or add it as a git remote of this checkout",
+      "Print the project repository's clone URL, or add it as a git remote of this checkout",
     flags: z.object({
       ...CodeCommand.PROJECT_FLAG,
-      repo: z
-        .text({
-          description:
-            "The repository. Defaults to the one named like the project, or the only one.",
-        })
-        .optional(),
       add: z
         .boolean()
         .describe("Add the URL as a git remote of the current checkout")
@@ -184,11 +78,10 @@ export class CodeCommand {
     handler: async ({ flags, print, root }) => {
       const context: LoreRefusalContext = {};
       await this.refusals.guard(context, async () => {
-        const { project, projectId } = await this.projects.named(
-          flags.project,
-          context,
-        );
-        const repository = await this.pick(projectId, project, flags.repo);
+        const { projectId } = await this.projects.named(flags.project, context);
+        const { repository } = await this.browser.getGitRepository({
+          params: { projectId },
+        });
         if (!flags.add) {
           print(repository.cloneUrl);
           return;
@@ -207,14 +100,7 @@ export class CodeCommand {
   public readonly import = $command({
     name: "import",
     description:
-      "Push this checkout into a new or empty Lore repository in byte-budgeted slices; resumable",
-    args: z
-      .text({
-        title: "repo",
-        description:
-          "The repository. Defaults to the one named like the project; created when absent.",
-      })
-      .optional(),
+      "Push this checkout into the project's empty Lore repository in byte-budgeted slices; resumable",
     flags: z.object({
       ...CodeCommand.PROJECT_FLAG,
       branch: z
@@ -228,13 +114,10 @@ export class CodeCommand {
         .describe("Packed MiB per push, 60 by default")
         .optional(),
     }),
-    handler: async ({ args, flags, print, root }) => {
+    handler: async ({ flags, print, root }) => {
       const context: LoreRefusalContext = {};
       await this.refusals.guard(context, async () => {
-        const { project, projectId } = await this.projects.named(
-          flags.project,
-          context,
-        );
+        const { projectId } = await this.projects.named(flags.project, context);
         const source =
           flags.branch ??
           (
@@ -243,17 +126,9 @@ export class CodeCommand {
               capture: true,
             })
           ).trim();
-        const slug = args ?? project;
-        const { repositories } = await this.api.listGitRepositories({
+        const { repository } = await this.browser.getGitRepository({
           params: { projectId },
-          query: {},
         });
-        const repository =
-          repositories.find((it) => it.slug === slug) ??
-          (await this.api.createGitRepository({
-            params: { projectId },
-            body: { slug, defaultBranch: source },
-          }));
         await this.credentials.install(this.client.hostname());
         const result = await this.importer.run({
           root,
@@ -384,7 +259,6 @@ export class CodeCommand {
     }),
     flags: z.object({
       ...CodeCommand.PROJECT_FLAG,
-      repo: CodeCommand.READ_FLAGS.repo,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print, root }) => {
@@ -438,7 +312,6 @@ export class CodeCommand {
       .meta({ title: "range" }),
     flags: z.object({
       ...CodeCommand.PROJECT_FLAG,
-      repo: CodeCommand.READ_FLAGS.repo,
       page: z.integer().describe("The file list's page, from 0").optional(),
       ...LoreOutput.FLAGS,
     }),
@@ -558,17 +431,16 @@ export class CodeCommand {
   }
 
   /**
-   * Run a read on the repository the flags or this checkout name.
+   * Run a read on the project the flags or this checkout name.
    */
   protected async read(
-    flags: { project?: string; repo?: string },
+    flags: { project?: string },
     root: string,
-    fn: (target: { projectId: number; slug: string }) => Promise<void>,
+    fn: (target: { projectId: number }) => Promise<void>,
   ): Promise<void> {
     const context: LoreRefusalContext = {};
     await this.refusals.guard(context, async () => {
-      const detected =
-        flags.project || flags.repo ? undefined : await this.fromRemote(root);
+      const detected = flags.project ? undefined : await this.fromRemote(root);
       const { project, projectId } = detected
         ? {
             project: detected.project,
@@ -576,23 +448,18 @@ export class CodeCommand {
           }
         : await this.projects.named(flags.project, context);
       context.project = project;
-      const repository = await this.pick(
-        projectId,
-        project,
-        flags.repo ?? detected?.repo,
-      );
-      await fn({ projectId, slug: repository.slug });
+      await fn({ projectId });
     });
   }
 
   /**
-   * The project and repository this checkout's Lore remote names (#Q4139):
+   * The project this checkout's Lore remote names (#Q4139, #Q5694):
    * the remote `lore` first, then `origin`, then any on this Lore's host,
-   * read as `/<project>/<repo>.git` or `/<project>.git`.
+   * read as `/<project>.git` (or legacy `/<project>/<repo>.git`).
    */
   protected async fromRemote(
     root: string,
-  ): Promise<{ project: string; repo?: string } | undefined> {
+  ): Promise<{ project: string } | undefined> {
     const out = await this.shell
       .run(["git", "remote", "-v"], { root, capture: true })
       .catch(() => "");
@@ -621,10 +488,10 @@ export class CodeCommand {
       // Only `lore` is trusted on any host: an `origin` on another forge
       // names a path that is no Lore project.
       if (name !== "lore" && parsed.host !== host) continue;
-      const match = /^\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?\.git\/?$/.exec(
+      const match = /^\/([a-z0-9-]+)(?:\/[a-z0-9-]+)?\.git\/?$/.exec(
         parsed.pathname,
       );
-      if (match) return { project: match[1]!, repo: match[2] ?? match[1] };
+      if (match) return { project: match[1]! };
     }
     return undefined;
   }
@@ -636,12 +503,6 @@ export class CodeCommand {
     args: z.text({ title: "sha", description: "Full 40-char commit sha." }),
     flags: z.object({
       ...CodeCommand.PROJECT_FLAG,
-      repo: z
-        .text({
-          description:
-            "The repository. Defaults to this checkout's remote, the one named like the project, or the only one.",
-        })
-        .optional(),
       context: z.text({
         description: "Status context name (e.g. ci/verify).",
       }),
@@ -683,9 +544,8 @@ export class CodeCommand {
 
   public readonly code = $command({
     name: "code",
-    description: "A project's git repositories on Lore",
+    description: "A project's git repository on Lore",
     children: [
-      this.repo,
       this.remote,
       this.import,
       this.tree,
@@ -704,28 +564,27 @@ export class CodeCommand {
   public readonly clone = $command({
     name: "clone",
     description:
-      "Clone a Lore repository, <project>[/<repo>], into [dir], with the credential helper installed",
+      "Clone a project's Lore repository, <project>, into [dir], with the credential helper installed",
     args: z
       .tuple([
         z.text({
-          title: "repository",
-          description: "<project> or <project>/<repo>",
+          title: "project",
+          description: "The project slug",
         }),
         z.text({ title: "dir", description: "Where to clone it" }).optional(),
       ])
-      .meta({ title: "repository" }),
+      .meta({ title: "project" }),
     handler: async ({ args, print, root }) => {
-      const [target, dir] = args;
-      const [project, repo, extra] = target.split("/");
-      if (!project || extra !== undefined) {
-        throw new UsageError(
-          "Name the repository as <project> or <project>/<repo>.",
-        );
+      const [project, dir] = args;
+      if (!project || project.includes("/")) {
+        throw new UsageError("Name the project as <project>.");
       }
       const context: LoreRefusalContext = { project };
       await this.refusals.guard(context, async () => {
         const projectId = await this.projects.resolve(project);
-        const repository = await this.pick(projectId, project, repo);
+        const { repository } = await this.browser.getGitRepository({
+          params: { projectId },
+        });
         await this.credentials.install(this.client.hostname());
         await this.shell.run(
           ["git", "clone", repository.cloneUrl, ...(dir ? [dir] : [])],
@@ -764,27 +623,6 @@ export class CodeCommand {
       );
     },
   });
-
-  protected async pick(projectId: number, project: string, repo?: string) {
-    const { repositories } = await this.api.listGitRepositories({
-      params: { projectId },
-      query: {},
-    });
-    const found = repo
-      ? repositories.find((it) => it.slug === repo)
-      : (repositories.find((it) => it.slug === project) ??
-        (repositories.length === 1 ? repositories[0] : undefined));
-    if (!found) {
-      throw new AlephaError(
-        repo
-          ? `Project ${project} has no repository named ${repo}.`
-          : repositories.length === 0
-            ? `Project ${project} has no repository yet: \`lore code repo create <name> -p ${project}\`.`
-            : `Project ${project} has several repositories: name one, <project>/<repo> (${repositories.map((it) => it.slug).join(", ")}).`,
-      );
-    }
-    return found;
-  }
 
   protected async readStdin(): Promise<string> {
     const chunks: Buffer[] = [];

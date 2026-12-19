@@ -1,9 +1,9 @@
 import { $hook } from "alepha";
 
 /**
- * A `.git` URL opened in a browser lands on the repository's page (#Q4133):
- * `GET /<project>.git` goes to `/<project>/code`, `GET
- * /<project>/<repo>.git` to `/<project>/code/<repo>`, with a 302.
+ * A `.git` URL opened in a browser lands on the repository's page (#Q4133,
+ * #Q5694): `GET /<project>.git` and legacy `GET /<project>/<repo>.git` both
+ * redirect to `/<project>/code` with a 302.
  *
  * A hook rather than a `$route`: a route on `/:repo` or `/:project/:repo`
  * would shadow the project's pages, and one in `GitHttpController` would
@@ -43,7 +43,7 @@ export class GitBrowserRedirect {
         pathname,
       );
     if (!match) return undefined;
-    const [, project, repo] = match;
-    return repo ? `/${project}/code/${repo}` : `/${project}/code`;
+    const [, project] = match;
+    return `/${project}/code`;
   }
 }

@@ -26,13 +26,9 @@ import CodeCommitsPage from "./CodeCommitsPage.tsx";
 const SHA = "a".repeat(40);
 const PARENT = "b".repeat(40);
 const OTHER = "c".repeat(40);
-const repos = { repositories: [] as Array<{ slug: string }> };
-
 class FakeLinkProvider extends LinkProvider {
   override client(): any {
-    return virtualClientFake({
-      listGitRepositories: async () => repos,
-    });
+    return virtualClientFake({});
   }
 }
 
@@ -121,7 +117,7 @@ describe("code browser: commit pages", () => {
       screen
         .getByRole("link", { name: "feat: the thing #Q12" })
         .getAttribute("href"),
-    ).toBe(`/acme/code/api/commit/${SHA}`);
+    ).toBe(`/acme/code/commit/${SHA}`);
     expect(screen.getByText("#Q12").closest("a")?.getAttribute("href")).toBe(
       "/acme/quests/12",
     );
@@ -173,7 +169,7 @@ describe("code browser: commit pages", () => {
     });
     const link = await screen.findByRole("link");
     expect(link.getAttribute("href")).toBe(
-      `https://lore.test/acme/code/api/commit/${SHA}`,
+      `https://lore.test/acme/code/commit/${SHA}`,
     );
     expect(link.getAttribute("target")).toBeNull();
     cleanup();

@@ -183,7 +183,6 @@ export const hostJobResourceSchema = z.object({
    */
   ciRunTarget: z
     .object({
-      repoSlug: z.string(),
       runId: z.uuid(),
     })
     .optional(),

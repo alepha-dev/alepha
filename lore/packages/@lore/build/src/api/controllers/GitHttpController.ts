@@ -114,12 +114,12 @@ export class GitHttpController {
 
   protected short(segment: string) {
     const slug = this.stripGit(segment);
-    return slug ? { projectSlug: slug, repoSlug: slug } : undefined;
+    return slug ? { projectSlug: slug } : undefined;
   }
 
   protected long(project: string, segment: string) {
     const slug = this.stripGit(segment);
-    return slug ? { projectSlug: project, repoSlug: slug } : undefined;
+    return slug ? { projectSlug: project, legacyRepoSlug: slug } : undefined;
   }
 
   protected stripGit(segment: string): string | undefined {
@@ -130,7 +130,7 @@ export class GitHttpController {
 
   protected async handle(
     request: ServerRequest<any>,
-    target: { projectSlug: string; repoSlug: string } | undefined,
+    target: { projectSlug: string; legacyRepoSlug?: string } | undefined,
     call: { service?: string; advertise: boolean },
   ): Promise<string | StreamLike> {
     const { reply } = request;
@@ -148,7 +148,9 @@ export class GitHttpController {
       authorization: headers.authorization,
       url: request.url,
       projectSlug: target.projectSlug,
-      repoSlug: target.repoSlug,
+      ...(target.legacyRepoSlug
+        ? { legacyRepoSlug: target.legacyRepoSlug }
+        : {}),
       service,
     });
     if (!decision.allowed) {
@@ -172,7 +174,7 @@ export class GitHttpController {
         body = inspected.body;
         push = {
           repository,
-          repoPath: `${target.projectSlug}/${repository.slug}`,
+          repoPath: target.projectSlug,
           user: decision.user,
           commands: inspected.commands,
           capabilities: inspected.capabilities,

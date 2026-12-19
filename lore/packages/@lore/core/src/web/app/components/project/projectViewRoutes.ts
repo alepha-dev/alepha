@@ -85,7 +85,6 @@ export const ROUTES_MACHINE = [
  */
 export const ROUTES_CODE = [
   "projectCode",
-  "projectCodeRepo",
   "codeRepoHome",
   "codeRepoTree",
   "codeRepoBlob",

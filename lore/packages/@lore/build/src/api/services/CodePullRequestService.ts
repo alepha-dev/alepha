@@ -1616,7 +1616,7 @@ export class CodePullRequestService {
       this.repositories.baseUrl() ||
       "http://localhost"
     ).replace(/\/+$/, "");
-    return `${origin}/${projectSlug}/code/${repository.slug}/pulls/${number}`;
+    return `${origin}/${projectSlug}/code/pulls/${number}`;
   }
 
   protected async loginOf(userId?: string): Promise<string | undefined> {

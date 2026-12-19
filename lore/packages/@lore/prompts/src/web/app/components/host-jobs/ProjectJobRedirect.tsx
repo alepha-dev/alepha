@@ -15,7 +15,7 @@ export interface ProjectJobRedirectProps {
  * #Q5600):
  * - Session-backed prompt & agent runs redirect to
  *   `/:projectSlug/agents/:sessionRoomId` (preserving `?land=<number>`).
- * - `kind: "ci"` jobs redirect to `/:projectSlug/code/:repoSlug/ci/runs/:runId`.
+ * - `kind: "ci"` jobs redirect to `/:projectSlug/settings/pipelines/runs/:runId`.
  * - Missing or historical pre-#E236 jobs without a backing session render a
  *   clean not-found fallback linking to Agents and Settings > Prompts > Jobs.
  */
@@ -56,7 +56,7 @@ const ProjectJobRedirect = (props: ProjectJobRedirectProps) => {
     }
     if (row.ciRunTarget) {
       void router.push(
-        `/${slug}/code/${row.ciRunTarget.repoSlug}/ci/runs/${row.ciRunTarget.runId}`,
+        `/${slug}/settings/pipelines/runs/${row.ciRunTarget.runId}`,
         { replace: true },
       );
     }

@@ -11,7 +11,6 @@ import type { CodePullRequestComment } from "../../../../../api/schemas/codePull
 
 export interface CodePullRequestInlineThreadProps {
   projectId: number;
-  repoSlug: string;
   prNumber: number;
   headSha: string;
   root: CodePullRequestComment;
@@ -49,7 +48,6 @@ const CodePullRequestInlineThread = (
         await prApi.createCodePullRequestComment({
           params: {
             projectId: props.projectId,
-            slug: props.repoSlug,
             number: props.prNumber,
           },
           body: {
@@ -65,7 +63,6 @@ const CodePullRequestInlineThread = (
     [
       prApi,
       props.projectId,
-      props.repoSlug,
       props.prNumber,
       props.root.id,
       replyBody,
@@ -79,7 +76,6 @@ const CodePullRequestInlineThread = (
         await prApi.resolveCodePullRequestComment({
           params: {
             projectId: props.projectId,
-            slug: props.repoSlug,
             number: props.prNumber,
             commentId: props.root.id,
           },
@@ -91,7 +87,6 @@ const CodePullRequestInlineThread = (
     [
       prApi,
       props.projectId,
-      props.repoSlug,
       props.prNumber,
       props.root.id,
       isResolved,

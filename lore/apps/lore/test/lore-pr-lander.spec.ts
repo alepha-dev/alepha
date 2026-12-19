@@ -104,11 +104,9 @@ describe("Lore PR Lander integration (#Q5443)", () => {
     const projectId = project.data.id;
     const projectSlug = project.data.slug!;
 
-    const repo = await alepha.inject(GitRepositoryService).create({
-      projectId,
-      slug: "app",
-      createdBy: owner.id,
-    });
+    const repo = await alepha
+      .inject(GitRepositoryService)
+      .requireByProject(projectId);
     const origin = alepha.inject(ServerProvider).hostname;
     const forge = alepha.inject(LoreCodeForgeProvider);
     const repoInfo = await forge.getProjectRepository(
@@ -123,7 +121,7 @@ describe("Lore PR Lander integration (#Q5443)", () => {
       provider: "lore",
       baseUrl: origin,
       repository: repoInfo,
-      cloneUrl: `${origin}/${projectSlug}/${repo.slug}.git`,
+      cloneUrl: `${origin}/${projectSlug}.git`,
     });
     const connection = (await projectRepos.connectionOf(projectId))!;
 

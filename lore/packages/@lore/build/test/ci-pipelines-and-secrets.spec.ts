@@ -179,7 +179,7 @@ describe("Lore CI pipelines & encrypted secrets (#Q5506)", () => {
 
     expect(svc.presets().some((p) => p.id === "alepha-verify")).toBe(true);
 
-    const created = await svc.create(ctx.projectId, ctx.repository.slug, {
+    const created = await svc.create(ctx.projectId, {
       slug: "verify",
       name: "Verify",
       triggers: { pull_request: { branches: ["main"] } },
@@ -190,17 +190,15 @@ describe("Lore CI pipelines & encrypted secrets (#Q5506)", () => {
     expect(created.slug).toBe("verify");
     expect(created.enabled).toBe(true);
 
-    const updated = await svc.update(
-      ctx.projectId,
-      ctx.repository.slug,
-      "verify",
-      { name: "Verify All", enabled: false },
-    );
+    const updated = await svc.update(ctx.projectId, "verify", {
+      name: "Verify All",
+      enabled: false,
+    });
     expect(updated.name).toBe("Verify All");
     expect(updated.enabled).toBe(false);
 
-    await svc.delete(ctx.projectId, ctx.repository.slug, "verify");
-    expect(await svc.list(ctx.projectId, ctx.repository.slug)).toEqual([]);
+    await svc.delete(ctx.projectId, "verify");
+    expect(await svc.list(ctx.projectId)).toEqual([]);
   });
 
   it("seals CI secrets under CI_SECRETS_PURPOSE, enforces protectedOnly, and refuses ak_lorejob_* keys", async ({
@@ -294,7 +292,7 @@ describe("Lore CI pipelines & encrypted secrets (#Q5506)", () => {
     expect(secretRes.status).toBe(403);
 
     const pipeRes = await fetch(
-      `${base}/api/projects/${ctx.projectId}/code/repos/${ctx.repository.slug}/ci/pipelines`,
+      `${base}/api/projects/${ctx.projectId}/code/ci/pipelines`,
       {
         method: "POST",
         headers: {
@@ -310,8 +308,6 @@ describe("Lore CI pipelines & encrypted secrets (#Q5506)", () => {
       },
     );
     expect(pipeRes.status).toBe(403);
-    expect(await pipelineSvc.list(ctx.projectId, ctx.repository.slug)).toEqual(
-      [],
-    );
+    expect(await pipelineSvc.list(ctx.projectId)).toEqual([]);
   });
 });

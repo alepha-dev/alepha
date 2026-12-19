@@ -14,20 +14,17 @@ import { useClient, useQuery, useStore } from "alepha/react";
 import { useForm, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
-import { FolderGit2, GitBranch, History } from "lucide-react";
+import { GitBranch, History } from "lucide-react";
 import { useState } from "react";
 
 import type { CiPipelineController } from "../../../../../api/controllers/CiPipelineController.ts";
 import type { CiRunController } from "../../../../../api/controllers/CiRunController.ts";
-import type { GitRepositoryController } from "../../../../../api/controllers/GitRepositoryController.ts";
 import type {
   CiRunEvent,
   CiRunStatus,
 } from "../../../../../api/schemas/ciRunValues.ts";
-import type { GitRepository } from "../../../../../api/schemas/gitRepositorySchema.ts";
 import { formatCiDuration } from "../code/ci/ciLogParser.ts";
 import { CiStatusBadge } from "../code/ci/CiStatusBadge.tsx";
-import { CiRepositorySelect } from "./CiRepositorySelect.tsx";
 
 const ciRunsFilterSchema = z.object({
   pipeline: z.string().optional(),
@@ -37,43 +34,22 @@ const ciRunsFilterSchema = z.object({
 
 export interface ProjectSettingsPipelineRunsPageProps {
   projectId?: number;
-  repositories?: GitRepository[];
 }
 
 /**
  * Settings > Pipelines > Runs (`/<project>/settings/pipelines/runs`, #E231,
- * #Q5634): filtered CI runs list with links to live step logs.
+ * #Q5634, #Q5694): filtered CI runs list with links to live step logs.
  */
 const ProjectSettingsPipelineRunsPage = (
   props: ProjectSettingsPipelineRunsPageProps,
 ) => {
   const { tr } = useI18n();
-  const repoApi = useClient<GitRepositoryController>();
   const pipelineApi = useClient<CiPipelineController>();
   const runApi = useClient<CiRunController>();
   const [project] = useStore(currentProjectAtom);
 
   const projectId = props.projectId ?? project?.id;
   const projectSlug = project?.slug ?? "";
-
-  const reposQuery = useQuery(
-    {
-      key: ["ci-settings-repos", projectId],
-      enabled: Boolean(projectId) && props.repositories === undefined,
-      handler: () =>
-        repoApi.listGitRepositories({
-          params: { projectId: projectId! },
-        }),
-    },
-    [projectId],
-  );
-
-  const repositories =
-    props.repositories ?? reposQuery.data?.repositories ?? [];
-  const [selectedRepoSlug, setSelectedRepoSlug] = useState<string>("");
-  const activeRepo =
-    repositories.find((r) => r.slug === selectedRepoSlug) ?? repositories[0];
-  const repoSlug = activeRepo?.slug ?? "";
 
   const filterForm = useForm({
     schema: ciRunsFilterSchema,
@@ -88,14 +64,14 @@ const ProjectSettingsPipelineRunsPage = (
 
   const pipelinesQuery = useQuery(
     {
-      key: ["ci-pipelines", projectId, repoSlug],
-      enabled: Boolean(projectId && repoSlug),
+      key: ["ci-pipelines", projectId],
+      enabled: Boolean(projectId),
       handler: () =>
         pipelineApi.listCiPipelines({
-          params: { projectId: projectId!, slug: repoSlug },
+          params: { projectId: projectId! },
         }),
     },
-    [projectId, repoSlug],
+    [projectId],
   );
 
   const runsQuery = useQuery(
@@ -103,16 +79,15 @@ const ProjectSettingsPipelineRunsPage = (
       key: [
         "ci-runs",
         projectId,
-        repoSlug,
         pipelineFilter,
         refFilter,
         eventFilter,
         statusFilter,
       ],
-      enabled: Boolean(projectId && repoSlug),
+      enabled: Boolean(projectId),
       handler: () =>
         runApi.listCiRuns({
-          params: { projectId: projectId!, slug: repoSlug },
+          params: { projectId: projectId! },
           query: {
             ...(pipelineFilter ? { pipeline: pipelineFilter } : {}),
             ...(refFilter.trim() ? { ref: refFilter.trim() } : {}),
@@ -121,28 +96,10 @@ const ProjectSettingsPipelineRunsPage = (
           },
         }),
     },
-    [projectId, repoSlug, pipelineFilter, refFilter, eventFilter, statusFilter],
+    [projectId, pipelineFilter, refFilter, eventFilter, statusFilter],
   );
 
   if (!projectId) return null;
-
-  if (!repoSlug) {
-    return (
-      <div
-        className="bg-card rounded-md border"
-        data-testid="settings-pipeline-runs"
-      >
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <FolderGit2 />
-            </EmptyMedia>
-            <EmptyTitle>{tr("code.repos.empty.title")}</EmptyTitle>
-          </EmptyHeader>
-        </Empty>
-      </div>
-    );
-  }
 
   const pipelines = pipelinesQuery.data?.pipelines ?? [];
   const runs = runsQuery.data?.runs ?? [];
@@ -155,11 +112,6 @@ const ProjectSettingsPipelineRunsPage = (
           <h2 className="text-base font-semibold">
             {tr("code.ci.runs.title")}
           </h2>
-          <CiRepositorySelect
-            repositories={repositories}
-            value={repoSlug}
-            onChange={setSelectedRepoSlug}
-          />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Control
@@ -237,7 +189,7 @@ const ProjectSettingsPipelineRunsPage = (
               run.startedAt && run.endedAt
                 ? Date.parse(run.endedAt) - Date.parse(run.startedAt)
                 : null;
-            const runHref = `/${projectSlug}/settings/pipelines/runs/${repoSlug}/${run.id}`;
+            const runHref = `/${projectSlug}/settings/pipelines/runs/${run.id}`;
 
             return (
               <div
@@ -270,7 +222,7 @@ const ProjectSettingsPipelineRunsPage = (
                     <span className="font-mono">{run.sha.slice(0, 7)}</span>
                     {run.pullRequestNumber && (
                       <Link
-                        href={`/${projectSlug}/code/${repoSlug}/pulls/${run.pullRequestNumber}`}
+                        href={`/${projectSlug}/code/pulls/${run.pullRequestNumber}`}
                         className="hover:underline"
                       >
                         PR #{run.pullRequestNumber}

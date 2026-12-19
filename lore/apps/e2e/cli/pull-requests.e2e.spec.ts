@@ -193,13 +193,11 @@ describe("lore pr & lander CLI E2E (#Q5446)", () => {
       })
     ).token;
 
-    const repo = await call<{ id: number; slug: string }>(
-      "createGitRepository",
-      {
-        params: { projectId },
-        body: { slug: "app" },
-      },
-    );
+    const { repository: repo } = await call<{
+      repository: { id: number; slug: string };
+    }>("getGitRepository", {
+      params: { projectId },
+    });
     await call("connectCodeRepository", {
       params: { projectId },
       body: { provider: "lore", repositoryId: repo.id },
@@ -232,7 +230,7 @@ describe("lore pr & lander CLI E2E (#Q5446)", () => {
     git(["add", "-A"], work);
     git(["commit", "--quiet", "-m", "chore: initial"], work);
 
-    const remoteUrl = new URL(`${url}/${slug}/app.git`);
+    const remoteUrl = new URL(`${url}/${slug}.git`);
     remoteUrl.username = "x";
     remoteUrl.password = key;
     git(["remote", "add", "lore", remoteUrl.toString()], work);
@@ -251,8 +249,6 @@ describe("lore pr & lander CLI E2E (#Q5446)", () => {
     const created = await lore([
       "pr",
       "create",
-      "--repo",
-      "app",
       "--head",
       "feat/cli-land",
       "--base",
@@ -277,7 +273,7 @@ describe("lore pr & lander CLI E2E (#Q5446)", () => {
     expect(landingQuest.metadata.status).toBe("landing");
 
     // 2. Mark ready for review
-    const ready = await lore(["pr", "ready", "1", "--repo", "app"]);
+    const ready = await lore(["pr", "ready", "1"]);
     expect(ready.code, ready.err).toBe(0);
     expect(ready.out).toContain("open");
 
@@ -286,8 +282,6 @@ describe("lore pr & lander CLI E2E (#Q5446)", () => {
       "code",
       "status",
       headSha,
-      "--repo",
-      "app",
       "--context",
       "ci/verify",
       "--state",
@@ -304,8 +298,6 @@ describe("lore pr & lander CLI E2E (#Q5446)", () => {
       "pr",
       "comment",
       "1",
-      "--repo",
-      "app",
       "--body",
       "Verified via CLI",
     ]);
@@ -316,7 +308,7 @@ describe("lore pr & lander CLI E2E (#Q5446)", () => {
     expect(landed.code, landed.err).toBe(0);
 
     // 6. Verify PR #1 is fast-forward merged and quest transitioned to completed
-    const fetched = await lore(["pr", "get", "1", "--repo", "app"]);
+    const fetched = await lore(["pr", "get", "1"]);
     expect(fetched.code, fetched.err).toBe(0);
     expect(fetched.out).toContain("merged");
     expect(fetched.out).toContain("checks:passing");
@@ -327,7 +319,7 @@ describe("lore pr & lander CLI E2E (#Q5446)", () => {
       mergeCommitSha?: string;
       comments: Array<{ body: string }>;
     }>("getCodePullRequest", {
-      params: { projectId, slug: "app", number: 1 },
+      params: { projectId, number: 1 },
     });
     expect(prAfter.state).toBe("merged");
     expect(prAfter.mergeStrategy).toBe("ff");

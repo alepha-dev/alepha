@@ -15,7 +15,6 @@ import { codePullRequestReviewSchema } from "../schemas/codePullRequestReviewSch
 import { CODE_PULL_REQUEST_STATES } from "../schemas/codePullRequestStateSchema.ts";
 import { codePullRequestSummarySchema } from "../schemas/codePullRequestSummarySchema.ts";
 import { codePullRequestUpdateSchema } from "../schemas/codePullRequestUpdateSchema.ts";
-import { gitRepositorySlugSchema } from "../schemas/gitRepositorySlugSchema.ts";
 import { CodePullRequestService } from "../services/CodePullRequestService.ts";
 import { CodeReadAccess } from "../services/CodeReadAccess.ts";
 import { GitRepositoryService } from "../services/GitRepositoryService.ts";
@@ -34,7 +33,6 @@ export class CodePullRequestController {
 
   protected readonly repoParams = z.object({
     projectId: z.integer(),
-    slug: gitRepositorySlugSchema,
   });
 
   protected readonly prParams = this.repoParams.extend({
@@ -54,7 +52,7 @@ export class CodePullRequestController {
   listCodePullRequests = $action({
     use: [this.readGate()],
     method: "GET",
-    path: "/projects/:projectId/code/repos/:slug/pulls",
+    path: "/projects/:projectId/code/pulls",
     description: "List pull requests in a Lore Git repository.",
     schema: {
       params: this.repoParams,
@@ -72,11 +70,7 @@ export class CodePullRequestController {
       }),
     },
     handler: async ({ params, query, user, url }) => {
-      const repo = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const repo = await this.access.repository(params.projectId, user);
       return this.pullRequests.list(repo, {
         ...query,
         baseUrl: this.repositories.baseUrl(url),
@@ -87,7 +81,7 @@ export class CodePullRequestController {
   createCodePullRequest = $action({
     use: [this.writeGate("create a pull request")],
     method: "POST",
-    path: "/projects/:projectId/code/repos/:slug/pulls",
+    path: "/projects/:projectId/code/pulls",
     description: "Create a pull request in a Lore Git repository.",
     schema: {
       params: this.repoParams,
@@ -95,11 +89,7 @@ export class CodePullRequestController {
       response: codePullRequestDetailSchema,
     },
     handler: async ({ params, body, user, url }) => {
-      const repo = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const repo = await this.access.repository(params.projectId, user);
       return this.pullRequests.create(repo, user, body, {
         baseUrl: this.repositories.baseUrl(url),
       });
@@ -109,7 +99,7 @@ export class CodePullRequestController {
   getCodePullRequest = $action({
     use: [this.readGate()],
     method: "GET",
-    path: "/projects/:projectId/code/repos/:slug/pulls/:number",
+    path: "/projects/:projectId/code/pulls/:number",
     description:
       "Get a Lore pull request with its comments, reviews, and commit statuses.",
     schema: {
@@ -117,11 +107,7 @@ export class CodePullRequestController {
       response: codePullRequestDetailSchema,
     },
     handler: async ({ params, user, url }) => {
-      const repo = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const repo = await this.access.repository(params.projectId, user);
       return this.pullRequests.get(repo, params.number, {
         baseUrl: this.repositories.baseUrl(url),
       });
@@ -131,7 +117,7 @@ export class CodePullRequestController {
   updateCodePullRequest = $action({
     use: [this.writeGate("update a pull request")],
     method: "PATCH",
-    path: "/projects/:projectId/code/repos/:slug/pulls/:number",
+    path: "/projects/:projectId/code/pulls/:number",
     description: "Update a Lore pull request's title, body, or base branch.",
     schema: {
       params: this.prParams,
@@ -139,11 +125,7 @@ export class CodePullRequestController {
       response: codePullRequestDetailSchema,
     },
     handler: async ({ params, body, user, url }) => {
-      const repo = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const repo = await this.access.repository(params.projectId, user);
       return this.pullRequests.update(repo, params.number, user, body, {
         baseUrl: this.repositories.baseUrl(url),
       });
@@ -153,7 +135,7 @@ export class CodePullRequestController {
   setCodePullRequestReady = $action({
     use: [this.writeGate("change pull request draft state")],
     method: "POST",
-    path: "/projects/:projectId/code/repos/:slug/pulls/:number/ready",
+    path: "/projects/:projectId/code/pulls/:number/ready",
     description:
       "Mark a pull request ready for review, or convert it back to draft.",
     schema: {
@@ -162,11 +144,7 @@ export class CodePullRequestController {
       response: codePullRequestDetailSchema,
     },
     handler: async ({ params, body, user, url }) => {
-      const repo = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const repo = await this.access.repository(params.projectId, user);
       return this.pullRequests.setReady(
         repo,
         params.number,
@@ -180,7 +158,7 @@ export class CodePullRequestController {
   closeCodePullRequest = $action({
     use: [this.writeGate("close or reopen a pull request")],
     method: "POST",
-    path: "/projects/:projectId/code/repos/:slug/pulls/:number/close",
+    path: "/projects/:projectId/code/pulls/:number/close",
     description: "Close an open pull request, or reopen a closed pull request.",
     schema: {
       params: this.prParams,
@@ -188,11 +166,7 @@ export class CodePullRequestController {
       response: codePullRequestDetailSchema,
     },
     handler: async ({ params, body, user, url }) => {
-      const repo = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const repo = await this.access.repository(params.projectId, user);
       return this.pullRequests.close(
         repo,
         params.number,
@@ -206,7 +180,7 @@ export class CodePullRequestController {
   mergeCodePullRequest = $action({
     use: [this.writeGate("merge a pull request")],
     method: "POST",
-    path: "/projects/:projectId/code/repos/:slug/pulls/:number/merge",
+    path: "/projects/:projectId/code/pulls/:number/merge",
     description:
       "Merge an open pull request using fast-forward or squash strategy.",
     schema: {
@@ -215,11 +189,7 @@ export class CodePullRequestController {
       response: codePullRequestMergeResultSchema,
     },
     handler: async ({ params, body, user, url }) => {
-      const repo = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const repo = await this.access.repository(params.projectId, user);
       return this.pullRequests.merge(repo, params.number, user, body, {
         baseUrl: this.repositories.baseUrl(url),
       });
@@ -229,7 +199,7 @@ export class CodePullRequestController {
   createCodePullRequestComment = $action({
     use: [this.writeGate("comment on a pull request")],
     method: "POST",
-    path: "/projects/:projectId/code/repos/:slug/pulls/:number/comments",
+    path: "/projects/:projectId/code/pulls/:number/comments",
     description:
       "Add a general comment, inline diff comment, or thread reply to a pull request.",
     schema: {
@@ -238,11 +208,7 @@ export class CodePullRequestController {
       response: codePullRequestCommentSchema,
     },
     handler: async ({ params, body, user }) => {
-      const repo = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const repo = await this.access.repository(params.projectId, user);
       return this.pullRequests.createComment(repo, params.number, user, body);
     },
   });
@@ -250,7 +216,7 @@ export class CodePullRequestController {
   resolveCodePullRequestComment = $action({
     use: [this.writeGate("resolve a pull request comment")],
     method: "POST",
-    path: "/projects/:projectId/code/repos/:slug/pulls/:number/comments/:commentId/resolve",
+    path: "/projects/:projectId/code/pulls/:number/comments/:commentId/resolve",
     description: "Resolve or unresolve a root pull request comment thread.",
     schema: {
       params: this.prParams.extend({ commentId: z.uuid() }),
@@ -258,11 +224,7 @@ export class CodePullRequestController {
       response: codePullRequestCommentSchema,
     },
     handler: async ({ params, body, user }) => {
-      const repo = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const repo = await this.access.repository(params.projectId, user);
       return this.pullRequests.resolveComment(
         repo,
         params.number,
@@ -276,7 +238,7 @@ export class CodePullRequestController {
   createCodePullRequestReview = $action({
     use: [this.writeGate("review a pull request")],
     method: "POST",
-    path: "/projects/:projectId/code/repos/:slug/pulls/:number/reviews",
+    path: "/projects/:projectId/code/pulls/:number/reviews",
     description:
       "Submit an approved, changes_requested, or commented review on a pull request.",
     schema: {
@@ -285,11 +247,7 @@ export class CodePullRequestController {
       response: codePullRequestReviewSchema,
     },
     handler: async ({ params, body, user }) => {
-      const repo = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const repo = await this.access.repository(params.projectId, user);
       return this.pullRequests.createReview(repo, params.number, user, body);
     },
   });
@@ -297,7 +255,7 @@ export class CodePullRequestController {
   listCodeCommitStatuses = $action({
     use: [this.readGate()],
     method: "GET",
-    path: "/projects/:projectId/code/repos/:slug/statuses/:sha",
+    path: "/projects/:projectId/code/statuses/:sha",
     description: "List commit statuses recorded for a commit sha.",
     schema: {
       params: this.repoParams.extend({
@@ -306,11 +264,7 @@ export class CodePullRequestController {
       response: z.object({ statuses: z.array(codeCommitStatusSchema) }),
     },
     handler: async ({ params, user }) => {
-      const repo = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const repo = await this.access.repository(params.projectId, user);
       return {
         statuses: await this.pullRequests.listStatuses(repo, params.sha),
       };
@@ -320,7 +274,7 @@ export class CodePullRequestController {
   setCodeCommitStatus = $action({
     use: [this.writeGate("set a commit status")],
     method: "POST",
-    path: "/projects/:projectId/code/repos/:slug/statuses/:sha",
+    path: "/projects/:projectId/code/statuses/:sha",
     description: "Create or update a commit status for a commit sha.",
     schema: {
       params: this.repoParams.extend({
@@ -330,11 +284,7 @@ export class CodePullRequestController {
       response: codeCommitStatusSchema,
     },
     handler: async ({ params, body, user }) => {
-      const repo = await this.access.repository(
-        params.projectId,
-        params.slug,
-        user,
-      );
+      const repo = await this.access.repository(params.projectId, user);
       return this.pullRequests.setStatus(repo, params.sha, user, body);
     },
   });

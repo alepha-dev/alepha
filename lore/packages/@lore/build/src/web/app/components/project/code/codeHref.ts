@@ -32,14 +32,13 @@ export const decodeCodePath = (wildcard: string | undefined): string =>
 export const codeHref = (
   kind: CodePageKind,
   projectSlug: string,
-  repoSlug: string,
   revision: string,
   path = "",
 ): `/${string}` => {
   const tail = [encodeCodePath(revision), encodeCodePath(path)]
     .filter(Boolean)
     .join("/");
-  return `/${projectSlug}/code/${repoSlug}/${kind}/${tail}`;
+  return `/${projectSlug}/code/${kind}/${tail}`;
 };
 
 /**
@@ -48,11 +47,10 @@ export const codeHref = (
  */
 export const codeRawHref = (
   projectId: number,
-  repoSlug: string,
   sha: string,
   path: string,
 ): `/${string}` =>
-  `/api/projects/${projectId}/code/repos/${repoSlug}/raw/${sha}/${encodeCodePath(path)}`;
+  `/api/projects/${projectId}/code/raw/${sha}/${encodeCodePath(path)}`;
 
 /**
  * A link or an image in a repository's Markdown, resolved against the

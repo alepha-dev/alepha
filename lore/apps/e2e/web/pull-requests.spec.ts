@@ -49,15 +49,16 @@ const write = (dir: string, path: string, content: string) => {
 const seedProjectAndRepo = async (page: Page, title: string) => {
   const project = await createProjectViaWizard(page, title);
   await setCapability(page, project.id, "build", { enabled: true });
-  const created = await page.request.post(
-    (await apiPath(page, "createGitRepository")).replace(
+  const repoRes = await page.request.get(
+    (await apiPath(page, "getGitRepository")).replace(
       ":projectId",
       String(project.id),
     ),
-    { data: { slug: "api" } },
   );
-  expect(created.ok(), await created.text()).toBe(true);
-  const repo = (await created.json()) as { id: number };
+  expect(repoRes.ok(), await repoRes.text()).toBe(true);
+  const { repository: repo } = (await repoRes.json()) as {
+    repository: { id: number };
+  };
   const connected = await page.request.post(
     (await apiPath(page, "connectCodeRepository")).replace(
       ":projectId",
@@ -181,7 +182,7 @@ test.describe("Lore Pull Requests", () => {
         write(work, "src/app.ts", "export const app = 1;\n");
         git("add", "-A");
         git("commit", "--quiet", "-m", "chore: init");
-        const remote = new URL(`${baseURL}/${project.slug}/api.git`);
+        const remote = new URL(`${baseURL}/${project.slug}.git`);
         remote.username = "x";
         remote.password = project.token;
         git("push", "--quiet", remote.toString(), "main");
@@ -212,7 +213,7 @@ test.describe("Lore Pull Requests", () => {
       }
 
       await test.step("open PR #1 via UI New PR sheet", async () => {
-        await page.goto(`/${project.slug}/code/api/pulls`);
+        await page.goto(`/${project.slug}/code/pulls`);
         await page.getByTestId("pr-list-new").click();
         await expect(page.getByTestId("pr-create-sheet")).toBeVisible({
           timeout: 15_000,
@@ -231,7 +232,7 @@ test.describe("Lore Pull Requests", () => {
         await page.getByTestId("pr-create-submit").click();
 
         await expect(page).toHaveURL(
-          new RegExp(`/${project.slug}/code/api/pulls/1$`),
+          new RegExp(`/${project.slug}/code/pulls/1$`),
           { timeout: 15_000 },
         );
         await expect(page.getByTestId("pr-detail-title")).toContainText(
@@ -281,7 +282,7 @@ test.describe("Lore Pull Requests", () => {
       });
 
       await test.step("second member approves PR #1", async () => {
-        await reviewer.page.goto(`/${project.slug}/code/api/pulls/1`);
+        await reviewer.page.goto(`/${project.slug}/code/pulls/1`);
         await expect(
           reviewer.page.getByTestId("pr-review-approve"),
         ).toBeEnabled({ timeout: 15_000 });
@@ -319,7 +320,7 @@ test.describe("Lore Pull Requests", () => {
       });
 
       await test.step("squash merge PR #2 completes #Q2 with squash commit trail", async () => {
-        await page.goto(`/${project.slug}/code/api/pulls`);
+        await page.goto(`/${project.slug}/code/pulls`);
         await page.getByTestId("pr-list-new").click();
         await page.getByTestId("pr-create-head").click();
         await page
@@ -330,7 +331,7 @@ test.describe("Lore Pull Requests", () => {
           .fill(`feat: add feature two (#Q${q2.shortId})`);
         await page.getByTestId("pr-create-submit").click();
         await expect(page).toHaveURL(
-          new RegExp(`/${project.slug}/code/api/pulls/2$`),
+          new RegExp(`/${project.slug}/code/pulls/2$`),
           { timeout: 15_000 },
         );
 

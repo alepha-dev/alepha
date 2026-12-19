@@ -1,17 +1,10 @@
 import { projectParamsSchema } from "@lore/core/schemas";
 import { z } from "alepha";
 
-import { gitRepositorySlugSchema } from "../../api/schemas/gitRepositorySlugSchema.ts";
-
 /**
- * The params of the six code-read tools (#Q4139), one for one with `lore
- * code tree|cat|log|show|diff|blame`.
+ * The params of the six code-read tools (#Q4139, #Q5694), one for one with
+ * `lore code tree|cat|log|show|diff|blame`.
  */
-const repo = gitRepositorySlugSchema
-  .describe(
-    "The repository. Defaults to the one named like the project, else the project's only one.",
-  )
-  .optional();
 const ref = z
   .string()
   .max(255)
@@ -22,7 +15,6 @@ const ref = z
 
 export const codeTreeParamsSchema = projectParamsSchema
   .extend({
-    repo,
     ref,
     path: z
       .string()
@@ -36,7 +28,6 @@ export const codeTreeParamsSchema = projectParamsSchema
 
 export const codeFileParamsSchema = projectParamsSchema
   .extend({
-    repo,
     ref,
     path: z
       .string()
@@ -60,7 +51,6 @@ export const codeFileParamsSchema = projectParamsSchema
 
 export const codeLogParamsSchema = projectParamsSchema
   .extend({
-    repo,
     ref,
     path: z
       .string()
@@ -77,7 +67,6 @@ export const codeLogParamsSchema = projectParamsSchema
 
 export const codeCommitParamsSchema = projectParamsSchema
   .extend({
-    repo,
     sha: z
       .string()
       .min(4)
@@ -88,7 +77,6 @@ export const codeCommitParamsSchema = projectParamsSchema
 
 export const codeDiffParamsSchema = projectParamsSchema
   .extend({
-    repo,
     from: z
       .string()
       .max(255)
@@ -114,7 +102,6 @@ export const codeDiffParamsSchema = projectParamsSchema
 
 export const codeBlameParamsSchema = projectParamsSchema
   .extend({
-    repo,
     ref,
     path: z
       .string()

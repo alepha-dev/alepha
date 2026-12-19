@@ -90,22 +90,19 @@ describe("build capability default repository hook (#Q5629)", () => {
       )
     ).data;
 
-    const listed = await ctx.repos.list(project.id);
-    expect(listed).toHaveLength(1);
-    expect(listed[0]).toMatchObject({
+    const repo = await ctx.repos.findByProject(project.id);
+    expect(repo).toMatchObject({
       projectId: project.id,
       slug: project.slug,
       defaultBranch: "main",
       createdBy: ctx.owner.id,
     });
     expect(
-      (
-        await stat(`${ctx.backend.pathOf(listed[0]!.backendRef)}/HEAD`)
-      ).isFile(),
+      (await stat(`${ctx.backend.pathOf(repo!.backendRef)}/HEAD`)).isFile(),
     ).toBe(true);
   });
 
-  it("auto-creates a default repo when build is turned on in Settings and no-ops when a repo already exists", async ({
+  it("auto-creates a default repo when build is turned on in Settings and enforces 1 repo per project", async ({
     expect,
   }) => {
     const ctx = await boot();
@@ -121,7 +118,7 @@ describe("build capability default repository hook (#Q5629)", () => {
       )
     ).data;
 
-    expect(await ctx.repos.list(project.id)).toHaveLength(0);
+    expect(await ctx.repos.findByProject(project.id)).toBeUndefined();
 
     // Turning build on for the first time creates `<project.slug>`.
     await ctx.capabilities.setCapability.fetch(
@@ -132,10 +129,9 @@ describe("build capability default repository hook (#Q5629)", () => {
       { user: ctx.owner },
     );
 
-    const first = await ctx.repos.list(project.id);
-    expect(first).toHaveLength(1);
-    expect(first[0]?.slug).toBe(project.slug);
-    expect(first[0]?.defaultBranch).toBe("main");
+    const first = await ctx.repos.findByProject(project.id);
+    expect(first?.slug).toBe(project.slug);
+    expect(first?.defaultBranch).toBe("main");
 
     // Turning build off and back on is idempotent: no duplicate repo created.
     await ctx.capabilities.setCapability.fetch(
@@ -152,32 +148,15 @@ describe("build capability default repository hook (#Q5629)", () => {
       },
       { user: ctx.owner },
     );
-    const second = await ctx.repos.list(project.id);
-    expect(second).toHaveLength(1);
-    expect(second[0]?.id).toBe(first[0]?.id);
+    const second = await ctx.repos.findByProject(project.id);
+    expect(second?.id).toBe(first?.id);
 
-    // Even if the default repo was deleted and another repo exists, enabling
-    // build again does not recreate the default repo.
-    await ctx.repos.create({
-      projectId: project.id,
-      slug: "custom-service",
-    });
-    await ctx.repos.delete(project.id, project.slug!);
-    await ctx.capabilities.setCapability.fetch(
-      {
-        params: { projectId: project.id, key: "build" },
-        body: { enabled: false },
-      },
-      { user: ctx.owner },
-    );
-    await ctx.capabilities.setCapability.fetch(
-      {
-        params: { projectId: project.id, key: "build" },
-        body: { enabled: true },
-      },
-      { user: ctx.owner },
-    );
-    const third = await ctx.repos.list(project.id);
-    expect(third.map((r) => r.slug)).toEqual(["custom-service"]);
+    // Creating a second repository in the same project is refused (1 project = 1 repo, #Q5694).
+    await expect(
+      ctx.repos.create({
+        projectId: project.id,
+        slug: "custom-service",
+      }),
+    ).rejects.toThrow(/already has a git repository/i);
   });
 });

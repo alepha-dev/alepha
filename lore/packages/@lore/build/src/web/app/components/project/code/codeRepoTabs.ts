@@ -11,11 +11,7 @@ export interface CodeRepoTab {
    * Where the tab opens, from the project, the repository and its default
    * branch: a wildcard page is linked by path, never by name.
    */
-  href: (
-    projectSlug: string,
-    repoSlug: string,
-    defaultBranch: string,
-  ) => `/${string}`;
+  href: (projectSlug: string, defaultBranch: string) => `/${string}`;
   routes: string[];
 }
 
@@ -23,33 +19,31 @@ export const CODE_REPO_TABS: CodeRepoTab[] = [
   {
     key: "files",
     labelKey: "code.tab.files",
-    href: (projectSlug, repoSlug) => `/${projectSlug}/code/${repoSlug}`,
+    href: (projectSlug) => `/${projectSlug}/code`,
     routes: ["codeRepoHome", "codeRepoTree", "codeRepoBlob", "codeRepoBlame"],
   },
   {
     key: "pulls",
     labelKey: "code.tab.pulls",
-    href: (projectSlug, repoSlug) => `/${projectSlug}/code/${repoSlug}/pulls`,
+    href: (projectSlug) => `/${projectSlug}/code/pulls`,
     routes: ["codeRepoPulls", "codeRepoPull"],
   },
   {
     key: "commits",
     labelKey: "code.tab.commits",
-    href: (projectSlug, repoSlug, branch) =>
-      codeHref("commits", projectSlug, repoSlug, branch),
+    href: (projectSlug, branch) => codeHref("commits", projectSlug, branch),
     routes: ["codeRepoCommits", "codeRepoCommit"],
   },
   {
     key: "branches",
     labelKey: "code.tab.branches",
-    href: (projectSlug, repoSlug) =>
-      `/${projectSlug}/code/${repoSlug}/branches`,
+    href: (projectSlug) => `/${projectSlug}/code/branches`,
     routes: ["codeRepoBranches", "codeRepoCompare"],
   },
   {
     key: "tags",
     labelKey: "code.tab.tags",
-    href: (projectSlug, repoSlug) => `/${projectSlug}/code/${repoSlug}/tags`,
+    href: (projectSlug) => `/${projectSlug}/code/tags`,
     routes: ["codeRepoTags"],
   },
 ];

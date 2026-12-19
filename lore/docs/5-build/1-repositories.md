@@ -1,58 +1,44 @@
-# Repositories
+# Repository
 
-A project can hold its git repositories directly on Lore. You clone and push
-them with plain git over HTTPS, and the `lore` command answers git when it asks
+Each project can hold its git repository directly on Lore. You clone and push
+it with plain git over HTTPS, and the `lore` command answers git when it asks
 who you are, so nobody copies a token by hand. A new project can live on Lore
 with no other git host; an existing repository can move in, or be copied in
 from GitHub and kept up to date.
 
-Repositories need the **Build** capability switched on in **Settings ▸ General
-▸ Capabilities**. See [Capabilities](/lore/docs/project-capabilities). With it
-on, **Code** joins the sidebar.
+The repository needs the **Build** capability switched on in **Settings ▸
+General ▸ Capabilities**. See [Capabilities](/lore/docs/project-capabilities).
+With it on, Lore automatically creates the project's repository (with `main`
+as its default branch) and **Code** joins the sidebar.
 
-## Creating a repository
-
-Only a project **Admin** creates or deletes a repository. From a shell signed
-in with `lore login`:
-
-```bash
-lore code repo create api
-```
-
-The repository is empty, and its default branch is `main` unless
-`--default-branch` names another. `lore code repo list` prints every
-repository of the project with its clone URL:
+Its clone URL is:
 
 ```txt
-https://<instance>/<project>/<repo>.git
+https://<instance>/<project>.git
 ```
-
-A repository named like its project is also reachable as
-`https://<instance>/<project>.git`.
 
 ## Connecting a Lore repository to a project
 
 In **Settings ▸ General ▸ Repository** (or with `lore repo connect --provider lore`),
-a project can connect one of its Lore-hosted repositories with no external
-account. Connected projects link commit shas and the header repository button
-directly into the in-app code browser, and agent jobs clone and push using
-short-lived, job-scoped git tokens that stop working the moment the job ends.
+a project can connect its Lore-hosted repository with no external account.
+Connected projects link commit shas and the header repository button directly
+into the in-app code browser, and agent jobs clone and push using short-lived,
+job-scoped git tokens that stop working the moment the job ends.
 
 ## Cloning and pushing
 
 ```bash
-lore clone acme/api
-cd api
+lore clone acme
+cd acme
 git push
 ```
 
-`lore clone <project>[/<repo>]` clones the repository and installs the `lore`
-command as git's credential helper for that instance. Without `/<repo>` it
-takes the repository named like the project, or the project's only one. From
-then on, `git fetch`, `git pull` and `git push` work as with any other host.
+`lore clone <project> [dir]` clones the project's repository and installs the
+`lore` command as git's credential helper for that instance. From then on,
+`git fetch`, `git pull` and `git push` work as with any other host.
 
-In an existing checkout, `lore code remote --add` adds the repository as a
-remote named `lore`.
+In an existing checkout, `lore code remote --add` adds the project's repository
+as a remote named `lore`.
 
 Members push; Viewers clone and read. Deleting the default branch is refused,
 and so is a push to a repository over its size cap. A force-push that rewrites
@@ -67,9 +53,8 @@ repositories** is all a pipeline needs.
 
 ## Browsing code
 
-**Code** in the sidebar opens the project's repositories: each with its
-default branch's last commit and how to clone it. A project with one
-repository opens it directly. A repository's page has five tabs.
+**Code** in the sidebar opens the project's repository (`/<project>/code`),
+with five tabs.
 
 - **Files**: the default branch's folders and files, each with the last commit
   that touched it, and the folder's `README` rendered under them. Its links
@@ -127,15 +112,14 @@ nothing until its commits land on a branch that already existed, and an import
 
 ## Moving a repository in
 
-`lore code import` pushes a checkout into a new or empty repository: the
+`lore code import` pushes a checkout into the project's repository: the
 default branch first, then the other branches and the tags. It needs no access
 to the old host, so it works from any clone.
 
 ```bash
 git clone https://github.com/acme/api.git
 cd api
-lore code repo create api
-lore code import api
+lore code import
 ```
 
 Large histories are sliced by byte budget (60 MiB per push by default, halving
@@ -150,7 +134,7 @@ A repository whose home stays on GitHub can still have a copy on Lore, so the
 a step to the pipeline that runs after each merge:
 
 ```bash
-git push https://<instance>/<project>/<repo>.git "$GITHUB_SHA:refs/heads/main"
+git push https://<instance>/<project>.git "$GITHUB_SHA:refs/heads/main"
 ```
 
 Push the commit as it is, never with `--force`: without it, git itself
@@ -165,8 +149,7 @@ one file `git clone` reads, so a repository comes back without a running Lore:
 ```bash
 git clone code-backup.bundle restored
 cd restored
-lore code repo create api
-lore code import api
+lore code import
 ```
 
 When a repository is missing from local disk (for example after moving to a new
@@ -175,25 +158,21 @@ on first read or push. See [Self-hosting](/lore/docs/start-self-hosting).
 
 ## From the command line
 
-| Command                               | What it does                                                    |
-| ------------------------------------- | --------------------------------------------------------------- |
-| `lore clone <project>[/<repo>] [dir]` | Clone a repository, with the credential helper installed        |
-| `lore code repo list`                 | The project's repositories and their clone URLs                 |
-| `lore code repo create <name>`        | Create an empty repository                                      |
-| `lore code repo delete <name>`        | Delete a repository and everything in it                        |
-| `lore code remote`                    | Print a clone URL; `--add` adds it as a remote of this checkout |
-| `lore code import [<repo>]`           | Push this checkout into a new or empty repository               |
-| `lore code tree [path]`               | A folder at a branch, tag or commit                             |
-| `lore code cat <path>`                | A file, numbered, 200 lines at a time                           |
-| `lore code log [path]`                | The history, of one file or folder if given                     |
-| `lore code show <sha>`                | One commit, its quests and the files it changed                 |
-| `lore code diff <from>..<to> [path]`  | The changed files, or one file's diff                           |
-| `lore code blame <path>`              | Each line's commit and quest                                    |
+| Command                              | What it does                                                      |
+| ------------------------------------ | ----------------------------------------------------------------- |
+| `lore clone <project> [dir]`         | Clone the project repository, with the credential helper          |
+| `lore code remote`                   | Print the clone URL; `--add` adds it as a remote of this checkout |
+| `lore code import`                   | Push this checkout into the project's repository                  |
+| `lore code tree [path]`              | A folder at a branch, tag or commit                               |
+| `lore code cat <path>`               | A file, numbered, 200 lines at a time                             |
+| `lore code log [path]`               | The history, of one file or folder if given                       |
+| `lore code show <sha>`               | One commit, its quests and the files it changed                   |
+| `lore code diff <from>..<to> [path]` | The changed files, or one file's diff                             |
+| `lore code blame <path>`             | Each line's commit and quest                                      |
 
-In a checkout of a Lore repository, the read commands find the project and the
-repository from its `lore` remote, so `lore code blame src/app.ts` needs no
-flag. Elsewhere, `--project` and `--repo` name them, and `--ref` picks a
-branch, tag or commit.
+In a checkout of a Lore repository, the read commands find the project from its
+`lore` remote, so `lore code blame src/app.ts` needs no flag. Elsewhere,
+`--project` names it, and `--ref` picks a branch, tag or commit.
 
 The full list is in [The lore CLI](/lore/docs/reference-cli#code).
 

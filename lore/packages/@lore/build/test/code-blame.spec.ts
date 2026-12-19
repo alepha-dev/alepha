@@ -64,7 +64,7 @@ describe("code blame", () => {
     const blame = (
       await ctx.alepha.inject(CodeBrowserController).getCodeBlame.fetch(
         {
-          params: { projectId: ctx.projectId, slug: ctx.repository.slug },
+          params: { projectId: ctx.projectId },
           query: { ref: "main", path: "g.txt" },
         },
         { user: ctx.owner as never },

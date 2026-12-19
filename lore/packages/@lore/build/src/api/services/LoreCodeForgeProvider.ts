@@ -79,28 +79,36 @@ export class LoreCodeForgeProvider implements CodeForgeProvider {
     if (!buildEnabled) {
       return [];
     }
+    const row = await this.repositories.findByProject(projectId);
+    if (!row) {
+      return [];
+    }
     const project = await this.projects.findById(projectId);
     const projectSlug = project?.slug ?? String(projectId);
     const origin = this.originOf(options.baseUrl);
-    const rows = await this.repositories.list(projectId);
     const needle = options.search?.trim().toLowerCase();
-    const filtered = needle
-      ? rows.filter((row) =>
-          `${projectSlug}/${row.slug}`.toLowerCase().includes(needle),
-        )
-      : rows;
-    const capped =
-      options.limit !== undefined ? filtered.slice(0, options.limit) : filtered;
-    return capped.map((row) => ({
-      id: row.id,
-      owner: projectSlug,
-      name: row.slug,
-      fullPath: `${projectSlug}/${row.slug}`,
-      defaultBranch: row.defaultBranch,
-      private: true,
-      push: true,
-      webUrl: `${origin}/${projectSlug}/code/${row.slug}`,
-    }));
+    if (
+      needle &&
+      !`${projectSlug}/${row.slug}`.toLowerCase().includes(needle) &&
+      !projectSlug.toLowerCase().includes(needle)
+    ) {
+      return [];
+    }
+    if (options.limit !== undefined && options.limit <= 0) {
+      return [];
+    }
+    return [
+      {
+        id: row.id,
+        owner: projectSlug,
+        name: row.slug,
+        fullPath: `${projectSlug}/${row.slug}`,
+        defaultBranch: row.defaultBranch,
+        private: true,
+        push: true,
+        webUrl: `${origin}/${projectSlug}/code`,
+      },
+    ];
   }
 
   public async getProjectRepository(
@@ -111,24 +119,28 @@ export class LoreCodeForgeProvider implements CodeForgeProvider {
     await this.repositories.assertBuildEnabled(projectId);
     const project = await this.projects.findById(projectId);
     const projectSlug = project?.slug ?? String(projectId);
-    let row =
-      ref.id !== undefined
-        ? await this.repositories.findById(ref.id)
-        : undefined;
-    if (row && row.projectId !== projectId) {
-      row = undefined;
-    }
-    if (!row && ref.fullPath) {
-      const normalized = ref.fullPath.trim().replace(/\.git$/i, "");
-      const slug = normalized.startsWith(`${projectSlug}/`)
-        ? normalized.slice(projectSlug.length + 1)
-        : normalized;
-      row = await this.repositories.find(projectId, slug);
-    }
+    const row = await this.repositories.findByProject(projectId);
     if (!row) {
       throw new NotFoundError(
-        `No Lore git repository found for ${ref.fullPath ?? String(ref.id ?? "")}`,
+        `No Lore git repository found for project ${projectSlug}`,
       );
+    }
+    if (ref.id !== undefined && ref.id !== row.id) {
+      throw new NotFoundError(
+        `No Lore git repository found for ${String(ref.id)}`,
+      );
+    }
+    if (ref.fullPath) {
+      const normalized = ref.fullPath.trim().replace(/\.git$/i, "");
+      const matches =
+        normalized === projectSlug ||
+        normalized === row.slug ||
+        normalized === `${projectSlug}/${row.slug}`;
+      if (!matches) {
+        throw new NotFoundError(
+          `No Lore git repository found for ${ref.fullPath}`,
+        );
+      }
     }
     const origin = this.originOf(options.baseUrl);
     return {
@@ -139,7 +151,7 @@ export class LoreCodeForgeProvider implements CodeForgeProvider {
       defaultBranch: row.defaultBranch,
       private: true,
       push: true,
-      webUrl: `${origin}/${projectSlug}/code/${row.slug}`,
+      webUrl: `${origin}/${projectSlug}/code`,
     };
   }
 
