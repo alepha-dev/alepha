@@ -105,4 +105,60 @@ describe("VerifyCommand", () => {
       ]);
     });
   });
+
+  describe("verify config overrides", () => {
+    const runAll = async (config?: Parameters<typeof defineConfig>[0]) => {
+      const alepha = Alepha.create({ env: { LOG_LEVEL: "silent" } })
+        .with({ provide: FileSystemProvider, use: MemoryFileSystemProvider })
+        .with({ provide: ShellProvider, use: MemoryShellProvider });
+      if (config) {
+        defineConfig(config)(alepha);
+      }
+      await alepha.inject(MemoryFileSystemProvider).mkdir("/app/src", {
+        recursive: true,
+      });
+      await alepha
+        .inject(CliProvider)
+        .run(alepha.inject(VerifyCommand).verify, { root: "/app" });
+      return alepha.inject(MemoryShellProvider).calls.map((c) => c.command);
+    };
+
+    it("runs before and after tasks around the built-in steps", async () => {
+      const commands = await runAll({
+        verify: {
+          before: ["alepha boundaries"],
+          after: [{ name: "E2E", run: "playwright test" }],
+        },
+      });
+      expect(commands[0]).toBe("alepha boundaries");
+      expect(commands[commands.length - 1]).toBe("playwright test");
+      expect(commands).toContain("alepha lint");
+      expect(commands).toContain("alepha build");
+    });
+
+    it("honors per-step boolean toggles", async () => {
+      const commands = await runAll({
+        verify: {
+          clean: false,
+          check: false,
+          migrations: false,
+          build: false,
+        },
+      });
+      expect(commands).toEqual(["alepha lint", "alepha typecheck"]);
+    });
+
+    it("replaces the entire sequence when verify.steps is set", async () => {
+      const commands = await runAll({
+        verify: {
+          steps: [
+            { name: "Lint", run: "yarn lint" },
+            "yarn test",
+            { name: "Build", run: "yarn build" },
+          ],
+        },
+      });
+      expect(commands).toEqual(["yarn lint", "yarn test", "yarn build"]);
+    });
+  });
 });

@@ -22,6 +22,8 @@ import {
   metaOptions,
   type TestOptions,
   testOptions,
+  type VerifyOptions,
+  verifyOptions,
   type ViteOptions,
   viteOptions,
 } from "alepha/cli";
@@ -114,6 +116,15 @@ export interface AlephaCliConfig {
   test?: TestOptions;
 
   /**
+   * Customize `alepha verify`: extend the built-in sequence with `before` /
+   * `after` tasks, toggle individual built-in steps, or replace the entire
+   * sequence with `steps`.
+   *
+   * @example verify: { after: [{ name: "E2E", run: "playwright test" }] }
+   */
+  verify?: VerifyOptions;
+
+  /**
    * Configure `alepha image`: the base image, the tag, baked env, volumes,
    * OCI labels.
    *
@@ -201,6 +212,10 @@ export const defineConfig = (input: AlephaCliConfig) => {
 
     if (config.test) {
       alepha.set(testOptions, config.test);
+    }
+
+    if (config.verify) {
+      alepha.set(verifyOptions, config.verify);
     }
 
     if (config.image) {
