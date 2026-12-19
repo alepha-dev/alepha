@@ -1,5 +1,6 @@
-import { Card, CardContent, TimeAgo } from "@alepha/ui";
+import { Badge, Card, CardContent, cn, TimeAgo } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
+import { AlertTriangle } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { MachineDoctorCheck } from "../../../../api/schemas/machineResourceSchema.ts";
@@ -82,6 +83,7 @@ const MachineOverview = () => {
             }),
     ],
   ];
+  const hasFailCheck = Boolean(checks?.some((it) => it.level === "fail"));
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 md:p-6">
       {machine.configError && (
@@ -90,6 +92,79 @@ const MachineOverview = () => {
             {tr("machine.overview.configError", {
               args: [machine.configError],
             })}
+          </CardContent>
+        </Card>
+      )}
+      {checks && checks.length > 0 && (
+        <Card
+          className={cn(
+            hasFailCheck ? "border-danger/40" : "border-warning/40",
+          )}
+          data-testid="machine-overview-alerts"
+        >
+          <CardContent className="flex flex-col gap-3">
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <AlertTriangle
+                className={cn(
+                  "size-4 shrink-0",
+                  hasFailCheck ? "text-danger-text" : "text-warning-text",
+                )}
+                aria-hidden
+              />
+              <span>{tr("machines.alerts.title")}</span>
+              <Badge
+                variant="tint"
+                tone={hasFailCheck ? "danger" : "warning"}
+                className={cn(
+                  "tabular-nums",
+                  hasFailCheck ? "text-danger-text" : "text-warning-text",
+                )}
+              >
+                {checks.length}
+              </Badge>
+            </div>
+            <ul
+              className="flex flex-col gap-2"
+              data-testid="machine-overview-alerts-list"
+            >
+              {checks.map((check, index) => (
+                <li
+                  key={`${check.module}/${check.check}/${index}`}
+                  className="flex flex-wrap items-start gap-2 text-sm"
+                  data-testid="machine-overview-alert"
+                >
+                  <Badge
+                    variant="tint"
+                    tone={check.level === "fail" ? "danger" : "warning"}
+                    className={cn(
+                      "shrink-0",
+                      check.level === "fail"
+                        ? "text-danger-text"
+                        : "text-warning-text",
+                    )}
+                  >
+                    {check.module}
+                  </Badge>
+                  <span
+                    className={cn(
+                      "shrink-0 text-xs leading-5 font-medium",
+                      check.level === "fail"
+                        ? "text-danger-text"
+                        : "text-warning-text",
+                    )}
+                  >
+                    {tr(
+                      check.level === "fail"
+                        ? "machines.alerts.level.fail"
+                        : "machines.alerts.level.warn",
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1 break-words">
+                    {check.line}
+                  </span>
+                </li>
+              ))}
+            </ul>
           </CardContent>
         </Card>
       )}
