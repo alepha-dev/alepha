@@ -53,6 +53,12 @@ export interface AssistantRuntimeSnapshot {
   onRestartWarmSession: () => void;
   onNewSession: () => void;
   onOpenConversation: (id: string) => void;
+  /**
+   * The conversation id last requested through `onOpenConversation` (e.g. a
+   * sidebar click), so `/agents/new`'s turn-1 redirect ignores conversations
+   * opened explicitly while their `router.push` is still in flight (#Q5667).
+   */
+  lastOpenedConversationId?: string;
 }
 
 let currentSnapshot: AssistantRuntimeSnapshot | undefined;

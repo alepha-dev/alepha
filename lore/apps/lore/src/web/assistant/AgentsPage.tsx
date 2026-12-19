@@ -84,7 +84,14 @@ const AgentsPage = (props: AgentsPageProps) => {
     onOpen: () => runtimeRef.current?.setInspectorOpen(true),
   });
 
-  const effectiveSession = runtime?.session ?? props.session;
+  // Only fall back to the route loader's session when it matches the active
+  // conversation (avoid flashing the previous session's metadata while a
+  // newer `router.push` is still in flight, #Q5667).
+  const loaderSession =
+    !currentConversationId || currentConversationId === urlConversationId
+      ? props.session
+      : undefined;
+  const effectiveSession = runtime?.session ?? loaderSession;
   const customTitleFromSession = effectiveSession?.title?.trim() || undefined;
   const sessionTitleForCrumb =
     routeName === "projectAgentConversation"
@@ -94,8 +101,15 @@ const AgentsPage = (props: AgentsPageProps) => {
 
   // Sync the selected agent from the loader/session when opening a
   // conversation by URL, without triggering `useAssistantChat`'s wipe.
+  // Never fall back to `runtime.session` while `currentConversationId` still
+  // points at the previous conversation, or a URL-driven cross-agent jump
+  // would lock `syncedConversationRef` to the previous session's agent.
   const syncedConversationRef = useRef<string | undefined>(undefined);
-  const loadedAgent = props.session?.agent ?? runtime?.session?.agent;
+  const loadedAgent =
+    props.session?.agent ??
+    (currentConversationId === urlConversationId
+      ? runtime?.session?.agent
+      : undefined);
   useEffect(() => {
     const rt = runtimeRef.current;
     if (!rt || routeName !== "projectAgentConversation" || !urlConversationId) {
@@ -107,7 +121,11 @@ const AgentsPage = (props: AgentsPageProps) => {
     }
   }, [hasRuntime, routeName, urlConversationId, loadedAgent]);
 
-  // Open the URL's conversation when on `/agents/:conversationId`.
+  // Open the URL's conversation when on `/agents/:conversationId` (#Q5667).
+  // Keyed strictly on the URL (never `currentConversationId`) and always
+  // marks `openedUrlRef` when a URL is observed so an in-flight navigation
+  // whose `listChatMessages` resolves ahead of the route loader never bounces
+  // back to the previous URL's conversation.
   const openedUrlRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     const rt = runtimeRef.current;
@@ -115,14 +133,14 @@ const AgentsPage = (props: AgentsPageProps) => {
       openedUrlRef.current = undefined;
       return;
     }
-    if (
-      currentConversationId !== urlConversationId &&
-      openedUrlRef.current !== urlConversationId
-    ) {
-      openedUrlRef.current = urlConversationId;
+    if (openedUrlRef.current === urlConversationId) {
+      return;
+    }
+    openedUrlRef.current = urlConversationId;
+    if (rt.chat.conversationId !== urlConversationId) {
       rt.onOpenConversation(urlConversationId);
     }
-  }, [hasRuntime, routeName, urlConversationId, currentConversationId]);
+  }, [hasRuntime, routeName, urlConversationId]);
 
   // Entering `/agents/new` starts empty (does not auto-open an existing
   // session). Sending turn 1 transitions `conversationId` from `undefined` to
@@ -149,6 +167,12 @@ const AgentsPage = (props: AgentsPageProps) => {
         requestedClearForNewRef.current = true;
         rt.onNewSession();
       }
+      return;
+    }
+    // A sidebar click or explicit `onOpenConversation` already owns its own
+    // `router.push`; only turn 1 creating a brand-new room from `/agents/new`
+    // replaces the URL here (#Q5667).
+    if (currentConversationId === rt.lastOpenedConversationId) {
       return;
     }
     if (projectSlug) {
