@@ -114,6 +114,17 @@ fi
 
 # --- Bun -------------------------------------------------------------------
 
+fetch_bun_asset() {
+  curl -fsSL \
+    --connect-timeout 15 \
+    --speed-time 30 \
+    --speed-limit 1024 \
+    --retry 4 \
+    --retry-delay 1 \
+    --retry-connrefused \
+    "$1" -o "$2"
+}
+
 RELEASES="${BAY_BUN_RELEASES:-https://github.com/oven-sh/bun/releases/download}"
 BUN_DIR="$PREFIX/bun/$BUN_VERSION"
 BUN="$BUN_DIR/bun"
@@ -122,9 +133,9 @@ if [ ! -x "$BUN" ]; then
   mkdir -p "$PREFIX/bun"
   WORK="$(mktemp -d "$PREFIX/bun/.download-XXXXXX")"
   trap 'rm -rf "$WORK"' EXIT
-  curl -fsSL "$RELEASES/bun-v$BUN_VERSION/SHASUMS256.txt" -o "$WORK/SHASUMS256.txt" \
+  fetch_bun_asset "$RELEASES/bun-v$BUN_VERSION/SHASUMS256.txt" "$WORK/SHASUMS256.txt" \
     || die "could not download Bun $BUN_VERSION's SHASUMS256.txt"
-  curl -fsSL "$RELEASES/bun-v$BUN_VERSION/$ASSET.zip" -o "$WORK/$ASSET.zip" \
+  fetch_bun_asset "$RELEASES/bun-v$BUN_VERSION/$ASSET.zip" "$WORK/$ASSET.zip" \
     || die "could not download $ASSET.zip"
   EXPECTED="$(grep " $ASSET.zip\$" "$WORK/SHASUMS256.txt" | cut -d' ' -f1)"
   [ -n "$EXPECTED" ] || die "SHASUMS256.txt has no line for $ASSET.zip"

@@ -29,17 +29,22 @@ import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   cpSync,
+  createReadStream,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
-import { request as httpRequest } from "node:http";
+import {
+  createServer as createHttpServer,
+  request as httpRequest,
+} from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -494,11 +499,58 @@ interface MachineDetail extends MachineRow {
   commands: Array<{ id: string; kind: string; status: string }>;
 }
 
+interface BunMirror {
+  url: string;
+  close: () => Promise<void>;
+}
+
+/**
+ * Serves pre-cached Bun release assets (`bun-v<version>/SHASUMS256.txt` and
+ * `bun-v<version>/<asset>.zip`) over loopback so `bay/install.sh` still runs
+ * its full HTTP download and SHA-256 verification path without hitting GitHub
+ * Releases on every CI run (#Q5624).
+ */
+const startBunMirror = async (cacheDir: string): Promise<BunMirror> => {
+  const root = resolve(cacheDir);
+  const server = createHttpServer((req, res) => {
+    const pathname = decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/");
+    const target = resolve(root, pathname.replace(/^\/+/, ""));
+    if (
+      (target !== root && !target.startsWith(`${root}${sep}`)) ||
+      !existsSync(target) ||
+      !statSync(target).isFile()
+    ) {
+      res.writeHead(404);
+      res.end("not found");
+      return;
+    }
+    res.writeHead(200, { "content-length": String(statSync(target).size) });
+    createReadStream(target).pipe(res);
+  });
+  await new Promise<void>((done, fail) => {
+    server.once("error", fail);
+    server.listen(0, "127.0.0.1", () => done());
+  });
+  const address = server.address();
+  if (!address || typeof address === "string") {
+    throw new Error("failed to bind Bun release mirror");
+  }
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    close: () =>
+      new Promise<void>((done) => {
+        server.closeAllConnections();
+        server.close(() => done());
+      }),
+  };
+};
+
 describe("a machine running the installed @alepha/bay", () => {
   let work = "";
   let lore: Lore;
   let owner: Session;
   let registry: Verdaccio | undefined;
+  let bunMirror: BunMirror | undefined;
   let projectId = 0;
   let machine: MachineRow;
   let bay: ChildProcess | undefined;
@@ -549,12 +601,25 @@ describe("a machine running the installed @alepha/bay", () => {
     projectId = project.id;
     proxyPort = await freePort();
 
+    if (
+      !process.env.BAY_BUN_RELEASES &&
+      process.env.BAY_BUN_CACHE_DIR &&
+      existsSync(process.env.BAY_BUN_CACHE_DIR)
+    ) {
+      bunMirror = await startBunMirror(process.env.BAY_BUN_CACHE_DIR);
+    }
+
     Object.assign(env, {
       BAY_HOME: join(work, "home"),
       BAY_PREFIX: join(work, "prefix"),
       BAY_SHIM: join(work, "bin", "bay"),
       BAY_REGISTRY: registry.url,
       BAY_INSECURE_REGISTRY: "1",
+      ...(process.env.BAY_BUN_RELEASES
+        ? { BAY_BUN_RELEASES: process.env.BAY_BUN_RELEASES }
+        : bunMirror
+          ? { BAY_BUN_RELEASES: bunMirror.url }
+          : {}),
       // Never the runner's own Bun cache: these packages exist only here.
       BUN_INSTALL_CACHE_DIR: join(work, "bun-cache"),
     });
@@ -574,6 +639,7 @@ describe("a machine running the installed @alepha/bay", () => {
       await bayCli(["stop", "--user"]).catch(() => undefined);
     bay?.kill("SIGKILL");
     lore?.child.kill("SIGKILL");
+    await bunMirror?.close();
     if (registry) spawnSync("docker", ["rm", "-f", registry.name]);
     // The app's containers, then the stack's Compose project and network.
     spawnSync("sh", [

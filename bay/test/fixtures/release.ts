@@ -164,7 +164,7 @@ export const storedZip = (
 
 export const fakeRelease = async (
   bays: FakeBay[],
-  options: { corruptBun?: string } = {},
+  options: { corruptBun?: string; transientBunFailures?: number } = {},
 ): Promise<FakeRelease> => {
   const tarballs = new Map<string, Awaited<ReturnType<typeof bayTarball>>>();
   for (const bay of bays) {
@@ -175,6 +175,7 @@ export const fakeRelease = async (
     zips.set(version, await bunZip(version));
   }
   const requests: string[] = [];
+  const bunFailuresLeft = new Map<string, number>();
 
   const server = Bun.serve({
     port: 0,
@@ -264,6 +265,14 @@ export const fakeRelease = async (
       if (bun?.[1] && bun[2]) {
         const zip = zips.get(bun[1]);
         if (!zip) return new Response("no", { status: 404 });
+        if (options.transientBunFailures) {
+          const left =
+            bunFailuresLeft.get(path) ?? options.transientBunFailures;
+          if (left > 0) {
+            bunFailuresLeft.set(path, left - 1);
+            return new Response("temporary failure", { status: 503 });
+          }
+        }
         if (bun[2] === "SHASUMS256.txt") {
           const sum =
             options.corruptBun === bun[1]
