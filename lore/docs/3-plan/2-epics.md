@@ -220,18 +220,13 @@ answer** of your own, or **Waive** it to set it aside. A decision you disagree
 with is overturned with **Overturn**: you write the decision that replaces it,
 and the old one leaves the log.
 
-When the project's assistant answers you (see [Assistant](/lore/docs/agents-assistant)),
-each suggestion also offers **Take this and apply**, and the written answer
-**Write and apply**. The answer is recorded first, exactly as **Take this**
-records it. Then the assistant opens on a new conversation with Lore (switching
-back from a project agent you had picked) and brings the plan in line with your
-answer: it edits the epic's description, and creates, updates
-or shelves the quests the answer changes. You watch it work in the panel, and
-can stop it. What it changed is filed as a review of changes, listed under
-**Reviews** on the tab and linked to each quest or epic it touched. Its edits
-run with your own permissions. Applying only works on a draft or ready epic,
-where answering is allowed at all, and waits while the assistant is still busy
-with a turn.
+When Agents are enabled for the project (see [Assistant](/lore/docs/agents-assistant)),
+each open question also offers **Discuss with Lore**. Clicking it opens a new
+read-only conversation with Lore preloaded with the question, its context, and
+its candidate options so you can weigh the trade-offs together before deciding.
+Lore does not record an answer or modify the epic or its quests; once you
+decide, pick an option with **Take this**, **Write an answer**, or **Waive**.
+**Discuss with Lore** waits while the assistant is busy with a turn.
 
 Items are numbered per epic, and the numbers continue from one review to the
 next, so "answer 3: take B" means the same item in a chat with the agent and on

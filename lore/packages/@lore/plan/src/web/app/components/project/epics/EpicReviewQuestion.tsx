@@ -20,30 +20,25 @@ export interface EpicReviewQuestionProps {
    * one clicked spins. Absent while no answer of it is in flight.
    */
   answering?: EpicReviewAnswer;
-  /**
-   * The answer in flight is one the assistant applies next (#Q4845): its
-   * "and apply" control spins, not the plain one.
-   */
-  applying?: boolean;
   onAnswer: (number: number, answer: EpicReviewAnswer) => void;
   /**
-   * Answer, then have the assistant bring the epic and its quests in line
-   * (#Q4845). Given only where the assistant answers this reader: each
-   * suggestion and the written answer then offer "and apply".
+   * Start a read-only conversation with Lore to discuss this open question
+   * and its options without recording an answer or mutating the epic (#Q5718).
+   * Given only when Agents are enabled for this reader.
    */
-  onApply?: (number: number, answer: EpicReviewAnswer) => void;
+  onDiscuss?: (item: EpicReviewItemResource) => void;
   /**
-   * The assistant is busy with a turn: "and apply" waits for it to end.
+   * The assistant is busy with a turn: "Discuss with Lore" waits for it to end.
    */
-  applyBusy?: boolean;
+  discussBusy?: boolean;
 }
 
 /**
  * One open review question (#E121), answerable in place: its number as
  * stored, the question, its context, each suggestion with its cost and the
  * reviewer's pick marked. Pick a suggestion, write an answer, or waive;
- * with the assistant on, a pick or a written answer may also be applied
- * (#Q4845): recorded, then the assistant edits the plan to match.
+ * with Agents enabled, open a read-only session with Lore to discuss the
+ * question and options (#Q5718).
  *
  * The write itself is the page's (`onAnswer`), which runs answers in
  * order. Only the question being answered shows it (#Q4510): its controls
@@ -57,10 +52,9 @@ const EpicReviewQuestion = (props: EpicReviewQuestionProps) => {
   const pending = props.answering;
   const disabled = !!pending || !props.writable;
 
-  const apply = props.writable ? props.onApply : undefined;
-  const applyHint = tr("epic.review.apply.hint");
+  const discussHint = tr("epic.review.discuss.hint");
 
-  const write = async (then = props.onAnswer) => {
+  const write = async () => {
     const answer = await dialog.prompt({
       title: tr("epic.review.answer.title", { args: [String(item.number)] }),
       description: item.title,
@@ -70,7 +64,7 @@ const EpicReviewQuestion = (props: EpicReviewQuestionProps) => {
       validate: (value) =>
         value.trim() ? null : tr("epic.review.answer.required"),
     });
-    if (answer?.trim()) then(item.number, { answer: answer.trim() });
+    if (answer?.trim()) props.onAnswer(item.number, { answer: answer.trim() });
   };
 
   return (
@@ -151,66 +145,55 @@ const EpicReviewQuestion = (props: EpicReviewQuestionProps) => {
                     variant={item.recommended === index ? "solid" : "outlined"}
                     intent={item.recommended === index ? "primary" : "none"}
                     disabled={disabled}
-                    loading={!props.applying && pending?.suggestion === index}
+                    loading={pending?.suggestion === index}
                     onClick={() =>
                       props.onAnswer(item.number, { suggestion: index })
                     }
                   >
                     {tr("epic.review.pick")}
                   </Button>
-                  {apply && (
-                    <Button
-                      size="sm"
-                      variant="outlined"
-                      title={applyHint}
-                      data-testid={`epic-review-apply-${item.number}-${index}`}
-                      disabled={disabled || props.applyBusy}
-                      loading={props.applying && pending?.suggestion === index}
-                      onClick={() => apply(item.number, { suggestion: index })}
-                    >
-                      <Sparkles />
-                      {tr("epic.review.pickApply")}
-                    </Button>
-                  )}
                 </div>
               </li>
             ))}
           </ul>
         )}
-        {props.writable && (
+        {(props.writable || props.onDiscuss) && (
           <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="outlined"
-              disabled={disabled}
-              loading={!props.applying && pending?.answer !== undefined}
-              onClick={() => void write()}
-            >
-              {tr("epic.review.write")}
-            </Button>
-            {apply && (
+            {props.writable && (
               <Button
                 size="sm"
                 variant="outlined"
-                title={applyHint}
-                data-testid={`epic-review-write-apply-${item.number}`}
-                disabled={disabled || props.applyBusy}
-                loading={props.applying && pending?.answer !== undefined}
-                onClick={() => void write(apply)}
+                disabled={disabled}
+                loading={pending?.answer !== undefined}
+                onClick={() => void write()}
               >
-                <Sparkles />
-                {tr("epic.review.writeApply")}
+                {tr("epic.review.write")}
               </Button>
             )}
-            <Button
-              size="sm"
-              variant="minimal"
-              disabled={disabled}
-              loading={pending?.waive === true}
-              onClick={() => props.onAnswer(item.number, { waive: true })}
-            >
-              {tr("epic.review.waive")}
-            </Button>
+            {props.onDiscuss && (
+              <Button
+                size="sm"
+                variant="outlined"
+                title={discussHint}
+                data-testid={`epic-review-discuss-${item.number}`}
+                disabled={Boolean(pending) || props.discussBusy}
+                onClick={() => props.onDiscuss?.(item)}
+              >
+                <Sparkles />
+                {tr("epic.review.discuss")}
+              </Button>
+            )}
+            {props.writable && (
+              <Button
+                size="sm"
+                variant="minimal"
+                disabled={disabled}
+                loading={pending?.waive === true}
+                onClick={() => props.onAnswer(item.number, { waive: true })}
+              >
+                {tr("epic.review.waive")}
+              </Button>
+            )}
           </div>
         )}
       </CardContent>

@@ -44,6 +44,7 @@ import type { EpicReviewController } from "../../../../../api/controllers/EpicRe
 import type { QuestController } from "../../../../../api/controllers/QuestController.ts";
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
 import type { EpicReviewAnswer } from "../../../../../api/schemas/epicReviewAnswerSchema.ts";
+import type { EpicReviewItemResource } from "../../../../../api/schemas/epicReviewItemResourceSchema.ts";
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
 import { currentEpicAtom } from "../../../atoms/currentEpicAtom.ts";
 import { currentEpicCountAtom } from "../../../atoms/currentEpicCountAtom.ts";
@@ -392,57 +393,60 @@ const ProjectEpic = (props: ProjectEpicProps) => {
   const [answering, setAnswering] = useState<{
     number: number;
     answer: EpicReviewAnswer;
-    apply?: boolean;
   }>();
   const answerChain = useRef<Promise<void>>(Promise.resolve());
   // An item already answered or waiting its turn takes no second answer: a
   // double click would queue one the server then refuses.
   const queued = useRef(new Set<number>());
-  const answerItem = (
-    number: number,
-    given: EpicReviewAnswer,
-    apply = false,
-  ) => {
+  const answerItem = (number: number, given: EpicReviewAnswer) => {
     if (queued.current.has(number)) return;
     queued.current.add(number);
-    // What the assistant is told, read before the answer moves the item.
-    const item = reviews?.reviews
-      .flatMap((review) => review.items)
-      .find((it) => it.number === number);
     const previous = answerChain.current;
     answerChain.current = (async () => {
       await previous;
-      setAnswering({ number, answer: given, apply });
-      const answered = await answerAction.run(number, given);
+      setAnswering({ number, answer: given });
+      await answerAction.run(number, given);
       setAnswering(undefined);
       queued.current.delete(number);
-      // Recorded first, then applied (#Q4845): the assistant's panel opens
-      // on a new conversation with Lore, who edits the plan to match.
-      if (apply && answered.ok && item) {
-        const text =
-          given.suggestion !== undefined
-            ? (item.suggestions[given.suggestion]?.label ?? "")
-            : (given.answer ?? "");
-        const current = alepha.store.get(assistantAskAtom);
-        alepha.store.set(assistantAskAtom, {
-          ...current,
-          request: {
-            id: crypto.randomUUID(),
-            message: tr("epic.review.apply.message", {
-              args: [
-                formatReference("epic", epic.number),
-                String(number),
-                item.title,
-                text,
-              ],
-            }),
-          },
-        });
-      }
     })();
   };
-  // "And apply" is offered only where the assistant answers this reader.
+  // "Discuss with Lore" opens a read-only conversation with Lore (#Q5718)
+  // without recording an answer or mutating the epic.
   const [ask] = useStore(assistantAskAtom);
+  const discussItem = (item: EpicReviewItemResource) => {
+    const context = item.context?.trim()
+      ? `\n\n${tr("epic.review.discuss.context")}:\n${item.context.trim()}`
+      : "";
+    const options =
+      item.suggestions.length > 0
+        ? `\n\n${tr("epic.review.discuss.options")}:\n${item.suggestions
+            .map((suggestion, index) => {
+              const letter = String.fromCharCode(65 + index);
+              const cost = suggestion.cost ? ` (${suggestion.cost})` : "";
+              const rec =
+                item.recommended === index
+                  ? ` [${tr("epic.review.recommended")}]`
+                  : "";
+              return `- ${letter}. ${suggestion.label}${cost}${rec}`;
+            })
+            .join("\n")}`
+        : "";
+    const current = alepha.store.get(assistantAskAtom);
+    alepha.store.set(assistantAskAtom, {
+      ...current,
+      request: {
+        id: crypto.randomUUID(),
+        message: tr("epic.review.discuss.message", {
+          args: [
+            formatReference("epic", epic.number),
+            String(item.number),
+            item.title,
+            `${context}${options}`,
+          ],
+        }),
+      },
+    });
+  };
 
   // Page-wide: every membership control waits while any write runs, since
   // `run()` drops a call made while its own is in flight.
@@ -642,13 +646,8 @@ const ProjectEpic = (props: ProjectEpicProps) => {
           }
           answering={answering}
           onAnswer={answerItem}
-          {...(ask.available
-            ? {
-                onApply: (number: number, given: EpicReviewAnswer) =>
-                  answerItem(number, given, true),
-              }
-            : {})}
-          applyBusy={ask.busy === true}
+          {...(ask.available ? { onDiscuss: discussItem } : {})}
+          discussBusy={ask.busy === true}
         />
       )}
 

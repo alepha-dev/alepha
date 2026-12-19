@@ -1275,12 +1275,13 @@ export default {
   "epic.review.pick": "Choisir",
   "epic.review.write": "Écrire une réponse",
   "epic.review.waive": "Écarter",
-  "epic.review.pickApply": "Choisir et appliquer",
-  "epic.review.writeApply": "Écrire et appliquer",
-  "epic.review.apply.hint":
-    "Enregistre la réponse, puis l’assistant met l’épopée et ses quêtes en accord avec elle",
-  "epic.review.apply.message":
-    "Applique la réponse à la question $2 de $1.\n\nQuestion : $3\nRéponse : $4\n\nLa réponse est déjà dans le journal des décisions. Mets $1 en accord avec elle : mets à jour la description de l’épopée, et crée, modifie ou mets de côté ses quêtes là où la réponse les change. Ne touche pas à ce qu’elle ne concerne pas. Puis enregistre ce que tu as changé avec un seul epic_review_create sur $1, avec un élément change par modification et sa cible, et dis-moi ce que tu as changé.",
+  "epic.review.discuss": "Discuter avec Lore",
+  "epic.review.discuss.hint":
+    "Démarrer une conversation en lecture seule avec Lore pour discuter de la question et des options sans modifier l’épopée",
+  "epic.review.discuss.context": "Contexte",
+  "epic.review.discuss.options": "Options",
+  "epic.review.discuss.message":
+    "Discutons de la question de revue ouverte n°$2 de $1 : $3$4\n\nReste strictement en lecture seule : n’enregistre pas de réponse, ne modifie ni l’épopée ni ses quêtes, et n’appelle aucun outil d’écriture. Aide-moi à peser les compromis de chaque option afin de choisir la meilleure décision.",
   "epic.review.answer.title": "Répondre à l’élément $1",
   "epic.review.answer.label": "Réponse",
   "epic.review.answer.submit": "Répondre",
