@@ -61,6 +61,7 @@ apps/lore/
 
 ```bash
 yarn dev               # Dev server (HMR) on http://localhost:3303
+yarn seed              # Fill an empty dev database: admin + the Acme project (dev server running)
 yarn start             # Prod-like (build + bun dist) on http://localhost:3000
 yarn build             # Production build
 yarn typecheck         # alepha typecheck
@@ -366,9 +367,16 @@ production-only, run the Postgres suite first
 (`lore-test-postgres` in Verify, Lore's whole suite on Postgres in Nightly),
 then read production's own logs (`lore/AGENTS.md`, "Production logs").
 
-### Accounts
+### Accounts and the dev seed
 
-The realm admin (`.env` → `ADMIN_EMAIL=admin@alepha.dev`) is auto-bootstrapped on first start. Use that for owner/admin flows.
+A dev database starts empty and never holds production data: production runs on Postgres in the stack `lore/next`, and nothing pulls it locally. Fill an empty one with the dev seed, the dev server running:
+
+```bash
+yarn seed                          # against http://localhost:3303
+yarn seed http://localhost:3398    # a dev server on another port
+```
+
+It registers the realm administrator, `ADMIN_EMAIL` from `.env` (`admin@alepha.dev`) with the password `Lore-dev-1234`, creates the fictional project `Acme` (`/acme`, Plan and Remember on) and fills it through the `lore` CLI: an epic, six quests in three states across four areas, a directory and a pinned folio. It prints the sign-in and a fresh API key; `LORE_URL=http://localhost:3303 LORE_API_KEY=<key> LORE_PROJECT=acme` drives the same instance with `lore`. A rerun signs in and leaves an existing `acme` as it is, so a seed that failed halfway is redone from an empty database (below). The script is `scripts/seed-dev.ts`: extend it when a feature needs data to show.
 
 To test a fresh signup:
 
@@ -385,6 +393,7 @@ There's no SMTP — dev mode persists every sent email as JSON under `node_modul
 ```bash
 rm node_modules/.alepha/sqlite.db
 yarn dev   # recreates + runs migrations from migrations/sqlite/
+yarn seed  # in another terminal, once the server is ready
 ```
 
 Clears all projects, members, sessions, etc. Migrations auto-apply on boot. Optionally also `rm -rf node_modules/.alepha/emails/` to clear the inbox.
