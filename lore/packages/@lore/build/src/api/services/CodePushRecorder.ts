@@ -3,9 +3,13 @@ import {
   auditActor,
   auditScope,
 } from "@lore/core/api";
-import { $inject } from "alepha";
+import { $inject, Alepha } from "alepha";
 import { $logger } from "alepha/logger";
-import type { UserAccountToken } from "alepha/security";
+import {
+  AUTHORIZED_CONTEXT_KEY,
+  type UserAccountToken,
+  withAuthorizedContext,
+} from "alepha/security";
 
 import { GitBackend, type GitCommit } from "../backends/GitBackend.ts";
 import type { CodeRepository } from "../entities/codeRepositories.ts";
@@ -30,6 +34,7 @@ export class CodePushRecorder {
   public static readonly LIMIT = 1000;
   public static readonly RESPONSE_LIMIT = 1024 * 1024;
 
+  protected readonly alepha = $inject(Alepha);
   protected readonly log = $logger();
   protected readonly backend = $inject(GitBackend);
   protected readonly receivePack = $inject(GitReceivePack);
@@ -49,6 +54,9 @@ export class CodePushRecorder {
     body: ReadableStream<Uint8Array>,
     push: CodePush,
   ): ReadableStream<Uint8Array> {
+    const authorized = Boolean(
+      this.alepha.context.get<boolean>(AUTHORIZED_CONTEXT_KEY),
+    );
     const kept: Uint8Array[] = [];
     let size = 0;
     return body.pipeThrough(
@@ -67,12 +75,14 @@ export class CodePushRecorder {
             response.set(chunk, offset);
             offset += chunk.length;
           }
-          await this.record(push, response).catch((error) =>
-            this.log.warn("Could not record a push", {
-              repository: push.repository.id,
-              error: error instanceof Error ? error.message : String(error),
-            }),
-          );
+          const run = () =>
+            this.record(push, response).catch((error) =>
+              this.log.warn("Could not record a push", {
+                repository: push.repository.id,
+                error: error instanceof Error ? error.message : String(error),
+              }),
+            );
+          await (authorized ? withAuthorizedContext(this.alepha, run) : run());
         },
       }),
     );

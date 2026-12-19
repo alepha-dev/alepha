@@ -1,5 +1,6 @@
 import { ProjectLimits } from "@lore/core/api";
-import { $inject, type StreamLike, z } from "alepha";
+import { $inject, Alepha, type StreamLike, z } from "alepha";
+import { withAuthorizedContext } from "alepha/security";
 import {
   $route,
   ServiceUnavailableError,
@@ -22,6 +23,7 @@ import { GitReceivePack } from "../services/GitReceivePack.ts";
  * ends in `.git`.
  */
 export class GitHttpController {
+  protected readonly alepha = $inject(Alepha);
   protected readonly access = $inject(GitAccessService);
   protected readonly backend = $inject(GitBackend);
   protected readonly receivePack = $inject(GitReceivePack);
@@ -159,84 +161,92 @@ export class GitHttpController {
       return this.text(reply, decision.status, decision.message);
     }
 
-    const repository = decision.repository;
-    const protocol = String(headers["git-protocol"] ?? "");
-    let body = call.advertise ? undefined : this.bodyOf(request);
-    let push: Parameters<CodePushRecorder["watch"]>[1] | undefined;
+    return withAuthorizedContext(this.alepha, async () => {
+      const repository = decision.repository;
+      const protocol = String(headers["git-protocol"] ?? "");
+      let body = call.advertise ? undefined : this.bodyOf(request);
+      let push: Parameters<CodePushRecorder["watch"]>[1] | undefined;
 
-    if (service === "git-receive-pack" && body) {
-      const inspected = await this.receivePack.inspect(body);
-      body = inspected.body;
-      push = {
-        repository,
-        repoPath: `${target.projectSlug}/${repository.slug}`,
-        user: decision.user,
-        commands: inspected.commands,
-        capabilities: inspected.capabilities,
-        pushOptions: inspected.pushOptions,
-      };
-      const refusal = await this.refusalOf(
-        repository.backendRef,
-        repository.defaultBranch,
-        inspected.commands,
-      );
-      if (refusal) {
-        await this.drain(body);
-        const report = this.receivePack.refusal(
+      if (service === "git-receive-pack" && body) {
+        const inspected = await this.receivePack.inspect(body);
+        body = inspected.body;
+        push = {
+          repository,
+          repoPath: `${target.projectSlug}/${repository.slug}`,
+          user: decision.user,
+          commands: inspected.commands,
+          capabilities: inspected.capabilities,
+          pushOptions: inspected.pushOptions,
+        };
+        const refusal = await this.refusalOf(
+          repository.backendRef,
+          repository.defaultBranch,
           inspected.commands,
-          inspected.capabilities,
-          refusal,
         );
-        reply.setHeader("cache-control", "no-cache");
-        if (!report) return this.text(reply, 403, refusal);
-        reply.setStatus(200);
-        reply.setHeader(
-          "content-type",
-          "application/x-git-receive-pack-result",
-        );
-        return new Response(report as BodyInit).body as StreamLike;
+        if (refusal) {
+          await this.drain(body);
+          const report = this.receivePack.refusal(
+            inspected.commands,
+            inspected.capabilities,
+            refusal,
+          );
+          reply.setHeader("cache-control", "no-cache");
+          if (!report) return this.text(reply, 403, refusal);
+          reply.setStatus(200);
+          reply.setHeader(
+            "content-type",
+            "application/x-git-receive-pack-result",
+          );
+          return new Response(report as BodyInit).body as StreamLike;
+        }
       }
-    }
 
-    let response;
-    try {
-      response = await this.backend.serve(repository.backendRef, {
-        service,
-        advertise: call.advertise,
-        body,
-        gitProtocol: GitHttpController.GIT_PROTOCOL.test(protocol)
-          ? protocol
-          : undefined,
-        userAgent: headers["user-agent"] || undefined,
-        defaultBranch: repository.defaultBranch,
-        signal: request.signal,
-      });
-    } catch (error) {
-      if (error instanceof ServiceUnavailableError) {
-        if (body) await this.drain(body).catch(() => {});
-        reply.setHeader("retry-after", "5");
-        return this.text(reply, 503, error.message);
+      let response;
+      try {
+        response = await this.backend.serve(repository.backendRef, {
+          service,
+          advertise: call.advertise,
+          body,
+          gitProtocol: GitHttpController.GIT_PROTOCOL.test(protocol)
+            ? protocol
+            : undefined,
+          userAgent: headers["user-agent"] || undefined,
+          defaultBranch: repository.defaultBranch,
+          signal: request.signal,
+        });
+      } catch (error) {
+        if (error instanceof ServiceUnavailableError) {
+          if (body) await this.drain(body).catch(() => {});
+          reply.setHeader("retry-after", "5");
+          return this.text(reply, 503, error.message);
+        }
+        throw error;
       }
-      throw error;
-    }
 
-    reply.setStatus(response.status);
-    if (response.contentType) {
-      reply.setHeader("content-type", response.contentType);
-    }
-    reply.setHeader("cache-control", "no-cache, max-age=0, must-revalidate");
-    if (
-      call.advertise &&
-      service === "git-receive-pack" &&
-      response.status === 200 &&
-      typeof response.body !== "string"
-    ) {
-      return this.receivePack.advertisePushOptions(response.body) as StreamLike;
-    }
-    if (push && response.status === 200 && typeof response.body !== "string") {
-      return this.pushes.watch(response.body, push) as StreamLike;
-    }
-    return response.body as string | StreamLike;
+      reply.setStatus(response.status);
+      if (response.contentType) {
+        reply.setHeader("content-type", response.contentType);
+      }
+      reply.setHeader("cache-control", "no-cache, max-age=0, must-revalidate");
+      if (
+        call.advertise &&
+        service === "git-receive-pack" &&
+        response.status === 200 &&
+        typeof response.body !== "string"
+      ) {
+        return this.receivePack.advertisePushOptions(
+          response.body,
+        ) as StreamLike;
+      }
+      if (
+        push &&
+        response.status === 200 &&
+        typeof response.body !== "string"
+      ) {
+        return this.pushes.watch(response.body, push) as StreamLike;
+      }
+      return response.body as string | StreamLike;
+    });
   }
 
   protected async refusalOf(
