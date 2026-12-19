@@ -94,6 +94,7 @@ describe("ProjectSwitcher", () => {
     mobile: boolean,
     dock: number[] = [],
     options: {
+      subtitle?: React.ReactNode;
       modeSwitch?: React.ReactNode;
       settingsActive?: boolean;
       onOpenSettings?: () => void;
@@ -136,6 +137,7 @@ describe("ProjectSwitcher", () => {
         <TooltipProvider>
           <SidebarProvider defaultOpen={options.sidebarOpen ?? true}>
             <ProjectSwitcher
+              subtitle={options.subtitle}
               modeSwitch={options.modeSwitch}
               settingsActive={options.settingsActive}
               onOpenSettings={options.onOpenSettings}
@@ -290,5 +292,54 @@ describe("ProjectSwitcher", () => {
       .map((it) => it.querySelector(".truncate")?.textContent ?? "")
       .filter((text) => ["Lore", "Acme", "Minorca"].includes(text));
     expect(titles).toEqual(["Acme", "Lore"]);
+  });
+
+  it("renders a small muted subtitle below the project name on desktop, collapsed rail, and mobile, and omits it when absent (#Q5709)", async ({
+    expect,
+  }) => {
+    const stopMounted = async () => {
+      cleanup();
+      await alepha?.stop();
+      alepha = undefined;
+    };
+
+    // Desktop without subtitle: omitted.
+    await mount(1, false);
+    expect(screen.queryByTestId("project-rail-card-subtitle")).toBeNull();
+    await stopMounted();
+
+    // Desktop with subtitle: small muted text inside collapsible-hidden column.
+    await mount(1, false, [], { subtitle: "1.3.0" });
+    const desktopSub = screen.getByTestId("project-rail-card-subtitle");
+    expect(desktopSub.textContent).toBe("1.3.0");
+    expect(desktopSub.className).toContain("text-muted-foreground");
+    expect(desktopSub.className).toContain("text-xs");
+    expect(desktopSub.parentElement?.className).toContain(
+      "group-data-[collapsible=icon]:hidden",
+    );
+    await stopMounted();
+
+    // Desktop collapsed rail: subtitle remains inside the icon-hidden wrapper.
+    await mount(1, false, [], { subtitle: "1.3.0", sidebarOpen: false });
+    const collapsedSub = screen.getByTestId("project-rail-card-subtitle");
+    expect(collapsedSub.parentElement?.className).toContain(
+      "group-data-[collapsible=icon]:hidden",
+    );
+    await stopMounted();
+
+    // Mobile with subtitle: rendered inside mobile switcher button.
+    await mount(1, true, [], { subtitle: "1.3.0" });
+    const mobileSub = screen.getByTestId("project-switcher-subtitle");
+    expect(mobileSub.textContent).toBe("1.3.0");
+    expect(mobileSub.className).toContain("text-muted-foreground");
+    expect(mobileSub.className).toContain("text-xs");
+    expect(screen.getByTestId("project-switcher").contains(mobileSub)).toBe(
+      true,
+    );
+    await stopMounted();
+
+    // Mobile without subtitle: omitted.
+    await mount(1, true);
+    expect(screen.queryByTestId("project-switcher-subtitle")).toBeNull();
   });
 });

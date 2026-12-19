@@ -25,6 +25,11 @@ import { RECENT_PROJECTS_CAP } from "./recentProjectsCap.ts";
 
 export interface ProjectSwitcherProps {
   /**
+   * Optional small muted subtitle rendered below the project title (e.g.
+   * latest released version, #Q5709).
+   */
+  subtitle?: ReactNode;
+  /**
    * Optional mode switch rendered underneath the project title inside the
    * same frame (#Q5577).
    */
@@ -84,6 +89,7 @@ const ProjectSwitcher = (props: ProjectSwitcherProps) => {
             compact
             project={project}
             title={<span className="font-semibold">{project.title}</span>}
+            subtitle={props.subtitle}
           />
           {!collapsed && props.onOpenSettings && (
             <ProjectSettingsButton
@@ -163,6 +169,14 @@ const ProjectSwitcher = (props: ProjectSwitcherProps) => {
             />
             <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
               <span className="truncate font-semibold">{project.title}</span>
+              {props.subtitle && (
+                <span
+                  data-testid="project-switcher-subtitle"
+                  className="text-muted-foreground truncate text-xs leading-tight"
+                >
+                  {props.subtitle}
+                </span>
+              )}
             </div>
             <ChevronsUpDown className="text-muted-foreground ml-auto size-4 shrink-0" />
           </DropdownMenuTrigger>
