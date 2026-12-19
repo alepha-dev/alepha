@@ -241,4 +241,26 @@ describe("commit index", () => {
       (await index.log(ctx.repository.id, tip, { path: "f" })).commits,
     ).toHaveLength(1);
   });
+
+  it("serializes concurrent walks on the same repository so neither returns early with an unindexed tail", async ({
+    expect,
+  }) => {
+    ctx = await bootCodeRepo({ probes: [Tables] });
+    const h = ctx.history;
+    let tip = h.commit("first", { "a.txt": "1\n" });
+    for (let i = 2; i <= 25; i++) {
+      tip = h.commit(`edit ${i}`, { "a.txt": `${i}\n` });
+    }
+    h.push();
+    const index = ctx.alepha.inject(CodeCommitIndex);
+
+    const [first, second] = await Promise.all([
+      index.walk(ctx.repository, [tip], 100),
+      index.walk(ctx.repository, [tip], 100),
+    ]);
+    expect(first.indexed + second.indexed).toBe(25);
+    expect(first.remaining).toBe(false);
+    expect(second.remaining).toBe(false);
+    expect((await index.log(ctx.repository.id, tip)).commits).toHaveLength(25);
+  });
 });
