@@ -122,6 +122,7 @@ export class QuestCommand {
     "todo",
     "in_progress",
     "on_hold",
+    "review",
     "landing",
     "completed",
     "shelved",
@@ -1742,16 +1743,128 @@ export class QuestCommand {
     },
   });
 
+  public readonly review = $command({
+    name: "review",
+    description: "Move an in-progress quest into review (Quest Flow)",
+    args: QuestCommand.REF_ARG,
+    use: [$projectFlag()],
+    flags: z.object({
+      message: z
+        .text({
+          size: "rich",
+          atFile: true,
+          description: "Optional note posted for the reviewer.",
+        })
+        .optional(),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print }) => {
+      const shortId = this.refs.quest(args);
+      const { projectId } = await this.projects.named(flags.project);
+      const quest = await this.questApi.getQuestByShortId({
+        params: { projectId, shortId },
+      });
+      const updated = await this.questApi.requestQuestReview({
+        params: { id: quest.id },
+        body: flags.message ? { message: flags.message } : undefined,
+      });
+      this.printWrite(
+        print,
+        flags.output,
+        updated,
+        `Requested review on Q${updated.shortId}: ${updated.title}`,
+      );
+    },
+  });
+
+  public readonly approve = $command({
+    name: "approve",
+    description: "Approve a quest in review (transitions to landing)",
+    args: QuestCommand.REF_ARG,
+    use: [$projectFlag()],
+    flags: z.object({
+      message: z
+        .text({
+          size: "rich",
+          atFile: true,
+          description: "Optional approval or completion summary.",
+        })
+        .optional(),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print }) => {
+      const shortId = this.refs.quest(args);
+      const { projectId } = await this.projects.named(flags.project);
+      const quest = await this.questApi.getQuestByShortId({
+        params: { projectId, shortId },
+      });
+      const updated = await this.questApi.approveQuest({
+        params: { id: quest.id },
+        body: flags.message ? { message: flags.message } : undefined,
+      });
+      this.printWrite(
+        print,
+        flags.output,
+        updated,
+        `Approved Q${updated.shortId}: ${updated.title} (${updated.metadata.status})`,
+      );
+    },
+  });
+
+  public readonly requestChanges = $command({
+    name: "changes",
+    description: "Request changes on a quest in review (returns to in progress)",
+    args: QuestCommand.REF_ARG,
+    use: [$projectFlag()],
+    flags: z.object({
+      reason: z.text({
+        size: "rich",
+        atFile: true,
+        description: "Why changes are requested; posted in discussion.",
+      }),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print }) => {
+      const shortId = this.refs.quest(args);
+      const { projectId } = await this.projects.named(flags.project);
+      const quest = await this.questApi.getQuestByShortId({
+        params: { projectId, shortId },
+      });
+      const updated = await this.questApi.requestQuestChanges({
+        params: { id: quest.id },
+        body: { reason: flags.reason },
+      });
+      this.printWrite(
+        print,
+        flags.output,
+        updated,
+        `Requested changes on Q${updated.shortId}: ${updated.title}`,
+      );
+    },
+  });
+
+  public readonly request = $command({
+    name: "request",
+    description: "Request changes on a quest in review",
+    children: [this.requestChanges],
+    handler: async ({ help }) => {
+      help();
+    },
+  });
+
   public readonly quest = $command({
     name: "quest",
     description:
-      "A project's quests: list, read, create, update, accept, mark ready or draft, tick, comment, record commits and pull requests, hold, shelve, complete, mark landed and delete them",
+      "A project's quests: list, read, create, update, accept, review, approve, mark ready or draft, tick, comment, record commits and pull requests, hold, shelve, complete, mark landed and delete them",
     children: [
       this.list,
       this.get,
       this.create,
       this.update,
       this.accept,
+      this.review,
+      this.approve,
+      this.request,
       this.ready,
       this.draft,
       this.objective,

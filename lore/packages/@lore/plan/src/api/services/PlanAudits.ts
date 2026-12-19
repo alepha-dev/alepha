@@ -41,6 +41,10 @@ export class PlanAudits {
       "pull_request",
       // Marked landed by hand (#Q5099): its work reached the default branch.
       "landed",
+      // Quest Flow review transitions (#E241, #Q5712).
+      "review_requested",
+      "approved",
+      "changes_requested",
     ],
     coalesce: { actions: ["update"], window: "5m" },
   });

@@ -111,9 +111,11 @@ export class PlanExportSources {
                       ? q.landingAt
                         ? "landing"
                         : "completed"
-                      : q.acceptedAt
-                        ? "in_progress"
-                        : "todo",
+                      : q.reviewAt
+                        ? "review"
+                        : q.acceptedAt
+                          ? "in_progress"
+                          : "todo",
                     priority: q.priority,
                     size: q.size,
                     area: q.area ?? "",
@@ -207,6 +209,7 @@ export class PlanExportSources {
           "acceptedAt",
           "completedAt",
           "landingAt",
+          "reviewAt",
           "shelvedAt",
           "heldAt",
           "draftAt",

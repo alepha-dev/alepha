@@ -86,6 +86,10 @@ export class KanbanGrouping {
     // Landing (#Q5099) has a lane of its own, before the done ones (#Q5103).
     if (status === "landing") return "landing";
 
+    // Review (#E241) sits in the active in-progress lane until a dedicated
+    // review column is configured.
+    if (status === "review") return "in_progress";
+
     if (status !== "on_hold") return status;
 
     // ⚠️ A held quest keeps the lane it was in, because a hold suspends

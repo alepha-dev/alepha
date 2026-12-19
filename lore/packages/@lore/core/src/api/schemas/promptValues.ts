@@ -35,8 +35,16 @@ export type PromptArgType = (typeof PROMPT_ARG_TYPES)[number];
  * requirement and a folio have none, so their args take no list.
  */
 export const PROMPT_ARG_STATUSES: Record<PromptArgType, readonly string[]> = {
-  epic: ["draft", "ready", "in_progress", "landing", "completed"],
-  quest: ["todo", "in_progress", "on_hold", "landing", "completed", "shelved"],
+  epic: ["draft", "ready", "in_progress", "review", "landing", "completed"],
+  quest: [
+    "todo",
+    "in_progress",
+    "on_hold",
+    "review",
+    "landing",
+    "completed",
+    "shelved",
+  ],
   feedback: ["pending", "accepted", "rejected"],
   pullRequest: [],
   member: [],

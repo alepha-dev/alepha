@@ -287,3 +287,38 @@ export const questMarkLandedResultSchema = z.object({
     )
     .optional(),
 });
+
+// -----------------------------------------------------------------------------
+// quest_review / quest_approve / quest_request_changes (#E241, #Q5712)
+// -----------------------------------------------------------------------------
+
+export const questReviewParamsSchema = entityRefSchema.extend({
+  message: z
+    .string()
+    .max(4000)
+    .describe("Optional note posted for the reviewer.")
+    .optional(),
+});
+
+export const questApproveParamsSchema = entityRefSchema.extend({
+  message: z
+    .string()
+    .max(4000)
+    .describe("Optional approval or completion summary.")
+    .optional(),
+});
+
+export const questRequestChangesParamsSchema = entityRefSchema.extend({
+  reason: z
+    .string()
+    .min(1)
+    .max(4000)
+    .describe("Why changes are requested; posted as a comment on the quest."),
+});
+
+export const questReviewResultSchema = z.object({
+  id: z.integer(),
+  shortId: z.integer(),
+  title: z.string(),
+  status: z.string(),
+});

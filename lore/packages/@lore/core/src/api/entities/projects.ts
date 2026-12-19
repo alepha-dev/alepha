@@ -4,6 +4,7 @@ import { $entity, db } from "alepha/orm";
 
 import { codeProviderSchema } from "../schemas/codeProviderSchema.ts";
 import { JOB_MERGE_POLICIES } from "../schemas/jobMergePolicy.ts";
+import { REVIEW_POLICIES } from "../schemas/reviewPolicy.ts";
 import { kanbanColumnConfigSchema } from "../schemas/kanbanColumnSchema.ts";
 import { paletteColorSchema } from "../schemas/paletteColorSchema.ts";
 
@@ -166,6 +167,16 @@ export const projects = $entity({
      */
     jobMergePolicy: z
       .enum(JOB_MERGE_POLICIES)
+      .meta({ mode: "text" })
+      .optional(),
+    /**
+     * Quest Flow review policy (#E241, #Q5712): `none` (default, Solo/AI Fast
+     * Lane: `in_progress -> landing`), `always` (`in_progress -> review`), or
+     * `risk` (routes risky changes to `review`). Optional with no `db.default`,
+     * so the migration is a plain additive `ALTER TABLE ADD COLUMN`.
+     */
+    reviewPolicy: z
+      .enum(REVIEW_POLICIES)
       .meta({ mode: "text" })
       .optional(),
     /**

@@ -669,6 +669,11 @@ export class EpicWorkflowService {
    * how a shelve that failed halfway finishes its quests.
    */
   assertShelvable(epic: Pick<Epic, "number" | "status">): void {
+    if (epic.status === "review") {
+      throw new BadRequestError(
+        `Cannot shelve Epic ${formatReference("epic", epic.number)}: it is in review. Request changes to return it to in progress first.`,
+      );
+    }
     if (epic.status === "landing") {
       throw new BadRequestError(
         `Cannot shelve Epic ${formatReference("epic", epic.number)}: it is landing, its work done. Mark it landed, or close its pull request.`,
