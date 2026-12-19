@@ -62,6 +62,7 @@ export class ProjectShellRegistry {
   protected readonly crumbs: ProjectCrumbContribution[] = [];
   protected readonly asides: ProjectAsideContribution[] = [];
   protected readonly palette: ProjectPaletteContribution[] = [];
+  protected readonly headerSubtitles: ProjectHeaderSubtitleContribution[] = [];
   protected readonly modes: ProjectModeContribution[] = [
     {
       key: PROJECT_MODE_KEY,
@@ -161,6 +162,32 @@ export class ProjectShellRegistry {
 
   public paletteContributions(): ProjectPaletteContribution[] {
     return this.palette;
+  }
+
+  /**
+   * Register a small muted subtitle rendered below the project name in the
+   * sidebar header (e.g. `@lore/plan`'s latest released version, #Q5709).
+   */
+  public registerHeaderSubtitle(
+    contribution: ProjectHeaderSubtitleContribution,
+  ): void {
+    this.headerSubtitles.push(contribution);
+    this.headerSubtitles.sort((a, b) => a.order - b.order);
+  }
+
+  /**
+   * First non-empty header subtitle contributed for `project`, or `undefined`
+   * when none applies (#Q5709).
+   */
+  public headerSubtitleFor(
+    project: ShellProject,
+    context: ProjectShellContext,
+  ): string | undefined {
+    for (const entry of this.headerSubtitles) {
+      const value = entry.subtitle(project, context);
+      if (value) return value;
+    }
+    return undefined;
   }
 
   /**
@@ -354,6 +381,7 @@ export class ProjectShellRegistry {
           section.tabs.flatMap((tab) => tab.reads ?? []),
         ),
         ...this.palette.flatMap((it) => it.reads ?? []),
+        ...this.headerSubtitles.flatMap((it) => it.reads ?? []),
         ...this.modes.flatMap((it) => it.reads ?? []),
       ]),
     ];
@@ -494,6 +522,19 @@ export interface ProjectCrumbContribution {
 export interface ProjectPaletteContribution {
   reads?: Atom<any>[];
   entries: (context: ProjectLinkContext) => ProjectNavEntry[];
+}
+
+/**
+ * A small muted subtitle rendered below the project name in the sidebar header
+ * (#Q5709). Must be pure (read atoms via `context.get`, never hooks).
+ */
+export interface ProjectHeaderSubtitleContribution {
+  order: number;
+  reads?: Atom<any>[];
+  subtitle: (
+    project: ShellProject,
+    context: ProjectShellContext,
+  ) => string | undefined;
 }
 
 /**

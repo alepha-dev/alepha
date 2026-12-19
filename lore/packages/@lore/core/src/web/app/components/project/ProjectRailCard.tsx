@@ -22,6 +22,11 @@ export interface ProjectRailCardProps {
    * Drawn after the title (an Archived badge).
    */
   badge?: ReactNode;
+  /**
+   * Optional small muted subtitle rendered directly below the title line
+   * (#Q5709); automatically hidden in collapsed icon-rail mode when `compact`.
+   */
+  subtitle?: ReactNode;
 }
 
 /**
@@ -62,13 +67,23 @@ export const ProjectRailCard = (props: ProjectRailCardProps) => {
           <span
             className={cn(
               "truncate",
-              props.compact ? "text-sm font-medium" : "font-semibold",
+              props.compact
+                ? "text-sm leading-tight font-medium"
+                : "font-semibold",
             )}
           >
             {props.title ?? props.project.title}
           </span>
           {props.badge}
         </span>
+        {props.subtitle && (
+          <span
+            data-testid="project-rail-card-subtitle"
+            className="text-muted-foreground truncate text-xs leading-tight"
+          >
+            {props.subtitle}
+          </span>
+        )}
       </div>
     </div>
   );
