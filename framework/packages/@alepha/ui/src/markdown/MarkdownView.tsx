@@ -64,6 +64,13 @@ export interface MarkdownViewProps {
    * a URL it serves. Return `null` to drop the image.
    */
   renderImage?: MarkdownImageRenderer;
+  /**
+   * Optional node appended inline at the end of the last top-level paragraph
+   * (e.g. a compact `(edited)` marker on chat messages), or rendered on its own
+   * compact line below when the markdown ends in a non-paragraph block such as
+   * a code fence, list, or blockquote.
+   */
+  trailing?: ReactNode;
 }
 
 /**
@@ -169,17 +176,22 @@ export const MarkdownView = (props: MarkdownViewProps) => {
         // the pipes are structure and the spoiler walk never sees them as
         // text. Reversed, every two-column table would be a spoiler.
         remarkPlugins={[remarkGfm, remarkSpoiler]}
-        rehypePlugins={[
-          // `plainText` claims the fence BEFORE highlighting runs: hljs would
-          // otherwise tokenise the diagram source, and the fallback would be a
-          // soup of spans instead of the text the author wrote.
-          //
-          // The plugin is the markdown module's own, over lowlight with the
-          // fifteen grammars in `HIGHLIGHT_LANGUAGES`: `rehype-highlight`
-          // kept all 37 of lowlight's `common` set in the chunk whatever it
-          // was given. A fence in any other language renders plain.
-          [rehypeHighlight, { detect: true, plainText: ["mermaid"] }],
-        ]}
+        // `plainText` claims the fence BEFORE highlighting runs: hljs would
+        // otherwise tokenise the diagram source, and the fallback would be a
+        // soup of spans instead of the text the author wrote.
+        //
+        // The plugin is the markdown module's own, over lowlight with the
+        // fifteen grammars in `HIGHLIGHT_LANGUAGES`: `rehype-highlight`
+        // kept all 37 of lowlight's `common` set in the chunk whatever it
+        // was given. A fence in any other language renders plain.
+        rehypePlugins={
+          props.trailing
+            ? [
+                [rehypeHighlight, { detect: true, plainText: ["mermaid"] }],
+                rehypeTrailing,
+              ]
+            : [[rehypeHighlight, { detect: true, plainText: ["mermaid"] }]]
+        }
         components={{
           h1: ({ children }) => (
             <h1 className="mt-6 mb-3 text-2xl font-semibold tracking-tight">
@@ -265,10 +277,25 @@ export const MarkdownView = (props: MarkdownViewProps) => {
           // elements, so it buys nothing (the same note `mermaidSource`
           // already carries).
           span: ({ children, node: _node, ...rest }) => {
-            const marked = (rest as { "data-spoiler"?: unknown })[
-              "data-spoiler"
-            ];
-            if (marked) return <SpoilerSpan>{children}</SpoilerSpan>;
+            const data = rest as {
+              "data-spoiler"?: unknown;
+              "data-trailing-slot"?: string;
+            };
+            if (data["data-spoiler"])
+              return <SpoilerSpan>{children}</SpoilerSpan>;
+            if (data["data-trailing-slot"] === "inline") {
+              return <span className="ms-1">{props.trailing}</span>;
+            }
+            if (data["data-trailing-slot"] === "block") {
+              return (
+                <div
+                  data-slot="markdown-trailing-block"
+                  className="mt-1 leading-none"
+                >
+                  {props.trailing}
+                </div>
+              );
+            }
             return <span {...rest}>{children}</span>;
           },
           blockquote: ({ children }) => (
@@ -350,4 +377,55 @@ const mermaidSource = (node: unknown): string | undefined => {
     .map((child) => child.value ?? "")
     .join("");
   return text?.trim() ? text : undefined;
+};
+
+/**
+ * Places a synthetic `<span data-trailing-slot="inline|block" />` marker at
+ * the end of the HAST tree so `MarkdownView` can render `props.trailing`
+ * inline inside the last top-level `<p>`, or on a compact line below a
+ * non-paragraph trailing block (#Q5653).
+ */
+const rehypeTrailing = () => {
+  return (tree: {
+    children?: Array<{
+      type?: string;
+      tagName?: string;
+      value?: string;
+      properties?: Record<string, unknown>;
+      children?: Array<unknown>;
+    }>;
+  }) => {
+    const children = tree.children;
+    if (!children) return;
+
+    let lastIndex = children.length - 1;
+    while (
+      lastIndex >= 0 &&
+      children[lastIndex]?.type === "text" &&
+      !children[lastIndex]?.value?.trim()
+    ) {
+      lastIndex--;
+    }
+
+    const last = lastIndex >= 0 ? children[lastIndex] : undefined;
+    if (last?.type === "element" && last.tagName === "p") {
+      last.children = [
+        ...(last.children ?? []),
+        {
+          type: "element",
+          tagName: "span",
+          properties: { "data-trailing-slot": "inline" },
+          children: [],
+        },
+      ];
+      return;
+    }
+
+    children.push({
+      type: "element",
+      tagName: "span",
+      properties: { "data-trailing-slot": "block" },
+      children: [],
+    });
+  };
 };
