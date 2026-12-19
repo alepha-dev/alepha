@@ -587,6 +587,33 @@ const QuestView = (props: QuestViewProps) => {
     [questMutations, quest, confirmLanded, props.onQuestChange],
   );
 
+  const requestReviewAction = useAction<[], void>(
+    {
+      handler: async () => {
+        applyLifecycle(await questMutations.requestReview(quest.id));
+      },
+    },
+    [questMutations, quest.id, props.onQuestChange],
+  );
+
+  const approveAction = useAction<[], void>(
+    {
+      handler: async () => {
+        applyLifecycle(await questMutations.approve(quest.id));
+      },
+    },
+    [questMutations, quest.id, props.onQuestChange],
+  );
+
+  const requestChangesAction = useAction<[reason: string], void>(
+    {
+      handler: async (_ctx, reason) => {
+        applyLifecycle(await questMutations.requestChanges(quest.id, reason));
+      },
+    },
+    [questMutations, quest.id, props.onQuestChange],
+  );
+
   // Stop (#Q5187): In progress back to To do from the rail's Status
   // picker, the start cleared and the assignee kept (`keepAssignee`), as the
   // board's drag from In progress to To do does (#Q4872). No confirm: Start
@@ -693,6 +720,21 @@ const QuestView = (props: QuestViewProps) => {
           stop: {
             run: () => void stopAction.run(),
             disabled: !questMutations.can.unassign,
+          },
+          requestReview: {
+            run: () => void requestReviewAction.run(),
+            disabled: !questMutations.can.requestReview,
+          },
+          approve: {
+            run: () => void approveAction.run(),
+            disabled: !questMutations.can.approve,
+          },
+          requestChanges: {
+            run: () => {
+              const reason = window.prompt(tr("quest.review.requestChanges"));
+              if (reason?.trim()) void requestChangesAction.run(reason.trim());
+            },
+            disabled: !questMutations.can.requestChanges,
           },
           complete: {
             run: () => setShowCompleteDialog(true),
@@ -1099,6 +1141,46 @@ const QuestView = (props: QuestViewProps) => {
                 )}
               </div>
             )}
+            {quest.metadata.status === "review" &&
+              context !== "dialog" &&
+              (questMutations.can.approve ||
+                questMutations.can.requestChanges) && (
+                <div className="flex shrink-0 items-center gap-1">
+                  {questMutations.can.approve && (
+                    <Button
+                      type="button"
+                      data-testid="quest-approve"
+                      loading={approveAction.loading}
+                      onClick={() => void approveAction.run()}
+                    >
+                      <CircleCheck className="size-4" />
+                      <span className="hidden sm:inline">
+                        {tr("quest.review.approve")}
+                      </span>
+                    </Button>
+                  )}
+                  {questMutations.can.requestChanges && (
+                    <Button
+                      type="button"
+                      variant="outlined"
+                      data-testid="quest-request-changes"
+                      loading={requestChangesAction.loading}
+                      onClick={() => {
+                        const reason = window.prompt(
+                          tr("quest.review.requestChanges"),
+                        );
+                        if (reason?.trim()) {
+                          void requestChangesAction.run(reason.trim());
+                        }
+                      }}
+                    >
+                      <span className="hidden sm:inline">
+                        {tr("quest.review.requestChanges")}
+                      </span>
+                    </Button>
+                  )}
+                </div>
+              )}
             {quest.metadata.status === "landing" &&
               context !== "dialog" &&
               questMutations.can.markLanded && (

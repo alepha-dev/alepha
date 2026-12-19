@@ -439,6 +439,16 @@ export default {
     "Lore active l’auto-merge de GitHub une fois la pull request d’un job prête, et GitHub la fusionne.",
   "project.github.mergePolicy.review.description":
     "Personne ne fusionne la pull request d’un job : elle vous attend.",
+  "project.reviewPolicy": "Politique de revue",
+  "project.reviewPolicy.none": "Aucune (voie rapide IA)",
+  "project.reviewPolicy.always": "Toujours exiger une revue",
+  "project.reviewPolicy.risk": "Revue sur risque",
+  "project.reviewPolicy.none.description":
+    "Le code terminé passe directement en fusion sans validation manuelle.",
+  "project.reviewPolicy.always.description":
+    "Chaque quête de code passe en revue jusqu’à approbation par un membre.",
+  "project.reviewPolicy.risk.description":
+    "Les quêtes à risque (migration, sécurité, auth, facturation, conformité) passent en revue ; le reste passe directement en fusion.",
   "project.github.landNow": "Fusionner maintenant",
   "project.github.landNow.busy":
     "Un lot est en cours de fusion : Lore prend le suivant une fois celui-ci terminé.",
