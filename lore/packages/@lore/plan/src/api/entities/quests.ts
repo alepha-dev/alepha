@@ -75,6 +75,21 @@ export const quests = $entity({
      */
     landingAt: z.datetime().optional(),
     /**
+     * Set while the quest is in optional `review` (#E241, #Q5712): work is
+     * ready for human review on its branch before `landing`. `acceptedAt`
+     * stays set underneath so Request Changes clears `reviewAt` and returns
+     * cleanly to `in_progress`. Optional with no `db.default(...)` for a
+     * plain additive migration.
+     */
+    reviewAt: z.datetime().optional(),
+    /**
+     * Stamped when a member approves the quest from `review` (#E241, #Q5712).
+     */
+    reviewedAt: z.datetime().optional(),
+    reviewedBy: db.ref(z.uuid().optional(), () => users.cols.id, {
+      onDelete: "set null",
+    }),
+    /**
      * Optional deadline, shown as a chip on the quest and a row in its rail.
      *
      * Distinct from `reminderInterval` / `reminderNextAt`, which are a
@@ -362,6 +377,12 @@ export const quests = $entity({
              * a person's was closed, or a member marked it landed.
              */
             "landed",
+            /**
+             * Quest Flow review transitions (#E241, #Q5712).
+             */
+            "review_requested",
+            "approved",
+            "changes_requested",
           ]),
           /**
            * For `objective_completed` entries — the id of the toggled

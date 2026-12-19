@@ -44,6 +44,7 @@ import {
 import {
   questAcceptParamsSchema,
   questAcceptResultSchema,
+  questApproveParamsSchema,
   questAttachmentAddParamsSchema,
   questAttachmentAddResultSchema,
   questAttachmentGetParamsSchema,
@@ -91,6 +92,9 @@ import {
   questUpdateResultSchema,
   questMarkLandedParamsSchema,
   questMarkLandedResultSchema,
+  questRequestChangesParamsSchema,
+  questReviewParamsSchema,
+  questReviewResultSchema,
 } from "../schemas/questSchemas.ts";
 import { EpicRefService } from "../services/EpicRefService.ts";
 import { ProjectMemberResolver } from "../services/ProjectMemberResolver.ts";
@@ -1063,6 +1067,87 @@ export class QuestTools {
           title: quest.title,
           status: quest.metadata.status,
         },
+      };
+    },
+  });
+
+  quest_review = $tool({
+    description:
+      "Move an `in_progress` quest into `review` (Quest Flow): its branch is ready for human review before landing.",
+    title: "Request review",
+    annotations: {
+      destructiveHint: false,
+      idempotentHint: false,
+    },
+    schema: {
+      params: questReviewParamsSchema,
+      result: questReviewResultSchema,
+    },
+    handler: async ({ params }) => {
+      const id = await this.resolveQuestId(params);
+      const quest = await this.questController.requestQuestReview({
+        params: { id },
+        body: params.message ? { message: params.message } : undefined,
+      });
+      return {
+        id: quest.id,
+        shortId: quest.shortId,
+        title: quest.title,
+        status: quest.metadata.status,
+      };
+    },
+  });
+
+  quest_approve = $tool({
+    description:
+      "Approve a quest in `review` (Quest Flow): transitions `review -> landing` (or `completed` for non-code quests). Refused to agent job keys.",
+    title: "Approve quest",
+    annotations: {
+      destructiveHint: false,
+      idempotentHint: false,
+    },
+    schema: {
+      params: questApproveParamsSchema,
+      result: questReviewResultSchema,
+    },
+    handler: async ({ params }) => {
+      const id = await this.resolveQuestId(params);
+      const quest = await this.questController.approveQuest({
+        params: { id },
+        body: params.message ? { message: params.message } : undefined,
+      });
+      return {
+        id: quest.id,
+        shortId: quest.shortId,
+        title: quest.title,
+        status: quest.metadata.status,
+      };
+    },
+  });
+
+  quest_request_changes = $tool({
+    description:
+      "Request changes on a quest in `review` (Quest Flow): returns it to `in_progress` and posts the feedback reason in its discussion.",
+    title: "Request changes",
+    annotations: {
+      destructiveHint: false,
+      idempotentHint: false,
+    },
+    schema: {
+      params: questRequestChangesParamsSchema,
+      result: questReviewResultSchema,
+    },
+    handler: async ({ params }) => {
+      const id = await this.resolveQuestId(params);
+      const quest = await this.questController.requestQuestChanges({
+        params: { id },
+        body: { reason: params.reason },
+      });
+      return {
+        id: quest.id,
+        shortId: quest.shortId,
+        title: quest.title,
+        status: quest.metadata.status,
       };
     },
   });

@@ -2,11 +2,16 @@ import {
   BestEffort,
   CommentService,
   HostJobs,
+  JobKeyService,
   MentionNotifier,
   ProjectSecurityService,
 } from "@lore/core/api";
-import { formatReference, type Project } from "@lore/core/schemas";
-import { $inject } from "alepha";
+import {
+  formatReference,
+  type Project,
+  REVIEW_POLICY_DEFAULT,
+} from "@lore/core/schemas";
+import { $inject, Alepha } from "alepha";
 import { users } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository, DatabaseProvider } from "alepha/orm";
@@ -43,6 +48,7 @@ import { WorkEventSources } from "./WorkEventSources.ts";
  * `save()` preserves `db.version()` optimistic-locking 409 checks.
  */
 export class QuestLifecycleService {
+  protected readonly alepha = $inject(Alepha);
   protected readonly eventSources = $inject(WorkEventSources);
   protected readonly quests = $repository(quests);
   protected readonly epics = $repository(epics);
@@ -587,9 +593,31 @@ export class QuestLifecycleService {
       Promise.resolve(openDefault),
     );
 
-    if (await this.landing.landsOnComplete(quest, epic)) {
+    const willLand = await this.landing.landsOnComplete(quest, epic);
+    if (
+      willLand &&
+      !quest.reviewedAt &&
+      this.requiresReview(quest, project)
+    ) {
+      quest.reviewAt = now;
+      quest.agentJobId = undefined;
+      quest.agentName = undefined;
+      quest.kanbanColumn = undefined;
+      const msg = body?.message?.trim();
+      if (msg) {
+        quest.completionMessage = msg;
+        quest.completionMessageUpdatedAt = now;
+      }
+      quest.history.push({ at: now, by: user.id, action: "review_requested" });
+      await this.quests.save(quest);
+      await this.updates.logQuest("review_requested", quest, user);
+      return this.questMapper.mapQuestToResource(quest);
+    }
+
+    if (willLand) {
       quest.landingAt = now;
     }
+    quest.reviewAt = undefined;
     quest.completedAt = now;
     quest.completedBy = user.id;
     quest.agentJobId = undefined;
@@ -638,6 +666,162 @@ export class QuestLifecycleService {
       })(),
     ]);
 
+    return this.questMapper.mapQuestToResource(quest);
+  }
+
+  /**
+   * Tags that trigger `review` when the project's review policy is `"risk"`.
+   */
+  public static readonly RISK_TAGS = new Set([
+    "migration",
+    "security",
+    "auth",
+    "billing",
+    "breaking",
+    "compliance",
+    "risk",
+  ]);
+
+  /**
+   * Whether finishing `in_progress` should pause in `review` under the
+   * project's review policy (#E241, #Q5712).
+   */
+  public requiresReview(
+    quest: Pick<Quest, "tags">,
+    project: Pick<Project, "reviewPolicy">,
+  ): boolean {
+    const policy = project.reviewPolicy ?? REVIEW_POLICY_DEFAULT;
+    if (policy === "always") return true;
+    if (policy === "risk") {
+      return (quest.tags ?? []).some((tag) =>
+        QuestLifecycleService.RISK_TAGS.has(tag.toLowerCase()),
+      );
+    }
+    return false;
+  }
+
+  /**
+   * Move an `in_progress` quest into optional `review` (#E241, #Q5712).
+   */
+  public async requestReview(
+    quest: Quest,
+    project: Project,
+    body: { message?: string } | undefined,
+    user: UserAccountToken,
+  ): Promise<QuestResource> {
+    this.questMapper.assertTransition(quest, "request review for", [
+      "in_progress",
+    ]);
+    const now = this.dt.nowISOString();
+    quest.reviewAt = now;
+    quest.agentJobId = undefined;
+    quest.agentName = undefined;
+    quest.kanbanColumn = undefined;
+    quest.history.push({ at: now, by: user.id, action: "review_requested" });
+    await this.quests.save(quest);
+    const note = body?.message?.trim();
+    if (note) {
+      await this.comments.add({
+        type: PlanCommentSubjects.QUEST,
+        projectId: project.id,
+        subjectId: quest.id,
+        authorId: user.id,
+        body: note,
+      });
+    }
+    await this.updates.logQuest("review_requested", quest, user);
+    return this.questMapper.mapQuestToResource(quest);
+  }
+
+  /**
+   * Approve a quest in `review` (#E241, #Q5712): transitions `review -> landing`
+   * (or `completed` when no branch/PR is open). Refused to agent job keys.
+   */
+  public async approveQuest(
+    quest: Quest,
+    project: Project,
+    body: { message?: string } | undefined,
+    user: UserAccountToken,
+  ): Promise<QuestResource> {
+    const keys = this.alepha.inject(JobKeyService);
+    const key =
+      (await keys.scopeOf(user).catch(() => undefined)) ??
+      (await keys.current().catch(() => undefined));
+    if (key) {
+      throw new ForbiddenError(
+        "An agent job cannot approve its own review: a project member approves it.",
+      );
+    }
+    this.questMapper.assertTransition(quest, "approve", ["review"]);
+    const now = this.dt.nowISOString();
+    const epic = await this.epicWorkflow.epicOf(quest);
+    const willLand =
+      (await this.landing.landsOnComplete(quest, epic)) ||
+      project.repositoryProvider === "lore";
+
+    quest.reviewAt = undefined;
+    quest.reviewedAt = now;
+    quest.reviewedBy = user.id;
+    quest.completedAt = now;
+    quest.completedBy = user.id;
+    if (willLand) {
+      quest.landingAt = now;
+    }
+    quest.agentJobId = undefined;
+    quest.agentName = undefined;
+    quest.kanbanColumn = undefined;
+    quest.reminderInterval = undefined;
+    quest.reminderNextAt = undefined;
+    const msg = body?.message?.trim();
+    if (msg) {
+      quest.completionMessage = msg;
+      quest.completionMessageUpdatedAt = now;
+    }
+    quest.history.push({ at: now, by: user.id, action: "approved" });
+
+    await this.eventSources.completeQuest(quest, project);
+    await Promise.all([
+      this.updates.logQuest("approved", quest, user),
+      (async () => {
+        await this.epicWorkflow.startIfReady(quest, user, epic ?? null);
+        await this.epicWorkflow.completeIfResolved(
+          quest,
+          user,
+          epic?.status === "ready" ? undefined : (epic ?? null),
+          project,
+        );
+      })(),
+    ]);
+    return this.questMapper.mapQuestToResource(quest);
+  }
+
+  /**
+   * Request changes on a quest in `review` (#E241, #Q5712): clears `reviewAt`
+   * so it returns cleanly to `in_progress`, and posts the feedback comment.
+   */
+  public async requestChanges(
+    quest: Quest,
+    project: Project,
+    body: { reason: string },
+    user: UserAccountToken,
+  ): Promise<QuestResource> {
+    this.questMapper.assertTransition(quest, "request changes on", ["review"]);
+    const reason = body.reason.trim();
+    if (!reason) {
+      throw new BadRequestError("A reason is required to request changes.");
+    }
+    const now = this.dt.nowISOString();
+    quest.reviewAt = undefined;
+    quest.history.push({ at: now, by: user.id, action: "changes_requested" });
+    await this.quests.save(quest);
+    await this.comments.add({
+      type: PlanCommentSubjects.QUEST,
+      projectId: project.id,
+      subjectId: quest.id,
+      authorId: user.id,
+      body: reason,
+    });
+    await this.updates.logQuest("changes_requested", quest, user);
     return this.questMapper.mapQuestToResource(quest);
   }
 

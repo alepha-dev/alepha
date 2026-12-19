@@ -456,6 +456,13 @@ export class QuestQueryService {
           acceptedAt: { isNotNull: true },
           completedAt: { isNull: true },
           heldAt: { isNull: true },
+          reviewAt: { isNull: true },
+        };
+      case "review":
+        return {
+          reviewAt: { isNotNull: true },
+          completedAt: { isNull: true },
+          heldAt: { isNull: true },
         };
       case "on_hold":
         return {

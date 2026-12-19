@@ -20,6 +20,7 @@ export const epicStatusSchema = z.enum([
   "draft",
   "ready",
   "in_progress",
+  "review",
   "landing",
   "completed",
   "shelved",

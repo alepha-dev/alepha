@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronsUp,
   ChevronUp,
+  Eye,
   GitPullRequestArrow,
   type LucideIcon,
   Minus,
@@ -54,6 +55,7 @@ export const QUEST_STATUS_TONE: Record<
   todo: "info",
   in_progress: "warning",
   on_hold: "danger",
+  review: "violet",
   landing: "cyan",
   completed: "success",
   shelved: "neutral",
@@ -73,6 +75,7 @@ export const QUEST_STATUS_ICON: Record<
   todo: Circle,
   in_progress: CircleDotDashed,
   on_hold: CirclePause,
+  review: Eye,
   landing: GitPullRequestArrow,
   completed: CircleCheck,
   shelved: CircleSlash,
@@ -85,6 +88,7 @@ export type QuestStatusLabelKey =
   | "quest.status.onHold"
   | "quest.status.completed"
   | "quest.status.shelved"
+  | "quest.status.review"
   | "quest.status.landing";
 
 /**
@@ -102,6 +106,7 @@ export const QUEST_STATUS_LABEL_KEYS: Record<
   todo: "quest.status.todo",
   in_progress: "quest.status.inProgress",
   on_hold: "quest.status.onHold",
+  review: "quest.status.review",
   landing: "quest.status.landing",
   completed: "quest.status.completed",
   shelved: "quest.status.shelved",
