@@ -238,6 +238,18 @@ export class ReactRuntimeRules {
       if (this.reportedPageRules.has(dedupKey)) {
         return;
       }
+      const target =
+        sample.target && sample.target !== routePattern
+          ? sample.target
+          : undefined;
+      const action = [
+        "ui.slow-interaction",
+        routePattern,
+        sample.eventType,
+        target,
+      ]
+        .filter(Boolean)
+        .join(" ");
       const fired = this.runtimeRules.judge({
         rule: "ui.slow-interaction",
         options: rule,
@@ -248,7 +260,7 @@ export class ReactRuntimeRules {
         context: {
           target: sample.target ?? routePattern,
           ...(sample.eventType ? { eventType: sample.eventType } : {}),
-          action: `ui.slow-interaction ${routePattern}`,
+          action,
         },
       });
       if (fired) {
