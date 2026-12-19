@@ -938,4 +938,122 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     expect(run2AfterFailover.jobs[0]!.machineId).toBe(machine2.id);
     expect(run2AfterFailover.jobs[0]!.hostJobId).toBeTruthy();
   });
+
+  it("auto-cancels queued and running pull_request CI runs when a PR is merged or closed (#Q5678)", async ({
+    expect,
+  }) => {
+    ctx = await bootCiWorld();
+    await connectRepo(ctx);
+    const pipelines = ctx.alepha.inject(CiPipelineService);
+    const orchestrator = ctx.alepha.inject(CiOrchestratorService);
+    const prs = ctx.alepha.inject(CodePullRequestService);
+
+    // One machine with 1 write slot so PR #1's run is running while PR #2's
+    // and PR #3's runs stay queued.
+    const machine = await createTestMachine(ctx.alepha, {
+      projectId: ctx.projectId,
+      slug: "runner-cancel-pr",
+    });
+    await setTestRunners(ctx.alepha, machine.id, {
+      lanes: { write: 1, read: 1, chat: 1 },
+    });
+
+    ctx.history.commit("init", { "README.md": "v1\n" });
+    ctx.history.push();
+
+    ctx.history.checkout("-b", "feat/merge-me");
+    const mergeSha = ctx.history.commit("merge change", {
+      "src/merge.ts": "export const m = 1;\n",
+    });
+    ctx.history.push();
+
+    ctx.history.checkout("main");
+    ctx.history.checkout("-b", "feat/close-me");
+    const closeSha = ctx.history.commit("close change", {
+      "src/close.ts": "export const c = 1;\n",
+    });
+    ctx.history.push();
+
+    ctx.history.checkout("main");
+    ctx.history.checkout("-b", "feat/stay-open");
+    ctx.history.commit("stay open", {
+      "src/open.ts": "export const o = 1;\n",
+    });
+    ctx.history.push();
+
+    await pipelines.create(
+      ctx.projectId,
+      {
+        slug: "verify",
+        name: "Verify",
+        triggers: { pull_request: { branches: ["main"] } },
+        jobs: {
+          lint: { steps: [{ name: "Lint", run: "echo lint" }] },
+          test: {
+            needs: ["lint"],
+            steps: [{ name: "Test", run: "echo test" }],
+          },
+        },
+      },
+      ctx.owner,
+    );
+
+    const prMerge = await prs.create(ctx.repository, ctx.owner, {
+      title: "Merge PR",
+      headRef: "feat/merge-me",
+      baseRef: "main",
+    });
+    const prClose = await prs.create(ctx.repository, ctx.owner, {
+      title: "Close PR",
+      headRef: "feat/close-me",
+      baseRef: "main",
+    });
+    const prOpen = await prs.create(ctx.repository, ctx.owner, {
+      title: "Stay Open PR",
+      headRef: "feat/stay-open",
+      baseRef: "main",
+    });
+
+    const runsBefore = await orchestrator.listRuns(ctx.projectId, {});
+    const mergeRun = runsBefore.find(
+      (r) => r.pullRequestNumber === prMerge.number,
+    )!;
+    const closeRun = runsBefore.find(
+      (r) => r.pullRequestNumber === prClose.number,
+    )!;
+    const openRun = runsBefore.find(
+      (r) => r.pullRequestNumber === prOpen.number,
+    )!;
+    expect(mergeRun.status).toBe("running");
+    expect(closeRun.status).toBe("queued");
+    expect(openRun.status).toBe("queued");
+
+    // 1. Merging PR #1 cancels its running CI run & syncs commit statuses.
+    await prs.merge(ctx.repository, prMerge.number, ctx.owner, {
+      strategy: "ff",
+    });
+    const mergeRunAfter = await orchestrator.getRun(ctx.projectId, mergeRun.id);
+    expect(mergeRunAfter.status).toBe("cancelled");
+    expect(mergeRunAfter.jobs.every((j) => j.status === "cancelled")).toBe(
+      true,
+    );
+    const mergeStatuses = await prs.listStatuses(ctx.repository, mergeSha);
+    expect(mergeStatuses).toHaveLength(2);
+    expect(mergeStatuses.every((s) => s.state === "failing")).toBe(true);
+
+    // 2. Closing PR #2 cancels its queued CI run & syncs commit statuses.
+    await prs.close(ctx.repository, prClose.number, ctx.owner, false);
+    const closeRunAfter = await orchestrator.getRun(ctx.projectId, closeRun.id);
+    expect(closeRunAfter.status).toBe("cancelled");
+    expect(closeRunAfter.jobs.every((j) => j.status === "cancelled")).toBe(
+      true,
+    );
+    const closeStatuses = await prs.listStatuses(ctx.repository, closeSha);
+    expect(closeStatuses).toHaveLength(2);
+    expect(closeStatuses.every((s) => s.state === "failing")).toBe(true);
+
+    // 3. Unrelated open PR #3's CI run stays untouched.
+    const openRunAfter = await orchestrator.getRun(ctx.projectId, openRun.id);
+    expect(openRunAfter.status).toBe("queued");
+  });
 });
