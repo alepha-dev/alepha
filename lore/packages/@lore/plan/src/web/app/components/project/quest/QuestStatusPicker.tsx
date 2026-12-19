@@ -123,6 +123,9 @@ const VERB_LABEL_KEYS: Record<
   | "quest.view.actions.markDraft"
   | "quest.view.actions.accept"
   | "quest.rail.status.stop"
+  | "quest.review.request"
+  | "quest.review.approve"
+  | "quest.review.requestChanges"
   | "quest.view.actions.complete"
   | "landing.markLanded.action"
   | "quest.view.actions.hold"
@@ -134,6 +137,9 @@ const VERB_LABEL_KEYS: Record<
   draft: "quest.view.actions.markDraft",
   accept: "quest.view.actions.accept",
   stop: "quest.rail.status.stop",
+  requestReview: "quest.review.request",
+  approve: "quest.review.approve",
+  requestChanges: "quest.review.requestChanges",
   complete: "quest.view.actions.complete",
   markLanded: "landing.markLanded.action",
   hold: "quest.view.actions.hold",

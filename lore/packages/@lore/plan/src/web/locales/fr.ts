@@ -233,6 +233,9 @@ export default {
   "quest.event.change.releaseCleared": "a sorti la quête de sa version",
   "quest.status.review": "En revue",
   "quest.status.landing": "En cours de fusion",
+  "quest.review.request": "Demander une revue",
+  "quest.review.approve": "Approuver",
+  "quest.review.requestChanges": "Demander des changements",
   "landing.markLanded.action": "Marquer comme fusionné",
   "landing.markLanded.title": "Marquer $1 comme fusionné ?",
   "landing.markLanded.confirm":

@@ -1813,7 +1813,8 @@ export class QuestCommand {
 
   public readonly requestChanges = $command({
     name: "changes",
-    description: "Request changes on a quest in review (returns to in progress)",
+    description:
+      "Request changes on a quest in review (returns to in progress)",
     args: QuestCommand.REF_ARG,
     use: [$projectFlag()],
     flags: z.object({

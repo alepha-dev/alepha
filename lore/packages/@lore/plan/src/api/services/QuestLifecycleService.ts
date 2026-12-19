@@ -594,11 +594,7 @@ export class QuestLifecycleService {
     );
 
     const willLand = await this.landing.landsOnComplete(quest, epic);
-    if (
-      willLand &&
-      !quest.reviewedAt &&
-      this.requiresReview(quest, project)
-    ) {
+    if (willLand && !quest.reviewedAt && this.requiresReview(quest, project)) {
       quest.reviewAt = now;
       quest.agentJobId = undefined;
       quest.agentName = undefined;

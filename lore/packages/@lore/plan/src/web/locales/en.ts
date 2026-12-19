@@ -225,6 +225,9 @@ export default {
   "quest.event.change.releaseCleared": "took the quest out of its release",
   "quest.status.review": "Review",
   "quest.status.landing": "Landing",
+  "quest.review.request": "Request review",
+  "quest.review.approve": "Approve",
+  "quest.review.requestChanges": "Request changes",
   "landing.markLanded.action": "Mark landed",
   "landing.markLanded.title": "Mark $1 landed?",
   "landing.markLanded.confirm":
