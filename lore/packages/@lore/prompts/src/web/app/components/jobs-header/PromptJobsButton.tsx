@@ -1,4 +1,15 @@
-import { Popover, PopoverContent, PopoverTrigger } from "@alepha/ui";
+import {
+  Button,
+  cn,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  TimeAgo,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@alepha/ui";
 import type { HostJobController } from "@lore/core/api";
 import {
   HOST_JOB_SAFETY_POLL_MS,
@@ -15,13 +26,14 @@ import { DateTimeProvider } from "alepha/datetime";
 import { useClient, useInject, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
-import { ArrowUpRight, Coffee, SquareTerminal } from "lucide-react";
+import { ArrowUpRight, Coffee, Snowflake, SquareTerminal } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
 import { jobPanelAtom } from "../../atoms/jobPanelAtom.ts";
 import { jobInFlight } from "../host-jobs/jobStatusIcon.ts";
 import { useJobChanged } from "../host-jobs/useJobChanged.ts";
+import { useJobsFreeze } from "../host-jobs/useJobsFreeze.ts";
 import { PROMPT_LIST_STALE_TIME } from "../promptQueryOptions.ts";
 import {
   jobsAnnouncementAtom,
@@ -94,7 +106,7 @@ const PromptJobsButton = () => {
             excludeChat: true,
           },
         });
-        return page.items;
+        return { items: page.items, frozenAt: page.frozenAt };
       },
       onError: () => {},
     },
@@ -128,9 +140,11 @@ const PromptJobsButton = () => {
   // Guard client-side as well (#Q4925): chat sessions stay warm on Bay's chat
   // lane between turns and belong in Settings > Prompts > Jobs, never in the
   // project header button or popover.
-  const jobs = (list.data ?? []).filter(
+  const jobs = (list.data?.items ?? []).filter(
     (job) => job.subjectType !== "chat_session" && job.input.lane !== "chat",
   );
+  const frozenAt = list.data?.frozenAt;
+  const freezable = can("prompt:manage");
   const recent = now - PromptJobsButton.RECENT_MS;
   const listed = jobs
     .filter(
@@ -142,6 +156,11 @@ const PromptJobsButton = () => {
   const running = listed.filter((job) => job.status === "running").length;
   const queued = listed.filter((job) => job.status === "queued").length;
   const inFlight = running + queued;
+  const freeze = useJobsFreeze({
+    projectId: project?.id,
+    queuedCount: queued,
+    onBeforeConfirm: () => setOpen(false),
+  });
 
   // The clock the rows' elapsed time and the 15 minutes read: every second
   // while the list is open on a running job, every 30 s otherwise.
@@ -281,6 +300,52 @@ const PromptJobsButton = () => {
           <span className="text-muted-foreground text-xs">
             {counts || tr("jobs.header.idle")}
           </span>
+          {(freezable || frozenAt) && (
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="minimal"
+                      className={cn(
+                        "ms-auto aria-disabled:pointer-events-auto aria-disabled:opacity-50 aria-disabled:not-aria-busy:cursor-not-allowed aria-disabled:active:translate-y-0",
+                        frozenAt &&
+                          "bg-sky-500/10 text-sky-500 hover:bg-sky-500/20 hover:text-sky-600 dark:hover:text-sky-400",
+                      )}
+                      aria-label={
+                        frozenAt
+                          ? freezable
+                            ? tr("jobs.unfreeze")
+                            : tr("jobs.frozen")
+                          : tr("jobs.freeze")
+                      }
+                      focusableWhenDisabled
+                      disabled={!freezable}
+                      loading={freeze.loading}
+                      onClick={() => {
+                        if (freezable) void freeze.run(!frozenAt);
+                      }}
+                      data-testid="jobs-header-freeze"
+                      data-frozen={frozenAt ? "true" : "false"}
+                    />
+                  }
+                >
+                  <Snowflake className="size-3.5" aria-hidden="true" />
+                </TooltipTrigger>
+                <TooltipContent data-testid="jobs-header-freeze-tooltip">
+                  {frozenAt ? (
+                    <span>
+                      {tr("jobs.frozen")} <TimeAgo value={frozenAt} />
+                    </span>
+                  ) : (
+                    tr("jobs.freeze")
+                  )}
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          )}
         </div>
         {/* With nothing listed, a line between the header and the link
             rather than their two borders against each other (#Q4570),

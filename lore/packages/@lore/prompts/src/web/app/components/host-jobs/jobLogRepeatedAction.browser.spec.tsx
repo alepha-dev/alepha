@@ -1,3 +1,4 @@
+import { DialogProvider } from "@alepha/ui";
 import { type HostJobResource, hostJobLogSchema } from "@lore/core/schemas";
 import { projectFixture } from "@lore/core/testing";
 import { currentProjectAtom, I18n, MemberFeedHub } from "@lore/core/web";
@@ -254,7 +255,9 @@ describe("GET /api/jobs/:jobId/log ui.repeated-action guard (#Q5626)", () => {
 
     render(
       <AlephaContext.Provider value={alepha}>
-        <PromptJobsButton />
+        <DialogProvider>
+          <PromptJobsButton />
+        </DialogProvider>
       </AlephaContext.Provider>,
     );
 
