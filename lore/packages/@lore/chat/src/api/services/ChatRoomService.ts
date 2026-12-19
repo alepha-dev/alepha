@@ -7,9 +7,10 @@ import {
   ProjectSecurityService,
 } from "@lore/core/api";
 import { $inject, Alepha } from "alepha";
+import { FileService } from "alepha/api/files";
 import { RankService } from "alepha/api/organizations";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository, DbConflictError } from "alepha/orm";
+import { $repository, DatabaseProvider, DbConflictError } from "alepha/orm";
 import {
   BadRequestError,
   ConflictError,
@@ -18,15 +19,20 @@ import {
 } from "alepha/server";
 
 import { chatAgents } from "../entities/chatAgents.ts";
+import { chatMentions } from "../entities/chatMentions.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
+import { chatPendingCalls } from "../entities/chatPendingCalls.ts";
+import { chatReactions } from "../entities/chatReactions.ts";
 import { chatRoomMembers } from "../entities/chatRoomMembers.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
+import { chatSessions } from "../entities/chatSessions.ts";
 import type { ChatRoomAgentResource } from "../schemas/chatRoomAgentResourceSchema.ts";
 import {
   CHAT_PREVIEW_LENGTH,
   type ChatRoomResource,
 } from "../schemas/chatRoomResourceSchema.ts";
 import { ChatAudience } from "./ChatAudience.ts";
+import { ChatBuckets } from "./ChatBuckets.ts";
 import { ChatLive } from "./ChatLive.ts";
 
 /**
@@ -53,9 +59,15 @@ export class ChatRoomService {
    */
   public static readonly GENERAL = "general";
 
+  protected readonly database = $inject(DatabaseProvider);
+  protected readonly files = $inject(FileService);
   protected readonly rooms = $repository(chatRooms);
   protected readonly members = $repository(chatRoomMembers);
   protected readonly messages = $repository(chatMessages);
+  protected readonly mentions = $repository(chatMentions);
+  protected readonly reactions = $repository(chatReactions);
+  protected readonly pendingCalls = $repository(chatPendingCalls);
+  protected readonly sessions = $repository(chatSessions);
   protected readonly agents = $repository(chatAgents);
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly ranks = $inject(RankService);
@@ -396,6 +408,60 @@ export class ChatRoomService {
     } as never);
     await this.changed(updated);
     return updated;
+  }
+
+  /**
+   * Permanently delete a room and all of its child rows and attachments
+   * (#Q5652). Refuses personal assistant rooms, direct message rooms, and the
+   * default `#general` room. Resolves the audience before deleting memberships
+   * so connected members receive `room.changed` and drop the room immediately.
+   */
+  public async delete(
+    projectId: number,
+    roomId: string,
+    userId: string,
+  ): Promise<void> {
+    const room = await this.visibleRoom(projectId, roomId, userId);
+    if (room.personalOf) {
+      throw new BadRequestError("A personal assistant room cannot be deleted");
+    }
+    if (room.directKey) {
+      throw new BadRequestError("A direct message room cannot be deleted");
+    }
+    if (room.name === ChatRoomService.GENERAL) {
+      throw new BadRequestError("The default #general room cannot be deleted");
+    }
+    await this.assertManages(room, userId);
+
+    const audience = await this.alepha.inject(ChatAudience).of(room);
+
+    await this.database.transactional(async () => {
+      const carrying = await this.messages.findMany({
+        where: { roomId: { eq: room.id } },
+        columns: ["attachments"],
+      });
+      const fileIds = carrying.flatMap((it) => it.attachments ?? []);
+      if (fileIds.length > 0) {
+        await this.database.afterCommit(async () => {
+          await this.files.deleteFiles(fileIds, {
+            bucket: ChatBuckets.ATTACHMENT_BUCKET,
+          });
+        });
+      }
+      await this.reactions.deleteMany({ roomId: { eq: room.id } });
+      await this.mentions.deleteMany({ roomId: { eq: room.id } });
+      await this.pendingCalls.deleteMany({ roomId: { eq: room.id } });
+      await this.sessions.deleteMany({ roomId: { eq: room.id } });
+      await this.members.deleteMany({ roomId: { eq: room.id } });
+      await this.messages.deleteMany({ roomId: { eq: room.id } });
+      await this.rooms.deleteById(room.id);
+    });
+
+    await this.alepha.inject(ChatLive).send(audience, {
+      type: "room.changed",
+      projectId: room.projectId,
+      roomId: room.id,
+    });
   }
 
   public async join(

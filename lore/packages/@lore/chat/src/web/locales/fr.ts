@@ -100,6 +100,11 @@ export default {
   "chat.room.rename.submit": "Renommer",
   "chat.room.archive": "Archiver",
   "chat.room.unarchive": "Désarchiver",
+  "chat.room.delete": "Supprimer",
+  "chat.room.delete.title": "Supprimer #$1 ?",
+  "chat.room.delete.description":
+    "Ce salon et tous ses messages seront définitivement supprimés.",
+  "chat.room.delete.confirm": "Supprimer le salon",
   "chat.composer.mentions": "Personnes de ce salon",
   "chat.composer.agentHint": "Solliciter le bot",
   "chat.room.messages": "Messages",

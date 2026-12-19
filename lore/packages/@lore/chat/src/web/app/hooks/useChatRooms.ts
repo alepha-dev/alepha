@@ -2,6 +2,8 @@ import { useDialog } from "@alepha/ui";
 import {
   canInProject,
   currentProjectAtom,
+  DOCK_STATUS_KEY,
+  DOCK_UNREAD_KEY,
   MemberFeedHub,
 } from "@lore/core/web";
 import {
@@ -232,6 +234,52 @@ export const useChatRooms = (currentRoomId?: string) => {
     if (name && name !== target.name) void renameRoom.run(target, name);
   };
 
+  const deleteRoom = useAction<[target: ChatRoomResource], void>(
+    {
+      handler: async (_context, target) => {
+        await roomsApi.deleteChatRoom({
+          params: { projectId, roomId: target.id },
+        });
+        const remaining = rooms.filter((it) => it.id !== target.id);
+        if (
+          target.id === currentRoomId ||
+          (currentRoomName && target.name === currentRoomName)
+        ) {
+          const nextRoom =
+            remaining.find((it) => !it.direct && !it.archivedAt) ??
+            remaining.find((it) => !it.direct) ??
+            remaining[0];
+          openRoom(nextRoom);
+        }
+        queries.invalidate(roomsKey);
+        queries.invalidate(unreadKey);
+        queries.invalidate([DOCK_UNREAD_KEY]);
+        queries.invalidate([DOCK_STATUS_KEY]);
+      },
+    },
+    [
+      roomsApi,
+      projectId,
+      rooms,
+      queries,
+      roomsKey,
+      unreadKey,
+      currentRoomId,
+      currentRoomName,
+      openRoom,
+    ],
+  );
+
+  const askDelete = async (target: ChatRoomResource) => {
+    const confirmed = await dialogs.confirm({
+      title: tr("chat.room.delete.title", { args: [target.name] }),
+      description: tr("chat.room.delete.description"),
+      confirmLabel: tr("chat.room.delete.confirm"),
+      destructive: true,
+    });
+    if (confirmed) void deleteRoom.run(target);
+  };
+
   const reorderRooms = useAction<[roomIds: string[]], void>(
     {
       handler: async (_context, roomIds) => {
@@ -263,7 +311,7 @@ export const useChatRooms = (currentRoomId?: string) => {
     // Direct rooms refuse rename, archive, leave and invite (#Q5588).
     if (target.direct) return [];
     const actions: RoomListRowAction[] = [];
-    const busy = roomVerb.loading || renameRoom.loading;
+    const busy = roomVerb.loading || renameRoom.loading || deleteRoom.loading;
     const manages = canManage || (!!me && target.createdBy === me);
     if (
       !target.private &&
@@ -310,6 +358,15 @@ export const useChatRooms = (currentRoomId?: string) => {
         destructive: true,
         disabled: busy,
         onSelect: () => void roomVerb.run(target, "leave"),
+      });
+    }
+    if (manages && target.name !== "general" && roomsApi.deleteChatRoom.can()) {
+      actions.push({
+        key: "delete",
+        label: tr("chat.room.delete"),
+        destructive: true,
+        disabled: busy,
+        onSelect: () => void askDelete(target),
       });
     }
     return actions;
