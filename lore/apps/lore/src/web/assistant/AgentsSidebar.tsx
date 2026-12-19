@@ -94,6 +94,23 @@ const AgentsSidebar = () => {
   const selectableBotCount =
     (chatAllowed ? 1 + agents.length : 0) + (jobsAllowed ? 1 : 0);
   const currentConversationId = runtime?.chat.conversationId;
+  const chatError = runtime?.chat.error;
+  const [pendingOpen, setPendingOpen] = useState<{
+    id: string;
+    fromConversationId?: string;
+    projectId: number;
+    agentId?: string;
+    prevError?: string;
+  }>();
+  const pendingOpenId =
+    pendingOpen &&
+    pendingOpen.fromConversationId === currentConversationId &&
+    pendingOpen.projectId === projectId &&
+    pendingOpen.agentId === selectedAgent?.id &&
+    (!chatError || chatError === pendingOpen.prevError)
+      ? pendingOpen.id
+      : undefined;
+  const activeConversationId = pendingOpenId ?? currentConversationId;
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingValue, setEditingValue] = useState("");
@@ -695,6 +712,7 @@ const AgentsSidebar = () => {
     : (selectedAgent?.name ?? tr("assistant.title", { default: "Lore" }));
 
   const handleSelectAgent = (agentId: string | undefined) => {
+    setPendingOpen(undefined);
     runtime?.selectAgent(agentId);
     if (projectSlug) {
       void router.push("projectAgentNew", { params: { projectSlug } });
@@ -703,6 +721,7 @@ const AgentsSidebar = () => {
 
   const handleNewSession = () => {
     setOpenMobile(false);
+    setPendingOpen(undefined);
     runtime?.onNewSession();
     if (projectSlug) {
       void router.push("projectAgentNew", { params: { projectSlug } });
@@ -711,6 +730,14 @@ const AgentsSidebar = () => {
 
   const handleOpenConversation = (id: string) => {
     setOpenMobile(false);
+    if (id === activeConversationId) return;
+    setPendingOpen({
+      id,
+      fromConversationId: currentConversationId,
+      projectId,
+      agentId: selectedAgent?.id,
+      prevError: chatError,
+    });
     runtime?.onOpenConversation(id);
     if (projectSlug) {
       void router.push("projectAgentConversation", {
@@ -720,7 +747,7 @@ const AgentsSidebar = () => {
   };
 
   const renderSessionRow = (conversation: AgentSessionListItem) => {
-    const selected = conversation.id === currentConversationId;
+    const selected = conversation.id === activeConversationId;
     const isEditing = editingId === conversation.id;
     const isJobFailed =
       conversation.jobStatus === "failed" ||

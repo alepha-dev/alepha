@@ -234,6 +234,7 @@ export const useAssistantChat = (
   const observedLiveAnswers = useRef(new Set<string>());
   const optimisticCounter = useRef(0);
   const openSeqRef = useRef(0);
+  const openingRoomIdRef = useRef<string | undefined>(undefined);
 
   const notifyToolsDone = useCallback(
     (msg: ChatMessageResource) => {
@@ -286,6 +287,7 @@ export const useAssistantChat = (
       agentId: options.agentId,
     };
     openSeqRef.current += 1;
+    openingRoomIdRef.current = undefined;
     roomIdRef.current = undefined;
     setConversationId(undefined);
     setMessages([]);
@@ -543,6 +545,7 @@ export const useAssistantChat = (
   const start = useCallback(
     async (message: string): Promise<RunResult<void>> => {
       openSeqRef.current += 1;
+      openingRoomIdRef.current = undefined;
       roomIdRef.current = undefined;
       setConversationId(undefined);
       setMessages([]);
@@ -559,14 +562,19 @@ export const useAssistantChat = (
         setRequestError(undefined);
         setOptimisticUser(undefined);
         if (!id) {
+          openingRoomIdRef.current = undefined;
           roomIdRef.current = undefined;
           setConversationId(undefined);
           setMessages([]);
           return;
         }
         const projectId = projectIdRef.current;
-        if (projectId <= 0) return;
+        if (projectId <= 0) {
+          openingRoomIdRef.current = undefined;
+          return;
+        }
 
+        openingRoomIdRef.current = id;
         setOpening(true);
         try {
           const page = await messageApi.listChatMessages({
@@ -599,6 +607,7 @@ export const useAssistantChat = (
           throw error;
         } finally {
           if (openSeqRef.current === seq) {
+            openingRoomIdRef.current = undefined;
             setOpening(false);
           }
         }
@@ -608,7 +617,22 @@ export const useAssistantChat = (
   );
 
   const open = useCallback(
-    (id?: string): Promise<RunResult<void>> => openAction.run(id),
+    (id?: string): Promise<RunResult<void>> => {
+      // Deduplicate an open for the room already in flight or already active,
+      // and supersede any slower open for a different room via `refetch` (#Q5667).
+      if (id !== undefined) {
+        if (
+          openingRoomIdRef.current === id ||
+          (openingRoomIdRef.current === undefined && roomIdRef.current === id)
+        ) {
+          return Promise.resolve({ ok: true, value: undefined });
+        }
+        openingRoomIdRef.current = id;
+      } else {
+        openingRoomIdRef.current = undefined;
+      }
+      return openAction.refetch(id);
+    },
     [openAction],
   );
 

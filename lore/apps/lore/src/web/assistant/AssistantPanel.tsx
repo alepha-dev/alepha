@@ -173,6 +173,7 @@ const AssistantPanel = () => {
   const [closing, setClosing] = useState(false);
   const [panelKey, setPanelKey] = useState(0);
   const syncingAgentRef = useRef(false);
+  const lastOpenedConversationRef = useRef<string | undefined>(undefined);
 
   const setInspectorOpen = (next: boolean) => {
     writeInspectorOpen(next);
@@ -624,6 +625,7 @@ const AssistantPanel = () => {
                 }
               : {})}
             onSendWithFiles={(message, files) => {
+              lastOpenedConversationRef.current = undefined;
               const initialOverrides =
                 !chat.conversationId &&
                 (draftOverrides.modelOverride !== undefined ||
@@ -770,15 +772,18 @@ const AssistantPanel = () => {
       renderMessageActions,
       onRestartWarmSession: () => void restartAction.run(),
       onNewSession: () => {
+        lastOpenedConversationRef.current = undefined;
         setFocusedStepId(undefined);
         setDraftOverrides({});
         void chat.open();
       },
       onOpenConversation: (id) => {
+        lastOpenedConversationRef.current = id;
         setFocusedStepId(undefined);
         setDraftOverrides({});
         void chat.open(id);
       },
+      lastOpenedConversationId: lastOpenedConversationRef.current,
     });
   });
 
