@@ -194,6 +194,34 @@ it, and an application's own bar over a board or a report should too:
   which is how `DataTable`'s `chromeClassName` lets the surface beneath show
   through.
 
+## Layout & scrolling
+
+Bounded application shells rely on a single scroll owner per view so headers,
+tab bars, and table toolbars stay pinned without producing nested scrollbars or
+clipping content at the viewport edge:
+
+- **`AppShell` (`fill`)**: With `fill={true}`, `<main>` is a bounded flex
+  column (`flex min-h-0 flex-1 flex-col overflow-hidden`) that hands the exact
+  remaining height to its child route. Without `fill`, `<main>` scrolls itself
+  (`overflow-auto`).
+- **`PlateLayout` (`scroll`)**: Its root is `overflow-hidden`. By default
+  (`scroll={true}`), the body wrapper owns vertical scrolling (`min-h-0 flex-1
+  overflow-y-auto` with `tabIndex={0}` for keyboard scrolling). Passing
+  `scroll={false}` turns that wrapper into a non-scrolling flex column and
+  silently clips any child that does not supply its own bounded scroller. On
+  multi-tab layouts, key `scroll` per active tab (`scroll={active !== ...}`)
+  rather than hardcoding `scroll={false}` across every tab.
+- **`AccountPage`**: `variant="form"` renders a keyboard-focusable scrolling
+  column (`min-h-0 flex-1 overflow-y-auto`) around a centred form body - use it
+  only inside a non-scrolling parent (`AppShell fill` or `PlateLayout
+  scroll={false}`), never inside a scrolling `PlateLayout` (which creates double
+  scrollbars). `variant="table"` does not scroll; it forwards the bounded height
+  to a `DataTable`.
+- **`DataTable`**: Pair `<DataTable className="min-h-0 flex-1" />` with a
+  non-scrolling bounded parent (`AccountPage variant="table"` inside `AppShell
+  fill` or `PlateLayout scroll={false}`) so the toolbar and footer stay fixed
+  while the table body scrolls inside its own keyboard-focusable container.
+
 ## Markdown, and diagrams in it
 
 `MarkdownView` renders markdown as formatted prose. Raw HTML is always escaped
