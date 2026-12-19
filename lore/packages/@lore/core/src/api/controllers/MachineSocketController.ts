@@ -72,22 +72,21 @@ export class MachineSocketController {
       if (!machine) {
         return undefined;
       }
-      this.ipOf.set(machine.id, this.publicIpOf(ip));
+      this.rememberIp(machine.id, this.publicIpOf(ip));
       return { roomId: machine.id };
     },
     onConnect: async ({ connectionId, roomIds }) => {
-      const machine = await this.machineOf(roomIds[0]);
+      const roomId = roomIds[0];
+      const ip = roomId ? this.ipOf.get(roomId) : undefined;
+      if (roomId) this.ipOf.delete(roomId);
+      const machine = await this.machineOf(roomId);
       if (!machine) return;
-      await this.service.connected(
-        machine,
-        connectionId,
-        this.ipOf.get(machine.id),
-      );
-      this.ipOf.delete(machine.id);
+      await this.service.connected(machine, connectionId, ip);
     },
     onDisconnect: async ({ connectionId, roomIds }) => {
       const machineId = roomIds[0];
       if (!machineId) return;
+      this.known.delete(machineId);
       await this.service.disconnected(machineId, connectionId);
     },
     handler: async ({ roomId, message, reply }) => {
@@ -162,8 +161,20 @@ export class MachineSocketController {
     },
   });
 
+  protected static readonly MAX_PENDING_IPS = 256;
+
   /** The address seen at authorize, held until the connect is recorded. */
   protected readonly ipOf = new Map<string, string | undefined>();
+
+  protected rememberIp(machineId: string, ip: string | undefined): void {
+    this.ipOf.delete(machineId);
+    while (this.ipOf.size >= MachineSocketController.MAX_PENDING_IPS) {
+      const oldest = this.ipOf.keys().next().value;
+      if (oldest === undefined) break;
+      this.ipOf.delete(oldest);
+    }
+    this.ipOf.set(machineId, ip);
+  }
 
   protected async machineOf(
     roomId: string | undefined,

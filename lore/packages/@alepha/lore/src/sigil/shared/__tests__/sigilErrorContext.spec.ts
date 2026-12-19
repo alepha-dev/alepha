@@ -78,6 +78,54 @@ describe("sigilErrorContext", () => {
     ).toBeUndefined();
   });
 
+  it("preserves safe numeric memory-probe keys and rejects non-numeric values under them (#Q5688)", () => {
+    expect(
+      sigilErrorContext({
+        target: "heap",
+        windows: 5,
+        startHeapMb: 112,
+        endHeapMb: 185,
+        rssMb: 320,
+        heapUsedMb: 185.5,
+        stack: "none",
+      }),
+    ).toEqual({
+      windows: "5",
+      startHeapMb: "112",
+      endHeapMb: "185",
+      rssMb: "320",
+      heapUsedMb: "185.5",
+    });
+
+    // Re-scrubbing already-stringified values on sink ingest keeps them.
+    expect(
+      sigilErrorContext({
+        startHeapMb: "112",
+        endHeapMb: "185",
+        rssMb: "320",
+        heapUsedMb: "185.5",
+        windows: "5",
+      }),
+    ).toEqual({
+      startHeapMb: "112",
+      endHeapMb: "185",
+      rssMb: "320",
+      heapUsedMb: "185.5",
+      windows: "5",
+    });
+
+    // Non-numeric strings, booleans, and negative numbers are rejected.
+    expect(
+      sigilErrorContext({
+        startHeapMb: "secret_token",
+        endHeapMb: true,
+        rssMb: -10,
+        heapUsedMb: "10MB",
+        windows: Number.NaN,
+      }),
+    ).toBeUndefined();
+  });
+
   it("reads plain objects only, and stops at its cap", () => {
     expect(sigilErrorContext(new Error("x"))).toBeUndefined();
     expect(sigilErrorContext("jobId")).toBeUndefined();

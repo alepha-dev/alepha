@@ -152,10 +152,29 @@ export class CommitAncestryService {
    */
   protected readonly asking = new Set<string>();
 
+  protected static readonly MAX_UNANSWERED = 2_000;
+
   /**
    * Keys GitHub could not answer, to the instant they may be asked again.
+   * Bounded and swept so expired misses do not accumulate indefinitely (#Q5688).
    */
   protected readonly unanswered = new Map<string, number>();
+
+  protected rememberUnanswered(key: string, retryAt: number): void {
+    const now = this.dt.nowMillis();
+    this.unanswered.delete(key);
+    if (this.unanswered.size >= CommitAncestryService.MAX_UNANSWERED) {
+      for (const [k, until] of this.unanswered) {
+        if (until <= now) this.unanswered.delete(k);
+      }
+      while (this.unanswered.size >= CommitAncestryService.MAX_UNANSWERED) {
+        const oldest = this.unanswered.keys().next().value;
+        if (oldest === undefined) break;
+        this.unanswered.delete(oldest);
+      }
+    }
+    this.unanswered.set(key, retryAt);
+  }
 
   /**
    * Where the project's ancestry is asked, or `undefined`: a project with no
@@ -449,7 +468,7 @@ export class CommitAncestryService {
         missing.map(async ([key, pair], i) => {
           const ancestor = answers[i];
           if (ancestor === undefined) {
-            this.unanswered.set(key, retryAt);
+            this.rememberUnanswered(key, retryAt);
             return;
           }
           this.unanswered.delete(key);
