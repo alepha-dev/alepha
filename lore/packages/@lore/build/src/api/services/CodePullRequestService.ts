@@ -600,6 +600,18 @@ export class CodePullRequestService {
     });
 
     if (change) await this.prStates.notify(change);
+
+    await this.alepha
+      .inject(CiOrchestratorService)
+      .cancelPullRequestRuns(repository, row.number, user?.id)
+      .catch((error) =>
+        this.log.warn("Could not cancel pull_request CI runs on PR close", {
+          repository: repository.id,
+          pr: row.number,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+
     return this.detailOf(repository, row, options.baseUrl);
   }
 
@@ -1237,6 +1249,19 @@ export class CodePullRequestService {
       { connection, projectSlug },
     );
 
+    // Cancel active pull_request CI runs for the merged PR (#Q5678) before
+    // scheduling default-branch push CI.
+    await this.alepha
+      .inject(CiOrchestratorService)
+      .cancelPullRequestRuns(repository, outcome.row.number, user?.id)
+      .catch((error) =>
+        this.log.warn("Could not cancel pull_request CI runs on PR merge", {
+          repository: repository.id,
+          pr: outcome.row.number,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+
     // Trigger default-branch push CI pipelines after bare-repo merge (#Q5507).
     await this.alepha
       .inject(CiOrchestratorService)
@@ -1428,6 +1453,19 @@ export class CodePullRequestService {
           : undefined;
       });
       if (change) await this.prStates.notify(change);
+      await this.alepha
+        .inject(CiOrchestratorService)
+        .cancelPullRequestRuns(repository, pr.number, user?.id)
+        .catch((error) =>
+          this.log.warn(
+            "Could not cancel pull_request CI runs on PR branch delete",
+            {
+              repository: repository.id,
+              pr: pr.number,
+              error: error instanceof Error ? error.message : String(error),
+            },
+          ),
+        );
     }
   }
 

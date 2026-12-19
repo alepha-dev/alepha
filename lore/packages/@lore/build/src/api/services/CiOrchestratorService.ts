@@ -401,6 +401,30 @@ export class CiOrchestratorService {
   }
 
   /**
+   * Cancels all active (`queued` / `running`) `pull_request` CI runs for a
+   * pull request that transitioned to `merged` or `closed`, syncing their
+   * commit statuses (#Q5678).
+   */
+  public async cancelPullRequestRuns(
+    repo: CodeRepository,
+    pullRequestNumber: number,
+    by?: string,
+  ): Promise<number> {
+    const active = await this.runs.findMany({
+      where: {
+        repositoryId: { eq: repo.id },
+        event: { eq: "pull_request" },
+        pullRequestNumber: { eq: pullRequestNumber },
+        status: { inArray: ["queued", "running"] },
+      },
+    });
+    for (const run of active) {
+      await this.cancelRunInternal(repo, run, by);
+    }
+    return active.length;
+  }
+
+  /**
    * Child CI run invoked by an active `ak_lorejob_*` `write`-lane job via
    * `ci_run` (#Q5507, #Q5509):
    * - Strictly limited to enabled pipelines declaring a `pull_request` trigger
