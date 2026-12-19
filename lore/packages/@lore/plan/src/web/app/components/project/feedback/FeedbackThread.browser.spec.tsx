@@ -145,4 +145,16 @@ describe("FeedbackThread", () => {
     ).toHaveLength(0);
     expect(screen.queryByText(/Nothing has been said/)).toBe(null);
   });
+
+  it("uses ChatInput and preserves the notification hint (#Q5719)", async () => {
+    await mount();
+
+    expect(screen.getByTestId("discussion-composer-input")).toBeTruthy();
+    expect(screen.getByTestId("discussion-composer-send")).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Project members are notified when you write their @name/i,
+      ),
+    ).toBeTruthy();
+  });
 });

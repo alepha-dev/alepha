@@ -1,7 +1,8 @@
-import { useInject } from "alepha/react";
+import { useAlepha } from "alepha/react";
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -119,10 +120,17 @@ const terminateNow = (recognition: SpeechRecognitionInstance) => {
 export const useVoiceDictation = (
   options: UseVoiceDictationOptions,
 ): UseVoiceDictationResult => {
-  const speech = useInject(SpeechRecognitionProvider);
+  const alepha = useAlepha();
+  const speech = useMemo(
+    () =>
+      alepha.has(SpeechRecognitionProvider)
+        ? alepha.inject(SpeechRecognitionProvider)
+        : undefined,
+    [alepha],
+  );
   const supported = useSyncExternalStore(
     noopSubscribe,
-    () => speech.isSupported(),
+    () => speech?.isSupported() ?? false,
     serverUnsupported,
   );
 
@@ -174,7 +182,7 @@ export const useVoiceDictation = (
       terminateNow(stoppingRef.current);
       stoppingRef.current = null;
     }
-    const recognition = speech.create();
+    const recognition = speech?.create();
     if (!recognition) return;
 
     const browserLang =

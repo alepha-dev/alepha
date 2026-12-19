@@ -144,6 +144,7 @@ const ProjectErrorPage = (props: ProjectErrorPageProps) => {
             stack={detail.error.stack}
           />
           <ProjectErrorThread
+            key={detail.error.id}
             detail={detail}
             projectId={projectId}
             projectSlug={projectSlug}

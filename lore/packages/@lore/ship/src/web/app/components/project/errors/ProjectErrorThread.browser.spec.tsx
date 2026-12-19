@@ -506,4 +506,74 @@ describe("ProjectErrorThread", () => {
       document.querySelector('[data-slot="discussion-composer"]'),
     ).toBeNull();
   });
+
+  it("uploads error comment attachments via ChatInput and renders DiscussionAttachments on comments (#Q5719)", async ({
+    expect,
+  }) => {
+    const FILE_ID = "00000000-0000-4000-8000-0000000000e1";
+    const { links } = await show(
+      detail({ trustedAt: "2026-11-02T10:00:00.000Z", trustedBy: ADA }),
+      {
+        entries: [
+          {
+            type: "comment",
+            id: 21,
+            at: "2026-11-03T10:00:00.000Z",
+            userId: BOB,
+            userName: "Bob",
+            body: "",
+            attachments: [FILE_ID],
+            attachmentUrls: [
+              {
+                id: FILE_ID,
+                name: "crash.log",
+                url: `/api/files/${FILE_ID}`,
+                mimeType: "text/plain",
+                size: 120,
+              },
+            ],
+          },
+        ],
+      },
+    );
+    links.responses.uploadProjectErrorAttachment = {
+      id: FILE_ID,
+      url: `/api/files/${FILE_ID}`,
+      name: "stack.txt",
+      size: 64,
+      mimeType: "text/plain",
+    };
+
+    // Existing comment attachment renders in the comment footer.
+    const comment = await screen.findByTestId("error-thread-comment");
+    expect(comment.textContent).toContain("crash.log");
+
+    // Upload a new file via ChatInput's hidden file input and submit attachment-only.
+    const fileInput = screen.getByTestId(
+      "error-thread-file",
+    ) as HTMLInputElement;
+    fireEvent.change(fileInput, {
+      target: {
+        files: [new File(["trace"], "stack.txt", { type: "text/plain" })],
+      },
+    });
+
+    await waitFor(() =>
+      expect(links.calls).toContain("uploadProjectErrorAttachment"),
+    );
+    expect(screen.getByText("stack.txt")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+    await waitFor(() =>
+      expect(links.calls).toContain("createProjectErrorComment"),
+    );
+    expect(
+      links.args.find((it) => it.name === "createProjectErrorComment")?.args,
+    ).toEqual([
+      {
+        params: { projectId: 1, errorId: 42 },
+        body: { body: "", attachments: [FILE_ID] },
+      },
+    ]);
+  });
 });

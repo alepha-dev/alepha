@@ -21,6 +21,7 @@ import {
 import type { ProjectError } from "../entities/projectErrors.ts";
 import { projectErrorThreadEntrySchema } from "../schemas/projectErrorThreadEntrySchema.ts";
 import { projectErrorThreadJobSchema } from "../schemas/projectErrorThreadJobSchema.ts";
+import { DeployBuckets } from "../services/DeployBuckets.ts";
 import { ProjectErrorAccess } from "../services/ProjectErrorAccess.ts";
 import { ProjectErrorKinds } from "../services/ProjectErrorKinds.ts";
 import { ProjectErrorThread } from "../services/ProjectErrorThread.ts";
@@ -82,6 +83,37 @@ export class ProjectErrorThreadController {
     },
   });
 
+  uploadProjectErrorAttachment = $action({
+    use: [
+      $ownsProject({
+        requires: "error:read",
+        param: "projectId",
+        capability: { key: "ship", action: "attach files to an error comment" },
+      }),
+    ],
+    method: "POST",
+    path: "/projects/:projectId/errors/attachments",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+      }),
+      body: z.object({
+        file: z.file({
+          maxBytes: DeployBuckets.ERROR_ATTACHMENT_MAX_SIZE_MB * 1024 * 1024,
+        }),
+      }),
+      response: z.object({
+        id: z.uuid(),
+        url: z.string(),
+        name: z.string(),
+        size: z.number(),
+        mimeType: z.string(),
+      }),
+    },
+    handler: async ({ body, user }) =>
+      this.thread.uploadAttachment(body.file, user),
+  });
+
   createProjectErrorComment = $action({
     use: [
       $ownsProject({
@@ -98,7 +130,8 @@ export class ProjectErrorThreadController {
         errorId: z.integer(),
       }),
       body: z.object({
-        body: z.string().min(1).meta({ size: "rich" }),
+        body: z.string().meta({ size: "rich" }),
+        attachments: z.array(z.uuid()).max(10).optional(),
         /**
          * Set by `error_comment_add` and by `lore error comment --as`, and
          * by nothing else: a comment with no `source` is one a person typed.
@@ -110,30 +143,35 @@ export class ProjectErrorThreadController {
     handler: async ({ params, body, user }) => {
       const error = await this.access.load(params.projectId, params.errorId);
       await this.access.assertAgentMayRead(error, user);
-      if (!body.body.trim()) {
-        throw new BadRequestError("A comment needs a body");
+      const attachments = [...new Set(body.attachments ?? [])];
+      if (!body.body.trim() && attachments.length === 0) {
+        throw new BadRequestError("A comment needs a body or an attachment");
       }
+      await this.thread.assertAttachmentsBelongToUser(attachments, user.id);
       const comment = await this.comments.add({
         type: ProjectErrorThread.SUBJECT,
         projectId: params.projectId,
         subjectId: error.id,
         authorId: user.id,
         body: body.body,
+        ...(attachments.length > 0 ? { attachments } : {}),
         source: body.source,
       });
       // After the write, and never thrown: a comment that saved does not
       // fail on a message. Over MCP the author is the key's owner, so only
       // `source` says an agent wrote it, and only then may its own owner be
       // reached (#Q2348).
-      await this.mentions.notify({
-        subject: this.mentionSubject(error),
-        authorId: user.id,
-        body: body.body,
-        agent:
-          body.source?.kind === "mcp"
-            ? { client: body.source.client }
-            : undefined,
-      });
+      if (body.body.trim()) {
+        await this.mentions.notify({
+          subject: this.mentionSubject(error),
+          authorId: user.id,
+          body: body.body,
+          agent:
+            body.source?.kind === "mcp"
+              ? { client: body.source.client }
+              : undefined,
+        });
+      }
       return await this.thread.entryOf(comment);
     },
   });

@@ -4,7 +4,6 @@ import {
   displayName,
   CollapsibleBlock,
   formatReference,
-  preloadMarkdownEditor,
   PinnedPromptsButton,
   useProjectUsers,
 } from "@lore/core/web";
@@ -121,14 +120,6 @@ const QuestView = (props: QuestViewProps) => {
     setQuest(props.quest);
   }
   useQuestAiContext(quest);
-
-  // The Discussion's composer is a `LoreEditor` now (#Q2014), so the
-  // CodeMirror chunk is needed on this page where the read-only description
-  // never asked for it. Warmed on mount rather than paid at the first click
-  // in the composer, the same way `FolioWorkspaceShell` warms it.
-  useEffect(() => {
-    preloadMarkdownEditor();
-  }, []);
 
   // Pull predecessor + dependents whenever the quest identity flips
   // (route change or duplicate spawn). Cheap — at most a few rows.

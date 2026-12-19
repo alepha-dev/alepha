@@ -4,7 +4,6 @@ import { expect, test } from "./_fixtures.ts";
 import {
   apiPost,
   createProjectViaWizard,
-  fillMarkdownEditor,
   newUserContext,
   registerAndVerify,
 } from "./_helpers.ts";
@@ -272,9 +271,11 @@ test.describe("Quest comments", () => {
     const answer = page.getByRole("button", { name: /^answer$/i });
     await expect(answer).toBeVisible();
 
-    await fillMarkdownEditor(page, "Take the second option.");
+    const composer = page.getByTestId("discussion-composer-input");
+    await composer.fill("Take the second option.");
     await answer.click();
 
+    await expect(composer).toHaveValue("", { timeout: 10_000 });
     await expect(page.getByText("Take the second option.")).toBeVisible();
     // The tag is gone, so the page stops offering Answer.
     await expect(answer).toHaveCount(0);
@@ -337,35 +338,19 @@ test.describe("Quest comments", () => {
     await page.waitForLoadState("networkidle");
 
     await test.step("type and send", async () => {
-      // ⚠️ Through `fillMarkdownEditor`, not `fill` on a textbox. The composer
-      // is a `LoreEditor` since #Q2014, so the target is CodeMirror's
-      // contenteditable - `fill` on it does nothing and `toHaveValue` reads
-      // undefined, both silently.
-      //
-      // `nth = 0`, and that is worth stating: the quest DESCRIPTION is read
-      // only here, rendered through `LoreViewer`, so it mounts no editor at
-      // all - the composer is the page's only one.
-      await fillMarkdownEditor(
-        page,
-        `Blocked by #Q${other.shortId}, see there.`,
-      );
+      const composer = page.getByTestId("discussion-composer-input");
+      await composer.fill(`Blocked by #Q${other.shortId}, see there.`);
       await page.getByRole("button", { name: /^comment$/i }).click();
 
+      // The composer empties once the post lands, so a second comment does not
+      // start from the first and `getByText` below matches only the feed.
+      await expect(composer).toHaveValue("", {
+        timeout: 10_000,
+      });
       // The feed takes the posted comment without a reload. Assert on the
       // tail, not the `#N`: once the reference resolves it is replaced by a
       // link carrying the target quest's title, so the `#` is gone.
       await expect(page.getByText(/see there/)).toBeVisible({
-        timeout: 10_000,
-      });
-      // The composer empties, so a second comment does not start from the
-      // first.
-      //
-      // ⚠️ Asserted through the PLACEHOLDER, not through empty text.
-      // CodeMirror renders its placeholder as a child of `.cm-content`, so
-      // `toHaveText("")` reads the placeholder string back and fails on an
-      // editor that is in fact empty. `.cm-placeholder` exists only while it
-      // is.
-      await expect(page.locator(".lore-md-edit .cm-placeholder")).toBeVisible({
         timeout: 10_000,
       });
     });

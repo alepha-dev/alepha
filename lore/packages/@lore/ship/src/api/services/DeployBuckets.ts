@@ -13,6 +13,18 @@ import { ArtifactService } from "./ArtifactService.ts";
  * reach their bucket through this class.
  */
 export class DeployBuckets {
+  public static readonly ERROR_ATTACHMENT_BUCKET = "error-attachments";
+  public static readonly ERROR_ATTACHMENT_MAX_SIZE_MB = 10;
+
+  /**
+   * Bucket for files attached to error thread comments (#Q5719).
+   */
+  public readonly errorAttachments = $storage({
+    name: DeployBuckets.ERROR_ATTACHMENT_BUCKET,
+    description: "Error thread comment attachments",
+    maxSize: DeployBuckets.ERROR_ATTACHMENT_MAX_SIZE_MB,
+  });
+
   /**
    * Where the tarballs live.
    *

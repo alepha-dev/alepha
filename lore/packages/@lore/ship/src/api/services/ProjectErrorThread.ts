@@ -8,8 +8,11 @@ import {
 import type { Comment } from "@lore/core/schemas";
 import { displayName } from "@lore/core/schemas";
 import { $inject } from "alepha";
+import { files } from "alepha/api/files";
 import { users } from "alepha/api/users";
 import { $repository, DatabaseProvider } from "alepha/orm";
+import type { UserAccountToken } from "alepha/security";
+import { BadRequestError } from "alepha/server";
 
 import {
   type ProjectErrorEvent,
@@ -19,6 +22,7 @@ import type { ProjectError } from "../entities/projectErrors.ts";
 import type { ProjectErrorEventKind } from "../schemas/projectErrorEventKindSchema.ts";
 import type { ProjectErrorThreadEntry } from "../schemas/projectErrorThreadEntrySchema.ts";
 import type { ProjectErrorThreadJob } from "../schemas/projectErrorThreadJobSchema.ts";
+import { DeployBuckets } from "./DeployBuckets.ts";
 import { ProjectErrorAccess } from "./ProjectErrorAccess.ts";
 
 /**
@@ -42,8 +46,10 @@ export class ProjectErrorThread {
   protected readonly access = $inject(ProjectErrorAccess);
   protected readonly bestEffort = $inject(BestEffort);
   protected readonly resources = $inject(ResourceRegistry);
+  protected readonly buckets = $inject(DeployBuckets);
   protected readonly events = $repository(projectErrorEvents);
   protected readonly users = $repository(users);
+  protected readonly fileRepo = $repository(files);
 
   constructor() {
     // `load` is the cross-project guard of every comment written here: the
@@ -167,9 +173,56 @@ export class ProjectErrorThread {
   }
 
   /**
+   * Upload a file into Ship's error-comment attachment bucket (#Q5719).
+   */
+  public async uploadAttachment(
+    file: File,
+    user: UserAccountToken,
+  ): Promise<{
+    id: string;
+    url: string;
+    name: string;
+    size: number;
+    mimeType: string;
+  }> {
+    const stored = await this.buckets.errorAttachments.upload(file, { user });
+    return {
+      id: stored.id,
+      url: `/api/files/${stored.id}`,
+      name: stored.name,
+      size: stored.size,
+      mimeType: stored.mimeType,
+    };
+  }
+
+  /**
+   * Every id names a file the caller uploaded into the error-attachments
+   * bucket: nobody attaches someone else's file by guessing its id (#Q5719).
+   */
+  public async assertAttachmentsBelongToUser(
+    ids: string[],
+    userId: string,
+  ): Promise<void> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return;
+    const found = await this.fileRepo.findMany({
+      where: {
+        id: { inArray: unique },
+        creator: { eq: userId },
+        bucket: { eq: DeployBuckets.ERROR_ATTACHMENT_BUCKET },
+      },
+      columns: ["id"],
+    });
+    if (found.length !== unique.length) {
+      throw new BadRequestError("One or more attachments are invalid");
+    }
+  }
+
+  /**
    * The thread, oldest first: the error's comments and its events, two
    * statements issued together and merged by time, never one per entry.
-   * The names and the quests they point at are one statement each.
+   * The names, attachment metadata, and quests they point at are one statement
+   * each.
    */
   public async list(
     error: ProjectError,
@@ -191,7 +244,7 @@ export class ProjectErrorThread {
         ],
       }),
     ]);
-    const [names, quests] = await Promise.all([
+    const [names, quests, attachmentMap] = await Promise.all([
       this.names([
         ...comments.map((comment) => comment.authorId),
         ...events.map((event) => event.actorId),
@@ -202,10 +255,13 @@ export class ProjectErrorThread {
             events.map((event) => event.questId),
           )
         : new Map<number, { shortId: number; title: string }>(),
+      this.attachmentsOf(comments),
     ]);
     return [
       ...events.map((event) => this.eventEntry(event, names, quests)),
-      ...comments.map((comment) => this.commentEntry(comment, names)),
+      ...comments.map((comment) =>
+        this.commentEntry(comment, names, attachmentMap),
+      ),
     ].sort(
       (a, b) =>
         Date.parse(a.at) - Date.parse(b.at) ||
@@ -253,7 +309,11 @@ export class ProjectErrorThread {
    * One comment as the thread shows it.
    */
   public async entryOf(comment: Comment): Promise<ProjectErrorThreadEntry> {
-    return this.commentEntry(comment, await this.names([comment.authorId]));
+    const [names, attachmentMap] = await Promise.all([
+      this.names([comment.authorId]),
+      this.attachmentsOf([comment]),
+    ]);
+    return this.commentEntry(comment, names, attachmentMap);
   }
 
   /**
@@ -274,16 +334,59 @@ export class ProjectErrorThread {
   protected commentEntry(
     comment: Comment,
     names: Map<string, string>,
+    attachmentMap: Map<
+      string,
+      { id: string; name: string; url: string; mimeType: string; size: number }
+    >,
   ): ProjectErrorThreadEntry {
+    const attachments = comment.attachments ?? [];
+    const attachmentUrls = attachments.flatMap((id) => {
+      const file = attachmentMap.get(id);
+      return file ? [file] : [];
+    });
     return {
       type: "comment",
       id: comment.id,
       at: comment.createdAt,
       ...this.who(comment.authorId, names),
       body: comment.body,
+      ...(attachments.length > 0 ? { attachments, attachmentUrls } : {}),
       ...(comment.editedAt ? { editedAt: comment.editedAt } : {}),
       ...(comment.source ? { source: comment.source } : {}),
     };
+  }
+
+  protected async attachmentsOf(comments: readonly Comment[]) {
+    const fileIds = [
+      ...new Set(comments.flatMap((comment) => comment.attachments ?? [])),
+    ];
+    if (fileIds.length === 0) {
+      return new Map<
+        string,
+        {
+          id: string;
+          name: string;
+          url: string;
+          mimeType: string;
+          size: number;
+        }
+      >();
+    }
+    const found = await this.fileRepo.findMany({
+      where: { id: { inArray: fileIds } },
+    });
+    return new Map(
+      found.map((file) => [
+        file.id,
+        {
+          id: file.id,
+          name: file.name,
+          url: `/api/files/${file.id}`,
+          mimeType: file.mimeType,
+          size: file.size,
+        },
+      ]),
+    );
   }
 
   protected eventEntry(
