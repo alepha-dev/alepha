@@ -390,7 +390,7 @@ describe("DashboardCard", () => {
       // Hidden at phone width (`< sm`), positioned on outer edges clear of padding/scrollbars.
       expect(bottom.className).toContain("hidden");
       expect(bottom.className).toContain("sm:flex");
-      expect(right.className).toContain("-right-1");
+      expect(right.className).toContain("-right-2");
       expect(corner.className).toContain("-right-1");
       expect(corner.className).toContain("-bottom-1");
 
@@ -614,6 +614,124 @@ describe("DashboardCard", () => {
         clientY: 380,
       });
       expect(calls).toHaveLength(0);
+    });
+  });
+
+  describe("edge-aligned scrollbar layout (#Q5659)", () => {
+    it("moves horizontal padding off the outer tile and places scrollable bodies flush against the 1px right border", async ({
+      expect,
+    }) => {
+      alepha = Alepha.create().with(AlephaReactRouter).with(AlephaReactI18n);
+      alepha.inject(I18n);
+      await alepha.start();
+      await alepha.inject(I18nProvider).setLang("en");
+
+      render(
+        <AlephaContext.Provider value={alepha}>
+          <DashboardCard
+            card={{ ...card, metric: "recentActivity" }}
+            presentation="feed"
+            value={{
+              cardId: 1,
+              ok: true,
+              detail: {},
+              scopeNames: [],
+              link: {
+                route: "projectActivity",
+                params: { projectSlug: "acme" },
+              },
+              rows: [
+                {
+                  id: "#Q1",
+                  title: "Shipped feature",
+                  at: "2026-12-18T10:00:00Z",
+                },
+                { id: "#Q2", title: "Fixed bug", at: "2026-12-18T11:00:00Z" },
+              ],
+            }}
+            labelKey="dashboard.metric.recentActivity"
+            icon="activity"
+            canEdit={true}
+            onResize={noop}
+            armed={false}
+            dragging={false}
+            over={false}
+            onArm={noop}
+            onDisarm={noop}
+            onDragStart={noop}
+            onDragOver={noop}
+            onDrop={noop}
+            onDragEnd={noop}
+            onChangeScope={noop}
+            onDuplicate={noop}
+            onRemove={noop}
+          />
+        </AlephaContext.Provider>,
+      );
+
+      const cardEl = screen.getByTestId("dashboard-card");
+      const list = screen.getByTestId("tile-rows");
+      const seeAll = screen.getByTestId("dashboard-card-open");
+      const rightHandle = screen.getByTestId("dashboard-card-resize-right");
+
+      expect(cardEl.className).toContain("py-3.5");
+      expect(cardEl.className).not.toContain(" p-3.5");
+      expect(list.parentElement?.className).toContain("pr-px");
+      expect(list.parentElement?.className).not.toContain("px-3.5");
+      expect(list.className).toContain("pl-3.5");
+      expect(list.className).toContain("pr-[13px]");
+      expect(seeAll.className).toContain("mx-3.5");
+      // Right resize handle sits outside the tile in the grid gutter so it
+      // never steals pointer events from the edge-aligned scrollbar.
+      expect(rightHandle.className).toContain("-right-2");
+      expect(rightHandle.className).toContain("w-2");
+    });
+
+    it("keeps 14px horizontal inset on non-scrollable tile bodies", async ({
+      expect,
+    }) => {
+      alepha = Alepha.create().with(AlephaReactRouter).with(AlephaReactI18n);
+      alepha.inject(I18n);
+      await alepha.start();
+      await alepha.inject(I18nProvider).setLang("en");
+
+      render(
+        <AlephaContext.Provider value={alepha}>
+          <DashboardCard
+            card={card}
+            value={{
+              cardId: 1,
+              ok: true,
+              value: 42,
+              detail: {},
+              scopeNames: [],
+              link: {
+                route: "projectQuests",
+                params: { projectSlug: "acme" },
+              },
+            }}
+            labelKey="dashboard.metric.activeQuests"
+            icon="list-todo"
+            canEdit={false}
+            armed={false}
+            dragging={false}
+            over={false}
+            onArm={noop}
+            onDisarm={noop}
+            onDragStart={noop}
+            onDragOver={noop}
+            onDrop={noop}
+            onDragEnd={noop}
+            onChangeScope={noop}
+            onDuplicate={noop}
+            onRemove={noop}
+          />
+        </AlephaContext.Provider>,
+      );
+
+      const openBtn = screen.getByTestId("dashboard-card-open");
+      expect(openBtn.className).toContain("px-3.5");
+      expect(openBtn.className).not.toContain("pr-px");
     });
   });
 });

@@ -123,6 +123,13 @@ const DashboardTileBody = (props: DashboardTileBodyProps) => {
   const footer = (
     <DashboardCardFooter metric={props.card.metric} value={value} />
   );
+  const insetFooter = (
+    <DashboardCardFooter
+      metric={props.card.metric}
+      value={value}
+      className="px-3.5"
+    />
+  );
 
   switch (presentation) {
     case "trend":
@@ -159,14 +166,14 @@ const DashboardTileBody = (props: DashboardTileBodyProps) => {
       return (
         <>
           <DashboardTileStatus rows={value.rows ?? []} />
-          {footer}
+          {insetFooter}
         </>
       );
     case "table":
       return (
         <>
           <DashboardTileTable value={value} />
-          {footer}
+          {insetFooter}
         </>
       );
     case "list":
@@ -174,7 +181,7 @@ const DashboardTileBody = (props: DashboardTileBodyProps) => {
       return (
         <>
           <ul
-            className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto"
+            className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto pr-[13px] pl-3.5"
             data-testid="tile-rows"
           >
             {(value.rows ?? []).map((row, index) => (
@@ -185,7 +192,7 @@ const DashboardTileBody = (props: DashboardTileBodyProps) => {
               />
             ))}
           </ul>
-          {footer}
+          {insetFooter}
         </>
       );
     default:

@@ -20,7 +20,7 @@ const DashboardTileStatus = (props: DashboardTileStatusProps) => {
   const { tr, l } = useI18n();
   return (
     <ul
-      className="flex min-h-0 w-full min-w-0 flex-1 flex-wrap content-start gap-1.5 overflow-x-hidden overflow-y-auto"
+      className="flex min-h-0 w-full min-w-0 flex-1 flex-wrap content-start gap-1.5 overflow-x-hidden overflow-y-auto pr-[13px] pl-3.5"
       data-testid="tile-status"
     >
       {props.rows.map((row) => (

@@ -25,7 +25,7 @@ const DashboardTileTable = (props: DashboardTileTableProps) => {
 
   return (
     <div
-      className="min-h-0 w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
+      className="min-h-0 w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto pr-[13px] pl-3.5"
       data-testid="tile-table"
     >
       <table className="w-full table-fixed border-collapse text-[12px]">
