@@ -71,6 +71,7 @@ export class CodeCommitIndex {
   protected readonly commits = $repository(codeCommits);
   protected readonly parents = $repository(codeCommitParents);
   protected readonly paths = $repository(codeCommitPaths);
+  protected readonly activeWalks = new Map<number, Promise<unknown>>();
 
   /**
    * The commits reachable from `head` and not from `base` (`base..head`),
@@ -244,8 +245,35 @@ export class CodeCommitIndex {
    * Index the commits reachable from `seeds` that the index lacks, at most
    * `budget` of them, newest-discovered first. Answers how many it wrote
    * and whether any are left (the frontier, or a seed it did not reach).
+   *
+   * Serialized per repository in-process so concurrent walks (e.g. a push
+   * beside the backfill job) never observe each other's mid-chain commits
+   * and return early with an unindexed tail (#Q5669).
    */
   public async walk(
+    repository: CodeRepository,
+    seeds: string[],
+    budget: number,
+  ): Promise<{ indexed: number; remaining: boolean }> {
+    const previous = this.activeWalks.get(repository.id) ?? Promise.resolve();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const next = previous.catch(() => undefined).then(() => gate);
+    this.activeWalks.set(repository.id, next);
+    await previous.catch(() => undefined);
+    try {
+      return await this.runWalk(repository, seeds, budget);
+    } finally {
+      release();
+      if (this.activeWalks.get(repository.id) === next) {
+        this.activeWalks.delete(repository.id);
+      }
+    }
+  }
+
+  protected async runWalk(
     repository: CodeRepository,
     seeds: string[],
     budget: number,

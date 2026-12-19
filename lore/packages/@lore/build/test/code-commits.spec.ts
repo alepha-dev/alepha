@@ -3,7 +3,11 @@ import { users } from "alepha/api/users";
 import { $repository } from "alepha/orm";
 import { afterEach, describe, it } from "vitest";
 
-import { CodeBrowserController, CodeCommitIndex } from "../src/api/index.ts";
+import {
+  CodeBrowserController,
+  CodeCommitIndex,
+  CodeIndexJobs,
+} from "../src/api/index.ts";
 import { bootCodeRepo, type CodeRepoContext } from "./fixtures/codeRepo.ts";
 
 /**
@@ -55,11 +59,18 @@ describe("code browser: commits", () => {
         );
       });
 
+    const started: number[] = [];
+    const jobs = ctx.alepha.inject(CodeIndexJobs);
+    jobs.start = async (id: number) => {
+      started.push(id);
+    };
+
     const indexing = await api().getCodeLog.fetch(
       { params: params(), query: { at: "main" } },
       as(),
     );
     expect(indexing.data).toMatchObject({ indexing: true, commits: [] });
+    expect(started).toEqual([ctx.repository.id]);
 
     await ctx.alepha.inject(CodeCommitIndex).walk(ctx.repository, [docs], 100);
     const first = (
