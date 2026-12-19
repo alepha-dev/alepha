@@ -1,4 +1,5 @@
 import { TooltipProvider } from "@alepha/ui";
+import { AiChatPanel, type UseAiChat } from "@alepha/ui/ai";
 import {
   cleanup,
   fireEvent,
@@ -187,5 +188,63 @@ describe("Agents workspace layout (#Q5420, #Q5579)", () => {
       const tip = document.querySelector('[data-slot="tooltip-content"]');
       expect(tip?.textContent).toBeTruthy();
     });
+  });
+
+  it("renders AgentsWorkspace AiChatPanel with full-height scrollbar container, bottom spacing, and hover-only Copy button (#Q5662)", () => {
+    const chat: UseAiChat = {
+      conversationId: "conv-1",
+      items: [
+        { id: "u-1", role: "user", content: "Summarize status" },
+        { id: "a-1", role: "assistant", content: "All checks green." },
+      ],
+      streaming: "",
+      loading: false,
+      answering: false,
+      activity: undefined,
+      pending: undefined,
+      error: undefined,
+      send: async () => ({ ok: true as const, value: undefined }),
+      start: async () => ({ ok: true as const, value: undefined }),
+      stop: () => {},
+      approve: async () => ({ ok: true as const, value: undefined }),
+      deny: async () => ({ ok: true as const, value: undefined }),
+      open: async () => ({ ok: true as const, value: undefined }),
+    };
+
+    wrap(
+      <AgentsWorkspace
+        title="Check CI status"
+        inspectorOpen={false}
+        onToggleInspector={vi.fn()}
+        onFloat={vi.fn()}
+        floatLabel="Float over project"
+        openInspectorLabel="Show session details"
+        center={
+          <AiChatPanel
+            chat={chat}
+            onClose={vi.fn()}
+            maximized
+            hideHeader
+            renderMessageActions={(item) => (
+              <AssistantMessageActions content={item.content} />
+            )}
+          />
+        }
+        inspector={<div>Inspector</div>}
+      />,
+    );
+
+    const thread = screen.getByTestId("ai-chat-thread");
+    const inner = screen.getByTestId("ai-chat-thread-inner");
+    const band = screen.getByTestId("ai-chat-composer-band");
+    const actions = screen.getByTestId("ai-chat-message-actions");
+
+    expect(thread.contains(band)).toBe(true);
+    expect(band.className).toContain("sticky");
+    expect(band.className).toContain("bottom-0");
+    expect(inner.className).toContain("pb-10");
+    expect(actions.className).toContain("opacity-0");
+    expect(actions.className).toContain("group-hover/message:opacity-100");
+    expect(screen.getByTestId("assistant-action-copy")).toBeTruthy();
   });
 });
