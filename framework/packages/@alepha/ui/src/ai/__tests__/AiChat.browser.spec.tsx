@@ -1934,4 +1934,71 @@ describe("AiChat", () => {
     expect(band.className.split(/\s+/)).not.toContain("border-t");
     expect(band.className).not.toContain("border-border");
   });
+
+  it("places the sticky composer inside the full-height scroll thread, adds bottom breathing room, and reveals message actions on hover/focus (#Q5662)", async () => {
+    const { view, say } = await mount(
+      (links) => {
+        links.streams.push([
+          { type: "conversation", conversationId },
+          { type: "text", text: "Here is the summary." },
+          { type: "end", reason: "stop" },
+        ]);
+      },
+      {
+        emptyCentered: true,
+        renderMessageActions: () => (
+          <button type="button" data-testid="custom-copy">
+            Copy
+          </button>
+        ),
+      },
+      FloatLayout,
+    );
+
+    const floatCard = await view.findByTestId("ai-chat-float");
+    expect(floatCard.className).toContain("[--ai-chat-surface:var(--card)]");
+    expect(floatCard.className).toContain(
+      "dark:[--ai-chat-surface:color-mix(in_oklch,var(--card),white_6%)]",
+    );
+
+    const thread = view.getByTestId("ai-chat-thread");
+    const inner = view.getByTestId("ai-chat-thread-inner");
+    const band = view.getByTestId("ai-chat-composer-band");
+
+    // Composer sits inside the scroll container as a sticky footer so the
+    // vertical scrollbar reaches the bottom of the chat pane.
+    expect(thread.contains(band)).toBe(true);
+    expect(band.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["sticky", "bottom-0", "mt-auto", "shrink-0"]),
+    );
+    expect(band.className).toContain(
+      "bg-[var(--ai-chat-surface,var(--background))]",
+    );
+    expect(inner.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["grow", "shrink-0", "pb-4"]),
+    );
+
+    await say("hello");
+    await view.findByText("Here is the summary.");
+
+    // Non-empty threads get generous bottom spacing above the composer.
+    expect(inner.className.split(/\s+/)).toContain("pb-10");
+
+    // Assistant message actions stay in the DOM to reserve height, hidden
+    // until hover or keyboard focus-within on the assistant message block.
+    const assistant = view.getByTestId("ai-chat-assistant");
+    const actions = view.getByTestId("ai-chat-message-actions");
+    expect(assistant.className.split(/\s+/)).toContain("group/message");
+    expect(actions.className.split(/\s+/)).toEqual(
+      expect.arrayContaining([
+        "opacity-0",
+        "pointer-events-none",
+        "group-hover/message:opacity-100",
+        "group-hover/message:pointer-events-auto",
+        "group-focus-within/message:opacity-100",
+        "group-focus-within/message:pointer-events-auto",
+      ]),
+    );
+    expect(within(actions).getByTestId("custom-copy")).toBeTruthy();
+  });
 });

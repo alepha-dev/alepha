@@ -144,7 +144,7 @@ export const AiChatMessage = (props: AiChatMessageProps) => {
   return (
     <div
       data-testid="ai-chat-assistant"
-      className="me-4 max-w-[calc(100%-1rem)] min-w-0 self-start text-sm leading-relaxed break-words"
+      className="group/message me-4 max-w-[calc(100%-1rem)] min-w-0 self-start text-sm leading-relaxed break-words"
     >
       {item.content ? (
         props.renderContent ? (
@@ -181,7 +181,7 @@ export const AiChatMessage = (props: AiChatMessageProps) => {
       {item.content && props.renderActions ? (
         <div
           data-testid="ai-chat-message-actions"
-          className="mt-1.5 flex items-center gap-1"
+          className="pointer-events-none mt-1.5 flex items-center gap-1 opacity-0 transition-opacity group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100 group-hover/message:pointer-events-auto group-hover/message:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100"
         >
           {props.renderActions(item)}
         </div>
