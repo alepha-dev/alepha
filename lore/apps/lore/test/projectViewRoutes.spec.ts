@@ -139,6 +139,14 @@ describe("projectViewRoutes", () => {
     expect(SECTION_HREF_ROUTES.projectActivity).toBeUndefined();
   });
 
+  it("keeps Chat and Agents section crumbs inert so only the project root links (#Q5637)", () => {
+    expect(SECTION_HREF_ROUTES.projectChat).toBeUndefined();
+    expect(SECTION_HREF_ROUTES.projectChatRoom).toBeUndefined();
+    expect(SECTION_HREF_ROUTES.projectAgents).toBeUndefined();
+    expect(SECTION_HREF_ROUTES.projectAgentNew).toBeUndefined();
+    expect(SECTION_HREF_ROUTES.projectAgentConversation).toBeUndefined();
+  });
+
   /**
    * ⚠️ **The net that did not exist.** This spec walked `projectApp` and
    * `projectReports` and nothing else, so a `$page` added under the `project`

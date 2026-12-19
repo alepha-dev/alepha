@@ -338,17 +338,19 @@ export const AppShell = (props: AppShellProps) => {
               return (
                 <Fragment key={i}>
                   <BreadcrumbItem className="min-w-0">
-                    {last || !crumb.href ? (
+                    {last ? (
                       <BreadcrumbPage className="truncate">
                         {crumb.label}
                       </BreadcrumbPage>
-                    ) : (
+                    ) : crumb.href ? (
                       <BreadcrumbLink
                         className="truncate"
                         render={<Link href={crumb.href} />}
                       >
                         {crumb.label}
                       </BreadcrumbLink>
+                    ) : (
+                      <span className="truncate">{crumb.label}</span>
                     )}
                   </BreadcrumbItem>
                   {!last && <BreadcrumbSeparator className="shrink-0" />}
