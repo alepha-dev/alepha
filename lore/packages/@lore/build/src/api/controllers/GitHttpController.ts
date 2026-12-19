@@ -1,4 +1,4 @@
-import { ProjectLimits } from "@lore/core/api";
+import { GitPushGuardRegistry, ProjectLimits } from "@lore/core/api";
 import { $inject, type StreamLike, z } from "alepha";
 import {
   $route,
@@ -26,6 +26,7 @@ export class GitHttpController {
   protected readonly backend = $inject(GitBackend);
   protected readonly receivePack = $inject(GitReceivePack);
   protected readonly limits = $inject(ProjectLimits);
+  protected readonly pushGuards = $inject(GitPushGuardRegistry);
   protected readonly pushes = $inject(CodePushRecorder);
 
   protected static readonly GIT_PROTOCOL = /^[A-Za-z0-9=:.,_-]{1,128}$/;
@@ -176,9 +177,12 @@ export class GitHttpController {
         pushOptions: inspected.pushOptions,
       };
       const refusal = await this.refusalOf(
+        repository.projectId,
+        String(repository.id),
         repository.backendRef,
         repository.defaultBranch,
         inspected.commands,
+        decision.user?.id,
       );
       if (refusal) {
         await this.drain(body);
@@ -240,9 +244,12 @@ export class GitHttpController {
   }
 
   protected async refusalOf(
+    projectId: number,
+    repositoryId: string,
     ref: string,
     defaultBranch: string,
-    commands: Array<{ newId: string; ref: string }>,
+    commands: Array<{ oldId: string; newId: string; ref: string }>,
+    userId?: string,
   ): Promise<string | undefined> {
     if (
       commands.some(
@@ -262,6 +269,14 @@ export class GitHttpController {
     ) {
       return `the default branch ${defaultBranch} cannot be deleted`;
     }
+    const guardRefusal = await this.pushGuards.check({
+      projectId,
+      repositoryId,
+      defaultBranch,
+      commands,
+      userId,
+    });
+    if (guardRefusal) return guardRefusal;
     const info = await this.backend.info(ref);
     const max = await this.limits.maxRepositorySizeBytes();
     if (info?.sizeBytes !== undefined && info.sizeBytes > max) {

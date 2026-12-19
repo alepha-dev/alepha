@@ -123,6 +123,7 @@ import { CodeForgeRegistry } from "./services/CodeForgeRegistry.ts";
 import { CodeRepositoryService } from "./services/CodeRepositoryService.ts";
 import { CommentService } from "./services/CommentService.ts";
 import { CommitReferenceRegistry } from "./services/CommitReferenceRegistry.ts";
+import { GitPushGuardRegistry } from "./services/GitPushGuardRegistry.ts";
 import { CopilotQuotaProbe } from "./services/CopilotQuotaProbe.ts";
 import { CoreBuckets } from "./services/CoreBuckets.ts";
 import { CoreDashboard } from "./services/CoreDashboard.ts";
@@ -569,6 +570,7 @@ export const LoreCoreApi = $module({
     // Commits a push names a quest in (#Q3945): Plan records, Build calls.
     ChannelRoomRegistry,
     CommitReferenceRegistry,
+    GitPushGuardRegistry,
     PullRequestCarrierRegistry,
     McpProjectScope,
     ProjectLimits,
@@ -964,6 +966,14 @@ export {
   type CommitReferenceResult,
   CommitReferenceRegistry,
 } from "./services/CommitReferenceRegistry.ts";
+export {
+  type GitPushGuard,
+  type GitPushGuardInput,
+  GitPushGuardRegistry,
+  type QuestFlowBranchTarget,
+  parseQuestFlowBranch,
+  questFlowBranchOf,
+} from "./services/GitPushGuardRegistry.ts";
 export {
   type PullRequestCarrierEpic,
   type PullRequestCarrierQuest,

@@ -96,6 +96,11 @@ export {
   type ReviewPolicy,
 } from "../api/schemas/reviewPolicy.ts";
 export {
+  type QuestFlowBranchTarget,
+  parseQuestFlowBranch,
+  questFlowBranchOf,
+} from "../api/services/GitPushGuardRegistry.ts";
+export {
   type LinkSourceKind,
   linkSourceKindSchema,
 } from "../api/schemas/linkSourceKindSchema.ts";

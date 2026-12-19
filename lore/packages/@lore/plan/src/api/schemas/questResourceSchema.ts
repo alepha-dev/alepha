@@ -57,6 +57,11 @@ const questMetadataSchema = z.object({
    * an empty list is "on no copy whose set is known", never "not live".
    */
   live: z.array(questLiveCopySchema).optional(),
+  /**
+   * Canonical Quest Flow branch (`q/<shortId>` for a loose quest; absent on
+   * epic quests which share `e/<epicNumber>` on their epic).
+   */
+  branch: z.string().optional(),
 });
 
 /**
