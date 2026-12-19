@@ -16,6 +16,7 @@ import { LinkProvider } from "alepha/server/links";
 import { describe, it } from "vitest";
 
 import type { EpicReviewAnswer } from "../../../../../api/schemas/epicReviewAnswerSchema.ts";
+import type { EpicReviewItemResource } from "../../../../../api/schemas/epicReviewItemResourceSchema.ts";
 import type { EpicReviewsResult } from "../../../../../api/schemas/epicReviewsResultSchema.ts";
 import { PlanI18n } from "../../../services/PlanI18n.ts";
 import ProjectEpicReview from "./ProjectEpicReview.tsx";
@@ -107,8 +108,8 @@ describe("ProjectEpicReview", () => {
     props: {
       writable?: boolean;
       reviews?: EpicReviewsResult | null;
-      apply?: boolean;
-      applyBusy?: boolean;
+      discuss?: boolean;
+      discussBusy?: boolean;
     } = {},
   ) => {
     const alepha = Alepha.create()
@@ -131,7 +132,7 @@ describe("ProjectEpicReview", () => {
     );
 
     const answers: Array<[number, EpicReviewAnswer]> = [];
-    const applied: Array<[number, EpicReviewAnswer]> = [];
+    const discussed: EpicReviewItemResource[] = [];
     const tree = (
       next: {
         reviews?: EpicReviewsResult | null;
@@ -152,19 +153,19 @@ describe("ProjectEpicReview", () => {
             writable={props.writable ?? true}
             {...(next.answering ? { answering: next.answering } : {})}
             onAnswer={(number, answer) => answers.push([number, answer])}
-            {...(props.apply
+            {...(props.discuss
               ? {
-                  onApply: (number: number, answer: EpicReviewAnswer) =>
-                    applied.push([number, answer]),
+                  onDiscuss: (item: EpicReviewItemResource) =>
+                    discussed.push(item),
                 }
               : {})}
-            applyBusy={props.applyBusy === true}
+            discussBusy={props.discussBusy === true}
           />
         </DialogProvider>
       </AlephaContext.Provider>
     );
     const view = render(tree());
-    return { alepha, view, answers, applied, tree };
+    return { alepha, view, answers, discussed, tree };
   };
 
   it("lists the open question with its number, suggestions and pick", async ({
@@ -199,10 +200,15 @@ describe("ProjectEpicReview", () => {
     await alepha.stop();
   });
 
-  it("offers no apply without the assistant (#Q4845)", async ({ expect }) => {
+  it("hides Discuss with Lore when Agents are off and never shows Take/Write and apply (#Q5718)", async ({
+    expect,
+  }) => {
     const { alepha } = await mount();
 
     await screen.findByText("Open questions (1)");
+    expect(
+      screen.queryByRole("button", { name: "Discuss with Lore" }),
+    ).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Take this and apply" }),
     ).toBeNull();
@@ -213,54 +219,43 @@ describe("ProjectEpicReview", () => {
     await alepha.stop();
   });
 
-  it("applies a pick or a written answer through onApply, beside Take this (#Q4845)", async ({
+  it("shows a single Discuss with Lore button per open question when Agents are enabled without answering (#Q5718)", async ({
     expect,
   }) => {
-    const { alepha, answers, applied } = await mount({ apply: true });
+    const { alepha, answers, discussed } = await mount({ discuss: true });
 
-    const applies = await screen.findAllByRole("button", {
-      name: "Take this and apply",
+    const discussButtons = await screen.findAllByRole("button", {
+      name: "Discuss with Lore",
     });
-    expect(applies).toHaveLength(2);
+    expect(discussButtons).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: "Take this" })).toHaveLength(
       2,
     );
-    fireEvent.click(applies[0]!);
+    expect(
+      screen.queryByRole("button", { name: "Take this and apply" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Write and apply" }),
+    ).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Write and apply" }));
-    const field = await screen.findByRole("textbox");
-    fireEvent.change(field, { target: { value: "Two tables, split later." } });
-    fireEvent.click(screen.getByRole("button", { name: "Answer" }));
-
-    await waitFor(() =>
-      expect(applied).toEqual([
-        [1, { suggestion: 0 }],
-        [1, { answer: "Two tables, split later." }],
-      ]),
-    );
+    fireEvent.click(discussButtons[0]!);
+    expect(discussed).toHaveLength(1);
+    expect(discussed[0]!.number).toBe(1);
+    expect(discussed[0]!.title).toBe("Which table holds it?");
     expect(answers).toEqual([]);
 
     await alepha.stop();
   });
 
-  it("waits to apply while the assistant is busy, Take this still at hand (#Q4845)", async ({
+  it("disables Discuss with Lore while the assistant is busy while Take this stays enabled (#Q5718)", async ({
     expect,
   }) => {
-    const { alepha } = await mount({ apply: true, applyBusy: true });
+    const { alepha } = await mount({ discuss: true, discussBusy: true });
 
-    const applies = await screen.findAllByRole("button", {
-      name: "Take this and apply",
-    });
-    for (const button of applies) {
-      expect((button as HTMLButtonElement).disabled).toBe(true);
-    }
-    expect(
-      (
-        screen.getByRole("button", {
-          name: "Write and apply",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
+    const discussBtn = (await screen.findByRole("button", {
+      name: "Discuss with Lore",
+    })) as HTMLButtonElement;
+    expect(discussBtn.disabled).toBe(true);
     for (const button of screen.getAllByRole("button", { name: "Take this" })) {
       expect((button as HTMLButtonElement).disabled).toBe(false);
     }
@@ -268,15 +263,23 @@ describe("ProjectEpicReview", () => {
     await alepha.stop();
   });
 
-  it("offers no apply where the reader may not answer (#Q4845)", async ({
+  it("still offers read-only Discuss with Lore when Agents are enabled on a non-writable epic (#Q5718)", async ({
     expect,
   }) => {
-    const { alepha } = await mount({ apply: true, writable: false });
+    const { alepha, discussed } = await mount({
+      discuss: true,
+      writable: false,
+    });
 
-    await screen.findByText("Open questions (1)");
+    const discussBtn = await screen.findByRole("button", {
+      name: "Discuss with Lore",
+    });
     expect(
-      screen.queryByRole("button", { name: "Take this and apply" }),
+      screen.queryByRole("button", { name: "Write an answer" }),
     ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Waive" })).toBeNull();
+    fireEvent.click(discussBtn);
+    expect(discussed).toHaveLength(1);
 
     await alepha.stop();
   });
