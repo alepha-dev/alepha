@@ -1567,6 +1567,11 @@ export default {
   "machines.alerts.many": "$1 alerts",
   "machines.alerts.level.warn": "Warning",
   "machines.alerts.level.fail": "Error",
+  "machines.alerts.fixWithLore": "Fix with Lore",
+  "machines.alerts.fixWithLore.hint":
+    "Start a new conversation with Lore to diagnose and fix these alerts.",
+  "machines.alerts.fixWithLore.message":
+    "Machine $1 has the following Bay doctor alerts:\n\n$2\n\nHelp diagnose and fix them, or give me the exact commands and procedure to resolve each one.",
   "machines.bulk.upgrade": "Upgrade",
   "machines.bulk.restart": "Restart Bay",
   "machines.bulk.lend": "Lend to",

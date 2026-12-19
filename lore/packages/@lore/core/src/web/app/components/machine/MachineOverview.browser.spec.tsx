@@ -1,4 +1,10 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -12,6 +18,7 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 import type { MachineDoctorCheck } from "../../../../api/schemas/machineResourceSchema.ts";
 import { projectFixture } from "../../../../testing/projectFixture.ts";
 import { virtualClientFake } from "../../../../testing/virtualClientFake.ts";
+import { assistantAskAtom } from "../../atoms/assistantAskAtom.ts";
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
 import { I18n } from "../../services/I18n.ts";
 import MachineOverview from "./MachineOverview.tsx";
@@ -173,5 +180,49 @@ describe("MachineOverview", () => {
     expect(metricsChip.dataset.severity).toBe("fail");
     expect(metricsChip.className).toContain("text-danger-text");
     expect(metricsChip.className).not.toContain("text-muted-foreground");
+  });
+
+  it("shows Fix with Lore on the alerts card only when Agents are enabled and starts a Lore session (#Q5717)", async ({
+    expect,
+  }) => {
+    world.checks = [
+      {
+        module: "backups",
+        check: "backups.stale",
+        level: "fail",
+        line: "Last database backup is 48 hours old",
+      },
+      {
+        module: "apps",
+        check: "apps.cert",
+        level: "warn",
+        line: "TLS certificate expires in 3 days",
+      },
+    ];
+    await show();
+
+    // Agents OFF by default -> button hidden.
+    expect(screen.queryByTestId("machine-overview-fix-with-lore")).toBeNull();
+
+    // Agents ON and busy -> button visible but disabled.
+    alepha!.store.set(assistantAskAtom, { available: true, busy: true });
+    const busyBtn = await screen.findByTestId("machine-overview-fix-with-lore");
+    expect(busyBtn.hasAttribute("disabled")).toBe(true);
+
+    // Agents ON and idle -> clicking publishes assistantAskAtom.request.
+    alepha!.store.set(assistantAskAtom, { available: true, busy: false });
+    const btn = await screen.findByTestId("machine-overview-fix-with-lore");
+    expect(btn.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(btn);
+
+    const request = alepha!.store.get(assistantAskAtom).request;
+    expect(request?.id).toBeTruthy();
+    expect(request?.message).toContain("VPS 1 (`vps-1`)");
+    expect(request?.message).toContain(
+      "- [fail] (backups) Last database backup is 48 hours old",
+    );
+    expect(request?.message).toContain(
+      "- [warn] (apps) TLS certificate expires in 3 days",
+    );
   });
 });
