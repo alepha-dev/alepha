@@ -53,12 +53,14 @@ const MachineLayout = () => {
     return null;
   }
 
+  const activeRoute = routerState.name ?? "machineOverview";
+
   return (
     <PlateLayout
       tabsTestId="machine-tabs"
       tabs={tabs}
-      active={routerState.name ?? "machineOverview"}
-      scroll={false}
+      active={activeRoute}
+      scroll={!SELF_SCROLLING_TABS.has(activeRoute)}
       plate={
         <div className="flex flex-col gap-2 px-4 pt-3 pb-3 md:px-6">
           <div className="flex flex-wrap items-center gap-3">
@@ -96,6 +98,18 @@ const MachineLayout = () => {
     </PlateLayout>
   );
 };
+
+/**
+ * Tabs that own their own vertical scroll surface (a full-height `DataTable`
+ * or a pinned filter bar above an `AccountPage variant="form"`). Every other
+ * tab lets `PlateLayout` scroll the body so content never clips and there is
+ * never a double scrollbar (#Q5657).
+ */
+const SELF_SCROLLING_TABS = new Set<string>([
+  "machineApps",
+  "machineCommands",
+  "machineMetrics",
+]);
 
 /**
  * The console's tabs, in order: one route each.

@@ -47,11 +47,20 @@ export interface PlateLayoutProps {
   tabsVariant?: "underline" | "folder";
   /**
    * Whether the layout wraps the body in its own scroll region. Default
-   * `true`, which is what keeps the plate still while the content moves.
+   * `true`, which keeps the plate and tab strip fixed while the body scrolls
+   * (with `tabIndex={0}` so keyboard users can scroll it).
    *
-   * Pass `false` for a tab that owns its scrolling - one with a sticky
-   * toolbar of its own, or a reading measure it has to centre. Nesting a
-   * scroll region inside a scroll region gives it two.
+   * **Warning:** `PlateLayout`'s root uses `overflow-hidden`. Passing
+   * `scroll={false}` removes `overflow-y-auto` from the body wrapper, so any
+   * child that does not render its own `min-h-0 flex-1 overflow-y-auto`
+   * container (or full-height `DataTable`) will be silently clipped at the
+   * bottom of the viewport with no scrollbar.
+   *
+   * On multi-tab layouts, key `scroll` by the active tab (for example,
+   * `scroll={!SELF_SCROLLING_TABS.has(activeRoute)}`) rather than hardcoding
+   * `scroll={false}`, so only tabs that genuinely own their own scrolling
+   * (such as a full-height `DataTable` or a pinned filter bar above an
+   * `AccountPage variant="form"`) opt out of `PlateLayout`'s scroller.
    */
   scroll?: boolean;
   children: ReactNode;
@@ -61,16 +70,17 @@ export interface PlateLayoutProps {
 /**
  * A full-width plate over a tab strip, and a body that scrolls under both.
  *
- * Lifted from Lore's Release view, which is the shape it names: a page whose
- * identity is several facts wide, with sections that are big enough to be
- * their own view. Distinct from the resource view's left panel and segmented
- * tabs, which is for a page whose identity is one line and whose sections are
- * fields.
+ * The root container is `flex min-h-0 flex-1 flex-col overflow-hidden`, so the
+ * layout owns vertical scrolling by default (`scroll={true}`). Only pass
+ * `scroll={false}` for tabs that supply their own bounded scroll container
+ * (`min-h-0 flex-1 overflow-y-auto` or a full-height `DataTable`); otherwise
+ * overflowing content is clipped at the viewport edge.
+ *
+ * Distinct from the resource view's left panel and segmented tabs, which is for
+ * a page whose identity is one line and whose sections are fields.
  *
  * Deliberately NOT a router: a tab may be a route (`href` on the tab) or a
- * panel swap (`onSelect`), and the layout does not care which. That is what
- * lets Reports and an app's page - which are real nested routes - and the
- * Release view - which is one route with a `?tab=` - share it.
+ * panel swap (`onSelect`), and the layout does not care which.
  */
 export const PlateLayout = (props: PlateLayoutProps) => (
   <div
