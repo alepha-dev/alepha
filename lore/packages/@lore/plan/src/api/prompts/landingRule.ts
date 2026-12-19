@@ -16,25 +16,16 @@ export const LANDING_ROUNDS = 3;
 export const LANDING_WATCH_MINUTES = 20;
 
 /**
- * What a job does with its pull request (#Q4689, since #Q5102): it never
- * merges it. Lore lands the project's job pull requests (a landing job
- * stacks the ready ones and Lore merges once green, #Q5101), so a run
- * opens its pull request, waits on its own CI with a bound, fixes a red
- * that is its own, and ends. It never merges, never turns on auto-merge,
- * and never rebases for another pull request: conflicts between job pull
- * requests are the landing job's, with the whole batch in view.
- *
- * A run is one-shot: the only pull request it leaves red is one whose CI it
- * could not turn green, written down where the owner looks. A red the base
- * branch shares is the base's fault (#Q4790): its fix is filed as a ready
- * quest that ends by asking Lore to land the held pull request (Land the
- * PR), so fixing the base cannot leave it forgotten.
+ * What a job does with its branch in Quest Flow: it never pushes directly to
+ * the base branch and never merges it. Lore's landing run stacks ready
+ * `landing` branches (`q/<id>`, `e/<n>`, or job branches) onto `lore/land`,
+ * verifies the batch once, and fast-forwards the base branch once green.
  *
  * - `base`: the branch it lands on (`main`, or "the default branch");
- * - `quests`: the quests a stuck pull request is written on. Absent (a run
- *   that works no quest), the run files a quest for it;
+ * - `quests`: the quests a stuck branch is written on. Absent (a run that
+ *   works no quest), the run files a quest for it;
  * - `indent`: the spaces that nest the rule's bullets under a numbered step;
- * - `codeProvider`: when `"lore"`, uses `pr_get` instead of `gh` (#Q5444).
+ * - `codeProvider`: when `"lore"` with enabled CI pipelines, also names Lore CI.
  */
 export const landingRule = (input: {
   base: string;
@@ -47,23 +38,19 @@ export const landingRule = (input: {
   const isLore = input.codeProvider === "lore";
   const useLoreCi = isLore && Boolean(input.hasCiPipelines);
   const stuck = input.quests
-    ? `write one comment on ${input.quests} with \`quest_comment_add\`: the pull request, the check that stays red, what you tried and what it would take. Add the tag \`${QUEST_NEEDS_ANSWER_TAG}\` to them with \`quest_update\`, keeping their other tags, so the owner finds it.`
-    : `file one quest with \`quest_create\`, tagged \`${QUEST_NEEDS_ANSWER_TAG}\` so the owner finds it: the pull request, the check that stays red, what you tried and what it would take.`;
-  const watchBullet = useLoreCi
-    ? `- Run Lore CI on your pushed branch inside this job's write slot: list enabled \`pull_request\` pipelines with \`ci_pipeline_list\`, invoke \`ci_run\` for each matching pipeline (with bounded \`waitSeconds <= 30\`), and poll \`ci_run_get\` / inspect failures with \`ci_job_logs\` (at most ${LANDING_WATCH_MINUTES} minutes per round) until all checks reported on \`pr_get\` are green.`
-    : isLore
-      ? `- Check commit statuses on the pull request with \`pr_get\`: when no statuses are reported (\`checks: "none"\`), your local checks are the verification and Lore lands it once ready; when statuses are pending, wait with a bound of at most ${LANDING_WATCH_MINUTES} minutes per round before re-reading \`pr_get\`.`
-      : `- Wait on its CI with a bound: wrap every watch in \`timeout ${LANDING_WATCH_MINUTES * 60}\` (\`timeout ${LANDING_WATCH_MINUTES * 60} gh pr checks <number> --watch\`), and a watch that runs out counts as a round.`;
-  const baseCheckBullet = isLore
-    ? `- Before you write that, check whether the red is yours by reproducing the failing step on ${input.base}. If ${input.base} fails the same check, the fault is ${input.base}'s and this pull request waits on its fix: file that fix as a quest that is ready to be taken (\`quest_create\`, no \`draft\`, priority high), its description naming this pull request, and its last objective "once the check is green on ${input.base}, comment on the quests of <pull request URL> that ${input.base} is fixed: Lore lands it with its next batch, and a member asks Land the PR on it if the landing job skipped it". Name that quest in the comment above, so whoever fixes ${input.base} frees what it held.`
-    : `- Before you write that, check whether the red is yours: read the latest run of the same workflow on ${input.base} (\`gh run list --branch ${input.base} --workflow <workflow> --limit 1\`), or reproduce the failing step on ${input.base}. If ${input.base} fails the same check, the fault is ${input.base}'s and this pull request waits on its fix: file that fix as a quest that is ready to be taken (\`quest_create\`, no \`draft\`, priority high), its description naming this pull request, and its last objective "once the check is green on ${input.base}, comment on the quests of <pull request URL> that ${input.base} is fixed: Lore lands it with its next batch, and a member asks Land the PR on it if the landing job skipped it". Name that quest in the comment above, so whoever fixes ${input.base} frees what it held.`;
+    ? `write one comment on ${input.quests} with \`quest_comment_add\`: the branch, the check that stays red, what you tried and what it would take. Add the tag \`${QUEST_NEEDS_ANSWER_TAG}\` to them with \`quest_update\`, keeping their other tags, so the owner finds it.`
+    : `file one quest with \`quest_create\`, tagged \`${QUEST_NEEDS_ANSWER_TAG}\` so the owner finds it: the branch, the check that stays red, what you tried and what it would take.`;
+  const verifyBullet = useLoreCi
+    ? `- Your local \`alepha verify\` (or the project's equivalent checks) is the pre-push gate. When you also need Lore CI feedback on the pushed branch, list enabled pipelines with \`ci_pipeline_list\`, invoke \`ci_run\` (with bounded \`waitSeconds <= 30\`), and poll \`ci_run_get\` / inspect failures with \`ci_job_logs\` (at most ${LANDING_WATCH_MINUTES} minutes per round).`
+    : `- Verify locally with \`alepha verify\` when available (or the project's equivalent checks named in AGENTS.md / CLAUDE.md) before pushing: do not open a pull request, and do not wait on remote CI after pushing. Lore's landing run verifies the stacked batch on \`lore/land\` before moving ${input.base}.`;
+  const baseCheckBullet = `- If a local check fails and you suspect ${input.base} is already broken, verify by reproducing the failing step on ${input.base}. If ${input.base} fails the same check, the fault is ${input.base}'s and this branch waits on its fix: file that fix as a quest that is ready to be taken (\`quest_create\`, no \`draft\`, priority high), its description naming this branch, and its last objective "once the check is green on ${input.base}, comment on the quests of <branch> that ${input.base} is fixed so Lore lands it in the next batch". Name that quest in the comment above.`;
   return [
-    "leave the merge to Lore, which lands the project's job pull requests:",
+    "leave the merge to Lore's landing run (Quest Flow — no pull request):",
     "",
-    `- Never merge the pull request${isLore ? " (`pr_merge` is refused for agent jobs)" : ""}, never turn on auto-merge, and never rebase it for another pull request. Lore stacks the ready job pull requests onto the latest ${input.base}, resolves their conflicts with all of them in view, and merges once green. A conflict with ${input.base} is not yours to resolve in this run.`,
-    watchBullet,
-    `- If a check is red, fix it in the commit it belongs to, push with \`--force-with-lease\`, and ${isLore ? "check again" : "watch again"}. At most ${LANDING_ROUNDS} rounds. A red whose cause is not plain from its log (a dependency's behaviour, a tool this host lacks) is not hunted down in this run: it is what the next step writes down.`,
-    `- Only a CI still red after those rounds is left for the owner. Then ${stuck} Never end on "the pull request waits for review": nobody answers this run's reply.`,
+    `- Never push directly to ${input.base}, never merge ${input.base} into your branch, never open a pull request, and never rebase for another quest's branch. Lore's landing run stacks all \`landing\` branches onto the latest ${input.base} in \`lore/land\`, resolves conflicts with the whole batch in view, verifies once, and fast-forwards ${input.base}.`,
+    verifyBullet,
+    `- If a check is red, fix it in the commit it belongs to, push with \`--force-with-lease\`, and re-verify. At most ${LANDING_ROUNDS} rounds. A red whose cause is not plain from its log (a dependency's behaviour, a tool this host lacks) is not hunted down in this run: it is what the next step writes down.`,
+    `- Only a check still red after those rounds is left for the owner. Then ${stuck} Never end on "waiting for review": nobody answers this run's reply.`,
     baseCheckBullet,
   ]
     .map((line, i) => (i === 0 || line === "" ? line : `${indent}${line}`))

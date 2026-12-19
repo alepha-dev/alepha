@@ -2694,15 +2694,15 @@ describe("the land-pull-requests prompt (#Q5100)", () => {
       });
     });
 
-  it("stacks on lore/land, skips with landing_skip, and merges, closes and completes nothing itself", async ({
+  it("stacks on lore/land, skips with landing_skip, and fast-forwards the base branch without pull requests", async ({
     expect,
   }) => {
     const ctx = await setup();
     const text = prompt(ctx).text;
     expect(text).toContain("lore/land");
     expect(text).toContain("landing_skip");
-    expect(text).toContain("timeout 1200");
-    expect(text).toContain("merges nothing");
+    expect(text).toContain("fast-forward");
+    expect(text).toContain("no pull request");
     expect(text).not.toContain("gh pr merge");
     expect(prompt(ctx).source).toBe("write");
   });

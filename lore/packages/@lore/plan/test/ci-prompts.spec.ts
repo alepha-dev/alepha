@@ -43,7 +43,7 @@ describe("Lore CI built-in prompt rendering (#Q5509)", () => {
       codeProvider: "lore",
       hasCiPipelines: false,
     });
-    expect(landing).toContain('checks: "none"');
+    expect(landing).toContain("alepha verify");
     expect(landing).not.toContain("ci_run");
 
     const fixPr = fixPrPromptTextFor({
@@ -57,7 +57,7 @@ describe("Lore CI built-in prompt rendering (#Q5509)", () => {
       codeProvider: "lore",
       hasCiPipelines: false,
     });
-    expect(land).toContain('checks: "none"');
+    expect(land).toContain("alepha verify");
     expect(land).not.toContain("ci_run");
   });
 });
