@@ -1,0 +1,53 @@
+import { $atom, type Infer, z } from "alepha";
+
+const verifyTaskSchema = z.union([
+  z.string().min(1),
+  z.object({
+    name: z.string().min(1),
+    run: z.string().min(1),
+  }),
+]);
+
+/**
+ * Options for `alepha verify`, set from the `verify` key of `alepha.config.ts`.
+ *
+ * When omitted, `alepha verify` runs its built-in sequence:
+ * clean, lint, check, typecheck, test, db migrations check, build, clean.
+ */
+export const verifyOptions = $atom({
+  name: "alepha.cli.verify.options",
+  description: "Verification steps run by alepha verify",
+  schema: z.object({
+    /**
+     * Extra tasks to run before the built-in verification steps.
+     */
+    before: z.array(verifyTaskSchema).optional(),
+
+    /**
+     * Extra tasks to run after the built-in verification steps (e.g. E2E tests).
+     */
+    after: z.array(verifyTaskSchema).optional(),
+
+    /**
+     * Replace the built-in verification sequence completely with a custom list
+     * of tasks. When set, `before`, `after` and per-step booleans are ignored.
+     */
+    steps: z.array(verifyTaskSchema).optional(),
+
+    /**
+     * Turn individual built-in steps off (all default to true).
+     */
+    clean: z.boolean().optional(),
+    lint: z.boolean().optional(),
+    check: z.boolean().optional(),
+    typecheck: z.boolean().optional(),
+    test: z.boolean().optional(),
+    migrations: z.boolean().optional(),
+    build: z.boolean().optional(),
+  }),
+  default: {},
+  serverOnly: true,
+});
+
+export type VerifyTask = Infer<typeof verifyTaskSchema>;
+export type VerifyOptions = Infer<typeof verifyOptions.schema>;
