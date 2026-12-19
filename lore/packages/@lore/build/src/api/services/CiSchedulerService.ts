@@ -79,9 +79,10 @@ export class CiSchedulerService {
           );
       }
       if (HostJobStateService.laneOf(job) === "write") {
-        await this.schedule(job.projectId).catch((error) =>
+        await this.schedule().catch((error) =>
           this.log.warn("Could not schedule CI jobs after host job ended", {
             projectId: job.projectId,
+            machineId: job.machineId,
             error: error instanceof Error ? error.message : String(error),
           }),
         );
@@ -92,27 +93,44 @@ export class CiSchedulerService {
   protected readonly onHostJobBusy = $hook({
     on: "host:job:busy",
     handler: async ({ job }) => {
-      if (job.kind !== "ci" || job.parentJobId) return;
-      const ciJob =
-        job.subjectType === "ci_job" && job.subjectId
-          ? await this.ciJobs.findById(job.subjectId)
-          : await this.ciJobs.findOne({
-              where: { hostJobId: { eq: job.id } },
-            });
-      if (!ciJob || ciJob.status !== "running") return;
-      await this.ciJobs.updateById(ciJob.id, {
-        status: "queued",
-        machineId: null as never,
-        hostJobId: null as never,
-        startedAt: null as never,
-      });
-      await this.hostJobsPort.cancel(job.id).catch(() => {});
-      await this.schedule(job.projectId).catch((error) =>
-        this.log.warn("Could not reschedule CI job after STEP_BUSY", {
-          ciJobId: ciJob.id,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      );
+      if (job.kind === "ci" && !job.parentJobId) {
+        const ciJob =
+          job.subjectType === "ci_job" && job.subjectId
+            ? await this.ciJobs.findById(job.subjectId)
+            : await this.ciJobs.findOne({
+                where: { hostJobId: { eq: job.id } },
+              });
+        if (ciJob && ciJob.status === "running") {
+          await this.ciJobs.updateById(ciJob.id, {
+            status: "queued",
+            machineId: null as never,
+            hostJobId: null as never,
+            startedAt: null as never,
+          });
+          await this.hostJobsPort.cancel(job.id).catch(() => {});
+          await this.schedule(undefined, {
+            excludeMachineId: job.machineId,
+          }).catch((error) =>
+            this.log.warn("Could not reschedule CI job after STEP_BUSY", {
+              ciJobId: ciJob.id,
+              machineId: job.machineId,
+              error: error instanceof Error ? error.message : String(error),
+            }),
+          );
+          return;
+        }
+      }
+      if (HostJobStateService.laneOf(job) === "write") {
+        await this.schedule(undefined, {
+          excludeMachineId: job.machineId,
+        }).catch((error) =>
+          this.log.warn("Could not schedule CI jobs after host job busy", {
+            hostJobId: job.id,
+            machineId: job.machineId,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      }
     },
   });
 
@@ -304,7 +322,10 @@ export class CiSchedulerService {
    * using parent-slot inheritance for child runs and pool-aware write-lane
    * fan-out for standalone runs (#Q5507).
    */
-  public async schedule(projectId?: number): Promise<number> {
+  public async schedule(
+    projectId?: number,
+    options?: { excludeMachineId?: string },
+  ): Promise<number> {
     if (!this.hostJobsPort.available) return 0;
 
     const queuedJobs = await this.ciJobs.findMany({
@@ -334,12 +355,11 @@ export class CiSchedulerService {
       jobsByRun.set(j.runId, list);
     }
 
-    // Track remaining free write slots per machine during this scheduling pass
-    // so parallel DAG jobs fan out across multiple pool machines.
-    const projectPools = new Map<
-      number,
-      Array<{ machineId: string; freeWrite: number }>
-    >();
+    // Track remaining free write slots per machine across ALL projects during
+    // this scheduling pass so parallel DAG jobs fan out without double-booking
+    // a shared machine across borrower projects.
+    const freeWriteByMachine = new Map<string, number>();
+    const projectPools = new Map<number, string[]>();
 
     let dispatched = 0;
 
@@ -371,13 +391,20 @@ export class CiSchedulerService {
       } else {
         let pool = projectPools.get(run.projectId);
         if (!pool) {
-          pool = await this.buildProjectPool(run.projectId);
+          pool = await this.buildProjectPool(run.projectId, freeWriteByMachine);
           projectPools.set(run.projectId, pool);
         }
-        const chosen = pool.find((entry) => entry.freeWrite > 0);
+        const chosen = pool.find(
+          (machineId) =>
+            machineId !== options?.excludeMachineId &&
+            (freeWriteByMachine.get(machineId) ?? 0) > 0,
+        );
         if (!chosen) continue;
-        targetMachineId = chosen.machineId;
-        chosen.freeWrite -= 1;
+        targetMachineId = chosen;
+        freeWriteByMachine.set(
+          chosen,
+          (freeWriteByMachine.get(chosen) ?? 1) - 1,
+        );
       }
 
       const ok = await this.dispatchOne(
@@ -390,9 +417,10 @@ export class CiSchedulerService {
         dispatched += 1;
       } else if (!parentJobId) {
         // Claim lost a race: give the free slot back in our local tracker.
-        const pool = projectPools.get(run.projectId);
-        const entry = pool?.find((e) => e.machineId === targetMachineId);
-        if (entry) entry.freeWrite += 1;
+        freeWriteByMachine.set(
+          targetMachineId,
+          (freeWriteByMachine.get(targetMachineId) ?? 0) + 1,
+        );
       }
     }
 
@@ -411,7 +439,8 @@ export class CiSchedulerService {
 
   protected async buildProjectPool(
     projectId: number,
-  ): Promise<Array<{ machineId: string; freeWrite: number }>> {
+    freeWriteByMachine: Map<string, number>,
+  ): Promise<string[]> {
     const [project, hosts] = await Promise.all([
       this.projects.findById(projectId),
       this.hostJobsPort.agentHosts(projectId),
@@ -434,21 +463,29 @@ export class CiSchedulerService {
       return Date.parse(a.addedAt ?? "") - Date.parse(b.addedAt ?? "");
     });
 
-    const pool: Array<{ machineId: string; freeWrite: number }> = [];
+    const pool: string[] = [];
     for (const host of ordered) {
-      const runners = await this.hostJobState.runnersOf(host.id);
-      if (!runners || runners.error) continue;
-      const writeLimit = Math.max(0, runners.lanes?.write ?? 1);
-      if (writeLimit <= 0) continue;
-      const running = await this.hostJobRepo.findMany({
-        where: { machineId: { eq: host.id }, status: { eq: "running" } },
-      });
-      const busyWrite = running.filter(
-        (j) => HostJobStateService.laneOf(j) === "write" && !j.parentJobId,
-      ).length;
-      const freeWrite = Math.max(0, writeLimit - busyWrite);
-      if (freeWrite > 0) {
-        pool.push({ machineId: host.id, freeWrite });
+      if (!freeWriteByMachine.has(host.id)) {
+        const runners = await this.hostJobState.runnersOf(host.id);
+        if (!runners || runners.error) {
+          freeWriteByMachine.set(host.id, 0);
+          continue;
+        }
+        const writeLimit = Math.max(0, runners.lanes?.write ?? 1);
+        if (writeLimit <= 0) {
+          freeWriteByMachine.set(host.id, 0);
+          continue;
+        }
+        const running = await this.hostJobRepo.findMany({
+          where: { machineId: { eq: host.id }, status: { eq: "running" } },
+        });
+        const busyWrite = running.filter(
+          (j) => HostJobStateService.laneOf(j) === "write" && !j.parentJobId,
+        ).length;
+        freeWriteByMachine.set(host.id, Math.max(0, writeLimit - busyWrite));
+      }
+      if ((freeWriteByMachine.get(host.id) ?? 0) > 0) {
+        pool.push(host.id);
       }
     }
     return pool;
