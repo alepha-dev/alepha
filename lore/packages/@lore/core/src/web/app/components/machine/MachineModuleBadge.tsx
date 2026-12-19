@@ -23,8 +23,8 @@ export interface MachineModuleBadgeProps {
 }
 
 /**
- * One module of a machine, dimmed to an outline with the doctor's line as
- * its tooltip while a check of that module warns or fails.
+ * One module of a machine, tinted warning or danger with the doctor's line as
+ * its tooltip while a check of that module warns or fails (#Q5674).
  */
 const MachineModuleBadge = (props: MachineModuleBadgeProps) => {
   const { module, mode, checks, compact } = props;
@@ -33,6 +33,8 @@ const MachineModuleBadge = (props: MachineModuleBadgeProps) => {
   const look = LOOKS[key] ?? { icon: Puzzle, tone: "neutral" as const };
   const Icon = look.icon;
   const failing = checks?.filter((it) => it.module === module) ?? [];
+  const hasFail = failing.some((it) => it.level === "fail");
+  const unhealthyTone = hasFail ? "danger" : "warning";
   const label =
     module === "ingress"
       ? tr("machines.module.ingress", { args: [key] })
@@ -49,15 +51,19 @@ const MachineModuleBadge = (props: MachineModuleBadgeProps) => {
       <TooltipTrigger
         render={
           <Badge
-            variant={failing.length ? "outline" : "tint"}
-            tone={failing.length ? undefined : look.tone}
+            variant="tint"
+            tone={failing.length ? unhealthyTone : look.tone}
             className={cn(
               compact && "size-6 rounded-md p-0",
-              failing.length && "text-muted-foreground",
+              failing.length > 0 &&
+                (hasFail ? "text-danger-text" : "text-warning-text"),
             )}
             aria-label={compact ? label : undefined}
             data-testid={`machine-module-${module}`}
             data-health={failing.length ? "unhealthy" : "healthy"}
+            data-severity={
+              failing.length ? (hasFail ? "fail" : "warn") : undefined
+            }
           />
         }
       >

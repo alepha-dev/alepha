@@ -59,6 +59,7 @@ import type { MachineResource } from "../../../../../api/schemas/machineResource
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { userProjectsAtom } from "../../../atoms/userProjectsAtom.ts";
 import { useUserProjects } from "../../account/useUserProjects.ts";
+import MachineAlertsBadge from "../../machine/MachineAlertsBadge.tsx";
 import {
   MachineBulk,
   type MachineBulkKind,
@@ -793,31 +794,40 @@ const ProjectSettingsMachinesPage = () => {
           },
           state: {
             label: tr("machines.table.state"),
-            cell: (row) => (
-              <span
-                className="inline-flex items-center gap-1.5 text-xs whitespace-nowrap"
-                data-testid="machine-state"
-              >
-                <span
-                  className={cn(
-                    "size-1.5 shrink-0 rounded-full",
-                    row.online
-                      ? "bg-success"
-                      : row.enrolled
-                        ? "bg-danger"
-                        : "bg-muted-foreground/50",
-                  )}
-                  aria-hidden
-                />
-                {tr(
-                  row.online
-                    ? "machines.state.online"
-                    : row.enrolled
-                      ? "machines.state.offline"
-                      : "machines.state.waiting",
-                )}
-              </span>
-            ),
+            cell: (row) => {
+              const checks =
+                row.summary?.health.state === "unknown"
+                  ? []
+                  : (row.summary?.health.checks ?? []);
+              return (
+                <span className="inline-flex items-center gap-2 text-xs whitespace-nowrap">
+                  <span
+                    className="inline-flex items-center gap-1.5"
+                    data-testid="machine-state"
+                  >
+                    <span
+                      className={cn(
+                        "size-1.5 shrink-0 rounded-full",
+                        row.online
+                          ? "bg-success"
+                          : row.enrolled
+                            ? "bg-danger"
+                            : "bg-muted-foreground/50",
+                      )}
+                      aria-hidden
+                    />
+                    {tr(
+                      row.online
+                        ? "machines.state.online"
+                        : row.enrolled
+                          ? "machines.state.offline"
+                          : "machines.state.waiting",
+                    )}
+                  </span>
+                  {checks.length > 0 && <MachineAlertsBadge checks={checks} />}
+                </span>
+              );
+            },
           },
           version: {
             label: tr("machines.table.version"),
