@@ -1335,23 +1335,23 @@ describe("what a job is told, and what main received (#Q4690)", () => {
       mode: "write" as const,
       branch: "lore/q5",
     };
-    // One text whatever the policy: no job merges (#Q5102).
+    // One text whatever the policy: Quest Flow — no job pushes to base or opens a PR.
     for (const policy of [undefined, "review", "github"] as const) {
       const text = preamble.render(
         write,
         "https://github.com/acme/web",
         policy,
       );
+      expect(text).toContain("Quest Flow (no pull requests)");
       expect(text).toContain(
-        "Lore lands this project's job pull requests, never the job",
+        "Never push directly to the base branch, never open a pull request",
       );
-      expect(text).toContain("Never merge it, never turn on auto-merge");
       expect(text).not.toContain("gh pr merge");
     }
-    // A read job opens no pull request.
+    // A read job does not land branches.
     expect(
       preamble.render({ mode: "read" }, "https://github.com/acme/web"),
-    ).not.toContain("pull requests land");
+    ).not.toContain("Quest Flow (no pull requests)");
   });
 
   it("records on the quest the commit main received from a merge Lore made", async ({

@@ -14,8 +14,7 @@ export const dependencyUpdatePromptTextFor = (context: {
   codeProvider?: CodeProvider;
   hasCiPipelines?: boolean;
 }): string => {
-  const isLore = context.codeProvider === "lore";
-  return `Update the dependencies of the Lore project "{{project}}": {{projectUrl}}
+  return `Update the dependencies of the Lore project "{{project}}" (Quest Flow — no pull request): {{projectUrl}}
 
 ## The package manager
 
@@ -35,7 +34,7 @@ Name it from the lockfile at the repository's root, and use that one only, for e
 
 ## Choose
 
-- **Patch and minor only.** A major version is left for a person: name it in the pull request.
+- **Patch and minor only.** A major version is left for a person: name it in your summary and commit note.
 - **A \`0.x\` package takes patches only**: from \`0.4.1\` to \`0.4.3\`, never to \`0.5.0\`, which is a major for it.
 - **No prerelease** (\`-alpha\`, \`-beta\`, \`-rc\`, \`-next\`, a canary) and **no deprecated version**: the registry's \`deprecated\` field says it.
 - **Leave alone what is pinned on purpose**: an exact version where the repository otherwise uses ranges, a \`resolutions\` or \`overrides\` entry, or a version a comment, the agent instructions or a renovate or dependabot configuration says to keep.
@@ -43,14 +42,14 @@ Name it from the lockfile at the repository's root, and use that one only, for e
 ## Update
 
 1. Update the manifests and the lockfile with that package manager, then install.
-2. Run the checks the repository's agent instructions (AGENTS.md or CLAUDE.md) name. Fix what the update broke when the fix is small and obvious; otherwise leave that package at its version, and when you cannot tell which package broke them, bisect the update rather than give it all up.
-3. When the update touches what renders or builds the app (a UI library, the framework, the bundler) and \`playwright-cli\` is on the host (\`command -v playwright-cli\`), start the app as those instructions say, on a port of its own that no other run uses, open its main screens, then stop it: a broken page the checks did not catch is a broken update. Open only the app you started. The pull request says which screens you opened, or that none was.
+2. Run \`alepha verify\` when available (or the checks the repository's agent instructions in AGENTS.md / CLAUDE.md name). Fix what the update broke when the fix is small and obvious; otherwise leave that package at its version, and when you cannot tell which package broke them, bisect the update rather than give it all up.
+3. When the update touches what renders or builds the app (a UI library, the framework, the bundler) and \`playwright-cli\` is on the host (\`command -v playwright-cli\`), start the app as those instructions say, on a port of its own that no other run uses, open its main screens, then stop it: a broken page the checks did not catch is a broken update. Open only the app you started. Your summary says which screens you opened, or that none was.
 
 ## Deliver
 
-- Only when the checks pass: commit as the repository asks, push the branch, and open a pull request with ${isLore ? "`pr_create`" : "`gh`"}. Its description lists what changed (from and to), what was left behind and why.
+- Only when the checks pass: commit as the repository asks (listing what changed from and to, and what was left behind and why), and push the branch. Do **not** open a pull request.
 - Once the checks are green, ${landingRule({ base: "the default branch", indent: "  ", codeProvider: context.codeProvider, hasCiPipelines: context.hasCiPipelines })}
-- When nothing could be updated with the checks passing, open nothing: end with a one-line summary of why.`;
+- When nothing could be updated with the checks passing, push nothing: end with a one-line summary of why.`;
 };
 
 export const dependencyUpdatePromptText = dependencyUpdatePromptTextFor({});

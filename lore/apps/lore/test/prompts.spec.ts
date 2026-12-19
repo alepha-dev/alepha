@@ -510,25 +510,25 @@ describe("prompts", () => {
       "work-feedback",
     ]) {
       const text = byName[name]!.text;
-      expect(text).toContain("## The review, before the pull request may land");
+      expect(text).toContain("## The review, before the branch may land");
       expect(text).toContain("Never your own reasoning");
       expect(text).toContain("what the review found and what you fixed");
     }
-    // The review comes before ready.
+    // The review comes before pushing and landing.
     const loose = byName["work-loose-quests"]!.text;
     expect(loose).toContain(
-      "left with a comment, or tagged `needs-answer`, the run ends: read no new list. Review the pull request (below), then mark it ready",
+      "left with a comment, or tagged `needs-answer`, the run ends: read no new list. Review the branch (below)",
     );
     expect(loose).not.toContain("If it is empty, mark the pull request ready");
     expect(byName["work-epic"]!.text).toContain(
-      "does not hold the pull request back",
+      "does not hold the branch back",
     );
     expect(byName["work-quest"]!.text).toContain(
-      "once the review's fixes are pushed, leave the merge to Lore",
+      "leave the merge to Lore's landing run",
     );
   });
 
-  it("has no work prompt merge its pull request: it waits on its own CI, bounded, and leaves the merge to Lore (#Q4689, #Q5102)", async ({
+  it("has no work prompt merge or open a pull request: Quest Flow verifies locally and leaves landing to Lore (#Q4689, #Q5102)", async ({
     expect,
   }) => {
     const byName = Object.fromEntries(
@@ -542,30 +542,24 @@ describe("prompts", () => {
       "dependency-update",
     ]) {
       const text = byName[name]!.text;
-      expect(text).toContain("leave the merge to Lore");
-      expect(text).toContain(
-        "Never merge the pull request, never turn on auto-merge, and never rebase it for another pull request",
-      );
+      expect(text).toContain("leave the merge to Lore's landing run");
+      expect(text).toContain("never open a pull request");
       expect(text).not.toContain("gh pr merge");
       expect(text).not.toContain("whether it has merged");
       expect(text).not.toContain("not on main yet");
       expect(text).not.toContain("If you are still there once it has merged");
       expect(text).not.toContain("waits for review:");
-      expect(text).toContain("`timeout 1200 gh pr checks <number> --watch`");
-      // A red of its own is fixed, bounded; only a CI still red is left,
+      expect(text).toContain("alepha verify");
+      // A red of its own is fixed, bounded; only a check still red is left,
       // written where the owner looks.
       expect(text).toContain("At most 3 rounds.");
       expect(text).toContain(
-        "Only a CI still red after those rounds is left for the owner",
+        "Only a check still red after those rounds is left for the owner",
       );
       expect(text).toContain("`needs-answer`");
-      // A red the base shares is the base's: its fix is a ready quest that
-      // ends by freeing the held pull request (#Q4790), with nothing a job
-      // key is refused: a member asks Land the PR if it was skipped.
-      expect(text).toContain("check whether the red is yours");
-      expect(text).toContain(
-        "comment on the quests of <pull request URL> that",
-      );
+      // A red the base shares is the base's: its fix is a ready quest.
+      expect(text).toContain("reproducing the failing step on");
+      expect(text).toContain("comment on the quests of <branch> that");
       expect(text).not.toContain("ask Lore to land");
       expect(text).not.toContain('and merge it"');
     }
@@ -579,9 +573,11 @@ describe("prompts", () => {
     );
     // A completed quest or epic is landing until the merge.
     expect(byName["work-quest"]!.text).toContain(
-      "Completing it while its pull request is open makes it `landing`",
+      "The quest moves to `landing` until Lore's landing run fast-forwards it into main.",
     );
-    expect(byName["work-epic"]!.text).toContain("moves the epic to `landing`");
+    expect(byName["work-epic"]!.text).toContain(
+      "the epic is landing until Lore merges it",
+    );
     // A landing item waiting on a fix: worked on its branch, never accepted
     // nor completed again.
     for (const name of ["work-quest", "work-epic"]) {

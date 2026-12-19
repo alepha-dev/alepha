@@ -294,11 +294,11 @@ describe("Requirements built-in prompts", () => {
       "`loginAs` fixture of `@alepha/lore/playwright/fixtures`",
     );
     expect(spec).not.toContain("an account the test creates itself");
-    // It lands like every work prompt: a sub-agent review, then its own CI
-    // watched, and the merge left to Lore (#Q4533, #Q5102).
-    expect(spec).toContain("start a sub-agent to review the pull request");
-    expect(spec).toContain("leave the merge to Lore");
-    expect(spec).toContain("gh pr checks <number> --watch`");
+    // It lands like every work prompt: a sub-agent review, local verify,
+    // and the merge left to Lore's landing run (Quest Flow).
+    expect(spec).toContain("start a sub-agent to review the branch");
+    expect(spec).toContain("leave the merge to Lore's landing run");
+    expect(spec).toContain("alepha verify");
     expect(spec).not.toContain("gh pr merge");
     expect(spec).not.toContain("waits for review:");
     expect(spec).not.toContain("lets an agent do so");
