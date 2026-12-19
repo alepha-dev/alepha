@@ -33,18 +33,18 @@ export interface ProjectEpicReviewProps {
    * The item whose answer is in flight, and the answer (#Q4510): only that
    * item shows it; the rest of the tab stays as it is.
    */
-  answering?: { number: number; answer: EpicReviewAnswer; apply?: boolean };
+  answering?: { number: number; answer: EpicReviewAnswer };
   onAnswer: (number: number, answer: EpicReviewAnswer) => void;
   /**
-   * Answer, then have the assistant apply it (#Q4845): given only when the
-   * assistant answers this reader. Without it, no "and apply" control.
+   * Start a read-only conversation with Lore to discuss an open question
+   * (#Q5718): given only when Agents are enabled for this reader.
    */
-  onApply?: (number: number, answer: EpicReviewAnswer) => void;
+  onDiscuss?: (item: EpicReviewItemResource) => void;
   /**
-   * The assistant is running a turn or waits on the reader: applying now
-   * would cut it short, so "and apply" waits.
+   * The assistant is running a turn or waits on the reader: starting a new
+   * discussion now would cut it short, so "Discuss with Lore" waits.
    */
-  applyBusy?: boolean;
+  discussBusy?: boolean;
 }
 
 /**
@@ -52,8 +52,8 @@ export interface ProjectEpicReviewProps {
  * "Review epic" filed, as the owner answers it.
  *
  * - **Open questions first**, numbered as stored, each answerable in place
- *   (`EpicReviewQuestion`), and, with the assistant on, answerable and
- *   applied to the plan by it (#Q4845).
+ *   (`EpicReviewQuestion`), and, with Agents enabled, discussable with Lore
+ *   in a read-only session (#Q5718).
  * - **The decision log**: answered questions and the decisions that stand,
  *   newest first. A decision can be overturned, which files the new one.
  * - **The reviews**: each with its author, date and summary, and the
@@ -196,13 +196,11 @@ const ProjectEpicReview = (props: ProjectEpicReviewProps) => {
                         ? props.answering.answer
                         : undefined
                     }
-                    applying={
-                      props.answering?.number === item.number &&
-                      props.answering.apply === true
-                    }
                     onAnswer={props.onAnswer}
-                    {...(props.onApply ? { onApply: props.onApply } : {})}
-                    applyBusy={props.applyBusy === true}
+                    {...(props.onDiscuss && !gone
+                      ? { onDiscuss: props.onDiscuss }
+                      : {})}
+                    discussBusy={props.discussBusy === true}
                   />
                 </div>
               </div>

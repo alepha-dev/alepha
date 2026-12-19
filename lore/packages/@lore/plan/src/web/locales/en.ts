@@ -1252,12 +1252,13 @@ export default {
   "epic.review.pick": "Take this",
   "epic.review.write": "Write an answer",
   "epic.review.waive": "Waive",
-  "epic.review.pickApply": "Take this and apply",
-  "epic.review.writeApply": "Write and apply",
-  "epic.review.apply.hint":
-    "Records the answer, then the assistant brings the epic and its quests in line with it",
-  "epic.review.apply.message":
-    "Apply the answer to question $2 of $1.\n\nQuestion: $3\nAnswer: $4\n\nThe answer is already in the decision log. Bring $1 in line with it: update the epic's description, and create, update or shelve its quests where the answer changes them. Leave alone what it does not touch. Then record what you changed with one epic_review_create on $1, holding a change item for each edit with its target, and tell me what you changed.",
+  "epic.review.discuss": "Discuss with Lore",
+  "epic.review.discuss.hint":
+    "Start a read-only conversation with Lore to discuss the question and options without changing the epic",
+  "epic.review.discuss.context": "Context",
+  "epic.review.discuss.options": "Options",
+  "epic.review.discuss.message":
+    "Let's discuss open review question #$2 of $1: $3$4\n\nStay strictly read-only: do not record an answer, do not edit the epic or its quests, and do not call any write tools. Help me weigh the trade-offs of each option so I can choose the best decision.",
   "epic.review.answer.title": "Answer item $1",
   "epic.review.answer.label": "Answer",
   "epic.review.answer.submit": "Answer",
