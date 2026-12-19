@@ -462,7 +462,10 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
           )}
         </div>
       </div>
-      <div className="border-border border-t px-3 pt-3 pb-2.5">
+      <div
+        data-testid="ai-chat-composer-band"
+        className="shrink-0 px-3 pt-1 pb-2.5"
+      >
         <div
           data-testid="ai-chat-composer-inner"
           className={cn("w-full", props.maximized && "mx-auto max-w-3xl")}
