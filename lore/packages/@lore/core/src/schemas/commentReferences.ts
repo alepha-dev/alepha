@@ -97,7 +97,7 @@ const expandTypedRefs = (segment: string): string =>
     // A heading is `#` followed by a space, so a letter right after it is a
     // reference either way. The two shapes that would otherwise match,
     // `[[#Q12]]` and `](#Q12)`, are held out by `outsideProtected`.
-    /(^|[^\w#/])#([A-Za-z])(\d+)\b/g,
+    /(^|[^\w#/])#([A-Za-z]{1,2})(\d+)\b/g,
     (match, prefix: string, letter: string, id: string) => {
       const typed = parseTypedReference(`#${letter}${id}`);
       if (!typed) return match;

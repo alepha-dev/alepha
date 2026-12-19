@@ -35,6 +35,9 @@ export const folioLinksSchema = z.object({
       // every other kind, and on a release that has no tag, which the Links
       // tab then shows without a link.
       tag: z.string().optional(),
+      // External pull requests (GitHub / GitLab): external URL when the
+      // target lives outside Lore.
+      url: z.string().optional(),
     }),
   ),
   // Inbound can come from any element that carries a body — a folio, a

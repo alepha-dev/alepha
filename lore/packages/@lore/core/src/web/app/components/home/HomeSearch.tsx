@@ -111,6 +111,10 @@ export const HomeSearch = (props: HomeSearchProps) => {
 
   const select = (item: HomeSearchRowItem) => {
     setOpen(false);
+    if (/^https?:\/\//i.test(item.href)) {
+      window.open(item.href, "_blank", "noopener,noreferrer");
+      return;
+    }
     void router.push(item.href);
   };
 

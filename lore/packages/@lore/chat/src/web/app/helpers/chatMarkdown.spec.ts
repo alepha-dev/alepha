@@ -89,4 +89,16 @@ describe("chatMarkdown references with their title", () => {
       "See [\\[\\[#Q99\\]\\]](#lore-broken:quest-not-found).",
     );
   });
+
+  it("expands bare #PR<id> and #pr<id> without colliding with #P<id> (#Q5696)", ({
+    expect,
+  }) => {
+    const out = chatMarkdown("Land #PR42 and #pr7, check #P42, keep `#PR9`.", {
+      projectSlug: "acme",
+      members: [],
+    });
+    expect(out).toBe(
+      "Land [[#PR42]] and [[#PR7]], check [[#P42]], keep `#PR9`.",
+    );
+  });
 });

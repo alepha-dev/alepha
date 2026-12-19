@@ -31,8 +31,8 @@ them.
   which needs the project too. A release is named by its tag. An epic is
   `number` on an `epic_*` tool, and `epic_number` on a tool that points at one.
 - **References.** In any Markdown a tool writes, `[[#Q12]]` is a quest,
-  `[[#E3]]` an epic, `[[#F12]]` a folio, `[[#P120]]` a feedback item and
-  `[[#R7]]` a release.
+  `[[#E3]]` an epic, `[[#F12]]` a folio, `[[#P120]]` a feedback item,
+  `[[#R7]]` a release and `[[#PR42]]` a pull request.
 - **Mentions reach people.** `@name` in a comment puts a message in that
   member's [notifications](/lore/docs/project-notifications).
 - **Capabilities.** The keys are `plan`, `remember` and `ship`, and the

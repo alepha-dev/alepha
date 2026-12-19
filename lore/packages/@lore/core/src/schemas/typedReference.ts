@@ -31,12 +31,15 @@ export type ReferenceKind = Extract<
   | "persona"
   | "usecase"
   | "requirement"
+  | "pull_request"
 >;
 
 /**
- * The letter each kind is addressed by. `F` is the folio, which is why
+ * The prefix each kind is addressed by. `F` is the folio, which is why
  * feedback keeps `P`, the letter it had as Petitions before the 2026-08
  * rename: the stored kind is `feedback`, only the letter is legacy.
+ * Pull requests use the 2-letter prefix `PR` (#Q5696) so `#PR42` never
+ * collides with `#P42`.
  */
 export const REFERENCE_LETTERS: Record<ReferenceKind, string> = {
   quest: "Q",
@@ -49,6 +52,7 @@ export const REFERENCE_LETTERS: Record<ReferenceKind, string> = {
   persona: "A",
   usecase: "U",
   requirement: "S",
+  pull_request: "PR",
 };
 
 /**
@@ -70,10 +74,10 @@ export interface TypedReference {
 }
 
 /**
- * One letter, then digits, and nothing else. A trailing `#anchor` or a
- * title after the number is not the grammar and reads as no reference.
+ * One or two letters, then digits, and nothing else. A trailing `#anchor` or
+ * a title after the number is not the grammar and reads as no reference.
  */
-const TYPED_REFERENCE = /^#([A-Za-z])(\d+)$/;
+const TYPED_REFERENCE = /^#([A-Za-z]{1,2})(\d+)$/;
 
 /**
  * Parse the inner text of a token, `#Q12`, into its kind and number.

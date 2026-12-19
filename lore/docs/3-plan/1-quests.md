@@ -119,7 +119,7 @@ is not the answer yet.
 Anywhere Lore renders Markdown (descriptions, comments, folios), `[[#Q12]]`
 links to quest 12 of the same project. The same syntax reaches the other kinds:
 `[[#F3]]` a folio, `[[#E4]]` an epic, `[[#R2]]` a release, `[[#P120]]` a
-feedback item.
+feedback item, `[[#PR42]]` a pull request.
 
 ## Statuses
 

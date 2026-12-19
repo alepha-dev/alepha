@@ -34,7 +34,7 @@ export const chatMarkdown = (
 
 const expandReferences = (segment: string): string =>
   segment.replace(
-    /(^|[^\w#/[])#([A-Za-z])(\d+)\b/g,
+    /(^|[^\w#/[])#([A-Za-z]{1,2})(\d+)\b/g,
     (match, prefix: string, letter: string, id: string) => {
       const typed = parseTypedReference(`#${letter}${id}`);
       if (!typed) return match;

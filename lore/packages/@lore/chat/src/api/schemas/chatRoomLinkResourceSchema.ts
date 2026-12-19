@@ -11,6 +11,7 @@ export const chatRoomLinkResourceSchema = z.object({
   title: z.text(),
   status: z.text().optional(),
   tag: z.text().optional(),
+  url: z.text().optional(),
   messageId: z.uuid(),
   mentionedAt: z.datetime(),
 });
