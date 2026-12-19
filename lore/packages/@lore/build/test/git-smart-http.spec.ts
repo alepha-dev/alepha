@@ -17,7 +17,7 @@ import {
   createPresetRanks,
   createTestMemberByProjectId,
 } from "@lore/core/testing";
-import { Alepha, z } from "alepha";
+import { Alepha, RuntimeViolationRecorder, z } from "alepha";
 import { AuditService } from "alepha/api/audits";
 import { ApiKeyController } from "alepha/api/keys";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
@@ -28,7 +28,7 @@ import {
 } from "alepha/bucket";
 import { AlephaEmail } from "alepha/email";
 import { AlephaOrm } from "alepha/orm";
-import { AlephaSecurity } from "alepha/security";
+import { AlephaSecurity, SecurityRuntimeRules } from "alepha/security";
 import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
 import { AlephaFake, FakeProvider } from "alepha/testing/faker";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -90,6 +90,7 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
       .with({ provide: FileStorageProvider, use: MemoryFileStorageProvider })
       .with(AlephaBucket)
       .with(AlephaFake)
+      .with(RuntimeViolationRecorder)
       .with(LoreBuildApi);
     await alepha.start();
     baseUrl = alepha.inject(NodeHttpServerProvider).hostname;
@@ -432,5 +433,84 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
       lock.waitMs = previousWaitMs;
       await lease.release();
     }
+  });
+
+  it("emits zero security.open-write violations on authenticated git-receive-pack pushes (short and long routes) and rejects unauthenticated pushes (#Q5676)", async ({
+    expect,
+  }) => {
+    const recorder = alepha.inject(RuntimeViolationRecorder);
+    const owner = await createUserWithKey();
+    const project = await createProjectWithBuild(owner.user, "Gamma Sec");
+
+    // 1. Short route: /:repo/git-receive-pack uses the default repository
+    // automatically provisioned with slug === project.slug when `build` turns on.
+    // 2. Long route: /:project/:repo/git-receive-pack uses an additional repo.
+    await alepha
+      .inject(GitRepositoryController)
+      .createGitRepository.fetch(
+        { params: { projectId: project.id }, body: { slug: "service" } },
+        { user: owner.user },
+      );
+
+    recorder.clear();
+
+    const pushRepo = async (name: string, remoteUrl: string) => {
+      const local = join(workDir, name);
+      await runGit(workDir, ["init", "-b", "main", local]);
+      await writeFile(join(local, "README.md"), `${name} v1\n`);
+      await runGit(local, ["add", "README.md"]);
+      await runGit(local, ["commit", "-m", `initial ${name}`]);
+      await runGit(local, ["remote", "add", "origin", remoteUrl]);
+      await runGit(local, ["push", "-u", "origin", "main"]);
+
+      await writeFile(join(local, "README.md"), `${name} v2\n`);
+      await runGit(local, ["add", "README.md"]);
+      await runGit(local, ["commit", "-m", `update ${name}`]);
+      await runGit(local, ["push", "origin", "main"]);
+    };
+
+    await pushRepo(
+      "short-repo",
+      authedUrl(`${baseUrl}/${project.slug}.git`, owner.apiKey),
+    );
+    await pushRepo(
+      "long-repo",
+      authedUrl(`${baseUrl}/${project.slug}/service.git`, owner.apiKey),
+    );
+
+    // Confirm SecurityRuntimeRules is active and post-push DB writes actually executed
+    // for both the short route (project.slug) and the long route ("service").
+    expect(alepha.has(SecurityRuntimeRules)).toBe(true);
+    const audits = await alepha
+      .inject(AuditService)
+      .find({ type: "code", action: "push" });
+    expect(new Set(audits.content.map((a) => a.resourceId))).toEqual(
+      new Set([project.slug, "service"]),
+    );
+
+    // Zero security.open-write violations across both routes and streamed flushes.
+    expect(recorder.of("security.open-write")).toHaveLength(0);
+
+    // Unauthenticated POST to git-receive-pack is rejected with 401 before any write.
+    const unauthShort = await fetch(
+      `${baseUrl}/${project.slug}.git/git-receive-pack`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/x-git-receive-pack-request" },
+        body: new TextEncoder().encode("0000"),
+      },
+    );
+    expect(unauthShort.status).toBe(401);
+
+    const unauthLong = await fetch(
+      `${baseUrl}/${project.slug}/service.git/git-receive-pack`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/x-git-receive-pack-request" },
+        body: new TextEncoder().encode("0000"),
+      },
+    );
+    expect(unauthLong.status).toBe(401);
+    expect(recorder.of("security.open-write")).toHaveLength(0);
   });
 });
