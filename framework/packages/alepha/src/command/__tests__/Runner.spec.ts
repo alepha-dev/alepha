@@ -10,7 +10,12 @@ import {
 } from "alepha/system";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
-import { Runner } from "../index.ts";
+import {
+  CommandError,
+  ConsoleOutputProvider,
+  MemoryOutputProvider,
+  Runner,
+} from "../index.ts";
 
 describe("Runner", () => {
   let mockLogger: MemoryDestinationProvider;
@@ -213,6 +218,64 @@ describe("Runner", () => {
       const runner = build("debug");
       const out = await runner.run("echo MARKER_DEBUG");
       expect(out).toBe("");
+    });
+  });
+
+  describe("Lore CI ::substep:: markers", () => {
+    const buildCi = (loreCi?: string) => {
+      const alepha = Alepha.create({
+        env: {
+          LOG_LEVEL: "info",
+          ...(loreCi !== undefined ? { LORE_CI: loreCi } : {}),
+        },
+      })
+        .with({
+          provide: LogDestinationProvider,
+          use: MemoryDestinationProvider,
+        })
+        .with({
+          provide: ConsoleOutputProvider,
+          use: MemoryOutputProvider,
+        });
+      return {
+        runner: alepha.inject(Runner),
+        output: alepha.inject(MemoryOutputProvider),
+      };
+    };
+
+    it("emits ::substep::start and ::substep::end on success when LORE_CI=1", async ({
+      expect,
+    }) => {
+      const { runner, output } = buildCi("1");
+      await runner.run("alepha lint", () => "ok");
+
+      expect(output.lines).toHaveLength(2);
+      expect(output.lines[0]).toBe("::substep::start:alepha lint");
+      expect(output.lines[1]).toMatch(/^::substep::end:0:\d+$/);
+    });
+
+    it("emits ::substep::end with exit code on failure when LORE_CI=1", async ({
+      expect,
+    }) => {
+      const { runner, output } = buildCi("1");
+      await expect(
+        runner.run("alepha test", () => {
+          throw new CommandError({ exitCode: 2 }, { message: "boom" });
+        }),
+      ).rejects.toThrow("Task 'alepha test' failed");
+
+      expect(output.lines).toHaveLength(2);
+      expect(output.lines[0]).toBe("::substep::start:alepha test");
+      expect(output.lines[1]).toMatch(/^::substep::end:2:\d+$/);
+    });
+
+    it("does not emit ::substep:: markers when LORE_CI is unset", async ({
+      expect,
+    }) => {
+      const { runner, output } = buildCi(undefined);
+      await runner.run("alepha lint", () => "ok");
+
+      expect(output.lines).toEqual([]);
     });
   });
 });
