@@ -1,6 +1,11 @@
 import { Alepha, SchemaValidationError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { FormValidationError } from "alepha/react/form";
+import {
+  AlephaReactRouter,
+  ReactRuntimeRules,
+  type ReactRouterState,
+} from "alepha/react/router";
 import { describe, expect, it } from "vitest";
 
 import { sigilClientAtom } from "../../shared/sigilClientAtom.ts";
@@ -1196,5 +1201,111 @@ describe("SigilBrowserProvider - one request per page load", () => {
         coldStart: false,
       },
     });
+  });
+
+  it("preserves eventType and ancestor target from ReactRuntimeRules ui.slow-interaction end-to-end (#Q5671)", async () => {
+    const originalPO = globalThis.PerformanceObserver;
+    const observers: Array<{
+      type?: string;
+      cb: (list: { getEntries: () => any[] }) => void;
+      disconnected: boolean;
+    }> = [];
+
+    class FakePerformanceObserver {
+      public static supportedEntryTypes = [
+        "paint",
+        "largest-contentful-paint",
+        "layout-shift",
+        "event",
+        "navigation",
+      ];
+      protected entry: (typeof observers)[number];
+      constructor(cb: (list: { getEntries: () => any[] }) => void) {
+        this.entry = { cb, disconnected: false };
+        observers.push(this.entry);
+      }
+      public observe(options: { type?: string }): void {
+        this.entry.type = options.type;
+      }
+      public disconnect(): void {
+        this.entry.disconnected = true;
+      }
+    }
+
+    (globalThis as any).PerformanceObserver = FakePerformanceObserver;
+
+    const alepha = prodAlepha();
+    alepha.with(AlephaReactRouter);
+    alepha.inject(ReactRuntimeRules);
+    const provider = alepha.inject(TestSigilBrowserProvider);
+
+    const btn = document.createElement("button");
+    btn.setAttribute("data-testid", "create-quest");
+    btn.setAttribute("aria-label", "Private Quest Action");
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    svg.appendChild(path);
+    btn.appendChild(svg);
+    document.body.appendChild(btn);
+
+    try {
+      await alepha.start();
+      freshConfig(alepha);
+
+      alepha.store.set("alepha.react.router.state", {
+        url: new URL("http://localhost/projects/secret-co/quests"),
+        name: "/projects/:slug/quests",
+        params: {},
+        query: {},
+        layers: [
+          {
+            route: {
+              name: "/projects/:slug/quests",
+              path: "/projects/:slug/quests",
+              match: "/projects/:slug/quests",
+            },
+          },
+        ],
+      } as unknown as ReactRouterState);
+
+      for (const inst of observers) {
+        if (!inst.disconnected && inst.type === "event") {
+          inst.cb({
+            getEntries: () => [
+              {
+                name: "click",
+                duration: 620,
+                interactionId: 42,
+                target: path,
+              },
+            ],
+          });
+        }
+      }
+
+      const queued = provider.debugPendingErrorRecords();
+      expect(queued).toHaveLength(1);
+      expect(queued[0]).toMatchObject({
+        name: "RuntimeViolation: ui.slow-interaction",
+        origin: "client",
+        route: "/projects/:slug/quests",
+        action:
+          'ui.slow-interaction /projects/:slug/quests click button[data-testid="create-quest"]',
+        violation: {
+          rule: "ui.slow-interaction",
+          measured: 620,
+          limit: 500,
+          unit: "ms",
+          coldStart: false,
+        },
+      });
+      const serialized = JSON.stringify(queued[0]);
+      expect(serialized).not.toContain("secret-co");
+      expect(serialized).not.toContain("Private Quest Action");
+    } finally {
+      btn.remove();
+      await alepha.stop();
+      (globalThis as any).PerformanceObserver = originalPO;
+    }
   });
 });

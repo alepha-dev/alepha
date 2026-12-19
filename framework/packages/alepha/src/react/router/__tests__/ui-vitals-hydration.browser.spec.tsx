@@ -141,6 +141,9 @@ describe("ui.slow-interaction, ui.layout-shift, and ui.hydration-mismatch", () =
         'input[data-testid="issue-filter"]',
       );
       expect(violations[0]?.context?.eventType).toBe("click");
+      expect(violations[0]?.context?.action).toBe(
+        'ui.slow-interaction /projects/:slug/issues click input[data-testid="issue-filter"]',
+      );
 
       // Zero PII or concrete pathname leakage!
       const serialized = JSON.stringify(violations[0]);
@@ -165,7 +168,154 @@ describe("ui.slow-interaction, ui.layout-shift, and ui.hydration-mismatch", () =
       expect(recorder.of("ui.slow-interaction")[1]?.context?.target).toBe(
         'div[role="tab"]',
       );
+      expect(recorder.of("ui.slow-interaction")[1]?.context?.action).toBe(
+        'ui.slow-interaction /settings pointerdown div[role="tab"]',
+      );
     } finally {
+      await alepha.stop();
+    }
+  });
+
+  it("resolves nearest safe ancestor for unlabelled child nodes and omits duplicate routePattern when target is absent", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create({ env: { LOG_LEVEL: "error" } });
+    alepha.with(AlephaReactRouter);
+    const recorder = alepha.inject(RuntimeViolationRecorder);
+    alepha.inject(ReactRuntimeRules);
+
+    await alepha.start();
+    const nodes: HTMLElement[] = [];
+    try {
+      // 1. SVG path inside a button with data-testid resolves to the button (zero PII).
+      alepha.store.set(
+        "alepha.react.router.state",
+        makeRouterState("/items/:id", "/items/secret-42"),
+      );
+      const saveBtn = document.createElement("button");
+      saveBtn.setAttribute("data-testid", "save-btn");
+      saveBtn.setAttribute("aria-label", "Secret Save Label");
+      saveBtn.setAttribute("id", "private-btn-id");
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      const path = document.createElementNS(
+        "http://www.w3.org/2000/svg",
+        "path",
+      );
+      svg.appendChild(path);
+      saveBtn.appendChild(svg);
+      document.body.appendChild(saveBtn);
+      nodes.push(saveBtn);
+
+      FakePerformanceObserver.emit("event", [
+        { name: "click", duration: 610, interactionId: 10, target: path },
+      ]);
+
+      // 2. Unlabelled span inside plain interactive button resolves to "button".
+      alepha.store.set(
+        "alepha.react.router.state",
+        makeRouterState("/items/:id/edit", "/items/secret-42/edit"),
+      );
+      const plainBtn = document.createElement("button");
+      const btnSpan = document.createElement("span");
+      btnSpan.textContent = "Private Button Text";
+      plainBtn.appendChild(btnSpan);
+      document.body.appendChild(plainBtn);
+      nodes.push(plainBtn);
+
+      FakePerformanceObserver.emit("event", [
+        { name: "click", duration: 580, interactionId: 11, target: btnSpan },
+      ]);
+
+      // 3. Unlabelled span inside ancestor with ARIA role resolves to that role.
+      alepha.store.set(
+        "alepha.react.router.state",
+        makeRouterState("/items/:id/menu", "/items/secret-42/menu"),
+      );
+      const menuItem = document.createElement("div");
+      menuItem.setAttribute("role", "menuitem");
+      menuItem.setAttribute("aria-label", "Private Menu Action");
+      const menuSpan = document.createElement("span");
+      menuSpan.textContent = "Delete Secret";
+      menuItem.appendChild(menuSpan);
+      document.body.appendChild(menuItem);
+      nodes.push(menuItem);
+
+      FakePerformanceObserver.emit("event", [
+        {
+          name: "pointerdown",
+          duration: 540,
+          interactionId: 12,
+          target: menuSpan,
+        },
+      ]);
+
+      // 4. Unlabelled span with no labelled or interactive ancestor falls back to "span".
+      alepha.store.set(
+        "alepha.react.router.state",
+        makeRouterState("/items/:id/plain", "/items/secret-42/plain"),
+      );
+      const wrapper = document.createElement("div");
+      const plainSpan = document.createElement("span");
+      plainSpan.textContent = "Just Text";
+      wrapper.appendChild(plainSpan);
+      document.body.appendChild(wrapper);
+      nodes.push(wrapper);
+
+      FakePerformanceObserver.emit("event", [
+        { name: "click", duration: 530, interactionId: 13, target: plainSpan },
+      ]);
+
+      // 5. Missing target does not duplicate routePattern in context.action.
+      alepha.store.set(
+        "alepha.react.router.state",
+        makeRouterState("/empty", "/empty"),
+      );
+      FakePerformanceObserver.emit("event", [
+        { name: "keydown", duration: 520, interactionId: 14, target: null },
+      ]);
+
+      const violations = recorder.of("ui.slow-interaction");
+      expect(violations).toHaveLength(5);
+
+      expect(violations[0]?.context?.target).toBe(
+        'button[data-testid="save-btn"]',
+      );
+      expect(violations[0]?.context?.action).toBe(
+        'ui.slow-interaction /items/:id click button[data-testid="save-btn"]',
+      );
+
+      expect(violations[1]?.context?.target).toBe("button");
+      expect(violations[1]?.context?.action).toBe(
+        "ui.slow-interaction /items/:id/edit click button",
+      );
+
+      expect(violations[2]?.context?.target).toBe('div[role="menuitem"]');
+      expect(violations[2]?.context?.action).toBe(
+        'ui.slow-interaction /items/:id/menu pointerdown div[role="menuitem"]',
+      );
+
+      expect(violations[3]?.context?.target).toBe("span");
+      expect(violations[3]?.context?.action).toBe(
+        "ui.slow-interaction /items/:id/plain click span",
+      );
+
+      expect(violations[4]?.context?.target).toBe("/empty");
+      expect(violations[4]?.context?.action).toBe(
+        "ui.slow-interaction /empty keydown",
+      );
+
+      const serialized = JSON.stringify(violations);
+      expect(serialized).not.toContain("secret-42");
+      expect(serialized).not.toContain("Secret Save Label");
+      expect(serialized).not.toContain("private-btn-id");
+      expect(serialized).not.toContain("Private Button Text");
+      expect(serialized).not.toContain("Private Menu Action");
+      expect(serialized).not.toContain("Delete Secret");
+      expect(serialized).not.toContain("Just Text");
+    } finally {
+      for (const node of nodes) {
+        node.remove();
+      }
       await alepha.stop();
     }
   });
