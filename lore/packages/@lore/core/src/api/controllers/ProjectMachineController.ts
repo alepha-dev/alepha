@@ -9,6 +9,7 @@ import {
 } from "alepha/server";
 
 import { machines } from "../entities/machines.ts";
+import { borrowableMachineSchema } from "../schemas/borrowableMachineSchema.ts";
 import { machineCommandListQuerySchema } from "../schemas/machineCommandListQuerySchema.ts";
 import {
   machineCommandResourceSchema,
@@ -57,6 +58,21 @@ export class ProjectMachineController {
     },
     handler: async ({ params, user }) => ({
       items: await this.console.list(params.projectId, user!),
+    }),
+  });
+
+  listBorrowableMachines = $action({
+    use: [$ownsProject({ requires: "machine:lend", param: "projectId" })],
+    method: "GET",
+    path: "/projects/:projectId/machines/borrowable",
+    description:
+      "Machines owned by other projects where the caller holds machine:lend and not yet attached to this project",
+    schema: {
+      params: ProjectMachineController.PROJECT,
+      response: z.object({ items: z.array(borrowableMachineSchema) }),
+    },
+    handler: async ({ params, user }) => ({
+      items: await this.console.listBorrowable(params.projectId, user!),
     }),
   });
 

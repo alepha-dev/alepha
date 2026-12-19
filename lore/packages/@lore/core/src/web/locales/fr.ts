@@ -1676,6 +1676,27 @@ export default {
   "machines.create.label": "Nom",
   "machines.create.confirm": "Ajouter",
   "machines.create.invalid": "Lettres, chiffres et tirets, 64 au plus.",
+  "machines.add.description":
+    "Inscrivez un nouveau serveur ou empruntez-en un déjà géré dans un autre projet.",
+  "machines.add.create.title": "Créer une nouvelle machine",
+  "machines.add.create.description":
+    "Enregistrez une machine par son nom pour obtenir sa commande d'installation unique.",
+  "machines.add.create.noPermission":
+    "Nécessite la permission de création de machine.",
+  "machines.add.borrow.title": "Emprunter d'un autre projet",
+  "machines.add.borrow.description":
+    "Associez une machine appartenant à un autre projet depuis lequel vous pouvez prêter.",
+  "machines.add.borrow.noPermission":
+    "Nécessite la permission de prêt de machine.",
+  "machines.add.borrow.label": "Machine",
+  "machines.add.borrow.placeholder": "Choisir une machine à emprunter",
+  "machines.add.borrow.confirm": "Emprunter",
+  "machines.add.borrow.empty":
+    "Aucune machine empruntable dans les autres projets où vous pouvez prêter.",
+  "machines.add.borrow.failed":
+    "Impossible de charger les machines empruntables.",
+  "machines.add.borrow.homeProject": "Origine : $1",
+  "machines.toast.borrowed": "$1 empruntée",
   "machines.reenrol.title": "Nouveau jeton d'inscription pour $1 ?",
   "machines.reenrol.description":
     "Le jeton que la machine détient cesse de fonctionner jusqu'à ce qu'elle s'inscrive avec le nouveau.",

@@ -1,13 +1,41 @@
 import {
+  Badge,
   Button,
+  ChoiceDialog,
   SecretReveal,
   SecretRevealDialog,
   useDialog,
 } from "@alepha/ui";
+import { Control } from "@alepha/ui/form";
 import { z } from "alepha";
+import { useForm, useFormValues } from "alepha/react/form";
+import { Plus, Share2 } from "lucide-react";
 import { useState } from "react";
 
 import { Showcase } from "@/web/components/Showcase.tsx";
+
+const EXISTING_RESOURCES = [
+  {
+    value: "edge-eu-1",
+    label: "edge-eu-1 — Paris production",
+    description: "Platform · 8 vCPU · 16 GB · linux/x64",
+    tag: "Online",
+  },
+  {
+    value: "worker-us-2",
+    label: "worker-us-2 — Build runner",
+    description: "Core · 4 vCPU · 8 GB · linux/arm64",
+    tag: "Offline",
+  },
+];
+
+const createResourceSchema = z.object({
+  name: z.string().optional(),
+});
+
+const pickExistingSchema = z.object({
+  resource: z.string().optional(),
+});
 
 /**
  * `useDialog` replaces `window.confirm` / `alert` / `prompt`, which are banned
@@ -45,6 +73,19 @@ const Dialog = () => {
   const [answer, setAnswer] = useState("nothing yet");
   const [inlineSecret, setInlineSecret] = useState<string | null>(null);
   const [dialogSecret, setDialogSecret] = useState<string | null>(null);
+  const [choiceOpen, setChoiceOpen] = useState(false);
+  const createForm = useForm({
+    schema: createResourceSchema,
+    initialValues: { name: "" },
+    handler: () => {},
+  });
+  const createValues = useFormValues(createForm);
+  const pickForm = useForm({
+    schema: pickExistingSchema,
+    initialValues: { resource: EXISTING_RESOURCES[0].value },
+    handler: () => {},
+  });
+  const pickValues = useFormValues(pickForm);
 
   return (
     <Showcase
@@ -125,6 +166,15 @@ const Dialog = () => {
             >
               SecretRevealDialog (modal)
             </Button>
+            <Button
+              variant="outlined"
+              onClick={() => {
+                createForm.reset();
+                setChoiceOpen(true);
+              }}
+            >
+              ChoiceDialog (2-choice)
+            </Button>
           </div>
 
           {inlineSecret ? (
@@ -145,6 +195,57 @@ const Dialog = () => {
             description="Copy this secret now: it will not be shown again."
             doneLabel="I have copied it"
             onClose={() => setDialogSecret(null)}
+          />
+
+          <ChoiceDialog
+            open={choiceOpen}
+            onOpenChange={setChoiceOpen}
+            title="Add a resource"
+            description="Create a fresh resource or reuse one from another workspace."
+            onConfirm={(choice) => {
+              setAnswer(
+                choice === "create"
+                  ? `created "${(createValues.name ?? "").trim()}"`
+                  : `selected "${pickValues.resource ?? ""}"`,
+              );
+              setChoiceOpen(false);
+            }}
+            choices={[
+              {
+                value: "create",
+                title: "Create new",
+                description: "Register a new resource by slug.",
+                icon: <Plus className="size-4" />,
+                confirmLabel: "Create",
+                confirmDisabled: !(createValues.name ?? "").trim(),
+                content: (
+                  <Control
+                    input={createForm.input.name}
+                    label="Name"
+                    placeholder="edge-eu-2"
+                  />
+                ),
+              },
+              {
+                value: "existing",
+                title: "Pick existing",
+                description: "Attach a resource you already manage.",
+                icon: <Share2 className="size-4" />,
+                badge: (
+                  <Badge variant="secondary">{EXISTING_RESOURCES.length}</Badge>
+                ),
+                confirmLabel: "Attach",
+                confirmDisabled: !pickValues.resource,
+                content: (
+                  <Control
+                    input={pickForm.input.resource}
+                    label="Resource"
+                    select
+                    items={EXISTING_RESOURCES}
+                  />
+                ),
+              },
+            ]}
           />
         </div>
       )}

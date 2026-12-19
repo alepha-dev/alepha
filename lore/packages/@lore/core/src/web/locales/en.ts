@@ -1635,6 +1635,24 @@ export default {
   "machines.create.label": "Name",
   "machines.create.confirm": "Add",
   "machines.create.invalid": "Letters, digits and hyphens, up to 64.",
+  "machines.add.description":
+    "Enrol a new server or borrow one you already manage in another project.",
+  "machines.add.create.title": "Create a new machine",
+  "machines.add.create.description":
+    "Register a machine by name and get its one-time install command.",
+  "machines.add.create.noPermission": "Requires machine creation permission.",
+  "machines.add.borrow.title": "Borrow from another project",
+  "machines.add.borrow.description":
+    "Attach a machine owned by another project you can lend from.",
+  "machines.add.borrow.noPermission": "Requires machine lending permission.",
+  "machines.add.borrow.label": "Machine",
+  "machines.add.borrow.placeholder": "Select a machine to borrow",
+  "machines.add.borrow.confirm": "Borrow machine",
+  "machines.add.borrow.empty":
+    "No borrowable machines available in other projects where you can lend.",
+  "machines.add.borrow.failed": "Could not load borrowable machines.",
+  "machines.add.borrow.homeProject": "Home: $1",
+  "machines.toast.borrowed": "Borrowed $1",
   "machines.reenrol.title": "New enrolment token for $1?",
   "machines.reenrol.description":
     "The token the machine holds stops working until it enrols again with the new one.",

@@ -46,31 +46,31 @@ the module map and that `@alepha/ui` (the root) imports no other module.
 
 ## What's inside
 
-| Subpath                      | What it holds                                                                                                                                                                                                    |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@alepha/ui`                 | The primitives (`Button`, `Input`, `Card`, `Badge`, `Dialog`, `Sheet`, `Tooltip`, `Sidebar`, and the rest), `cn`, `useToast` + `Toaster`, `useDialog` + `DialogProvider`, `useIsMobile`, `TimeAgo`, `UserAvatar` |
-| `@alepha/ui/form`            | `AutoForm`, `Control` and the per-type renderers (`ControlSelect`, `ControlDate`, `ControlUpload`, ...), `FormField`, `resizeImage`                                                                              |
-| `@alepha/ui/settings`        | The settings kit: `$settingsDialog`, `$settingsSection`, `useSettingsDialog`, `SettingsSection`, `SettingsRow`, `SettingsDangerSection`                                                                          |
-| `@alepha/ui/table`           | `DataTable` and its parts, `paginateLocal`, `useTableSelection`, `PermissionMatrix`                                                                                                                              |
-| `@alepha/ui/tree`            | `TreeView`, `useTreeState`, and the tree model (`buildTree`, `flattenTree`, `resolveDrop`, ...); the pane handle is `PaneResizer`, in the core entry                                                             |
-| `@alepha/ui/markdown`        | `MarkdownView` and the diagram parsers. See the section below                                                                                                                                                    |
-| `@alepha/ui/markdown-editor` | `MarkdownEditor`, `MarkdownModeToggle`, formatting toolbars, and markdown transforms on CodeMirror 6 (optional peer dependencies, client-only lazy chunk). Opt-in                                                |
-| `@alepha/ui/lightbox`        | `AttachmentLightbox`, `AttachmentHtmlPreview`, and `attachmentPreview` for previewing images, video, PDF, HTML, code, and text attachments                                                                       |
-| `@alepha/ui/shell`           | `AppShell`, `NavShell` and its `Spotlight`, `PlateLayout`, `DetailLayout`, `AppActions`, the header buttons, `ActionErrorToaster`                                                                                |
-| `@alepha/ui/auth`            | `AuthRouter` and its pages, `TurnstileWidget`                                                                                                                                                                    |
-| `@alepha/ui/account`         | `AccountDialog`, `accountDialogOptionsAtom`, and the account sections                                                                                                                                            |
-| `@alepha/ui/admin`           | `AdminRouter`, `$pageAdmin`, the admin pages and `AdminAnalytics`                                                                                                                                                |
-| `@alepha/ui/organizations`   | The organization screens: `MyOrganizations`, `MyOrganizationInvitations`, `OrganizationMembers`, `OrganizationRanks`, `OrganizationInviteDialog`, `OrganizationTransferOwnershipDialog`, and their parts         |
-| `@alepha/ui/ai`              | The in-app assistant over `alepha/api/ai`: `AiChat` in a drawer, docked or floating, the headless `useAiChat`, and `useAiContext` for a page to declare what it shows                                            |
-| `@alepha/ui/swagger`         | `$uiSwagger`, the API explorer page over the app's OpenAPI document, and its parts. See the section below                                                                                                        |
-| `@alepha/ui/chart`           | The recharts wrapper (`ChartContainer` and its parts). Opt-in                                                                                                                                                    |
-| `@alepha/ui/command`         | The command palette on Base UI's `Autocomplete` (`Command`, `CommandDialog`), ranked by cmdk's scorer. Opt-in                                                                                                    |
-| `@alepha/ui/calendar`        | The react-day-picker wrapper (`Calendar`). Opt-in                                                                                                                                                                |
-| `@alepha/ui/otp`             | The input-otp wrapper (`InputOTP`). Opt-in                                                                                                                                                                       |
-| `@alepha/ui/resizable`       | The react-resizable-panels wrapper. Opt-in                                                                                                                                                                       |
-| `@alepha/ui/sortable`        | `useSortableList` and `useSortableItem`: a vertical list reordered by dragging or from the keyboard, on `@dnd-kit`. Opt-in                                                                                       |
-| `@alepha/ui/i18n/en`         | `uiEn`, the English catalogue, for an app whose fallback language is not English                                                                                                                                 |
-| `@alepha/ui/i18n/fr`         | `uiFr`, the French catalogue for every key the package asks for                                                                                                                                                  |
+| Subpath                      | What it holds                                                                                                                                                                                                                    |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@alepha/ui`                 | The primitives (`Button`, `Input`, `Card`, `Badge`, `Dialog`, `ChoiceDialog`, `Sheet`, `Tooltip`, `Sidebar`, and the rest), `cn`, `useToast` + `Toaster`, `useDialog` + `DialogProvider`, `useIsMobile`, `TimeAgo`, `UserAvatar` |
+| `@alepha/ui/form`            | `AutoForm`, `Control` and the per-type renderers (`ControlSelect`, `ControlDate`, `ControlUpload`, ...), `FormField`, `resizeImage`                                                                                              |
+| `@alepha/ui/settings`        | The settings kit: `$settingsDialog`, `$settingsSection`, `useSettingsDialog`, `SettingsSection`, `SettingsRow`, `SettingsDangerSection`                                                                                          |
+| `@alepha/ui/table`           | `DataTable` and its parts, `paginateLocal`, `useTableSelection`, `PermissionMatrix`                                                                                                                                              |
+| `@alepha/ui/tree`            | `TreeView`, `useTreeState`, and the tree model (`buildTree`, `flattenTree`, `resolveDrop`, ...); the pane handle is `PaneResizer`, in the core entry                                                                             |
+| `@alepha/ui/markdown`        | `MarkdownView` and the diagram parsers. See the section below                                                                                                                                                                    |
+| `@alepha/ui/markdown-editor` | `MarkdownEditor`, `MarkdownModeToggle`, formatting toolbars, and markdown transforms on CodeMirror 6 (optional peer dependencies, client-only lazy chunk). Opt-in                                                                |
+| `@alepha/ui/lightbox`        | `AttachmentLightbox`, `AttachmentHtmlPreview`, and `attachmentPreview` for previewing images, video, PDF, HTML, code, and text attachments                                                                                       |
+| `@alepha/ui/shell`           | `AppShell`, `NavShell` and its `Spotlight`, `PlateLayout`, `DetailLayout`, `AppActions`, the header buttons, `ActionErrorToaster`                                                                                                |
+| `@alepha/ui/auth`            | `AuthRouter` and its pages, `TurnstileWidget`                                                                                                                                                                                    |
+| `@alepha/ui/account`         | `AccountDialog`, `accountDialogOptionsAtom`, and the account sections                                                                                                                                                            |
+| `@alepha/ui/admin`           | `AdminRouter`, `$pageAdmin`, the admin pages and `AdminAnalytics`                                                                                                                                                                |
+| `@alepha/ui/organizations`   | The organization screens: `MyOrganizations`, `MyOrganizationInvitations`, `OrganizationMembers`, `OrganizationRanks`, `OrganizationInviteDialog`, `OrganizationTransferOwnershipDialog`, and their parts                         |
+| `@alepha/ui/ai`              | The in-app assistant over `alepha/api/ai`: `AiChat` in a drawer, docked or floating, the headless `useAiChat`, and `useAiContext` for a page to declare what it shows                                                            |
+| `@alepha/ui/swagger`         | `$uiSwagger`, the API explorer page over the app's OpenAPI document, and its parts. See the section below                                                                                                                        |
+| `@alepha/ui/chart`           | The recharts wrapper (`ChartContainer` and its parts). Opt-in                                                                                                                                                                    |
+| `@alepha/ui/command`         | The command palette on Base UI's `Autocomplete` (`Command`, `CommandDialog`), ranked by cmdk's scorer. Opt-in                                                                                                                    |
+| `@alepha/ui/calendar`        | The react-day-picker wrapper (`Calendar`). Opt-in                                                                                                                                                                                |
+| `@alepha/ui/otp`             | The input-otp wrapper (`InputOTP`). Opt-in                                                                                                                                                                                       |
+| `@alepha/ui/resizable`       | The react-resizable-panels wrapper. Opt-in                                                                                                                                                                                       |
+| `@alepha/ui/sortable`        | `useSortableList` and `useSortableItem`: a vertical list reordered by dragging or from the keyboard, on `@dnd-kit`. Opt-in                                                                                                       |
+| `@alepha/ui/i18n/en`         | `uiEn`, the English catalogue, for an app whose fallback language is not English                                                                                                                                                 |
+| `@alepha/ui/i18n/fr`         | `uiFr`, the French catalogue for every key the package asks for                                                                                                                                                                  |
 
 The six opt-in wrappers import only the root, so a heavy dependency (recharts,
 react-day-picker, input-otp, react-resizable-panels, `@dnd-kit`) is loaded by the app
@@ -446,6 +446,10 @@ The part names are the same; what a row carried moved to the root:
 | `CommandEmpty` inside `CommandList`     | `CommandEmpty` beside it, before the list                                                                    |
 | `data-selected` on the keyboard row     | `data-highlighted`                                                                                           |
 
+## Two-choice dialogs
+
+`ChoiceDialog` presents two mutually exclusive paths inside one modal (for example creating a new resource or attaching an existing one) using a two-card `radiogroup` selector at the top and the active path's content beneath it. Disabled paths (such as those gated by permissions) remain visible with an optional `disabledReason`, and the dialog automatically defaults to the first enabled choice.
+
 ## Accessibility
 
 The kit is built on Base UI and is tested against WCAG 2.2 AA: axe on every component family under jsdom and on every showcase page in Chromium in light, dark and colour-blind mode, keyboard and focus specs on the overlays and the hand-built widgets, and pinned accessibility-tree snapshots. The [accessibility guide](/docs/guides-frontend-accessibility) says, family by family, what each layer covers, what is not tested, the known gaps, and what stays the application's to do.
@@ -469,8 +473,8 @@ rest of the Base UI + Tailwind primitives, each file exporting its whole
 family. Beside them, the small pieces every surface reaches for: `cn` for
 class merging, `useToast` with its `Toaster`, `useDialog` with its
 `DialogProvider`, `useClipboard` with `CopyButton`, `useOptimisticWrite`
-alongside `useUndoable`, `SecretReveal` and `SecretRevealDialog`,
-`DirectionProvider` for Base UI's reading direction, `useIsMobile`,
+alongside `useUndoable`, `SecretReveal`, `SecretRevealDialog`,
+`ChoiceDialog`, `DirectionProvider` for Base UI's reading direction, `useIsMobile`,
 `TimeAgo`, `UserAvatar`, `BrandIcon`, `FileImage`, `PaneRail`,
 `PageOutline` for an "on this page" rail, `FilterSlot`, and `Highlight` to
 mark what a search matched in a text.

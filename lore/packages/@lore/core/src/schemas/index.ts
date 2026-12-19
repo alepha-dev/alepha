@@ -498,6 +498,10 @@ export { machineProjects } from "../api/entities/machineProjects.ts";
 export { machines } from "../api/entities/machines.ts";
 export type { Machine } from "../api/entities/machines.ts";
 export {
+  borrowableMachineSchema,
+  type BorrowableMachine,
+} from "../api/schemas/borrowableMachineSchema.ts";
+export {
   machineCommandResourceSchema,
   machineDetailSchema,
   machineIngressBodySchema,
