@@ -60,7 +60,16 @@ describe("ChatMessageRow, an agent's answer", () => {
   const mount = async (
     message: ChatMessageResource,
     author: string,
-    extraProps: { continued?: boolean } = {},
+    extraProps: {
+      continued?: boolean;
+      user?: {
+        id: string;
+        username?: string;
+        firstName?: string;
+        lastName?: string;
+        email?: string;
+      };
+    } = {},
   ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
@@ -81,6 +90,7 @@ describe("ChatMessageRow, an agent's answer", () => {
           <ChatMessageRow
             message={message}
             author={author}
+            user={extraProps.user}
             continued={extraProps.continued ?? false}
             mentionsMe={false}
             projectId={1}
@@ -307,5 +317,73 @@ describe("ChatMessageRow, an agent's answer", () => {
     const edited = screen.getByTestId("chat-message-edited");
     expect(edited.textContent).toBe("(edited)");
     expect(edited.getAttribute("title")).toContain("2026");
+  });
+
+  it("pins the bot avatar and its trigger to the top of tall multi-line messages (#Q5660)", async ({
+    expect,
+  }) => {
+    const tallBody = Array.from(
+      { length: 6 },
+      (_, idx) =>
+        `Paragraph ${idx + 1} with enough content to span multiple lines.`,
+    ).join("\n\n");
+
+    await mount(answer({ body: tallBody }), "Jarvis");
+    const botGutter = screen.getByTestId("chat-message-gutter");
+    const botTrigger = screen.getByTestId("chat-message-bot-avatar-trigger");
+    expect(botGutter.className).toContain("items-start");
+    expect(botGutter.className).toContain("pt-0.5");
+    expect(botGutter.contains(botTrigger)).toBe(true);
+  });
+
+  it("pins the user avatar and its trigger to the top of tall multi-line messages (#Q5660)", async ({
+    expect,
+  }) => {
+    const tallBody = Array.from(
+      { length: 6 },
+      (_, idx) =>
+        `Paragraph ${idx + 1} with enough content to span multiple lines.`,
+    ).join("\n\n");
+    const userId = crypto.randomUUID();
+    await mount(
+      answer({
+        agent: undefined,
+        agentId: undefined,
+        agentName: undefined,
+        authorId: userId,
+        body: tallBody,
+      }),
+      "Ada",
+      {
+        user: {
+          id: userId,
+          username: "ada",
+          firstName: "Ada",
+          lastName: "Lovelace",
+        },
+      },
+    );
+    const userGutter = screen.getByTestId("chat-message-gutter");
+    const userTrigger = screen.getByTestId("chat-message-user-avatar-trigger");
+    expect(userGutter.className).toContain("items-start");
+    expect(userGutter.className).toContain("pt-0.5");
+    expect(userGutter.contains(userTrigger)).toBe(true);
+  });
+
+  it("keeps continued-message hover timestamps aligned to the first line without top avatar padding (#Q5660)", async ({
+    expect,
+  }) => {
+    const tallBody = Array.from(
+      { length: 4 },
+      (_, idx) =>
+        `Paragraph ${idx + 1} with enough content to span multiple lines.`,
+    ).join("\n\n");
+
+    await mount(answer({ body: tallBody }), "Jarvis", { continued: true });
+    const continuedGutter = screen.getByTestId("chat-message-gutter");
+    const hoverTime = screen.getByTestId("chat-message-hover-time");
+    expect(continuedGutter.className).toContain("items-start");
+    expect(continuedGutter.className).not.toContain("pt-0.5");
+    expect(continuedGutter.contains(hoverTime)).toBe(true);
   });
 });
