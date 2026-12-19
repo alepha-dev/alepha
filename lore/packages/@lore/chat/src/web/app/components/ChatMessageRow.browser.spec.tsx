@@ -1,6 +1,6 @@
 import { DialogProvider } from "@alepha/ui";
 import { ElementReferenceRegistry, I18n } from "@lore/core/web";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -52,6 +52,7 @@ describe("ChatMessageRow, an agent's answer", () => {
   let alepha: Alepha | undefined;
 
   afterEach(async () => {
+    cleanup();
     await alepha?.stop();
     alepha = undefined;
   });
@@ -190,5 +191,121 @@ describe("ChatMessageRow, an agent's answer", () => {
     expect(hoverTime.className).toContain("group-hover:opacity-100");
     expect(hoverTime.className).toContain("group-focus-within:opacity-100");
     expect(hoverTime.className).toContain("tabular-nums");
+  });
+
+  it("renders (edited) inline inside the paragraph at a smaller muted size with edit-time tooltip (#Q5653)", async ({
+    expect,
+  }) => {
+    await mount(
+      answer({
+        agent: undefined,
+        agentId: undefined,
+        agentName: undefined,
+        authorId: crypto.randomUUID(),
+        body: "Updated message text",
+        editedAt: "2026-11-23T13:15:00.000Z",
+      }),
+      "Ada",
+    );
+
+    const edited = screen.getByTestId("chat-message-edited");
+    expect(edited.textContent).toBe("(edited)");
+    expect(edited.className).toContain("text-[10px]");
+    expect(edited.className).toContain("text-muted-foreground");
+    expect(edited.className).toContain("select-none");
+    expect(edited.getAttribute("title")).toContain("2026");
+
+    // Must sit inline inside the rendered paragraph, not as a block sibling.
+    const paragraph = edited.closest("p");
+    expect(paragraph).not.toBeNull();
+    expect(paragraph?.textContent).toBe("Updated message text(edited)");
+  });
+
+  it("places (edited) inline at the end of the last paragraph for multi-paragraph messages (#Q5653)", async ({
+    expect,
+  }) => {
+    await mount(
+      answer({
+        agent: undefined,
+        agentId: undefined,
+        agentName: undefined,
+        authorId: crypto.randomUUID(),
+        body: "Ping\n\ninstant message :-)",
+        editedAt: "2026-11-23T13:15:00.000Z",
+      }),
+      "Ada",
+    );
+
+    const edited = screen.getByTestId("chat-message-edited");
+    const paragraphs = Array.from(
+      document.querySelectorAll('[data-slot="markdown-view"] p'),
+    );
+    expect(paragraphs).toHaveLength(2);
+    expect(paragraphs[0]!.textContent).toBe("Ping");
+    expect(paragraphs[1]!.contains(edited)).toBe(true);
+    expect(paragraphs[1]!.textContent).toBe("instant message :-)(edited)");
+  });
+
+  it("places (edited) cleanly below non-paragraph trailing blocks such as code fences, lists, and blockquotes (#Q5653)", async ({
+    expect,
+  }) => {
+    for (const body of [
+      "```ts\nconst x = 1;\n```",
+      "- first\n- second",
+      "> quoted line",
+    ]) {
+      cleanup();
+      await alepha?.stop();
+      alepha = undefined;
+
+      await mount(
+        answer({
+          agent: undefined,
+          agentId: undefined,
+          agentName: undefined,
+          authorId: crypto.randomUUID(),
+          body,
+          editedAt: "2026-11-23T13:15:00.000Z",
+        }),
+        "Ada",
+      );
+
+      const edited = screen.getByTestId("chat-message-edited");
+      expect(edited.closest("pre")).toBeNull();
+      expect(edited.closest("ul")).toBeNull();
+      expect(edited.closest("blockquote")).toBeNull();
+      expect(
+        edited.closest('[data-slot="markdown-trailing-block"]'),
+      ).not.toBeNull();
+    }
+  });
+
+  it("renders (edited) cleanly on attachment-only messages with an empty body (#Q5653)", async ({
+    expect,
+  }) => {
+    await mount(
+      answer({
+        agent: undefined,
+        agentId: undefined,
+        agentName: undefined,
+        authorId: crypto.randomUUID(),
+        body: "",
+        editedAt: "2026-11-23T13:15:00.000Z",
+        attachments: [
+          {
+            id: crypto.randomUUID(),
+            name: "diagram.png",
+            mimeType: "image/png",
+            size: 1234,
+            url: "/api/files/diagram.png",
+          },
+        ],
+      }),
+      "Ada",
+    );
+
+    const edited = screen.getByTestId("chat-message-edited");
+    expect(edited.textContent).toBe("(edited)");
+    expect(edited.getAttribute("title")).toContain("2026");
   });
 });
