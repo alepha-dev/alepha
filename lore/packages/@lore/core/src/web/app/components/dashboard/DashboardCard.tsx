@@ -1,7 +1,12 @@
 import { cn, textLinkClassName } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
-import type { CSSProperties, DragEvent } from "react";
+import type {
+  CSSProperties,
+  DragEvent,
+  PointerEvent as ReactPointerEvent,
+} from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { DashboardCardResource } from "../../../../api/schemas/dashboardCardResourceSchema.ts";
 import type { DashboardCardValue as CardValue } from "../../../../api/schemas/dashboardCardValueSchema.ts";
@@ -12,6 +17,12 @@ import {
   dashboardFilterChipLabels,
 } from "./dashboardChips.ts";
 import { dashboardMetricIcon } from "./dashboardMetricIcon.ts";
+import {
+  computeResizedTile,
+  type DashboardGridMetrics,
+  type DashboardResizeAxis,
+  measureDashboardGrid,
+} from "./dashboardResize.ts";
 import DashboardTileBody from "./tiles/DashboardTileBody.tsx";
 
 export interface DashboardCardProps {
@@ -71,7 +82,8 @@ export interface DashboardCardProps {
   onDragEnd: () => void;
   onChangeScope: () => void;
   /**
-   * Set the tile's width (columns) and height (rows), from the card menu.
+   * Set the tile's width (columns) and height (rows), from the card menu or
+   * edge/corner drag-to-resize (#Q5640).
    */
   onResize?: (size: { size: number; height: number }) => void;
   onDuplicate: () => void;
@@ -114,6 +126,196 @@ const DashboardCard = (props: DashboardCardProps) => {
   const link = props.value?.link;
   // Defaults to true so home, which has no rank to read, is untouched.
   const canEdit = props.canEdit ?? true;
+  const canResize = canEdit && Boolean(props.onResize);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const [resizePreview, setResizePreview] = useState<
+    { axis: DashboardResizeAxis; size: number; height: number } | undefined
+  >(undefined);
+  const resizeSessionRef = useRef<ResizeSession | undefined>(undefined);
+  const onResizeRef = useRef(props.onResize);
+  onResizeRef.current = props.onResize;
+  const suppressClickRef = useRef(false);
+  const suppressClickTimerRef = useRef<
+    ReturnType<typeof setTimeout> | undefined
+  >(undefined);
+
+  const isResizing = resizePreview !== undefined;
+  const displaySize = resizePreview?.size ?? props.card.size;
+  const displayHeight = resizePreview?.height ?? props.card.height ?? 1;
+
+  const updateResizeFromPoint = (clientX: number, clientY: number) => {
+    const session = resizeSessionRef.current;
+    if (!session) return;
+    const next = computeResizedTile({
+      axis: session.axis,
+      startSize: session.startSize,
+      startHeight: session.startHeight,
+      deltaX: clientX - session.startX,
+      deltaY: clientY - session.startY,
+      metrics: session.metrics,
+    });
+    if (
+      next.size !== session.current.size ||
+      next.height !== session.current.height
+    ) {
+      session.current = next;
+      setResizePreview({ axis: session.axis, ...next });
+    }
+  };
+
+  const finishResize = (commit: boolean) => {
+    const session = resizeSessionRef.current;
+    if (!session) return;
+    resizeSessionRef.current = undefined;
+    session.cleanup();
+    try {
+      if (
+        typeof session.target.hasPointerCapture !== "function" ||
+        session.target.hasPointerCapture(session.pointerId)
+      ) {
+        session.target.releasePointerCapture(session.pointerId);
+      }
+    } catch {
+      // Ignore when capture was already released or unavailable (e.g. jsdom).
+    }
+    setResizePreview(undefined);
+    suppressClickRef.current = true;
+    if (suppressClickTimerRef.current !== undefined) {
+      clearTimeout(suppressClickTimerRef.current);
+    }
+    suppressClickTimerRef.current = setTimeout(() => {
+      suppressClickRef.current = false;
+      suppressClickTimerRef.current = undefined;
+    }, 0);
+    if (
+      commit &&
+      (session.current.size !== session.startSize ||
+        session.current.height !== session.startHeight)
+    ) {
+      onResizeRef.current?.(session.current);
+    }
+  };
+
+  const startResize = (
+    axis: DashboardResizeAxis,
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) => {
+    if (!canResize || props.busy || event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    props.onDisarm();
+    if (resizeSessionRef.current) {
+      finishResize(false);
+    }
+
+    const cardEl = cardRef.current;
+    const startSize = props.card.size;
+    const startHeight = props.card.height ?? 1;
+    const metrics = measureDashboardGrid(
+      cardEl?.parentElement,
+      cardEl,
+      startSize,
+    );
+    const target = event.currentTarget;
+    try {
+      target.setPointerCapture(event.pointerId);
+    } catch {
+      // Synthetic pointer events in jsdom have no active pointer to capture.
+    }
+
+    const onWindowMove = (nativeEvent: PointerEvent) => {
+      const active = resizeSessionRef.current;
+      if (!active || active.pointerId !== nativeEvent.pointerId) return;
+      updateResizeFromPoint(nativeEvent.clientX, nativeEvent.clientY);
+    };
+    const onWindowUp = (nativeEvent: PointerEvent) => {
+      const active = resizeSessionRef.current;
+      if (!active || active.pointerId !== nativeEvent.pointerId) return;
+      finishResize(true);
+    };
+    const onWindowCancel = (nativeEvent: PointerEvent) => {
+      const active = resizeSessionRef.current;
+      if (!active || active.pointerId !== nativeEvent.pointerId) return;
+      finishResize(false);
+    };
+    window.addEventListener("pointermove", onWindowMove);
+    window.addEventListener("pointerup", onWindowUp);
+    window.addEventListener("pointercancel", onWindowCancel);
+
+    resizeSessionRef.current = {
+      pointerId: event.pointerId,
+      axis,
+      startX: event.clientX,
+      startY: event.clientY,
+      startSize,
+      startHeight,
+      metrics,
+      current: { size: startSize, height: startHeight },
+      target,
+      cleanup: () => {
+        window.removeEventListener("pointermove", onWindowMove);
+        window.removeEventListener("pointerup", onWindowUp);
+        window.removeEventListener("pointercancel", onWindowCancel);
+      },
+    };
+    setResizePreview({ axis, size: startSize, height: startHeight });
+  };
+
+  const handleResizePointerMove = (
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) => {
+    const session = resizeSessionRef.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    event.preventDefault();
+    event.stopPropagation();
+    updateResizeFromPoint(event.clientX, event.clientY);
+  };
+
+  const handleResizePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const session = resizeSessionRef.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    event.preventDefault();
+    event.stopPropagation();
+    finishResize(true);
+  };
+
+  const handleResizePointerCancel = (
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) => {
+    const session = resizeSessionRef.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    event.stopPropagation();
+    finishResize(false);
+  };
+
+  const handleLostPointerCapture = (
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) => {
+    const session = resizeSessionRef.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    finishResize(false);
+  };
+
+  useEffect(() => {
+    if (!canResize && resizeSessionRef.current) {
+      finishResize(false);
+    }
+  }, [canResize]);
+
+  useEffect(() => {
+    return () => {
+      const session = resizeSessionRef.current;
+      if (session) {
+        resizeSessionRef.current = undefined;
+        session.cleanup();
+      }
+      if (suppressClickTimerRef.current !== undefined) {
+        clearTimeout(suppressClickTimerRef.current);
+        suppressClickTimerRef.current = undefined;
+      }
+      suppressClickRef.current = false;
+    };
+  }, []);
 
   const scopeChip = (() => {
     if (props.card.scope.kind === "all") return tr("dashboard.scope.all");
@@ -167,19 +369,29 @@ const DashboardCard = (props: DashboardCardProps) => {
   );
 
   const open = () => {
-    if (!link) return;
+    if (!link || resizeSessionRef.current || suppressClickRef.current) return;
     void router.push(link.route, {
       params: link.params,
       query: link.query,
     });
   };
 
+  const stopResizeConflict = (event: {
+    preventDefault?: () => void;
+    stopPropagation: () => void;
+  }) => {
+    event.preventDefault?.();
+    event.stopPropagation();
+  };
+
   return (
     <div
+      ref={cardRef}
       data-testid="dashboard-card"
       data-metric={props.card.metric}
       data-slot={props.card.slot}
-      draggable={(canEdit && props.armed) || undefined}
+      data-resizing={isResizing ? "true" : undefined}
+      draggable={(canEdit && props.armed && !isResizing) || undefined}
       onDragStart={props.onDragStart}
       onDragOver={props.onDragOver}
       onDrop={props.onDrop}
@@ -189,8 +401,8 @@ const DashboardCard = (props: DashboardCardProps) => {
       // inline `span 2` there would add an implicit column off the screen.
       style={
         {
-          "--tile-cols": props.card.size,
-          "--tile-rows": props.card.height ?? 1,
+          "--tile-cols": displaySize,
+          "--tile-rows": displayHeight,
         } as CSSProperties
       }
       // The edge is the kit's one border (feedback #P2179): `--border` at
@@ -201,9 +413,11 @@ const DashboardCard = (props: DashboardCardProps) => {
       // off while `over`, so the ring always wins.
       className={cn(
         "group/tile bg-card relative flex h-full flex-col gap-2.5 rounded-xl p-3.5 shadow-[inset_0_0_0_1px_var(--border)] transition-shadow sm:[grid-column:span_var(--tile-cols)] sm:[grid-row:span_var(--tile-rows)]",
-        !props.over && "hover:shadow-[inset_0_0_0_1px_var(--border-hover)]",
+        !(props.over || isResizing) &&
+          "hover:shadow-[inset_0_0_0_1px_var(--border-hover)]",
         props.dragging && "opacity-45",
-        props.over && "shadow-[inset_0_0_0_2px_var(--primary)]",
+        (props.over || isResizing) && "shadow-[inset_0_0_0_2px_var(--primary)]",
+        isResizing && "select-none",
         // A tile with nothing to show keeps the card it always was (#Q4402):
         // its body says so, gently. Only a tile the reader may not read is
         // dimmed and dashed, a slot rather than a measurement, and only a
@@ -219,7 +433,7 @@ const DashboardCard = (props: DashboardCardProps) => {
           "flex shrink-0 items-center gap-2",
           canEdit && "cursor-grab active:cursor-grabbing",
         )}
-        onMouseDown={canEdit ? props.onArm : undefined}
+        onMouseDown={canEdit && !isResizing ? props.onArm : undefined}
         onMouseUp={canEdit ? props.onDisarm : undefined}
         title={canEdit ? tr("dashboard.card.drag") : undefined}
       >
@@ -314,8 +528,120 @@ const DashboardCard = (props: DashboardCardProps) => {
           )}
         </div>
       )}
+      {isResizing && (
+        <span
+          aria-hidden="true"
+          data-testid="dashboard-card-resize-badge"
+          className="bg-primary text-primary-foreground pointer-events-none absolute right-2 bottom-2 z-30 rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums shadow-sm"
+        >
+          {`${displaySize}×${displayHeight}`}
+        </span>
+      )}
+      {/* Pointer-only drag-to-resize handles along the outer edges, hidden
+          below `sm:` where the grid is one column and one row per tile. The
+          card menu's Size presets stay the keyboard-accessible path (#Q5640). */}
+      {canResize && (
+        <>
+          <div
+            aria-hidden="true"
+            data-testid="dashboard-card-resize-right"
+            onPointerDown={(event) => startResize("right", event)}
+            onPointerMove={handleResizePointerMove}
+            onPointerUp={handleResizePointerUp}
+            onPointerCancel={handleResizePointerCancel}
+            onLostPointerCapture={handleLostPointerCapture}
+            onMouseDown={(event) => {
+              event.stopPropagation();
+              props.onDisarm();
+            }}
+            onClick={stopResizeConflict}
+            onDragStart={stopResizeConflict}
+            className={cn(
+              "group/handle absolute top-3 -right-1 bottom-4 z-10 hidden w-2.5 touch-none items-center justify-center sm:flex",
+              props.busy ? "pointer-events-none" : "cursor-ew-resize",
+            )}
+          >
+            <span
+              className={cn(
+                "bg-border group-hover/handle:bg-primary h-8 w-1 rounded-full opacity-0 transition-opacity group-hover/handle:opacity-100",
+                (resizePreview?.axis === "right" ||
+                  resizePreview?.axis === "corner") &&
+                  "bg-primary opacity-100",
+              )}
+            />
+          </div>
+          <div
+            aria-hidden="true"
+            data-testid="dashboard-card-resize-bottom"
+            onPointerDown={(event) => startResize("bottom", event)}
+            onPointerMove={handleResizePointerMove}
+            onPointerUp={handleResizePointerUp}
+            onPointerCancel={handleResizePointerCancel}
+            onLostPointerCapture={handleLostPointerCapture}
+            onMouseDown={(event) => {
+              event.stopPropagation();
+              props.onDisarm();
+            }}
+            onClick={stopResizeConflict}
+            onDragStart={stopResizeConflict}
+            className={cn(
+              "group/handle absolute right-4 -bottom-1 left-3 z-10 hidden h-2.5 touch-none items-center justify-center sm:flex",
+              props.busy ? "pointer-events-none" : "cursor-ns-resize",
+            )}
+          >
+            <span
+              className={cn(
+                "bg-border group-hover/handle:bg-primary h-1 w-8 rounded-full opacity-0 transition-opacity group-hover/handle:opacity-100",
+                (resizePreview?.axis === "bottom" ||
+                  resizePreview?.axis === "corner") &&
+                  "bg-primary opacity-100",
+              )}
+            />
+          </div>
+          <div
+            aria-hidden="true"
+            data-testid="dashboard-card-resize-corner"
+            onPointerDown={(event) => startResize("corner", event)}
+            onPointerMove={handleResizePointerMove}
+            onPointerUp={handleResizePointerUp}
+            onPointerCancel={handleResizePointerCancel}
+            onLostPointerCapture={handleLostPointerCapture}
+            onMouseDown={(event) => {
+              event.stopPropagation();
+              props.onDisarm();
+            }}
+            onClick={stopResizeConflict}
+            onDragStart={stopResizeConflict}
+            className={cn(
+              "group/handle absolute -right-1 -bottom-1 z-20 hidden size-5 touch-none sm:flex",
+              props.busy ? "pointer-events-none" : "cursor-nwse-resize",
+            )}
+          >
+            <span
+              className={cn(
+                "border-muted-foreground/45 group-hover/handle:border-primary pointer-events-none absolute right-1.5 bottom-1.5 size-3 rounded-br-[10px] border-r-2 border-b-2 opacity-0 transition-opacity group-hover/handle:opacity-100 group-hover/tile:opacity-65",
+                resizePreview?.axis === "corner" &&
+                  "border-primary opacity-100",
+              )}
+            />
+          </div>
+        </>
+      )}
     </div>
   );
 };
+
+interface ResizeSession {
+  pointerId: number;
+  axis: DashboardResizeAxis;
+  startX: number;
+  startY: number;
+  startSize: number;
+  startHeight: number;
+  metrics: DashboardGridMetrics;
+  current: { size: number; height: number };
+  target: HTMLDivElement;
+  cleanup: () => void;
+}
 
 export default DashboardCard;

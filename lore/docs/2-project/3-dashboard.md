@@ -80,9 +80,10 @@ With the permission:
 
 - **Add card** opens a panel. Pick a metric, point it at the thing you care
   about, then **Save card**.
-- **Edit** turns edit mode on. Drag a card to move it, or open its menu for
-  **Change scope**, **Duplicate**, a **Size** (one to three columns wide, one
-  or two rows tall) and **Delete card**.
+- **Edit** turns edit mode on. Drag a card by its header to move it, drag its
+  right edge, bottom edge or bottom-right corner to resize it on wider screens,
+  or open its menu for **Change scope**, **Duplicate**, a **Size** (one to
+  three columns wide, one or two rows tall) and **Delete card**.
 - **Save** leaves edit mode. Each change is stored as you make it, so there is
   nothing to lose by closing the page first.
 

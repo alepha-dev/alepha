@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaContext } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
-import { AlephaReactRouter } from "alepha/react/router";
+import { AlephaReactRouter, ReactRouter } from "alepha/react/router";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
@@ -277,5 +277,343 @@ describe("DashboardCard", () => {
     expect(cardEl.contains(tooltip)).toBe(false);
     expect(openBtn.contains(tooltip)).toBe(false);
     expect(tooltip.textContent).toContain("50.8");
+  });
+
+  describe("drag-to-resize (#Q5640)", () => {
+    const mountEditable = async (options?: {
+      card?: Partial<DashboardCardResource>;
+      canEdit?: boolean;
+      armed?: boolean;
+      busy?: boolean;
+      withLink?: boolean;
+      gridWidth?: number;
+      onResize?: (size: { size: number; height: number }) => void;
+      onDisarm?: () => void;
+    }) => {
+      alepha = Alepha.create().with(AlephaReactRouter).with(AlephaReactI18n);
+      alepha.inject(I18n);
+      await alepha.start();
+      await alepha.inject(I18nProvider).setLang("en");
+
+      const tileCard = {
+        ...card,
+        ...options?.card,
+      } as unknown as DashboardCardResource;
+
+      render(
+        <AlephaContext.Provider value={alepha}>
+          <div data-testid="test-grid">
+            <DashboardCard
+              card={tileCard}
+              value={
+                options?.withLink
+                  ? {
+                      cardId: tileCard.id,
+                      ok: true,
+                      value: 5,
+                      detail: {},
+                      scopeNames: [],
+                      link: {
+                        route: "projectQuests",
+                        params: { projectSlug: "acme" },
+                      },
+                    }
+                  : undefined
+              }
+              labelKey="dashboard.metric.activeQuests"
+              icon="list-todo"
+              canEdit={options?.canEdit ?? true}
+              armed={options?.armed ?? false}
+              dragging={false}
+              over={false}
+              busy={options?.busy}
+              onArm={noop}
+              onDisarm={options?.onDisarm ?? noop}
+              onDragStart={noop}
+              onDragOver={noop}
+              onDrop={noop}
+              onDragEnd={noop}
+              onChangeScope={noop}
+              onResize={options?.onResize}
+              onDuplicate={noop}
+              onRemove={noop}
+            />
+          </div>
+        </AlephaContext.Provider>,
+      );
+
+      const grid = screen.getByTestId("test-grid");
+      if (options?.gridWidth !== undefined) {
+        grid.getBoundingClientRect = () =>
+          ({
+            left: 0,
+            top: 0,
+            width: options.gridWidth,
+            height: 600,
+            right: options.gridWidth,
+            bottom: 600,
+          }) as DOMRect;
+      }
+      return { grid, cardEl: screen.getByTestId("dashboard-card") };
+    };
+
+    it("omits resize handles outside edit mode or without onResize", async ({
+      expect,
+    }) => {
+      await mountEditable({ canEdit: false, onResize: noop });
+      expect(screen.queryByTestId("dashboard-card-resize-right")).toBeNull();
+      expect(screen.queryByTestId("dashboard-card-resize-bottom")).toBeNull();
+      expect(screen.queryByTestId("dashboard-card-resize-corner")).toBeNull();
+
+      cleanup();
+      await alepha?.stop();
+      alepha = undefined;
+
+      await mountEditable({ canEdit: true, onResize: undefined });
+      expect(screen.queryByTestId("dashboard-card-resize-right")).toBeNull();
+      expect(screen.queryByTestId("dashboard-card-resize-bottom")).toBeNull();
+      expect(screen.queryByTestId("dashboard-card-resize-corner")).toBeNull();
+    });
+
+    it("previews and commits a bottom-edge height resize on pointer release", async ({
+      expect,
+    }) => {
+      const calls: Array<{ size: number; height: number }> = [];
+      const { cardEl } = await mountEditable({
+        card: { size: 1, height: 1 },
+        onResize: (size) => calls.push(size),
+      });
+
+      const bottom = screen.getByTestId("dashboard-card-resize-bottom");
+      const right = screen.getByTestId("dashboard-card-resize-right");
+      const corner = screen.getByTestId("dashboard-card-resize-corner");
+      // Hidden at phone width (`< sm`), positioned on outer edges clear of padding/scrollbars.
+      expect(bottom.className).toContain("hidden");
+      expect(bottom.className).toContain("sm:flex");
+      expect(right.className).toContain("-right-1");
+      expect(corner.className).toContain("-right-1");
+      expect(corner.className).toContain("-bottom-1");
+
+      fireEvent.pointerDown(bottom, {
+        pointerId: 1,
+        button: 0,
+        clientX: 100,
+        clientY: 168,
+      });
+      expect(cardEl.dataset.resizing).toBe("true");
+      expect(
+        screen.getByTestId("dashboard-card-resize-badge").textContent,
+      ).toBe("1×1");
+
+      // Drag down by one full row step (168 + 12 = 180px).
+      fireEvent.pointerMove(bottom, {
+        pointerId: 1,
+        clientX: 100,
+        clientY: 348,
+      });
+      expect(cardEl.style.getPropertyValue("--tile-rows")).toBe("2");
+      expect(cardEl.style.getPropertyValue("--tile-cols")).toBe("1");
+      expect(
+        screen.getByTestId("dashboard-card-resize-badge").textContent,
+      ).toBe("1×2");
+      expect(calls).toHaveLength(0);
+
+      fireEvent.pointerUp(bottom, {
+        pointerId: 1,
+        clientX: 100,
+        clientY: 348,
+      });
+      expect(cardEl.dataset.resizing).toBeUndefined();
+      expect(screen.queryByTestId("dashboard-card-resize-badge")).toBeNull();
+      expect(calls).toEqual([{ size: 1, height: 2 }]);
+    });
+
+    it("snaps right-edge and corner drags to grid columns and clamps to valid bounds", async ({
+      expect,
+    }) => {
+      const calls: Array<{ size: number; height: number }> = [];
+      // 460px grid => 2 columns of ~224px (with 12px gap).
+      const { cardEl } = await mountEditable({
+        card: { size: 1, height: 1 },
+        gridWidth: 460,
+        onResize: (size) => calls.push(size),
+      });
+
+      const corner = screen.getByTestId("dashboard-card-resize-corner");
+      fireEvent.pointerDown(corner, {
+        pointerId: 2,
+        button: 0,
+        clientX: 200,
+        clientY: 168,
+      });
+      // Drag far right and down: width clamps to 2 (grid columns), height clamps to 2.
+      fireEvent.pointerMove(corner, {
+        pointerId: 2,
+        clientX: 900,
+        clientY: 800,
+      });
+      expect(cardEl.style.getPropertyValue("--tile-cols")).toBe("2");
+      expect(cardEl.style.getPropertyValue("--tile-rows")).toBe("2");
+      fireEvent.pointerUp(corner, {
+        pointerId: 2,
+        clientX: 900,
+        clientY: 800,
+      });
+      expect(calls).toEqual([{ size: 2, height: 2 }]);
+
+      // Wide 1200px grid (4 columns): right-edge drag clamps at max size 3.
+      cleanup();
+      await alepha?.stop();
+      alepha = undefined;
+      calls.length = 0;
+
+      const wide = await mountEditable({
+        card: { size: 1, height: 1 },
+        gridWidth: 1200,
+        onResize: (size) => calls.push(size),
+      });
+      const right = screen.getByTestId("dashboard-card-resize-right");
+      fireEvent.pointerDown(right, {
+        pointerId: 3,
+        button: 0,
+        clientX: 250,
+        clientY: 80,
+      });
+      fireEvent.pointerMove(right, {
+        pointerId: 3,
+        clientX: 1400,
+        clientY: 400,
+      });
+      expect(wide.cardEl.style.getPropertyValue("--tile-cols")).toBe("3");
+      expect(wide.cardEl.style.getPropertyValue("--tile-rows")).toBe("1");
+      fireEvent.pointerUp(right, {
+        pointerId: 3,
+        clientX: 1400,
+        clientY: 400,
+      });
+      expect(calls).toEqual([{ size: 3, height: 1 }]);
+    });
+
+    it("does not emit onResize on sub-threshold drags or pointer cancellation", async ({
+      expect,
+    }) => {
+      const calls: Array<{ size: number; height: number }> = [];
+      const { cardEl } = await mountEditable({
+        card: { size: 1, height: 1 },
+        gridWidth: 1000,
+        onResize: (size) => calls.push(size),
+      });
+
+      const right = screen.getByTestId("dashboard-card-resize-right");
+      fireEvent.pointerDown(right, {
+        pointerId: 4,
+        button: 0,
+        clientX: 220,
+        clientY: 80,
+      });
+      fireEvent.pointerMove(right, {
+        pointerId: 4,
+        clientX: 240,
+        clientY: 80,
+      });
+      fireEvent.pointerUp(right, {
+        pointerId: 4,
+        clientX: 240,
+        clientY: 80,
+      });
+      expect(calls).toHaveLength(0);
+
+      // Cancelled drag reverts preview without calling onResize.
+      fireEvent.pointerDown(right, {
+        pointerId: 5,
+        button: 0,
+        clientX: 220,
+        clientY: 80,
+      });
+      fireEvent.pointerMove(right, {
+        pointerId: 5,
+        clientX: 520,
+        clientY: 80,
+      });
+      expect(cardEl.style.getPropertyValue("--tile-cols")).toBe("2");
+      fireEvent.pointerCancel(right, { pointerId: 5 });
+      expect(cardEl.dataset.resizing).toBeUndefined();
+      expect(cardEl.style.getPropertyValue("--tile-cols")).toBe("1");
+      expect(calls).toHaveLength(0);
+    });
+
+    it("disarms HTML5 drag, blocks drill-through clicks, and stays inert while busy", async ({
+      expect,
+    }) => {
+      let disarms = 0;
+      const calls: Array<{ size: number; height: number }> = [];
+      const { cardEl } = await mountEditable({
+        card: { size: 1, height: 1 },
+        armed: true,
+        withLink: true,
+        onDisarm: () => {
+          disarms += 1;
+        },
+        onResize: (size) => calls.push(size),
+      });
+
+      expect(cardEl.getAttribute("draggable")).toBe("true");
+      const router = alepha!.inject(ReactRouter);
+      let navigations = 0;
+      router.push = (async () => {
+        navigations += 1;
+      }) as never;
+
+      const bottom = screen.getByTestId("dashboard-card-resize-bottom");
+      const openBtn = screen.getByTestId("dashboard-card-open");
+      fireEvent.pointerDown(bottom, {
+        pointerId: 6,
+        button: 0,
+        clientX: 80,
+        clientY: 168,
+      });
+      expect(disarms).toBeGreaterThan(0);
+      expect(cardEl.getAttribute("draggable")).toBeNull();
+      fireEvent.pointerUp(bottom, {
+        pointerId: 6,
+        clientX: 80,
+        clientY: 168,
+      });
+      // Clicking the handle or a trailing click on the card body right after
+      // pointer release must not trigger drill-through navigation.
+      fireEvent.click(bottom);
+      fireEvent.click(openBtn);
+      expect(navigations).toBe(0);
+
+      // Busy state disables resize starts.
+      cleanup();
+      await alepha?.stop();
+      alepha = undefined;
+
+      await mountEditable({
+        card: { size: 1, height: 1 },
+        busy: true,
+        onResize: (size) => calls.push(size),
+      });
+      const busyBottom = screen.getByTestId("dashboard-card-resize-bottom");
+      expect(busyBottom.className).toContain("pointer-events-none");
+      fireEvent.pointerDown(busyBottom, {
+        pointerId: 7,
+        button: 0,
+        clientX: 80,
+        clientY: 168,
+      });
+      fireEvent.pointerMove(busyBottom, {
+        pointerId: 7,
+        clientX: 80,
+        clientY: 380,
+      });
+      fireEvent.pointerUp(busyBottom, {
+        pointerId: 7,
+        clientX: 80,
+        clientY: 380,
+      });
+      expect(calls).toHaveLength(0);
+    });
   });
 });
