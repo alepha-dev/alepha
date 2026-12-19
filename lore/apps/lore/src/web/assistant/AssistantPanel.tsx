@@ -657,7 +657,9 @@ const AssistantPanel = () => {
         .join(" · ")
         .slice(0, 80)
     : undefined;
+  const customSessionTitle = sessionQuery.data?.title?.trim() || undefined;
   const conversationTitle =
+    customSessionTitle ??
     jobTitle ??
     firstUser?.body
       .split("\n")

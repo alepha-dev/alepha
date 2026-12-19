@@ -61,6 +61,12 @@ export const chatRooms = $entity({
      */
     directKey: z.text({ maxLength: 80 }).optional(),
     /**
+     * Custom display title for a personal agent session or `Job` session
+     * (#Q5664). Absent until renamed; falls back to the auto-derived first
+     * message or job title when unset.
+     */
+    title: z.text({ maxLength: 120 }).optional(),
+    /**
      * When the owner pinned this personal agent session in Agents mode
      * (#Q5590). Only ever set on personal rooms (`personalOf`) or `Job`
      * session rooms (`agent: "job"`).

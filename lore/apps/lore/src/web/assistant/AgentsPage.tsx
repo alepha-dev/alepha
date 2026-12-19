@@ -84,7 +84,13 @@ const AgentsPage = (props: AgentsPageProps) => {
     onOpen: () => runtimeRef.current?.setInspectorOpen(true),
   });
 
-  usePageCrumb(routeName, runtime?.title);
+  const effectiveSession = runtime?.session ?? props.session;
+  const customTitleFromSession = effectiveSession?.title?.trim() || undefined;
+  const sessionTitleForCrumb =
+    routeName === "projectAgentConversation"
+      ? (customTitleFromSession ?? runtime?.conversationTitle ?? runtime?.title)
+      : runtime?.title;
+  usePageCrumb(routeName, sessionTitleForCrumb);
 
   // Sync the selected agent from the loader/session when opening a
   // conversation by URL, without triggering `useAssistantChat`'s wipe.
@@ -225,7 +231,6 @@ const AgentsPage = (props: AgentsPageProps) => {
     router,
   ]);
 
-  const effectiveSession = runtime?.session ?? props.session;
   const isJobSession =
     selectedAgentId === JOB_AGENT_ID ||
     effectiveSession?.agent === JOB_AGENT_ID;
@@ -376,7 +381,8 @@ const AgentsPage = (props: AgentsPageProps) => {
     void router.push("projectDashboard", { params: { projectSlug } });
   };
 
-  const sessionTitleText = runtime.conversationTitle || runtime.title;
+  const sessionTitleText =
+    customTitleFromSession || runtime.conversationTitle || runtime.title;
   const referenceClick = !isBelowLg ? referencePanel.openHref : undefined;
 
   return (

@@ -466,6 +466,40 @@ describe("Job Agent Sessions (#E236, #Q5597)", () => {
     );
     expect(opsSession.agent).toBe("job");
 
+    // Job session rename requires `machine:update`: ops-reader is refused,
+    // owner succeeds and both list and session endpoints return the custom title (#Q5664).
+    await expect(
+      assistant.renameAssistantConversation.run(
+        {
+          params: { projectId: w.projectId, roomId },
+          body: { title: "Unauthorized rename" },
+        },
+        { user: opsToken },
+      ),
+    ).rejects.toThrow(/machine:update/i);
+
+    const renamedJob = await assistant.renameAssistantConversation.run(
+      {
+        params: { projectId: w.projectId, roomId },
+        body: { title: "Deploy hotfix job" },
+      },
+      { user: w.owner },
+    );
+    expect(renamedJob).toEqual({ id: roomId, title: "Deploy hotfix job" });
+
+    const jobListRenamed = await assistant.listAssistantConversations.run(
+      { params: { projectId: w.projectId }, query: { agentId: "job" } },
+      { user: opsToken },
+    );
+    expect(jobListRenamed.items.find((c) => c.id === roomId)?.title).toBe(
+      "Deploy hotfix job",
+    );
+    const jobSessionRenamed = await assistant.getAssistantSession.run(
+      { params: { projectId: w.projectId }, query: { roomId } },
+      { user: opsToken },
+    );
+    expect(jobSessionRenamed.title).toBe("Deploy hotfix job");
+
     const opsMsgs = await messages.listChatMessages.run(
       { params: { projectId: w.projectId, roomId }, query: {} },
       { user: opsToken },

@@ -566,6 +566,100 @@ describe("assistant session metadata, overrides, and rich trace (#Q5417)", () =>
     );
   });
 
+  it("renames a personal session, prefers custom title in list/session, refuses other members, and falls back when cleared (#Q5664)", async ({
+    expect,
+  }) => {
+    const assistant = w.alepha.inject(ChatAssistantController);
+    const created = await assistant.sendAssistantMessage.run(
+      { params: { projectId: w.projectId }, body: { body: "Initial prompt" } },
+      { user: w.owner },
+    );
+
+    const oldUpdatedAt = "2025-01-01T00:00:00.000Z";
+    const roomsRepo = w.alepha.inject(
+      (await import("@lore/chat/api")).ChatPersonalRoomService,
+    );
+    const roomsDb = (roomsRepo as any).rooms;
+    await roomsDb.updateById(
+      created.roomId,
+      { updatedAt: oldUpdatedAt },
+      { touch: false },
+    );
+
+    // Owner renames the session; updatedAt stays untouched.
+    const renamed = await assistant.renameAssistantConversation.run(
+      {
+        params: { projectId: w.projectId, roomId: created.roomId },
+        body: { title: "  Custom session title  " },
+      },
+      { user: w.owner },
+    );
+    expect(renamed).toEqual({
+      id: created.roomId,
+      title: "Custom session title",
+    });
+    expect((await roomsDb.findById(created.roomId))?.updatedAt).toBe(
+      oldUpdatedAt,
+    );
+
+    // Both listAssistantConversations and getAssistantSession return the custom title.
+    const listed = await assistant.listAssistantConversations.run(
+      { params: { projectId: w.projectId }, query: {} },
+      { user: w.owner },
+    );
+    expect(listed.items[0]?.title).toBe("Custom session title");
+    const session = await assistant.getAssistantSession.run(
+      { params: { projectId: w.projectId }, query: { roomId: created.roomId } },
+      { user: w.owner },
+    );
+    expect(session.title).toBe("Custom session title");
+
+    // Another project member gets 404 trying to rename someone else's personal session.
+    const otherUser = await w.alepha.inject(UserService).createUser({
+      email: "rename-other@example.com",
+      username: "renameother",
+      roles: ["user"],
+    });
+    await createTestMemberByProjectId(w.alepha, w.projectId, otherUser.id, {
+      rank: "member",
+    });
+    const otherToken: UserAccountToken = {
+      id: otherUser.id,
+      email: otherUser.email,
+      username: otherUser.username,
+      roles: ["user"],
+    };
+    await expect(
+      assistant.renameAssistantConversation.run(
+        {
+          params: { projectId: w.projectId, roomId: created.roomId },
+          body: { title: "Hijacked" },
+        },
+        { user: otherToken },
+      ),
+    ).rejects.toThrow("Room not found");
+
+    // Clearing the title restores the auto-derived first-line title.
+    const cleared = await assistant.renameAssistantConversation.run(
+      {
+        params: { projectId: w.projectId, roomId: created.roomId },
+        body: { title: "   " },
+      },
+      { user: w.owner },
+    );
+    expect(cleared).toEqual({ id: created.roomId });
+    const listedAfterClear = await assistant.listAssistantConversations.run(
+      { params: { projectId: w.projectId }, query: {} },
+      { user: w.owner },
+    );
+    expect(listedAfterClear.items[0]?.title).toBe("Initial prompt");
+    const sessionAfterClear = await assistant.getAssistantSession.run(
+      { params: { projectId: w.projectId }, query: { roomId: created.roomId } },
+      { user: w.owner },
+    );
+    expect(sessionAfterClear.title).toBeUndefined();
+  });
+
   it("keeps first-turn POST assistant/send with a custom bot well under the 60-query ceiling (#Q5607)", async ({
     expect,
   }) => {
