@@ -753,4 +753,78 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     const scheduler = ctx.alepha.inject(CiSchedulerService);
     expect(await scheduler.schedule(ctx.projectId)).toBe(0);
   });
+
+  it("dispatches a queued CI job immediately when machine:inventory arrives (#Q5628)", async ({
+    expect,
+  }) => {
+    ctx = await bootCiWorld();
+    await connectRepo(ctx);
+    const pipelines = ctx.alepha.inject(CiPipelineService);
+    const orchestrator = ctx.alepha.inject(CiOrchestratorService);
+
+    ctx.history.commit("init", { "README.md": "v1\n" });
+    ctx.history.push();
+
+    // Machine connected (hello) before reporting any runners inventory.
+    const machine = await createTestMachine(ctx.alepha, {
+      projectId: ctx.projectId,
+      slug: "late-inventory-runner",
+      runners: false,
+    });
+
+    const pipeline = await pipelines.create(
+      ctx.projectId,
+      ctx.repository.slug,
+      {
+        slug: "check",
+        name: "Check",
+        triggers: { dispatch: {} },
+        jobs: {
+          verify: { steps: [{ name: "Verify", run: "echo ok" }] },
+        },
+      },
+      ctx.owner,
+    );
+
+    const dispatched = await orchestrator.dispatch(
+      ctx.projectId,
+      ctx.repository.slug,
+      pipeline.slug,
+      { ref: "main" },
+      ctx.owner,
+    );
+    const queuedJob = dispatched.jobs.find((j) => j.jobKey === "verify")!;
+    expect(queuedJob.status).toBe("queued");
+    expect(queuedJob.machineId).toBeFalsy();
+
+    // `machine:hello` without runners inventory leaves the job queued.
+    await ctx.alepha.events.emit("machine:hello", { machineId: machine.id });
+    const afterHello = await orchestrator.getRun(
+      ctx.projectId,
+      ctx.repository.slug,
+      dispatched.id,
+    );
+    expect(afterHello.jobs.find((j) => j.jobKey === "verify")?.status).toBe(
+      "queued",
+    );
+
+    // Once runners inventory is persisted and `machine:inventory` fires,
+    // CiSchedulerService dispatches the queued job immediately.
+    await setTestRunners(ctx.alepha, machine.id, {
+      lanes: { write: 1, read: 1, chat: 1 },
+    });
+    await ctx.alepha.events.emit("machine:inventory", {
+      machineId: machine.id,
+    });
+
+    const afterInventory = await orchestrator.getRun(
+      ctx.projectId,
+      ctx.repository.slug,
+      dispatched.id,
+    );
+    const runningJob = afterInventory.jobs.find((j) => j.jobKey === "verify")!;
+    expect(runningJob.status).toBe("running");
+    expect(runningJob.machineId).toBe(machine.id);
+    expect(runningJob.hostJobId).toBeTruthy();
+  });
 });

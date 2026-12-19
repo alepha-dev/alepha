@@ -127,6 +127,17 @@ export class CiSchedulerService {
     },
   });
 
+  protected readonly onMachineInventory = $hook({
+    on: "machine:inventory",
+    handler: async () => {
+      await this.schedule().catch((error) =>
+        this.log.warn("Could not schedule CI jobs on machine:inventory", {
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    },
+  });
+
   protected readonly sweepJob = $job({
     name: "ci.sweep-queued",
     description:
