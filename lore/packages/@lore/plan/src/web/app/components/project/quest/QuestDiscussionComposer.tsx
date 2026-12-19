@@ -8,8 +8,8 @@ import {
 import { DateTimeProvider } from "alepha/datetime";
 import { useAction, useClient, useInject, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { MessageSquareReply, Paperclip } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { MessageSquareReply } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import type { QuestAttachmentController } from "../../../../../api/controllers/QuestAttachmentController.ts";
 import type { QuestCommentController } from "../../../../../api/controllers/QuestCommentController.ts";
@@ -40,47 +40,10 @@ export interface QuestDiscussionComposerProps {
 }
 
 /**
- * The composer at the foot of the Discussion.
- *
- * A `LoreEditor` like every other markdown surface in Lore. It was a plain
- * `Textarea` with "Markdown supported" written under it as an apology, on the
- * argument that mounting CodeMirror to write a paragraph costs more than it
- * is worth. It was the one surface that opted out, and everything it was
- * missing is what a comment actually wants: the format toolbar, the floating
- * selection toolbar, `[[#` completion over folios, quests, epics and
- * releases, and image paste straight into the quest's own attachments.
- *
- * The layout is the shared `DiscussionComposer`, which a feedback item's
- * thread uses too.
- *
- * **Files belong to the comment.** Attach files, or a pasted image, adds a
- * tile above the box and goes out with the comment as its `attachments`: it
- * is neither inlined into the body nor added to the quest's own files.
- *
- * Everything follows from `element` - `useElementImageUpload` already has a
- * quest arm and `useElementLinks` already supplies the suggestions - so this
- * component holds no editor configuration of its own.
- *
- * ⚠️ **Two costs, both accepted by the owner on 2026-09-07.**
- *
- * The CodeMirror chunk now loads on every quest page, where the read-only
- * description never mounted it. `QuestView` calls `preloadMarkdownEditor()`
- * so the import is warm rather than paid at the first click.
- *
- * **⌘↵ no longer posts.** It was an `onKeyDown` on the textarea; CodeMirror
- * owns its keymap and restoring it means an extension. The handler is deleted
- * rather than left dead.
- *
- * ⚠️ The READ side is untouched. `QuestDiscussionComment` renders through
- * `LoreViewer` with `expandCommentReferences` in front of it, which is what
- * resolves a bare `#Q1204` and a matched `@name`. That rewrite runs on the
- * way OUT and never on the stored body.
- *
- * **Answer**, on a quest tagged `needs-answer` only (#Q4348): the same post
- * with `answer: true`, which removes the tag server-side. Comment stays
- * beside it, for a reply that is not the answer.
- *
- * Autosaving an unsent draft is deliberately out of scope.
+ * The composer at the foot of a quest's Discussion (#Q5719), backed by the
+ * shared `ChatInput`-based `DiscussionComposer`: `@` mentions, `#` references,
+ * `+` / drop / paste comment attachments, voice dictation, and the **Answer**
+ * control when the quest is tagged `needs-answer` (#Q4348).
  */
 const QuestDiscussionComposer = (props: QuestDiscussionComposerProps) => {
   const { tr } = useI18n();
@@ -93,7 +56,6 @@ const QuestDiscussionComposer = (props: QuestDiscussionComposerProps) => {
   const [uploading, setUploading] = useState(0);
   // The post that answers runs from its own button, which then spins.
   const [answering, setAnswering] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   // Files waiting to go count as a draft too: a refresh must not drop them.
   const drafting = body.trim() !== "" || pending.length > 0 || uploading > 0;
   const onDraftChange = props.onDraftChange;
@@ -140,10 +102,11 @@ const QuestDiscussionComposer = (props: QuestDiscussionComposerProps) => {
     [questApi],
   );
 
-  // A pasted image arrives as "image.png" every time, so it is named by
-  // hand, as in a feedback thread.
-  const onPasteFiles = (files: File[]) => {
+  // Give generic pasted images (e.g. "image.png") unique timestamped names,
+  // while keeping real filenames from file picker or drag-and-drop untouched.
+  const handleFiles = (files: File[]) => {
     const named = files.map((file, index) => {
+      if (file.name && file.name !== "image.png") return file;
       const ext = file.name.includes(".")
         ? file.name.slice(file.name.lastIndexOf("."))
         : ".png";
@@ -156,7 +119,7 @@ const QuestDiscussionComposer = (props: QuestDiscussionComposerProps) => {
 
   // A `useAction` (#E59, #Q2328): a refused post is the server's sentence,
   // toasted by the root `ActionErrorToaster`, where it used to be an
-  // unhandled rejection. The draft stays in the editor, since it is cleared
+  // unhandled rejection. The draft stays in the composer, since it is cleared
   // inside the handler on success only.
   const postAction = useAction<[answer?: boolean], void>(
     {
@@ -197,12 +160,7 @@ const QuestDiscussionComposer = (props: QuestDiscussionComposerProps) => {
 
   return (
     <DiscussionComposer
-      element={{
-        kind: "quest",
-        projectId: props.quest.projectId,
-        projectSlug: project.slug,
-        id: props.quest.id,
-      }}
+      projectId={props.quest.projectId}
       value={body}
       onChange={setBody}
       onSubmit={() => void postAction.run()}
@@ -210,69 +168,40 @@ const QuestDiscussionComposer = (props: QuestDiscussionComposerProps) => {
       sending={postAction.loading && !answering}
       canSubmit={canSubmit}
       members={props.members}
-      // Pasted images become the comment's attachments, never inline.
-      imageUpload={false}
-      onPasteFiles={canAttach ? onPasteFiles : undefined}
+      onFiles={canAttach ? handleFiles : undefined}
       attachments={
-        <DiscussionAttachments
-          items={pending}
-          uploading={uploading}
-          disabled={posting}
-          onRemove={(id) =>
-            setPending((prev) => prev.filter((file) => file.id !== id))
-          }
-        />
+        (pending.length > 0 || uploading > 0) && (
+          <DiscussionAttachments
+            items={pending}
+            uploading={uploading}
+            disabled={posting}
+            onRemove={(id) =>
+              setPending((prev) => prev.filter((file) => file.id !== id))
+            }
+          />
+        )
       }
-      actions={
-        <>
-          {canAttach && (
-            <>
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                className="hidden"
-                data-testid="quest-comment-file"
-                disabled={posting}
-                onChange={(event) => {
-                  const files = Array.from(event.target.files ?? []);
-                  event.target.value = "";
-                  if (files.length > 0) void uploadAction.run(files);
-                }}
-              />
-              <Button
-                type="button"
-                size="sm"
-                variant="outlined"
-                disabled={posting}
-                loading={uploadAction.loading}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Paperclip className="size-4" />
-                {tr("discussion.attach")}
-              </Button>
-            </>
-          )}
-          {needsAnswer && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outlined"
-              disabled={posting || !canSubmit}
-              loading={postAction.loading && answering}
-              onClick={() => {
-                setAnswering(true);
-                void postAction.run(true).finally(() => setAnswering(false));
-              }}
-            >
-              <MessageSquareReply className="size-4" />
-              {tr("quest.discussion.composer.answer")}
-            </Button>
-          )}
-        </>
+      toolbarStart={
+        needsAnswer && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outlined"
+            disabled={posting || !canSubmit}
+            loading={postAction.loading && answering}
+            onClick={() => {
+              setAnswering(true);
+              void postAction.run(true).finally(() => setAnswering(false));
+            }}
+          >
+            <MessageSquareReply className="size-3.5" />
+            {tr("quest.discussion.composer.answer")}
+          </Button>
+        )
       }
       placeholder={tr("quest.discussion.composer.placeholder")}
       submitLabel={tr("quest.discussion.composer.submit")}
+      testIds={{ fileInput: "quest-comment-file" }}
     />
   );
 };

@@ -1,5 +1,6 @@
 import { Button } from "@alepha/ui";
 import {
+  DiscussionAttachments,
   DiscussionComment,
   expandCommentReferences,
   LoreViewer,
@@ -113,20 +114,23 @@ const ProjectErrorThreadComment = (props: ProjectErrorThreadCommentProps) => {
           </>
         )
       }
+      footer={<DiscussionAttachments items={entry.attachmentUrls ?? []} />}
     >
-      <LoreViewer
-        className="[&>:first-child]:mt-0 [&>:last-child]:mb-0"
-        element={{
-          kind: "error",
-          projectId: props.projectId,
-          projectSlug: props.projectSlug,
-          id: props.errorId,
-        }}
-        content={expandCommentReferences(entry.body ?? "", {
-          projectSlug: props.projectSlug,
-          members: props.members.map((name) => ({ name })),
-        })}
-      />
+      {entry.body?.trim() && (
+        <LoreViewer
+          className="[&>:first-child]:mt-0 [&>:last-child]:mb-0"
+          element={{
+            kind: "error",
+            projectId: props.projectId,
+            projectSlug: props.projectSlug,
+            id: props.errorId,
+          }}
+          content={expandCommentReferences(entry.body, {
+            projectSlug: props.projectSlug,
+            members: props.members.map((name) => ({ name })),
+          })}
+        />
+      )}
     </DiscussionComment>
   );
 };

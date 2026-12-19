@@ -1,12 +1,14 @@
 import { useDialog, useToast } from "@alepha/ui";
 import {
   CollapsibleBlock,
+  type DiscussionAttachment,
+  DiscussionAttachments,
   DiscussionComposer,
   mentionHandle,
-  preloadMarkdownEditor,
   useProjectUsers,
 } from "@lore/core/web";
-import { useAction, useClient, useQuery } from "alepha/react";
+import { DateTimeProvider } from "alepha/datetime";
+import { useAction, useClient, useInject, useQuery } from "alepha/react";
 import { useAuth } from "alepha/react/auth";
 import { useI18n } from "alepha/react/i18n";
 import { MessageSquare } from "lucide-react";
@@ -77,8 +79,11 @@ const ProjectErrorThread = (props: ProjectErrorThreadProps) => {
   const auth = useAuth();
   const dialog = useDialog();
   const toaster = useToast();
+  const dateTime = useInject(DateTimeProvider);
   const users = useProjectUsers();
   const [draft, setDraft] = useState("");
+  const [pending, setPending] = useState<DiscussionAttachment[]>([]);
+  const [uploading, setUploading] = useState(0);
   const [running, setRunning] = useState(false);
   // The comment a forward or a delete was asked from: its button spins.
   const [forwardingId, setForwardingId] = useState<number>();
@@ -86,12 +91,6 @@ const ProjectErrorThread = (props: ProjectErrorThreadProps) => {
   const errorId = props.detail.error.id;
   const params = { projectId: props.projectId, errorId };
   const key = ["project-error-thread", props.projectId, errorId];
-
-  // The composer is a markdown editor: its chunk is warmed on mount rather
-  // than paid at the first click in the box.
-  useEffect(() => {
-    preloadMarkdownEditor();
-  }, []);
 
   // Keyed on the error, so a verb elsewhere on the page (which invalidates
   // this key) brings its event in. The answer carries the error it was read
@@ -132,17 +131,73 @@ const ProjectErrorThread = (props: ProjectErrorThreadProps) => {
     wasRunning.current = running;
   }, [running, onRunEnded]);
 
+  const uploadAction = useAction<[files: File[]], void>(
+    {
+      handler: async (_context, files) => {
+        setUploading((n) => n + files.length);
+        try {
+          for (const file of files) {
+            try {
+              const uploaded = await api.uploadProjectErrorAttachment({
+                params: { projectId: props.projectId },
+                body: { file },
+              });
+              setPending((prev) => [
+                ...prev,
+                {
+                  id: uploaded.id,
+                  url: uploaded.url,
+                  name: uploaded.name || file.name,
+                  mimeType: uploaded.mimeType || file.type,
+                  size: uploaded.size ?? file.size,
+                },
+              ]);
+            } finally {
+              setUploading((n) => n - 1);
+            }
+          }
+        } catch (error) {
+          setUploading(0);
+          throw error;
+        }
+      },
+    },
+    [api, props.projectId],
+  );
+
+  const handleFiles = (files: File[]) => {
+    const named = files.map((file, index) => {
+      if (file.name && file.name !== "image.png") return file;
+      const ext = file.name.includes(".")
+        ? file.name.slice(file.name.lastIndexOf("."))
+        : ".png";
+      return new File([file], `pasted-${dateTime.nowMillis()}-${index}${ext}`, {
+        type: file.type,
+      });
+    });
+    void uploadAction.run(named);
+  };
+
   const post = useAction(
     {
       handler: async () => {
         const body = draft.trim();
-        if (!body) return;
-        await api.createProjectErrorComment({ params, body: { body } });
+        if (!body && pending.length === 0) return;
+        await api.createProjectErrorComment({
+          params,
+          body: {
+            body,
+            ...(pending.length > 0
+              ? { attachments: pending.map((file) => file.id) }
+              : {}),
+          },
+        });
         setDraft("");
+        setPending([]);
       },
       invalidates: [key],
     },
-    [api, props.projectId, errorId, draft],
+    [api, props.projectId, errorId, draft, pending],
   );
 
   const remove = useAction<[entry: ProjectErrorThreadEntry], void>(
@@ -165,7 +220,10 @@ const ProjectErrorThread = (props: ProjectErrorThreadProps) => {
     [api, props.projectId, errorId, dialog],
   );
 
-  const busy = props.busy || post.loading || remove.loading;
+  const busy =
+    props.busy || post.loading || remove.loading || uploadAction.loading;
+  const canSubmit = draft.trim().length > 0 || pending.length > 0;
+  const canAttach = api.uploadProjectErrorAttachment.can();
   const viewerId = (auth.user as { id?: string } | undefined)?.id;
   const members = users.map((user) => mentionHandle(user));
   const timeline = buildProjectErrorTimeline(props.detail, thread, jobs);
@@ -244,23 +302,30 @@ const ProjectErrorThread = (props: ProjectErrorThreadProps) => {
           nothing here repeats a permission string. */}
       {api.createProjectErrorComment.can() && (
         <DiscussionComposer
+          projectId={props.projectId}
           value={draft}
           onChange={setDraft}
           onSubmit={() => void post.run()}
           busy={busy}
           sending={post.loading}
+          canSubmit={canSubmit}
           placeholder={tr("errors.thread.placeholder")}
           submitLabel={tr("errors.thread.submit")}
-          // An editor with the `@` picker; no image paste, since an error
-          // comment carries no attachment.
-          element={{
-            kind: "error",
-            projectId: props.projectId,
-            projectSlug: props.projectSlug,
-            id: errorId,
-          }}
           members={members}
-          imageUpload={false}
+          onFiles={canAttach ? handleFiles : undefined}
+          attachments={
+            (pending.length > 0 || uploading > 0) && (
+              <DiscussionAttachments
+                items={pending}
+                uploading={uploading}
+                disabled={busy}
+                onRemove={(id) =>
+                  setPending((prev) => prev.filter((file) => file.id !== id))
+                }
+              />
+            )
+          }
+          testIds={{ fileInput: "error-thread-file" }}
         />
       )}
     </CollapsibleBlock>

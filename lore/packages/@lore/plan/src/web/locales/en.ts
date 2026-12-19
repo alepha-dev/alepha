@@ -1052,7 +1052,6 @@ export default {
     "Project members are notified when you write their @name. Nobody else is: the reply is here when they come back.",
   "feedback.thread.delete": "Delete",
   "feedback.thread.deleteTitle": "Delete this comment?",
-  "discussion.attach": "Attach files",
   "feedback.deleted": "Feedback deleted",
   "feedback.deleteConfirmTitle": "Delete feedback?",
   "feedback.promoteConfirmTitle": "Promote to a quest?",

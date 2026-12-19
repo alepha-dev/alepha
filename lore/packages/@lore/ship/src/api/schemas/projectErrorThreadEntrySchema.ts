@@ -26,10 +26,22 @@ export const projectErrorThreadEntrySchema = z.object({
   userId: z.uuid().optional(),
   userName: z.string().optional(),
   /**
-   * A comment: its markdown, when it was last edited, and the machine mark
-   * when an agent wrote it.
+   * A comment: its markdown, attached files, when it was last edited, and the
+   * machine mark when an agent wrote it.
    */
   body: z.string().optional(),
+  attachments: z.array(z.uuid()).optional(),
+  attachmentUrls: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        name: z.string(),
+        url: z.string(),
+        mimeType: z.string(),
+        size: z.number(),
+      }),
+    )
+    .optional(),
   editedAt: z.string().optional(),
   source: commentSourceSchema.optional(),
   /**

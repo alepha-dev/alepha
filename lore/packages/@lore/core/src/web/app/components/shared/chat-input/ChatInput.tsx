@@ -620,7 +620,12 @@ const ChatInput = (props: ChatInputProps) => {
     <div
       data-testid={ids.root}
       onDragOver={(event) => {
-        if (!props.onFiles || !event.dataTransfer.types.includes("Files"))
+        if (
+          !props.onFiles ||
+          props.attachDisabled ||
+          props.disabled ||
+          !event.dataTransfer.types.includes("Files")
+        )
           return;
         event.preventDefault();
         setDragging(true);
@@ -628,7 +633,13 @@ const ChatInput = (props: ChatInputProps) => {
       onDragLeave={() => setDragging(false)}
       onDrop={(event) => {
         setDragging(false);
-        if (!props.onFiles || event.dataTransfer.files.length === 0) return;
+        if (
+          !props.onFiles ||
+          props.attachDisabled ||
+          props.disabled ||
+          event.dataTransfer.files.length === 0
+        )
+          return;
         event.preventDefault();
         props.onFiles([...event.dataTransfer.files]);
       }}
@@ -700,7 +711,13 @@ const ChatInput = (props: ChatInputProps) => {
             props.onBlur?.();
           }}
           onPaste={(event) => {
-            if (!props.onFiles || props.pasteFiles === false) return;
+            if (
+              !props.onFiles ||
+              props.pasteFiles === false ||
+              props.attachDisabled ||
+              props.disabled
+            )
+              return;
             const files = [...event.clipboardData.files];
             if (files.length === 0) return;
             event.preventDefault();
