@@ -1,11 +1,17 @@
 import { ResourceRegistry } from "@lore/core/api";
 import { createTestMemberByProjectId } from "@lore/core/testing";
 import { SchemaValidationError } from "alepha";
+import { FileService } from "alepha/api/files";
 import { HttpError } from "alepha/server";
+import { FileSystemProvider } from "alepha/system";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
-import { ChatRoomController } from "../src/api/index.ts";
-import { ChatTestKit } from "./chatTestKit.ts";
+import {
+  ChatBuckets,
+  ChatMessageController,
+  ChatRoomController,
+} from "../src/api/index.ts";
+import { ChatRows, ChatTestKit, RecordingChatLive } from "./chatTestKit.ts";
 
 /**
  * The room model of Chat (#E161, #Q3925): `general` once, open rooms for
@@ -105,6 +111,7 @@ describe("chat rooms", () => {
         rooms.renameChatRoom.fetch({ params, body: { name: "renamed" } }, user),
       () => rooms.archiveChatRoom.fetch({ params }, user),
       () => rooms.unarchiveChatRoom.fetch({ params }, user),
+      () => rooms.deleteChatRoom.fetch({ params }, user),
       () => rooms.joinChatRoom.fetch({ params }, user),
       () => rooms.leaveChatRoom.fetch({ params }, user),
       () => rooms.listChatRoomMembers.fetch({ params }, user),
@@ -339,5 +346,196 @@ describe("chat rooms", () => {
     expect(
       kinds.filter((kind) => kind.kind.startsWith("chat") || kind.search),
     ).toEqual([]);
+  });
+
+  it("lets the creator or chat:manage delete a room, refuses others, and guards #general, DMs, and personal rooms (#Q5652)", async ({
+    expect,
+  }) => {
+    const roomA = await create(kit.member, "temp-a");
+    const roomB = await create(kit.member, "temp-b");
+    const other = await kit.user();
+    await createTestMemberByProjectId(kit.alepha, kit.projectId, other.id);
+
+    // Another regular member and Viewer get 403.
+    expect(
+      await status(
+        rooms.deleteChatRoom.fetch(
+          { params: { projectId: kit.projectId, roomId: roomA.id } },
+          { user: other },
+        ),
+      ),
+    ).toBe(403);
+    expect(
+      await status(
+        rooms.deleteChatRoom.fetch(
+          { params: { projectId: kit.projectId, roomId: roomA.id } },
+          { user: kit.viewer },
+        ),
+      ),
+    ).toBe(403);
+
+    // #general cannot be deleted, even by chat:manage.
+    const general = (
+      await rooms.listChatRooms.fetch(
+        { params: { projectId: kit.projectId } },
+        { user: kit.owner },
+      )
+    ).data.items.find((it) => it.name === "general")!;
+    expect(
+      await status(
+        rooms.deleteChatRoom.fetch(
+          { params: { projectId: kit.projectId, roomId: general.id } },
+          { user: kit.owner },
+        ),
+      ),
+    ).toBe(400);
+
+    // Direct message rooms cannot be deleted.
+    const dm = (
+      await rooms.openDirectChatRoom.fetch(
+        {
+          params: { projectId: kit.projectId },
+          body: { userId: kit.member.id },
+        },
+        { user: kit.owner },
+      )
+    ).data;
+    expect(
+      await status(
+        rooms.deleteChatRoom.fetch(
+          { params: { projectId: kit.projectId, roomId: dm.id } },
+          { user: kit.owner },
+        ),
+      ),
+    ).toBe(400);
+
+    // Personal assistant rooms cannot be deleted via the room endpoint.
+    const rows = kit.alepha.inject(ChatRows);
+    const personal = await rows.rooms.create({
+      projectId: kit.projectId,
+      name: "personal-test",
+      private: true,
+      personalOf: kit.owner.id,
+      createdBy: kit.owner.id,
+    });
+    await rows.members.create({ roomId: personal.id, userId: kit.owner.id });
+    expect(
+      await status(
+        rooms.deleteChatRoom.fetch(
+          { params: { projectId: kit.projectId, roomId: personal.id } },
+          { user: kit.owner },
+        ),
+      ),
+    ).toBe(400);
+
+    // Creator can delete their own room.
+    await rooms.deleteChatRoom.fetch(
+      { params: { projectId: kit.projectId, roomId: roomA.id } },
+      { user: kit.member },
+    );
+    expect(await list(kit.owner)).not.toContain("temp-a");
+
+    // chat:manage (owner) can delete another member's room.
+    await rooms.deleteChatRoom.fetch(
+      { params: { projectId: kit.projectId, roomId: roomB.id } },
+      { user: kit.owner },
+    );
+    expect(await list(kit.owner)).not.toContain("temp-b");
+  });
+
+  it("explicitly deletes messages, members, mentions, reactions, and attachment files and broadcasts room.changed (#Q5652)", async ({
+    expect,
+  }) => {
+    const messages = kit.alepha.inject(ChatMessageController);
+    const rows = kit.alepha.inject(ChatRows);
+    const live = kit.alepha.inject(RecordingChatLive);
+    const fs = kit.alepha.inject(FileSystemProvider);
+    const files = kit.alepha.inject(FileService);
+
+    const secret = await create(kit.member, "cleanup-room", true);
+    await rooms.inviteChatRoomMember.fetch(
+      {
+        params: { projectId: kit.projectId, roomId: secret.id },
+        body: { userId: kit.owner.id },
+      },
+      { user: kit.member },
+    );
+
+    const png = fs.createFile({
+      name: "pic.png",
+      type: "image/png",
+      buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    });
+    const uploaded = (
+      await messages.uploadChatAttachment.fetch(
+        { params: { projectId: kit.projectId }, body: { file: png } },
+        { user: kit.member },
+      )
+    ).data;
+
+    const sent = (
+      await messages.sendChatMessage.fetch(
+        {
+          params: { projectId: kit.projectId, roomId: secret.id },
+          body: {
+            body: `hi @${kit.owner.username}`,
+            attachments: [uploaded.id],
+          },
+        },
+        { user: kit.member },
+      )
+    ).data;
+    await live.created(sent.id);
+
+    await messages.toggleChatReaction.fetch(
+      {
+        params: {
+          projectId: kit.projectId,
+          roomId: secret.id,
+          messageId: sent.id,
+        },
+        body: { emoji: "👍" },
+      },
+      { user: kit.owner },
+    );
+
+    live.frames.length = 0;
+
+    await rooms.deleteChatRoom.fetch(
+      { params: { projectId: kit.projectId, roomId: secret.id } },
+      { user: kit.member },
+    );
+
+    expect(
+      await rows.rooms.findMany({ where: { id: { eq: secret.id } } }),
+    ).toHaveLength(0);
+    expect(
+      await rows.members.findMany({ where: { roomId: { eq: secret.id } } }),
+    ).toHaveLength(0);
+    expect(
+      await rows.messages.findMany({ where: { roomId: { eq: secret.id } } }),
+    ).toHaveLength(0);
+    expect(
+      await rows.mentions.findMany({ where: { roomId: { eq: secret.id } } }),
+    ).toHaveLength(0);
+    expect(
+      await rows.reactions.findMany({ where: { roomId: { eq: secret.id } } }),
+    ).toHaveLength(0);
+
+    // Attachment file removed from storage.
+    await expect(
+      files.getFileById(uploaded.id, { bucket: ChatBuckets.ATTACHMENT_BUCKET }),
+    ).rejects.toThrow();
+
+    // Private room members both received the room.changed frame.
+    const changed = live.frames.find(
+      (frame) =>
+        frame.message.type === "room.changed" &&
+        frame.message.roomId === secret.id,
+    );
+    expect(changed).toBeDefined();
+    expect(changed!.roomIds.sort()).toEqual(
+      [kit.member.id, kit.owner.id].sort(),
+    );
   });
 });

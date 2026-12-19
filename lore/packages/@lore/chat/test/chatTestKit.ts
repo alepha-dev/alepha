@@ -20,6 +20,7 @@ import {
   chatAgents,
   chatMentions,
   chatMessages,
+  chatReactions,
   chatRoomMembers,
   chatRooms,
   LoreChatApi,
@@ -99,6 +100,7 @@ export class ChatRows {
   public readonly members = $repository(chatRoomMembers);
   public readonly messages = $repository(chatMessages);
   public readonly mentions = $repository(chatMentions);
+  public readonly reactions = $repository(chatReactions);
   public readonly agents = $repository(chatAgents);
   public readonly jobs = $repository(hostJobs);
 }

@@ -99,6 +99,11 @@ export default {
   "chat.room.rename.submit": "Rename",
   "chat.room.archive": "Archive",
   "chat.room.unarchive": "Unarchive",
+  "chat.room.delete": "Delete",
+  "chat.room.delete.title": "Delete #$1?",
+  "chat.room.delete.description":
+    "This room and all its messages will be permanently deleted.",
+  "chat.room.delete.confirm": "Delete room",
   "chat.composer.mentions": "People in this room",
   "chat.composer.agentHint": "Prompt the bot",
   "chat.room.messages": "Messages",

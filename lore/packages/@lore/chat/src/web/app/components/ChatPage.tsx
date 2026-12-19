@@ -228,6 +228,9 @@ const ChatPage = () => {
         roomsApi.listChatRoomMembers({
           params: { projectId, roomId: room!.id },
         }),
+      // A room deleted or left mid-flight answers 404 while the room list
+      // catches up: keep it out of the error toaster (#Q5652).
+      onError: () => {},
     },
     [roomsApi, projectId, room?.id],
   );
