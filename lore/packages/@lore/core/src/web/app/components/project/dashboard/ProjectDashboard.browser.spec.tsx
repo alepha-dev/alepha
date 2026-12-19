@@ -496,7 +496,45 @@ describe("ProjectDashboard", () => {
       expect(links.calls).not.toContain("getProjectDashboard");
     });
 
-    it("grows the computed board slot by slot, a dropped slot leaving no tile", async () => {
+    it("reserves the header bar above dashboard-page during initial stored-dashboard loading (#Q5633)", async () => {
+      const { app, links, values } = await boot();
+      const project = projectFixture();
+      let resolveLayout!: (layout: {
+        computed: boolean;
+        cards: ReturnType<typeof card>[];
+      }) => void;
+      links.answers.getProjectDashboard = new Promise((resolve) => {
+        resolveLayout = resolve;
+      });
+      app.store.set(currentProjectAtom, project);
+
+      mount(app);
+
+      // Before `loadProjectDashboard` resolves (`!mine`), the 45px header bar
+      // placeholder sits ABOVE `dashboard-page` (outside `dashboard-page`) so
+      // mounting `ProjectDashboardHeader` never shifts the grid downward.
+      const loadingHeader = screen.getByTestId("dashboard-header-loading");
+      const dashboardPage = screen.getByTestId("dashboard-page");
+      expect(loadingHeader.nextElementSibling).toBe(dashboardPage);
+      expect(dashboardPage.contains(loadingHeader)).toBe(false);
+      expect(screen.getByTestId("dashboard-loading")).toBeTruthy();
+
+      resolveLayout({
+        computed: false,
+        cards: [card(1)],
+      });
+      values.push({ type: "values", values: [value(1, 7)] });
+      values.push({ type: "done", refreshedAt: "2026-09-14T10:00:00.000Z" });
+      values.end();
+
+      const cards = await screen.findAllByTestId("dashboard-card");
+      expect(cards).toHaveLength(1);
+      expect(screen.queryByTestId("dashboard-header-loading")).toBeNull();
+      const header = screen.getByTestId("dashboard-header");
+      expect(header.nextElementSibling).toBe(dashboardPage);
+    });
+
+    it("keeps the header bar mounted and commits computed slots stably without mid-stream reflows (#Q5633)", async () => {
       const { app, values } = await boot();
       const project = projectFixture();
       app.store.set(currentProjectAtom, project);
@@ -509,40 +547,93 @@ describe("ProjectDashboard", () => {
 
       mount(app);
 
-      expect(screen.getByTestId("dashboard-loading")).toBeTruthy();
-      values.push({ type: "slots", slots: ["headline", "flow", "plan"] });
-      await waitFor(() =>
-        expect(screen.getAllByTestId("dashboard-pending-tile")).toHaveLength(3),
+      // Once layout is known (`mine === true`), `ProjectDashboardHeader` stays
+      // mounted above `dashboard-page` while `ProjectDashboardLoading` fills
+      // the grid tracks so header controls never unmount during streaming.
+      const dashboardPage = screen.getByTestId("dashboard-page");
+      expect(screen.queryByTestId("dashboard-header-loading")).toBeNull();
+      expect(screen.getByTestId("dashboard-header").nextElementSibling).toBe(
+        dashboardPage,
       );
-      expect(screen.queryByTestId("dashboard-empty")).toBeNull();
+      expect(screen.getByTestId("dashboard-loading")).toBeTruthy();
 
+      // Naming slots keeps the static loading state (no mid-stream skeleton
+      // count change or reflow).
+      values.push({ type: "slots", slots: ["headline", "flow", "plan"] });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(screen.getByTestId("dashboard-loading")).toBeTruthy();
+      expect(screen.queryByTestId("dashboard-empty")).toBeNull();
+      expect(screen.queryAllByTestId("dashboard-card")).toHaveLength(0);
+
+      // Out-of-order multi-span decision (`plan` before `headline` and `flow`)
+      // is staged rather than painted ahead of undecided earlier slots.
       values.push({
         type: "decisions",
         decisions: [
           {
-            slot: "flow",
-            card: { ...card(-2), slot: "flow" },
-            value: value(-2, 9),
+            slot: "plan",
+            card: { ...card(-3), size: 2, height: 2, slot: "plan" },
+            value: value(-3, 14),
           },
         ],
       });
-      await waitFor(() =>
-        expect(screen.getAllByTestId("dashboard-card")).toHaveLength(1),
-      );
-      expect(screen.getAllByTestId("dashboard-pending-tile")).toHaveLength(2);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(screen.getByTestId("dashboard-loading")).toBeTruthy();
+      expect(screen.queryAllByTestId("dashboard-card")).toHaveLength(0);
 
+      // Remaining slots settle (`headline` kept 2x1, `flow` dropped): all kept
+      // cards commit atomically in slot reading order (`headline`, then `plan`).
       values.push({
         type: "decisions",
-        decisions: [{ slot: "headline" }, { slot: "plan" }],
+        decisions: [
+          {
+            slot: "headline",
+            card: { ...card(-1), size: 2, height: 1, slot: "headline" },
+            value: value(-1, 5),
+          },
+          { slot: "flow" },
+        ],
       });
       values.push({ type: "done", refreshedAt: "2026-09-14T10:00:00.000Z" });
       values.end();
-      await waitFor(() =>
-        expect(screen.queryAllByTestId("dashboard-pending-tile")).toHaveLength(
-          0,
-        ),
-      );
-      expect(screen.getAllByTestId("dashboard-card")).toHaveLength(1);
+
+      const cards = await screen.findAllByTestId("dashboard-card");
+      expect(cards.map((it) => it.dataset.slot)).toEqual(["headline", "plan"]);
+      expect(screen.queryByTestId("dashboard-loading")).toBeNull();
+      const header = screen.getByTestId("dashboard-header");
+      expect(header.nextElementSibling).toBe(dashboardPage);
+    });
+
+    it("commits staged computed slots when the stream closes without a done event (#Q5633)", async () => {
+      const { app, values } = await boot();
+      const project = projectFixture();
+      app.store.set(currentProjectAtom, project);
+      app.store.set(projectDashboardAtom, {
+        projectId: project.id,
+        dashboardKey: "",
+        computed: true,
+        cards: [],
+      });
+
+      mount(app);
+
+      values.push({ type: "slots", slots: ["headline", "plan"] });
+      values.push({
+        type: "decisions",
+        decisions: [
+          {
+            slot: "headline",
+            card: { ...card(-1), size: 2, height: 1, slot: "headline" },
+            value: value(-1, 5),
+          },
+        ],
+      });
+      // Stream ends cleanly without resolving `plan` or sending `done`.
+      values.end();
+
+      const cards = await screen.findAllByTestId("dashboard-card");
+      expect(cards.map((it) => it.dataset.slot)).toEqual(["headline"]);
+      expect(screen.queryByTestId("dashboard-loading")).toBeNull();
     });
 
     it("drops the stream of a project left before its tiles loaded", async () => {
