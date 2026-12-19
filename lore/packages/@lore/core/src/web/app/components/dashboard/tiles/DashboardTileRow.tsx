@@ -5,6 +5,11 @@ import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 
 import type { DashboardCardValue } from "../../../../../api/schemas/dashboardCardValueSchema.ts";
+import {
+  ActivityDetails,
+  resolveActivityDetails,
+} from "../../project/activity/ActivityDetails.tsx";
+import { activityResourceLabel } from "../../project/activity/activityResourceLabel.ts";
 import DashboardTileRowAction from "./DashboardTileRowAction.tsx";
 import {
   DASHBOARD_FILL_CLASS,
@@ -40,6 +45,12 @@ const DashboardTileRow = (props: DashboardTileRowProps) => {
   const dateTime = useInject(DateTimeProvider);
   const row = props.row;
   const link = row.link;
+  const activity = row.activity;
+  const hasActivityDetail =
+    activity !== undefined &&
+    resolveActivityDetails(tr, activity.metadata) !== undefined;
+  const displayTitle =
+    row.title || (activity ? activityResourceLabel(tr, activity.type) : "");
 
   // A "N more" row closing a merged list (#Q2656): its title is the source's
   // code, and the locale says what there is more of.
@@ -53,12 +64,27 @@ const DashboardTileRow = (props: DashboardTileRowProps) => {
     </span>
   ) : (
     <>
+      {activity && (
+        <span
+          data-testid="tile-row-activity-action"
+          className="bg-secondary text-secondary-foreground shrink-0 rounded px-1.5 font-mono text-[10.5px] leading-4"
+        >
+          {activity.action}
+          {(activity.eventCount ?? 1) > 1 && (
+            <span className="text-muted-foreground ml-1 tabular-nums">
+              ×{activity.eventCount}
+            </span>
+          )}
+        </span>
+      )}
       {row.id && (
         <span className="bg-muted text-muted-foreground shrink-0 rounded px-1 font-mono text-[10.5px] leading-4">
           {row.id}
         </span>
       )}
-      <span className="min-w-0 flex-1 truncate text-[12.5px]">{row.title}</span>
+      <span className="min-w-0 flex-1 truncate text-[12.5px]">
+        {displayTitle}
+      </span>
       {row.badge && (
         <span
           className={cn(
@@ -97,15 +123,47 @@ const DashboardTileRow = (props: DashboardTileRowProps) => {
   const className =
     "flex w-full min-w-0 items-center gap-1.5 py-[3px] text-left";
 
-  // A feed row's second line: a completion message, say. Muted, one line.
-  const excerpt = row.excerpt && (
-    <span
-      data-testid="tile-row-excerpt"
-      className="text-muted-foreground block w-full truncate pb-0.5 text-left text-[11.5px]"
-    >
-      {row.excerpt}
-    </span>
-  );
+  // A feed row's second line: concise ActivityDetails plus actor for activity
+  // rows (#Q5632), or a plain muted excerpt (e.g. a completion message).
+  const excerpt =
+    activity && (hasActivityDetail || row.excerpt) ? (
+      <span
+        data-testid="tile-row-excerpt"
+        className="text-muted-foreground flex w-full min-w-0 items-center gap-1 pb-0.5 text-left text-[11.5px]"
+      >
+        {hasActivityDetail && (
+          <ActivityDetails
+            metadata={activity.metadata}
+            className="min-w-0 truncate text-[11.5px]"
+          />
+        )}
+        {hasActivityDetail && row.excerpt && (
+          <span aria-hidden className="shrink-0">
+            ·
+          </span>
+        )}
+        {row.excerpt && (
+          <span
+            className={
+              hasActivityDetail
+                ? "max-w-[45%] shrink-0 truncate"
+                : "min-w-0 truncate"
+            }
+          >
+            {row.excerpt}
+          </span>
+        )}
+      </span>
+    ) : (
+      row.excerpt && (
+        <span
+          data-testid="tile-row-excerpt"
+          className="text-muted-foreground block w-full truncate pb-0.5 text-left text-[11.5px]"
+        >
+          {row.excerpt}
+        </span>
+      )
+    );
 
   if (!link) {
     return (
@@ -113,7 +171,7 @@ const DashboardTileRow = (props: DashboardTileRowProps) => {
         data-testid="tile-row"
         className={row.action ? "flex items-center gap-1" : undefined}
       >
-        <div className={row.action ? "min-w-0 flex-1" : undefined}>
+        <div className={cn(row.action && "min-w-0 flex-1", activity && "px-1")}>
           <div className={className}>{content}</div>
           {excerpt}
         </div>
