@@ -1,11 +1,4 @@
-import {
-  Button,
-  cn,
-  textLinkUnderlineClassName,
-  TimeAgo,
-  useDialog,
-  useToast,
-} from "@alepha/ui";
+import { Button, cn, textLinkUnderlineClassName, TimeAgo } from "@alepha/ui";
 import { DataTable, type DataTableFilterFields } from "@alepha/ui/table";
 import type { HostJobController } from "@lore/core/api";
 import {
@@ -19,7 +12,7 @@ import {
   useRank,
 } from "@lore/core/web";
 import { z } from "alepha";
-import { useAction, useClient, useQuery, useStore } from "alepha/react";
+import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 import { CircleDot, Server, Snowflake, Sparkles, Square } from "lucide-react";
@@ -36,6 +29,7 @@ import {
 } from "../host-jobs/jobText.ts";
 import { useCancelJob } from "../host-jobs/useCancelJob.ts";
 import { useJobChanged } from "../host-jobs/useJobChanged.ts";
+import { useJobsFreeze } from "../host-jobs/useJobsFreeze.ts";
 import { PROMPT_LIST_STALE_TIME } from "../promptQueryOptions.ts";
 
 export interface PromptJobsTableProps {
@@ -79,8 +73,6 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
   const fixed = props.prompt;
   const asked = props.seedPrompt;
   const { can } = useRank();
-  const dialog = useDialog();
-  const toaster = useToast();
 
   const { data, loading, refetch } = useQuery(
     {
@@ -124,37 +116,13 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
     },
     [prompts, project?.id],
   );
-  const freeze = useAction(
-    {
-      handler: async (_ctx, frozen: boolean) => {
-        if (!project) return;
-        if (frozen) {
-          const queued = (data?.items ?? []).filter(
-            (it) => it.status === "queued",
-          ).length;
-          const sure = await dialog.confirm({
-            title: tr("jobs.freeze.title"),
-            description: tr("jobs.freeze.description", {
-              args: [String(queued)],
-            }),
-            confirmLabel: tr("jobs.freeze"),
-          });
-          if (!sure) return;
-        }
-        const out = await api.setJobsFrozen({
-          params: { projectId: project.id },
-          body: { frozen },
-        });
-        toaster.success(
-          frozen
-            ? tr("jobs.freeze.done", { args: [String(out.cancelled)] })
-            : tr("jobs.unfreeze.done"),
-        );
-        await refetch();
-      },
-    },
-    [project?.id, data],
-  );
+  const queuedCount = (data?.items ?? []).filter(
+    (it) => it.status === "queued",
+  ).length;
+  const freeze = useJobsFreeze({
+    projectId: project?.id,
+    queuedCount,
+  });
   if (!project) return null;
   const slug = project.slug ?? String(project.id);
   const frozenAt = data?.frozenAt;
