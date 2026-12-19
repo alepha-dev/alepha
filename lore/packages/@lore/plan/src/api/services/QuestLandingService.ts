@@ -1,5 +1,6 @@
 import {
   CommentService,
+  CommitReferenceRegistry,
   JobKeyService,
   JobPullRequestLander,
   type LandingBatchEnd,
@@ -11,6 +12,7 @@ import {
   formatReference,
   pullRequests,
   type PullRequestRow,
+  questFlowBranchOf,
 } from "@lore/core/schemas";
 import { $hook, $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
@@ -81,6 +83,7 @@ export class QuestLandingService {
   protected readonly batches = $inject(LandingBatchService);
   protected readonly lander = $inject(JobPullRequestLander);
   protected readonly comments = $inject(CommentService);
+  protected readonly commitRefs = $inject(CommitReferenceRegistry);
   protected readonly workflow = $inject(EpicWorkflowService);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly sqlx = $inject(SqlExpressionProvider);
@@ -104,8 +107,109 @@ export class QuestLandingService {
           }),
         );
       });
+      this.commitRefs.registerLanding(async (landing) => {
+        await this.onCommitsLanded(landing.projectId, landing.numbers).catch(
+          (error) =>
+            this.log.warn(
+              "Landing not updated from landed default-branch commits",
+              {
+                projectId: landing.projectId,
+                error,
+              },
+            ),
+        );
+      });
     },
   });
+
+  /**
+   * Discover all Quest Flow branches (`e/<n>` for landing epics, `q/<id>` for
+   * landing loose quests) ready to be stacked onto `lore/land` (#E241, #Q5714).
+   */
+  async discoverLandingBranches(projectId: number): Promise<
+    Array<
+      | {
+          kind: "epic";
+          id: number;
+          number: number;
+          branch: string;
+          title: string;
+        }
+      | {
+          kind: "quest";
+          id: number;
+          shortId: number;
+          branch: string;
+          title: string;
+        }
+    >
+  > {
+    const [landingEpics, landingQuests] = await Promise.all([
+      this.epics.findMany({
+        where: { projectId: { eq: projectId }, status: { eq: "landing" } },
+        orderBy: [{ column: "number", direction: "asc" }],
+        limit: 200,
+      }),
+      this.quests.findMany({
+        where: {
+          projectId: { eq: projectId },
+          epicId: { isNull: true },
+          landingAt: { isNotNull: true },
+        },
+        orderBy: [{ column: "shortId", direction: "asc" }],
+        limit: 200,
+      }),
+    ]);
+    return [
+      ...landingEpics.map((epic) => ({
+        kind: "epic" as const,
+        id: epic.id,
+        number: epic.number,
+        branch: questFlowBranchOf({ kind: "epic", number: epic.number }),
+        title: epic.title,
+      })),
+      ...landingQuests.map((quest) => ({
+        kind: "quest" as const,
+        id: quest.id,
+        shortId: quest.shortId,
+        branch: questFlowBranchOf({ kind: "quest", shortId: quest.shortId }),
+        title: quest.title,
+      })),
+    ];
+  }
+
+  /**
+   * Quest Flow merge hook (#E241, #Q5714): when commits naming `#Q<n>` reach
+   * the default branch (e.g. Lander fast-forwarding `lore/land` -> `main`),
+   * clear `landingAt` on those quests and complete their epics once cleared.
+   */
+  async onCommitsLanded(
+    projectId: number,
+    numbers: number[],
+  ): Promise<number[]> {
+    if (numbers.length === 0) return [];
+    const landing = await this.quests.findMany({
+      where: {
+        projectId: { eq: projectId },
+        shortId: { inArray: numbers },
+        landingAt: { isNotNull: true },
+      },
+      limit: 500,
+    });
+    if (landing.length === 0) return [];
+    const cleared: number[] = [];
+    const epicIds = new Set<number>();
+    for (const quest of landing) {
+      if (await this.land(quest)) {
+        cleared.push(quest.id);
+        if (quest.epicId) epicIds.add(quest.epicId);
+      }
+    }
+    for (const epicId of epicIds) {
+      await this.workflow.landIfCleared(epicId);
+    }
+    return cleared;
+  }
 
   // ---- carrying ---------------------------------------------------------
 
