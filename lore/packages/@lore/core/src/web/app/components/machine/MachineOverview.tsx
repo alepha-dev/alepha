@@ -1,9 +1,12 @@
-import { Badge, Card, CardContent, cn, TimeAgo } from "@alepha/ui";
+import { Badge, Button, Card, CardContent, cn, TimeAgo } from "@alepha/ui";
+import { useAlepha, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { MachineDoctorCheck } from "../../../../api/schemas/machineResourceSchema.ts";
+import { assistantAskAtom } from "../../atoms/assistantAskAtom.ts";
+import { formatMachineAlertsPrompt } from "./machineAlertsPrompt.ts";
 import MachineModuleBadge from "./MachineModuleBadge.tsx";
 import { useMachine } from "./useMachine.ts";
 
@@ -14,6 +17,8 @@ import { useMachine } from "./useMachine.ts";
  */
 const MachineOverview = () => {
   const { tr } = useI18n();
+  const alepha = useAlepha();
+  const [ask] = useStore(assistantAskAtom);
   const { machine } = useMachine();
   if (!machine) {
     return null;
@@ -103,25 +108,57 @@ const MachineOverview = () => {
           data-testid="machine-overview-alerts"
         >
           <CardContent className="flex flex-col gap-3">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <AlertTriangle
-                className={cn(
-                  "size-4 shrink-0",
-                  hasFailCheck ? "text-danger-text" : "text-warning-text",
-                )}
-                aria-hidden
-              />
-              <span>{tr("machines.alerts.title")}</span>
-              <Badge
-                variant="tint"
-                tone={hasFailCheck ? "danger" : "warning"}
-                className={cn(
-                  "tabular-nums",
-                  hasFailCheck ? "text-danger-text" : "text-warning-text",
-                )}
-              >
-                {checks.length}
-              </Badge>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <AlertTriangle
+                  className={cn(
+                    "size-4 shrink-0",
+                    hasFailCheck ? "text-danger-text" : "text-warning-text",
+                  )}
+                  aria-hidden
+                />
+                <span>{tr("machines.alerts.title")}</span>
+                <Badge
+                  variant="tint"
+                  tone={hasFailCheck ? "danger" : "warning"}
+                  className={cn(
+                    "tabular-nums",
+                    hasFailCheck ? "text-danger-text" : "text-warning-text",
+                  )}
+                >
+                  {checks.length}
+                </Badge>
+              </div>
+              {ask.available && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outlined"
+                  title={tr("machines.alerts.fixWithLore.hint")}
+                  disabled={ask.busy === true}
+                  data-testid="machine-overview-fix-with-lore"
+                  onClick={() => {
+                    const current = alepha.store.get(assistantAskAtom);
+                    alepha.store.set(assistantAskAtom, {
+                      ...current,
+                      request: {
+                        id: crypto.randomUUID(),
+                        message: formatMachineAlertsPrompt(
+                          {
+                            slug: machine.slug,
+                            label: machine.label,
+                          },
+                          checks,
+                          tr,
+                        ),
+                      },
+                    });
+                  }}
+                >
+                  <Sparkles className="size-3.5" aria-hidden />
+                  {tr("machines.alerts.fixWithLore")}
+                </Button>
+              )}
             </div>
             <ul
               className="flex flex-col gap-2"

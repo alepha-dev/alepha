@@ -19,6 +19,7 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 
 import { projectFixture } from "../../../../../testing/projectFixture.ts";
 import { virtualClientFake } from "../../../../../testing/virtualClientFake.ts";
+import { assistantAskAtom } from "../../../atoms/assistantAskAtom.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { I18n } from "../../../services/I18n.ts";
 import ProjectSettingsMachinesPage from "./ProjectSettingsMachinesPage.tsx";
@@ -627,6 +628,66 @@ describe("ProjectSettingsMachinesPage", () => {
     expect(popover.textContent).toContain("core");
     expect(popover.textContent).toContain("Warning");
     expect(popover.textContent).toContain("root filesystem is 91% full");
+    // Agents OFF by default -> no Fix with Lore button.
+    expect(
+      within(popover).queryByTestId("machine-alerts-fix-with-lore"),
+    ).toBeNull();
+  });
+
+  it("shows Fix with Lore inside the Alerts popover when Agents are enabled without navigating the row (#Q5717)", async ({
+    expect,
+  }) => {
+    world.boxHealth = {
+      state: "fail",
+      checks: [
+        {
+          check: "runners.claude",
+          module: "runners",
+          level: "warn",
+          line: "claude is not signed in",
+        },
+        {
+          check: "backups.stale",
+          module: "backups",
+          level: "fail",
+          line: "last backup is 48 hours old",
+        },
+      ],
+    };
+    await show();
+    const router = alepha!.inject(ReactRouter);
+    const initialPath = router.pathname;
+
+    alepha!.store.set(assistantAskAtom, { available: true, busy: true });
+    const badge = within(rowOf("box")).getByTestId("machine-alerts");
+    fireEvent.mouseEnter(badge);
+    fireEvent.focus(badge);
+    const popover = await screen.findByTestId("machine-alerts-popover");
+    const busyBtn = within(popover).getByTestId("machine-alerts-fix-with-lore");
+    expect(busyBtn.hasAttribute("disabled")).toBe(true);
+
+    alepha!.store.set(assistantAskAtom, { available: true, busy: false });
+    await waitFor(() =>
+      expect(
+        within(popover)
+          .getByTestId("machine-alerts-fix-with-lore")
+          .hasAttribute("disabled"),
+      ).toBe(false),
+    );
+    const fixBtn = within(popover).getByTestId("machine-alerts-fix-with-lore");
+    fireEvent.click(fixBtn);
+
+    const request = alepha!.store.get(assistantAskAtom).request;
+    expect(request?.id).toBeTruthy();
+    expect(request?.message).toContain("`box`");
+    expect(request?.message).toContain(
+      "- [warn] (runners) claude is not signed in",
+    );
+    expect(request?.message).toContain(
+      "- [fail] (backups) last backup is 48 hours old",
+    );
+    // Row click propagation was stopped so the table did not navigate away.
+    expect(router.pathname).toBe(initialPath);
   });
 
   it("sums each machine up compactly inline with details on hover: capacity, load, jobs, lends and version (#Q5273, #Q5525)", async ({

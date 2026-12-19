@@ -1597,6 +1597,11 @@ export default {
   "machines.alerts.many": "$1 alertes",
   "machines.alerts.level.warn": "Avertissement",
   "machines.alerts.level.fail": "Erreur",
+  "machines.alerts.fixWithLore": "Corriger avec Lore",
+  "machines.alerts.fixWithLore.hint":
+    "Démarrer une nouvelle conversation avec Lore pour diagnostiquer et corriger ces alertes.",
+  "machines.alerts.fixWithLore.message":
+    "La machine $1 présente les alertes Bay doctor suivantes :\n\n$2\n\nAide-moi à les diagnostiquer et les corriger, ou donne-moi les commandes et la procédure exactes pour résoudre chacune d'elles.",
   "machines.bulk.upgrade": "Mettre à jour",
   "machines.bulk.restart": "Redémarrer Bay",
   "machines.bulk.lend": "Prêter à",

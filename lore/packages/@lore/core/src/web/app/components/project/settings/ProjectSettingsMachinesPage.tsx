@@ -824,7 +824,15 @@ const ProjectSettingsMachinesPage = () => {
                           : "machines.state.waiting",
                     )}
                   </span>
-                  {checks.length > 0 && <MachineAlertsBadge checks={checks} />}
+                  {checks.length > 0 && (
+                    <MachineAlertsBadge
+                      machine={{
+                        slug: row.slug,
+                        label: row.label,
+                      }}
+                      checks={checks}
+                    />
+                  )}
                 </span>
               );
             },
