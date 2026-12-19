@@ -122,18 +122,48 @@ export class ChatHostSessions {
    */
   protected readonly locks = new Map<string, Promise<void>>();
 
+  protected static readonly MAX_ACTIVE_TURNS = 200;
+  protected static readonly MAX_LAUNCHED_SOURCES = 1_000;
+
   /**
    * Per-turn streaming buffer keyed on `answer.id`: keeps raw un-trimmed text,
    * active tool steps with their inputs/summaries, and last flush timestamp
-   * (#Q4894).
+   * (#Q4894). Bounded so orphaned entries (e.g. turns completed on another
+   * replica) cannot accumulate without limit (#Q5688).
    */
   protected readonly turns = new Map<string, TurnStreamState>();
 
   /**
    * Tracks the last effective source mode launched for each `sessionId` so
    * resumed turns know when `./src` was unmounted or mounted again (#Q5417).
+   * Bounded to avoid unbounded growth across long-lived processes (#Q5688).
    */
   protected readonly lastLaunchedSource = new Map<string, "read" | "none">();
+
+  protected rememberTurn(answerId: string, state: TurnStreamState): void {
+    this.turns.delete(answerId);
+    while (this.turns.size >= ChatHostSessions.MAX_ACTIVE_TURNS) {
+      const oldest = this.turns.keys().next().value;
+      if (oldest === undefined) break;
+      this.turns.delete(oldest);
+    }
+    this.turns.set(answerId, state);
+  }
+
+  protected rememberLaunchedSource(
+    sessionId: string,
+    source: "read" | "none",
+  ): void {
+    this.lastLaunchedSource.delete(sessionId);
+    while (
+      this.lastLaunchedSource.size >= ChatHostSessions.MAX_LAUNCHED_SOURCES
+    ) {
+      const oldest = this.lastLaunchedSource.keys().next().value;
+      if (oldest === undefined) break;
+      this.lastLaunchedSource.delete(oldest);
+    }
+    this.lastLaunchedSource.set(sessionId, source);
+  }
 
   constructor() {
     this.hostJobs.registerVisibilityGuard({
@@ -585,7 +615,7 @@ export class ChatHostSessions {
           session.started,
           target.agent,
         );
-        this.lastLaunchedSource.set(session.sessionId, effective.source);
+        this.rememberLaunchedSource(session.sessionId, effective.source);
         await this.sessions.updateById(session.id, {
           started: true,
           jobId: job.id,
@@ -754,7 +784,7 @@ export class ChatHostSessions {
     const now = this.dateTime.nowISOString();
 
     // Prepare streaming buffer so post-decision text continues cleanly after any pre-card text.
-    this.turns.set(answer.id, {
+    this.rememberTurn(answer.id, {
       text: answer.body ?? "",
       baseText: answer.body ?? "",
       assistantFallback: "",
@@ -848,7 +878,7 @@ export class ChatHostSessions {
         session.started,
         agentRow,
       );
-      this.lastLaunchedSource.set(session.sessionId, effective.source);
+      this.rememberLaunchedSource(session.sessionId, effective.source);
       await this.sessions.updateById(session.id, {
         started: true,
         jobId: job.id,
@@ -1397,7 +1427,7 @@ export class ChatHostSessions {
         })),
         lastTextFlushedAt: 0,
       };
-      this.turns.set(answer.id, state);
+      this.rememberTurn(answer.id, state);
     }
     return state;
   }
@@ -1491,7 +1521,7 @@ export class ChatHostSessions {
         resume,
         agentRow,
       );
-      this.lastLaunchedSource.set(nextSession.sessionId, effective.source);
+      this.rememberLaunchedSource(nextSession.sessionId, effective.source);
       await this.sessions.updateById(nextSession.id, {
         started: true,
         jobId: job.id,

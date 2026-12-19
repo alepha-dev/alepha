@@ -63,10 +63,27 @@ export class PlanLiveQuestCommits {
   protected readonly dt = $inject(DateTimeProvider);
 
   /**
+   * Maximum number of projects retained in the in-process commit cache
+   * (LRU-evicted so long-lived multi-project servers keep memory bounded,
+   * #Q5688).
+   */
+  protected static readonly MAX_KEPT_PROJECTS = 64;
+
+  /**
    * Per project: its quests with commits, by quest id, and the stamp read
    * with them.
    */
   protected readonly kept = new Map<number, KeptCommits>();
+
+  protected keepProject(projectId: number, entry: KeptCommits): void {
+    this.kept.delete(projectId);
+    while (this.kept.size >= PlanLiveQuestCommits.MAX_KEPT_PROJECTS) {
+      const oldest = this.kept.keys().next().value;
+      if (oldest === undefined) break;
+      this.kept.delete(oldest);
+    }
+    this.kept.set(projectId, entry);
+  }
 
   /**
    * Per project: the read in flight, shared by concurrent calls.
@@ -173,6 +190,7 @@ export class PlanLiveQuestCommits {
         kept.count === stamp.count &&
         kept.last === stamp.last
       ) {
+        this.keepProject(projectId, kept);
         out.set(projectId, kept.list);
       } else if (kept) {
         needDelta.push(projectId);
@@ -183,7 +201,7 @@ export class PlanLiveQuestCommits {
           checkedAt,
           list: [],
         };
-        this.kept.set(projectId, empty);
+        this.keepProject(projectId, empty);
         out.set(projectId, empty.list);
       } else {
         needAll.push(projectId);
@@ -206,6 +224,7 @@ export class PlanLiveQuestCommits {
         kept.last = stamp.last;
         kept.checkedAt = checkedAt;
         kept.list = [...kept.rows.values()].flatMap((it) => (it ? [it] : []));
+        this.keepProject(projectId, kept);
         out.set(projectId, kept.list);
       }
     }
@@ -225,7 +244,7 @@ export class PlanLiveQuestCommits {
         fresh.last = stamp.last;
         fresh.checkedAt = checkedAt;
         fresh.list = [...fresh.rows.values()].flatMap((it) => (it ? [it] : []));
-        this.kept.set(projectId, fresh);
+        this.keepProject(projectId, fresh);
         out.set(projectId, fresh.list);
       }
     }
@@ -420,7 +439,7 @@ export class PlanLiveQuestCommits {
     kept.last = stamp.last;
     kept.checkedAt = checkedAt;
     kept.list = [...kept.rows.values()].flatMap((it) => (it ? [it] : []));
-    this.kept.set(projectId, kept);
+    this.keepProject(projectId, kept);
     return kept.list;
   }
 

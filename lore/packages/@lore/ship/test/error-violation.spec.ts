@@ -74,6 +74,8 @@ const setup = async () => {
   return {
     owner,
     projectId: project.id,
+    sigil,
+    ingest: alepha.inject(SigilIngestService),
     errors: alepha.inject(ProjectErrorController),
   };
 };
@@ -115,6 +117,56 @@ describe("runtime rule violations in the errors inbox", () => {
       limit: 10,
       unit: "queries",
       coldStart: true,
+    });
+  });
+
+  it("preserves numeric process.heap-growth context through sink re-scrubbing (#Q5688)", async () => {
+    const w = await setup();
+    await w.ingest.absorb(w.sigil, {
+      errors: [
+        {
+          name: "RuntimeViolation: process.heap-growth",
+          message:
+            "72.7 MB over the limit of 64 MB (heap 110 -> 183 MB, RSS 312 MB, 5 windows)",
+          stack: "none",
+          sourceUrl: "rule:process.heap-growth",
+          origin: "server",
+          action: "process.heap-growth heap",
+          context: {
+            startHeapMb: "110",
+            endHeapMb: "183",
+            rssMb: "312",
+            windows: "5",
+            secret: "dropped",
+          },
+          violation: {
+            rule: "process.heap-growth",
+            measured: 72.7,
+            limit: 64,
+            unit: "MB",
+            coldStart: false,
+          },
+        },
+      ],
+    } as never);
+
+    const { items } = await w.errors.listProjectErrors.run(
+      { params: { projectId: w.projectId }, query: { type: "violation" } },
+      { user: w.owner },
+    );
+    const heap = items.find(
+      (item) => item.name === "RuntimeViolation: process.heap-growth",
+    );
+    expect(heap).toBeDefined();
+    const detail = await w.errors.getProjectError.run(
+      { params: { projectId: w.projectId, errorId: heap!.id } },
+      { user: w.owner },
+    );
+    expect(detail.error.context).toEqual({
+      startHeapMb: "110",
+      endHeapMb: "183",
+      rssMb: "312",
+      windows: "5",
     });
   });
 });

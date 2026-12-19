@@ -583,6 +583,14 @@ export class SigilSinkProvider {
   });
 
   /**
+   * Distinct stamp batches at which a flush becomes due immediately, and hard
+   * ceiling under backpressure so visitor bursts or a down sink cannot grow
+   * {@link pending} without bound (#Q5688).
+   */
+  protected static readonly MAX_PENDING_BATCHES = 256;
+  protected static readonly HARD_MAX_PENDING_BATCHES = 512;
+
+  /**
    * The batch a stamp writes into, created on first sight.
    *
    * Identity is the stamp fields together: two visitors from the same country
@@ -611,6 +619,11 @@ export class SigilSinkProvider {
     const key = `${stamp.visitor ?? ""}\u0000${stamp.visitorPeriod ?? ""}\u0000${stamp.country ?? ""}\u0000${stamp.device ?? ""}\u0000${stamp.traffic ?? ""}\u0000${stamp.host ?? ""}\u0000${stamp.browser ?? ""}\u0000${stamp.os ?? ""}\u0000${stamp.auth ?? ""}\u0000${stamp.network?.number ?? ""}\u0000${stamp.network?.name ?? ""}`;
     let batch = this.pending.get(key);
     if (!batch) {
+      while (this.pending.size >= SigilSinkProvider.HARD_MAX_PENDING_BATCHES) {
+        const oldest = this.pending.keys().next().value;
+        if (oldest === undefined) break;
+        this.pending.delete(oldest);
+      }
       batch = {
         stamp,
         views: [],
@@ -647,6 +660,7 @@ export class SigilSinkProvider {
    */
   protected isDue(now: number): boolean {
     if (!this.hasPending()) return false;
+    if (this.pending.size >= SigilSinkProvider.MAX_PENDING_BATCHES) return true;
     // Per batch, because the caps bound one ENVELOPE and each batch is one.
     for (const batch of this.pending.values()) {
       if (batch.errors.size >= this.caps.errors) return true;
