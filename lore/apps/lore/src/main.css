@@ -1325,15 +1325,6 @@ body::before {
 }
 
 /*
- * A discussion comment, on a quest or a feedback item, is written in the
- * face it is read in (#Q4056): the editor, its placeholder included, takes
- * the app's text face rather than the description fields' monospace.
- */
-[data-slot="discussion-composer"] .cm-content {
-  font-family: var(--font-sans);
-}
-
-/*
  * EXPLORATION (2026-08-28): the reading measure.
  *
  * Applied to BOTH faces, which is the point - View and Edit have to agree

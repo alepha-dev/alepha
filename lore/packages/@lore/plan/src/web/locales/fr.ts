@@ -1069,7 +1069,6 @@ export default {
     "Les membres du projet sont notifiés quand vous écrivez leur @nom. Personne d'autre ne l'est : la réponse sera là à leur retour.",
   "feedback.thread.delete": "Supprimer",
   "feedback.thread.deleteTitle": "Supprimer ce commentaire ?",
-  "discussion.attach": "Joindre des fichiers",
   "feedback.deleted": "Retour supprimé",
   "feedback.deleteConfirmTitle": "Supprimer le retour ?",
   "feedback.promoteConfirmTitle": "Promouvoir en quête ?",

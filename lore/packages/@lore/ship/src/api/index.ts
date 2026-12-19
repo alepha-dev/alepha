@@ -59,6 +59,7 @@ import { DeployBuiltTags } from "./services/DeployBuiltTags.ts";
 import { DeployDashboard } from "./services/DeployDashboard.ts";
 import { DeployDashboardMetrics } from "./services/DeployDashboardMetrics.ts";
 import { DeployedBuildService } from "./services/DeployedBuildService.ts";
+import { DeployFileAccess } from "./services/DeployFileAccess.ts";
 import { DeployGate } from "./services/DeployGate.ts";
 import { DeployLimits } from "./services/DeployLimits.ts";
 import { DeployMachineUsage } from "./services/DeployMachineUsage.ts";
@@ -158,6 +159,8 @@ export const LoreShipApi = $module({
     DeployProjectDeletion,
     // Deploy's "needs you" source (#Q2656).
     DeployAttentionSources,
+    // Who may read Ship's attachment buckets (#Q5719).
+    DeployFileAccess,
     // The apps tiles of #E77 (#Q2657).
     DeployAppsDashboardMetrics,
     ShipAudits,

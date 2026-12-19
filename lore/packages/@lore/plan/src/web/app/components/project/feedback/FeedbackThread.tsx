@@ -1,4 +1,4 @@
-import { Button, useDialog } from "@alepha/ui";
+import { useDialog } from "@alepha/ui";
 import {
   currentProjectAtom,
   useProjectUsers,
@@ -17,8 +17,8 @@ import {
   useStore,
 } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { Paperclip, Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { Trash2 } from "lucide-react";
+import { useState } from "react";
 
 import type { FeedbackCommentController } from "../../../../../api/controllers/FeedbackCommentController.ts";
 import type { FeedbackController } from "../../../../../api/controllers/FeedbackController.ts";
@@ -49,10 +49,9 @@ export interface FeedbackThreadProps {
    */
   reporterUserId?: string;
   /**
-   * Write in the rich `LoreEditor`, as on a quest. Set by the project's own
-   * inbox; the reporter's sheet leaves it off and keeps a plain box, since
-   * their words render as plain text and a toolbar would hand them syntax
-   * they then see literally.
+   * Enable project-member `@` mentions and `#` references in the `ChatInput`
+   * composer. Set by the project's own inbox; the reporter's sheet leaves it
+   * off so outsiders without project access keep a plain text composer.
    */
   editor?: boolean;
 }
@@ -90,7 +89,6 @@ const FeedbackThread = (props: FeedbackThreadProps) => {
 
   const [draft, setDraft] = useState("");
   const feedbackApi = useClient<FeedbackController>();
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<
     Array<{ id: string; name: string; size: number; mimeType: string }>
   >([]);
@@ -192,12 +190,12 @@ const FeedbackThread = (props: FeedbackThreadProps) => {
   const busy =
     submitAction.loading || removeAction.loading || uploadAction.loading;
 
-  // A pasted screenshot, the commonest attachment there is, uploads without
-  // a trip through the file picker. Named by hand: a pasted image arrives
-  // as "image.png" every time.
-  const onPasteFiles = (files: File[]) => {
+  // Files picked from `+`, dropped, or pasted: give generic pasted images
+  // unique timestamped names while preserving real filenames.
+  const handleFiles = (files: File[]) => {
     if (!props.projectId) return;
     const named = files.map((file, index) => {
+      if (file.name && file.name !== "image.png") return file;
       const ext = file.name.includes(".")
         ? file.name.slice(file.name.lastIndexOf("."))
         : ".png";
@@ -274,23 +272,11 @@ const FeedbackThread = (props: FeedbackThreadProps) => {
       )}
 
       <DiscussionComposer
-        // The rich editor in the project's inbox only (#Q2069 overturned
-        // there, 2026-11-19): the reporter's sheet keeps the plain box.
-        element={
-          props.editor && props.projectId !== undefined && project
-            ? {
-                kind: "feedback",
-                projectId: props.projectId,
-                projectSlug: project.slug,
-                id: props.feedbackId,
-              }
-            : undefined
+        projectId={props.editor ? props.projectId : undefined}
+        members={
+          props.editor ? members.map((member) => member.name) : undefined
         }
-        members={members.map((member) => member.name)}
-        // Pasted images become the comment's own attachments, not part of
-        // the body: the editor has no feedback upload arm.
-        imageUpload={false}
-        onPasteFiles={props.projectId ? onPasteFiles : undefined}
+        onFiles={props.projectId ? handleFiles : undefined}
         value={draft}
         onChange={setDraft}
         onSubmit={() => void submitAction.run()}
@@ -301,45 +287,18 @@ const FeedbackThread = (props: FeedbackThreadProps) => {
         submitLabel={tr("feedback.thread.submit")}
         hint={tr("feedback.thread.noNotification")}
         attachments={
-          <DiscussionAttachments
-            items={pending}
-            uploading={uploading}
-            disabled={busy}
-            onRemove={(id) =>
-              setPending((prev) => prev.filter((it) => it.id !== id))
-            }
-          />
-        }
-        actions={
-          props.projectId && (
-            <>
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                className="hidden"
-                data-testid="feedback-thread-file"
-                disabled={busy}
-                onChange={(event) => {
-                  const files = Array.from(event.target.files ?? []);
-                  event.target.value = "";
-                  if (files.length > 0) void uploadAction.run(files);
-                }}
-              />
-              <Button
-                type="button"
-                size="sm"
-                variant="outlined"
-                disabled={busy}
-                loading={uploadAction.loading}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Paperclip className="size-4" />
-                {tr("discussion.attach")}
-              </Button>
-            </>
+          (pending.length > 0 || uploading > 0) && (
+            <DiscussionAttachments
+              items={pending}
+              uploading={uploading}
+              disabled={busy}
+              onRemove={(id) =>
+                setPending((prev) => prev.filter((it) => it.id !== id))
+              }
+            />
           )
         }
+        testIds={{ fileInput: "feedback-thread-file" }}
       />
     </section>
   );

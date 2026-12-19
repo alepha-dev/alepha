@@ -111,8 +111,9 @@ Every report has a **Discussion**, shared by the project's members and the
 reporter, for a question that needs an answer before anyone can decide. The
 reporter can read and write in it without being a member.
 
-Comments are plain text, and can carry attachments: use **Attach files**, or
-paste a screenshot into the box. They follow the same limits as a report's.
+Comments are plain text, and can carry attachments: open **+** → **Attach
+files**, drop files onto the box, or paste a screenshot into it. They follow
+the same limits as a report's.
 
 - **Writing** needs the Feedback option to be on.
 - **Deleting** a comment is for its author, or anyone who may triage.

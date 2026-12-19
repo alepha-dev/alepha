@@ -1,4 +1,4 @@
-import { ProjectSecurityService } from "@lore/core/api";
+import { FileAccessRegistry, ProjectSecurityService } from "@lore/core/api";
 import { comments, jobKeys } from "@lore/core/schemas";
 import { Alepha } from "alepha";
 import { RankService } from "alepha/api/organizations";
@@ -562,5 +562,87 @@ describe("an error's thread", () => {
     expect(
       (await w.repos.events.findMany()).map((event) => event.projectErrorId),
     ).toEqual([kept!.id]);
+  });
+
+  it("uploads and attaches files on error comments, supports attachment-only comments, and enforces ownership + file access (#Q5719)", async ({
+    expect,
+  }) => {
+    await report(w, "with-attachment", "client");
+    const row = await group(w, "with-attachment");
+    const other = await w.entities.users.create({});
+    const member: UserAccountToken = { id: other.id, roles: ["user"] };
+    await createTestMemberByProjectId(w.alepha, w.projectId, member.id);
+
+    const png = new File(
+      [new Uint8Array([0x89, 0x50, 0x4e, 0x47])],
+      "error-shot.png",
+      { type: "image/png" },
+    );
+    const uploaded = await w.thread.uploadProjectErrorAttachment.run(
+      {
+        params: { projectId: w.projectId },
+        body: { file: png },
+      },
+      { user: w.owner },
+    );
+    expect(uploaded.url).toBe(`/api/files/${uploaded.id}`);
+    expect(uploaded.name).toBe("error-shot.png");
+
+    // Another member cannot attach the owner's uploaded file.
+    await expect(
+      w.thread.createProjectErrorComment.run(
+        {
+          ...at(w, row.id),
+          body: { body: "hijack", attachments: [uploaded.id] },
+        },
+        { user: member },
+      ),
+    ).rejects.toThrow();
+
+    // Empty body + no attachments is still refused.
+    await expect(
+      w.thread.createProjectErrorComment.run(
+        { ...at(w, row.id), body: { body: "   " } },
+        { user: w.owner },
+      ),
+    ).rejects.toThrow();
+
+    // Attachment-only comment succeeds, deduplicates repeated UUIDs, and
+    // returns resolved attachmentUrls.
+    const created = await w.thread.createProjectErrorComment.run(
+      {
+        ...at(w, row.id),
+        body: { body: "", attachments: [uploaded.id, uploaded.id] },
+      },
+      { user: w.owner },
+    );
+    expect(created.attachments).toEqual([uploaded.id]);
+    expect(created.attachmentUrls).toEqual([
+      {
+        id: uploaded.id,
+        name: "error-shot.png",
+        url: `/api/files/${uploaded.id}`,
+        mimeType: "image/png",
+        size: 4,
+      },
+    ]);
+
+    // Listing the thread resolves attachmentUrls as well.
+    const listed = await read(w, row.id, member);
+    const comment = listed.find((entry) => entry.type === "comment");
+    expect(comment?.attachments).toEqual([uploaded.id]);
+    expect(comment?.attachmentUrls?.[0]).toMatchObject({
+      id: uploaded.id,
+      name: "error-shot.png",
+      url: `/api/files/${uploaded.id}`,
+      mimeType: "image/png",
+    });
+
+    // FileAccessRegistry gates reads on error:read for this project.
+    const rule = w.alepha.inject(FileAccessRegistry).rule("error-attachments");
+    expect(await rule?.(uploaded.id, { id: crypto.randomUUID() })).toEqual({
+      projectId: w.projectId,
+      permission: "error:read",
+    });
   });
 });
