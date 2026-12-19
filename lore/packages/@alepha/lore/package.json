@@ -141,7 +141,7 @@
   },
   "devDependencies": {
     "@alepha/ui": "0.37.0",
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/bun": "^1.4.5",
