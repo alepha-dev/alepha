@@ -175,18 +175,15 @@ test.describe("Machines", () => {
     ).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText("Offline", { exact: true })).toBeVisible();
     const tabs = page.getByTestId("machine-tabs");
-    for (const tab of [
-      "Overview",
-      "Apps",
-      "Metrics",
-      "Runners",
-      "Commands",
-      "Settings",
-    ]) {
+    for (const tab of ["Overview", "Apps", "Metrics", "Commands", "Settings"]) {
       await expect(
         tabs.getByRole("link", { name: tab, exact: true }),
       ).toBeVisible();
     }
+    // A machine with no runners hides the Runners tab (#Q5672).
+    await expect(
+      tabs.getByRole("link", { name: "Runners", exact: true }),
+    ).toHaveCount(0);
     await tabs.getByRole("link", { name: "Apps", exact: true }).click();
     await expect(page.getByText("No app on this machine")).toBeVisible({
       timeout: 15_000,
