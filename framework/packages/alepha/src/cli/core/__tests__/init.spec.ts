@@ -128,16 +128,13 @@ describe("alepha init", () => {
       expect(fs.wasWritten("/project/.oxfmtrc.json")).toBe(false);
     });
 
-    it("should create .editorconfig", async () => {
+    it("should not create .editorconfig", async () => {
       const { fs, cli, cmd, json } = createTestEnv();
       await setupProject(fs, json);
 
       await cli.run(cmd.init, { root: "/project" });
 
-      expect(fs.wasWritten("/project/.editorconfig")).toBe(true);
-      expect(
-        fs.wasWrittenMatching("/project/.editorconfig", /root\s*=\s*true/),
-      ).toBe(true);
+      expect(fs.wasWritten("/project/.editorconfig")).toBe(false);
     });
 
     it("should create alepha.config.ts with documented options", async () => {
@@ -942,7 +939,6 @@ describe("alepha init", () => {
         "/workspace/package.json",
         json.stringify({ name: "monorepo", workspaces: ["packages/*"] }),
       );
-      await fs.writeFile("/workspace/.editorconfig", "root=true");
       await fs.writeFile("/workspace/tsconfig.json", "{}");
 
       // Setup lockfile based on PM
@@ -971,17 +967,6 @@ describe("alepha init", () => {
         false,
       );
       expect(fs.wasWritten("/workspace/packages/my-pkg/.oxfmtrc.json")).toBe(
-        false,
-      );
-    });
-
-    it("should skip .editorconfig when workspace root has it", async () => {
-      const { fs, cli, cmd, json } = createTestEnv();
-      await setupWorkspace(fs, json);
-
-      await cli.run(cmd.init, { root: "/workspace/packages/my-pkg" });
-
-      expect(fs.wasWritten("/workspace/packages/my-pkg/.editorconfig")).toBe(
         false,
       );
     });

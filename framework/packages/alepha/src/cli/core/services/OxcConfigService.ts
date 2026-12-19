@@ -120,8 +120,8 @@ export class OxcConfigService {
    * Two spaces at 80 columns, double quotes, semicolons, trailing commas: the
    * shape Alepha's own sources are written in, so a project reads the same as
    * the framework it imports. These are spelled out rather than left to
-   * oxfmt's defaults because the defaults are Prettier's, and one of them (tabs)
-   * disagrees with the `.editorconfig` `alepha init` writes.
+   * oxfmt's defaults because the defaults are Prettier's and could drift from
+   * Alepha's conventions.
    *
    * `sortImports` replaces what Biome's `organizeImports` assist used to do. The
    * default groups (node builtins, then packages, then internal, then relative)
