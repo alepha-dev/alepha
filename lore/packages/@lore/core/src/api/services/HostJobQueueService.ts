@@ -181,6 +181,7 @@ export class HostJobQueueService {
     if (await this.stopping(machineId)) {
       return;
     }
+    const pendingUpgrade = Boolean(machine.pendingUpgradeVersion);
     const runners = loaded?.runners ?? (await this.state.runnersOf(machineId));
     const running = await this.jobs.findMany({
       where: { machineId: { eq: machineId }, status: { eq: "running" } },
@@ -207,11 +208,10 @@ export class HostJobQueueService {
       orderBy: [{ column: "queuedAt", direction: "asc" }],
       limit: 50,
     });
+    const hasQueuedChild = queued.some((job) => Boolean(job.parentJobId));
     if (
-      free.write <= 0 &&
-      free.read <= 0 &&
-      free.chat <= 0 &&
-      !queued.some((job) => Boolean(job.parentJobId))
+      (pendingUpgrade && !hasQueuedChild) ||
+      (free.write <= 0 && free.read <= 0 && free.chat <= 0 && !hasQueuedChild)
     ) {
       return;
     }
@@ -232,6 +232,9 @@ export class HostJobQueueService {
       if (isChild) {
         if (!activeParents.has(next.parentJobId!)) continue;
       } else {
+        // Hold new top-level jobs while draining for a deferred upgrade (#Q5687),
+        // while still letting already-running parent jobs dispatch child runs.
+        if (pendingUpgrade) continue;
         if (free[lane] <= 0) continue;
       }
       const workspace = `${next.projectId}/${next.input.workspace ?? ""}`;

@@ -1,6 +1,7 @@
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
+import { machineCommands } from "../entities/machineCommands.ts";
 import { machineInventories } from "../entities/machineInventories.ts";
 import { machineProjects } from "../entities/machineProjects.ts";
 import { type Machine, machines } from "../entities/machines.ts";
@@ -12,7 +13,7 @@ import type {
   HostJobToolQuota,
 } from "../schemas/hostInventoryJobsSchema.ts";
 import { HostJobs } from "./HostJobs.ts";
-import type { MachineRunners } from "./HostJobService.ts";
+import { HostJobService, type MachineRunners } from "./HostJobService.ts";
 
 /**
  * Agent machines (#Q3985, on machines since #Q4968): the machines that run
@@ -39,85 +40,96 @@ export class AgentHostService {
   protected readonly machines = $repository(machines);
   protected readonly loans = $repository(machineProjects);
   protected readonly inventories = $repository(machineInventories);
+  protected readonly commands = $repository(machineCommands);
   protected readonly port = $inject(HostJobs);
 
   constructor() {
     // The agent kind finds its machine through the port.
     this.port.registerAgentHosts({
-      list: async (projectId) =>
-        (await this.listWithLoans(projectId)).map(
-          ({ machine, runners, addedAt }) => {
-            const tools = runners.tools;
-            const { status } = agentHostStatusOf({
-              agentHost: true,
-              jobsTools: tools,
-            });
-            const hostAgents = tools
-              ? tools
-                  .filter(
-                    (tool) =>
-                      tool.kind === "agent" &&
-                      tool.found &&
-                      !tool.error &&
-                      tool.signedIn === true &&
-                      agentSpecOf(tool.name) !== undefined,
-                  )
-                  .map((tool) => tool.name)
-              : undefined;
-            const signedOutAgents = tools
-              ? tools
-                  .filter(
-                    (tool) =>
-                      tool.kind === "agent" &&
-                      tool.found &&
-                      !tool.error &&
-                      tool.signedIn === false &&
-                      agentSpecOf(tool.name) !== undefined,
-                  )
-                  .map((tool) => tool.name)
-              : undefined;
-            const hostAgentQuotas: Record<string, HostJobToolQuota[]> = {};
-            const hostAgentModels: Record<string, HostJobToolModel[]> = {};
-            for (const tool of tools ?? []) {
-              if (tool.kind !== "agent" || !tool.found || tool.error) continue;
-              if (tool.quota?.length) hostAgentQuotas[tool.name] = tool.quota;
-              if (tool.models?.length) hostAgentModels[tool.name] = tool.models;
-            }
-            const messageAgents = tools
-              ? tools
-                  .filter(
-                    (tool) =>
-                      tool.kind === "agent" &&
-                      tool.found &&
-                      !tool.error &&
-                      tool.messages === true,
-                  )
-                  .map((tool) => tool.name)
-              : undefined;
-            return {
-              id: machine.id,
-              slug: machine.slug,
-              addedAt,
-              ...(status ? { status } : {}),
-              ...(machine.offlineSince || !machine.connectedAt
-                ? { offline: true }
-                : {}),
-              ...(machine.version ? { bayVersion: machine.version } : {}),
-              ...(tools ? { agents: AgentHostService.agentsOf(tools) } : {}),
-              ...(messageAgents ? { messageAgents } : {}),
-              ...(hostAgents ? { hostAgents } : {}),
-              ...(signedOutAgents ? { signedOutAgents } : {}),
-              ...(Object.keys(hostAgentQuotas).length
-                ? { hostAgentQuotas }
-                : {}),
-              ...(Object.keys(hostAgentModels).length
-                ? { hostAgentModels }
-                : {}),
-              agentAccounts: true,
-              maxChatJobs: Math.max(1, runners.lanes?.chat ?? 1),
-            };
-          },
-        ),
+      list: async (projectId) => {
+        const rows = await this.listWithLoans(projectId);
+        const openStopping = rows.length
+          ? await this.commands.findMany({
+              where: {
+                machineId: { inArray: rows.map((r) => r.machine.id) },
+                kind: { inArray: [...HostJobService.STOPPING_KINDS] },
+                status: { inArray: ["pending", "sent", "running"] },
+              },
+            })
+          : [];
+        const stoppingIds = new Set(openStopping.map((c) => c.machineId));
+        return rows.map(({ machine, runners, addedAt }) => {
+          const tools = runners.tools;
+          const { status } = agentHostStatusOf({
+            agentHost: true,
+            jobsTools: tools,
+          });
+          const hostAgents = tools
+            ? tools
+                .filter(
+                  (tool) =>
+                    tool.kind === "agent" &&
+                    tool.found &&
+                    !tool.error &&
+                    tool.signedIn === true &&
+                    agentSpecOf(tool.name) !== undefined,
+                )
+                .map((tool) => tool.name)
+            : undefined;
+          const signedOutAgents = tools
+            ? tools
+                .filter(
+                  (tool) =>
+                    tool.kind === "agent" &&
+                    tool.found &&
+                    !tool.error &&
+                    tool.signedIn === false &&
+                    agentSpecOf(tool.name) !== undefined,
+                )
+                .map((tool) => tool.name)
+            : undefined;
+          const hostAgentQuotas: Record<string, HostJobToolQuota[]> = {};
+          const hostAgentModels: Record<string, HostJobToolModel[]> = {};
+          for (const tool of tools ?? []) {
+            if (tool.kind !== "agent" || !tool.found || tool.error) continue;
+            if (tool.quota?.length) hostAgentQuotas[tool.name] = tool.quota;
+            if (tool.models?.length) hostAgentModels[tool.name] = tool.models;
+          }
+          const messageAgents = tools
+            ? tools
+                .filter(
+                  (tool) =>
+                    tool.kind === "agent" &&
+                    tool.found &&
+                    !tool.error &&
+                    tool.messages === true,
+                )
+                .map((tool) => tool.name)
+            : undefined;
+          return {
+            id: machine.id,
+            slug: machine.slug,
+            addedAt,
+            ...(status ? { status } : {}),
+            ...(machine.offlineSince || !machine.connectedAt
+              ? { offline: true }
+              : {}),
+            ...(machine.version ? { bayVersion: machine.version } : {}),
+            ...(machine.pendingUpgradeVersion
+              ? { pendingUpgradeVersion: machine.pendingUpgradeVersion }
+              : {}),
+            ...(stoppingIds.has(machine.id) ? { stopping: true } : {}),
+            ...(tools ? { agents: AgentHostService.agentsOf(tools) } : {}),
+            ...(messageAgents ? { messageAgents } : {}),
+            ...(hostAgents ? { hostAgents } : {}),
+            ...(signedOutAgents ? { signedOutAgents } : {}),
+            ...(Object.keys(hostAgentQuotas).length ? { hostAgentQuotas } : {}),
+            ...(Object.keys(hostAgentModels).length ? { hostAgentModels } : {}),
+            agentAccounts: true,
+            maxChatJobs: Math.max(1, runners.lanes?.chat ?? 1),
+          };
+        });
+      },
     });
   }
 

@@ -500,7 +500,24 @@ export class CiSchedulerService {
       };
     }
 
-    const ordered = [...ciCapable].sort((a, b) => {
+    const available = ciCapable.filter(
+      (h) => !h.pendingUpgradeVersion && !h.stopping,
+    );
+    if (available.length === 0) {
+      const draining = ciCapable
+        .map((h) =>
+          h.pendingUpgradeVersion
+            ? `${h.slug} (→ ${h.pendingUpgradeVersion})`
+            : `${h.slug} (upgrading)`,
+        )
+        .join(", ");
+      return {
+        pool: [],
+        waitReason: `CI runner draining for Bay upgrade: ${draining}.`,
+      };
+    }
+
+    const ordered = [...available].sort((a, b) => {
       const score = (id: string) => {
         if (project?.defaultCiMachineId && id === project.defaultCiMachineId) {
           return 0;

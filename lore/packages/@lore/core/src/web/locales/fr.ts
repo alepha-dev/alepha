@@ -1659,12 +1659,16 @@ export default {
   "machines.state.online": "En ligne",
   "machines.state.offline": "Hors ligne",
   "machines.state.waiting": "En attente d'inscription",
+  "machines.state.upgradePending": "Mise à jour en attente",
+  "machines.state.upgradePendingTooltip":
+    "En attente de la fin des jobs d'écriture avant de passer à Bay $1.",
   "machines.upgradable": "$1 disponible",
   "machines.lentBy": "Prêtée par $1",
   "machines.default": "Par défaut",
   "machines.neverSeen": "Jamais connectée",
   "machines.action.create": "Ajouter une machine",
   "machines.action.upgrade": "Passer à Bay $1",
+  "machines.action.cancelUpgrade": "Annuler la mise à jour en attente",
   "machines.action.default": "Définir par défaut",
   "machines.action.reenrol": "Nouveau jeton d'inscription",
   "machines.action.delete": "Supprimer",
@@ -1712,6 +1716,8 @@ export default {
   "machines.install.done": "Je l'ai lancée",
   "machines.toast.copied": "Commande copiée",
   "machines.toast.upgrading": "Mise à jour de $1 vers Bay $2",
+  "machines.toast.upgradePending": "Mise à jour en attente pour $1 vers Bay $2",
+  "machines.toast.upgradeCancelled": "Mise à jour en attente annulée pour $1",
   "machines.toast.default": "$1 est la machine par défaut",
   "machines.toast.deleted": "Machine supprimée",
   "machines.toast.detached": "Machine détachée",
@@ -1962,6 +1968,8 @@ export default {
   "machine.settings.advanced.description":
     "Toute la configuration en JSON, pour les clés que les sections ci-dessus n'affichent pas. L'enregistrer remplace la configuration ; les secrets omis sont conservés.",
   "machine.settings.upgrade": "Mettre à jour Bay",
+  "machine.settings.upgrade.pending":
+    "Mise à jour en attente vers Bay $1 : en attente de la fin des jobs d'écriture ; aucun nouveau job ne démarrera.",
   "machine.settings.upgrade.description":
     "Exécute Bay $1 ; ce Lore installe $2.",
   "machine.settings.upgrade.current":

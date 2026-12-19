@@ -50,6 +50,7 @@ import {
   Unlink,
   Server,
   Trash2,
+  XCircle,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -175,14 +176,37 @@ const ProjectSettingsMachinesPage = () => {
           params: { projectId: project.id, machine: machine.id },
           body: {},
         });
+        await list.refetch();
         toaster.success(
-          tr("machines.toast.upgrading", {
-            args: [machine.slug, queued.version],
-          }),
+          tr(
+            queued.pending
+              ? "machines.toast.upgradePending"
+              : "machines.toast.upgrading",
+            {
+              args: [machine.slug, queued.version ?? ""],
+            },
+          ),
         );
       },
     },
-    [api, project, toaster, tr],
+    [api, list, project, toaster, tr],
+  );
+
+  const cancelUpgradeAction = useAction<[machine: MachineResource], void>(
+    {
+      handler: async (_ctx, machine) => {
+        if (!project) return;
+        await api.upgradeMachine({
+          params: { projectId: project.id, machine: machine.id },
+          body: { cancel: true },
+        });
+        await list.refetch();
+        toaster.success(
+          tr("machines.toast.upgradeCancelled", { args: [machine.slug] }),
+        );
+      },
+    },
+    [api, list, project, toaster, tr],
   );
 
   const defaultAction = useAction<[machine: MachineResource], void>(
@@ -334,6 +358,7 @@ const ProjectSettingsMachinesPage = () => {
   const busy =
     reenrolAction.loading ||
     upgradeAction.loading ||
+    cancelUpgradeAction.loading ||
     defaultAction.loading ||
     deleteAction.loading ||
     detachAction.loading;
@@ -520,6 +545,14 @@ const ProjectSettingsMachinesPage = () => {
     machine: MachineResource,
   ): RowActionEntry<MachineResource>[] => {
     const actions: RowActionEntry<MachineResource>[] = [];
+    if (machine.home && machine.can.update && machine.pendingUpgradeVersion) {
+      actions.push({
+        icon: XCircle,
+        label: tr("machines.action.cancelUpgrade"),
+        disabled: () => busy || cancelUpgradeAction.loading,
+        onClick: () => void cancelUpgradeAction.run(machine),
+      });
+    }
     if (machine.home && machine.can.update && machine.upgradable) {
       actions.push({
         icon: ArrowUpCircle,
@@ -667,6 +700,27 @@ const ProjectSettingsMachinesPage = () => {
                     >
                       {tr("machines.default")}
                     </Badge>
+                  )}
+                  {row.pendingUpgradeVersion && (
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <Badge
+                            variant="tint"
+                            tone="warning"
+                            className="h-4 px-1.5 text-[10px]"
+                            data-testid="machine-upgrade-pending"
+                          />
+                        }
+                      >
+                        {tr("machines.state.upgradePending")}
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {tr("machines.state.upgradePendingTooltip", {
+                          args: [row.pendingUpgradeVersion],
+                        })}
+                      </TooltipContent>
+                    </Tooltip>
                   )}
                   {!row.home && (
                     <Badge variant="outline" className="h-4 px-1.5 text-[10px]">

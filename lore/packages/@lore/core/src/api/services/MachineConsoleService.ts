@@ -1,5 +1,6 @@
-import { $inject } from "alepha";
+import { $inject, Alepha } from "alepha";
 import { RankService } from "alepha/api/organizations";
+import { DateTimeProvider } from "alepha/datetime";
 import {
   $repository,
   type Page,
@@ -65,6 +66,8 @@ type Tree = Record<string, unknown>;
  * project it is lent to sees it and may deploy onto it, nothing more.
  */
 export class MachineConsoleService {
+  protected readonly alepha = $inject(Alepha);
+  protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly machines = $repository(machines);
   protected readonly loans = $repository(machineProjects);
   protected readonly projects = $repository(projects);
@@ -869,15 +872,25 @@ export class MachineConsoleService {
 
   /**
    * Queues the upgrade of a machine's Bay to `version`, or to the one this
-   * Lore installs (#Q4934: offered on every connected machine). Every
-   * refusal is decided here, and decided again by Bay.
+   * Lore installs (#Q4934, #Q5687). Every refusal is decided here, and decided
+   * again by Bay.
    *
-   * Refused while a write-lane job runs on the machine (#Q5301): an upgrade
-   * would kill it mid-change. A read or a chat job does not hold it: the
-   * upgrade stops it and Bay reports it lost. Bay refuses too while a
-   * deploy, a backup or a restore runs, which only it knows.
+   * While a write-lane job runs on the machine (#Q5687), the upgrade is
+   * recorded as **pending** instead of refused: Lore dispatches no new job to
+   * that machine while pending, and sends the `upgrade` command once running
+   * write jobs reach 0 (and the machine is online). Asking again while one is
+   * pending replaces the target version without queueing two. Read and chat
+   * jobs do not block, as today.
    */
-  async upgrade(machine: Machine, version: string | undefined, by?: string) {
+  async upgrade(
+    machine: Machine,
+    version: string | undefined,
+    by?: string,
+  ): Promise<{
+    command?: MachineCommand;
+    version: string;
+    pending: boolean;
+  }> {
     if (!this.service.isOnline(machine)) {
       throw new BadRequestError(
         `Machine "${machine.slug}" is not connected right now, so its Bay cannot be upgraded: an upgrade waits for it to be back rather than running hours later`,
@@ -916,18 +929,22 @@ export class MachineConsoleService {
         `Machine "${machine.slug}" already runs Bay ${current}`,
       );
     }
-    const writing = (
-      await this.jobs.findMany({
-        where: {
-          machineId: { eq: machine.id },
-          status: { eq: "running" },
-        },
-      })
-    ).filter((job) => HostJobService.laneOf(job) === "write").length;
+    const writing = await this.runningWriteJobsCount(machine.id);
     if (writing > 0) {
-      throw new ConflictError(
-        `Machine "${machine.slug}" runs ${writing} job(s) changing code: an upgrade would kill them. Try again once they end`,
-      );
+      const now = this.dateTime.nowISOString();
+      await this.machines.updateById(machine.id, {
+        pendingUpgradeVersion: wanted,
+        pendingUpgradeBy: by ?? (null as never),
+        pendingUpgradeAt: now,
+      });
+      return { version: wanted, pending: true };
+    }
+    if (machine.pendingUpgradeVersion) {
+      await this.machines.updateById(machine.id, {
+        pendingUpgradeVersion: null as never,
+        pendingUpgradeBy: null as never,
+        pendingUpgradeAt: null as never,
+      });
     }
     const command = await this.commands.enqueue(
       machine,
@@ -942,7 +959,122 @@ export class MachineConsoleService {
       },
       by,
     );
-    return { command, version: wanted };
+    return { command, version: wanted, pending: false };
+  }
+
+  /**
+   * Cancels a deferred pending upgrade on `machine` and immediately reopens
+   * its job queue (#Q5687).
+   */
+  async cancelPendingUpgrade(
+    machine: Machine,
+  ): Promise<{ cancelled: boolean; version?: string }> {
+    const previous = machine.pendingUpgradeVersion;
+    if (!previous) {
+      return { cancelled: false };
+    }
+    await this.machines.updateById(machine.id, {
+      pendingUpgradeVersion: null as never,
+      pendingUpgradeBy: null as never,
+      pendingUpgradeAt: null as never,
+    });
+    await this.alepha.inject(HostJobService).resume(machine.id);
+    await this.alepha.events
+      .emit("machine:inventory", { machineId: machine.id })
+      .catch(() => {});
+    return { cancelled: true, version: previous };
+  }
+
+  /**
+   * Sends the queued `upgrade` command once `machineId` is online and has 0
+   * running write-lane jobs (#Q5687). Atomically claims the pending upgrade so
+   * concurrent endings never enqueue two commands.
+   */
+  async tryFlushPendingUpgrade(machineId: string): Promise<boolean> {
+    const machine = await this.machines.findById(machineId);
+    if (!machine?.pendingUpgradeVersion) return false;
+    if (!this.service.isOnline(machine)) return false;
+
+    const targetVersion = machine.pendingUpgradeVersion;
+    const requestedBy = machine.pendingUpgradeBy;
+    const requestedAt = machine.pendingUpgradeAt;
+    const current = machine.version;
+
+    // If the machine was already upgraded while offline/pending, clear and reopen.
+    if (
+      BayUpgrade.isRunning(current) &&
+      (BayUpgrade.compare(targetVersion, current) ?? 1) <= 0
+    ) {
+      await this.machines.updateMany(
+        {
+          id: { eq: machine.id },
+          pendingUpgradeVersion: { eq: targetVersion },
+        },
+        {
+          pendingUpgradeVersion: null as never,
+          pendingUpgradeBy: null as never,
+          pendingUpgradeAt: null as never,
+        },
+      );
+      await this.alepha.inject(HostJobService).resume(machine.id);
+      await this.alepha.events
+        .emit("machine:inventory", { machineId: machine.id })
+        .catch(() => {});
+      return false;
+    }
+
+    const writing = await this.runningWriteJobsCount(machine.id);
+    if (writing > 0) return false;
+
+    const claimed = await this.machines.updateMany(
+      {
+        id: { eq: machine.id },
+        pendingUpgradeVersion: { eq: targetVersion },
+      },
+      {
+        pendingUpgradeVersion: null as never,
+        pendingUpgradeBy: null as never,
+        pendingUpgradeAt: null as never,
+      },
+    );
+    if (Array.isArray(claimed) ? claimed.length === 0 : !claimed) {
+      return false;
+    }
+
+    try {
+      await this.commands.enqueue(
+        machine,
+        {
+          kind: "upgrade",
+          payload: {
+            app: "",
+            environment: "",
+            version: targetVersion,
+            ...(current ? { fromVersion: current } : {}),
+          },
+        },
+        requestedBy,
+      );
+      return true;
+    } catch (error) {
+      await this.machines.updateById(machine.id, {
+        pendingUpgradeVersion: targetVersion,
+        ...(requestedBy ? { pendingUpgradeBy: requestedBy } : {}),
+        ...(requestedAt ? { pendingUpgradeAt: requestedAt } : {}),
+      });
+      throw error;
+    }
+  }
+
+  protected async runningWriteJobsCount(machineId: string): Promise<number> {
+    const running = await this.jobs.findMany({
+      where: {
+        machineId: { eq: machineId },
+        status: { eq: "running" },
+      },
+    });
+    return running.filter((job) => HostJobService.laneOf(job) === "write")
+      .length;
   }
 
   /**
@@ -1021,18 +1153,38 @@ export class MachineConsoleService {
 
   /**
    * The fleet button: every machine of the project's home that runs an older
-   * Bay than this Lore installs, upgraded; the rest named with the reason.
+   * Bay than this Lore installs, upgraded (or marked pending while write jobs
+   * drain, #Q5687); the rest named with the reason. With `cancel: true`,
+   * cancels every pending upgrade in the project and reopens their queues.
    */
-  async upgradeAll(projectId: number, by?: string): Promise<MachineUpgradeAll> {
+  async upgradeAll(
+    projectId: number,
+    by?: string,
+    options?: { cancel?: boolean },
+  ): Promise<MachineUpgradeAll> {
     const rows = await this.machines.findMany({
       where: { projectId: { eq: projectId } },
       orderBy: [{ column: "slug", direction: "asc" }],
     });
-    const out: MachineUpgradeAll = { queued: [], skipped: [] };
+    if (options?.cancel) {
+      const cancelled: Array<{ slug: string; version: string }> = [];
+      for (const machine of rows) {
+        const res = await this.cancelPendingUpgrade(machine);
+        if (res.cancelled && res.version) {
+          cancelled.push({ slug: machine.slug, version: res.version });
+        }
+      }
+      return { queued: [], pending: [], cancelled, skipped: [] };
+    }
+    const out: MachineUpgradeAll = { queued: [], pending: [], skipped: [] };
     for (const machine of rows) {
       try {
-        const { version } = await this.upgrade(machine, undefined, by);
-        out.queued.push({ slug: machine.slug, version });
+        const result = await this.upgrade(machine, undefined, by);
+        if (result.pending) {
+          out.pending.push({ slug: machine.slug, version: result.version });
+        } else {
+          out.queued.push({ slug: machine.slug, version: result.version });
+        }
       } catch (error) {
         out.skipped.push({
           slug: machine.slug,
@@ -1565,6 +1717,12 @@ export class MachineConsoleService {
         ...(ingress.accountId ? { ingressAccountId: ingress.accountId } : {}),
         ...(target ? { targetVersion: target } : {}),
         upgradable: online && order !== undefined && order > 0,
+        ...(machine.pendingUpgradeVersion
+          ? { pendingUpgradeVersion: machine.pendingUpgradeVersion }
+          : {}),
+        ...(machine.pendingUpgradeAt
+          ? { pendingUpgradeAt: machine.pendingUpgradeAt }
+          : {}),
         ...(machine.configRevision !== undefined
           ? { configRevision: machine.configRevision }
           : {}),

@@ -325,6 +325,17 @@ export interface AgentHostRef {
    */
   bayVersion?: string;
   /**
+   * Target Bay version of a deferred upgrade draining write jobs (#Q5687):
+   * schedulers must not dispatch new jobs while this is set.
+   */
+  pendingUpgradeVersion?: string;
+  /**
+   * True while an open `upgrade` or `bay-restart` command is queued or
+   * running on the machine (#Q5687): schedulers must not claim new jobs onto
+   * it until Bay acks the command.
+   */
+  stopping?: boolean;
+  /**
    * The agent CLIs the host's inventory reports as answering (#Q4220), by
    * adapter name. Undefined when it reported none yet.
    */

@@ -1,0 +1,94 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "973cad8b-6de8-4014-ada0-59deefef4eec",
+  "prevIds": ["d6db8aab-3e9f-4c50-a24c-3211d87509df"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "machines",
+        "pending_upgrade_version"
+      ],
+      "writes": [
+        "s|col|public.machines.pending_upgrade_version",
+        "n|col|public.machines.pending_upgrade_version",
+        "e|col|public.machines.pending_upgrade_version"
+      ],
+      "reads": ["n|tbl|public.machines", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "machines", "pending_upgrade_by"],
+      "writes": [
+        "s|col|public.machines.pending_upgrade_by",
+        "n|col|public.machines.pending_upgrade_by",
+        "e|col|public.machines.pending_upgrade_by"
+      ],
+      "reads": ["n|tbl|public.machines", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "machines", "pending_upgrade_at"],
+      "writes": [
+        "s|col|public.machines.pending_upgrade_at",
+        "n|col|public.machines.pending_upgrade_at",
+        "e|col|public.machines.pending_upgrade_at"
+      ],
+      "reads": ["n|tbl|public.machines", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "pending_upgrade_version",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "pending_upgrade_by",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "pending_upgrade_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -179,13 +179,22 @@ export class MachineTools {
   machine_upgrade = $tool({
     title: "Upgrade a machine's Bay",
     description:
-      "Upgrade a machine's Bay to the version this Lore installs, or to `version`. Refused offline, on a downgrade, or when it already runs it. Needs machine:update.",
+      "Upgrade a machine's Bay to the version this Lore installs, or to `version`. While write jobs are running, records the upgrade as pending (holding new jobs until they finish); pass `cancel: true` to cancel a pending upgrade and reopen the queue. Refused offline, on a downgrade, or when it already runs it. Needs machine:update.",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: machineParams.extend({
         version: z.string().max(32).optional().describe("The release, x.y.z."),
+        cancel: z
+          .boolean()
+          .optional()
+          .describe("Cancel a pending upgrade and reopen the job queue."),
       }),
-      result: z.object({ commandId: z.uuid(), version: z.string() }),
+      result: z.object({
+        commandId: z.uuid().optional(),
+        version: z.string().optional(),
+        pending: z.boolean().optional(),
+        cancelled: z.boolean().optional(),
+      }),
     },
     handler: async ({ params }) =>
       this.machines.upgradeMachine({
@@ -193,7 +202,10 @@ export class MachineTools {
           projectId: await this.project(params),
           machine: params.machine,
         },
-        body: params.version ? { version: params.version } : {},
+        body: {
+          ...(params.version ? { version: params.version } : {}),
+          ...(params.cancel ? { cancel: true } : {}),
+        },
       }),
   });
 
@@ -251,12 +263,21 @@ export class MachineTools {
   machine_upgrade_all = $tool({
     title: "Upgrade every machine",
     description:
-      "Upgrade every machine of the project that runs an older Bay than this Lore installs; the others are listed with the reason. Needs machine:update.",
+      "Upgrade every machine of the project that runs an older Bay than this Lore installs (recording busy write-lane machines as pending until idle); pass `cancel: true` to cancel all pending upgrades and reopen their queues. Needs machine:update.",
     annotations: { readOnlyHint: false, destructiveHint: false },
-    schema: { params: projectParamsSchema, result: machineUpgradeAllSchema },
+    schema: {
+      params: projectParamsSchema.extend({
+        cancel: z
+          .boolean()
+          .optional()
+          .describe("Cancel all pending upgrades and reopen their queues."),
+      }),
+      result: machineUpgradeAllSchema,
+    },
     handler: async ({ params }) =>
       this.machines.upgradeAllMachines({
         params: { projectId: await this.project(params) },
+        body: params.cancel ? { cancel: true } : {},
       }),
   });
 
