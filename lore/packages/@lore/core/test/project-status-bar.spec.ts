@@ -203,6 +203,7 @@ describe("ProjectStatusBarController", () => {
     expect(withoutPrompts.pullRequests).toMatchObject({
       source: "github",
       repository: "acme/app",
+      repositoryUrl: "https://github.com/acme/app",
       openCount: 1,
       draftCount: 1,
       total: 2,
@@ -429,5 +430,61 @@ describe("ProjectStatusBarController", () => {
     expect(noQuality.coverage).toBeUndefined();
     expect(noQuality.machines?.total).toBe(2);
     expect(noQuality.agentQuota?.name).toBe("claude-team");
+  });
+
+  it("builds Lore Git repositoryUrl with /code so pulls links stay in-app (#Q5689)", async ({
+    expect,
+  }) => {
+    const owner = await createTestUser(ctx);
+    const project = (
+      await ctx.projectController.createProject.fetch(
+        { body: { title: "Acme" } },
+        { user: owner },
+      )
+    ).data;
+
+    await ctx.rows.repositories.create({
+      projectId: project.id,
+      codeProvider: "lore",
+      baseUrl: "https://lore.alepha.app",
+      repositoryId: 7,
+      owner: project.slug,
+      name: project.slug,
+      fullPath: `${project.slug}/${project.slug}`,
+      defaultBranch: "main",
+      connectedAt: new Date().toISOString(),
+      connectedBy: owner.id,
+    });
+
+    await ctx.rows.prs.create({
+      projectId: project.id,
+      codeProvider: "lore",
+      baseUrl: "https://lore.alepha.app",
+      repositoryId: 7,
+      repository: `${project.slug}/${project.slug}`,
+      number: 3,
+      title: "Fix status bar links",
+      url: `https://lore.alepha.app/${project.slug}/code/pulls/3`,
+      authorLogin: "owner",
+      headRef: "fix/status-bar",
+      baseRef: "main",
+      headSha: "cccc3333",
+      state: "open",
+      checks: "passing",
+      review: "none",
+    });
+
+    const status = (
+      await ctx.statusBarController.getProjectStatusBar.fetch(
+        { params: { projectId: project.id } },
+        { user: owner },
+      )
+    ).data;
+
+    expect(status.pullRequests).toMatchObject({
+      source: "lore",
+      repositoryUrl: `https://lore.alepha.app/${project.slug}/code`,
+      total: 1,
+    });
   });
 });
