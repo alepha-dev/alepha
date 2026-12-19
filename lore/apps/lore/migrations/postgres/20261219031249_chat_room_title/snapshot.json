@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d6db8aab-3e9f-4c50-a24c-3211d87509df",
+  "prevIds": ["ae48ee23-a91c-4981-aa22-7d1229c71d25"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "chat_rooms", "title"],
+      "writes": [
+        "s|col|public.chat_rooms.title",
+        "n|col|public.chat_rooms.title",
+        "e|col|public.chat_rooms.title"
+      ],
+      "reads": ["n|tbl|public.chat_rooms", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_rooms",
+        "name": "title",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

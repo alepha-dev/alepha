@@ -17,6 +17,12 @@ export const assistantSessionResourceSchema = z.object({
    * the right bot in the sidebar and header (#Q5579, #Q5597).
    */
   agent: z.text().optional(),
+  /**
+   * Custom display title set via `renameAssistantConversation` (#Q5664).
+   * Absent until renamed; UI falls back to the derived job or first-message
+   * title when unset.
+   */
+  title: z.text().optional(),
   machineSlug: z.text().optional(),
   runner: z.text().optional(),
   /**

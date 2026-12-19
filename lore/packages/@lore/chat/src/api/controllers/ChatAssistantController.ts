@@ -120,6 +120,34 @@ export class ChatAssistantController {
       ),
   });
 
+  public readonly renameAssistantConversation = $action({
+    method: "PATCH",
+    path: "/projects/:projectId/chat/assistant/conversations/:roomId/title",
+    use: [this.ownsChatOrPrompts()],
+    description:
+      "Rename a personal agent session or a `Job` session in Agents mode (pass an empty string or null to clear the custom title).",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        roomId: z.uuid(),
+      }),
+      body: z.object({
+        title: z.text({ maxLength: 120 }).nullable(),
+      }),
+      response: z.object({
+        id: z.uuid(),
+        title: z.text().optional(),
+      }),
+    },
+    handler: async ({ params, body, user }) =>
+      this.service.renameConversation(
+        params.projectId,
+        params.roomId,
+        user!.id,
+        body.title,
+      ),
+  });
+
   public readonly sendAssistantMessage = $action({
     method: "POST",
     path: "/projects/:projectId/chat/assistant/send",

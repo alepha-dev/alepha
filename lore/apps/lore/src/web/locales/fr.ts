@@ -56,6 +56,8 @@ export default {
   "assistant.group.older": "Plus anciennes",
   "assistant.session.pin": "Épingler",
   "assistant.session.unpin": "Désépingler",
+  "assistant.session.rename": "Renommer",
+  "assistant.session.renameLabel": "Renommer la session",
   "assistant.session.actions": "Actions de la session",
   "assistant.session.loadMore": "Charger plus de sessions",
   "assistant.suggest.open": "Qu'est-ce qui reste ouvert dans ce projet ?",
