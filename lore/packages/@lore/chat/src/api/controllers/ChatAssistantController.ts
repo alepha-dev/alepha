@@ -163,6 +163,9 @@ export class ChatAssistantController {
         // no text.
         body: chatMessageBodySchema.optional(),
         attachments: z.array(z.uuid()).max(10).optional(),
+        // Stored on the message (#Q5754): the page drops its optimistic
+        // copy once a stored message carrying the key is in view.
+        idempotencyKey: z.text({ maxLength: 64 }).optional(),
         pageContext: z
           .object({
             route: z.text().optional(),

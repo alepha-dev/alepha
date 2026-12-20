@@ -686,6 +686,12 @@ export class ChatPersonalRoomService {
        * own, shown in the conversation and named to the agent's turn.
        */
       attachments?: string[];
+      /**
+       * Names this message for the page that sent it (#Q5754): stored on
+       * the message, so the stored copy reaching the page by the live frame
+       * or by the reply replaces its optimistic one, matched by key.
+       */
+      idempotencyKey?: string;
       pageContext?: ChatPageContext;
       modelOverride?: string | null;
       sourceOverride?: "read" | "none" | null;
@@ -770,6 +776,7 @@ export class ChatPersonalRoomService {
       body,
       references: parsed.references,
       ...(attachments.length ? { attachments } : {}),
+      ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
     });
     if (!isNewRoom) {
       await this.rooms.updateById(room.id, {
@@ -1095,6 +1102,7 @@ export class ChatPersonalRoomService {
     input: {
       body?: string;
       attachments?: string[];
+      idempotencyKey?: string;
     },
   ): Promise<AssistantSendResult> {
     await this.assertPromptsMachineRead(projectId, user.id);
@@ -1175,6 +1183,9 @@ export class ChatPersonalRoomService {
         body,
         references: parsed.references,
         ...(attachments.length ? { attachments } : {}),
+        ...(input.idempotencyKey
+          ? { idempotencyKey: input.idempotencyKey }
+          : {}),
       });
       await this.rooms.updateById(room.id, {
         updatedAt: this.dateTime.nowISOString(),
@@ -1223,6 +1234,7 @@ export class ChatPersonalRoomService {
       body,
       references: parsed.references,
       ...(attachments.length ? { attachments } : {}),
+      ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
     });
 
     const decoratedMessage = this.messageService.toResource(userMessage, {

@@ -429,4 +429,31 @@ describe("assistant float personal rooms (#Q4898)", () => {
       ),
     ).rejects.toThrow();
   });
+
+  it("stores the page's idempotency key on the message it sends, so the page matches its optimistic copy (#Q5754)", async ({
+    expect,
+  }) => {
+    await enableEngine();
+    const assistant = w.alepha.inject(ChatAssistantController);
+    const key = crypto.randomUUID();
+
+    const sent = await assistant.sendAssistantMessage.run(
+      {
+        params: { projectId: w.projectId },
+        body: { body: "Hello", idempotencyKey: key },
+      },
+      { user: w.owner },
+    );
+
+    expect(sent.message.idempotencyKey).toBe(key);
+    const page = await w.alepha
+      .inject(ChatMessageController)
+      .listChatMessages.run(
+        { params: { projectId: w.projectId, roomId: sent.roomId }, query: {} },
+        { user: w.owner },
+      );
+    expect(page.items.find((it) => it.id === sent.message.id)).toMatchObject({
+      idempotencyKey: key,
+    });
+  });
 });

@@ -1,9 +1,4 @@
-import {
-  type AiChatFile,
-  type AiChatItem,
-  aiContextAtom,
-  type UseAiChat,
-} from "@alepha/ui/ai";
+import { type AiChatFile, aiContextAtom, type UseAiChat } from "@alepha/ui/ai";
 import type {
   ChatAssistantController,
   ChatMessageController,
@@ -21,6 +16,8 @@ import {
 } from "alepha/react";
 import { useRouter } from "alepha/react/router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { deriveView, type OptimisticUserMessage } from "./assistantChatView.ts";
 
 /**
  * The assistant's conversation, and its one addition to `UseAiChat`
@@ -69,133 +66,6 @@ const upsertMessage = (
 };
 
 /**
- * Projects personal chat room messages onto `<AiChatPanel>`'s `UseAiChat` view
- * state: finished messages & tool traces go into `items`, an active running or
- * paused turn surfaces `streaming`, `activity`, and `pending`.
- */
-const deriveView = (
-  messages: ChatMessageResource[],
-  optimisticUser?: { id: string; body: string; files?: AiChatFile[] },
-) => {
-  const items: AiChatItem[] = [];
-  const jobIdByMessageId: Record<string, string> = {};
-  let streaming = "";
-  let activity: string | undefined;
-  let pending: UseAiChat["pending"];
-  let activeAnswerId: string | undefined;
-  let hasActiveRun = false;
-  let latestFailure: string | undefined;
-
-  for (let index = 0; index < messages.length; index += 1) {
-    const msg = messages[index];
-    if (msg.authorId || (!msg.agent && !msg.agentRun)) {
-      items.push({
-        id: msg.id,
-        role: "user",
-        content: msg.body,
-        ...(msg.attachments.length ? { files: msg.attachments } : {}),
-      });
-      continue;
-    }
-
-    const run = msg.agentRun;
-    if (run?.jobId) {
-      jobIdByMessageId[msg.id] = run.jobId;
-    }
-    const isLast = index === messages.length - 1;
-    const tools = run?.tools ?? [];
-
-    const pushToolStep = (
-      step: NonNullable<
-        NonNullable<ChatMessageResource["agentRun"]>["tools"]
-      >[number],
-      t: number,
-    ) => {
-      items.push({
-        id: `${msg.id}-tool-${t}`,
-        role: "tool",
-        content: "",
-        name: step.name,
-        isError: step.state === "failed",
-        running: step.state === "running",
-        ...(step.id ? { stepId: step.id } : {}),
-        ...(step.kind ? { kind: step.kind } : {}),
-        ...(step.target ? { detail: step.target } : {}),
-        ...(step.preview !== undefined ? { result: step.preview } : {}),
-        ...(step.startedAt ? { startedAt: step.startedAt } : {}),
-        ...(step.durationMs !== undefined
-          ? { durationMs: step.durationMs }
-          : {}),
-        ...(step.previewTruncated ? { previewTruncated: true } : {}),
-        ...(step.summary ? { summary: step.summary } : {}),
-        ...(step.card ? { card: step.card } : {}),
-        ...(run?.startedAt ? { turnStartedAt: run.startedAt } : {}),
-        ...(run?.finishedAt ? { turnFinishedAt: run.finishedAt } : {}),
-      });
-    };
-
-    // A Job session paused on its job's question (#Q5764) is no turn in
-    // flight: the run ended, and the Ask card holds the question.
-    if (
-      run?.status === "running" ||
-      (run?.status === "paused" && !run.pending)
-    ) {
-      hasActiveRun = true;
-      activeAnswerId = msg.id;
-      for (let t = 0; t < tools.length; t += 1) {
-        const step = tools[t];
-        if (step.state === "running") {
-          activity = step.name;
-        }
-        pushToolStep(step, t);
-      }
-      if (msg.body) {
-        streaming = msg.body;
-      }
-      if (run.status === "paused" && run.tool) {
-        pending = {
-          callId: msg.id,
-          name: run.tool,
-          input: run.input ?? {},
-          kind: "confirm",
-        };
-      }
-      continue;
-    }
-
-    for (let t = 0; t < tools.length; t += 1) {
-      pushToolStep(tools[t], t);
-    }
-
-    if (run?.status === "failed" && isLast && msg.body) {
-      latestFailure = msg.body.replace(/^_+|_+$/g, "");
-    } else if (msg.body) {
-      items.push({ id: msg.id, role: "assistant", content: msg.body });
-    }
-  }
-
-  if (optimisticUser) {
-    items.push({
-      id: optimisticUser.id,
-      role: "user",
-      content: optimisticUser.body,
-      ...(optimisticUser.files?.length ? { files: optimisticUser.files } : {}),
-    });
-  }
-
-  return {
-    items,
-    jobIdByMessageId,
-    streaming,
-    activity,
-    pending,
-    activeAnswerId,
-    hasActiveRun,
-    latestFailure,
-  };
-};
-
-/**
  * Lore's host-session chat hook for the assistant float (#Q4898).
  *
  * Implements `@alepha/ui/ai`'s `UseAiChat` contract against `@lore/chat`'s
@@ -215,7 +85,7 @@ export const useAssistantChat = (
   const [conversationId, setConversationId] = useState<string | undefined>();
   const [messages, setMessages] = useState<ChatMessageResource[]>([]);
   const [optimisticUser, setOptimisticUser] = useState<
-    { id: string; body: string; files?: AiChatFile[] } | undefined
+    OptimisticUserMessage | undefined
   >();
   const [sending, setSending] = useState(false);
   const [opening, setOpening] = useState(false);
@@ -433,8 +303,10 @@ export const useAssistantChat = (
 
         setRequestError(undefined);
         setSending(true);
+        const idempotencyKey = crypto.randomUUID();
         setOptimisticUser({
           id: optimisticId,
+          idempotencyKey,
           body: trimmed,
           ...(files.length ? { files } : {}),
         });
@@ -453,6 +325,7 @@ export const useAssistantChat = (
               ...(files.length
                 ? { attachments: files.map((file) => file.id) }
                 : {}),
+              idempotencyKey,
               pageContext: pageContext(),
               ...(input.overrides?.modelOverride !== undefined
                 ? { modelOverride: input.overrides.modelOverride }
