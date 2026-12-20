@@ -174,4 +174,12 @@ export default {
   "assistant.card.plan.title": "Plan",
   "assistant.card.plan.count": "$1 of $2",
   "assistant.card.plan.objectives": "Objectives $1 of $2",
+  "assistant.card.lore.new": "New",
+  "assistant.card.lore.edited": "Edited",
+  "assistant.card.lore.objective": "Objective $1",
+  "assistant.card.lore.completed": "completed",
+  "assistant.card.lore.accepted": "accepted",
+  "assistant.card.lore.held": "put on hold",
+  "assistant.card.lore.shelved": "shelved",
+  "assistant.card.lore.readied": "marked ready",
 } as const;

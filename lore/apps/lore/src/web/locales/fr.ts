@@ -181,4 +181,12 @@ export default {
   "assistant.card.plan.title": "Plan",
   "assistant.card.plan.count": "$1 sur $2",
   "assistant.card.plan.objectives": "Objectifs $1 sur $2",
+  "assistant.card.lore.new": "Nouveau",
+  "assistant.card.lore.edited": "Modifié",
+  "assistant.card.lore.objective": "Objectif $1",
+  "assistant.card.lore.completed": "terminée",
+  "assistant.card.lore.accepted": "acceptée",
+  "assistant.card.lore.held": "mise en attente",
+  "assistant.card.lore.shelved": "mise de côté",
+  "assistant.card.lore.readied": "prête",
 };

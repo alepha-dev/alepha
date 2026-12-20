@@ -383,6 +383,17 @@ describe("TraceStepCards (#Q5774)", () => {
       });
     });
 
+    it("reads landing from a quest_complete that answers landing: true (#Q5769)", () => {
+      const card = parse([
+        call("tu_1", "mcp__lore__quest_complete", { shortId: 6 }),
+        result(
+          "tu_1",
+          '{"id":81,"shortId":6,"title":"Add GET /api/ping","completedAt":"2026-12-20T19:15:05.952Z","landing":true}',
+        ),
+      ]).stored[0]!.card as TraceLoreCard;
+      expect(card.status).toBe("landing");
+    });
+
     it("builds a quest created card with its tags", () => {
       const card = parse([
         call("tu_1", "mcp__lore__quest_create", {

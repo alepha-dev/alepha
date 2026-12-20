@@ -693,6 +693,9 @@ export class TraceStepCards {
       TraceStepCards.str(result.title) ?? TraceStepCards.str(input.title);
     const status =
       TraceStepCards.str(result.status) ??
+      // `quest_complete` on a quest whose branch Lore still has to land
+      // answers `landing: true` and no status (#Q5769).
+      (result.landing === true ? "landing" : undefined) ??
       (resultText !== undefined
         ? TraceStepCards.LORE_STATUS_OF[tool]
         : undefined) ??
