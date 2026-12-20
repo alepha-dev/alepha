@@ -463,6 +463,12 @@ export interface AiChatItem {
   role: "user" | "assistant" | "tool";
   content: string;
   /**
+   * When the line was written, as an ISO datetime: filled by an app whose
+   * chat hook reads stored messages, for `renderMessageActions` to show the
+   * reply's age. The panel itself draws nothing from it.
+   */
+  createdAt?: string;
+  /**
    * Files the user sent with a `user` line: drawn above its text by the
    * panel's `renderFiles`, or as a list of links without it.
    */

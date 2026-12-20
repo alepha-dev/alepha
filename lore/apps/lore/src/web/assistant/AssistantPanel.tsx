@@ -650,7 +650,12 @@ const AssistantPanel = () => {
 
   const renderMessageActions = (item: AiChatItem) => {
     if (!project) return null;
-    return <AssistantMessageActions content={item.content} />;
+    return (
+      <AssistantMessageActions
+        content={item.content}
+        createdAt={item.createdAt}
+      />
+    );
   };
 
   const firstUser = chat.messages.find(

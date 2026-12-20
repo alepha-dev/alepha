@@ -38,6 +38,7 @@ export const deriveView = (
         id: msg.id,
         role: "user",
         content: msg.body,
+        createdAt: msg.createdAt,
         ...(msg.attachments.length ? { files: msg.attachments } : {}),
       });
       continue;
@@ -115,7 +116,12 @@ export const deriveView = (
     if (run?.status === "failed" && isLast && msg.body) {
       latestFailure = msg.body.replace(/^_+|_+$/g, "");
     } else if (msg.body) {
-      items.push({ id: msg.id, role: "assistant", content: msg.body });
+      items.push({
+        id: msg.id,
+        role: "assistant",
+        content: msg.body,
+        createdAt: msg.createdAt,
+      });
     }
   }
 

@@ -1,4 +1,11 @@
-import { Button } from "@alepha/ui";
+import {
+  Button,
+  TimeAgo,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@alepha/ui";
+import { useI18n } from "alepha/react/i18n";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import { useState } from "react";
 
@@ -12,14 +19,25 @@ export interface AssistantMessageActionsProps {
    * `machine:read` and the answer carries a `jobId` (#Q5420).
    */
   jobUrl?: string;
+  /**
+   * When the answer was written, shown after the actions as its age
+   * ("1 minute ago"), the exact date on hover (#Q5756).
+   */
+  createdAt?: string;
 }
 
 /**
  * Per-answer actions rendered under finished assistant replies in the
  * expanded harness (#Q5420): `Copy` (raw markdown) and `View job`
- * (`machine:read` only). No `Fork` action (review decision #4).
+ * (`machine:read` only), then the answer's age. No `Fork` action (review
+ * decision #4).
+ *
+ * Icons with a tooltip and an accessible name each, no text label
+ * (#Q5756): a row of bare icons under every reply reads lighter than a row
+ * of words.
  */
 const AssistantMessageActions = (props: AssistantMessageActionsProps) => {
+  const { tr } = useI18n();
   const [copied, setCopied] = useState(false);
 
   const handleCopy = () => {
@@ -29,35 +47,63 @@ const AssistantMessageActions = (props: AssistantMessageActionsProps) => {
     });
   };
 
+  const copyLabel = copied
+    ? tr("assistant.message.copied")
+    : tr("assistant.message.copy");
+  const viewJobLabel = tr("assistant.message.viewJob");
+
   return (
     <div
       data-testid="assistant-message-actions"
-      className="flex items-center gap-1"
+      className="flex items-center gap-0.5"
     >
-      <Button
-        type="button"
-        size="xs"
-        variant="minimal"
-        data-testid="assistant-action-copy"
-        onClick={handleCopy}
-        className="text-muted-foreground hover:text-foreground h-6 gap-1 px-1.5 text-xs"
-      >
-        {copied ? (
-          <Check className="text-success-text size-3" aria-hidden="true" />
-        ) : (
-          <Copy className="size-3" aria-hidden="true" />
-        )}
-        <span>{copied ? "Copied" : "Copy"}</span>
-      </Button>
-      {props.jobUrl && (
-        <a
-          href={props.jobUrl}
-          data-testid="assistant-action-view-job"
-          className="text-muted-foreground hover:text-foreground hover:bg-hover-weak inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs"
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              type="button"
+              size="icon-xs"
+              variant="minimal"
+              aria-label={copyLabel}
+              data-testid="assistant-action-copy"
+              data-copied={copied || undefined}
+              onClick={handleCopy}
+              className="text-muted-foreground hover:text-foreground"
+            />
+          }
         >
-          <ExternalLink className="size-3" aria-hidden="true" />
-          <span>View job</span>
-        </a>
+          {copied ? (
+            <Check className="text-success-text size-3.5" aria-hidden="true" />
+          ) : (
+            <Copy className="size-3.5" aria-hidden="true" />
+          )}
+        </TooltipTrigger>
+        <TooltipContent>{copyLabel}</TooltipContent>
+      </Tooltip>
+      {props.jobUrl && (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <a
+                href={props.jobUrl}
+                aria-label={viewJobLabel}
+                data-testid="assistant-action-view-job"
+                className="text-muted-foreground hover:text-foreground hover:bg-hover-weak focus-visible:ring-ring/50 inline-flex size-6 items-center justify-center rounded-md outline-none focus-visible:ring-2"
+              />
+            }
+          >
+            <ExternalLink className="size-3.5" aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipContent>{viewJobLabel}</TooltipContent>
+        </Tooltip>
+      )}
+      {props.createdAt && (
+        <span
+          data-testid="assistant-action-time"
+          className="text-muted-foreground ms-1.5 text-xs"
+        >
+          <TimeAgo value={props.createdAt} live />
+        </span>
       )}
     </div>
   );
