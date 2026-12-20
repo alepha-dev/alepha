@@ -31,6 +31,7 @@ import {
   jobRepositoryOf,
   type JobMergePolicy,
   projects,
+  questFlowBranchOf,
 } from "@lore/core/schemas";
 import { $inject, Alepha, AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
@@ -183,15 +184,32 @@ export class AgentJobService {
     // pull request works on its branch, which Bay asks GitHub for (#Q4251).
     const id = randomUUID();
     const jobName = `job-${id.slice(0, 8)}`;
+    const projectForPreamble =
+      request.lane === "chat"
+        ? undefined
+        : await this.projectOf(request.projectId);
+    const isLoreGit = projectForPreamble?.repositoryProvider === "lore";
     if (
       source.mode === "write" &&
       !source.branch &&
       !source.ref?.startsWith("pull/")
     ) {
-      source.branch =
-        this.oneQuest(request) === undefined
-          ? `lore/${jobName}`
-          : `lore/q${request.questNumber}`;
+      if (isLoreGit && request.epicNumber !== undefined) {
+        source.branch = questFlowBranchOf({
+          kind: "epic",
+          number: request.epicNumber,
+        });
+      } else if (isLoreGit && this.oneQuest(request) !== undefined) {
+        source.branch = questFlowBranchOf({
+          kind: "quest",
+          shortId: request.questNumber!,
+        });
+      } else {
+        source.branch =
+          this.oneQuest(request) === undefined
+            ? `lore/${jobName}`
+            : `lore/q${request.questNumber}`;
+      }
     }
     // A job neither on one quest nor naming a workspace gets one of its own,
     // whatever its source (#Q4587): a shared default made two unrelated jobs
@@ -202,10 +220,6 @@ export class AgentJobService {
       (request.questNumber !== undefined && this.oneQuest(request) !== undefined
         ? `q${request.questNumber}`
         : jobName);
-    const projectForPreamble =
-      request.lane === "chat"
-        ? undefined
-        : await this.projectOf(request.projectId);
     const prompt =
       request.lane === "chat"
         ? request.prompt
