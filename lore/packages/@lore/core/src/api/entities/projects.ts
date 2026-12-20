@@ -5,8 +5,8 @@ import { $entity, db } from "alepha/orm";
 import { codeProviderSchema } from "../schemas/codeProviderSchema.ts";
 import { JOB_MERGE_POLICIES } from "../schemas/jobMergePolicy.ts";
 import { kanbanColumnConfigSchema } from "../schemas/kanbanColumnSchema.ts";
-import { paletteColorSchema } from "../schemas/paletteColorSchema.ts";
 import { LANDING_MODES } from "../schemas/landingMode.ts";
+import { paletteColorSchema } from "../schemas/paletteColorSchema.ts";
 import { REVIEW_POLICIES } from "../schemas/reviewPolicy.ts";
 
 export const projects = $entity({

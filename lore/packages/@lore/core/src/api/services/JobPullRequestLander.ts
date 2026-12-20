@@ -16,9 +16,9 @@ import {
   JOB_MERGE_POLICY_DEFAULT,
   type JobMergePolicy,
 } from "../schemas/jobMergePolicy.ts";
-import { isQuestFlowProject } from "../schemas/landingMode.ts";
 import type { LandingBatchSummary } from "../schemas/landingBatchSummarySchema.ts";
 import type { LandingBatchView } from "../schemas/landingBatchViewSchema.ts";
+import { isQuestFlowProject } from "../schemas/landingMode.ts";
 import { AgentJobs } from "./AgentJobs.ts";
 import {
   type CodeForgeCompareResult,

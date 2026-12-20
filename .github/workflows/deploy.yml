@@ -129,6 +129,12 @@ jobs:
               --jq '[.workflow_runs[] | select(.path == ".github/workflows/verify.yml")] | length'
           }
           for attempt in 1 2 3 4 5 6; do
+            # Quest Flow (#E244, #Q5752): fast-forwarding `lore/land` -> `main`
+            # keeps the exact commit SHA that Verify passed on `push` to `lore/land`.
+            if [ "$(verified "$GITHUB_SHA" push)" -gt 0 ]; then
+              echo "Verify passed on push (lore/land) at $GITHUB_SHA."
+              exit 0
+            fi
             for pr in $(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[] | select(.merged_at != null) | .number'); do
               head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .head.sha)
               headTree=$(gh api "repos/$GITHUB_REPOSITORY/commits/$head" --jq .commit.tree.sha)

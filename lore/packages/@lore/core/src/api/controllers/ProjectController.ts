@@ -18,6 +18,7 @@ import { assignedWorkItemSchema } from "../schemas/assignedWorkItemSchema.ts";
 import { capabilityKeySchema } from "../schemas/capabilityKeySchema.ts";
 import { JOB_MERGE_POLICIES } from "../schemas/jobMergePolicy.ts";
 import { kanbanColumnConfigSchema } from "../schemas/kanbanColumnSchema.ts";
+import { LANDING_MODES } from "../schemas/landingMode.ts";
 import { paletteColorSchema } from "../schemas/paletteColorSchema.ts";
 import { projectActivityRowSchema } from "../schemas/projectActivityRowSchema.ts";
 import { projectNameAvailabilitySchema } from "../schemas/projectNameAvailabilitySchema.ts";
@@ -28,7 +29,6 @@ import {
 } from "../schemas/projectResourceSchema.ts";
 import { projectTitleSchema } from "../schemas/projectTitleSchema.ts";
 import { projectUserSchema } from "../schemas/projectUserSchema.ts";
-import { LANDING_MODES } from "../schemas/landingMode.ts";
 import { REVIEW_POLICIES } from "../schemas/reviewPolicy.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
 import { CoreBuckets } from "../services/CoreBuckets.ts";
