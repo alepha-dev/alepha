@@ -795,3 +795,80 @@ describe("Segmented tone and ghost variant", () => {
     expect(thumb().style.height).toBe("28px");
   });
 });
+
+describe("Segmented as links", () => {
+  const LINKS: SegmentedOption[] = [
+    { value: "a", label: "Alpha", href: "/alpha" },
+    { value: "b", label: "Bravo", href: "/bravo" },
+    { value: "c", label: "Charlie", href: "/charlie" },
+  ];
+
+  it("renders each segment as a link marked current while active, with no radio group", async () => {
+    const { container } = render(
+      <Segmented aria-label="Modes" options={LINKS} value="b" />,
+    );
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+    const links = screen.getAllByRole("link");
+    expect(links.map((l) => l.getAttribute("href"))).toEqual([
+      "/alpha",
+      "/bravo",
+      "/charlie",
+    ]);
+    expect(links.map((l) => l.getAttribute("aria-current"))).toEqual([
+      null,
+      "page",
+      null,
+    ]);
+    expect(links[1]!.getAttribute("data-state")).toBe("active");
+    await expectAccessible(container);
+  });
+
+  it("navigates a plain click through onChange and leaves modified clicks to the browser", () => {
+    const changes: string[] = [];
+    render(
+      <Segmented
+        options={LINKS}
+        value="a"
+        onChange={(next) => changes.push(next)}
+      />,
+    );
+    const links = screen.getAllByRole("link");
+
+    // A plain click: onChange, and the browser's navigation is prevented.
+    expect(fireEvent.click(links[1]!)).toBe(false);
+    expect(changes).toEqual(["b"]);
+
+    // Ctrl, Cmd, Shift or a middle click: the browser's, untouched.
+    expect(fireEvent.click(links[2]!, { ctrlKey: true })).toBe(true);
+    expect(fireEvent.click(links[2]!, { metaKey: true })).toBe(true);
+    expect(fireEvent.click(links[2]!, { shiftKey: true })).toBe(true);
+    expect(fireEvent.click(links[2]!, { button: 1 })).toBe(true);
+    expect(changes).toEqual(["b"]);
+
+    // The active segment: a plain click does nothing.
+    expect(fireEvent.click(links[0]!)).toBe(false);
+    expect(changes).toEqual(["b"]);
+  });
+
+  it("lets the browser follow a plain click when there is no onChange", () => {
+    render(<Segmented options={LINKS} defaultValue="a" />);
+    const links = screen.getAllByRole("link");
+    expect(fireEvent.click(links[1]!)).toBe(true);
+    expect(links[1]!.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("stays a radio group when only some options carry an href", () => {
+    render(
+      <Segmented
+        options={[
+          { value: "a", label: "Alpha", href: "/alpha" },
+          { value: "b", label: "Bravo" },
+        ]}
+        value="a"
+      />,
+    );
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
+  });
+});

@@ -1370,7 +1370,7 @@ test.describe("docs screenshots", () => {
     await expect(
       page
         .getByTestId("project-mode-switch")
-        .getByRole("radio", { name: /^Agents/ }),
+        .getByRole("link", { name: /^Agents/ }),
     ).toBeVisible({ timeout: 15_000 });
     await shoot(page, "dashboard");
 
@@ -1382,7 +1382,7 @@ test.describe("docs screenshots", () => {
       // Open Agents mode first so the seeded conversation loads into the shared runtime.
       await page
         .getByTestId("project-mode-switch")
-        .getByRole("radio", { name: /^Agents/ })
+        .getByRole("link", { name: /^Agents/ })
         .click();
       await page.waitForURL((url) =>
         url.pathname.startsWith(`/${slug}/agents`),
