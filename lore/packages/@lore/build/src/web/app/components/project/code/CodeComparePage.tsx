@@ -1,10 +1,8 @@
-import { Button } from "@alepha/ui";
-import { canInProject, currentProjectAtom } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import type { Infer } from "alepha";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
-import { GitPullRequest } from "lucide-react";
 
 import type { codeCompareSchema } from "../../../../../api/schemas/codeCompareSchema.ts";
 import type { codeDiffSchema } from "../../../../../api/schemas/codeDiffSchema.ts";
@@ -20,8 +18,7 @@ export interface CodeComparePageProps {
 
 /**
  * `/compare/<base>...<head>` (#Q4137): what `head` has since its merge base
- * with `base`, its commits and its diff from the merge base. The page a
- * pull request is opened from (#E169).
+ * with `base`, its commits and its diff from the merge base.
  */
 const CodeComparePage = (props: CodeComparePageProps) => {
   const { tr } = useI18n();
@@ -30,13 +27,6 @@ const CodeComparePage = (props: CodeComparePageProps) => {
   const [detail] = useStore(currentCodeRepoAtom);
   if (!project || !detail) return null;
   const { compare, diff } = props;
-  const canCreatePr =
-    project.repositoryProvider !== "lore" &&
-    canInProject(project, "code:write") &&
-    compare.base.name !== compare.head.name &&
-    compare.ahead > 0;
-  const newPrHref =
-    `/${project.slug}/code/pulls?new=1&base=${encodeURIComponent(compare.base.name)}&head=${encodeURIComponent(compare.head.name)}` as `/${string}`;
   const count = (value: number, capped: boolean) =>
     capped ? `${value}+` : String(value);
   const self = `/${project.slug}/code/compare/${encodeCodePath(compare.base.name)}...${encodeCodePath(compare.head.name)}`;
@@ -47,16 +37,6 @@ const CodeComparePage = (props: CodeComparePageProps) => {
         <h2 className="font-mono text-sm">
           {compare.base.name} ... {compare.head.name}
         </h2>
-        {canCreatePr && (
-          <Button
-            size="sm"
-            data-testid="code-compare-new-pr"
-            onClick={() => void router.push(newPrHref)}
-          >
-            <GitPullRequest className="size-4" />
-            {tr("code.pr.list.new")}
-          </Button>
-        )}
       </div>
       {compare.indexing ? (
         <p className="text-muted-foreground text-sm">

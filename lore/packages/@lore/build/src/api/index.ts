@@ -8,7 +8,7 @@ import { CiPipelineController } from "./controllers/CiPipelineController.ts";
 import { CiRunController } from "./controllers/CiRunController.ts";
 import { CiSecretController } from "./controllers/CiSecretController.ts";
 import { CodeBrowserController } from "./controllers/CodeBrowserController.ts";
-import { CodePullRequestController } from "./controllers/CodePullRequestController.ts";
+import { CodeCommitStatusController } from "./controllers/CodeCommitStatusController.ts";
 import { GitHttpController } from "./controllers/GitHttpController.ts";
 import { CodeBackupJobs } from "./jobs/CodeBackupJobs.ts";
 import { CodeBlameJobs } from "./jobs/CodeBlameJobs.ts";
@@ -27,9 +27,9 @@ import { CodeAuthors } from "./services/CodeAuthors.ts";
 import { CodeBlameService } from "./services/CodeBlameService.ts";
 import { CodeBrowserService } from "./services/CodeBrowserService.ts";
 import { CodeCommitIndex } from "./services/CodeCommitIndex.ts";
+import { CodeCommitStatusService } from "./services/CodeCommitStatusService.ts";
 import { CodeCompareService } from "./services/CodeCompareService.ts";
 import { CodeDiffService } from "./services/CodeDiffService.ts";
-import { CodePullRequestService } from "./services/CodePullRequestService.ts";
 import { CodePushRecorder } from "./services/CodePushRecorder.ts";
 import { CodeReadAccess } from "./services/CodeReadAccess.ts";
 import { GitAccessService } from "./services/GitAccessService.ts";
@@ -69,10 +69,10 @@ export const LoreBuildApi = $module({
     BuildProjectDeletion,
     GitRepositoryService,
     CodeReadAccess,
-    CodePullRequestService,
+    CodeCommitStatusService,
     CodeBrowserService,
     CodeBrowserController,
-    CodePullRequestController,
+    CodeCommitStatusController,
     CiPipelineValidator,
     CiGlobMatcher,
     CiPipelineService,
@@ -121,7 +121,7 @@ export { CiPipelineController } from "./controllers/CiPipelineController.ts";
 export { CiRunController } from "./controllers/CiRunController.ts";
 export { CiSecretController } from "./controllers/CiSecretController.ts";
 export { CodeBrowserController } from "./controllers/CodeBrowserController.ts";
-export { CodePullRequestController } from "./controllers/CodePullRequestController.ts";
+export { CodeCommitStatusController } from "./controllers/CodeCommitStatusController.ts";
 export { GitHttpController } from "./controllers/GitHttpController.ts";
 export { type CodeCiJobRow, codeCiJobs } from "./entities/codeCiJobs.ts";
 export {
@@ -275,55 +275,6 @@ export {
   codeMergeStrategySchema,
 } from "./schemas/codeMergeStrategySchema.ts";
 export { codePersonSchema } from "./schemas/codePersonSchema.ts";
-export {
-  type CodePullRequestAuthor,
-  codePullRequestAuthorSchema,
-} from "./schemas/codePullRequestAuthorSchema.ts";
-export {
-  type CodePullRequestCommentCreate,
-  codePullRequestCommentCreateSchema,
-} from "./schemas/codePullRequestCommentCreateSchema.ts";
-export {
-  type CodePullRequestComment,
-  codePullRequestCommentSchema,
-} from "./schemas/codePullRequestCommentSchema.ts";
-export {
-  type CodePullRequestCreate,
-  codePullRequestCreateSchema,
-} from "./schemas/codePullRequestCreateSchema.ts";
-export {
-  type CodePullRequestDetail,
-  codePullRequestDetailSchema,
-} from "./schemas/codePullRequestDetailSchema.ts";
-export {
-  type CodePullRequestMergeResult,
-  codePullRequestMergeResultSchema,
-} from "./schemas/codePullRequestMergeResultSchema.ts";
-export {
-  type CodePullRequestMerge,
-  codePullRequestMergeSchema,
-} from "./schemas/codePullRequestMergeSchema.ts";
-export {
-  type CodePullRequestReviewCreate,
-  codePullRequestReviewCreateSchema,
-} from "./schemas/codePullRequestReviewCreateSchema.ts";
-export {
-  type CodePullRequestReview,
-  codePullRequestReviewSchema,
-} from "./schemas/codePullRequestReviewSchema.ts";
-export {
-  CODE_PULL_REQUEST_STATES,
-  type CodePullRequestState,
-  codePullRequestStateSchema,
-} from "./schemas/codePullRequestStateSchema.ts";
-export {
-  type CodePullRequestSummary,
-  codePullRequestSummarySchema,
-} from "./schemas/codePullRequestSummarySchema.ts";
-export {
-  type CodePullRequestUpdate,
-  codePullRequestUpdateSchema,
-} from "./schemas/codePullRequestUpdateSchema.ts";
 export { codeQuestRefSchema } from "./schemas/codeQuestRefSchema.ts";
 export { codeRefSchema } from "./schemas/codeRefSchema.ts";
 export { codeRepositoryDetailSchema } from "./schemas/codeRepositoryDetailSchema.ts";
@@ -361,7 +312,7 @@ export {
   type CodeComparison,
 } from "./services/CodeCompareService.ts";
 export { CodeDiffService } from "./services/CodeDiffService.ts";
-export { CodePullRequestService } from "./services/CodePullRequestService.ts";
+export { CodeCommitStatusService } from "./services/CodeCommitStatusService.ts";
 export {
   type CodePush,
   CodePushRecorder,

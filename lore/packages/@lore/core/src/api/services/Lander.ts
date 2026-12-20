@@ -9,6 +9,7 @@ import { hostJobs } from "../entities/hostJobs.ts";
 import { landingBatches } from "../entities/landingBatches.ts";
 import { landingBatchSources } from "../entities/landingBatchSources.ts";
 import { projects } from "../entities/projects.ts";
+import { pullRequests } from "../entities/pullRequests.ts";
 import {
   JOB_MERGE_POLICY_DEFAULT,
   type JobMergePolicy,
@@ -77,11 +78,13 @@ export class Lander {
   protected readonly projects = $repository(projects);
   protected readonly jobs = $repository(hostJobs);
   /**
-   * The pull request lander's batch tables, read by nothing: registered
-   * only so their tables stay until #Q5781 drops them.
+   * The pull request lander's tables, read by nothing: registered only so
+   * their tables stay until #Q5781 drops them. `pull_requests` lost its
+   * last reader with `PullRequestResourceKind` (#Q5778).
    */
   protected readonly retiredBatches = $repository(landingBatches);
   protected readonly retiredBatchSources = $repository(landingBatchSources);
+  protected readonly retiredPullRequests = $repository(pullRequests);
   protected readonly agentJobs = $inject(AgentJobs);
   protected readonly dateTime = $inject(DateTimeProvider);
 

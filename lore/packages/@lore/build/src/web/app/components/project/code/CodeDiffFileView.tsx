@@ -3,7 +3,7 @@ import { highlightLanguageOf } from "@alepha/ui/markdown";
 import type { Infer } from "alepha";
 import { useAction, useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { ChevronDown, ChevronRight, Plus, UnfoldVertical } from "lucide-react";
+import { ChevronDown, ChevronRight, UnfoldVertical } from "lucide-react";
 import { Fragment, type ReactNode, useState } from "react";
 
 import type { CodeBrowserController } from "../../../../../api/controllers/CodeBrowserController.ts";
@@ -19,7 +19,6 @@ export interface CodeDiffFileViewProps {
   to: string;
   renderLineAfter?: (anchor: string) => ReactNode;
   renderFileHeaderActions?: (file: DiffFile) => ReactNode;
-  onAddComment?: (anchor: string) => void;
 }
 
 /**
@@ -106,17 +105,6 @@ const CodeDiffFileView = (props: CodeDiffFileViewProps) => {
             {newLine}
           </td>
           <td className="relative w-5 pl-1 select-none">
-            {anchor && props.onAddComment && (
-              <button
-                type="button"
-                data-testid={`diff-add-comment-${anchor}`}
-                aria-label={tr("code.pr.comment.addAtLine")}
-                onClick={() => props.onAddComment?.(anchor)}
-                className="bg-primary text-primary-foreground absolute top-0 left-0 flex size-4 items-center justify-center rounded opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
-              >
-                <Plus className="size-3" />
-              </button>
-            )}
             <span>{kind === "add" ? "+" : kind === "del" ? "-" : " "}</span>
           </td>
           <td className="pr-4 whitespace-pre">{tokens}</td>

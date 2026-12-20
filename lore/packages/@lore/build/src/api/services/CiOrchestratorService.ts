@@ -44,7 +44,7 @@ import { BuildAudits } from "./BuildAudits.ts";
 import { CiGlobMatcher } from "./CiGlobMatcher.ts";
 import { CiPipelineService } from "./CiPipelineService.ts";
 import { CiSchedulerService } from "./CiSchedulerService.ts";
-import { CodePullRequestService } from "./CodePullRequestService.ts";
+import { CodeCommitStatusService } from "./CodeCommitStatusService.ts";
 import { type GitRefCommand, GitReceivePack } from "./GitReceivePack.ts";
 
 /**
@@ -71,7 +71,7 @@ export class CiOrchestratorService {
   protected readonly pipelineService = $inject(CiPipelineService);
   protected readonly matcher = $inject(CiGlobMatcher);
   protected readonly scheduler = $inject(CiSchedulerService);
-  protected readonly pullRequests = $inject(CodePullRequestService);
+  protected readonly commitStatuses = $inject(CodeCommitStatusService);
   protected readonly pushes = $inject(ForgePushWebhookService);
   protected readonly projectRepos = $inject(ProjectRepositoryService);
   protected readonly hostJobsPort = $inject(HostJobs);
@@ -283,50 +283,9 @@ export class CiOrchestratorService {
   }
 
   /**
-   * Called by `CodePullRequestService.merge()` after a bare-repo merge updates
-   * `refs/heads/<baseRef>` directly without `git-receive-pack` (#Q5507).
-   */
-  public async onMerge(
-    repo: CodeRepository,
-    baseRef: string,
-    oldSha: string,
-    newSha: string,
-    user?: UserAccountToken,
-  ): Promise<CodeCiRunRow[]> {
-    const enabled = await this.pipelineService.listEnabledForRepository(
-      repo.id,
-    );
-    if (enabled.length === 0) return [];
-
-    const changedPaths = await this.matcher.changedPathsForPush(
-      repo.backendRef,
-      oldSha,
-      newSha,
-    );
-    const created: CodeCiRunRow[] = [];
-    for (const pipeline of enabled) {
-      if (!this.matcher.matchesPush(pipeline.triggers, baseRef, changedPaths)) {
-        continue;
-      }
-      const run = await this.enqueueRun({
-        repo,
-        pipeline,
-        event: "push",
-        ref: baseRef,
-        sha: newSha,
-        triggeredBy: user?.id,
-      });
-      created.push(run);
-    }
-    if (created.length > 0) {
-      await this.scheduler.schedule(repo.projectId);
-    }
-    return created;
-  }
-
-  /**
-   * Called by `CodePullRequestService` on `create`, `reopen`, and
-   * `syncAfterPush` (#Q5507).
+   * Enqueues the `pull_request` pipelines matching a branch against its base
+   * (#Q5507). Lore pull requests called it until #E246 deleted them; the
+   * trigger stays, for `ci_run` on a job's own branch.
    */
   public async onPullRequest(
     repo: CodeRepository,
@@ -398,30 +357,6 @@ export class CiOrchestratorService {
       await this.scheduler.schedule(repo.projectId);
     }
     return created;
-  }
-
-  /**
-   * Cancels all active (`queued` / `running`) `pull_request` CI runs for a
-   * pull request that transitioned to `merged` or `closed`, syncing their
-   * commit statuses (#Q5678).
-   */
-  public async cancelPullRequestRuns(
-    repo: CodeRepository,
-    pullRequestNumber: number,
-    by?: string,
-  ): Promise<number> {
-    const active = await this.runs.findMany({
-      where: {
-        repositoryId: { eq: repo.id },
-        event: { eq: "pull_request" },
-        pullRequestNumber: { eq: pullRequestNumber },
-        status: { inArray: ["queued", "running"] },
-      },
-    });
-    for (const run of active) {
-      await this.cancelRunInternal(repo, run, by);
-    }
-    return active.length;
   }
 
   /**
@@ -1008,7 +943,7 @@ export class CiOrchestratorService {
       description: `CI job ${job.status}`,
       targetUrl: `/${projectSlug}/settings/pipelines/runs/${run.id}?job=${job.id}`,
     }));
-    await this.pullRequests
+    await this.commitStatuses
       .setStatuses(repo, run.sha, undefined, items, {
         allowSystem: true,
         projectSlug,

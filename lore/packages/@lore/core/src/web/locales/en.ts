@@ -1405,7 +1405,6 @@ export default {
   "code.commit.mergeDiff": "A merge: the diff is against $1, its first parent.",
   "code.tab.branches": "Branches",
   "code.tab.tags": "Tags",
-  "code.tab.pulls": "Pull requests",
   "code.branches.default": "Default",
   "code.branches.counts": "$1 ahead, $2 behind",
   "code.branches.compare": "Compare with the default branch",

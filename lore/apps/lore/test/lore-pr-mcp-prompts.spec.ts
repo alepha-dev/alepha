@@ -7,7 +7,7 @@ import {
   LocalGitBackend,
   LoreCodeForgeProvider,
 } from "@lore/build/api";
-import { CodePullRequestTools } from "@lore/build/mcp";
+import { CodeStatusTools } from "@lore/build/mcp";
 import {
   JobKeyService,
   ProjectController,
@@ -42,7 +42,7 @@ class PromptMcpProbe {
   public readonly jobKeyRows = $repository(jobKeys);
 }
 
-describe("Lore PR MCP tools, guardrails, capability gating & prompts (#Q5444)", () => {
+describe("Lore commit status MCP tool, guardrails & prompts (#Q5444)", () => {
   const cleanups: Array<() => Promise<void>> = [];
 
   afterEach(async () => {
@@ -167,7 +167,7 @@ describe("Lore PR MCP tools, guardrails, capability gating & prompts (#Q5444)", 
       projectId,
       repo,
       headSha,
-      tools: alepha.inject(CodePullRequestTools),
+      tools: alepha.inject(CodeStatusTools),
       prompts: alepha.inject(PromptService),
       preamble: alepha.inject(AgentRunPreamble),
       jobKeys: alepha.inject(JobKeyService),
@@ -175,73 +175,18 @@ describe("Lore PR MCP tools, guardrails, capability gating & prompts (#Q5444)", 
     };
   }
 
-  it("exercises all 10 PR & status MCP tools, job-key refusals, ChatToolPolicy, and CapabilityRegistry", async ({
+  it("sets commit statuses over MCP, refused under a job key and in chat (#Q5778)", async ({
     expect,
   }) => {
     const ctx = await bootFixture();
 
-    // 1. CapabilityRegistry build.mcpTools lists all 10 new tools.
+    // Build lists code_status_set, and none of the pull request tools.
     const buildCap = ctx.alepha.inject(CapabilityRegistry).get("build");
-    for (const name of [
-      "pr_create",
-      "pr_get",
-      "pr_list",
-      "pr_update",
-      "pr_ready",
-      "pr_comment",
-      "pr_review",
-      "pr_close",
-      "pr_merge",
-      "code_status_set",
-    ]) {
-      expect(buildCap?.mcpTools).toContain(name);
-    }
-
-    // 2. ChatToolPolicy excludes pr_merge and code_status_set only.
-    expect(ChatToolPolicy.isExcluded("pr_merge")).toBe(true);
+    expect(buildCap?.mcpTools).toContain("code_status_set");
+    expect(buildCap?.mcpTools.some((name) => name.startsWith("pr_"))).toBe(
+      false,
+    );
     expect(ChatToolPolicy.isExcluded("code_status_set")).toBe(true);
-    expect(ChatToolPolicy.isExcluded("pr_create")).toBe(false);
-    expect(ChatToolPolicy.isExcluded("pr_get")).toBe(false);
-    expect(ChatToolPolicy.isExcluded("pr_comment")).toBe(false);
-    expect(ChatToolPolicy.isExcluded("pr_review")).toBe(false);
-
-    // 3. Full MCP lifecycle as owner & reviewer.
-    const created = await ctx.asUser(ctx.owner, () =>
-      ctx.tools.pr_create.execute({
-        project: ctx.projectId,
-        title: "Add hello.ts",
-        head: "feat/mcp",
-        draft: true,
-      }),
-    );
-    expect(created.number).toBe(1);
-    expect(created.state).toBe("draft");
-
-    const updated = await ctx.asUser(ctx.owner, () =>
-      ctx.tools.pr_update.execute({
-        project: ctx.projectId,
-        number: 1,
-        title: "Add hello.ts module",
-        body: "Adds hello constant",
-      }),
-    );
-    expect(updated.title).toBe("Add hello.ts module");
-
-    const readied = await ctx.asUser(ctx.owner, () =>
-      ctx.tools.pr_ready.execute({
-        project: ctx.projectId,
-        number: 1,
-      }),
-    );
-    expect(readied.state).toBe("open");
-
-    const listed = await ctx.asUser(ctx.owner, () =>
-      ctx.tools.pr_list.execute({
-        project: ctx.projectId,
-        state: "open",
-      }),
-    );
-    expect(listed.total).toBe(1);
 
     const status = await ctx.asUser(ctx.owner, () =>
       ctx.tools.code_status_set.execute({
@@ -254,50 +199,6 @@ describe("Lore PR MCP tools, guardrails, capability gating & prompts (#Q5444)", 
     );
     expect(status.state).toBe("passing");
 
-    const inline = await ctx.asUser(ctx.owner, () =>
-      ctx.tools.pr_comment.execute({
-        project: ctx.projectId,
-        number: 1,
-        body: "Nice constant",
-        path: "hello.ts",
-        side: "new",
-        line: 1,
-      }),
-    );
-    expect(inline.path).toBe("hello.ts");
-
-    const resolved = await ctx.asUser(ctx.owner, () =>
-      ctx.tools.pr_comment.execute({
-        project: ctx.projectId,
-        number: 1,
-        commentId: inline.id,
-        resolved: true,
-      }),
-    );
-    expect(resolved.resolvedAt).toBeDefined();
-
-    const review = await ctx.asUser(ctx.reviewer, () =>
-      ctx.tools.pr_review.execute({
-        project: ctx.projectId,
-        number: 1,
-        state: "commented",
-        body: "LGTM",
-      }),
-    );
-    expect(review.state).toBe("commented");
-
-    const withDiff = await ctx.asUser(ctx.owner, () =>
-      ctx.tools.pr_get.execute({
-        project: ctx.projectId,
-        number: 1,
-        diff: true,
-      }),
-    );
-    expect(withDiff.diff).toContain("diff --git a/hello.ts b/hello.ts");
-    expect(withDiff.diff).toContain("+export const hello = 'world';");
-    expect(withDiff.checks).toBe("passing");
-
-    // 4. Job key refuses BOTH pr_merge and code_status_set.
     const jobId = crypto.randomUUID();
     const token = await ctx.jobKeys.mint(
       {
@@ -329,14 +230,6 @@ describe("Lore PR MCP tools, guardrails, capability gating & prompts (#Q5444)", 
     } as any;
     await expect(
       ctx.asUser(jobUser, () =>
-        ctx.tools.pr_merge.execute({
-          project: ctx.projectId,
-          number: 1,
-        }),
-      ),
-    ).rejects.toThrow(/agent job cannot merge/i);
-    await expect(
-      ctx.asUser(jobUser, () =>
         ctx.tools.code_status_set.execute({
           project: ctx.projectId,
           sha: ctx.headSha,
@@ -345,63 +238,6 @@ describe("Lore PR MCP tools, guardrails, capability gating & prompts (#Q5444)", 
         }),
       ),
     ).rejects.toThrow(/agent job cannot set commit statuses/i);
-    // Allowed PR reads/comments still succeed under a job key.
-    const jobRead = await ctx.asUser(jobUser, () =>
-      ctx.tools.pr_get.execute({
-        project: ctx.projectId,
-        number: 1,
-      }),
-    );
-    expect(jobRead.number).toBe(1);
-
-    // 5. Close -> reopen -> merge as member succeeds.
-    const closed = await ctx.asUser(ctx.owner, () =>
-      ctx.tools.pr_close.execute({
-        project: ctx.projectId,
-        number: 1,
-      }),
-    );
-    expect(closed.state).toBe("closed");
-    const reopened = await ctx.asUser(ctx.owner, () =>
-      ctx.tools.pr_close.execute({
-        project: ctx.projectId,
-        number: 1,
-        reopen: true,
-      }),
-    );
-    expect(reopened.state).toBe("open");
-
-    const merged = await ctx.asUser(ctx.owner, () =>
-      ctx.tools.pr_merge.execute({
-        project: ctx.projectId,
-        number: 1,
-        strategy: "ff",
-        expectedHeadSha: ctx.headSha,
-      }),
-    );
-    expect(merged.mergeCommitSha).toBe(ctx.headSha);
-
-    // 6. Disabling Build refuses PR mutations with 400 naming Build.
-    const noBuild = await ctx.alepha
-      .inject(ProjectController)
-      .createProject.fetch(
-        {
-          body: {
-            title: `NoBuild ${crypto.randomUUID().slice(0, 8)}`,
-            capabilities: [{ key: "plan" }],
-          },
-        },
-        { user: ctx.owner },
-      );
-    await expect(
-      ctx.asUser(ctx.owner, () =>
-        ctx.tools.pr_create.execute({
-          project: noBuild.data.id,
-          title: "Blocked",
-          head: "feat/x",
-        }),
-      ),
-    ).rejects.toThrow(/build/i);
   });
 
   it("renders Quest Flow work prompts without gh/PR ceremony on Lore Git and GitHub", async ({

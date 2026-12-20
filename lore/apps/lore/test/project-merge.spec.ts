@@ -71,6 +71,9 @@ const NOT_MOVED: Record<string, string> = {
   // the target.
   agent_accounts: "the source's tokens, handed over only by its owner",
   agent_account_projects: "loans of the source's accounts, which stay",
+  // Lore's own pull requests, read by nothing since #Q5778: the source's
+  // rows go with it, and #Q5781 drops the table.
+  code_pull_requests: "the source's Lore pull requests, retired",
   // A landing run of the source (#Q5106): its sources are the source's
   // pull requests and quest numbers, as they were when it ran.
   landing_batches: "the source's landing runs, as they ran",

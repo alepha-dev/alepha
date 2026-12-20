@@ -125,7 +125,6 @@ export const LoreCoreWeb = $module({
     alepha.with(HostRouter);
     // The console's crumb and the delete blocker, not pages.
     alepha.inject(MachineShell);
-    // Pull request typed references (`#PR<number>`, #Q5696).
     // Quality, a part of Reports since Build went (#Q4217): its tab, its
     // settings page and its tiles.
     alepha.with(QualityRouter);

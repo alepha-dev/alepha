@@ -221,12 +221,7 @@ const ProjectSettingsPipelineRunsPage = (
                     </span>
                     <span className="font-mono">{run.sha.slice(0, 7)}</span>
                     {run.pullRequestNumber && (
-                      <Link
-                        href={`/${projectSlug}/code/pulls/${run.pullRequestNumber}`}
-                        className="hover:underline"
-                      >
-                        PR #{run.pullRequestNumber}
-                      </Link>
+                      <span>PR #{run.pullRequestNumber}</span>
                     )}
                   </div>
                   {run.status === "queued" && run.queueReason && (

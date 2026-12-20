@@ -18,7 +18,7 @@ import { afterEach, describe, it } from "vitest";
 import {
   CiOrchestratorService,
   CiPipelineService,
-  CodePullRequestService,
+  CodeCommitStatusService,
   LoreCodeForgeProvider,
 } from "../src/api/index.ts";
 import { bootCodeRepo, type CodeRepoContext } from "./fixtures/codeRepo.ts";
@@ -52,12 +52,12 @@ const runGit = async (
 
 /**
  * Regression guard for #Q5677: multi-job CI status synchronization, CI job
- * batching, scheduler pool reads, and inline commit indexing must keep both
- * `POST /mcp` (`pr_create`) and `POST /:project/:repo.git/git-receive-pack`
- * (superseding an active PR CI run and enqueuing a new one) under the 60-query
- * `db.too-many-queries` runtime rule budget.
+ * batching, scheduler pool reads, and inline commit indexing must keep
+ * `POST /:project/:repo.git/git-receive-pack` (enqueuing a 4-job run) under
+ * the 60-query `db.too-many-queries` runtime rule budget. The `pr_create`
+ * half went with Lore's pull requests (#Q5778).
  */
-describe("Lore CI query budget on pr_create and git-receive-pack (#Q5677)", () => {
+describe("Lore CI query budget on git-receive-pack (#Q5677)", () => {
   let ctx: CodeRepoContext | undefined;
   let cloneDir: string | undefined;
 
@@ -70,51 +70,10 @@ describe("Lore CI query budget on pr_create and git-receive-pack (#Q5677)", () =
     }
   });
 
-  async function callMcp(
-    world: CodeRepoContext,
-    token: string,
-    name: string,
-    args: Record<string, unknown>,
-  ): Promise<{
-    isError?: boolean;
-    data?: Record<string, unknown>;
-    text?: string;
-  }> {
-    const baseUrl = world.alepha.inject(NodeHttpServerProvider).hostname;
-    const res = await fetch(`${baseUrl}/mcp`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: { name, arguments: args },
-      }),
-    });
-    const json = (await res.json()) as {
-      result?: { isError?: boolean; content?: Array<{ text?: string }> };
-      error?: { message?: string };
-    };
-    const text = json.result?.content?.[0]?.text ?? json.error?.message;
-    let data: Record<string, unknown> | undefined;
-    if (text && !json.result?.isError) {
-      try {
-        data = JSON.parse(text) as Record<string, unknown>;
-      } catch {
-        // non-JSON
-      }
-    }
-    return { isError: Boolean(json.result?.isError || json.error), data, text };
-  }
-
-  it("emits zero db.too-many-queries violations on pr_create and PR-branch git-receive-pack with a 4-job CI pipeline", async ({
+  it("emits zero db.too-many-queries violations on a git-receive-pack that enqueues a 4-job CI pipeline", async ({
     expect,
   }) => {
     ctx = await bootCodeRepo({
-      mcp: true,
       providers: [
         RuntimeViolationRecorder,
         { provide: MachineCommandTransport, use: RecordingTransport },
@@ -168,13 +127,13 @@ describe("Lore CI query budget on pr_create and git-receive-pack (#Q5677)", () =
     ctx.history.commit("feat 1", { "src/a.ts": "export const a = 1;\n" });
     ctx.history.push();
 
-    // 4-job DAG CI pipeline triggered on pull_request.
+    // 4-job DAG CI pipeline triggered on a push to the branch.
     await pipelines.create(
       ctx.projectId,
       {
         slug: "verify",
         name: "Verify",
-        triggers: { pull_request: { branches: ["main"] } },
+        triggers: { push: { branches: ["feat/budget"] } },
         jobs: {
           lint: { steps: [{ name: "Lint", run: "echo lint" }] },
           typecheck: { steps: [{ name: "Typecheck", run: "echo tc" }] },
@@ -188,24 +147,8 @@ describe("Lore CI query budget on pr_create and git-receive-pack (#Q5677)", () =
       ctx.owner,
     );
 
-    // 1. POST /mcp tools/call pr_create (without explicit repo, exercising target resolution too)
-    violations.clear();
-    const created = await callMcp(ctx, token, "pr_create", {
-      project: ctx.projectId,
-      title: "Budget PR",
-      head: "feat/budget",
-      base: "main",
-    });
-    expect(created.isError).toBe(false);
-    expect(created.data?.number).toBe(1);
-    violations.expectNone("db.too-many-queries");
-
-    const runsAfterCreate = await orchestrator.listRuns(ctx.projectId, {});
-    expect(runsAfterCreate).toHaveLength(1);
-    expect(runsAfterCreate[0].status).toBe("running");
-
-    // 2. Push multiple new commits to feat/budget over git smart HTTP,
-    //    superseding the active 4-job run and enqueuing a new 4-job run.
+    // Push multiple new commits to feat/budget over git smart HTTP,
+    // enqueuing a 4-job run.
     cloneDir = await mkdtemp(join(tmpdir(), "lore-ci-budget-clone-"));
     const authUrl = `${baseUrl.replace("://", `://x-lore:${encodeURIComponent(token)}@`)}/${ctx.projectSlug}/${ctx.repository.slug}.git`;
     await runGit(cloneDir, ["clone", "-b", "feat/budget", authUrl, "repo"]);
@@ -224,28 +167,24 @@ describe("Lore CI query budget on pr_create and git-receive-pack (#Q5677)", () =
     violations.expectNone("db.too-many-queries");
 
     const runsAfterPush = await orchestrator.listRuns(ctx.projectId, {});
-    expect(runsAfterPush).toHaveLength(2);
+    expect(runsAfterPush).toHaveLength(1);
     expect(runsAfterPush[0].status).toBe("running");
-    expect(runsAfterPush[1].status).toBe("cancelled");
 
-    // Verify setStatuses created all 4 statuses on the latest head commit.
-    const latestStatuses = await ctx.alepha
-      .inject(CodePullRequestService)
-      .listStatuses(ctx.repository, runsAfterPush[0].sha);
-    expect(latestStatuses).toHaveLength(4);
+    const run = await orchestrator.getRun(ctx.projectId, runsAfterPush[0].id);
+    expect(run.jobs).toHaveLength(4);
   });
 
-  it("batches upserts and deduplicates contexts in CodePullRequestService.setStatuses", async ({
+  it("batches upserts and deduplicates contexts in CodeCommitStatusService.setStatuses", async ({
     expect,
   }) => {
     ctx = await bootCodeRepo({
       providers: [RuntimeViolationRecorder],
     });
-    const prs = ctx.alepha.inject(CodePullRequestService);
+    const statuses = ctx.alepha.inject(CodeCommitStatusService);
     const sha = ctx.history.commit("init", { "README.md": "v1\n" });
     ctx.history.push();
 
-    const first = await prs.setStatuses(ctx.repository, sha, ctx.owner, [
+    const first = await statuses.setStatuses(ctx.repository, sha, ctx.owner, [
       { context: "ci/lint", state: "pending", description: "queued" },
       { context: "ci/test", state: "pending", description: "queued" },
       { context: "ci/lint", state: "passing", description: "ok" },
@@ -255,13 +194,13 @@ describe("Lore CI query budget on pr_create and git-receive-pack (#Q5677)", () =
     expect(first[1].state).toBe("pending");
     expect(first[2].state).toBe("passing");
 
-    const listed = await prs.listStatuses(ctx.repository, sha);
+    const listed = await statuses.listStatuses(ctx.repository, sha);
     expect(listed).toHaveLength(2);
     expect(listed.find((s) => s.context === "ci/lint")?.state).toBe("passing");
     expect(listed.find((s) => s.context === "ci/test")?.state).toBe("pending");
 
     // Re-writing unchanged statuses keeps rows intact and updates changed ones.
-    const second = await prs.setStatuses(ctx.repository, sha, ctx.owner, [
+    const second = await statuses.setStatuses(ctx.repository, sha, ctx.owner, [
       { context: "ci/lint", state: "passing", description: "ok" },
       { context: "ci/test", state: "failing", description: "failed" },
     ]);

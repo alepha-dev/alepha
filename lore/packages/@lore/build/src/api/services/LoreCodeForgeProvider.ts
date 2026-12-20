@@ -14,7 +14,6 @@ import { BadRequestError, NotFoundError } from "alepha/server";
 import { GitBackend } from "../backends/GitBackend.ts";
 import type { CodeRepository } from "../entities/codeRepositories.ts";
 import { CiPipelineService } from "./CiPipelineService.ts";
-import { CodePullRequestService } from "./CodePullRequestService.ts";
 import { GitRepositoryService } from "./GitRepositoryService.ts";
 import { LoreGitTokenService } from "./LoreGitTokenService.ts";
 
@@ -35,7 +34,6 @@ export class LoreCodeForgeProvider implements CodeForgeProvider {
   protected readonly repositories = $inject(GitRepositoryService);
   protected readonly projectSecurity = $inject(ProjectSecurityService);
   protected readonly gitTokens = $inject(LoreGitTokenService);
-  protected readonly pullRequests = $inject(CodePullRequestService);
   protected readonly ciPipelines = $inject(CiPipelineService);
   protected readonly backend = $inject(GitBackend);
   protected readonly projects = $repository(projects);
@@ -242,7 +240,6 @@ export class LoreCodeForgeProvider implements CodeForgeProvider {
     );
     if (!sha) return;
     await this.backend.deleteRef(repo.backendRef, `refs/heads/${clean}`, sha);
-    await this.pullRequests.onBranchDeleted(repo, clean, undefined);
   }
 
   public async verifyWebhook(): Promise<boolean> {

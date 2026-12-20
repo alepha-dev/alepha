@@ -1435,7 +1435,6 @@ export default {
     "Une fusion : le diff est contre $1, son premier parent.",
   "code.tab.branches": "Branches",
   "code.tab.tags": "Tags",
-  "code.tab.pulls": "Pull requests",
   "code.branches.default": "Par défaut",
   "code.branches.counts": "$1 en avance, $2 en retard",
   "code.branches.compare": "Comparer avec la branche par défaut",

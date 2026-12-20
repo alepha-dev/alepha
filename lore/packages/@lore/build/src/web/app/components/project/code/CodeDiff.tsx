@@ -19,8 +19,8 @@ export interface CodeDiffProps {
   to: string;
   onPage?: (page: number) => void;
   /**
-   * Drawn under a line, by its `path:side:line` anchor: a pull request's
-   * comment thread (#E169). Unused by the code browser.
+   * Drawn under a line, by its `path:side:line` anchor. Unused by the code
+   * browser.
    */
   renderLineAfter?: (anchor: string) => ReactNode;
   /**
@@ -29,15 +29,11 @@ export interface CodeDiffProps {
   renderFileHeaderActions?: (
     file: Infer<typeof codeDiffFileSchema>,
   ) => ReactNode;
-  /**
-   * Called when the user clicks the gutter comment button on a diff line.
-   */
-  onAddComment?: (anchor: string) => void;
 }
 
 /**
- * A unified diff (#Q4135), the one the commit page, compare and a pull
- * request (#E169) all draw: the changed files with their counts, then each
+ * A unified diff (#Q4135), the one the commit page and compare draw: the
+ * changed files with their counts, then each
  * file. No split view in v1.
  */
 const CodeDiff = (props: CodeDiffProps) => {
@@ -81,7 +77,6 @@ const CodeDiff = (props: CodeDiffProps) => {
           to={props.to}
           renderLineAfter={props.renderLineAfter}
           renderFileHeaderActions={props.renderFileHeaderActions}
-          onAddComment={props.onAddComment}
         />
       ))}
       {pages > 1 && props.onPage && (

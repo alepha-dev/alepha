@@ -116,33 +116,7 @@ test.describe("Lore CI web UI (#Q5510)", () => {
     await page.getByRole("button", { name: "Rerun", exact: true }).click();
     await expect(page.getByText("#2 Verify")).toBeVisible();
 
-    // 4. Open a PR on feat/ci-web -> PR commit status links directly to CI run in-app.
-    const prRes = await page.request.post(
-      (await apiPath(page, "createCodePullRequest")).replace(
-        ":projectId",
-        String(project.id),
-      ),
-      {
-        data: {
-          title: "Feature PR with CI",
-          headRef: "feat/ci-web",
-          baseRef: "main",
-        },
-      },
-    );
-    expect(prRes.ok(), await prRes.text()).toBe(true);
-    const pr = (await prRes.json()) as { number: number };
-
-    await page.goto(`/${project.slug}/code/pulls/${pr.number}`);
-    const checkLink = page.locator(
-      `a[href^="/${project.slug}/settings/pipelines/runs/"]`,
-    );
-    await expect(checkLink.first()).toBeVisible();
-    await expect(checkLink.first()).not.toHaveAttribute("target", "_blank");
-    await checkLink.first().click();
-    await page.waitForURL(`**/${project.slug}/settings/pipelines/runs/**`);
-
-    // 5. Settings > Pipelines > Options (via legacy /settings/ci redirect): default machine picker & encrypted secrets card.
+    // 4. Settings > Pipelines > Options (via legacy /settings/ci redirect): default machine picker & encrypted secrets card.
     await page.goto(`/${project.slug}/settings/ci`);
     await page.waitForURL(`**/${project.slug}/settings/pipelines/options`);
     await expect(page.getByText("Default CI machine")).toBeVisible();

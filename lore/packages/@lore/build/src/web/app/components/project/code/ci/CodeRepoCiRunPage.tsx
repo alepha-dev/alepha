@@ -214,14 +214,7 @@ const CodeRepoCiRunPage = (props: CodeRepoCiRunPageProps) => {
               {run.ref}
             </span>
             <span className="font-mono">{run.sha.slice(0, 7)}</span>
-            {run.pullRequestNumber && (
-              <Link
-                href={`/${projectSlug}/code/pulls/${run.pullRequestNumber}`}
-                className="hover:underline"
-              >
-                PR #{run.pullRequestNumber}
-              </Link>
-            )}
+            {run.pullRequestNumber && <span>PR #{run.pullRequestNumber}</span>}
             <TimeAgo value={run.createdAt} />
           </div>
         </div>

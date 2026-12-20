@@ -85,7 +85,6 @@ import { LoreFileAccessProvider } from "./providers/LoreFileAccessProvider.ts";
 import { LoreInboxRecipientProvider } from "./providers/LoreInboxRecipientProvider.ts";
 import { LoreNotificationPreferences } from "./providers/LoreNotificationPreferences.ts";
 import { LoreOrganizationPolicyProvider } from "./providers/LoreOrganizationPolicyProvider.ts";
-import { PullRequestResourceKind } from "./resources/PullRequestResourceKind.ts";
 import { CapabilityRegistry } from "./schemas/CapabilityRegistry.ts";
 import { CoreDashboardMetrics } from "./schemas/CoreDashboardMetrics.ts";
 import { MemberFeedChannels } from "./schemas/MemberFeedChannels.ts";
@@ -327,9 +326,6 @@ export const LoreCoreApi = $module({
     // `main.server.ts`. Listed here only so DI scanning sees the class.
     LoreFileAccessProvider,
     ResourceLinkService,
-    // Registers the `pull_request` resource (`#PR<number>`) in ResourceRegistry
-    // backed by `pull_requests` for the project's connected repository (#Q5696).
-    PullRequestResourceKind,
     // Declares the `$invitationResource` for `resourceType: "project"`.
     // Nothing injects it, so like `AppSecurityProvider` it has to be listed
     // or the resolver is never registered and every invitation 404s.
@@ -817,7 +813,6 @@ export {
   type ResourceRef,
   ResourceRegistry,
 } from "./resources/ResourceRegistry.ts";
-export { PullRequestResourceKind } from "./resources/PullRequestResourceKind.ts";
 export { SearchPreview } from "./resources/SearchPreview.ts";
 export { orderSearchHits } from "./searchRanking.ts";
 export { $ownsProject } from "./security/$ownsProject.ts";

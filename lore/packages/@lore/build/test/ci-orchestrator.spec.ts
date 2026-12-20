@@ -29,11 +29,9 @@ import {
   CiPipelineService,
   CiSchedulerService,
   CiSecretService,
-  CodePullRequestService,
   codeCiJobs,
   codeCiRuns,
   codeCommitStatuses,
-  codePullRequests,
   GitRepositoryService,
   LoreCodeForgeProvider,
 } from "../src/api/index.ts";
@@ -61,7 +59,6 @@ class OrchestratorProbe {
   public readonly commands = $repository(machineCommands);
   public readonly projects = $repository(projects);
   public readonly statuses = $repository(codeCommitStatuses);
-  public readonly prs = $repository(codePullRequests);
 }
 
 async function bootCiWorld(): Promise<
@@ -146,7 +143,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     await connectRepo(ctx);
     const pipelines = ctx.alepha.inject(CiPipelineService);
     const orchestrator = ctx.alepha.inject(CiOrchestratorService);
-    const prs = ctx.alepha.inject(CodePullRequestService);
     const forge = ctx.alepha.inject(LoreCodeForgeProvider);
 
     const m1 = await createTestMachine(ctx.alepha, {
@@ -168,7 +164,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     await machineConsole.setDefaultCi(ctx.projectId, m2.id);
     expect(await machineConsole.getDefaultCi(ctx.projectId)).toBe(m2.id);
 
-    ctx.history.commit("init", { "README.md": "v1\n" });
+    const mainSha = ctx.history.commit("init", { "README.md": "v1\n" });
     ctx.history.checkout("-b", "feat/dag");
     const headSha = ctx.history.commit("feat", {
       "src/app.ts": "export const x = 1;\n",
@@ -198,10 +194,12 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       .latestOf(ctx.projectId);
     expect(await forge.hasCiPipelines(conn!)).toBe(true);
 
-    const pr = await prs.create(ctx.repository, ctx.owner, {
-      title: "DAG PR",
+    await orchestrator.onPullRequest(ctx.repository, {
+      number: 1,
       headRef: "feat/dag",
       baseRef: "main",
+      headSha,
+      baseSha: mainSha,
     });
 
     const runs = await orchestrator.listRuns(ctx.projectId, {});
@@ -210,7 +208,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     expect(run.runNumber).toBe(1);
     expect(run.event).toBe("pull_request");
     expect(run.sha).toBe(headSha);
-    expect(run.pullRequestNumber).toBe(pr.number);
+    expect(run.pullRequestNumber).toBe(1);
 
     const detail1 = await orchestrator.getRun(ctx.projectId, run.id);
     const lintJob = detail1.jobs.find((j) => j.jobKey === "lint")!;
@@ -381,13 +379,12 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     ).rejects.toThrow(/default branch/i);
   });
 
-  it("skips unmatched path-filtered pipelines without creating commit statuses, supersedes PR runs, and triggers push pipelines on PR merge", async ({
+  it("skips unmatched path-filtered pipelines without creating commit statuses, and supersedes PR runs", async ({
     expect,
   }) => {
     ctx = await bootCiWorld();
     const pipelines = ctx.alepha.inject(CiPipelineService);
     const orchestrator = ctx.alepha.inject(CiOrchestratorService);
-    const prs = ctx.alepha.inject(CodePullRequestService);
 
     const m1 = await createTestMachine(ctx.alepha, {
       projectId: ctx.projectId,
@@ -397,7 +394,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       lanes: { write: 2, read: 1, chat: 1 },
     });
 
-    ctx.history.commit("init", { "README.md": "v1\n" });
+    const mainSha = ctx.history.commit("init", { "README.md": "v1\n" });
     ctx.history.push();
 
     await pipelines.create(
@@ -415,27 +412,16 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       ctx.owner,
     );
 
-    await pipelines.create(
-      ctx.projectId,
-      {
-        slug: "deploy-main",
-        name: "Deploy Main",
-        triggers: { push: { branches: ["main"] } },
-        jobs: {
-          deploy: { steps: [{ name: "Deploy", run: "echo deploy" }] },
-        },
-      },
-      ctx.owner,
-    );
-
     // 1. Docs-only PR triggers 0 runs and 0 commit statuses.
     ctx.history.checkout("-b", "docs/readme");
     const docsSha = ctx.history.commit("docs", { "docs/guide.md": "hi\n" });
     ctx.history.push();
-    await prs.create(ctx.repository, ctx.owner, {
-      title: "Docs PR",
+    await orchestrator.onPullRequest(ctx.repository, {
+      number: 1,
       headRef: "docs/readme",
       baseRef: "main",
+      headSha: docsSha,
+      baseSha: mainSha,
     });
     expect(await orchestrator.listRuns(ctx.projectId, {})).toHaveLength(0);
     expect(
@@ -454,10 +440,12 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       "src/a.ts": "export const a = 1;\n",
     });
     ctx.history.push();
-    const codePr = await prs.create(ctx.repository, ctx.owner, {
-      title: "Code PR",
+    await orchestrator.onPullRequest(ctx.repository, {
+      number: 2,
       headRef: "feat/code",
       baseRef: "main",
+      headSha: sha1,
+      baseSha: mainSha,
     });
     const runsAfterCreate = await orchestrator.listRuns(ctx.projectId, {});
     expect(runsAfterCreate).toHaveLength(1);
@@ -467,11 +455,13 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       "src/a.ts": "export const a = 2;\n",
     });
     ctx.history.push();
-    await prs.syncAfterPush(
-      ctx.repository,
-      [{ ref: "refs/heads/feat/code", oldId: sha1, newId: sha2 }],
-      ctx.owner,
-    );
+    await orchestrator.onPullRequest(ctx.repository, {
+      number: 2,
+      headRef: "feat/code",
+      baseRef: "main",
+      headSha: sha2,
+      baseSha: mainSha,
+    });
 
     const run1After = await orchestrator.getRun(
       ctx.projectId,
@@ -483,19 +473,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     const run2 = runsAfterSync.find((r) => r.sha === sha2)!;
     expect(run2).toBeDefined();
     expect(run2.status).toBe("running");
-
-    const run2Detail = await orchestrator.getRun(ctx.projectId, run2.id);
-    await finishHostJob(ctx, run2Detail.jobs[0].hostJobId!, "done");
-
-    // 3. Merging the PR via CodePullRequestService.merge() triggers Deploy Main!
-    await prs.merge(ctx.repository, codePr.number, ctx.owner, {
-      strategy: "squash",
-    });
-    const allRuns = await orchestrator.listRuns(ctx.projectId, {});
-    const deployRun = allRuns.find((r) => r.pipelineSlug === "deploy-main");
-    expect(deployRun).toBeDefined();
-    expect(deployRun?.event).toBe("push");
-    expect(deployRun?.ref).toBe("main");
   });
 
   it("enforces protectedOnly secrets at pull time, supports rerunFailed, skips downstream jobs on failure, and emits workflow_run.failed on default branch", async ({
@@ -937,124 +914,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     expect(run2AfterFailover.jobs[0]!.status).toBe("running");
     expect(run2AfterFailover.jobs[0]!.machineId).toBe(machine2.id);
     expect(run2AfterFailover.jobs[0]!.hostJobId).toBeTruthy();
-  });
-
-  it("auto-cancels queued and running pull_request CI runs when a PR is merged or closed (#Q5678)", async ({
-    expect,
-  }) => {
-    ctx = await bootCiWorld();
-    await connectRepo(ctx);
-    const pipelines = ctx.alepha.inject(CiPipelineService);
-    const orchestrator = ctx.alepha.inject(CiOrchestratorService);
-    const prs = ctx.alepha.inject(CodePullRequestService);
-
-    // One machine with 1 write slot so PR #1's run is running while PR #2's
-    // and PR #3's runs stay queued.
-    const machine = await createTestMachine(ctx.alepha, {
-      projectId: ctx.projectId,
-      slug: "runner-cancel-pr",
-    });
-    await setTestRunners(ctx.alepha, machine.id, {
-      lanes: { write: 1, read: 1, chat: 1 },
-    });
-
-    ctx.history.commit("init", { "README.md": "v1\n" });
-    ctx.history.push();
-
-    ctx.history.checkout("-b", "feat/merge-me");
-    const mergeSha = ctx.history.commit("merge change", {
-      "src/merge.ts": "export const m = 1;\n",
-    });
-    ctx.history.push();
-
-    ctx.history.checkout("main");
-    ctx.history.checkout("-b", "feat/close-me");
-    const closeSha = ctx.history.commit("close change", {
-      "src/close.ts": "export const c = 1;\n",
-    });
-    ctx.history.push();
-
-    ctx.history.checkout("main");
-    ctx.history.checkout("-b", "feat/stay-open");
-    ctx.history.commit("stay open", {
-      "src/open.ts": "export const o = 1;\n",
-    });
-    ctx.history.push();
-
-    await pipelines.create(
-      ctx.projectId,
-      {
-        slug: "verify",
-        name: "Verify",
-        triggers: { pull_request: { branches: ["main"] } },
-        jobs: {
-          lint: { steps: [{ name: "Lint", run: "echo lint" }] },
-          test: {
-            needs: ["lint"],
-            steps: [{ name: "Test", run: "echo test" }],
-          },
-        },
-      },
-      ctx.owner,
-    );
-
-    const prMerge = await prs.create(ctx.repository, ctx.owner, {
-      title: "Merge PR",
-      headRef: "feat/merge-me",
-      baseRef: "main",
-    });
-    const prClose = await prs.create(ctx.repository, ctx.owner, {
-      title: "Close PR",
-      headRef: "feat/close-me",
-      baseRef: "main",
-    });
-    const prOpen = await prs.create(ctx.repository, ctx.owner, {
-      title: "Stay Open PR",
-      headRef: "feat/stay-open",
-      baseRef: "main",
-    });
-
-    const runsBefore = await orchestrator.listRuns(ctx.projectId, {});
-    const mergeRun = runsBefore.find(
-      (r) => r.pullRequestNumber === prMerge.number,
-    )!;
-    const closeRun = runsBefore.find(
-      (r) => r.pullRequestNumber === prClose.number,
-    )!;
-    const openRun = runsBefore.find(
-      (r) => r.pullRequestNumber === prOpen.number,
-    )!;
-    expect(mergeRun.status).toBe("running");
-    expect(closeRun.status).toBe("queued");
-    expect(openRun.status).toBe("queued");
-
-    // 1. Merging PR #1 cancels its running CI run & syncs commit statuses.
-    await prs.merge(ctx.repository, prMerge.number, ctx.owner, {
-      strategy: "ff",
-    });
-    const mergeRunAfter = await orchestrator.getRun(ctx.projectId, mergeRun.id);
-    expect(mergeRunAfter.status).toBe("cancelled");
-    expect(mergeRunAfter.jobs.every((j) => j.status === "cancelled")).toBe(
-      true,
-    );
-    const mergeStatuses = await prs.listStatuses(ctx.repository, mergeSha);
-    expect(mergeStatuses).toHaveLength(2);
-    expect(mergeStatuses.every((s) => s.state === "failing")).toBe(true);
-
-    // 2. Closing PR #2 cancels its queued CI run & syncs commit statuses.
-    await prs.close(ctx.repository, prClose.number, ctx.owner, false);
-    const closeRunAfter = await orchestrator.getRun(ctx.projectId, closeRun.id);
-    expect(closeRunAfter.status).toBe("cancelled");
-    expect(closeRunAfter.jobs.every((j) => j.status === "cancelled")).toBe(
-      true,
-    );
-    const closeStatuses = await prs.listStatuses(ctx.repository, closeSha);
-    expect(closeStatuses).toHaveLength(2);
-    expect(closeStatuses.every((s) => s.state === "failing")).toBe(true);
-
-    // 3. Unrelated open PR #3's CI run stays untouched.
-    const openRunAfter = await orchestrator.getRun(ctx.projectId, openRun.id);
-    expect(openRunAfter.status).toBe("queued");
   });
 
   it("filters out pre-1.3.0 Bay runners and surfaces queue-wait diagnostic reasons (#Q5679)", async ({

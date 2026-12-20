@@ -1,6 +1,6 @@
 import type {
   CodeBrowserController,
-  CodePullRequestController,
+  CodeCommitStatusController,
 } from "@lore/build/api";
 import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
@@ -34,7 +34,7 @@ export class CodeCommand {
   protected readonly browser = $client<CodeBrowserController>(
     this.client.scope(),
   );
-  protected readonly prs = $client<CodePullRequestController>(
+  protected readonly statuses = $client<CodeCommitStatusController>(
     this.client.scope(),
   );
 
@@ -535,7 +535,7 @@ export class CodeCommand {
     }),
     handler: async ({ args, flags, print, root }) => {
       await this.read(flags, root, async (target) => {
-        const recorded = await this.prs.setCodeCommitStatus({
+        const recorded = await this.statuses.setCodeCommitStatus({
           params: { ...target, sha: args },
           body: {
             context: flags.context,

@@ -1,13 +1,13 @@
 /**
  * End-to-end Lore CI loop against a real Bay runner (#Q5510, #E231):
  * - Creates a Lore Git repository, an encrypted CI secret, a `verify` DAG
- *   pipeline (`pull_request` trigger), and a `deploy` pipeline (`push` to
- *   `main` trigger).
+ *   pipeline (`push` to the feature branch), and a `deploy` pipeline (`push`
+ *   to `main`).
  * - Connects a real Bay runner process to Lore over `/ws/machines`.
- * - Opens a PR -> verifies the `verify` DAG runs on Bay, redacts secrets in
- *   job logs, and turns PR `code_commit_statuses` green -> merges the PR via
- *   Lore's merge endpoint -> verifies the default-branch `push` trigger fires
- *   and completes the `deploy` pipeline automatically.
+ * - Pushes the branch -> verifies the `verify` DAG runs on Bay, redacts
+ *   secrets in job logs, and turns the head's `code_commit_statuses` green ->
+ *   fast-forwards `main` to it, as Quest Flow lands a branch -> verifies the
+ *   default-branch `push` trigger fires and completes the `deploy` pipeline.
  *
  * Gated on `E2E_MACHINE === "1"` (run via `yarn e2e-machine`) so Docker-free
  * `yarn e2e-cli` stays green without requiring a Bay host runtime.
@@ -251,7 +251,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
       if (lore) rmSync(lore.dataDir, { recursive: true, force: true });
     });
 
-    it("runs verify DAG on Bay, redacts secrets, gates PR green, and triggers deploy on merge", async () => {
+    it("runs verify DAG on Bay, redacts secrets, turns the head green, and triggers deploy on main", async () => {
       const server = lore!;
       const owner = await signUp(server);
 
@@ -442,7 +442,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
           body: {
             slug: "verify",
             name: "Verify",
-            triggers: { pull_request: { branches: ["main"] } },
+            triggers: { push: { branches: ["feat/ci-e2e"] } },
             jobs: {
               lint: {
                 name: "Lint",
@@ -481,7 +481,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
         }),
       );
 
-      // 4. Push main and feat/ci-e2e over Lore Git HTTP, then open a PR.
+      // 4. Push main, then feat/ci-e2e, over Lore Git HTTP.
       const work = join(dir, "work");
       const gitHome = join(dir, "git-home");
       mkdirSync(work, { recursive: true });
@@ -521,17 +521,6 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
       git("commit", "-m", "feat: ci test");
       const headSha = git("rev-parse", "HEAD").toString("utf8").trim();
       git("push", "-u", "origin", "feat/ci-e2e");
-
-      const pr = await ok<{ number: number }>(
-        call(server, owner, "createCodePullRequest", {
-          params: { projectId: proj.id },
-          body: {
-            title: "Verify CI E2E",
-            headRef: "feat/ci-e2e",
-            baseRef: "main",
-          },
-        }),
-      );
 
       // 5. Wait for verify run to succeed on Bay.
       let lastVerifyRuns: Array<{ id: string; status: string }> | undefined;
@@ -583,7 +572,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
       );
       expect(logs.stdout).not.toContain(secretVal);
 
-      // PR commit statuses must be passing for both jobs.
+      // The head's commit statuses must be passing for both jobs.
       const statuses = await ok<{
         statuses: Array<{ context: string; state: string }>;
       }>(
@@ -602,13 +591,8 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
         ),
       ).toBe(true);
 
-      // 6. Merge PR -> deploy pipeline must trigger on main and succeed!
-      await ok(
-        call(server, owner, "mergeCodePullRequest", {
-          params: { projectId: proj.id, number: pr.number },
-          body: { strategy: "squash" },
-        }),
-      );
+      // 6. Fast-forward main -> deploy pipeline must trigger and succeed!
+      git("push", "origin", "feat/ci-e2e:main");
 
       let lastDeployRuns: Array<{ id: string; status: string }> | undefined;
       const deployStatus = await until(

@@ -118,7 +118,6 @@ export class ChatToolPolicy {
     persona_delete: ChatToolPolicy.REDEPLOYS,
     persona_signin_url: ChatToolPolicy.SECRET,
     persona_update: ChatToolPolicy.REDEPLOYS,
-    pr_merge: ChatToolPolicy.MERGE,
     project_list: ChatToolPolicy.CROSS,
     project_capability_set: ChatToolPolicy.SETTINGS,
     project_merge: ChatToolPolicy.CROSS,
