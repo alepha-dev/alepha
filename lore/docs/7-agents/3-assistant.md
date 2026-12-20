@@ -62,8 +62,9 @@ two panes beside the project sidebar:
   over project** (on `Lore` and custom bots) or operational job actions (**Run
   again**, **Start fresh**, **Move to…**, **Download log**, **Prompt**, **Copy
   prompt**, and **Cancel** on **`Job`** sessions).
-- **Conversation column**: centered at a readable measure, with per-answer
-  **Copy** (raw Markdown) actions under every completed reply. On **`Job`**
+- **Conversation column**: centered at a readable measure, with a **Copy**
+  icon (raw Markdown) and the reply's age (`2 minutes ago`, the exact date on
+  hover) under every completed reply. On **`Job`**
   sessions, child CI runs triggered during the run render as expandable inline
   step cards with pipeline status, duration, collapsible live step logs, and a
   link to the full CI run page.

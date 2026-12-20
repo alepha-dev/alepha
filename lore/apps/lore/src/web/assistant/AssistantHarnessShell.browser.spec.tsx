@@ -9,9 +9,10 @@ import {
 } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaContext } from "alepha/react";
-import { AlephaReactI18n } from "alepha/react/i18n";
+import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { AppI18n } from "../AppI18n.ts";
 import AgentsWorkspace from "./AgentsWorkspace.tsx";
 import AssistantAgentPicker from "./AssistantAgentPicker.tsx";
 import AssistantMessageActions from "./AssistantMessageActions.tsx";
@@ -58,6 +59,57 @@ describe("Agents workspace layout (#Q5420, #Q5579)", () => {
       </AlephaContext.Provider>,
     );
     expect(screen.queryByTestId("assistant-action-view-job")).toBeNull();
+  });
+
+  it("draws Copy and View job as icon-only buttons named by a tooltip, then the reply's age (#Q5756)", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    const alepha = Alepha.create().with(AlephaReactI18n);
+    alepha.inject(AppI18n);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+    const twoMinutesAgo = new Date(
+      new Date().getTime() - 2 * 60 * 1000,
+    ).toISOString();
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <TooltipProvider delay={0}>
+          <AssistantMessageActions
+            content="Done."
+            jobUrl="/alepha/jobs/job-42"
+            createdAt={twoMinutesAgo}
+          />
+        </TooltipProvider>
+      </AlephaContext.Provider>,
+    );
+
+    const copy = screen.getByTestId("assistant-action-copy");
+    const viewJob = screen.getByTestId("assistant-action-view-job");
+    // Icons only: the name is the aria-label, the text is the tooltip's.
+    expect(copy.textContent).toBe("");
+    expect(viewJob.textContent).toBe("");
+    expect(copy.getAttribute("aria-label")).toBe("Copy");
+    expect(viewJob.getAttribute("aria-label")).toBe("View job");
+    expect(screen.getByRole("button", { name: "Copy" })).toBe(copy);
+    expect(screen.getByRole("link", { name: "View job" })).toBe(viewJob);
+
+    fireEvent.click(copy);
+    await waitFor(() => {
+      expect(copy.getAttribute("aria-label")).toBe("Copied");
+    });
+    expect(copy.querySelector(".text-success-text")).not.toBeNull();
+
+    // The age, after the actions, with the exact date as its title.
+    const time = screen.getByTestId("assistant-action-time");
+    expect(time.textContent).toBe("2 minutes ago");
+    expect(time.querySelector("[title]")?.getAttribute("title")).toMatch(
+      /\d{4}/,
+    );
+    await alepha.stop();
   });
 
   it("renders the Folio-style workspace panes with 44px toolbar, session strip, Float button, and collapsible inspector rail without a Dialog", () => {

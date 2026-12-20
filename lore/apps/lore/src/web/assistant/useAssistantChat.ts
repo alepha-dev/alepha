@@ -73,7 +73,7 @@ const upsertMessage = (
  * state: finished messages & tool traces go into `items`, an active running or
  * paused turn surfaces `streaming`, `activity`, and `pending`.
  */
-const deriveView = (
+export const deriveView = (
   messages: ChatMessageResource[],
   optimisticUser?: { id: string; body: string; files?: AiChatFile[] },
 ) => {
@@ -93,6 +93,7 @@ const deriveView = (
         id: msg.id,
         role: "user",
         content: msg.body,
+        createdAt: msg.createdAt,
         ...(msg.attachments.length ? { files: msg.attachments } : {}),
       });
       continue;
@@ -170,7 +171,14 @@ const deriveView = (
     if (run?.status === "failed" && isLast && msg.body) {
       latestFailure = msg.body.replace(/^_+|_+$/g, "");
     } else if (msg.body) {
-      items.push({ id: msg.id, role: "assistant", content: msg.body });
+      items.push({
+        id: msg.id,
+        role: "assistant",
+        content: msg.body,
+        // A reply is dated by when its run finished, not when the message
+        // was opened for it at the start of the turn (#Q5756).
+        createdAt: run?.finishedAt ?? msg.createdAt,
+      });
     }
   }
 
