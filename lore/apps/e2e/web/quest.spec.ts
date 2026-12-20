@@ -1940,9 +1940,14 @@ test.describe("Quest", () => {
     }
 
     await page.goto(`/${projectSlug}/quests`);
-    await expect(page.locator("tbody tr").first()).toBeVisible({
-      timeout: 15_000,
-    });
+    // A quest's own row, not any row (#Q5763): until the reader's saved
+    // table state arrives, the page draws a placeholder table whose skeleton
+    // rows match `tbody tr` too, and its filter bar is replaced, popup and
+    // search field with it, when the real table mounts. Under load the click
+    // below landed on the placeholder and the fill on a detached input.
+    await expect(
+      page.locator("tbody tr").filter({ hasText: `Area probe 0 ${t}` }),
+    ).toBeVisible({ timeout: 15_000 });
 
     // Two steps now, where the chips box was one: the trigger opens the
     // popup, and the search field lives INSIDE it. The areas filter passes
@@ -2117,6 +2122,18 @@ test.describe("Quest", () => {
       });
       expect((await sent).ok()).toBe(true);
       await page.reload();
+      // The table that stays, not the placeholder drawn until the saved
+      // table state arrives (#Q5763): hidden passes on the placeholder at
+      // once, and the status filter below would open on it. Present first,
+      // or "not busy" would pass on a page that has drawn no table yet.
+      await expect(page.getByTestId("quests-table")).toHaveCount(1, {
+        timeout: 10_000,
+      });
+      await expect(page.getByTestId("quests-table")).not.toHaveAttribute(
+        "aria-busy",
+        "true",
+        { timeout: 10_000 },
+      );
       await expect(page.getByText(questTitle).first()).toBeHidden({
         timeout: 10_000,
       });
@@ -2193,9 +2210,15 @@ test.describe("Quest table — the Size column", () => {
     }
 
     await page.goto(`/${slug}/quests`);
-    await expect(page.locator("tbody tr").first()).toBeVisible({
-      timeout: 15_000,
-    });
+    // A quest's own row, not a skeleton row of the placeholder table drawn
+    // until the saved table state arrives (#Q5763): the column menu below
+    // must open on the table that stays.
+    await expect(
+      page
+        .locator("tbody tr")
+        .filter({ hasText: `-${t}` })
+        .first(),
+    ).toBeVisible({ timeout: 15_000 });
 
     // Hidden by default: the table is already wide, and this column has had
     // no reader at all since `size` replaced `difficulty`.

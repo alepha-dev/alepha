@@ -138,9 +138,13 @@ const ProjectQuestsTable = () => {
   if (!project) return null;
 
   if (!preferences.ready) {
+    // A placeholder, replaced whole (filter bar and any popup open in it)
+    // once the saved table state arrives: `aria-busy` says so, to assistive
+    // technology and to a spec that must not open a filter on it (#Q5763).
     return (
       <div
         data-testid="quests-table"
+        aria-busy="true"
         className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       >
         <DataTable<QuestResource, typeof filterFields>
