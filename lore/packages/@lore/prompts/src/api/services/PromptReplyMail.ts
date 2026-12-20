@@ -163,7 +163,10 @@ export class PromptReplyMail {
       variables: {
         projectTitle: project?.title ?? "",
         promptTitle: await this.titleOf(job),
-        html: this.markdown.render(reply),
+        html: this.markdown.render(reply, {
+          baseUrl: base,
+          projectSlug: slug,
+        }),
         text: reply,
         url: roomId
           ? `${base}/${slug}/agents/${roomId}`

@@ -1288,7 +1288,10 @@ export { QualityReportsController } from "./controllers/QualityReportsController
 export { QualityJobs } from "./jobs/QualityJobs.ts";
 export { CoverageThreshold } from "./services/CoverageThreshold.ts";
 export { QualityService } from "./services/QualityService.ts";
-export { ReplyMarkdownHtml } from "./notifications/ReplyMarkdownHtml.ts";
+export {
+  ReplyMarkdownHtml,
+  type ReplyMarkdownHtmlOptions,
+} from "./notifications/ReplyMarkdownHtml.ts";
 export {
   LoreEmail,
   type LoreEmailRenderContext,
