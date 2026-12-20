@@ -593,7 +593,7 @@ export class QuestLifecycleService {
       Promise.resolve(openDefault),
     );
 
-    const willLand = await this.landing.landsOnComplete(quest, epic);
+    const willLand = await this.landing.landsOnComplete(quest, epic, project);
     if (willLand && !quest.reviewedAt && this.requiresReview(quest, project)) {
       quest.reviewAt = now;
       quest.agentJobId = undefined;
@@ -756,7 +756,7 @@ export class QuestLifecycleService {
     const now = this.dt.nowISOString();
     const epic = await this.epicWorkflow.epicOf(quest);
     const willLand =
-      (await this.landing.landsOnComplete(quest, epic)) ||
+      (await this.landing.landsOnComplete(quest, epic, project)) ||
       project.repositoryProvider === "lore";
 
     quest.reviewAt = undefined;

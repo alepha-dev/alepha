@@ -11,6 +11,7 @@ import {
 } from "@lore/core/api";
 import {
   formatReference,
+  type Project,
   pullRequests,
   type PullRequestRow,
   questFlowBranchOf,
@@ -247,6 +248,7 @@ export class QuestLandingService {
   async landsOnComplete(
     quest: Carrier,
     epic?: Pick<Epic, "number" | "pullRequests"> | null,
+    project?: Pick<Project, "repositoryProvider"> | null,
   ): Promise<boolean> {
     const urls = this.urlsOf(
       quest,
@@ -256,6 +258,9 @@ export class QuestLandingService {
       if ((await this.states.openOf(quest.projectId, urls)).size > 0) {
         return true;
       }
+    }
+    if (project && project.repositoryProvider !== "lore") {
+      return false;
     }
     const branch = epic
       ? questFlowBranchOf({ kind: "epic", number: epic.number })
