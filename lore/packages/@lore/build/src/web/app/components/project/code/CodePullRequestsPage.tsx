@@ -1,5 +1,4 @@
 import {
-  Badge,
   Button,
   Empty,
   EmptyHeader,
@@ -8,7 +7,6 @@ import {
   Segmented,
   TimeAgo,
 } from "@alepha/ui";
-import type { PullRequestController } from "@lore/core/api";
 import { canInProject, currentProjectAtom } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -42,7 +40,6 @@ const CodePullRequestsPage = (props: CodePullRequestsPageProps) => {
   const { tr } = useI18n();
   const router = useRouter();
   const prApi = useClient<CodePullRequestController>();
-  const corePrApi = useClient<PullRequestController>();
   const [project] = useStore(currentProjectAtom);
   const [detail] = useStore(currentCodeRepoAtom);
   const [filter, setFilter] = useState<PullRequestFilter>(
@@ -64,28 +61,10 @@ const CodePullRequestsPage = (props: CodePullRequestsPageProps) => {
   );
 
   const items = listQuery.data?.pullRequests ?? [];
-  const urlsKey = items.map((pr) => pr.url).join(" ");
-
-  const carriersQuery = useQuery(
-    {
-      enabled: Boolean(project && items.length > 0),
-      key: ["code-pull-request-carriers", project?.id, urlsKey],
-      handler: () =>
-        corePrApi.getPullRequestCarriers({
-          params: { projectId: project!.id },
-          body: { urls: items.slice(0, 50).map((pr) => pr.url) },
-        }),
-      onError: () => {},
-    },
-    [project?.id, urlsKey],
-  );
 
   if (!project || !detail) return null;
 
   const canWrite = canInProject(project, "code:write");
-  const carriersByUrl = new Map(
-    (carriersQuery.data?.items ?? []).map((item) => [item.url, item]),
-  );
 
   return (
     <div className="flex flex-col gap-4 p-4" data-testid="code-pull-requests">
@@ -130,7 +109,6 @@ const CodePullRequestsPage = (props: CodePullRequestsPageProps) => {
           data-testid="pr-list"
         >
           {items.map((pr) => {
-            const linked = carriersByUrl.get(pr.url);
             return (
               <li
                 key={pr.id}
@@ -150,28 +128,6 @@ const CodePullRequestsPage = (props: CodePullRequestsPageProps) => {
                     <span className="text-muted-foreground font-mono text-xs">
                       #{pr.number}
                     </span>
-                    {linked?.quests.map((quest) => (
-                      <Link
-                        key={`q-${quest.number}`}
-                        href={`/${project.slug}/quests/${quest.number}`}
-                        title={quest.title}
-                      >
-                        <Badge variant="outline" className="font-mono text-xs">
-                          #Q{quest.number}
-                        </Badge>
-                      </Link>
-                    ))}
-                    {linked?.epics.map((epic) => (
-                      <Link
-                        key={`e-${epic.number}`}
-                        href={`/${project.slug}/epics/${epic.number}`}
-                        title={epic.title}
-                      >
-                        <Badge variant="outline" className="font-mono text-xs">
-                          #E{epic.number}
-                        </Badge>
-                      </Link>
-                    ))}
                   </div>
                   <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-xs">
                     <span className="font-mono">

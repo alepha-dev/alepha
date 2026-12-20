@@ -7,7 +7,7 @@ import {
   MachineConsoleService,
   ProjectController,
   ProjectRepositoryService,
-  PullRequestStateService,
+  ForgePushWebhookService,
   type WorkflowRunChange,
 } from "@lore/core/api";
 import {
@@ -507,13 +507,13 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     const orchestrator = ctx.alepha.inject(CiOrchestratorService);
     const specService = ctx.alepha.inject(HostJobSpecService);
     const hostJobsSvc = ctx.alepha.inject(HostJobService);
-    const prStates = ctx.alepha.inject(PullRequestStateService);
+    const pushes = ctx.alepha.inject(ForgePushWebhookService);
 
     // Connect this Lore repo to the project so workflow_run.failed emits.
     await connectRepo(ctx);
 
     const workflowEvents: WorkflowRunChange[] = [];
-    prStates.onWorkflowRun(async (change) => {
+    pushes.onWorkflowRun(async (change) => {
       workflowEvents.push(change);
     });
 

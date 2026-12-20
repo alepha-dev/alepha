@@ -147,14 +147,6 @@ describe("Project events", () => {
       "prompt.ceiling.reached",
       "prompt.disabled",
       "pull_request.added",
-      "pull_request.checks_failed",
-      "pull_request.checks_passed",
-      "pull_request.closed",
-      "pull_request.merged",
-      "pull_request.opened",
-      "pull_request.ready",
-      "pull_request.review_requested",
-      "pull_request.reviewed",
       "quest.assigned",
       "quest.completed",
       "quest.created",
@@ -191,9 +183,6 @@ describe("Project events", () => {
     expect(
       catalog.find((event) => event.name === "account.exhausted")?.badge,
     ).toEqual({ tone: "warning", label: "Credits exhausted" });
-    expect(
-      catalog.find((event) => event.name === "pull_request.merged")?.badge,
-    ).toEqual({ tone: "success", label: "Merged" });
     expect(
       catalog.find((event) => event.name === "error.trusted")?.badge,
     ).toBeUndefined();

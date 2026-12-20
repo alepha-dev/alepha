@@ -7,7 +7,7 @@ import {
   JobKeyService,
   JobSessions,
   ProjectRepositoryService,
-  PullRequestStateService,
+  ForgePushWebhookService,
 } from "@lore/core/api";
 import type { MachineJobCiStep } from "@lore/core/machine";
 import { hostJobs, machines, projects } from "@lore/core/schemas";
@@ -53,9 +53,9 @@ import { type GitRefCommand, GitReceivePack } from "./GitReceivePack.ts";
  * - Evaluates push, tag, merge, PR, manual dispatch, and `parentJobId` child
  *   triggers against enabled `code_ci_pipelines`.
  * - Persists `code_ci_runs` + `code_ci_jobs` with snapshotted job definitions.
- * - Syncs per-job status into `code_commit_statuses` / `pull_requests.checks`
- *   for `JobPullRequestLander` with validated same-origin relative `targetUrl`s.
- * - Emits `workflow_run.failed` via `PullRequestStateService.notifyWorkflowRun`
+ * - Syncs per-job status into `code_commit_statuses` with validated
+ *   same-origin relative `targetUrl`s.
+ * - Emits `workflow_run.failed` via `ForgePushWebhookService.notifyWorkflowRun`
  *   on default-branch `push` failures.
  */
 export class CiOrchestratorService {
@@ -72,7 +72,7 @@ export class CiOrchestratorService {
   protected readonly matcher = $inject(CiGlobMatcher);
   protected readonly scheduler = $inject(CiSchedulerService);
   protected readonly pullRequests = $inject(CodePullRequestService);
-  protected readonly prState = $inject(PullRequestStateService);
+  protected readonly pushes = $inject(ForgePushWebhookService);
   protected readonly projectRepos = $inject(ProjectRepositoryService);
   protected readonly hostJobsPort = $inject(HostJobs);
   protected readonly git = $inject(GitBackend);
@@ -1044,7 +1044,7 @@ export class CiOrchestratorService {
       typeof this.alepha.env.PUBLIC_URL === "string"
         ? this.alepha.env.PUBLIC_URL.replace(/\/+$/, "")
         : "";
-    await this.prState
+    await this.pushes
       .notifyWorkflowRun({
         connection,
         id: run.runNumber,

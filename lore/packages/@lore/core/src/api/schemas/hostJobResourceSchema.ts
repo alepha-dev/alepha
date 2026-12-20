@@ -9,11 +9,8 @@ import { hostJobInputSchema } from "./hostJobInputSchema.ts";
 import { hostJobPokeSchema } from "./hostJobPokeSchema.ts";
 import { hostJobUsualSchema } from "./hostJobUsualSchema.ts";
 import { HOST_JOB_KINDS, HOST_JOB_STATUSES } from "./hostJobValues.ts";
-import { landingBatchSummarySchema } from "./landingBatchSummarySchema.ts";
-import { landingBatchViewSchema } from "./landingBatchViewSchema.ts";
 import { promptJobArgSchema } from "./promptJobArgSchema.ts";
 import { promptJobCauseSchema } from "./promptJobCauseSchema.ts";
-import { pullRequestStateSchema } from "./pullRequestStateSchema.ts";
 
 /**
  * A host job as its page and its list show it (#Q3984). The input is shown
@@ -81,71 +78,6 @@ export const hostJobResourceSchema = z.object({
    * sent so far. Answered by one job's read, never by a list.
    */
   pokeable: z.boolean().optional(),
-  /**
-   * The pull requests the job opened or worked on (#Q4369), of its project's
-   * connected repository: by its branch, or the number of its
-   * `pull/<n>/head` ref. A `lore/q<n>` branch is shared by every write job
-   * of the quest, so its pull request shows on each.
-   */
-  pullRequests: z.array(pullRequestStateSchema).optional(),
-  /**
-   * The follow-up jobs at work landing the job's open pull requests
-   * (#Q4696), by pull request number: its page links to the follow-up
-   * instead of offering Land the PR again. Answered by one job's read,
-   * never by a list.
-   */
-  landing: z
-    .array(
-      z.object({
-        number: z.integer(),
-        jobId: z.uuid(),
-        sessionRoomId: z.uuid().optional(),
-        /**
-         * The landing pull request of the batch holding it (#Q5103), once
-         * its landing job opened one.
-         */
-        landingPullRequest: z
-          .object({ number: z.integer(), url: z.string() })
-          .optional(),
-      }),
-    )
-    .optional(),
-  /**
-   * Active `fix-pr` jobs working on the job's open pull requests (#Q5545),
-   * by pull request number: its page links to the running job instead of
-   * offering Fix PR again. Answered by one job's read, never by a list.
-   */
-  fixing: z
-    .array(
-      z.object({
-        number: z.integer(),
-        jobId: z.uuid(),
-        sessionRoomId: z.uuid().optional(),
-      }),
-    )
-    .optional(),
-  /**
-   * Default branch of the project's connected repository when open pull
-   * requests are present (#Q5545), so Fix PR hides on PRs targeting other
-   * branches.
-   */
-  defaultBranch: z.string().optional(),
-  /**
-   * True when open pull requests include `.github/workflows/*` edits and the
-   * connected GitHub App installation lacks `workflows: "write"` (#Q5570),
-   * so Fix PR disables with an explanation.
-   */
-  workflowsBlocked: z.boolean().optional(),
-  /**
-   * On a landing run's page (#Q5103): the batch it stacks. Answered by one
-   * job's read, never by a list.
-   */
-  landingBatch: landingBatchViewSchema.optional(),
-  /**
-   * Lightweight PR count and numbers of a landing batch (#Q5393): answered
-   * on both lists and single-job reads for `landing_batch` jobs.
-   */
-  landingBatchSummary: landingBatchSummarySchema.optional(),
   pokes: z.array(hostJobPokeSchema).optional(),
   /**
    * The job's steps (#Q4433): the quests its key accepted, done of total,

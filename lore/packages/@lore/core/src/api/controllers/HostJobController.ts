@@ -28,15 +28,12 @@ import {
   hostMachineJobSchema,
 } from "../schemas/hostMachineJobSchema.ts";
 import { landNowResponseSchema } from "../schemas/landNowResponseSchema.ts";
-import { pullRequestJobSchema } from "../schemas/pullRequestJobSchema.ts";
-import { stalledPullRequestsResponseSchema } from "../schemas/stalledPullRequestsResponseSchema.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
 import { HostJobs } from "../services/HostJobs.ts";
 import { HostJobService } from "../services/HostJobService.ts";
-import { JobPullRequestLander } from "../services/JobPullRequestLander.ts";
 import { JobSessions } from "../services/JobSessions.ts";
+import { Lander } from "../services/Lander.ts";
 import { MachineReadAccess } from "../services/MachineReadAccess.ts";
-import { PullRequestStateService } from "../services/PullRequestStateService.ts";
 
 export type { HostJobLogResource, HostJobResource, HostMachineJob };
 
@@ -59,8 +56,7 @@ export class HostJobController {
   protected readonly machineAccess = $inject(MachineReadAccess);
   protected readonly owned = $inject(OwnedResourceProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
-  protected readonly pullRequests = $inject(PullRequestStateService);
-  protected readonly lander = $inject(JobPullRequestLander);
+  protected readonly lander = $inject(Lander);
   protected readonly jobSessions = $inject(JobSessions);
 
   protected ownsJob = (requires: string) =>
@@ -177,43 +173,6 @@ export class HostJobController {
       const [job] = await this.present([row]);
       const model = await this.service.modelOf(row);
       const pokes = await this.pokesOf(row);
-      // The follow-ups landing or fixing its open pull requests (#Q4696, #Q5545).
-      const hasOpenPr = job?.pullRequests?.some(
-        (it) => it.state === "open" || it.state === "draft",
-      );
-      const prWork = hasOpenPr
-        ? await this.lander.pullRequestWorkOf(row)
-        : undefined;
-      const rawLanding = prWork?.landing ?? [];
-      const rawFixing = prWork?.fixing ?? [];
-      const followUpIds = [
-        ...rawLanding.map((it) => it.jobId),
-        ...rawFixing.map((it) => it.jobId),
-      ];
-      const followUpRooms = followUpIds.length
-        ? await this.jobSessions.roomIdsForJobs(followUpIds)
-        : new Map<string, string>();
-      const landing = rawLanding.map((it) => ({
-        ...it,
-        ...(followUpRooms.has(it.jobId)
-          ? { sessionRoomId: followUpRooms.get(it.jobId) }
-          : {}),
-      }));
-      const fixing = rawFixing.map((it) => ({
-        ...it,
-        ...(followUpRooms.has(it.jobId)
-          ? { sessionRoomId: followUpRooms.get(it.jobId) }
-          : {}),
-      }));
-      const skippedNumbers = prWork?.skippedNumbers ?? new Set<number>();
-      const pullRequests =
-        skippedNumbers.size > 0 && job?.pullRequests
-          ? job.pullRequests.map((pr) =>
-              skippedNumbers.has(pr.number) ? { ...pr, skipped: true } : pr,
-            )
-          : job?.pullRequests;
-      // A landing run's batch (#Q5103).
-      const landingBatch = await this.lander.batchOf(row);
       // A job with no steps reads its prompt's usual time (#Q4435).
       const usual = job?.steps ? undefined : await this.service.usualOf(row);
       const runners = row.machineId
@@ -221,20 +180,12 @@ export class HostJobController {
         : undefined;
       return {
         ...job,
-        ...(pullRequests ? { pullRequests } : {}),
         ...(model ? { model } : {}),
         ...(this.service.pokeable(row, runners?.tools)
           ? { pokeable: true }
           : {}),
         ...(pokes.length ? { pokes } : {}),
         ...(usual ? { usual } : {}),
-        ...(landing.length ? { landing } : {}),
-        ...(fixing.length ? { fixing } : {}),
-        ...(prWork?.defaultBranch
-          ? { defaultBranch: prWork.defaultBranch }
-          : {}),
-        ...(prWork?.workflowsBlocked ? { workflowsBlocked: true } : {}),
-        ...(landingBatch ? { landingBatch } : {}),
       };
     },
   });
@@ -354,178 +305,11 @@ export class HostJobController {
   });
 
   /**
-   * Land the PR (#Q4696), from the page of a job that ended: Land now for
-   * the project with this pull request in, its skip cleared and the note
-   * kept for the landing run (`JobPullRequestLander.landJobPullRequest`,
-   * #Q5101). A lone one green and clean merges at once. Under Poke's rank:
-   * it continues work somebody already started. Refused with the reason:
-   * the job still runs, the pull request is not one Lore lands, a batch is
-   * landing, the project has no Agent host, or Prompts is off.
-   */
-  landJobPullRequest = $action({
-    use: [this.ownsJob("machine:read")],
-    method: "POST",
-    path: "/jobs/:jobId/pull-requests/:number/land",
-    schema: {
-      params: z.object({ jobId: z.uuid(), number: z.integer().min(1) }),
-      body: z.object({
-        /**
-         * What the member asks of the follow-up, read before its steps.
-         */
-        note: z.string().max(2000).optional(),
-      }),
-      response: landNowResponseSchema,
-    },
-    handler: async ({ params, body, user }) => {
-      const row = this.owned.get<HostJob>();
-      return await this.lander.landJobPullRequest({
-        job: row,
-        number: params.number,
-        ...(body.note ? { note: body.note } : {}),
-        ...(user?.id ? { startedBy: user.id } : {}),
-      });
-    },
-  });
-
-  /**
-   * Host jobs linked to a pull request (#Q5445): matched by head branch,
-   * `pull/<number>/head` ref, or landing batches. Gated on `machine:read`.
-   */
-  listPullRequestJobs = $action({
-    use: [$ownsProject({ param: "projectId", requires: "machine:read" })],
-    method: "GET",
-    path: "/projects/:projectId/pull-requests/:number/jobs",
-    description:
-      "Host jobs that ran on a pull request's head branch, pull ref, or landing batch.",
-    schema: {
-      params: z.object({
-        projectId: z.integer(),
-        number: z.integer().min(1),
-      }),
-      query: z.object({
-        headRef: z.string().max(255).optional(),
-      }),
-      response: z.object({
-        items: z.array(pullRequestJobSchema),
-      }),
-    },
-    handler: async ({ params, query, user }) => {
-      const rows = await this.lander.jobsForPullRequest(
-        params.projectId,
-        params.number,
-        query.headRef,
-      );
-      const readableIds = await this.jobsPort.canReadJobs(rows, user?.id);
-      const visibleRows = rows.filter((row) => readableIds.has(row.id));
-      const roomIds = await this.jobSessions.roomIdsForJobs(
-        visibleRows.map((row) => row.id),
-      );
-      return {
-        items: visibleRows.map((row) => {
-          const sessionRoomId = roomIds.get(row.id);
-          return {
-            id: row.id,
-            status: row.status,
-            ...(row.prompt ? { prompt: row.prompt } : {}),
-            ...(row.turns != null ? { turns: row.turns } : {}),
-            ...(row.inputTokens != null
-              ? { inputTokens: row.inputTokens }
-              : {}),
-            ...(row.outputTokens != null
-              ? { outputTokens: row.outputTokens }
-              : {}),
-            ...(row.costUsd != null ? { costUsd: row.costUsd } : {}),
-            queuedAt: row.queuedAt,
-            ...(row.startedAt ? { startedAt: row.startedAt } : {}),
-            ...(row.endedAt ? { endedAt: row.endedAt } : {}),
-            ...(sessionRoomId ? { sessionRoomId } : {}),
-          };
-        }),
-      };
-    },
-  });
-
-  /**
-   * Land the PR by its number (#Q5087): the job is the newest of its
-   * branch, then the same follow-up as {@link landJobPullRequest}, under
-   * the same rank; a pull request no job opened, a member's or a
-   * session's, is landed as the lander's own cycle would (#Q5333). The
-   * twin of `job_pull_request_land` and `lore job land`.
-   */
-  landProjectPullRequest = $action({
-    use: [$ownsProject({ param: "projectId", requires: "machine:read" })],
-    method: "POST",
-    path: "/projects/:projectId/pull-requests/:number/land",
-    schema: {
-      params: z.object({
-        projectId: z.integer(),
-        number: z.integer().min(1),
-      }),
-      body: z.object({
-        /**
-         * What the member asks of the follow-up, read before its steps.
-         */
-        note: z.string().max(2000).optional(),
-      }),
-      response: landNowResponseSchema,
-    },
-    handler: async ({ params, body, user }) => {
-      return await this.lander.landPullRequestByHand({
-        projectId: params.projectId,
-        number: params.number,
-        ...(body.note ? { note: body.note } : {}),
-        ...(user?.id ? { startedBy: user.id } : {}),
-      });
-    },
-  });
-
-  /**
-   * Fix PR (#Q5545): runs the built-in `fix-pr` prompt on one open pull
-   * request of the project's connected repository, directly on its head
-   * branch without blocking the `lore/land` queue.
-   */
-  fixProjectPullRequest = $action({
-    use: [
-      $ownsProject({
-        param: "projectId",
-        capability: "prompts",
-        requires: "machine:read",
-      }),
-    ],
-    method: "POST",
-    path: "/projects/:projectId/pull-requests/:number/fix",
-    schema: {
-      params: z.object({
-        projectId: z.integer(),
-        number: z.integer().min(1),
-      }),
-      response: z.object({
-        jobId: z.uuid(),
-        roomId: z.string().optional(),
-      }),
-    },
-    handler: async ({ params, user }) => {
-      const started = await this.lander.fixPullRequest({
-        projectId: params.projectId,
-        number: params.number,
-        startedBy: user.id,
-        user,
-      });
-      const roomId = await this.jobSessions.roomIdForJob(started.jobId);
-      return {
-        jobId: started.jobId,
-        ...(roomId ? { roomId } : {}),
-      };
-    },
-  });
-
-  /**
-   * Land now (#Q5101): the project's ready job pull requests land without
-   * the five-minute wait, a lone green one merged at once, more in one
-   * batch and its landing job. Under Land the PR's rank. Refused while a
-   * batch is landing (naming its landing pull request), when nothing is
-   * ready, under the review policy, and with no Agent host or Prompts off.
-   * The twin of `job_landing_now` and `lore job land-now`.
+   * Land now (#Q5101, #E246): the project's Quest Flow branches land without
+   * the five-minute wait, under either policy. Refused while a landing job
+   * is queued or running, when nothing waits to land, and with no Agent
+   * host or Prompts off. The twin of `job_landing_now` and `lore job
+   * land-now`.
    */
   landNow = $action({
     use: [$ownsProject({ param: "projectId", requires: "machine:read" })],
@@ -540,68 +324,6 @@ export class HostJobController {
         projectId: params.projectId,
         ...(user?.id ? { startedBy: user.id } : {}),
       });
-    },
-  });
-
-  /**
-   * The pull requests nothing moves (#Q5203, #Q5205): a job's draft its job
-   * left, a job's pull request whose job did not succeed, a ready one no
-   * wait took, each with why, oldest first. The twin of `job_stalled` and
-   * `lore job stalled`.
-   */
-  listStalledPullRequests = $action({
-    use: [$ownsProject({ param: "projectId", requires: "machine:read" })],
-    method: "GET",
-    path: "/projects/:projectId/landing/stalled",
-    schema: {
-      params: z.object({ projectId: z.integer() }),
-      response: stalledPullRequestsResponseSchema,
-    },
-    handler: async ({ params }) => {
-      const stalled = await this.lander.stalled(params.projectId);
-      return {
-        items: stalled.map(({ row, job, why, reason, since }) => ({
-          number: row.number,
-          title: row.title,
-          url: row.url,
-          state: row.state,
-          why,
-          since,
-          ...(reason ? { reason } : {}),
-          ...(job ? { jobId: job.id } : {}),
-          ...(row.checks ? { checks: row.checks } : {}),
-          ...(row.mergeableState ? { mergeableState: row.mergeableState } : {}),
-        })),
-      };
-    },
-  });
-
-  /**
-   * The project's open landing batch (#Q5103), for Land now's button in
-   * Settings, disabled while one lands: its landing job and its landing
-   * pull request, once opened. `{}` when none is open.
-   */
-  getLanding = $action({
-    use: [$ownsProject({ param: "projectId", requires: "machine:read" })],
-    method: "GET",
-    path: "/projects/:projectId/landing",
-    schema: {
-      params: z.object({ projectId: z.integer() }),
-      response: z.object({
-        open: z.boolean(),
-        /**
-         * Held while the base branch is red (#Q5118): Land now still lands
-         * a green pull request beside it.
-         */
-        held: z.boolean().optional(),
-        jobId: z.uuid().optional(),
-        landingPullRequest: z
-          .object({ number: z.integer(), url: z.string() })
-          .optional(),
-      }),
-    },
-    handler: async ({ params }) => {
-      return await this.lander.openLanding(params.projectId);
     },
   });
 
@@ -843,11 +565,6 @@ export class HostJobController {
     // The steps of every row in one batch (#Q4433): an ended job's from its
     // row, a running one's read from its quests through the port.
     const steps = await this.service.stepsOf(rows);
-    // Their pull requests, from Lore's rows (#Q4369): no read for a job with
-    // no source or a project not connected.
-    const pullRequests = await this.pullRequests.ofJobs(rows);
-    // Batch PR counts for `landing_batch` jobs in one batched read (#Q5393).
-    const landingBatchSummaries = await this.lander.summariesOf(rows);
     const sessionRoomIds = await this.jobSessions.roomIdsForJobs(
       rows.map((row) => row.id),
     );
@@ -863,12 +580,6 @@ export class HostJobController {
       : new Map();
     const now = this.dateTime.nowMillis();
     return rows.map((row) => ({
-      ...(pullRequests.has(row.id)
-        ? { pullRequests: pullRequests.get(row.id) }
-        : {}),
-      ...(landingBatchSummaries.has(row.id)
-        ? { landingBatchSummary: landingBatchSummaries.get(row.id) }
-        : {}),
       ...(sessionRoomIds.has(row.id)
         ? { sessionRoomId: sessionRoomIds.get(row.id) }
         : {}),

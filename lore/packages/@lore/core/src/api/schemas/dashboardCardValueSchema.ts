@@ -161,20 +161,6 @@ export const dashboardCardValueSchema = z.object({
             metadata: z.record(z.text(), z.any()).optional(),
           })
           .optional(),
-        /**
-         * Direct row action offered beside the row link (e.g. `fixPr` on
-         * skipped, conflicting, or failing PR attention items, #Q5545).
-         */
-        action: z
-          .object({
-            kind: z.enum(["fixPr"]),
-            projectId: z.integer(),
-            number: z.integer().min(1),
-            jobId: z.uuid().optional(),
-            sessionRoomId: z.string().optional(),
-            projectSlug: z.string().optional(),
-          })
-          .optional(),
       }),
     )
     .max(50)

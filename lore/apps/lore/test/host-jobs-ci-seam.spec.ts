@@ -1,11 +1,11 @@
 import {
+  ForgePushWebhookService,
   HostJobQueueService,
   HostJobs,
   HostJobService,
   HostJobSpecService,
   HostJobStateService,
   MachineCommandTransport,
-  PullRequestStateService,
   type WorkflowRunChange,
 } from "@lore/core/api";
 import type { MachineJobCiStep } from "@lore/core/machine";
@@ -284,12 +284,12 @@ describe("@lore/core CI seams (#Q5505)", () => {
     }
   });
 
-  it("exposes PullRequestStateService.notifyWorkflowRun for native CI listeners", async ({
+  it("exposes ForgePushWebhookService.notifyWorkflowRun for native CI listeners", async ({
     expect,
   }) => {
     const { alepha } = await bootSeamWorld();
     try {
-      const prs = alepha.inject(PullRequestStateService);
+      const prs = alepha.inject(ForgePushWebhookService);
       const seen: WorkflowRunChange[] = [];
       prs.onWorkflowRun(async (change) => {
         seen.push(change);

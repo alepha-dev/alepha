@@ -43,7 +43,7 @@ describe("Lore PR cross-package trail, URL parsing & prompt wiring (#Q5442)", ()
     }
   });
 
-  it("attaches PRs to quests with Lore actorId, and syncs commits on FF/squash merge", async ({
+  it("attaches no pull request to a quest, and syncs commits on FF/squash merge", async ({
     expect,
   }) => {
     const dir = mkdtempSync(join(tmpdir(), "lore-pr-trail-"));
@@ -151,10 +151,9 @@ describe("Lore PR cross-package trail, URL parsing & prompt wiring (#Q5442)", ()
     expect(projectRepos.looksLikePullRequest(pr.data.url)).toBe(true);
     expect(projectRepos.pullRequestNumberOf(connection, pr.data.url)).toBe(1);
 
-    // PlanGitHubTrail attached PR with Lore actorId.
+    // Lore attaches no pull request (#E246): the quest's history stays.
     const questRow = await probe.quests.findById(quest.data.id);
-    expect(questRow?.pullRequests).toHaveLength(1);
-    expect(questRow?.pullRequests?.[0]?.by).toBe(owner.id);
+    expect(questRow?.pullRequests ?? []).toEqual([]);
 
     // FF merge syncs commit onto quest.commits.
     await ctrl.mergeCodePullRequest.fetch(

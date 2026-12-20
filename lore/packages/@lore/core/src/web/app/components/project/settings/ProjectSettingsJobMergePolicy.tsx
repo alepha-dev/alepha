@@ -2,13 +2,7 @@ import { Button } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { SettingsRow } from "@alepha/ui/settings";
 import { z } from "alepha";
-import {
-  useAction,
-  useAlepha,
-  useClient,
-  useQuery,
-  useStore,
-} from "alepha/react";
+import { useAction, useAlepha, useClient, useStore } from "alepha/react";
 import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 
@@ -91,35 +85,15 @@ const ProjectSettingsJobMergePolicy = (
     [projectApi, project?.id],
   );
   const jobApi = useClient<HostJobController>();
-  const landing = useQuery(
-    {
-      key: ["project-landing", project?.id],
-      handler: async () =>
-        project
-          ? await jobApi.getLanding({ params: { projectId: project.id } })
-          : { open: false },
-      enabled: !!project && jobApi.getLanding.can(),
-      onError: () => {},
-    },
-    [jobApi, project?.id],
-  );
   const landNow = useAction<[], void>(
     {
       handler: async () => {
         if (!project) return;
         await jobApi.landNow({ params: { projectId: project.id } });
-        await landing.refetch();
       },
     },
     [jobApi, project?.id],
   );
-  // A batch held on the base's red lets Land now merge beside it (#Q5118).
-  const busy = landing.data?.open === true && !landing.data.held;
-  const busyReason = landing.data?.landingPullRequest
-    ? tr("project.github.landNow.busyPr", {
-        args: [String(landing.data.landingPullRequest.number)],
-      })
-    : tr("project.github.landNow.busy");
 
   const form = useForm(
     {
@@ -185,13 +159,11 @@ const ProjectSettingsJobMergePolicy = (
             }}
             items={policyItems}
           />
-          {policy !== "review" && jobApi.landNow.can() && (
+          {jobApi.landNow.can() && (
             <Button
               type="button"
               variant="outlined"
               data-testid="project-settings-land-now"
-              disabled={busy}
-              title={busy ? busyReason : undefined}
               loading={landNow.loading}
               onClick={() => void landNow.run()}
             >

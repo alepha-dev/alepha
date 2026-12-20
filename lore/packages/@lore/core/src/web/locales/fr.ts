@@ -443,10 +443,6 @@ export default {
   "project.reviewPolicy.risk.description":
     "Les quêtes à risque (migration, sécurité, auth, facturation, conformité) passent en revue ; le reste passe directement en fusion.",
   "project.github.landNow": "Fusionner maintenant",
-  "project.github.landNow.busy":
-    "Un lot est en cours de fusion : Lore prend le suivant une fois celui-ci terminé.",
-  "project.github.landNow.busyPr":
-    "Un lot est en cours de fusion dans la pull request #$1 : Lore prend le suivant une fois celui-ci terminé.",
   "project.github.disconnect.confirm": "Déconnecter $1 ?",
   "project.github.defaultBranch": "Branche par défaut $1",
   "project.github.connectedBy": "connecté par $1",

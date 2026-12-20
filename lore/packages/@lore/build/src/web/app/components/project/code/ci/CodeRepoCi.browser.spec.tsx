@@ -21,13 +21,11 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 
 import type { CiPipeline } from "../../../../../../api/schemas/ciPipelineSchema.ts";
 import type { CiRunDetail } from "../../../../../../api/schemas/ciRunDetailSchema.ts";
-import type { CodePullRequestDetail } from "../../../../../../api/schemas/codePullRequestDetailSchema.ts";
 import { currentCodeRepoAtom } from "../../../../atoms/currentCodeRepoAtom.ts";
 import { BuildI18n } from "../../../../services/BuildI18n.ts";
 import { CiDefaultMachineCard } from "../../settings/CiDefaultMachineCard.tsx";
 import ProjectSettingsPipelineRunsPage from "../../settings/ProjectSettingsPipelineRunsPage.tsx";
 import ProjectSettingsPipelinesPage from "../../settings/ProjectSettingsPipelinesPage.tsx";
-import CodePullRequestRail from "../CodePullRequestRail.tsx";
 import CodeRepoCiRunPage from "./CodeRepoCiRunPage.tsx";
 
 const RUN_ID = "11111111-1111-4111-8111-111111111111";
@@ -299,82 +297,6 @@ describe("Lore CI web UI (#Q5508)", () => {
       await waitFor(() => {
         expect(calls.some(([name]) => name === "rerunCiRun")).toBe(true);
       });
-    } finally {
-      await alepha.stop();
-    }
-  });
-
-  it("renders relative CI check targetUrls as in-app links and external URLs with target=_blank on CodePullRequestRail", async ({
-    expect,
-  }) => {
-    const alepha = await bootHarness();
-    try {
-      const pr: CodePullRequestDetail = {
-        id: "66666666-6666-4666-8666-666666666666",
-        projectId: 7,
-        repositoryId: 3,
-        repositorySlug: "api",
-        number: 4,
-        title: "CI linked PR",
-        body: "",
-        headRef: "feat/ci-ui",
-        baseRef: "main",
-        headSha: "a".repeat(40),
-        state: "open",
-        checks: "failing",
-        review: "none",
-        mergeableState: "clean",
-        authorId: "77777777-7777-4777-8777-777777777777",
-        commentCount: 0,
-        url: "http://localhost/acme/code/pulls/4",
-        createdAt: "2026-12-18T12:00:00.000Z",
-        updatedAt: "2026-12-18T12:00:00.000Z",
-        comments: [],
-        reviews: [],
-        failingChecks: [],
-        statuses: [
-          {
-            id: "88888888-8888-4888-8888-888888888888",
-            repositoryId: 3,
-            sha: "a".repeat(40),
-            context: "Verify / Test",
-            state: "failing",
-            targetUrl: `/acme/settings/pipelines/runs/${RUN_ID}?job=${JOB_TEST_ID}`,
-            createdAt: "2026-12-18T12:00:00.000Z",
-            updatedAt: "2026-12-18T12:00:00.000Z",
-          },
-          {
-            id: "88888888-8888-4888-8888-888888888889",
-            repositoryId: 3,
-            sha: "a".repeat(40),
-            context: "External CI",
-            state: "passing",
-            targetUrl: "https://ci.example.app/runs/99",
-            createdAt: "2026-12-18T12:00:00.000Z",
-            updatedAt: "2026-12-18T12:00:00.000Z",
-          },
-        ],
-      };
-
-      const { container } = render(
-        <AlephaContext.Provider value={alepha}>
-          <DialogProvider>
-            <CodePullRequestRail pr={pr} onUpdated={() => {}} />
-          </DialogProvider>
-        </AlephaContext.Provider>,
-      );
-
-      const inAppLink = container.querySelector(
-        `a[href="/acme/settings/pipelines/runs/${RUN_ID}?job=${JOB_TEST_ID}"]`,
-      );
-      expect(inAppLink).toBeTruthy();
-      expect(inAppLink?.getAttribute("target")).toBeNull();
-
-      const externalLink = container.querySelector(
-        'a[href="https://ci.example.app/runs/99"]',
-      );
-      expect(externalLink).toBeTruthy();
-      expect(externalLink?.getAttribute("target")).toBe("_blank");
     } finally {
       await alepha.stop();
     }

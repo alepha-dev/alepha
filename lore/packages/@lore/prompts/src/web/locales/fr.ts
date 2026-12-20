@@ -1,19 +1,6 @@
 export default {
   "spotlight.group.prompts": "Invites",
   "jobs.field.progress": "Progression",
-  "jobs.land.title": "Faire aboutir la pull request #$1",
-  "jobs.land.description":
-    "Un job de suivi reprend la pull request sur sa branche jusqu'à ce qu'elle puisse être fusionnée.",
-  "jobs.land.step.checks":
-    "Il lit les vérifications en échec : il corrige ce que la branche a cassé, relance une vérification instable, et le signale quand une vérification est aussi rouge sur la branche par défaut.",
-  "jobs.land.step.rebase":
-    "Il rebase sur la branche par défaut quand la pull request est en retard ou en conflit, pousse et attend la CI.",
-  "jobs.land.step.merge":
-    "La politique du projet pour les pull requests des jobs décide de la fusion.",
-  "jobs.land.note":
-    "Une note pour l'agent (facultative) : par exemple, ignorer une vérification aussi rouge sur main",
-  "jobs.land.start": "Lancer le suivi",
-  "jobs.land.close": "Annuler",
   "jobs.landingBatch.status.open": "En cours de fusion",
   "jobs.landingBatch.status.merged": "Fusionné",
   "jobs.landingBatch.status.closed": "Fermé",
@@ -21,10 +8,6 @@ export default {
   "jobs.landingBatch.outcome.taken": "Pris",
   "jobs.landingBatch.outcome.landed": "Fusionné",
   "jobs.landingBatch.outcome.skipped": "Écarté",
-  "jobs.landingBatch.prOne": "$1 PR",
-  "jobs.landingBatch.prMany": "$1 PR",
-  "jobs.landingBatch.skippedOne": "$1 écartée",
-  "jobs.landingBatch.skippedMany": "$1 écartées",
   "project.settings.tab.prompts": "Invites",
   "project.settings.tab.jobs": "Tâches",
   "jobs.empty": "Aucune tâche n'a encore tourné ici",

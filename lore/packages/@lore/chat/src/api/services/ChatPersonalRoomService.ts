@@ -6,7 +6,6 @@ import {
   JobSessions,
   LorePermissions,
   ProjectSecurityService,
-  PullRequestStateService,
 } from "@lore/core/api";
 import {
   AGENT_MODELS,
@@ -107,7 +106,6 @@ export class ChatPersonalRoomService {
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly hostJobService = $inject(HostJobService);
   protected readonly jobSessions = $inject(JobSessions);
-  protected readonly pullRequests = $inject(PullRequestStateService);
   protected readonly preamble = $inject(ChatHostPreamble);
   protected readonly roomService = $inject(ChatRoomService);
   protected readonly messageService = $inject(ChatMessageService);
@@ -1316,7 +1314,7 @@ export class ChatPersonalRoomService {
       };
     }
 
-    const [machine, resolvedModel, prMap, runners, steerPermission] =
+    const [machine, resolvedModel, runners, steerPermission] =
       await Promise.all([
         job.machineId
           ? this.machineRows.findOne({
@@ -1324,7 +1322,6 @@ export class ChatPersonalRoomService {
             })
           : Promise.resolve(undefined),
         this.hostJobService.modelOf(job).catch(() => undefined),
-        this.pullRequests.ofJobs([job]),
         job.machineId
           ? this.hostJobService.runnersOf(job.machineId).catch(() => undefined)
           : Promise.resolve(undefined),
@@ -1355,7 +1352,6 @@ export class ChatPersonalRoomService {
     const sourceMode = job.input.source?.mode ?? "none";
     const branch = job.input.source?.branch ?? job.input.source?.ref;
     const isActive = job.status === "queued" || job.status === "running";
-    const prs = prMap.get(job.id);
     const pokeable = this.hostJobService.pokeable(job, runners?.tools);
 
     return {
@@ -1414,16 +1410,6 @@ export class ChatPersonalRoomService {
         ...(pokeable ? { pokeable: true } : {}),
         canSteer,
         steerPermission,
-        ...(prs?.length
-          ? {
-              pullRequests: prs.map((pr) => ({
-                number: pr.number,
-                title: pr.title,
-                url: pr.url,
-                state: pr.state,
-              })),
-            }
-          : {}),
       },
     };
   }

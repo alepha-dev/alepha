@@ -14,7 +14,6 @@ import { AccountUsageRegistry } from "../src/api/services/AccountUsageRegistry.t
 import { ProjectEventCatalog } from "../src/api/services/ProjectEventCatalog.ts";
 import { ProjectEventCatalogService } from "../src/api/services/ProjectEventCatalogService.ts";
 import { ProjectRepositoryService } from "../src/api/services/ProjectRepositoryService.ts";
-import { PullRequestStateService } from "../src/api/services/PullRequestStateService.ts";
 import {
   CoreTestEntities,
   createTestProject,
@@ -37,7 +36,6 @@ describe("code forge keys", () => {
   let alepha: Alepha;
   let rows: Rows;
   let service: ProjectRepositoryService;
-  let states: PullRequestStateService;
   let github: { id: number };
   let gitlab: { id: number };
   let accountId: string;
@@ -87,7 +85,6 @@ describe("code forge keys", () => {
     rows = alepha.inject(Rows);
     await alepha.start();
     service = alepha.inject(ProjectRepositoryService);
-    states = alepha.inject(PullRequestStateService);
 
     github = await createTestProject(alepha, { title: "Acme web" });
     gitlab = await createTestProject(alepha, { title: "Acme shop" });
@@ -175,28 +172,6 @@ describe("code forge keys", () => {
       "acme/dept/team/shop",
       "acme/website",
     ]);
-  });
-
-  it("reads each forge's pull request by number, and each project's recorded URL", async ({
-    expect,
-  }) => {
-    const onGitHub = await service.connectionOf(github.id);
-    const onGitLab = await service.connectionOf(gitlab.id);
-    expect(await states.byNumber(onGitHub!, 7)).toMatchObject({
-      title: "github 7",
-      externalId: 5_540_897_219,
-    });
-    expect((await states.byNumber(onGitLab!, 7))?.title).toBe("gitlab 7");
-
-    const mr = "https://git.example.app/acme/dept/team/shop/-/merge_requests/7";
-    expect(
-      (await states.statesFor(gitlab.id, [mr])).map((it) => it.title),
-    ).toEqual(["gitlab 7"]);
-    // The GitHub URL of the same number names nothing on the GitLab project.
-    expect(
-      await states.statesFor(gitlab.id, ["https://github.com/acme/web/pull/7"]),
-    ).toEqual([]);
-    expect([...(await states.openOf(gitlab.id, [mr]))]).toEqual([mr]);
   });
 
   it("reads a merge request's number only on its own host and path", ({

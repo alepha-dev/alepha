@@ -442,7 +442,7 @@ describe("prompt runs", () => {
 
     // Zero-account project genuinely having no accounts falls back to the
     // host's first signed-in host agent, including via AgentJobs.start
-    // (used by JobPullRequestLander and other core callers).
+    // (used by the Lander and other core callers).
     const zeroAcctRun = await job((await run("weekly-status")).jobId);
     expect(zeroAcctRun.input.agent).toBe("antigravity");
     expect(zeroAcctRun.input.hostLogin).toBe(true);

@@ -39,7 +39,6 @@ const ALIASES: Record<string, string> = {
   epic_set_status: "epic set status",
   // One hyphenated word on the command line, where the underscore would read
   // as two levels (#Q3707).
-  job_pull_request_land: "job land",
   job_landing_now: "job land-now",
   // A past participle, as the status it clears (`landing`); `E3` names an epic.
   quest_mark_landed: "quest landed",
@@ -84,10 +83,6 @@ const GAPS: string[] = [];
 const JOB_KEY_ONLY: Record<string, string> = {
   memory_update:
     "Chat-agent job-key only; members edit an agent's memory folio directly via `lore folio update`.",
-  landing_skip:
-    "The landing job's key only, on a source of its own batch (#Q5100); a member's Land the PR clears a skip.",
-  landing_hold:
-    "The landing job's key only, on its own batch (#Q5118); the next merge into the base releases a hold.",
   ci_run:
     "Active ak_lorejob_* write-lane job key only (#E231, #Q5509); spawns/promotes a child CI run inside the parent job's write slot. Members use `lore ci dispatch`.",
   ask: "A write job's key only (#Q5764): it pauses the job's run on a member's answer, which a member gives on the Ask card in Lore Agents.",

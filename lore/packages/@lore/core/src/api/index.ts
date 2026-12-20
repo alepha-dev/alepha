@@ -51,7 +51,6 @@ import { ProjectRankController } from "./controllers/ProjectRankController.ts";
 import { ProjectReportController } from "./controllers/ProjectReportController.ts";
 import { ProjectStatusBarController } from "./controllers/ProjectStatusBarController.ts";
 import { ProjectThresholdController } from "./controllers/ProjectThresholdController.ts";
-import { PullRequestController } from "./controllers/PullRequestController.ts";
 import { QualityController } from "./controllers/QualityController.ts";
 import { QualityReportsController } from "./controllers/QualityReportsController.ts";
 import { ReportsSummaryController } from "./controllers/ReportsSummaryController.ts";
@@ -71,7 +70,6 @@ import { GitHubDeliveryJobs } from "./jobs/GitHubDeliveryJobs.ts";
 import { GitLabDeliveryJobs } from "./jobs/GitLabDeliveryJobs.ts";
 import { HostJobJobs } from "./jobs/HostJobJobs.ts";
 import { HourlyJobs } from "./jobs/HourlyJobs.ts";
-import { JobPullRequestJobs } from "./jobs/JobPullRequestJobs.ts";
 import { MachineAlertJobs } from "./jobs/MachineAlertJobs.ts";
 import { ProjectEventDeliveryJobs } from "./jobs/ProjectEventDeliveryJobs.ts";
 import { ProjectEventJobs } from "./jobs/ProjectEventJobs.ts";
@@ -139,6 +137,7 @@ import { DashboardSlotRegistry } from "./services/DashboardSlotRegistry.ts";
 import { DeliveryChangeRegistry } from "./services/DeliveryChangeRegistry.ts";
 import { ExportSourceRegistry } from "./services/ExportSourceRegistry.ts";
 import { ForgeGitBranchChecker } from "./services/ForgeGitBranchChecker.ts";
+import { ForgePushWebhookService } from "./services/ForgePushWebhookService.ts";
 import { GitBranchRegistry } from "./services/GitBranchRegistry.ts";
 import { GitHubAppService } from "./services/GitHubAppService.ts";
 import { GitHubCodeAccountBackfill } from "./services/GitHubCodeAccountBackfill.ts";
@@ -165,10 +164,8 @@ import { HostStatsMetric } from "./services/HostStatsMetric.ts";
 import { HostUnitsMetric } from "./services/HostUnitsMetric.ts";
 import { HourlyChecks } from "./services/HourlyChecks.ts";
 import { JobKeyService } from "./services/JobKeyService.ts";
-import { JobPullRequestApp } from "./services/JobPullRequestApp.ts";
-import { JobPullRequestLander } from "./services/JobPullRequestLander.ts";
 import { JobSessions } from "./services/JobSessions.ts";
-import { LandingBatchService } from "./services/LandingBatchService.ts";
+import { Lander } from "./services/Lander.ts";
 import { LegalPages } from "./services/LegalPages.ts";
 import { LiveQuestRegistry } from "./services/LiveQuestRegistry.ts";
 import { LoreAudits } from "./services/LoreAudits.ts";
@@ -222,8 +219,6 @@ import { ProjectSecurityService } from "./services/ProjectSecurityService.ts";
 import { ProjectStatusBarService } from "./services/ProjectStatusBarService.ts";
 import { ProjectThresholds } from "./services/ProjectThresholds.ts";
 import { PromptRegistry } from "./services/PromptRegistry.ts";
-import { PullRequestCarrierRegistry } from "./services/PullRequestCarrierRegistry.ts";
-import { PullRequestStateService } from "./services/PullRequestStateService.ts";
 import { QualityNumericMetrics } from "./services/QualityNumericMetrics.ts";
 import { QualityProjectEvents } from "./services/QualityProjectEvents.ts";
 import { QualityProjectMerge } from "./services/QualityProjectMerge.ts";
@@ -431,12 +426,8 @@ export const LoreCoreApi = $module({
     // deletion. Nothing injects the hooks, guards and steps.
     // The monitor role (#E166, #Q4101): a host's stats, its offline and
     // online alerts, and the hosts card's resolver.
-    // Lore lands the pull requests its jobs leave open (#Q4690).
-    JobPullRequestLander,
-    JobPullRequestJobs,
-    // The landing batches and the App's pull request verbs (#Q5106).
-    LandingBatchService,
-    JobPullRequestApp,
+    // Lore lands the Quest Flow branches its quests leave (#E246).
+    Lander,
     HostsMetric,
     HostStatsMetric,
     HostUnitsMetric,
@@ -546,13 +537,13 @@ export const LoreCoreApi = $module({
     // Deliveries: stored, handled by the events packages register, swept
     // and redelivered (#Q4364). Core's own handlers keep connections in step.
     GitHubWebhookHandlers,
+    // Pushes and ended workflow runs from the forges (#E246).
+    ForgePushWebhookService,
     GitHubDeliveryService,
     GitHubDeliveryJobs,
     CoreGitHubHandlers,
     // Pull requests' state from GitHub (#Q4367): rows, the checks rollup,
     // the listeners Plan fills, and the read beside a quest's records.
-    PullRequestStateService,
-    PullRequestController,
     // Desktop project status bar (#Q5518): PRs, default agent quota, machines
     // and latest quality coverage in one lightweight permission-aware read.
     ProjectStatusBarService,
@@ -580,7 +571,6 @@ export const LoreCoreApi = $module({
     GitBranchRegistry,
     ForgeGitBranchChecker,
     GitPushGuardRegistry,
-    PullRequestCarrierRegistry,
     QuestTagRegistry,
     McpProjectScope,
     ProjectLimits,
@@ -760,29 +750,8 @@ export {
   type CodeForgeRepository,
   type CodeForgeWebhookInput,
 } from "./services/CodeForgeRegistry.ts";
-export { PullRequestController } from "./controllers/PullRequestController.ts";
 export { ProjectStatusBarController } from "./controllers/ProjectStatusBarController.ts";
 export { ProjectStatusBarService } from "./services/ProjectStatusBarService.ts";
-export {
-  type NativePullRequestSync,
-  PullRequestStateService,
-  type PullRequestChange,
-  type PullRequestTransition,
-  type PushChange,
-  type WorkflowRunChange,
-} from "./services/PullRequestStateService.ts";
-export {
-  type JobPullRequest,
-  JobPullRequestService,
-} from "./services/JobPullRequestService.ts";
-export { JobPullRequestApp } from "./services/JobPullRequestApp.ts";
-export {
-  type LandingBatchEnd,
-  LandingBatchService,
-  type LandingBatchWithSources,
-  type LandingCarriers,
-  type LandingSourceInput,
-} from "./services/LandingBatchService.ts";
 export {
   GitHubAppService,
   type GitHubAppCredentials,
@@ -990,24 +959,9 @@ export {
   questFlowBranchOf,
 } from "./services/GitPushGuardRegistry.ts";
 export {
-  type PullRequestCarrierEpic,
-  type PullRequestCarrierQuest,
-  type PullRequestCarrierReader,
-  PullRequestCarrierRegistry,
-  type PullRequestCarriers,
-} from "./services/PullRequestCarrierRegistry.ts";
-export {
   QuestTagRegistry,
   type QuestTagWriter,
 } from "./services/QuestTagRegistry.ts";
-export {
-  type PullRequestCarrierItem,
-  pullRequestCarrierSchema,
-} from "./schemas/pullRequestCarrierSchema.ts";
-export {
-  type PullRequestJob,
-  pullRequestJobSchema,
-} from "./schemas/pullRequestJobSchema.ts";
 export {
   type BuiltinPrompt,
   type PromptArgContext,
@@ -1270,14 +1224,17 @@ export {
 } from "./controllers/ProjectMachineController.ts";
 export { MachineTokenService } from "./services/MachineTokenService.ts";
 export { $machineAuth } from "./security/$machineAuth.ts";
-export { JobPullRequestJobs } from "./jobs/JobPullRequestJobs.ts";
 export {
-  JobPullRequestLander,
-  type JobPullRequestLanding,
-  type LandablePullRequest,
+  Lander,
+  type LanderOutcome,
   type LandNowOutcome,
   type QuestFlowLandingBranch,
-} from "./services/JobPullRequestLander.ts";
+} from "./services/Lander.ts";
+export {
+  ForgePushWebhookService,
+  type PushChange,
+  type WorkflowRunChange,
+} from "./services/ForgePushWebhookService.ts";
 export { HostsMetric } from "./services/HostsMetric.ts";
 export { HostStatsMetric } from "./services/HostStatsMetric.ts";
 export { HostUnitsMetric } from "./services/HostUnitsMetric.ts";

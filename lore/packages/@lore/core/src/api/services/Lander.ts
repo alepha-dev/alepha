@@ -1,0 +1,352 @@
+import { $hook, $inject, z } from "alepha";
+import { $job } from "alepha/api/jobs";
+import { DateTimeProvider } from "alepha/datetime";
+import { $logger } from "alepha/logger";
+import { $repository } from "alepha/orm";
+import { BadRequestError, ConflictError } from "alepha/server";
+
+import { hostJobs } from "../entities/hostJobs.ts";
+import { landingBatches } from "../entities/landingBatches.ts";
+import { landingBatchSources } from "../entities/landingBatchSources.ts";
+import { projects } from "../entities/projects.ts";
+import {
+  JOB_MERGE_POLICY_DEFAULT,
+  type JobMergePolicy,
+} from "../schemas/jobMergePolicy.ts";
+import { AgentJobs } from "./AgentJobs.ts";
+import type { HostJobSummary } from "./HostJobs.ts";
+
+/**
+ * What one decision of the lander did for a project: `landing` when the
+ * `land` job started (or queued behind a running one), `nothing` otherwise.
+ */
+export type LanderOutcome = "landing" | "nothing";
+
+/**
+ * What Land now answers: the landing job it started.
+ */
+export interface LandNowOutcome {
+  outcome: "landing";
+  jobId?: string;
+}
+
+/**
+ * A branch waiting to land in Quest Flow (#Q5777): an epic's `e/<n>` or a
+ * loose quest's `q/<id>`, with the number and title the status bar links.
+ */
+export interface QuestFlowLandingBranch {
+  kind: "epic" | "quest";
+  number: number;
+  branch: string;
+  title: string;
+}
+
+/**
+ * The Quest Flow lander (#E246): lands the project's `e/<n>` and `q/<id>`
+ * branches by running the built-in `land` job, which stacks them on
+ * {@link Lander.LANDING_BRANCH} and fast-forwards the default branch.
+ *
+ * Plan says which branches wait ({@link registerQuestFlowBranchDiscoverer}):
+ * core reads no Plan table. Each edge (a quest completing into `landing`, a
+ * write job ending, a landing job succeeding) {@link arm}s a wait of
+ * {@link Lander.WAIT_MINUTES}, pushed back by the next edge, so a burst of
+ * completions lands in one run. Land now skips the wait.
+ *
+ * ## Policy
+ *
+ * `lore` (the default) lands on its own once the wait runs out; `review`
+ * lands only on Land now.
+ */
+export class Lander {
+  /**
+   * The wait between the last edge and the landing run.
+   */
+  public static readonly WAIT_MINUTES = 5;
+
+  /**
+   * The landing job's fixed branch (#Q5100): never a source.
+   */
+  public static readonly LANDING_BRANCH = "lore/land";
+
+  /**
+   * The built-in that lands the waiting branches.
+   */
+  public static readonly LANDING_PROMPT = "land";
+
+  protected readonly log = $logger();
+  protected readonly projects = $repository(projects);
+  protected readonly jobs = $repository(hostJobs);
+  /**
+   * The pull request lander's batch tables, read by nothing: registered
+   * only so their tables stay until #Q5781 drops them.
+   */
+  protected readonly retiredBatches = $repository(landingBatches);
+  protected readonly retiredBatchSources = $repository(landingBatchSources);
+  protected readonly agentJobs = $inject(AgentJobs);
+  protected readonly dateTime = $inject(DateTimeProvider);
+
+  protected questFlowBranchDiscoverer?: (
+    projectId: number,
+  ) => Promise<ReadonlyArray<QuestFlowLandingBranch>>;
+
+  /**
+   * The wait running out: one push per edge, keyed by the due time it
+   * armed, so only the latest one finds its time still set.
+   */
+  public readonly wait = $job({
+    name: "landing.wait",
+    description:
+      "Lands a project's Quest Flow branches once five minutes passed since the last edge.",
+    schema: z.object({ projectId: z.integer() }),
+    retention: { ok: { days: 2 }, error: { days: 14 } },
+    handler: async ({ payload }) => {
+      await this.landDue(payload.projectId);
+    },
+  });
+
+  /**
+   * The safety net (#Q5101): a wait whose delayed job was lost.
+   */
+  public readonly sweepJob = $job({
+    name: "landing.sweep",
+    description:
+      "Lands the Quest Flow branches of every project whose landing wait ran out, every five minutes.",
+    cron: "*/5 * * * *",
+    timeout: [4, "minutes"],
+    handler: async () => {
+      const landed = await this.sweep();
+      if (landed > 0) this.log.info("Landing runs started", { landed });
+    },
+  });
+
+  protected readonly onJobEnded = $hook({
+    on: "host:job:ended",
+    handler: async ({ job }) => {
+      if (job.kind !== "agent") return;
+      await this.onJobEnd(job).catch((error) =>
+        this.log.warn("Job end not handled by the lander", {
+          jobId: job.id,
+          error,
+        }),
+      );
+    },
+  });
+
+  /**
+   * Registers Plan's Quest Flow branch discoverer (#E243, #Q5740).
+   */
+  public registerQuestFlowBranchDiscoverer(
+    discoverer: (
+      projectId: number,
+    ) => Promise<ReadonlyArray<QuestFlowLandingBranch>>,
+  ): void {
+    this.questFlowBranchDiscoverer = discoverer;
+  }
+
+  /**
+   * The project's branches waiting to land (#Q5777): `e/<n>` of its landing
+   * epics and `q/<id>` of its landing loose quests, as Plan finds them.
+   */
+  public async landingBranches(
+    projectId: number,
+  ): Promise<QuestFlowLandingBranch[]> {
+    if (!this.questFlowBranchDiscoverer) return [];
+    return [...(await this.questFlowBranchDiscoverer(projectId))];
+  }
+
+  /**
+   * The project's landing job while one is queued or running (#Q5777).
+   */
+  public async activeLandingJob(
+    projectId: number,
+  ): Promise<{ id: string; status: "queued" | "running" } | undefined> {
+    const active = await this.jobs.findMany({
+      where: {
+        projectId: { eq: projectId },
+        status: { inArray: ["queued", "running"] },
+      },
+      limit: 50,
+    });
+    const job = active.find((it) => this.isLandingJob(it));
+    if (!job) return undefined;
+    return {
+      id: job.id,
+      status: job.status === "running" ? "running" : "queued",
+    };
+  }
+
+  /**
+   * The policy of a project: absent, Lore lands.
+   */
+  async policyOf(projectId: number): Promise<JobMergePolicy> {
+    const project = await this.projects.findOne({
+      where: { id: { eq: projectId } },
+    });
+    return project?.jobMergePolicy ?? JOB_MERGE_POLICY_DEFAULT;
+  }
+
+  /**
+   * An agent job ended: a successful landing run re-arms, in case branches
+   * entered `landing` while it ran; a write job re-arms, since its quests
+   * may have completed into `landing`.
+   */
+  async onJobEnd(job: HostJobSummary): Promise<void> {
+    if (job.input.source?.branch === Lander.LANDING_BRANCH) {
+      if (job.status === "succeeded") await this.arm(job.projectId);
+      return;
+    }
+    if (job.input.source?.mode !== "write") return;
+    await this.arm(job.projectId);
+  }
+
+  /**
+   * Arms (or pushes back) the project's wait when a branch waits to land.
+   * Answers whether it armed: never under the `review` policy, with jobs
+   * frozen, or with nothing waiting.
+   */
+  async arm(projectId: number): Promise<boolean> {
+    if ((await this.policyOf(projectId)) === "review") return false;
+    if (!(await this.hasBranches(projectId))) return false;
+    const due = this.dateTime
+      .now()
+      .add(Lander.WAIT_MINUTES, "minute")
+      .toISOString();
+    await this.projects.updateById(projectId, { landingDueAt: due });
+    await this.wait.push(
+      { projectId },
+      {
+        key: `landing:${projectId}:${due}`,
+        delay: [Lander.WAIT_MINUTES * 60, "seconds"],
+      },
+    );
+    return true;
+  }
+
+  /**
+   * The wait ran out: claimed by a conditional write on the due time, so
+   * one isolate decides, then {@link land}. A due time still ahead was
+   * pushed back by a later edge, whose own job decides.
+   */
+  async landDue(projectId: number): Promise<LanderOutcome> {
+    const project = await this.projects.findOne({
+      where: { id: { eq: projectId } },
+    });
+    const due = project?.landingDueAt;
+    if (!due) return "nothing";
+    if (due > this.dateTime.nowISOString()) return "nothing";
+    const claimed = await this.projects.updateMany(
+      { id: { eq: projectId }, landingDueAt: { eq: due } },
+      { landingDueAt: null as never },
+    );
+    if (claimed.length === 0) return "nothing";
+    try {
+      return (await this.land(projectId)).outcome;
+    } catch (error) {
+      this.log.info("Quest Flow branches not landed", { projectId, error });
+      return "nothing";
+    }
+  }
+
+  /**
+   * Every five minutes: lands the due waits whose delayed job was lost.
+   * Answers how many landing runs started.
+   */
+  async sweep(): Promise<number> {
+    const due = await this.projects.findMany({
+      where: { landingDueAt: { lte: this.dateTime.nowISOString() } },
+      columns: ["id"],
+      limit: 200,
+    });
+    let landed = 0;
+    for (const { id } of due) {
+      if ((await this.landDue(id)) === "landing") landed++;
+    }
+    return landed;
+  }
+
+  /**
+   * Starts `land` when a branch waits and no landing job is queued or
+   * running. By hand, a refused start is thrown.
+   */
+  async land(
+    projectId: number,
+    options: { byHand?: boolean; startedBy?: string } = {},
+  ): Promise<{ outcome: LanderOutcome; jobId?: string }> {
+    if (!options.byHand && (await this.policyOf(projectId)) === "review") {
+      return { outcome: "nothing" };
+    }
+    if (!(await this.hasBranches(projectId))) return { outcome: "nothing" };
+    if (await this.activeLandingJob(projectId)) return { outcome: "nothing" };
+    const startedBy = options.startedBy ?? (await this.ownerOf(projectId));
+    if (!startedBy) return { outcome: "nothing" };
+    try {
+      const started = await this.agentJobs.runBuiltin({
+        projectId,
+        name: Lander.LANDING_PROMPT,
+        startedBy,
+        cause: {
+          kind: "landing",
+          ...(options.byHand ? { byHand: true } : {}),
+        },
+      });
+      const jobId = started.jobId ?? started.queuedBehind;
+      return jobId ? { outcome: "landing", jobId } : { outcome: "nothing" };
+    } catch (error) {
+      if (options.byHand) throw error;
+      this.log.info("Landing job not started", { projectId, error });
+      return { outcome: "nothing" };
+    }
+  }
+
+  /**
+   * Land now (#Q5101): a member skips the wait, under either policy.
+   * Refused while a landing job runs, and when nothing waits to land.
+   */
+  async landNow(request: {
+    projectId: number;
+    startedBy?: string;
+  }): Promise<LandNowOutcome> {
+    const active = await this.activeLandingJob(request.projectId);
+    if (active) {
+      throw new ConflictError(
+        "A landing job is already queued or running: Lore takes the next branches once it ends",
+      );
+    }
+    // The wait is skipped, not left to start a second run.
+    await this.projects.updateById(request.projectId, {
+      landingDueAt: null as never,
+    });
+    const done = await this.land(request.projectId, {
+      byHand: true,
+      ...(request.startedBy ? { startedBy: request.startedBy } : {}),
+    });
+    if (done.outcome === "nothing") {
+      throw new BadRequestError(
+        "Nothing waits to land: no landing epic or loose quest has a branch",
+      );
+    }
+    return { outcome: "landing", ...(done.jobId ? { jobId: done.jobId } : {}) };
+  }
+
+  protected isLandingJob(job: {
+    input: { source?: { branch?: string } };
+  }): boolean {
+    return job.input.source?.branch === Lander.LANDING_BRANCH;
+  }
+
+  protected async hasBranches(projectId: number): Promise<boolean> {
+    if (!this.questFlowBranchDiscoverer) return false;
+    const project = await this.projects.findOne({
+      where: { id: { eq: projectId } },
+    });
+    if (!project || project.jobsFrozenAt) return false;
+    return (await this.questFlowBranchDiscoverer(projectId)).length > 0;
+  }
+
+  protected async ownerOf(projectId: number): Promise<string | undefined> {
+    const project = await this.projects.findOne({
+      where: { id: { eq: projectId } },
+    });
+    return project?.createdBy ?? undefined;
+  }
+}

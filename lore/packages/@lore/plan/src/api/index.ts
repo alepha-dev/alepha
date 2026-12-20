@@ -60,7 +60,6 @@ import { PlanLiveQuestCommits } from "./services/PlanLiveQuestCommits.ts";
 import { PlanLiveQuests } from "./services/PlanLiveQuests.ts";
 import { PlanOutsideText } from "./services/PlanOutsideText.ts";
 import { PlanPrompts } from "./services/PlanPrompts.ts";
-import { PlanPullRequestCarriers } from "./services/PlanPullRequestCarriers.ts";
 import { PlanQuestTags } from "./services/PlanQuestTags.ts";
 import { ProjectBacklogReportService } from "./services/ProjectBacklogReportService.ts";
 import { ProjectFlowReportService } from "./services/ProjectFlowReportService.ts";
@@ -68,7 +67,6 @@ import { ProjectPlanningReportService } from "./services/ProjectPlanningReportSe
 import { ProjectReportsService } from "./services/ProjectReportsService.ts";
 import { ProjectSupportReportService } from "./services/ProjectSupportReportService.ts";
 import { ProjectTeamReportService } from "./services/ProjectTeamReportService.ts";
-import { PullRequestProjectEvents } from "./services/PullRequestProjectEvents.ts";
 import { QuestAgentService } from "./services/QuestAgentService.ts";
 import { QuestAttachmentService } from "./services/QuestAttachmentService.ts";
 import { QuestBreakdownMetric } from "./services/QuestBreakdownMetric.ts";
@@ -144,10 +142,8 @@ export const LorePlanApi = $module({
     // Pull requests and commits naming a quest attach themselves, from
     // GitHub's deliveries (#Q4367); nothing injects it.
     PlanGitHubTrail,
-    // Listens to pull request changes from start, like the trail (#Q5099).
+    // Registers the Quest Flow branch discoverer from start (#Q5099, #E246).
     QuestLandingService,
-    // Pull request and CI events (#Q4368); nothing injects it.
-    PullRequestProjectEvents,
     // Registers Plan's subjects on core's `comments` (#E185); nothing
     // injects it.
     PlanCommentSubjects,
@@ -314,7 +310,6 @@ export const LorePlanApi = $module({
     // A pushed commit naming #Q<n> lands on the quest (#Q3945).
     PlanCommitReferences,
     PlanGitPushGuard,
-    PlanPullRequestCarriers,
     // A job's waiting question tags its quest (#Q5764).
     PlanQuestTags,
     WorkReportsSummary,
@@ -330,7 +325,6 @@ export const LorePlanApi = $module({
 export { feedbackOptionsAtom } from "./atoms/feedbackOptionsAtom.ts";
 export { PlanCommitReferences } from "./services/PlanCommitReferences.ts";
 export { PlanGitPushGuard } from "./services/PlanGitPushGuard.ts";
-export { PlanPullRequestCarriers } from "./services/PlanPullRequestCarriers.ts";
 export { AreaController } from "./controllers/AreaController.ts";
 export { EpicController } from "./controllers/EpicController.ts";
 export { EpicReviewController } from "./controllers/EpicReviewController.ts";

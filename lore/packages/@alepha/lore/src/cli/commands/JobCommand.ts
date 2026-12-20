@@ -3,7 +3,7 @@ import type {
   ProjectMachineController,
 } from "@lore/core/api";
 import { $inject, z } from "alepha";
-import { $command, UsageError } from "alepha/command";
+import { $command } from "alepha/command";
 import { DateTimeProvider } from "alepha/datetime";
 import { $client } from "alepha/server/links";
 
@@ -17,9 +17,8 @@ import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
  * `lore job`: a project's host jobs from a shell (#Q3984), the twins of
  * `job_list`, `job_get`, `job_cancel`, `job_move` (#Q5293) and `job_poke`
  * (#Q4456), `job_freeze`
- * and `job_unfreeze` (#Q4917), `job_pull_request_land` (#Q5087) and
- * `job_landing_now` (#Q5101), plus `logs`, which follows a running job's
- * output until it ends.
+ * and `job_unfreeze` (#Q4917) and `job_landing_now` (#Q5101), plus `logs`,
+ * which follows a running job's output until it ends.
  */
 export class JobCommand {
   protected readonly client = $inject(LoreClientService);
@@ -169,18 +168,6 @@ export class JobCommand {
           ["Ref", job.input.source?.ref],
           ["Branch", job.input.source?.branch],
           ["Commit", job.commit],
-          // Its pull requests and where they stand (#Q4369).
-          [
-            "Pull request",
-            job.pullRequests?.length
-              ? job.pullRequests
-                  .map(
-                    (pr) =>
-                      `#${pr.number} ${pr.state}${pr.checks !== "none" ? `, checks ${pr.checks}` : ""}${pr.review !== "none" ? `, ${pr.review.replace("_", " ")}` : ""}`,
-                  )
-                  .join("; ")
-              : undefined,
-          ],
           [
             "Subject",
             job.subjectType ? `${job.subjectType} ${job.subjectId}` : undefined,
@@ -345,49 +332,10 @@ export class JobCommand {
     },
   });
 
-  public readonly land = $command({
-    name: "land",
-    description:
-      "Land the PR: land a pull request an agent job or a member left open now, with the project's other ready ones: merged if alone, green and clean, else stacked by the landing job into one landing pull request",
-    args: z.text({
-      title: "number",
-      description: "The pull request's number on the connected repository.",
-    }),
-    use: [$projectFlag()],
-    flags: z.object({
-      note: z
-        .text({
-          size: "rich",
-          atFile: true,
-          description:
-            "What to ask of the landing job about this pull request: a check to look at, a hint on the conflict.",
-        })
-        .optional(),
-      ...LoreOutput.FLAGS,
-    }),
-    handler: async ({ args, flags, print }) => {
-      const number = Number(args.replace(/^#/, ""));
-      if (!Number.isInteger(number) || number < 1) {
-        throw new UsageError(`Not a pull request number: ${args}`);
-      }
-      const { projectId } = await this.projects.named(flags.project);
-      const out = await this.api.landProjectPullRequest({
-        params: { projectId, number },
-        body: flags.note ? { note: flags.note } : {},
-      });
-      this.render.written(
-        print,
-        flags.output,
-        out,
-        `Pull request #${number}: ${JobCommand.landed(out)}`,
-      );
-    },
-  });
-
   public readonly landNow = $command({
     name: "land-now",
     description:
-      "Land now: the project's ready job pull requests land without the five-minute wait, merged if one alone is green and clean, else stacked by the landing job into one landing pull request",
+      "Land now: start the landing job without the five-minute wait, which stacks the project's landing e/<n> and q/<id> branches on lore/land and fast-forwards the default branch",
     use: [$projectFlag()],
     flags: z.object({
       ...LoreOutput.FLAGS,
@@ -399,50 +347,10 @@ export class JobCommand {
     },
   });
 
-  public readonly stalled = $command({
-    name: "stalled",
-    description:
-      "The pull requests nothing moves: a job's draft its job left, a job's pull request whose job failed, a ready one no landing took, or one modifying .github/workflows/ without workflows write permission, each with why",
-    use: [$projectFlag()],
-    flags: z.object({
-      ...LoreOutput.FLAGS,
-    }),
-    handler: async ({ flags, print }) => {
-      const { projectId } = await this.projects.named(flags.project);
-      const out = await this.api.listStalledPullRequests({
-        params: { projectId },
-      });
-      if (flags.output === "json") {
-        this.render.json(print, out);
-        return;
-      }
-      this.render.list(
-        print,
-        out.items.map((it) => ({
-          handle: `#${it.number}`,
-          title: `${it.why}  ${it.title}`,
-          // Two fields show: the job's reason, else the checks, then when.
-          fields: [
-            it.reason ??
-              [it.checks, it.mergeableState].filter(Boolean).join(" "),
-            `since ${it.since}`,
-          ].filter(Boolean),
-        })),
-        undefined,
-        "No stalled pull request.",
-      );
-    },
-  });
-
   /**
-   * What Land now and Land the PR did, in one line.
+   * What Land now did, in one line.
    */
   static landed(out: { outcome: string; jobId?: string }): string {
-    if (out.outcome === "merged") return "merged by Lore";
-    if (out.outcome === "auto-merge") return "GitHub's auto-merge turned on";
-    if (out.outcome === "waiting") {
-      return "waiting on its checks: Lore merges it once they pass";
-    }
     return `landing job ${out.jobId ?? "queued"}`;
   }
 
@@ -572,9 +480,7 @@ export class JobCommand {
       this.cancel,
       this.move,
       this.poke,
-      this.land,
       this.landNow,
-      this.stalled,
       this.logs,
       this.freeze,
       this.unfreeze,

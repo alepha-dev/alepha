@@ -490,7 +490,7 @@ describe("the GitHub webhook endpoint", () => {
     expect("payload" in listed[0]).toBe(false);
   });
 
-  it("sweeps 30 deliveries (pull requests included) with one connection lookup per repo and no db.repeated-query (#Q5351)", async ({
+  it("sweeps 30 deliveries (pull requests dropped) with one connection lookup per repo and no db.repeated-query (#Q5351)", async ({
     expect,
   }) => {
     class CountingRepositories extends ProjectRepositoryService {
@@ -611,7 +611,14 @@ describe("the GitHub webhook endpoint", () => {
       violations.expectNone("db.repeated-query");
       expect(counting.byRepoCalls).toBe(1);
       const settled = await rows.deliveries.findMany({});
-      expect(settled.every((row) => row.status === "handled")).toBe(true);
+      // Pull requests are dropped (#E246); the rest is handled.
+      expect(
+        settled.every((row) =>
+          row.event === "pull_request"
+            ? row.status === "dropped"
+            : row.status === "handled",
+        ),
+      ).toBe(true);
     } finally {
       await alepha.stop();
     }

@@ -493,44 +493,6 @@ describe("PromptJobsButton", () => {
     expect(world.asked).toHaveLength(1);
   });
 
-  it("shows batch PR count and skipped count on Land pull requests rows without a stepper (#Q5393)", async ({
-    expect,
-  }) => {
-    world.jobs = () => [
-      job(1, {
-        status: "running",
-        prompt: "land",
-        subjectType: "landing_batch",
-        subjectId: "batch-1",
-        startedAt: ago(60),
-        landingBatchSummary: { total: 1, skipped: 0, numbers: [142] },
-      }),
-      job(2, {
-        status: "running",
-        prompt: "land",
-        subjectType: "landing_batch",
-        subjectId: "batch-2",
-        startedAt: ago(120),
-        landingBatchSummary: {
-          total: 3,
-          skipped: 1,
-          numbers: [142, 145, 148],
-        },
-      }),
-    ];
-    await show();
-
-    fireEvent.click(await screen.findByTestId("jobs-header-button"));
-    const popover = await screen.findByTestId("jobs-header-popover");
-    const rows = await within(popover).findAllByTestId("jobs-header-row");
-    expect(rows[0]!.textContent).toContain("1 PR (#142)");
-    expect(rows[1]!.textContent).toContain(
-      "3 PRs (#142, #145, #148 · 1 skipped)",
-    );
-    expect(within(rows[0]!).queryByTestId("jobs-header-steps")).toBeNull();
-    expect(within(rows[1]!).queryByTestId("jobs-header-steps")).toBeNull();
-  });
-
   it("hides the Freeze toggle without prompt:manage when not frozen, and shows it disabled with frozen tooltip when frozen (#Q5654)", async ({
     expect,
   }) => {

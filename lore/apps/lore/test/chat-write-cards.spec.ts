@@ -514,7 +514,7 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
     ).toHaveLength(0);
   });
 
-  it("runs job_pull_request_land from chat with no card, and refuses it to a job that is not a chat (#Q5087, #Q5093)", async ({
+  it("runs job_landing_now from chat with no card, and refuses it to a job that is not a chat (#Q5087, #Q5093, #E246)", async ({
     expect,
   }) => {
     const nonChatJob = await w.alepha.inject(AgentJobs).start({
@@ -526,27 +526,24 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
       subjectId: "test-land",
     });
     const nonChatToken = await w.keyOf(nonChatJob.id);
-    const refused = await w.mcp(nonChatToken, "job_pull_request_land", {
+    const refused = await w.mcp(nonChatToken, "job_landing_now", {
       project: w.projectId,
-      number: 118,
     });
     expect(refused.result?.isError).toBe(true);
     expect(refused.result?.content?.[0]?.text).toContain(
-      "cannot land a pull request",
+      "cannot start a landing",
     );
 
-    const { session, token } = await startLiveChatJob("@lore land 118");
-    const landed = await w.mcp(token, "job_pull_request_land", {
+    const { session, token } = await startLiveChatJob("@lore land now");
+    const landed = await w.mcp(token, "job_landing_now", {
       project: w.projectId,
-      number: 118,
     });
-    // Past the job key's gate, to the lander: this project has no
-    // repository to land from.
+    // Past the job key's gate, to the lander: nothing waits to land.
     expect(landed.result?.content?.[0]?.text).not.toContain(
-      "cannot land a pull request",
+      "cannot start a landing",
     );
     expect(landed.result?.content?.[0]?.text).toContain(
-      "This project is not connected to a repository",
+      "Nothing waits to land",
     );
     expect(
       await w.repos.chatPendingCalls.findMany({

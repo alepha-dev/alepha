@@ -1,19 +1,6 @@
 export default {
   "spotlight.group.prompts": "Prompts",
   "jobs.field.progress": "Progress",
-  "jobs.land.title": "Land pull request #$1",
-  "jobs.land.description":
-    "A follow-up job takes the pull request on its branch until it can merge.",
-  "jobs.land.step.checks":
-    "It reads the failing checks: it fixes what the branch broke, reruns a flaky one, and says so when a check is red on the default branch too.",
-  "jobs.land.step.rebase":
-    "It rebases onto the default branch when the pull request is behind or in conflict, pushes and waits for CI.",
-  "jobs.land.step.merge":
-    "The project's policy for job pull requests decides the merge.",
-  "jobs.land.note":
-    "A note for the agent (optional): for example, ignore a check that is red on main too",
-  "jobs.land.start": "Start the follow-up",
-  "jobs.land.close": "Cancel",
   "jobs.landingBatch.status.open": "Landing",
   "jobs.landingBatch.status.merged": "Merged",
   "jobs.landingBatch.status.closed": "Closed",
@@ -21,10 +8,6 @@ export default {
   "jobs.landingBatch.outcome.taken": "Taken",
   "jobs.landingBatch.outcome.landed": "Landed",
   "jobs.landingBatch.outcome.skipped": "Skipped",
-  "jobs.landingBatch.prOne": "$1 PR",
-  "jobs.landingBatch.prMany": "$1 PRs",
-  "jobs.landingBatch.skippedOne": "$1 skipped",
-  "jobs.landingBatch.skippedMany": "$1 skipped",
   "project.settings.tab.prompts": "Prompts",
   "project.settings.tab.jobs": "Jobs",
   "jobs.empty": "No job has run here yet",

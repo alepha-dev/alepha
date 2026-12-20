@@ -1,21 +1,17 @@
 import {
   AgentJobs,
-  JobPullRequestLander,
-  LandingBatchService,
   ProjectRepositoryService,
   type ProjectEvent,
   type PromptArgContext,
   PromptRegistry,
   type PromptRunContext,
   type PromptRunPlan,
-  PullRequestStateService,
 } from "@lore/core/api";
 import {
   AGENT_JOB_LONG_TIMEOUT_SECONDS,
   PROMPT_NEEDS_HUMAN_TAG,
   formatReference,
-  pullRequestNumberInUrl,
-  pullRequests,
+  questFlowBranchOf,
 } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
@@ -73,12 +69,8 @@ export class PlanPrompts {
   protected readonly feedback = $repository(feedback);
   protected readonly mapper = $inject(QuestResourceMapper);
   protected readonly feedbackAgent = $inject(FeedbackAgentService);
-  protected readonly batches = $inject(LandingBatchService);
-  protected readonly lander = $inject(JobPullRequestLander);
   protected readonly landing = $inject(QuestLandingService);
   protected readonly repositories = $inject(ProjectRepositoryService);
-  protected readonly pullRequestStates = $inject(PullRequestStateService);
-  protected readonly pullRequestRows = $repository(pullRequests);
 
   constructor() {
     const epicsOption = { capability: "plan", option: "epics" } as const;
@@ -368,9 +360,6 @@ export class PlanPrompts {
     this.registry.registerOptions("feedback", (projectId, accepts) =>
       this.feedbackOptions(projectId, accepts),
     );
-    this.registry.registerOptions("pullRequest", (projectId) =>
-      this.pullRequestOptions(projectId),
-    );
 
     // What a triggered run's `check` asks (#Q4277): Plan's three sources.
     this.registry.registerCheck("feedback", (projectId) =>
@@ -440,57 +429,6 @@ export class PlanPrompts {
         value: String(it.shortId),
         label: `${formatReference("feedback", it.shortId)} ${it.title}`,
       }));
-  }
-
-  /**
-   * The pull requests recorded on the project's quests and epics, plus open
-   * pull requests of its connected repository, newest number first.
-   */
-  protected async pullRequestOptions(projectId: number) {
-    const [quests, epics, connection] = await Promise.all([
-      this.quests.findMany({
-        where: {
-          projectId: { eq: projectId },
-          pullRequests: { isNotNull: true },
-        },
-        limit: 500,
-      }),
-      this.epics.findMany({
-        where: {
-          projectId: { eq: projectId },
-          pullRequests: { isNotNull: true },
-        },
-        limit: 200,
-      }),
-      this.repositories.connectionOf(projectId),
-    ]);
-    const openRows = connection
-      ? await this.pullRequestRows.findMany({
-          where: {
-            ...this.pullRequestStates.keyWhere(connection),
-            state: { inArray: ["open", "draft"] },
-          },
-          orderBy: [{ column: "number", direction: "desc" }],
-          limit: 100,
-        })
-      : [];
-    const seen = new Map<number, string>();
-    for (const pr of openRows) {
-      if (!seen.has(pr.number)) {
-        seen.set(pr.number, `#${pr.number} ${pr.title}`);
-      }
-    }
-    for (const row of [...quests, ...epics]) {
-      for (const pr of row.pullRequests ?? []) {
-        const number = pullRequestNumberInUrl(pr.url) ?? 0;
-        if (number && !seen.has(number)) {
-          seen.set(number, `#${number} ${pr.title ?? row.title}`);
-        }
-      }
-    }
-    return [...seen.entries()]
-      .sort((a, b) => b[0] - a[0])
-      .map(([number, label]) => ({ value: String(number), label }));
   }
 
   /**
@@ -723,29 +661,15 @@ export class PlanPrompts {
       if (blocked) throw new BadRequestError(blocked);
     }
     if (epic?.status !== "landing") return { epicNumber: number };
-    // A landing epic: its fix goes on the branch the landing job skipped,
-    // where the next batch looks (#Q5102).
+    // A landing epic: its fix goes on its own branch, `e/<n>`, which the
+    // next landing run stacks again (#Q5102, #E246).
     const reference = formatReference("epic", number);
     if (!(await this.epicWaitsOnFix(epic.id))) {
       throw new BadRequestError(
         `${reference} is landing and waits on no fix: none of its quests is tagged ${QUEST_NEEDS_ANSWER_TAG}. Lore lands it`,
       );
     }
-    // The epic's pull request, else its landing quests' own.
-    const landingQuests = await this.quests.findMany({
-      where: { epicId: { eq: epic.id }, landingAt: { isNotNull: true } },
-      limit: 1000,
-    });
-    const branch = await this.fixBranchOf(
-      context.projectId,
-      [
-        ...(epic.pullRequests ?? []).map((it) => it.url),
-        ...landingQuests.flatMap((it) =>
-          (it.pullRequests ?? []).map((pr) => pr.url),
-        ),
-      ],
-      reference,
-    );
+    const branch = questFlowBranchOf({ kind: "epic", number });
     return {
       epicNumber: number,
       source: { ...context.source, mode: "write", branch },
@@ -763,42 +687,6 @@ export class PlanPrompts {
     });
     return landing.some((it) =>
       (it.tags ?? []).includes(QUEST_NEEDS_ANSWER_TAG),
-    );
-  }
-
-  /**
-   * The head branch of a landing item's open job pull request, the one a
-   * landing run skipped first (#Q5102): where its fix is pushed, so the
-   * new head sha makes it ready again.
-   */
-  protected async fixBranchOf(
-    projectId: number,
-    urls: string[],
-    reference: string,
-  ): Promise<string> {
-    const rows = urls.length
-      ? await this.pullRequestRows.findMany({
-          where: {
-            projectId: { eq: projectId },
-            url: { inArray: urls },
-            state: { inArray: ["open", "draft"] },
-            headRef: { startsWith: "lore/" },
-          },
-        })
-      : [];
-    const jobs = rows.filter(
-      (it) =>
-        it.headRef !== QuestLandingService.LANDING_BRANCH &&
-        !it.headRef.includes(":"),
-    );
-    for (const row of jobs) {
-      if (await this.batches.skippedAt(row.id, row.headSha)) {
-        return row.headRef;
-      }
-    }
-    if (jobs[0]) return jobs[0].headRef;
-    throw new BadRequestError(
-      `${reference} is landing, and carries no open job pull request to fix`,
     );
   }
 
@@ -823,8 +711,8 @@ export class PlanPrompts {
       );
     }
     if (!quest?.landingAt) return { questNumber: number };
-    // A landing quest: fixed on its skipped pull request's branch, never
-    // accepted nor completed again (#Q5102).
+    // A landing quest: fixed on its own Quest Flow branch, `e/<n>` of its
+    // epic or `q/<id>`, never accepted nor completed again (#Q5102, #E246).
     const reference = formatReference("quest", number);
     if (!(quest.tags ?? []).includes(QUEST_NEEDS_ANSWER_TAG)) {
       throw new BadRequestError(
@@ -834,11 +722,9 @@ export class PlanPrompts {
     const epic = quest.epicId
       ? await this.epics.findOne({ where: { id: { eq: quest.epicId } } })
       : undefined;
-    const urls = this.landing.urlsOf(
-      quest,
-      (epic?.pullRequests ?? []).map((it) => it.url),
-    );
-    const branch = await this.fixBranchOf(context.projectId, urls, reference);
+    const branch = epic
+      ? questFlowBranchOf({ kind: "epic", number: epic.number })
+      : questFlowBranchOf({ kind: "quest", shortId: quest.shortId });
     return {
       questNumber: number,
       source: { ...context.source, mode: "write", branch },
@@ -897,87 +783,19 @@ export class PlanPrompts {
   }
 
   /**
-   * `land` (#Q5100): the project's open landing batch,
-   * appended to the prompt, on the fixed branch `lore/land` in the workspace
-   * `land`. With no open batch it still runs, on the prompt's own source,
+   * `land` (#Q5100, #E246): the project's Quest Flow branches waiting to
+   * land, appended to the prompt, on the fixed branch `lore/land` in the
+   * workspace `land`. With none it still runs, on the prompt's own source,
    * told there is nothing to land, so it ends having done nothing: a prompt
    * is never refused for having no work.
    */
   protected async prepareLand(
     context: PromptRunContext,
   ): Promise<PromptRunPlan> {
-    const batch = await this.batches.openOf(context.projectId);
-    if (!batch) {
-      const branches = await this.landing.discoverLandingBranches(
-        context.projectId,
-      );
-      if (branches.length === 0) {
-        return {
-          prompt: [
-            AgentJobs.PREAMBLE_MARKER,
-            "",
-            context.text,
-            "",
-            "## The batch",
-            "",
-            "No landing batch is open: there is nothing to land. Change nothing, push nothing, and end.",
-          ].join("\n"),
-          workspace: "land",
-        };
-      }
-      const connection = await this.repositories.connectionOf(
-        context.projectId,
-      );
-      const lines = [
-        "## The batch",
-        "",
-        `Base branch: \`${connection?.defaultBranch ?? "main"}\`.`,
-        "Mode: Quest Flow (branch-native landing — no pull request).",
-        "",
-        "Sources, in order:",
-        "",
-        ...branches.map((item, i) =>
-          item.kind === "epic"
-            ? `${i + 1}. ${formatReference("epic", item.number)} "${item.title}", branch \`${item.branch}\`.`
-            : `${i + 1}. ${formatReference("quest", item.shortId)} "${item.title}", branch \`${item.branch}\`.`,
-        ),
-      ];
-      return {
-        prompt: [
-          AgentJobs.PREAMBLE_MARKER,
-          "",
-          context.text,
-          "",
-          ...lines,
-        ].join("\n"),
-        source: { mode: "write", branch: QuestLandingService.LANDING_BRANCH },
-        workspace: "land",
-      };
-    }
-    const sources = await this.batches.sourcesOf(batch.id);
-    const rowIds = [
-      ...sources.map((it) => it.pullRequestId),
-      ...(batch.landingPullRequestId ? [batch.landingPullRequestId] : []),
-    ];
-    const rows = rowIds.length
-      ? await this.pullRequestRows.findMany({
-          where: { id: { inArray: rowIds } },
-        })
-      : [];
-    const questIds = [...new Set(sources.flatMap((it) => it.questIds ?? []))];
-    const epicIds = [...new Set(sources.flatMap((it) => it.epicIds ?? []))];
-    const questRows = questIds.length
-      ? await this.quests.findMany({ where: { id: { inArray: questIds } } })
-      : [];
-    const epicRows = epicIds.length
-      ? await this.epics.findMany({ where: { id: { inArray: epicIds } } })
-      : [];
-    const connection = await this.repositories.connectionOf(context.projectId);
-    const landing = rows.find((it) => it.id === batch.landingPullRequestId);
-    // An open batch whose landing pull request already reads merged or closed
-    // (for instance before `reconcileOpenBatches` closes the batch) has nothing
-    // left to land (#Q5398): never hand it to a write run as an open PR to resume.
-    if (landing && (landing.state === "merged" || landing.state === "closed")) {
+    const branches = await this.landing.discoverLandingBranches(
+      context.projectId,
+    );
+    if (branches.length === 0) {
       return {
         prompt: [
           AgentJobs.PREAMBLE_MARKER,
@@ -986,50 +804,31 @@ export class PlanPrompts {
           "",
           "## The batch",
           "",
-          `Landing pull request #${landing.number} (${landing.url}) is already ${landing.state}: there is nothing to land. Change nothing, push nothing, and end.`,
+          "No branch waits to land: there is nothing to land. Change nothing, push nothing, and end.",
         ].join("\n"),
         workspace: "land",
       };
     }
+    const connection = await this.repositories.connectionOf(context.projectId);
     const lines = [
       "## The batch",
       "",
       `Base branch: \`${connection?.defaultBranch ?? "main"}\`.`,
-      landing
-        ? `Landing pull request: #${landing.number} (${landing.url}), ${landing.state === "draft" ? "draft" : "open"}: resume it on \`${QuestLandingService.LANDING_BRANCH}\`.`
-        : "Landing pull request: none yet, open it.",
       "",
       "Sources, in order:",
       "",
+      ...branches.map((item, i) =>
+        item.kind === "epic"
+          ? `${i + 1}. ${formatReference("epic", item.number)} "${item.title}", branch \`${item.branch}\`.`
+          : `${i + 1}. ${formatReference("quest", item.shortId)} "${item.title}", branch \`${item.branch}\`.`,
+      ),
     ];
-    sources
-      .filter((it) => it.outcome !== "skipped")
-      .forEach((source, i) => {
-        const row = rows.find((it) => it.id === source.pullRequestId);
-        if (!row) return;
-        const refs = [
-          ...epicRows
-            .filter((it) => source.epicIds?.includes(it.id))
-            .map((it) => `${formatReference("epic", it.number)} ${it.title}`),
-          ...questRows
-            .filter((it) => source.questIds?.includes(it.id))
-            .map((it) => `${formatReference("quest", it.shortId)} ${it.title}`),
-        ];
-        lines.push(
-          `${i + 1}. #${row.number} "${row.title ?? ""}" (${row.url}), branch \`${row.headRef ?? ""}\` at \`${source.headSha}\`. ${refs.length ? `Carries ${refs.join("; ")}.` : "Carries no quest."}`,
-        );
-        if (source.note) {
-          lines.push(`   A member's note, read first: ${source.note}`);
-        }
-      });
     return {
       prompt: [AgentJobs.PREAMBLE_MARKER, "", context.text, "", ...lines].join(
         "\n",
       ),
       source: { mode: "write", branch: QuestLandingService.LANDING_BRANCH },
       workspace: "land",
-      subjectType: "landing_batch",
-      subjectId: batch.id,
     };
   }
 

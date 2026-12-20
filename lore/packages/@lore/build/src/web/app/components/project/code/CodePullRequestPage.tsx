@@ -20,7 +20,6 @@ import CodePullRequestChecksBadge from "./CodePullRequestChecksBadge.tsx";
 import CodePullRequestFilesTab from "./CodePullRequestFilesTab.tsx";
 import CodePullRequestMergeDialog from "./CodePullRequestMergeDialog.tsx";
 import CodePullRequestOverviewTab from "./CodePullRequestOverviewTab.tsx";
-import CodePullRequestRail from "./CodePullRequestRail.tsx";
 import CodePullRequestReviewBadge from "./CodePullRequestReviewBadge.tsx";
 import CodePullRequestStateBadge from "./CodePullRequestStateBadge.tsx";
 import CodeQuestChips from "./CodeQuestChips.tsx";
@@ -349,8 +348,6 @@ const CodePullRequestPage = (props: CodePullRequestPageProps) => {
             />
           )}
         </div>
-
-        <CodePullRequestRail pr={pr} onUpdated={refresh} />
       </div>
 
       {canWrite && isOpen && (

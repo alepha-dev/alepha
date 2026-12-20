@@ -122,7 +122,7 @@ export interface AgentJobRequest {
   subjectId: string;
   /**
    * A member's own run (#Q4917): Run on a prompt, `agent_run`, a chat
-   * turn, Land the PR. The one job that still starts while the project's
+   * turn, Land now. The one job that still starts while the project's
    * jobs are frozen; a job key's request never counts as one.
    */
   byHand?: boolean;

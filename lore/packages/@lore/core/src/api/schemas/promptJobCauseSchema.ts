@@ -5,9 +5,10 @@ import { type Infer, z } from "alepha";
  * `startedBy`), a project event (`event`, with its name), the prompt's
  * schedule (`schedule`), or an automatic continuation after a context-size
  * cutoff (`continuation`, naming its `parentJobId`, 1-based `attempt`,
- * `reason`, and the root run's `origin`), or the lander (`landing`,
- * #Q5101: the landing job of a batch; `byHand` when a member asked Land now
- * or Land the PR, which lands even while the project's jobs are frozen).
+ * `reason`, and the root run's `origin`), or the Lander (`landing`,
+ * #Q5101, #E246: the landing job of the Quest Flow branches; `byHand` when a
+ * member asked Land now, which lands even while the project's jobs are
+ * frozen).
  */
 export const promptJobCauseSchema = z.object({
   kind: z.enum(["hand", "event", "schedule", "continuation", "landing"]),

@@ -1,7 +1,7 @@
 import {
   AccountService,
   AgentJobs,
-  JobPullRequestLander,
+  Lander,
   LoreCoreApi,
   ProjectCapabilityController,
   ProjectController,
@@ -46,7 +46,7 @@ interface TestContext {
   machineController: ProjectMachineController;
   promptRegistry: PromptRegistry;
   agentJobs: AgentJobs;
-  lander: JobPullRequestLander;
+  lander: Lander;
   rows: TestRows;
   fakeProvider: FakeProvider;
 }
@@ -83,7 +83,7 @@ const setup = async (): Promise<TestContext> => {
     machineController: alepha.inject(ProjectMachineController),
     promptRegistry: alepha.inject(PromptRegistry),
     agentJobs: alepha.inject(AgentJobs),
-    lander: alepha.inject(JobPullRequestLander),
+    lander: alepha.inject(Lander),
     rows: alepha.inject(TestRows),
     fakeProvider: alepha.inject(FakeProvider),
   };
@@ -217,7 +217,7 @@ describe("ProjectStatusBarController", () => {
     expect(landing.landing?.canLand).toBe(false);
     await ctx.rows.jobs.updateById(job.id, { status: "succeeded" });
 
-    // Switching merge policy to "review" disables landing.
+    // Under the "review" policy Land now still lands, by hand (#E246).
     await ctx.projectController.updateProjectById.fetch(
       {
         params: { id: project.id },
@@ -227,7 +227,7 @@ describe("ProjectStatusBarController", () => {
     );
     const underReview = await read();
     expect(underReview.landing?.branches).toHaveLength(2);
-    expect(underReview.landing?.canLand).toBe(false);
+    expect(underReview.landing?.canLand).toBe(true);
   });
 
   it("returns default agent quota, online/offline machines, and quality coverage when configured", async ({

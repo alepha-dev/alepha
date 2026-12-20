@@ -1,9 +1,9 @@
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
+import type { RepositoryKey } from "../entities/projectRepositories.ts";
 import { pullRequests } from "../entities/pullRequests.ts";
 import { ProjectRepositoryService } from "../services/ProjectRepositoryService.ts";
-import { PullRequestStateService } from "../services/PullRequestStateService.ts";
 import { ResourceRegistry, type ResourceRef } from "./ResourceRegistry.ts";
 
 /**
@@ -17,7 +17,6 @@ import { ResourceRegistry, type ResourceRef } from "./ResourceRegistry.ts";
 export class PullRequestResourceKind {
   protected readonly resources = $inject(ResourceRegistry);
   protected readonly repositories = $inject(ProjectRepositoryService);
-  protected readonly states = $inject(PullRequestStateService);
   protected readonly pullRequests = $repository(pullRequests);
 
   constructor() {
@@ -44,7 +43,7 @@ export class PullRequestResourceKind {
         if (!connection) return new Map();
         const rows = await this.pullRequests.findMany({
           where: {
-            ...this.states.keyWhere(connection),
+            ...this.keyWhere(connection),
             number: { inArray: unique },
           },
           columns: ["id", "number"],
@@ -126,7 +125,7 @@ export class PullRequestResourceKind {
           if (!connection) return [];
           const rows = await this.pullRequests.findMany({
             where: {
-              ...this.states.keyWhere(connection),
+              ...this.keyWhere(connection),
               number: { eq: number },
             },
             limit: 1,
@@ -142,5 +141,13 @@ export class PullRequestResourceKind {
         },
       },
     });
+  }
+
+  protected keyWhere(key: RepositoryKey) {
+    return {
+      codeProvider: { eq: key.codeProvider },
+      baseUrl: { eq: key.baseUrl },
+      repositoryId: { eq: key.repositoryId },
+    };
   }
 }

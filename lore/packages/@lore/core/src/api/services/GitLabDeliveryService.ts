@@ -17,10 +17,9 @@ import {
   projectRepositories,
 } from "../entities/projectRepositories.ts";
 import { CodeForgeRegistry } from "./CodeForgeRegistry.ts";
+import { ForgePushWebhookService } from "./ForgePushWebhookService.ts";
 import { GitHubText } from "./GitHubText.ts";
-import { GitLabClient } from "./GitLabClient.ts";
 import { GitLabCodeForgeProvider } from "./GitLabCodeForgeProvider.ts";
-import { PullRequestStateService } from "./PullRequestStateService.ts";
 
 /**
  * What the GitLab endpoint answers for a delivery.
@@ -53,12 +52,10 @@ export type GitLabDeliveryAnswer =
  *
  * ## What it handles
  *
- * - `Merge Request Hook`: the merge request becomes a `pull_requests` row
- *   (`codeProvider: "gitlab"`, `number` its iid, `externalId` its global
- *   id) through `PullRequestStateService.upsertFrom`, so the trail, the
- *   quest attachments and the project events read it as a pull request. An
- *   approval moves its review.
- * - `Push Hook`: the pushed commits, as GitHub's push, for the commit trail.
+ * - `Push Hook`: the pushed commits, as GitHub's push, for the commit trail
+ *   (`ForgePushWebhookService.pushed`).
+ *
+ * Anything else (`Merge Request Hook` included, #E246) is dropped.
  */
 export class GitLabDeliveryService {
   public static readonly MAX_ATTEMPTS = 5;
@@ -74,9 +71,7 @@ export class GitLabDeliveryService {
   protected readonly connections = $repository(projectRepositories);
   protected readonly forges = $inject(CodeForgeRegistry);
   // Registers the GitLab forge, so whoever injects this one has it.
-  protected readonly gitlab = $inject(GitLabCodeForgeProvider);
-  protected readonly client = $inject(GitLabClient);
-  protected readonly states = $inject(PullRequestStateService);
+  protected readonly pushes = $inject(ForgePushWebhookService);
   protected readonly text = $inject(GitHubText);
   protected readonly background = $inject(BackgroundTaskProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
@@ -227,11 +222,9 @@ export class GitLabDeliveryService {
     }
     try {
       const handled =
-        row.event === "Merge Request Hook"
-          ? await this.mergeRequest(connection, payload)
-          : row.event === "Push Hook"
-            ? await this.push(connection, payload)
-            : false;
+        row.event === "Push Hook"
+          ? await this.push(connection, payload)
+          : false;
       if (!handled) {
         await this.finish(row.id, "dropped", attempts);
         return "dropped";
@@ -300,107 +293,6 @@ export class GitLabDeliveryService {
     return { handled, pruned };
   }
 
-  /**
-   * A merge request event, as the pull request GitHub would have sent.
-   */
-  protected async mergeRequest(
-    connection: ProjectRepository,
-    payload: Record<string, unknown>,
-  ): Promise<boolean> {
-    const attrs = this.text.object(payload.object_attributes);
-    if (!attrs) return false;
-    const iid = this.text.integer(attrs.iid);
-    const id = this.text.integer(attrs.id);
-    if (iid === undefined || id === undefined) return false;
-    // A merge request of another project (a fork's own) is not this one's.
-    const target = this.text.integer(attrs.target_project_id);
-    if (target !== undefined && target !== connection.repositoryId) {
-      return false;
-    }
-    const actor = this.text.object(payload.user);
-    const authorId = this.text.integer(attrs.author_id);
-    const authorLogin =
-      authorId !== undefined && this.text.integer(actor?.id) === authorId
-        ? this.text.text(actor?.username, 100)
-        : undefined;
-    const state = this.text.text(attrs.state, 20) ?? "opened";
-    const lastCommit = this.text.object(attrs.last_commit);
-    const source = this.text.object(attrs.source);
-    const sourceProject = this.text.integer(attrs.source_project_id);
-    const action = this.text.text(attrs.action, 30) ?? "";
-    const data = {
-      id,
-      number: iid,
-      title: this.text.text(attrs.title, 500),
-      body: this.text.text(attrs.description, 65_536),
-      html_url: this.text.text(attrs.url, 500),
-      state: state === "opened" ? "open" : "closed",
-      merged: state === "merged",
-      draft: attrs.draft === true || attrs.work_in_progress === true,
-      head: {
-        ref: this.text.text(attrs.source_branch, 255),
-        sha: this.text.text(lastCommit?.id, 64),
-        ...(sourceProject !== undefined
-          ? {
-              repo: {
-                id: sourceProject,
-                full_name: this.text.text(source?.path_with_namespace, 200),
-              },
-            }
-          : {}),
-      },
-      base: { ref: this.text.text(attrs.target_branch, 255) },
-      ...(authorLogin ? { user: { login: authorLogin } } : {}),
-      ...(this.iso(attrs.updated_at)
-        ? { updated_at: this.iso(attrs.updated_at) }
-        : {}),
-      ...(this.iso(attrs.merged_at)
-        ? { merged_at: this.iso(attrs.merged_at) }
-        : {}),
-      ...(this.iso(attrs.closed_at)
-        ? { closed_at: this.iso(attrs.closed_at) }
-        : {}),
-    };
-    const mapped =
-      action === "open"
-        ? "opened"
-        : action === "reopen"
-          ? "reopened"
-          : action === "close" || action === "merge"
-            ? "closed"
-            : action === "update"
-              ? attrs.oldrev
-                ? "synchronize"
-                : "edited"
-              : action || "edited";
-    const row = await this.states.upsertFrom(connection, data, {
-      event: "pull_request",
-      action: mapped,
-    });
-    if (!row) return true;
-    // `approved` is the merge request meeting its approval rules (a single
-    // `approval` is not), and moves the review when the member who gave the
-    // last one may push, as a GitHub review by a collaborator does.
-    // `unapproved` takes it back.
-    if (action === "approved") {
-      const approver = this.text.integer(this.text.object(payload.user)?.id);
-      if (approver === undefined) return true;
-      const account = await this.gitlab.accountOf(connection);
-      const level = await this.client.accessLevel(
-        connection.baseUrl,
-        await this.gitlab.tokenOf(account),
-        connection.repositoryId,
-        approver,
-      );
-      if (level >= GitLabCodeForgeProvider.DEVELOPER) {
-        await this.states.reviewed(connection, row, "approved", "pull_request");
-      }
-    } else if (action === "unapproved" && row.review === "approved") {
-      await this.states.reviewed(connection, row, "none", "pull_request");
-    }
-    return true;
-  }
-
   protected async push(
     connection: ProjectRepository,
     payload: Record<string, unknown>,
@@ -416,18 +308,8 @@ export class GitLabDeliveryService {
         ? [{ sha, message: this.text.text(commit?.message, 2_000) ?? "" }]
         : [];
     });
-    await this.states.pushed({ connection, ref, commits });
+    await this.pushes.pushed({ connection, ref, commits });
     return true;
-  }
-
-  /**
-   * GitLab's `2026-12-15 10:00:00 UTC` (or an ISO string), as ISO.
-   */
-  protected iso(value: unknown): string | undefined {
-    const text = this.text.text(value, 40);
-    if (!text) return undefined;
-    const at = Date.parse(text.replace(/ UTC$/, "Z").replace(" ", "T"));
-    return Number.isNaN(at) ? undefined : new Date(at).toISOString();
   }
 
   protected actionOf(

@@ -1,17 +1,13 @@
 import { z } from "alepha";
 
 /**
- * What Land now and Land the PR answer (#Q5101): what Lore did, and the
- * landing job when one started.
+ * What Land now answers (#Q5101, #E246): the landing job it started.
  */
 export const landNowResponseSchema = z.object({
   /**
-   * `merged`: the App merged a lone pull request; `auto-merge`: it turned
-   * GitHub's auto-merge on instead; `landing`: a batch opened and its
-   * landing job started; `waiting`: a lone pull request whose checks still
-   * run, landed when they pass.
+   * `landing`: the landing job started, or queued behind a running one.
    */
-  outcome: z.enum(["merged", "auto-merge", "landing", "waiting"]),
+  outcome: z.enum(["landing"]),
   /**
    * The landing job, when one started.
    */

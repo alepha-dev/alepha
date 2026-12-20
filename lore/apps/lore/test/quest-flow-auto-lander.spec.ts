@@ -1,6 +1,6 @@
 import {
   GitBranchRegistry,
-  JobPullRequestLander,
+  Lander,
   MachineCommandTransport,
 } from "@lore/core/api";
 import { hostJobs, projects } from "@lore/core/schemas";
@@ -72,7 +72,7 @@ describe("Quest Flow: auto-trigger Lander for Lore Git landing branches (#E243, 
     gitBranches.register(async (p, b) => p === projectId && b === "q/1");
 
     const quests = alepha.inject(QuestController);
-    const lander = alepha.inject(JobPullRequestLander);
+    const lander = alepha.inject(Lander);
 
     const quest = await quests.createQuest(
       {
@@ -104,9 +104,9 @@ describe("Quest Flow: auto-trigger Lander for Lore Git landing branches (#E243, 
     const landingJob = await probe.jobs.getById(result.jobId!);
     expect(landingJob.input.source).toMatchObject({
       mode: "write",
-      branch: JobPullRequestLander.LANDING_BRANCH,
+      branch: Lander.LANDING_BRANCH,
     });
-    expect(landingJob.input.prompt).toContain("Mode: Quest Flow");
+    expect(landingJob.input.prompt).toContain("Quest Flow, no pull request");
     expect(landingJob.input.prompt).toContain("q/1");
 
     // A second land() call while the job is active does not start a duplicate.

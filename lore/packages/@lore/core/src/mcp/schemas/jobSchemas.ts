@@ -110,44 +110,22 @@ export const jobMoveParamsSchema = jobIdParamsSchema.extend({
 });
 
 // -----------------------------------------------------------------------------
-// job_pull_request_land
+// job_landing_now
 // -----------------------------------------------------------------------------
 
-export const jobPullRequestLandParamsSchema = projectParamsSchema.extend({
-  number: z
-    .integer()
-    .min(1)
-    .describe(
-      "The pull request's number on GitHub: one an agent job opened and left open.",
-    ),
-  note: z
-    .string()
-    .max(2000)
-    .optional()
-    .describe(
-      "What to ask of the landing job about this pull request, shown under it in the batch: a check to look at, a hint on the conflict.",
-    ),
-});
+export const jobLandingNowParamsSchema = projectParamsSchema;
 
-export const jobPullRequestLandResultSchema = z.object({
+export const jobLandingNowResultSchema = z.object({
   outcome: z
-    .enum(["merged", "auto-merge", "landing", "waiting"])
+    .enum(["landing"])
     .describe(
-      "What Lore did: `merged` (a lone pull request, green and clean, merged by the App), `auto-merge` (GitHub's auto-merge turned on instead), `landing` (a batch opened and its landing job started), `waiting` (a lone pull request whose checks still run, landed when they pass).",
+      "What Lore did: `landing`, the landing job started or queued behind a running one.",
     ),
   jobId: z
     .string()
     .optional()
     .describe("The landing job, when one started: job_get follows it."),
 });
-
-// -----------------------------------------------------------------------------
-// job_landing_now
-// -----------------------------------------------------------------------------
-
-export const jobLandingNowParamsSchema = projectParamsSchema;
-
-export const jobLandingNowResultSchema = jobPullRequestLandResultSchema;
 
 // -----------------------------------------------------------------------------
 // job_freeze, job_unfreeze
@@ -161,37 +139,4 @@ export const jobFreezeResultSchema = z.object({
     .optional()
     .describe("Since when the jobs are frozen; absent once unfrozen."),
   cancelled: z.integer().describe("How many queued jobs the freeze cancelled."),
-});
-
-export const landingSkipParamsSchema = projectParamsSchema.extend({
-  number: z
-    .integer()
-    .min(1)
-    .describe("The source pull request's number on GitHub."),
-  reason: z
-    .string()
-    .min(1)
-    .max(2000)
-    .describe(
-      "Why it was skipped and what landing it would take: a conflict with another source, a red whose fix is not plain.",
-    ),
-});
-
-export const landingSkipResultSchema = z.object({
-  number: z.integer(),
-  skipped: z.literal(true),
-});
-
-export const landingHoldParamsSchema = projectParamsSchema.extend({
-  reason: z
-    .string()
-    .min(1)
-    .max(1000)
-    .describe(
-      "Which check the base branch fails too, and the base's run that shows it (its URL).",
-    ),
-});
-
-export const landingHoldResultSchema = z.object({
-  held: z.literal(true),
 });

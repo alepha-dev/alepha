@@ -11,11 +11,10 @@ import {
   ProjectController,
   ProjectMergeService,
   ProjectRepositoryService,
-  type PullRequestChange,
-  PullRequestStateService,
+  ForgePushWebhookService,
   type PushChange,
 } from "@lore/core/api";
-import { jobKeys, pullRequests } from "@lore/core/schemas";
+import { jobKeys } from "@lore/core/schemas";
 import { ApiKeyController } from "alepha/api/keys";
 import { $repository } from "alepha/orm";
 import { ServerProvider } from "alepha/server";
@@ -35,7 +34,6 @@ import {
 import { bootCodeRepo } from "./fixtures/codeRepo.ts";
 
 class PrProbe {
-  public readonly pullRequests = $repository(pullRequests);
   public readonly jobKeys = $repository(jobKeys);
   public readonly codePullRequests = $repository(codePullRequests);
   public readonly comments = $repository(codePullRequestComments);
@@ -213,7 +211,7 @@ describe("Lore PR core (#Q5442)", () => {
   it("supports inline comments, replies, resolve toggle, outdated badge, and review rollup", async ({
     expect,
   }) => {
-    const { ctx, ctrl, probe } = await setup({ connect: true });
+    const { ctx, ctrl } = await setup({ connect: true });
     const reviewer1 = await ctx.addMember("member");
     const reviewer2 = await ctx.addMember("member");
 
@@ -318,9 +316,12 @@ describe("Lore PR core (#Q5442)", () => {
       },
       { user: reviewer1 },
     );
-    let coreRow = await probe.pullRequests.findOne({
-      where: { projectId: { eq: ctx.projectId }, number: { eq: 1 } },
-    });
+    let coreRow = (
+      await ctrl.getCodePullRequest.fetch(
+        { params: { projectId: ctx.projectId, number: 1 } },
+        { user: ctx.owner },
+      )
+    ).data;
     expect(coreRow?.review).toBe("approved");
 
     // Reviewer 2 requests changes -> changes_requested beats approved.
@@ -331,9 +332,12 @@ describe("Lore PR core (#Q5442)", () => {
       },
       { user: reviewer2 },
     );
-    coreRow = await probe.pullRequests.findOne({
-      where: { projectId: { eq: ctx.projectId }, number: { eq: 1 } },
-    });
+    coreRow = (
+      await ctrl.getCodePullRequest.fetch(
+        { params: { projectId: ctx.projectId, number: 1 } },
+        { user: ctx.owner },
+      )
+    ).data;
     expect(coreRow?.review).toBe("changes_requested");
 
     // Reviewer 2 later approves -> approved again; commented doesn't overwrite.
@@ -376,9 +380,12 @@ describe("Lore PR core (#Q5442)", () => {
       { user: ctx.owner },
     );
 
-    let coreRow = await probe.pullRequests.findOne({
-      where: { projectId: { eq: ctx.projectId }, number: { eq: 1 } },
-    });
+    let coreRow = (
+      await ctrl.getCodePullRequest.fetch(
+        { params: { projectId: ctx.projectId, number: 1 } },
+        { user: ctx.owner },
+      )
+    ).data;
     expect(coreRow?.checks).toBe("none");
 
     // Pending status.
@@ -389,9 +396,12 @@ describe("Lore PR core (#Q5442)", () => {
       },
       { user: ctx.owner },
     );
-    coreRow = await probe.pullRequests.findOne({
-      where: { projectId: { eq: ctx.projectId }, number: { eq: 1 } },
-    });
+    coreRow = (
+      await ctrl.getCodePullRequest.fetch(
+        { params: { projectId: ctx.projectId, number: 1 } },
+        { user: ctx.owner },
+      )
+    ).data;
     expect(coreRow?.checks).toBe("pending");
 
     // Failing beats pending/passing and populates failingChecks.
@@ -406,9 +416,12 @@ describe("Lore PR core (#Q5442)", () => {
       },
       { user: ctx.owner },
     );
-    coreRow = await probe.pullRequests.findOne({
-      where: { projectId: { eq: ctx.projectId }, number: { eq: 1 } },
-    });
+    coreRow = (
+      await ctrl.getCodePullRequest.fetch(
+        { params: { projectId: ctx.projectId, number: 1 } },
+        { user: ctx.owner },
+      )
+    ).data;
     expect(coreRow?.checks).toBe("failing");
     expect(coreRow?.failingChecks).toHaveLength(1);
     expect(coreRow?.failingChecks?.[0]?.name).toBe("lint");
@@ -428,9 +441,12 @@ describe("Lore PR core (#Q5442)", () => {
       },
       { user: ctx.owner },
     );
-    coreRow = await probe.pullRequests.findOne({
-      where: { projectId: { eq: ctx.projectId }, number: { eq: 1 } },
-    });
+    coreRow = (
+      await ctrl.getCodePullRequest.fetch(
+        { params: { projectId: ctx.projectId, number: 1 } },
+        { user: ctx.owner },
+      )
+    ).data;
     expect(coreRow?.checks).toBe("passing");
     expect(coreRow?.failingChecks).toEqual([]);
 
@@ -467,17 +483,13 @@ describe("Lore PR core (#Q5442)", () => {
     ).rejects.toThrow(/agent job cannot merge pull requests/);
   });
 
-  it("executes FF and squash merges under lock, detects conflicts, refuses behind FF, and emits push/PR notifications", async ({
+  it("executes FF and squash merges under lock, detects conflicts, refuses behind FF, and emits push notifications", async ({
     expect,
   }) => {
     const { ctx, ctrl } = await setup({ connect: true });
-    const states = ctx.alepha.inject(PullRequestStateService);
-    const prChanges: PullRequestChange[] = [];
+    const pushes = ctx.alepha.inject(ForgePushWebhookService);
     const pushChanges: PushChange[] = [];
-    states.onPullRequest(async (change) => {
-      prChanges.push(change);
-    });
-    states.onPush(async (change) => {
+    pushes.onPush(async (change) => {
       pushChanges.push(change);
     });
 
@@ -498,8 +510,6 @@ describe("Lore PR core (#Q5442)", () => {
       },
       { user: ctx.owner },
     );
-    expect(prChanges.at(-1)?.actorId).toBe(ctx.owner.id);
-    expect(prChanges.at(-1)?.action).toBe("opened");
 
     // Wrong expectedHeadSha is refused (409).
     await expect(
@@ -788,12 +798,6 @@ describe("Lore PR core (#Q5442)", () => {
       },
       { user: ctx.owner },
     );
-    // Unconnected repo does not mirror into core pull_requests.
-    expect(
-      await probe.pullRequests.findMany({
-        where: { projectId: { eq: ctx.projectId } },
-      }),
-    ).toHaveLength(0);
 
     // Merging into a target project that already has a repo is refused.
     const busyTarget = await ctx.alepha

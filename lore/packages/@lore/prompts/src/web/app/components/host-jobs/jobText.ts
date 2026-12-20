@@ -1,5 +1,4 @@
-import type { LandingBatchSummary, PromptJobArg } from "@lore/core/schemas";
-import type { I18nProvider } from "alepha/react/i18n";
+import type { PromptJobArg } from "@lore/core/schemas";
 
 /**
  * A job's args as a person says them: `#Q12 Fix the cart`, a member by name.
@@ -21,35 +20,6 @@ export const argsText = (job: { args?: PromptJobArg[] }): string =>
  */
 export const jobPromptName = (name: string): string =>
   name === "land-pull-requests" ? "land" : name;
-
-/**
- * Concise summary of a `land` batch (#Q5393): `3 PRs (#142, #145, #148)`,
- * with skipped count when any source was skipped (`3 PRs (#142, #145, #148 · 1 skipped)`).
- */
-export const landingBatchSummaryText = (
-  summary: LandingBatchSummary | undefined,
-  tr: I18nProvider["tr"],
-): string => {
-  if (!summary || summary.total <= 0) return "";
-  const count = tr(
-    summary.total === 1
-      ? "jobs.landingBatch.prOne"
-      : "jobs.landingBatch.prMany",
-    { args: [String(summary.total)] },
-  );
-  const numbers = summary.numbers.map((n) => `#${n}`).join(", ");
-  const skipped =
-    summary.skipped > 0
-      ? tr(
-          summary.skipped === 1
-            ? "jobs.landingBatch.skippedOne"
-            : "jobs.landingBatch.skippedMany",
-          { args: [String(summary.skipped)] },
-        )
-      : "";
-  const details = [numbers, skipped].filter(Boolean).join(" · ");
-  return details ? `${count} (${details})` : count;
-};
 
 /**
  * `1 min 12 s`, `45 s`, `2 h 3 min`: the job events' own reading.

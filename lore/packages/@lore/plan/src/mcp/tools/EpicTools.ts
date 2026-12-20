@@ -1,4 +1,3 @@
-import { PullRequestStateService } from "@lore/core/api";
 import {
   ProjectController,
   ResourceRegistry,
@@ -44,7 +43,6 @@ import { pullRequestRefsOf } from "../schemas/pullRequestSchemas.ts";
  */
 export class EpicTools {
   protected readonly epicController = $inject(EpicController);
-  protected readonly pullRequestStates = $inject(PullRequestStateService);
   protected readonly reviewController = $inject(EpicReviewController);
   protected readonly reviewService = $inject(EpicReviewService);
   protected readonly links = $inject(ResourceLinkService);
@@ -133,13 +131,6 @@ export class EpicTools {
       });
       const folios = epic.folios;
 
-      // GitHub's state beside each record, from Lore's rows (#Q4367).
-      const prStates = await this.pullRequestStates
-        .statesFor(
-          epic.projectId,
-          (epic.pullRequests ?? []).map((pr) => pr.url),
-        )
-        .catch(() => []);
       return {
         id: epic.id,
         number: epic.number,
@@ -161,7 +152,7 @@ export class EpicTools {
           summary: folio.summary?.trim() ? folio.summary : undefined,
           updatedAt: folio.updatedAt ?? "",
         })),
-        pullRequests: pullRequestRefsOf(epic.pullRequests, prStates),
+        pullRequests: pullRequestRefsOf(epic.pullRequests),
         review: this.reviewBlock(epic.reviews),
       };
     },

@@ -435,10 +435,6 @@ export default {
   "project.reviewPolicy.risk.description":
     "High-risk quests (migrations, security, auth, billing, compliance) pause in Review; routine work goes straight to Landing.",
   "project.github.landNow": "Land now",
-  "project.github.landNow.busy":
-    "A batch is landing: Lore takes the next one once it ends.",
-  "project.github.landNow.busyPr":
-    "A batch is landing in pull request #$1: Lore takes the next one once it ends.",
   "project.github.disconnect.confirm": "Disconnect $1?",
   "project.github.defaultBranch": "Default branch $1",
   "project.github.connectedBy": "connected by $1",

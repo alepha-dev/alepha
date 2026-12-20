@@ -2,7 +2,6 @@ import {
   JobKeyService,
   LiveQuestRegistry,
   ProjectMembershipService,
-  PullRequestStateService,
 } from "@lore/core/api";
 import {
   AttachmentContentService,
@@ -105,7 +104,6 @@ export class QuestTools {
   protected readonly feedbackTriage = $inject(FeedbackTriageService);
   protected readonly membership = $inject(ProjectMembershipService);
   protected readonly usage = $inject(QuestUsageService);
-  protected readonly pullRequestStates = $inject(PullRequestStateService);
   protected readonly drafts = $inject(QuestDraftService);
   protected readonly jobKeys = $inject(JobKeyService);
   protected readonly epicRefs = $inject(EpicRefService);
@@ -1310,13 +1308,6 @@ export class QuestTools {
         size: file.size,
       }));
 
-      // GitHub's state beside each record, from Lore's rows (#Q4367).
-      const prStates = await this.pullRequestStates
-        .statesFor(quest.projectId, [
-          ...(quest.pullRequests ?? []).map((pr) => pr.url),
-          ...epicPullRequests.map((pr) => pr.url),
-        ])
-        .catch(() => []);
       return {
         id: quest.id,
         shortId: quest.shortId,
@@ -1348,12 +1339,12 @@ export class QuestTools {
         tags: quest.tags,
         dependsOn_shortId,
         commits: quest.commits ?? [],
-        pullRequests: pullRequestRefsOf(quest.pullRequests, prStates),
+        pullRequests: pullRequestRefsOf(quest.pullRequests),
         // The epic's, when the quest has none of its own (#Q3707): the
         // epic's one pull request is recorded once, not on every quest.
         ...(!quest.pullRequests?.length && epicPullRequests.length
           ? {
-              epicPullRequests: pullRequestRefsOf(epicPullRequests, prStates),
+              epicPullRequests: pullRequestRefsOf(epicPullRequests),
             }
           : {}),
         attachments,

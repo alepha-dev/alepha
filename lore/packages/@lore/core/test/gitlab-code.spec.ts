@@ -23,6 +23,10 @@ import { LoreCoreApi } from "../src/api/index.ts";
 import { GitLabDeliveryJobs } from "../src/api/jobs/GitLabDeliveryJobs.ts";
 import { AccountService } from "../src/api/services/AccountService.ts";
 import { CodeForgeRegistry } from "../src/api/services/CodeForgeRegistry.ts";
+import {
+  ForgePushWebhookService,
+  type PushChange,
+} from "../src/api/services/ForgePushWebhookService.ts";
 import type {
   GitHubHttpRequest,
   GitHubHttpResponse,
@@ -34,10 +38,6 @@ import { GitLabCodeForgeProvider } from "../src/api/services/GitLabCodeForgeProv
 import { GitLabDeliveryService } from "../src/api/services/GitLabDeliveryService.ts";
 import { GitLabTransport } from "../src/api/services/GitLabTransport.ts";
 import { ProjectRepositoryService } from "../src/api/services/ProjectRepositoryService.ts";
-import {
-  type PushChange,
-  PullRequestStateService,
-} from "../src/api/services/PullRequestStateService.ts";
 import {
   CoreTestEntities,
   createTestMember,
@@ -221,7 +221,7 @@ const setup = async () => {
     dns: alepha.inject(SpecResolver),
     addresses: alepha.inject(GitLabAddressPolicy),
     deliveries: alepha.inject(GitLabDeliveryService),
-    states: alepha.inject(PullRequestStateService),
+    pushes: alepha.inject(ForgePushWebhookService),
     repositories: alepha.inject(ProjectRepositoryService),
   };
 };
@@ -852,120 +852,19 @@ describe("gitlab webhooks", () => {
     expect(await ctx.rows.deliveries.findMany({})).toHaveLength(0);
   });
 
-  it("records a merge request as the project's pull request, once per delivery", async ({
+  it("stores a merge request delivery and drops it: Lore lands no pull request (#E246)", async ({
     expect,
   }) => {
     const { ctx, secret, hookId } = await connected();
-    const uuid = crypto.randomUUID();
-    const first = await post(ctx, hookId, {
+    const answer = await post(ctx, hookId, {
       event: "Merge Request Hook",
       body: mergeRequest(),
       token: secret,
-      uuid,
     });
-    expect(first.status).toBe(202);
-    const again = await post(ctx, hookId, {
-      event: "Merge Request Hook",
-      body: mergeRequest(),
-      token: secret,
-      uuid,
-    });
-    expect(again.status).toBe(200);
-    const deliveries = await settled(ctx);
-    expect(deliveries.map((it) => it.status)).toEqual(["handled"]);
-    const [pr] = await ctx.rows.pullRequests.findMany({});
-    expect(pr).toMatchObject({
-      projectId: ctx.home.id,
-      codeProvider: "gitlab",
-      baseUrl: "https://gitlab.com",
-      repositoryId: 101,
-      repository: "acme/dept/team/app",
-      number: 7,
-      externalId: 55_001,
-      title: "Fix the login #Q12",
-      url: "https://gitlab.com/acme/dept/team/app/-/merge_requests/7",
-      headRef: "lore/q12",
-      headSha: "a".repeat(40),
-      baseRef: "main",
-      state: "open",
-      authorLogin: "dev",
-    });
-
-    // An approval moves its review; a merge closes it as merged.
-    await post(ctx, hookId, {
-      event: "Merge Request Hook",
-      body: mergeRequest({
-        action: "approved",
-        updated_at: "2026-12-15 10:05:00 UTC",
-      }),
-      token: secret,
-    });
-    await post(ctx, hookId, {
-      event: "Merge Request Hook",
-      body: mergeRequest({
-        action: "merge",
-        state: "merged",
-        updated_at: "2026-12-15 10:10:00 UTC",
-      }),
-      token: secret,
-    });
-    await settled(ctx);
-    const [merged] = await ctx.rows.pullRequests.findMany({});
-    expect(merged).toMatchObject({ review: "approved", state: "merged" });
-    expect(await ctx.rows.pullRequests.findMany({})).toHaveLength(1);
-  });
-
-  it("moves the review only when the rules are met by a member who may push, and takes it back", async ({
-    expect,
-  }) => {
-    const { ctx, secret, hookId } = await connected();
-    const send = async (action: string, actor: number, minute: number) => {
-      await post(ctx, hookId, {
-        event: "Merge Request Hook",
-        body: mergeRequest(
-          {
-            action,
-            updated_at: `2026-12-15 10:${String(minute).padStart(2, "0")}:00 UTC`,
-          },
-          actor,
-        ),
-        token: secret,
-      });
-      await settled(ctx);
-      return (await ctx.rows.pullRequests.findMany({}))[0].review;
-    };
-    expect(await send("open", 901, 0)).not.toBe("approved");
-    // One approval among several required, and a reporter's, do not count.
-    expect(await send("approval", 901, 1)).not.toBe("approved");
-    expect(await send("approved", 902, 2)).not.toBe("approved");
-    expect(await send("approved", 901, 3)).toBe("approved");
-    expect(await send("unapproved", 901, 4)).toBe("none");
-  });
-
-  it("records a fork's merge request branch as the fork's", async ({
-    expect,
-  }) => {
-    const { ctx, secret, hookId } = await connected();
-    await post(ctx, hookId, {
-      event: "Merge Request Hook",
-      body: mergeRequest(
-        {
-          iid: 8,
-          id: 55_002,
-          author_id: 902,
-          source_project_id: 999,
-          source: { path_with_namespace: "someone/app" },
-        },
-        902,
-      ),
-      token: secret,
-    });
-    await settled(ctx);
-    const [pr] = await ctx.rows.pullRequests.findMany({});
-    expect(pr).toMatchObject({
-      number: 8,
-      headRef: "someone/app:lore/q12",
-    });
+    expect(answer.status).toBe(202);
+    const [delivery] = await settled(ctx);
+    expect(delivery).toMatchObject({ status: "dropped" });
+    expect(await ctx.rows.pullRequests.findMany({})).toHaveLength(0);
   });
 
   it("hands a push's commits to the commit trail, and dedupes by the body without an event uuid", async ({
@@ -973,7 +872,7 @@ describe("gitlab webhooks", () => {
   }) => {
     const { ctx, secret, hookId } = await connected();
     const pushes: PushChange[] = [];
-    ctx.states.onPush(async (change) => {
+    ctx.pushes.onPush(async (change) => {
       pushes.push(change);
     });
     const body = {
@@ -1006,7 +905,7 @@ describe("gitlab webhooks", () => {
   it("retries a failed delivery from the sweep", async ({ expect }) => {
     const { ctx, secret, hookId } = await connected();
     let fail = true;
-    ctx.states.onPush(async () => {
+    ctx.pushes.onPush(async () => {
       if (fail) throw new AlephaError("listener broke");
     });
     await post(ctx, hookId, {
@@ -1023,7 +922,7 @@ describe("gitlab webhooks", () => {
     expect(done.payload).toBeUndefined();
   });
 
-  it("sweeps 30 deliveries (merge requests included) with no db.repeated-query (#Q5351)", async ({
+  it("sweeps 30 deliveries (merge requests dropped) with no db.repeated-query (#Q5351)", async ({
     expect,
   }) => {
     const alepha = Alepha.create({
@@ -1129,8 +1028,18 @@ describe("gitlab webhooks", () => {
       violations.expectNone("db.repeated-query");
       expect(connectionLookups).toBe(1);
       const settled = await rows.deliveries.findMany({});
-      expect(settled.every((row) => row.status === "handled")).toBe(true);
-      expect(await rows.pullRequests.findMany({})).toHaveLength(15);
+      expect(
+        settled.map((row) =>
+          row.event === "Push Hook" ? row.status : `mr:${row.status}`,
+        ),
+      ).toEqual(
+        expect.arrayContaining(
+          Array.from({ length: 15 }, () => "mr:dropped").concat(
+            Array.from({ length: 15 }, () => "handled"),
+          ),
+        ),
+      );
+      expect(await rows.pullRequests.findMany({})).toHaveLength(0);
     } finally {
       await alepha.stop();
     }

@@ -1,6 +1,6 @@
 import { DialogProvider } from "@alepha/ui";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
-import { currentProjectAtom, I18n, ResourceRailRegistry } from "@lore/core/web";
+import { currentProjectAtom, I18n } from "@lore/core/web";
 import {
   cleanup,
   fireEvent,
@@ -17,7 +17,6 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { $page, AlephaReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
-import { ListChecks } from "lucide-react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
 import type { CodePullRequestDetail } from "../../../../../api/schemas/codePullRequestDetailSchema.ts";
@@ -28,7 +27,6 @@ import CodePullRequestsPage from "./CodePullRequestsPage.tsx";
 
 const HEAD_SHA = "b".repeat(40);
 const OLD_SHA = "a".repeat(40);
-const JOB_ID = "11111111-1111-4111-8111-111111111111";
 
 const samplePr: CodePullRequestDetail = {
   id: "22222222-2222-4222-8222-222222222222",
@@ -168,36 +166,6 @@ class FakeLinkProvider extends LinkProvider {
           },
         ],
       }),
-      getPullRequestCarriers: async () => ({
-        items: [
-          {
-            url: samplePr.url,
-            quests: [
-              { number: 5445, title: "Lore PR web UI", status: "in_progress" },
-            ],
-            epics: [{ number: 225, title: "Lore PR", status: "in_progress" }],
-          },
-        ],
-      }),
-      listPullRequestJobs: async () => ({
-        items: [
-          {
-            id: JOB_ID,
-            status: "succeeded",
-            prompt: "work-quest",
-            turns: 12,
-            inputTokens: 45000,
-            outputTokens: 3200,
-            costUsd: 0.42,
-            queuedAt: "2026-12-18T11:50:00.000Z",
-          },
-        ],
-      }),
-      getLanding: async () => ({ open: false }),
-      landProjectPullRequest: async (input: unknown) => {
-        calls.push(["landProjectPullRequest", input]);
-        return { status: "started", jobId: JOB_ID };
-      },
       createCodePullRequestComment: async (input: unknown) => {
         calls.push(["createCodePullRequestComment", input]);
         return samplePr.comments[1];
@@ -290,17 +258,6 @@ const bootApp = async (): Promise<Alepha> => {
     .with(TestRoutes);
   alepha.inject(I18n);
   alepha.inject(BuildI18n);
-  alepha.inject(ResourceRailRegistry).register({
-    resource: "pull-request",
-    key: "requirements",
-    order: 40,
-    labelKey: "code.pr.rail.linked",
-    icon: ListChecks,
-    useValue: (subject) =>
-      subject.epicNumbers?.includes(225) ? (
-        <span data-testid="pr-rail-req-slot">#S12</span>
-      ) : undefined,
-  });
   await alepha.start();
   await alepha.inject(I18nProvider).setLang("en");
   alepha.store.set(currentProjectAtom, {
@@ -348,7 +305,7 @@ describe("Lore PR web UI (#Q5445)", () => {
     alepha = undefined;
   });
 
-  it("renders PR list with linked quest/epic pills, badges, and New PR sheet in light and dark themes", async ({
+  it("renders PR list with badges and New PR sheet in light and dark themes", async ({
     expect,
   }) => {
     alepha = await bootApp();
@@ -365,8 +322,6 @@ describe("Lore PR web UI (#Q5445)", () => {
       expect(
         await screen.findByText("Add Lore PR web UI (#Q5445)"),
       ).toBeTruthy();
-      expect(await screen.findByText("#Q5445")).toBeTruthy();
-      expect(screen.getByText("#E225")).toBeTruthy();
       expect(screen.getByTestId("pr-checks-badge")).toBeTruthy();
       expect(screen.getByTestId("pr-review-badge")).toBeTruthy();
       expect(screen.getByTestId("pr-list-new")).toBeTruthy();
@@ -374,7 +329,7 @@ describe("Lore PR web UI (#Q5445)", () => {
     }
   });
 
-  it("renders PR detail tabs, inline comments, agent-native rail, Land this PR, and merge warning", async ({
+  it("renders PR detail tabs, inline comments and merge warning", async ({
     expect,
   }) => {
     alepha = await bootApp();
@@ -387,21 +342,9 @@ describe("Lore PR web UI (#Q5445)", () => {
       </AlephaContext.Provider>,
     );
 
-    // Overview tab & agent-native rail
+    // Overview tab
     expect(await screen.findByTestId("pr-overview-tab")).toBeTruthy();
     expect(screen.getByTestId("pr-comment-outdated")).toBeTruthy();
-    expect(await screen.findByTestId("pr-rail-linked")).toBeTruthy();
-    expect(await screen.findByTestId("pr-rail-jobs")).toBeTruthy();
-    expect(await screen.findByTestId("pr-rail-req-slot")).toBeTruthy();
-    expect(screen.getByTestId("pr-rail-statuses")).toBeTruthy();
-
-    // Land this PR trigger
-    fireEvent.click(await screen.findByTestId("pr-rail-land"));
-    await waitFor(() => {
-      expect(calls.some(([name]) => name === "landProjectPullRequest")).toBe(
-        true,
-      );
-    });
 
     // Merge dialog shows checks warning banner when failing
     fireEvent.click(screen.getByTestId("pr-action-merge"));

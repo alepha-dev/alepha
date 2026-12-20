@@ -5,7 +5,6 @@ import {
   JobSessions,
   ProjectSecurityService,
   PromptRegistry,
-  PullRequestStateService,
 } from "@lore/core/api";
 import { HOST_JOB_TERMINAL, hostJobs } from "@lore/core/schemas";
 import { $inject } from "alepha";
@@ -28,7 +27,6 @@ export class PromptJobSessionBridge implements JobSessionPromptBridge {
   protected readonly registry = $inject(PromptRegistry);
   protected readonly runs = $inject(PromptRunService);
   protected readonly agentRuns = $inject(AgentRunService);
-  protected readonly pullRequests = $inject(PullRequestStateService);
   protected readonly projectSecurity = $inject(ProjectSecurityService);
   protected readonly jobs = $repository(hostJobs);
 
@@ -61,24 +59,6 @@ export class PromptJobSessionBridge implements JobSessionPromptBridge {
       throw new BadRequestError(
         `Job ${job.id} is still ${job.status}: wait for it to finish before resuming`,
       );
-    }
-
-    // Refuse cleanly when the write branch's pull request was already merged
-    // or closed (#E236 Review Decision 4).
-    const row = await this.jobs.findOne({ where: { id: { eq: job.id } } });
-    if (row && row.input.source?.mode === "write" && row.input.source.branch) {
-      const prs = (await this.pullRequests.ofJobs([row])).get(row.id) ?? [];
-      if (
-        prs.length > 0 &&
-        prs.every((pr) => pr.state === "merged" || pr.state === "closed")
-      ) {
-        const stateLabel = prs.every((pr) => pr.state === "merged")
-          ? "merged"
-          : "closed";
-        throw new BadRequestError(
-          `Cannot resume this Job session: branch "${row.input.source.branch}" was already ${stateLabel}. Start a new prompt run instead.`,
-        );
-      }
     }
 
     const hitContextLimit = ContextLimitContinuation.isContextLimitFailure(job);

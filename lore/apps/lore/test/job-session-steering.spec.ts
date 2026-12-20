@@ -309,7 +309,7 @@ describe("Job Session Live Steering & Resume (#E236, #Q5598)", () => {
     ).rejects.toThrow(/not found/i);
   });
 
-  it("resumes succeeded and context-limit-failed Job sessions in the same room, refuses merged write branches, and threads ContextLimitContinuation", async ({
+  it("resumes succeeded and context-limit-failed Job sessions in the same room, and threads ContextLimitContinuation", async ({
     expect,
   }) => {
     const prompts = w.alepha.inject(PromptController);
@@ -476,81 +476,5 @@ describe("Job Session Live Steering & Resume (#E236, #Q5598)", () => {
     const autoJobId = autoOut.jobId!;
     const roomAfterAuto = await w.repos.chatRooms.getById(roomId);
     expect(roomAfterAuto.hostJobId).toBe(autoJobId);
-
-    // End job #4 cleanly and mark a merged write PR on its branch -> reply is refused & rolled back!
-    await jobsService.pump(w.hostId);
-    const job4Dispatched = await w.repos.jobs.getById(autoJobId);
-    await ackMachineCommand(w.alepha, w.machineId, {
-      id: job4Dispatched.commandId!,
-      status: "running",
-    });
-    await endTestJob(w.alepha, w.machineId, job4Dispatched.commandId!, {
-      status: "done",
-      exitCode: 0,
-      result: "PR merged.",
-    });
-    await jobSessions.settled();
-
-    const mergedBranch = "lore/job-merged-branch";
-    await w.repos.repositories.create({
-      projectId: w.projectId,
-      codeProvider: "github",
-      baseUrl: "https://github.com",
-      installationId: 42,
-      repositoryId: 101,
-      owner: "acme",
-      name: "repo",
-      fullPath: "acme/repo",
-      defaultBranch: "main",
-      connectedBy: w.owner.id,
-      connectedAt: "2026-12-01T10:00:00.000Z",
-    });
-    await w.repos.jobs.updateById(autoJobId, {
-      input: {
-        ...job4Dispatched.input,
-        source: {
-          mode: "write",
-          branch: mergedBranch,
-        },
-      },
-    });
-    await w.repos.pullRequests.create({
-      projectId: w.projectId,
-      codeProvider: "github",
-      baseUrl: "https://github.com",
-      repositoryId: 101,
-      repository: "acme/repo",
-      externalId: 9901,
-      number: 901,
-      title: "Merged PR",
-      url: "https://github.com/acme/repo/pull/901",
-      headRef: mergedBranch,
-      baseRef: "main",
-      headSha: "b".repeat(40),
-      state: "merged",
-      checks: "passing",
-      review: "approved",
-      mergeableState: "clean",
-      mergedAt: "2026-12-18T10:30:00.000Z",
-    });
-
-    const msgCountBefore = (
-      await w.repos.chatMessages.findMany({ where: { roomId: { eq: roomId } } })
-    ).length;
-
-    await expect(
-      assistant.sendAssistantMessage.run(
-        {
-          params: { projectId: w.projectId },
-          body: { roomId, body: "Try replying after PR merged" },
-        },
-        { user: w.owner },
-      ),
-    ).rejects.toThrow(/already merged/i);
-
-    const msgCountAfter = (
-      await w.repos.chatMessages.findMany({ where: { roomId: { eq: roomId } } })
-    ).length;
-    expect(msgCountAfter).toBe(msgCountBefore);
   });
 });

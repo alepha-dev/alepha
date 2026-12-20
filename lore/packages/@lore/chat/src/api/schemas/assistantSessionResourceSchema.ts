@@ -98,16 +98,6 @@ export const assistantSessionResourceSchema = z.object({
        * (for read-only viewer messaging, #E236, #Q5598).
        */
       steerPermission: z.text().optional(),
-      pullRequests: z
-        .array(
-          z.object({
-            number: z.integer(),
-            title: z.text({ size: "rich" }),
-            url: z.text({ size: "rich" }),
-            state: z.text(),
-          }),
-        )
-        .optional(),
     })
     .optional(),
 });

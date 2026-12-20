@@ -1,7 +1,6 @@
 import {
   LoreCoreApi,
   ProjectController,
-  PullRequestController,
   ResourceLinkService,
   ResourceRegistry,
   SearchController,
@@ -80,7 +79,7 @@ describe("#PR<id> typed reference, graph links, and Spotlight search (#Q5696)", 
     );
   });
 
-  it("resolves [[#PR<id>]] into folio_links, searches by #PR42 and bare 42 gated on code:read, and serves ref endpoints", async ({
+  it("resolves [[#PR<id>]] into folio_links, searches by #PR42 and bare 42 gated on code:read", async ({
     expect,
   }) => {
     const owner = await makeUser();
@@ -211,55 +210,6 @@ describe("#PR<id> typed reference, graph links, and Spotlight search (#Q5696)", 
       )
     ).data;
     expect(restrictedSearch.hits).toEqual([]);
-
-    // PullRequestController ref endpoints deny the restricted rank on Lore Git
-    const prCtrl = alepha.inject(PullRequestController);
-    const restrictedList = (
-      await prCtrl.listPullRequestRefs.fetch(
-        { params: { projectId: project.id }, query: {} },
-        { user: restricted },
-      )
-    ).data;
-    expect(restrictedList).toEqual([]);
-    await expect(
-      prCtrl.getPullRequestRef.fetch(
-        { params: { projectId: project.id, number: 42 } },
-        { user: restricted },
-      ),
-    ).rejects.toThrow(/Pull request not found/);
-
-    // Owner with `code:read` succeeds
-    const pickerList = (
-      await prCtrl.listPullRequestRefs.fetch(
-        { params: { projectId: project.id }, query: {} },
-        { user: owner },
-      )
-    ).data;
-    expect(pickerList).toHaveLength(1);
-    expect(pickerList[0]).toMatchObject({
-      number: 42,
-      title: "Add typed PR references",
-      state: "open",
-      checks: "passing",
-      review: "approved",
-      codeProvider: "lore",
-    });
-
-    const byNumbers = (
-      await prCtrl.listPullRequestRefs.fetch(
-        { params: { projectId: project.id }, query: { numbers: "42,999" } },
-        { user: owner },
-      )
-    ).data;
-    expect(byNumbers.map((r) => r.number)).toEqual([42]);
-
-    const single = (
-      await prCtrl.getPullRequestRef.fetch(
-        { params: { projectId: project.id, number: 42 } },
-        { user: owner },
-      )
-    ).data;
-    expect(single.title).toBe("Add typed PR references");
   });
 
   it("finds connected GitHub pull requests in ⌘K and ref endpoints even when build capability is off", async ({

@@ -7,14 +7,13 @@ import type { UserAccountToken } from "alepha/security";
 import { projects } from "../entities/projects.ts";
 import type { AccountQuotaWindow } from "../schemas/accountQuotaWindowSchema.ts";
 import type { HostJobToolQuota } from "../schemas/hostInventoryJobsSchema.ts";
-import { JOB_MERGE_POLICY_DEFAULT } from "../schemas/jobMergePolicy.ts";
 import type { ProjectStatusBar } from "../schemas/projectStatusBarSchema.ts";
 import { AccountService } from "./AccountService.ts";
 import { AgentAccountService } from "./AgentAccountService.ts";
 import { AgentJobs } from "./AgentJobs.ts";
 import { HostJobs } from "./HostJobs.ts";
-import { JobPullRequestLander } from "./JobPullRequestLander.ts";
 import { JobSessions } from "./JobSessions.ts";
+import { Lander } from "./Lander.ts";
 import { MachineConsoleService } from "./MachineConsoleService.ts";
 import { ProjectSecurityService } from "./ProjectSecurityService.ts";
 import { PromptRegistry } from "./PromptRegistry.ts";
@@ -32,7 +31,7 @@ import { QualityService } from "./QualityService.ts";
  */
 export class ProjectStatusBarService {
   protected readonly projects = $repository(projects);
-  protected readonly lander = $inject(JobPullRequestLander);
+  protected readonly lander = $inject(Lander);
   protected readonly jobSessions = $inject(JobSessions);
   protected readonly agentJobs = $inject(AgentJobs);
   protected readonly promptRegistry = $inject(PromptRegistry);
@@ -74,11 +73,10 @@ export class ProjectStatusBarService {
     const hasPrompts = capabilityRows.some((row) => row.key === "prompts");
     const reportsRow = capabilityRows.find((row) => row.key === "reports");
     const hasQualityOption = Boolean(reportsRow?.options?.quality);
-    const mergePolicy = project.jobMergePolicy ?? JOB_MERGE_POLICY_DEFAULT;
 
     const [landingSlice, quotaSlice, machineSlice, coverageSlice] =
       await Promise.all([
-        this.landingOf(projectId, canMachineRead, hasPrompts, mergePolicy),
+        this.landingOf(projectId, canMachineRead, hasPrompts),
         this.agentQuotaOf(
           projectId,
           project.defaultMachineId ?? undefined,
@@ -100,7 +98,6 @@ export class ProjectStatusBarService {
     projectId: number,
     canMachineRead: boolean,
     hasPrompts: boolean,
-    mergePolicy: string,
   ): Promise<ProjectStatusBar["landing"]> {
     const [branches, job] = await Promise.all([
       this.lander.landingBranches(projectId),
@@ -113,10 +110,9 @@ export class ProjectStatusBarService {
     const mayLand =
       canMachineRead &&
       hasPrompts &&
-      mergePolicy !== "review" &&
       branches.length > 0 &&
       !job &&
-      Boolean(this.promptRegistry.get(JobPullRequestLander.LANDING_PROMPT));
+      Boolean(this.promptRegistry.get(Lander.LANDING_PROMPT));
     const canLand =
       mayLand &&
       (await this.agentJobs.choices(projectId).catch(() => [])).length > 0;

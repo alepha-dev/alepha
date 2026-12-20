@@ -10,7 +10,6 @@ import {
   resolveActivityDetails,
 } from "../../project/activity/ActivityDetails.tsx";
 import { activityResourceLabel } from "../../project/activity/activityResourceLabel.ts";
-import DashboardTileRowAction from "./DashboardTileRowAction.tsx";
 import {
   DASHBOARD_FILL_CLASS,
   DASHBOARD_PILL_CLASS,
@@ -167,30 +166,20 @@ const DashboardTileRow = (props: DashboardTileRowProps) => {
 
   if (!link) {
     return (
-      <li
-        data-testid="tile-row"
-        className={row.action ? "flex items-center gap-1" : undefined}
-      >
-        <div className={cn(row.action && "min-w-0 flex-1", activity && "px-1")}>
+      <li data-testid="tile-row">
+        <div className={cn(activity && "px-1")}>
           <div className={className}>{content}</div>
           {excerpt}
         </div>
-        {row.action && <DashboardTileRowAction action={row.action} />}
       </li>
     );
   }
 
   return (
-    <li
-      data-testid="tile-row"
-      className={row.action ? "flex items-center gap-1" : undefined}
-    >
+    <li data-testid="tile-row">
       <button
         type="button"
-        className={cn(
-          "hover:bg-hover-weak block rounded px-1",
-          row.action ? "min-w-0 flex-1" : "w-full",
-        )}
+        className="hover:bg-hover-weak block w-full rounded px-1"
         onClick={() =>
           void router.push(link.route, {
             params: link.params,
@@ -201,7 +190,6 @@ const DashboardTileRow = (props: DashboardTileRowProps) => {
         <span className={className}>{content}</span>
         {excerpt}
       </button>
-      {row.action && <DashboardTileRowAction action={row.action} />}
     </li>
   );
 };
