@@ -16,6 +16,7 @@ import {
   JOB_MERGE_POLICY_DEFAULT,
   type JobMergePolicy,
 } from "../schemas/jobMergePolicy.ts";
+import { isQuestFlowProject } from "../schemas/landingMode.ts";
 import type { LandingBatchSummary } from "../schemas/landingBatchSummarySchema.ts";
 import type { LandingBatchView } from "../schemas/landingBatchViewSchema.ts";
 import { AgentJobs } from "./AgentJobs.ts";
@@ -310,7 +311,7 @@ export class JobPullRequestLander {
     const project = await this.projects.findOne({
       where: { id: { eq: projectId } },
     });
-    if (project?.repositoryProvider !== "lore" || project.jobsFrozenAt) {
+    if (!isQuestFlowProject(project) || project?.jobsFrozenAt) {
       return false;
     }
     const branches = await this.questFlowBranchDiscoverer(projectId);

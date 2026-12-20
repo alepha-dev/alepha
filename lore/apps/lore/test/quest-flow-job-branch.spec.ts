@@ -116,5 +116,27 @@ describe("Quest Flow: Lore Git agent write-job branch naming (#E243, #Q5738)", (
       mode: "write",
       branch: "lore/q42",
     });
+
+    // 3. GitHub with landingMode="quest" -> q/42 and e/7 (#E244, #Q5750)
+    await probe.projects.updateById(project.id, {
+      repositoryProvider: "github",
+      repositoryUrl: "https://github.com/acme/app",
+      landingMode: "quest",
+    });
+    const ghQuestFlow = await jobs.start({
+      projectId: project.id,
+      subjectType: "quest",
+      subjectId: "42",
+      prompt: "Work on Q42 in Quest Flow",
+      questNumber: 42,
+      source: { mode: "write" },
+      agent: "claude",
+      startedBy: user.id,
+    });
+    const ghQuestFlowRow = await probe.jobs.getById(ghQuestFlow.id);
+    expect(ghQuestFlowRow.input.source).toMatchObject({
+      mode: "write",
+      branch: "q/42",
+    });
   });
 });

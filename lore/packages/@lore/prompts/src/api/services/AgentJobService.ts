@@ -28,6 +28,7 @@ import {
   DEFAULT_AGENT,
   type HostJobSource,
   isGitHubRepository,
+  isQuestFlowProject,
   jobRepositoryOf,
   type JobMergePolicy,
   projects,
@@ -188,18 +189,18 @@ export class AgentJobService {
       request.lane === "chat"
         ? undefined
         : await this.projectOf(request.projectId);
-    const isLoreGit = projectForPreamble?.repositoryProvider === "lore";
+    const isQuestFlow = isQuestFlowProject(projectForPreamble);
     if (
       source.mode === "write" &&
       !source.branch &&
       !source.ref?.startsWith("pull/")
     ) {
-      if (isLoreGit && request.epicNumber !== undefined) {
+      if (isQuestFlow && request.epicNumber !== undefined) {
         source.branch = questFlowBranchOf({
           kind: "epic",
           number: request.epicNumber,
         });
-      } else if (isLoreGit && this.oneQuest(request) !== undefined) {
+      } else if (isQuestFlow && this.oneQuest(request) !== undefined) {
         source.branch = questFlowBranchOf({
           kind: "quest",
           shortId: request.questNumber!,

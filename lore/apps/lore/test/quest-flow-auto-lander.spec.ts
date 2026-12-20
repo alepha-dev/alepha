@@ -67,14 +67,9 @@ describe("Quest Flow: auto-trigger Lander for Lore Git landing branches (#E243, 
       repositoryUrl: "https://lore.example/p/app.git",
     });
 
-    // Stub branch checker so q/1 is treated as an unmerged Lore Git branch
+    // Stub branch checker so q/1 is treated as an unmerged Quest Flow branch
     const gitBranches = alepha.inject(GitBranchRegistry);
-    // Replace BuildGitBranchChecker's registered checker for this test
-    (
-      gitBranches as unknown as {
-        checker?: (p: number, b: string) => Promise<boolean>;
-      }
-    ).checker = async (p, b) => p === projectId && b === "q/1";
+    gitBranches.register(async (p, b) => p === projectId && b === "q/1");
 
     const quests = alepha.inject(QuestController);
     const lander = alepha.inject(JobPullRequestLander);
@@ -124,5 +119,15 @@ describe("Quest Flow: auto-trigger Lander for Lore Git landing branches (#E243, 
       landingDueAt: null as never,
     });
     expect(await lander.arm(projectId)).toBe(false);
+
+    // GitHub project with landingMode="quest" also arms Lander for Quest Flow branches (#E244, #Q5750).
+    await probe.projects.updateById(projectId, {
+      repositoryProvider: "github",
+      repositoryUrl: "https://github.com/acme/app",
+      landingMode: "quest",
+      jobMergePolicy: null as never,
+      landingDueAt: null as never,
+    });
+    expect(await lander.arm(projectId)).toBe(true);
   });
 });
