@@ -385,6 +385,132 @@ describe("AgentsSidebar (#Q5590)", () => {
     ).toBeTruthy();
   });
 
+  it("pins an unpinned session and unpins a pinned one on middle click, without opening either (#Q5760)", async ({
+    expect,
+  }) => {
+    const now = new Date();
+    const pinCalls: Array<{ roomId: string; pinned: boolean }> = [];
+    const opened: string[] = [];
+    const items: AgentSessionListItem[] = [
+      makeItem("00000000-0000-4000-8000-000000000031", now, {
+        title: "Pinned one",
+        pinned: true,
+        pinnedAt: now.toISOString(),
+      }),
+      makeItem("00000000-0000-4000-8000-000000000032", now, {
+        title: "Unpinned one",
+      }),
+    ];
+
+    class FakeLinkProvider extends LinkProvider {
+      override client(): any {
+        return virtualClientFake({
+          listAssistantConversations: async () => ({
+            items,
+            hasMore: false,
+          }),
+          setAssistantConversationPinned: async (args: {
+            params: { roomId: string };
+            body: { pinned: boolean };
+          }) => {
+            pinCalls.push({
+              roomId: args.params.roomId,
+              pinned: args.body.pinned,
+            });
+            return { id: args.params.roomId, pinned: args.body.pinned };
+          },
+        });
+      }
+    }
+
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(Routes);
+    alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({ capabilities: ["chat"] }),
+    );
+    publishAssistantRuntime({
+      project: { id: 1, slug: "acme", title: "Acme" },
+      available: true,
+      chatAllowed: true,
+      jobsAllowed: false,
+      agents: [],
+      selectedAgent: undefined,
+      selectAgent: () => {},
+      syncAgentForConversation: () => {},
+      chat: { loading: false } as never,
+      effectiveSource: "read",
+      restarting: false,
+      inspectorOpen: true,
+      setInspectorOpen: () => {},
+      toggleInspector: () => {},
+      focusStep: () => {},
+      panelKey: 0,
+      title: "Lore",
+      panelProps: {} as never,
+      expandedEmptyHero: null,
+      renderMessageActions: () => null,
+      onRestartWarmSession: () => {},
+      onNewSession: () => {},
+      onOpenConversation: (id) => opened.push(id),
+    });
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <SidebarProvider>
+          <AgentsSidebar />
+        </SidebarProvider>
+      </AlephaContext.Provider>,
+    );
+
+    const row = async (title: string) =>
+      (await screen.findByText(title)).closest("button")!;
+
+    // The mouse down is cancelled: no autoscroll starts.
+    expect(fireEvent.mouseDown(await row("Unpinned one"), { button: 1 })).toBe(
+      false,
+    );
+    fireEvent(
+      await row("Unpinned one"),
+      new MouseEvent("auxclick", {
+        bubbles: true,
+        cancelable: true,
+        button: 1,
+      }),
+    );
+    await waitFor(() => {
+      expect(pinCalls).toEqual([
+        { roomId: "00000000-0000-4000-8000-000000000032", pinned: true },
+      ]);
+    });
+
+    fireEvent(
+      await row("Pinned one"),
+      new MouseEvent("auxclick", {
+        bubbles: true,
+        cancelable: true,
+        button: 1,
+      }),
+    );
+    await waitFor(() => {
+      expect(pinCalls).toEqual([
+        { roomId: "00000000-0000-4000-8000-000000000032", pinned: true },
+        { roomId: "00000000-0000-4000-8000-000000000031", pinned: false },
+      ]);
+    });
+    expect(opened).toEqual([]);
+  });
+
   it("shows empty Pinned Drop here target during drag and pins on drop (#Q5609)", async ({
     expect,
   }) => {

@@ -801,6 +801,18 @@ const AgentsSidebar = () => {
               data-warm={conversation.warm ? "true" : "false"}
               data-pinned={conversation.pinned ? "true" : "false"}
               onClick={() => handleOpenConversation(conversation.id)}
+              // Middle click pins or unpins the row (#Q5760), never opens it.
+              // Its mouse down is cancelled so the browser starts no
+              // autoscroll; a pin already in flight ignores it.
+              onMouseDown={(event) => {
+                if (event.button === 1) event.preventDefault();
+              }}
+              onAuxClick={(event) => {
+                if (event.button !== 1) return;
+                event.preventDefault();
+                if (pinning || isEditing) return;
+                togglePin(conversation, !conversation.pinned);
+              }}
               onDoubleClick={
                 canRename
                   ? (event) => {
