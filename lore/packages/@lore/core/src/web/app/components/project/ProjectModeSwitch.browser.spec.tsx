@@ -73,6 +73,12 @@ class ModeRoutes {
   });
 }
 
+const HREFS = {
+  project: "/acme/quests",
+  chat: "/acme/chat/general",
+  agents: "/acme/agents",
+};
+
 describe("Project sidebar modes (#Q5577)", () => {
   beforeAll(() => {
     setupJsdomMocks();
@@ -276,6 +282,7 @@ describe("Project sidebar modes (#Q5577)", () => {
               modes={modes}
               activeMode={SETTINGS_MODE_KEY}
               context={ctx}
+              hrefs={HREFS}
               onSelect={(mode) => selected.push(mode)}
             />
           </SidebarProvider>
@@ -285,17 +292,19 @@ describe("Project sidebar modes (#Q5577)", () => {
 
     const seg = screen.getByTestId("project-mode-switch");
     expect(seg.querySelector('[data-slot="segmented-thumb"]')).toBeNull();
-    const radios = screen.getAllByRole("radio");
+    const radios = Array.from(
+      seg.querySelectorAll<HTMLElement>('[data-slot="segmented-item"]'),
+    );
     expect(radios).toHaveLength(3);
     for (const radio of radios) {
-      expect(radio.getAttribute("aria-checked")).toBe("false");
+      expect(radio.getAttribute("aria-current")).toBeNull();
     }
     for (const key of ["project", "chat", "agents"]) {
       expect(
         screen
           .getByTestId(`project-mode-icon-${key}`)
-          .getAttribute("aria-pressed"),
-      ).toBe("false");
+          .getAttribute("aria-current"),
+      ).toBeNull();
     }
 
     fireEvent.click(radios[0]!);
@@ -331,6 +340,7 @@ describe("Project sidebar modes (#Q5577)", () => {
               modes={modes}
               activeMode="project"
               context={ctx}
+              hrefs={HREFS}
               onSelect={(mode) => selected.push(mode)}
             />
           </SidebarProvider>
@@ -343,7 +353,9 @@ describe("Project sidebar modes (#Q5577)", () => {
     expect(seg.getAttribute("data-variant")).toBe("ghost");
 
     // French label for Project ("Projet"), Chat count in primary colour, Agents waiting dot.
-    const radios = screen.getAllByRole("radio");
+    const radios = Array.from(
+      seg.querySelectorAll<HTMLElement>('[data-slot="segmented-item"]'),
+    );
     expect(radios.map((r) => r.textContent)).toEqual([
       "Projet",
       "Chat@12",
@@ -366,6 +378,80 @@ describe("Project sidebar modes (#Q5577)", () => {
     expect(selected.map((m) => m.key)).toEqual(["chat", "agents"]);
   });
 
+  it("makes every mode a link, so a modified or middle click opens it in a new tab (#Q5775)", async ({
+    expect,
+  }) => {
+    const { alepha: app, registry } = await boot();
+    const project = {
+      ...projectFixture({
+        id: 1,
+        slug: "acme",
+        capabilities: ["chat"],
+      }),
+      permissions: ["project:read", "chat:read"],
+    };
+    const ctx = makeContext(app);
+    const modes = registry.offeredModes(project, ctx);
+    const selected: ProjectModeContribution[] = [];
+
+    render(
+      <AlephaContext.Provider value={app}>
+        <TooltipProvider>
+          <SidebarProvider>
+            <ProjectModeSwitch
+              modes={modes}
+              activeMode="project"
+              context={ctx}
+              hrefs={HREFS}
+              onSelect={(mode) => selected.push(mode)}
+            />
+          </SidebarProvider>
+        </TooltipProvider>
+      </AlephaContext.Provider>,
+    );
+
+    const seg = screen.getByTestId("project-mode-switch");
+    const segments = Array.from(
+      seg.querySelectorAll<HTMLAnchorElement>('[data-slot="segmented-item"]'),
+    );
+    expect(segments.map((a) => a.tagName)).toEqual(["A", "A", "A"]);
+    expect(segments.map((a) => a.getAttribute("href"))).toEqual([
+      "/acme/quests",
+      "/acme/chat/general",
+      "/acme/agents",
+    ]);
+    expect(segments[0]!.getAttribute("aria-current")).toBe("page");
+    for (const key of ["project", "chat", "agents"] as const) {
+      const icon = screen.getByTestId(`project-mode-icon-${key}`);
+      expect(icon.tagName).toBe("A");
+      expect(icon.getAttribute("href")).toBe(HREFS[key]);
+    }
+    expect(
+      screen
+        .getByTestId("project-mode-icon-project")
+        .getAttribute("aria-current"),
+    ).toBe("page");
+
+    // Modified and middle clicks are the browser's: nothing is selected,
+    // nothing is prevented.
+    for (const target of [
+      segments[1]!,
+      screen.getByTestId("project-mode-icon-chat"),
+    ]) {
+      expect(fireEvent.click(target, { ctrlKey: true })).toBe(true);
+      expect(fireEvent.click(target, { metaKey: true })).toBe(true);
+      expect(fireEvent.click(target, { button: 1 })).toBe(true);
+    }
+    expect(selected).toHaveLength(0);
+
+    // A plain click navigates in place through onSelect.
+    expect(fireEvent.click(segments[2]!)).toBe(false);
+    expect(fireEvent.click(screen.getByTestId("project-mode-icon-chat"))).toBe(
+      false,
+    );
+    expect(selected.map((m) => m.key)).toEqual(["agents", "chat"]);
+  });
+
   it("hides the switch when only Project mode is offered", async ({
     expect,
   }) => {
@@ -386,6 +472,7 @@ describe("Project sidebar modes (#Q5577)", () => {
               modes={modes}
               activeMode="project"
               context={ctx}
+              hrefs={HREFS}
               onSelect={() => {}}
             />
           </SidebarProvider>

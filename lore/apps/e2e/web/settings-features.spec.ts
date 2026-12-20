@@ -163,7 +163,7 @@ test.describe("Project settings — capabilities", () => {
     await expect(cog).toHaveAttribute("aria-pressed", "true");
     await expect(
       sidebar.locator(
-        '[data-testid="project-mode-switch"] [role="radio"][aria-checked="true"]',
+        '[data-testid="project-mode-switch"] [aria-current="page"]',
       ),
     ).toHaveCount(0);
     await expect(sidebar.getByTestId("settings-back-to-project")).toBeVisible();
@@ -190,7 +190,7 @@ test.describe("Project settings — capabilities", () => {
     // Clicking the Chat segment leaves Settings mode.
     await sidebar
       .getByTestId("project-mode-switch")
-      .getByRole("radio", { name: /^Chat/ })
+      .getByRole("link", { name: /^Chat/ })
       .click();
     await page.waitForURL(`**/${slug}/chat**`, { timeout: 15_000 });
     await expect(cog).toHaveAttribute("aria-pressed", "false");

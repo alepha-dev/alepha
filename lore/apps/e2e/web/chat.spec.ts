@@ -185,7 +185,7 @@ test.describe("Chat", () => {
       await member.page.waitForSelector("html[data-alepha-hydrated='true']");
       const chatSegment = member.page
         .getByTestId("project-mode-switch")
-        .getByRole("radio", { name: /^Chat/ });
+        .getByRole("link", { name: /^Chat/ });
       await expect(chatSegment).toBeVisible();
       await expect(async () => {
         await composer.fill("badge check");
@@ -449,7 +449,7 @@ test.describe("Chat", () => {
       // B's Chat segment counts it live while away from Chat.
       const bChatSegment = memberB.page
         .getByTestId("project-mode-switch")
-        .getByRole("radio", { name: /^Chat/ });
+        .getByRole("link", { name: /^Chat/ });
       await expect(bChatSegment).toContainText("@1", { timeout: 20_000 });
 
       // B opens Chat mode and sees the direct row live under Direct messages.
@@ -466,7 +466,7 @@ test.describe("Chat", () => {
       // C sees neither a count nor any direct message row.
       const cChatSegment = memberC.page
         .getByTestId("project-mode-switch")
-        .getByRole("radio", { name: /^Chat/ });
+        .getByRole("link", { name: /^Chat/ });
       await expect(cChatSegment).not.toContainText(/\d/);
       await cChatSegment.click();
       await expect(memberC.page.getByTestId("chat-direct-row")).toHaveCount(0);
@@ -548,9 +548,9 @@ test.describe("Chat", () => {
     await page.waitForSelector("html[data-alepha-hydrated='true']");
 
     const modeSwitch = page.getByTestId("project-mode-switch");
-    const projectTab = modeSwitch.getByRole("radio", { name: /^Project/ });
-    const chatTab = modeSwitch.getByRole("radio", { name: /^Chat/ });
-    const agentsTab = modeSwitch.getByRole("radio", { name: /^Agents/ });
+    const projectTab = modeSwitch.getByRole("link", { name: /^Project/ });
+    const chatTab = modeSwitch.getByRole("link", { name: /^Chat/ });
+    const agentsTab = modeSwitch.getByRole("link", { name: /^Agents/ });
     await expect(agentsTab).toBeVisible({ timeout: 15_000 });
 
     // Enter Chat: desktop `/chat` redirects into `/chat/general`.
@@ -561,7 +561,7 @@ test.describe("Chat", () => {
     // Switch back to Project: must leave `/chat/general` and stay on Project.
     await projectTab.click();
     await expect(page).toHaveURL(new RegExp(`/${slug}$`));
-    await expect(projectTab).toHaveAttribute("aria-checked", "true");
+    await expect(projectTab).toHaveAttribute("aria-current", "page");
     await expect(page.getByTestId("chat-conversation")).toHaveCount(0);
 
     // Return to Chat, then switch directly to Agents.
@@ -571,7 +571,7 @@ test.describe("Chat", () => {
 
     await agentsTab.click();
     await expect(page).toHaveURL(new RegExp(`/${slug}/agents`));
-    await expect(agentsTab).toHaveAttribute("aria-checked", "true");
+    await expect(agentsTab).toHaveAttribute("aria-current", "page");
     await expect(page.getByTestId("chat-conversation")).toHaveCount(0);
   });
 });

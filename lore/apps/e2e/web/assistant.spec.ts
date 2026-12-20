@@ -539,7 +539,7 @@ test.describe("the assistant", () => {
       await page.waitForLoadState("networkidle");
       await page
         .getByTestId("project-mode-switch")
-        .getByRole("radio", { name: /^Agents/ })
+        .getByRole("link", { name: /^Agents/ })
         .click();
       await page.waitForURL((url) =>
         url.pathname.startsWith(`/${project.slug}/agents`),

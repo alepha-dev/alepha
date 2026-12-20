@@ -40,6 +40,20 @@ export interface SegmentedOption {
    * place of `title`.
    */
   tooltip?: string;
+  /**
+   * Where the segment leads. When EVERY option carries one, the control is a
+   * set of links rather than a radio group: each segment renders as an
+   * `<a href>` marked `aria-current="page"` while active, so a middle click,
+   * a Ctrl/Cmd click or "Open link in new tab" opens it in a new tab.
+   *
+   * A plain click on an inactive segment still goes through `onChange`, which
+   * navigates in place (the browser's own navigation is prevented); without
+   * an `onChange`, the browser follows the link. A plain click on the active
+   * segment does nothing. Each link is its own Tab stop and the arrow keys do
+   * not move between them, as in any navigation. The control is then a
+   * `group` rather than a `radiogroup`, still named by its `aria-label`.
+   */
+  href?: string;
 }
 
 export interface SegmentedProps extends Omit<
@@ -290,7 +304,7 @@ export const Segmented = (props: SegmentedProps) => {
   const compact = canCollapse && collapsed;
 
   const containerRef = React.useRef<HTMLDivElement | null>(null);
-  const itemRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
+  const itemRefs = React.useRef<Array<HTMLElement | null>>([]);
   const contentRefs = React.useRef<Array<HTMLSpanElement | null>>([]);
   const fullWidthRef = React.useRef<number | null>(null);
   const measuredKeyRef = React.useRef<string | null>(null);
@@ -298,6 +312,8 @@ export const Segmented = (props: SegmentedProps) => {
   const [thumb, setThumb] = React.useState<ThumbRect | null>(null);
 
   const activeIndex = options.findIndex((opt) => opt.value === value);
+  const links =
+    options.length > 0 && options.every((opt) => opt.href !== undefined);
 
   const contentKey = `${size}:${variant}:${Boolean(fullWidth)}:${options
     .map((opt) =>
@@ -527,6 +543,35 @@ export const Segmented = (props: SegmentedProps) => {
     }
   };
 
+  /**
+   * A plain primary click on a link segment navigates through `onChange`
+   * when there is one; a modified or middle click is the browser's, which
+   * opens the link in a new tab or window.
+   */
+  const onLinkClick = (
+    event: React.MouseEvent<HTMLAnchorElement>,
+    opt: SegmentedOption,
+    itemDisabled: boolean | undefined,
+  ) => {
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    if (itemDisabled || opt.value === value) {
+      event.preventDefault();
+      return;
+    }
+    if (onChange) {
+      event.preventDefault();
+    }
+    handleSelect(opt.value);
+  };
+
   const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     if (disabled) return;
     const current = options.findIndex((o) => o.value === value);
@@ -557,7 +602,9 @@ export const Segmented = (props: SegmentedProps) => {
   return (
     <div
       ref={containerRef}
-      role="radiogroup"
+      // A set of links is a `group`, not a radio group: a role all the same,
+      // so the `aria-label` a caller names the control with still lands.
+      role={links ? "group" : "radiogroup"}
       aria-disabled={disabled || undefined}
       data-slot="segmented"
       data-compact={compact ? "" : undefined}
@@ -682,7 +729,85 @@ export const Segmented = (props: SegmentedProps) => {
         const ariaLabel = compact ? compactAriaLabel : explicitName;
         const nativeTitle = compact || opt.tooltip ? undefined : opt.title;
 
-        const button = (
+        const itemClassName = cn(
+          "relative z-10 inline-flex items-center justify-center rounded-[calc(var(--radius)-2px)] font-medium whitespace-nowrap",
+          "transition-colors duration-150 ease-in-out",
+          "focus-visible:ring-ring/50 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
+          compact ? compactItemPadClass[size] : itemPadClass[size],
+          active
+            ? tone === "neutral"
+              ? "text-foreground"
+              : "text-primary-foreground"
+            : "text-muted-foreground hover:text-foreground",
+          itemDisabled && "cursor-not-allowed opacity-50",
+          fullWidth ? "flex-1" : "shrink-0",
+          showDivider &&
+            "before:bg-border before:absolute before:inset-y-1.5 before:start-0 before:w-px before:content-['']",
+        );
+        const itemContent = (
+          <span
+            ref={(el) => {
+              contentRefs.current[index] = el;
+            }}
+            className="inline-flex items-center"
+          >
+            {hasIcon && (
+              <span
+                aria-hidden={compact || hasLabel ? true : undefined}
+                className={cn(
+                  "inline-flex shrink-0 items-center",
+                  !compact && hasLabel && "me-1.5",
+                )}
+              >
+                {opt.icon}
+              </span>
+            )}
+            {!compact && opt.label}
+            {!compact && hasCount && (
+              <span
+                data-slot="segmented-count"
+                className={cn(
+                  "ms-1.5 tabular-nums",
+                  // Derived from the segment's own foreground rather than
+                  // from the resting muted token, which is chosen for a
+                  // different background. At FULL strength: white at `/70`
+                  // over the Blueprint blue primary measured 3.2:1, under
+                  // the 4.5 the Epics e2e holds it to, and at `/85` it is
+                  // still 4.0. `font-normal` keeps it secondary to the label.
+                  tone === "neutral"
+                    ? "text-primary-text"
+                    : active
+                      ? "text-primary-foreground font-normal"
+                      : "text-muted-foreground",
+                )}
+              >
+                {opt.count}
+              </span>
+            )}
+          </span>
+        );
+        const button = links ? (
+          <a
+            key={opt.value}
+            ref={(el) => {
+              itemRefs.current[index] = el;
+            }}
+            href={itemDisabled ? undefined : opt.href}
+            // An `<a>` with no `href` is no link at all: the role keeps a
+            // disabled segment announced as one, and disabled.
+            role={itemDisabled ? "link" : undefined}
+            aria-current={active ? "page" : undefined}
+            aria-disabled={itemDisabled || undefined}
+            data-state={active ? "active" : "inactive"}
+            data-slot="segmented-item"
+            aria-label={ariaLabel}
+            title={nativeTitle}
+            onClick={(event) => onLinkClick(event, opt, itemDisabled)}
+            className={itemClassName}
+          >
+            {itemContent}
+          </a>
+        ) : (
           <button
             key={opt.value}
             ref={(el) => {
@@ -702,62 +827,9 @@ export const Segmented = (props: SegmentedProps) => {
             value={opt.value}
             onClick={() => !itemDisabled && handleSelect(opt.value)}
             onKeyDown={onKeyDown}
-            className={cn(
-              "relative z-10 inline-flex items-center justify-center rounded-[calc(var(--radius)-2px)] font-medium whitespace-nowrap",
-              "transition-colors duration-150 ease-in-out",
-              "focus-visible:ring-ring/50 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
-              compact ? compactItemPadClass[size] : itemPadClass[size],
-              active
-                ? tone === "neutral"
-                  ? "text-foreground"
-                  : "text-primary-foreground"
-                : "text-muted-foreground hover:text-foreground",
-              itemDisabled && "cursor-not-allowed opacity-50",
-              fullWidth ? "flex-1" : "shrink-0",
-              showDivider &&
-                "before:bg-border before:absolute before:inset-y-1.5 before:start-0 before:w-px before:content-['']",
-            )}
+            className={itemClassName}
           >
-            <span
-              ref={(el) => {
-                contentRefs.current[index] = el;
-              }}
-              className="inline-flex items-center"
-            >
-              {hasIcon && (
-                <span
-                  aria-hidden={compact || hasLabel ? true : undefined}
-                  className={cn(
-                    "inline-flex shrink-0 items-center",
-                    !compact && hasLabel && "me-1.5",
-                  )}
-                >
-                  {opt.icon}
-                </span>
-              )}
-              {!compact && opt.label}
-              {!compact && hasCount && (
-                <span
-                  data-slot="segmented-count"
-                  className={cn(
-                    "ms-1.5 tabular-nums",
-                    // Derived from the segment's own foreground rather than
-                    // from the resting muted token, which is chosen for a
-                    // different background. At FULL strength: white at `/70`
-                    // over the Blueprint blue primary measured 3.2:1, under
-                    // the 4.5 the Epics e2e holds it to, and at `/85` it is
-                    // still 4.0. `font-normal` keeps it secondary to the label.
-                    tone === "neutral"
-                      ? "text-primary-text"
-                      : active
-                        ? "text-primary-foreground font-normal"
-                        : "text-muted-foreground",
-                  )}
-                >
-                  {opt.count}
-                </span>
-              )}
-            </span>
+            {itemContent}
           </button>
         );
         const hasTooltip =

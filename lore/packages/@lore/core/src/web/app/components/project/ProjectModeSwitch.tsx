@@ -15,6 +15,15 @@ export interface ProjectModeSwitchProps {
   modes: ProjectModeContribution[];
   activeMode: string;
   context: ProjectShellContext;
+  /**
+   * Each mode's target, by mode key (#Q5775): every segment and rail icon is
+   * an `<a href>`, so a middle click, a Ctrl/Cmd click or "Open link in new
+   * tab" opens the mode in a new tab.
+   */
+  hrefs: Record<string, string>;
+  /**
+   * A plain click on an inactive mode, which navigates in place.
+   */
   onSelect: (mode: ProjectModeContribution) => void;
 }
 
@@ -24,7 +33,9 @@ export interface ProjectModeSwitchProps {
  *
  * Expanded, it renders a neutral frameless `Segmented` control; collapsed to
  * the icon rail (`group-data-[collapsible=icon]`), it swaps to stacked icon
- * buttons with tooltips so every mode stays one click away.
+ * links with tooltips so every mode stays one click away. Every mode is a
+ * real link (#Q5775): a plain click navigates in place through `onSelect`, a
+ * modified or middle click is the browser's.
  */
 const ProjectModeSwitch = (props: ProjectModeSwitchProps) => {
   const { tr } = useI18n();
@@ -40,6 +51,7 @@ const ProjectModeSwitch = (props: ProjectModeSwitchProps) => {
 
     return {
       value: mode.key,
+      href: props.hrefs[mode.key],
       count,
       label: dot ? (
         <span className="inline-flex min-w-0 items-center gap-1">
@@ -104,13 +116,27 @@ const ProjectModeSwitch = (props: ProjectModeSwitchProps) => {
             <Tooltip key={mode.key}>
               <TooltipTrigger
                 render={
-                  <button
-                    type="button"
+                  <a
+                    href={props.hrefs[mode.key]}
                     aria-label={label}
-                    aria-pressed={active}
+                    aria-current={active ? "page" : undefined}
                     data-testid={`project-mode-icon-${mode.key}`}
                     data-active={active || undefined}
-                    onClick={() => handleChange(mode.key)}
+                    onClick={(event) => {
+                      // A modified or middle click opens a new tab: the
+                      // browser's. A plain one navigates in place.
+                      if (
+                        event.button !== 0 ||
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.shiftKey ||
+                        event.altKey
+                      ) {
+                        return;
+                      }
+                      event.preventDefault();
+                      handleChange(mode.key);
+                    }}
                     className={cn(
                       "focus-visible:ring-ring/50 relative flex size-8 items-center justify-center rounded-md transition-colors outline-none focus-visible:ring-2",
                       active

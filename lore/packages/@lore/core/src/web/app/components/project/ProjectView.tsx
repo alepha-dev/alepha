@@ -331,20 +331,33 @@ const ProjectView = () => {
 
   const headerSubtitle = shell.headerSubtitleFor(project, context);
   const offeredModes = shell.offeredModes(project, context);
+  const resolveModeHref = (mode: ProjectModeContribution): string => {
+    if (mode.key === PROJECT_MODE_KEY) return resolveProjectHref();
+    return (
+      lastModePath(projectSlug, mode.key) ??
+      router.path(mode.landingRoute, { params: { projectSlug } })
+    );
+  };
+  // Each mode's link (#Q5775), behind the same `isClient` guard as the
+  // others: the remembered paths live in `sessionStorage`, so SSR and the
+  // first hydration render the landing pages. The active mode links to the
+  // page on screen: what is remembered for it is written after this render,
+  // so it still names the page before this one.
+  const modeHrefs = Object.fromEntries(
+    offeredModes.map((mode) => [
+      mode.key,
+      mode.key === activeMode.key
+        ? currentPath
+        : isClient
+          ? resolveModeHref(mode)
+          : mode.key === PROJECT_MODE_KEY
+            ? dashboardHref
+            : router.path(mode.landingRoute, { params: { projectSlug } }),
+    ]),
+  );
   const handleSelectMode = (mode: ProjectModeContribution) => {
     if (mode.key === activeMode.key) return;
-    if (mode.key === PROJECT_MODE_KEY) {
-      void router.push(resolveProjectHref());
-      return;
-    }
-    const remembered = lastModePath(projectSlug, mode.key);
-    if (remembered) {
-      void router.push(remembered);
-      return;
-    }
-    void router.push(mode.landingRoute, {
-      params: { projectSlug },
-    });
+    void router.push(resolveModeHref(mode));
   };
   const modeSwitch =
     offeredModes.length >= 2 ? (
@@ -352,6 +365,7 @@ const ProjectView = () => {
         modes={offeredModes}
         activeMode={activeMode.key}
         context={context}
+        hrefs={modeHrefs}
         onSelect={handleSelectMode}
       />
     ) : undefined;
