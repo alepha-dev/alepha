@@ -1602,6 +1602,9 @@ export default {
   "machines.state.upgradePending": "Upgrade pending",
   "machines.state.upgradePendingTooltip":
     "Waiting for running write jobs to finish before upgrading to Bay $1.",
+  "machines.state.upgrading": "Upgrading…",
+  "machines.state.upgradingTooltip":
+    "Installing Bay $1 and restarting the machine agent.",
   "machines.upgradable": "$1 available",
   "machines.lentBy": "Lent by $1",
   "machines.default": "Default",
@@ -1653,6 +1656,10 @@ export default {
   "machines.install.done": "I ran it",
   "machines.toast.copied": "Command copied",
   "machines.toast.upgrading": "Upgrading $1 to Bay $2",
+  "machines.toast.upgraded": "$1 is now running Bay $2",
+  "machines.toast.upgradeFailed": "Upgrade failed on $1",
+  "machines.toast.upgradeTimedOut":
+    "Upgrade on $1 is taking longer than expected. Refresh to check its status.",
   "machines.toast.upgradePending": "Upgrade pending for $1 to Bay $2",
   "machines.toast.upgradeCancelled": "Cancelled pending upgrade for $1",
   "machines.toast.default": "$1 is the default machine",
@@ -1902,6 +1909,8 @@ export default {
   "machine.settings.upgrade.description": "Runs Bay $1; this Lore installs $2.",
   "machine.settings.upgrade.pending":
     "Upgrade pending to Bay $1: waiting for running write jobs to finish; no new jobs will start.",
+  "machine.settings.upgrade.upgrading":
+    "Upgrading to Bay $1. This view refreshes automatically once Bay reconnects.",
   "machine.settings.upgrade.current":
     "Runs the Bay this Lore installs, or one Lore does not upgrade.",
   "machine.settings.delete": "Delete the machine",

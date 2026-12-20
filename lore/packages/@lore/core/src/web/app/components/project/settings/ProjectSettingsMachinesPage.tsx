@@ -21,6 +21,7 @@ import { z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import {
   useAction,
+  useAlepha,
   useClient,
   useInject,
   useQuery,
@@ -40,6 +41,7 @@ import {
   FolderOpen,
   KeyRound,
   Loader,
+  Loader2,
   Plus,
   Power,
   PowerOff,
@@ -52,12 +54,13 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import type { AgentHostController } from "../../../../../api/controllers/AgentHostController.ts";
 import type { ProjectMachineController } from "../../../../../api/controllers/ProjectMachineController.ts";
 import type { MachineResource } from "../../../../../api/schemas/machineResourceSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
+import { machineUpgradesAtom } from "../../../atoms/machineUpgradesAtom.ts";
 import { userProjectsAtom } from "../../../atoms/userProjectsAtom.ts";
 import { useUserProjects } from "../../account/useUserProjects.ts";
 import MachineAlertsBadge from "../../machine/MachineAlertsBadge.tsx";
@@ -75,6 +78,7 @@ import {
   MachineSummaryFormat,
   machineStatusValues,
 } from "../../machine/machineSummaryFormat.ts";
+import { MachineUpgradeState } from "../../machine/machineUpgradeState.ts";
 import { useRank } from "../../shared/useRank.ts";
 import MachineAgentsCell from "./MachineAgentsCell.tsx";
 import ProjectSettingsMachineAddDialog from "./ProjectSettingsMachineAddDialog.tsx";
@@ -100,11 +104,13 @@ const INSTALL_URL = "https://alepha.dev/bay/install.sh";
 const ProjectSettingsMachinesPage = () => {
   const { tr } = useI18n();
   const { can } = useRank();
+  const alepha = useAlepha();
   const toaster = useToast();
   const dialog = useDialog();
   const api = useClient<ProjectMachineController>();
   const queryClient = useQueryClient();
   const [project] = useStore(currentProjectAtom);
+  const [upgradeState] = useStore(machineUpgradesAtom);
   const router = useRouter();
   const [install, setInstall] = useState<string | undefined>();
   const [addOpen, setAddOpen] = useState(false);
@@ -117,14 +123,222 @@ const ProjectSettingsMachinesPage = () => {
   const [overview] = useStore(userProjectsAtom);
   const dateTime = useInject(DateTimeProvider);
 
+  const activeUpgrades = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(upgradeState.active).filter(
+          ([, entry]) => entry.projectId === project?.id,
+        ),
+      ),
+    [upgradeState.active, project?.id],
+  );
+  const upgradingIds = useMemo(
+    () => new Set(Object.keys(activeUpgrades)),
+    [activeUpgrades],
+  );
+  const hasActivePending = useMemo(
+    () =>
+      Object.values(upgradeState.pending).some(
+        (entry) => entry.projectId === project?.id && !entry.timedOut,
+      ),
+    [upgradeState.pending, project?.id],
+  );
+  const shouldPoll = upgradingIds.size > 0 || hasActivePending;
+
+  const reconcileUpgrades = useCallback(
+    (projectId: number, items: MachineResource[]) => {
+      const now = dateTime.nowMillis();
+      const store = alepha.store.get(machineUpgradesAtom);
+      const nextActive = { ...store.active };
+      const nextPending = { ...store.pending };
+      const nextCancelled = { ...store.cancelledPending };
+      let storeChanged = false;
+      const settledDone: Array<{ slug: string; version: string }> = [];
+      const settledTimedOut: string[] = [];
+      const seenIds = new Set(items.map((it) => it.id));
+
+      for (const row of items) {
+        if (row.pendingUpgradeVersion) {
+          const existing = nextPending[row.id];
+          const sameTarget =
+            existing && existing.targetVersion === row.pendingUpgradeVersion;
+          const startedAt = sameTarget ? existing.startedAt : now;
+          const timedOut =
+            now - startedAt >= MachineUpgradeState.POLL_TIMEOUT_MS;
+          if (
+            !sameTarget ||
+            existing.fromVersion !== row.version ||
+            existing.timedOut !== timedOut ||
+            existing.slug !== row.slug
+          ) {
+            nextPending[row.id] = {
+              projectId,
+              slug: row.slug,
+              fromVersion: sameTarget ? existing.fromVersion : row.version,
+              targetVersion: row.pendingUpgradeVersion,
+              pendingAt: row.pendingUpgradeAt ?? existing?.pendingAt,
+              startedAt,
+              timedOut,
+            };
+            storeChanged = true;
+          }
+          if (nextCancelled[row.id]) {
+            delete nextCancelled[row.id];
+            storeChanged = true;
+          }
+          if (nextActive[row.id]) {
+            delete nextActive[row.id];
+            storeChanged = true;
+          }
+        } else if (nextPending[row.id]) {
+          const prev = nextPending[row.id];
+          delete nextPending[row.id];
+          storeChanged = true;
+          if (nextCancelled[row.id]) {
+            delete nextCancelled[row.id];
+          } else if (
+            MachineUpgradeState.isUpgraded(
+              row,
+              prev.fromVersion,
+              prev.targetVersion,
+            )
+          ) {
+            settledDone.push({
+              slug: row.slug,
+              version: row.version ?? prev.targetVersion,
+            });
+          } else if (!nextActive[row.id]) {
+            nextActive[row.id] = {
+              projectId,
+              slug: row.slug,
+              fromVersion: prev.fromVersion,
+              targetVersion: prev.targetVersion,
+              startedAt: now,
+            };
+          }
+        } else if (nextCancelled[row.id]) {
+          delete nextCancelled[row.id];
+          storeChanged = true;
+        }
+      }
+
+      for (const [id, entry] of Object.entries(nextPending)) {
+        if (entry.projectId === projectId && !seenIds.has(id)) {
+          delete nextPending[id];
+          storeChanged = true;
+        }
+      }
+
+      for (const [id, entry] of Object.entries(nextActive)) {
+        if (entry.projectId !== projectId) continue;
+        const row = items.find((it) => it.id === id);
+        if (!row) {
+          delete nextActive[id];
+          storeChanged = true;
+          continue;
+        }
+        if (
+          MachineUpgradeState.isUpgraded(
+            row,
+            entry.fromVersion,
+            entry.targetVersion,
+          )
+        ) {
+          delete nextActive[id];
+          storeChanged = true;
+          settledDone.push({
+            slug: row.slug,
+            version: row.version ?? entry.targetVersion ?? "",
+          });
+          continue;
+        }
+        if (now - entry.startedAt >= MachineUpgradeState.POLL_TIMEOUT_MS) {
+          delete nextActive[id];
+          storeChanged = true;
+          settledTimedOut.push(row.slug);
+        }
+      }
+
+      if (storeChanged) {
+        alepha.store.set(machineUpgradesAtom, {
+          active: nextActive,
+          pending: nextPending,
+          cancelledPending: nextCancelled,
+        });
+      }
+      for (const done of settledDone) {
+        toaster.success(
+          tr("machines.toast.upgraded", { args: [done.slug, done.version] }),
+        );
+      }
+      for (const slug of settledTimedOut) {
+        toaster.warning(tr("machines.toast.upgradeTimedOut", { args: [slug] }));
+      }
+    },
+    [alepha, dateTime, toaster, tr],
+  );
+
   const list = useQuery(
     {
       enabled: project !== undefined,
       key: ["project-machines", project?.id],
-      handler: () =>
-        api.listMachines({ params: { projectId: project?.id as number } }),
+      refetchOnFocus: true,
+      runEvery: shouldPoll ? MachineUpgradeState.POLL_MS : undefined,
+      handler: async ({ signal }) => {
+        const projectId = project?.id as number;
+        const result = await api.listMachines(
+          { params: { projectId } },
+          { request: { signal } },
+        );
+        if (signal?.aborted) return result;
+        reconcileUpgrades(projectId, result.items);
+        return result;
+      },
     },
     [api, project?.id],
+  );
+
+  const trackUpgrade = useCallback(
+    (
+      machine: MachineResource,
+      queued: { commandId?: string; version?: string; pending?: boolean },
+    ) => {
+      if (!project) return;
+      const now = dateTime.nowMillis();
+      const store = alepha.store.get(machineUpgradesAtom);
+      const nextActive = { ...store.active };
+      const nextPending = { ...store.pending };
+      const nextCancelled = { ...store.cancelledPending };
+      delete nextCancelled[machine.id];
+      if (queued.pending) {
+        delete nextActive[machine.id];
+        nextPending[machine.id] = {
+          projectId: project.id,
+          slug: machine.slug,
+          fromVersion: machine.version,
+          targetVersion: queued.version ?? machine.targetVersion ?? "",
+          startedAt: now,
+          timedOut: false,
+        };
+      } else {
+        delete nextPending[machine.id];
+        nextActive[machine.id] = {
+          projectId: project.id,
+          slug: machine.slug,
+          fromVersion: machine.version,
+          targetVersion: queued.version ?? machine.targetVersion,
+          commandId: queued.commandId,
+          startedAt: now,
+        };
+      }
+      alepha.store.set(machineUpgradesAtom, {
+        active: nextActive,
+        pending: nextPending,
+        cancelledPending: nextCancelled,
+      });
+      queryClient.invalidate(["project-machine", project.id, machine.slug]);
+    },
+    [alepha, dateTime, project, queryClient],
   );
 
   // Each machine's agents, and where a job gets their sign-in (#Q5288).
@@ -171,11 +385,13 @@ const ProjectSettingsMachinesPage = () => {
   const upgradeAction = useAction<[machine: MachineResource], void>(
     {
       handler: async (_ctx, machine) => {
-        if (!project) return;
+        if (!project || machine.pendingUpgradeVersion) return;
+        if (alepha.store.get(machineUpgradesAtom).active[machine.id]) return;
         const queued = await api.upgradeMachine({
           params: { projectId: project.id, machine: machine.id },
           body: {},
         });
+        trackUpgrade(machine, queued);
         await list.refetch();
         toaster.success(
           tr(
@@ -189,24 +405,45 @@ const ProjectSettingsMachinesPage = () => {
         );
       },
     },
-    [api, list, project, toaster, tr],
+    [alepha, api, list, project, toaster, tr, trackUpgrade],
   );
 
   const cancelUpgradeAction = useAction<[machine: MachineResource], void>(
     {
       handler: async (_ctx, machine) => {
         if (!project) return;
-        await api.upgradeMachine({
-          params: { projectId: project.id, machine: machine.id },
-          body: { cancel: true },
+        const before = alepha.store.get(machineUpgradesAtom);
+        const nextActive = { ...before.active };
+        delete nextActive[machine.id];
+        alepha.store.set(machineUpgradesAtom, {
+          active: nextActive,
+          pending: before.pending,
+          cancelledPending: { ...before.cancelledPending, [machine.id]: true },
         });
+        try {
+          await api.upgradeMachine({
+            params: { projectId: project.id, machine: machine.id },
+            body: { cancel: true },
+          });
+        } catch (error) {
+          const current = alepha.store.get(machineUpgradesAtom);
+          const restoredCancelled = { ...current.cancelledPending };
+          delete restoredCancelled[machine.id];
+          alepha.store.set(machineUpgradesAtom, {
+            active: current.active,
+            pending: current.pending,
+            cancelledPending: restoredCancelled,
+          });
+          throw error;
+        }
+        queryClient.invalidate(["project-machine", project.id, machine.slug]);
         await list.refetch();
         toaster.success(
           tr("machines.toast.upgradeCancelled", { args: [machine.slug] }),
         );
       },
     },
-    [api, list, project, toaster, tr],
+    [alepha, api, list, project, queryClient, toaster, tr],
   );
 
   const defaultAction = useAction<[machine: MachineResource], void>(
@@ -404,7 +641,12 @@ const ProjectSettingsMachinesPage = () => {
     done: () => void,
     otherProjectId?: number,
   ) => {
-    const { fit, left } = MachineBulk.split(selected, kind, otherProjectId);
+    const { fit, left } = MachineBulk.split(
+      selected,
+      kind,
+      otherProjectId,
+      upgradingIds,
+    );
     if (fit.length === 0) {
       toaster.info(tr("machines.bulk.none"));
       return;
@@ -421,9 +663,9 @@ const ProjectSettingsMachinesPage = () => {
   };
   const fitting = (kind: MachineBulkKind) => ({
     count: (selected: MachineResource[]) =>
-      MachineBulk.split(selected, kind).fit.length,
+      MachineBulk.split(selected, kind, undefined, upgradingIds).fit.length,
     visible: (selected: MachineResource[]) =>
-      MachineBulk.split(selected, kind).fit.length > 0,
+      MachineBulk.split(selected, kind, undefined, upgradingIds).fit.length > 0,
   });
   const lendable = (selected: MachineResource[]) =>
     selected.some((it) => it.home && it.can.lend);
@@ -445,10 +687,15 @@ const ProjectSettingsMachinesPage = () => {
           "upgrade",
           selected,
           (machine) =>
-            api.upgradeMachine({
-              params: { projectId: project.id, machine: machine.id },
-              body: {},
-            }),
+            api
+              .upgradeMachine({
+                params: { projectId: project.id, machine: machine.id },
+                body: {},
+              })
+              .then((queued) => {
+                trackUpgrade(machine, queued);
+                return queued;
+              }),
           ctx.clearSelection,
         ),
     },
@@ -553,13 +800,18 @@ const ProjectSettingsMachinesPage = () => {
         onClick: () => void cancelUpgradeAction.run(machine),
       });
     }
-    if (machine.home && machine.can.update && machine.upgradable) {
+    if (
+      machine.home &&
+      machine.can.update &&
+      machine.upgradable &&
+      !machine.pendingUpgradeVersion
+    ) {
       actions.push({
         icon: ArrowUpCircle,
         label: tr("machines.action.upgrade", {
           args: [machine.targetVersion ?? ""],
         }),
-        disabled: () => busy,
+        disabled: () => busy || Boolean(activeUpgrades[machine.id]),
         onClick: () => void upgradeAction.run(machine),
       });
     }
@@ -721,6 +973,35 @@ const ProjectSettingsMachinesPage = () => {
                       <TooltipContent>
                         {tr("machines.state.upgradePendingTooltip", {
                           args: [row.pendingUpgradeVersion],
+                        })}
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
+                  {!row.pendingUpgradeVersion && activeUpgrades[row.id] && (
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <Badge
+                            variant="tint"
+                            tone="info"
+                            className="h-4 gap-1 px-1.5 text-[10px]"
+                            data-testid="machine-upgrading"
+                          />
+                        }
+                      >
+                        <Loader2
+                          className="size-2.5 animate-spin"
+                          aria-hidden
+                        />
+                        {tr("machines.state.upgrading")}
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {tr("machines.state.upgradingTooltip", {
+                          args: [
+                            activeUpgrades[row.id]?.targetVersion ??
+                              row.targetVersion ??
+                              "",
+                          ],
                         })}
                       </TooltipContent>
                     </Tooltip>
@@ -910,28 +1191,30 @@ const ProjectSettingsMachinesPage = () => {
                   >
                     {row.version}
                   </span>
-                  {row.upgradable && (
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
-                          <span
-                            className="text-warning-text inline-flex items-center"
-                            data-testid="machine-upgradable"
-                            aria-label={tr("machines.upgradable", {
-                              args: [row.targetVersion ?? ""],
-                            })}
-                          />
-                        }
-                      >
-                        <ArrowUpCircle className="size-3.5" />
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {tr("machines.upgradable", {
-                          args: [row.targetVersion ?? ""],
-                        })}
-                      </TooltipContent>
-                    </Tooltip>
-                  )}
+                  {row.upgradable &&
+                    !row.pendingUpgradeVersion &&
+                    !activeUpgrades[row.id] && (
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <span
+                              className="text-warning-text inline-flex items-center"
+                              data-testid="machine-upgradable"
+                              aria-label={tr("machines.upgradable", {
+                                args: [row.targetVersion ?? ""],
+                              })}
+                            />
+                          }
+                        >
+                          <ArrowUpCircle className="size-3.5" />
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {tr("machines.upgradable", {
+                            args: [row.targetVersion ?? ""],
+                          })}
+                        </TooltipContent>
+                      </Tooltip>
+                    )}
                 </span>
               ) : null,
           },

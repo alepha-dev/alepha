@@ -36,11 +36,17 @@ export class MachineBulk {
     machine: MachineResource,
     kind: MachineBulkKind,
     otherProjectId?: number,
+    upgradingIds?: ReadonlySet<string>,
   ): boolean {
     if (!machine.home) return false;
     switch (kind) {
       case "upgrade":
-        return machine.can.update && machine.upgradable;
+        return (
+          machine.can.update &&
+          machine.upgradable &&
+          !machine.pendingUpgradeVersion &&
+          !upgradingIds?.has(machine.id)
+        );
       case "restart":
         return machine.can.update && machine.online;
       case "config":
@@ -64,9 +70,10 @@ export class MachineBulk {
     machines: MachineResource[],
     kind: MachineBulkKind,
     otherProjectId?: number,
+    upgradingIds?: ReadonlySet<string>,
   ): { fit: MachineResource[]; left: MachineResource[] } {
     const fit = machines.filter((it) =>
-      MachineBulk.fits(it, kind, otherProjectId),
+      MachineBulk.fits(it, kind, otherProjectId, upgradingIds),
     );
     return { fit, left: machines.filter((it) => !fit.includes(it)) };
   }

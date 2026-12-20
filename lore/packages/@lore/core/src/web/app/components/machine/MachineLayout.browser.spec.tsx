@@ -1,5 +1,6 @@
 import { DialogProvider, Toaster } from "@alepha/ui";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -7,9 +8,9 @@ import {
   within,
 } from "@testing-library/react";
 import { Alepha } from "alepha";
-import { AlephaDateTime } from "alepha/datetime";
+import { AlephaDateTime, DateTimeProvider } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
-import { AlephaContext, AlephaReact } from "alepha/react";
+import { AlephaContext, AlephaReact, QueryCache } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { $page, AlephaReactRouter, ReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
@@ -19,6 +20,7 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 import { projectFixture } from "../../../../testing/projectFixture.ts";
 import { virtualClientFake } from "../../../../testing/virtualClientFake.ts";
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
+import { machineUpgradesAtom } from "../../atoms/machineUpgradesAtom.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import { I18n } from "../../services/I18n.ts";
 import { MemberFeedHub } from "../../services/MemberFeedHub.ts";
@@ -34,7 +36,12 @@ const MACHINE = "00000000-0000-4000-8000-0000000000a1";
 
 const world = {
   withRunners: true,
+  version: "1.3.0",
+  targetVersion: "1.4.0",
+  upgradable: false,
   pendingUpgradeVersion: undefined as string | undefined,
+  commands: [] as Array<Record<string, unknown>>,
+  getMachineCount: 0,
   upgradeCalls: [] as unknown[],
 };
 
@@ -94,48 +101,79 @@ class MachineRoutes {
 class FakeLinkProvider extends LinkProvider {
   override client(): any {
     return virtualClientFake({
-      getMachine: async () => ({
-        id: MACHINE,
-        slug: "vps-1",
-        label: "VPS 1",
-        online: true,
-        home: true,
-        homeProjectId: 7,
-        homeProjectSlug: "acme",
-        projectIds: [7],
-        version: "1.3.0",
-        modules: ["apps", "metrics", "runners"],
-        upgradable: false,
-        ...(world.pendingUpgradeVersion
-          ? { pendingUpgradeVersion: world.pendingUpgradeVersion }
-          : {}),
-        configRevision: 1,
-        configAckRevision: 1,
-        can: { update: true, delete: true, lend: true },
-        config: {
-          runners: {
-            enabled: true,
-            concurrency: { write: 1, read: 2, chat: 2 },
+      getMachine: async (request: { params?: { machine?: string } }) => {
+        world.getMachineCount += 1;
+        const reqSlug = request?.params?.machine ?? "vps-1";
+        if (reqSlug === "vps-2") {
+          return {
+            id: "00000000-0000-4000-8000-0000000000a2",
+            slug: "vps-2",
+            label: "VPS 2",
+            online: true,
+            home: true,
+            homeProjectId: 7,
+            homeProjectSlug: "acme",
+            projectIds: [7],
+            version: "1.4.0",
+            targetVersion: "1.4.0",
+            modules: ["apps", "metrics"],
+            upgradable: false,
+            configRevision: 1,
+            configAckRevision: 1,
+            can: { update: true, delete: true, lend: true },
+            config: {},
+            configSecretKeys: [],
+            inventory: { apps: { list: [] } },
+            inventoryAt: "2026-12-16T10:00:00.000Z",
+            stats: [],
+            events: [],
+            commands: [],
+          };
+        }
+        return {
+          id: MACHINE,
+          slug: "vps-1",
+          label: "VPS 1",
+          online: true,
+          home: true,
+          homeProjectId: 7,
+          homeProjectSlug: "acme",
+          projectIds: [7],
+          version: world.version,
+          targetVersion: world.targetVersion,
+          modules: ["apps", "metrics", "runners"],
+          upgradable: world.upgradable,
+          ...(world.pendingUpgradeVersion
+            ? { pendingUpgradeVersion: world.pendingUpgradeVersion }
+            : {}),
+          configRevision: 1,
+          configAckRevision: 1,
+          can: { update: true, delete: true, lend: true },
+          config: {
+            runners: {
+              enabled: true,
+              concurrency: { write: 1, read: 2, chat: 2 },
+            },
           },
-        },
-        configSecretKeys: [],
-        inventory: world.withRunners
-          ? {
-              apps: { list: [] },
-              runners: {
-                user: "bay",
-                asSelf: false,
-                running: [],
-                lanes: { write: 1, read: 2, chat: 2 },
-                tools: [{ name: "git", kind: "tool", found: true }],
-              },
-            }
-          : { apps: { list: [] } },
-        inventoryAt: "2026-12-16T10:00:00.000Z",
-        stats: [],
-        events: [],
-        commands: [],
-      }),
+          configSecretKeys: [],
+          inventory: world.withRunners
+            ? {
+                apps: { list: [] },
+                runners: {
+                  user: "bay",
+                  asSelf: false,
+                  running: [],
+                  lanes: { write: 1, read: 2, chat: 2 },
+                  tools: [{ name: "git", kind: "tool", found: true }],
+                },
+              }
+            : { apps: { list: [] } },
+          inventoryAt: "2026-12-16T10:00:00.000Z",
+          stats: [],
+          events: [],
+          commands: world.commands,
+        };
+      },
       getMachineMetrics: async () => ({
         range: "24h",
         from: "2026-12-14T12:00:00.000Z",
@@ -149,10 +187,17 @@ class FakeLinkProvider extends LinkProvider {
       listMachineCommands: async () => ({ items: [], total: 0 }),
       getMachineIngress: async () => ({ mode: "none", tunnelTokenSet: false }),
       listAccounts: async () => ({ items: [] }),
-      upgradeMachine: async (request: unknown) => {
+      upgradeMachine: async (request: { body?: { cancel?: boolean } }) => {
         world.upgradeCalls.push(request);
-        world.pendingUpgradeVersion = undefined;
-        return { cancelled: true, version: "1.4.0" };
+        if (request?.body?.cancel) {
+          world.pendingUpgradeVersion = undefined;
+          return { cancelled: true, version: "1.4.0" };
+        }
+        return {
+          commandId: "00000000-0000-4000-8000-0000000000c9",
+          version: world.targetVersion,
+          pending: false,
+        };
       },
     });
   }
@@ -190,6 +235,13 @@ describe("MachineLayout", () => {
   afterEach(async () => {
     cleanup();
     world.withRunners = true;
+    world.version = "1.3.0";
+    world.targetVersion = "1.4.0";
+    world.upgradable = false;
+    world.pendingUpgradeVersion = undefined;
+    world.commands = [];
+    world.getMachineCount = 0;
+    world.upgradeCalls = [];
     await alepha?.stop();
     alepha = undefined;
   });
@@ -329,5 +381,172 @@ describe("MachineLayout", () => {
       body: { cancel: true },
     });
     world.pendingUpgradeVersion = undefined;
+  });
+
+  it("auto-refreshes Machine console and invalidates project-machines cache when a Bay upgrade completes (#Q5724)", async ({
+    expect,
+  }) => {
+    world.version = "1.3.0";
+    world.targetVersion = "1.4.0";
+    world.upgradable = true;
+
+    const view = await mountAt("/acme/machines/vps-1/settings");
+    const dateTime = alepha!.inject(DateTimeProvider);
+    const cache = alepha!.inject(QueryCache);
+
+    // Seed the project machines list cache so we can verify invalidation on settle.
+    cache.set(["project-machines", 7], { items: [] });
+
+    const upgradeBtn = await within(view.container).findByTestId(
+      "machine-upgrade",
+    );
+    fireEvent.click(upgradeBtn);
+
+    // Header badge appears and Upgrade button stays disabled/busy while upgrading.
+    await waitFor(() => {
+      expect(
+        within(view.container).getByTestId("machine-upgrading").textContent,
+      ).toContain("Upgrading…");
+    });
+    expect(
+      within(view.container)
+        .getByTestId("machine-upgrade")
+        .hasAttribute("disabled"),
+    ).toBe(true);
+
+    // Capture cache generation AFTER start so we specifically prove settlement invalidates it.
+    const genAfterStart = cache.generation(["project-machines", 7]);
+
+    // Simulate Bay reconnecting on 1.4.0 before the next poll tick.
+    world.version = "1.4.0";
+    world.upgradable = false;
+
+    await act(async () => {
+      await dateTime.travel([3, "seconds"]);
+    });
+
+    await waitFor(() => {
+      expect(view.container.textContent).toContain("Bay 1.4.0");
+      expect(
+        within(view.container).queryByTestId("machine-upgrading"),
+      ).toBeNull();
+    });
+    expect(cache.generation(["project-machines", 7])).toBeGreaterThan(
+      genAfterStart,
+    );
+
+    // Polling stops once settled.
+    const afterSettled = world.getMachineCount;
+    await act(async () => {
+      await dateTime.travel([10, "seconds"]);
+    });
+    expect(world.getMachineCount).toBe(afterSettled);
+  });
+
+  it("reconciles pending upgrade cancellation triggered from MachineDangerSection and cleans up atom state (#Q5724)", async ({
+    expect,
+  }) => {
+    world.pendingUpgradeVersion = "1.4.0";
+    const view = await mountAt("/acme/machines/vps-1/settings");
+    const dateTime = alepha!.inject(DateTimeProvider);
+
+    fireEvent.click(
+      await within(view.container).findByTestId("machine-upgrade-cancel"),
+    );
+
+    await waitFor(() => {
+      expect(
+        within(view.container).queryByTestId("machine-upgrade-pending"),
+      ).toBeNull();
+    });
+    const storeState = alepha!.store.get(machineUpgradesAtom);
+    expect(storeState.pending).toEqual({});
+    expect(storeState.cancelledPending).toEqual({});
+    expect(storeState.active).toEqual({});
+
+    const afterCancel = world.getMachineCount;
+    await act(async () => {
+      await dateTime.travel([10, "seconds"]);
+    });
+    expect(world.getMachineCount).toBe(afterCancel);
+  });
+
+  it("polls pendingUpgradeVersion on Machine console and does not leak polling when switching to another machine (#Q5724)", async ({
+    expect,
+  }) => {
+    world.pendingUpgradeVersion = "1.4.0";
+    const view = await mountAt("/acme/machines/vps-1");
+    const dateTime = alepha!.inject(DateTimeProvider);
+    const router = alepha!.inject(ReactRouter);
+
+    await within(view.container).findByTestId("machine-upgrade-pending");
+
+    // Polling ticks while pendingUpgradeVersion is set.
+    const beforePoll = world.getMachineCount;
+    await act(async () => {
+      await dateTime.travel([3, "seconds"]);
+    });
+    await waitFor(() => {
+      expect(world.getMachineCount).toBeGreaterThan(beforePoll);
+    });
+
+    // Navigate to vps-2 (no pending upgrade): polling must not run for vps-2.
+    await act(async () => {
+      await router.push("/acme/machines/vps-2");
+    });
+    await waitFor(() => {
+      expect(view.container.textContent).toContain("vps-2");
+    });
+    const afterSwitch = world.getMachineCount;
+    await act(async () => {
+      await dateTime.travel([10, "seconds"]);
+    });
+    expect(world.getMachineCount).toBe(afterSwitch);
+  });
+
+  it("stops polling and clears upgrading state when the upgrade command fails (#Q5724)", async ({
+    expect,
+  }) => {
+    world.version = "1.3.0";
+    world.targetVersion = "1.4.0";
+    world.upgradable = true;
+
+    const view = await mountAt("/acme/machines/vps-1/settings");
+    const dateTime = alepha!.inject(DateTimeProvider);
+
+    fireEvent.click(
+      await within(view.container).findByTestId("machine-upgrade"),
+    );
+    await waitFor(() => {
+      expect(
+        within(view.container).getByTestId("machine-upgrading"),
+      ).toBeTruthy();
+    });
+
+    world.commands = [
+      {
+        id: "00000000-0000-4000-8000-0000000000c9",
+        kind: "upgrade",
+        status: "failed",
+        error: "checksum mismatch",
+        createdAt: "2026-12-16T10:01:00.000Z",
+      },
+    ];
+
+    await act(async () => {
+      await dateTime.travel([3, "seconds"]);
+    });
+
+    await waitFor(() => {
+      expect(
+        within(view.container).queryByTestId("machine-upgrading"),
+      ).toBeNull();
+    });
+
+    const afterFailed = world.getMachineCount;
+    await act(async () => {
+      await dateTime.travel([10, "seconds"]);
+    });
+    expect(world.getMachineCount).toBe(afterFailed);
   });
 });

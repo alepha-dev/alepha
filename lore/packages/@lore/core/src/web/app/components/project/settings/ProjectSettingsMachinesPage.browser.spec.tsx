@@ -1,5 +1,6 @@
-import { DialogProvider } from "@alepha/ui";
+import { DialogProvider, Toaster } from "@alepha/ui";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -8,7 +9,7 @@ import {
   within,
 } from "@testing-library/react";
 import { Alepha } from "alepha";
-import { AlephaDateTime } from "alepha/datetime";
+import { AlephaDateTime, DateTimeProvider } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
@@ -74,6 +75,9 @@ const world = {
     | undefined,
   pendingUpgradeVersion: undefined as string | undefined,
   machines: undefined as Array<Record<string, unknown>> | undefined,
+  listMachinesCount: 0,
+  ovhVersion: "1.3.0",
+  ovhUpgradable: true,
   borrowable: [
     {
       id: "00000000-0000-4000-8000-0000000000e1",
@@ -117,118 +121,127 @@ class FakeLinkProvider extends LinkProvider {
         return answer;
       };
     return virtualClientFake({
-      listMachines: async () => ({
-        items: world.machines ?? [
-          machine({
-            // Lent to Shop, which runs a job there (#Q5276).
-            projectIds: [7, 9],
-            ...(world.pendingUpgradeVersion
-              ? { pendingUpgradeVersion: world.pendingUpgradeVersion }
-              : {}),
-            summary: {
-              hardware: {
-                cpus: 12,
-                cpuModel: "Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz",
-                memoryTotal: 33285996544,
-              },
-              load: {
-                at: "2026-12-13T10:00:00.000Z",
-                cpu: 62,
-                cpuFrom: "percent",
-                memory: 48,
-                disk: 86,
-              },
-              jobs: {
-                width: { write: 1, read: 3, chat: 1 },
-                running: { write: 1, read: 0, chat: 0 },
-                queued: 2,
-                memoryMax: "85%",
-              },
-              health: { state: "healthy", checks: [] },
-              lends: [
-                {
-                  id: 7,
-                  slug: "acme",
-                  title: "Acme",
-                  home: true,
-                  defaultAgentHost: true,
+      listMachines: async () => {
+        world.listMachinesCount += 1;
+        return {
+          items: world.machines ?? [
+            machine({
+              // Lent to Shop, which runs a job there (#Q5276).
+              projectIds: [7, 9],
+              version: world.ovhVersion,
+              upgradable: world.ovhUpgradable,
+              ...(world.pendingUpgradeVersion
+                ? { pendingUpgradeVersion: world.pendingUpgradeVersion }
+                : {}),
+              summary: {
+                hardware: {
+                  cpus: 12,
+                  cpuModel: "Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz",
+                  memoryTotal: 33285996544,
                 },
-              ],
-              version: "behind",
-              hostname: "ns3001.example.app",
-              agents: ["claude"],
-            },
-          }),
-          machine({
-            id: "00000000-0000-4000-8000-0000000000d1",
-            slug: "studio",
-            label: "Office Mac",
-            projectIds: [7, 9],
-            version: "1.4.0-q5218",
-            upgradable: false,
-            platform: "darwin",
-            arch: "arm64",
-            modules: ["metrics", "runners"],
-            ingress: "none",
-            summary: {
-              hardware: {
-                cpus: 10,
-                cpuModel: "Apple M1 Pro",
-                memoryTotal: 17179869184,
-              },
-              load: {
-                at: "2026-12-13T10:00:00.000Z",
-                cpu: 31,
-                cpuFrom: "load",
-                memory: 71,
-                disk: 40,
-              },
-              jobs: {
-                width: { write: 1, read: 2, chat: 1 },
-                running: { write: 0, read: 0, chat: 1 },
-                queued: 0,
-              },
-              health: { state: "healthy", checks: [] },
-              lends: [{ id: 9, title: "Shop", default: false }],
-              version: "custom",
-              agents: ["claude", "antigravity"],
-            },
-          }),
-          machine({
-            id: "00000000-0000-4000-8000-0000000000b1",
-            slug: "box",
-            home: false,
-            homeProjectSlug: "infra",
-            online: false,
-            version: "1.4.0",
-            upgradable: false,
-            ingress: "none",
-            modules: ["runners"],
-            can: world.lentCan ?? { update: false, delete: false, lend: false },
-            summary: {
-              load: {
-                at: "2026-12-13T09:00:00.000Z",
-                cpu: 12,
-                cpuFrom: "percent",
-                memory: 30,
-              },
-              jobs: null,
-              lends: [],
-              health: world.boxHealth ?? {
-                state: "warn",
-                checks: [
+                load: {
+                  at: "2026-12-13T10:00:00.000Z",
+                  cpu: 62,
+                  cpuFrom: "percent",
+                  memory: 48,
+                  disk: 86,
+                },
+                jobs: {
+                  width: { write: 1, read: 3, chat: 1 },
+                  running: { write: 1, read: 0, chat: 0 },
+                  queued: 2,
+                  memoryMax: "85%",
+                },
+                health: { state: "healthy", checks: [] },
+                lends: [
                   {
-                    check: "runners.claude",
-                    module: "runners",
-                    level: "warn",
-                    line: "claude is not signed in",
+                    id: 7,
+                    slug: "acme",
+                    title: "Acme",
+                    home: true,
+                    defaultAgentHost: true,
                   },
                 ],
+                version: "behind",
+                hostname: "ns3001.example.app",
+                agents: ["claude"],
               },
-            },
-          }),
-        ],
-      }),
+            }),
+            machine({
+              id: "00000000-0000-4000-8000-0000000000d1",
+              slug: "studio",
+              label: "Office Mac",
+              projectIds: [7, 9],
+              version: "1.4.0-q5218",
+              upgradable: false,
+              platform: "darwin",
+              arch: "arm64",
+              modules: ["metrics", "runners"],
+              ingress: "none",
+              summary: {
+                hardware: {
+                  cpus: 10,
+                  cpuModel: "Apple M1 Pro",
+                  memoryTotal: 17179869184,
+                },
+                load: {
+                  at: "2026-12-13T10:00:00.000Z",
+                  cpu: 31,
+                  cpuFrom: "load",
+                  memory: 71,
+                  disk: 40,
+                },
+                jobs: {
+                  width: { write: 1, read: 2, chat: 1 },
+                  running: { write: 0, read: 0, chat: 1 },
+                  queued: 0,
+                },
+                health: { state: "healthy", checks: [] },
+                lends: [{ id: 9, title: "Shop", default: false }],
+                version: "custom",
+                agents: ["claude", "antigravity"],
+              },
+            }),
+            machine({
+              id: "00000000-0000-4000-8000-0000000000b1",
+              slug: "box",
+              home: false,
+              homeProjectSlug: "infra",
+              online: false,
+              version: "1.4.0",
+              upgradable: false,
+              ingress: "none",
+              modules: ["runners"],
+              can: world.lentCan ?? {
+                update: false,
+                delete: false,
+                lend: false,
+              },
+              summary: {
+                load: {
+                  at: "2026-12-13T09:00:00.000Z",
+                  cpu: 12,
+                  cpuFrom: "percent",
+                  memory: 30,
+                },
+                jobs: null,
+                lends: [],
+                health: world.boxHealth ?? {
+                  state: "warn",
+                  checks: [
+                    {
+                      check: "runners.claude",
+                      module: "runners",
+                      level: "warn",
+                      line: "claude is not signed in",
+                    },
+                  ],
+                },
+              },
+            }),
+          ],
+        };
+      },
       // The side panel's reads (#Q5277), by machine.
       getMachine: async (request: { params: { machine: string } }) => {
         world.calls.push({ action: "getMachine", request });
@@ -452,6 +465,9 @@ describe("ProjectSettingsMachinesPage", () => {
     world.boxHealth = undefined;
     world.pendingUpgradeVersion = undefined;
     world.machines = undefined;
+    world.listMachinesCount = 0;
+    world.ovhVersion = "1.3.0";
+    world.ovhUpgradable = true;
     await alepha?.stop();
     alepha = undefined;
   });
@@ -496,6 +512,7 @@ describe("ProjectSettingsMachinesPage", () => {
     render(
       <AlephaContext.Provider value={alepha}>
         <DialogProvider>
+          <Toaster />
           <ProjectSettingsMachinesPage />
         </DialogProvider>
       </AlephaContext.Provider>,
@@ -1256,5 +1273,139 @@ describe("ProjectSettingsMachinesPage", () => {
     await show();
     const badge = screen.getByTestId("machine-upgrade-pending");
     expect(badge.textContent).toContain("Upgrade pending");
+  });
+
+  describe("Bay upgrade live refresh (#Q5724)", () => {
+    it("shows an inline upgrading indicator, prevents re-triggering, polls until Bay reconnects, then stops", async ({
+      expect,
+    }) => {
+      await show();
+      const dateTime = alepha!.inject(DateTimeProvider);
+
+      // Trigger single-row upgrade from the row menu.
+      const menuTrigger = within(rowOf("ovh-2")).getByRole("button", {
+        name: /actions/i,
+      });
+      fireEvent.click(menuTrigger);
+      fireEvent.click(
+        await screen.findByRole("menuitem", { name: "Upgrade to Bay 1.4.0" }),
+      );
+
+      // Immediately shows inline "Upgrading…" badge and hides the upgradable arrow.
+      await waitFor(() => {
+        expect(
+          within(rowOf("ovh-2")).getByTestId("machine-upgrading"),
+        ).toBeTruthy();
+      });
+      expect(
+        within(rowOf("ovh-2")).queryByTestId("machine-upgradable"),
+      ).toBeNull();
+
+      // Row Upgrade action is disabled while upgrade is in progress.
+      fireEvent.click(
+        within(rowOf("ovh-2")).getByRole("button", { name: /actions/i }),
+      );
+      const upgradeItem = await screen.findByRole("menuitem", {
+        name: "Upgrade to Bay 1.4.0",
+      });
+      expect(upgradeItem.getAttribute("aria-disabled")).toBe("true");
+      fireEvent.keyDown(upgradeItem, { key: "Escape" });
+
+      // Bulk Upgrade also excludes the already-upgrading machine.
+      fireEvent.click(within(rowOf("ovh-2")).getByRole("checkbox"));
+      const bulkBar = screen.getByText("1 selected").parentElement!;
+      expect(
+        within(bulkBar).queryByRole("button", { name: /Upgrade/ }),
+      ).toBeNull();
+
+      // While Bay is still on 1.3.0, polling runs on interval.
+      const beforePoll = world.listMachinesCount;
+      await act(async () => {
+        await dateTime.travel([3, "seconds"]);
+      });
+      await waitFor(() => {
+        expect(world.listMachinesCount).toBeGreaterThan(beforePoll);
+      });
+      expect(
+        within(rowOf("ovh-2")).getByTestId("machine-upgrading"),
+      ).toBeTruthy();
+
+      // Once Bay reconnects on 1.4.0, the next poll updates the row and stops polling.
+      world.ovhVersion = "1.4.0";
+      world.ovhUpgradable = false;
+      await act(async () => {
+        await dateTime.travel([3, "seconds"]);
+      });
+      await waitFor(() => {
+        expect(
+          within(rowOf("ovh-2")).getByTestId("machine-version").textContent,
+        ).toBe("1.4.0");
+        expect(
+          within(rowOf("ovh-2")).queryByTestId("machine-upgrading"),
+        ).toBeNull();
+      });
+
+      const afterSettled = world.listMachinesCount;
+      await act(async () => {
+        await dateTime.travel([10, "seconds"]);
+      });
+      expect(world.listMachinesCount).toBe(afterSettled);
+    });
+
+    it("polls automatically while pendingUpgradeVersion is set, blocks re-triggering, and stops once settled", async ({
+      expect,
+    }) => {
+      world.pendingUpgradeVersion = "1.4.0";
+      await show();
+      const dateTime = alepha!.inject(DateTimeProvider);
+
+      expect(
+        within(rowOf("ovh-2")).getByTestId("machine-upgrade-pending"),
+      ).toBeTruthy();
+      expect(
+        within(rowOf("ovh-2")).queryByTestId("machine-upgradable"),
+      ).toBeNull();
+
+      // Row menu offers Cancel pending upgrade, not Upgrade again.
+      fireEvent.click(
+        within(rowOf("ovh-2")).getByRole("button", { name: /actions/i }),
+      );
+      expect(
+        await screen.findByRole("menuitem", { name: "Cancel pending upgrade" }),
+      ).toBeTruthy();
+      expect(
+        screen.queryByRole("menuitem", { name: "Upgrade to Bay 1.4.0" }),
+      ).toBeNull();
+      fireEvent.keyDown(document.body, { key: "Escape" });
+
+      // Bulk Upgrade also skips machines with a pending upgrade.
+      fireEvent.click(within(rowOf("ovh-2")).getByRole("checkbox"));
+      const bulkBar = screen.getByText("1 selected").parentElement!;
+      expect(
+        within(bulkBar).queryByRole("button", { name: /Upgrade/ }),
+      ).toBeNull();
+
+      world.pendingUpgradeVersion = undefined;
+      world.ovhVersion = "1.4.0";
+      world.ovhUpgradable = false;
+
+      await act(async () => {
+        await dateTime.travel([3, "seconds"]);
+      });
+      await waitFor(() => {
+        expect(
+          within(rowOf("ovh-2")).getByTestId("machine-version").textContent,
+        ).toBe("1.4.0");
+        expect(
+          within(rowOf("ovh-2")).queryByTestId("machine-upgrade-pending"),
+        ).toBeNull();
+      });
+
+      const afterSettled = world.listMachinesCount;
+      await act(async () => {
+        await dateTime.travel([10, "seconds"]);
+      });
+      expect(world.listMachinesCount).toBe(afterSettled);
+    });
   });
 });

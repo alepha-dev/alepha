@@ -1,6 +1,6 @@
 import { Badge, Button, useToast } from "@alepha/ui";
 import { PlateLayout } from "@alepha/ui/shell";
-import { useAction } from "alepha/react";
+import { useAction, useQueryClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import {
   Link,
@@ -13,6 +13,7 @@ import {
   Boxes,
   LayoutDashboard,
   ListChecks,
+  Loader2,
   Settings,
   Workflow,
 } from "lucide-react";
@@ -33,26 +34,54 @@ import { useMachine } from "./useMachine.ts";
 const MachineLayout = () => {
   const { tr } = useI18n();
   const toaster = useToast();
+  const queryClient = useQueryClient();
   const router = useRouter();
   const routerState = useRouterState();
-  const { api, machine, project, refetch, runners, slug } = useMachine();
+  const {
+    api,
+    machine,
+    project,
+    refetch,
+    runners,
+    slug,
+    activeUpgrade,
+    markPendingUpgradeCancelled,
+    clearPendingUpgradeCancelled,
+  } = useMachine({ watchUpgrade: true });
   const projectSlug = project?.slug ?? "";
 
   const cancelUpgrade = useAction<[], void>(
     {
       handler: async () => {
         if (!project || !machine) return;
-        await api.upgradeMachine({
-          params: { projectId: project.id, machine: machine.id },
-          body: { cancel: true },
-        });
+        markPendingUpgradeCancelled(machine.id);
+        try {
+          await api.upgradeMachine({
+            params: { projectId: project.id, machine: machine.id },
+            body: { cancel: true },
+          });
+        } catch (error) {
+          clearPendingUpgradeCancelled(machine.id);
+          throw error;
+        }
+        queryClient.invalidate(["project-machines", project.id]);
         await refetch();
         toaster.success(
           tr("machines.toast.upgradeCancelled", { args: [machine.slug] }),
         );
       },
     },
-    [api, machine, project, refetch, toaster, tr],
+    [
+      api,
+      clearPendingUpgradeCancelled,
+      machine,
+      markPendingUpgradeCancelled,
+      project,
+      queryClient,
+      refetch,
+      toaster,
+      tr,
+    ],
   );
 
   const tabs = useMemo(
@@ -123,6 +152,19 @@ const MachineLayout = () => {
                   </Button>
                 )}
               </span>
+            )}
+            {!machine.pendingUpgradeVersion && activeUpgrade && (
+              <Badge
+                variant="tint"
+                tone="info"
+                className="gap-1"
+                data-testid="machine-upgrading"
+              >
+                <Loader2 className="size-3 animate-spin" aria-hidden />
+                {activeUpgrade.targetVersion
+                  ? `${tr("machines.state.upgrading")} (Bay ${activeUpgrade.targetVersion})`
+                  : tr("machines.state.upgrading")}
+              </Badge>
             )}
             {projectSlug && (
               <Link

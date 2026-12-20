@@ -1,6 +1,6 @@
 import { Button, SecretReveal, useDialog, useToast } from "@alepha/ui";
 import { SettingsDangerSection, SettingsRow } from "@alepha/ui/settings";
-import { useAction } from "alepha/react";
+import { useAction, useQueryClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 import { useState } from "react";
@@ -27,18 +27,29 @@ const MachineDangerSection = (props: MachineDangerSectionProps) => {
   const { can } = useRank();
   const toaster = useToast();
   const dialog = useDialog();
+  const queryClient = useQueryClient();
   const router = useRouter();
-  const { api, project, refetch } = useMachine();
+  const {
+    api,
+    project,
+    refetch,
+    upgrading,
+    activeUpgrade,
+    trackUpgrade,
+    markPendingUpgradeCancelled,
+    clearPendingUpgradeCancelled,
+  } = useMachine();
   const [install, setInstall] = useState<string | undefined>();
 
   const upgrade = useAction<[], void>(
     {
       handler: async () => {
-        if (!project) return;
+        if (!project || upgrading) return;
         const queued = await api.upgradeMachine({
           params: { projectId: project.id, machine: props.machine.id },
           body: {},
         });
+        trackUpgrade(props.machine, queued);
         await refetch();
         toaster.success(
           tr(
@@ -52,17 +63,33 @@ const MachineDangerSection = (props: MachineDangerSectionProps) => {
         );
       },
     },
-    [api, project, props.machine, refetch, toaster, tr],
+    [
+      api,
+      project,
+      props.machine,
+      refetch,
+      toaster,
+      tr,
+      trackUpgrade,
+      upgrading,
+    ],
   );
 
   const cancelUpgrade = useAction<[], void>(
     {
       handler: async () => {
         if (!project) return;
-        await api.upgradeMachine({
-          params: { projectId: project.id, machine: props.machine.id },
-          body: { cancel: true },
-        });
+        markPendingUpgradeCancelled(props.machine.id);
+        try {
+          await api.upgradeMachine({
+            params: { projectId: project.id, machine: props.machine.id },
+            body: { cancel: true },
+          });
+        } catch (error) {
+          clearPendingUpgradeCancelled(props.machine.id);
+          throw error;
+        }
+        queryClient.invalidate(["project-machines", project.id]);
         await refetch();
         toaster.success(
           tr("machines.toast.upgradeCancelled", {
@@ -71,7 +98,17 @@ const MachineDangerSection = (props: MachineDangerSectionProps) => {
         );
       },
     },
-    [api, project, props.machine, refetch, toaster, tr],
+    [
+      api,
+      clearPendingUpgradeCancelled,
+      markPendingUpgradeCancelled,
+      project,
+      props.machine,
+      queryClient,
+      refetch,
+      toaster,
+      tr,
+    ],
   );
 
   const reenrol = useAction<[], void>(
@@ -111,13 +148,14 @@ const MachineDangerSection = (props: MachineDangerSectionProps) => {
         await api.deleteMachine({
           params: { projectId: project.id, machine: props.machine.id },
         });
+        queryClient.invalidate(["project-machines", project.id]);
         toaster.success(tr("machines.toast.deleted"));
         await router.push("projectSettingsMachines", {
           params: { projectSlug: project.slug },
         });
       },
     },
-    [api, project, props.machine, dialog, router, toaster, tr],
+    [api, project, props.machine, dialog, queryClient, router, toaster, tr],
   );
 
   const detach = useAction<[], void>(
@@ -143,13 +181,14 @@ const MachineDangerSection = (props: MachineDangerSectionProps) => {
             otherProjectId: project.id,
           },
         });
+        queryClient.invalidate(["project-machines", project.id]);
         toaster.success(tr("machines.toast.detached"));
         await router.push("projectSettingsMachines", {
           params: { projectSlug: project.slug },
         });
       },
     },
-    [api, project, props.machine, dialog, router, toaster, tr],
+    [api, project, props.machine, dialog, queryClient, router, toaster, tr],
   );
 
   const busy =
@@ -180,14 +219,22 @@ const MachineDangerSection = (props: MachineDangerSectionProps) => {
                   ? tr("machine.settings.upgrade.pending", {
                       args: [props.machine.pendingUpgradeVersion],
                     })
-                  : props.machine.upgradable
-                    ? tr("machine.settings.upgrade.description", {
+                  : upgrading
+                    ? tr("machine.settings.upgrade.upgrading", {
                         args: [
-                          props.machine.version ?? "?",
-                          props.machine.targetVersion ?? "?",
+                          activeUpgrade?.targetVersion ??
+                            props.machine.targetVersion ??
+                            "?",
                         ],
                       })
-                    : tr("machine.settings.upgrade.current")
+                    : props.machine.upgradable
+                      ? tr("machine.settings.upgrade.description", {
+                          args: [
+                            props.machine.version ?? "?",
+                            props.machine.targetVersion ?? "?",
+                          ],
+                        })
+                      : tr("machine.settings.upgrade.current")
               }
             >
               {props.machine.pendingUpgradeVersion ? (
@@ -205,10 +252,11 @@ const MachineDangerSection = (props: MachineDangerSectionProps) => {
                 <Button
                   type="button"
                   variant="outlined"
-                  loading={upgrade.loading}
+                  loading={upgrade.loading || upgrading}
                   disabled={
                     !props.machine.can.update ||
                     !props.machine.upgradable ||
+                    upgrading ||
                     busy
                   }
                   onClick={() => void upgrade.run()}
