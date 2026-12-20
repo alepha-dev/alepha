@@ -108,6 +108,16 @@ export class FileController {
     group: this.group,
     use: [$secure({ permissions: ["file:create"] })],
     description: "Upload a new file",
+    // The body is a stream read inside the handler, so the handler's clock
+    // includes the client's transfer, which depends on its link and the
+    // file's size rather than on this code (#Q5786).
+    rules: {
+      "request.slow-action": {
+        limit: 10_000,
+        reason:
+          "streams the client's upload (up to the storage's maxSize) inside the handler, hashes it and writes it to the storage provider",
+      },
+    },
     schema: {
       body: z.object({
         file: z.stream(),
