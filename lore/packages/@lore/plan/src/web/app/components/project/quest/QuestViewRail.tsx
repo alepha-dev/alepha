@@ -1,5 +1,5 @@
 import { Button } from "@alepha/ui";
-import { questFlowBranchOf } from "@lore/core/schemas";
+import { isQuestFlowProject, questFlowBranchOf } from "@lore/core/schemas";
 import {
   CommitLink,
   currentProjectAtom,
@@ -169,14 +169,21 @@ const QuestViewRail = (props: QuestViewRailProps) => {
   // is a draft while its epic is, and the epic is where that changes, so
   // its page offers neither verb and says where to go instead.
   const loose = quest.epicId == null;
-  const questFlowBranch =
-    project?.repositoryProvider === "lore" && project.slug
-      ? epic
-        ? questFlowBranchOf({ kind: "epic", number: epic.number })
-        : loose
-          ? (quest.metadata.branch ??
-            questFlowBranchOf({ kind: "quest", shortId: quest.shortId }))
-          : undefined
+  const questFlowBranch = isQuestFlowProject(project)
+    ? epic
+      ? questFlowBranchOf({ kind: "epic", number: epic.number })
+      : loose
+        ? (quest.metadata.branch ??
+          questFlowBranchOf({ kind: "quest", shortId: quest.shortId }))
+        : undefined
+    : undefined;
+  const questFlowExternalHref =
+    questFlowBranch &&
+    project?.repositoryProvider !== "lore" &&
+    project?.repositoryUrl
+      ? `${project.repositoryUrl.replace(/\/+$/, "").replace(/\.git$/, "")}${
+          project.repositoryProvider === "gitlab" ? "/-/compare/" : "/compare/"
+        }main...${questFlowBranch}`
       : undefined;
   const offerReady = loose && quest.metadata.status === "draft";
   const offerDraft = loose && quest.metadata.status === "todo";
@@ -344,16 +351,32 @@ const QuestViewRail = (props: QuestViewRailProps) => {
           ))}
 
         <QuestViewRailRow icon={GitBranch} label={tr("quest.rail.branch")}>
-          {questFlowBranch && project?.slug ? (
-            <Link
-              href={
-                `/${project.slug}/code/compare/main...${questFlowBranch}` as `/${string}`
-              }
-              className="font-mono text-xs hover:underline"
-              data-testid="quest-rail-branch"
-            >
-              {questFlowBranch}
-            </Link>
+          {questFlowBranch ? (
+            project?.repositoryProvider === "lore" && project.slug ? (
+              <Link
+                href={
+                  `/${project.slug}/code/compare/main...${questFlowBranch}` as `/${string}`
+                }
+                className="font-mono text-xs hover:underline"
+                data-testid="quest-rail-branch"
+              >
+                {questFlowBranch}
+              </Link>
+            ) : questFlowExternalHref ? (
+              <a
+                href={questFlowExternalHref}
+                target="_blank"
+                rel="noreferrer"
+                className="font-mono text-xs hover:underline"
+                data-testid="quest-rail-branch"
+              >
+                {questFlowBranch}
+              </a>
+            ) : (
+              <code className="font-mono text-xs" data-testid="quest-rail-branch">
+                {questFlowBranch}
+              </code>
+            )
           ) : undefined}
         </QuestViewRailRow>
 
