@@ -1,0 +1,54 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a6863f9c-4f56-4fa3-a6d5-ceb94c03c302",
+  "prevIds": ["6ccc8865-dcde-4c1c-bae1-cd6147504880"],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "job_cron_claims",
+        "job_cron_claims_instant_idx"
+      ],
+      "writes": [
+        "s|idx|public.job_cron_claims_instant_idx",
+        "n|idx|public.job_cron_claims_instant_idx",
+        "e|idx|public.job_cron_claims_instant_idx",
+        "n|rel|public.job_cron_claims_instant_idx"
+      ],
+      "reads": [
+        "n|tbl|public.job_cron_claims",
+        "n|sch|public",
+        "n|col|public.job_cron_claims.instant"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "job_cron_claims",
+        "name": "job_cron_claims_instant_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "instant",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

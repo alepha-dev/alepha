@@ -27,6 +27,11 @@ export const jobCronClaimEntity = $entity({
     instant: z.datetime(),
     createdAt: db.createdAt(),
   }),
+  indexes: [
+    // The hourly trim deletes by `instant` alone: without it, each trim
+    // scanned every claim of the last day, one per job per tick.
+    { columns: ["instant"] },
+  ],
 });
 
 export type JobCronClaimEntity = Infer<typeof jobCronClaimEntity.schema>;
