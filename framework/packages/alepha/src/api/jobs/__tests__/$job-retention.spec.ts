@@ -343,6 +343,71 @@ describe("$job retention: the trim", () => {
     expect(left.some((id) => old.includes(id))).toBe(false);
   });
 
+  it("trims a job with many terminal rows to its newest `last` and its window, over several chunks (#Q5773)", async ({
+    expect,
+  }) => {
+    const alepha = boot().with(TestRepo);
+    class BusyApp {
+      work = $job({
+        name: "busy-app.work",
+        description: "A job under test.",
+        schema: z.object({ v: z.integer() }),
+        retention: { ok: { last: 50 }, error: { days: 30 } },
+        handler: async () => {},
+      });
+    }
+    alepha.inject(BusyApp);
+    await alepha.start();
+    const dt = alepha.inject(DateTimeProvider);
+    dt.pause();
+    const repo = alepha.inject(TestRepo).executions;
+    const now = dt.now();
+    const rows = (status: "ok" | "error", count: number) =>
+      Array.from({ length: count }, (_, i) => {
+        const at = now.subtract(i, "hour").toISOString();
+        return {
+          jobName: "busy-app.work",
+          status,
+          maxAttempts: 1,
+          createdAt: at,
+          updatedAt: at,
+          completedAt: at,
+        };
+      });
+    // 1 200 successes, and 1 500 failures one hour apart: 62 days of them.
+    const ok = await repo.createMany(rows("ok", 1_200));
+    const failed = await repo.createMany(rows("error", 1_500));
+    // Created before the window, completed inside it: it stays.
+    const longRun = await repo.create({
+      jobName: "busy-app.work",
+      status: "error",
+      maxAttempts: 1,
+      createdAt: now.subtract(40, "day").toISOString(),
+      updatedAt: now.subtract(1, "day").toISOString(),
+      completedAt: now.subtract(1, "day").toISOString(),
+    });
+
+    await (alepha.inject(JobProvider) as TestJobProvider).testTrimRingBuffers();
+
+    expect(await idsOf(alepha, "busy-app.work", "ok")).toEqual(
+      ok
+        .slice(0, 50)
+        .map((it) => it.id)
+        .sort(),
+    );
+    // Within 30 days: the 720 newest hours, the boundary row excluded.
+    const window = failed.filter(
+      (it) =>
+        new Date(it.completedAt!).getTime() >=
+        now.subtract(30, "day").valueOf(),
+    );
+    expect(window.length).toBeGreaterThan(700);
+    expect(window.length).toBeLessThan(failed.length);
+    expect(await idsOf(alepha, "busy-app.work", "error")).toEqual(
+      [...window.map((it) => it.id), longRun.id].sort(),
+    );
+  });
+
   it("the newest row of a cron survives its window, a queue job's does not", async ({
     expect,
   }) => {

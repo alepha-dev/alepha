@@ -511,14 +511,23 @@ export class JobRetentionProvider {
         }
         while (deleted < this.trimMaxPerTick) {
           const chunk = Math.min(chunkSize, this.trimMaxPerTick - deleted);
+          // `createdAt < cutoff` changes no answer, since a row is created
+          // before it completes, and with the order on `createdAt` it makes
+          // this a range of `(jobName, status, createdAt)`. Without them no
+          // index leads `completedAt`, and Postgres read every row of the
+          // job and status to find the few past the window: a sequential
+          // scan of 500k rows took 196 ms for 23 rows, against 0.05 ms for
+          // the range (#Q5773).
           const where = executions.createQueryWhere();
           where.jobName = { eq: jobName };
           where.status = { eq: status };
+          where.createdAt = { lt: plan.cutoff };
           where.completedAt = { lt: plan.cutoff };
           Object.assign(where, this.floorWhere());
           if (spare) where.id = { ne: spare };
           const rows = await executions.findMany({
             where,
+            orderBy: [{ column: "createdAt", direction: "asc" }],
             columns: ["id"],
             limit: chunk,
           });
