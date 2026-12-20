@@ -23,7 +23,7 @@ export class NotificationDeviceController {
   protected readonly group: string = "notifications";
   protected readonly devices = $inject(NotificationDeviceService);
 
-  public readonly listDevices = $action({
+  public readonly listNotificationDevices = $action({
     method: "GET",
     path: this.url,
     group: this.group,
@@ -38,7 +38,7 @@ export class NotificationDeviceController {
     },
   });
 
-  public readonly registerDevice = $action({
+  public readonly registerNotificationDevice = $action({
     method: "POST",
     path: this.url,
     group: this.group,
@@ -59,7 +59,7 @@ export class NotificationDeviceController {
    * contain colons and exceed 150 characters, which do not belong in URLs or
    * access logs.
    */
-  public readonly unregisterDevice = $action({
+  public readonly unregisterNotificationDevice = $action({
     method: "POST",
     path: `${this.url}/unregister`,
     group: this.group,

@@ -85,7 +85,7 @@ describe("NotificationPushChannel & NotificationDeviceController", () => {
     const ctrl = alepha.inject(NotificationDeviceController);
     const service = alepha.inject(NotificationDeviceService);
 
-    const registered = await ctrl.registerDevice.run(
+    const registered = await ctrl.registerNotificationDevice.run(
       {
         body: {
           token: "fcm-token-abc:123",
@@ -101,19 +101,22 @@ describe("NotificationPushChannel & NotificationDeviceController", () => {
     expect(registered.deviceId).toBe("iphone-17");
 
     // Raw token is never leaked in list responses
-    const list = await ctrl.listDevices.run({}, { user: playerToken });
+    const list = await ctrl.listNotificationDevices.run(
+      {},
+      { user: playerToken },
+    );
     expect(list).toHaveLength(1);
     expect((list[0] as Record<string, unknown>).token).toBeUndefined();
 
     // Another user cannot unregister player's token
-    await ctrl.unregisterDevice.run(
+    await ctrl.unregisterNotificationDevice.run(
       { body: { token: "fcm-token-abc:123" } },
       { user: otherToken },
     );
     expect(await service.listForUser(PLAYER_ID)).toHaveLength(1);
 
     // Same device signing into another account reassigns ownership
-    await ctrl.registerDevice.run(
+    await ctrl.registerNotificationDevice.run(
       { body: { token: "fcm-token-abc:123", platform: "ios" } },
       { user: otherToken },
     );
@@ -121,7 +124,7 @@ describe("NotificationPushChannel & NotificationDeviceController", () => {
     expect(await service.listForUser(OTHER_ID)).toHaveLength(1);
 
     // Owner unregisters cleanly
-    await ctrl.unregisterDevice.run(
+    await ctrl.unregisterNotificationDevice.run(
       { body: { token: "fcm-token-abc:123" } },
       { user: otherToken },
     );
