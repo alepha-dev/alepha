@@ -10,8 +10,8 @@ export const LANDING_ROUNDS = 3;
 
 /**
  * How long one wait on a pull request's checks may block, in minutes. An
- * unbounded `gh pr checks --watch` kept a run of MCS waiting for hours
- * (job 7cf2e29d, 2026-12-10).
+ * unbounded `gh pr checks --watch` kept a downstream project's run waiting
+ * for hours (job 7cf2e29d, 2026-12-10).
  */
 export const LANDING_WATCH_MINUTES = 20;
 

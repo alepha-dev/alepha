@@ -105,7 +105,7 @@ describe("the leaf crumb of a detail page", () => {
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(
       currentProjectAtom,
-      projectFixture({ id: 7, title: "MCS", slug: "mcs" }),
+      projectFixture({ id: 7, title: "Acme", slug: "acme" }),
     );
 
     const leaves = (routeName: string, params: Record<string, string> = {}) =>
@@ -117,7 +117,7 @@ describe("the leaf crumb of a detail page", () => {
             routeName,
             params,
             get: (atom) => alepha.store.get(atom as any) as any,
-            projectSlug: "mcs",
+            projectSlug: "acme",
             path: (route, routeParams) =>
               `${route}:${JSON.stringify(routeParams)}`,
           }),
@@ -217,12 +217,12 @@ describe("the leaf crumb of a detail page", () => {
 
     const trail = alepha.inject(ProjectTrail);
     expect(trail.crumbs("projectArtifact", params)).toEqual([
-      { label: "MCS", href: "/project" },
+      { label: "Acme", href: "/project" },
       { label: "Artifacts", href: "/projectArtifacts" },
       { label: "shop/latest" },
     ]);
     expect(trail.title("projectArtifact", params)).toBe(
-      "MCS › Artifacts › shop/latest",
+      "Acme › Artifacts › shop/latest",
     );
   });
 
@@ -235,11 +235,11 @@ describe("the leaf crumb of a detail page", () => {
     const jobs = { label: "Jobs", href: "/projectSettingsPromptJobs" };
 
     expect(trail.crumbs("projectSettingsPrompts", {})).toEqual([
-      { label: "MCS", href: "/project" },
+      { label: "Acme", href: "/project" },
       { label: "Prompts" },
     ]);
     expect(trail.crumbs("projectSettingsPromptJobs", {})).toEqual([
-      { label: "MCS", href: "/project" },
+      { label: "Acme", href: "/project" },
       prompts,
       { label: "Jobs" },
     ]);
@@ -249,7 +249,7 @@ describe("the leaf crumb of a detail page", () => {
       label: "Work on loose quests",
     });
     expect(trail.crumbs("projectPrompt", { name: "work" })).toEqual([
-      { label: "MCS", href: "/project" },
+      { label: "Acme", href: "/project" },
       prompts,
       { label: "Work on loose quests" },
     ]);
@@ -259,16 +259,16 @@ describe("the leaf crumb of a detail page", () => {
       label: "Triage feedback and errors",
     });
     expect(trail.crumbs("projectJob", { jobId: "j1" })).toEqual([
-      { label: "MCS", href: "/project" },
+      { label: "Acme", href: "/project" },
       prompts,
       jobs,
       { label: "Triage feedback and errors" },
     ]);
     // The tab's title follows the same trail (#Q3408).
     expect(trail.title("projectJob", { jobId: "j1" })).toBe(
-      "MCS › Prompts › Jobs › Triage feedback and errors",
+      "Acme › Prompts › Jobs › Triage feedback and errors",
     );
-    expect(trail.title("projectSettingsPrompts", {})).toBe("MCS › Prompts");
+    expect(trail.title("projectSettingsPrompts", {})).toBe("Acme › Prompts");
   });
 
   it("the title is the trail the breadcrumb draws, joined", async ({
@@ -289,7 +289,7 @@ describe("the leaf crumb of a detail page", () => {
 
     const crumbs = trail.crumbs("projectSettingsArea", { areaId: "3" });
 
-    expect(crumbs[0]).toEqual({ label: "MCS", href: "/project" });
+    expect(crumbs[0]).toEqual({ label: "Acme", href: "/project" });
     expect(crumbs.at(-1)).toEqual({ label: "alepha/api/users" });
     expect(trail.title("projectSettingsArea", { areaId: "3" })).toBe(
       crumbs.map((crumb) => crumb.label).join(" › "),
@@ -321,16 +321,16 @@ describe("the leaf crumb of a detail page", () => {
     const trail = alepha.inject(ProjectTrail);
 
     expect(trail.title("projectSettingsMachines", {})).toBe(
-      "MCS › Settings › Machines",
+      "Acme › Settings › Machines",
     );
     expect(trail.title("projectSettingsAccounts", {})).toBe(
-      "MCS › Settings › Accounts",
+      "Acme › Settings › Accounts",
     );
     expect(trail.title("projectSettingsWork", {})).toBe(
-      "MCS › Settings › Quests",
+      "Acme › Settings › Quests",
     );
     expect(trail.title("projectSettingsBots", {})).toBe(
-      "MCS › Settings › Bots",
+      "Acme › Settings › Bots",
     );
   });
 
@@ -345,7 +345,7 @@ describe("the leaf crumb of a detail page", () => {
       label: "general",
     });
     expect(trail.crumbs("projectChatRoom", { room: "general" })).toEqual([
-      { label: "MCS", href: "/project" },
+      { label: "Acme", href: "/project" },
       { label: "Chat", href: undefined },
       { label: "general" },
     ]);
@@ -355,7 +355,7 @@ describe("the leaf crumb of a detail page", () => {
       label: "Lore",
     });
     expect(trail.crumbs("projectAgentNew", {})).toEqual([
-      { label: "MCS", href: "/project" },
+      { label: "Acme", href: "/project" },
       { label: "Agents", href: undefined },
       { label: "Lore" },
     ]);
@@ -369,7 +369,7 @@ describe("the leaf crumb of a detail page", () => {
         conversationId: "00000000-0000-4000-8000-000000000001",
       }),
     ).toEqual([
-      { label: "MCS", href: "/project" },
+      { label: "Acme", href: "/project" },
       { label: "Agents", href: undefined },
       { label: "Check CI" },
     ]);

@@ -28,7 +28,7 @@ export interface ProjectTrailCrumb {
  * The ONE place it is computed. `ProjectView` draws it as the breadcrumb, and
  * `ProjectRouter`'s `$head({ afterPages })` joins the same labels into the
  * document title, so the two cannot drift: the host console used to read
- * "MCS > Hosts > ovh" in the header and "MCS › ovh › Overview" in the tab.
+ * "Acme > Hosts > ovh" in the header and "Acme › ovh › Overview" in the tab.
  *
  * Reads the store directly, through the atoms the contributions name, so it
  * answers the same from a component and from the head, which runs outside

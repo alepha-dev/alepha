@@ -83,7 +83,7 @@ export class CoreWebBoot {
   });
 
   /**
-   * Every project page's title is its breadcrumb trail (#Q3408): "MCS ›
+   * Every project page's title is its breadcrumb trail (#Q3408): "Acme ›
    * Hosts › ovh", the labels `ProjectView` draws, joined. One rule for the
    * whole subtree, computed by `ProjectTrail` after every page head has
    * merged, so a page's own `head.title` under this route no longer decides
