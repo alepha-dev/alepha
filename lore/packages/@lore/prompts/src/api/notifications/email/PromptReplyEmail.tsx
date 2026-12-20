@@ -8,6 +8,7 @@ import {
   LoreEmailMeta,
   type LoreEmailRenderContext,
 } from "@lore/core/api";
+import { formatReference, parseTypedReference } from "@lore/core/schemas";
 
 import type { PromptReplyNotification } from "../../schemas/promptReplyNotificationSchema.ts";
 
@@ -83,6 +84,10 @@ const stripMarkdownPreview = (markdown: string): string =>
       block.replace(/^```[^\n]*\n?/, "").replace(/```$/, ""),
     )
     .replace(/`([^`]+)`/g, "$1")
+    .replace(/\[\[([^\]\n]+)\]\]/g, (match, body: string) => {
+      const ref = parseTypedReference(body);
+      return ref ? formatReference(ref.kind, ref.id) : match;
+    })
     .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, "$1")
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/^\s*[-*]\s+/gm, "")

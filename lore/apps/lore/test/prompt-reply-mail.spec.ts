@@ -157,4 +157,31 @@ describe("a run's reply by email", () => {
     await deliver();
     expect(mail().records).toHaveLength(1);
   });
+
+  it("turns Lore typed references into clickable URLs when PUBLIC_URL is set (#Q5742)", async ({
+    expect,
+  }) => {
+    Object.assign(w.alepha.env, { PUBLIC_URL: "https://lore.example" });
+    const project = await w.entities.projects.getOne({
+      where: { id: { eq: w.projectId } },
+    });
+    const { jobId } = await run();
+    await end(jobId, "done", {
+      result: "- [[#E242]] Fix flow (3 quests: [[#Q5726]], #Q5727)",
+    });
+    await deliver();
+    const sent = mail().last;
+    expect(sent?.body).toContain(
+      `href="https://lore.example/${project.slug}/epics/242"`,
+    );
+    expect(sent?.body).toContain(">#E242</a>");
+    expect(sent?.body).toContain(
+      `href="https://lore.example/${project.slug}/quests/5726"`,
+    );
+    expect(sent?.body).toContain(
+      `href="https://lore.example/${project.slug}/quests/5727"`,
+    );
+    expect(sent?.body).not.toContain("[[#E242]]");
+    expect(sent?.body).not.toContain("[[#Q5726]]");
+  });
 });
