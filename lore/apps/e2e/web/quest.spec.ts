@@ -1641,7 +1641,7 @@ test.describe("Quest", () => {
       // Settings is a sidebar mode opened by the project block's cog (#Q5603).
       await page
         .locator('[data-slot="sidebar"]')
-        .getByRole("button", { name: "Settings", exact: true })
+        .getByTestId("project-settings-button")
         .click();
       await page.waitForURL(`**/${projectSlug}/settings**`, {
         timeout: 15_000,

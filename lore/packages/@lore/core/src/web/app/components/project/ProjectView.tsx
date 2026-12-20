@@ -324,10 +324,9 @@ const ProjectView = () => {
   // Guarded with `isClient` so SSR and initial hydration agree on `dashboardHref`
   // before reading `sessionStorage`, avoiding a React hydration mismatch on `<Link href>`.
   const backToProjectHref = isClient ? resolveProjectHref() : dashboardHref;
-  const handleOpenSettings = () => {
-    if (inSettings) return;
-    void router.push(resolveSettingsHref());
-  };
+  // The cog's link (#Q5762), behind the same `isClient` guard: the
+  // remembered settings page lives in `sessionStorage`.
+  const settingsHref = isClient ? resolveSettingsHref() : firstSettingsHref;
 
   const headerSubtitle = shell.headerSubtitleFor(project, context);
   const offeredModes = shell.offeredModes(project, context);
@@ -418,7 +417,7 @@ const ProjectView = () => {
                   subtitle={headerSubtitle}
                   modeSwitch={modeSwitch}
                   settingsActive={inSettings}
-                  onOpenSettings={handleOpenSettings}
+                  settingsHref={settingsHref}
                 />
               }
               nav={nav}

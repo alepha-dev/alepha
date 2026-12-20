@@ -40,9 +40,10 @@ export interface ProjectSwitcherProps {
    */
   settingsActive?: boolean;
   /**
-   * Opens Settings mode from the cog button in the project block (#Q5603).
+   * Where the cog in the project block leads, Settings mode (#Q5603): a link
+   * (#Q5762), absent when the rank sees no settings.
    */
-  onOpenSettings?: () => void;
+  settingsHref?: string;
 }
 
 /**
@@ -91,19 +92,19 @@ const ProjectSwitcher = (props: ProjectSwitcherProps) => {
             title={<span className="font-semibold">{project.title}</span>}
             subtitle={props.subtitle}
           />
-          {!collapsed && props.onOpenSettings && (
+          {!collapsed && props.settingsHref && (
             <ProjectSettingsButton
               active={Boolean(props.settingsActive)}
-              onClick={props.onOpenSettings}
+              href={props.settingsHref}
             />
           )}
         </div>
         {props.modeSwitch}
-        {collapsed && props.onOpenSettings && (
+        {collapsed && props.settingsHref && (
           <ProjectSettingsButton
             active={Boolean(props.settingsActive)}
             collapsed
-            onClick={props.onOpenSettings}
+            href={props.settingsHref}
           />
         )}
       </div>
@@ -249,10 +250,10 @@ const ProjectSwitcher = (props: ProjectSwitcherProps) => {
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-        {props.onOpenSettings && (
+        {props.settingsHref && (
           <ProjectSettingsButton
             active={Boolean(props.settingsActive)}
-            onClick={props.onOpenSettings}
+            href={props.settingsHref}
           />
         )}
       </div>

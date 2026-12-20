@@ -135,10 +135,14 @@ describe("SidebarNavAutoClose", () => {
         <a href="/docs" target="_blank" rel="noreferrer" data-testid="external">
           Docs
         </a>
+        {/* A link that swaps what the sheet shows, as the Settings cog does. */}
+        <a href="/acme/settings" data-sidebar-keep-open="" data-testid="keep">
+          Settings
+        </a>
       </>,
     );
 
-    for (const id of ["switcher", "locked", "external"]) {
+    for (const id of ["switcher", "locked", "external", "keep"]) {
       openSheet();
       fireEvent.click(screen.getByTestId(id));
       expect(

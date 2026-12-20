@@ -97,7 +97,7 @@ describe("ProjectSwitcher", () => {
       subtitle?: React.ReactNode;
       modeSwitch?: React.ReactNode;
       settingsActive?: boolean;
-      onOpenSettings?: () => void;
+      settingsHref?: string;
       sidebarOpen?: boolean;
     } = {},
   ) => {
@@ -140,7 +140,7 @@ describe("ProjectSwitcher", () => {
               subtitle={options.subtitle}
               modeSwitch={options.modeSwitch}
               settingsActive={options.settingsActive}
-              onOpenSettings={options.onOpenSettings}
+              settingsHref={options.settingsHref}
             />
           </SidebarProvider>
         </TooltipProvider>
@@ -199,42 +199,51 @@ describe("ProjectSwitcher", () => {
     );
   });
 
-  it("renders the Settings cog in the project block on desktop, collapsed rail and phone (#Q5603)", async ({
+  it("renders the Settings cog as a link in the project block on desktop, collapsed rail and phone (#Q5603, #Q5762)", async ({
     expect,
   }) => {
-    let clicks = 0;
     const stopMounted = async () => {
       cleanup();
       await alepha?.stop();
       alepha = undefined;
     };
+    const href = "/lore/settings";
+    // `fireEvent` answers false when the click's default was prevented: the
+    // router took a plain click for an in-place navigation, or the cog
+    // ignored it. True leaves it to the browser: a new tab (#Q5762).
+    const plainClick = (el: HTMLElement) => fireEvent.click(el);
+    const newTabClicks = (el: HTMLElement) => [
+      fireEvent.click(el, { ctrlKey: true }),
+      fireEvent.click(el, { metaKey: true }),
+      fireEvent.click(el, { button: 1 }),
+    ];
 
-    await mount(1, false, [], {
-      settingsActive: true,
-      onOpenSettings: () => {
-        clicks++;
-      },
-    });
+    await mount(1, false, [], { settingsActive: true, settingsHref: href });
     const desktopCog = screen.getByTestId("project-settings-button");
+    expect(desktopCog.tagName).toBe("A");
+    expect(desktopCog.getAttribute("href")).toBe(href);
     expect(desktopCog.getAttribute("aria-label")).toBe("Settings");
-    expect(desktopCog.getAttribute("aria-pressed")).toBe("true");
+    expect(desktopCog.getAttribute("aria-current")).toBe("page");
     expect(desktopCog.getAttribute("data-active")).toBe("true");
     expect(desktopCog.className).toContain("bg-muted");
+    expect(desktopCog.className).toContain("size-7");
     expect(screen.getByTestId("project-title").contains(desktopCog)).toBe(true);
-    fireEvent.click(desktopCog);
-    expect(clicks).toBe(1);
+    // Already in Settings: a plain click stays put, a new tab still opens.
+    expect(plainClick(desktopCog)).toBe(false);
+    expect(newTabClicks(desktopCog)).toEqual([true, true, true]);
 
     await stopMounted();
 
     await mount(1, false, [], {
       sidebarOpen: false,
       settingsActive: false,
-      onOpenSettings: () => {
-        clicks++;
-      },
+      settingsHref: href,
     });
     const collapsedCog = screen.getByTestId("project-settings-button");
-    expect(collapsedCog.getAttribute("aria-pressed")).toBe("false");
+    expect(collapsedCog.tagName).toBe("A");
+    expect(collapsedCog.getAttribute("href")).toBe(href);
+    expect(collapsedCog.getAttribute("aria-current")).toBeNull();
+    expect(collapsedCog.className).toContain("size-8");
     expect(screen.getByTestId("project-title").contains(collapsedCog)).toBe(
       false,
     );
@@ -243,26 +252,22 @@ describe("ProjectSwitcher", () => {
         .querySelector('[data-slot="project-block"]')
         ?.contains(collapsedCog),
     ).toBe(true);
-    fireEvent.click(collapsedCog);
-    expect(clicks).toBe(2);
+    expect(newTabClicks(collapsedCog)).toEqual([true, true, true]);
+    // A plain click is the router's: it navigates in place.
+    expect(plainClick(collapsedCog)).toBe(false);
 
     await stopMounted();
 
-    await mount(1, true, [], {
-      settingsActive: true,
-      onOpenSettings: () => {
-        clicks++;
-      },
-    });
+    await mount(1, true, [], { settingsActive: true, settingsHref: href });
     const mobileCog = screen.getByTestId("project-settings-button");
-    expect(mobileCog.getAttribute("aria-pressed")).toBe("true");
+    expect(mobileCog.tagName).toBe("A");
+    expect(mobileCog.getAttribute("href")).toBe(href);
+    expect(mobileCog.getAttribute("aria-current")).toBe("page");
     expect(
       document
         .querySelector('[data-slot="project-block"]')
         ?.contains(mobileCog),
     ).toBe(true);
-    fireEvent.click(mobileCog);
-    expect(clicks).toBe(3);
   });
 
   it("leaves an archived project out of the menu", async ({ expect }) => {

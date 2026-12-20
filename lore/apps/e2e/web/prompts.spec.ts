@@ -409,7 +409,7 @@ test.describe("Settings > Prompts", () => {
         // Opening Settings > Prompts, then a prompt page, then back to Prompts
         // fetches listPrompts at most once.
         const settingsButton = page
-          .getByRole("button", { name: "Settings", exact: true })
+          .getByTestId("project-settings-button")
           .first();
         await settingsButton.click();
         const promptsNav = page

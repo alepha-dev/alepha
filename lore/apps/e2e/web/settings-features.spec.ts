@@ -106,7 +106,9 @@ test.describe("Project settings — capabilities", () => {
     // settings section. General stays listed (#Q2565). Back to project falls
     // back to the dashboard instead of 404ing on the disabled /folios URL.
     await expect(
-      page.locator(`a[href="/${slug}/settings/knowledge"]`),
+      page.locator(
+        `a[href="/${slug}/settings/knowledge"]:not([data-testid="project-settings-button"])`,
+      ),
     ).toHaveCount(0);
     await page.getByTestId("settings-back-to-project").click();
     await page.waitForURL(new RegExp(`/${slug}$`), { timeout: 15_000 });
@@ -151,7 +153,7 @@ test.describe("Project settings — capabilities", () => {
       0,
     );
     await expect(cog).toBeVisible();
-    await expect(cog).toHaveAttribute("aria-pressed", "false");
+    await expect(cog).not.toHaveAttribute("aria-current", "page");
 
     // Visit a Project page other than dashboard so Back to project remembers it.
     await page.goto(`/${slug}/quests`);
@@ -160,7 +162,7 @@ test.describe("Project settings — capabilities", () => {
     // Click cog: enters Settings mode on General, cog pressed, no switch segment selected.
     await cog.click();
     await page.waitForURL(`**/${slug}/settings`, { timeout: 15_000 });
-    await expect(cog).toHaveAttribute("aria-pressed", "true");
+    await expect(cog).toHaveAttribute("aria-current", "page");
     await expect(
       sidebar.locator(
         '[data-testid="project-mode-switch"] [role="radio"][aria-checked="true"]',
@@ -168,24 +170,32 @@ test.describe("Project settings — capabilities", () => {
     ).toHaveCount(0);
     await expect(sidebar.getByTestId("settings-back-to-project")).toBeVisible();
     await expect(
-      sidebar.locator(`a[href="/${slug}/settings"]`),
+      sidebar.locator(
+        `a[href="/${slug}/settings"]:not([data-testid="project-settings-button"])`,
+      ),
     ).toHaveAttribute("aria-current", "page");
 
     // Switch to Members section, then Back to project -> returns to /quests (not settings).
-    await sidebar.locator(`a[href="/${slug}/settings/members"]`).click();
+    await sidebar
+      .locator(
+        `a[href="/${slug}/settings/members"]:not([data-testid="project-settings-button"])`,
+      )
+      .click();
     await page.waitForURL(`**/${slug}/settings/members`, { timeout: 15_000 });
     await expect(
-      sidebar.locator(`a[href="/${slug}/settings/members"]`),
+      sidebar.locator(
+        `a[href="/${slug}/settings/members"]:not([data-testid="project-settings-button"])`,
+      ),
     ).toHaveAttribute("aria-current", "page");
 
     await sidebar.getByTestId("settings-back-to-project").click();
     await page.waitForURL(`**/${slug}/quests`, { timeout: 15_000 });
-    await expect(cog).toHaveAttribute("aria-pressed", "false");
+    await expect(cog).not.toHaveAttribute("aria-current", "page");
 
     // Clicking the cog again reopens the last Settings page (/settings/members).
     await cog.click();
     await page.waitForURL(`**/${slug}/settings/members`, { timeout: 15_000 });
-    await expect(cog).toHaveAttribute("aria-pressed", "true");
+    await expect(cog).toHaveAttribute("aria-current", "page");
 
     // Clicking the Chat segment leaves Settings mode.
     await sidebar
@@ -193,7 +203,7 @@ test.describe("Project settings — capabilities", () => {
       .getByRole("radio", { name: /^Chat/ })
       .click();
     await page.waitForURL(`**/${slug}/chat**`, { timeout: 15_000 });
-    await expect(cog).toHaveAttribute("aria-pressed", "false");
+    await expect(cog).not.toHaveAttribute("aria-current", "page");
     await expect(sidebar.locator('[data-slot="sidebar-footer"]')).toHaveCount(
       0,
     );
@@ -215,7 +225,7 @@ test.describe("Project settings — capabilities", () => {
     await expect(cog).toBeVisible();
     await cog.click();
     await page.waitForURL(`**/${slug}/settings/members`, { timeout: 15_000 });
-    await expect(cog).toHaveAttribute("aria-pressed", "true");
+    await expect(cog).toHaveAttribute("aria-current", "page");
     await expect(sidebar.getByTestId("settings-back-to-project")).toBeVisible();
     await page.getByRole("button", { name: /Expand sidebar/ }).click();
 
@@ -228,7 +238,7 @@ test.describe("Project settings — capabilities", () => {
     await page.getByRole("switch", { name: "Chat" }).click();
     expect((await chatSaved).ok()).toBe(true);
     await expect(sidebar.getByTestId("project-mode-switch")).toHaveCount(0);
-    await expect(cog).toHaveAttribute("aria-pressed", "true");
+    await expect(cog).toHaveAttribute("aria-current", "page");
     await expect(sidebar.getByTestId("settings-back-to-project")).toBeVisible();
     await sidebar.getByTestId("settings-back-to-project").click();
     await page.waitForURL(`**/${slug}/quests`, { timeout: 15_000 });
@@ -246,7 +256,11 @@ test.describe("Project settings — capabilities", () => {
       timeout: 15_000,
     });
     await expect(sheet.getByTestId("settings-back-to-project")).toBeVisible();
-    await sheet.locator(`a[href="/${slug}/settings/members"]`).click();
+    await sheet
+      .locator(
+        `a[href="/${slug}/settings/members"]:not([data-testid="project-settings-button"])`,
+      )
+      .click();
     await page.waitForURL(`**/${slug}/settings/members`, { timeout: 15_000 });
   });
 });

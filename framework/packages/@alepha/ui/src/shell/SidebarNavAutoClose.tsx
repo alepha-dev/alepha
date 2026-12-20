@@ -30,6 +30,10 @@ export interface SidebarNavAutoCloseProps {
  * It reacts to ANCHORS only. The switcher, the disclosure toggles and the
  * dropdown triggers in there are buttons that open something inside the sheet,
  * and closing it under them would break the control rather than fix it.
+ *
+ * An anchor that changes what the sheet itself shows (a mode or settings
+ * switch in the brand slot) opts out with `data-sidebar-keep-open`: it
+ * navigates, and the sheet stays up showing its new nav.
  */
 export const SidebarNavAutoClose = (props: SidebarNavAutoCloseProps) => {
   const { isMobile, setOpenMobile } = useSidebar();
@@ -57,6 +61,7 @@ export const SidebarNavAutoClose = (props: SidebarNavAutoCloseProps) => {
         const href = anchor.getAttribute("href");
         if (!href || href === "#" || href.startsWith("#")) return;
         if (anchor.hasAttribute("download")) return;
+        if (anchor.hasAttribute("data-sidebar-keep-open")) return;
         if (anchor.target && anchor.target !== "_self") return;
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
           return;
