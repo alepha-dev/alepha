@@ -20,6 +20,8 @@ import {
   type Machine,
   machineCommands,
   machineInventories,
+  machines,
+  projectRepositories,
 } from "@lore/core/schemas";
 // Its own subpath: `./testing` is loaded by browser specs, and this one
 // boots the machine services (#E166).
@@ -141,6 +143,8 @@ class Repos {
   commands = $repository(machineCommands);
   keys = $repository(jobKeys);
   inventories = $repository(machineInventories);
+  machines = $repository(machines);
+  projectRepositories = $repository(projectRepositories);
 }
 
 /**
@@ -2606,5 +2610,180 @@ describe("HostJobService.prunePrompts (#Q4930)", () => {
     );
     expect(await w.service.prunePrompts()).toBe(20);
     expect(await w.service.prunePrompts()).toBe(0);
+  });
+});
+
+describe("non-GitHub forge Bay version gating (#Q5721)", () => {
+  let w: World;
+  beforeEach(async () => {
+    w = await setup();
+  });
+  afterEach(async () => {
+    await w.alepha.stop();
+  });
+
+  const connectForge = (
+    provider: "lore" | "gitlab" | "github",
+    repositoryId = 101,
+  ) =>
+    w.repos.projectRepositories.create({
+      id: crypto.randomUUID(),
+      projectId: w.projectId,
+      codeProvider: provider,
+      baseUrl:
+        provider === "github"
+          ? "https://github.com"
+          : provider === "gitlab"
+            ? "https://gitlab.com"
+            : "https://lore.example",
+      repositoryId,
+      owner: "acme",
+      name: "app",
+      fullPath: "acme/app",
+      defaultBranch: "main",
+      connectedAt: new Date().toISOString(),
+    });
+
+  it("evaluates Bay minimum version for non-GitHub forge support", ({
+    expect,
+  }) => {
+    expect(HostJobSpecService.supportsOtherForge(undefined)).toBe(false);
+    expect(HostJobSpecService.supportsOtherForge("1.2.1")).toBe(false);
+    expect(HostJobSpecService.supportsOtherForge("1.3.0-rc.1")).toBe(false);
+    expect(HostJobSpecService.supportsOtherForge("1.3.0")).toBe(true);
+    expect(HostJobSpecService.supportsOtherForge("1.3.1")).toBe(true);
+    expect(HostJobSpecService.supportsOtherForge("1.3.0-4-gabcdef1")).toBe(
+      true,
+    );
+    expect(HostJobSpecService.supportsOtherForge("dev")).toBe(true);
+  });
+
+  it("refuses read/write jobs on lore and gitlab repos when Bay < 1.3.0, while allowing none mode, GitHub, and Bay >= 1.3.0 / dev", async ({
+    expect,
+  }) => {
+    for (const provider of ["lore", "gitlab"] as const) {
+      await w.repos.projectRepositories.deleteMany({
+        projectId: { eq: w.projectId },
+      });
+      await connectForge(provider, provider === "lore" ? 101 : 102);
+
+      // Pre-1.3.0 Bay refuses write and read jobs with an actionable upgrade message.
+      await w.repos.machines.updateById(w.machineId, {
+        version: "1.2.1",
+        label: "Acme Runner",
+      });
+      const failedWrite = await w.service.start({
+        projectId: w.projectId,
+        machineId: w.machineId,
+        kind: "agent",
+        input: { ...input, source: { mode: "write", branch: "q/1" } },
+        startedBy: w.ownerId,
+      });
+      expect(failedWrite.status).toBe("failed");
+      expect(failedWrite.reason).toContain("Acme Runner");
+      expect(failedWrite.reason).toContain("1.2.1");
+      expect(failedWrite.reason).toContain(">= 1.3.0");
+      expect(failedWrite.reason).toContain("upgrade");
+
+      const failedRead = await w.service.start({
+        projectId: w.projectId,
+        machineId: w.machineId,
+        kind: "agent",
+        input: { ...input, source: { mode: "read" } },
+        startedBy: w.ownerId,
+      });
+      expect(failedRead.status).toBe("failed");
+      expect(failedRead.reason).toContain("1.2.1");
+
+      // source.mode === "none" is still allowed on pre-1.3.0 Bay.
+      const allowedNone = await w.service.start({
+        projectId: w.projectId,
+        machineId: w.machineId,
+        kind: "agent",
+        input: { ...input, source: { mode: "none" } },
+        startedBy: w.ownerId,
+      });
+      expect(allowedNone.status).toBe("running");
+      await finish(w, (await commandOf(w, allowedNone.id)).id, {
+        status: "done",
+      });
+
+      // Bay 1.3.0 and "dev" both allow write jobs on non-GitHub forges.
+      for (const version of ["1.3.0", "dev"] as const) {
+        await w.repos.machines.updateById(w.machineId, { version });
+        const allowed = await w.service.start({
+          projectId: w.projectId,
+          machineId: w.machineId,
+          kind: "agent",
+          input: { ...input, source: { mode: "write", branch: "q/2" } },
+          startedBy: w.ownerId,
+        });
+        expect(allowed.status).toBe("running");
+        await finish(w, (await commandOf(w, allowed.id)).id, {
+          status: "done",
+        });
+      }
+    }
+
+    // GitHub-connected repos remain allowed on pre-1.3.0 Bay.
+    await w.repos.projectRepositories.deleteMany({
+      projectId: { eq: w.projectId },
+    });
+    await connectForge("github", 103);
+    await w.repos.machines.updateById(w.machineId, { version: "1.2.1" });
+    const githubWrite = await w.service.start({
+      projectId: w.projectId,
+      machineId: w.machineId,
+      kind: "agent",
+      input: { ...input, source: { mode: "write", branch: "q/3" } },
+      startedBy: w.ownerId,
+    });
+    expect(githubWrite.status).toBe("running");
+    await finish(w, (await commandOf(w, githubWrite.id)).id, {
+      status: "done",
+    });
+  });
+
+  it("refuses moving a queued non-GitHub forge job onto a pre-1.3.0 Bay machine", async ({
+    expect,
+  }) => {
+    await connectForge("lore", 201);
+    const oldMachine = await createTestMachine(w.alepha, {
+      slug: "old-bay",
+      projectId: w.projectId,
+      createdBy: w.ownerId,
+      version: "1.2.1",
+    });
+
+    // Hold the write slot on w.machine (1.3.0) so the second job stays queued.
+    const blocker = await w.service.start({
+      projectId: w.projectId,
+      machineId: w.machineId,
+      kind: "agent",
+      input: {
+        ...input,
+        workspace: "w1",
+        source: { mode: "write", branch: "q/10" },
+      },
+      startedBy: w.ownerId,
+    });
+    expect(blocker.status).toBe("running");
+
+    const queued = await w.service.start({
+      projectId: w.projectId,
+      machineId: w.machineId,
+      kind: "agent",
+      input: {
+        ...input,
+        workspace: "w2",
+        source: { mode: "write", branch: "q/11" },
+      },
+      startedBy: w.ownerId,
+    });
+    expect(queued.status).toBe("queued");
+
+    await expect(w.service.move(queued.id, oldMachine.id)).rejects.toThrow(
+      /Bay 1\.2\.1.*>= 1\.3\.0/,
+    );
   });
 });

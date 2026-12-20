@@ -247,7 +247,7 @@ export class HostJobQueueService {
         continue;
       }
       const refusal = await this.specService
-        .refusalOf(runners, next)
+        .refusalOf(runners, next, machine)
         .catch((error) =>
           error instanceof Error
             ? `Lore could not check the job before it started: ${error.message}`
@@ -466,6 +466,7 @@ export class HostJobQueueService {
     const refusal = await this.specService.refusalOf(
       await this.state.runnersOf(target.id),
       job,
+      target,
     );
     if (refusal) {
       throw new BadRequestError(

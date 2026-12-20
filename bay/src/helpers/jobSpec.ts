@@ -178,6 +178,15 @@ const CI_SPEC_KEYS = new Set([
 const CI_STEP_KEYS = new Set(["name", "run", "cwd", "env", "timeoutSeconds"]);
 const CI_SERVICE_KEYS = new Set(["name", "image", "ports", "env"]);
 const SOURCE_KEYS = new Set(["mode", "repository", "ref", "branch", "resume"]);
+const GITHUB_KEYS = new Set([
+  "token",
+  "expiresAt",
+  "botName",
+  "botEmail",
+  "provider",
+  "host",
+  "username",
+]);
 
 export const POSIX_ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 export const SERVICE_NAME_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/;
@@ -349,6 +358,17 @@ const parseGitHub = (raw: unknown): JobGitHub | undefined => {
   if (raw === undefined) return undefined;
   if (!isObject(raw)) fail("github is not an object");
   const g = raw as Record<string, unknown>;
+  for (const key of Object.keys(g)) {
+    if (!GITHUB_KEYS.has(key)) {
+      fail(`github has an unknown field "${key}"`);
+    }
+  }
+  if (
+    g.provider === undefined &&
+    (g.host !== undefined || g.username !== undefined)
+  ) {
+    fail("github.host and github.username require github.provider");
+  }
   return {
     token: str(g.token, "github.token") ?? "",
     expiresAt: str(g.expiresAt, "github.expiresAt") ?? "",

@@ -47,6 +47,66 @@ describe("Bay runners Lore Git support (#Q5378)", () => {
     expect(spec.source?.repository).toBe("http://localhost:4312/demo/app.git");
   });
 
+  it("rejects unknown fields on github instead of silently dropping them (#Q5721)", () => {
+    expect(() =>
+      parseJobSpec(
+        baseSpec({
+          github: {
+            provider: "lore",
+            host: "localhost:4312",
+            username: "lore-job",
+            token: "lgt_eyJyZXBvSWQiOjF9.signature_abcdef1234567890",
+            expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+            botName: "Lore",
+            botEmail: "lore@noreply.localhost",
+            extraField: "unexpected",
+          },
+        }),
+        "http://localhost:4312",
+      ),
+    ).toThrow(/github has an unknown field "extraField"/);
+
+    expect(() =>
+      parseJobSpec(
+        baseSpec({
+          source: {
+            mode: "write",
+            repository: "https://github.com/acme/app",
+            branch: "main",
+          },
+          github: {
+            token: "ghs_1234567890abcdefghijkl",
+            expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+            botName: "lore[bot]",
+            botEmail: "123+lore[bot]@users.noreply.github.com",
+            futureOption: true,
+          },
+        }),
+        "https://lore.alepha.app",
+      ),
+    ).toThrow(/github has an unknown field "futureOption"/);
+
+    expect(() =>
+      parseJobSpec(
+        baseSpec({
+          source: {
+            mode: "write",
+            repository: "https://github.com/acme/app",
+            branch: "main",
+          },
+          github: {
+            token: "ghs_1234567890abcdefghijkl",
+            expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+            botName: "lore[bot]",
+            botEmail: "123+lore[bot]@users.noreply.github.com",
+            host: "evil.example",
+          },
+        }),
+        "https://lore.alepha.app",
+      ),
+    ).toThrow(/github\.host and github\.username require github\.provider/);
+  });
+
   it("refuses cross-origin http:// repository URLs", () => {
     expect(() =>
       parseJobSpec(

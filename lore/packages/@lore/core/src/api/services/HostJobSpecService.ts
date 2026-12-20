@@ -9,6 +9,7 @@ import {
   DEFAULT_AGENT,
   modelBelongsTo,
 } from "../schemas/agentRegistry.ts";
+import { BayUpgrade } from "../schemas/BayUpgrade.ts";
 import {
   isGitHubRepository,
   jobRepositoryOf,
@@ -43,6 +44,36 @@ export class HostJobSpecService {
    * The workspace of an agent job that names none.
    */
   public static readonly DEFAULT_WORKSPACE = "default";
+
+  /**
+   * Minimum Bay release that supports non-GitHub forge credentials
+   * (`github.provider` / `host` / `username`, #Q4971, #Q5378, #Q5721).
+   */
+  public static readonly MIN_BAY_OTHER_FORGE_VERSION = "1.3.0";
+
+  /**
+   * Whether a Bay machine reporting `bayVersion` supports non-GitHub forge
+   * credentials (`>= 1.3.0`, post-1.3.0 git-describe builds, or local `"dev"`
+   * builds, #Q5721).
+   */
+  public static supportsOtherForge(bayVersion: string | undefined): boolean {
+    if (!bayVersion) return false;
+    const cmp = BayUpgrade.compare(
+      bayVersion,
+      HostJobSpecService.MIN_BAY_OTHER_FORGE_VERSION,
+    );
+    if (cmp !== undefined) return cmp >= 0;
+    const base = BayUpgrade.targetOf(bayVersion);
+    if (base) {
+      return (
+        (BayUpgrade.compare(
+          base,
+          HostJobSpecService.MIN_BAY_OTHER_FORGE_VERSION,
+        ) ?? -1) >= 0
+      );
+    }
+    return bayVersion === "dev";
+  }
 
   /**
    * What a job with no agent account says on a host that needs one.
@@ -141,12 +172,17 @@ export class HostJobSpecService {
   }
 
   /**
-   * Why a queued agent job cannot start (#Q4636, #Q4878), checked as it is
-   * dispatched so the refusal is a failed job its prompt's history shows.
+   * Why a queued agent job cannot start (#Q4636, #Q4878, #Q5721), checked as
+   * it is dispatched so the refusal is a failed job its prompt's history shows.
    */
   public async refusalOf(
     runners: MachineRunners | undefined,
     job: HostJob,
+    machine?: {
+      version?: string | null;
+      slug?: string;
+      label?: string | null;
+    },
   ): Promise<string | undefined> {
     if (job.kind !== "agent") return undefined;
     const tools = runners?.tools;
@@ -198,6 +234,17 @@ export class HostJobSpecService {
       !modelBelongsTo(agent, job.input.model, hostModels)
     ) {
       return `The model ${job.input.model} is not a ${agent} model, and ${ref ? `the account ${ref.name}` : "this job"} runs ${agent}: pick one of its models, or none for its default`;
+    }
+    const sourceMode = job.input.source?.mode;
+    if (
+      machine &&
+      (sourceMode === "read" || sourceMode === "write") &&
+      !HostJobSpecService.supportsOtherForge(machine.version ?? undefined) &&
+      (await this.github.onOtherForge(job.projectId))
+    ) {
+      const machineName = machine.label || machine.slug || "this machine";
+      const version = machine.version || "unknown";
+      return `Machine "${machineName}" runs Bay ${version}, which does not support non-GitHub forge credentials (requires Bay >= ${HostJobSpecService.MIN_BAY_OTHER_FORGE_VERSION}): upgrade the machine`;
     }
     return undefined;
   }
