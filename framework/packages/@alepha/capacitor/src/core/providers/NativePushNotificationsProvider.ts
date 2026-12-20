@@ -49,9 +49,14 @@ interface FirebaseMessagingNativePlugin {
  * `isAvailable()` cleanly returns `false`.
  */
 export class NativePushNotificationsProvider extends PushNotificationsProvider {
-  protected readonly plugin =
-    registerPlugin<FirebaseMessagingNativePlugin>("FirebaseMessaging");
+  protected plugin?: FirebaseMessagingNativePlugin;
   protected handles: PluginListenerHandle[] = [];
+
+  protected getPlugin(): FirebaseMessagingNativePlugin {
+    this.plugin ??=
+      registerPlugin<FirebaseMessagingNativePlugin>("FirebaseMessaging");
+    return this.plugin;
+  }
 
   public override isAvailable(): boolean {
     return (
@@ -67,40 +72,55 @@ export class NativePushNotificationsProvider extends PushNotificationsProvider {
         return;
       }
 
-      const tokenHandle = await this.plugin.addListener(
-        "tokenReceived",
-        (event) => {
-          if (!event.token) return;
-          this.dispatchTokenRefresh(event.token).catch((error) => {
-            this.log.error("Failed handling push token refresh", error);
-          });
-        },
-      );
+      const plugin = this.getPlugin();
+      const added: PluginListenerHandle[] = [];
+      try {
+        const tokenHandle = await plugin.addListener(
+          "tokenReceived",
+          (event) => {
+            if (!event.token) return;
+            this.dispatchTokenRefresh(event.token).catch((error) => {
+              this.log.error("Failed handling push token refresh", error);
+            });
+          },
+        );
+        added.push(tokenHandle);
 
-      const receivedHandle = await this.plugin.addListener(
-        "notificationReceived",
-        (event) => {
-          const message = this.normalizeNotification(event.notification);
-          this.dispatchReceived(message).catch((error) => {
-            this.log.error("Failed handling received push notification", error);
-          });
-        },
-      );
+        const receivedHandle = await plugin.addListener(
+          "notificationReceived",
+          (event) => {
+            const message = this.normalizeNotification(event.notification);
+            this.dispatchReceived(message).catch((error) => {
+              this.log.error(
+                "Failed handling received push notification",
+                error,
+              );
+            });
+          },
+        );
+        added.push(receivedHandle);
 
-      const tapHandle = await this.plugin.addListener(
-        "notificationActionPerformed",
-        (event) => {
-          const notification = this.normalizeNotification(event.notification);
-          this.dispatchTap({
-            notification,
-            actionId: event.actionId,
-          }).catch((error) => {
-            this.log.error("Failed handling tapped push notification", error);
-          });
-        },
-      );
+        const tapHandle = await plugin.addListener(
+          "notificationActionPerformed",
+          (event) => {
+            const notification = this.normalizeNotification(event.notification);
+            this.dispatchTap({
+              notification,
+              actionId: event.actionId,
+            }).catch((error) => {
+              this.log.error("Failed handling tapped push notification", error);
+            });
+          },
+        );
+        added.push(tapHandle);
+      } catch (error) {
+        for (const handle of added) {
+          await handle.remove().catch(() => {});
+        }
+        throw error;
+      }
 
-      this.handles.push(tokenHandle, receivedHandle, tapHandle);
+      this.handles.push(...added);
     },
   });
 
@@ -117,25 +137,25 @@ export class NativePushNotificationsProvider extends PushNotificationsProvider {
 
   public override async checkPermissions(): Promise<PushPermissionState> {
     if (!this.isAvailable()) return "denied";
-    const result = await this.plugin.checkPermissions();
+    const result = await this.getPlugin().checkPermissions();
     return this.normalizePermission(result.receive);
   }
 
   public override async requestPermissions(): Promise<PushPermissionState> {
     if (!this.isAvailable()) return "denied";
-    const result = await this.plugin.requestPermissions();
+    const result = await this.getPlugin().requestPermissions();
     return this.normalizePermission(result.receive);
   }
 
   public override async getToken(): Promise<string | undefined> {
     if (!this.isAvailable()) return undefined;
-    const result = await this.plugin.getToken();
+    const result = await this.getPlugin().getToken();
     return result.token || undefined;
   }
 
   public override async deleteToken(): Promise<void> {
     if (!this.isAvailable()) return;
-    await this.plugin.deleteToken();
+    await this.getPlugin().deleteToken();
   }
 
   protected normalizePermission(state: string): PushPermissionState {

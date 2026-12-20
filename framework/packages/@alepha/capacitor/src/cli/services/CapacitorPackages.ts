@@ -47,4 +47,24 @@ export class CapacitorPackages {
         return `npx --no-install cap ${args}`;
     }
   }
+
+  /**
+   * Argument-array form of {@link cap}, safe against shell interpolation when
+   * any argument carries untrusted or space-containing values.
+   */
+  public capArgs(
+    pm: "yarn" | "npm" | "pnpm" | "bun",
+    args: string[],
+  ): string[] {
+    switch (pm) {
+      case "yarn":
+        return ["yarn", "cap", ...args];
+      case "pnpm":
+        return ["pnpm", "exec", "cap", ...args];
+      case "bun":
+        return ["bunx", "cap", ...args];
+      default:
+        return ["npx", "--no-install", "cap", ...args];
+    }
+  }
 }

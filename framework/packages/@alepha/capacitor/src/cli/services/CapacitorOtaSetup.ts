@@ -35,7 +35,7 @@ import { OtaEnvelope } from "./OtaEnvelope.ts";
  * - the browser entry: `AlephaCapacitor`, then `AlephaCapacitorOta`;
  * - the admin, only when the app has one (`AdminRouter` in a module's
  *   services): `OtaAdminRouter` beside it;
- * - the updater plugin, `@capgo/capacitor-updater` 8.52.1, and the native
+ * - the updater plugin, `@capgo/capacitor-updater` 9.1.4, and the native
  *   config through `capacitor.config.ts`. A native project that exists
  *   already is updated (`cap update`), so it links the plugin at once
  *   rather than at the next build.
@@ -46,7 +46,7 @@ import { OtaEnvelope } from "./OtaEnvelope.ts";
  */
 export class CapacitorOtaSetup {
   public static readonly UPDATER = "@capgo/capacitor-updater";
-  public static readonly UPDATER_VERSION = "8.52.1";
+  public static readonly UPDATER_VERSION = "9.1.4";
   public static readonly PUBLIC_KEY = "ota-public.pem";
   public static readonly PRIVATE_KEY = ".ota/signing-key.pem";
 

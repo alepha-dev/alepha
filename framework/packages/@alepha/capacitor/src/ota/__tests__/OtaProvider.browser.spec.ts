@@ -151,6 +151,27 @@ describe("OtaProvider", () => {
       expect(updater.acknowledged).toBe(0);
       expect(updater.checks).toBe(0);
     });
+
+    it("does not start polling or check when stopped before settled() resolves (#Q5735)", async ({
+      expect,
+    }) => {
+      const { alepha, updater, ota } = await boot();
+      expect(ota.isEnabled()).toBe(true);
+
+      await alepha.stop();
+      expect(ota.isEnabled()).toBe(false);
+
+      // Report healthy after stop: settled() must bail out cleanly.
+      alepha.inject(ReactBootHealth).report("healthy");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await ota.idle();
+
+      expect(updater.acknowledged).toBe(0);
+      expect(updater.checks).toBe(0);
+      expect(
+        (ota as unknown as { interval?: unknown }).interval,
+      ).toBeUndefined();
+    });
   });
 
   describe("updates", () => {

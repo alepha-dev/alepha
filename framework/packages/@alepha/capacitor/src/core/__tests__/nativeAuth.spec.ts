@@ -4,7 +4,12 @@ import { DateTimeProvider } from "alepha/datetime";
 import { AlephaOrm } from "alepha/orm";
 import { ReactAuth, ReactAuthTransport } from "alepha/react/auth";
 import { currentUserAtom } from "alepha/security";
-import { AlephaServer, HttpClient, ServerProvider } from "alepha/server";
+import {
+  AlephaServer,
+  HttpClient,
+  HttpError,
+  ServerProvider,
+} from "alepha/server";
 import { alephaServerAuthRoutes, tokensSchema } from "alepha/server/auth";
 import { afterEach, describe, it } from "vitest";
 
@@ -31,12 +36,19 @@ class Api {
  */
 class RefreshCounter {
   public count = 0;
+  public failStatus?: number;
 
   protected readonly onRequest = $hook({
     on: "server:request:before",
     handler: ({ request }) => {
       if (request.url.pathname === alephaServerAuthRoutes.refresh) {
         this.count++;
+        if (this.failStatus) {
+          throw new HttpError({
+            status: this.failStatus,
+            details: `Simulated ${this.failStatus}`,
+          });
+        }
       }
     },
   });
@@ -229,6 +241,28 @@ describe("native token custody", () => {
     await expect(session.refresh()).rejects.toThrow();
 
     expect(session.hasSession()).toBe(true);
+  });
+
+  it("keeps the session on transient 500, 503, and 429 refresh failures (#Q5735)", async ({
+    expect,
+  }) => {
+    const { hostname, refreshes } = await startApi();
+    const { session, storage, signIn } = await startApp(hostname);
+    await signIn();
+    expect(storage.items.size).toBeGreaterThan(0);
+
+    for (const status of [500, 503, 429]) {
+      refreshes.failStatus = status;
+      await expect(session.refresh()).rejects.toThrow();
+      expect(session.hasSession()).toBe(true);
+      expect(storage.items.size).toBeGreaterThan(0);
+    }
+
+    // Explicit auth refusal (401) still clears the session.
+    refreshes.failStatus = 401;
+    await expect(session.refresh()).rejects.toThrow();
+    expect(session.hasSession()).toBe(false);
+    expect(storage.items.size).toBe(0);
   });
 
   it("does not let a refresh in flight bring a signed-out session back", async ({

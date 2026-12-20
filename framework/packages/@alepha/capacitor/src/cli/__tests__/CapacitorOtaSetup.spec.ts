@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { Alepha } from "alepha";
 import { Runner } from "alepha/command";
 import {
@@ -107,7 +110,7 @@ describe("alepha capacitor init --ota", () => {
     const { read, run, fs, shell } = await setup();
     await run();
 
-    expect(shell.wasCalledMatching(/@capgo\/capacitor-updater@8\.52\.1/)).toBe(
+    expect(shell.wasCalledMatching(/@capgo\/capacitor-updater@9\.1\.4/)).toBe(
       true,
     );
     expect(await read("alepha.config.ts")).toContain(
@@ -267,5 +270,40 @@ export default defineConfig({
     expect(new Set(made)).toEqual(
       new Set(["\\app", "\\app\\.ota", "\\app\\src", "\\app\\src\\web"]),
     );
+  });
+
+  it("pins UPDATER_VERSION within package.json peerDependencies and devDependencies caret range (#Q5735)", ({
+    expect,
+  }) => {
+    const pkg = JSON.parse(
+      readFileSync(
+        resolve(import.meta.dirname, "../../../package.json"),
+        "utf8",
+      ),
+    ) as {
+      devDependencies: Record<string, string>;
+      peerDependencies: Record<string, string>;
+    };
+    const parse = (v: string) =>
+      v
+        .replace(/^\^/, "")
+        .split(".")
+        .map((n) => Number.parseInt(n, 10));
+    const satisfiesCaret = (version: string, range: string) => {
+      const [vMaj, vMin, vPat] = parse(version);
+      const [rMaj, rMin, rPat] = parse(range);
+      if (vMaj !== rMaj) return false;
+      if (vMin !== rMin) return vMin > rMin;
+      return vPat >= rPat;
+    };
+
+    const pinned = CapacitorOtaSetup.UPDATER_VERSION;
+    expect(pinned.startsWith("9.")).toBe(true);
+    expect(
+      satisfiesCaret(pinned, pkg.peerDependencies[CapacitorOtaSetup.UPDATER]),
+    ).toBe(true);
+    expect(
+      satisfiesCaret(pinned, pkg.devDependencies[CapacitorOtaSetup.UPDATER]),
+    ).toBe(true);
   });
 });

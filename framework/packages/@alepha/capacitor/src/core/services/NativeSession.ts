@@ -2,7 +2,7 @@ import { $inject, Alepha, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { ReactBootHealth } from "alepha/react/router";
-import { HttpClient } from "alepha/server";
+import { HttpClient, HttpError } from "alepha/server";
 import {
   alephaServerAuthRoutes,
   type Tokens,
@@ -209,7 +209,17 @@ export class NativeSession {
         this.log.warn("Session refresh got no response, keeping the session");
         throw error;
       }
-      // The server answered and refused: the session is over.
+      const isAuthRefusal =
+        error instanceof HttpError &&
+        (error.status === 400 || error.status === 401 || error.status === 403);
+      if (!isAuthRefusal) {
+        this.log.warn(
+          "Session refresh failed transiently, keeping the session",
+          error,
+        );
+        throw error;
+      }
+      // The server explicitly refused the credentials: the session is over.
       if (generation === this.generation) {
         this.log.info("Session refresh refused, signing out locally");
         await this.clear();

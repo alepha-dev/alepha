@@ -221,6 +221,63 @@ describe("alepha capacitor dev", () => {
         "yarn cap run ios -l --host 192.168.1.48 --port 5173 --target phone-1",
       ),
     ).toBe(true);
+    const runCall = shell.calls.find((c) => c.argv?.includes("run"));
+    expect(runCall?.argv).toEqual([
+      "yarn",
+      "cap",
+      "run",
+      "ios",
+      "-l",
+      "--host",
+      "192.168.1.48",
+      "--port",
+      "5173",
+      "--target",
+      "phone-1",
+    ]);
+  });
+
+  it("passes special-character target IDs via argv array and rejects XML-unsafe Android dev hosts (#Q5735)", async ({
+    expect,
+  }) => {
+    const { shell, run } = await setup([
+      { id: "device; rm -rf /", name: "Weird Phone" },
+    ]);
+
+    await run("ios");
+
+    const runCall = shell.calls.find(
+      (c) => c.argv && c.argv[2] === "run" && c.argv.includes("-l"),
+    );
+    expect(runCall?.argv).toEqual([
+      "yarn",
+      "cap",
+      "run",
+      "ios",
+      "-l",
+      "--host",
+      "192.168.1.48",
+      "--port",
+      "5173",
+      "--target",
+      "device; rm -rf /",
+    ]);
+
+    const android = await setup(
+      [{ id: "pixel-1", name: "Pixel 9" }],
+      "android",
+    );
+    await android.fs.writeFile(
+      MANIFEST,
+      (android.fs.getFileContent(MANIFEST) ?? "").replace(
+        "<application",
+        '<application android:networkSecurityConfig="@xml/network_security_config"',
+      ),
+    );
+    await android.fs.writeFile(NETWORK, NETWORK_CONFIG);
+    await expect(
+      android.run("android --host 1.2.3.4</domain><domain>evil.com"),
+    ).rejects.toThrow(/Invalid development host/i);
   });
 
   it("uses localhost for a simulator, and changes nothing native", async ({

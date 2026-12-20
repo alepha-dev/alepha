@@ -398,12 +398,23 @@ export class CapacitorDev {
       );
       return undefined;
     }
+    if (!/^[A-Za-z0-9.:[\]-]+$/.test(host)) {
+      throw new AlephaError(
+        `Invalid development host "${host}" for Android network security config`,
+      );
+    }
+    const safeHost = host
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&apos;");
     return {
       relative,
       before: config,
       after: config.replace(
         "</network-security-config>",
-        `    <domain-config cleartextTrafficPermitted="true">\n        <domain includeSubdomains="false">${host}</domain>\n    </domain-config>\n</network-security-config>`,
+        `    <domain-config cleartextTrafficPermitted="true">\n        <domain includeSubdomains="false">${safeHost}</domain>\n    </domain-config>\n</network-security-config>`,
       ),
     };
   }
@@ -424,20 +435,25 @@ export class CapacitorDev {
     port: number,
     reverse: boolean,
   ): Promise<void> {
-    const forward = reverse ? ` --forwardPorts ${port}:${port}` : "";
+    const args = [
+      "run",
+      platform,
+      "-l",
+      "--host",
+      host,
+      "--port",
+      String(port),
+      "--target",
+      target.id,
+      ...(reverse ? ["--forwardPorts", `${port}:${port}`] : []),
+    ];
     const ignore = () => {};
     process.on("SIGINT", ignore);
     const stopKeeping = reverse
       ? this.keepReverse(root, target, port)
       : () => {};
     try {
-      await this.shell.run(
-        this.packages.cap(
-          pm,
-          `run ${platform} -l --host ${host} --port ${port} --target ${target.id}${forward}`,
-        ),
-        { root },
-      );
+      await this.shell.run(this.packages.capArgs(pm, args), { root });
     } finally {
       stopKeeping();
       process.off("SIGINT", ignore);

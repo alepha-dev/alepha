@@ -126,6 +126,7 @@ export class OtaProvider {
   protected readonly onStop = $hook({
     on: "stop",
     handler: () => {
+      this.enabled = false;
       if (this.interval) {
         this.dateTime.clearInterval(this.interval);
         this.interval = undefined;
@@ -211,6 +212,9 @@ export class OtaProvider {
   }
 
   protected async settled(outcome: "healthy" | "failed"): Promise<void> {
+    if (!this.enabled) {
+      return;
+    }
     if (outcome !== "healthy") {
       this.log.error(
         "The first screen failed: this web layer is not acknowledged, and the updater will roll it back",
@@ -218,9 +222,12 @@ export class OtaProvider {
       return;
     }
     await this.acknowledge();
+    if (!this.enabled) {
+      return;
+    }
     this.interval ??= this.dateTime.createInterval(
       () => {
-        if (this.foreground) {
+        if (this.enabled && this.foreground) {
           void this.check();
         }
       },

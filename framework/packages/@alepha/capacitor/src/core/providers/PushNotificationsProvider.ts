@@ -74,8 +74,12 @@ export class PushNotificationsProvider {
   }
 
   protected async dispatchTokenRefresh(token: string): Promise<void> {
-    for (const listener of this.tokenListeners) {
-      listener(token);
+    for (const listener of Array.from(this.tokenListeners)) {
+      try {
+        await Promise.resolve().then(() => listener(token));
+      } catch (error) {
+        this.log.error("A push token refresh listener failed", error);
+      }
     }
     await this.alepha.events.emit("capacitor:push:tokenRefreshed", { token });
   }
@@ -83,15 +87,23 @@ export class PushNotificationsProvider {
   protected async dispatchReceived(
     notification: PushNotificationMessage,
   ): Promise<void> {
-    for (const listener of this.receivedListeners) {
-      listener(notification);
+    for (const listener of Array.from(this.receivedListeners)) {
+      try {
+        await Promise.resolve().then(() => listener(notification));
+      } catch (error) {
+        this.log.error("A push notification listener failed", error);
+      }
     }
     await this.alepha.events.emit("capacitor:push:received", { notification });
   }
 
   protected async dispatchTap(event: PushNotificationTapEvent): Promise<void> {
-    for (const listener of this.tapListeners) {
-      listener(event);
+    for (const listener of Array.from(this.tapListeners)) {
+      try {
+        await Promise.resolve().then(() => listener(event));
+      } catch (error) {
+        this.log.error("A push notification tap listener failed", error);
+      }
     }
     await this.alepha.events.emit("capacitor:push:tapped", event);
   }
