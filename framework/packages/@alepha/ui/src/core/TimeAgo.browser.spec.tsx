@@ -152,4 +152,68 @@ describe("TimeAgo", () => {
       "text-muted-foreground",
     );
   });
+
+  it("reads in the compact form a narrow slot has room for", async () => {
+    const { alepha, dateTime } = await setup();
+    const ago = (amount: number, unit: "second" | "minute" | "hour" | "day") =>
+      dateTime.of(dateTime.now()).subtract(amount, unit).toDate();
+
+    const cases: Array<[Date, string]> = [
+      [ago(20, "second"), "now"],
+      [ago(5, "minute"), "5m"],
+      [ago(23, "hour"), "23h"],
+      [ago(3, "day"), "3d"],
+      [ago(15, "day"), "2w"],
+      [ago(400, "day"), "1y"],
+    ];
+    for (const [value, label] of cases) {
+      const { unmount } = render(
+        <AlephaContext value={alepha}>
+          <TimeAgo value={value} compact />
+        </AlephaContext>,
+      );
+      const exact = String(dateTime.of(value).format("lll"));
+      expect(screen.getByTitle(exact).textContent).toBe(label);
+      unmount();
+    }
+  });
+
+  it("renders no text on the server in the compact form, only the exact title", async () => {
+    const { alepha, dateTime } = await setup();
+    const anHourAgo = dateTime.of(dateTime.now()).subtract(1, "hour").toDate();
+    const utc = `${dateTime.of(anHourAgo).tz("UTC").format("lll")} UTC`;
+
+    const html = renderToString(
+      <AlephaContext value={alepha}>
+        <TimeAgo value={anHourAgo} compact />
+      </AlephaContext>,
+    );
+
+    expect(html).toContain(`title="${utc}"`);
+    expect(html).not.toContain(`>${utc}<`);
+  });
+
+  it("ages once a minute while live, and stays put otherwise", async () => {
+    const { alepha, dateTime } = await setup();
+    const value = dateTime.now().toDate();
+
+    render(
+      <AlephaContext value={alepha}>
+        <span data-testid="live">
+          <TimeAgo value={value} compact live />
+        </span>
+        <span data-testid="still">
+          <TimeAgo value={value} compact />
+        </span>
+      </AlephaContext>,
+    );
+    expect(screen.getByTestId("live").textContent).toBe("now");
+
+    await act(async () => {
+      await dateTime.travel(2, "minutes");
+    });
+
+    expect(screen.getByTestId("live").textContent).toBe("2m");
+    expect(screen.getByTestId("still").textContent).toBe("now");
+  });
 });

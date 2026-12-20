@@ -1754,4 +1754,5 @@ export const uiEn: Record<string, DictionaryEntry> = {
     "Tab indents. Press Escape, then Tab, to move focus out of the editor.",
   "markdownEditor.mode.edit": "Edit",
   "markdownEditor.mode.preview": "Preview",
+  "timeAgo.now": "now",
 };

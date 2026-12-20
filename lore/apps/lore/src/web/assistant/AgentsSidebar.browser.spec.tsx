@@ -1179,4 +1179,97 @@ describe("AgentsSidebar (#Q5590)", () => {
     expect(await screen.findByTestId("assistant-rail-pin-action")).toBeTruthy();
     expect(screen.queryByTestId("assistant-rail-rename-action")).toBeNull();
   });
+
+  it("shows each unselected row's compact age at its end, sharing one slot with the ... menu (#Q5759)", async ({
+    expect,
+  }) => {
+    const now = new Date();
+    // Inside today's group whatever the hour, which keeps the row shown.
+    // The row is a minute older than `ageMs`, so the minute label counts it.
+    const [ageMs, ageLabel] =
+      now.getHours() >= 2
+        ? [2 * 60 * 60 * 1000, "2h"]
+        : [30 * 60 * 1000, "31m"];
+    const items: AgentSessionListItem[] = [
+      makeItem("00000000-0000-4000-8000-000000000031", now, {
+        title: "Just now",
+      }),
+      makeItem(
+        "00000000-0000-4000-8000-000000000032",
+        new Date(now.getTime() - ageMs - 60_000),
+        { title: "Earlier", status: "running" },
+      ),
+    ];
+
+    class FakeLinkProvider extends LinkProvider {
+      override client(): any {
+        return virtualClientFake({
+          listAssistantConversations: async () => ({
+            items,
+            hasMore: false,
+          }),
+        });
+      }
+    }
+
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(Routes);
+    alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({ capabilities: ["chat"] }),
+    );
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <SidebarProvider>
+          <AgentsSidebar />
+        </SidebarProvider>
+      </AlephaContext.Provider>,
+    );
+
+    await screen.findByText("Just now");
+    const rowOf = (title: string) => screen.getByText(title).closest("li")!;
+
+    const fresh = within(rowOf("Just now")).getByTestId("assistant-rail-age");
+    expect(fresh.textContent).toBe("now");
+    const earlier = within(rowOf("Earlier")).getByTestId("assistant-rail-age");
+    expect(earlier.textContent).toBe(ageLabel);
+    // The full date rides along as the title.
+    expect(earlier.querySelector("[title]")?.getAttribute("title")).toMatch(
+      /\d{4}/,
+    );
+    // The status dot stays beside the slot.
+    expect(
+      within(rowOf("Earlier")).getByTestId("assistant-rail-dot"),
+    ).toBeTruthy();
+
+    // One grid cell for both: hovering, focusing the row or opening the
+    // menu hides the age and shows the trigger, with nothing moving.
+    const trigger = within(rowOf("Earlier")).getByTestId(
+      "assistant-rail-actions",
+    );
+    expect(earlier.parentElement).toBe(trigger.parentElement);
+    for (const cls of ["col-start-1", "row-start-1"]) {
+      expect(earlier.className).toContain(cls);
+      expect(trigger.className).toContain(cls);
+    }
+    for (const state of ["group-hover/session", "group-focus-within/session"]) {
+      expect(earlier.className).toContain(`${state}:opacity-0`);
+      expect(trigger.className).toContain(`${state}:opacity-100`);
+    }
+    expect(earlier.className).toContain(
+      "group-has-[[data-popup-open]]/session:opacity-0",
+    );
+    expect(trigger.className).toContain("data-popup-open:opacity-100");
+  });
 });
