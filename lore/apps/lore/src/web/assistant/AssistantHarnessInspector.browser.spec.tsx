@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaContext, AlephaReact } from "alepha/react";
+import { AlephaReactI18n } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -454,5 +455,69 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
         "Wait for the active turn or confirmation to finish before restarting.",
       );
     });
+  });
+
+  it("opens a previewable conversation file in AttachmentLightbox and leaves another one a link (#Q5758)", async () => {
+    const attachment = (id: string, name: string, mimeType: string) => ({
+      id,
+      name,
+      mimeType,
+      size: 120,
+      url: `/api/files/${id}`,
+    });
+    const alepha = Alepha.create()
+      .with(AlephaReact)
+      .with(AlephaReactRouter)
+      .with(AlephaReactI18n);
+    await alepha.start();
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <AssistantHarnessInspector
+          projectSlug="alepha"
+          messages={[
+            {
+              id: "m1",
+              roomId: "r1",
+              createdAt: "2026-12-20T12:00:00Z",
+              authorId: "u1",
+              body: "Here are the files",
+              mentions: [],
+              references: [],
+              reactions: [],
+              attachments: [
+                attachment("img1", "image.png", "image/png"),
+                attachment("zip1", "bundle.zip", "application/zip"),
+                attachment("img2", "second.jpg", "image/jpeg"),
+              ],
+            },
+          ]}
+          onFocusStep={vi.fn()}
+          onRestartWarmSession={vi.fn()}
+        />
+      </AlephaContext.Provider>,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Workspace" }));
+    const link = (name: string) => screen.getByText(name).closest("a")!;
+
+    // A file the lightbox cannot show keeps its default: the browser opens
+    // or downloads it.
+    expect(link("bundle.zip").getAttribute("href")).toBe("/api/files/zip1");
+    expect(fireEvent.click(link("bundle.zip"))).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    // A middle or modified click on an image stays the link too.
+    expect(fireEvent.click(link("image.png"), { ctrlKey: true })).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    // A plain click opens the lightbox, its carousel over the two images.
+    expect(fireEvent.click(link("image.png"))).toBe(false);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("image.png");
+    expect(dialog.textContent).toContain("1 of 2");
+    expect(dialog.querySelector("img")?.getAttribute("src")).toBe(
+      "/api/files/img1",
+    );
+    await alepha.stop();
   });
 });

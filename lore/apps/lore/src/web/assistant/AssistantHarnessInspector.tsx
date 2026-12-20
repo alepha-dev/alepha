@@ -8,6 +8,11 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@alepha/ui";
+import {
+  AttachmentLightbox,
+  attachmentPreview,
+  type PreviewableAttachment,
+} from "@alepha/ui/lightbox";
 import type {
   AssistantSessionResource,
   ChatMessageResource,
@@ -80,10 +85,16 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
   const readFilesScope =
     props.session?.hostJob?.id ?? props.messages[0]?.roomId ?? "__default__";
   const showAllReadFiles = expandedReadFilesFor === readFilesScope;
+  const [openFileId, setOpenFileId] = useState<string | null>(null);
 
   const touched = useMemo(() => {
     const refs = new Set<string>();
-    const attachments: Array<{ id: string; name: string; url: string }> = [];
+    const attachments: Array<{
+      id: string;
+      name: string;
+      url: string;
+      mimeType: string;
+    }> = [];
     const seenAttachments = new Set<string>();
 
     for (const arg of props.session?.hostJob?.args ?? []) {
@@ -101,10 +112,28 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
       for (const att of msg.attachments ?? []) {
         if (!seenAttachments.has(att.id)) {
           seenAttachments.add(att.id);
-          attachments.push({ id: att.id, name: att.name, url: att.url });
+          attachments.push({
+            id: att.id,
+            name: att.name,
+            url: att.url,
+            mimeType: att.mimeType,
+          });
         }
       }
     }
+    // What `AttachmentLightbox` can show, in list order, so its carousel
+    // steps through the conversation's previewable files (#Q5758). A file
+    // it cannot preview stays a plain link.
+    const previewable: PreviewableAttachment[] = attachments
+      .filter(
+        (att) => attachmentPreview(att.name, att.mimeType).kind !== "none",
+      )
+      .map((att) => ({
+        fileId: att.id,
+        name: att.name,
+        mimeType: att.mimeType,
+        src: att.url,
+      }));
     const files = collectTouchedFiles(props.messages, props.session?.workspace);
     const editedFiles = files.filter((file) => file.kind === "edit");
     const readFiles = files.filter((file) => file.kind === "read");
@@ -114,6 +143,7 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
       editedFiles,
       readFiles,
       attachments,
+      previewable,
     };
   }, [props.messages, props.session?.hostJob?.args, props.session?.workspace]);
 
@@ -424,6 +454,21 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
                         href={file.url}
                         target="_blank"
                         rel="noreferrer"
+                        onClick={(event) => {
+                          // A plain click on a file the lightbox can show
+                          // opens it there; a modified or middle click, or a
+                          // file it cannot show, stays the link (#Q5758).
+                          if (
+                            !isPlainLeftClick(event) ||
+                            !touched.previewable.some(
+                              (it) => it.fileId === file.id,
+                            )
+                          ) {
+                            return;
+                          }
+                          event.preventDefault();
+                          setOpenFileId(file.id);
+                        }}
                         className="hover:bg-hover-weak -mx-1.5 flex min-h-[30px] items-center gap-2 rounded-md px-1.5 text-[13px] transition-colors"
                       >
                         <Paperclip
@@ -437,6 +482,13 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
                     </li>
                   ))}
                 </ul>
+              )}
+              {touched.previewable.length > 0 && (
+                <AttachmentLightbox
+                  items={touched.previewable}
+                  openId={openFileId}
+                  onOpenChange={(open) => !open && setOpenFileId(null)}
+                />
               )}
             </InspectorSection>
           </div>
