@@ -65,11 +65,11 @@ describe("control socket", () => {
         await client.request(where.socket, "POST", "/v1/echo", { a: 1 }),
       ).toEqual({ got: { a: 1 } });
       const refused = client.request(where.socket, "POST", "/v1/refuse");
-      expect(refused).rejects.toBeInstanceOf(ControlError);
-      expect(refused).rejects.toThrow("busy, try later");
-      expect(client.request(where.socket, "GET", "/nope")).rejects.toThrow(
-        "no route",
-      );
+      await expect(refused).rejects.toBeInstanceOf(ControlError);
+      await expect(refused).rejects.toThrow("busy, try later");
+      await expect(
+        client.request(where.socket, "GET", "/nope"),
+      ).rejects.toThrow("no route");
     } finally {
       await server.stop();
       await rm(where.dataDir, { recursive: true, force: true });
@@ -83,7 +83,7 @@ describe("control socket", () => {
     await first.start(where);
     try {
       const second = Alepha.create().inject(ControlServer);
-      expect(second.start(where)).rejects.toThrow(
+      await expect(second.start(where)).rejects.toThrow(
         "another Bay already answers",
       );
     } finally {

@@ -176,7 +176,7 @@ describe("a folder as the backup target", () => {
       manifest,
       signed.replace(/"trigger":\s*"manual"/, '"trigger": "schedule"'),
     );
-    expect(
+    await expect(
       backups.restore("crm/production", {
         key: first.key,
         dryRun: true,
@@ -198,7 +198,7 @@ describe("a folder as the backup target", () => {
   it("keeps every key inside the folder", async () => {
     const t = new DirTarget(join(dir, "t"));
     for (const key of ["../x", "/abs", "a//b", "a/./b", ".bay-backup-key"])
-      expect(t.put(key, "x")).rejects.toThrow(/not a backup key/);
+      await expect(t.put(key, "x")).rejects.toThrow(/not a backup key/);
     await t.put("a/b", "x");
     expect(await t.get("a/b")).toEqual(new TextEncoder().encode("x"));
     expect(await t.get("a/c")).toBeUndefined();

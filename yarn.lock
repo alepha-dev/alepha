@@ -25,7 +25,7 @@ __metadata:
     "@sigstore/core": "npm:^4.0.2"
     "@sigstore/protobuf-specs": "npm:^0.5.2"
     "@sigstore/verify": "npm:^4.1.5"
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     age-encryption: "npm:^0.3.1"
     alepha: "workspace:*"
     cron-schedule: "npm:^8.0.1"
@@ -49,8 +49,8 @@ __metadata:
     "@capacitor/haptics": "npm:^9.0.0"
     "@capacitor/splash-screen": "npm:^9.0.2"
     "@capgo/capacitor-updater": "npm:^9.1.4"
-    "@capgo/cli": "npm:^8.129.6"
-    "@types/bun": "npm:^1.4.5"
+    "@capgo/cli": "npm:^8.129.7"
+    "@types/bun": "npm:^1.5.0"
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.4"
     alepha: "npm:0.37.0"
@@ -59,7 +59,7 @@ __metadata:
     react-dom: "npm:^19.3.1"
     rolldown: "npm:~1.5.1"
     sharp: "npm:^0.35.6"
-    tsdown: "npm:^0.23.10"
+    tsdown: "npm:^0.23.11"
     typescript: "npm:^7.1.2"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
@@ -101,13 +101,13 @@ __metadata:
   resolution: "@alepha/commerce@workspace:framework/packages/@alepha/commerce"
   dependencies:
     "@alepha/ui": "workspace:*"
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.4"
     alepha: "npm:0.37.0"
     lucide-react: "npm:^1.94.0"
     react: "npm:^19.3.1"
-    tsdown: "npm:^0.23.10"
+    tsdown: "npm:^0.23.11"
     typescript: "npm:^7.1.2"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
@@ -121,11 +121,11 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@alepha/desktop@workspace:framework/packages/@alepha/desktop"
   dependencies:
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/node": "npm:^26.6.12"
     alepha: "npm:0.37.0"
     rolldown: "npm:~1.5.1"
-    tsdown: "npm:^0.23.10"
+    tsdown: "npm:^0.23.11"
     typescript: "npm:^7.1.2"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
@@ -139,7 +139,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@alepha/discord@workspace:framework/packages/@alepha/discord"
   dependencies:
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/node": "npm:^26.6.12"
     alepha: "npm:0.37.0"
     typescript: "npm:^7.1.2"
@@ -158,16 +158,16 @@ __metadata:
     "@playwright/test": "npm:^1.66.1"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "npm:0.37.0"
-    js-yaml: "npm:^5.6.0"
+    js-yaml: "npm:^5.6.1"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     rolldown: "npm:~1.5.1"
-    tsdown: "npm:^0.23.10"
+    tsdown: "npm:^0.23.11"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
   peerDependencies:
@@ -220,7 +220,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@alepha/mqtt@workspace:framework/packages/@alepha/mqtt"
   dependencies:
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/node": "npm:^26.6.12"
     alepha: "npm:0.37.0"
     mqtt: "npm:^5.18.0"
@@ -237,7 +237,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@alepha/payments-stripe@workspace:framework/packages/@alepha/payments-stripe"
   dependencies:
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/node": "npm:^26.6.12"
     alepha: "npm:0.37.0"
     stripe: "npm:^23.4.0"
@@ -253,11 +253,11 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@alepha/protobuf@workspace:framework/packages/@alepha/protobuf"
   dependencies:
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/node": "npm:^26.6.12"
     alepha: "npm:0.37.0"
     protobufjs: "npm:^8.8.1"
-    tsdown: "npm:^0.23.10"
+    tsdown: "npm:^0.23.11"
     typescript: "npm:^7.1.2"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
@@ -273,7 +273,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@alepha/ui@workspace:framework/packages/@alepha/ui"
   dependencies:
-    "@base-ui/react": "npm:^1.9.0"
+    "@base-ui/react": "npm:^1.10.0"
     "@codemirror/autocomplete": "npm:^6.20.4"
     "@codemirror/commands": "npm:^6.11.2"
     "@codemirror/lang-markdown": "npm:^6.5.3"
@@ -290,7 +290,7 @@ __metadata:
     "@playwright/test": "npm:^1.66.1"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.4"
     alepha: "npm:0.37.0"
@@ -312,7 +312,7 @@ __metadata:
     recharts: "npm:^3.11.3"
     remark-gfm: "npm:^4.0.1"
     sonner: "npm:^2.0.8"
-    tsdown: "npm:^0.23.10"
+    tsdown: "npm:^0.23.11"
     tw-animate-css: "npm:^1.5.0"
     typescript: "npm:^7.1.2"
     unist-util-visit: "npm:^5.2.0"
@@ -487,12 +487,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@base-ui/react@npm:^1.9.0":
-  version: 1.9.0
-  resolution: "@base-ui/react@npm:1.9.0"
+"@base-ui/react@npm:^1.10.0":
+  version: 1.10.0
+  resolution: "@base-ui/react@npm:1.10.0"
   dependencies:
     "@babel/runtime": "npm:^7.29.7 || ^8.0.0"
-    "@base-ui/utils": "npm:0.5.0"
+    "@base-ui/utils": "npm:0.6.0"
     "@floating-ui/react-dom": "npm:^2.1.9"
     "@floating-ui/utils": "npm:^0.2.12"
     use-sync-external-store: "npm:^1.7.0"
@@ -509,13 +509,13 @@ __metadata:
       optional: true
     date-fns:
       optional: true
-  checksum: 10c0/0495ec9026ad2f5f04580865a1b40c2899b2475d77472d3dcb8b688b1a2a949e14493cc50adb4dd7d33970caef7845ef4a0b93184a8299ed78bda7ff7c288847
+  checksum: 10c0/cb2e1f23cf5eeb409a6a05a34bfcb41896b830922d34028940885d21217061b2f107b9a2f09e6d0e02c3c7e706cabc461e5d9176b623ea5968e023c6e557af06
   languageName: node
   linkType: hard
 
-"@base-ui/utils@npm:0.5.0":
-  version: 0.5.0
-  resolution: "@base-ui/utils@npm:0.5.0"
+"@base-ui/utils@npm:0.6.0":
+  version: 0.6.0
+  resolution: "@base-ui/utils@npm:0.6.0"
   dependencies:
     "@babel/runtime": "npm:^7.29.7 || ^8.0.0"
     "@floating-ui/utils": "npm:^0.2.12"
@@ -528,7 +528,7 @@ __metadata:
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/864b572ea60ea557bfdc63ff056026ed585cce4f35e4996c63e86503944befa3d9bc41e8f1da847e1273d8ac0b2f55210eecff936c3cfb1e0ea7ba9bfc5c5b5b
+  checksum: 10c0/0a4e8f6791e1442508703053af7a9064bf44b39a5a6c71ac34571a2182ccc0db942da12c3e43391132e501bf4b5a28bcf28eb653143192cea5a6b5276033b178
   languageName: node
   linkType: hard
 
@@ -664,9 +664,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capgo/cli@npm:^8.129.6":
-  version: 8.129.6
-  resolution: "@capgo/cli@npm:8.129.6"
+"@capgo/cli@npm:^8.129.7":
+  version: 8.129.7
+  resolution: "@capgo/cli@npm:8.129.7"
   dependencies:
     "@capgo/cli-helper-darwin-arm64": "npm:^1.1.1"
     "@capgo/cli-helper-darwin-x64": "npm:^1.1.1"
@@ -699,7 +699,7 @@ __metadata:
       optional: true
   bin:
     capgo: dist/index.js
-  checksum: 10c0/c95e388cb10bdad28c1761ca749bfa805b947abb31153f3532a27c0a82039280c8625288e3b98bbdbe22d87c376f828ce687d0ecf1c5d562ae31ff825cd266f8
+  checksum: 10c0/d45090b1c211fe50993902b45b429f5401ec76df2ef887a2bba1bc89eea2693591c7ba040a2d2bec729b1ee78135e871fb5313355d8b8c8826f484ebb0af00c2
   languageName: node
   linkType: hard
 
@@ -758,10 +758,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@cloudflare/workers-types@npm:5.20261216.1, @cloudflare/workers-types@npm:^5.20261216.1":
+"@cloudflare/workers-types@npm:5.20261216.1":
   version: 5.20261216.1
   resolution: "@cloudflare/workers-types@npm:5.20261216.1"
   checksum: 10c0/ca37344b3a67310c6ffb36288ee0b49486c25ee8cc8109a97c54d23ae8e8e4083691e7cd087fbc5a92a809cd62ad068a1166cf598368e78e6af012465b6f866f
+  languageName: node
+  linkType: hard
+
+"@cloudflare/workers-types@npm:^5.20261217.1":
+  version: 5.20261217.1
+  resolution: "@cloudflare/workers-types@npm:5.20261217.1"
+  checksum: 10c0/b9410d83b94cb9854a3a9fc41b2a3d95118e1cb419aa3d1078069937928b687ae7378d5d14ff880202f93d2022273635b9629e0190a55753c4674cf04e9fd165
   languageName: node
   linkType: hard
 
@@ -2419,7 +2426,7 @@ __metadata:
     "@lore/core": "workspace:*"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
@@ -2439,7 +2446,7 @@ __metadata:
     "@lore/core": "workspace:*"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
@@ -2470,7 +2477,7 @@ __metadata:
     "@react-email/components": "npm:^1.0.12"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
@@ -2496,7 +2503,7 @@ __metadata:
     "@lore/ship": "workspace:*"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
@@ -2518,7 +2525,7 @@ __metadata:
     "@lore/core": "workspace:*"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
@@ -2540,7 +2547,7 @@ __metadata:
     "@lore/core": "workspace:*"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
@@ -2562,7 +2569,7 @@ __metadata:
     "@lore/core": "workspace:*"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
@@ -2583,12 +2590,12 @@ __metadata:
     "@lore/core": "workspace:*"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/js-yaml": "npm:^4.0.9"
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    js-yaml: "npm:^5.6.0"
+    js-yaml: "npm:^5.6.1"
     lucide-react: "npm:^1.94.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
@@ -2661,10 +2668,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@noble/hashes@npm:2.5.0, @noble/hashes@npm:^2.0.1, @noble/hashes@npm:^2.5.0":
+"@noble/hashes@npm:2.5.0":
   version: 2.5.0
   resolution: "@noble/hashes@npm:2.5.0"
   checksum: 10c0/107dc0923367948e8ef08a61c1c86c60577ad355e6a551602c65cc63bbbc394c8be99ceb9d9615d4a2b4d990696df04ef7def58340ed64cef4e1357091ffb150
+  languageName: node
+  linkType: hard
+
+"@noble/hashes@npm:^2.0.1, @noble/hashes@npm:^2.5.1":
+  version: 2.5.1
+  resolution: "@noble/hashes@npm:2.5.1"
+  checksum: 10c0/bfaff549b81b7e8f3c16fc8c4fd38d6c98f5e126d4f3c790c1f991a6f112a45185c5fcb625520a5fb318720941aa10ca596f7dead2f2ff13b8bc8e466fa91d5f
   languageName: node
   linkType: hard
 
@@ -3598,21 +3612,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tabler/icons-react@npm:^3.59.0":
-  version: 3.59.0
-  resolution: "@tabler/icons-react@npm:3.59.0"
+"@tabler/icons-react@npm:^3.60.0":
+  version: 3.60.0
+  resolution: "@tabler/icons-react@npm:3.60.0"
   dependencies:
-    "@tabler/icons": "npm:3.59.0"
+    "@tabler/icons": "npm:3.60.0"
   peerDependencies:
     react: ">= 16"
-  checksum: 10c0/6daed704e2b47cf6e74b57978f0f003849d9ff31c08cdb583247607b38f95b9071d4a8fd4df39f5a8a109e35b31ef3e3269b3ac4bf195e0ed2a02cca92620372
+  checksum: 10c0/c7237475905dd63c4a6e376a830f8621622a53adcad96352151ec04f96a6071800cac1585ec248b5b7ff7eccb1beed7f7394067f86c8df75d44b695f4f902026
   languageName: node
   linkType: hard
 
-"@tabler/icons@npm:3.59.0":
-  version: 3.59.0
-  resolution: "@tabler/icons@npm:3.59.0"
-  checksum: 10c0/8cd7403dff9ef9c252c9be145fb0665b0d5224803c9ecf64ba3c48ba206be62d3683038d870ee9f09a3cb000f325fd18c743fa9fcffa8a4afcfe6801db6f17cc
+"@tabler/icons@npm:3.60.0":
+  version: 3.60.0
+  resolution: "@tabler/icons@npm:3.60.0"
+  checksum: 10c0/1936ff4fe95b515022783f318abd621a17236410de9d8057984cd50e1a9f010efd9265d56e15ed949e9cb883e3e5a8820be225c6852628b2578d4071029fbf91
   languageName: node
   linkType: hard
 
@@ -3832,12 +3846,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/bun@npm:^1.4.5":
-  version: 1.4.5
-  resolution: "@types/bun@npm:1.4.5"
+"@types/bun@npm:^1.5.0":
+  version: 1.5.0
+  resolution: "@types/bun@npm:1.5.0"
   dependencies:
-    bun-types: "npm:1.4.5"
-  checksum: 10c0/6960d6a1da5e860940986de21a5da779e22601f2bc2575126c6cf7039ece6f4aa107bd3a078ae97c650cfeba62c070759648c6c855a0baabf838307803936255
+    bun-types: "npm:1.5.0"
+  checksum: 10c0/f6302c0eb8ec69eea855c9b626e007280c04698ca0cc5188b9ea3703b868658736ce7f6cd42db9f48bb6bfeae008ee8cca5525926812f9f62ff39e51f267c5cb
   languageName: node
   linkType: hard
 
@@ -4449,44 +4463,44 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@yuku-toolchain/darwin-arm64@npm:0.30.1":
-  version: 0.30.1
-  resolution: "@yuku-toolchain/darwin-arm64@npm:0.30.1"
+"@yuku-toolchain/darwin-arm64@npm:0.30.2":
+  version: 0.30.2
+  resolution: "@yuku-toolchain/darwin-arm64@npm:0.30.2"
   conditions: os=darwin & cpu=arm64
   languageName: node
   linkType: hard
 
-"@yuku-toolchain/darwin-x64@npm:0.30.1":
-  version: 0.30.1
-  resolution: "@yuku-toolchain/darwin-x64@npm:0.30.1"
+"@yuku-toolchain/darwin-x64@npm:0.30.2":
+  version: 0.30.2
+  resolution: "@yuku-toolchain/darwin-x64@npm:0.30.2"
   conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
 
-"@yuku-toolchain/linux-arm64@npm:0.30.1":
-  version: 0.30.1
-  resolution: "@yuku-toolchain/linux-arm64@npm:0.30.1"
+"@yuku-toolchain/linux-arm64@npm:0.30.2":
+  version: 0.30.2
+  resolution: "@yuku-toolchain/linux-arm64@npm:0.30.2"
   conditions: os=linux & cpu=arm64
   languageName: node
   linkType: hard
 
-"@yuku-toolchain/linux-x64@npm:0.30.1":
-  version: 0.30.1
-  resolution: "@yuku-toolchain/linux-x64@npm:0.30.1"
+"@yuku-toolchain/linux-x64@npm:0.30.2":
+  version: 0.30.2
+  resolution: "@yuku-toolchain/linux-x64@npm:0.30.2"
   conditions: os=linux & cpu=x64
   languageName: node
   linkType: hard
 
-"@yuku-toolchain/win32-arm64@npm:0.30.1":
-  version: 0.30.1
-  resolution: "@yuku-toolchain/win32-arm64@npm:0.30.1"
+"@yuku-toolchain/win32-arm64@npm:0.30.2":
+  version: 0.30.2
+  resolution: "@yuku-toolchain/win32-arm64@npm:0.30.2"
   conditions: os=win32 & cpu=arm64
   languageName: node
   linkType: hard
 
-"@yuku-toolchain/win32-x64@npm:0.30.1":
-  version: 0.30.1
-  resolution: "@yuku-toolchain/win32-x64@npm:0.30.1"
+"@yuku-toolchain/win32-x64@npm:0.30.2":
+  version: 0.30.2
+  resolution: "@yuku-toolchain/win32-x64@npm:0.30.2"
   conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
@@ -4589,7 +4603,7 @@ __metadata:
   dependencies:
     "@alepha/lore": "workspace:*"
     "@playwright/test": "npm:^1.66.1"
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.4"
     "@vitest/coverage-v8": "npm:^5.1.2"
@@ -4599,7 +4613,7 @@ __metadata:
     oxlint: "npm:^1.98.0"
     oxlint-tsgolint: "npm:^7.1.2000"
     rolldown: "npm:~1.5.1"
-    tsdown: "npm:^0.23.10"
+    tsdown: "npm:^0.23.11"
     typescript: "npm:^7.1.2"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
@@ -4629,16 +4643,16 @@ __metadata:
   resolution: "alepha@workspace:framework/packages/alepha"
   dependencies:
     "@axe-core/playwright": "npm:^4.14.1"
-    "@cloudflare/workers-types": "npm:^5.20261216.1"
+    "@cloudflare/workers-types": "npm:^5.20261217.1"
     "@faker-js/faker": "npm:^10.6.0"
-    "@noble/hashes": "npm:^2.5.0"
+    "@noble/hashes": "npm:^2.5.1"
     "@playwright/test": "npm:^1.66.1"
     "@prometheus-io/client": "npm:^0.16.1"
     "@redis/client": "npm:^6.4.0"
     "@tailwindcss/vite": "npm:^4.3.5"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
@@ -4671,7 +4685,7 @@ __metadata:
     vite: "npm:^8.4.4"
     vite-bundle-analyzer: "npm:^1.3.9"
     vitest: "npm:^5.1.2"
-    ws: "npm:^8.23.3"
+    ws: "npm:^8.23.4"
     zod: "npm:^4.6.7"
   peerDependencies:
     "@axe-core/playwright": ^4.14.0
@@ -5087,13 +5101,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"bun-types@npm:1.4.5":
-  version: 1.4.5
-  resolution: "bun-types@npm:1.4.5"
+"bun-types@npm:1.5.0":
+  version: 1.5.0
+  resolution: "bun-types@npm:1.5.0"
   dependencies:
     "@types/node": "npm:*"
     undici-types: "npm:*"
-  checksum: 10c0/62684ad58b34e8d41c00d53bdf6989f14a11e8be25eea0d2793705b688994a9d02916648613d9d5d53b5a8841b73ee584db41f213112b9828763e788998303d8
+  checksum: 10c0/14d7aab4113f5f9008facb8577d6de144f23e3ef86a8f46e7e08a3f1fa27e27c090c8908ddf51742f792ebd406b89126d8b837b9908620c2ffcadb7fab7143f8
   languageName: node
   linkType: hard
 
@@ -5533,10 +5547,10 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "create-alepha@workspace:framework/packages/create-alepha"
   dependencies:
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/node": "npm:^26.6.12"
     alepha: "npm:0.37.0"
-    tsdown: "npm:^0.23.10"
+    tsdown: "npm:^0.23.11"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
   bin:
@@ -5887,7 +5901,7 @@ __metadata:
     "@fontsource/jetbrains-mono": "npm:^5.3.1"
     "@fontsource/marcellus": "npm:^5.3.1"
     "@playwright/test": "npm:^1.66.1"
-    "@tabler/icons-react": "npm:^3.59.0"
+    "@tabler/icons-react": "npm:^3.60.0"
     "@tailwindcss/vite": "npm:^4.3.5"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
@@ -6164,13 +6178,13 @@ __metadata:
     "@lore/plan": "workspace:*"
     "@lore/ship": "workspace:*"
     "@playwright/test": "npm:^1.66.1"
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/ws": "npm:^8.18.2"
     alepha: "workspace:*"
     playwright-core: "npm:^1.66.1"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
-    ws: "npm:^8.23.3"
+    ws: "npm:^8.23.4"
   languageName: unknown
   linkType: soft
 
@@ -7499,14 +7513,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"js-yaml@npm:^5.6.0":
-  version: 5.6.0
-  resolution: "js-yaml@npm:5.6.0"
+"js-yaml@npm:^5.6.1":
+  version: 5.6.1
+  resolution: "js-yaml@npm:5.6.1"
   dependencies:
     argparse: "npm:^3.0.3"
   bin:
     js-yaml: bin/js-yaml.mjs
-  checksum: 10c0/ce17a1209c69bdba8725dda4e9a2067eba89461dda23ed24cdfec7dab968b39e5fe1610c5d3cf2ab28588a2c93744ca270bbeb6f50dc618f076e5bd10c94e7fd
+  checksum: 10c0/6b73683797aa43b6cc2aacbf6ab1fb1e3e59d9731ebf83d516921ccb2c5b05f19d4ccd296be8b2d3a70d517182cf68acb69a995bc1925cdf284442b16da36fc9
   languageName: node
   linkType: hard
 
@@ -7859,7 +7873,7 @@ __metadata:
   dependencies:
     "@alepha/lore": "workspace:*"
     "@playwright/test": "npm:^1.66.1"
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/node": "npm:^26.6.12"
     "@vitest/coverage-v8": "npm:^5.1.2"
     alepha: "workspace:*"
@@ -7891,7 +7905,7 @@ __metadata:
     "@tailwindcss/vite": "npm:^4.3.5"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
-    "@types/bun": "npm:^1.4.5"
+    "@types/bun": "npm:^1.5.0"
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     "@types/ws": "npm:^8.18.2"
@@ -7905,7 +7919,7 @@ __metadata:
     tsx: "npm:^4.23.16"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
-    ws: "npm:^8.23.3"
+    ws: "npm:^8.23.4"
   languageName: unknown
   linkType: soft
 
@@ -10171,19 +10185,19 @@ __metadata:
   languageName: node
   linkType: hard
 
-"rolldown-plugin-dts@npm:^0.31.0":
-  version: 0.31.0
-  resolution: "rolldown-plugin-dts@npm:0.31.0"
+"rolldown-plugin-dts@npm:^0.31.3":
+  version: 0.31.3
+  resolution: "rolldown-plugin-dts@npm:0.31.3"
   dependencies:
     get-tsconfig: "npm:5.0.0-beta.7"
     obug: "npm:^3.0.0"
-    yuku: "npm:^0.30.1"
+    yuku: "npm:^0.30.2"
   peerDependencies:
     "@volar/typescript": ~2.4.0
     "@vue/language-core": ^3.2.0
     rolldown: ^1.5.0
-    tsrs: "*"
-    typescript: ^5.0.0 || ^6.0.0 || ~7.0.0 || ~7.1.0-0 || ~7.1.1-0
+    tsrs: ~7.1.0
+    typescript: ^5.0.0 || ^6.0.0 || ~7.0.0 || ~7.1.0
     vue-tsc: ^3.2.0
   peerDependenciesMeta:
     "@volar/typescript":
@@ -10196,7 +10210,7 @@ __metadata:
       optional: true
     vue-tsc:
       optional: true
-  checksum: 10c0/add79665cf36f8d3875502e0e5bdacd21bea598c4ff32877e58ba2b973bd257477df8bd5b84b5a3ad6a4718f30c4645ec25932030ad1017ea7206e9104d43bb3
+  checksum: 10c0/c9f0899dd4e0a34621e97dd14b678bf5ce6f64c0c46779c47c63bef596f9820a53ab119e48a563dfaa5ff47b8df8f6f4546ce25f45e6e7ad7f78e47ff429e42f
   languageName: node
   linkType: hard
 
@@ -11197,9 +11211,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tsdown@npm:^0.23.10":
-  version: 0.23.10
-  resolution: "tsdown@npm:0.23.10"
+"tsdown@npm:^0.23.11":
+  version: 0.23.11
+  resolution: "tsdown@npm:0.23.11"
   dependencies:
     cac: "npm:^7.1.1"
     defu: "npm:^6.1.7"
@@ -11208,8 +11222,8 @@ __metadata:
     import-without-cache: "npm:^0.4.1"
     obug: "npm:^3.0.0"
     picomatch: "npm:^4.0.7"
-    rolldown: "npm:~1.5.0"
-    rolldown-plugin-dts: "npm:^0.31.0"
+    rolldown: "npm:~1.5.1"
+    rolldown-plugin-dts: "npm:^0.31.3"
     tinyexec: "npm:^1.5.1"
     tinyglobby: "npm:^0.2.17"
     tinyps: "npm:^0.5.2"
@@ -11217,8 +11231,8 @@ __metadata:
     verkit: "npm:^0.5.0"
   peerDependencies:
     "@arethetypeswrong/core": ^0.18.1
-    "@tsdown/css": 0.23.10
-    "@tsdown/exe": 0.23.10
+    "@tsdown/css": 0.23.11
+    "@tsdown/exe": 0.23.11
     "@vitejs/devtools": "*"
     publint: ^0.3.8
     tsx: "*"
@@ -11246,7 +11260,7 @@ __metadata:
       optional: true
   bin:
     tsdown: ./dist/run.mjs
-  checksum: 10c0/1e47c344e21e36ab8420c4572ef79370f75ad8b3488632434cde893c29d1c801fa6ae215142a4ab45815b179a9ed5687c1986a210eb03f40ede8413851445d0b
+  checksum: 10c0/98c7537de5325340e4d18c6656c37ae1c38e69cef09f5892b1e7b2e9e2a8e1096b8aed5352da872af63740deb8b441d706b2f0e6058cd7dcdad800fe3c2b7648
   languageName: node
   linkType: hard
 
@@ -12137,9 +12151,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ws@npm:^8.18.3, ws@npm:^8.20.0, ws@npm:^8.21.0, ws@npm:^8.23.3":
-  version: 8.23.3
-  resolution: "ws@npm:8.23.3"
+"ws@npm:^8.18.3, ws@npm:^8.20.0, ws@npm:^8.21.0, ws@npm:^8.23.4":
+  version: 8.23.4
+  resolution: "ws@npm:8.23.4"
   peerDependencies:
     bufferutil: ^4.0.1
     utf-8-validate: ">=5.0.2"
@@ -12148,7 +12162,7 @@ __metadata:
       optional: true
     utf-8-validate:
       optional: true
-  checksum: 10c0/ca3dae11b6a6d2f053b094c5bf3d5ecf870b6ffb871229a0e7222a52859e0e6fc67724e45c357ada3dc8a08bddcee85b38d7551be56df28516926adb4a6e1d75
+  checksum: 10c0/81233c045521475503b5d7a36d60103bdafbdbb9640ef2c6413e1f11002cc0c88271ddfe0a0df1370e4d8d2021cffeaf25bab16c01eb4b7946f1b1ab0f31b836
   languageName: node
   linkType: hard
 
@@ -12343,18 +12357,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"yuku@npm:^0.30.1":
-  version: 0.30.1
-  resolution: "yuku@npm:0.30.1"
+"yuku@npm:^0.30.2":
+  version: 0.30.2
+  resolution: "yuku@npm:0.30.2"
   dependencies:
-    "@yuku-toolchain/darwin-arm64": "npm:0.30.1"
-    "@yuku-toolchain/darwin-x64": "npm:0.30.1"
-    "@yuku-toolchain/linux-arm64": "npm:0.30.1"
-    "@yuku-toolchain/linux-x64": "npm:0.30.1"
-    "@yuku-toolchain/win32-arm64": "npm:0.30.1"
-    "@yuku-toolchain/win32-x64": "npm:0.30.1"
+    "@yuku-toolchain/darwin-arm64": "npm:0.30.2"
+    "@yuku-toolchain/darwin-x64": "npm:0.30.2"
+    "@yuku-toolchain/linux-arm64": "npm:0.30.2"
+    "@yuku-toolchain/linux-x64": "npm:0.30.2"
+    "@yuku-toolchain/win32-arm64": "npm:0.30.2"
+    "@yuku-toolchain/win32-x64": "npm:0.30.2"
   peerDependencies:
-    "@yuku-toolchain/wasm": 0.30.1
+    "@yuku-toolchain/wasm": 0.30.2
   dependenciesMeta:
     "@yuku-toolchain/darwin-arm64":
       optional: true
@@ -12371,7 +12385,7 @@ __metadata:
   peerDependenciesMeta:
     "@yuku-toolchain/wasm":
       optional: true
-  checksum: 10c0/ddc25da5691056e2668e8f2b1637dc45bb71045e3b127687cae8ea0f52f122f199389e8bdcdbbabb3965f9b8fb0e539b0f6e156c8c3d6e5d9a370194bc6db382
+  checksum: 10c0/6d786f27bf6d402c7bd9f2d2002645099a4df72ac8c22140a20bfb09488ebe4e82b191fb550de448e684a824fa96b5348a209141698c069a61af5cf763c88b06
   languageName: node
   linkType: hard
 

@@ -88,7 +88,7 @@ describe("JsonFile", () => {
     try {
       const path = join(dir, "config.json");
       await writeFile(path, "{ nope");
-      expect(JsonFile.read(path)).rejects.toThrow(
+      await expect(JsonFile.read(path)).rejects.toThrow(
         "config.json is not valid JSON",
       );
     } finally {
@@ -126,10 +126,10 @@ describe("ConfigStore", () => {
       const config = store();
       await config.set(path, "apps", true);
       expect(await JsonFile.read(path)).toEqual({ apps: { enabled: true } });
-      expect(config.set(path, "apps:proxy:port", "nope")).rejects.toThrow(
+      await expect(config.set(path, "apps:proxy:port", "nope")).rejects.toThrow(
         "apps:proxy:port",
       );
-      expect(config.set(path, "metrics:interval", "60")).rejects.toThrow(
+      await expect(config.set(path, "metrics:interval", "60")).rejects.toThrow(
         "metrics:interval",
       );
       // The refused values left the file alone.
@@ -183,7 +183,7 @@ describe("ConfigStore", () => {
       await config.reload();
       expect(heard).toEqual(["5m"]);
       await writeFile(path, JSON.stringify({ metrics: { interval: 3 } }));
-      expect(config.reload()).rejects.toThrow("metrics:interval");
+      await expect(config.reload()).rejects.toThrow("metrics:interval");
       expect(config.current.metrics.interval).toBe("5m");
     } finally {
       await rm(dir, { recursive: true, force: true });

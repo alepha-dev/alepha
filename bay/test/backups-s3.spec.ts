@@ -160,7 +160,7 @@ describe.skipIf(!hasDocker)("backups on a real S3 server", () => {
     );
     back.close(true);
 
-    expect(
+    await expect(
       store.fetch(r.key.replace("manifest.json", "nope.json")),
     ).rejects.toThrow();
     expect((await store.list("crm-production")).length).toBe(1);
