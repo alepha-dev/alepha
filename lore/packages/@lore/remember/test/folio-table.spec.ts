@@ -216,6 +216,97 @@ describe("FolioTableService", () => {
       ).rejects.toThrow(/already has a column named/);
     });
 
+    it("seeds a wide table in one folio_columns insert, with no db.repeated-query (#Q5743)", async ({
+      expect,
+    }) => {
+      const project = await createTestProject(alepha);
+      const folio = await createTestFolio(alepha, project, { type: "table" });
+      const violations = alepha.inject(RuntimeViolationRecorder);
+      violations.clear();
+      const inserts: string[] = [];
+      const off = alepha.events.on("repository:create:before", (event) => {
+        inserts.push((event as { tableName: string }).tableName);
+      });
+      const seeded = await alepha
+        .inject(RuntimeRulesProvider)
+        .runUnit({ kind: "request", route: "POST /api/create" }, () =>
+          service().seedColumns(
+            folio,
+            Array.from({ length: 13 }, (_, i) => ({
+              name: `C${i}`,
+              type: "text" as const,
+            })),
+          ),
+        );
+      off();
+      violations.expectNone();
+      expect(inserts.filter((it) => it === "folio_columns")).toHaveLength(1);
+      expect(seeded.map((c) => c.name)).toEqual(
+        Array.from({ length: 13 }, (_, i) => `C${i}`),
+      );
+      expect(seeded.map((c) => c.position)).toEqual(
+        Array.from({ length: 13 }, (_, i) => i),
+      );
+    });
+
+    it("names the add a batch refuses, and keeps a positioned add in place", async ({
+      expect,
+    }) => {
+      const folio = await createTable();
+      await expect(
+        service().applyColumnOperations(folio, [
+          { op: "add", name: "A", type: "text" },
+          { op: "add", name: "B", type: "text" },
+          { op: "add", name: "a", type: "text" },
+        ]),
+      ).rejects.toThrow(
+        /Column operation 3 \(add\): .*already has a column named "a"/,
+      );
+      expect((await service().columnsOf(folio.id)).map((c) => c.name)).toEqual([
+        "Name",
+      ]);
+
+      const columns = await service().applyColumnOperations(folio, [
+        { op: "add", name: "A", type: "text" },
+        { op: "add", name: "First", type: "text", position: 0 },
+        { op: "add", name: "B", type: "text" },
+        { op: "add", name: "Last", type: "text", position: 4 },
+        { op: "rename", column: "B", name: "Bee" },
+      ]);
+      expect(columns.map((c) => c.name)).toEqual([
+        "First",
+        "Name",
+        "A",
+        "Bee",
+        "Last",
+      ]);
+      expect(columns.map((c) => c.position)).toEqual([0, 1, 2, 3, 4]);
+      expect((await service().columnsOf(folio.id)).map((c) => c.name)).toEqual([
+        "First",
+        "Name",
+        "A",
+        "Bee",
+        "Last",
+      ]);
+    });
+
+    it("refuses the add that would make a 51st column inside a batch", async ({
+      expect,
+    }) => {
+      const folio = await createTable(
+        Array.from({ length: 49 }, (_, i) => ({
+          name: `C${i}`,
+          type: "text" as const,
+        })),
+      );
+      await expect(
+        service().applyColumnOperations(folio, [
+          { op: "add", name: "Fiftieth", type: "text" },
+          { op: "add", name: "Fifty-first", type: "text" },
+        ]),
+      ).rejects.toThrow(/Column operation 2 \(add\): .*at most 50 columns/);
+    });
+
     it("answers an unknown column with the table's columns", async ({
       expect,
     }) => {

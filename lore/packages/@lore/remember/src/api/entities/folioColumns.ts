@@ -56,3 +56,4 @@ export const folioColumns = $entity({
 });
 
 export type FolioColumn = Infer<typeof folioColumns.schema>;
+export type FolioColumnInsert = Infer<typeof folioColumns.insertSchema>;

@@ -3,7 +3,11 @@ import { CryptoProvider } from "alepha/crypto";
 import { $repository, DatabaseProvider } from "alepha/orm";
 import { BadRequestError } from "alepha/server";
 
-import { type FolioColumn, folioColumns } from "../entities/folioColumns.ts";
+import {
+  type FolioColumn,
+  type FolioColumnInsert,
+  folioColumns,
+} from "../entities/folioColumns.ts";
 import { folioRows } from "../entities/folioRows.ts";
 import type { FolioColumnInputOptions } from "../schemas/folioColumnInputOptionsSchema.ts";
 import type { FolioColumnOperation } from "../schemas/folioColumnOperationSchema.ts";
@@ -34,12 +38,33 @@ export class FolioTableColumnService {
     return await this.database.transactional(async () => {
       let columns = await this.cells.columnsOf(folio.id);
       let reindex = false;
+      // A run of adds at the end of the table is validated one operation at a
+      // time and inserted in one statement (#Q5743): seeding a wide table
+      // used to run one INSERT per column and trip `db.repeated-query`.
+      let pending: FolioColumnInsert[] = [];
+      const flush = async () => {
+        if (pending.length === 0) return;
+        const created = await this.columns.createMany(pending);
+        columns = [...columns, ...created];
+        pending = [];
+      };
       for (const [index, operation] of operations.entries()) {
         const label = `Column operation ${index + 1} (${operation.op})`;
+        const appends =
+          operation.op === "add" &&
+          (operation.position === undefined ||
+            operation.position >= columns.length + pending.length);
+        if (!appends) await flush();
         try {
           switch (operation.op) {
             case "add":
-              columns = await this.addColumn(folio.id, columns, operation);
+              if (appends) {
+                pending.push(
+                  this.newColumn(folio.id, [...columns, ...pending], operation),
+                );
+              } else {
+                columns = await this.addColumn(folio.id, columns, operation);
+              }
               break;
             case "rename":
               columns = await this.renameColumn(
@@ -90,6 +115,7 @@ export class FolioTableColumnService {
           throw error;
         }
       }
+      await flush();
       if (reindex) await this.reindex(folio.id, columns);
       return columns.map((column) => this.cells.columnResource(column));
     });
@@ -146,24 +172,42 @@ export class FolioTableColumnService {
       position?: number;
     },
   ): Promise<FolioColumn[]> {
-    if (columns.length >= FolioTableCellService.MAX_COLUMNS) {
-      throw new BadRequestError(
-        `A table holds at most ${FolioTableCellService.MAX_COLUMNS} columns, and this one has ${columns.length}.`,
-      );
-    }
-    const name = this.checkName(columns, input.name);
-    const created = await this.columns.create({
-      folioId,
-      position: columns.length,
-      name,
-      lowerName: name.toLowerCase(),
-      type: input.type,
-      options: this.normalizeOptions(input.type, input.options),
-    });
+    const created = await this.columns.create(
+      this.newColumn(folioId, columns, input),
+    );
     const next = [...columns, created];
     return input.position === undefined || input.position >= columns.length
       ? next
       : this.moveColumn(next, created, input.position);
+  }
+
+  /**
+   * The row a column added at the end of `others` inserts, validated against
+   * them: the column cap and a name no other column holds.
+   */
+  protected newColumn(
+    folioId: string,
+    others: Array<{ lowerName: string }>,
+    input: {
+      name: string;
+      type: FolioColumnType;
+      options?: FolioColumnInputOptions;
+    },
+  ): FolioColumnInsert {
+    if (others.length >= FolioTableCellService.MAX_COLUMNS) {
+      throw new BadRequestError(
+        `A table holds at most ${FolioTableCellService.MAX_COLUMNS} columns, and this one has ${others.length}.`,
+      );
+    }
+    const name = this.checkName(others, input.name);
+    return {
+      folioId,
+      position: others.length,
+      name,
+      lowerName: name.toLowerCase(),
+      type: input.type,
+      options: this.normalizeOptions(input.type, input.options),
+    };
   }
 
   protected async renameColumn(
@@ -236,7 +280,10 @@ export class FolioTableColumnService {
     return ordered.map((it, index) => ({ ...it, position: index }));
   }
 
-  protected checkName(others: FolioColumn[], raw: string): string {
+  protected checkName(
+    others: Array<{ lowerName: string }>,
+    raw: string,
+  ): string {
     const name = raw.trim();
     if (name.length < 1 || name.length > 80) {
       throw new BadRequestError(
