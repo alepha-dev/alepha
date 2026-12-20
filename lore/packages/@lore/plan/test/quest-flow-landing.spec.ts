@@ -1,4 +1,4 @@
-import { CommitReferenceRegistry } from "@lore/core/api";
+import { CommitReferenceRegistry, GitBranchRegistry } from "@lore/core/api";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -143,5 +143,130 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
 
     // Nothing left to land.
     expect(await landing.discoverLandingBranches(project.id)).toEqual([]);
+  });
+
+  it("moves completed quests with unmerged Quest Flow branches into landing or review, while non-code quests complete directly (#E243, #Q5739)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha);
+    const owner = ownerToken(project);
+    const quests = alepha.inject(QuestController);
+    const epics = alepha.inject(EpicController);
+    const repos = alepha.inject(WorkTestEntities);
+    const gitBranches = alepha.inject(GitBranchRegistry);
+
+    const unmergedBranches = new Set<string>();
+    gitBranches.register(async (projectId, branch) => {
+      return projectId === project.id && unmergedBranches.has(branch);
+    });
+
+    // 1. Non-code loose quest (no branch) -> completes directly
+    const nonCode = await quests.createQuest(
+      {
+        body: {
+          projectId: project.id,
+          title: "Non-code task",
+          area: "general",
+          priority: "medium",
+        },
+      },
+      { user: owner },
+    );
+    await quests.acceptQuest({ params: { id: nonCode.id } }, { user: owner });
+    const completedNonCode = await quests.completeQuest(
+      { params: { id: nonCode.id }, body: {} },
+      { user: owner },
+    );
+    expect(completedNonCode.metadata.status).toBe("completed");
+    expect(completedNonCode.landingAt).toBeUndefined();
+
+    // 2. Code loose quest with unmerged q/<id> -> enters landing
+    const codeLoose = await quests.createQuest(
+      {
+        body: {
+          projectId: project.id,
+          title: "Code loose quest",
+          area: "general",
+          priority: "medium",
+        },
+      },
+      { user: owner },
+    );
+    await quests.acceptQuest(
+      { params: { id: codeLoose.id } },
+      { user: owner },
+    );
+    unmergedBranches.add(`q/${codeLoose.shortId}`);
+    const landingLoose = await quests.completeQuest(
+      { params: { id: codeLoose.id }, body: {} },
+      { user: owner },
+    );
+    expect(landingLoose.metadata.status).toBe("landing");
+    expect(landingLoose.landingAt).toBeDefined();
+
+    // 3. Epic quest with unmerged e/<n> -> quest & epic enter landing
+    const epic = await epics.createEpic(
+      {
+        params: { projectId: project.id },
+        body: { title: "Branch Epic" },
+      },
+      { user: owner },
+    );
+    await epics.setEpicStatus(
+      { params: { id: epic.id }, body: { status: "ready" } },
+      { user: owner },
+    );
+    const epicQuest = await quests.createQuest(
+      {
+        body: {
+          projectId: project.id,
+          title: "Epic code quest",
+          area: "general",
+          priority: "medium",
+          epicId: epic.id,
+        },
+      },
+      { user: owner },
+    );
+    await quests.acceptQuest(
+      { params: { id: epicQuest.id } },
+      { user: owner },
+    );
+    unmergedBranches.add(`e/${epic.number}`);
+    const landingEpicQuest = await quests.completeQuest(
+      { params: { id: epicQuest.id }, body: {} },
+      { user: owner },
+    );
+    expect(landingEpicQuest.metadata.status).toBe("landing");
+    const updatedEpic = await epics.getEpicByNumber(
+      { params: { projectId: project.id, number: epic.number } },
+      { user: owner },
+    );
+    expect(updatedEpic.status).toBe("landing");
+
+    // 4. With reviewPolicy="always", unmerged q/<id> enters review first
+    await repos.projects.updateById(project.id, { reviewPolicy: "always" });
+    const reviewedQuest = await quests.createQuest(
+      {
+        body: {
+          projectId: project.id,
+          title: "Reviewed code quest",
+          area: "general",
+          priority: "medium",
+        },
+      },
+      { user: owner },
+    );
+    await quests.acceptQuest(
+      { params: { id: reviewedQuest.id } },
+      { user: owner },
+    );
+    unmergedBranches.add(`q/${reviewedQuest.shortId}`);
+    const inReview = await quests.completeQuest(
+      { params: { id: reviewedQuest.id }, body: {} },
+      { user: owner },
+    );
+    expect(inReview.metadata.status).toBe("review");
+    expect(inReview.reviewAt).toBeDefined();
   });
 });

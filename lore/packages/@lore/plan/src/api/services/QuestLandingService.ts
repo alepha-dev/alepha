@@ -1,6 +1,7 @@
 import {
   CommentService,
   CommitReferenceRegistry,
+  GitBranchRegistry,
   JobKeyService,
   JobPullRequestLander,
   type LandingBatchEnd,
@@ -36,7 +37,7 @@ import { PlanCommentSubjects } from "./PlanCommentSubjects.ts";
 /**
  * What a quest needs to say which pull requests it carries.
  */
-type Carrier = Pick<Quest, "id" | "projectId" | "epicId"> & {
+type Carrier = Pick<Quest, "id" | "shortId" | "projectId" | "epicId"> & {
   pullRequests?: PullRequest[] | null;
 };
 
@@ -84,6 +85,7 @@ export class QuestLandingService {
   protected readonly lander = $inject(JobPullRequestLander);
   protected readonly comments = $inject(CommentService);
   protected readonly commitRefs = $inject(CommitReferenceRegistry);
+  protected readonly gitBranches = $inject(GitBranchRegistry);
   protected readonly workflow = $inject(EpicWorkflowService);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly sqlx = $inject(SqlExpressionProvider);
@@ -224,18 +226,27 @@ export class QuestLandingService {
 
   /**
    * Whether completing this quest now makes it `landing`: it carries an open
-   * or draft pull request.
+   * or draft pull request, OR on a Lore Git repository its canonical Quest Flow
+   * branch (`e/<n>` for epic quests, `q/<id>` for loose quests) exists and has
+   * commits ahead of the default branch (#E243, #Q5739).
    */
   async landsOnComplete(
     quest: Carrier,
-    epic?: Pick<Epic, "pullRequests"> | null,
+    epic?: Pick<Epic, "number" | "pullRequests"> | null,
   ): Promise<boolean> {
     const urls = this.urlsOf(
       quest,
       (epic?.pullRequests ?? []).map((it) => it.url),
     );
-    if (urls.length === 0) return false;
-    return (await this.states.openOf(quest.projectId, urls)).size > 0;
+    if (urls.length > 0) {
+      if ((await this.states.openOf(quest.projectId, urls)).size > 0) {
+        return true;
+      }
+    }
+    const branch = epic
+      ? questFlowBranchOf({ kind: "epic", number: epic.number })
+      : questFlowBranchOf({ kind: "quest", shortId: quest.shortId });
+    return this.gitBranches.hasUnmergedBranch(quest.projectId, branch);
   }
 
   /**
