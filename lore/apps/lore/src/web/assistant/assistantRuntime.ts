@@ -50,6 +50,10 @@ export interface AssistantRuntimeSnapshot {
   >;
   expandedEmptyHero: ReactNode;
   renderMessageActions: (item: AiChatItem) => ReactNode;
+  /**
+   * Quotes a passage of a reply into the composer (#Q5755).
+   */
+  onQuote: (text: string) => void;
   onRestartWarmSession: () => void;
   onNewSession: () => void;
   onOpenConversation: (id: string) => void;

@@ -54,6 +54,7 @@ import {
   assistantStatusAtom,
   isAgentsRoute,
 } from "./assistantOpenAtom.ts";
+import AssistantQuotable from "./AssistantQuotable.tsx";
 import AssistantReply from "./AssistantReply.tsx";
 import { publishAssistantRuntime } from "./assistantRuntime.ts";
 import AssistantWelcome from "./AssistantWelcome.tsx";
@@ -170,6 +171,9 @@ const AssistantPanel = () => {
   const [draftFill, setDraftFill] = useState<
     { id: number; text: string } | undefined
   >();
+  // A passage of a reply quoted into the composer (#Q5755), dropped when
+  // another conversation opens.
+  const [quote, setQuote] = useState<string | undefined>();
   const [closing, setClosing] = useState(false);
   const [panelKey, setPanelKey] = useState(0);
   const syncingAgentRef = useRef(false);
@@ -577,11 +581,13 @@ const AssistantPanel = () => {
         toolSummary,
         confirmCard: assistantConfirmCard,
         renderContent: (content: string) => (
-          <AssistantReply
-            content={content}
-            projectId={project.id}
-            projectSlug={project.slug}
-          />
+          <AssistantQuotable onQuote={setQuote}>
+            <AssistantReply
+              content={content}
+              projectId={project.id}
+              projectSlug={project.slug}
+            />
+          </AssistantQuotable>
         ),
         renderUserContent: (content: string) => (
           <InlineTypedReferences
@@ -604,6 +610,8 @@ const AssistantPanel = () => {
             session={sessionQuery.data}
             draftOverrides={draftOverrides}
             draftFill={draftFill}
+            quote={quote}
+            onClearQuote={() => setQuote(undefined)}
             sessionUpdating={updateSessionAction.loading}
             onSelectModel={handleSelectModel}
             onSelectSource={handleSelectSource}
@@ -770,15 +778,18 @@ const AssistantPanel = () => {
       panelProps,
       expandedEmptyHero,
       renderMessageActions,
+      onQuote: setQuote,
       onRestartWarmSession: () => void restartAction.run(),
       onNewSession: () => {
         lastOpenedConversationRef.current = undefined;
+        setQuote(undefined);
         setFocusedStepId(undefined);
         setDraftOverrides({});
         void chat.open();
       },
       onOpenConversation: (id) => {
         lastOpenedConversationRef.current = id;
+        setQuote(undefined);
         setFocusedStepId(undefined);
         setDraftOverrides({});
         void chat.open(id);

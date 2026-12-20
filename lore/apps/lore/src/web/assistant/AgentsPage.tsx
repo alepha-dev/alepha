@@ -31,6 +31,7 @@ import { useEffect, useMemo, useRef } from "react";
 import AgentsWorkspace, { useBelowBreakpoint } from "./AgentsWorkspace.tsx";
 import AssistantHarnessInspector from "./AssistantHarnessInspector.tsx";
 import { assistantOpenAtom } from "./assistantOpenAtom.ts";
+import AssistantQuotable from "./AssistantQuotable.tsx";
 import AssistantReply from "./AssistantReply.tsx";
 import { useAssistantRuntime } from "./assistantRuntime.ts";
 import JobPromptLauncher from "./JobPromptLauncher.tsx";
@@ -510,12 +511,14 @@ const AgentsPage = (props: AgentsPageProps) => {
             key={runtime.panelKey}
             {...runtime.panelProps}
             renderContent={(content: string) => (
-              <AssistantReply
-                content={content}
-                projectId={projectId}
-                projectSlug={projectSlug}
-                onReferenceClick={referenceClick}
-              />
+              <AssistantQuotable onQuote={runtime.onQuote}>
+                <AssistantReply
+                  content={content}
+                  projectId={projectId}
+                  projectSlug={projectSlug}
+                  onReferenceClick={referenceClick}
+                />
+              </AssistantQuotable>
             )}
             renderUserContent={(content: string) => (
               <InlineTypedReferences

@@ -10,7 +10,7 @@ import {
   useChatInputDictation,
 } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
-import { AlertTriangle, Info, Pencil, X } from "lucide-react";
+import { AlertTriangle, Info, Pencil, Reply, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import AssistantSessionPills from "./AssistantSessionPills.tsx";
@@ -68,6 +68,13 @@ export interface AssistantComposerProps extends AiChatComposerProps {
    * without sending.
    */
   draftFill?: { id: number; text: string };
+  /**
+   * A passage of a reply quoted with the selection popup (#Q5755): shown as
+   * a chip above the box, sent as a markdown blockquote before the next
+   * message, then cleared with `onClearQuote`.
+   */
+  quote?: string;
+  onClearQuote?: () => void;
 }
 
 /**
@@ -210,6 +217,20 @@ const AssistantComposer = (props: AssistantComposerProps) => {
     }
   };
 
+  /**
+   * The message as it goes out: the quoted passage first, as a markdown
+   * blockquote, then what was typed (#Q5755).
+   */
+  const withQuote = (message: string): string => {
+    const quote = props.quote?.trim();
+    if (!quote) return message;
+    const block = quote
+      .split("\n")
+      .map((line) => (line.trim() ? `> ${line}` : ">"))
+      .join("\n");
+    return message ? `${block}\n\n${message}` : block;
+  };
+
   const send = () => {
     const message = value.trim();
     if (
@@ -224,7 +245,8 @@ const AssistantComposer = (props: AssistantComposerProps) => {
     setValue("");
     const files = pending;
     if (files.length > 0) setPending([]);
-    dispatchMessage(message, files);
+    dispatchMessage(withQuote(message), files);
+    if (props.quote) props.onClearQuote?.();
   };
 
   const canQueue = Boolean(
@@ -240,9 +262,10 @@ const AssistantComposer = (props: AssistantComposerProps) => {
     const message = value.trim();
     if (!canQueue || (!message && pending.length === 0)) return;
     dictation.abort();
-    setQueued({ text: message, files: pending });
+    setQueued({ text: withQuote(message), files: pending });
     setValue("");
     setPending([]);
+    if (props.quote) props.onClearQuote?.();
   };
 
   const handleStop = () => {
@@ -373,6 +396,35 @@ const AssistantComposer = (props: AssistantComposerProps) => {
           >
             <X className="size-3" />
             Cancel
+          </Button>
+        </div>
+      )}
+
+      {props.quote && (
+        <div
+          data-testid="assistant-quote-chip"
+          className="bg-muted/60 flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs"
+        >
+          <Reply
+            className="text-muted-foreground size-3.5 shrink-0"
+            aria-label={tr("assistant.quote.chip")}
+          />
+          <span
+            className="text-muted-foreground min-w-0 flex-1 truncate italic"
+            title={props.quote}
+          >
+            “{props.quote.replace(/\s+/g, " ").slice(0, 200)}”
+          </span>
+          <Button
+            type="button"
+            variant="minimal"
+            size="xs"
+            aria-label={tr("assistant.quote.remove")}
+            data-testid="assistant-quote-remove"
+            className="text-muted-foreground hover:text-foreground h-6 px-1"
+            onClick={() => props.onClearQuote?.()}
+          >
+            <X className="size-3" />
           </Button>
         </div>
       )}
