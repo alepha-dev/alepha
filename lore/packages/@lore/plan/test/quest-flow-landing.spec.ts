@@ -271,6 +271,128 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
     expect(inReview.reviewAt).toBeDefined();
   });
 
+  it("a multi-quest job's work lands per quest, and a quest whose recorded commits are off the default branch goes landing, not completed (#Q5793)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha);
+    const owner = ownerToken(project);
+    const quests = alepha.inject(QuestController);
+    const repos = alepha.inject(WorkTestEntities);
+    const gitBranches = alepha.inject(GitBranchRegistry);
+    const landing = alepha.inject(QuestLandingService);
+    const commitRefs = alepha.inject(CommitReferenceRegistry);
+
+    await repos.projects.updateById(project.id, { repositoryProvider: "lore" });
+
+    // One job worked three quests. Its first quest went on its own `q/<id>`;
+    // the second was pushed to a branch the Lander never discovers, and
+    // records its commit; the third records a commit already on main.
+    const unmergedBranches = new Set<string>();
+    const strandedSha = "a".repeat(40);
+    const mergedSha = "b".repeat(40);
+    const pushedSha = "c".repeat(40);
+    const asked: string[] = [];
+    gitBranches.register(
+      async (projectId, branch) =>
+        projectId === project.id && unmergedBranches.has(branch),
+    );
+    gitBranches.registerCommitChecker(async (projectId, sha) => {
+      asked.push(sha);
+      return projectId === project.id && sha === strandedSha;
+    });
+
+    const create = async (title: string) => {
+      const quest = await quests.createQuest(
+        {
+          body: {
+            projectId: project.id,
+            title,
+            area: "general",
+            priority: "medium",
+          },
+        },
+        { user: owner },
+      );
+      await quests.acceptQuest({ params: { id: quest.id } }, { user: owner });
+      return quest;
+    };
+    const onBranch = await create("On its own q/<id>");
+    const stranded = await create("Pushed to a lore/job-* branch");
+    const merged = await create("Already on main");
+
+    unmergedBranches.add(`q/${onBranch.shortId}`);
+    const first = await quests.completeQuest(
+      { params: { id: onBranch.id }, body: {} },
+      { user: owner },
+    );
+    expect(first.metadata.status).toBe("landing");
+
+    const second = await quests.completeQuest(
+      {
+        params: { id: stranded.id },
+        body: { commits: [{ sha: strandedSha }] },
+      },
+      { user: owner },
+    );
+    expect(second.metadata.status).toBe("landing");
+    expect(second.landingAt).toBeDefined();
+
+    // A commit a push to the default branch attached is on it already: it
+    // is not asked about.
+    await repos.quests.updateById(merged.id, {
+      commits: [
+        {
+          sha: pushedSha,
+          at: new Date().toISOString(),
+          source: "github",
+        },
+      ],
+    });
+    const third = await quests.completeQuest(
+      {
+        params: { id: merged.id },
+        body: { commits: [{ sha: mergedSha }] },
+      },
+      { user: owner },
+    );
+    expect(third.metadata.status).toBe("completed");
+    expect(third.landingAt).toBeUndefined();
+    expect(asked).toContain(mergedSha);
+    expect(asked).not.toContain(pushedSha);
+
+    // The Lander lists both by their `q/<id>`: the landing run lands the
+    // second from its recorded commit, since the remote has no such branch.
+    expect(
+      (await landing.discoverLandingBranches(project.id)).map(
+        (it) => it.branch,
+      ),
+    ).toEqual([`q/${onBranch.shortId}`, `q/${stranded.shortId}`]);
+
+    // Once their commits reach main, both complete.
+    await commitRefs.landed({
+      projectId: project.id,
+      commitSha: "d".repeat(40),
+      branch: "main",
+      numbers: [onBranch.shortId, stranded.shortId],
+    });
+    for (const quest of [onBranch, stranded]) {
+      const after = await quests.getQuestByShortId(
+        { params: { projectId: project.id, shortId: quest.shortId } },
+        { user: owner },
+      );
+      expect(after.metadata.status).toBe("completed");
+    }
+    expect(await landing.discoverLandingBranches(project.id)).toEqual([]);
+
+    // Landing stacked a copy: the recorded sha stays off main for good, so a
+    // commit recorded before the quest last landed is never asked about.
+    const landed = await repos.quests.findById(stranded.id);
+    expect(landed?.history.some((it) => it.action === "landed")).toBe(true);
+    asked.length = 0;
+    expect(await landing.landsOnComplete(landed!, null, null)).toBe(false);
+    expect(asked).toEqual([]);
+  });
+
   it("dispatches every landing run on lore/land resumed, so a worktree an earlier run kept never wedges the next (#Q5745)", async ({
     expect,
   }) => {
@@ -317,6 +439,9 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
     // The prompt discards what a kept worktree holds, and never ends a run
     // that still waits on its checks.
     expect(landPromptText).toContain("git reset --hard origin/<base>");
+    expect(landPromptText).toContain(
+      "cherry-pick each recorded commit the base branch lacks",
+    );
     expect(landPromptText).toContain(
       "Never end your turn while a verification or a CI run is still running",
     );

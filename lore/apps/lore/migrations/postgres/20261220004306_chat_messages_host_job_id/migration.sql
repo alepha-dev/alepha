@@ -1,3 +1,0 @@
-ALTER TABLE "chat_messages" ADD COLUMN "host_job_id" uuid;--> statement-breakpoint
-UPDATE "chat_messages" SET "host_job_id" = ("agent_run"->>'jobId')::uuid WHERE "agent" = 'job' AND "host_job_id" IS NULL AND ("agent_run"->>'jobId') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';--> statement-breakpoint
-CREATE INDEX "chat_messages_host_job_id_idx" ON "chat_messages" ("host_job_id");

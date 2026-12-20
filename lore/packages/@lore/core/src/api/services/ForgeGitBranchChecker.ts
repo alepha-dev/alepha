@@ -7,7 +7,10 @@ import { ProjectRepositoryService } from "./ProjectRepositoryService.ts";
 /**
  * Registers the external-forge implementation of {@link GitBranchRegistry}
  * (#E244, #Q5750) so `QuestLandingService.landsOnComplete` detects unmerged
- * `q/<id>` and `e/<n>` branches on GitHub/GitLab projects running Quest Flow.
+ * `q/<id>` and `e/<n>` branches on GitHub/GitLab projects running Quest Flow,
+ * and a quest's recorded commits off the default branch (#Q5793): the forge
+ * compares a sha the same way it compares a branch, and an unknown one
+ * throws, which answers false.
  */
 export class ForgeGitBranchChecker {
   protected readonly registry = $inject(GitBranchRegistry);
@@ -20,11 +23,15 @@ export class ForgeGitBranchChecker {
       this.registry.register((projectId, branch) =>
         this.hasUnmergedBranch(projectId, branch),
       );
+      this.registry.registerCommitChecker((projectId, sha) =>
+        this.hasUnmergedBranch(projectId, sha),
+      );
     },
   });
 
   public async hasUnmergedBranch(
     projectId: number,
+    /** A branch name or a commit sha. */
     branch: string,
   ): Promise<boolean> {
     const connection = await this.repositories.connectionOf(projectId);

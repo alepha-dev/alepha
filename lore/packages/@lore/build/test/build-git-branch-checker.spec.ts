@@ -49,4 +49,34 @@ describe("BuildGitBranchChecker (#E243, #Q5739)", () => {
     expect(await registry.hasUnmergedBranch(ctx.projectId, "q/3")).toBe(false);
     expect(await registry.hasUnmergedBranch(ctx.projectId, "e/10")).toBe(true);
   });
+
+  it("detects a recorded commit off the default branch, and ignores merged, unknown and short ones (#Q5793)", async ({
+    expect,
+  }) => {
+    ctx = await bootCodeRepo();
+    const h = ctx.history;
+    const registry = ctx.alepha.inject(GitBranchRegistry);
+
+    const base = h.commit("base", { "a.txt": "1\n" });
+    h.checkout("-b", "lore/job-1");
+    const stranded = h.commit("stranded work", { "job.txt": "x\n" });
+    h.checkout("main");
+    h.checkout("-b", "q/4");
+    const merged = h.commit("landed work", { "q4.txt": "y\n" });
+    h.checkout("main");
+    h.git("merge", "--ff-only", "q/4");
+    h.push();
+
+    expect(await registry.hasUnmergedCommit(ctx.projectId, stranded)).toBe(
+      true,
+    );
+    expect(await registry.hasUnmergedCommit(ctx.projectId, merged)).toBe(false);
+    expect(await registry.hasUnmergedCommit(ctx.projectId, base)).toBe(false);
+    expect(
+      await registry.hasUnmergedCommit(ctx.projectId, "f".repeat(40)),
+    ).toBe(false);
+    expect(
+      await registry.hasUnmergedCommit(ctx.projectId, stranded.slice(0, 7)),
+    ).toBe(false);
+  });
 });

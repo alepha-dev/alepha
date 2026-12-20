@@ -11,13 +11,18 @@ import { describe, it } from "vitest";
  * since nobody can archive it any more.
  */
 describe("chat room is_default migration", () => {
+  // The migration also carries other tables' changes (#Q5793): only its
+  // `chat_rooms` statements run against this table.
   const sql = readFileSync(
     join(
       import.meta.dirname,
-      "../migrations/sqlite/20261220180908_chat_room_is_default/migration.sql",
+      "../migrations/sqlite/20261220220115_recovered_job_indexes_and_default_room/migration.sql",
     ),
     "utf8",
-  );
+  )
+    .split("--> statement-breakpoint")
+    .filter((statement) => statement.includes("`chat_rooms`"))
+    .join(";\n");
 
   const seeded = () => {
     const db: any = new DatabaseSync(":memory:");

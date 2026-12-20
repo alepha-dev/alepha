@@ -1190,7 +1190,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     await connectRepo(ctx);
     const pipelines = ctx.alepha.inject(CiPipelineService);
     const orchestrator = ctx.alepha.inject(CiOrchestratorService);
-    const prState = ctx.alepha.inject(PullRequestStateService);
+    const pushes = ctx.alepha.inject(ForgePushWebhookService);
 
     const sha = ctx.history.commit("init", { "README.md": "v1\n" });
     ctx.history.push();
@@ -1219,8 +1219,8 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     );
 
     const notifications: WorkflowRunChange[] = [];
-    const origNotify = prState.notifyWorkflowRun.bind(prState);
-    prState.notifyWorkflowRun = async (change: WorkflowRunChange) => {
+    const origNotify = pushes.notifyWorkflowRun.bind(pushes);
+    pushes.notifyWorkflowRun = async (change: WorkflowRunChange) => {
       notifications.push(change);
       return origNotify(change);
     };
@@ -1280,7 +1280,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
         `${rerun.pipelineSlug}#${rerun.runNumber}`,
       );
     } finally {
-      prState.notifyWorkflowRun = origNotify;
+      pushes.notifyWorkflowRun = origNotify;
     }
   });
 

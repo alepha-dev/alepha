@@ -7,7 +7,8 @@ import { GitRepositoryService } from "./GitRepositoryService.ts";
 /**
  * Registers the Lore Git implementation of {@link GitBranchRegistry} (#E243,
  * #Q5739) so Plan's `landsOnComplete` detects unmerged `q/<id>` and `e/<n>`
- * branches without depending on `@lore/build`.
+ * branches, and a quest's recorded commits off the default branch (#Q5793),
+ * without depending on `@lore/build`.
  */
 export class BuildGitBranchChecker {
   protected readonly registry = $inject(GitBranchRegistry);
@@ -19,6 +20,9 @@ export class BuildGitBranchChecker {
     handler: () => {
       this.registry.register((projectId, branch) =>
         this.hasUnmergedBranch(projectId, branch),
+      );
+      this.registry.registerCommitChecker((projectId, sha) =>
+        this.hasUnmergedCommit(projectId, sha),
       );
     },
   });
@@ -46,5 +50,33 @@ export class BuildGitBranchChecker {
       limit: 1,
     });
     return ahead.length > 0;
+  }
+
+  /**
+   * Whether `sha` is a commit of the project's Lore Git repository that its
+   * default branch does not contain (#Q5793). A sha the repository does not
+   * hold (another repository's, or a short one) answers false, and so does
+   * an ancestry walk that hits its cap.
+   */
+  public async hasUnmergedCommit(
+    projectId: number,
+    sha: string,
+  ): Promise<boolean> {
+    const repo = await this.repositories.findByProject(projectId);
+    if (!repo) return false;
+    const commit = await this.backend.resolve(repo.backendRef, sha);
+    if (!commit) return false;
+    const baseSha = await this.backend.resolve(
+      repo.backendRef,
+      `refs/heads/${repo.defaultBranch}`,
+    );
+    if (!baseSha) return true;
+    if (commit === baseSha) return false;
+    const merged = await this.backend.isAncestor(
+      repo.backendRef,
+      commit,
+      baseSha,
+    );
+    return merged.kind === "ok" && !merged.value;
   }
 }

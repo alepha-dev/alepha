@@ -1,1 +1,0 @@
-CREATE INDEX `job_cron_claims_instant_idx` ON `job_cron_claims` (`instant`);

@@ -44,6 +44,7 @@ export const landPromptTextFor = (context: {
 ## Stacking the batch
 
 1. Take the sources in the order listed (epics \`e/<n>\` and loose quests \`q/<id>\`, or any batch branches provided below). For each, put its commits onto \`${QuestLandingService.LANDING_BRANCH}\` (\`git fetch origin <branch>\`, then cherry-pick its commits onto \`${QuestLandingService.LANDING_BRANCH}\`), keeping one commit per quest as the source had them.
+   A loose quest whose \`q/<id>\` the remote does not have was pushed to another branch: read the commits recorded on it with \`quest_get\`, fetch every branch (\`git fetch origin\`), and cherry-pick each recorded commit the base branch lacks. With no recorded commit the remote holds, skip it as below, naming the missing branch.
 2. Resolve a conflict with the whole batch in view: two sources touching the same lines are often the same fix twice, or one built on the other.
 3. Push \`${QuestLandingService.LANDING_BRANCH}\` with \`--force-with-lease\` if remote CI needs it, and verify the stacked batch once.
 

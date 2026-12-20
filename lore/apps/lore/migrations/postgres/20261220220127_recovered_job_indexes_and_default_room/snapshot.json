@@ -2,8 +2,8 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "d6e83061-3043-461d-b314-2b753fa5b190",
-  "prevIds": ["151f4715-7018-4c5c-a27f-35d1bdec97b6"],
+  "id": "4beace11-f0a1-439e-9483-718145cb5597",
+  "prevIds": ["3abb8df6-7043-42d9-a31f-67c87fbd374e"],
   "footprints": [
     {
       "statementType": "add_column",
@@ -14,6 +14,16 @@
         "e|col|public.chat_messages.host_job_id"
       ],
       "reads": ["n|tbl|public.chat_messages", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "chat_rooms", "is_default"],
+      "writes": [
+        "s|col|public.chat_rooms.is_default",
+        "n|col|public.chat_rooms.is_default",
+        "e|col|public.chat_rooms.is_default"
+      ],
+      "reads": ["n|tbl|public.chat_rooms", "n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -33,6 +43,26 @@
         "n|tbl|public.chat_messages",
         "n|sch|public",
         "n|col|public.chat_messages.host_job_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "job_cron_claims",
+        "job_cron_claims_instant_idx"
+      ],
+      "writes": [
+        "s|idx|public.job_cron_claims_instant_idx",
+        "n|idx|public.job_cron_claims_instant_idx",
+        "e|idx|public.job_cron_claims_instant_idx",
+        "n|rel|public.job_cron_claims_instant_idx"
+      ],
+      "reads": [
+        "n|tbl|public.job_cron_claims",
+        "n|sch|public",
+        "n|col|public.job_cron_claims.instant"
       ]
     }
   ],
@@ -57,12 +87,51 @@
       "op": "create",
       "row": {
         "schema": "public",
+        "table": "chat_rooms",
+        "name": "is_default",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
         "table": "chat_messages",
         "name": "chat_messages_host_job_id_idx",
         "nameExplicit": true,
         "columns": [
           {
             "value": "host_job_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "job_cron_claims",
+        "name": "job_cron_claims_instant_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "instant",
             "isExpression": false,
             "asc": true,
             "nullsFirst": false,

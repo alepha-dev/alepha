@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "ab725c3b-c11c-4592-94e9-bf8fc3137802",
-  "prevIds": ["afe2609a-70d2-44c3-a2d3-ba66af89cd53"],
+  "id": "bba9da6e-5bfd-4a2a-adf0-4077b543bd79",
+  "prevIds": ["8e8aa8b6-5583-4773-b42b-ec0bb853d688"],
   "ddl": [
     {
       "name": "account_projects",
@@ -201,18 +201,6 @@
       "entityType": "tables"
     },
     {
-      "name": "code_pull_request_comments",
-      "entityType": "tables"
-    },
-    {
-      "name": "code_pull_request_reviews",
-      "entityType": "tables"
-    },
-    {
-      "name": "code_pull_requests",
-      "entityType": "tables"
-    },
-    {
       "name": "code_repositories",
       "entityType": "tables"
     },
@@ -350,14 +338,6 @@
     },
     {
       "name": "job_keys",
-      "entityType": "tables"
-    },
-    {
-      "name": "landing_batch_sources",
-      "entityType": "tables"
-    },
-    {
-      "name": "landing_batches",
       "entityType": "tables"
     },
     {
@@ -502,10 +482,6 @@
     },
     {
       "name": "prompts",
-      "entityType": "tables"
-    },
-    {
-      "name": "pull_requests",
       "entityType": "tables"
     },
     {
@@ -5080,6 +5056,16 @@
     },
     {
       "table": "chat_messages",
+      "name": "host_job_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "chat_messages",
       "name": "agent_run",
       "type": "text",
       "notNull": false,
@@ -6965,406 +6951,6 @@
       "notNull": false,
       "autoincrement": false,
       "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_request_comments",
-      "name": "id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_request_comments",
-      "name": "pull_request_id",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_request_comments",
-      "name": "author_id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_request_comments",
-      "name": "body",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_request_comments",
-      "name": "parent_id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_request_comments",
-      "name": "path",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_request_comments",
-      "name": "side",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_request_comments",
-      "name": "line",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_request_comments",
-      "name": "commit_sha",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_request_comments",
-      "name": "resolved_at",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_request_comments",
-      "name": "resolved_by",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_request_comments",
-      "name": "created_at",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "(unixepoch('subsec') * 1000)",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_request_comments",
-      "name": "updated_at",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "(unixepoch('subsec') * 1000)",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_request_reviews",
-      "name": "id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_request_reviews",
-      "name": "pull_request_id",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_request_reviews",
-      "name": "author_id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_request_reviews",
-      "name": "state",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_request_reviews",
-      "name": "body",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_request_reviews",
-      "name": "commit_sha",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_request_reviews",
-      "name": "created_at",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "(unixepoch('subsec') * 1000)",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "project_id",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "repository_id",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "number",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "title",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "body",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "head_ref",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "base_ref",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "head_sha",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "state",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "mergeable_state",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "merge_strategy",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "merge_commit_sha",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "author_id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "merged_by",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "ready_at",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "merged_at",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "closed_at",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "created_at",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "(unixepoch('subsec') * 1000)",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "updated_at",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "(unixepoch('subsec') * 1000)",
       "generated": null,
       "entityType": "columns"
     },
@@ -12039,256 +11625,6 @@
       "entityType": "columns"
     },
     {
-      "table": "landing_batch_sources",
-      "name": "id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batch_sources",
-      "name": "batch_id",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batch_sources",
-      "name": "project_id",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batch_sources",
-      "name": "pull_request_id",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batch_sources",
-      "name": "head_sha",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batch_sources",
-      "name": "outcome",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "'taken'",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batch_sources",
-      "name": "reason",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batch_sources",
-      "name": "skipped_at",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batch_sources",
-      "name": "note",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batch_sources",
-      "name": "quest_ids",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "'[]'",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batch_sources",
-      "name": "epic_ids",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "'[]'",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batch_sources",
-      "name": "created_at",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "(unixepoch('subsec') * 1000)",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batch_sources",
-      "name": "updated_at",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "(unixepoch('subsec') * 1000)",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batches",
-      "name": "id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batches",
-      "name": "project_id",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batches",
-      "name": "status",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "'open'",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batches",
-      "name": "open_project_id",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batches",
-      "name": "job_id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batches",
-      "name": "runs",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "0",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batches",
-      "name": "landing_pull_request_id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batches",
-      "name": "reason",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batches",
-      "name": "held_at",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batches",
-      "name": "created_at",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "(unixepoch('subsec') * 1000)",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batches",
-      "name": "updated_at",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "(unixepoch('subsec') * 1000)",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "landing_batches",
-      "name": "ended_at",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
       "table": "machine_commands",
       "name": "id",
       "type": "text",
@@ -16370,16 +15706,6 @@
     },
     {
       "table": "projects",
-      "name": "landing_mode",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "projects",
       "name": "landing_due_at",
       "type": "text",
       "notNull": false,
@@ -16985,316 +16311,6 @@
       "notNull": false,
       "autoincrement": false,
       "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "project_id",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "code_provider",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "'github'",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "base_url",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "'https://github.com'",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "repository_id",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "repository",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "external_id",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "number",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "title",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "url",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "author_login",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "author_github_id",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "trusted_by",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "head_ref",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "base_ref",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "head_sha",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "state",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "queued",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "workflows",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "checks",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "review",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "mergeable_state",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "suites",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "statuses",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "failing_checks",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "ready_at",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "merged_at",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "closed_at",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "github_updated_at",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "created_at",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "(unixepoch('subsec') * 1000)",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "pull_requests",
-      "name": "updated_at",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "(unixepoch('subsec') * 1000)",
       "generated": null,
       "entityType": "columns"
     },
@@ -22894,6 +21910,20 @@
     },
     {
       "table": "chat_messages",
+      "name": "chat_messages_host_job_id_idx",
+      "columns": [
+        {
+          "value": "host_job_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "chat_messages",
       "name": "chat_messages_room_id_author_id_idempotency_key_idx",
       "columns": [
         {
@@ -23586,128 +22616,6 @@
       "columns": [
         {
           "value": "received_at",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
-      "table": "code_pull_request_comments",
-      "name": "code_pull_request_comments_pull_request_id_created_at_idx",
-      "columns": [
-        {
-          "value": "pull_request_id",
-          "isExpression": false
-        },
-        {
-          "value": "created_at",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
-      "table": "code_pull_request_comments",
-      "name": "code_pull_request_comments_parent_id_idx",
-      "columns": [
-        {
-          "value": "parent_id",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
-      "table": "code_pull_request_reviews",
-      "name": "code_pull_request_reviews_pull_request_id_created_at_idx",
-      "columns": [
-        {
-          "value": "pull_request_id",
-          "isExpression": false
-        },
-        {
-          "value": "created_at",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "code_pull_requests_repository_id_number_idx",
-      "columns": [
-        {
-          "value": "repository_id",
-          "isExpression": false
-        },
-        {
-          "value": "number",
-          "isExpression": false
-        }
-      ],
-      "isUnique": true,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "code_pull_requests_repository_id_state_idx",
-      "columns": [
-        {
-          "value": "repository_id",
-          "isExpression": false
-        },
-        {
-          "value": "state",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "code_pull_requests_repository_id_head_ref_idx",
-      "columns": [
-        {
-          "value": "repository_id",
-          "isExpression": false
-        },
-        {
-          "value": "head_ref",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "code_pull_requests_project_id_state_idx",
-      "columns": [
-        {
-          "value": "project_id",
-          "isExpression": false
-        },
-        {
-          "value": "state",
           "isExpression": false
         }
       ],
@@ -25001,6 +23909,20 @@
       "entityType": "indexes"
     },
     {
+      "table": "job_cron_claims",
+      "name": "job_cron_claims_instant_idx",
+      "columns": [
+        {
+          "value": "instant",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
       "table": "job_executions",
       "name": "job_executions_status_scheduled_at_idx",
       "columns": [
@@ -25136,70 +24058,6 @@
       "columns": [
         {
           "value": "job_id",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
-      "table": "landing_batch_sources",
-      "name": "landing_batch_sources_batch_id_idx",
-      "columns": [
-        {
-          "value": "batch_id",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
-      "table": "landing_batch_sources",
-      "name": "landing_batch_sources_pull_request_id_head_sha_idx",
-      "columns": [
-        {
-          "value": "pull_request_id",
-          "isExpression": false
-        },
-        {
-          "value": "head_sha",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
-      "table": "landing_batches",
-      "name": "landing_batches_open_project_id_idx",
-      "columns": [
-        {
-          "value": "open_project_id",
-          "isExpression": false
-        }
-      ],
-      "isUnique": true,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
-      "table": "landing_batches",
-      "name": "landing_batches_project_id_created_at_idx",
-      "columns": [
-        {
-          "value": "project_id",
-          "isExpression": false
-        },
-        {
-          "value": "created_at",
           "isExpression": false
         }
       ],
@@ -26352,68 +25210,6 @@
       "columns": [
         {
           "value": "next_run_at",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
-      "table": "pull_requests",
-      "name": "pull_requests_code_provider_base_url_repository_id_number_idx",
-      "columns": [
-        {
-          "value": "code_provider",
-          "isExpression": false
-        },
-        {
-          "value": "base_url",
-          "isExpression": false
-        },
-        {
-          "value": "repository_id",
-          "isExpression": false
-        },
-        {
-          "value": "number",
-          "isExpression": false
-        }
-      ],
-      "isUnique": true,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
-      "table": "pull_requests",
-      "name": "pull_requests_project_id_state_idx",
-      "columns": [
-        {
-          "value": "project_id",
-          "isExpression": false
-        },
-        {
-          "value": "state",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
-      "table": "pull_requests",
-      "name": "pull_requests_project_id_head_ref_idx",
-      "columns": [
-        {
-          "value": "project_id",
-          "isExpression": false
-        },
-        {
-          "value": "head_ref",
           "isExpression": false
         }
       ],
@@ -28462,116 +27258,6 @@
       "entityType": "fks"
     },
     {
-      "table": "code_pull_request_comments",
-      "name": "fk_code_pull_request_comments_pull_request_id_code_pull_requests_id_fk",
-      "columns": ["pull_request_id"],
-      "tableTo": "code_pull_requests",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "CASCADE",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "code_pull_request_comments",
-      "name": "fk_code_pull_request_comments_author_id_users_id_fk",
-      "columns": ["author_id"],
-      "tableTo": "users",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "SET NULL",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "code_pull_request_comments",
-      "name": "fk_code_pull_request_comments_parent_id_code_pull_request_comments_id_fk",
-      "columns": ["parent_id"],
-      "tableTo": "code_pull_request_comments",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "CASCADE",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "code_pull_request_comments",
-      "name": "fk_code_pull_request_comments_resolved_by_users_id_fk",
-      "columns": ["resolved_by"],
-      "tableTo": "users",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "SET NULL",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "code_pull_request_reviews",
-      "name": "fk_code_pull_request_reviews_pull_request_id_code_pull_requests_id_fk",
-      "columns": ["pull_request_id"],
-      "tableTo": "code_pull_requests",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "CASCADE",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "code_pull_request_reviews",
-      "name": "fk_code_pull_request_reviews_author_id_users_id_fk",
-      "columns": ["author_id"],
-      "tableTo": "users",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "SET NULL",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "fk_code_pull_requests_project_id_projects_id_fk",
-      "columns": ["project_id"],
-      "tableTo": "projects",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "CASCADE",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "fk_code_pull_requests_repository_id_code_repositories_id_fk",
-      "columns": ["repository_id"],
-      "tableTo": "code_repositories",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "CASCADE",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "fk_code_pull_requests_author_id_users_id_fk",
-      "columns": ["author_id"],
-      "tableTo": "users",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "SET NULL",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "fk_code_pull_requests_merged_by_users_id_fk",
-      "columns": ["merged_by"],
-      "tableTo": "users",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "SET NULL",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
       "table": "code_repositories",
       "name": "fk_code_repositories_project_id_projects_id_fk",
       "columns": ["project_id"],
@@ -29188,50 +27874,6 @@
       "entityType": "fks"
     },
     {
-      "table": "landing_batch_sources",
-      "name": "fk_landing_batch_sources_batch_id_landing_batches_id_fk",
-      "columns": ["batch_id"],
-      "tableTo": "landing_batches",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "CASCADE",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "landing_batch_sources",
-      "name": "fk_landing_batch_sources_pull_request_id_pull_requests_id_fk",
-      "columns": ["pull_request_id"],
-      "tableTo": "pull_requests",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "CASCADE",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "landing_batches",
-      "name": "fk_landing_batches_project_id_projects_id_fk",
-      "columns": ["project_id"],
-      "tableTo": "projects",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "CASCADE",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "landing_batches",
-      "name": "fk_landing_batches_landing_pull_request_id_pull_requests_id_fk",
-      "columns": ["landing_pull_request_id"],
-      "tableTo": "pull_requests",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "SET NULL",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
       "table": "machine_commands",
       "name": "fk_machine_commands_machine_id_machines_id_fk",
       "columns": ["machine_id"],
@@ -29708,28 +28350,6 @@
       "table": "prompts",
       "name": "fk_prompts_created_by_users_id_fk",
       "columns": ["created_by"],
-      "tableTo": "users",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "SET NULL",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "pull_requests",
-      "name": "fk_pull_requests_project_id_projects_id_fk",
-      "columns": ["project_id"],
-      "tableTo": "projects",
-      "columnsTo": ["id"],
-      "onUpdate": "NO ACTION",
-      "onDelete": "CASCADE",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "pull_requests",
-      "name": "fk_pull_requests_trusted_by_users_id_fk",
-      "columns": ["trusted_by"],
       "tableTo": "users",
       "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
@@ -30615,27 +29235,6 @@
       "entityType": "pks"
     },
     {
-      "table": "code_pull_request_comments",
-      "name": "code_pull_request_comments_pk",
-      "columns": ["id"],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
-      "table": "code_pull_request_reviews",
-      "name": "code_pull_request_reviews_pk",
-      "columns": ["id"],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
-      "table": "code_pull_requests",
-      "name": "code_pull_requests_pk",
-      "columns": ["id"],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
       "table": "code_repositories",
       "name": "code_repositories_pk",
       "columns": ["id"],
@@ -30876,20 +29475,6 @@
     {
       "table": "job_keys",
       "name": "job_keys_pk",
-      "columns": ["id"],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
-      "table": "landing_batch_sources",
-      "name": "landing_batch_sources_pk",
-      "columns": ["id"],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
-      "table": "landing_batches",
-      "name": "landing_batches_pk",
       "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
@@ -31142,13 +29727,6 @@
     {
       "table": "prompts",
       "name": "prompts_pk",
-      "columns": ["id"],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
-      "table": "pull_requests",
-      "name": "pull_requests_pk",
       "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"

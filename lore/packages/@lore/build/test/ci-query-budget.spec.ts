@@ -206,4 +206,42 @@ describe("Lore CI query budget on git-receive-pack (#Q5677)", () => {
     ]);
     expect(second.find((s) => s.context === "ci/test")?.state).toBe("failing");
   });
+
+  it("retries setStatuses when a concurrent writer creates the same context first (#Q5728)", async ({
+    expect,
+  }) => {
+    ctx = await bootCodeRepo();
+    const statuses = ctx.alepha.inject(CodeCommitStatusService);
+    const sha = ctx.history.commit("init", { "README.md": "v1\n" });
+    ctx.history.push();
+
+    // The other writer's row lands between this call's read and its insert,
+    // so its insert hits the unique index once.
+    const rows = (statuses as any).statuses;
+    const createMany = rows.createMany.bind(rows);
+    let raced = false;
+    rows.createMany = async (items: any[]) => {
+      if (!raced) {
+        raced = true;
+        await createMany(
+          items.map((item) => ({
+            ...item,
+            id: crypto.randomUUID(),
+            state: "pending",
+            description: "run 1",
+          })),
+        );
+      }
+      return createMany(items);
+    };
+
+    const saved = await statuses.setStatuses(ctx.repository, sha, ctx.owner, [
+      { context: "ci/build", state: "passing", description: "run 2" },
+    ]);
+    expect(raced).toBe(true);
+    expect(saved[0]?.state).toBe("passing");
+    const listed = await statuses.listStatuses(ctx.repository, sha);
+    expect(listed).toHaveLength(1);
+    expect(listed[0]?.description).toBe("run 2");
+  });
 });

@@ -33,7 +33,7 @@ import { EpicWorkflowService } from "./EpicWorkflowService.ts";
  * - **On complete** ({@link landsOnComplete}): `completeQuest` sets
  *   `landingAt` beside `completedAt` when the quest's branch (`e/<n>` for an
  *   epic's quest, `q/<id>` for a loose one) has commits the default branch
- *   lacks.
+ *   lacks, or when a commit recorded on the quest is off it (#Q5793).
  * - **Landing**: the Lander's `land` job stacks the branches
  *   {@link discoverLandingBranches} lists on `lore/land` and fast-forwards
  *   the default branch.
@@ -214,13 +214,30 @@ export class QuestLandingService {
   }
 
   /**
+   * The most recorded commits {@link landsOnComplete} asks the forge about:
+   * the newest ones, so a quest with a long commit trail costs a bounded
+   * number of compare calls.
+   */
+  public static readonly COMMITS_CHECKED = 5;
+
+  /**
    * Whether completing this quest now makes it `landing` (#E243, #Q5739):
-   * its project has a repository, and its Quest Flow branch (`e/<n>` for an
-   * epic's quest, `q/<id>` for a loose one) has commits the default branch
-   * lacks.
+   * its project has a repository, and either its Quest Flow branch (`e/<n>`
+   * for an epic's quest, `q/<id>` for a loose one) has commits the default
+   * branch lacks, or a commit recorded on the quest is in the repository
+   * and not on the default branch (#Q5793). The second catches work pushed
+   * to a branch the Lander never discovers (a `lore/job-*` branch, say):
+   * the quest then shows `landing` rather than a `completed` nothing landed.
+   * A commit a push to the default branch attached (`source`) is on it
+   * already, and is not asked about; nor is one recorded before the quest
+   * last landed, since landing stacks with cherry-pick, which leaves the
+   * recorded sha off the default branch for good once its copy is on it.
    */
   async landsOnComplete(
-    quest: Pick<Quest, "shortId" | "projectId">,
+    quest: Pick<Quest, "shortId" | "projectId"> & {
+      commits?: Quest["commits"];
+      history?: Quest["history"];
+    },
     epic?: Pick<Epic, "number"> | null,
     project?: Pick<Project, "repositoryProvider" | "repositoryUrl"> | null,
   ): Promise<boolean> {
@@ -231,7 +248,26 @@ export class QuestLandingService {
     const branch = epic
       ? questFlowBranchOf({ kind: "epic", number: epic.number })
       : questFlowBranchOf({ kind: "quest", shortId: quest.shortId });
-    return this.gitBranches.hasUnmergedBranch(quest.projectId, branch);
+    if (await this.gitBranches.hasUnmergedBranch(quest.projectId, branch)) {
+      return true;
+    }
+    const landedAt = [
+      ...(quest.commits ?? []).filter((it) => it.source).map((it) => it.at),
+      ...(quest.history ?? [])
+        .filter((it) => it.action === "landed")
+        .map((it) => it.at),
+    ].reduce((latest, at) => (at > latest ? at : latest), "");
+    const recorded = (quest.commits ?? [])
+      .filter((it) => !it.source && it.at > landedAt)
+      .slice(-QuestLandingService.COMMITS_CHECKED);
+    for (const commit of recorded) {
+      if (
+        await this.gitBranches.hasUnmergedCommit(quest.projectId, commit.sha)
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**

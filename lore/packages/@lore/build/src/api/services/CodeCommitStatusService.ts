@@ -1,6 +1,6 @@
 import { JobKeyService } from "@lore/core/api";
 import { $inject, Alepha } from "alepha";
-import { $repository, DatabaseProvider } from "alepha/orm";
+import { $repository, DatabaseProvider, DbConflictError } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { BadRequestError, ForbiddenError } from "alepha/server";
 
@@ -96,86 +96,105 @@ export class CodeCommitStatusService {
     }
     const uniqueItems = [...byContext.values()];
 
-    const { savedByContext } = await this.database.transactional(async () => {
-      const existingForSha = await this.statuses.findMany({
-        where: {
-          repositoryId: { eq: repository.id },
-          sha: { eq: cleanSha },
-        },
-      });
-      const existingMap = new Map<string, CodeCommitStatusRow>(
-        existingForSha.map((row) => [row.context, row]),
-      );
+    // Two CI jobs of one run finishing together may both create the same
+    // new context: the loser's insert hits the unique index, and the retry
+    // reads the winner's row and updates it (#Q5728, ported in #Q5793).
+    const runTx = () =>
+      this.database.transactional(async () => {
+        const existingForSha = await this.statuses.findMany({
+          where: {
+            repositoryId: { eq: repository.id },
+            sha: { eq: cleanSha },
+          },
+        });
+        const existingMap = new Map<string, CodeCommitStatusRow>(
+          existingForSha.map((row) => [row.context, row]),
+        );
 
-      const toCreate: Array<{
-        id: string;
-        repositoryId: number;
-        sha: string;
-        context: string;
-        state: CodeCommitStatusSet["state"];
-        description?: string;
-        targetUrl?: string;
-        createdBy?: string;
-      }> = [];
-      const toUpdate: Array<{
-        existing: CodeCommitStatusRow;
-        item: (typeof uniqueItems)[number];
-      }> = [];
+        const toCreate: Array<{
+          id: string;
+          repositoryId: number;
+          sha: string;
+          context: string;
+          state: CodeCommitStatusSet["state"];
+          description?: string;
+          targetUrl?: string;
+          createdBy?: string;
+        }> = [];
+        const toUpdate: Array<{
+          existing: CodeCommitStatusRow;
+          item: (typeof uniqueItems)[number];
+        }> = [];
 
-      for (const item of uniqueItems) {
-        const existing = existingMap.get(item.context);
-        if (existing) {
-          toUpdate.push({ existing, item });
-        } else {
-          toCreate.push({
-            id: crypto.randomUUID(),
-            repositoryId: repository.id,
-            sha: cleanSha,
-            context: item.context,
+        for (const item of uniqueItems) {
+          const existing = existingMap.get(item.context);
+          if (existing) {
+            toUpdate.push({ existing, item });
+          } else {
+            toCreate.push({
+              id: crypto.randomUUID(),
+              repositoryId: repository.id,
+              sha: cleanSha,
+              context: item.context,
+              state: item.state,
+              ...(item.description !== undefined
+                ? { description: item.description }
+                : {}),
+              ...(item.targetUrl ? { targetUrl: item.targetUrl } : {}),
+              ...(user?.id ? { createdBy: user.id } : {}),
+            });
+          }
+        }
+
+        const savedMap = new Map<string, CodeCommitStatusRow>();
+        if (toCreate.length > 0) {
+          const createdRows = await this.statuses.createMany(toCreate);
+          for (const row of createdRows) {
+            savedMap.set(row.context, row);
+            existingMap.set(row.context, row);
+          }
+        }
+        for (const { existing, item } of toUpdate) {
+          const nextDescription =
+            item.description !== undefined ? item.description : undefined;
+          const nextTargetUrl = item.targetUrl || undefined;
+          const unchanged =
+            existing.state === item.state &&
+            (existing.description ?? undefined) === nextDescription &&
+            (existing.targetUrl ?? undefined) === nextTargetUrl &&
+            (!user?.id || existing.createdBy === user.id);
+          if (unchanged) {
+            savedMap.set(existing.context, existing);
+            continue;
+          }
+          const updated = await this.statuses.updateById(existing.id, {
             state: item.state,
-            ...(item.description !== undefined
-              ? { description: item.description }
-              : {}),
-            ...(item.targetUrl ? { targetUrl: item.targetUrl } : {}),
+            description:
+              item.description !== undefined
+                ? item.description
+                : (null as never),
+            targetUrl: item.targetUrl ? item.targetUrl : (null as never),
             ...(user?.id ? { createdBy: user.id } : {}),
           });
+          savedMap.set(updated.context, updated);
+          existingMap.set(updated.context, updated);
         }
-      }
 
-      const savedMap = new Map<string, CodeCommitStatusRow>();
-      if (toCreate.length > 0) {
-        const createdRows = await this.statuses.createMany(toCreate);
-        for (const row of createdRows) {
-          savedMap.set(row.context, row);
-          existingMap.set(row.context, row);
-        }
+        return { savedByContext: savedMap };
+      });
+    let result:
+      | { savedByContext: Map<string, CodeCommitStatusRow> }
+      | undefined;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        result = await runTx();
+        break;
+      } catch (error) {
+        if (attempt < 2 && error instanceof DbConflictError) continue;
+        throw error;
       }
-      for (const { existing, item } of toUpdate) {
-        const nextDescription =
-          item.description !== undefined ? item.description : undefined;
-        const nextTargetUrl = item.targetUrl || undefined;
-        const unchanged =
-          existing.state === item.state &&
-          (existing.description ?? undefined) === nextDescription &&
-          (existing.targetUrl ?? undefined) === nextTargetUrl &&
-          (!user?.id || existing.createdBy === user.id);
-        if (unchanged) {
-          savedMap.set(existing.context, existing);
-          continue;
-        }
-        const updated = await this.statuses.updateById(existing.id, {
-          state: item.state,
-          description:
-            item.description !== undefined ? item.description : (null as never),
-          targetUrl: item.targetUrl ? item.targetUrl : (null as never),
-          ...(user?.id ? { createdBy: user.id } : {}),
-        });
-        savedMap.set(updated.context, updated);
-        existingMap.set(updated.context, updated);
-      }
-
-      return { savedByContext: savedMap };
-    });
+    }
+    const { savedByContext } = result!;
 
     return normalized.map((item) =>
       this.statusResource(savedByContext.get(item.context)!),
