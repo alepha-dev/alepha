@@ -3,6 +3,7 @@ import { $inject } from "alepha";
 import { FolderGit2, Workflow } from "lucide-react";
 
 import { useJobChildCiCards } from "../components/project/code/ci/useJobChildCiCards.tsx";
+import { useJobCommitCards } from "../components/project/code/job-cards/useJobCommitCards.tsx";
 
 /**
  * Build's part of the project shell (#E162, #E219, #E236): Code in Build's
@@ -57,6 +58,12 @@ export class BuildShell {
       key: "build-ci",
       order: 10,
       useCards: useJobChildCiCards,
+    });
+    // A job's commit and push, with the lander's progress (#E245, #Q5770).
+    this.jobChildCards.register({
+      key: "build-commit",
+      order: 23,
+      useCards: useJobCommitCards,
     });
   }
 }
