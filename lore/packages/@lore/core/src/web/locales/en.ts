@@ -438,6 +438,13 @@ export default {
     "Lore turns on GitHub's auto-merge once a job's pull request is ready, and GitHub merges it.",
   "project.github.mergePolicy.review.description":
     "Nobody merges a job's pull request: it waits for you.",
+  "project.landingMode": "Landing mode",
+  "project.landingMode.quest": "Quest Flow (branches, no PR)",
+  "project.landingMode.pr": "Pull Requests",
+  "project.landingMode.quest.description":
+    "Jobs push directly to q/<id> and e/<n>. The Lander stacks landing branches onto lore/land, waits for CI, and fast-forwards main with zero pull requests.",
+  "project.landingMode.pr.description":
+    "Jobs push to lore/* branches and open pull requests on the forge before landing.",
   "project.reviewPolicy": "Review policy",
   "project.reviewPolicy.none": "None (AI Fast Lane)",
   "project.reviewPolicy.always": "Always require review",

@@ -28,6 +28,7 @@ import {
 } from "../schemas/projectResourceSchema.ts";
 import { projectTitleSchema } from "../schemas/projectTitleSchema.ts";
 import { projectUserSchema } from "../schemas/projectUserSchema.ts";
+import { LANDING_MODES } from "../schemas/landingMode.ts";
 import { REVIEW_POLICIES } from "../schemas/reviewPolicy.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
 import { CoreBuckets } from "../services/CoreBuckets.ts";
@@ -295,6 +296,7 @@ export class ProjectController {
           .optional(),
         jobMergePolicy: z.enum(JOB_MERGE_POLICIES).nullable().optional(),
         reviewPolicy: z.enum(REVIEW_POLICIES).nullable().optional(),
+        landingMode: z.enum(LANDING_MODES).nullable().optional(),
         tagColors: z.record(z.text(), paletteColorSchema).nullable().optional(),
         kanbanColumnConfig: kanbanColumnConfigSchema.nullable().optional(),
       }),

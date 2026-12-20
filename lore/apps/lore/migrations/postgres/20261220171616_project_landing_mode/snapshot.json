@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "02cf6960-079a-4721-ad2b-57ea32839a0c",
+  "prevIds": ["151f4715-7018-4c5c-a27f-35d1bdec97b6"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "projects", "landing_mode"],
+      "writes": [
+        "s|col|public.projects.landing_mode",
+        "n|col|public.projects.landing_mode",
+        "e|col|public.projects.landing_mode"
+      ],
+      "reads": ["n|tbl|public.projects", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "projects",
+        "name": "landing_mode",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
