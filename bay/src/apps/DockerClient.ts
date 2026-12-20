@@ -318,6 +318,7 @@ export class DockerClient {
       body?: unknown;
       headers?: Record<string, string>;
       timeoutMs?: number;
+      signal?: AbortSignal;
     } = {},
   ): Promise<Response> {
     const query = options.query ? `?${new URLSearchParams(options.query)}` : "";
@@ -335,6 +336,7 @@ export class DockerClient {
         body:
           options.body === undefined ? undefined : JSON.stringify(options.body),
         timeout: options.timeoutMs ?? DockerClient.CALL_TIMEOUT,
+        signal: options.signal,
       },
     );
     if (response.status >= 400) {
@@ -421,22 +423,36 @@ export class DockerClient {
   }
 
   /** Pull the image when the daemon lacks it; one already held is never pulled again. */
-  public async ensureImage(image: string, auth?: string): Promise<void> {
+  public async ensureImage(
+    image: string,
+    auth?: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
     try {
-      await this.request("GET", `/images/${image}/json`);
+      await this.request("GET", `/images/${encodeURIComponent(image)}/json`, {
+        signal,
+      });
       return;
     } catch (error) {
       if (!(error instanceof DockerError) || error.data.status !== 404)
         throw error;
     }
-    await this.pull(image, auth);
+    await this.pull(image, auth, signal);
   }
 
   /** Pull `ref` and answer `tag@digest` it now resolves to. */
-  public async resolveDigest(tag: string, auth?: string): Promise<string> {
-    await this.pull(tag, auth);
+  public async resolveDigest(
+    tag: string,
+    auth?: string,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    await this.pull(tag, auth, signal);
     const [from] = DockerClient.splitImageRef(tag);
-    const info = await this.json("GET", `/images/${tag}/json`);
+    const info = await this.json(
+      "GET",
+      `/images/${encodeURIComponent(tag)}/json`,
+      { signal },
+    );
     const norm = (r: string) =>
       r.replace(/^docker\.io\//, "").replace(/^library\//, "");
     for (const repoDigest of (info.RepoDigests ?? []) as string[]) {
@@ -446,12 +462,17 @@ export class DockerClient {
     throw new AlephaError(`${tag} has no registry digest after a pull`);
   }
 
-  protected async pull(image: string, auth?: string): Promise<void> {
+  protected async pull(
+    image: string,
+    auth?: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
     const [fromImage, tag] = DockerClient.splitImageRef(image);
     const response = await this.request("POST", "/images/create", {
       query: { fromImage, tag },
       headers: auth ? { "X-Registry-Auth": auth } : undefined,
       timeoutMs: DockerClient.PULL_TIMEOUT,
+      signal,
     });
     for (const line of (await response.text()).split("\n")) {
       try {
@@ -465,10 +486,12 @@ export class DockerClient {
   }
 
   public async removeImage(ref: string): Promise<void> {
-    await this.request("DELETE", `/images/${ref}`).catch((error) => {
-      if (!(error instanceof DockerError) || error.data.status !== 404)
-        throw error;
-    });
+    await this.request("DELETE", `/images/${encodeURIComponent(ref)}`).catch(
+      (error) => {
+        if (!(error instanceof DockerError) || error.data.status !== 404)
+          throw error;
+      },
+    );
   }
 
   public async inspect(name: string): Promise<Record<string, any> | undefined> {
@@ -482,18 +505,24 @@ export class DockerClient {
   }
 
   /** Create and start `name` from `spec`, replacing any container of that name. */
-  public async create(name: string, spec: ContainerSpec): Promise<void> {
+  public async create(
+    name: string,
+    spec: ContainerSpec,
+    signal?: AbortSignal,
+  ): Promise<void> {
     await this.removeContainer(name);
-    await this.ensureImage(spec.image, spec.registryAuth);
+    await this.ensureImage(spec.image, spec.registryAuth, signal);
     const body = DockerClient.createBody(spec);
     body.Labels[DockerClient.DOCKER_SPEC_LABEL] = DockerClient.specHash(spec);
     await this.request("POST", "/containers/create", {
       query: { name },
       body,
       timeoutMs: DockerClient.START_TIMEOUT,
+      signal,
     });
     await this.request("POST", `/containers/${name}/start`, {
       timeoutMs: DockerClient.START_TIMEOUT,
+      signal,
     });
   }
 
@@ -578,9 +607,10 @@ export class DockerClient {
     const label = info.Config?.Labels?.[DockerClient.DOCKER_SPEC_LABEL];
     if (!label) return "no label";
     if (label !== DockerClient.specHash(spec)) return "spec changed";
-    const image = await this.json("GET", `/images/${spec.image}/json`).catch(
-      () => undefined,
-    );
+    const image = await this.json(
+      "GET",
+      `/images/${encodeURIComponent(spec.image)}/json`,
+    ).catch(() => undefined);
     if (!image?.Id || image.Id !== info.Image) return "image changed";
     return undefined;
   }

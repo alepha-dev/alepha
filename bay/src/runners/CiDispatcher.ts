@@ -1,13 +1,15 @@
 import type { ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync, type Stats } from "node:fs";
 import { createConnection } from "node:net";
-import { dirname, join, resolve, sep } from "node:path";
+import { availableParallelism } from "node:os";
+import { dirname, join, relative, resolve, sep } from "node:path";
 
 import type { MachineJobCiStep } from "@lore/core/machine";
 import { AlephaError, $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 
+import { ContainerSpecBuilder } from "../apps/ContainerSpecBuilder.ts";
 import { DockerClient } from "../apps/DockerClient.ts";
 import type { CiJobSpec } from "../helpers/jobSpec.ts";
 import { AgentRunner, type RunJob, type RunOutcome } from "./AgentRunner.ts";
@@ -36,6 +38,18 @@ export class CiDispatcher {
   public static readonly SERVICE_READY_TIMEOUT_MS = 60_000;
   public static readonly SERVICE_MEMORY_BYTES = 512 * 1024 * 1024;
   public static readonly SERVICE_PIDS_LIMIT = 256;
+  /**
+   * Minimal capabilities restored after `CapDrop: ["ALL"]` so official
+   * database/cache images (`postgres`, `redis`, ...) can run their entrypoint
+   * `chown` + privilege drop (`gosu`/`su-exec`) without failing EPERM (#Q5731).
+   */
+  public static readonly SERVICE_ADD_CAPABILITIES = [
+    "CHOWN",
+    "DAC_OVERRIDE",
+    "FOWNER",
+    "SETGID",
+    "SETUID",
+  ];
 
   protected readonly runner = $inject(ProcessRunner);
   protected readonly workspaces = $inject(Workspaces);
@@ -148,14 +162,40 @@ export class CiDispatcher {
 
     for (const relPath of spec.cachePaths ?? []) {
       const target = resolve(realCheckout, relPath);
-      if (
-        target !== realCheckout &&
-        !target.startsWith(`${realCheckout}${sep}`)
-      ) {
+      if (!target.startsWith(`${realCheckout}${sep}`)) {
         throw new AlephaError(
-          `cache path "${relPath}" escapes the checkout directory`,
+          `cache path "${relPath}" escapes or targets the checkout directory`,
         );
       }
+
+      const parent = dirname(target);
+      const relParent = relative(realCheckout, parent);
+      if (relParent) {
+        let cursor = realCheckout;
+        for (const segment of relParent.split(sep)) {
+          cursor = join(cursor, segment);
+          let st: Stats;
+          try {
+            st = lstatSync(cursor);
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+              break;
+            }
+            throw error;
+          }
+          if (st.isSymbolicLink()) {
+            throw new AlephaError(
+              `cache path "${relPath}" traverses a symbolic link`,
+            );
+          }
+          if (!st.isDirectory()) {
+            throw new AlephaError(
+              `cache path "${relPath}" ancestor is not a directory`,
+            );
+          }
+        }
+      }
+
       const hash = createHash("sha256")
         .update(relPath)
         .digest("hex")
@@ -174,7 +214,6 @@ export class CiDispatcher {
         .asJobsUser(user, "touch", "--", cacheDir)
         .catch(() => {});
 
-      const parent = dirname(target);
       await this.runner.asJobsUser(user, "mkdir", "-p", "--", parent);
       const realParent = realpathSync(parent);
       if (
@@ -212,20 +251,27 @@ export class CiDispatcher {
       const containerName = `bay-ci-${jobPrefix}-${svc.name}`;
       startedContainers.push(containerName);
       log.step(`starting service ${svc.name} (${svc.image})`);
-      await this.docker.create(containerName, {
-        key: `ci-${job.id}-${svc.name}`,
-        image: svc.image,
-        env: svc.env ?? {},
-        mounts: [],
-        ports: svc.ports.map((containerPort) => ({
-          containerPort,
-          hostPort: 0,
-        })),
-        noRestart: true,
-        memoryBytes: CiDispatcher.SERVICE_MEMORY_BYTES,
-        pidsLimit: CiDispatcher.SERVICE_PIDS_LIMIT,
-        extraLabels: { [DockerClient.CI_JOB_LABEL]: job.id },
-      });
+      await this.docker.create(
+        containerName,
+        {
+          key: `ci-${job.id}-${svc.name}`,
+          image: svc.image,
+          env: svc.env ?? {},
+          mounts: [],
+          ports: svc.ports.map((containerPort) => ({
+            containerPort,
+            hostPort: 0,
+          })),
+          noRestart: true,
+          dropCapabilities: true,
+          addCapabilities: CiDispatcher.SERVICE_ADD_CAPABILITIES,
+          nanoCpus: ContainerSpecBuilder.nanoCpusFor(availableParallelism()),
+          memoryBytes: CiDispatcher.SERVICE_MEMORY_BYTES,
+          pidsLimit: CiDispatcher.SERVICE_PIDS_LIMIT,
+          extraLabels: { [DockerClient.CI_JOB_LABEL]: job.id },
+        },
+        job.signal,
+      );
 
       const published = await this.docker.publishedPorts(containerName);
       const upper = svc.name.toUpperCase().replace(/[^A-Z0-9]+/g, "_");

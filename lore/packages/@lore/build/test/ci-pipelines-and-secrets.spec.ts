@@ -114,6 +114,51 @@ describe("Lore CI pipelines & encrypted secrets (#Q5506)", () => {
         },
       }),
     ).toThrow(/relative workspace path/i);
+
+    // OCI service image validation (#Q5731)
+    for (const validImage of [
+      "postgres:17-alpine",
+      "redis:7",
+      "ghcr.io/alepha-dev/lore:1.2.3",
+      "localhost:5000/my_org/my-app:v1.0",
+      "docker.io/library/postgres:17@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    ]) {
+      expect(() =>
+        validator.validatePipeline({
+          name: "ValidSvc",
+          triggers: { dispatch: {} },
+          jobs: {
+            a: {
+              services: { db: { image: validImage, ports: [5432] } },
+              steps: [{ name: "A", run: "echo a" }],
+            },
+          },
+        }),
+      ).not.toThrow();
+    }
+    for (const badImage of [
+      "../containers/json",
+      "postgres:17#fragment",
+      "postgres:17?all=1",
+      "postgres:17&foo=bar",
+      "postgres%2f..",
+      "postgres:1..2",
+      "postgres:17 alpine",
+      "",
+    ]) {
+      expect(() =>
+        validator.validatePipeline({
+          name: "BadSvc",
+          triggers: { dispatch: {} },
+          jobs: {
+            a: {
+              services: { db: { image: badImage, ports: [5432] } },
+              steps: [{ name: "A", run: "echo a" }],
+            },
+          },
+        }),
+      ).toThrow(/image .* is invalid/i);
+    }
   });
 
   it("matches branches, tags, and paths deterministically including initial push and PR merge-base", async ({

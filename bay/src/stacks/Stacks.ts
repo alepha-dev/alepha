@@ -542,7 +542,7 @@ export class Stacks {
     const docker = this.supervisor.docker;
     const local = async (image: string) => {
       const info = await docker
-        .json("GET", `/images/${image}/json`)
+        .json("GET", `/images/${encodeURIComponent(image)}/json`)
         .catch(() => undefined);
       if (!info)
         throw new AlephaError(

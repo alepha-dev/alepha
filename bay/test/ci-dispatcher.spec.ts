@@ -6,6 +6,7 @@ import {
   mkdtemp,
   readFile,
   rm,
+  symlink,
   utimes,
   writeFile,
 } from "node:fs/promises";
@@ -198,6 +199,41 @@ describe("CI jobSpec validation (#Q5505)", () => {
     expect(() => parseJobSpec(ciSpec({ lane: "read" }), LORE)).toThrow(
       JobSpecError,
     );
+
+    // OCI service image validation (#Q5731)
+    for (const badImage of [
+      "../containers/json",
+      "postgres:17#fragment",
+      "postgres:17?all=1",
+      "postgres:17&foo=bar",
+      "postgres%2f..",
+      "postgres:1..2",
+      "postgres:17 alpine",
+      "",
+    ]) {
+      expect(() =>
+        parseJobSpec(
+          ciSpec({
+            services: [{ name: "db", image: badImage, ports: [5432] }],
+          }),
+          LORE,
+        ),
+      ).toThrow(JobSpecError);
+    }
+    for (const goodImage of [
+      "postgres:17-alpine",
+      "ghcr.io/alepha-dev/lore:1.2.3",
+      "localhost:5000/org/app:v1.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    ]) {
+      expect(() =>
+        parseJobSpec(
+          ciSpec({
+            services: [{ name: "db", image: goodImage, ports: [5432] }],
+          }),
+          LORE,
+        ),
+      ).not.toThrow();
+    }
   });
 });
 
@@ -529,6 +565,259 @@ describe("CiDispatcher execution, caches, redaction, and services (#Q5505)", () 
         expect(
           acks.some((a) => a.id === CHILD_CMD && a.step === GitCli.STEP_BUSY),
         ).toBe(false);
+      } finally {
+        await alepha.stop();
+      }
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
+  });
+
+  it("URL-encodes Docker Engine image paths and aborts in-flight pulls via AbortSignal (#Q5731)", async () => {
+    const calls: Array<{ method: string; url: string; signal?: AbortSignal }> =
+      [];
+    const fakeHttp = {
+      fetchRaw: async (
+        url: string,
+        init: { method?: string; signal?: AbortSignal },
+      ) => {
+        calls.push({
+          method: init.method ?? "GET",
+          url,
+          signal: init.signal,
+        });
+        if (url.includes("/images/create")) {
+          await new Promise<void>((resolveWait, rejectWait) => {
+            if (init.signal?.aborted) {
+              rejectWait(new Error("aborted"));
+              return;
+            }
+            init.signal?.addEventListener("abort", () => {
+              rejectWait(new Error("aborted"));
+            });
+            setTimeout(resolveWait, 10_000);
+          });
+          return new Response("", { status: 200 });
+        }
+        if (init.method === "GET" && url.includes("/images/")) {
+          return new Response("not found", { status: 404 });
+        }
+        return new Response("", { status: 200 });
+      },
+    };
+    const docker = new DockerClient("/tmp/fake.sock", fakeHttp as any);
+
+    await docker.removeImage("ghcr.io/alepha-dev/lore:1.0.0");
+    expect(calls[0]?.url).toBe(
+      `http://docker/v${DockerClient.DOCKER_API_VERSION}/images/${encodeURIComponent("ghcr.io/alepha-dev/lore:1.0.0")}`,
+    );
+
+    const ac = new AbortController();
+    const pullPromise = docker.ensureImage(
+      "ghcr.io/alepha-dev/lore:1.0.0",
+      undefined,
+      ac.signal,
+    );
+    await Bun.sleep(10);
+    ac.abort("cancel");
+    await expect(pullPromise).rejects.toThrow("aborted");
+
+    expect(calls[1]?.url).toBe(
+      `http://docker/v${DockerClient.DOCKER_API_VERSION}/images/${encodeURIComponent("ghcr.io/alepha-dev/lore:1.0.0")}/json`,
+    );
+    expect(calls[2]?.url).toContain("/images/create?");
+    expect(calls[2]?.signal).toBe(ac.signal);
+  });
+
+  it("rejects checkout-root and symlinked-ancestor cachePaths without creating outside directories (#Q5731)", async () => {
+    const base = realpathSync(await mkdtemp(join(tmpdir(), "bay-ci-cache-")));
+    try {
+      const outside = join(base, "outside");
+      const checkout = join(base, "checkout");
+      await mkdir(outside, { recursive: true });
+      await mkdir(checkout, { recursive: true });
+      await symlink(outside, join(checkout, "escape"));
+
+      const { alepha, runner } = await bootBay(base);
+      try {
+        const ci = alepha.inject(CiDispatcher);
+        const user = await runner.jobsUser();
+        const log = new JobLog("job-cache", join(base, "log"));
+
+        // Checkout root "." must be rejected before touching checkout.
+        const rootSpec = {
+          ...(parseJobSpec(ciSpec(), LORE) as CiJobSpec),
+          cachePaths: ["."],
+        };
+        await expect(
+          (ci as any).attachCaches(user, rootSpec, checkout, log),
+        ).rejects.toThrow(/escapes or targets the checkout directory/i);
+        expect(existsSync(checkout)).toBe(true);
+
+        // Symlinked ancestor "escape/sub/dir" must fail BEFORE mkdir -p creates outside/sub.
+        const symSpec = {
+          ...(parseJobSpec(ciSpec(), LORE) as CiJobSpec),
+          cachePaths: ["escape/sub/dir"],
+        };
+        await expect(
+          (ci as any).attachCaches(user, symSpec, checkout, log),
+        ).rejects.toThrow(/traverses a symbolic link/i);
+        expect(existsSync(join(outside, "sub"))).toBe(false);
+      } finally {
+        await alepha.stop();
+      }
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
+  });
+
+  it("hardens CI service containers with dropCapabilities, nanoCpus, and passes job.signal (#Q5731)", async () => {
+    const base = realpathSync(await mkdtemp(join(tmpdir(), "bay-ci-hard-")));
+    try {
+      const { origin, sha } = await createLocalGitRepo(base);
+      const { alepha } = await bootBay(base);
+      try {
+        const docker = alepha.inject(DockerClient);
+        let capturedSpec: any;
+        let capturedSignal: AbortSignal | undefined;
+        docker.create = async (_name, spec, signal) => {
+          capturedSpec = spec;
+          capturedSignal = signal;
+        };
+        docker.publishedPorts = async () => new Map([[5432, 45432]]);
+        docker.waitHealthy = async () => ({ declared: true });
+        docker.removeContainer = async () => {};
+
+        const ci = alepha.inject(CiDispatcher);
+        ci.dockerSocketExists = () => true;
+        const ac = new AbortController();
+        const spec = parseJobSpec(
+          ciSpec({
+            source: { mode: "read", repository: origin, ref: sha },
+            services: [
+              { name: "db", image: "postgres:17-alpine", ports: [5432] },
+            ],
+            steps: [{ name: "OK", run: "echo ok" }],
+          }),
+          LORE,
+          { allowLocalRepositories: true },
+        ) as CiJobSpec;
+
+        const outcome = await ci.run({
+          id: "job-hard",
+          spec,
+          log: new JobLog("job-hard", join(base, "log-hard")),
+          input: new JobInput(),
+          signal: ac.signal,
+          dataDir: join(base, "data"),
+        });
+
+        expect(outcome.exitCode).toBe(0);
+        expect(capturedSpec.dropCapabilities).toBe(true);
+        expect(capturedSpec.addCapabilities).toEqual(
+          CiDispatcher.SERVICE_ADD_CAPABILITIES,
+        );
+        expect(capturedSpec.nanoCpus).toBeGreaterThan(0);
+        expect(capturedSignal).toBe(ac.signal);
+      } finally {
+        await alepha.stop();
+      }
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
+  });
+
+  it("bounds concurrent child CI jobs per parent in Runners (#Q5731)", async () => {
+    const base = realpathSync(await mkdtemp(join(tmpdir(), "bay-ci-cap-")));
+    try {
+      const { alepha, paths } = await bootBay(base);
+      try {
+        const runners = alepha.inject(Runners);
+        (runners as any).dataDir = paths.dataDir;
+        runners.maxChildrenPerParent = 2;
+
+        let releaseParent!: () => void;
+        const parentGate = new Promise<void>((r) => {
+          releaseParent = r;
+        });
+        const childGates: Array<() => void> = [];
+        let startedChildren = 0;
+
+        runners.dispatcher({
+          kinds: ["agent"],
+          run: async () => {
+            await parentGate;
+            return { exitCode: 0 };
+          },
+        });
+        runners.dispatcher({
+          kinds: ["ci"],
+          run: async () => {
+            startedChildren++;
+            await new Promise<void>((r) => {
+              childGates.push(r);
+            });
+            return { exitCode: 0 };
+          },
+        });
+
+        const CHILD_1 = "0193a9c2-6c55-7000-8000-0000000000b1";
+        const CHILD_2 = "0193a9c2-6c55-7000-8000-0000000000b2";
+        const CHILD_3 = "0193a9c2-6c55-7000-8000-0000000000b3";
+        const specs: Record<string, Record<string, unknown>> = {
+          [PARENT_CMD]: {
+            kind: "agent",
+            agent: "claude",
+            project: "acme",
+            workspace: "q1",
+            source: {
+              mode: "write",
+              repository: "https://lore.example.app/git/acme/web.git",
+              branch: "lore/q1",
+            },
+            key: "ak_lorejob_1234567890abcdef",
+            mcpUrl: `${LORE}/mcp`,
+            prompt: "work",
+            timeoutSeconds: 600,
+          },
+          [CHILD_1]: ciSpec({ parentCommandId: PARENT_CMD }),
+          [CHILD_2]: ciSpec({ parentCommandId: PARENT_CMD }),
+          [CHILD_3]: ciSpec({ parentCommandId: PARENT_CMD }),
+        };
+        const acks: Array<{ id: string; status: string; step?: string }> = [];
+        const makeCtx = (id: string) => ({
+          api: {
+            machineJob: async () => specs[id],
+            machineResult: async () => ({}),
+          } as any,
+          ack: (status: string, extra?: { step?: string }) => {
+            acks.push({ id, status, step: extra?.step });
+          },
+        });
+
+        const parentRun = (runners as any).jobRun(
+          PARENT_CMD,
+          makeCtx(PARENT_CMD),
+        );
+        while (!runners.runningIds().includes(PARENT_CMD)) {
+          await Bun.sleep(5);
+        }
+
+        const c1 = (runners as any).jobRun(CHILD_1, makeCtx(CHILD_1));
+        const c2 = (runners as any).jobRun(CHILD_2, makeCtx(CHILD_2));
+        while (startedChildren < 2) {
+          await Bun.sleep(5);
+        }
+
+        // 3rd child exceeds maxChildrenPerParent=2 -> rejected with STEP_BUSY.
+        await (runners as any).jobRun(CHILD_3, makeCtx(CHILD_3));
+        expect(
+          acks.some((a) => a.id === CHILD_3 && a.step === GitCli.STEP_BUSY),
+        ).toBe(true);
+
+        for (const r of childGates) r();
+        releaseParent();
+        await Promise.all([parentRun, c1, c2]);
       } finally {
         await alepha.stop();
       }

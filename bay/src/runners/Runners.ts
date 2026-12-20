@@ -96,6 +96,9 @@ export class Runners {
   /** How long a stop waits on the jobs' notes, at most (#Q5220). */
   public static readonly STOP_MILLIS = 10_000;
 
+  /** Maximum concurrent child CI jobs a single parent write job may spawn (#Q5731). */
+  public static readonly MAX_CHILDREN_PER_PARENT = 4;
+
   /**
    * The step a job its machine lost ends on (#Q5216): failed, never
    * cancelled, which reads as a person's decision. Its reason starts with
@@ -260,10 +263,20 @@ export class Runners {
       .sort();
   }
 
+  public maxChildrenPerParent = Runners.MAX_CHILDREN_PER_PARENT;
+
   /** Running jobs that consume a slot on `lane` (excludes child CI jobs). */
   protected slotRunningIds(lane: JobLane): string[] {
     return [...this.running.entries()]
       .filter(([, job]) => job.lane === lane && !job.inheritedFrom)
+      .map(([id]) => id)
+      .sort();
+  }
+
+  /** Running child CI jobs currently attached to `parentId`. */
+  protected childRunningIds(parentId: string): string[] {
+    return [...this.running.entries()]
+      .filter(([, job]) => job.inheritedFrom === parentId)
       .map(([id]) => id)
       .sort();
   }
@@ -397,6 +410,14 @@ export class Runners {
         ack("failed", {
           step: "validating",
           reason: `parent job ${spec.parentCommandId} is not actively running on this machine's write lane`,
+        });
+        return;
+      }
+      const children = this.childRunningIds(spec.parentCommandId);
+      if (children.length >= this.maxChildrenPerParent) {
+        ack("failed", {
+          step: GitCli.STEP_BUSY,
+          reason: `parent job ${spec.parentCommandId} already runs ${this.maxChildrenPerParent} child CI job(s) (${children.join(",")})`,
         });
         return;
       }

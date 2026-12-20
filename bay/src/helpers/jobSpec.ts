@@ -190,6 +190,8 @@ const GITHUB_KEYS = new Set([
 
 export const POSIX_ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 export const SERVICE_NAME_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/;
+export const OCI_IMAGE_PATTERN =
+  /^(?:(?:localhost(?::\d{1,5})?|(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?::\d{1,5})?|[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?:\d{1,5})\/)?[a-z0-9]+(?:(?:[._]|__|[-]+)[a-z0-9]+)*(?:\/[a-z0-9]+(?:(?:[._]|__|[-]+)[a-z0-9]+)*)*(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(?:@[a-z0-9]+(?:[+._-][a-z0-9]+)*:[0-9a-fA-F]{32,128})?$/;
 export const MAX_CI_STEPS = 30;
 export const MAX_CI_STEP_RUN_BYTES = 64 * 1024;
 export const MAX_CI_CACHE_PATHS = 20;
@@ -208,6 +210,12 @@ const RESERVED_ENV_PREFIXES = ["DYLD_", "GIT_CONFIG_", "BAY_"];
 export const isReservedEnvName = (name: string): boolean =>
   RESERVED_ENV_EXACT.has(name) ||
   RESERVED_ENV_PREFIXES.some((prefix) => name.startsWith(prefix));
+
+export const validImageRef = (value: string): boolean =>
+  value.length > 0 &&
+  value.length <= 255 &&
+  !value.includes("..") &&
+  OCI_IMAGE_PATTERN.test(value);
 
 export const validRelativePath = (value: string): boolean => {
   if (!value || value.length > 256) return false;
@@ -700,11 +708,7 @@ const validateCi = (
         fail(`duplicate service name "${svc.name}"`);
       }
       seen.add(svc.name);
-      if (
-        !svc.image.trim() ||
-        svc.image.length > 255 ||
-        /[\s\0]/.test(svc.image)
-      ) {
+      if (!validImageRef(svc.image)) {
         fail(`services[${i}].image "${svc.image}" is invalid`);
       }
       if (svc.ports.length === 0 || svc.ports.length > 16) {

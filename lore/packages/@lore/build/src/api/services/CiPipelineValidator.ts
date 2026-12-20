@@ -18,6 +18,13 @@ export class CiPipelineValidator {
   public static readonly JOB_KEY_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
   public static readonly POSIX_ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
   public static readonly SERVICE_NAME_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/;
+  public static readonly OCI_IMAGE_PATTERN =
+    /^(?:(?:localhost(?::\d{1,5})?|(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?::\d{1,5})?|[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?:\d{1,5})\/)?[a-z0-9]+(?:(?:[._]|__|[-]+)[a-z0-9]+)*(?:\/[a-z0-9]+(?:(?:[._]|__|[-]+)[a-z0-9]+)*)*(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(?:@[a-z0-9]+(?:[+._-][a-z0-9]+)*:[0-9a-fA-F]{32,128})?$/;
+
+  public static isValidImageRef(value: string): boolean {
+    if (!value || value.length > 255 || value.includes("..")) return false;
+    return CiPipelineValidator.OCI_IMAGE_PATTERN.test(value);
+  }
 
   protected static readonly RESERVED_ENV_EXACT = new Set([
     "PATH",
@@ -195,7 +202,7 @@ export class CiPipelineValidator {
             `Job "${key}" service name "${svcName}" is invalid`,
           );
         }
-        if (!svc.image.trim() || /[\s\0]/.test(svc.image)) {
+        if (!CiPipelineValidator.isValidImageRef(svc.image)) {
           throw new BadRequestError(
             `Job "${key}" service "${svcName}" image "${svc.image}" is invalid`,
           );
