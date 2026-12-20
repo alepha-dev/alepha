@@ -106,6 +106,9 @@ export class DesktopSupervisor {
       this.deadlines.readyTimeoutMs ?? this.protocol.readyTimeoutMs;
     return new Promise<DesktopStartResult>((resolve) => {
       const timer = setTimeout(() => {
+        if (this.phase !== "starting") {
+          return;
+        }
         this.phase = "done";
         this.worker.terminate();
         settle({
@@ -139,10 +142,20 @@ export class DesktopSupervisor {
         message: "stop() was called twice.",
       });
     }
+    const wasStarting = this.phase === "starting";
     this.phase = "stopping";
+    if (wasStarting) {
+      this.settleStart?.({
+        ok: false,
+        message: "The app was stopped before it became ready.",
+      });
+    }
     const timeout = this.deadlines.stopTimeoutMs ?? this.protocol.stopTimeoutMs;
     return new Promise<DesktopStopResult>((resolve) => {
       const timer = setTimeout(() => {
+        if (this.phase !== "stopping") {
+          return;
+        }
         this.phase = "done";
         this.worker.terminate();
         settle({

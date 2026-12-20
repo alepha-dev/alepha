@@ -1,3 +1,4 @@
+import { AlephaError } from "alepha";
 import { describe, it } from "vitest";
 
 import type { DesktopWorkerLike } from "../../core/DesktopSupervisor.ts";
@@ -57,7 +58,7 @@ const setup = () => {
 };
 
 describe("DesktopSupervisorWorker", () => {
-  it("rotates the log file periodically while the app runs", async ({
+  it("rotates the log file periodically while the app runs and stops the timer on stop", async ({
     expect,
   }) => {
     const rotated: string[] = [];
@@ -92,6 +93,152 @@ describe("DesktopSupervisorWorker", () => {
 
     expect(rotated.length).toBeGreaterThan(1);
     expect(new Set(rotated)).toEqual(new Set(["/logs/app.log"]));
+
+    send({ type: "stop" });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const countAfterStop = rotated.length;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(rotated.length).toBe(countAfterStop);
+  });
+
+  it("clears the log rotation timer when the server crashes", async ({
+    expect,
+  }) => {
+    const rotated: string[] = [];
+    const app = new MemoryWorker();
+    let send: (data: any) => void = () => {};
+    const worker = new DesktopSupervisorWorker(
+      {
+        postMessage: () => {},
+        addEventListener: (_type, listener) =>
+          (send = (data) => listener({ data })),
+      },
+      () => {},
+      () => app,
+      async (file) => void rotated.push(file),
+    );
+    worker.rotateEveryMs = 5;
+    worker.listen();
+
+    send({
+      type: "start",
+      workerUrl: "w",
+      logFile: "/logs/app.log",
+      init: {
+        name: "F",
+        identifier: "a.b",
+        env: {},
+        defaults: {},
+        paths: { data: "/d", logs: "/l", resources: "/r" },
+        capability: "ab".repeat(32),
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(rotated.length).toBeGreaterThan(0);
+
+    app.emit("close", { code: 1 });
+    const countAfterCrash = rotated.length;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(rotated.length).toBe(countAfterCrash);
+  });
+
+  it("clears the log rotation timer when start fails", async ({ expect }) => {
+    const rotated: string[] = [];
+    const app = new MemoryWorker();
+    app.postMessage = (message: any) => {
+      app.sent.push(message);
+      if (message.type === "init") {
+        queueMicrotask(() =>
+          app.emit("message", {
+            data: { type: "failed", phase: "start", message: "boom" },
+          }),
+        );
+      }
+    };
+    let send: (data: any) => void = () => {};
+    const worker = new DesktopSupervisorWorker(
+      {
+        postMessage: () => {},
+        addEventListener: (_type, listener) =>
+          (send = (data) => listener({ data })),
+      },
+      () => {},
+      () => app,
+      async (file) => void rotated.push(file),
+    );
+    worker.rotateEveryMs = 5;
+    worker.listen();
+
+    send({
+      type: "start",
+      workerUrl: "w",
+      logFile: "/logs/app.log",
+      init: {
+        name: "F",
+        identifier: "a.b",
+        env: {},
+        defaults: {},
+        paths: { data: "/d", logs: "/l", resources: "/r" },
+        capability: "ab".repeat(32),
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const countAfterFail = rotated.length;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(rotated.length).toBe(countAfterFail);
+  });
+
+  it("catches rejections from rotate() so transient failures retry on the next tick without crashing", async ({
+    expect,
+  }) => {
+    const rotated: string[] = [];
+    const errors: unknown[] = [];
+    let attempts = 0;
+    let send: (data: any) => void = () => {};
+    const worker = new DesktopSupervisorWorker(
+      {
+        postMessage: () => {},
+        addEventListener: (_type, listener) =>
+          (send = (data) => listener({ data })),
+      },
+      () => {},
+      () => new MemoryWorker(),
+      async (file) => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw new AlephaError("transient rotator init error");
+        }
+        rotated.push(file);
+      },
+    );
+    worker.rotateEveryMs = 5;
+    worker.listen();
+
+    const originalError = console.error;
+    console.error = (...args: unknown[]) => void errors.push(args);
+    try {
+      send({
+        type: "start",
+        workerUrl: "w",
+        logFile: "/logs/app.log",
+        init: {
+          name: "F",
+          identifier: "a.b",
+          env: {},
+          defaults: {},
+          paths: { data: "/d", logs: "/l", resources: "/r" },
+          capability: "ab".repeat(32),
+        },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 35));
+      send({ type: "stop" });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    } finally {
+      console.error = originalError;
+    }
+
+    expect(errors.length).toBe(1);
+    expect(rotated.length).toBeGreaterThan(0);
   });
 
   it("relays a start and a graceful stop", async ({ expect }) => {

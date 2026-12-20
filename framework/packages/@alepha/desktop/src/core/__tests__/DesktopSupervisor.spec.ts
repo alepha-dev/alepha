@@ -158,4 +158,61 @@ describe("DesktopSupervisor", () => {
 
     expect(crashes).toEqual(["uncaught error: gone"]);
   });
+
+  it("settles start and clears readyTimeoutMs when stop() interrupts starting", async ({
+    expect,
+  }) => {
+    const worker = new MemoryWorker();
+    const supervisor = new DesktopSupervisor(worker, {
+      readyTimeoutMs: 25,
+      stopTimeoutMs: 200,
+    });
+
+    const started = supervisor.start(init);
+    const stopped = supervisor.stop();
+
+    expect(await started).toEqual({
+      ok: false,
+      message: "The app was stopped before it became ready.",
+    });
+
+    // Wait past readyTimeoutMs to verify the cleared start timer never fires
+    // and never terminates the worker while stop() is still awaiting "stopped".
+    await new Promise((resolve) => setTimeout(resolve, 45));
+    expect(worker.terminated).toBe(0);
+
+    // Late ready messages arriving while stopping must be ignored.
+    worker.emit("message", {
+      data: { type: "ready", version: 1, origin: "http://127.0.0.1:1" },
+    });
+    expect(worker.terminated).toBe(0);
+
+    worker.emit("message", { data: { type: "stopped" } });
+    expect(await stopped).toEqual({ graceful: true });
+    expect(worker.terminated).toBe(1);
+  });
+
+  it("settles stop() cleanly if init fails after stop() interrupted starting", async ({
+    expect,
+  }) => {
+    const worker = new MemoryWorker();
+    const supervisor = new DesktopSupervisor(worker, {
+      readyTimeoutMs: 25,
+      stopTimeoutMs: 200,
+    });
+
+    const started = supervisor.start(init);
+    const stopped = supervisor.stop();
+
+    expect(await started).toEqual({
+      ok: false,
+      message: "The app was stopped before it became ready.",
+    });
+
+    worker.emit("message", {
+      data: { type: "failed", phase: "start", message: "boom" },
+    });
+    expect(await stopped).toEqual({ graceful: false, message: "boom" });
+    expect(worker.terminated).toBe(1);
+  });
 });

@@ -66,9 +66,16 @@ export class DesktopLogs {
       return false;
     }
     const backup = `${file}.1`;
-    await this.fs.rm(backup, { force: true });
-    await this.fs.cp(file, backup);
-    await this.fs.rm(file);
+    try {
+      await this.files.rename(file, backup);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== "EXDEV") {
+        throw error;
+      }
+      await this.fs.rm(backup, { force: true });
+      await this.fs.cp(file, backup);
+      await this.fs.rm(file);
+    }
     return true;
   }
 }

@@ -52,8 +52,10 @@ export class DesktopSupervisorWorker {
    */
   public rotateEveryMs = 60_000;
   protected supervisor?: DesktopSupervisor;
+  protected rotateTimer?: ReturnType<typeof setInterval>;
   protected handle?: number;
   protected crashed?: string;
+  protected stopped = false;
 
   constructor(
     scope: DesktopSupervisorWorker["scope"],
@@ -80,21 +82,26 @@ export class DesktopSupervisorWorker {
 
   protected async onCommand(command: DesktopSupervisorCommand): Promise<void> {
     if (command.type === "start") {
-      const { logFile } = command;
-      const rotate = this.rotate;
-      if (logFile && rotate) {
-        // This thread's event loop keeps turning while the window's loop
-        // blocks the main thread, so the log stays bounded in a long session.
-        const timer = setInterval(
-          () => void rotate(logFile),
-          this.rotateEveryMs,
-        );
-        (timer as { unref?: () => void }).unref?.();
-      }
+      this.clearRotateTimer();
+      this.stopped = false;
       const supervisor = new DesktopSupervisor(this.spawn(command.workerUrl));
       this.supervisor = supervisor;
       supervisor.onCrash((message) => this.onCrash(message));
       const result = await supervisor.start(command.init);
+      const { logFile } = command;
+      const rotate = this.rotate;
+      if (result.ok && !this.crashed && !this.stopped && logFile && rotate) {
+        // This thread's event loop keeps turning while the window's loop
+        // blocks the main thread, so the log stays bounded in a long session.
+        this.rotateTimer = setInterval(
+          () =>
+            void rotate(logFile).catch((error) => {
+              console.error(`Cannot rotate the log file ${logFile}:`, error);
+            }),
+          this.rotateEveryMs,
+        );
+        (this.rotateTimer as { unref?: () => void }).unref?.();
+      }
       this.scope.postMessage({ type: "started", result });
       return;
     }
@@ -105,6 +112,8 @@ export class DesktopSupervisorWorker {
       }
       return;
     }
+    this.stopped = true;
+    this.clearRotateTimer();
     if (this.crashed || !this.supervisor) {
       this.scope.postMessage({
         type: "stopped",
@@ -120,10 +129,18 @@ export class DesktopSupervisorWorker {
   }
 
   protected onCrash(message: string): void {
+    this.clearRotateTimer();
     this.crashed = message;
     this.scope.postMessage({ type: "crashed", message });
     if (this.handle !== undefined) {
       this.terminate(this.handle);
+    }
+  }
+
+  protected clearRotateTimer(): void {
+    if (this.rotateTimer !== undefined) {
+      clearInterval(this.rotateTimer);
+      this.rotateTimer = undefined;
     }
   }
 }

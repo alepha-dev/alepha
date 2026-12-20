@@ -207,4 +207,99 @@ describe("DesktopWorkerHost", () => {
       { type: "failed", phase: "start", message: "ready broke" },
     ]);
   });
+
+  it("does not double-stop or post stopped after failed when stop arrives while init fails", async ({
+    expect,
+  }) => {
+    let stopCount = 0;
+    let releaseReady!: () => void;
+    const readyGate = new Promise<void>((resolve) => {
+      releaseReady = resolve;
+    });
+    class App {
+      protected readonly onStop = $hook({
+        on: "stop",
+        handler: () => {
+          stopCount += 1;
+        },
+      });
+    }
+    const { posted, send, settle } = setup(async (host) => {
+      host.attach(Alepha.create({ env: { LOG_LEVEL: "silent" } }).with(App), {
+        ready: async () => {
+          await readyGate;
+          throw new Error("init failed while stopping");
+        },
+      });
+    });
+
+    send({
+      type: "init",
+      version: 1,
+      name: "A",
+      identifier: "a.b",
+      env: {},
+      defaults: {},
+      paths: { data: "/d", logs: "/l", resources: "/r" },
+      capability,
+    });
+    await settle();
+
+    send({ type: "stop" });
+    releaseReady();
+    await settle();
+
+    expect(stopCount).toBe(1);
+    expect(posted).toEqual([
+      {
+        type: "failed",
+        phase: "start",
+        message: "init failed while stopping",
+      },
+    ]);
+  });
+
+  it("stops cleanly without posting ready when stop arrives while init succeeds", async ({
+    expect,
+  }) => {
+    let stopCount = 0;
+    let releaseReady!: () => void;
+    const readyGate = new Promise<void>((resolve) => {
+      releaseReady = resolve;
+    });
+    class App {
+      protected readonly onStop = $hook({
+        on: "stop",
+        handler: () => {
+          stopCount += 1;
+        },
+      });
+    }
+    const { posted, send, settle } = setup(async (host) => {
+      host.attach(Alepha.create({ env: { LOG_LEVEL: "silent" } }).with(App), {
+        ready: async () => {
+          await readyGate;
+        },
+      });
+    });
+
+    send({
+      type: "init",
+      version: 1,
+      name: "A",
+      identifier: "a.b",
+      env: {},
+      defaults: {},
+      paths: { data: "/d", logs: "/l", resources: "/r" },
+      capability,
+    });
+    await settle();
+
+    send({ type: "stop" });
+    releaseReady();
+    await settle();
+
+    expect(stopCount).toBe(1);
+    expect(posted).toEqual([{ type: "stopped" }]);
+  });
 });

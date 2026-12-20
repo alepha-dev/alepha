@@ -197,6 +197,9 @@ export class DesktopWorkerHost implements RunHost {
     this.state = "stopping";
     if (wasStarting) {
       await this.starting;
+      if (this.isStopped()) {
+        return;
+      }
     }
     try {
       await this.app?.alepha.stop();
@@ -210,6 +213,10 @@ export class DesktopWorkerHost implements RunHost {
         message: this.protocol.sanitize(error),
       });
     }
+  }
+
+  protected isStopped(): boolean {
+    return this.state === "stopped";
   }
 
   /**

@@ -4,6 +4,7 @@ import { describe, it } from "vitest";
 
 import {
   AlephaDesktopShell,
+  DesktopLogs,
   DesktopPaths,
   DesktopShell,
   InstanceLockProvider,
@@ -162,10 +163,23 @@ describe("DesktopShell", () => {
     await exit;
   });
 
-  it("refuses a second instance before starting anything", async ({
+  it("refuses a second instance before starting anything or rotating app.log", async ({
     expect,
   }) => {
-    const { window, supervisor, lock, shell } = setup();
+    const {
+      alepha,
+      window,
+      supervisor,
+      lock,
+      shell,
+      fs,
+      directories,
+      logFiles,
+    } = setup();
+    const logs = alepha.inject(DesktopLogs);
+    logs.maxBytes = 10;
+    const logFile = "/Users/test/Library/Logs/dev.alepha.fixture/app.log";
+    await fs.writeFile(logFile, "0123456789-full-log-from-instance-1");
     lock.held.add(
       "/Users/test/Library/Application Support/dev.alepha.fixture/instance.lock",
     );
@@ -173,6 +187,13 @@ describe("DesktopShell", () => {
     expect(await shell.run({ config, workerUrl: "w" })).toBe(4);
     expect(supervisor.init).toBeUndefined();
     expect(window.opened).toBeUndefined();
+    expect(logFiles.redirects).toEqual([]);
+    expect(logFiles.renames).toEqual([]);
+    expect(directories).toEqual([]);
+    expect(fs.getFileContent(logFile)).toBe(
+      "0123456789-full-log-from-instance-1",
+    );
+    expect(fs.files.has(`${logFile}.1`)).toBe(false);
     expect(window.alerts).toEqual([
       {
         title: "Fixture is already running",
@@ -180,6 +201,30 @@ describe("DesktopShell", () => {
           "Another Fixture window is open. Switch to it, or quit it before opening Fixture again.",
       },
     ]);
+  });
+
+  it("acquires the instance lock before opening or rotating logs", async ({
+    expect,
+  }) => {
+    const { alepha, window, lock, shell } = setup();
+    const order: string[] = [];
+    const originalAcquire = lock.acquire.bind(lock);
+    lock.acquire = async (path) => {
+      order.push("lock.acquire");
+      return originalAcquire(path);
+    };
+    const logs = alepha.inject(DesktopLogs);
+    const originalOpen = logs.open.bind(logs);
+    logs.open = async (file) => {
+      order.push("logs.open");
+      return originalOpen(file);
+    };
+
+    const exit = shell.run({ config, workerUrl: "w" });
+    await window.waitForRun();
+    window.close();
+    expect(await exit).toBe(0);
+    expect(order).toEqual(["lock.acquire", "logs.open"]);
   });
 
   it("shows a startup failure with the log path and exits 1 without a window", async ({

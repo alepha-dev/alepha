@@ -12,4 +12,9 @@ export abstract class LogFileProvider {
    * Append stdout and stderr to `file`, created owner-only.
    */
   public abstract redirect(file: string): Promise<void>;
+
+  /**
+   * Atomically rename `from` to `to`, replacing `to` if it already exists.
+   */
+  public abstract rename(from: string, to: string): Promise<void>;
 }

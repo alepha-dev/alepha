@@ -35,10 +35,10 @@ export interface DesktopShellOptions {
 /**
  * The main thread of a desktop app: one window, one supervised server.
  *
- * 1. Validate the config; create the data and log folders; send stdout and
- *    stderr to the log file (rotated at 10 MiB); work from the bundle's
- *    read-only `Contents/Resources`; take the instance lock. A second launch shows an alert and exits 4, before any
- *    secret or database is touched.
+ * 1. Validate the config; create the data and log folders; take the instance
+ *    lock (a second launch shows an alert and exits 4 before touching logs,
+ *    secrets, or the database); send stdout and stderr to the log file
+ *    (rotated at 10 MiB); work from the bundle's read-only `Contents/Resources`.
  * 2. Start the server Worker (through the supervisor) with
  *    `SERVER_HOST=127.0.0.1`, `SERVER_PORT=0`, `APP_SECRET_FILE` in the
  *    data folder unless set, and a fresh one-use launch capability. Not ready within 30 s, or failed: alert, exit 1.
@@ -82,8 +82,6 @@ export class DesktopShell {
     const logFile = this.paths.logFile(config.identifier);
 
     await this.paths.prepare(config.identifier);
-    await this.logs.open(logFile);
-    this.paths.enterResources();
     if (!(await this.lock.acquire(this.paths.lockFile(config.identifier)))) {
       await this.window.alert(
         `${name} is already running`,
@@ -93,6 +91,8 @@ export class DesktopShell {
     }
 
     try {
+      await this.logs.open(logFile);
+      this.paths.enterResources();
       return await this.serve(options, config, logFile);
     } finally {
       await this.lock.release();
