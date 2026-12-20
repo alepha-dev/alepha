@@ -107,6 +107,21 @@ class TestAncestry extends CommitAncestryLookup {
 }
 
 /**
+ * The ancestry service, with the race a test can stage (#Q5783): `pending`
+ * answers `asked` when set, as if a pair had been answered after the push
+ * asked about it. Unset, it is the real service.
+ */
+class TestCommitAncestry extends CommitAncestryService {
+  public asked?: string[];
+
+  public override async pending(
+    ...args: Parameters<CommitAncestryService["pending"]>
+  ): Promise<string[]> {
+    return this.asked ?? super.pending(...args);
+  }
+}
+
+/**
  * Plan's source, as the spec states it: what `quest.commits` would answer.
  */
 class TestRecordedCommits {
@@ -129,6 +144,7 @@ const setup = async () => {
     },
   });
   alepha.with({ provide: CommitAncestryLookup, use: TestAncestry });
+  alepha.with({ provide: CommitAncestryService, use: TestCommitAncestry });
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
   alepha.with(AlephaSecurity);
@@ -1602,6 +1618,66 @@ describe("live quests", () => {
         walked: [sha("a")],
       });
       expect(again.pending).toBeUndefined();
+    });
+
+    it("keeps a push's answers in one batched insert, skipping a pair answered meanwhile (#Q5783)", async ({
+      expect,
+    }) => {
+      const w = await world();
+      const seeds = "0123456789bcdef".split("");
+      alepha.inject(TestRecordedCommits).recorded = seeds.map((seed, i) => ({
+        number: 10 + i,
+        shas: [sha(seed)],
+        completed: true,
+        completedAt: `2026-11-${String(10 + i).padStart(2, "0")}T00:00:00.000Z`,
+      }));
+      const pushed = await push(w, {
+        commitSha: sha("a"),
+        quests: { numbers: [], complete: true },
+        walked: [sha("a")],
+      });
+      expect(pushed.pending).toHaveLength(seeds.length);
+
+      // GitHub (or another push) answered one pair after this push asked:
+      // its answer stays, and the push's own is skipped.
+      const rows = alepha.inject(TestRows).ancestries;
+      await rows.create({
+        id: crypto.randomUUID(),
+        projectId: w.project.id,
+        headSha: sha("a"),
+        commitSha: sha("5"),
+        ancestor: false,
+      });
+      const ancestry = alepha.inject(
+        CommitAncestryService,
+      ) as TestCommitAncestry;
+      ancestry.asked = seeds.map(sha);
+
+      const violations = alepha.inject(RuntimeViolationRecorder);
+      violations.clear();
+      const kept = await alepha.inject(RuntimeRulesProvider).runUnit(
+        {
+          kind: "request",
+          route: "/api/projects/:projectId/artifacts/ancestors",
+        },
+        () =>
+          ancestry.keep(w.project.id, sha("a"), seeds.map(sha), seeds.map(sha)),
+      );
+      violations.expectNone();
+
+      expect(kept).toBe(seeds.length - 1);
+      const stored = await rows.findMany({
+        where: { projectId: { eq: w.project.id }, headSha: { eq: sha("a") } },
+      });
+      expect(stored).toHaveLength(seeds.length);
+      expect(stored.find((row) => row.commitSha === sha("5"))?.ancestor).toBe(
+        false,
+      );
+      expect(
+        stored
+          .filter((row) => row.commitSha !== sha("5"))
+          .every((row) => row.ancestor),
+      ).toBe(true);
     });
 
     it("is not behind on a quest completed before the copy first deployed a commit", async ({

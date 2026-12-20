@@ -1510,20 +1510,30 @@ export abstract class Repository<T extends ZObject> {
    * the driver accepts (see {@link Repository.insertBatchSize}).
    *
    * **Order is guaranteed**: the returned array is index-aligned with
-   * `values`, across batch boundaries. Callers rely on this to map
+   * `values`, across batch boundaries (unless `onConflictDoNothing` skipped
+   * a row, below). Callers rely on this to map
    * generated ids back onto their source rows: a data importer, for
    * example, rebuilds its old-id → new-id table by zipping the two
    * arrays, and silently corrupts every foreign key if the order drifts.
    * Batching changes must preserve it; `createMany preserves input order`
    * in the repository tests pins it.
    *
+   * `onConflictDoNothing` skips a row that collides with a unique key
+   * (`ON CONFLICT DO NOTHING`) instead of failing the batch: the rows already
+   * there are left as they are, and only the rows actually inserted are
+   * returned, still in input order but no longer index-aligned with `values`.
+   *
    * @param values The entities to create.
    * @param opts The statement options.
-   * @returns The created entities, in the same order as `values`.
+   * @returns The created entities, in the same order as `values` (only those
+   * inserted, under `onConflictDoNothing`).
    */
   public async createMany(
     values: Array<Infer<TObjectInsert<T>>>,
-    opts: StatementOptions & { batchSize?: number } = {},
+    opts: StatementOptions & {
+      batchSize?: number;
+      onConflictDoNothing?: boolean;
+    } = {},
   ): Promise<Infer<T>[]> {
     return this.guard("write", "insert", opts, async () => {
       if (values.length === 0) {
@@ -1547,8 +1557,10 @@ export abstract class Repository<T extends ZObject> {
       try {
         for (let i = 0; i < rows.length; i += batchSize) {
           const batch = rows.slice(i, i + batchSize);
-          const entities = await this.rawInsert(opts)
-            .values(batch)
+          const insert = this.rawInsert(opts).values(batch);
+          const entities = await (
+            opts.onConflictDoNothing ? insert.onConflictDoNothing() : insert
+          )
             .returning(this.pgTable)
             .then((rows) =>
               rows.map((it) => this.clean(it, this.entity.schema)),

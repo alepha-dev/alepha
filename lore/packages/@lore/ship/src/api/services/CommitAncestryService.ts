@@ -420,27 +420,29 @@ export class CommitAncestryService {
     const shas = [
       ...new Set([...checked, ...ancestors].map((sha) => sha.toLowerCase())),
     ].filter((sha) => asked.has(sha));
-    let kept = 0;
-    for (const sha of shas) {
-      // Created, never upserted: an answer that landed meanwhile (GitHub's,
-      // or another push's) is the one kept.
-      await this.rows
-        .create({
+    if (shas.length === 0) return 0;
+    // One batched insert (#Q5783), never an upsert: a row colliding on
+    // (projectId, headSha, commitSha) is skipped, so an answer that landed
+    // meanwhile (GitHub's, or another push's) is the one kept.
+    const rows = await this.rows
+      .createMany(
+        shas.map((sha) => ({
           id: crypto.randomUUID(),
           projectId,
           commitSha: sha,
           headSha,
           ancestor: yes.has(sha),
-        })
-        .then(() => kept++)
-        .catch((error) => {
-          this.log.info("A pusher's commit ancestry not kept", {
-            projectId,
-            error,
-          });
+        })),
+        { onConflictDoNothing: true },
+      )
+      .catch((error) => {
+        this.log.info("A pusher's commit ancestries not kept", {
+          projectId,
+          error,
         });
-    }
-    return kept;
+        return [];
+      });
+    return rows.length;
   }
 
   /**
