@@ -1,4 +1,8 @@
-import { CommitReferenceRegistry, GitBranchRegistry } from "@lore/core/api";
+import {
+  CommitReferenceRegistry,
+  GitBranchRegistry,
+  PromptRegistry,
+} from "@lore/core/api";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -14,6 +18,7 @@ import {
   QuestController,
   QuestLandingService,
 } from "../src/api/index.ts";
+import { landPromptText } from "../src/api/prompts/landPrompt.ts";
 import { createTestProject, WorkTestEntities } from "../src/testing/index.ts";
 
 describe("Quest Flow: branch-native Lander discovery & commit-based landing completion (#E241, #Q5714)", () => {
@@ -264,5 +269,56 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
     );
     expect(inReview.metadata.status).toBe("review");
     expect(inReview.reviewAt).toBeDefined();
+  });
+
+  it("dispatches every landing run on lore/land resumed, so a worktree an earlier run kept never wedges the next (#Q5745)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha);
+    const owner = ownerToken(project);
+    const quests = alepha.inject(QuestController);
+    const repos = alepha.inject(WorkTestEntities);
+    const prepare = alepha.inject(PromptRegistry).get("land")?.prepare;
+    expect(prepare).toBeDefined();
+
+    const loose = await quests.createQuest(
+      {
+        body: {
+          projectId: project.id,
+          title: "Loose landing quest",
+          area: "general",
+          priority: "medium",
+        },
+      },
+      { user: owner },
+    );
+    const now = new Date().toISOString();
+    await repos.quests.updateById(loose.id, {
+      acceptedAt: now,
+      completedAt: now,
+      landingAt: now,
+    });
+
+    const plan = await prepare!({
+      projectId: project.id,
+      startedBy: owner.id,
+      text: "Land the batch.",
+      items: [],
+      options: {},
+      source: { mode: "write" },
+    } as never);
+    expect(plan.workspace).toBe("land");
+    expect(plan.source).toEqual({
+      mode: "write",
+      branch: QuestLandingService.LANDING_BRANCH,
+      resume: true,
+    });
+    expect(plan.prompt).toContain(`q/${loose.shortId}`);
+    // The prompt discards what a kept worktree holds, and never ends a run
+    // that still waits on its checks.
+    expect(landPromptText).toContain("git reset --hard origin/<base>");
+    expect(landPromptText).toContain(
+      "Never end your turn while a verification or a CI run is still running",
+    );
   });
 });

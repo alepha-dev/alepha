@@ -783,6 +783,22 @@ export class PlanPrompts {
   }
 
   /**
+   * Where every landing run works: `lore/land`, resumed (#Q5745). A landing
+   * run that ended before pushing leaves its worktree kept, and Bay refuses
+   * a fresh write job over a kept worktree: without `resume` that one run
+   * wedged every later landing of the project until a person removed it by
+   * hand. Resuming is safe here, and only here: the prompt resets `lore/land`
+   * to the base every run, and the source branches still hold the work.
+   */
+  protected landingSource(): NonNullable<PromptRunPlan["source"]> {
+    return {
+      mode: "write",
+      branch: QuestLandingService.LANDING_BRANCH,
+      resume: true,
+    };
+  }
+
+  /**
    * `land` (#Q5100, #E246): the project's Quest Flow branches waiting to
    * land, appended to the prompt, on the fixed branch `lore/land` in the
    * workspace `land`. With none it still runs, on the prompt's own source,
@@ -827,7 +843,7 @@ export class PlanPrompts {
       prompt: [AgentJobs.PREAMBLE_MARKER, "", context.text, "", ...lines].join(
         "\n",
       ),
-      source: { mode: "write", branch: QuestLandingService.LANDING_BRANCH },
+      source: this.landingSource(),
       workspace: "land",
     };
   }

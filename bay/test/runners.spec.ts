@@ -851,6 +851,65 @@ describe.skipIf(asRoot)("workspaces", () => {
     }
   });
 
+  it("runs a landing after one that kept lore/land with unpushed work, resuming it rather than refusing (#Q5745)", async () => {
+    process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+    const ctx = await repo();
+    try {
+      // How Lore dispatches every landing run: `land`, on lore/land, resumed.
+      const landing = () =>
+        ({
+          ...agent({ workspace: "land" }),
+          source: {
+            mode: "write",
+            repository: ctx.origin,
+            branch: "lore/land",
+            resume: true,
+          },
+        }) as JobSpec;
+      // The first run, with nothing kept, starts a fresh worktree, stacks a
+      // commit, leaves a change uncommitted and ends before pushing.
+      const first = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        landing(),
+        ctx.log,
+      );
+      await writeFile(join(first.dir, "stacked.txt"), "stale\n");
+      git(first.dir, "add", ".");
+      git(first.dir, "commit", "--quiet", "-m", "stacked");
+      await writeFile(join(first.dir, "README.md"), "half-resolved\n");
+      expect(await first.release()).toBe(
+        "kept acme/land, 1 unpushed commit(s) and 1 uncommitted change(s)",
+      );
+
+      // The second run is handed the kept worktree, resets it to the base
+      // as the landing prompt says, and lands.
+      const second = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        landing(),
+        ctx.log,
+      );
+      expect(second.dir).toBe(first.dir);
+      git(second.dir, "fetch", "--quiet", "origin");
+      git(second.dir, "reset", "--quiet", "--hard", "origin/main");
+      git(second.dir, "clean", "-fdq");
+      expect(await Bun.file(join(second.dir, "stacked.txt")).exists()).toBe(
+        false,
+      );
+      await writeFile(join(second.dir, "landed.txt"), "landed\n");
+      git(second.dir, "add", ".");
+      git(second.dir, "commit", "--quiet", "-m", "landed");
+      git(second.dir, "push", "--quiet", "origin", "lore/land:main");
+      git(second.dir, "push", "--quiet", "origin", "lore/land");
+      expect(await second.release()).toBeUndefined();
+      expect(ctx.workspaces.list(ctx.user).some((w) => w.name === "land")).toBe(
+        false,
+      );
+    } finally {
+      delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
+      await ctx.cleanup();
+    }
+  });
+
   it("removes finished one-shot job-* read workspaces and reaps unreferenced .trees snapshots (#Q5425)", async () => {
     process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
     const ctx = await repo();

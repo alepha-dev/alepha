@@ -36,18 +36,21 @@ export const landPromptTextFor = (context: {
 
 ## The branch
 
-- Work on \`${QuestLandingService.LANDING_BRANCH}\`, cut afresh from the latest base branch (\`git fetch origin\` then reset \`${QuestLandingService.LANDING_BRANCH}\` to \`origin/<base>\`), never directly on a source's own branch. \`${QuestLandingService.LANDING_BRANCH}\` is never a source.
+- Work on \`${QuestLandingService.LANDING_BRANCH}\`, cut afresh from the latest base branch (\`git fetch origin\`, \`git cherry-pick --abort\` if one is in progress, then \`git reset --hard origin/<base>\` and \`git clean -fd\` on \`${QuestLandingService.LANDING_BRANCH}\`), never directly on a source's own branch. \`${QuestLandingService.LANDING_BRANCH}\` is never a source.
+- The worktree may be the one an earlier landing run kept, with its commits and changes as it left them: the reset discards them, and the stacking below redoes them from the sources' branches.
+- Keep HEAD on \`${QuestLandingService.LANDING_BRANCH}\` for the whole run, so a run that stops half-way leaves a worktree the next one can take over: stack with \`git cherry-pick\`, never \`git rebase\` (which detaches HEAD), never check out another branch here, and push the base branch from it (\`git push origin ${QuestLandingService.LANDING_BRANCH}:<base>\`).
 - Read the repository's AGENTS.md (or CLAUDE.md): it names the project's verification command (\`alepha verify\` when available, or equivalent).
 
 ## Stacking the batch
 
-1. Take the sources in the order listed (epics \`e/<n>\` and loose quests \`q/<id>\`, or any batch branches provided below). For each, put its commits onto \`${QuestLandingService.LANDING_BRANCH}\` (\`git fetch origin <branch>\`, then cherry-pick or rebase its commits onto \`${QuestLandingService.LANDING_BRANCH}\`), keeping one commit per quest as the source had them.
+1. Take the sources in the order listed (epics \`e/<n>\` and loose quests \`q/<id>\`, or any batch branches provided below). For each, put its commits onto \`${QuestLandingService.LANDING_BRANCH}\` (\`git fetch origin <branch>\`, then cherry-pick its commits onto \`${QuestLandingService.LANDING_BRANCH}\`), keeping one commit per quest as the source had them.
 2. Resolve a conflict with the whole batch in view: two sources touching the same lines are often the same fix twice, or one built on the other.
 3. Push \`${QuestLandingService.LANDING_BRANCH}\` with \`--force-with-lease\` if remote CI needs it, and verify the stacked batch once.
 
 ## Turning it green
 
 ${verifyBatch}
+- Never end your turn while a verification or a CI run is still running: wait for its result in this run, polling it at most ${LANDING_WATCH_MINUTES} minutes per round. A run that ends "waiting for the checks" pushes nothing, lands nothing, and leaves its batch for nobody.
 - A red check is fixed in the commit it belongs to, pushed with \`--force-with-lease\` if remote, and verified again. At most ${LANDING_ROUNDS} rounds.
 ${baseCheck}
 
