@@ -17,6 +17,9 @@ back to **Project** or **Agents** remembers the last room you had open.
 ![Chat mode with rooms and direct messages in the sidebar, the conversation, and the collapsible Members inspector](/screenshots/lore/chat-light.png)
 
 - Every project with Chat has **general**, created when Chat is turned on.
+  It is the project's room: everyone in the project who reads chat is in it,
+  and nobody can leave, rename, archive or delete it, so its menu offers none
+  of those.
 - A room is **open** or **private**. An open room is for everyone in the
   project who reads chat. A private room is for its members only: to anyone
   else it does not exist, in the list, by its link, in notifications and for

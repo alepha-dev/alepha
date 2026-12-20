@@ -78,6 +78,13 @@ export const chatRooms = $entity({
      * (no foreign key), updated to the latest job when the session is resumed.
      */
     hostJobId: z.uuid().optional(),
+    /**
+     * The project's own room, `#general` (#Q5757): every member who reads
+     * chat is in it without a membership row, and nobody leaves, renames,
+     * archives or deletes it. Read by every guard and by
+     * `ChatRoomService.ensureGeneral`, never the room's name.
+     */
+    isDefault: db.default(z.boolean(), false),
   }),
   indexes: [
     { columns: ["projectId", "name"], unique: true },

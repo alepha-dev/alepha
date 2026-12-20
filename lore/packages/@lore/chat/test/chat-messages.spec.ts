@@ -284,11 +284,19 @@ describe("chat messages", () => {
     const room = await general();
     expect(await status(send(kit.viewer, room.id, "hi"))).toBe(403);
 
-    await rooms.archiveChatRoom.fetch(
-      { params: { projectId: kit.projectId, roomId: room.id } },
+    // `#general` is never archived (#Q5757): another open room is.
+    const { data: lobby } = await rooms.createChatRoom.fetch(
+      {
+        params: { projectId: kit.projectId },
+        body: { name: "lobby", private: false },
+      },
       { user: kit.owner },
     );
-    expect(await status(send(kit.member, room.id, "hi"))).toBe(409);
+    await rooms.archiveChatRoom.fetch(
+      { params: { projectId: kit.projectId, roomId: lobby.id } },
+      { user: kit.owner },
+    );
+    expect(await status(send(kit.member, lobby.id, "hi"))).toBe(409);
   });
 
   it("caps a member at 30 messages a minute", async ({ expect }) => {

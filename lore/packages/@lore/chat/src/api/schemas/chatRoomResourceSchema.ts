@@ -3,7 +3,8 @@ import { type Infer, z } from "alepha";
 /**
  * A room as the caller sees it (#E161): the room, and their membership when
  * they have one. `joined` is false for an open room they have not joined; a
- * private room is listed only to its members, so it is always `true` there.
+ * private room is listed only to its members, and every reader is in
+ * `#general` (`isDefault`), so it is always `true` there.
  */
 export const chatRoomResourceSchema = z.object({
   id: z.uuid(),
@@ -19,6 +20,11 @@ export const chatRoomResourceSchema = z.object({
    */
   position: z.integer().optional(),
   joined: z.boolean(),
+  /**
+   * The project's own room, `#general` (#Q5757): every member is in it, and
+   * it cannot be left, renamed, archived or deleted.
+   */
+  isDefault: z.boolean().optional(),
   notifyLevel: z.enum(["mentions", "muted"]).optional(),
   /**
    * Present on a two-person direct message room (#Q5588), identifying the

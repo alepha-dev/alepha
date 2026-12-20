@@ -106,7 +106,7 @@ describe("chat lifecycle", () => {
     expect(await rows.rooms.count()).toBe(0);
   });
 
-  it("moves rooms with a merged project, the merged-in general renamed general (2)", async ({
+  it("moves rooms with a merged project, the merged-in general renamed general (2) and no longer the project's room", async ({
     expect,
   }) => {
     const { general } = await seed();
@@ -144,6 +144,10 @@ describe("chat lifecycle", () => {
     );
     expect(page.data.items.map((it) => it.body)).toEqual(["from beta"]);
     expect(general.id).not.toBe(moved.id);
+    // One project's room (#Q5757): the target's `#general` keeps the flag,
+    // and the merged-in one is an ordinary open room.
+    const flagged = (await roomsOf(kit.projectId)).filter((it) => it.isDefault);
+    expect(flagged.map((it) => it.id)).toEqual([general.id]);
   });
 
   it("moves a merged project's agents, and refuses two live agents with one handle", async ({

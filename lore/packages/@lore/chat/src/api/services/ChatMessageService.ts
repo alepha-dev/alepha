@@ -502,7 +502,9 @@ export class ChatMessageService {
     // message's local v4, another room's) could sort past every later
     // message and leave the room read for good.
     await this.messageIn(room, messageId);
-    const membership = await this.rooms.membershipOf(room.id, userId);
+    const membership = ChatRoomService.isGeneral(room)
+      ? await this.rooms.generalStateOf(room, userId)
+      : await this.rooms.membershipOf(room.id, userId);
     if (!membership) {
       return;
     }

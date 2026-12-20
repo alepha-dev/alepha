@@ -3,6 +3,7 @@ import {
   ProjectMergeService,
   type ProjectMergeTable,
   ProjectMergeTables,
+  projectMergeWrite,
 } from "@lore/core/api";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
@@ -18,7 +19,9 @@ import { chatSessions } from "../entities/chatSessions.ts";
  *
  * Both projects have a `general` and a name is unique per project: the
  * merged-in room takes the merge's own free name, `general (2)`, the rule
- * every renamed name follows (`ProjectMergeTables`).
+ * every renamed name follows (`ProjectMergeTables`), and stops being the
+ * project's room (#Q5757): the target's `#general` stays the one room every
+ * member is in, and the merged-in one becomes an open room like any other.
  *
  * A project's agents (#E170) move too, deleted ones included, since past
  * answers point at them. Two live agents with one handle is a conflict that
@@ -40,6 +43,7 @@ export class ChatRoomMerge {
   ];
 
   protected readonly agents = $repository(chatAgents);
+  protected readonly rooms = $repository(chatRooms);
 
   protected readonly merge = $inject(ProjectMergeService);
   protected readonly tables = $inject(ProjectMergeTables);
@@ -66,6 +70,24 @@ export class ChatRoomMerge {
           context,
           ChatRoomMerge.moved[3]!,
         );
+        const targetGeneral = await this.rooms.findOne({
+          where: {
+            projectId: { eq: context.targetProjectId },
+            isDefault: { eq: true },
+          },
+        });
+        const demoted = targetGeneral
+          ? [
+              this.rooms.updateStatement(
+                {
+                  projectId: { eq: context.sourceProjectId },
+                  isDefault: { eq: true },
+                } as never,
+                { isDefault: false } as never,
+                projectMergeWrite,
+              ),
+            ]
+          : [];
         return {
           moved: {
             chat_rooms: result.moved,
@@ -84,6 +106,7 @@ export class ChatRoomMerge {
             )),
           ],
           statements: [
+            ...demoted,
             ...result.statements,
             ...agents.statements,
             ...sessions.statements,

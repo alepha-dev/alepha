@@ -542,4 +542,145 @@ describe("chat rooms", () => {
       [kit.member.id, kit.owner.id].sort(),
     );
   });
+
+  it("makes #general the project's room: every reader is in it, and nobody leaves, renames, archives or deletes it (#Q5757)", async ({
+    expect,
+  }) => {
+    const listed = async (user: ChatTestKit["owner"]) =>
+      (
+        await rooms.listChatRooms.fetch(
+          { params: { projectId: kit.projectId } },
+          { user },
+        )
+      ).data.items.find((it) => it.isDefault)!;
+    const rows = kit.alepha.inject(ChatRows);
+
+    // Implicit membership: joined for every reader, whatever rows hold.
+    const general = await listed(kit.viewer);
+    expect(general.name).toBe("general");
+    expect(general.joined).toBe(true);
+    expect((await listed(kit.member)).joined).toBe(true);
+    const readers = [kit.owner.id, kit.member.id, kit.viewer.id].sort();
+    expect(general.memberCount).toBe(readers.length);
+    // A row there only holds a read state: without any, everyone is in.
+    await rows.members.deleteMany({ roomId: { eq: general.id } });
+    const members = await rooms.listChatRoomMembers.fetch(
+      { params: { projectId: kit.projectId, roomId: general.id } },
+      { user: kit.member },
+    );
+    expect(members.data.items.map((it) => it.userId).sort()).toEqual(readers);
+
+    // Every verb that would take somebody out of it, or it out of the
+    // project, is refused, chat:manage included.
+    const params = { projectId: kit.projectId, roomId: general.id };
+    expect(
+      await status(rooms.leaveChatRoom.fetch({ params }, { user: kit.member })),
+    ).toBe(400);
+    expect(
+      await status(
+        rooms.renameChatRoom.fetch(
+          { params, body: { name: "lobby" } },
+          { user: kit.owner },
+        ),
+      ),
+    ).toBe(400);
+    expect(
+      await status(
+        rooms.archiveChatRoom.fetch({ params }, { user: kit.owner }),
+      ),
+    ).toBe(400);
+    expect(
+      await status(rooms.deleteChatRoom.fetch({ params }, { user: kit.owner })),
+    ).toBe(400);
+
+    // The flag, not the name, tells it: renamed under the hood, it is still
+    // the project's room, enabling chat again creates no second one, and a
+    // new room taking the name `general` is an ordinary room.
+    await rows.rooms.updateById(general.id, { name: "lobby" });
+    for (const enabled of [false, true]) {
+      await kit.capabilities.setCapability.fetch(
+        {
+          params: { projectId: kit.projectId, key: "chat" },
+          body: { enabled },
+        },
+        { user: kit.owner },
+      );
+    }
+    expect(await list(kit.owner)).toEqual(["lobby"]);
+    expect(
+      await status(rooms.deleteChatRoom.fetch({ params }, { user: kit.owner })),
+    ).toBe(400);
+    const impostor = await create(kit.member, "general");
+    expect(impostor.isDefault).toBeUndefined();
+    expect(
+      await status(
+        rooms.deleteChatRoom.fetch(
+          { params: { projectId: kit.projectId, roomId: impostor.id } },
+          { user: kit.member },
+        ),
+      ),
+    ).toBe(200);
+  });
+
+  it("counts #general's unread messages for every reader from their first look at the room list, history excluded, and reads them away (#Q5757)", async ({
+    expect,
+  }) => {
+    const messagesApi = kit.alepha.inject(ChatMessageController);
+    const rows = kit.alepha.inject(ChatRows);
+    // Listed by the owner: the viewer has no row yet.
+    const general = (
+      await rooms.listChatRooms.fetch(
+        { params: { projectId: kit.projectId } },
+        { user: kit.owner },
+      )
+    ).data.items.find((it) => it.isDefault)!;
+    const send = async (body: string) => {
+      const { data } = await messagesApi.sendChatMessage.fetch(
+        {
+          params: { projectId: kit.projectId, roomId: general.id },
+          body: { body },
+        },
+        { user: kit.member },
+      );
+      await kit.alepha.inject(RecordingChatLive).created(data.id);
+      return data;
+    };
+    const unread = async () =>
+      (
+        await messagesApi.getChatUnreadCounts.fetch(
+          { params: { projectId: kit.projectId } },
+          { user: kit.viewer },
+        )
+      ).data.items.find((it) => it.roomId === general.id)?.unread ?? 0;
+
+    const before = await send("said before the viewer came");
+
+    // The viewer's first list makes their row, read up to the newest
+    // message, without telling anyone: the history is not unread.
+    const frames = kit.alepha.inject(RecordingChatLive).frames;
+    const framesBefore = frames.length;
+    const listed = await rooms.listChatRooms.fetch(
+      { params: { projectId: kit.projectId } },
+      { user: kit.viewer },
+    );
+    expect(listed.data.items.find((it) => it.isDefault)?.joined).toBe(true);
+    const state = await rows.members.findOne({
+      where: { roomId: { eq: general.id }, userId: { eq: kit.viewer.id } },
+    });
+    expect(state?.lastReadMessageId).toBe(before.id);
+    expect(frames.slice(framesBefore)).toEqual([]);
+    expect(await unread()).toBe(0);
+
+    // What comes after is unread, and reading it away works.
+    const after = await send("hello everyone");
+    expect(await unread()).toBe(1);
+    await messagesApi.markChatRoomRead.fetch(
+      {
+        params: { projectId: kit.projectId, roomId: general.id },
+        body: { messageId: after.id },
+      },
+      { user: kit.viewer },
+    );
+    expect(await unread()).toBe(0);
+  });
 });

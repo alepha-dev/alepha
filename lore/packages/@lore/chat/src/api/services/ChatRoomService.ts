@@ -60,6 +60,15 @@ export class ChatRoomService {
   public static readonly GENERAL = "general";
 
   /**
+   * Whether `room` is the project's own room, `#general` (#Q5757): told by
+   * its flag, never its name, so no rename makes another room stand in for
+   * it.
+   */
+  public static isGeneral(room: Pick<ChatRoom, "isDefault">): boolean {
+    return room.isDefault === true;
+  }
+
+  /**
    * Whether `room` is a project-shared `Job` Agent Session room
    * (`personalOf: null`, `agent: "job"`, #E236, #Q5597): excluded from Chat
    * room lists and unreads, readable by any member holding `machine:read`.
@@ -98,6 +107,11 @@ export class ChatRoomService {
     });
   }
 
+  /**
+   * The project's `#general`, found by its flag (#Q5757), or created. A room
+   * already named `general` that lacks the flag (an open room created before
+   * it existed) becomes it, since the name is unique per project.
+   */
   public async ensureGeneral(
     projectId: number,
     userId?: string,
@@ -105,18 +119,65 @@ export class ChatRoomService {
     const existing = await this.rooms.findOne({
       where: {
         projectId: { eq: projectId },
-        name: { eq: ChatRoomService.GENERAL },
+        isDefault: { eq: true },
       },
     });
     if (existing) {
       return existing;
     }
+    const named = await this.rooms.findOne({
+      where: {
+        projectId: { eq: projectId },
+        name: { eq: ChatRoomService.GENERAL },
+      },
+    });
+    if (
+      named &&
+      !named.private &&
+      !named.personalOf &&
+      !named.directKey &&
+      !named.agent
+    ) {
+      return this.rooms.updateById(named.id, {
+        isDefault: true,
+        archivedAt: null,
+      } as never);
+    }
     return this.rooms.create({
       projectId,
-      name: ChatRoomService.GENERAL,
+      name: named
+        ? await this.freeGeneralName(projectId)
+        : ChatRoomService.GENERAL,
       private: false,
+      isDefault: true,
       ...(userId ? { createdBy: userId } : {}),
     });
+  }
+
+  /**
+   * `general-2`, `general-3`, ...: the first free one, for the rare project
+   * whose `general` is a private room made before `#general` had its flag.
+   */
+  protected async freeGeneralName(projectId: number): Promise<string> {
+    for (let n = 2; ; n += 1) {
+      const name = `${ChatRoomService.GENERAL}-${n}`;
+      const taken = await this.rooms.findOne({
+        where: { projectId: { eq: projectId }, name: { eq: name } },
+      });
+      if (!taken) return name;
+    }
+  }
+
+  /**
+   * Refuse `verb` on the project's `#general` (#Q5757), with a message that
+   * says why.
+   */
+  protected assertNotGeneral(room: ChatRoom, verb: string): void {
+    if (ChatRoomService.isGeneral(room)) {
+      throw new BadRequestError(
+        `#${room.name} is the project's room: every member is in it, and nobody can ${verb} it`,
+      );
+    }
   }
 
   /**
@@ -138,6 +199,9 @@ export class ChatRoomService {
       where: { roomId: { inArray: rooms.map((room) => room.id) } },
     });
     const hasDirect = rooms.some((room) => !!room.directKey);
+    const readerCount = rooms.some((room) => ChatRoomService.isGeneral(room))
+      ? (await this.alepha.inject(ChatAudience).readers(projectId)).length
+      : 0;
     const rosterByUser = hasDirect
       ? new Map(
           (await this.roster.of(projectId)).map((entry) => [
@@ -156,7 +220,13 @@ export class ChatRoomService {
         return [];
       }
       return [
-        this.toResource(room, roomMembers.length, userId, mine, rosterByUser),
+        this.toResource(
+          room,
+          ChatRoomService.isGeneral(room) ? readerCount : roomMembers.length,
+          userId,
+          mine,
+          rosterByUser,
+        ),
       ];
     });
     // One indexed read per room, `(room_id, id)` backwards, at the same
@@ -170,10 +240,47 @@ export class ChatRoomService {
         }),
       ),
     );
+    // `#general` keeps the reader's read state in a row like any room's
+    // (#Q5757), made the first time they list the rooms, read up to the
+    // newest message: the history before they came is not unread to them.
+    await Promise.all(
+      visible.map((resource, index) => {
+        const room = rooms.find((it) => it.id === resource.id)!;
+        if (!ChatRoomService.isGeneral(room) || resource.notifyLevel) {
+          return Promise.resolve(undefined);
+        }
+        return this.generalStateOf(room, userId, latest[index]?.[0]?.id);
+      }),
+    );
     return visible.map((room, index) => {
       const message = latest[index]?.[0];
       return message ? { ...room, lastMessage: this.previewOf(message) } : room;
     });
+  }
+
+  /**
+   * The reader's row in `#general` (#Q5757), made if missing, read up to
+   * `readUpTo`: it holds their read state and notify level, never their
+   * membership, which every reader has. Written without a `room.changed`
+   * frame, since nothing anyone sees of the room changes.
+   */
+  public async generalStateOf(
+    room: ChatRoom,
+    userId: string,
+    readUpTo?: string,
+  ) {
+    const existing = await this.membershipOf(room.id, userId);
+    if (existing) return existing;
+    try {
+      return await this.members.create({
+        roomId: room.id,
+        userId,
+        ...(readUpTo ? { lastReadMessageId: readUpTo } : {}),
+      });
+    } catch (error) {
+      if (!(error instanceof DbConflictError)) throw error;
+      return this.membershipOf(room.id, userId);
+    }
   }
 
   protected previewOf(
@@ -240,9 +347,12 @@ export class ChatRoomService {
           ]),
         )
       : undefined;
+    const memberCount = ChatRoomService.isGeneral(room)
+      ? (await this.alepha.inject(ChatAudience).readers(room.projectId)).length
+      : roomMembers.length;
     return this.toResource(
       room,
-      roomMembers.length,
+      memberCount,
       userId,
       roomMembers.find((it) => it.userId === userId),
       rosterByUser,
@@ -389,6 +499,7 @@ export class ChatRoomService {
     if (room.directKey) {
       throw new BadRequestError("A direct message room cannot be renamed");
     }
+    this.assertNotGeneral(room, "rename");
     await this.assertManages(room, userId);
     if (room.name === name) {
       return room;
@@ -416,6 +527,7 @@ export class ChatRoomService {
     if (room.directKey) {
       throw new BadRequestError("A direct message room cannot be archived");
     }
+    this.assertNotGeneral(room, archived ? "archive" : "unarchive");
     await this.assertManages(room, userId);
     const updated = await this.rooms.updateById(room.id, {
       archivedAt: archived ? this.dateTime.nowISOString() : null,
@@ -442,9 +554,7 @@ export class ChatRoomService {
     if (room.directKey) {
       throw new BadRequestError("A direct message room cannot be deleted");
     }
-    if (room.name === ChatRoomService.GENERAL) {
-      throw new BadRequestError("The default #general room cannot be deleted");
-    }
+    this.assertNotGeneral(room, "delete");
     await this.assertManages(room, userId);
 
     const audience = await this.alepha.inject(ChatAudience).of(room);
@@ -507,6 +617,7 @@ export class ChatRoomService {
     if (room.directKey) {
       throw new BadRequestError("A direct message room cannot be left");
     }
+    this.assertNotGeneral(room, "leave");
     await this.members.deleteMany({
       roomId: { eq: room.id },
       userId: { eq: userId },
@@ -602,6 +713,22 @@ export class ChatRoomService {
       }),
       this.roster.of(projectId),
     ]);
+    if (ChatRoomService.isGeneral(room)) {
+      // Every project member who reads chat (#Q5757): a row there only
+      // holds their read state, and says since when they were in the room.
+      const readers = await this.alepha.inject(ChatAudience).readers(projectId);
+      const since = new Map(rows.map((row) => [row.userId, row.joinedAt]));
+      return readers
+        .map((readerId) => {
+          const entry = roster.find((it) => it.userId === readerId);
+          return {
+            userId: readerId,
+            joinedAt: since.get(readerId) ?? room.createdAt,
+            ...(entry ? { name: entry.name, label: entry.label } : {}),
+          };
+        })
+        .sort((a, b) => a.joinedAt.localeCompare(b.joinedAt));
+    }
     return rows.map((row) => {
       const entry = roster.find((it) => it.userId === row.userId);
       return {
@@ -786,7 +913,8 @@ export class ChatRoomService {
       createdAt: room.createdAt,
       ...(room.position !== undefined ? { position: room.position } : {}),
       memberCount,
-      joined: !!mine,
+      joined: !!mine || ChatRoomService.isGeneral(room),
+      ...(ChatRoomService.isGeneral(room) ? { isDefault: true } : {}),
       ...(mine ? { notifyLevel: mine.notifyLevel } : {}),
       ...(otherUserId
         ? {

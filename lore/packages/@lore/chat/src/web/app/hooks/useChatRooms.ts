@@ -308,8 +308,10 @@ export const useChatRooms = (currentRoomId?: string) => {
   );
 
   const actionsFor = (target: ChatRoomResource): RoomListRowAction[] => {
-    // Direct rooms refuse rename, archive, leave and invite (#Q5588).
-    if (target.direct) return [];
+    // Direct rooms refuse rename, archive, leave and invite (#Q5588), and
+    // `#general`, the project's room, rename, archive, leave and delete
+    // (#Q5757): nothing is left to offer on either.
+    if (target.direct || target.isDefault) return [];
     const actions: RoomListRowAction[] = [];
     const busy = roomVerb.loading || renameRoom.loading || deleteRoom.loading;
     const manages = canManage || (!!me && target.createdBy === me);
@@ -360,7 +362,7 @@ export const useChatRooms = (currentRoomId?: string) => {
         onSelect: () => void roomVerb.run(target, "leave"),
       });
     }
-    if (manages && target.name !== "general" && roomsApi.deleteChatRoom.can()) {
+    if (manages && roomsApi.deleteChatRoom.can()) {
       actions.push({
         key: "delete",
         label: tr("chat.room.delete"),

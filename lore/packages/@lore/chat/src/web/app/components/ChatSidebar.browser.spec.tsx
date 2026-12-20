@@ -44,6 +44,7 @@ const GENERAL: ChatRoomResource = {
   createdAt: "2026-12-18T12:00:00.000Z",
   memberCount: 2,
   joined: true,
+  isDefault: true,
 };
 
 const TEMP_ROOM: ChatRoomResource = {
@@ -156,22 +157,21 @@ describe("ChatSidebar delete room action (#Q5652)", () => {
     return { alepha, pushed };
   };
 
-  it("hides Delete on #general and confirms before deleting another room, updating sidebar and redirecting away from the open room", async ({
+  it("offers no action on #general and confirms before deleting another room, updating sidebar and redirecting away from the open room", async ({
     expect,
   }) => {
     const { alepha: a, pushed } = await mount("temp-123");
 
     await screen.findByText("temp-123");
 
-    // #general never offers Delete.
-    fireEvent.click(
-      screen.getByRole("button", { name: "Actions for general" }),
-    );
-    await waitFor(() => {
-      expect(screen.getByRole("menu")).toBeTruthy();
-    });
-    expect(within(screen.getByRole("menu")).queryByText("Delete")).toBeNull();
-    fireEvent.keyDown(document.body, { key: "Escape" });
+    // #general, the project's room, offers no action at all (#Q5757):
+    // no Leave, Rename, Archive or Delete.
+    expect(
+      screen.queryByRole("button", { name: "Actions for general" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Actions for temp-123" }),
+    ).toBeTruthy();
 
     // Seed dock unread caches to verify invalidation.
     const cache = a.inject(QueryCache);
