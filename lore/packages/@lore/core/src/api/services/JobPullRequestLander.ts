@@ -286,6 +286,38 @@ export class JobPullRequestLander {
   protected readonly app = $inject(JobPullRequestApp);
   protected readonly dateTime = $inject(DateTimeProvider);
 
+  protected questFlowBranchDiscoverer?: (
+    projectId: number,
+  ) => Promise<ReadonlyArray<{ branch: string }>>;
+
+  /**
+   * Registers Plan's Quest Flow branch discoverer (#E243, #Q5740) so Lander
+   * arms and starts `land-pull-requests` for `e/<n>` and `q/<id>` branches on
+   * Lore Git repositories without requiring PR rows.
+   */
+  public registerQuestFlowBranchDiscoverer(
+    discoverer: (
+      projectId: number,
+    ) => Promise<ReadonlyArray<{ branch: string }>>,
+  ): void {
+    this.questFlowBranchDiscoverer = discoverer;
+  }
+
+  protected async hasQuestFlowLandingBranches(
+    projectId: number,
+  ): Promise<boolean> {
+    if (!this.questFlowBranchDiscoverer) return false;
+    const project = await this.projects.findOne({
+      where: { id: { eq: projectId } },
+      columns: ["id", "repositoryProvider", "jobsFrozenAt"],
+    });
+    if (project?.repositoryProvider !== "lore" || project.jobsFrozenAt) {
+      return false;
+    }
+    const branches = await this.questFlowBranchDiscoverer(projectId);
+    return branches.length > 0;
+  }
+
   /**
    * The wait running out: one push per edge, keyed by the due time it
    * armed, so only the latest one finds its time still set.
@@ -460,6 +492,14 @@ export class JobPullRequestLander {
       await this.checkLanding(job.projectId);
       return;
     }
+    if (job.input.source?.branch === JobPullRequestLander.LANDING_BRANCH) {
+      // Quest Flow landing job ended (#E243, #Q5740): only re-arm after a
+      // successful run in case new branches entered landing while it ran.
+      if (job.status === "succeeded") {
+        await this.arm(job.projectId);
+      }
+      return;
+    }
     if (job.input.source?.mode !== "write") return;
     await this.arm(job.projectId);
   }
@@ -526,7 +566,10 @@ export class JobPullRequestLander {
   ): Promise<boolean> {
     if ((await this.policyOf(projectId)) === "review") return false;
     const ready = preloadedReady ?? (await this.ready(projectId));
-    if (!ready.some((it) => !beyond?.has(it.row.id))) return false;
+    const hasReadyPr = ready.some((it) => !beyond?.has(it.row.id));
+    if (!hasReadyPr && !(await this.hasQuestFlowLandingBranches(projectId))) {
+      return false;
+    }
     const due = this.dateTime
       .now()
       .add(JobPullRequestLander.WAIT_MINUTES, "minute")
@@ -1644,11 +1687,12 @@ export class JobPullRequestLander {
   ): Promise<{ outcome: JobPullRequestLanding; jobId?: string }> {
     const policy = await this.policyOf(projectId);
     if (policy === "review") return { outcome: "nothing" };
+    const open = await this.batches.openOf(projectId);
     const connection = await this.repositories.connectionOf(projectId);
     if (!connection || !this.landingForgeOf(connection)) {
-      return { outcome: "nothing" };
+      if (open) return { outcome: "nothing" };
+      return await this.landQuestFlow(projectId, options);
     }
-    const open = await this.batches.openOf(projectId);
     if (open?.heldAt) {
       return {
         outcome: await this.landBesideHeld(
@@ -1665,7 +1709,9 @@ export class JobPullRequestLander {
       await this.ready(projectId, options.include),
       options.include,
     );
-    if (ready.length === 0) return { outcome: "nothing" };
+    if (ready.length === 0) {
+      return await this.landQuestFlow(projectId, options);
+    }
     if (ready.length === 1) {
       const lone = await this.lone(connection, policy, ready[0]!.row);
       if (lone === "blocked") {
@@ -1734,6 +1780,58 @@ export class JobPullRequestLander {
       ...(options.byHand ? { byHand: true } : {}),
     });
     return jobId ? { outcome: "landing", jobId } : { outcome: "nothing" };
+  }
+
+  /**
+   * Starts `land-pull-requests` in Quest Flow mode (branch-native landing
+   * without PR rows, #E243, #Q5740) when a Lore Git project has landing
+   * `e/<n>` or `q/<id>` branches and no landing job is currently active.
+   */
+  protected async landQuestFlow(
+    projectId: number,
+    options: {
+      byHand?: boolean;
+      startedBy?: string;
+    } = {},
+  ): Promise<{ outcome: JobPullRequestLanding; jobId?: string }> {
+    if (!(await this.hasQuestFlowLandingBranches(projectId))) {
+      return { outcome: "nothing" };
+    }
+    const activeJobs = await this.jobs.findMany({
+      where: {
+        projectId: { eq: projectId },
+        status: { inArray: ["queued", "running"] },
+      },
+      limit: 50,
+    });
+    const alreadyLanding = activeJobs.some(
+      (job) =>
+        job.input.source?.branch === JobPullRequestLander.LANDING_BRANCH ||
+        job.subjectType === JobPullRequestLander.LANDING_SUBJECT,
+    );
+    if (alreadyLanding) return { outcome: "nothing" };
+    const startedBy = options.startedBy ?? (await this.ownerOf(projectId));
+    if (!startedBy) return { outcome: "nothing" };
+    try {
+      const started = await this.agentJobs.runBuiltin({
+        projectId,
+        name: JobPullRequestLander.LANDING_PROMPT,
+        startedBy,
+        cause: {
+          kind: "landing",
+          ...(options.byHand ? { byHand: true } : {}),
+        },
+      });
+      const jobId = started.jobId ?? started.queuedBehind;
+      return jobId ? { outcome: "landing", jobId } : { outcome: "nothing" };
+    } catch (error) {
+      if (options.byHand) throw error;
+      this.log.info("Quest Flow landing job not started", {
+        projectId,
+        error,
+      });
+      return { outcome: "nothing" };
+    }
   }
 
   /**

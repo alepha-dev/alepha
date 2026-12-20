@@ -662,6 +662,10 @@ export class QuestLifecycleService {
       })(),
     ]);
 
+    if (willLand && project.repositoryProvider === "lore") {
+      await this.landing.armQuestFlow(project.id);
+    }
+
     return this.questMapper.mapQuestToResource(quest);
   }
 
@@ -788,6 +792,9 @@ export class QuestLifecycleService {
         );
       })(),
     ]);
+    if (willLand && project.repositoryProvider === "lore") {
+      await this.landing.armQuestFlow(project.id);
+    }
     return this.questMapper.mapQuestToResource(quest);
   }
 
