@@ -272,13 +272,14 @@ export class CodeBrowserController {
       params: this.repoParams,
       query: codeLocationQuerySchema.extend({
         page: z.integer().min(0).optional(),
+        limit: z.integer().min(1).max(100).optional(),
       }),
       response: codeLogSchema,
     },
     handler: async ({ params, query, user }) => {
       const row = await this.access.repository(params.projectId, user);
-      const { page, ...location } = query;
-      return this.browser.log(row, location, page);
+      const { page, limit, ...location } = query;
+      return this.browser.log(row, location, page, limit);
     },
   });
 

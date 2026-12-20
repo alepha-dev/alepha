@@ -100,6 +100,16 @@ describe("code browser: commits", () => {
     );
     expect(second.more).toBe(false);
 
+    const limited = (
+      await api().getCodeLog.fetch(
+        { params: params(), query: { at: "main", limit: 5 } },
+        as(),
+      )
+    ).data;
+    expect(limited.commits).toHaveLength(5);
+    expect(limited.more).toBe(true);
+    expect(limited.commits[0]?.sha).toBe(docs);
+
     const folder = (
       await api().getCodeLog.fetch(
         { params: params(), query: { ref: "main", path: "docs" } },

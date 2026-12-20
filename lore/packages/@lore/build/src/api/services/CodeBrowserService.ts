@@ -472,13 +472,17 @@ export class CodeBrowserService {
     repository: CodeRepository,
     location: Location,
     page = 0,
+    pageSize?: number,
   ): Promise<Infer<typeof codeLogSchema>> {
     const { revision, path } = await this.locate(repository, location);
     if (!(await this.index.find(repository.id, revision.sha))) {
       await this.indexJobs.start(repository.id);
       return { revision, path, commits: [], page, more: false, indexing: true };
     }
-    const limit = CodeBrowserService.LOG_PAGE;
+    const limit = Math.min(
+      Math.max(1, pageSize ?? CodeBrowserService.LOG_PAGE),
+      100,
+    );
     const { commits, more } = await this.index.log(
       repository.id,
       revision.sha,
