@@ -27,6 +27,9 @@ const BotDialogEditForm = (props: BotDialogEditFormProps) => {
   const initialAccountValue = props.agent.agent
     ? `${HOST_AGENT_PREFIX}${props.agent.agent}`
     : (props.agent.agentAccountName ?? props.agent.agentAccountId ?? null);
+  // A built-in is saved by its handle (#E240): its first edit stores the
+  // project's override.
+  const builtin = props.agent.builtin ? props.agent : undefined;
   const form = useActionForm(api.updateBot, {
     id: "bot-edit",
     schema: botBodySchema.partial(),
@@ -39,7 +42,9 @@ const BotDialogEditForm = (props: BotDialogEditFormProps) => {
       host: props.agent.hostSlug ?? props.agent.hostId ?? null,
       agentAccount: initialAccountValue,
       model: props.agent.model ?? null,
-      source: props.agent.source ?? (hasRepo ? "read" : "none"),
+      ...(builtin?.mode === "job"
+        ? {}
+        : { source: props.agent.source ?? (hasRepo ? "read" : "none") }),
       tools: props.agent.tools ?? [],
     },
     onSuccess: () => props.onSaved(),
@@ -51,6 +56,7 @@ const BotDialogEditForm = (props: BotDialogEditFormProps) => {
       form={form}
       input={form.input}
       title={props.agent.handle}
+      {...(builtin ? { builtin } : {})}
       tools={props.tools}
       onClose={props.onClose}
     />

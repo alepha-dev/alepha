@@ -57,7 +57,7 @@ export class ChatAssistantController {
     path: "/projects/:projectId/chat/assistant/conversations",
     use: [this.ownsMember()],
     description:
-      'The caller\'s float / Agents conversations in this project with Lore, a picked project agent, or project-shared `Job` sessions (`agentId: "job"`), pinned first then newest activity first.',
+      'The caller\'s float / Agents conversations in this project with Lore, a picked project agent, or the project-shared sessions of a job-mode bot (`agentId: "job"` or another registered job-mode bot handle), pinned first then newest activity first.',
     schema: {
       params: z.object({ projectId: z.integer() }),
       query: z.object({

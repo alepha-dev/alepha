@@ -1,6 +1,8 @@
 import {
   AgentAccountService,
   type AgentHostRef,
+  type BuiltinBotOverride,
+  BuiltinBotRegistry,
   HostJobs,
   ProjectSecurityService,
 } from "@lore/core/api";
@@ -19,7 +21,7 @@ import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 import { NotFoundError } from "alepha/server";
 
-import type { Bot } from "../entities/bots.ts";
+import { type Bot, bots } from "../entities/bots.ts";
 import type { BotSource } from "../schemas/botResourceSchema.ts";
 
 /**
@@ -60,6 +62,13 @@ export interface BotEngineResolved {
    * `AgentJobs.start` so it skips a duplicate repository lookup (#Q5607).
    */
   repository: string | null;
+  /**
+   * `@lore`'s playbook and tools as the project overrode them in Settings >
+   * Bots (#E240), or the registry's defaults: absent for a project bot,
+   * whose row carries its own.
+   */
+  playbook?: string;
+  tools?: string[];
 }
 
 /**
@@ -81,8 +90,35 @@ export type BotEngineResult = BotEngineResolved | BotEngineRefusal;
  */
 export class BotEngine {
   protected readonly projects = $repository(projects);
+  protected readonly bots = $repository(bots);
+  protected readonly builtinBots = $inject(BuiltinBotRegistry);
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly agentAccounts = $inject(AgentAccountService);
+
+  constructor() {
+    // Where Prompts reads a job-mode bot's override (#E240): the `bots` rows
+    // are Chat's, and Prompts never imports Chat.
+    this.builtinBots.registerOverrides(async (projectId, handle) => {
+      const row = await this.builtinOverride(projectId, handle);
+      return row ? BotEngine.overrideOf(row) : undefined;
+    });
+  }
+
+  /**
+   * A built-in's override row as the run reads it (#E240): only what the
+   * project set.
+   */
+  public static overrideOf(row: Bot): BuiltinBotOverride {
+    return {
+      ...(row.hostId ? { hostId: row.hostId } : {}),
+      ...(row.agentAccountId ? { agentAccountId: row.agentAccountId } : {}),
+      ...(row.agent ? { agent: row.agent } : {}),
+      ...(row.model ? { model: row.model } : {}),
+      ...(row.source ? { source: row.source } : {}),
+      ...(row.prePrompt.trim() ? { playbook: row.prePrompt } : {}),
+      ...(row.tools?.length ? { tools: row.tools } : {}),
+    };
+  }
 
   /**
    * Default source mode for a bot or `@lore`: `read` when the project
@@ -107,10 +143,54 @@ export class BotEngine {
   }
 
   /**
+   * The project's override row of the built-in `handle` (#E240), or none
+   * while it keeps the defaults.
+   */
+  public async builtinOverride(
+    projectId: number,
+    handle: string,
+  ): Promise<Bot | undefined> {
+    return this.bots.findOne({
+      where: {
+        projectId: { eq: projectId },
+        handle: { eq: handle },
+        builtin: { eq: true },
+      },
+    });
+  }
+
+  /**
    * Resolves the host engine for a project's `@lore` (`agent` omitted) or for
-   * a specific `bots` row.
+   * a specific `bots` row. `@lore` takes its project override (#E240) where
+   * a project bot takes its row: host, account, model, source, playbook and
+   * tools.
    */
   public async of(
+    projectId: number,
+    bot?: Pick<
+      Bot,
+      "hostId" | "agentAccountId" | "agent" | "model" | "source"
+    > | null,
+  ): Promise<BotEngineResult> {
+    if (bot) return this.resolve(projectId, bot);
+    const handle = BuiltinBotRegistry.LORE;
+    const override = await this.builtinOverride(projectId, handle);
+    const result = await this.resolve(projectId, override);
+    if (!result.ok) return result;
+    const defaults = this.builtinBots.get(handle);
+    const playbook =
+      override?.prePrompt?.trim() || defaults?.defaultPlaybook?.trim();
+    const tools = override?.tools?.length
+      ? override.tools
+      : defaults?.defaultTools;
+    return {
+      ...result,
+      ...(playbook ? { playbook } : {}),
+      ...(tools?.length ? { tools } : {}),
+    };
+  }
+
+  protected async resolve(
     projectId: number,
     agent?: Pick<
       Bot,

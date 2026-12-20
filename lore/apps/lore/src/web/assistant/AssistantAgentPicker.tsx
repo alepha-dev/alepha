@@ -2,8 +2,10 @@ import {
   Button,
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   Tooltip,
   TooltipContent,
@@ -14,10 +16,15 @@ import { useI18n } from "alepha/react/i18n";
 import { ChevronsUpDown } from "lucide-react";
 
 import AssistantAgentPickerSelect from "./AssistantAgentPickerSelect.tsx";
-import { type AssistantAgent, JOB_AGENT_ID } from "./useAssistantAgents.ts";
+import type { AssistantAgent } from "./useAssistantAgents.ts";
 
 export interface AssistantAgentPickerProps {
   agents: AssistantAgent[];
+  /**
+   * The job-mode built-ins (#E240), `Job` first: listed after the
+   * interactive bots when `showJob` is set.
+   */
+  jobAgents?: AssistantAgent[];
   /**
    * The agent picked, `undefined` for Lore.
    */
@@ -35,27 +42,30 @@ export interface AssistantAgentPickerProps {
    */
   showLore?: boolean;
   /**
-   * Show the built-in `Job` bot (Agents mode when `prompts` + `machine:read`;
+   * Show the job-mode bots (Agents mode when `prompts` + `machine:read`;
    * excluded from the floating `AiChatFloat` card per #E236 Review Decision 5).
    */
   showJob?: boolean;
 }
 
 /**
- * Who the assistant's panel talks to (#Q4827, #Q5610), in its header: Lore,
- * then the project's bots, each with its picture. Picking one starts a
- * new conversation with it.
+ * Who the assistant's panel talks to (#Q4827, #Q5610), in its header: the
+ * interactive bots first (Lore, then the project's bots), then the
+ * job-backed ones (#E240), each with its picture. Picking one starts a new
+ * conversation with it.
  */
 const AssistantAgentPicker = (props: AssistantAgentPickerProps) => {
   const { tr } = useI18n();
   const label = tr("assistant.agent.pick");
   const showLore = props.showLore !== false;
   const showJob = Boolean(props.showJob);
+  const jobAgents = showJob ? (props.jobAgents ?? []) : [];
 
   if (props.variant === "button") {
     return (
       <AssistantAgentPickerSelect
         agents={props.agents}
+        jobAgents={jobAgents}
         selected={props.selected}
         showLore={showLore}
         showJob={showJob}
@@ -106,20 +116,6 @@ const AssistantAgentPicker = (props: AssistantAgentPickerProps) => {
               {tr("assistant.title")}
             </DropdownMenuRadioItem>
           )}
-          {showJob && (
-            <DropdownMenuRadioItem
-              value={JOB_AGENT_ID}
-              data-testid="assistant-agent-job"
-              className="gap-2"
-            >
-              <BotAvatar
-                name={tr("assistant.job.title")}
-                builtin="job"
-                className="size-4 rounded-[4px]"
-              />
-              {tr("assistant.job.title")}
-            </DropdownMenuRadioItem>
-          )}
           {showLore &&
             props.agents.map((agent) => (
               <DropdownMenuRadioItem
@@ -136,6 +132,35 @@ const AssistantAgentPicker = (props: AssistantAgentPickerProps) => {
                 {agent.name}
               </DropdownMenuRadioItem>
             ))}
+          {jobAgents.length > 0 && (
+            <>
+              {showLore && <DropdownMenuSeparator />}
+              <DropdownMenuLabel>
+                {tr("assistant.agent.jobGroup")}
+              </DropdownMenuLabel>
+              {jobAgents.map((agent) => (
+                <DropdownMenuRadioItem
+                  key={agent.id}
+                  value={agent.id}
+                  data-testid={
+                    agent.id === "job"
+                      ? "assistant-agent-job"
+                      : "assistant-agent-job-bot"
+                  }
+                  className="gap-2"
+                >
+                  <BotAvatar
+                    name={agent.name}
+                    builtin={agent.builtin ?? agent.id}
+                    icon={agent.icon}
+                    tone={agent.tone}
+                    className="size-4 rounded-[4px]"
+                  />
+                  {agent.name}
+                </DropdownMenuRadioItem>
+              ))}
+            </>
+          )}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>

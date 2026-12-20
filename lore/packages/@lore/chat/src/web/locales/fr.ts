@@ -187,6 +187,15 @@ export default {
     "Ses réponses passées restent affichées avec son nom et son avatar, et son identifiant est libéré pour un autre bot.",
   "chat.bots.deleteConfirm": "Supprimer le bot",
   "chat.bots.deleted": "Bot supprimé",
+  "chat.bots.reset": "Rétablir les valeurs par défaut",
+  "chat.bots.resetTitle": "Rétablir @$1 par défaut ?",
+  "chat.bots.resetDescription":
+    "Son hôte, son compte, son modèle, son mode opératoire et ses outils reviennent aux valeurs par défaut du projet et de Lore.",
+  "chat.bots.resetConfirm": "Rétablir",
+  "chat.bots.resetDone": "Bot rétabli par défaut",
+  "chat.bots.overridden": "modifié",
+  "chat.bots.form.builtinHandleHint":
+    "Un bot intégré garde son identifiant et son nom : changez plutôt comment il s'exécute ci-dessous.",
   "chat.bots.filter.search": "Rechercher des bots...",
   "chat.bots.filter.kind": "Type",
   "chat.bots.filter.kind.builtin": "Intégré",

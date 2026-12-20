@@ -19,6 +19,7 @@ export default {
   "assistant.welcome": "Demandez à $1 tout ce qui concerne ce projet.",
   "assistant.placeholderAgent": "Demandez à $1",
   "assistant.agent.pick": "Choisir qui répond",
+  "assistant.agent.jobGroup": "Bots de tâches",
   "assistant.float": "Passer en fenêtre flottante",
   "assistant.quote.action": "Citer",
   "assistant.quote.chip": "Citation",

@@ -23,6 +23,7 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 
 import { AppI18n } from "../AppI18n.ts";
 import JobPromptLauncher from "./JobPromptLauncher.tsx";
+import type { AssistantAgent } from "./useAssistantAgents.ts";
 
 const makePrompt = (
   overrides: Partial<PromptResource> & { name: string; title: string },
@@ -67,6 +68,7 @@ describe("JobPromptLauncher (#Q5655)", () => {
     prompts: PromptResource[];
     hosts?: typeof HOSTS_RESPONSE;
     onStarted?: (roomId: string) => void;
+    bot?: AssistantAgent;
     onRunPrompt?: (
       name: string,
       body: Record<string, unknown>,
@@ -126,6 +128,7 @@ describe("JobPromptLauncher (#Q5655)", () => {
           <JobPromptLauncher
             projectId={1}
             projectSlug="acme"
+            {...(options.bot ? { bot: options.bot } : {})}
             onStarted={options.onStarted ?? (() => {})}
           />
           <Toaster />
@@ -302,5 +305,51 @@ describe("JobPromptLauncher (#Q5655)", () => {
     expect(
       await emptyView.findByTestId("job-prompt-launcher-empty"),
     ).toBeTruthy();
+  });
+  it("lists a job-mode bot's own prompts under it, and every prompt naming no bot under Job (#E240)", async ({
+    expect,
+  }) => {
+    const prompts = [
+      makePrompt({ name: "work-quest", title: "Work a quest" }),
+      makePrompt({
+        name: "review-pr",
+        title: "Review a pull request",
+        bot: "reviewer",
+      }),
+      makePrompt({ name: "my-own", title: "My own prompt", builtin: false }),
+    ];
+
+    const asJob = await mount({ prompts });
+    await waitFor(() =>
+      expect(asJob.getByTestId("job-prompt-option-work-quest")).toBeTruthy(),
+    );
+    expect(asJob.getByTestId("job-prompt-option-my-own")).toBeTruthy();
+    expect(asJob.queryByTestId("job-prompt-option-review-pr")).toBeNull();
+    expect(
+      asJob.getByTestId("job-prompt-launcher-bot").getAttribute("data-bot"),
+    ).toBe("job");
+    cleanup();
+    await alepha?.stop();
+
+    const asReviewer = await mount({
+      prompts,
+      bot: {
+        id: "reviewer",
+        name: "Reviewer",
+        builtin: "reviewer",
+        mode: "job",
+        icon: "eye",
+      },
+    });
+    await waitFor(() =>
+      expect(
+        asReviewer.getByTestId("job-prompt-option-review-pr"),
+      ).toBeTruthy(),
+    );
+    expect(asReviewer.queryByTestId("job-prompt-option-work-quest")).toBeNull();
+    expect(asReviewer.queryByTestId("job-prompt-option-my-own")).toBeNull();
+    expect(asReviewer.getByTestId("job-prompt-launcher-bot").textContent).toBe(
+      "Reviewer",
+    );
   });
 });

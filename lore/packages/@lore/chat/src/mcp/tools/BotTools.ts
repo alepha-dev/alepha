@@ -1,4 +1,5 @@
 import { ProjectTools } from "@lore/core/mcp";
+import { BUILTIN_BOT_MODES } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { $tool } from "alepha/mcp";
 import { NotFoundError } from "alepha/server";
@@ -11,7 +12,7 @@ import {
 
 /**
  * A project's bots from an agent (#E170, #Q4200): list, read, create, edit
- * and delete them. Each pairs with a `lore bot ...` command, which also
+ * and delete them, and reset a built-in to its defaults (#E240). Each pairs with a `lore bot ...` command, which also
  * uploads a bot's avatar: MCP carries no file.
  *
  * They call `BotController`'s actions, so its gates are theirs: reading is
@@ -36,6 +37,8 @@ export class BotTools {
     handle: z.text(),
     name: z.text(),
     builtin: z.boolean(),
+    mode: z.enum(BUILTIN_BOT_MODES).optional(),
+    overridden: z.boolean().optional(),
     host_id: z.uuid().optional(),
     host: z.text().optional(),
     agent_account_id: z.uuid().optional(),
@@ -55,7 +58,7 @@ export class BotTools {
 
   bot_list = $tool({
     description:
-      "List the project's bots a message can mention: the built-in `lore` (when AI is on) and the project's own, each with its handle, name, model (none means the instance default) and the tools it declares (none means every tool the member who mentions it may be offered). `enabled` is false when AI is off: no bot answers then. `tools` is every tool name a bot may declare.",
+      "List the project's bots: the built-ins (`lore` when AI is on; `job` and the other job-mode bots, which run prompts as agent jobs and are never mentioned, when the project has their capability; `overridden` when the project changed one) and the project's own, each with its handle, name, model (none means the instance default) and the tools it declares (none means every tool the member who mentions it may be offered). `enabled` is false when AI is off: no bot answers then. `tools` is every tool name a bot may declare.",
     title: "List bots",
     annotations: { readOnlyHint: true },
     schema: {
@@ -166,7 +169,7 @@ export class BotTools {
 
   bot_update = $tool({
     description:
-      "Edit a bot by its handle (needs bot:manage): only the fields given change. `new_handle` renames what members mention; `host`, `agent_account`, or `model` set to an empty string goes back to the default; `source` is `read` or `none`; `tools` REPLACES the tools it declares, and an empty list goes back to every tool the member may be offered. The avatar changes with `lore bot update --avatar <image>` or `--no-avatar`.",
+      "Edit a bot by its handle (needs bot:manage): only the fields given change. A built-in (`lore`, `job`, ...) keeps its handle, name and icon: editing it stores the project's override of its host, agent account, model, playbook (`pre_prompt`) and tools, which bot_reset deletes. `new_handle` renames what members mention; `host`, `agent_account`, or `model` set to an empty string goes back to the default; `source` is `read` or `none`; `tools` REPLACES the tools it declares, and an empty list goes back to every tool the member may be offered. The avatar changes with `lore bot update --avatar <image>` or `--no-avatar`.",
     title: "Edit a bot",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
@@ -240,7 +243,7 @@ export class BotTools {
 
   bot_delete = $tool({
     description:
-      "Delete a bot by its handle (needs bot:manage). Its past answers keep showing with its name and avatar, and its handle is free for another bot.",
+      "Delete a bot by its handle (needs bot:manage). Its past answers keep showing with its name and avatar, and its handle is free for another bot. A built-in is never deleted: bot_reset puts it back to its defaults.",
     title: "Delete a bot",
     annotations: { readOnlyHint: false, destructiveHint: true },
     schema: {
@@ -257,11 +260,33 @@ export class BotTools {
     },
   });
 
+  bot_reset = $tool({
+    description:
+      "Reset a built-in bot (`lore`, `job`, ...) to its defaults by its handle (needs bot:manage): the project's override of its host, agent account, model, playbook and tools is deleted. A project bot is refused.",
+    title: "Reset a built-in bot",
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    schema: {
+      params: z.object({
+        handle: z.string().describe("The built-in's handle: `lore`."),
+        ...this.projectParams,
+      }),
+      result: this.botSchema,
+    },
+    handler: async ({ params }) => {
+      const { projectId, botId } = await this.bot(params);
+      return this.toBot(
+        await this.controller.resetBot({ params: { projectId, botId } }),
+      );
+    },
+  });
+
   protected toBot(bot: BotResource) {
     return {
       handle: bot.handle,
       name: bot.name,
       builtin: bot.builtin,
+      ...(bot.mode ? { mode: bot.mode } : {}),
+      ...(bot.builtin ? { overridden: !!bot.overridden } : {}),
       ...(bot.hostId ? { host_id: bot.hostId } : {}),
       ...(bot.hostSlug ? { host: bot.hostSlug } : {}),
       ...(bot.agentAccountId ? { agent_account_id: bot.agentAccountId } : {}),
@@ -275,7 +300,8 @@ export class BotTools {
   }
 
   /**
-   * A project's own bot by its handle; the built-in `lore` is not one.
+   * A bot by its handle: a project's own, or a built-in the project lists
+   * (#E240), addressed by its handle.
    */
   protected async bot(params: {
     handle: string;
@@ -288,7 +314,7 @@ export class BotTools {
     );
     const wanted = params.handle.replace(/^@/, "").toLowerCase();
     const page = await this.controller.listBots({ params: { projectId } });
-    const bot = page.items.find((it) => !it.builtin && it.handle === wanted);
+    const bot = page.items.find((it) => it.handle === wanted);
     if (!bot) {
       throw new NotFoundError(
         `No bot @${wanted} in this project: bot_list gives their handles.`,

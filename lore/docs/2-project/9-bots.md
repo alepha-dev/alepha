@@ -19,8 +19,8 @@ that only the member who asked can approve.
 
 ## Creating a bot
 
-Open **Settings ▸ Bots**. The page lists `@lore`, the built-in
-bot, then the project's own. Every member of the project sees the list, Chat
+Open **Settings ▸ Bots**. The page lists the built-in bots first (see
+[Built-in bots](#built-in-bots)), then the project's own. Every member of the project sees the list, Chat
 on or off; creating,
 editing and deleting bots needs the **Create, edit and delete the project's bots** permission (`bot:manage`), in the **Bots** group of the ranks table.
 
@@ -35,7 +35,7 @@ capability or runs a host-signed-in runner such as Antigravity. The old addresse
 
 | Field                    | What it is                                                                                                                                                                                                                     |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Handle**               | What a message mentions, `jarvis` for `@jarvis`: 2 to 32 lowercase letters, digits and dashes. It cannot be `lore`, another bot's, or a member's handle.                                                                       |
+| **Handle**               | What a message mentions, `jarvis` for `@jarvis`: 2 to 32 lowercase letters, digits and dashes. It cannot be a built-in bot's (`lore`, `job`...), another bot's, or a member's handle.                                          |
 | **Name**                 | How the room shows it: Jarvis.                                                                                                                                                                                                 |
 | **Avatar**               | An image of up to 2 MB. Without one, the bot's initials are drawn on a colour.                                                                                                                                                 |
 | **Agent host**           | Which Agent host runs this bot's sessions. Empty uses the project's default Agent host.                                                                                                                                        |
@@ -47,6 +47,43 @@ capability or runs a host-signed-in runner such as Antigravity. The old addresse
 
 A member who later picks a bot's handle as their own loses to the bot,
 as with `@lore`.
+
+## Built-in bots
+
+Lore ships bots of its own. They are listed with a **built-in** badge, and
+nobody creates or deletes them; each shows only while the project can use it.
+
+- **`@lore`** answers whatever you ask, in the floating assistant, in
+  **Agents** mode and when mentioned in a room. It is drawn as Lore's logo.
+- **`@job`** runs prompts as agent jobs, in **Agents** mode only, when the
+  project has **Prompts** on. Pick it in the agent picker and its launcher
+  lists the prompts it runs: every prompt you wrote, and the built-in prompts
+  that name no other bot. A run is a session every member who can read the
+  project's machines sees; you steer it while it runs and reply to resume it
+  once it ended. It is drawn as a terminal on a grey tile.
+
+Other built-in bots work like `@job`, each with its own prompts and icon, and
+appear when the project has what they need. A job bot never answers a
+mention in a room, and the floating assistant never offers it: the agent
+picker lists the bots you talk to first, then the job bots.
+
+### Changing a built-in bot
+
+The pencil on a built-in bot's row edits how it runs in this project: its
+**Agent host**, **Agent account**, **Model**, **Tools** and playbook (the
+**Persona and playbook** field, which starts from Lore's own when the bot has
+one). Its handle, name and icon stay. The first save keeps the project's
+settings; until then the bot follows the project's defaults and Lore's. A
+changed bot shows a **changed** badge.
+
+What you set is used wherever the bot runs. For a run of a prompt, what the
+run itself names wins, then what the prompt names, then the bot's settings,
+then the project's defaults: picking a model in the run dialog still beats the
+bot's model.
+
+**Reset to defaults**, on the row of a changed built-in bot, deletes the
+project's settings for it after asking: it follows the project's defaults and
+Lore's again. A built-in bot is never deleted.
 
 ## Code access (`source: read`)
 
@@ -165,7 +202,9 @@ rules and the room context.
 
 The pencil on a bot's row edits it; a new name or avatar shows on its past
 answers too. The bin deletes it after asking: its past answers keep showing
-with its name and avatar, and its handle is free for another bot.
+with its name and avatar, and its handle is free for another bot. A built-in
+bot has **Reset to defaults** instead (see
+[Changing a built-in bot](#changing-a-built-in-bot)).
 
 ## Ranks
 
@@ -183,8 +222,10 @@ See [Members](/lore/docs/project-members).
 ## From the command line
 
 `lore bot list`, `lore bot get <handle>`, `lore bot create`,
-`lore bot update <handle>` and `lore bot delete <handle>` do what the page
-does. The playbook comes
+`lore bot update <handle>`, `lore bot delete <handle>` and
+`lore bot reset <handle>` do what the page does: `update` on a built-in
+bot's handle (`lore bot update lore --model ...`) changes it for the project,
+and `reset` puts it back to its defaults. The playbook comes
 from `--pre-prompt`: inline, `@playbook.md` for a file, or `@-` for stdin;
 `--avatar <image>` uploads an avatar and `--no-avatar` removes it. `--host`,
 `--agent-account`, `--model` and `--source read|none` choose where and how the
@@ -200,8 +241,8 @@ See the [CLI reference](/lore/docs/reference-cli).
 
 ## From an agent
 
-Over MCP, `bot_list`, `bot_get`, `bot_create`, `bot_update` and `bot_delete`
-do the same, the avatar aside,
+Over MCP, `bot_list`, `bot_get`, `bot_create`, `bot_update`, `bot_delete`
+and `bot_reset` do the same, the avatar aside,
 which only the command line uploads. `host`, `agent_account`, `model`, `source`
 and `tools` configure where the bot runs and which tools it uses. A message
 sent with `chat_message_send` that mentions a bot starts it, as from the

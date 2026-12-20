@@ -23,6 +23,8 @@ import {
   Wrench,
 } from "lucide-react";
 
+import type { BotResource } from "../../../../api/schemas/botResourceSchema.ts";
+import BotAvatar from "../BotAvatar.tsx";
 import BotAvatarUpload from "./BotAvatarUpload.tsx";
 import BotDialogPrePromptEditor from "./BotDialogPrePromptEditor.tsx";
 
@@ -50,6 +52,13 @@ export interface BotDialogAgentFormProps {
    * The handle being edited, none when creating.
    */
   title: string | undefined;
+  /**
+   * The built-in being edited (#E240): its handle and name are read-only,
+   * it shows its icon instead of an avatar upload, and a job-mode one
+   * offers every agent (not only chat-capable ones) and no source, which
+   * its prompts choose.
+   */
+  builtin?: Pick<BotResource, "handle" | "name" | "mode" | "icon" | "tone">;
   onClose: () => void;
 }
 
@@ -61,6 +70,9 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
   const { loading } = useFormState(props.form, ["loading"]);
   const values = useFormValues(props.form as never) as Record<string, unknown>;
   const defaults = useAgentRunDefaults(props.projectId, true);
+  // A job-mode built-in runs agent jobs, not chat sessions (#E240).
+  const jobMode = props.builtin?.mode === "job";
+  const runsHere = (agent: string) => jobMode || agentSupportsChat(agent);
 
   const selectedHost = typeof values.host === "string" ? values.host : "";
   const selectedAccount =
@@ -70,7 +82,7 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
     typeof values.source === "string" ? values.source : undefined;
 
   const chatHosts = (defaults.hosts ?? []).filter(
-    (host) => host.maxChatJobs != null,
+    (host) => jobMode || host.maxChatJobs != null,
   );
   const hostItems = [
     ...chatHosts.map((host) => ({ value: host.slug, label: host.slug })),
@@ -90,9 +102,9 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
         tool.kind === "agent" &&
         tool.found &&
         !tool.error &&
-        tool.messages &&
+        (jobMode || tool.messages) &&
         tool.signedIn !== false &&
-        agentSupportsChat(tool.name),
+        runsHere(tool.name),
     )
     .map((tool) => ({
       value: `${HOST_AGENT_PREFIX}${tool.name}`,
@@ -100,7 +112,7 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
     }));
 
   const chatAccounts = (defaults.accounts ?? []).filter((account) =>
-    agentSupportsChat(account.agent),
+    runsHere(account.agent),
   );
   const baseAccountItems = [
     ...chatAccounts.map((account) => ({
@@ -184,15 +196,30 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
         data-testid="bot-form-body"
       >
         <div className="flex flex-col gap-4 sm:flex-row sm:items-stretch">
-          <div
-            className="flex shrink-0 flex-col"
-            data-testid="bot-avatar-field"
-          >
-            <BotAvatarUpload
-              input={props.input.avatar}
-              label={tr("chat.bots.form.avatar")}
-            />
-          </div>
+          {props.builtin ? (
+            <div
+              className="flex shrink-0 flex-col items-center justify-center"
+              data-testid="bot-builtin-icon"
+            >
+              <BotAvatar
+                name={props.builtin.name}
+                builtin={props.builtin.handle}
+                icon={props.builtin.icon}
+                tone={props.builtin.tone}
+                className="size-16 rounded-xl"
+              />
+            </div>
+          ) : (
+            <div
+              className="flex shrink-0 flex-col"
+              data-testid="bot-avatar-field"
+            >
+              <BotAvatarUpload
+                input={props.input.avatar}
+                label={tr("chat.bots.form.avatar")}
+              />
+            </div>
+          )}
           <div
             className="flex min-w-0 flex-1 flex-col gap-4"
             data-testid="bot-identity-fields"
@@ -201,8 +228,13 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
               <Control
                 input={props.input.handle}
                 label={tr("chat.bots.form.handle")}
-                description={tr("chat.bots.form.handleHint")}
+                description={
+                  props.builtin
+                    ? tr("chat.bots.form.builtinHandleHint")
+                    : tr("chat.bots.form.handleHint")
+                }
                 icon={AtSign}
+                disabled={!!props.builtin}
               />
             </div>
             <div data-testid="bot-name">
@@ -210,6 +242,7 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
                 input={props.input.name}
                 label={tr("chat.bots.form.name")}
                 icon={Bot}
+                disabled={!!props.builtin}
               />
             </div>
           </div>
@@ -263,23 +296,25 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
               icon={Cpu}
             />
           </div>
-          <div className="flex flex-col gap-1" data-testid="bot-source">
-            <Control
-              input={props.input.source}
-              label={tr("chat.bots.form.source")}
-              select
-              items={sourceItems}
-              icon={FolderGit2}
-            />
-            <p
-              className="text-muted-foreground text-xs"
-              data-testid="bot-source-notice"
-            >
-              {props.hasRepo
-                ? tr("chat.bots.form.sourceHint")
-                : tr("chat.bots.form.sourceNoRepo")}
-            </p>
-          </div>
+          {!jobMode && (
+            <div className="flex flex-col gap-1" data-testid="bot-source">
+              <Control
+                input={props.input.source}
+                label={tr("chat.bots.form.source")}
+                select
+                items={sourceItems}
+                icon={FolderGit2}
+              />
+              <p
+                className="text-muted-foreground text-xs"
+                data-testid="bot-source-notice"
+              >
+                {props.hasRepo
+                  ? tr("chat.bots.form.sourceHint")
+                  : tr("chat.bots.form.sourceNoRepo")}
+              </p>
+            </div>
+          )}
         </div>
         {/* The tools it uses (#Q4430): a multi-select over the assistant's
             own names, empty meaning all of them. */}

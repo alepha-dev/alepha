@@ -39,6 +39,7 @@ export class BotRunner {
             where: {
               projectId: { eq: room.projectId },
               handle: { eq: normalized },
+              builtin: { eq: false },
             },
           });
     if (normalized !== "lore" && !agentRow) {

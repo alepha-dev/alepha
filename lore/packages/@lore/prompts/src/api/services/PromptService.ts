@@ -1,4 +1,5 @@
 import {
+  BuiltinBotRegistry,
   AgentJobs,
   type BuiltinPrompt,
   ChatSkillDirectory,
@@ -56,6 +57,7 @@ export class PromptService {
   protected readonly rows = $repository(prompts);
   protected readonly projects = $repository(projects);
   protected readonly registry = $inject(PromptRegistry);
+  protected readonly builtinBots = $inject(BuiltinBotRegistry);
   protected readonly jobSessions = $inject(JobSessions);
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly roster = $inject(ProjectRoster);
@@ -971,6 +973,11 @@ export class PromptService {
       pins: row?.pins ?? builtin?.pins ?? [],
       ...(builtin?.pinStatuses ? { pinStatuses: builtin.pinStatuses } : {}),
       ...(row?.chatAgent ? { chatAgent: row.chatAgent } : {}),
+      // The job-mode bot that runs it (#E240): a built-in's own, else `job`
+      // (left absent, as for every custom prompt).
+      ...(builtin?.bot && this.builtinBots.isJobBot(builtin.bot)
+        ? { bot: builtin.bot }
+        : {}),
       chatSkill: row?.chatSkill ?? true,
       ...((builtin?.branch ?? row?.branch)
         ? { branch: builtin?.branch ?? row?.branch }

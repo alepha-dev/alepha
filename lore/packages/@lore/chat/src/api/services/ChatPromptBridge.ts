@@ -92,6 +92,7 @@ export class ChatPromptBridge implements ChatRoomPoster {
     const rows = await this.agents.findMany({
       where: {
         projectId: { eq: projectId },
+        builtin: { eq: false },
       },
       orderBy: [{ column: "handle", direction: "asc" }],
     });
@@ -126,6 +127,7 @@ export class ChatPromptBridge implements ChatRoomPoster {
             where: {
               projectId: { eq: input.projectId },
               handle: { eq: wantedHandle },
+              builtin: { eq: false },
             },
           });
     const agentHandle = agentRow?.handle ?? "lore";

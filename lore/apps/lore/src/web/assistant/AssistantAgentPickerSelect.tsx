@@ -8,6 +8,10 @@ import { type AssistantAgent, JOB_AGENT_ID } from "./useAssistantAgents.ts";
 
 export interface AssistantAgentPickerSelectProps {
   agents: AssistantAgent[];
+  /**
+   * The job-mode built-ins (#E240), listed after the interactive bots.
+   */
+  jobAgents?: AssistantAgent[];
   selected?: AssistantAgent;
   showLore?: boolean;
   showJob?: boolean;
@@ -16,7 +20,9 @@ export interface AssistantAgentPickerSelectProps {
 
 /**
  * Full-width minimal `<Control select>` used by `AgentsSidebar` (#Q5610) to
- * switch between Lore, Job (#E236), and the project's bots.
+ * switch between the interactive bots (Lore, then the project's) and the
+ * job-backed ones (`Job` and the other job-mode built-ins, #E236, #E240), in
+ * that order.
  */
 const AssistantAgentPickerSelect = (props: AssistantAgentPickerSelectProps) => {
   const { tr } = useI18n();
@@ -24,9 +30,10 @@ const AssistantAgentPickerSelect = (props: AssistantAgentPickerSelectProps) => {
   const showLore = props.showLore !== false;
   const showJob = Boolean(props.showJob);
   const loreTitle = tr("assistant.title");
-  const jobTitle = tr("assistant.job.title");
+  const jobAgents = showJob ? (props.jobAgents ?? []) : [];
   const selectedValue =
-    props.selected?.id ?? (showLore ? LORE_AGENT_VALUE : JOB_AGENT_ID);
+    props.selected?.id ??
+    (showLore ? LORE_AGENT_VALUE : (jobAgents[0]?.id ?? JOB_AGENT_ID));
 
   const form = useForm(
     {
@@ -61,21 +68,6 @@ const AssistantAgentPickerSelect = (props: AssistantAgentPickerSelectProps) => {
           },
         ]
       : []),
-    ...(showJob
-      ? [
-          {
-            value: JOB_AGENT_ID,
-            label: jobTitle,
-            icon: (
-              <BotAvatar
-                name={jobTitle}
-                builtin="job"
-                className="size-5 shrink-0 rounded-[5px]"
-              />
-            ),
-          },
-        ]
-      : []),
     ...(showLore
       ? props.agents.map((agent) => ({
           value: agent.id,
@@ -89,6 +81,19 @@ const AssistantAgentPickerSelect = (props: AssistantAgentPickerSelectProps) => {
           ),
         }))
       : []),
+    ...jobAgents.map((agent) => ({
+      value: agent.id,
+      label: agent.name,
+      icon: (
+        <BotAvatar
+          name={agent.name}
+          builtin={agent.builtin ?? agent.id}
+          icon={agent.icon}
+          tone={agent.tone}
+          className="size-5 shrink-0 rounded-[5px]"
+        />
+      ),
+    })),
   ];
 
   return (

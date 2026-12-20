@@ -23,3 +23,7 @@ The capability `prompts` (declared in core's `CapabilityRegistry`, off by defaul
 - **Turning it off deletes nothing**: prompts, triggers, pins and jobs stay. `apps/lore/test/prompts-capability.spec.ts` proves off and on.
 
 Core's test fixture (`createTestProject`) turns `prompts` on by default, like the other capabilities; a spec about Prompts off turns it off.
+
+## Bots run prompts
+
+A run belongs to a job-mode bot (#E240): `PromptRunService.run` takes the prompt's `bot` (a built-in's `BuiltinPrompt.bot`; `job` for every other prompt), a continued job's own `host_jobs.bot` before it, and `AgentRunService.run` takes `job` unless its caller names one. The bot's project override (`BuiltinBotRegistry.settingsOf`, the `bots` row Chat keeps) fills the host, account or host agent, and model a run leaves out, after the prompt's own and before the project default (a model of another agent CLI is skipped); its playbook goes into the job's prompt after the preamble marker (`PromptRunService.withPlaybook`), its tools become the job key's `allowedTools`, and `bot` reaches `AgentJobs.start` and `JobSessions.ensureSession`. Agents mode's launcher lists a bot's prompts by `PromptResource.bot`.

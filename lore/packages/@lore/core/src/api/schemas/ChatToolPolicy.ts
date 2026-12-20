@@ -88,6 +88,7 @@ export class ChatToolPolicy {
     app_instance_update: ChatToolPolicy.HOST,
     bot_create: ChatToolPolicy.AGENTS,
     bot_delete: ChatToolPolicy.AGENTS,
+    bot_reset: ChatToolPolicy.AGENTS,
     bot_update: ChatToolPolicy.AGENTS,
     channel_delete: ChatToolPolicy.AGENTS,
     channel_update: ChatToolPolicy.AGENTS,

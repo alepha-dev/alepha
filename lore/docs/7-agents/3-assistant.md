@@ -47,10 +47,13 @@ conversation:
 Agents mode gives longer sessions a dedicated page with its own URL, built on
 two panes beside the project sidebar:
 
-- **Agents sidebar**: lists the two built-in bots — **`Lore`** (for personal
-  interactive chat) and **`Job`** (for project-shared autonomous prompt runs) —
-  plus the project's custom bots, a **+ New session** button (which opens the
-  **Run prompt** launcher when **`Job`** is selected), and your sessions grouped
+- **Agents sidebar**: its agent picker lists the bots you talk to first —
+  **`Lore`** (for personal interactive chat) and the project's custom bots —
+  then the job bots — **`Job`** (for project-shared autonomous prompt runs)
+  and any other [built-in job bot](/lore/docs/project-bots#built-in-bots) the
+  project can use — with a **+ New session** button (which opens the
+  **Run prompt** launcher, listing that job bot's prompts, when a job bot is
+  selected), and your sessions grouped
   into collapsible sections — **Pinned**, **Today**, **Yesterday**, the five
   previous local days, and **Older** (which loads earlier sessions when
   expanded). Each session row shows a live status indicator (`running`,

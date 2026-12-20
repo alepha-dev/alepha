@@ -27,6 +27,12 @@ export interface JobSessionStartInput {
    * reply message in the session room so `ensureSession` does not duplicate it.
    */
   replyMessageId?: string;
+  /**
+   * The job-mode bot that owns the session (#E240): `chat_rooms.agent` and
+   * its answers' `agent`. Absent or not a registered job-mode bot, `job`.
+   * A continuation keeps the room's own.
+   */
+  bot?: string;
 }
 
 export interface JobSessionRef {

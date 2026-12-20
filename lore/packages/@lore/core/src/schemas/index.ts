@@ -446,6 +446,14 @@ export {
 } from "../api/schemas/agentHostToolSignIn.ts";
 export { jobHref } from "../api/schemas/jobHref.ts";
 export {
+  BUILTIN_BOT_MODES,
+  BUILTIN_BOT_TONES,
+  type BuiltinBot,
+  type BuiltinBotMode,
+  type BuiltinBotTone,
+  builtinBotSchema,
+} from "../api/schemas/builtinBotSchema.ts";
+export {
   type PromptResource,
   promptResourceSchema,
 } from "../api/schemas/promptResourceSchema.ts";

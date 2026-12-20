@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import {
+  BuiltinBotRegistry,
   type AgentHostRef,
   AgentJobs,
   HostJobs,
@@ -567,6 +568,14 @@ export class ChatHostSessions {
         trigger,
         user,
         agent: target.agent,
+        // `@lore`'s project override: its playbook and its tools, each
+        // when set (#E240).
+        ...(!target.agent && resolved.playbook
+          ? { playbook: resolved.playbook }
+          : {}),
+        ...(!target.agent && resolved.tools?.length
+          ? { tools: resolved.tools }
+          : {}),
         source: effective.source,
         firstTurn: !session.started,
         prevLastMessageId,
@@ -1156,6 +1165,7 @@ export class ChatHostSessions {
       model?: string;
       source: "read" | "none";
       repository?: string | null;
+      tools?: string[];
     },
     prompt: string,
     startedBy: string,
@@ -1194,7 +1204,17 @@ export class ChatHostSessions {
       chatRoomId: session.roomId,
       chatSessionId: session.sessionId,
       ...(agent?.id ? { chatAgentId: agent.id } : {}),
-      ...(agent?.tools?.length ? { allowedTools: agent.tools } : {}),
+      // A project bot's tools, or `@lore`'s as the project overrode them
+      // (#E240).
+      ...(agent?.tools?.length
+        ? { allowedTools: agent.tools }
+        : !agent && resolved.tools?.length
+          ? { allowedTools: resolved.tools }
+          : {}),
+      // `bot` names a built-in only: a project bot is `chatAgentId`, and its
+      // handle may be one a built-in reserved since (`review`), which must
+      // never earn that built-in's rights (#E240).
+      ...(agent ? {} : { bot: BuiltinBotRegistry.LORE }),
       startedBy,
       // A member's turn, or their answer to a pending call (#Q4917).
       byHand: true,

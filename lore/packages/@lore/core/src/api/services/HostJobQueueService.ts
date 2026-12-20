@@ -159,6 +159,7 @@ export class HostJobQueueService {
       subjectId: request.subjectId,
       ...(request.prompt ? { prompt: request.prompt } : {}),
       ...(request.promptHash ? { promptHash: request.promptHash } : {}),
+      ...(request.bot ? { bot: request.bot } : {}),
       ...(request.args ? { args: request.args } : {}),
       ...(request.cause ? { cause: request.cause } : {}),
       queuedAt: this.state.now(),

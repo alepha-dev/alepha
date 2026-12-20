@@ -293,6 +293,7 @@ export class JobKeyService {
       chatRoomId: scope.chatRoomId,
       chatSessionId: scope.chatSessionId,
       chatAgentId: scope.chatAgentId,
+      ...(job.bot ? { bot: job.bot } : {}),
       allowedTools: scope.allowedTools?.length ? scope.allowedTools : undefined,
       expiresAt: expiresAt.toISOString(),
     });
@@ -390,7 +391,12 @@ export class JobKeyService {
         return;
       }
       payload.tools = payload.tools.filter(
-        (tool) => tool.name !== ChatToolPolicy.MEMORY_TOOL,
+        (tool) =>
+          tool.name !== ChatToolPolicy.MEMORY_TOOL &&
+          // A job-mode bot's declared tools (#E240) narrow its job's list.
+          (!key?.allowedTools?.length ||
+            tool.name === ChatToolPolicy.ATTACHMENT_TOOL ||
+            key.allowedTools.includes(tool.name)),
       );
     },
   });
@@ -528,6 +534,13 @@ export class JobKeyService {
       ) {
         throw new ForbiddenError(`Tool '${name}' is not enabled for this bot`);
       }
+    } else if (
+      key.allowedTools?.length &&
+      name !== ChatToolPolicy.ATTACHMENT_TOOL &&
+      !key.allowedTools.includes(name)
+    ) {
+      // A job-mode bot's declared tools (#E240) bound its job's key too.
+      throw new ForbiddenError(`Tool '${name}' is not enabled for this bot`);
     }
     const named = this.numberOf(args);
     if (

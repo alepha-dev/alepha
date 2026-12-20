@@ -12,7 +12,8 @@ import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 
 /**
  * `lore bot` (#E170, #Q4200): a project's bots from a terminal or a script,
- * the pairs of the `bot_*` tools. It also uploads a bot's avatar
+ * the pairs of the `bot_*` tools, `lore bot reset` for a built-in's
+ * defaults (#E240) included. It also uploads a bot's avatar
  * (`--avatar`), which MCP cannot: MCP carries no file.
  */
 export class BotCommand {
@@ -83,7 +84,7 @@ export class BotCommand {
   public readonly list = $command({
     name: "list",
     description:
-      "The bots a message can mention here: lore and the project's own",
+      "The bots here: the built-ins (lore, job, ...) and the project's own",
     use: [$projectFlag()],
     flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ flags, print }) => {
@@ -108,7 +109,11 @@ export class BotCommand {
         rows.map((bot) => ({
           handle: `@${bot.handle}`,
           title: bot.name,
-          fields: [bot.builtin ? "built-in" : (bot.model ?? "default model")],
+          fields: [
+            bot.builtin
+              ? `built-in${bot.mode === "job" ? " job bot" : ""}${bot.overridden ? ", changed" : ""}`
+              : (bot.model ?? "default model"),
+          ],
         })),
         undefined,
         "No bot here.",
@@ -266,11 +271,32 @@ export class BotCommand {
     },
   });
 
+  public readonly reset = $command({
+    name: "reset",
+    description:
+      "Reset a built-in bot (lore, job, ...) to its defaults (needs bot:manage): its host, account, model, playbook and tools",
+    args: BotCommand.HANDLE_ARG,
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
+    handler: async ({ args, flags, print }) => {
+      const { projectId, botId } = await this.resolveBot(args, flags.project);
+      const bot = await this.api.resetBot({ params: { projectId, botId } });
+      this.render.written(
+        print,
+        flags.output,
+        this.toBot(bot),
+        `Reset @${bot.handle} to its defaults`,
+      );
+    },
+  });
+
   protected toBot(bot: BotResource) {
     return {
       handle: bot.handle,
       name: bot.name,
       builtin: bot.builtin,
+      ...(bot.mode ? { mode: bot.mode } : {}),
+      ...(bot.builtin ? { overridden: !!bot.overridden } : {}),
       ...(bot.hostId ? { host_id: bot.hostId } : {}),
       ...(bot.hostSlug ? { host: bot.hostSlug } : {}),
       ...(bot.agentAccountId ? { agent_account_id: bot.agentAccountId } : {}),
@@ -296,7 +322,8 @@ export class BotCommand {
   }
 
   /**
-   * A project's own bot by its handle; the built-in lore is not one.
+   * A bot by its handle: a project's own, or a built-in the project lists
+   * (#E240).
    */
   protected async resolveBot(
     handle: string,
@@ -305,7 +332,7 @@ export class BotCommand {
     const { projectId } = await this.projects.named(project);
     const wanted = handle.replace(/^@/, "").toLowerCase();
     const page = await this.api.listBots({ params: { projectId } });
-    const bot = page.items.find((it) => !it.builtin && it.handle === wanted);
+    const bot = page.items.find((it) => it.handle === wanted);
     if (!bot) {
       throw new AlephaError(
         `No bot @${wanted} in this project: lore bot list gives their handles.`,
@@ -316,8 +343,16 @@ export class BotCommand {
 
   public readonly bot = $command({
     name: "bot",
-    description: "A project's bots: list, read, create, edit, delete",
-    children: [this.list, this.get, this.create, this.update, this.delete],
+    description:
+      "A project's bots: list, read, create, edit, delete, reset a built-in",
+    children: [
+      this.list,
+      this.get,
+      this.create,
+      this.update,
+      this.delete,
+      this.reset,
+    ],
     handler: async ({ help }) => {
       help();
     },

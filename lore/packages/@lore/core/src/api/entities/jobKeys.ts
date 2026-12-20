@@ -49,6 +49,10 @@ export const jobKeys = $entity({
     chatRoomId: z.uuid().optional(),
     chatSessionId: z.uuid().optional(),
     chatAgentId: z.uuid().optional(),
+    // The bot its job ran as (#E240), copied from `host_jobs.bot` at mint:
+    // every write the key makes knows which bot made it. Nullable with no
+    // default, an `ADD COLUMN`.
+    bot: z.text({ maxLength: 40 }).optional(),
     allowedTools: z.array(z.text()).optional(),
     expiresAt: z.string(),
     revokedAt: z.string().optional(),

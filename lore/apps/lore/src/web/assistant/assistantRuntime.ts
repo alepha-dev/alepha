@@ -20,11 +20,15 @@ export interface AssistantRuntimeSnapshot {
   chatAllowed: boolean;
   jobsAllowed: boolean;
   agents: AssistantAgent[];
+  /**
+   * The job-mode built-ins the caller may pick (#E240), `Job` first.
+   */
+  jobAgents?: AssistantAgent[];
   selectedAgent?: AssistantAgent;
   selectAgent: (agentId: string | undefined) => void;
   /**
    * Syncs the selected agent from a directly loaded conversation (`"lore"`,
-   * `"job"`, or bot UUID) without wiping the conversation in `useAssistantChat`.
+   * a job-mode bot's handle, or bot UUID) without wiping the conversation in `useAssistantChat`.
    */
   syncAgentForConversation: (agentKey: string | undefined) => void;
   chat: UseAssistantChat;

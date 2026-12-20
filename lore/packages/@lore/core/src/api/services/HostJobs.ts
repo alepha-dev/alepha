@@ -120,6 +120,11 @@ export interface HostJobRequest {
    * is read from the runs that share it.
    */
   promptHash?: string;
+  /**
+   * The bot that runs it, by handle (#E240): stamped on `host_jobs.bot` and
+   * on its key's `job_keys.bot`.
+   */
+  bot?: string;
 }
 
 /**
@@ -242,6 +247,10 @@ export interface HostJobSummary {
   input: HostJobInput;
   /** The prompt a run ran, its args, its cause and its reply (#Q4275). */
   prompt?: string;
+  /**
+   * The bot that ran it, by handle (#E240).
+   */
+  bot?: string;
   args?: PromptJobArg[];
   cause?: PromptJobCause;
   result?: string;

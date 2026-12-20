@@ -87,6 +87,11 @@ export const promptResourceSchema = z.object({
    */
   chatAgent: z.text({ maxLength: 40 }).optional(),
   /**
+   * The job-mode bot that runs it, by handle (#E240): a built-in's own
+   * when it names one; absent, `job`, as for every custom prompt.
+   */
+  bot: z.text({ maxLength: 40 }).optional(),
+  /**
    * Whether this prompt is listed as a skill in chat sessions (#Q4901); true
    * by default, false hides it from chat.
    */

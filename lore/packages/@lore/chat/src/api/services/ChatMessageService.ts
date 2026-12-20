@@ -148,6 +148,8 @@ export class ChatMessageService {
         this.agents.findMany({
           where: {
             projectId: { eq: room.projectId },
+            // A built-in's override row (#E240) is not a project bot.
+            builtin: { eq: false },
           },
         }),
       ]);
@@ -662,7 +664,7 @@ export class ChatMessageService {
         WHERE ${member.userId} = ${userId}
           AND ${room.projectId} = ${projectId}
           AND ${room.personalOf} IS NULL
-          AND (${room.agent} IS NULL OR ${room.agent} <> 'job')
+          AND ${room.hostJobId} IS NULL
           AND ${message.deletedAt} IS NULL
           AND (${message.authorId} IS NULL OR ${message.authorId} <> ${member.userId})
         GROUP BY ${member.roomId}, ${member.notifyLevel}
@@ -712,7 +714,7 @@ export class ChatMessageService {
           AND ${member.notifyLevel} <> 'muted'
           AND ${room.projectId} IN (${ids})
           AND ${room.personalOf} IS NULL
-          AND (${room.agent} IS NULL OR ${room.agent} <> 'job')
+          AND ${room.hostJobId} IS NULL
           AND ${message.deletedAt} IS NULL
           AND (${message.authorId} IS NULL OR ${message.authorId} <> ${member.userId})
         GROUP BY ${room.projectId}
@@ -1031,7 +1033,7 @@ export class ChatMessageService {
           const jobMessages = await this.messages.findMany({
             where: {
               roomId: { eq: rawRoom.id },
-              agent: { eq: "job" },
+              agent: { eq: rawRoom.agent ?? "job" },
             },
           });
           sameSession = jobMessages.some(

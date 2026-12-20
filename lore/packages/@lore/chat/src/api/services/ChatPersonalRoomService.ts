@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import {
+  BuiltinBotRegistry,
   HostJobs,
   HostJobService,
   JobSessions,
@@ -102,6 +103,8 @@ export class ChatPersonalRoomService {
 
   public static readonly MAX_HISTORY = 50;
   public static readonly TITLE_LENGTH = 80;
+  public static readonly UUID =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   protected readonly asks = $inject(ChatAskService);
   protected readonly jobSessionService = $inject(JobSessionService);
@@ -118,6 +121,7 @@ export class ChatPersonalRoomService {
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly hostJobService = $inject(HostJobService);
   protected readonly jobSessions = $inject(JobSessions);
+  protected readonly builtinBots = $inject(BuiltinBotRegistry);
   protected readonly preamble = $inject(ChatHostPreamble);
   protected readonly roomService = $inject(ChatRoomService);
   protected readonly messageService = $inject(ChatMessageService);
@@ -254,8 +258,9 @@ export class ChatPersonalRoomService {
     agentId?: string,
     before?: string,
   ): Promise<AssistantConversationPage> {
-    if (agentId === "job") {
-      return this.listJobConversations(projectId, userId, before);
+    // Any job-mode bot's sessions (#E240): `job`'s, or another's.
+    if (agentId && this.builtinBots.isJobBot(agentId)) {
+      return this.listJobConversations(projectId, userId, agentId, before);
     }
     await this.assertBotRead(projectId, userId);
     const agentKey = agentId ?? "lore";
@@ -484,10 +489,10 @@ export class ChatPersonalRoomService {
         await this.assertPromptsMachineRead(projectId, user.id);
         return this.buildJobSessionResource(projectId, raw, user.id);
       }
-    } else if (query.agentId === "job") {
-      await this.assertPromptsMachineRead(projectId, user.id);
+    } else if (query.agentId && this.builtinBots.isJobBot(query.agentId)) {
+      await this.assertPromptsMachineRead(projectId, user.id, query.agentId);
       return {
-        agent: "job",
+        agent: query.agentId,
         model: "default",
         availableModels: [],
         source: "none",
@@ -708,7 +713,7 @@ export class ChatPersonalRoomService {
       wake?: ChatMessageWake;
     },
   ): Promise<AssistantSendResult> {
-    if (input.agentId === "job") {
+    if (input.agentId && this.builtinBots.isJobBot(input.agentId)) {
       throw new BadRequestError(
         "Start a new Job session by running a prompt from the launcher",
       );
@@ -903,13 +908,15 @@ export class ChatPersonalRoomService {
   protected async listJobConversations(
     projectId: number,
     userId: string,
+    bot: string,
     before?: string,
   ): Promise<AssistantConversationPage> {
-    await this.assertPromptsMachineRead(projectId, userId);
+    await this.assertPromptsMachineRead(projectId, userId, bot);
     const baseWhere = {
       projectId: { eq: projectId },
       personalOf: { isNull: true },
-      agent: { eq: "job" },
+      hostJobId: { isNotNull: true },
+      agent: { eq: bot },
     };
 
     const [pinnedRooms, unpinnedPage] = await Promise.all([
@@ -986,7 +993,7 @@ export class ChatPersonalRoomService {
           id: room.id,
           ...(title ? { title } : {}),
           updatedAt: room.updatedAt,
-          agent: "job",
+          agent: room.agent ?? bot,
           // A question the job asked waits on a person (#Q5764).
           status: (waiting.has(room.id)
             ? "paused"
@@ -1309,7 +1316,7 @@ export class ChatPersonalRoomService {
     }
 
     const recentAnswers = await this.messages.findMany({
-      where: { roomId: { eq: room.id }, agent: { eq: "job" } },
+      where: { roomId: { eq: room.id }, agent: { eq: room.agent ?? "job" } },
       orderBy: [{ column: "id", direction: "desc" }],
       limit: 5,
     });
@@ -1340,7 +1347,7 @@ export class ChatPersonalRoomService {
       : undefined;
     if (!job) {
       return {
-        agent: "job",
+        agent: room.agent ?? "job",
         ...(customTitle ? { title: customTitle } : {}),
         model: "default",
         availableModels: [],
@@ -1395,7 +1402,7 @@ export class ChatPersonalRoomService {
     const pokeable = this.hostJobService.pokeable(job, runners?.tools);
 
     return {
-      agent: "job",
+      agent: room.agent ?? "job",
       ...(customTitle ? { title: customTitle } : {}),
       ...(machine?.slug ? { machineSlug: machine.slug } : {}),
       ...(job.input.agent ? { runner: job.input.agent } : {}),
@@ -1489,8 +1496,13 @@ export class ChatPersonalRoomService {
   protected async assertPromptsMachineRead(
     projectId: number,
     userId: string,
+    bot?: string,
   ): Promise<void> {
     await this.projectSecurity.assertCapability(projectId, "prompts");
+    // A job-mode bot whose `needs` the project lacks (#E240) is not there.
+    if (bot && !(await this.builtinBots.usableIn(projectId, bot))) {
+      throw new NotFoundError(`No bot @${bot} in this project`);
+    }
     if (
       !(await this.projectSecurity.holds(projectId, userId, "machine:read"))
     ) {
@@ -1546,10 +1558,14 @@ export class ChatPersonalRoomService {
     projectId: number,
     agentId: string,
   ): Promise<Bot | undefined> {
+    // A built-in's handle is no row id (#E240), and Postgres refuses to
+    // compare one with a uuid column.
+    if (!ChatPersonalRoomService.UUID.test(agentId)) return undefined;
     const row = await this.agents.findOne({
       where: {
         id: { eq: agentId },
         projectId: { eq: projectId },
+        builtin: { eq: false },
       },
     });
     return row ?? undefined;

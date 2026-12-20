@@ -36,7 +36,7 @@ import AssistantReply from "./AssistantReply.tsx";
 import { useAssistantRuntime } from "./assistantRuntime.ts";
 import JobQueuedCard from "./cards/JobQueuedCard.tsx";
 import JobPromptLauncher from "./JobPromptLauncher.tsx";
-import { JOB_AGENT_ID } from "./useAssistantAgents.ts";
+import { isJobAgentId, JOB_AGENT_ID } from "./useAssistantAgents.ts";
 import { useJobChildCards } from "./useJobChildCards.tsx";
 
 export interface AgentsPageProps {
@@ -253,9 +253,15 @@ const AgentsPage = (props: AgentsPageProps) => {
     router,
   ]);
 
+  const jobAgents = runtime?.jobAgents ?? [];
   const isJobSession =
-    selectedAgentId === JOB_AGENT_ID ||
-    effectiveSession?.agent === JOB_AGENT_ID;
+    isJobAgentId(jobAgents, selectedAgentId) ||
+    isJobAgentId(jobAgents, effectiveSession?.agent);
+  // The job-mode bot whose launcher shows (#E240): the one picked, `Job`
+  // by default.
+  const launcherBot =
+    jobAgents.find((agent) => agent.id === selectedAgentId) ??
+    jobAgents.find((agent) => agent.id === JOB_AGENT_ID);
   const primaryHostJobId =
     effectiveSession?.hostJob?.id ?? effectiveSession?.jobId ?? "";
   const chatMessages = runtime?.chat.messages;
@@ -510,6 +516,7 @@ const AgentsPage = (props: AgentsPageProps) => {
           <JobPromptLauncher
             projectId={projectId}
             projectSlug={projectSlug}
+            bot={launcherBot}
             onStarted={(roomId) => {
               runtime.onOpenConversation(roomId);
               if (projectSlug) {

@@ -10,10 +10,17 @@ import { Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import JobPromptLauncherCard from "./JobPromptLauncherCard.tsx";
+import { type AssistantAgent, JOB_AGENT_ID } from "./useAssistantAgents.ts";
 
 export interface JobPromptLauncherProps {
   projectId: number;
   projectSlug: string;
+  /**
+   * The job-mode bot picked (#E240): the launcher lists the prompts it
+   * runs, a prompt naming no bot (every custom one included) under `Job`.
+   * Absent, `Job`.
+   */
+  bot?: AssistantAgent;
   onStarted: (roomId: string) => void;
 }
 
@@ -22,11 +29,15 @@ export interface JobPromptLauncherProps {
  * built-in `Job` bot is selected (#E236, redesigned in #Q5655). Uses a
  * full-width outer scroll container with safe `my-auto` vertical centering so
  * tall prompt catalogs never clip above `scrollTop = 0`, equal-height cards,
- * quick search filtering, and Custom / Built-in grouping.
+ * quick search filtering, and Custom / Built-in grouping. Shows the prompts
+ * of the job-mode bot picked (#E240): `bot` on the prompt, `job` when it
+ * names none.
  */
 const JobPromptLauncher = (props: JobPromptLauncherProps) => {
   const { tr } = useI18n();
   const { can } = useRank();
+  const botHandle = props.bot?.id ?? JOB_AGENT_ID;
+  const botName = props.bot?.name ?? tr("assistant.job.title");
   const api = useClient<PromptController>();
   const queries = useQueryClient();
   const toaster = useToast();
@@ -82,7 +93,11 @@ const JobPromptLauncher = (props: JobPromptLauncherProps) => {
           body,
         });
         setSelected(undefined);
-        queries.invalidate(["assistant-conversations", props.projectId, "job"]);
+        queries.invalidate([
+          "assistant-conversations",
+          props.projectId,
+          botHandle,
+        ]);
         if (res.roomId) {
           props.onStarted(res.roomId);
           return;
@@ -92,14 +107,17 @@ const JobPromptLauncher = (props: JobPromptLauncherProps) => {
         }
       },
     },
-    [api, props.projectId, props.onStarted, queries, toaster, tr],
+    [api, props.projectId, props.onStarted, queries, toaster, tr, botHandle],
   );
 
   const hosts = hostsQuery.data?.hosts ?? [];
   const agents = hostsQuery.data?.agents ?? [];
   const runnable = useMemo(
-    () => (promptsQuery.data?.items ?? []).filter((p) => can(p.permission)),
-    [promptsQuery.data?.items, can],
+    () =>
+      (promptsQuery.data?.items ?? []).filter(
+        (p) => can(p.permission) && (p.bot ?? JOB_AGENT_ID) === botHandle,
+      ),
+    [promptsQuery.data?.items, can, botHandle],
   );
 
   const normalizedQuery = search.trim().toLowerCase();
@@ -136,13 +154,19 @@ const JobPromptLauncher = (props: JobPromptLauncherProps) => {
         <div className="my-auto flex w-full flex-col gap-6">
           <div className="flex flex-col items-center gap-3 text-center">
             <BotAvatar
-              name={tr("assistant.job.title")}
-              builtin="job"
+              name={botName}
+              builtin={props.bot?.builtin ?? botHandle}
+              icon={props.bot?.icon}
+              tone={props.bot?.tone}
               className="size-12 rounded-xl"
             />
             <div className="space-y-1">
-              <h3 className="text-lg font-semibold tracking-tight">
-                {tr("assistant.job.title")}
+              <h3
+                className="text-lg font-semibold tracking-tight"
+                data-testid="job-prompt-launcher-bot"
+                data-bot={botHandle}
+              >
+                {botName}
               </h3>
               <p className="text-muted-foreground max-w-md text-sm">
                 {tr("assistant.job.launcherSubtitle")}

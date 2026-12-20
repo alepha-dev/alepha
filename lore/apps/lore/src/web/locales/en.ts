@@ -19,6 +19,7 @@ export default {
   "assistant.welcome": "Ask $1 anything about this project.",
   "assistant.placeholderAgent": "Ask $1",
   "assistant.agent.pick": "Choose who answers",
+  "assistant.agent.jobGroup": "Job bots",
   "assistant.float": "Float over project",
   "assistant.quote.action": "Quote",
   "assistant.quote.chip": "Quoting",

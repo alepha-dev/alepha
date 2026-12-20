@@ -49,7 +49,7 @@ import {
   readSessionGroupOpenState,
   writeSessionGroupOpenState,
 } from "./groupAgentSessions.ts";
-import { JOB_AGENT_ID } from "./useAssistantAgents.ts";
+import { DEFAULT_JOB_AGENT, isJobAgentId } from "./useAssistantAgents.ts";
 
 interface AssistantConversationsPage {
   items: AgentSessionListItem[];
@@ -83,10 +83,15 @@ const AgentsSidebar = () => {
   const agents = runtime?.agents ?? [];
   const chatAllowed = runtime?.chatAllowed ?? true;
   const jobsAllowed = runtime?.jobsAllowed ?? false;
-  const isJobSelected = selectedAgent?.id === JOB_AGENT_ID;
+  const jobAgents = !jobsAllowed
+    ? []
+    : runtime?.jobAgents?.length
+      ? runtime.jobAgents
+      : [DEFAULT_JOB_AGENT];
+  const isJobSelected = isJobAgentId(jobAgents, selectedAgent?.id);
   const canRename = !isJobSelected || canInProject(project, "machine:update");
   const selectableBotCount =
-    (chatAllowed ? 1 + agents.length : 0) + (jobsAllowed ? 1 : 0);
+    (chatAllowed ? 1 + agents.length : 0) + jobAgents.length;
   const currentConversationId = runtime?.chat.conversationId;
   const chatError = runtime?.chat.error;
   const [pendingOpen, setPendingOpen] = useState<{
@@ -707,7 +712,7 @@ const AgentsSidebar = () => {
   };
 
   const agentName = isJobSelected
-    ? tr("assistant.job.title")
+    ? (selectedAgent?.name ?? tr("assistant.job.title"))
     : (selectedAgent?.name ?? tr("assistant.title", { default: "Lore" }));
 
   const handleSelectAgent = (agentId: string | undefined) => {
@@ -958,6 +963,7 @@ const AgentsSidebar = () => {
             <AssistantAgentPicker
               variant="button"
               agents={agents}
+              jobAgents={jobAgents}
               selected={selectedAgent}
               showLore={chatAllowed}
               showJob={jobsAllowed}
@@ -975,6 +981,8 @@ const AgentsSidebar = () => {
                   selectedAgent?.builtin ??
                   (!selectedAgent ? "lore" : undefined)
                 }
+                icon={selectedAgent?.icon}
+                tone={selectedAgent?.tone}
                 className="size-5 rounded-[5px]"
               />
               <span className="truncate text-sm font-medium">{agentName}</span>

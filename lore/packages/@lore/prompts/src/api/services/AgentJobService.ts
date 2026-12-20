@@ -254,6 +254,7 @@ export class AgentJobService {
       ...(request.byHand && !parent ? { byHand: true } : {}),
       subjectType: request.subjectType,
       subjectId: request.subjectId,
+      ...(request.bot ? { bot: request.bot } : {}),
       ...(request.record
         ? {
             prompt: request.record.prompt,

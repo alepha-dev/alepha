@@ -558,6 +558,7 @@ export class HostJobStateService {
       endedAt: job.endedAt,
       input: job.input,
       ...(job.prompt ? { prompt: job.prompt } : {}),
+      ...(job.bot ? { bot: job.bot } : {}),
       ...(job.args ? { args: job.args } : {}),
       ...(job.cause ? { cause: job.cause } : {}),
       ...(job.result === undefined || job.result === null

@@ -498,6 +498,8 @@ const ChatPage = () => {
     [agentsApi, projectId],
   );
   const agents = offeredAgents(agentPage);
+  // A job-mode built-in (#E240) is never a room's bot.
+  const roomBots = agentPage?.items.filter((bot) => bot.mode !== "job");
   const agentLabels = Object.fromEntries(
     agents.map((agent) => [agent.handle, agent.label]),
   );
@@ -586,7 +588,7 @@ const ChatPage = () => {
       }}
       onReact={(message, emoji) => void react.run(message, emoji)}
       agentLabels={agentLabels}
-      bots={agentPage?.items}
+      bots={roomBots}
       deciding={deciding}
       onDecide={(message, decision) => {
         setDeciding(message.id);
@@ -637,7 +639,7 @@ const ChatPage = () => {
         members={memberPage?.items ?? []}
         agents={memberPage?.agents ?? []}
         agentLabels={agentLabels}
-        bots={agentPage?.items}
+        bots={roomBots}
         onClose={() => {
           referencePanel.close();
           inspector.setOpen(false);

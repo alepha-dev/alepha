@@ -1,3 +1,8 @@
+import {
+  BUILTIN_BOT_MODES,
+  BUILTIN_BOT_TONES,
+  CAPABILITY_KEYS,
+} from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
 /**
@@ -9,8 +14,9 @@ export const BOT_SOURCES = ["read", "none"] as const;
 export type BotSource = (typeof BOT_SOURCES)[number];
 
 /**
- * A bot as the API answers it (#E170): the built-in `lore` (id and
- * handle `lore`, `builtin`) or one of the project's own.
+ * A bot as the API answers it (#E170): a built-in registered on core's
+ * `BuiltinBotRegistry` (id and handle its handle, `builtin`, with its
+ * `mode`, `icon`, `tone` and `needs`, #E240) or one of the project's own.
  */
 export const botResourceSchema = z.object({
   /**
@@ -20,6 +26,32 @@ export const botResourceSchema = z.object({
   handle: z.text(),
   name: z.text(),
   builtin: z.boolean(),
+  /**
+   * A built-in's mode (#E240): `interactive` answers in conversations and
+   * mentions, `job` runs prompts as agent jobs in Agents mode and is never
+   * mentioned. Absent on a project bot, which is interactive.
+   */
+  mode: z.enum(BUILTIN_BOT_MODES).optional(),
+  /**
+   * A built-in's lucide icon name (`square-terminal`) and the tone of its
+   * tile; `lore` is drawn as Lore's logo.
+   */
+  icon: z.text().optional(),
+  tone: z.enum(BUILTIN_BOT_TONES).optional(),
+  /**
+   * The capability (and option) a built-in needs, as a built-in prompt's.
+   */
+  needs: z
+    .object({
+      capability: z.enum(CAPABILITY_KEYS),
+      option: z.text().optional(),
+    })
+    .optional(),
+  /**
+   * Whether the project changed a built-in's settings (#E240): "Reset to
+   * defaults" deletes them.
+   */
+  overridden: z.boolean().optional(),
   avatarId: z.uuid().optional(),
   avatarUrl: z.text().optional(),
   /**

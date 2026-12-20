@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   AccountCreditService,
   AgentJobs,
+  BuiltinBotRegistry,
   JobKeyService,
   JobSessions,
   ProjectSecurityService,
@@ -13,6 +14,7 @@ import {
   agentSupportsSessions,
   DEFAULT_AGENT,
   type HostJob,
+  modelBelongsTo,
   hostJobs,
   projects,
 } from "@lore/core/schemas";
@@ -43,6 +45,9 @@ import { PromptRunService } from "./PromptRunService.ts";
  * - **Recorded**: the job's prompt is the text as given, behind the
  *   preamble, which the job page and `job_get` show. It names no saved
  *   prompt, so its subject is {@link SUBJECT}.
+ * - **The bot** (#E240) is `job` unless the caller names another job-mode
+ *   bot, and a continued job's own: its project override fills what the
+ *   body leaves out before the project default does.
  */
 export class AgentRunService {
   /**
@@ -65,6 +70,7 @@ export class AgentRunService {
   protected readonly jobs = $repository(hostJobs);
   protected readonly projects = $repository(projects);
   protected readonly registry = $inject(PromptRegistry);
+  protected readonly builtinBots = $inject(BuiltinBotRegistry);
 
   public async run(
     projectId: number,
@@ -74,6 +80,10 @@ export class AgentRunService {
       allowSucceeded?: boolean;
       replyMessageId?: string;
       freshSession?: boolean;
+      /**
+       * The job-mode bot that runs it (#E240); absent, `job`.
+       */
+      bot?: string;
     },
   ): Promise<{ jobId: string; roomId?: string; url: string }> {
     const key = await this.keys.current();
@@ -99,8 +109,11 @@ export class AgentRunService {
           allowSucceeded: options?.allowSucceeded,
         })
       : undefined;
-    const host = previous?.machineId ?? body.host;
-    // Pair-level precedence (#Q4879): body > previous on --continue > project default.
+    const bot = this.builtinBots.jobBotOf(previous?.bot ?? options?.bot);
+    const botSettings = await this.builtinBots.settingsOf(projectId, bot);
+    const host = previous?.machineId ?? body.host ?? botSettings?.hostId;
+    // Pair-level precedence (#Q4879): body > previous on --continue > bot
+    // override (#E240) > project default.
     const previousHostAgent =
       previous &&
       !previous.input.agentAccount &&
@@ -117,6 +130,10 @@ export class AgentRunService {
       agentAccount = previous.input.agentAccount.name;
     } else if (previousHostAgent) {
       runAgent = previousHostAgent;
+    } else if (botSettings?.agentAccountId) {
+      agentAccount = botSettings.agentAccountId;
+    } else if (botSettings?.agent) {
+      runAgent = botSettings.agent;
     }
     const {
       host: resolvedHost,
@@ -131,9 +148,18 @@ export class AgentRunService {
     // (#Q5162), rather than queued to fail at dispatch.
     const empty = account ? await this.credit.refusal(account) : undefined;
     if (empty) throw new BadRequestError(empty);
+    const botModel =
+      botSettings?.model &&
+      modelBelongsTo(
+        agent,
+        botSettings.model,
+        resolvedHost.hostAgentModels?.[agent],
+      )
+        ? botSettings.model
+        : undefined;
     const model = PromptRunService.modelOf(
       agent,
-      body.model ?? previous?.input.model,
+      body.model ?? previous?.input.model ?? botModel,
       resolvedHost.hostAgentModels?.[agent],
     );
     // The code the job it continues read, unless the run names a ref.
@@ -159,7 +185,10 @@ export class AgentRunService {
     }
     const job = await this.agents.start({
       projectId,
-      prompt: [AgentRunPreamble.MARKER, "", body.text].join("\n"),
+      prompt: PromptRunService.withPlaybook(
+        [AgentRunPreamble.MARKER, "", body.text].join("\n"),
+        botSettings?.playbook,
+      ),
       ...(host ? { host } : {}),
       ...(agentAccount ? { agentAccount } : {}),
       ...(runAgent ? { agent: runAgent } : {}),
@@ -175,6 +204,10 @@ export class AgentRunService {
       byHand: true,
       subjectType: AgentRunService.SUBJECT,
       subjectId: "text",
+      bot,
+      ...(botSettings?.tools?.length
+        ? { allowedTools: botSettings.tools }
+        : {}),
       // A session of its own, so the run can be continued (a prompt's run
       // gets one through its record, which free text has not).
       ...(agentSupportsSessions(agent)
@@ -187,6 +220,7 @@ export class AgentRunService {
       projectId,
       job,
       openingPrompt: body.text,
+      bot,
       ...(previous ? { continueJobId: previous.id } : {}),
       ...(options?.replyMessageId
         ? { replyMessageId: options.replyMessageId }

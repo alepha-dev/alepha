@@ -63,7 +63,10 @@ describe("AssistantAgentPicker", () => {
     globalThis.localStorage.clear();
   });
 
-  const mount = async (selected?: AssistantAgent) => {
+  const mount = async (
+    selected?: AssistantAgent,
+    jobAgents?: AssistantAgent[],
+  ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -85,6 +88,7 @@ describe("AssistantAgentPicker", () => {
       <AlephaContext.Provider value={alepha}>
         <AssistantAgentPicker
           agents={[MIMI, JARVIS]}
+          {...(jobAgents ? { jobAgents, showJob: true } : {})}
           selected={selected}
           onSelect={(id) => picked.push(id)}
         />
@@ -106,6 +110,44 @@ describe("AssistantAgentPicker", () => {
     expect(options[1]!.textContent).toContain("Jarvis");
     fireEvent.click(screen.getAllByTestId("assistant-agent-option")[1]!);
     expect(picked).toEqual([JARVIS.id]);
+  });
+
+  it("groups the interactive bots first, then the job-backed ones (#E240)", async ({
+    expect,
+  }) => {
+    const picked = await mount(undefined, [
+      { id: "job", name: "Job", builtin: "job", mode: "job" },
+      {
+        id: "reviewer",
+        name: "Reviewer",
+        builtin: "reviewer",
+        mode: "job",
+        icon: "eye",
+        tone: "blue",
+      },
+    ]);
+
+    const items = [
+      ...document.querySelectorAll("[data-testid^='assistant-agent-']"),
+    ]
+      .map((it) => it.getAttribute("data-testid"))
+      .filter((it) => it !== "assistant-agent-picker");
+    expect(items).toEqual([
+      "assistant-agent-lore",
+      "assistant-agent-option",
+      "assistant-agent-option",
+      "assistant-agent-job",
+      "assistant-agent-job-bot",
+    ]);
+    const reviewer = screen.getByTestId("assistant-agent-job-bot");
+    expect(reviewer.textContent).toContain("Reviewer");
+    expect(
+      reviewer
+        .querySelector("[data-testid='bot-avatar']")
+        ?.getAttribute("data-builtin"),
+    ).toBe("reviewer");
+    fireEvent.click(reviewer);
+    expect(picked).toEqual(["reviewer"]);
   });
 
   it("goes back to Lore with no agent id", async ({ expect }) => {

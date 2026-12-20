@@ -34,6 +34,7 @@ import {
 } from "../schemas/chatRoomResourceSchema.ts";
 import { ChatAudience } from "./ChatAudience.ts";
 import { ChatBuckets } from "./ChatBuckets.ts";
+import { ChatJobRooms } from "./ChatJobRooms.ts";
 import { ChatLive } from "./ChatLive.ts";
 
 /**
@@ -70,14 +71,15 @@ export class ChatRoomService {
   }
 
   /**
-   * Whether `room` is a project-shared `Job` Agent Session room
-   * (`personalOf: null`, `agent: "job"`, #E236, #Q5597): excluded from Chat
-   * room lists and unreads, readable by any member holding `machine:read`.
+   * Whether `room` is a project-shared job session room (#E236, #Q5597),
+   * owned by `job` or another job-mode bot (#E240, `ChatJobRooms`):
+   * excluded from Chat room lists and unreads, readable by any member
+   * holding `machine:read`.
    */
   public static isJobRoom(
-    room: Pick<ChatRoom, "agent" | "personalOf">,
+    room: Pick<ChatRoom, "personalOf" | "hostJobId">,
   ): boolean {
-    return room.agent === "job" && !room.personalOf;
+    return ChatJobRooms.isJobRoom(room);
   }
 
   protected readonly database = $inject(DatabaseProvider);

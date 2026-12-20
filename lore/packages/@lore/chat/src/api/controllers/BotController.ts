@@ -14,6 +14,10 @@ import { ChatBuckets } from "../services/ChatBuckets.ts";
  * them is `project:read`, a pre-prompt included, whether or not Chat is on;
  * creating, editing and deleting is `bot:manage`. Mentioning one in a room
  * is a message, `chat:write`.
+ *
+ * A built-in (#E240) is addressed by its handle (`/bots/lore`): editing one
+ * stores the project's override, `resetBot` deletes it, and it is never
+ * deleted.
  */
 export class BotController {
   protected readonly service = $inject(BotService);
@@ -24,7 +28,10 @@ export class BotController {
 
   protected readonly botParams = z.object({
     projectId: z.integer(),
-    botId: z.uuid(),
+    /**
+     * A project bot's uuid, or a built-in's handle (`lore`, `job`, ...).
+     */
+    botId: z.union([z.uuid(), z.text({ maxLength: 32 })]),
   });
 
   listBots = $action({
@@ -32,7 +39,7 @@ export class BotController {
     path: "/projects/:projectId/bots",
     use: [this.ownsProject("project:read")],
     description:
-      "The project's bots: the built-in `lore` first (when AI is on for this Lore), then the project's own. `enabled` is false with AI off: the bots are listed, and none answers a mention. `tools` is every tool name a bot may declare.",
+      "The project's bots: the built-ins first (`lore` when AI is on for this Lore, `job` and the other job-mode bots when the project has their capability, each with its `mode`, `icon` and whether the project `overridden` it), then the project's own. `enabled` is false with AI off: the bots are listed, and none answers a mention. `tools` is every tool name a bot may declare.",
     schema: {
       params: z.object({ projectId: z.integer() }),
       response: z.object({
@@ -78,7 +85,8 @@ export class BotController {
     method: "GET",
     path: "/projects/:projectId/bots/:botId",
     use: [this.ownsProject("project:read")],
-    description: "One of the project's bots, its pre-prompt included.",
+    description:
+      "One of the project's bots, by uuid or, for a built-in, by handle, its pre-prompt included.",
     schema: {
       params: this.botParams,
       response: botResourceSchema,
@@ -107,7 +115,7 @@ export class BotController {
     path: "/projects/:projectId/bots/:botId",
     use: [this.ownsProject("bot:manage")],
     description:
-      "Edit a bot: only the fields given change; `avatar` or `model` set to null is removed, and an empty `tools` goes back to every tool the member may be offered.",
+      "Edit a bot: only the fields given change; `avatar` or `model` set to null is removed, and an empty `tools` goes back to every tool the member may be offered. A built-in, named by its handle, keeps its handle, name and icon: the first edit stores the project's override of its host, agent account, model, playbook and tools, which `resetBot` deletes.",
     schema: {
       params: this.botParams,
       body: botBodySchema.partial(),
@@ -137,12 +145,26 @@ export class BotController {
     },
   });
 
+  resetBot = $action({
+    method: "POST",
+    path: "/projects/:projectId/bots/:botId/reset",
+    use: [this.ownsProject("bot:manage")],
+    description:
+      "Reset a built-in bot, named by its handle, to its defaults: the project's override of its host, agent account, model, playbook and tools is deleted. A project bot is refused.",
+    schema: {
+      params: this.botParams,
+      response: botResourceSchema,
+    },
+    handler: async ({ params }) =>
+      this.service.reset(params.projectId, params.botId),
+  });
+
   deleteBot = $action({
     method: "DELETE",
     path: "/projects/:projectId/bots/:botId",
     use: [this.ownsProject("bot:manage")],
     description:
-      "Delete a bot: its handle is free again, and its past answers keep its name and avatar.",
+      "Delete a bot: its handle is free again, and its past answers keep its name and avatar. A built-in is never deleted: reset it instead.",
     schema: {
       params: this.botParams,
       response: okSchema,

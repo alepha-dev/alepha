@@ -57,7 +57,7 @@ import AssistantQuotable from "./AssistantQuotable.tsx";
 import AssistantReply from "./AssistantReply.tsx";
 import { publishAssistantRuntime } from "./assistantRuntime.ts";
 import AssistantWelcome from "./AssistantWelcome.tsx";
-import { JOB_AGENT_ID, useAssistantAgents } from "./useAssistantAgents.ts";
+import { isJobAgentId, useAssistantAgents } from "./useAssistantAgents.ts";
 import { useAssistantChat } from "./useAssistantChat.ts";
 import { useAssistantInvalidates } from "./useAssistantInvalidates.ts";
 import { useAssistantStatus } from "./useAssistantStatus.ts";
@@ -93,10 +93,12 @@ const AssistantPanel = () => {
   const [side] = useStore(sidePanelAtom);
   const {
     agents,
+    jobAgents,
     selected: agent,
     effectiveAgentId,
     select,
   } = useAssistantAgents({ chatAllowed, jobsAllowed });
+  const isJobAgent = isJobAgentId(jobAgents, effectiveAgentId);
 
   const alepha = useAlepha();
   const [ask] = useStore(assistantAskAtom);
@@ -315,14 +317,14 @@ const AssistantPanel = () => {
     }
   }
 
-  // Exclude `Job` from the floating `AiChatFloat` card (#E236 Review Decision 5):
-  // opening the floating card while `Job` was last selected in Agents mode
-  // switches the float back to `Lore`.
+  // Exclude job-mode bots from the floating `AiChatFloat` card (#E236 Review
+  // Decision 5, #E240): opening the floating card while one was last
+  // selected in Agents mode switches the float back to `Lore`.
   useEffect(() => {
-    if (open && !onAgentsRoute && effectiveAgentId === JOB_AGENT_ID) {
+    if (open && !onAgentsRoute && isJobAgent) {
       select(undefined);
     }
-  }, [open, onAgentsRoute, effectiveAgentId]);
+  }, [open, onAgentsRoute, isJobAgent]);
 
   // Publish availability to `assistantAskAtom` (#Q4845).
   useEffect(() => {
@@ -431,9 +433,11 @@ const AssistantPanel = () => {
         label: tr(key as Parameters<typeof tr>[0]),
       }));
 
-  const isJobAgent = effectiveAgentId === JOB_AGENT_ID;
+  const jobAgent = isJobAgent
+    ? (jobAgents.find((it) => it.id === effectiveAgentId) ?? agent)
+    : undefined;
   const title = isJobAgent
-    ? tr("assistant.job.title")
+    ? (jobAgent?.name ?? tr("assistant.job.title"))
     : (agent?.name ?? tr("assistant.title"));
   const headerActions = project ? (
     <>
@@ -457,8 +461,10 @@ const AssistantPanel = () => {
 
   const icon = isJobAgent ? (
     <BotAvatar
-      name={tr("assistant.job.title")}
-      builtin="job"
+      name={title}
+      builtin={jobAgent?.builtin ?? effectiveAgentId ?? "job"}
+      icon={jobAgent?.icon}
+      tone={jobAgent?.tone}
       className="size-6 rounded-[6px]"
     />
   ) : agent ? (
@@ -606,6 +612,7 @@ const AssistantPanel = () => {
             {...composer}
             conversationId={chat.conversationId}
             agentId={effectiveAgentId}
+            jobAgent={isJobAgent}
             session={sessionQuery.data}
             draftOverrides={draftOverrides}
             draftFill={draftFill}
@@ -763,6 +770,7 @@ const AssistantPanel = () => {
       chatAllowed,
       jobsAllowed,
       agents,
+      jobAgents,
       selectedAgent: agent,
       selectAgent: select,
       syncAgentForConversation,

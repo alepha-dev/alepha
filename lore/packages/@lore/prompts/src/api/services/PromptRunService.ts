@@ -4,6 +4,7 @@ import {
   AgentAccountService,
   type AgentJobRequest,
   AgentJobs,
+  BuiltinBotRegistry,
   HostJobService,
   JobSessions,
   ProjectSecurityService,
@@ -13,6 +14,7 @@ import {
   AGENT_MODELS,
   AgentTranscript,
   agentSpecOf,
+  modelBelongsTo,
   agentSupportsSessions,
   DEFAULT_AGENT,
   type HostJob,
@@ -40,8 +42,12 @@ import { PromptService } from "./PromptService.ts";
  *   and no ref. On a project with no GitHub repository a prompt that reads
  *   or writes runs with none, working from Lore as runs always have.
  * - **Host, agent and model** fall back to the prompt's own, then to the
+ *   project's override of the bot that runs it (#E240), then to the
  *   project's only Agent host, the first agent CLI the host reports and the
  *   CLI's default model.
+ * - **The bot** is the prompt's (`BuiltinPrompt.bot`), `job` when it names
+ *   none, and a continued job's own: stamped on the job and its key, it owns
+ *   the job's session room, and its playbook and tools apply.
  * - **Permissions**: `machine:read`, and the built-in's own (`quest:update` for
  *   a work prompt...), or `machine:update` for a custom prompt, held by the
  *   starter.
@@ -64,6 +70,7 @@ import { PromptService } from "./PromptService.ts";
 export class PromptRunService {
   protected readonly prompts = $inject(PromptService);
   protected readonly registry = $inject(PromptRegistry);
+  protected readonly builtinBots = $inject(BuiltinBotRegistry);
   protected readonly agents = $inject(AgentJobs);
   protected readonly jobService = $inject(AgentJobService);
   protected readonly security = $inject(ProjectSecurityService);
@@ -160,9 +167,16 @@ export class PromptRunService {
         return { queuedBehind: active.id, skipped: [] };
       }
     }
-    const host = previous?.machineId ?? body.host ?? prompt.host;
+    // The job-mode bot that runs it (#E240): a continued job's own, else the
+    // prompt's, else `job`; its project override sits between the prompt
+    // and the project default.
+    const bot = this.builtinBots.jobBotOf(previous?.bot ?? prompt.bot);
+    const botSettings = await this.builtinBots.settingsOf(projectId, bot);
+    const host =
+      previous?.machineId ?? body.host ?? prompt.host ?? botSettings?.hostId;
     // `(agentAccount, agent)` resolves as one pair per precedence layer
-    // (#Q4879): body > previous on --continue > saved prompt > project default.
+    // (#Q4879): body > previous on --continue > saved prompt > bot override
+    // > project default.
     const previousHostAgent =
       previous &&
       !previous.input.agentAccount &&
@@ -183,6 +197,10 @@ export class PromptRunService {
       agentAccount = prompt.agentAccount;
     } else if (prompt.agent) {
       runAgent = prompt.agent;
+    } else if (botSettings?.agentAccountId) {
+      agentAccount = botSettings.agentAccountId;
+    } else if (botSettings?.agent) {
+      runAgent = botSettings.agent;
     }
     let resolved = await this.agents.resolve(projectId, {
       ...(host ? { host } : {}),
@@ -262,11 +280,23 @@ export class PromptRunService {
     const sameAgent =
       previous !== undefined &&
       (previous.input.agent ?? DEFAULT_AGENT) === agent;
+    // The bot override's model only when it is the resolved agent's: an
+    // override saved for another agent CLI leaves the CLI's default.
+    const botModel =
+      botSettings?.model &&
+      modelBelongsTo(
+        agent,
+        botSettings.model,
+        resolvedHost.hostAgentModels?.[agent],
+      )
+        ? botSettings.model
+        : undefined;
     const model = PromptRunService.modelOf(
       agent,
       body.model ??
         (sameAgent ? previous.input.model : undefined) ??
-        prompt.model,
+        prompt.model ??
+        botModel,
       resolvedHost.hostAgentModels?.[agent],
     );
     const resumed = previous
@@ -284,8 +314,10 @@ export class PromptRunService {
     ) {
       delete resumed.session;
     }
-    const basePrompt =
-      changes.prompt ?? [AgentRunPreamble.MARKER, "", text].join("\n");
+    const basePrompt = PromptRunService.withPlaybook(
+      changes.prompt ?? [AgentRunPreamble.MARKER, "", text].join("\n"),
+      botSettings?.playbook,
+    );
     const finalPrompt = body.continuationNote
       ? PromptRunService.withContinuationNote(basePrompt, body.continuationNote)
       : basePrompt;
@@ -311,6 +343,11 @@ export class PromptRunService {
       ...(startedByJobId ? { startedByJobId } : {}),
       subjectType: "prompt",
       subjectId: name,
+      bot,
+      // The bot's declared tools (#E240) bound its job's key.
+      ...(botSettings?.tools?.length
+        ? { allowedTools: botSettings.tools }
+        : {}),
       // What the prompt does, not where its code comes from (#Q4586): a
       // prompt that writes changes code and runs the checks even in a
       // project with no repository, where its source falls back to none.
@@ -340,6 +377,7 @@ export class PromptRunService {
       projectId,
       job,
       openingPrompt,
+      bot,
       ...(previous ? { continueJobId: previous.id } : {}),
       ...(body.replyMessageId ? { replyMessageId: body.replyMessageId } : {}),
     });
@@ -473,6 +511,21 @@ export class PromptRunService {
    * resolved to the family's latest id, for the run's agent or, with none
    * named, any; an id or an unknown name as given.
    */
+  /**
+   * The prompt with a bot's playbook (#E240) placed right after the
+   * preamble's marker, or in front when the prompt has none. No playbook,
+   * the prompt unchanged.
+   */
+  public static withPlaybook(prompt: string, playbook?: string): string {
+    const text = playbook?.trim();
+    if (!text) return prompt;
+    const block = `<persona-and-playbook>\n${text}\n</persona-and-playbook>`;
+    const marker = AgentRunPreamble.MARKER;
+    return prompt.includes(marker)
+      ? prompt.replace(marker, () => `${marker}\n\n${block}`)
+      : `${block}\n\n${prompt}`;
+  }
+
   public static modelOf(
     agent: string | undefined,
     model: string | undefined,

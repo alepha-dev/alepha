@@ -119,6 +119,12 @@ export interface AgentJobRequest {
   chatSessionId?: string;
   chatAgentId?: string;
   allowedTools?: string[];
+  /**
+   * The bot that runs the job, by handle (#E240): `job` or another job-mode
+   * bot for a prompt's run, the answering bot for a chat turn. Stamped on
+   * `host_jobs.bot` and its key's `job_keys.bot`.
+   */
+  bot?: string;
   startedBy?: string;
   /**
    * The job whose output started this one. Set on its own when a job key

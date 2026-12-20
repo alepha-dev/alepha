@@ -183,6 +183,15 @@ export default {
     "Its past answers keep showing with its name and avatar, and its handle is free for another bot.",
   "chat.bots.deleteConfirm": "Delete bot",
   "chat.bots.deleted": "Bot deleted",
+  "chat.bots.reset": "Reset to defaults",
+  "chat.bots.resetTitle": "Reset @$1 to its defaults?",
+  "chat.bots.resetDescription":
+    "Its host, account, model, playbook and tools go back to the project's defaults and Lore's.",
+  "chat.bots.resetConfirm": "Reset",
+  "chat.bots.resetDone": "Bot reset to its defaults",
+  "chat.bots.overridden": "changed",
+  "chat.bots.form.builtinHandleHint":
+    "A built-in bot keeps its handle and name: change how it runs below.",
   "chat.bots.filter.search": "Search bots...",
   "chat.bots.filter.kind": "Type",
   "chat.bots.filter.kind.builtin": "Built-in",

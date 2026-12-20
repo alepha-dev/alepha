@@ -35,6 +35,7 @@ import {
   FolderGit2,
   KeyRound,
   Pencil,
+  RotateCcw,
   Plus,
   Server,
   Trash2,
@@ -99,6 +100,26 @@ const BotsSettingsPage = () => {
         });
         refresh();
         toaster.success(tr("chat.bots.deleted"));
+      },
+    },
+    [api, projectId, dialog],
+  );
+
+  // Back to a built-in's defaults (#E240): its override is deleted.
+  const reset = useAction<[agent: BotResource], void>(
+    {
+      handler: async (_context, agent) => {
+        const confirmed = await dialog.confirm({
+          title: tr("chat.bots.resetTitle", { args: [agent.handle] }),
+          description: tr("chat.bots.resetDescription"),
+          confirmLabel: tr("chat.bots.resetConfirm"),
+        });
+        if (!confirmed) return;
+        await api.resetBot({
+          params: { projectId, botId: agent.handle },
+        });
+        refresh();
+        toaster.success(tr("chat.bots.resetDone"));
       },
     },
     [api, projectId, dialog],
@@ -173,19 +194,37 @@ const BotsSettingsPage = () => {
   } satisfies DataTableFilterFields;
 
   const rowActions = (agent: BotResource): RowActionEntry<BotResource>[] => {
-    if (!canWrite || agent.builtin) return [];
+    if (!canWrite) return [];
+    const busy = () => remove.loading || reset.loading;
+    const edit: RowActionEntry<BotResource> = {
+      icon: Pencil,
+      label: tr("chat.bots.edit"),
+      disabled: busy,
+      onClick: () => setEditing(agent),
+    };
+    // A built-in is edited and reset, never deleted (#E240).
+    if (agent.builtin) {
+      return [
+        edit,
+        ...(agent.overridden
+          ? [
+              {
+                icon: RotateCcw,
+                label: tr("chat.bots.reset"),
+                disabled: busy,
+                onClick: () => void reset.run(agent),
+              },
+            ]
+          : []),
+      ];
+    }
     return [
-      {
-        icon: Pencil,
-        label: tr("chat.bots.edit"),
-        disabled: () => remove.loading,
-        onClick: () => setEditing(agent),
-      },
+      edit,
       {
         icon: Trash2,
         label: tr("chat.bots.delete"),
         destructive: true,
-        disabled: () => remove.loading,
+        disabled: busy,
         onClick: () => void remove.run(agent),
       },
     ];
@@ -303,7 +342,9 @@ const BotsSettingsPage = () => {
                 <BotAvatar
                   name={agent.name}
                   avatarId={agent.avatarId}
-                  builtin={agent.builtin}
+                  builtin={agent.builtin ? agent.handle : undefined}
+                  icon={agent.icon}
+                  tone={agent.tone}
                 />
                 <div className="flex min-w-0 flex-col">
                   <div className="flex items-center gap-1.5">
@@ -313,6 +354,11 @@ const BotsSettingsPage = () => {
                     {agent.builtin && (
                       <Badge variant="tint" tone="violet">
                         {tr("chat.bots.builtin")}
+                      </Badge>
+                    )}
+                    {agent.builtin && agent.overridden && (
+                      <Badge variant="outline" data-testid="bot-row-overridden">
+                        {tr("chat.bots.overridden")}
                       </Badge>
                     )}
                   </div>

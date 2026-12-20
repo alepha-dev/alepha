@@ -114,6 +114,7 @@ import { AgentJobSteps } from "./services/AgentJobSteps.ts";
 import { AgentMemoryFolioPort } from "./services/AgentMemoryFolioPort.ts";
 import { AnthropicKeyProbe } from "./services/AnthropicKeyProbe.ts";
 import { BayReleaseTarget } from "./services/BayReleaseTarget.ts";
+import { BuiltinBotRegistry } from "./services/BuiltinBotRegistry.ts";
 import { ChannelRoomRegistry } from "./services/ChannelRoomRegistry.ts";
 import { ChatRoomPosts } from "./services/ChatRoomPosts.ts";
 import { ChatSkillDirectory } from "./services/ChatSkillDirectory.ts";
@@ -565,6 +566,9 @@ export const LoreCoreApi = $module({
     ChatRoomPosts,
     ChatSkillDirectory,
     JobSessions,
+    // The built-in bots (#E240): `lore`, `job` and the modules' own, and
+    // the port their per-project overrides are read through.
+    BuiltinBotRegistry,
     // Prompts (#E174): the built-ins Plan registers. The engine is
     // `@lore/prompts`' (#E175).
     PromptRegistry,
@@ -997,6 +1001,12 @@ export {
   AgentMemoryFolioPort,
   type AgentMemoryFolioStore,
 } from "./services/AgentMemoryFolioPort.ts";
+export {
+  type BuiltinBotOverride,
+  type BuiltinBotOverrideReader,
+  BuiltinBotRegistry,
+  type BuiltinBotSettings,
+} from "./services/BuiltinBotRegistry.ts";
 export {
   QuestStatusPort,
   type QuestStatusReader,

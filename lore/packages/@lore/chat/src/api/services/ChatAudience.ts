@@ -5,6 +5,7 @@ import { $repository } from "alepha/orm";
 
 import { chatRoomMembers } from "../entities/chatRoomMembers.ts";
 import type { ChatRoom } from "../entities/chatRooms.ts";
+import { ChatJobRooms } from "./ChatJobRooms.ts";
 
 /**
  * Who may see a room right now (#E161): the recipients of its frames, its
@@ -22,7 +23,7 @@ export class ChatAudience {
   protected readonly roomMembers = $repository(chatRoomMembers);
 
   public async of(room: ChatRoom): Promise<string[]> {
-    if (room.agent === "job" && !room.personalOf) {
+    if (ChatJobRooms.isJobRoom(room)) {
       return this.readersOf(room.projectId, "machine:read");
     }
     if (room.personalOf) {
@@ -63,12 +64,10 @@ export class ChatAudience {
     const canReadChatProject = new Map<number, boolean>();
     const canReadBotProject = new Map<number, boolean>();
     const canReadMachineProject = new Map<number, boolean>();
-    const hasJobRoom = rooms.some(
-      (room) => room.agent === "job" && !room.personalOf,
-    );
+    const hasJobRoom = rooms.some((room) => ChatJobRooms.isJobRoom(room));
     const hasPersonalRoom = rooms.some((room) => room.personalOf === userId);
     const hasChatRoom = rooms.some(
-      (room) => !room.personalOf && room.agent !== "job",
+      (room) => !room.personalOf && !ChatJobRooms.isJobRoom(room),
     );
     for (const projectId of projectIds) {
       if (hasChatRoom) {
@@ -93,7 +92,7 @@ export class ChatAudience {
 
     const privateRoomIds: string[] = [];
     for (const room of rooms) {
-      if (room.agent === "job" && !room.personalOf) {
+      if (ChatJobRooms.isJobRoom(room)) {
         if (canReadMachineProject.get(room.projectId)) allowed.add(room.id);
         continue;
       }

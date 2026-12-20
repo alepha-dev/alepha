@@ -1,11 +1,13 @@
 import {
   AgentAccountService,
   type AgentHostRef,
+  BuiltinBotRegistry,
   HostJobs,
   ProjectRoster,
 } from "@lore/core/api";
 import {
   type AgentAccount,
+  type BuiltinBot,
   agentSpecOf,
   agentSupportsChat,
   ChatToolPolicy,
@@ -19,7 +21,7 @@ import { FileService } from "alepha/api/files";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { McpServerProvider } from "alepha/mcp";
-import { $repository } from "alepha/orm";
+import { $repository, DbConflictError } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { NotFoundError, ValidationError } from "alepha/server";
 
@@ -48,6 +50,13 @@ import { ChatBuckets } from "./ChatBuckets.ts";
  *
  * Who may call what is the controller's (`bot:manage` for writes); this
  * checks what a row may hold.
+ *
+ * **Built-in bots** (#E240) are core's `BuiltinBotRegistry`'s: listed
+ * first, gated by their `needs`, addressed by their handle. A project
+ * customises one with a lazy override row (`bots.builtin`), created by its
+ * first edit, as a built-in prompt's row is: its handle and name are the
+ * registry's and never change, it has no avatar and is never deleted, and
+ * {@link reset} hard-deletes it, back to the defaults.
  */
 export class BotService {
   public static readonly HANDLE = /^[a-z0-9-]{2,32}$/;
@@ -56,9 +65,13 @@ export class BotService {
    * Handles no project agent takes, whether or not AI is on: `lore` and `job`
    * are the built-in bots' handles even while they are not registered, so
    * switching AI or Prompts on never finds a project agent in their place
-   * (#E236, #Q5597).
+   * (#E236, #Q5597). Every handle on `BuiltinBotRegistry` is reserved too
+   * ({@link reserved}, #E240).
    */
   public static readonly RESERVED = ["lore", "job"];
+
+  public static readonly UUID =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   protected readonly alepha = $inject(Alepha);
   protected readonly agents = $repository(bots);
@@ -70,7 +83,18 @@ export class BotService {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly memory = $inject(BotMemory);
   protected readonly engine = $inject(BotEngine);
+  protected readonly builtinBots = $inject(BuiltinBotRegistry);
   protected readonly log = $logger();
+
+  /**
+   * Every handle no project bot may take: `lore`, `job` and every
+   * registered built-in's (#E240).
+   */
+  public reserved(): string[] {
+    return [
+      ...new Set([...BotService.RESERVED, ...this.builtinBots.handles()]),
+    ];
+  }
 
   /**
    * Whether any agent answers in this project: a host engine resolves (#Q4893,
@@ -106,34 +130,39 @@ export class BotService {
   }
 
   /**
-   * `lore` (when a host engine resolves) then the project's live agents: the
-   * one list, read by the composer and the settings page alike.
+   * The built-ins the project can use (#E240): interactive ones while a
+   * host engine resolves, job-mode ones while their `needs` hold; then the
+   * project's live agents: the one list, read by the composer, Agents mode
+   * and the settings page alike.
    */
   public async list(projectId: number): Promise<BotResource[]> {
-    const [project, own, hosts, accounts, hostEngine] = await Promise.all([
-      this.projects.findOne({ where: { id: { eq: projectId } } }),
-      this.agents.findMany({
-        where: { projectId: { eq: projectId } },
-        orderBy: [{ column: "createdAt", direction: "asc" }],
-      }),
-      this.hostJobs.agentHosts(projectId),
-      this.agentAccounts.list(projectId),
-      this.engine.of(projectId),
-    ]);
+    const [project, rows, hosts, accounts, hostEngine, usable] =
+      await Promise.all([
+        this.projects.findOne({ where: { id: { eq: projectId } } }),
+        this.agents.findMany({
+          where: { projectId: { eq: projectId } },
+          orderBy: [{ column: "createdAt", direction: "asc" }],
+        }),
+        this.hostJobs.agentHosts(projectId),
+        this.agentAccounts.list(projectId),
+        this.engine.of(projectId),
+        this.builtinBots.usable(projectId),
+      ]);
+    const own = rows.filter((row) => !row.builtin);
+    const overrides = new Map(
+      rows.flatMap((row) =>
+        row.builtin && row.handle ? [[row.handle, row] as const] : [],
+      ),
+    );
     const defaultSource = BotEngine.defaultSource(project?.repositoryUrl);
     const hostSlugs = new Map(hosts.map((host) => [host.id, host.slug]));
     const accountNames = new Map(accounts.map((acc) => [acc.id, acc.name]));
-    const builtins: BotResource[] = hostEngine.ok
-      ? [
-          {
-            id: "lore",
-            handle: "lore",
-            name: "Lore",
-            builtin: true,
-            source: defaultSource,
-          },
-        ]
-      : [];
+    const resolved = { hostSlugs, accountNames, defaultSource };
+    const builtins = usable
+      .filter((bot) => bot.mode === "job" || hostEngine.ok)
+      .map((bot) =>
+        this.builtinResource(bot, overrides.get(bot.handle), false, resolved),
+      );
     const shortIds = await this.memoryShortIds(projectId, own);
     return [
       ...builtins,
@@ -152,18 +181,109 @@ export class BotService {
    * members who read chat.
    */
   public async get(projectId: number, agentId: string): Promise<BotResource> {
+    const builtin = await this.builtinOf(projectId, agentId);
     const [agent, project, hosts, accounts] = await Promise.all([
-      this.live(projectId, agentId),
+      builtin ? Promise.resolve(builtin.row) : this.live(projectId, agentId),
       this.projects.findOne({ where: { id: { eq: projectId } } }),
       this.hostJobs.agentHosts(projectId),
       this.agentAccounts.list(projectId),
     ]);
-    const shortIds = await this.memoryShortIds(projectId, [agent]);
-    return this.toResource(agent, true, shortIds, {
+    const resolved = {
       hostSlugs: new Map(hosts.map((host) => [host.id, host.slug])),
       accountNames: new Map(accounts.map((acc) => [acc.id, acc.name])),
       defaultSource: BotEngine.defaultSource(project?.repositoryUrl),
-    });
+    };
+    if (builtin) {
+      return this.builtinResource(builtin.bot, builtin.row, true, resolved);
+    }
+    const shortIds = await this.memoryShortIds(projectId, [agent!]);
+    return this.toResource(agent!, true, shortIds, resolved);
+  }
+
+  /**
+   * The built-in `idOrHandle` names, by its handle or its override row's
+   * id, with that row when the project has one; undefined for a project
+   * bot. A built-in the project cannot use (`needs`) is not found.
+   */
+  protected async builtinOf(
+    projectId: number,
+    idOrHandle: string,
+  ): Promise<{ bot: BuiltinBot; row?: Bot } | undefined> {
+    let handle: string | undefined;
+    let row: Bot | undefined;
+    if (this.builtinBots.has(idOrHandle)) {
+      handle = idOrHandle;
+      row = await this.engine.builtinOverride(projectId, handle);
+    } else if (BotService.UUID.test(idOrHandle)) {
+      const found = await this.agents.findOne({
+        where: {
+          id: { eq: idOrHandle },
+          projectId: { eq: projectId },
+          builtin: { eq: true },
+        },
+      });
+      if (!found?.handle || !this.builtinBots.has(found.handle)) {
+        return undefined;
+      }
+      handle = found.handle;
+      row = found;
+    } else {
+      return undefined;
+    }
+    if (!(await this.builtinBots.usableIn(projectId, handle))) {
+      throw new NotFoundError(`No bot @${handle} in this project`);
+    }
+    return { bot: this.builtinBots.get(handle)!, ...(row ? { row } : {}) };
+  }
+
+  /**
+   * A built-in as the list and a read answer it (#E240): the registry's
+   * identity, with what the project's override row changed.
+   */
+  protected builtinResource(
+    bot: BuiltinBot,
+    row: Bot | undefined,
+    full: boolean,
+    resolved: {
+      hostSlugs?: Map<string, string>;
+      accountNames?: Map<string, string>;
+      defaultSource?: BotSource;
+    },
+  ): BotResource {
+    const hostSlug = row?.hostId
+      ? resolved.hostSlugs?.get(row.hostId)
+      : undefined;
+    const accountName = row?.agentAccountId
+      ? resolved.accountNames?.get(row.agentAccountId)
+      : undefined;
+    const source =
+      bot.mode === "interactive"
+        ? (row?.source ?? resolved.defaultSource)
+        : undefined;
+    const tools = row?.tools?.length ? row.tools : bot.defaultTools;
+    const playbook = row?.prePrompt?.trim()
+      ? row.prePrompt
+      : (bot.defaultPlaybook ?? "");
+    return {
+      id: bot.handle,
+      handle: bot.handle,
+      name: bot.name,
+      builtin: true,
+      mode: bot.mode,
+      icon: bot.icon,
+      ...(bot.tone ? { tone: bot.tone } : {}),
+      ...(bot.needs ? { needs: bot.needs } : {}),
+      overridden: !!row,
+      ...(row?.hostId ? { hostId: row.hostId } : {}),
+      ...(hostSlug ? { hostSlug } : {}),
+      ...(row?.agentAccountId ? { agentAccountId: row.agentAccountId } : {}),
+      ...(accountName ? { agentAccountName: accountName } : {}),
+      ...(row?.agent ? { agent: row.agent } : {}),
+      ...(row?.model ? { model: row.model } : {}),
+      ...(source ? { source } : {}),
+      ...(tools?.length ? { tools } : {}),
+      ...(full ? { prePrompt: playbook } : {}),
+    };
   }
 
   /**
@@ -300,21 +420,57 @@ export class BotService {
     user: UserAccountToken,
     body: Partial<BotBody>,
   ): Promise<BotResource> {
-    const agent = await this.live(projectId, agentId);
+    const builtin = await this.builtinOf(projectId, agentId);
+    if (builtin) this.assertBuiltinPatch(builtin.bot, body);
+    // A built-in's first edit creates its override row (#E240), removed
+    // again when the edit is refused, so a failed first PATCH leaves the
+    // built-in as it was rather than an empty override.
+    if (builtin && !builtin.row) {
+      const created = await this.createOverride(projectId, builtin.bot, user);
+      try {
+        return await this.applyUpdate(projectId, user, body, builtin, created);
+      } catch (error) {
+        await this.agents
+          .deleteMany({ id: { eq: created.id } }, { force: true })
+          .catch(() => undefined);
+        throw error;
+      }
+    }
+    const agent = builtin ? builtin.row! : await this.live(projectId, agentId);
+    return this.applyUpdate(projectId, user, body, builtin, agent);
+  }
+
+  protected async applyUpdate(
+    projectId: number,
+    user: UserAccountToken,
+    body: Partial<BotBody>,
+    builtin: Awaited<ReturnType<BotService["builtinOf"]>>,
+    agent: Bot,
+  ): Promise<BotResource> {
+    // A job-mode built-in runs agent jobs, not chat sessions: its host,
+    // account and agent need not hold one.
+    const chat = builtin?.bot.mode !== "job";
     const project = await this.projects.findOne({
       where: { id: { eq: projectId } },
     });
     const patch: Record<string, unknown> = {};
-    if (body.handle !== undefined && body.handle !== agent.handle) {
+    if (!builtin && body.handle !== undefined && body.handle !== agent.handle) {
       patch.handle = await this.assertHandle(projectId, body.handle, agent.id);
     }
-    if (body.name !== undefined) patch.name = body.name.trim();
-    if (body.prePrompt !== undefined) patch.prePrompt = body.prePrompt;
+    if (body.name !== undefined && !builtin) patch.name = body.name.trim();
+    if (body.prePrompt !== undefined) {
+      // A built-in's playbook equal to the registry's keeps following it.
+      patch.prePrompt =
+        builtin &&
+        body.prePrompt.trim() === (builtin.bot.defaultPlaybook ?? "").trim()
+          ? ""
+          : body.prePrompt;
+    }
 
     let nextHost: AgentHostRef | undefined;
     if (body.host !== undefined) {
       if (body.host?.trim()) {
-        nextHost = await this.assertHost(projectId, body.host.trim());
+        nextHost = await this.assertHost(projectId, body.host.trim(), chat);
         patch.hostId = nextHost.id;
       } else {
         patch.hostId = null;
@@ -365,6 +521,7 @@ export class BotService {
         nextHostAgent = this.assertHostAgent(
           effectiveBodyAgent.trim(),
           effectiveHost,
+          chat,
         );
         patch.agent = nextHostAgent;
         patch.agentAccountId = null;
@@ -374,7 +531,7 @@ export class BotService {
     } else if (agent.agent && !effectiveBodyAccount?.trim()) {
       nextHostAgent =
         body.host !== undefined
-          ? this.assertHostAgent(agent.agent, effectiveHost)
+          ? this.assertHostAgent(agent.agent, effectiveHost, chat)
           : agent.agent;
     }
 
@@ -384,6 +541,7 @@ export class BotService {
           projectId,
           effectiveBodyAccount.trim(),
           effectiveHost,
+          chat,
         );
         patch.agentAccountId = nextAccount.id;
         patch.agent = null;
@@ -397,6 +555,7 @@ export class BotService {
               projectId,
               agent.agentAccountId,
               effectiveHost,
+              chat,
             )
           : await this.agentAccounts
               .find(projectId, agent.agentAccountId)
@@ -412,6 +571,7 @@ export class BotService {
           nextAccount,
           effectiveHost,
           nextHostAgent,
+          chat,
         );
       }
       patch.model = model;
@@ -428,6 +588,7 @@ export class BotService {
         nextAccount,
         effectiveHost,
         nextHostAgent,
+        chat,
       );
     }
 
@@ -467,10 +628,105 @@ export class BotService {
   }
 
   /**
+   * Back to a built-in's defaults (#E240): its override row is deleted,
+   * and the next run reads the registry and the project defaults. A
+   * built-in the project never changed is answered as it is.
+   */
+  public async reset(projectId: number, botId: string): Promise<BotResource> {
+    const builtin = await this.builtinOf(projectId, botId);
+    if (!builtin) {
+      if (BotService.UUID.test(botId)) await this.live(projectId, botId);
+      const message =
+        "Only a built-in bot is reset: edit or delete a project bot instead";
+      throw new ValidationError(
+        { part: "params", issues: [{ path: "/botId", message }] },
+        { message },
+      );
+    }
+    await this.agents.deleteMany(
+      {
+        projectId: { eq: projectId },
+        handle: { eq: builtin.bot.handle },
+        builtin: { eq: true },
+      },
+      { force: true },
+    );
+    return this.get(projectId, builtin.bot.handle);
+  }
+
+  /**
+   * A built-in's override row, created by its first edit (#E240): the
+   * registry's handle and name, no playbook of its own yet. A project bot
+   * holding the handle from before the built-in existed refuses it.
+   */
+  protected async createOverride(
+    projectId: number,
+    bot: BuiltinBot,
+    user: UserAccountToken,
+  ): Promise<Bot> {
+    try {
+      return await this.agents.create({
+        projectId,
+        handle: bot.handle,
+        name: bot.name,
+        prePrompt: "",
+        builtin: true,
+        createdBy: user.id,
+      });
+    } catch (error) {
+      if (!(error instanceof DbConflictError)) throw error;
+      // Two first edits at once: the other one created it.
+      const row = await this.engine.builtinOverride(projectId, bot.handle);
+      if (row) return row;
+      const message = `A project bot is already @${bot.handle}: rename it before changing the built-in`;
+      throw new ValidationError(
+        { part: "body", issues: [{ path: "/handle", message }] },
+        { message },
+      );
+    }
+  }
+
+  /**
+   * What a built-in's edit may not change (#E240): its handle, its name
+   * (both the registry's) and its picture (it draws its icon).
+   */
+  protected assertBuiltinPatch(bot: BuiltinBot, body: Partial<BotBody>): void {
+    const refuse = (path: string, message: string) =>
+      new ValidationError(
+        { part: "body", issues: [{ path, message }] },
+        { message },
+      );
+    if (
+      body.handle !== undefined &&
+      body.handle.trim().toLowerCase() !== bot.handle
+    ) {
+      throw refuse("/handle", `@${bot.handle} is built in: its handle stays`);
+    }
+    if (body.name !== undefined && body.name.trim() !== bot.name) {
+      throw refuse("/name", `@${bot.handle} is built in: its name stays`);
+    }
+    if (body.avatar) {
+      throw refuse(
+        "/avatar",
+        `@${bot.handle} is built in: it is drawn with its own icon`,
+      );
+    }
+  }
+
+  /**
    * A soft delete: the handle is freed and the row and its avatar kept, so
-   * past answers still show the agent's name and picture.
+   * past answers still show the agent's name and picture. A built-in is
+   * never deleted (#E240): reset it to its defaults instead.
    */
   public async remove(projectId: number, agentId: string): Promise<void> {
+    if (await this.builtinOf(projectId, agentId)) {
+      const message =
+        "A built-in bot cannot be deleted: reset it to its defaults instead";
+      throw new ValidationError(
+        { part: "params", issues: [{ path: "/botId", message }] },
+        { message },
+      );
+    }
     const agent = await this.live(projectId, agentId);
     await this.agents.updateById(agent.id, {
       handle: null,
@@ -526,10 +782,16 @@ export class BotService {
   }
 
   protected async live(projectId: number, agentId: string): Promise<Bot> {
+    // A handle no built-in has is no row id: Postgres refuses to compare
+    // one with a uuid column.
+    if (!BotService.UUID.test(agentId)) {
+      throw new NotFoundError("Agent not found");
+    }
     const agent = await this.agents.findOne({
       where: {
         id: { eq: agentId },
         projectId: { eq: projectId },
+        builtin: { eq: false },
       },
     });
     if (!agent) throw new NotFoundError("Agent not found");
@@ -542,6 +804,7 @@ export class BotService {
   protected async assertHost(
     projectId: number,
     ref: string,
+    chat = true,
   ): Promise<AgentHostRef> {
     const refuse = (message: string) =>
       new ValidationError(
@@ -557,7 +820,7 @@ export class BotService {
           : `No Agent host "${ref}" in this project: configure an Agent host first`,
       );
     }
-    if (host.maxChatJobs == null) {
+    if (chat && host.maxChatJobs == null) {
       throw refuse(
         `Agent host "${host.slug}" does not support chat sessions yet: upgrade Bay on ${host.slug}`,
       );
@@ -572,6 +835,7 @@ export class BotService {
     projectId: number,
     ref: string,
     host?: AgentHostRef,
+    chat = true,
   ): Promise<AgentAccount> {
     const refuse = (message: string) =>
       new ValidationError(
@@ -592,7 +856,7 @@ export class BotService {
         `The agent account "${account.name}" is revoked: pick another one`,
       );
     }
-    if (!agentSupportsChat(account.agent)) {
+    if (chat && !agentSupportsChat(account.agent)) {
       const name = agentSpecOf(account.agent)?.name ?? account.agent;
       throw refuse(
         `Agent account "${account.name}" runs ${name}, which cannot hold a chat session: chat requires ${BotEngine.supportedAgentNames()}`,
@@ -603,7 +867,11 @@ export class BotService {
         `Agent host "${host.slug}" does not have ${account.agent} installed`,
       );
     }
-    if (host?.messageAgents && !host.messageAgents.includes(account.agent)) {
+    if (
+      chat &&
+      host?.messageAgents &&
+      !host.messageAgents.includes(account.agent)
+    ) {
       throw refuse(
         `${account.agent} on host "${host.slug}" does not support chat messages`,
       );
@@ -615,14 +883,18 @@ export class BotService {
    * Validates an explicit host-signed-in agent CLI (`antigravity`, etc.) for
    * chat (#Q5418).
    */
-  protected assertHostAgent(cli: string, host?: AgentHostRef): string {
+  protected assertHostAgent(
+    cli: string,
+    host?: AgentHostRef,
+    chat = true,
+  ): string {
     const refuse = (message: string) =>
       new ValidationError(
         { part: "body", issues: [{ path: "/agent", message }] },
         { message },
       );
     const spec = agentSpecOf(cli);
-    if (!spec || !agentSupportsChat(cli)) {
+    if (!spec || (chat && !agentSupportsChat(cli))) {
       throw refuse(
         `${spec?.name ?? cli} cannot hold a chat session: chat requires ${BotEngine.supportedAgentNames()}`,
       );
@@ -630,7 +902,7 @@ export class BotService {
     if (host?.agents && !host.agents.includes(cli)) {
       throw refuse(`Agent host "${host.slug}" does not have ${cli} installed`);
     }
-    if (host?.messageAgents && !host.messageAgents.includes(cli)) {
+    if (chat && host?.messageAgents && !host.messageAgents.includes(cli)) {
       throw refuse(
         `${cli} on host "${host.slug}" does not support chat messages`,
       );
@@ -652,11 +924,12 @@ export class BotService {
     explicitAccount?: AgentAccount,
     host?: AgentHostRef,
     explicitHostAgent?: string,
+    chat = true,
   ): Promise<void> {
     let agent = explicitHostAgent ?? explicitAccount?.agent;
     if (!agent) {
       const defaultAgent = await this.agentAccounts.defaultAgentOf(projectId);
-      if (defaultAgent && agentSupportsChat(defaultAgent)) {
+      if (defaultAgent && (!chat || agentSupportsChat(defaultAgent))) {
         agent = defaultAgent;
       } else {
         const account = await this.agentAccounts.defaultFor(projectId);
@@ -727,8 +1000,8 @@ export class BotService {
         "A handle is 2 to 32 lowercase letters, digits or dashes, like jarvis",
       );
     }
-    if (BotService.RESERVED.includes(handle)) {
-      throw refuse(`@${handle} is the built-in agent`);
+    if (this.reserved().includes(handle)) {
+      throw refuse(`@${handle} is a built-in bot`);
     }
     const taken = await this.agents.findOne({
       where: {

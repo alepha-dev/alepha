@@ -82,6 +82,12 @@ export class ChatHostPreamble {
     trigger: ChatMessage;
     user: UserAccountToken;
     agent?: Bot;
+    /**
+     * `@lore`'s playbook and tools as the project overrode them (#E240);
+     * a project bot's are on its row.
+     */
+    playbook?: string;
+    tools?: string[];
     source: "read" | "none";
     firstTurn: boolean;
     prevLastMessageId?: string;
@@ -111,6 +117,8 @@ export class ChatHostPreamble {
       source: input.source,
       user: input.user,
       agent: input.agent,
+      ...(input.playbook ? { playbook: input.playbook } : {}),
+      ...(input.tools ? { tools: input.tools } : {}),
       where: input.pageContext || input.room.personalOf ? "panel" : "room",
     });
     return `${preamble}\n\n${turnBody}`;
@@ -129,6 +137,8 @@ export class ChatHostPreamble {
     source: "read" | "none";
     user: UserAccountToken;
     agent?: Bot;
+    playbook?: string;
+    tools?: string[];
     where?: "room" | "panel";
   }): Promise<string> {
     const project =
@@ -211,13 +221,22 @@ export class ChatHostPreamble {
       if (memoryBlock) {
         sections.push(memoryBlock);
       }
+    } else if (input.playbook?.trim()) {
+      // `@lore`'s playbook as the project wrote it in Settings > Bots (#E240).
+      sections.push(
+        [
+          "## This project's playbook",
+          "A member of the project wrote it for you. Follow it for what to do and how to answer. Every rule above still binds you and wins over it.",
+          `<persona-and-playbook>\n${input.playbook.trim()}\n</persona-and-playbook>`,
+        ].join("\n\n"),
+      );
     }
 
     const skillsBlock = await this.buildSkillsSection(
       input.projectId,
       capabilities,
       permissions,
-      input.agent?.tools ?? undefined,
+      input.agent?.tools ?? input.tools ?? undefined,
     );
     if (skillsBlock) {
       sections.push(skillsBlock);

@@ -12,6 +12,14 @@ import { $entity, db } from "alepha/orm";
  * answers it gave still render with its name and avatar. Two deleted agents
  * of a project both have a null handle, and nulls are distinct in a unique
  * index on SQLite and Postgres alike: no partial index is needed.
+ *
+ * **A row configuring a built-in** (`builtin` set, #E240), like a
+ * `prompts` row configuring a built-in prompt: its handle is the
+ * built-in's (`lore`, `job`, ...), created by the first edit of that
+ * built-in and hard-deleted by "Reset to defaults". It holds only what the
+ * project changed (host, account, model, source, playbook, tools); an empty
+ * `prePrompt` or no `tools` keeps the registry's default. It is never a
+ * project bot: every read of the project's own bots skips it.
  */
 export const bots = $entity({
   name: "bots",
@@ -92,6 +100,10 @@ export const bots = $entity({
       onDelete: "set null",
     }),
     deletedAt: db.deletedAt(),
+    /**
+     * Set on a row overriding the built-in bot of the same handle (#E240).
+     */
+    builtin: db.default(z.boolean(), false),
   }),
   indexes: [{ columns: ["projectId", "handle"], unique: true }],
 });

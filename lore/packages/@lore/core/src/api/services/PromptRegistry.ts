@@ -221,6 +221,13 @@ export interface BuiltinPrompt {
    */
   needs?: { capability: CapabilityKey; option?: string };
   /**
+   * The job-mode bot that runs it (#E240), by handle, registered on
+   * `BuiltinBotRegistry`: its runs are that bot's sessions in Agents mode,
+   * its launcher lists it, and that bot's project override applies. Absent
+   * (or not a registered job-mode bot), `job`.
+   */
+  bot?: string;
+  /**
    * The words, with `{{project}}`, `{{slug}}`, `{{projectUrl}}` and
    * `{{<arg>.<field>}}` placeholders. English: its words name the tools it
    * calls.

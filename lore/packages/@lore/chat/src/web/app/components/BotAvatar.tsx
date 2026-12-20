@@ -1,11 +1,13 @@
 import { FileImage, cn } from "@alepha/ui";
+import type { BuiltinBotTone } from "@lore/core/schemas";
 import {
   AgentAvatar,
   LoreLogo,
   projectInitials,
   projectMonogramColor,
 } from "@lore/core/web";
-import { SquareTerminal } from "lucide-react";
+
+import { BotIcons } from "../helpers/botIcons.ts";
 
 export interface BotAvatarProps {
   /**
@@ -17,10 +19,19 @@ export interface BotAvatarProps {
    */
   avatarId?: string;
   /**
-   * Built-in project bot: `true` / `"lore"` draws the Lore companion;
-   * `"job"` draws the `SquareTerminal` worker icon (#E236, #Q5597).
+   * A built-in bot, by handle (#E240): `true` / `"lore"` draws the Lore
+   * companion; `"job"` the grey `SquareTerminal` tile (#E236, #Q5597); any
+   * other handle the tile of its `icon` and `tone`.
    */
-  builtin?: boolean | "lore" | "job";
+  builtin?: boolean | string;
+  /**
+   * A built-in's lucide icon name (`square-terminal`), from the bot list.
+   */
+  icon?: string;
+  /**
+   * The colour of a built-in's tile: `muted` (`@job`'s grey) by default.
+   */
+  tone?: BuiltinBotTone;
   /**
    * Size and shape: `size-[30px]` by default.
    */
@@ -35,22 +46,26 @@ export interface BotAvatarProps {
  *
  * The built-in `@lore` uses the default `LoreLogo` (light/dark PNG, #Q5621)
  * as decoration beside the name the row prints, so it is hidden from
- * assistive technology.
+ * assistive technology. Every other built-in (#E240) is its lucide icon on a
+ * tile, `@job`'s a `SquareTerminal` on a muted one.
  */
 const BotAvatar = (props: BotAvatarProps) => {
   const box = cn(
     "@container flex shrink-0 items-center justify-center overflow-hidden rounded-[9px]",
     props.className ?? "size-[30px]",
   );
-  if (props.builtin === "job") {
+  if (typeof props.builtin === "string" && props.builtin !== "lore") {
+    const Icon = BotIcons.icon(
+      props.icon ?? (props.builtin === "job" ? "square-terminal" : undefined),
+    );
     return (
       <span
         aria-hidden
-        className={cn(box, "bg-muted text-foreground border-border border")}
+        className={cn(box, BotIcons.tile(props.tone))}
         data-testid="bot-avatar"
-        data-builtin="job"
+        data-builtin={props.builtin}
       >
-        <SquareTerminal className="size-[62%]" aria-hidden="true" />
+        <Icon className="size-[62%]" aria-hidden="true" />
       </span>
     );
   }

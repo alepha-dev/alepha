@@ -50,7 +50,22 @@ const LORE: BotResource = {
   handle: "lore",
   name: "Lore",
   builtin: true,
+  mode: "interactive",
+  icon: "lore",
+  overridden: false,
   source: "none",
+};
+const JOB: BotResource = {
+  id: "job",
+  handle: "job",
+  name: "Job",
+  builtin: true,
+  mode: "job",
+  icon: "square-terminal",
+  tone: "muted",
+  overridden: true,
+  model: "claude-haiku-5-5",
+  prePrompt: "Be terse.",
 };
 
 /**
@@ -64,6 +79,7 @@ class FakeLinkProvider extends LinkProvider {
   public created: unknown[] = [];
   public updated: unknown[] = [];
   public deleted: string[] = [];
+  public reset: string[] = [];
   public uploaded: Array<{ bucket?: string; name: string }> = [];
   public uploadIds: string[] = [];
 
@@ -122,8 +138,9 @@ class FakeLinkProvider extends LinkProvider {
           lastName: "Smith",
         },
       ],
-      getBot: async () =>
-        FakeLinkProvider.items.find((it) => it.id === JARVIS.id) ?? JARVIS,
+      getBot: async (config: { params: { botId: string } }) =>
+        FakeLinkProvider.items.find((it) => it.id === config.params.botId) ??
+        JARVIS,
       updateBot: async (config: { body: Record<string, unknown> }) => {
         this.updated.push(config.body);
         return { ...JARVIS, ...config.body };
@@ -138,6 +155,10 @@ class FakeLinkProvider extends LinkProvider {
         }
         this.created.push(config.body);
         return { ...JARVIS, ...config.body };
+      },
+      resetBot: async (config: { params: { botId: string } }) => {
+        this.reset.push(config.params.botId);
+        return { ...JOB, overridden: false, model: undefined };
       },
       deleteBot: async (config: { params: { botId: string } }) => {
         this.deleted.push(config.params.botId);
@@ -226,9 +247,13 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     expect(loreRow.textContent).toContain("built-in");
     expect(loreRow.textContent).toContain("@lore");
     expect(loreRow.textContent).toContain("None");
-    expect(
-      within(loreRow).queryByRole("button", { name: /row actions/i }),
-    ).toBeNull();
+    // A built-in is edited, never deleted (#E240); one never changed has
+    // nothing to reset.
+    const loreItems = await openRowMenu("lore");
+    expect(loreItems.map((it) => it.textContent)).toEqual(["Edit"]);
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    });
 
     const jarvisRow = tableRowOf("jarvis");
     expect(jarvisRow.textContent).toContain("@jarvis");
@@ -550,6 +575,48 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete bot" }));
 
     await waitFor(() => expect(fake.deleted).toEqual([JARVIS.id]));
+  });
+
+  it("edits a built-in with its handle read-only, and resets a changed one to its defaults (#E240)", async ({
+    expect,
+  }) => {
+    FakeLinkProvider.items = [LORE, JOB, JARVIS];
+    const fake = await mount();
+
+    const jobRow = tableRowOf("job");
+    expect(within(jobRow).getByTestId("bot-row-overridden")).toBeTruthy();
+    expect(
+      within(jobRow).getByTestId("bot-avatar").getAttribute("data-builtin"),
+    ).toBe("job");
+
+    const items = await openRowMenu("job");
+    expect(items.map((it) => it.textContent)).toEqual([
+      "Edit",
+      "Reset to defaults",
+    ]);
+    fireEvent.click(items.find((it) => it.textContent === "Edit")!);
+    const dialog = await screen.findByTestId("bot-dialog");
+    await waitFor(() =>
+      expect(within(dialog).getByTestId("bot-builtin-icon")).toBeTruthy(),
+    );
+    expect(within(dialog).queryByTestId("bot-avatar-field")).toBeNull();
+    // A job bot's source is its prompts'.
+    expect(within(dialog).queryByTestId("bot-source")).toBeNull();
+    const handle = within(within(dialog).getByTestId("bot-handle")).getByRole(
+      "textbox",
+    ) as HTMLInputElement;
+    expect(handle.value).toBe("job");
+    expect(handle.disabled).toBe(true);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    const again = await openRowMenu("job");
+    fireEvent.click(
+      again.find((it) => it.textContent === "Reset to defaults")!,
+    );
+    await screen.findByText(/go back to the project's defaults/);
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    await waitFor(() => expect(fake.reset).toEqual(["job"]));
+    expect(fake.deleted).toEqual([]);
   });
 
   it("says so with AI off, and explains an empty list with a docs link", async ({

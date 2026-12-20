@@ -1,0 +1,89 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d5bfe088-d772-4793-b7bf-cf5a4585c75a",
+  "prevIds": ["5981f5d6-7c27-4bb4-a5a1-7bc2adcd3cc8"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "bots", "builtin"],
+      "writes": [
+        "s|col|public.bots.builtin",
+        "n|col|public.bots.builtin",
+        "e|col|public.bots.builtin"
+      ],
+      "reads": ["n|tbl|public.bots", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "host_jobs", "bot"],
+      "writes": [
+        "s|col|public.host_jobs.bot",
+        "n|col|public.host_jobs.bot",
+        "e|col|public.host_jobs.bot"
+      ],
+      "reads": ["n|tbl|public.host_jobs", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "job_keys", "bot"],
+      "writes": [
+        "s|col|public.job_keys.bot",
+        "n|col|public.job_keys.bot",
+        "e|col|public.job_keys.bot"
+      ],
+      "reads": ["n|tbl|public.job_keys", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "bots",
+        "name": "builtin",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "host_jobs",
+        "name": "bot",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "job_keys",
+        "name": "bot",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

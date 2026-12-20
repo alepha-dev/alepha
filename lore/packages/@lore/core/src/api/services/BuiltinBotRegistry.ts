@@ -1,0 +1,216 @@
+import { $inject, AlephaError } from "alepha";
+
+import type { BuiltinBot } from "../schemas/builtinBotSchema.ts";
+import { ProjectSecurityService } from "./ProjectSecurityService.ts";
+
+/**
+ * A project's override of a built-in bot (Settings > Bots): what the run
+ * takes instead of the project default, each field absent when the
+ * project kept the default. Read through {@link BuiltinBotRegistry.overrideOf},
+ * filled by `@lore/chat`, which owns the `bots` rows.
+ */
+export interface BuiltinBotOverride {
+  /**
+   * The machine the bot runs on, by id.
+   */
+  hostId?: string;
+  /**
+   * The agent account it signs in with, by id; mutually exclusive with
+   * `agent`.
+   */
+  agentAccountId?: string;
+  /**
+   * A host-signed-in agent CLI, used without an account.
+   */
+  agent?: string;
+  model?: string;
+  source?: "read" | "none";
+  /**
+   * The playbook the project wrote, replacing the registry's default.
+   */
+  playbook?: string;
+  /**
+   * The tools the project chose, replacing the registry's default.
+   */
+  tools?: string[];
+}
+
+/**
+ * What a run of a built-in bot takes from the bot itself: the project's
+ * override folded over the registry's defaults.
+ */
+export interface BuiltinBotSettings extends BuiltinBotOverride {
+  bot: BuiltinBot;
+}
+
+/**
+ * Reads a project's override of a built-in bot, or nothing.
+ */
+export type BuiltinBotOverrideReader = (
+  projectId: number,
+  handle: string,
+) => Promise<BuiltinBotOverride | undefined>;
+
+/**
+ * The built-in bots (#E240): `@lore` (interactive) and `@job` (job-backed)
+ * are pre-registered; a module registers its own from its constructor, so
+ * Chat, Prompts and the web read one list without importing each other.
+ *
+ * - Every registered handle is reserved in every project (`BotService`).
+ * - A prompt names the job-mode bot that runs it (`BuiltinPrompt.bot`);
+ *   {@link jobBotOf} answers `job` for a prompt that names none or names an
+ *   unregistered or interactive one.
+ * - A project's override (model, account, host, playbook, tools) is read
+ *   through the reader `@lore/chat` registers ({@link registerOverrides}).
+ */
+export class BuiltinBotRegistry {
+  /**
+   * The built-in that answers in conversations.
+   */
+  public static readonly LORE = "lore";
+
+  /**
+   * The built-in that runs prompts as agent jobs: what a prompt naming no
+   * bot runs as, and what every job session room was owned by before bots
+   * other than it could own one.
+   */
+  public static readonly JOB = "job";
+
+  protected readonly security = $inject(ProjectSecurityService);
+  protected readonly bots = new Map<string, BuiltinBot>();
+  protected overrides?: BuiltinBotOverrideReader;
+
+  constructor() {
+    this.register({
+      handle: BuiltinBotRegistry.LORE,
+      name: "Lore",
+      icon: "lore",
+      mode: "interactive",
+    });
+    this.register({
+      handle: BuiltinBotRegistry.JOB,
+      name: "Job",
+      icon: "square-terminal",
+      tone: "muted",
+      mode: "job",
+      needs: { capability: "prompts" },
+    });
+  }
+
+  public register(bot: BuiltinBot): void {
+    if (!/^[a-z0-9-]{2,32}$/.test(bot.handle)) {
+      throw new AlephaError(`Bot handle '${bot.handle}' is not a handle`);
+    }
+    if (this.bots.has(bot.handle)) {
+      throw new AlephaError(`Bot '${bot.handle}' is registered twice`);
+    }
+    this.bots.set(bot.handle, bot);
+  }
+
+  public get(handle: string | undefined | null): BuiltinBot | undefined {
+    return handle ? this.bots.get(handle) : undefined;
+  }
+
+  public has(handle: string | undefined | null): boolean {
+    return !!handle && this.bots.has(handle);
+  }
+
+  /**
+   * The built-ins in registration order: `lore`, `job`, then the modules'.
+   */
+  public all(): BuiltinBot[] {
+    return [...this.bots.values()];
+  }
+
+  /**
+   * Every registered handle: what no project bot may take.
+   */
+  public handles(): string[] {
+    return [...this.bots.keys()];
+  }
+
+  /**
+   * Whether `handle` is a registered job-mode bot, one that can own a
+   * project-shared job session.
+   */
+  public isJobBot(handle: string | undefined | null): boolean {
+    return this.get(handle)?.mode === "job";
+  }
+
+  /**
+   * The job-mode bot a run belongs to: `handle` when it is a registered
+   * job-mode bot, else `job`.
+   */
+  public jobBotOf(handle: string | undefined | null): string {
+    return this.isJobBot(handle) ? handle! : BuiltinBotRegistry.JOB;
+  }
+
+  /**
+   * The built-ins a project can use: their `needs` capability (and option)
+   * on. `@lore` has no `needs`: whether it answers is the engine's.
+   */
+  public async usable(projectId: number): Promise<BuiltinBot[]> {
+    const set = await this.security.capabilitiesOf(projectId);
+    return this.all().filter((bot) => {
+      if (!bot.needs) return true;
+      return bot.needs.option
+        ? this.security.capabilityOption(
+            set,
+            bot.needs.capability,
+            bot.needs.option,
+          )
+        : this.security.hasCapability(set, bot.needs.capability);
+    });
+  }
+
+  /**
+   * Whether the project can use the built-in `handle`.
+   */
+  public async usableIn(projectId: number, handle: string): Promise<boolean> {
+    return (await this.usable(projectId)).some((bot) => bot.handle === handle);
+  }
+
+  /**
+   * Where the project's overrides are read from: `@lore/chat`, once.
+   */
+  public registerOverrides(reader: BuiltinBotOverrideReader): void {
+    if (this.overrides) {
+      throw new AlephaError("A built-in bot override reader is registered");
+    }
+    this.overrides = reader;
+  }
+
+  /**
+   * The project's override of a built-in, or nothing when it kept the
+   * defaults or no reader is registered.
+   */
+  public async overrideOf(
+    projectId: number,
+    handle: string,
+  ): Promise<BuiltinBotOverride | undefined> {
+    if (!this.overrides || !this.has(handle)) return undefined;
+    return this.overrides(projectId, handle);
+  }
+
+  /**
+   * What a run of the built-in `handle` takes from the bot: the project's
+   * override over the registry's default playbook and tools. Undefined
+   * for an unregistered handle.
+   */
+  public async settingsOf(
+    projectId: number,
+    handle: string,
+  ): Promise<BuiltinBotSettings | undefined> {
+    const bot = this.get(handle);
+    if (!bot) return undefined;
+    const override = (await this.overrideOf(projectId, handle)) ?? {};
+    const playbook = override.playbook?.trim() || bot.defaultPlaybook?.trim();
+    const tools = override.tools?.length ? override.tools : bot.defaultTools;
+    return {
+      ...override,
+      bot,
+      playbook: playbook || undefined,
+      tools: tools?.length ? tools : undefined,
+    };
+  }
+}

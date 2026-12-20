@@ -1,4 +1,5 @@
 import {
+  BuiltinBotRegistry,
   HostJobs,
   type HostJobSummary,
   type JobSessionHandler,
@@ -23,6 +24,7 @@ import { BadRequestError, NotFoundError } from "alepha/server";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
 import { ChatAudience } from "./ChatAudience.ts";
+import { ChatJobRooms } from "./ChatJobRooms.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMentionParser } from "./ChatMentionParser.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
@@ -39,7 +41,8 @@ interface JobStreamTracker {
 /**
  * Backs autonomous prompt runs (`PromptRunService.run`) and free-text runs
  * (`AgentRunService.run`) with project-shared `Job` Agent Sessions in
- * `chat_rooms` (`personalOf: null`, `agent: "job"`, `hostJobId`), streaming
+ * `chat_rooms` (`personalOf: null`, `agent` the job-mode bot's handle,
+ * `job` unless the run names another (#E240), `hostJobId`), streaming
  * stdout through `ChatStreamParser` and broadcasting updates via `ChatLive`
  * to every project member holding `machine:read` (#E236, #Q5597).
  *
@@ -61,6 +64,7 @@ export class JobSessionService implements JobSessionHandler {
   protected readonly messages = $repository(chatMessages);
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly jobSessions = $inject(JobSessions);
+  protected readonly builtinBots = $inject(BuiltinBotRegistry);
   protected readonly streamParser = $inject(ChatStreamParser);
   protected readonly parser = $inject(ChatMentionParser);
   protected readonly audience = $inject(ChatAudience);
@@ -100,6 +104,9 @@ export class JobSessionService implements JobSessionHandler {
     const now = this.dateTime.nowISOString();
     const nowMs = this.dateTime.nowMillis();
     const job = input.job;
+    // The job-mode bot that owns a new room (#E240); a continuation keeps
+    // the room's own.
+    let bot = this.builtinBots.jobBotOf(input.bot);
 
     let room: ChatRoom | undefined;
     let reusedRoom = false;
@@ -110,10 +117,10 @@ export class JobSessionService implements JobSessionHandler {
           where: {
             id: { eq: existingRoomId },
             projectId: { eq: input.projectId },
-            agent: { eq: "job" },
           },
         });
-        if (found && !found.personalOf) {
+        if (found && ChatJobRooms.isJobRoom(found)) {
+          bot = found.agent ?? bot;
           room = await this.rooms.updateById(found.id, {
             hostJobId: job.id,
             updatedAt: now,
@@ -129,7 +136,7 @@ export class JobSessionService implements JobSessionHandler {
         name: `job-${job.id}`,
         private: true,
         ...(job.startedBy ? { createdBy: job.startedBy } : {}),
-        agent: "job",
+        agent: bot,
         hostJobId: job.id,
       });
     }
@@ -152,7 +159,7 @@ export class JobSessionService implements JobSessionHandler {
         {
           id: this.crypto.randomUUIDv7(nowMs + 1),
           roomId: room.id,
-          agent: "job",
+          agent: bot,
           hostJobId: job.id,
           body: "",
           references: [],
@@ -169,7 +176,7 @@ export class JobSessionService implements JobSessionHandler {
     } else {
       answer = await this.messages.create({
         roomId: room.id,
-        agent: "job",
+        agent: bot,
         hostJobId: job.id,
         body: "",
         references: [],
@@ -270,7 +277,7 @@ export class JobSessionService implements JobSessionHandler {
     const direct = await this.rooms.findMany({
       where: {
         hostJobId: { inArray: unique },
-        agent: { eq: "job" },
+        personalOf: { isNull: true },
       },
       columns: ["id", "hostJobId", "personalOf"],
     });
@@ -285,7 +292,8 @@ export class JobSessionService implements JobSessionHandler {
     const jobMessages = await this.messages.findMany({
       where: {
         hostJobId: { inArray: missing },
-        agent: { eq: "job" },
+        // The `job` bot or another job-mode bot (#E240).
+        agent: { isNotNull: true },
       },
       columns: ["roomId", "hostJobId"],
       orderBy: [{ column: "id", direction: "desc" }],
@@ -514,7 +522,7 @@ export class JobSessionService implements JobSessionHandler {
       if (stream !== "stdout") return;
       if (!this.trackers.has(jobId)) {
         const room = await this.rooms.findOne({
-          where: { hostJobId: { eq: jobId }, agent: { eq: "job" } },
+          where: { hostJobId: { eq: jobId }, personalOf: { isNull: true } },
         });
         if (!room || room.personalOf) {
           this.recordEarlyLog(jobId);
@@ -534,7 +542,7 @@ export class JobSessionService implements JobSessionHandler {
     handler: async ({ job }) => {
       if (!this.trackers.has(job.id)) {
         const room = await this.rooms.findOne({
-          where: { hostJobId: { eq: job.id }, agent: { eq: "job" } },
+          where: { hostJobId: { eq: job.id }, personalOf: { isNull: true } },
         });
         if (!room || room.personalOf) {
           this.recordEarlyEnded(job);
@@ -582,23 +590,24 @@ export class JobSessionService implements JobSessionHandler {
     const room =
       knownRoom ??
       (await this.rooms.findOne({
-        where: { hostJobId: { eq: jobId }, agent: { eq: "job" } },
+        where: { hostJobId: { eq: jobId }, personalOf: { isNull: true } },
       }));
     if (!room || room.personalOf) return undefined;
 
     const job = await this.hostJobs.get(jobId);
+    const botHandle = room.agent ?? "job";
     const directAnswer = await this.messages.findOne({
       where: {
         roomId: { eq: room.id },
         hostJobId: { eq: jobId },
-        agent: { eq: "job" },
+        agent: { eq: botHandle },
       },
     });
     const answer =
       directAnswer ??
       (
         await this.messages.findMany({
-          where: { roomId: { eq: room.id }, agent: { eq: "job" } },
+          where: { roomId: { eq: room.id }, agent: { eq: botHandle } },
           orderBy: [{ column: "id", direction: "desc" }],
           limit: 10,
         })

@@ -43,6 +43,11 @@ export interface AssistantComposerProps extends AiChatComposerProps {
    */
   agentId?: string;
   /**
+   * Whether `agentId` is a job-mode bot's (#E240), whose sessions are
+   * agent jobs: `job` is recognised without it.
+   */
+  jobAgent?: boolean;
+  /**
    * Bay session metadata and chat skills from #Q5417's session action (#Q5422).
    */
   session?: AssistantSessionResource;
@@ -102,6 +107,7 @@ const AssistantComposer = (props: AssistantComposerProps) => {
   const waiting = Boolean(props.waiting);
   const hostJob = props.session?.hostJob;
   const isJob =
+    Boolean(props.jobAgent) ||
     props.session?.agent === JOB_AGENT_ID ||
     props.agentId === JOB_AGENT_ID ||
     Boolean(hostJob);
@@ -458,7 +464,11 @@ const AssistantComposer = (props: AssistantComposerProps) => {
         }
         dictation={dictation}
         toolbarStart={
-          props.session && props.onSelectModel && props.onSelectSource ? (
+          // A job-mode bot's session (#E240) takes no override pills.
+          props.session &&
+          !isJob &&
+          props.onSelectModel &&
+          props.onSelectSource ? (
             <AssistantSessionPills
               session={props.session}
               draftOverrides={props.draftOverrides}
