@@ -3,8 +3,7 @@ import {
   ProjectEventFilters,
 } from "@lore/core/api";
 import { ackMachineCommand, endTestJob } from "@lore/core/testing/machines";
-import { EpicController, QuestController } from "@lore/plan/api";
-import { createTestQuest } from "@lore/plan/testing";
+import { EpicController } from "@lore/plan/api";
 import { PromptController, PromptRunService } from "@lore/prompts/api";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -17,7 +16,7 @@ import {
  * Project events for runs (#E174, #Q4276): a job that ends raises
  * `agent.job.succeeded` or `agent.job.failed`, which tell a member only
  * through a subscription, the one who started it by hand included (#Q4307);
- * and `epic.created`, `epic.ready` and `pull_request.added`.
+ * and `epic.created` and `epic.ready`.
  */
 describe("prompt run events", () => {
   let w: AutomationWorld;
@@ -206,9 +205,7 @@ describe("prompt run events", () => {
     });
   });
 
-  it("raises epic.created, epic.ready, and pull_request.added once per pull request", async ({
-    expect,
-  }) => {
+  it("raises epic.created and epic.ready", async ({ expect }) => {
     const epics = w.alepha.inject(EpicController);
     const epic = await epics.createEpic.run(
       { params: { projectId: w.projectId }, body: { title: "Cart flow" } },
@@ -225,29 +222,6 @@ describe("prompt run events", () => {
     );
     expect(await events("epic.ready")).toHaveLength(1);
 
-    const project = await w.entities.projects.getOne({
-      where: { id: { eq: w.projectId } },
-    });
-    const quest = await createTestQuest(w.alepha, project);
-    const url = "https://github.com/acme/web/pull/42";
-    const quests = w.alepha.inject(QuestController);
-    await quests.addQuestPullRequest.run(
-      { params: { id: quest.id }, body: { url } },
-      { user: w.owner },
-    );
-    await epics.addEpicPullRequest.run(
-      { params: { id: epic.id }, body: { url } },
-      { user: w.owner },
-    );
-    const added = await events("pull_request.added");
-    expect(added).toHaveLength(1);
-    expect(added[0]?.fields).toMatchObject({
-      number: 42,
-      repository: "https://github.com/acme/web",
-      pull_request_url: url,
-      quest_shortId: quest.shortId,
-    });
-    expect(added[0]?.subjectId).toBe("42");
     expect(w.alepha.inject(PromptController)).toBeDefined();
   });
 });

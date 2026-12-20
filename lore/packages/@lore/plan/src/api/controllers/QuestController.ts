@@ -10,7 +10,6 @@ import {
   quests,
   REMINDER_INTERVAL_VALUES,
 } from "../entities/quests.ts";
-import { pullRequestInputSchema } from "../schemas/pullRequestSchema.ts";
 import { questCommitSchema } from "../schemas/questCommitSchema.ts";
 import { questCreateSchema } from "../schemas/questCreateSchema.ts";
 import {
@@ -126,21 +125,6 @@ export class QuestController {
     },
     handler: async ({ body, user }) =>
       this.updates.addQuestCommit(this.owned.get<Quest>(), body, user),
-  });
-
-  addQuestPullRequest = $action({
-    method: "POST",
-    path: "/addQuestPullRequest/:id",
-    use: [this.ownsQuestForWork("quest:update")],
-    schema: {
-      params: z.object({
-        id: z.integer(),
-      }),
-      body: pullRequestInputSchema,
-      response: questResourceSchema,
-    },
-    handler: async ({ body, user }) =>
-      this.updates.addQuestPullRequest(this.owned.get<Quest>(), body, user),
   });
 
   createQuest = $action({

@@ -1,10 +1,5 @@
 import { ProjectEvents, projectEvents, SourceRepository } from "@lore/core/api";
-import {
-  projects,
-  type Project,
-  pullRequestNumberInUrl,
-  pullRequestRepositoryUrl,
-} from "@lore/core/schemas";
+import { projects, type Project } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import { $repository, DatabaseProvider } from "alepha/orm";
@@ -120,85 +115,6 @@ export class WorkEventSources {
         },
       },
     );
-  }
-
-  /**
-   * A pull request recorded on a quest or an epic, with `pull_request.added`
-   * the first time the project records it (#Q4276).
-   */
-  public async addPullRequest(
-    target: { kind: "quest"; row: Quest } | { kind: "epic"; row: Epic },
-    pullRequests: NonNullable<Quest["pullRequests"]>,
-    url: string,
-    actorId?: string,
-    options: { silent?: boolean; seen?: boolean } = {},
-  ): Promise<Quest | Epic> {
-    const { row } = target;
-    const number = pullRequestNumberInUrl(url) ?? 0;
-    const already = (row.pullRequests ?? []).some((it) => it.url === url);
-    // A backfill at connect attaches with no event (the epic review's answer
-    // to item 26 of #E177): history must not start a trigger on every pull
-    // request a project ever had. Skip `recorded()` whenever no event can be
-    // emitted, or when the caller already checked/emitted for this URL (#Q5392).
-    const seen =
-      !number ||
-      options.silent ||
-      options.seen ||
-      already ||
-      (await this.recorded(row.projectId, url, number));
-    if (seen) {
-      return target.kind === "quest"
-        ? this.quests.updateById(row.id, { pullRequests })
-        : this.epics.updateById(row.id, { pullRequests });
-    }
-    const project = await this.projects.getById(row.projectId);
-    const slug = project.slug || `project-${project.id}`;
-    const event = {
-      projectId: row.projectId,
-      name: "pull_request.added",
-      subjectId: number,
-      ...(actorId ? { actorId } : {}),
-      fields: {
-        project: project.title,
-        title: row.title,
-        number,
-        repository: pullRequestRepositoryUrl(url),
-        pull_request_url: url,
-        ...(target.kind === "quest"
-          ? { quest_shortId: target.row.shortId }
-          : { epic_number: target.row.number }),
-        ...(actorId ? { actor_id: actorId } : {}),
-        url:
-          target.kind === "quest"
-            ? `/${slug}/quests/${target.row.shortId}`
-            : `/${slug}/epics/${target.row.number}`,
-      },
-    };
-    return target.kind === "quest"
-      ? this.quests.sourceUpdate({ id: row.id }, { pullRequests }, event)
-      : this.epics.sourceUpdate({ id: row.id }, { pullRequests }, event);
-  }
-
-  /**
-   * Whether the project raised `pull_request.added` for this URL already,
-   * in the events it keeps. Filtered by `subjectId` (the PR number) so it
-   * never scans unrelated `pull_request.added` rows (#Q5392).
-   */
-  protected async recorded(
-    projectId: number,
-    url: string,
-    number: number,
-  ): Promise<boolean> {
-    const rows = await this.events.findMany({
-      where: {
-        projectId: { eq: projectId },
-        name: { eq: "pull_request.added" },
-        subjectId: { eq: String(number) },
-      },
-      orderBy: [{ column: "occurredAt", direction: "desc" }],
-      limit: 20,
-    });
-    return rows.some((it) => it.fields.pull_request_url === url);
   }
 
   public async submit(data: FeedbackInsert) {

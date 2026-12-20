@@ -146,7 +146,6 @@ describe("Project events", () => {
       "monitor.up",
       "prompt.ceiling.reached",
       "prompt.disabled",
-      "pull_request.added",
       "quest.assigned",
       "quest.completed",
       "quest.created",

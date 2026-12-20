@@ -130,32 +130,6 @@ export class WorkProjectEvents {
         text: "Its plan is done: its quests can be worked.",
       }),
     });
-    // A pull request recorded on a quest or an epic (#Q4276), once per pull
-    // request and project.
-    this.catalog.register({
-      name: "pull_request.added",
-      label: "Pull request added",
-      resource: "quests",
-      subject: "pull_request",
-      fields: {
-        number: "number",
-        repository: "text",
-        pull_request_url: "text",
-        quest_shortId: "number",
-        epic_number: "number",
-        actor_id: "member",
-      },
-      needs: { capability: "plan" },
-      permission: "quest:read",
-      message: (it) => ({
-        title: `Pull request #${this.text(it.number)} added: ${this.text(it.title)}`,
-        text: `Recorded on ${
-          it.quest_shortId
-            ? `quest #Q${this.text(it.quest_shortId)}`
-            : `epic #E${this.text(it.epic_number)}`
-        }.`,
-      }),
-    });
     const quest = {
       quest_id: "number",
       shortId: "number",

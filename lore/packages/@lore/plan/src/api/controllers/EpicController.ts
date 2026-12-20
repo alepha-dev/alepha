@@ -30,10 +30,6 @@ import {
 } from "../schemas/epicResourceSchema.ts";
 import { epicShelveResultSchema } from "../schemas/epicShelveResultSchema.ts";
 import {
-  appendPullRequests,
-  pullRequestInputSchema,
-} from "../schemas/pullRequestSchema.ts";
-import {
   type ReleaseCascade,
   releaseCascadeSchema,
 } from "../schemas/releaseCascadeSchema.ts";
@@ -450,44 +446,6 @@ export class EpicController {
       await this.logEpic("create", epic, user);
 
       return await this.buildEpicResource(epic);
-    },
-  });
-
-  /**
-   * Record a pull request an epic shipped through (#Q3707), deduped on the
-   * URL. Every quest of the epic with none of its own shows it, so the
-   * epic's one pull request is one write rather than one per quest.
-   *
-   * Allowed in every status, `completed` included: a pull request is often
-   * recorded after the merge that completed the epic, and the record is
-   * project memory, not plan.
-   */
-  addEpicPullRequest = $action({
-    method: "POST",
-    path: "/addEpicPullRequest/:id",
-    use: [this.ownsEpicForWork("epic:write")],
-    schema: {
-      params: z.object({ id: z.integer() }),
-      body: pullRequestInputSchema,
-      response: epicResourceSchema,
-    },
-    handler: async ({ params, body, user }) => {
-      const epic = this.owned.get<Epic>();
-
-      const updated = (await this.eventSources.addPullRequest(
-        { kind: "epic", row: epic },
-        appendPullRequests(
-          epic.pullRequests,
-          [body],
-          user.id,
-          this.dt.nowISOString(),
-        ),
-        body.url,
-        user.id,
-      )) as Epic;
-      await this.logEpic("pull_request", updated, user, { url: body.url });
-
-      return await this.buildEpicResource(updated);
     },
   });
 

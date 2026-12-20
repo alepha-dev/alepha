@@ -22,7 +22,6 @@ import {
   type ReminderInterval,
 } from "../entities/quests.ts";
 import { releases } from "../entities/releases.ts";
-import { appendPullRequests } from "../schemas/pullRequestSchema.ts";
 import type { questCreateSchema } from "../schemas/questCreateSchema.ts";
 import {
   exceedsObjectiveCap,
@@ -147,30 +146,6 @@ export class QuestUpdateService {
       ),
     });
     await this.logQuest("commit", updated, user, { sha: body.sha });
-
-    return this.questMapper.mapQuestToResource(updated);
-  }
-
-  /**
-   * Record a pull request on a gate-loaded quest.
-   */
-  public async addQuestPullRequest(
-    quest: Quest,
-    body: { url: string; number?: number; title?: string; repo?: string },
-    user: UserAccountToken,
-  ): Promise<QuestResource> {
-    const updated = (await this.eventSources.addPullRequest(
-      { kind: "quest", row: quest },
-      appendPullRequests(
-        quest.pullRequests,
-        [body],
-        user.id,
-        this.dt.nowISOString(),
-      ),
-      body.url,
-      user.id,
-    )) as Quest;
-    await this.logQuest("pull_request", updated, user, { url: body.url });
 
     return this.questMapper.mapQuestToResource(updated);
   }
