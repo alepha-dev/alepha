@@ -17,7 +17,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer } from "alepha/server";
+import { AlephaServer, ServerEventLoopProbe } from "alepha/server";
 import { AlephaFake, FakeProvider } from "alepha/testing/faker";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -174,6 +174,71 @@ describe("QuestBitmap", () => {
     expect(() => QuestBitmap.encode([QuestBitmap.MAX_NUMBER + 1])).toThrow(
       /out of range/,
     );
+  });
+
+  it("tests membership in O(1) on raw bitmap bytes without materializing a Set (#Q5737)", ({
+    expect,
+  }) => {
+    const numbers = [1, 7, 8, 9, 63, 64, 5_700, QuestBitmap.MAX_NUMBER];
+    const bytes = QuestBitmap.decodeBytes(QuestBitmap.encode(numbers));
+
+    for (const n of numbers) {
+      expect(QuestBitmap.has(bytes, n)).toBe(true);
+    }
+    for (const absent of [
+      0,
+      -1,
+      1.5,
+      Number.NaN,
+      2,
+      6,
+      10,
+      62,
+      65,
+      5_699,
+      5_701,
+      QuestBitmap.MAX_NUMBER - 1,
+      QuestBitmap.MAX_NUMBER + 1,
+    ]) {
+      expect(QuestBitmap.has(bytes, absent)).toBe(false);
+    }
+
+    const empty = QuestBitmap.decodeBytes("");
+    expect(empty.length).toBe(0);
+    expect(QuestBitmap.has(empty, 1)).toBe(false);
+    expect(QuestBitmap.toSet(bytes)).toEqual(new Set(numbers));
+  });
+
+  it("diffs two raw bitmaps byte-wise in strictly ascending order (#Q5737)", ({
+    expect,
+  }) => {
+    const empty = QuestBitmap.decodeBytes("");
+    const before = QuestBitmap.decodeBytes(
+      QuestBitmap.encode([1, 2, 8, 9, 50, 5_700]),
+    );
+    const after = QuestBitmap.decodeBytes(
+      QuestBitmap.encode([1, 3, 8, 10, 50, 6_000]),
+    );
+
+    expect(QuestBitmap.diff(after, after)).toEqual({ added: [], removed: [] });
+    expect(QuestBitmap.diff(after, empty)).toEqual({
+      added: [1, 3, 8, 10, 50, 6_000],
+      removed: [],
+    });
+    expect(QuestBitmap.diff(empty, before)).toEqual({
+      added: [],
+      removed: [1, 2, 8, 9, 50, 5_700],
+    });
+    expect(QuestBitmap.diff(after, before)).toEqual({
+      added: [3, 10, 6_000],
+      removed: [2, 9, 5_700],
+    });
+    // Shorter `after` bitmap compared to longer `before` bitmap.
+    const shorter = QuestBitmap.decodeBytes(QuestBitmap.encode([1, 4]));
+    expect(QuestBitmap.diff(shorter, before)).toEqual({
+      added: [4],
+      removed: [2, 8, 9, 50, 5_700],
+    });
   });
 });
 
@@ -1858,6 +1923,290 @@ describe("live quests", () => {
       expect(verification.byQuest.get(101)?.size).toBe(1);
       expect(verification.byQuest.get(202)?.size).toBe(1);
       expect(verification.byQuest.get(112)?.size).toBe(1);
+    });
+
+    it("evaluates linked commits on demand for history since, instance diffs, and verificationLivenessMany (#Q5737)", async ({
+      expect,
+    }) => {
+      const w = await world();
+      const live = alepha.inject(LiveQuestService);
+      const repo = alepha.inject(CommitAncestryLookup) as TestAncestry;
+      repo.connected = true;
+
+      alepha.inject(TestRecordedCommits).recorded = [
+        // Quest 1 owns sha("1"); quest 2 is linked after the fact to quest 1.
+        { number: 1, shas: [sha("1")], completed: true },
+        {
+          number: 2,
+          shas: [sha("1").slice(0, 9)],
+          completed: true,
+          linkedShas: [sha("1").slice(0, 9)],
+        },
+        // Quest 3 is linked by message to quest 4.
+        {
+          number: 3,
+          shas: [sha("3")],
+          completed: true,
+          linkedShas: [sha("3")],
+          linkedTo: [4],
+        },
+        // Quest 5 is discovered only through commit ancestry; quest 6 is linked to 5.
+        { number: 5, shas: [sha("5")], completed: true },
+        {
+          number: 6,
+          shas: [sha("5").slice(0, 9)],
+          completed: true,
+          linkedShas: [sha("5").slice(0, 9)],
+        },
+      ];
+
+      await record(w.project.id, sha("a"), [10]);
+      await record(w.project.id, sha("b"), [1, 10]);
+      await record(w.project.id, sha("c"), [1, 2, 4, 10]);
+      await record(w.project.id, sha("d"), [2, 4, 10]);
+      await record(w.project.id, sha("e"), [4, 10]);
+      await record(w.project.id, sha("f"), [1, 4, 10]);
+
+      repo.history = new Set([`${sha("f")}:${sha("5")}`]);
+
+      await ran(w, { commitSha: sha("a"), at: "2026-11-01T00:00:00.000Z" });
+      await ran(w, { commitSha: sha("b"), at: "2026-11-02T00:00:00.000Z" });
+      await ran(w, { commitSha: sha("c"), at: "2026-11-03T00:00:00.000Z" });
+      await ran(w, { commitSha: sha("d"), at: "2026-11-04T00:00:00.000Z" });
+      await ran(w, { commitSha: sha("e"), at: "2026-11-05T00:00:00.000Z" });
+      await ran(w, { commitSha: sha("f"), at: "2026-11-06T00:00:00.000Z" });
+
+      // Trigger background ancestry lookup and flush so quest 5 + linked 6 are cached.
+      await live.verificationLiveness(w.project.id, [2, 3, 5, 6]);
+      await alepha.inject(BackgroundTaskProvider).flush();
+
+      const detail = await live.instance(w.project.id, w.instance.id);
+      // Runs are newest first: [f, e, d, c, b, a].
+      // f vs e: 1 added -> linked 2 also added.
+      expect(detail?.runs[0]).toMatchObject({
+        known: true,
+        added: [1, 2],
+        removed: [],
+      });
+      // e vs d: 2 removed (1 was already absent in d).
+      expect(detail?.runs[1]).toMatchObject({
+        known: true,
+        added: [],
+        removed: [2],
+      });
+      // d vs c: 1 removed, but 2 remains directly in d -> 2 must NOT be removed.
+      expect(detail?.runs[2]).toMatchObject({
+        known: true,
+        added: [],
+        removed: [1],
+      });
+      // c vs b: 4 added (+ linked 3); 2 was already live in b via 1 -> 2 must NOT be added.
+      expect(detail?.runs[3]).toMatchObject({
+        known: true,
+        added: [3, 4],
+        removed: [],
+      });
+      // b vs a: 1 added (+ linked 2).
+      expect(detail?.runs[4]).toMatchObject({
+        known: true,
+        added: [1, 2],
+        removed: [],
+      });
+      // a: oldest run.
+      expect(detail?.runs[5]).toMatchObject({ known: false });
+
+      // `since` for linked quests matches their unbroken live windows.
+      expect((await live.whereLive(w.project.id, 2))[0]?.since).toBe(
+        "2026-11-06T00:00:00.000Z",
+      );
+      expect((await live.whereLive(w.project.id, 3))[0]?.since).toBe(
+        "2026-11-03T00:00:00.000Z",
+      );
+
+      // verificationLivenessMany matches both linked history `since` and ancestry-discovered quests.
+      const verification = await live.verificationLivenessMany(
+        new Map([[w.project.id, [2, 3, 5, 6]]]),
+      );
+      const proj = verification.get(w.project.id);
+      expect(proj?.settled).toBe(true);
+      expect(proj?.byQuest.get(2)?.get(w.instance.id)?.since).toBe(
+        "2026-11-06T00:00:00.000Z",
+      );
+      expect(proj?.byQuest.get(3)?.get(w.instance.id)?.since).toBe(
+        "2026-11-03T00:00:00.000Z",
+      );
+      expect(proj?.byQuest.get(5)?.has(w.instance.id)).toBe(true);
+      expect(proj?.byQuest.get(6)?.has(w.instance.id)).toBe(true);
+    });
+
+    it("handles 500 large-bitmap historical deployments without blocking the event loop (#Q5737)", async ({
+      expect,
+    }) => {
+      const w = await world();
+      const rows = alepha.inject(TestRows);
+      const live = alepha.inject(LiveQuestService);
+      const rules = alepha.inject(RuntimeRulesProvider);
+      const violations = alepha.inject(RuntimeViolationRecorder);
+      rules.options.coldStart = false;
+
+      // 5 carrying copies x 100 succeeded runs = 500 deployments across 500
+      // distinct commits, each holding ~5,700 quests (mirroring production).
+      const baseQuests = Array.from({ length: 5_700 }, (_, i) => i + 1);
+      const linkedQuest = 6_200;
+      const targetQuest = 5_750;
+      alepha.inject(TestRecordedCommits).recorded = [
+        { number: targetQuest, shas: [sha("1")], completed: true },
+        {
+          number: linkedQuest,
+          shas: [sha("1").slice(0, 9)],
+          completed: true,
+          linkedShas: [sha("1").slice(0, 9)],
+        },
+      ];
+
+      const copies = [w.instance];
+      for (let i = 1; i < 5; i++) {
+        copies.push(await w.copy(`env-${i}`));
+      }
+
+      // Build 500 distinct commit_quest_sets rows in bulk.
+      const setRows: Array<{
+        projectId: number;
+        commitSha: string;
+        app: string;
+        quests: string;
+        complete: boolean;
+      }> = [];
+      const deploymentRows: Array<Record<string, unknown>> = [];
+      const encodedWithTarget = QuestBitmap.encode([
+        ...baseQuests,
+        targetQuest,
+      ]);
+      const encodedWithoutTarget = QuestBitmap.encode(baseQuests);
+      const encodedLatest = QuestBitmap.encode([
+        ...baseQuests,
+        targetQuest,
+        5_751,
+      ]);
+
+      for (const [copyIdx, copy] of copies.entries()) {
+        for (let runIdx = 0; runIdx < 100; runIdx++) {
+          const commitSha = (copyIdx * 100 + runIdx + 1)
+            .toString(16)
+            .padStart(40, "0");
+          const quests =
+            runIdx === 99
+              ? encodedLatest
+              : runIdx >= 50
+                ? encodedWithTarget
+                : encodedWithoutTarget;
+          setRows.push({
+            projectId: w.project.id,
+            commitSha,
+            app: "",
+            quests,
+            complete: true,
+          });
+          const at = new Date(
+            Date.UTC(2026, 10, 1, copyIdx, runIdx),
+          ).toISOString();
+          deploymentRows.push({
+            projectId: w.project.id,
+            instanceId: copy.id,
+            app: "my-app",
+            tag: "latest",
+            sha256: "e".repeat(64),
+            status: "succeeded",
+            commitSha,
+            createdAt: at,
+            finishedAt: at,
+          });
+        }
+      }
+      await rows.sets.createMany(setRows);
+      await rows.deployments.createMany(deploymentRows as never);
+
+      // Pure bitmap decode + membership + diff over all 500 rows stays in single-digit ms.
+      const pureStart = performance.now();
+      const decoded = setRows.map((r) => QuestBitmap.decodeBytes(r.quests));
+      let hits = 0;
+      for (const bytes of decoded) {
+        if (QuestBitmap.has(bytes, targetQuest)) hits++;
+      }
+      const sampleDiff = QuestBitmap.diff(decoded[99]!, decoded[98]!);
+      const pureElapsedMs = performance.now() - pureStart;
+      expect(hits).toBe(250);
+      expect(sampleDiff).toEqual({ added: [5_751], removed: [] });
+      expect(pureElapsedMs).toBeLessThan(50);
+
+      // End-to-end questLiveness, verificationLivenessMany, and instance diff
+      // across all 500 historical deployments trigger no loop.blocked violation.
+      // ServerEventLoopProbe stays off under test unless explicitly started.
+      const probe = alepha.inject(ServerEventLoopProbe);
+      let maxLagMs = 0;
+      let lastTick = performance.now();
+      const timer = setInterval(() => {
+        const now = performance.now();
+        maxLagMs = Math.max(maxLagMs, now - lastTick - 10);
+        lastTick = now;
+      }, 10);
+
+      violations.clear();
+      probe.start();
+      try {
+        // Yield once so the probe timer is armed before measuring.
+        await new Promise((resolve) => setTimeout(resolve, 15));
+
+        const liveness = await rules.runUnit(
+          { kind: "request", route: "/mcp/tools/quest_get" },
+          () => live.questLiveness(w.project.id, linkedQuest),
+        );
+        expect(liveness.settled).toBe(true);
+        expect(liveness.instances).toHaveLength(5);
+        for (const [copyIdx, copy] of copies.entries()) {
+          expect(
+            liveness.instances.find((it) => it.instanceId === copy.id)?.since,
+          ).toBe(new Date(Date.UTC(2026, 10, 1, copyIdx, 50)).toISOString());
+        }
+
+        const verified = await rules.runUnit(
+          { kind: "job", route: "errors.verify-live-quests" },
+          () =>
+            live.verificationLivenessMany(
+              new Map([[w.project.id, [targetQuest, linkedQuest]]]),
+            ),
+        );
+        expect(verified.get(w.project.id)?.byQuest.get(targetQuest)?.size).toBe(
+          5,
+        );
+        expect(verified.get(w.project.id)?.byQuest.get(linkedQuest)?.size).toBe(
+          5,
+        );
+
+        const detail = await rules.runUnit(
+          { kind: "request", route: "/api/projects/live/instance" },
+          () => live.instance(w.project.id, w.instance.id),
+        );
+        expect(detail?.runs[0]).toMatchObject({
+          known: true,
+          added: [5_751],
+          removed: [],
+        });
+        // Run index 49 (runIdx 50 vs runIdx 49) added targetQuest and linkedQuest.
+        expect(detail?.runs[49]).toMatchObject({
+          known: true,
+          added: [targetQuest, linkedQuest],
+          removed: [],
+        });
+
+        // Allow one probe tick to observe any event-loop stall.
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      } finally {
+        probe.stop();
+        clearInterval(timer);
+      }
+      violations.expectNone("loop.blocked");
+      expect(maxLagMs).toBeLessThan(200);
     });
   });
 });

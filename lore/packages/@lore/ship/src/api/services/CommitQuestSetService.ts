@@ -140,6 +140,26 @@ export class CommitQuestSetService {
   }
 
   /**
+   * Raw-bitmap variant of {@link setsAndAppSetsOf} (#Q5737): decodes base64
+   * into `Uint8Array` bytes without materializing `Set<number>` instances.
+   */
+  public async bitmapsAndAppBitmapsOf(
+    projectId: number,
+    shas: readonly string[],
+    pairs: ReadonlyArray<{ app: string; sha: string }>,
+  ): Promise<ProjectCommitQuestBitmaps> {
+    const byProject = await this.bitmapsAndAppBitmapsForProjects([
+      { projectId, shas, pairs },
+    ]);
+    return (
+      byProject.get(projectId) ?? {
+        sets: new Map(),
+        appSets: new Map(),
+      }
+    );
+  }
+
+  /**
    * Whole-history and app-scoped commit sets across several projects in one
    * batched query (#Q5543), filtering rows in memory to the exact requested
    * `(projectId, sha)` and `(projectId, app, sha)` entries.
@@ -151,7 +171,44 @@ export class CommitQuestSetService {
       pairs: ReadonlyArray<{ app: string; sha: string }>;
     }>,
   ): Promise<Map<number, ProjectCommitQuestSets>> {
+    const bitmapsByProject =
+      await this.bitmapsAndAppBitmapsForProjects(requests);
     const out = new Map<number, ProjectCommitQuestSets>();
+    for (const [projectId, projectBitmaps] of bitmapsByProject) {
+      const sets = new Map<string, CommitQuests>();
+      for (const [sha, entry] of projectBitmaps.sets) {
+        sets.set(sha, {
+          numbers: QuestBitmap.toSet(entry.bitmap),
+          complete: entry.complete,
+        });
+      }
+      const appSets = new Map<string, CommitQuests & { paths: string }>();
+      for (const [key, entry] of projectBitmaps.appSets) {
+        appSets.set(key, {
+          numbers: QuestBitmap.toSet(entry.bitmap),
+          complete: entry.complete,
+          paths: entry.paths,
+        });
+      }
+      out.set(projectId, { sets, appSets });
+    }
+    return out;
+  }
+
+  /**
+   * Raw-bitmap variant of {@link setsAndAppSetsForProjects} (#Q5737): returns
+   * `Uint8Array` bitmaps decoded directly from base64 so callers checking
+   * membership or diffs across large histories never materialize thousands of
+   * `Set<number>` entries per row.
+   */
+  public async bitmapsAndAppBitmapsForProjects(
+    requests: ReadonlyArray<{
+      projectId: number;
+      shas: readonly string[];
+      pairs: ReadonlyArray<{ app: string; sha: string }>;
+    }>,
+  ): Promise<Map<number, ProjectCommitQuestBitmaps>> {
+    const out = new Map<number, ProjectCommitQuestBitmaps>();
     const wantedByProject = new Map<
       number,
       { wholeShas: Set<string>; appKeys: Set<string>; apps: Set<string> }
@@ -254,14 +311,14 @@ export class CommitQuestSetService {
             if (row.app === "") {
               if (!wanted.wholeShas.has(row.commitSha)) continue;
               result.sets.set(row.commitSha, {
-                numbers: QuestBitmap.decode(row.quests),
+                bitmap: QuestBitmap.decodeBytes(row.quests),
                 complete: row.complete,
               });
             } else {
               const key = CommitQuestSetService.appKey(row.app, row.commitSha);
               if (!wanted.appKeys.has(key)) continue;
               result.appSets.set(key, {
-                numbers: QuestBitmap.decode(row.quests),
+                bitmap: QuestBitmap.decodeBytes(row.quests),
                 complete: row.complete,
                 paths: row.paths ?? "",
               });
@@ -508,9 +565,19 @@ export interface CommitQuests {
   complete: boolean;
 }
 
+export interface CommitQuestBitmap {
+  bitmap: Uint8Array;
+  complete: boolean;
+}
+
 export interface ProjectCommitQuestSets {
   sets: Map<string, CommitQuests>;
   appSets: Map<string, CommitQuests & { paths: string }>;
+}
+
+export interface ProjectCommitQuestBitmaps {
+  sets: Map<string, CommitQuestBitmap>;
+  appSets: Map<string, CommitQuestBitmap & { paths: string }>;
 }
 
 /**

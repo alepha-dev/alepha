@@ -13,6 +13,7 @@ import { appInstances } from "../entities/appInstances.ts";
 import { deployments } from "../entities/deployments.ts";
 import { CommitAncestryService } from "./CommitAncestryService.ts";
 import {
+  type CommitQuestBitmap,
   type CommitQuests,
   CommitQuestSetService,
 } from "./CommitQuestSetService.ts";
@@ -20,6 +21,7 @@ import {
   type DeployedBuild,
   DeployedBuildService,
 } from "./DeployedBuildService.ts";
+import { QuestBitmap } from "./QuestBitmap.ts";
 
 /**
  * Where a quest's commits run (#E154, folio #F1516): the reads over
@@ -115,7 +117,7 @@ export class LiveQuestService {
     );
     const { recorded, links: linked } = await linking;
     for (const set of [...sets.values(), ...appSets.values()]) {
-      set.numbers = this.withLinked(set.numbers, linked);
+      this.addLinkedInPlace(set.numbers, linked);
     }
     await this.withAncestry(projectId, copies, builds, sets, recorded, linked);
 
@@ -190,10 +192,14 @@ export class LiveQuestService {
     const carrying = states.filter((state) => state.numbers?.has(number));
     // Every carrying copy's history in one read of the runs and one of their
     // sets (#Q5347): three statements per copy made `quest_get` run 66.
-    const histories = await this.histories(projectId, carrying, links);
+    const histories = await this.histories(projectId, carrying);
     const live: LiveQuestInstance[] = [];
     for (const state of carrying) {
-      const since = this.sinceIn(histories.get(state.instanceId) ?? [], number);
+      const since = this.sinceIn(
+        histories.get(state.instanceId) ?? [],
+        number,
+        links,
+      );
       live.push({
         instanceId: state.instanceId,
         app: state.app,
@@ -277,7 +283,7 @@ export class LiveQuestService {
     }
 
     const builds = await this.builds.latest(instanceRows.map((row) => row.id));
-    const setsByProject = await this.sets.setsAndAppSetsForProjects(
+    const bitmapsByProject = await this.sets.bitmapsAndAppBitmapsForProjects(
       projectIds.map((projectId) => {
         const copies = copiesByProject.get(projectId) ?? [];
         const shas = [
@@ -303,26 +309,27 @@ export class LiveQuestService {
         links: new Map(),
       };
       linksByProject.set(projectId, recordedLinks.links);
-      const projectSets = setsByProject.get(projectId);
-      if (!projectSets) continue;
-      for (const set of [
-        ...projectSets.sets.values(),
-        ...projectSets.appSets.values(),
-      ]) {
-        set.numbers = this.withLinked(set.numbers, recordedLinks.links);
-      }
     }
 
-    await this.withAncestryMany(
+    const ancestryByProject = await this.withAncestryMany(
       projectIds,
       copiesByProject,
       builds,
-      setsByProject,
+      bitmapsByProject,
       recordedByProject,
     );
 
-    const statesByProject = new Map<number, InstanceLiveState[]>();
-    const carryingByProject = new Map<number, InstanceLiveState[]>();
+    type CarryingBitmapCopy = {
+      instanceId: string;
+      app: string;
+      env: string;
+      dirty: boolean;
+      commitSha: string;
+      bitmap: Uint8Array;
+      extra?: Set<number>;
+    };
+    const settledByProject = new Map<number, boolean>();
+    const carryingByProject = new Map<number, CarryingBitmapCopy[]>();
     const allCarrying: Array<{
       projectId: number;
       instanceId: string;
@@ -331,50 +338,95 @@ export class LiveQuestService {
 
     for (const projectId of projectIds) {
       const copies = copiesByProject.get(projectId) ?? [];
-      const projectSets = setsByProject.get(projectId) ?? {
+      const projectSets = bitmapsByProject.get(projectId) ?? {
         sets: new Map(),
         appSets: new Map(),
       };
-      const states = copies.map((copy) =>
-        this.buildState(copy, builds, projectSets.sets, projectSets.appSets),
-      );
-      statesByProject.set(projectId, states);
+      const links = linksByProject.get(projectId) ?? new Map();
+      const ancestryByHead = ancestryByProject.get(projectId);
       const unique = uniqueQuestsByProject.get(projectId)!;
-      const carrying = states.filter(
-        (state) => state.numbers && unique.some((n) => state.numbers?.has(n)),
-      );
-      carryingByProject.set(projectId, carrying);
-      for (const state of carrying) {
-        allCarrying.push({
-          projectId,
-          instanceId: state.instanceId,
-          app: state.app,
-        });
+      let settled = true;
+      const carrying: CarryingBitmapCopy[] = [];
+
+      for (const copy of copies) {
+        const build = builds.get(copy.id);
+        if (!build) {
+          continue;
+        }
+        if (!build.commitSha) {
+          settled = false;
+          continue;
+        }
+        const sha = build.commitSha.toLowerCase();
+        const whole = projectSets.sets.get(sha);
+        const scoped = projectSets.appSets.get(
+          CommitQuestSetService.appKey(copy.app, build.commitSha),
+        );
+        const entry = scoped ?? whole;
+        if (!entry) {
+          settled = false;
+          continue;
+        }
+        if (!entry.complete) {
+          settled = false;
+        }
+        const extra = scoped ? undefined : ancestryByHead?.get(sha);
+        if (
+          unique.some(
+            (n) =>
+              extra?.has(n) || this.bitmapHas(entry.bitmap, n, links.get(n)),
+          )
+        ) {
+          carrying.push({
+            instanceId: copy.id,
+            app: copy.app,
+            env: copy.env,
+            dirty: build.dirty === true,
+            commitSha: build.commitSha,
+            bitmap: entry.bitmap,
+            ...(extra ? { extra } : {}),
+          });
+          allCarrying.push({
+            projectId,
+            instanceId: copy.id,
+            app: copy.app,
+          });
+        }
       }
+
+      settledByProject.set(projectId, settled);
+      carryingByProject.set(projectId, carrying);
     }
 
-    const histories = await this.historiesMany(allCarrying, linksByProject);
+    const histories = await this.historiesMany(allCarrying);
 
     for (const projectId of projectIds) {
-      const states = statesByProject.get(projectId) ?? [];
       const carrying = carryingByProject.get(projectId) ?? [];
+      const links = linksByProject.get(projectId) ?? new Map();
       const unique = uniqueQuestsByProject.get(projectId)!;
       const byQuest = new Map<number, Map<string, QuestVerificationInstance>>();
       for (const number of unique) {
+        const linkedTo = links.get(number);
         const copies = new Map<string, QuestVerificationInstance>();
         for (const state of carrying) {
-          if (!state.numbers?.has(number)) continue;
+          if (
+            !state.extra?.has(number) &&
+            !this.bitmapHas(state.bitmap, number, linkedTo)
+          ) {
+            continue;
+          }
           const since = this.sinceIn(
             histories.get(state.instanceId) ?? [],
             number,
+            links,
           );
           copies.set(state.instanceId, {
             instanceId: state.instanceId,
             app: state.app,
             env: state.env,
-            dirty: state.dirty === true,
+            dirty: state.dirty,
             ...(since ? { since } : {}),
-            ...(state.commitSha ? { commitSha: state.commitSha } : {}),
+            commitSha: state.commitSha,
           });
         }
         if (copies.size > 0) {
@@ -382,7 +434,7 @@ export class LiveQuestService {
         }
       }
       out.set(projectId, {
-        settled: this.settled(states),
+        settled: settledByProject.get(projectId) ?? true,
         byQuest,
         sigilToInstanceId:
           sigilToInstanceIdByProject.get(projectId) ?? new Map(),
@@ -487,26 +539,27 @@ export class LiveQuestService {
     if (!state) {
       return undefined;
     }
-    const history = await this.history(projectId, state, links);
+    const history = await this.history(projectId, state);
     const runs = history.runs.map((run, i): InstanceRunDiff => {
       const previous = history.runs[i + 1];
-      const set = run.numbers;
-      const before = previous?.numbers;
+      const bitmap = run.bitmap;
+      const before = previous?.bitmap;
       if (!previous) {
         // The oldest run read: nothing to compare with.
         return { deploymentId: run.id, known: false };
       }
-      if (!set || !before || run.paths !== previous.paths) {
+      if (!bitmap || !before || run.paths !== previous.paths) {
         // No set, or two sets that answer different questions: one walked
         // with the app's paths and one over the whole history, or with
         // other paths. Their difference is not what the run changed.
         return { deploymentId: run.id, known: false };
       }
+      const { added, removed } = this.diffBitmaps(bitmap, before, links);
       return {
         deploymentId: run.id,
         known: run.complete && previous.complete,
-        added: [...set].filter((n) => !before.has(n)).sort((a, b) => a - b),
-        removed: [...before].filter((n) => !set.has(n)).sort((a, b) => a - b),
+        added,
+        removed,
       };
     });
 
@@ -573,13 +626,6 @@ export class LiveQuestService {
         ];
       }),
     );
-  }
-
-  /**
-   * {@link links}, read for a project: one read of its recorded commits.
-   */
-  protected async linksOf(projectId: number): Promise<QuestLinks> {
-    return (await this.recordedOf(projectId)).links;
   }
 
   /**
@@ -661,35 +707,39 @@ export class LiveQuestService {
         ),
       );
       if (found.length === 0) continue;
-      const numbers = new Set(set.numbers);
-      for (const quest of found) numbers.add(quest.number);
+      const added = new Set<number>();
+      for (const quest of found) added.add(quest.number);
       // A quest linked to one now found is in the history too.
-      set.numbers = this.withLinked(numbers, links);
+      this.addLinkedInPlace(added, links);
+      for (const number of added) set.numbers.add(number);
     }
   }
 
   /**
-   * Batched variant of {@link withAncestry} across several projects (#Q5543).
+   * Batched variant of {@link withAncestry} across several projects (#Q5543),
+   * operating directly on raw bitmaps and returning only the newly discovered
+   * quest numbers per `(projectId, head)` (#Q5737).
    */
   protected async withAncestryMany(
     projectIds: readonly number[],
     copiesByProject: Map<number, Array<{ id: string }>>,
     builds: Map<string, { commitSha?: string | null }>,
-    setsByProject: Map<number, { sets: Map<string, { numbers: Set<number> }> }>,
+    bitmapsByProject: Map<number, { sets: Map<string, CommitQuestBitmap> }>,
     recordedByProject: Map<number, RecordedLinks>,
-  ): Promise<void> {
+  ): Promise<Map<number, Map<string, Set<number>>>> {
+    const out = new Map<number, Map<string, Set<number>>>();
     const pending: Array<{
       projectId: number;
       heads: Map<string, string[]>;
       done: RecordedQuestCommits[];
-      sets: Map<string, { numbers: Set<number> }>;
+      sets: Map<string, CommitQuestBitmap>;
       links: QuestLinks;
     }> = [];
     const allHeadCopyIds: string[] = [];
 
     for (const projectId of projectIds) {
       const recordedLinks = recordedByProject.get(projectId);
-      const sets = setsByProject.get(projectId)?.sets;
+      const sets = bitmapsByProject.get(projectId)?.sets;
       if (!recordedLinks || !sets) continue;
       const done = recordedLinks.recorded.filter(
         (quest) => quest.completed && !quest.landing,
@@ -701,9 +751,18 @@ export class LiveQuestService {
         if (!head || !sets.has(head)) continue;
         heads.set(head, [...(heads.get(head) ?? []), copy.id]);
       }
-      const hasOutside = [...heads.keys()].some((head) =>
-        done.some((quest) => !sets.get(head)?.numbers.has(quest.number)),
-      );
+      const hasOutside = [...heads.keys()].some((head) => {
+        const entry = sets.get(head);
+        if (!entry) return false;
+        return done.some(
+          (quest) =>
+            !this.bitmapHas(
+              entry.bitmap,
+              quest.number,
+              recordedLinks.links.get(quest.number),
+            ),
+        );
+      });
       if (!hasOutside) continue;
       pending.push({
         projectId,
@@ -715,7 +774,7 @@ export class LiveQuestService {
       allHeadCopyIds.push(...[...heads.values()].flat());
     }
 
-    if (pending.length === 0) return;
+    if (pending.length === 0) return out;
 
     const [sources, first] = await Promise.all([
       this.ancestry.sources(pending.map((p) => p.projectId)),
@@ -736,11 +795,16 @@ export class LiveQuestService {
       const asked = new Map<string, RecordedQuestCommits[]>();
       const pairs: Array<{ sha: string; head: string }> = [];
       for (const [head, ids] of item.heads) {
+        const entry = item.sets.get(head);
+        if (!entry) continue;
         const owed = item.done
           .filter(
             (quest) =>
-              !item.sets.get(head)?.numbers.has(quest.number) &&
-              ids.some((id) => this.owedSince(quest, first.get(id))),
+              !this.bitmapHas(
+                entry.bitmap,
+                quest.number,
+                item.links.get(quest.number),
+              ) && ids.some((id) => this.owedSince(quest, first.get(id))),
           )
           .sort((a, b) =>
             (b.completedAt ?? "").localeCompare(a.completedAt ?? ""),
@@ -760,7 +824,7 @@ export class LiveQuestService {
       }
     }
 
-    if (ancestryRequests.length === 0) return;
+    if (ancestryRequests.length === 0) return out;
 
     const ancestorsByProject =
       await this.ancestry.ancestorsMany(ancestryRequests);
@@ -769,19 +833,25 @@ export class LiveQuestService {
       const ancestors = ancestorsByProject.get(item.projectId);
       if (!asked || !ancestors || ancestors.size === 0) continue;
       for (const [head, owed] of asked) {
-        const set = item.sets.get(head);
-        if (!set) continue;
         const found = owed.filter((quest) =>
           quest.shas.some((sha) =>
             ancestors.has(CommitAncestryService.key({ sha, head })),
           ),
         );
         if (found.length === 0) continue;
-        const numbers = new Set(set.numbers);
-        for (const quest of found) numbers.add(quest.number);
-        set.numbers = this.withLinked(numbers, item.links);
+        const extra = new Set<number>();
+        for (const quest of found) extra.add(quest.number);
+        this.addLinkedInPlace(extra, item.links);
+        let byHead = out.get(item.projectId);
+        if (!byHead) {
+          byHead = new Map();
+          out.set(item.projectId, byHead);
+        }
+        byHead.set(head, extra);
       }
     }
+
+    return out;
   }
 
   /**
@@ -831,27 +901,98 @@ export class LiveQuestService {
   }
 
   /**
-   * A set with every quest whose linked commit belongs to a quest of it
-   * (#Q5128): a triage that closes a duplicate on the commit that fixed the
-   * original puts the duplicate wherever the original runs.
+   * Extends a freshly decoded set in place with every quest whose linked
+   * commit belongs to a quest already in `numbers` (#Q5128, #Q5737): collects
+   * matches against the pre-mutation set first so links stay one hop without
+   * cloning thousands of elements.
    */
-  protected withLinked(numbers: Set<number>, links: QuestLinks): Set<number> {
+  protected addLinkedInPlace(
+    numbers: Set<number>,
+    links: QuestLinks,
+  ): Set<number> {
     if (links.size === 0) {
       return numbers;
     }
-    const extended = new Set(numbers);
+    const toAdd: number[] = [];
     for (const [number, to] of links) {
-      if (extended.has(number)) {
+      if (numbers.has(number)) {
         continue;
       }
       for (const other of to) {
         if (numbers.has(other)) {
-          extended.add(number);
+          toAdd.push(number);
           break;
         }
       }
     }
-    return extended;
+    for (const number of toAdd) {
+      numbers.add(number);
+    }
+    return numbers;
+  }
+
+  /**
+   * Tests whether a quest is present in a raw bitmap directly or through any
+   * quest its linked commits point at (#Q5128, #Q5737).
+   */
+  protected bitmapHas(
+    bitmap: Uint8Array,
+    number: number,
+    linkedTo?: ReadonlySet<number>,
+  ): boolean {
+    if (QuestBitmap.has(bitmap, number)) {
+      return true;
+    }
+    if (!linkedTo) {
+      return false;
+    }
+    for (const other of linkedTo) {
+      if (QuestBitmap.has(bitmap, other)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Computes added and removed quest numbers between two raw bitmaps,
+   * evaluating linked quests on demand without materializing full sets
+   * (#Q5737).
+   */
+  protected diffBitmaps(
+    after: Uint8Array,
+    before: Uint8Array,
+    links: QuestLinks,
+  ): { added: number[]; removed: number[] } {
+    if (after === before) {
+      return { added: [], removed: [] };
+    }
+    const raw = QuestBitmap.diff(after, before);
+    if (links.size === 0) {
+      return raw;
+    }
+    const added = raw.added.filter((n) => !links.has(n));
+    const removed = raw.removed.filter((n) => !links.has(n));
+    let addedDirty = false;
+    let removedDirty = false;
+    for (const [number, to] of links) {
+      const inAfter = this.bitmapHas(after, number, to);
+      const inBefore = this.bitmapHas(before, number, to);
+      if (inAfter && !inBefore) {
+        added.push(number);
+        addedDirty = true;
+      } else if (inBefore && !inAfter) {
+        removed.push(number);
+        removedDirty = true;
+      }
+    }
+    if (addedDirty) {
+      added.sort((a, b) => a - b);
+    }
+    if (removedDirty) {
+      removed.sort((a, b) => a - b);
+    }
+    return { added, removed };
   }
 
   /**
@@ -912,10 +1053,15 @@ export class LiveQuestService {
    * succeeded deployments carrying the quest, in a copy's history (newest
    * first, bounded at {@link HISTORY}).
    */
-  protected sinceIn(runs: HistoryRun[], number: number): string | undefined {
+  protected sinceIn(
+    runs: HistoryRun[],
+    number: number,
+    links: QuestLinks,
+  ): string | undefined {
+    const linkedTo = links.get(number);
     let since: string | undefined;
     for (const run of runs) {
-      if (!run.numbers?.has(number)) {
+      if (!run.bitmap || !this.bitmapHas(run.bitmap, number, linkedTo)) {
         break;
       }
       since = run.finishedAt ?? run.createdAt;
@@ -925,23 +1071,22 @@ export class LiveQuestService {
 
   /**
    * A copy's newest succeeded runs, newest first, each with its commit's
-   * set: the one kept for the copy's app when there is one, the
+   * raw bitmap: the one kept for the copy's app when there is one, the
    * whole-history one otherwise, as {@link states} reads the live set.
    */
   protected async history(
     projectId: number,
     copy: { instanceId: string; app: string },
-    links?: QuestLinks,
   ): Promise<{ runs: HistoryRun[] }> {
-    const runs = await this.histories(projectId, [copy], links);
+    const runs = await this.histories(projectId, [copy]);
     return { runs: runs.get(copy.instanceId) ?? [] };
   }
 
   /**
    * {@link history} for several copies at once (#Q5347): their runs in one
    * read per {@link COPIES_PER_READ} copies, then one read of the
-   * whole-history sets and one of the app sets, whatever the number of
-   * copies.
+   * whole-history bitmaps and one of the app bitmaps, whatever the number of
+   * copies (#Q5737).
    *
    * A read asks for up to {@link HISTORY} runs per copy in all, so it never
    * returns more than the `db.unbounded-read` limit. A copy that got fewer
@@ -951,7 +1096,6 @@ export class LiveQuestService {
   protected async histories(
     projectId: number,
     copies: Array<{ instanceId: string; app: string }>,
-    links?: QuestLinks,
   ): Promise<Map<string, HistoryRun[]>> {
     const out = new Map<string, HistoryRun[]>();
     if (copies.length === 0) {
@@ -1020,13 +1164,11 @@ export class LiveQuestService {
         });
       }
     }
-    const [{ sets, appSets }, linked] = await Promise.all([
-      this.sets.setsAndAppSetsOf(projectId, shas, [...pairs.values()]),
-      links ?? this.linksOf(projectId),
-    ]);
-    for (const set of [...sets.values(), ...appSets.values()]) {
-      set.numbers = this.withLinked(set.numbers, linked);
-    }
+    const { sets, appSets } = await this.sets.bitmapsAndAppBitmapsOf(
+      projectId,
+      shas,
+      [...pairs.values()],
+    );
     for (const copy of copies) {
       out.set(
         copy.instanceId,
@@ -1041,7 +1183,7 @@ export class LiveQuestService {
             id: row.id,
             createdAt: row.createdAt,
             ...(row.finishedAt ? { finishedAt: row.finishedAt } : {}),
-            ...(set ? { numbers: set.numbers } : {}),
+            ...(set ? { bitmap: set.bitmap } : {}),
             complete: set?.complete === true,
             paths: scoped?.paths ?? "",
           };
@@ -1054,8 +1196,8 @@ export class LiveQuestService {
   /**
    * Batched variant of {@link histories} across copies belonging to several
    * projects (#Q5543): chunks deployment history reads across all copies and
-   * fetches every project's whole-history and app-scoped commit sets in one
-   * batched query.
+   * fetches every project's whole-history and app-scoped raw bitmaps in one
+   * batched query (#Q5737).
    */
   protected async historiesMany(
     copies: ReadonlyArray<{
@@ -1063,7 +1205,6 @@ export class LiveQuestService {
       instanceId: string;
       app: string;
     }>,
-    linksByProject: Map<number, QuestLinks>,
   ): Promise<Map<string, HistoryRun[]>> {
     const out = new Map<string, HistoryRun[]>();
     if (copies.length === 0) {
@@ -1137,22 +1278,13 @@ export class LiveQuestService {
       }
     }
 
-    const setsByProject = await this.sets.setsAndAppSetsForProjects(
+    const setsByProject = await this.sets.bitmapsAndAppBitmapsForProjects(
       [...byProject.entries()].map(([projectId, bucket]) => ({
         projectId,
         shas: [...bucket.shas],
         pairs: [...bucket.pairs.values()],
       })),
     );
-    for (const [projectId, projectSets] of setsByProject) {
-      const linked = linksByProject.get(projectId) ?? new Map();
-      for (const set of [
-        ...projectSets.sets.values(),
-        ...projectSets.appSets.values(),
-      ]) {
-        set.numbers = this.withLinked(set.numbers, linked);
-      }
-    }
 
     for (const copy of copies) {
       const projectSets = setsByProject.get(copy.projectId);
@@ -1174,7 +1306,7 @@ export class LiveQuestService {
             id: row.id,
             createdAt: row.createdAt,
             ...(row.finishedAt ? { finishedAt: row.finishedAt } : {}),
-            ...(set ? { numbers: set.numbers } : {}),
+            ...(set ? { bitmap: set.bitmap } : {}),
             complete: set?.complete === true,
             paths: scoped?.paths ?? "",
           };
@@ -1203,7 +1335,7 @@ interface HistoryRun {
   id: string;
   createdAt: string;
   finishedAt?: string;
-  numbers?: Set<number>;
+  bitmap?: Uint8Array;
   complete: boolean;
   /**
    * The paths the set was walked with, or `""` for the whole history.
