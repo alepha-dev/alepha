@@ -164,4 +164,11 @@ export default {
   "assistant.card.tests.more": "and $1 more failures",
   "assistant.card.tests.openLog": "open in the job log",
   "assistant.card.tests.filesPassed": "$1 files passed",
+  "assistant.card.diff.new": "new",
+  "assistant.card.diff.rewritten": "rewritten",
+  "assistant.card.diff.edits": "$1 edits",
+  "assistant.card.diff.open": "Open",
+  "assistant.card.diff.more": "$1 more lines",
+  "assistant.card.diff.truncated": "Diff truncated",
+  "assistant.card.diff.openLog": "open in the job log",
 } as const;

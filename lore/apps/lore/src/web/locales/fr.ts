@@ -171,4 +171,11 @@ export default {
   "assistant.card.tests.more": "et $1 autres échecs",
   "assistant.card.tests.openLog": "voir le journal du job",
   "assistant.card.tests.filesPassed": "$1 fichiers réussis",
+  "assistant.card.diff.new": "nouveau",
+  "assistant.card.diff.rewritten": "réécrit",
+  "assistant.card.diff.edits": "$1 modifications",
+  "assistant.card.diff.open": "Ouvrir",
+  "assistant.card.diff.more": "$1 lignes de plus",
+  "assistant.card.diff.truncated": "Diff tronqué",
+  "assistant.card.diff.openLog": "voir le journal du job",
 };

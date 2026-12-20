@@ -26,6 +26,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { AppI18n } from "../../AppI18n.ts";
 import { useJobCommandCards } from "./useJobCommandCards.tsx";
+import { useJobDiffCards } from "./useJobDiffCards.tsx";
 import { useJobTestsCards } from "./useJobTestsCards.tsx";
 
 class StubRoutes {
@@ -436,6 +437,153 @@ describe("Job session cards (#E245)", () => {
       cleanup();
       draw(alepha, useJobCommandCards, context(steps));
       expect(screen.getByTestId("job-command-card")).toBeTruthy();
+      await alepha.stop();
+    });
+  });
+
+  describe("Diff card (#Q5766)", () => {
+    const editStep = (
+      id: string,
+      path: string,
+      old: string,
+      next: string,
+      run: number,
+      over: Partial<JobChildCardStep> = {},
+    ) =>
+      step(
+        id,
+        {
+          type: "edit",
+          path,
+          hunks: [{ old, new: next }],
+          added: 1,
+          removed: old ? 1 : 0,
+          edits: 1,
+        },
+        { name: "Edit", kind: "edit", detail: path, run, ...over },
+      );
+
+    it("draws a new file's diff with its path, pill, counts and Open link, 12 lines then more", async () => {
+      const alepha = await boot(["machine:read", "code:read"]);
+      const content = Array.from({ length: 19 }, (_, i) => `line ${i + 1}`)
+        .join("\n")
+        .concat("\n");
+      draw(
+        alepha,
+        useJobDiffCards,
+        context(
+          [
+            step(
+              "s1",
+              {
+                type: "edit",
+                path: "src/api/ping.ts",
+                created: true,
+                hunks: [{ old: "", new: content }],
+                added: 19,
+                removed: 0,
+                edits: 1,
+              },
+              { name: "Write", kind: "edit", run: 0 },
+            ),
+          ],
+          { branch: "q/6" },
+        ),
+      );
+      const card = screen.getByTestId("job-diff-card");
+      expect(screen.getByTestId("job-diff-path").textContent).toBe(
+        "src/api/ping.ts",
+      );
+      expect(screen.getByTestId("job-diff-pill").textContent).toBe("new");
+      expect(screen.getByTestId("job-diff-counts").textContent).toBe("+19 -0");
+      expect(screen.getByTestId("job-diff-open").getAttribute("href")).toBe(
+        "/acme/code/blob/q/6/src/api/ping.ts",
+      );
+      expect(card.querySelectorAll("tr[data-kind]")).toHaveLength(12);
+      expect(screen.getByTestId("job-diff-more").textContent).toBe(
+        "7 more lines",
+      );
+      fireEvent.click(screen.getByTestId("job-diff-more"));
+      expect(card.querySelectorAll("tr[data-kind='add']")).toHaveLength(19);
+      await alepha.stop();
+    });
+
+    it("folds consecutive edits of one file within a run, and collapses all but the run's latest file", async () => {
+      const alepha = await boot();
+      draw(
+        alepha,
+        useJobDiffCards,
+        context([
+          editStep("e1", "src/a.ts", "x", "y", 0),
+          step("r1", undefined, { name: "Read", kind: "read", run: 0 }),
+          editStep("e2", "src/a.ts", "p", "q", 0),
+          editStep("e3", "src/b.ts", "m", "n", 0),
+          editStep("e4", "src/a.ts", "k", "l", 1),
+          editStep("e5", "src/c.ts", "", "z", 1, { state: "failed" }),
+        ]),
+      );
+      const cards = screen.getAllByTestId("job-diff-card");
+      expect(cards.map((it) => it.getAttribute("data-path"))).toEqual([
+        "src/a.ts",
+        "src/b.ts",
+        "src/a.ts",
+      ]);
+      // e1 and e2 fold into one card drawn under e2.
+      expect(screen.getByTestId("step-e1").textContent).toBe("");
+      expect(screen.getByTestId("step-e2").textContent).toContain("2 edits");
+      // Run 0's latest file (b.ts) is open, a.ts collapsed; run 1's open.
+      const toggles = screen.getAllByTestId("job-diff-toggle");
+      expect(toggles.map((it) => it.getAttribute("aria-expanded"))).toEqual([
+        "false",
+        "true",
+        "true",
+      ]);
+      // No Open link without code:read.
+      expect(screen.queryByTestId("job-diff-open")).toBeNull();
+      await alepha.stop();
+    });
+
+    it("says a cut diff is truncated and links the job log", async () => {
+      const alepha = await boot();
+      draw(
+        alepha,
+        useJobDiffCards,
+        context([
+          step(
+            "s1",
+            {
+              type: "edit",
+              path: "src/big.ts",
+              hunks: [],
+              added: 400,
+              removed: 2,
+              edits: 1,
+              truncated: true,
+            },
+            { name: "Edit", kind: "edit", run: 0 },
+          ),
+          // Past the message's card budget: the step kept its target only.
+          step("s2", undefined, {
+            name: "Write",
+            kind: "edit",
+            detail: "src/huge.ts",
+            run: 0,
+          }),
+        ]),
+      );
+      const cards = screen.getAllByTestId("job-diff-card");
+      expect(cards).toHaveLength(2);
+      expect(cards[0]!.textContent).toContain("+400 -2");
+      expect(
+        cards[1]!.querySelector("[data-testid='job-diff-counts']"),
+      ).toBeNull();
+      const notes = screen.getAllByTestId("job-diff-truncated");
+      expect(notes[0]!.textContent).toBe(
+        "Diff truncated · open in the job log",
+      );
+      expect(notes[0]!.querySelector("a")?.getAttribute("href")).toBe(
+        "/acme/jobs/job-1",
+      );
       await alepha.stop();
     });
   });

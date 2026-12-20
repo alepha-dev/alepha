@@ -89,6 +89,24 @@ describe("TraceStepCards (#Q5774)", () => {
       });
     });
 
+    it("stores an edit's path relative to the checkout Claude Code started in (#Q5766)", () => {
+      const { stored } = parse([
+        { type: "system", subtype: "init", cwd: "/work/acme", model: "m" },
+        call("tu_1", "Edit", {
+          file_path: "/work/acme/lore/src/ping.ts",
+          old_string: "a",
+          new_string: "b",
+        }),
+        call("tu_2", "Edit", {
+          file_path: "/tmp/scratch.ts",
+          old_string: "a",
+          new_string: "b",
+        }),
+      ]);
+      expect((stored[0]!.card as TraceEditCard).path).toBe("lore/src/ping.ts");
+      expect((stored[1]!.card as TraceEditCard).path).toBe("/tmp/scratch.ts");
+    });
+
     it("builds a MultiEdit card with one hunk per edit", () => {
       const { stored } = parse([
         call("tu_1", "MultiEdit", {

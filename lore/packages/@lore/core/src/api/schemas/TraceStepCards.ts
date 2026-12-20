@@ -232,7 +232,7 @@ export class TraceStepCards {
       case "MultiEdit":
       case "Write":
         return input
-          ? TraceStepCards.editCard(name, input, resultText)
+          ? TraceStepCards.editCard(name, input, resultText, options.cwd)
           : undefined;
       case "Bash":
         return input
@@ -267,10 +267,13 @@ export class TraceStepCards {
     name: string,
     input: Record<string, unknown>,
     resultText: string | undefined,
+    cwd?: string,
   ): TraceEditCard | undefined {
-    const path =
+    const rawPath =
       TraceStepCards.str(input.file_path) ?? TraceStepCards.str(input.path);
-    if (!path) return undefined;
+    if (!rawPath) return undefined;
+    // Relative to the job's checkout, so the Diff card links it (#Q5766).
+    const path = TraceStepCards.repoPath(rawPath, cwd) ?? rawPath;
     const hunks: TraceCardHunk[] = [];
     if (name === "Write") {
       hunks.push({ old: "", new: TraceStepCards.rawStr(input.content) ?? "" });

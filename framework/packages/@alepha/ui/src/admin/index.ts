@@ -92,3 +92,4 @@ export { AdminWebhooks } from "./AdminWebhooks.tsx";
 export { AdminUsersTile, type AdminUsersTileProps } from "./AdminUsersTile.tsx";
 export { AdminUsers, type AdminUsersProps } from "./AdminUsers.tsx";
 export { useConfirmedAction } from "./useConfirmedAction.tsx";
+export { type DiffLine, type DiffLineType, diffLines } from "./diffLines.ts";
