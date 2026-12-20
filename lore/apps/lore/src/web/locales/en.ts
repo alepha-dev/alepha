@@ -149,4 +149,11 @@ export default {
   "assistant.tool.host_web_fetch.done": "Read a web page",
   "assistant.tool.host_web_search.running": "Searching the web",
   "assistant.tool.host_web_search.done": "Searched the web",
+  "assistant.card.command.running": "running",
+  "assistant.card.command.exit": "exit $1",
+  "assistant.card.command.failed": "failed",
+  "assistant.card.command.copy": "Copy",
+  "assistant.card.command.copied": "Copied",
+  "assistant.card.command.lastLines": "Last $1 of $2 lines",
+  "assistant.card.command.showAll": "Show all",
 } as const;

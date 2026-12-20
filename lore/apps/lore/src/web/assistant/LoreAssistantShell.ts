@@ -2,6 +2,7 @@ import { ChatAgentUiRegistry } from "@lore/chat/web";
 import {
   canInProject,
   hasCapability,
+  JobChildCardRegistry,
   ProjectShellRegistry,
   ShellExtensionRegistry,
 } from "@lore/core/web";
@@ -17,6 +18,7 @@ import {
   isAgentsRoute,
 } from "./assistantOpenAtom.ts";
 import AssistantPanel from "./AssistantPanel.tsx";
+import { useJobCommandCards } from "./cards/useJobCommandCards.tsx";
 import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
 
 /**
@@ -29,6 +31,7 @@ export class LoreAssistantShell {
   protected readonly shell = $inject(ShellExtensionRegistry);
   protected readonly projectShell = $inject(ProjectShellRegistry);
   protected readonly chatAgents = $inject(ChatAgentUiRegistry);
+  protected readonly jobChildCards = $inject(JobChildCardRegistry);
 
   constructor() {
     this.shell.registerHeaderAction({
@@ -71,6 +74,12 @@ export class LoreAssistantShell {
     this.chatAgents.register({
       card: assistantConfirmCard,
       useToolLabel: useAssistantToolLabel,
+    });
+    // A job session's tool calls drawn as cards under their step (#E245).
+    this.jobChildCards.register({
+      key: "command",
+      order: 20,
+      useCards: useJobCommandCards,
     });
   }
 }

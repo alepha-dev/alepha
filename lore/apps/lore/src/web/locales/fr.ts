@@ -156,4 +156,11 @@ export default {
   "assistant.tool.host_web_fetch.done": "A lu une page web",
   "assistant.tool.host_web_search.running": "Recherche sur le web",
   "assistant.tool.host_web_search.done": "A cherché sur le web",
+  "assistant.card.command.running": "en cours",
+  "assistant.card.command.exit": "code $1",
+  "assistant.card.command.failed": "échec",
+  "assistant.card.command.copy": "Copier",
+  "assistant.card.command.copied": "Copié",
+  "assistant.card.command.lastLines": "$1 dernières lignes sur $2",
+  "assistant.card.command.showAll": "Tout afficher",
 };
