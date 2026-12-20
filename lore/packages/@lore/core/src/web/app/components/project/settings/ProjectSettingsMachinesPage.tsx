@@ -605,6 +605,8 @@ const ProjectSettingsMachinesPage = () => {
     return actions;
   };
 
+  const hasAnyBulkAction = rows.some((row) => MachineBulk.hasAny(row));
+
   return (
     <div className="-m-4 flex min-h-0 flex-1 flex-col gap-4 md:-m-6">
       {install && (
@@ -656,7 +658,8 @@ const ProjectSettingsMachinesPage = () => {
         ]}
         emptyState={{ icon: Cpu, title: tr("machines.empty") }}
         rowActions={rowActions}
-        bulkActions={bulkActions}
+        bulkActions={hasAnyBulkAction ? bulkActions : undefined}
+        isRowSelectable={(row) => MachineBulk.hasAny(row)}
         columns={{
           slug: {
             label: tr("machines.table.machine"),

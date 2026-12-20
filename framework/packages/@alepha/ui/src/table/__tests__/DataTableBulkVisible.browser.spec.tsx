@@ -119,4 +119,59 @@ describe("DataTable (bulk action visibility)", () => {
     selectRow(1);
     expect(screen.getByText("2 selected")).toBeTruthy();
   });
+
+  it("disables non-selectable row checkboxes and skips them on select-all", async () => {
+    alepha = Alepha.create().with(AlephaReactRouter).with(AlephaReactI18n);
+    await alepha.start();
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <DataTable<Row>
+          data={rows}
+          columns={columns}
+          bulkActions={[shelve]}
+          isRowSelectable={(row) => !row.shelved}
+        />
+      </AlephaContext.Provider>,
+    );
+    await waitFor(() => expect(screen.getByText("Alpha")).toBeTruthy());
+
+    const checkboxes = screen.getAllByRole("checkbox");
+    // [0] = header select-all, [1] = Alpha (selectable), [2] = Beta (disabled)
+    expect(checkboxes[0].getAttribute("aria-disabled")).toBeNull();
+    expect(checkboxes[1].getAttribute("aria-disabled")).toBeNull();
+    expect(checkboxes[2].getAttribute("aria-disabled")).toBe("true");
+
+    // Clicking the disabled row does not select it.
+    fireEvent.click(checkboxes[2]);
+    expect(screen.queryByText(/selected/)).toBeNull();
+
+    // Header select-all selects only Alpha and reports allSelected.
+    fireEvent.click(checkboxes[0]);
+    expect(screen.getByText("1 selected")).toBeTruthy();
+    expect(checkboxes[0].getAttribute("aria-checked")).toBe("true");
+    expect(checkboxes[1].getAttribute("aria-checked")).toBe("true");
+    expect(checkboxes[2].getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("disables header select-all when zero rows on the page are selectable", async () => {
+    alepha = Alepha.create().with(AlephaReactRouter).with(AlephaReactI18n);
+    await alepha.start();
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <DataTable<Row>
+          data={[rows[1]]}
+          columns={columns}
+          bulkActions={[shelve]}
+          isRowSelectable={(row) => !row.shelved}
+        />
+      </AlephaContext.Provider>,
+    );
+    await waitFor(() => expect(screen.getByText("Beta")).toBeTruthy());
+
+    const checkboxes = screen.getAllByRole("checkbox");
+    expect(checkboxes[0].getAttribute("aria-disabled")).toBe("true");
+    expect(checkboxes[1].getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(checkboxes[0]);
+    expect(screen.queryByText(/selected/)).toBeNull();
+  });
 });

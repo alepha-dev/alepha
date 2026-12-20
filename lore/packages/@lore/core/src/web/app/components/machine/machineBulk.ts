@@ -22,6 +22,16 @@ export interface MachineBulkResult {
  * matching `can` holds. The rest are named in the confirm, never sent.
  */
 export class MachineBulk {
+  /**
+   * Whether at least one bulk action applies to this machine. Every bulk
+   * action runs through the home project and requires either `can.update`
+   * (config, restart, upgrade) or `can.lend` (lend, unlend); borrowed or
+   * read-only machines never have a bulk action to offer (#Q5723).
+   */
+  public static hasAny(machine: MachineResource): boolean {
+    return machine.home && (machine.can.update || machine.can.lend);
+  }
+
   public static fits(
     machine: MachineResource,
     kind: MachineBulkKind,

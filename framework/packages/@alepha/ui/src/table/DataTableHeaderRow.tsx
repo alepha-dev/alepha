@@ -35,6 +35,7 @@ export interface DataTableHeaderRowProps<T> {
    */
   visibleCols: Array<[string, ColumnDef<T>]>;
   hasCheckbox: boolean;
+  selectAllDisabled?: boolean;
   hasRowActions: boolean;
   allSelected: boolean;
   someSelected: boolean;
@@ -114,6 +115,7 @@ export const DataTableHeaderRow = <T,>(props: DataTableHeaderRowProps<T>) => {
           <Checkbox
             checked={allSelected}
             indeterminate={!allSelected && someSelected}
+            disabled={props.selectAllDisabled}
             onCheckedChange={() => toggleAll()}
             aria-label={tr("dataTable.selectAll", {
               default: "Select all rows",

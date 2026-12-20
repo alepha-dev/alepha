@@ -30,6 +30,7 @@ export interface DataTableMobileListProps<T> {
   allColumns: Record<string, ColumnDef<T>>;
   cellContext: DataTableCellContext;
   hasCheckbox: boolean;
+  isRowSelectable?: (item: T) => boolean;
   selecting: boolean;
   hasRowActions: boolean;
   hasActiveFilters: boolean;
@@ -140,6 +141,7 @@ export const DataTableMobileList = <T,>(props: DataTableMobileListProps<T>) => {
         hasCheckbox={hasCheckbox}
         selecting={selecting}
         isSelected={selection.has(key)}
+        isSelectable={props.isRowSelectable?.(item) ?? true}
         isLeaving={leaving.has(key)}
         isActive={props.isRowActive?.(item) ?? false}
         striped={props.striped}

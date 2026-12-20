@@ -26,6 +26,10 @@ export interface UseDataTableKeyboardOptions<T> {
    * Whether the rows have checkboxes, which X ticks.
    */
   canSelect: boolean;
+  /**
+   * Whether a given row may be selected with X. Absent means every row.
+   */
+  isRowSelectable?: (item: T) => boolean;
   toggleRow: (item: T) => void;
 }
 
@@ -111,6 +115,9 @@ export const useDataTableKeyboard = <T>(
       }
       if (key === "x") {
         if (!options.canSelect) return;
+        if (options.isRowSelectable && !options.isRowSelectable(focusedItem)) {
+          return;
+        }
         event.preventDefault();
         options.toggleRow(focusedItem);
         return;

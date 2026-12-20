@@ -64,6 +64,7 @@ export interface DataTableBodyProps<T> {
    */
   cellContext: DataTableCellContext;
   hasCheckbox: boolean;
+  isRowSelectable?: (item: T) => boolean;
   hasRowActions: boolean;
   /**
    * Whether a filter is set, which picks the no-match empty state over the
@@ -192,6 +193,7 @@ export const DataTableBody = <T,>(props: DataTableBodyProps<T>) => {
   const renderRow = (item: T, rowIndex: number) => {
     const key = rowKeys[rowIndex];
     const isSelected = selection.has(key);
+    const isSelectable = props.isRowSelectable?.(item) ?? true;
     const isLeaving = leaving.has(key);
     const isActive = props.isRowActive?.(item) ?? false;
     const isFocused = props.focusedKey === key;
@@ -238,6 +240,7 @@ export const DataTableBody = <T,>(props: DataTableBodyProps<T>) => {
           >
             <Checkbox
               checked={isSelected}
+              disabled={!isSelectable}
               onCheckedChange={() => toggleRow(item)}
               aria-label={tr("dataTable.selectRow", {
                 default: "Select row",

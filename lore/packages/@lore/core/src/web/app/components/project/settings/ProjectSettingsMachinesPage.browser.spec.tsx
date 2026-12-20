@@ -73,6 +73,7 @@ const world = {
       }
     | undefined,
   pendingUpgradeVersion: undefined as string | undefined,
+  machines: undefined as Array<Record<string, unknown>> | undefined,
   borrowable: [
     {
       id: "00000000-0000-4000-8000-0000000000e1",
@@ -117,7 +118,7 @@ class FakeLinkProvider extends LinkProvider {
       };
     return virtualClientFake({
       listMachines: async () => ({
-        items: [
+        items: world.machines ?? [
           machine({
             // Lent to Shop, which runs a job there (#Q5276).
             projectIds: [7, 9],
@@ -450,6 +451,7 @@ describe("ProjectSettingsMachinesPage", () => {
     ];
     world.boxHealth = undefined;
     world.pendingUpgradeVersion = undefined;
+    world.machines = undefined;
     await alepha?.stop();
     alepha = undefined;
   });
@@ -907,16 +909,16 @@ describe("ProjectSettingsMachinesPage", () => {
     };
     const bulkButton = (name: string) => screen.getByRole("button", { name });
 
-    it("upgrades the machines it fits and names the rest, a borrowed one included", async ({
+    it("upgrades the machines it fits and names the rest", async ({
       expect,
     }) => {
       await show();
       expect(screen.queryByRole("button", { name: "Upgrade all" })).toBeNull();
-      select("ovh-2", "studio", "box");
+      select("ovh-2", "studio");
       fireEvent.click(bulkButton("Upgrade 1"));
       const confirm = await screen.findByRole("alertdialog");
       expect(confirm.textContent).toContain("Touches ovh-2.");
-      expect(confirm.textContent).toContain("Left out: studio, box.");
+      expect(confirm.textContent).toContain("Left out: studio.");
       fireEvent.click(within(confirm).getByRole("button", { name: "Go" }));
       await waitFor(() => {
         expect(world.calls).toEqual([
@@ -976,11 +978,27 @@ describe("ProjectSettingsMachinesPage", () => {
     it("patches only the lanes and memory cap filled in", async ({
       expect,
     }) => {
+      world.machines = [
+        machine({
+          id: "00000000-0000-4000-8000-0000000000d1",
+          slug: "studio",
+          projectIds: [7, 9],
+          upgradable: false,
+          can: { update: true, delete: true, lend: true },
+        }),
+        machine({
+          id: "00000000-0000-4000-8000-0000000000d2",
+          slug: "lend-only",
+          projectIds: [7],
+          upgradable: false,
+          can: { update: false, delete: false, lend: true },
+        }),
+      ];
       await show();
-      select("studio", "box");
+      select("studio", "lend-only");
       fireEvent.click(bulkButton("Lanes and memory cap 1"));
       const form = await screen.findByTestId("machine-bulk-config");
-      expect(form.textContent).toContain("Left out: box.");
+      expect(form.textContent).toContain("Left out: lend-only.");
       fireEvent.change(within(form).getByLabelText("Write"), {
         target: { value: "2" },
       });
@@ -1007,6 +1025,88 @@ describe("ProjectSettingsMachinesPage", () => {
           },
         ]);
       });
+    });
+
+    it("hides the checkbox column when every machine is borrowed (#Q5723)", async ({
+      expect,
+    }) => {
+      world.machines = [
+        machine({
+          id: "00000000-0000-4000-8000-0000000000b1",
+          slug: "borrowed-1",
+          home: false,
+          homeProjectSlug: "infra",
+          can: { update: false, delete: false, lend: false },
+        }),
+        machine({
+          id: "00000000-0000-4000-8000-0000000000b2",
+          slug: "borrowed-2",
+          home: false,
+          homeProjectSlug: "ops",
+          can: { update: true, delete: true, lend: true },
+        }),
+      ];
+      await show();
+      expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    });
+
+    it("hides the checkbox column when the member has no bulk permissions on any home machine (#Q5723)", async ({
+      expect,
+    }) => {
+      world.machines = [
+        machine({
+          id: "00000000-0000-4000-8000-0000000000a1",
+          slug: "readonly-home",
+          home: true,
+          can: { update: false, delete: false, lend: false },
+        }),
+      ];
+      await show();
+      expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    });
+
+    it("disables checkboxes on borrowed rows in a mixed table and skips them on select-all (#Q5723)", async ({
+      expect,
+    }) => {
+      await show();
+      const selectAll = screen.getByRole("checkbox", {
+        name: "Select all rows",
+      });
+      const ovhCheckbox = within(rowOf("ovh-2")).getByRole("checkbox");
+      const studioCheckbox = within(rowOf("studio")).getByRole("checkbox");
+      const boxCheckbox = within(rowOf("box")).getByRole("checkbox");
+
+      expect(ovhCheckbox.getAttribute("aria-disabled")).toBeNull();
+      expect(studioCheckbox.getAttribute("aria-disabled")).toBeNull();
+      expect(boxCheckbox.getAttribute("aria-disabled")).toBe("true");
+
+      // Clicking the borrowed row's checkbox does not select it or open a dead bar.
+      fireEvent.click(boxCheckbox);
+      expect(screen.queryByText(/selected/)).toBeNull();
+
+      // Select-all picks only the two home machines and skips borrowed `box`.
+      fireEvent.click(selectAll);
+      expect(screen.getByText("2 selected")).toBeTruthy();
+      expect(selectAll.getAttribute("aria-checked")).toBe("true");
+      expect(ovhCheckbox.getAttribute("aria-checked")).toBe("true");
+      expect(studioCheckbox.getAttribute("aria-checked")).toBe("true");
+      expect(boxCheckbox.getAttribute("aria-checked")).toBe("false");
+
+      // Clearing selection and filtering to only borrowed rows disables select-all.
+      fireEvent.click(selectAll);
+      expect(screen.queryByText(/selected/)).toBeNull();
+      const offlinePreset = document.querySelector(
+        '[data-preset="offline"]',
+      ) as HTMLElement;
+      fireEvent.click(offlinePreset);
+      await waitFor(() => {
+        expect(screen.queryAllByTestId("machine-slug")).toHaveLength(1);
+      });
+      expect(
+        screen
+          .getByRole("checkbox", { name: "Select all rows" })
+          .getAttribute("aria-disabled"),
+      ).toBe("true");
     });
   });
 

@@ -6,6 +6,7 @@ import { Checkbox } from "../core/Checkbox.tsx";
 export interface DataTableMobileSelectBarProps {
   allSelected: boolean;
   someSelected: boolean;
+  disabled?: boolean;
   selectedCount: number;
   totalCount: number;
   onToggleAll: () => void;
@@ -29,6 +30,7 @@ export const DataTableMobileSelectBar = (
         <Checkbox
           checked={props.allSelected}
           indeterminate={props.someSelected && !props.allSelected}
+          disabled={props.disabled}
           onCheckedChange={props.onToggleAll}
           aria-label={tr("dataTable.selectAll", { default: "Select all rows" })}
         />

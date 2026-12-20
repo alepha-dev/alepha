@@ -153,7 +153,9 @@ export const DataTable = <
   // The current filter values as state too, so a summary tile standing for
   // some of them (`DataTableStatCard.filter`) redraws pressed or not.
   const [filterValues, setFilterValues] = useState<Record<string, unknown>>(
-    () => ({ ...form?.currentValues }),
+    () => ({
+      ...form?.currentValues,
+    }),
   );
   useEffect(() => {
     if (!form) return;
@@ -375,12 +377,13 @@ export const DataTable = <
   const {
     selection,
     selectedItems,
+    selectableCount,
     allSelected,
     someSelected,
     toggleRow,
     toggleAll,
     clearSelection,
-  } = useTableSelection(data, rowKey);
+  } = useTableSelection(data, rowKey, props.isRowSelectable);
 
   // Back on the tab: a background reload, unless the rows are fresh or the
   // reader is mid-selection or mid-edit (#Q4069).
@@ -502,8 +505,18 @@ export const DataTable = <
     ? readerVisibleCols
     : fitColumnsToWidth(readerVisibleCols, tableWidth, props.priorityWidths);
   const hasCheckbox = Boolean(props.bulkActions?.length);
+  const selectAllDisabled = selectableCount === 0;
   const selecting = selectMode || selection.size > 0;
   const hasRowActions = Boolean(props.rowActions);
+
+  const hasCheckboxRef = useRef(hasCheckbox);
+  if (hasCheckboxRef.current !== hasCheckbox) {
+    hasCheckboxRef.current = hasCheckbox;
+    if (!hasCheckbox && (selection.size > 0 || selectMode)) {
+      clearSelection();
+      setSelectMode(false);
+    }
+  }
 
   const keyboard = useDataTableKeyboard<T>({
     keyboard: props.keyboard,
@@ -512,6 +525,7 @@ export const DataTable = <
     rowKeys,
     onRowClick: props.onRowClick,
     canSelect: hasCheckbox,
+    isRowSelectable: props.isRowSelectable,
     toggleRow,
   });
 
@@ -912,8 +926,9 @@ export const DataTable = <
               <DataTableMobileSelectBar
                 allSelected={allSelected}
                 someSelected={someSelected}
+                disabled={selectAllDisabled}
                 selectedCount={selection.size}
-                totalCount={data.length}
+                totalCount={selectableCount}
                 onToggleAll={toggleAll}
                 onDone={() => {
                   clearSelection();
@@ -931,6 +946,7 @@ export const DataTable = <
               allColumns={props.columns}
               cellContext={cellContext}
               hasCheckbox={hasCheckbox}
+              isRowSelectable={props.isRowSelectable}
               selecting={selecting}
               hasRowActions={hasRowActions}
               hasActiveFilters={hasActiveFilters}
@@ -1012,6 +1028,7 @@ export const DataTable = <
                 headClassName={cellPadding.head}
                 visibleCols={visibleCols}
                 hasCheckbox={hasCheckbox}
+                selectAllDisabled={selectAllDisabled}
                 hasRowActions={hasRowActions}
                 allSelected={allSelected}
                 someSelected={someSelected}
@@ -1036,6 +1053,7 @@ export const DataTable = <
               firstLoad={firstLoad}
               visibleCols={visibleCols}
               hasCheckbox={hasCheckbox}
+              isRowSelectable={props.isRowSelectable}
               hasRowActions={hasRowActions}
               hasActiveFilters={hasActiveFilters}
               filtersAtDefault={filtersAtDefault}

@@ -101,6 +101,14 @@ export interface DataTableBaseProps<
    */
   bulkActions?: Array<BulkAction<T> | BulkMenuAction<T>>;
   /**
+   * Whether a given row may be selected when {@link bulkActions} is set.
+   * Absent means every row is selectable.
+   *
+   * A row for which this returns `false` renders a disabled checkbox, cannot
+   * be toggled by click or keyboard, and is skipped by select-all.
+   */
+  isRowSelectable?: (item: T) => boolean;
+  /**
    * Page size the table opens on. The reader can change it from the footer;
    * with `persistenceKey` set, their choice is remembered and wins over this.
    */

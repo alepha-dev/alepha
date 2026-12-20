@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 export interface TableSelection<T> {
   /**
@@ -13,11 +13,16 @@ export interface TableSelection<T> {
    */
   selectedItems: T[];
   /**
-   * Whether every row of the current page is selected.
+   * Number of selectable rows on the current page.
+   */
+  selectableCount: number;
+  /**
+   * Whether every selectable row of the current page is selected.
    */
   allSelected: boolean;
   /**
-   * Whether some (but not all) rows of the current page are selected.
+   * Whether some (but not all) selectable rows of the current page are
+   * selected.
    */
   someSelected: boolean;
   toggleRow: (item: T) => void;
@@ -30,14 +35,34 @@ export interface TableSelection<T> {
  *
  * Selected rows are cached as full objects (not just keys) so paging away
  * and back never desynchronizes the selection count from the items handed
- * to bulk actions. `toggleAll` operates on the current page only;
- * `clearSelection` drops everything.
+ * to bulk actions. `toggleAll` operates on the current page's selectable
+ * rows only; `clearSelection` drops everything.
  */
 export const useTableSelection = <T>(
   data: T[],
   rowKey: (item: T) => string,
+  isRowSelectable?: (item: T) => boolean,
 ): TableSelection<T> => {
   const [selection, setSelection] = useState<Map<string, T>>(new Map());
+  const isRowSelectableRef = useRef(isRowSelectable);
+  isRowSelectableRef.current = isRowSelectable;
+
+  // Prune any row on the current page that was selected earlier and has since
+  // become non-selectable (rows on other pages stay selected).
+  if (isRowSelectable && selection.size > 0) {
+    let staleKeys: string[] | undefined;
+    for (const it of data) {
+      const key = rowKey(it);
+      if (selection.has(key) && !isRowSelectable(it)) {
+        (staleKeys ??= []).push(key);
+      }
+    }
+    if (staleKeys) {
+      const next = new Map(selection);
+      for (const key of staleKeys) next.delete(key);
+      setSelection(next);
+    }
+  }
 
   const clearSelection = useCallback(() => setSelection(new Map()), []);
 
@@ -46,21 +71,30 @@ export const useTableSelection = <T>(
     [selection],
   );
 
+  const selectableData = isRowSelectable
+    ? data.filter((it) => isRowSelectable(it))
+    : data;
+  const selectableCount = selectableData.length;
+
   const allSelected =
-    data.length > 0 && data.every((it) => selection.has(rowKey(it)));
+    selectableCount > 0 &&
+    selectableData.every((it) => selection.has(rowKey(it)));
   const someSelected =
-    !allSelected && data.some((it) => selection.has(rowKey(it)));
+    !allSelected && selectableData.some((it) => selection.has(rowKey(it)));
 
   const toggleRow = useCallback(
     (item: T) => {
       setSelection((prev) => {
-        const next = new Map(prev);
         const key = rowKey(item);
-        if (next.has(key)) {
+        if (prev.has(key)) {
+          const next = new Map(prev);
           next.delete(key);
-        } else {
-          next.set(key, item);
+          return next;
         }
+        const check = isRowSelectableRef.current;
+        if (check && !check(item)) return prev;
+        const next = new Map(prev);
+        next.set(key, item);
         return next;
       });
     },
@@ -69,10 +103,12 @@ export const useTableSelection = <T>(
 
   const toggleAll = useCallback(() => {
     setSelection((prev) => {
+      const check = isRowSelectableRef.current;
+      const selectable = check ? data.filter((it) => check(it)) : data;
+      if (selectable.length === 0) return prev;
       const next = new Map(prev);
-      const pageFullySelected =
-        data.length > 0 && data.every((it) => prev.has(rowKey(it)));
-      for (const it of data) {
+      const pageFullySelected = selectable.every((it) => prev.has(rowKey(it)));
+      for (const it of selectable) {
         if (pageFullySelected) {
           next.delete(rowKey(it));
         } else {
@@ -86,6 +122,7 @@ export const useTableSelection = <T>(
   return {
     selection,
     selectedItems,
+    selectableCount,
     allSelected,
     someSelected,
     toggleRow,

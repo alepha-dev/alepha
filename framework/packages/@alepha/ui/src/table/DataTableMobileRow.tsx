@@ -30,6 +30,7 @@ export interface DataTableMobileRowProps<T> {
   hasCheckbox: boolean;
   selecting: boolean;
   isSelected: boolean;
+  isSelectable?: boolean;
   isLeaving: boolean;
   isActive: boolean;
   striped?: boolean;
@@ -101,20 +102,25 @@ export const DataTableMobileRow = <T,>(props: DataTableMobileRowProps<T>) => {
 
   const actionsNode = renderActions();
 
+  const isSelectable = props.isSelectable ?? true;
+
   const handleClick = () => {
     if (selecting && hasCheckbox) {
-      props.toggleRow(item);
+      if (isSelectable) props.toggleRow(item);
       return;
     }
     props.onRowClick?.(item);
   };
 
-  const clickable = Boolean(props.onRowClick) || (selecting && hasCheckbox);
+  const clickable =
+    selecting && hasCheckbox ? isSelectable : Boolean(props.onRowClick);
 
   if (props.renderMobileRow) {
     const mobileCtx: DataTableMobileRowContext = {
       selected: isSelected,
-      toggleSelect: () => props.toggleRow(item),
+      toggleSelect: () => {
+        if (isSelectable) props.toggleRow(item);
+      },
       selecting,
       cellContext,
       actions: actionsNode,
@@ -198,6 +204,7 @@ export const DataTableMobileRow = <T,>(props: DataTableMobileRowProps<T>) => {
         <div className="shrink-0 pt-0.5" onClick={(e) => e.stopPropagation()}>
           <Checkbox
             checked={isSelected}
+            disabled={!isSelectable}
             onCheckedChange={() => props.toggleRow(item)}
             aria-label={tr("dataTable.selectRow", {
               default: "Select row",
