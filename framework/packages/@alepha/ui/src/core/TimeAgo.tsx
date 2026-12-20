@@ -1,6 +1,7 @@
-import type { DateTime } from "alepha/datetime";
-import { ClientOnly } from "alepha/react";
+import { type DateTime, DateTimeProvider } from "alepha/datetime";
+import { ClientOnly, useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
+import { useEffect, useState } from "react";
 
 export interface TimeAgoProps {
   /**
@@ -19,6 +20,24 @@ export interface TimeAgoProps {
    * so `lll` is how a date AND a time are asked for.
    */
   format?: string;
+
+  /**
+   * The short form a narrow slot has room for: `now`, `5m`, `23h`, `3d`,
+   * `2w`, `1y`, in the reader's language (`Intl`'s narrow units). Weeks run
+   * up to a year rather than handing over to months, whose narrow English
+   * unit is an `m` that reads as minutes.
+   *
+   * The server renders no text in this form, only the exact datetime as
+   * the title: a full date does not fit the slot it is asked for.
+   */
+  compact?: boolean;
+
+  /**
+   * Re-render once a minute, so the label ages while the page stays open
+   * ("now" becomes "1m", then "2m"). Off by default: most call sites sit on
+   * a page that is re-read long before the label goes stale.
+   */
+  live?: boolean;
 
   className?: string;
 }
@@ -66,8 +85,23 @@ export interface TimeAgoProps {
  * question is "how stale is this" and the answer is the gap, not the date.
  */
 const TimeAgo = (props: TimeAgoProps) => {
-  const { l } = useI18n();
+  const i18n = useI18n();
+  const { l } = i18n;
+  const dt = useInject(DateTimeProvider);
   const format = props.format ?? "lll";
+  // Bumped once a minute while `live`: the render reads the clock again.
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    if (!props.live) return;
+    const interval = dt.createInterval(
+      () => setTick((n) => n + 1),
+      [1, "minute"],
+      true,
+    );
+    return () => dt.clearInterval(interval);
+  }, [dt, props.live]);
+
   // The same text on the server and in the hydration pass, whatever zone
   // either runs in.
   const utc = `${l(props.value, { date: format, timezone: "UTC" })} UTC`;
@@ -77,15 +111,48 @@ const TimeAgo = (props: TimeAgoProps) => {
     <ClientOnly
       fallback={
         <span className={props.className} title={utc}>
-          {utc}
+          {props.compact ? null : utc}
         </span>
       }
     >
       <span className={props.className} title={exact}>
-        {l(props.value, { date: "fromNow" })}
+        {props.compact
+          ? compactTimeAgo(
+              dt.nowMillis() - dt.of(props.value).valueOf(),
+              i18n.lang,
+              i18n.tr("timeAgo.now", { default: "now" }),
+            )
+          : l(props.value, { date: "fromNow" })}
       </span>
     </ClientOnly>
   );
 };
 
 export default TimeAgo;
+
+/**
+ * The compact label for an age in milliseconds: `now` under a minute (and
+ * for an instant in the future, a clock skew rather than an event), then the
+ * largest whole unit, in `lang`'s narrow form.
+ */
+const compactTimeAgo = (ageMs: number, lang: string, now: string): string => {
+  const minutes = Math.floor(ageMs / 60_000);
+  if (minutes < 1) return now;
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  const [value, unit] =
+    minutes < 60
+      ? [minutes, "minute"]
+      : hours < 24
+        ? [hours, "hour"]
+        : days < 7
+          ? [days, "day"]
+          : days < 365
+            ? [Math.floor(days / 7), "week"]
+            : [Math.floor(days / 365), "year"];
+  return new Intl.NumberFormat(lang, {
+    style: "unit",
+    unit,
+    unitDisplay: "narrow",
+  }).format(value);
+};

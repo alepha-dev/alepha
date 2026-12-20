@@ -1824,4 +1824,5 @@ export const uiFr: Record<string, DictionaryEntry> = {
     "Tab indente. Appuyez sur Échap, puis Tab, pour sortir de l'éditeur.",
   "markdownEditor.mode.edit": "Modifier",
   "markdownEditor.mode.preview": "Aperçu",
+  "timeAgo.now": "0 min",
 };

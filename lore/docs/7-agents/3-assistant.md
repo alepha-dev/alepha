@@ -52,10 +52,11 @@ two panes beside the project sidebar:
   **Run prompt** launcher when **`Job`** is selected), and your sessions grouped
   into collapsible sections — **Pinned**, **Today**, **Yesterday**, the five
   previous local days, and **Older** (which loads earlier sessions when
-  expanded). Each session row shows a live status indicator (`running`,
-  `paused`, `warm`) and a **`...`** menu to **Pin** or **Unpin** it; a
-  collapsed group carries a dot whenever a session inside it is running or
-  waiting on confirmation.
+  expanded). Each session row shows how long ago it was last active (`5m`,
+  `23h`, `3d`; the exact date on hover), a live status indicator (`running`,
+  `paused`, `warm`), and, on hover, a **`...`** menu in place of the age to
+  **Pin** or **Unpin** it; a collapsed group carries a dot whenever a session
+  inside it is running or waiting on confirmation.
 - **Toolbar and session strip**: sits at the top of the conversation with the
   active session title, machine and model summary, warm indicator, and **Float
   over project** (on `Lore` and custom bots) or operational job actions (**Run

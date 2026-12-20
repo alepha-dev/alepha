@@ -10,6 +10,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  TimeAgo,
   useOptimisticWrite,
   useSidebar,
 } from "@alepha/ui";
@@ -43,6 +44,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 
 import AssistantAgentPicker from "./AssistantAgentPicker.tsx";
@@ -71,7 +73,14 @@ interface AssistantConversationsPage {
  * 1 px inset border by construction (`SidebarMenuButton isActive`).
  */
 const AgentsSidebar = () => {
-  const { tr, lang } = useI18n();
+  const { tr, l, lang } = useI18n();
+  // False on the server and through hydration, true after: a row's exact
+  // date is formatted in the reader's zone, which the server cannot know.
+  const isClient = useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
   const [project] = useStore(currentProjectAtom);
   const runtime = useAssistantRuntime();
   const api = useClient<ChatAssistantController>();
@@ -800,6 +809,13 @@ const AgentsSidebar = () => {
               data-status={conversation.status}
               data-warm={conversation.warm ? "true" : "false"}
               data-pinned={conversation.pinned ? "true" : "false"}
+              // The exact date of the row's age (#Q5759): the age itself
+              // gives way to the menu under the pointer, so the row carries it.
+              title={
+                isClient
+                  ? l(conversation.updatedAt, { date: "lll" })
+                  : undefined
+              }
               onClick={() => handleOpenConversation(conversation.id)}
               onDoubleClick={
                 canRename
@@ -811,7 +827,9 @@ const AgentsSidebar = () => {
               }
               className={cn(
                 "h-8 w-full gap-2 px-2 text-left",
-                hasDot ? "pe-12" : "pe-8",
+                // Room for the trailing slot (the age or the `...` menu,
+                // #Q5759) and, when shown, the status dot.
+                hasDot ? "pe-16" : "pe-12",
                 !selected && "hover:bg-hover-weak",
               )}
             >
@@ -823,62 +841,79 @@ const AgentsSidebar = () => {
               </span>
             </SidebarMenuButton>
 
-            {/* Row `...` menu before the status dot (#Q5590). */}
+            {/* Row `...` menu before the status dot (#Q5590). At rest an
+                unselected row shows its age there instead (#Q5759): the two
+                share one grid cell, so hovering, focusing the row or opening
+                the menu swaps them without moving anything. Below `md`, with
+                no hover to reveal it, the menu stays and the age is not shown. */}
             <div className="pointer-events-none absolute inset-y-0 end-2 flex items-center gap-1.5">
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="minimal"
-                      size="icon-xs"
-                      aria-label={tr("assistant.session.actions")}
-                      data-testid="assistant-rail-actions"
-                      className={cn(
-                        "pointer-events-auto",
-                        !selected &&
-                          "group-hover/session:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 md:opacity-0",
-                      )}
-                    />
-                  }
-                >
-                  <Ellipsis className="size-3.5" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="end"
-                  finalFocus={() => renameInputRef.current ?? true}
-                >
-                  {canRename && (
-                    <DropdownMenuItem
-                      disabled={renameAction.loading}
-                      data-testid="assistant-rail-rename-action"
-                      onClick={() => startRename(conversation)}
-                    >
-                      <Pencil className="size-3.5" />
-                      <span>{tr("assistant.session.rename")}</span>
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuItem
-                    disabled={pinning}
-                    data-testid="assistant-rail-pin-action"
-                    onClick={() =>
-                      togglePin(conversation, !conversation.pinned)
+              <span className="grid items-center justify-items-end">
+                {!selected && (
+                  <span
+                    data-testid="assistant-rail-age"
+                    className={cn(
+                      "text-muted-foreground col-start-1 row-start-1 text-xs whitespace-nowrap tabular-nums max-md:hidden",
+                      "group-focus-within/session:opacity-0 group-hover/session:opacity-0 group-has-[[data-popup-open]]/session:opacity-0",
+                    )}
+                  >
+                    <TimeAgo value={conversation.updatedAt} compact live />
+                  </span>
+                )}
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="minimal"
+                        size="icon-xs"
+                        aria-label={tr("assistant.session.actions")}
+                        data-testid="assistant-rail-actions"
+                        className={cn(
+                          "pointer-events-auto col-start-1 row-start-1",
+                          !selected &&
+                            "group-focus-within/session:opacity-100 group-hover/session:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 md:opacity-0",
+                        )}
+                      />
                     }
                   >
-                    {conversation.pinned ? (
-                      <>
-                        <PinOff className="size-3.5" />
-                        <span>{tr("assistant.session.unpin")}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Pin className="size-3.5" />
-                        <span>{tr("assistant.session.pin")}</span>
-                      </>
+                    <Ellipsis className="size-3.5" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="end"
+                    finalFocus={() => renameInputRef.current ?? true}
+                  >
+                    {canRename && (
+                      <DropdownMenuItem
+                        disabled={renameAction.loading}
+                        data-testid="assistant-rail-rename-action"
+                        onClick={() => startRename(conversation)}
+                      >
+                        <Pencil className="size-3.5" />
+                        <span>{tr("assistant.session.rename")}</span>
+                      </DropdownMenuItem>
                     )}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+                    <DropdownMenuItem
+                      disabled={pinning}
+                      data-testid="assistant-rail-pin-action"
+                      onClick={() =>
+                        togglePin(conversation, !conversation.pinned)
+                      }
+                    >
+                      {conversation.pinned ? (
+                        <>
+                          <PinOff className="size-3.5" />
+                          <span>{tr("assistant.session.unpin")}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Pin className="size-3.5" />
+                          <span>{tr("assistant.session.pin")}</span>
+                        </>
+                      )}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </span>
 
               {hasDot && (
                 <span
@@ -1178,3 +1213,9 @@ const AgentsSidebar = () => {
 };
 
 export default AgentsSidebar;
+
+/**
+ * `useSyncExternalStore`'s subscription for a value that never changes once
+ * read: nothing to listen to.
+ */
+const noSubscription = () => () => {};
