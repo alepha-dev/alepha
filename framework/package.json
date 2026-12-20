@@ -33,7 +33,7 @@
   "devDependencies": {
     "@alepha/lore": "workspace:*",
     "@playwright/test": "^1.66.1",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@vitest/coverage-v8": "^5.1.2",
@@ -43,7 +43,7 @@
     "oxlint": "^1.98.0",
     "oxlint-tsgolint": "^7.1.2000",
     "rolldown": "~1.5.1",
-    "tsdown": "^0.23.10",
+    "tsdown": "^0.23.11",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"

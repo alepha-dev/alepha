@@ -386,7 +386,7 @@ describe("BackupStore", () => {
     cleanup();
 
     // Another key's holder cannot write a manifest a restore accepts.
-    expect(
+    await expect(
       new BackupStore(target("other-secret")).fetch(r.key),
     ).rejects.toThrow(/not signed by this backup target's credentials/);
   });
@@ -405,7 +405,7 @@ describe("BackupStore", () => {
     const edited = JSON.parse(Buffer.from(original).toString());
     edited.files[0].path = "../escape.db";
     manifest.body = new TextEncoder().encode(JSON.stringify(edited)) as any;
-    expect(store.fetch(r.key)).rejects.toThrow(/not signed/);
+    await expect(store.fetch(r.key)).rejects.toThrow(/not signed/);
     manifest.body = original;
 
     const file = s3.objects.get(`${prefix}files/app.db.gz`)!;
@@ -413,13 +413,15 @@ describe("BackupStore", () => {
     file.body = new Uint8Array(
       Bun.gzipSync(new TextEncoder().encode("not the snapshot")),
     ) as any;
-    expect(store.fetch(r.key)).rejects.toThrow(/checksum mismatch/);
+    await expect(store.fetch(r.key)).rejects.toThrow(/checksum mismatch/);
     file.body = good;
 
     s3.objects.get(`${prefix}app-secret`)!.body = new TextEncoder().encode(
       "swapped",
     ) as any;
-    expect(store.fetch(r.key)).rejects.toThrow(/does not match the checksum/);
+    await expect(store.fetch(r.key)).rejects.toThrow(
+      /does not match the checksum/,
+    );
     s3.objects.delete(`${prefix}app-secret`);
     const { fetched, cleanup } = await store.fetch(r.key);
     expect(fetched.appSecretStatus).toBe("missing");
@@ -431,7 +433,7 @@ describe("BackupStore", () => {
     makeDb(join(data, "app.db"), 2).close();
     const store = new BackupStore(target());
     s3.failing = true;
-    expect(
+    await expect(
       store.backup("crm", "production", "crm-production", data, {
         trigger: "manual",
       }),
@@ -729,7 +731,7 @@ describe("Backups", () => {
     s3.failing = false;
     expect(blind.restorePending).toBe(true);
     expect(store.get("crm/production")!.backup!.restorePending).toBeDefined();
-    expect(
+    await expect(
       backups.backup("crm/production", { trigger: "schedule" }),
     ).rejects.toThrow(/restore ... --dismiss|--dismiss/);
     const byHand = await backups.backup("crm/production");
@@ -746,7 +748,7 @@ describe("Backups", () => {
     await one.state.update((s) => {
       s.machineId = "22222222-2222-4222-8222-222222222222";
     });
-    expect(one.backups.backup("crm/production")).rejects.toThrow(
+    await expect(one.backups.backup("crm/production")).rejects.toThrow(
       /another machine \(11111111/,
     );
     await Bun.sleep(1100);
@@ -1034,7 +1036,7 @@ describe("Backups", () => {
     await store.patch("crm/production", (a) => {
       a.runtime = "image";
     });
-    expect(backups.backup("crm/production")).rejects.toThrow(/image app/);
+    await expect(backups.backup("crm/production")).rejects.toThrow(/image app/);
   });
 });
 
@@ -1103,7 +1105,9 @@ describe("StorageMigrator", () => {
       S3_ACCESS_KEY_ID: "storage-key",
     });
     expect(store.get("crm/production")!.storageBackend).toBe("s3");
-    expect(migrator.migrate("crm/production")).rejects.toThrow(/already live/);
+    await expect(migrator.migrate("crm/production")).rejects.toThrow(
+      /already live/,
+    );
   });
 
   it("retries transient multipart part failures before failing (#Q5449)", async () => {
@@ -1199,7 +1203,7 @@ describe("S3 manifest signingKey (#Q5440)", () => {
         accessKeyId: "k2",
         secretAccessKey: newSecret,
       });
-      expect(new BackupStore(unpinned).fetch(r.key)).rejects.toThrow(
+      await expect(new BackupStore(unpinned).fetch(r.key)).rejects.toThrow(
         /not signed by this backup target's credentials/,
       );
 
@@ -1480,7 +1484,7 @@ describe("locked-delete tolerance (#Q5432)", () => {
           throw err;
         },
       };
-      expect(
+      await expect(
         new BackupStore(brokenTarget).prune("crm-production", {
           keep: 1,
           hourly: 0,
