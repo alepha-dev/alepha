@@ -223,6 +223,35 @@ export class PromptService {
   }
 
   /**
+   * Lightweight `{ value, label }` prompt options for filter pickers such as
+   * `GET /api/projects/:projectId/event-filters/prompt` (#Q5722): reads only
+   * custom prompt names/titles and usable built-ins without calling
+   * `promptContextOf`, `roomIdsForJobs`, or rendering prompt bodies.
+   */
+  public async listFilterOptions(
+    projectId: number,
+  ): Promise<Array<{ value: string; label: string }>> {
+    const [customRows, usableBuiltins] = await Promise.all([
+      this.rows.findMany({
+        where: { projectId: { eq: projectId }, builtin: { eq: false } },
+        columns: ["name", "title"],
+      }),
+      this.usable(projectId),
+    ]);
+    const builtins = usableBuiltins.map((builtin) => ({
+      value: builtin.name,
+      label: builtin.title || builtin.name,
+    }));
+    const custom = customRows
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((row) => ({
+        value: row.name,
+        label: row.title || row.name,
+      }));
+    return [...builtins, ...custom];
+  }
+
+  /**
    * The run time a project set on a prompt (#Q4344), or undefined when it
    * set none: a run then takes what the built-in plans.
    */

@@ -8,7 +8,9 @@ import {
   HostJobController,
   HostJobService,
   JobKeyService,
+  JobSessions,
   ProjectCapabilityController,
+  ProjectEventController,
   ProjectSecurityService,
 } from "@lore/core/api";
 import { createTestMemberByProjectId } from "@lore/core/testing";
@@ -476,5 +478,134 @@ describe("Job Session Live Steering & Resume (#E236, #Q5598)", () => {
     const autoJobId = autoOut.jobId!;
     const roomAfterAuto = await w.repos.chatRooms.getById(roomId);
     expect(roomAfterAuto.hostJobId).toBe(autoJobId);
+  });
+
+  it("resolves resumed-session roomIdsForJobs via indexed hostJobId without scanning agentRun, and serves event-filters/prompt without calling roomIdsForJobs (#Q5722)", async ({
+    expect,
+  }) => {
+    const prompts = w.alepha.inject(PromptController);
+    const assistant = w.alepha.inject(ChatAssistantController);
+    const jobsService = w.alepha.inject(HostJobService);
+    const jobSessions = w.alepha.inject(JobSessionService);
+    const jobSessionsPort = w.alepha.inject(JobSessions);
+    const eventCtrl = w.alepha.inject(ProjectEventController);
+
+    await prompts.createPrompt.run(
+      {
+        params: { projectId: w.projectId },
+        body: {
+          name: "nightly-check",
+          title: "Nightly check",
+          text: "Run nightly check.",
+          source: "read",
+        },
+      },
+      { user: w.owner },
+    );
+
+    const run1 = await prompts.runPrompt.run(
+      {
+        params: { projectId: w.projectId, name: "nightly-check" },
+        body: { args: {}, host: w.hostId },
+      },
+      { user: w.owner },
+    );
+    expect(run1.jobId).toBeTruthy();
+    const job1Id = run1.jobId!;
+    const roomId = await jobSessions.roomIdForJob(job1Id);
+    expect(roomId).toBeTruthy();
+
+    // End job #1 and resume in the same session room so chat_rooms.hostJobId advances to job #2.
+    await jobsService.pump(w.hostId);
+    const job1Dispatched = await w.repos.jobs.getById(job1Id);
+    await ackMachineCommand(w.alepha, w.machineId, {
+      id: job1Dispatched.commandId!,
+      status: "running",
+    });
+    await endTestJob(w.alepha, w.machineId, job1Dispatched.commandId!, {
+      status: "done",
+      exitCode: 0,
+      result: "First pass done.",
+    });
+    await jobSessions.settled();
+
+    const resumed = await assistant.sendAssistantMessage.run(
+      {
+        params: { projectId: w.projectId },
+        body: { roomId: roomId!, body: "Follow up on pass 1." },
+      },
+      { user: w.owner },
+    );
+    const job2Id = resumed.answer!.agentRun!.jobId!;
+    expect(job2Id).not.toBe(job1Id);
+
+    const roomAfter = await w.repos.chatRooms.getById(roomId!);
+    expect(roomAfter.hostJobId).toBe(job2Id);
+
+    // Both job answer messages carry indexed hostJobId.
+    const jobMsgs = await w.repos.chatMessages.findMany({
+      where: { roomId: { eq: roomId! }, agent: { eq: "job" } },
+    });
+    expect(new Set(jobMsgs.map((m) => m.hostJobId))).toEqual(
+      new Set([job1Id, job2Id]),
+    );
+
+    // Removing jobId from agentRun on the earlier message still resolves via indexed hostJobId.
+    const msg1 = jobMsgs.find((m) => m.hostJobId === job1Id)!;
+    await w.repos.chatMessages.updateById(msg1.id, {
+      agentRun: { status: "done", mentionerId: w.owner.id },
+    });
+
+    // A message with only agentRun.jobId and no hostJobId is NOT scanned.
+    const unscannedJobId = crypto.randomUUID();
+    await w.repos.chatMessages.create({
+      roomId: roomId!,
+      agent: "job",
+      body: "legacy",
+      references: [],
+      agentRun: {
+        status: "done",
+        mentionerId: w.owner.id,
+        jobId: unscannedJobId,
+      },
+    });
+
+    const missingJobId = crypto.randomUUID();
+    const resolved = await jobSessions.roomIdsForJobs([
+      job1Id,
+      job2Id,
+      unscannedJobId,
+      missingJobId,
+    ]);
+    expect(resolved.get(job1Id)).toBe(roomId);
+    expect(resolved.get(job2Id)).toBe(roomId);
+    expect(resolved.has(unscannedJobId)).toBe(false);
+    expect(resolved.has(missingJobId)).toBe(false);
+
+    // GET /api/projects/:projectId/event-filters/prompt skips roomIdsForJobs entirely.
+    let roomIdsForJobsCalls = 0;
+    const origRoomIdsForJobs =
+      jobSessionsPort.roomIdsForJobs.bind(jobSessionsPort);
+    jobSessionsPort.roomIdsForJobs = async (ids) => {
+      roomIdsForJobsCalls += 1;
+      return origRoomIdsForJobs(ids);
+    };
+    try {
+      const filterOptions = await eventCtrl.getProjectEventFilterOptions.run(
+        { params: { projectId: w.projectId, resource: "prompt" } },
+        { user: w.owner },
+      );
+      expect(roomIdsForJobsCalls).toBe(0);
+      expect(filterOptions.items).toContainEqual({
+        value: "nightly-check",
+        label: "Nightly check",
+      });
+      // Built-in prompts are still included alongside custom prompts.
+      expect(
+        filterOptions.items.some((item) => item.value === "work-quest"),
+      ).toBe(true);
+    } finally {
+      jobSessionsPort.roomIdsForJobs = origRoomIdsForJobs;
+    }
   });
 });

@@ -63,6 +63,13 @@ export const chatMessages = $entity({
      */
     attachments: z.array(z.uuid()).optional(),
     /**
+     * The `host_jobs.id` backing a `Job` Agent Session turn (#Q5722),
+     * indexed so `JobSessionService.roomIdsForJobs` resolves both current and
+     * earlier jobs in a resumed session without reading `agentRun` JSONB blobs.
+     * Soft reference (no foreign key), matching `chat_rooms.hostJobId`.
+     */
+    hostJobId: z.uuid().optional(),
+    /**
      * An agent's answer while and after it runs (#Q3930, #Q4893): whose run it
      * is, the backing `host_jobs.id`, the live tool trace, and any write
      * paused behind a confirmation card.
@@ -136,6 +143,7 @@ export const chatMessages = $entity({
   indexes: [
     { columns: ["roomId", "id"] },
     { columns: ["authorId"] },
+    { columns: ["hostJobId"] },
     { columns: ["roomId", "authorId", "idempotencyKey"], unique: true },
   ],
 });

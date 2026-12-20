@@ -12,7 +12,6 @@ import {
   DEFAULT_AGENT,
   formatReference,
   HOST_JOB_TERMINAL,
-  hostJobs,
   parseTypedReference,
 } from "@lore/core/schemas";
 import { $hook, $inject, Alepha } from "alepha";
@@ -55,7 +54,6 @@ export class JobSessionService implements JobSessionHandler {
   protected readonly alepha = $inject(Alepha);
   protected readonly rooms = $repository(chatRooms);
   protected readonly messages = $repository(chatMessages);
-  protected readonly hostJobRows = $repository(hostJobs);
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly jobSessions = $inject(JobSessions);
   protected readonly streamParser = $inject(ChatStreamParser);
@@ -150,6 +148,7 @@ export class JobSessionService implements JobSessionHandler {
           id: this.crypto.randomUUIDv7(nowMs + 1),
           roomId: room.id,
           agent: "job",
+          hostJobId: job.id,
           body: "",
           references: [],
           agentRun: {
@@ -166,6 +165,7 @@ export class JobSessionService implements JobSessionHandler {
       answer = await this.messages.create({
         roomId: room.id,
         agent: "job",
+        hostJobId: job.id,
         body: "",
         references: [],
         agentRun: {
@@ -255,7 +255,8 @@ export class JobSessionService implements JobSessionHandler {
   /**
    * Batched `host_jobs.id -> chat_rooms.id` lookup for job lists, matching
    * both the latest `chat_rooms.hostJobId` and earlier jobs in a continued
-   * or resumed `Job` session thread (#Q5598).
+   * or resumed `Job` session thread via indexed `chat_messages.hostJobId`
+   * without reading `agent_run` JSONB traces (#Q5598, #Q5722).
    */
   public async roomIdsForJobs(jobIds: string[]): Promise<Map<string, string>> {
     const out = new Map<string, string>();
@@ -273,51 +274,20 @@ export class JobSessionService implements JobSessionHandler {
         out.set(row.hostJobId, row.id);
       }
     }
-    const missing = [...new Set(unique.filter((id) => !out.has(id)))];
+    const missing = unique.filter((id) => !out.has(id));
     if (missing.length === 0) return out;
-
-    // Narrow to non-chat-session `kind: "agent"` jobs so `kind: "ci"`,
-    // `chat_session`, and historical jobs never touch `chat_messages`, and
-    // scope the fallback strictly to those jobs' projects.
-    const missingJobs = await this.hostJobRows.findMany({
-      where: { id: { inArray: missing } },
-      columns: ["id", "projectId", "kind", "subjectType"],
-    });
-    const eligibleIds = new Set<string>();
-    const projectIds = new Set<number>();
-    for (const job of missingJobs) {
-      if (job.kind === "agent" && job.subjectType !== "chat_session") {
-        eligibleIds.add(job.id);
-        projectIds.add(job.projectId);
-      }
-    }
-    if (eligibleIds.size === 0) return out;
-
-    const projectRooms = await this.rooms.findMany({
-      where: {
-        projectId: { inArray: [...projectIds] },
-        agent: { eq: "job" },
-        personalOf: { isNull: true },
-      },
-      columns: ["id"],
-      orderBy: [{ column: "updatedAt", direction: "desc" }],
-      limit: 200,
-    });
-    if (projectRooms.length === 0) return out;
 
     const jobMessages = await this.messages.findMany({
       where: {
-        roomId: { inArray: projectRooms.map((r) => r.id) },
+        hostJobId: { inArray: missing },
         agent: { eq: "job" },
       },
-      columns: ["roomId", "agentRun"],
+      columns: ["roomId", "hostJobId"],
       orderBy: [{ column: "id", direction: "desc" }],
-      limit: 500,
     });
     for (const msg of jobMessages) {
-      const msgJobId = msg.agentRun?.jobId;
-      if (msgJobId && eligibleIds.has(msgJobId) && !out.has(msgJobId)) {
-        out.set(msgJobId, msg.roomId);
+      if (msg.hostJobId && !out.has(msg.hostJobId)) {
+        out.set(msg.hostJobId, msg.roomId);
       }
     }
     return out;
@@ -599,12 +569,22 @@ export class JobSessionService implements JobSessionHandler {
     if (!room || room.personalOf) return undefined;
 
     const job = await this.hostJobs.get(jobId);
-    const messages = await this.messages.findMany({
-      where: { roomId: { eq: room.id }, agent: { eq: "job" } },
-      orderBy: [{ column: "id", direction: "desc" }],
-      limit: 10,
+    const directAnswer = await this.messages.findOne({
+      where: {
+        roomId: { eq: room.id },
+        hostJobId: { eq: jobId },
+        agent: { eq: "job" },
+      },
     });
-    const answer = messages.find((m) => m.agentRun?.jobId === jobId);
+    const answer =
+      directAnswer ??
+      (
+        await this.messages.findMany({
+          where: { roomId: { eq: room.id }, agent: { eq: "job" } },
+          orderBy: [{ column: "id", direction: "desc" }],
+          limit: 10,
+        })
+      ).find((m) => m.agentRun?.jobId === jobId);
     if (!answer) return undefined;
 
     const tracker: JobStreamTracker = {

@@ -83,11 +83,8 @@ export class AgentJobProjectEvents {
   protected readonly log = $logger();
 
   constructor() {
-    this.filters.register("prompt", async (projectId) =>
-      (await this.service.list(projectId)).map((prompt) => ({
-        value: prompt.name,
-        label: prompt.title || prompt.name,
-      })),
+    this.filters.register("prompt", (projectId) =>
+      this.service.listFilterOptions(projectId),
     );
     for (const definition of AgentJobProjectEvents.DEFINITIONS)
       this.catalog.register({

@@ -1,0 +1,80 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d6e83061-3043-461d-b314-2b753fa5b190",
+  "prevIds": ["151f4715-7018-4c5c-a27f-35d1bdec97b6"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "chat_messages", "host_job_id"],
+      "writes": [
+        "s|col|public.chat_messages.host_job_id",
+        "n|col|public.chat_messages.host_job_id",
+        "e|col|public.chat_messages.host_job_id"
+      ],
+      "reads": ["n|tbl|public.chat_messages", "n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "chat_messages",
+        "chat_messages_host_job_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.chat_messages_host_job_id_idx",
+        "n|idx|public.chat_messages_host_job_id_idx",
+        "e|idx|public.chat_messages_host_job_id_idx",
+        "n|rel|public.chat_messages_host_job_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.chat_messages",
+        "n|sch|public",
+        "n|col|public.chat_messages.host_job_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_messages",
+        "name": "host_job_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_messages",
+        "name": "chat_messages_host_job_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "host_job_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}
