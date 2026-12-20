@@ -131,9 +131,11 @@ export class QuestLandingService {
    * Arms the Lander wait for Quest Flow branches on Lore Git (#E243, #Q5740).
    */
   async armQuestFlow(projectId: number): Promise<void> {
-    await this.lander.arm(projectId).catch((error) =>
-      this.log.warn("Quest Flow lander not armed", { projectId, error }),
-    );
+    await this.lander
+      .arm(projectId)
+      .catch((error) =>
+        this.log.warn("Quest Flow lander not armed", { projectId, error }),
+      );
   }
 
   /**

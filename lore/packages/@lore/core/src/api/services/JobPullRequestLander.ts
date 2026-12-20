@@ -309,7 +309,6 @@ export class JobPullRequestLander {
     if (!this.questFlowBranchDiscoverer) return false;
     const project = await this.projects.findOne({
       where: { id: { eq: projectId } },
-      columns: ["id", "repositoryProvider", "jobsFrozenAt"],
     });
     if (project?.repositoryProvider !== "lore" || project.jobsFrozenAt) {
       return false;

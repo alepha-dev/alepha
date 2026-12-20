@@ -192,10 +192,7 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
       },
       { user: owner },
     );
-    await quests.acceptQuest(
-      { params: { id: codeLoose.id } },
-      { user: owner },
-    );
+    await quests.acceptQuest({ params: { id: codeLoose.id } }, { user: owner });
     unmergedBranches.add(`q/${codeLoose.shortId}`);
     const landingLoose = await quests.completeQuest(
       { params: { id: codeLoose.id }, body: {} },
@@ -228,10 +225,7 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
       },
       { user: owner },
     );
-    await quests.acceptQuest(
-      { params: { id: epicQuest.id } },
-      { user: owner },
-    );
+    await quests.acceptQuest({ params: { id: epicQuest.id } }, { user: owner });
     unmergedBranches.add(`e/${epic.number}`);
     const landingEpicQuest = await quests.completeQuest(
       { params: { id: epicQuest.id }, body: {} },
