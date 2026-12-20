@@ -373,7 +373,10 @@ const QuestViewRail = (props: QuestViewRailProps) => {
                 {questFlowBranch}
               </a>
             ) : (
-              <code className="font-mono text-xs" data-testid="quest-rail-branch">
+              <code
+                className="font-mono text-xs"
+                data-testid="quest-rail-branch"
+              >
                 {questFlowBranch}
               </code>
             )

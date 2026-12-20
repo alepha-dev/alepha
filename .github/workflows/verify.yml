@@ -30,6 +30,12 @@ on:
   pull_request:
     branches:
       - main
+  # Quest Flow (#E244, #Q5752): pushing `lore/land` runs the exact same full
+  # verification suite so fast-forwarding `lore/land` -> `main` passes required
+  # gates and deploy.yml's verified check with zero pull requests.
+  push:
+    branches:
+      - lore/land
   # By hand, on any ref. `product` narrows the run to one product, and
   # `deploy`, from `main` only, calls Deploy once every gate is green:
   #
