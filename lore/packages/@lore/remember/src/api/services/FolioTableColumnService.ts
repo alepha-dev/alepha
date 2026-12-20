@@ -1,6 +1,6 @@
 import { $inject } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
-import { $repository, DatabaseProvider } from "alepha/orm";
+import { $repository, DatabaseProvider, sql } from "alepha/orm";
 import { BadRequestError } from "alepha/server";
 
 import {
@@ -36,7 +36,9 @@ export class FolioTableColumnService {
   ): Promise<FolioColumnResource[]> {
     this.cells.assertTable(folio);
     return await this.database.transactional(async () => {
-      let columns = await this.cells.columnsOf(folio.id);
+      // A table whose positions an earlier remove left with gaps or ties
+      // is made dense first, so an add never lands on a taken position.
+      let columns = await this.renumber(await this.cells.columnsOf(folio.id));
       let reindex = false;
       // A run of adds at the end of the table is validated one operation at a
       // time and inserted in one statement (#Q5743): seeding a wide table
@@ -95,7 +97,9 @@ export class FolioTableColumnService {
                 operation.column,
               );
               await this.columns.deleteById(column.id);
-              columns = columns.filter((it) => it.id !== column.id);
+              columns = await this.renumber(
+                columns.filter((it) => it.id !== column.id),
+              );
               reindex = true;
               break;
             }
@@ -267,15 +271,34 @@ export class FolioTableColumnService {
     const rest = columns.filter((it) => it.id !== column.id);
     const at = Math.max(0, Math.min(position, rest.length));
     const ordered = [...rest.slice(0, at), column, ...rest.slice(at)];
-    const moved = ordered.filter((it, index) => it.position !== index);
+    return await this.renumber(ordered);
+  }
+
+  /**
+   * Store `ordered`'s positions as 0..n-1 in that order, in one statement
+   * whatever the table's width (#Q5744): only the columns whose position
+   * changes are written.
+   */
+  protected async renumber(ordered: FolioColumn[]): Promise<FolioColumn[]> {
+    const moved = ordered
+      .map((it, index) => ({ id: it.id, index, position: it.position }))
+      .filter((it) => it.position !== it.index);
     if (moved.length > 0) {
-      await this.database.transactional(async () => {
-        for (const it of moved) {
-          await this.columns.updateById(it.id, {
-            position: ordered.indexOf(it),
-          });
-        }
-      });
+      const t = this.columns.table;
+      // A bound parameter has no type in a CASE, and Postgres would read it
+      // as text: the cast keeps it an integer on both dialects.
+      await this.columns.updateMany(
+        { id: { inArray: moved.map((it) => it.id) } },
+        {
+          position: sql`CASE ${sql.join(
+            moved.map(
+              (it) =>
+                sql`WHEN ${t.id} = ${it.id} THEN CAST(${it.index} AS integer)`,
+            ),
+            sql` `,
+          )} END`,
+        },
+      );
     }
     return ordered.map((it, index) => ({ ...it, position: index }));
   }

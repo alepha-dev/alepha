@@ -913,11 +913,16 @@ describe("transaction rollbacks and Postgres 25P02 safety (#Q5327)", () => {
         project.createdBy,
       );
 
+      // A move renumbers in one statement (#Q5744): the rename before it
+      // is the write the failed move must roll back.
       tripwire.arm("folio_columns", "update", 2);
       await expect(
         tables.applyColumnOperations(
           folio,
-          [{ op: "move", column: third.id, position: 0 }],
+          [
+            { op: "rename", column: first.id, name: "Renamed" },
+            { op: "move", column: third.id, position: 0 },
+          ],
           project.createdBy,
         ),
       ).rejects.toThrow("tripwire on update folio_columns");
@@ -930,6 +935,11 @@ describe("transaction rollbacks and Postgres 25P02 safety (#Q5327)", () => {
         first.id,
         second.id,
         third.id,
+      ]);
+      expect(afterMoveFail.map((it) => it.name)).toEqual([
+        "Alpha",
+        "Beta",
+        "Gamma",
       ]);
 
       const beforeRows = await rows.folioRows.findMany({
