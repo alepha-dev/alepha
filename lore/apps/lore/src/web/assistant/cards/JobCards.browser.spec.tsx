@@ -1,5 +1,5 @@
 import type { TraceStepCard } from "@lore/core/schemas";
-import { projectFixture } from "@lore/core/testing";
+import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import {
   currentProjectAtom,
   I18n,
@@ -13,6 +13,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime, DateTimeProvider } from "alepha/datetime";
@@ -20,6 +21,7 @@ import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { $page, AlephaReactRouter } from "alepha/react/router";
+import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -27,7 +29,28 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { AppI18n } from "../../AppI18n.ts";
 import { useJobCommandCards } from "./useJobCommandCards.tsx";
 import { useJobDiffCards } from "./useJobDiffCards.tsx";
+import { useJobPlanCards } from "./useJobPlanCards.tsx";
 import { useJobTestsCards } from "./useJobTestsCards.tsx";
+
+const questReads: number[] = [];
+
+class FakeLinkProvider extends LinkProvider {
+  override client(): any {
+    return virtualClientFake({
+      getQuestByShortId: async (input: { params: { shortId: number } }) => {
+        questReads.push(input.params.shortId);
+        return {
+          shortId: input.params.shortId,
+          title: "Add GET /api/ping",
+          objectives: [
+            { id: 0, title: "Route", completed: true },
+            { id: 1, title: "Spec", completed: false },
+          ],
+        };
+      },
+    });
+  }
+}
 
 class StubRoutes {
   home = $page({ path: "/", component: () => null });
@@ -35,6 +58,7 @@ class StubRoutes {
 
 const boot = async (permissions: string[] = ["machine:read"]) => {
   const alepha = Alepha.create()
+    .with({ provide: LinkProvider, use: FakeLinkProvider })
     .with(AlephaLogger)
     .with(AlephaDateTime)
     .with(AlephaReact)
@@ -584,6 +608,104 @@ describe("Job session cards (#E245)", () => {
       expect(notes[0]!.querySelector("a")?.getAttribute("href")).toBe(
         "/acme/jobs/job-1",
       );
+      await alepha.stop();
+    });
+  });
+
+  describe("Plan card (#Q5765)", () => {
+    const write = (
+      id: string,
+      todos: Array<{ content: string; status: string; activeForm?: string }>,
+    ) =>
+      step(id, { type: "todo", todos }, { name: "TodoWrite", kind: "other" });
+
+    it("draws one card under the session with done, active and pending steps and the quest's objectives", async () => {
+      const alepha = await boot(["machine:read", "quest:read"]);
+      questReads.length = 0;
+      const steps = [
+        write("t1", [
+          { content: "Add the route", status: "in_progress" },
+          { content: "Write the spec", status: "pending" },
+        ]),
+        step("b1", undefined),
+        write("t2", [
+          { content: "Add the route", status: "completed" },
+          {
+            content: "Write the spec",
+            status: "in_progress",
+            activeForm: "Writing the spec",
+          },
+          { content: "Run yarn v", status: "pending" },
+        ]),
+      ];
+      draw(alepha, useJobPlanCards, context(steps, { questNumber: 6 }));
+      // Drawn once, after the items, not under any step.
+      expect(screen.getAllByTestId("job-plan-card")).toHaveLength(1);
+      expect(screen.getByTestId("step-t1").textContent).toBe("");
+      expect(screen.getByTestId("step-t2").textContent).toBe("");
+      expect(
+        screen
+          .getByTestId("after")
+          .querySelector("[data-testid='job-plan-card']"),
+      ).toBeTruthy();
+      expect(screen.getByTestId("job-plan-count").textContent).toBe("1 of 3");
+      const items = screen.getAllByTestId("job-plan-step");
+      expect(items.map((it) => it.getAttribute("data-state"))).toEqual([
+        "done",
+        "active",
+        "pending",
+      ]);
+      expect(items[0]!.querySelector(".line-through")?.textContent).toBe(
+        "Add the route",
+      );
+      expect(items[1]!.textContent).toBe("Writing the spec");
+      await waitFor(() =>
+        expect(screen.getByTestId("job-plan-objectives").textContent).toBe(
+          "Objectives 1 of 2",
+        ),
+      );
+      expect(questReads).toEqual([6]);
+      await alepha.stop();
+    });
+
+    it("updates in place on a rewrite and collapses once every step is done", async () => {
+      const alepha = await boot();
+      const first = [
+        write("t1", [
+          { content: "Add the route", status: "completed" },
+          { content: "Write the spec", status: "in_progress" },
+        ]),
+      ];
+      const view = draw(alepha, useJobPlanCards, context(first));
+      expect(screen.getByTestId("job-plan-count").textContent).toBe("1 of 2");
+      expect(screen.queryByTestId("job-plan-objectives")).toBeNull();
+      view.rerender(
+        <AlephaContext.Provider value={alepha}>
+          <Harness
+            use={useJobPlanCards}
+            context={context([
+              ...first,
+              write("t2", [
+                { content: "Add the route", status: "completed" },
+                { content: "Write the spec", status: "completed" },
+              ]),
+            ])}
+          />
+        </AlephaContext.Provider>,
+      );
+      expect(screen.getAllByTestId("job-plan-card")).toHaveLength(1);
+      expect(screen.getByTestId("job-plan-count").textContent).toBe("2 of 2");
+      expect(
+        screen.getByTestId("job-plan-toggle").getAttribute("aria-expanded"),
+      ).toBe("false");
+      expect(screen.queryByTestId("job-plan-step")).toBeNull();
+      await alepha.stop();
+    });
+
+    it("draws nothing without a task list", async () => {
+      const alepha = await boot();
+      draw(alepha, useJobPlanCards, context([step("b1", undefined)]));
+      expect(screen.queryByTestId("job-plan-card")).toBeNull();
       await alepha.stop();
     });
   });

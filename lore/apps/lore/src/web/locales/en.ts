@@ -171,4 +171,7 @@ export default {
   "assistant.card.diff.more": "$1 more lines",
   "assistant.card.diff.truncated": "Diff truncated",
   "assistant.card.diff.openLog": "open in the job log",
+  "assistant.card.plan.title": "Plan",
+  "assistant.card.plan.count": "$1 of $2",
+  "assistant.card.plan.objectives": "Objectives $1 of $2",
 } as const;

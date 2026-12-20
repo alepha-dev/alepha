@@ -20,6 +20,7 @@ import {
 import AssistantPanel from "./AssistantPanel.tsx";
 import { useJobCommandCards } from "./cards/useJobCommandCards.tsx";
 import { useJobDiffCards } from "./cards/useJobDiffCards.tsx";
+import { useJobPlanCards } from "./cards/useJobPlanCards.tsx";
 import { useJobTestsCards } from "./cards/useJobTestsCards.tsx";
 import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
 
@@ -78,6 +79,11 @@ export class LoreAssistantShell {
       useToolLabel: useAssistantToolLabel,
     });
     // A job session's tool calls drawn as cards under their step (#E245).
+    this.jobChildCards.register({
+      key: "plan",
+      order: 18,
+      useCards: useJobPlanCards,
+    });
     this.jobChildCards.register({
       key: "diff",
       order: 19,

@@ -69,6 +69,11 @@ export interface JobChildCardContext {
    * cards link the files they name at it.
    */
   branch?: string;
+  /**
+   * The number of the quest the job works (its subject, or the quest its key
+   * is pinned to), when it works one.
+   */
+  questNumber?: number;
 }
 
 /**

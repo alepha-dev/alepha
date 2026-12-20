@@ -319,6 +319,23 @@ const AgentsPage = (props: AgentsPageProps) => {
     }
     return steps;
   }, [isJobSession, chatItems, chatJobIds]);
+  const hostJobKey = ["job-session-host-job", primaryHostJobId];
+  const hostJobQuery = useQuery(
+    {
+      key: hostJobKey,
+      enabled: Boolean(isJobSession && primaryHostJobId),
+      handler: () => hostJobApi.getJob({ params: { jobId: primaryHostJobId } }),
+    },
+    [hostJobApi, isJobSession, primaryHostJobId],
+  );
+  const hostJobDetail = hostJobQuery.data;
+  // The quest the job works (#Q5765): its subject when it is a quest, else
+  // the quest its key is pinned to.
+  const jobQuestNumber =
+    hostJobDetail?.subjectType === "quest" &&
+    /^\d+$/.test(hostJobDetail.subjectId ?? "")
+      ? Number(hostJobDetail.subjectId)
+      : hostJobDetail?.input.key?.questId;
   const jobChildCards = useJobChildCards({
     projectId,
     projectSlug,
@@ -335,18 +352,9 @@ const AgentsPage = (props: AgentsPageProps) => {
     ...(effectiveSession?.hostJob?.branch
       ? { branch: effectiveSession.hostJob.branch }
       : {}),
+    ...(jobQuestNumber !== undefined ? { questNumber: jobQuestNumber } : {}),
   });
 
-  const hostJobKey = ["job-session-host-job", primaryHostJobId];
-  const hostJobQuery = useQuery(
-    {
-      key: hostJobKey,
-      enabled: Boolean(isJobSession && primaryHostJobId),
-      handler: () => hostJobApi.getJob({ params: { jobId: primaryHostJobId } }),
-    },
-    [hostJobApi, isJobSession, primaryHostJobId],
-  );
-  const hostJobDetail = hostJobQuery.data;
   const sessionJobStatus = effectiveSession?.hostJob?.status;
 
   // Refresh the backing host job and session metadata whenever the server

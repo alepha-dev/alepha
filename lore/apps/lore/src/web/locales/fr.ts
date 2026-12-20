@@ -178,4 +178,7 @@ export default {
   "assistant.card.diff.more": "$1 lignes de plus",
   "assistant.card.diff.truncated": "Diff tronqué",
   "assistant.card.diff.openLog": "voir le journal du job",
+  "assistant.card.plan.title": "Plan",
+  "assistant.card.plan.count": "$1 sur $2",
+  "assistant.card.plan.objectives": "Objectifs $1 sur $2",
 };
