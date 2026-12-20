@@ -72,7 +72,7 @@ Then land the rest. If every source is skipped, do not touch the base branch and
 
 1. Once \`${QuestLandingService.LANDING_BRANCH}\` is green, fast-forward the base branch to \`${QuestLandingService.LANDING_BRANCH}\` and push the base branch (never create a merge commit).
 2. Delete the landed source branches (\`e/<n>\`, \`q/<id>\`) on the remote and delete \`${QuestLandingService.LANDING_BRANCH}\`.
-3. Record the commits the base branch received on their quests (\`quest_commit_add\`) and mark each landed quest/epic completed (\`quest_mark_landed\` or \`quest_complete\` as appropriate).
+3. Do not call \`quest_mark_landed\` (refused to agent jobs): pushing the base branch automatically records the commits and completes the landed quests and epics.
 4. If ${LANDING_ROUNDS} rounds leave a check red, do not push the base branch; say which check failed and what you tried.
 
 ## Then report in your reply

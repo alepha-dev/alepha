@@ -96,7 +96,10 @@ export class CodePushRecorder {
     if (updated.length === 0) return;
 
     const imported = push.pushOptions.includes("lore-import");
+    const defaultRef = `refs/heads/${push.repository.defaultBranch}`;
     const commits = new Map<string, GitCommit>();
+    const defaultBranchCommits: GitCommit[] = [];
+    let defaultBranchTip: string | undefined;
     if (!imported) {
       for (const command of updated) {
         if (
@@ -112,6 +115,10 @@ export class CodePushRecorder {
           limit: CodePushRecorder.LIMIT,
         });
         for (const commit of listed) commits.set(commit.sha, commit);
+        if (command.ref === defaultRef) {
+          defaultBranchTip = command.newId;
+          defaultBranchCommits.push(...listed);
+        }
       }
     }
 
@@ -121,6 +128,29 @@ export class CodePushRecorder {
       repo: push.repoPath,
       commits: [...commits.values()],
     });
+
+    // Quest Flow (#Q5761): when commits naming `#Q<n>` reach the default branch
+    // on Lore Git (e.g. Lander fast-forwarding `lore/land -> main`), notify
+    // Plan so landing quests and epics auto-complete.
+    if (defaultBranchTip && defaultBranchCommits.length > 0) {
+      const numbers = [
+        ...new Set(
+          defaultBranchCommits.flatMap((commit) =>
+            [...commit.message.matchAll(/(?<![\w#])#Q(\d{1,7})\b/gi)].map((m) =>
+              Number(m[1]),
+            ),
+          ),
+        ),
+      ];
+      if (numbers.length > 0) {
+        await this.references.landed({
+          projectId: push.repository.projectId,
+          commitSha: defaultBranchTip,
+          branch: push.repository.defaultBranch,
+          numbers,
+        });
+      }
+    }
 
     await this.indexPush(push, updated, imported).catch((error) =>
       this.log.warn("Could not index a push", {
