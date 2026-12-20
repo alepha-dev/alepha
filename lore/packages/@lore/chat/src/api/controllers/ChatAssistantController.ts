@@ -218,7 +218,7 @@ export class ChatAssistantController {
   public readonly answerAssistantAsk = $action({
     method: "POST",
     path: "/projects/:projectId/chat/assistant/conversations/:roomId/messages/:messageId/ask",
-    use: [this.ownsChatOrPrompts()],
+    use: [this.ownsMember()],
     description:
       "Answer, or skip, the question a Job session's agent asked through `ask`: the answer resumes the job.",
     schema: {
@@ -332,7 +332,7 @@ export class ChatAssistantController {
   public readonly listChatSessionWakes = $action({
     method: "GET",
     path: "/projects/:projectId/chat/assistant/wakes",
-    use: [this.ownsChatOrPrompts()],
+    use: [this.ownsMember()],
     description:
       "The pending wakes of an Agents session, or of all your sessions in the project.",
     schema: {
@@ -351,7 +351,7 @@ export class ChatAssistantController {
   public readonly cancelChatSessionWake = $action({
     method: "POST",
     path: "/projects/:projectId/chat/assistant/wakes/:wakeId/cancel",
-    use: [this.ownsChatOrPrompts()],
+    use: [this.ownsMember()],
     description: "Cancel a pending wake of an Agents session.",
     schema: {
       params: z.object({ projectId: z.integer(), wakeId: z.uuid() }),
@@ -371,7 +371,7 @@ export class ChatAssistantController {
   public readonly wakeChatSessionIn = $action({
     method: "POST",
     path: "/projects/:projectId/chat/assistant/wakes/timer",
-    use: [this.ownsChatOrPrompts()],
+    use: [this.ownsMember()],
     description:
       "Wake an Agents session in a number of minutes, replacing its pending wake.",
     schema: {
@@ -405,7 +405,7 @@ export class ChatAssistantController {
   public readonly wakeChatSessionOn = $action({
     method: "POST",
     path: "/projects/:projectId/chat/assistant/wakes/event",
-    use: [this.ownsChatOrPrompts()],
+    use: [this.ownsMember()],
     description:
       "Wake an Agents session when a quest changes status or a job ends, replacing its pending wake.",
     schema: {

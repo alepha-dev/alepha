@@ -48,7 +48,7 @@ export class ChatRouter {
    * Settings > Bots (#E170, #Q4199; moved to its own Settings section in
    * #Q5612): the project's bots. Bots are not Chat's (#Q5697): listed, Chat
    * on or off, while the project can run one, to every member
-   * (`project:read`); writing them is `chat:agent`, which the page and the
+   * (`project:read`); writing them is `bot:manage`, which the page and the
    * server both check.
    */
   projectSettingsBots = $pageProjectSettings({

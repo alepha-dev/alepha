@@ -3,7 +3,7 @@ import { $inject } from "alepha";
 import { FileService } from "alepha/api/files";
 import { $repository } from "alepha/orm";
 
-import { chatAgents } from "../entities/chatAgents.ts";
+import { bots } from "../entities/bots.ts";
 import { chatMessages } from "../entities/chatMessages.ts";
 import type { ChatRoomFileResource } from "../schemas/chatRoomFileResourceSchema.ts";
 import type { ChatRoomLinkResource } from "../schemas/chatRoomLinkResourceSchema.ts";
@@ -40,7 +40,7 @@ export class ChatRoomInspectorService {
   protected static readonly MAX_SCAN_BATCHES = 25;
 
   protected readonly messages = $repository(chatMessages);
-  protected readonly agents = $repository(chatAgents);
+  protected readonly agents = $repository(bots);
   protected readonly files = $inject(FileService);
   protected readonly rooms = $inject(ChatRoomService);
   protected readonly resources = $inject(ResourceRegistry);

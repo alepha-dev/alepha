@@ -11,19 +11,19 @@ import { HttpError, ValidationError } from "alepha/server";
 import { afterEach, describe, it } from "vitest";
 
 import {
-  ChatAgentController,
-  ChatAgentRunner,
+  BotController,
+  BotRunner,
   ChatMessageController,
   ChatRoomController,
 } from "../src/api/index.ts";
 import { ChatRows, ChatTestKit, RecordingChatLive } from "./chatTestKit.ts";
 
 /**
- * A project's chat agents (#E170, #Q4196, #Q4891, #Q4899): the `chat:agent`
+ * A project's bots (#E170, #Q4196, #Q4891, #Q4899): the `bot:manage`
  * permission, the handle rules, the soft delete, and `@handle` resolved from
  * the database to the project's Agent host engine, never with no engine.
  */
-describe("chat agents", () => {
+describe("bots", () => {
   let kit: ChatTestKit;
 
   afterEach(async () => {
@@ -85,16 +85,16 @@ describe("chat agents", () => {
           name: "claude-main",
           agent: "claude",
           kind: "subscription",
-          secret: "sk-ant-oat01-chat-agents-spec-token-0123456789",
+          secret: "sk-ant-oat01-bots-spec-token-0123456789",
         },
         kit.owner,
       );
     }
     return {
-      agents: kit.alepha.inject(ChatAgentController),
+      agents: kit.alepha.inject(BotController),
       messages: kit.alepha.inject(ChatMessageController),
       rooms: kit.alepha.inject(ChatRoomController),
-      runner: kit.alepha.inject(ChatAgentRunner),
+      runner: kit.alepha.inject(BotRunner),
       rows,
       startedJobs,
     };
@@ -111,11 +111,11 @@ describe("chat agents", () => {
   };
 
   const create = (
-    agents: ChatAgentController,
+    agents: BotController,
     user: { id: string; roles: string[] },
     body: { handle: string; name?: string; prePrompt?: string; model?: string },
   ) =>
-    agents.createChatAgent.fetch(
+    agents.createBot.fetch(
       {
         params: { projectId: kit.projectId },
         body: { name: "Jarvis", prePrompt: "Check things.", ...body },
@@ -123,13 +123,13 @@ describe("chat agents", () => {
       { user },
     );
 
-  it("lets chat:agent create, edit and delete, and every reader list and read", async ({
+  it("lets bot:manage create, edit and delete, and every reader list and read", async ({
     expect,
   }) => {
     const { agents } = await boot();
     const params = { projectId: kit.projectId };
 
-    // A Member writes chat, and does not hold chat:agent.
+    // A Member writes chat, and does not hold bot:manage.
     expect(await status(create(agents, kit.member, { handle: "jarvis" }))).toBe(
       403,
     );
@@ -146,7 +146,7 @@ describe("chat agents", () => {
     });
 
     // A Viewer reads the list and the playbook.
-    const listed = await agents.listChatAgents.fetch(
+    const listed = await agents.listBots.fetch(
       { params },
       { user: kit.viewer },
     );
@@ -155,15 +155,15 @@ describe("chat agents", () => {
       "lore",
       "jarvis",
     ]);
-    const read = await agents.getChatAgent.fetch(
-      { params: { ...params, agentId: jarvis.id } },
+    const read = await agents.getBot.fetch(
+      { params: { ...params, botId: jarvis.id } },
       { user: kit.viewer },
     );
     expect(read.data.prePrompt).toBe("Check things.");
     expect(
       await status(
-        agents.getChatAgent.fetch(
-          { params: { ...params, agentId: jarvis.id } },
+        agents.getBot.fetch(
+          { params: { ...params, botId: jarvis.id } },
           { user: kit.stranger },
         ),
       ),
@@ -171,15 +171,15 @@ describe("chat agents", () => {
 
     expect(
       await status(
-        agents.updateChatAgent.fetch(
-          { params: { ...params, agentId: jarvis.id }, body: { name: "J" } },
+        agents.updateBot.fetch(
+          { params: { ...params, botId: jarvis.id }, body: { name: "J" } },
           { user: kit.member },
         ),
       ),
     ).toBe(403);
-    const edited = await agents.updateChatAgent.fetch(
+    const edited = await agents.updateBot.fetch(
       {
-        params: { ...params, agentId: jarvis.id },
+        params: { ...params, botId: jarvis.id },
         body: { name: "J.A.R.V.I.S.", model: null },
       },
       { user: kit.owner },
@@ -189,15 +189,15 @@ describe("chat agents", () => {
 
     expect(
       await status(
-        agents.deleteChatAgent.fetch(
-          { params: { ...params, agentId: jarvis.id } },
+        agents.deleteBot.fetch(
+          { params: { ...params, botId: jarvis.id } },
           { user: kit.member },
         ),
       ),
     ).toBe(403);
   });
 
-  it("gives chat:agent to the Admin by default, not a Member or a Viewer", async ({
+  it("gives bot:manage to the Admin by default, not a Member or a Viewer", async ({
     expect,
   }) => {
     await boot();
@@ -205,10 +205,10 @@ describe("chat agents", () => {
       .inject(ProjectRankPresets)
       .presetsFor(["chat"]);
 
-    expect(admin!.permissions).toContain("chat:agent");
-    expect(viewer!.permissions).not.toContain("chat:agent");
-    expect(LorePermissions.MEMBER_DEFAULT).not.toContain("chat:agent");
-    expect(LorePermissions.OWNER_TODAY).toContain("chat:agent");
+    expect(admin!.permissions).toContain("bot:manage");
+    expect(viewer!.permissions).not.toContain("bot:manage");
+    expect(LorePermissions.MEMBER_DEFAULT).not.toContain("bot:manage");
+    expect(LorePermissions.OWNER_TODAY).toContain("bot:manage");
   });
 
   it("refuses a handle on its field: its shape, lore, a live agent's, a member's", async ({
@@ -246,20 +246,17 @@ describe("chat agents", () => {
       handle: "jarvis",
     });
 
-    await agents.deleteChatAgent.fetch(
-      { params: { ...params, agentId: first.id } },
+    await agents.deleteBot.fetch(
+      { params: { ...params, botId: first.id } },
       { user: kit.owner },
     );
 
-    const listed = await agents.listChatAgents.fetch(
-      { params },
-      { user: kit.owner },
-    );
+    const listed = await agents.listBots.fetch({ params }, { user: kit.owner });
     expect(listed.data.items.map((it) => it.handle)).toEqual(["lore"]);
     expect(
       await status(
-        agents.getChatAgent.fetch(
-          { params: { ...params, agentId: first.id } },
+        agents.getBot.fetch(
+          { params: { ...params, botId: first.id } },
           { user: kit.owner },
         ),
       ),
@@ -316,15 +313,15 @@ describe("chat agents", () => {
     expect(startedJobs[0]?.lane).toBe("chat");
 
     // Renamed, then deleted: its past answer reads with its current name.
-    await agents.updateChatAgent.fetch(
+    await agents.updateBot.fetch(
       {
-        params: { projectId: kit.projectId, agentId: jarvis.id },
+        params: { projectId: kit.projectId, botId: jarvis.id },
         body: { name: "J.A.R.V.I.S." },
       },
       { user: kit.owner },
     );
-    await agents.deleteChatAgent.fetch(
-      { params: { projectId: kit.projectId, agentId: jarvis.id } },
+    await agents.deleteBot.fetch(
+      { params: { projectId: kit.projectId, botId: jarvis.id } },
       { user: kit.owner },
     );
     const page = await messages.listChatMessages.fetch(
@@ -351,7 +348,7 @@ describe("chat agents", () => {
       { body: { title: "Other", capabilities: [{ key: "chat" }] } },
       { user: kit.owner },
     );
-    await agents.createChatAgent.fetch(
+    await agents.createBot.fetch(
       {
         params: { projectId: elsewhere.data.id },
         body: { handle: "friday", name: "Friday" },
@@ -390,7 +387,7 @@ describe("chat agents", () => {
     const { agents, messages, rooms, runner, rows } = await boot(false);
     // Agents are still listed and edited without an engine.
     await create(agents, kit.owner, { handle: "jarvis" });
-    const listed = await agents.listChatAgents.fetch(
+    const listed = await agents.listBots.fetch(
       { params: { projectId: kit.projectId } },
       { user: kit.owner },
     );

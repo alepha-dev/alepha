@@ -26,7 +26,7 @@ import {
   TooManyRequestsError,
 } from "alepha/server";
 
-import { chatAgents } from "../entities/chatAgents.ts";
+import { bots } from "../entities/bots.ts";
 import { chatMentions } from "../entities/chatMentions.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
 import { chatReactions } from "../entities/chatReactions.ts";
@@ -34,8 +34,8 @@ import { chatRoomMembers } from "../entities/chatRoomMembers.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
 import type { ChatMessageResource } from "../schemas/chatMessageResourceSchema.ts";
 import type { ChatServerFrame } from "../schemas/chatServerFrameSchema.ts";
-import { ChatAgentEngine } from "./ChatAgentEngine.ts";
-import { ChatAgentRunner } from "./ChatAgentRunner.ts";
+import { BotEngine } from "./BotEngine.ts";
+import { BotRunner } from "./BotRunner.ts";
 import { ChatAudience } from "./ChatAudience.ts";
 import { ChatBuckets } from "./ChatBuckets.ts";
 import { ChatHostSessions } from "./ChatHostSessions.ts";
@@ -72,7 +72,7 @@ export class ChatMessageService {
   protected readonly messages = $repository(chatMessages);
   protected readonly mentions = $repository(chatMentions);
   protected readonly reactions = $repository(chatReactions);
-  protected readonly agents = $repository(chatAgents);
+  protected readonly agents = $repository(bots);
   protected readonly files = $inject(FileService);
   protected readonly alepha = $inject(Alepha);
   protected readonly roomMembers = $repository(chatRoomMembers);
@@ -88,7 +88,7 @@ export class ChatMessageService {
   protected readonly database = $inject(DatabaseProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly background = $inject(BackgroundTaskProvider);
-  protected readonly engine = $inject(ChatAgentEngine);
+  protected readonly engine = $inject(BotEngine);
   protected readonly agentJobs = $inject(AgentJobs);
   protected readonly hostSessions = $inject(ChatHostSessions);
   protected readonly jobKeys = $inject(JobKeyService);
@@ -304,7 +304,7 @@ export class ChatMessageService {
           // `send`.
           if (user && parsed.agents.length > 0) {
             await this.alepha
-              .inject(ChatAgentRunner)
+              .inject(BotRunner)
               .start(room, message, user, parsed.agents[0]!);
           } else if (user && refusedAgents.length > 0) {
             const first = refusedAgents[0]!;

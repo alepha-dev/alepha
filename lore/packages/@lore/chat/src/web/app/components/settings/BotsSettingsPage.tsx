@@ -41,12 +41,12 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
-import type { ChatAgentController } from "../../../../api/controllers/ChatAgentController.ts";
+import type { BotController } from "../../../../api/controllers/BotController.ts";
 import {
-  CHAT_AGENT_SOURCES,
-  type ChatAgentResource,
-} from "../../../../api/schemas/chatAgentResourceSchema.ts";
-import ChatAgentAvatar from "../ChatAgentAvatar.tsx";
+  BOT_SOURCES,
+  type BotResource,
+} from "../../../../api/schemas/botResourceSchema.ts";
+import BotAvatar from "../BotAvatar.tsx";
 import BotDialog from "./BotDialog.tsx";
 
 /**
@@ -54,7 +54,7 @@ import BotDialog from "./BotDialog.tsx";
  * project's bots in a full-width `DataTable`.
  *
  * Every rank that reads chat sees the list, the built-in `@lore` first when
- * AI is on; creating, editing and deleting are `chat:agent`'s, hidden
+ * AI is on; creating, editing and deleting are `bot:manage`'s, hidden
  * without it (the server checks again). With AI off the agents are still
  * listed and edited, with one line saying none answers.
  */
@@ -62,29 +62,29 @@ const BotsSettingsPage = () => {
   const { tr } = useI18n();
   const toaster = useToast();
   const dialog = useDialog();
-  const api = useClient<ChatAgentController>();
+  const api = useClient<BotController>();
   const queries = useQueryClient();
   const [project] = useStore(currentProjectAtom);
   const users = useProjectUsers();
   const projectId = project?.id ?? 0;
-  const canWrite = !!project && canInProject(project, "chat:agent");
-  const [editing, setEditing] = useState<ChatAgentResource | "new" | undefined>(
+  const canWrite = !!project && canInProject(project, "bot:manage");
+  const [editing, setEditing] = useState<BotResource | "new" | undefined>(
     undefined,
   );
 
   const { data, loading } = useQuery(
     {
-      key: ["chat-agents", projectId],
+      key: ["bots", projectId],
       enabled: projectId > 0,
-      handler: () => api.listChatAgents({ params: { projectId } }),
+      handler: () => api.listBots({ params: { projectId } }),
     },
     [api, projectId],
   );
   const agents = data?.items ?? [];
   const own = agents.filter((agent) => !agent.builtin);
-  const refresh = () => queries.invalidate(["chat-agents", projectId]);
+  const refresh = () => queries.invalidate(["bots", projectId]);
 
-  const remove = useAction<[agent: ChatAgentResource], void>(
+  const remove = useAction<[agent: BotResource], void>(
     {
       handler: async (_context, agent) => {
         const confirmed = await dialog.confirm({
@@ -94,8 +94,8 @@ const BotsSettingsPage = () => {
           destructive: true,
         });
         if (!confirmed) return;
-        await api.deleteChatAgent({
-          params: { projectId, agentId: agent.id },
+        await api.deleteBot({
+          params: { projectId, botId: agent.id },
         });
         refresh();
         toaster.success(tr("chat.bots.deleted"));
@@ -104,19 +104,19 @@ const BotsSettingsPage = () => {
     [api, projectId, dialog],
   );
 
-  const toolCount = (agent: ChatAgentResource) => {
+  const toolCount = (agent: BotResource) => {
     const count = agent.tools?.length ?? 0;
     return count === 1
       ? tr("chat.bots.toolCount.one", { args: [String(count)] })
       : tr("chat.bots.toolCount.other", { args: [String(count)] });
   };
 
-  const creatorOf = (agent: ChatAgentResource) => {
+  const creatorOf = (agent: BotResource) => {
     const user = users.find((it) => it.id === agent.createdBy);
     return user ? displayName(user) : undefined;
   };
 
-  const accountOf = (agent: ChatAgentResource) =>
+  const accountOf = (agent: BotResource) =>
     agent.agentAccountName ??
     (agent.agent
       ? `${agentSpecOf(agent.agent)?.name ?? agent.agent} (host)`
@@ -145,7 +145,7 @@ const BotsSettingsPage = () => {
       ],
     },
     source: {
-      schema: z.array(z.enum(CHAT_AGENT_SOURCES)),
+      schema: z.array(z.enum(BOT_SOURCES)),
       label: tr("chat.bots.table.source"),
       icon: FolderGit2,
       column: "source",
@@ -172,9 +172,7 @@ const BotsSettingsPage = () => {
     },
   } satisfies DataTableFilterFields;
 
-  const rowActions = (
-    agent: ChatAgentResource,
-  ): RowActionEntry<ChatAgentResource>[] => {
+  const rowActions = (agent: BotResource): RowActionEntry<BotResource>[] => {
     if (!canWrite || agent.builtin) return [];
     return [
       {
@@ -195,7 +193,7 @@ const BotsSettingsPage = () => {
 
   const docsLink = (
     <a
-      href={loreDocsUrl("project-chat-agents")}
+      href={loreDocsUrl("project-bots")}
       target="_blank"
       rel="noreferrer"
       className="text-primary underline-offset-2 hover:underline"
@@ -210,7 +208,7 @@ const BotsSettingsPage = () => {
       {data && !data.enabled && (
         <p
           className="text-muted-foreground border-b px-4 py-2 text-xs md:px-6"
-          data-testid="chat-agents-ai-off"
+          data-testid="bots-ai-off"
         >
           {tr("chat.bots.aiOff")}
         </p>
@@ -218,13 +216,13 @@ const BotsSettingsPage = () => {
       {data && own.length === 0 && agents.length > 0 && (
         <p
           className="text-muted-foreground border-b px-4 py-2 text-xs md:px-6"
-          data-testid="chat-agents-empty"
+          data-testid="bots-empty"
         >
           {tr("chat.bots.empty")} {docsLink}
         </p>
       )}
 
-      <DataTable<ChatAgentResource, typeof fields>
+      <DataTable<BotResource, typeof fields>
         className="min-h-0 flex-1"
         flat
         data={agents}
@@ -285,7 +283,7 @@ const BotsSettingsPage = () => {
           icon: Bot,
           title: tr("chat.bots.title"),
           description: (
-            <span data-testid="chat-agents-empty">
+            <span data-testid="bots-empty">
               {tr("chat.bots.empty")} {docsLink}
             </span>
           ),
@@ -299,10 +297,10 @@ const BotsSettingsPage = () => {
             cell: (agent) => (
               <div
                 className="flex min-w-0 items-center gap-2.5"
-                data-testid="chat-agent-row"
+                data-testid="bot-row"
                 data-handle={agent.handle}
               >
-                <ChatAgentAvatar
+                <BotAvatar
                   name={agent.name}
                   avatarId={agent.avatarId}
                   builtin={agent.builtin}
@@ -427,7 +425,7 @@ const BotsSettingsPage = () => {
                 <Link
                   href={`/${project.slug}/folios/${agent.memoryFolioShortId}`}
                   className="text-muted-foreground hover:text-foreground inline-flex shrink-0 items-center gap-1 text-xs"
-                  data-testid="chat-agent-memory"
+                  data-testid="bot-memory"
                 >
                   <Brain className="size-3.5" aria-hidden="true" />
                   {tr("chat.bots.memory")}

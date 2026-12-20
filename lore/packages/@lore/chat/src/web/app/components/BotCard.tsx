@@ -13,11 +13,11 @@ import { useRouter } from "alepha/react/router";
 import { BookOpen, Settings2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import type { ChatAgentResource } from "../../../schemas/index.ts";
-import ChatAgentAvatar from "./ChatAgentAvatar.tsx";
-import ChatAgentMark from "./ChatAgentMark.tsx";
+import type { BotResource } from "../../../schemas/index.ts";
+import BotAvatar from "./BotAvatar.tsx";
+import BotMark from "./BotMark.tsx";
 
-export interface ChatBotCardProps {
+export interface BotCardProps {
   /**
    * Display name shown in the card header.
    */
@@ -35,9 +35,9 @@ export interface ChatBotCardProps {
    */
   builtin?: boolean;
   /**
-   * Full bot record from `["chat-agents", projectId]`, when loaded.
+   * Full bot record from `["bots", projectId]`, when loaded.
    */
-  agent?: ChatAgentResource;
+  agent?: BotResource;
   /**
    * Trigger content (avatar, name, or both).
    */
@@ -58,7 +58,7 @@ export interface ChatBotCardProps {
  * Standard click-triggered bot profile card popover (#Q5616), sharing the card
  * layout of `ProjectUserCard` for built-in `@lore` and custom project bots.
  */
-const ChatBotCard = (props: ChatBotCardProps) => {
+const BotCard = (props: BotCardProps) => {
   const { tr } = useI18n();
   // Navigates to `@lore/remember`'s folio page (`/folios/:shortId`) as well as
   // this package's `projectSettingsBots`, so the router is untyped here.
@@ -86,7 +86,7 @@ const ChatBotCard = (props: ChatBotCardProps) => {
         : tr("chat.botCard.toolsCount", { args: [String(agent.tools.length)] })
       : tr("chat.botCard.toolsAll")
     : undefined;
-  const canManageBots = !!project && canInProject(project, "chat:agent");
+  const canManageBots = !!project && canInProject(project, "bot:manage");
   const memoryShortId = agent?.memoryFolioShortId;
   const defaultLabel = [name, handle ? `@${handle}` : undefined]
     .filter(Boolean)
@@ -120,7 +120,7 @@ const ChatBotCard = (props: ChatBotCardProps) => {
         data-testid="chat-bot-card"
       >
         <div className="flex items-start gap-3 p-3.5">
-          <ChatAgentAvatar
+          <BotAvatar
             name={name}
             avatarId={avatarId}
             builtin={builtin}
@@ -134,7 +134,7 @@ const ChatBotCard = (props: ChatBotCardProps) => {
               >
                 {name}
               </span>
-              <ChatAgentMark />
+              <BotMark />
               {builtin && (
                 <Badge
                   variant="tint"
@@ -253,4 +253,4 @@ const ChatBotCard = (props: ChatBotCardProps) => {
   );
 };
 
-export default ChatBotCard;
+export default BotCard;

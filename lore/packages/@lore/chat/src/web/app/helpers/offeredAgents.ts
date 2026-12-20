@@ -1,4 +1,4 @@
-import type { ChatAgentResource } from "../../../api/schemas/chatAgentResourceSchema.ts";
+import type { BotResource } from "../../../api/schemas/botResourceSchema.ts";
 import type { ChatMentionCandidate } from "../components/ChatComposer.tsx";
 
 /**
@@ -7,7 +7,7 @@ import type { ChatMentionCandidate } from "../components/ChatComposer.tsx";
  * would answer.
  */
 export const offeredAgents = (
-  page: { items: ChatAgentResource[]; enabled: boolean } | undefined,
+  page: { items: BotResource[]; enabled: boolean } | undefined,
 ): ChatMentionCandidate[] =>
   page?.enabled
     ? page.items.map((agent) => ({

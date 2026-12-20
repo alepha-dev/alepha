@@ -8,7 +8,7 @@ export interface ChatRoomPostReplyInput {
   projectId: number;
   /** Target room UUID or `"personal"` for the starter's personal room with the agent. */
   roomId: string;
-  /** Chat agent handle that posts the reply (`"lore"` when absent). */
+  /** Bot handle that posts the reply (`"lore"` when absent). */
   agentHandle?: string;
   /** Markdown reply body produced by the prompt run. */
   body: string;
@@ -37,7 +37,7 @@ export interface ChatRoomAgentOption {
 
 /**
  * Contract `@lore/chat` fills so `@lore/prompts` can post prompt replies into
- * rooms and list project chat agents without importing `@lore/chat` (#Q4900).
+ * rooms and list project bots without importing `@lore/chat` (#Q4900).
  */
 export interface ChatRoomPoster {
   postPromptReply(

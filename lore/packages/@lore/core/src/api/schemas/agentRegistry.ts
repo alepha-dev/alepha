@@ -74,7 +74,7 @@ export interface AgentSpec<TAgent extends string = string> {
    */
   readonly modelPattern?: RegExp;
   /**
-   * Whether runs keep a resumable conversation (chat agents' JSON runs and
+   * Whether runs keep a resumable conversation (bots' JSON runs and
    * prompt runs' sessions).
    */
   readonly sessions: boolean;
@@ -274,14 +274,14 @@ export const agentKindSpecOf = (
     : undefined;
 
 /**
- * Whether an agent CLI supports resumable sessions (chat agents' JSON runs
+ * Whether an agent CLI supports resumable sessions (bots' JSON runs
  * and prompt runs' sessions).
  */
 export const agentSupportsSessions = (agent: string | undefined): boolean =>
   agentSpecOf(agent)?.sessions ?? false;
 
 /**
- * Whether an agent CLI can power a project chat agent (#E202, #Q4891, #Q5418):
+ * Whether an agent CLI can power a project bot (#E202, #Q4891, #Q5418):
  * any CLI with resumable sessions (`sessions: true`), including host-signed-in
  * runners such as Antigravity (`agy acp`).
  */

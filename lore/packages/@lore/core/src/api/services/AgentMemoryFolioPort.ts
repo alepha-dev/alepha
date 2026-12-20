@@ -3,7 +3,7 @@ import type { UserAccountToken } from "alepha/security";
 
 /**
  * Storage contract `@lore/remember` fills so `@lore/chat` can read, create and
- * rewrite a project chat agent's memory folio without importing `@lore/remember`
+ * rewrite a project bot's memory folio without importing `@lore/remember`
  * (#E202, #Q4897).
  */
 export interface AgentMemoryFolioStore {

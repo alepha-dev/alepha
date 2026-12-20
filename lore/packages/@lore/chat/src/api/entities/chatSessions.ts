@@ -30,7 +30,7 @@ export const chatSessions = $entity({
       onDelete: "cascade",
     }),
     /**
-     * `"lore"` for the built-in agent, or `chat_agents.id` for a project agent.
+     * `"lore"` for the built-in agent, or `bots.id` for a project agent.
      */
     agentKey: z.text({ maxLength: 64 }),
     /**

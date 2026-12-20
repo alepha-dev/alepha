@@ -22,7 +22,7 @@ import {
  * divided by as much: the orb keeps its size and its place in the slot, and
  * the wings, which reach about 1.7 slots across, have room to be drawn in
  * full. The caller lays the canvas over its slot without taking space
- * (`ChatAgentAvatar`).
+ * (`BotAvatar`).
  *
  * She follows the theme like the Home companion: light on dark in dark,
  * graphite on paper in light. With no tile there is nothing dark behind her

@@ -10,10 +10,10 @@ import type { ComponentType } from "react";
 import { afterEach, describe, it } from "vitest";
 
 import type { ChatMessageResource } from "../../../schemas/index.ts";
-import { ChatAgentUiRegistry } from "../services/ChatAgentUiRegistry.ts";
+import { BotUiRegistry } from "../services/BotUiRegistry.ts";
 import { ChatI18n } from "../services/ChatI18n.ts";
 import { ToolTrace } from "../services/toolTrace.ts";
-import ChatAgentAnswer from "./ChatAgentAnswer.tsx";
+import BotAnswer from "./BotAnswer.tsx";
 
 const MENTIONER = crypto.randomUUID();
 
@@ -43,7 +43,7 @@ const paused: ChatMessageResource = {
  * An agent's answer in a room (#E161, #Q3956): the trace of its tools, and
  * the card of the write it waits on, which only its mentioner can press.
  */
-describe("ChatAgentAnswer", () => {
+describe("BotAnswer", () => {
   let alepha: Alepha | undefined;
 
   afterEach(async () => {
@@ -63,7 +63,7 @@ describe("ChatAgentAnswer", () => {
     alepha.inject(I18n);
     alepha.inject(ChatI18n);
     alepha.inject(ToolTrace);
-    alepha.inject(ChatAgentUiRegistry).register({
+    alepha.inject(BotUiRegistry).register({
       useToolLabel: () => (name, state) =>
         name === "quest_list" && state === "done" ? "Listed quests" : undefined,
       card,
@@ -72,7 +72,7 @@ describe("ChatAgentAnswer", () => {
     await alepha.inject(I18nProvider).setLang("en");
     render(
       <AlephaContext.Provider value={alepha}>
-        <ChatAgentAnswer
+        <BotAnswer
           message={paused}
           me={me}
           mentioner="Ada"
@@ -80,7 +80,7 @@ describe("ChatAgentAnswer", () => {
           onDecide={() => {}}
           part="trace"
         />
-        <ChatAgentAnswer
+        <BotAnswer
           message={paused}
           me={me}
           mentioner="Ada"
@@ -95,7 +95,7 @@ describe("ChatAgentAnswer", () => {
   it("names the running tool, and opens on every step", async ({ expect }) => {
     await mount(MENTIONER);
 
-    const trace = screen.getByTestId("chat-agent-trace");
+    const trace = screen.getByTestId("bot-trace");
     expect(trace.textContent).toContain("quest_create");
     expect(screen.queryByTestId("ai-chat-tool-trace-steps")).toBeNull();
 
@@ -117,7 +117,7 @@ describe("ChatAgentAnswer", () => {
     alepha.inject(I18n);
     alepha.inject(ChatI18n);
     alepha.inject(ToolTrace);
-    alepha.inject(ChatAgentUiRegistry);
+    alepha.inject(BotUiRegistry);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
 
@@ -133,7 +133,7 @@ describe("ChatAgentAnswer", () => {
     const parts = (message: ChatMessageResource) => (
       <AlephaContext.Provider value={alepha}>
         {(["trace", "after"] as const).map((part) => (
-          <ChatAgentAnswer
+          <BotAnswer
             key={part}
             message={message}
             me={MENTIONER}
@@ -150,7 +150,7 @@ describe("ChatAgentAnswer", () => {
     expect(
       screen.getByTestId("ai-chat-tool-trace-activity").textContent,
     ).toContain("Thinking…");
-    expect(screen.queryByTestId("chat-agent-thinking")).toBeNull();
+    expect(screen.queryByTestId("bot-thinking")).toBeNull();
 
     // Once the answer is written, the line is the summary alone.
     rerender(
@@ -167,9 +167,7 @@ describe("ChatAgentAnswer", () => {
   it("lets the mentioner press the card", async ({ expect }) => {
     await mount(MENTIONER);
 
-    const buttons = screen
-      .getByTestId("chat-agent-card")
-      .querySelectorAll("button");
+    const buttons = screen.getByTestId("bot-card").querySelectorAll("button");
     expect(buttons.length).toBeGreaterThan(0);
     expect([...buttons].every((button) => !button.matches(":disabled"))).toBe(
       true,
@@ -181,7 +179,7 @@ describe("ChatAgentAnswer", () => {
   }) => {
     await mount(crypto.randomUUID());
 
-    const card = screen.getByTestId("chat-agent-card");
+    const card = screen.getByTestId("bot-card");
     expect(
       [...card.querySelectorAll("button")].every((button) =>
         button.matches(":disabled"),
@@ -213,7 +211,7 @@ describe("ChatAgentAnswer", () => {
     alepha.inject(I18n);
     alepha.inject(ChatI18n);
     alepha.inject(ToolTrace);
-    alepha.inject(ChatAgentUiRegistry);
+    alepha.inject(BotUiRegistry);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
 
@@ -224,7 +222,7 @@ describe("ChatAgentAnswer", () => {
     };
     const { rerender } = render(
       <AlephaContext.Provider value={alepha}>
-        <ChatAgentAnswer
+        <BotAnswer
           message={base}
           me={MENTIONER}
           mentioner="Ada"
@@ -234,12 +232,12 @@ describe("ChatAgentAnswer", () => {
         />
       </AlephaContext.Provider>,
     );
-    expect(screen.getByTestId("chat-agent-thinking")).toBeTruthy();
+    expect(screen.getByTestId("bot-thinking")).toBeTruthy();
 
     // First tool event hides the thinking indicator.
     rerender(
       <AlephaContext.Provider value={alepha}>
-        <ChatAgentAnswer
+        <BotAnswer
           message={{
             ...base,
             agentRun: {
@@ -258,7 +256,7 @@ describe("ChatAgentAnswer", () => {
         />
       </AlephaContext.Provider>,
     );
-    expect(screen.queryByTestId("chat-agent-thinking")).toBeNull();
+    expect(screen.queryByTestId("bot-thinking")).toBeNull();
   });
 
   it("renders AssistantWriteCard titled by assistantConfirmTitle by default (#Q4896)", async ({
@@ -272,13 +270,13 @@ describe("ChatAgentAnswer", () => {
     alepha.inject(I18n);
     alepha.inject(ChatI18n);
     alepha.inject(ToolTrace);
-    alepha.inject(ChatAgentUiRegistry);
+    alepha.inject(BotUiRegistry);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
 
     render(
       <AlephaContext.Provider value={alepha}>
-        <ChatAgentAnswer
+        <BotAnswer
           message={{
             ...paused,
             agentRun: {

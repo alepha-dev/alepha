@@ -8,7 +8,7 @@ import {
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
-import { chatAgents } from "../entities/chatAgents.ts";
+import { bots } from "../entities/bots.ts";
 import { chatPendingCalls } from "../entities/chatPendingCalls.ts";
 import { chatRooms } from "../entities/chatRooms.ts";
 import { chatSessions } from "../entities/chatSessions.ts";
@@ -38,13 +38,13 @@ export class ChatRoomMerge {
       keys: ["name"],
       onCollision: "rename",
     },
-    { kind: "chat agent", entity: chatAgents },
+    { kind: "bot", entity: bots },
     { kind: "chat session", entity: chatSessions },
     { kind: "chat pending call", entity: chatPendingCalls },
     { kind: "chat session wake", entity: chatSessionWakes },
   ];
 
-  protected readonly agents = $repository(chatAgents);
+  protected readonly agents = $repository(bots);
   protected readonly rooms = $repository(chatRooms);
 
   protected readonly merge = $inject(ProjectMergeService);
@@ -57,7 +57,7 @@ export class ChatRoomMerge {
       name: "chat",
       tables: [
         "chat_rooms",
-        "chat_agents",
+        "bots",
         "chat_sessions",
         "chat_pending_calls",
         "chat_session_wakes",
@@ -95,7 +95,7 @@ export class ChatRoomMerge {
         return {
           moved: {
             chat_rooms: result.moved,
-            chat_agents: agents.moved,
+            bots: agents.moved,
             chat_sessions: sessions.moved,
             chat_pending_calls: pendingCalls.moved,
             chat_session_wakes: wakes.moved,
@@ -143,7 +143,7 @@ export class ChatRoomMerge {
     return source.flatMap((it) => {
       const targetId = it.handle ? byHandle.get(it.handle) : undefined;
       return targetId
-        ? [{ kind: "chat agent", key: it.handle!, sourceId: it.id, targetId }]
+        ? [{ kind: "bot", key: it.handle!, sourceId: it.id, targetId }]
         : [];
     });
   }

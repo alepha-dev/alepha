@@ -24,7 +24,7 @@ export interface AssistantWriteCardProps extends AiChatConfirmCardProps {
 }
 
 /**
- * Asks the member before a chat agent runs a held delete (#Q3210, #Q4896,
+ * Asks the member before a bot runs a held delete (#Q3210, #Q4896,
  * #Q5093).
  *
  * It shows what an approval runs, using the exact arguments the server stored:

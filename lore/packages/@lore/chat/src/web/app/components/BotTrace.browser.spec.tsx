@@ -8,13 +8,13 @@ import { afterEach, describe, it } from "vitest";
 
 import { ChatI18n } from "../services/ChatI18n.ts";
 import { ToolTrace } from "../services/toolTrace.ts";
-import ChatAgentTrace, { type ChatAgentTraceProps } from "./ChatAgentTrace.tsx";
+import BotTrace, { type BotTraceProps } from "./BotTrace.tsx";
 
 /**
  * The summary over an agent's answer: calls counted by what they touched,
  * reads and writes apart, a failed call left out.
  */
-describe("ChatAgentTrace", () => {
+describe("BotTrace", () => {
   let alepha: Alepha | undefined;
 
   afterEach(async () => {
@@ -23,8 +23,8 @@ describe("ChatAgentTrace", () => {
   });
 
   const mount = async (
-    tools: ChatAgentTraceProps["tools"],
-    renderContent?: ChatAgentTraceProps["renderContent"],
+    tools: BotTraceProps["tools"],
+    renderContent?: BotTraceProps["renderContent"],
   ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
@@ -37,14 +37,14 @@ describe("ChatAgentTrace", () => {
     await alepha.inject(I18nProvider).setLang("en");
     render(
       <AlephaContext.Provider value={alepha}>
-        <ChatAgentTrace
+        <BotTrace
           tools={tools}
           label={(name) => name}
           renderContent={renderContent}
         />
       </AlephaContext.Provider>,
     );
-    return screen.getByTestId("chat-agent-trace").textContent;
+    return screen.getByTestId("bot-trace").textContent;
   };
 
   it("counts reads by kind, in the order first used", async ({ expect }) => {

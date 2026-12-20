@@ -22,7 +22,7 @@ that only the member who asked can approve.
 Open **Settings ▸ Bots**. The page lists `@lore`, the built-in
 bot, then the project's own. Every member of the project sees the list, Chat
 on or off; creating,
-editing and deleting bots needs the `chat:agent` permission (**Create, edit and delete the project's bots** in the ranks table).
+editing and deleting bots needs the **Create, edit and delete the project's bots** permission (`bot:manage`), in the **Bots** group of the ranks table.
 
 The section is there once the project can run a bot: it holds or borrows an
 Agent host (a [machine](/lore/docs/project-hosts) that runs agent jobs; one
@@ -38,7 +38,7 @@ capability or runs a host-signed-in runner such as Antigravity. The old addresse
 | **Handle**               | What a message mentions, `jarvis` for `@jarvis`: 2 to 32 lowercase letters, digits and dashes. It cannot be `lore`, another bot's, or a member's handle.                                                                       |
 | **Name**                 | How the room shows it: Jarvis.                                                                                                                                                                                                 |
 | **Avatar**               | An image of up to 2 MB. Without one, the bot's initials are drawn on a colour.                                                                                                                                                 |
-| **Agent host**           | Which Agent host runs this agent's sessions. Empty uses the project's default Agent host.                                                                                                                                      |
+| **Agent host**           | Which Agent host runs this bot's sessions. Empty uses the project's default Agent host.                                                                                                                                        |
 | **Agent account**        | Which session-capable account (Claude Code or GitHub Copilot CLI) it uses, or a host-signed-in runner (such as Antigravity, signed in on the host with no Lore account). Empty uses the project's default chat-capable runner. |
 | **Model**                | The model it runs on. Empty uses the CLI's default model.                                                                                                                                                                      |
 | **Source**               | **Read-only** (default when the project has a repository) checks out the repository read-only at `./src`; **No repository** works from Lore MCP tools only.                                                                    |
@@ -169,11 +169,11 @@ with its name and avatar, and its handle is free for another bot.
 
 ## Ranks
 
-| Permission       | Lets a member                                                          |
-| ---------------- | ---------------------------------------------------------------------- |
-| **Read project** | See the bots, read their playbooks, and talk to them in Agents mode.   |
-| **Write chat**   | Mention a bot in a chat room.                                          |
-| `chat:agent`     | Create, edit and delete the project's bots. Admins have it by default. |
+| Permission                                                    | Lets a member                                                          |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| **Read project**                                              | See the bots, read their playbooks, and talk to them in Agents mode.   |
+| **Write chat**                                                | Mention a bot in a chat room.                                          |
+| **Create, edit and delete the project's bots** (`bot:manage`) | Create, edit and delete the project's bots. Admins have it by default. |
 
 Talking to a bot also needs the assistant permission (`ai:chat`), which every
 signed-in user holds by default.
@@ -182,9 +182,9 @@ See [Members](/lore/docs/project-members).
 
 ## From the command line
 
-`lore chat agent list`, `lore chat agent get <handle>`,
-`lore chat agent create`, `lore chat agent update <handle>` and
-`lore chat agent delete <handle>` do what the page does. The playbook comes
+`lore bot list`, `lore bot get <handle>`, `lore bot create`,
+`lore bot update <handle>` and `lore bot delete <handle>` do what the page
+does. The playbook comes
 from `--pre-prompt`: inline, `@playbook.md` for a file, or `@-` for stdin;
 `--avatar <image>` uploads an avatar and `--no-avatar` removes it. `--host`,
 `--agent-account`, `--model` and `--source read|none` choose where and how the
@@ -192,16 +192,16 @@ bot runs. `--tool`, once per tool, sets the tools it uses: on an update it
 replaces the whole list, and `--tool '[]'` goes back to every allowed tool.
 
 ```bash
-lore chat agent create --handle jarvis --name Jarvis --source read --pre-prompt @jarvis.md --avatar jarvis.png
-lore chat agent update jarvis --host my-machine --agent-account team-claude --tool quest_list --tool quest_get --tool folio_search
+lore bot create --handle jarvis --name Jarvis --source read --pre-prompt @jarvis.md --avatar jarvis.png
+lore bot update jarvis --host my-machine --agent-account team-claude --tool quest_list --tool quest_get --tool folio_search
 ```
 
 See the [CLI reference](/lore/docs/reference-cli).
 
 ## From an agent
 
-Over MCP, `chat_agent_list`, `chat_agent_get`, `chat_agent_create`,
-`chat_agent_update` and `chat_agent_delete` do the same, the avatar aside,
+Over MCP, `bot_list`, `bot_get`, `bot_create`, `bot_update` and `bot_delete`
+do the same, the avatar aside,
 which only the command line uploads. `host`, `agent_account`, `model`, `source`
 and `tools` configure where the bot runs and which tools it uses. A message
 sent with `chat_message_send` that mentions a bot starts it, as from the

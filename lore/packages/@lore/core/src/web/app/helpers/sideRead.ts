@@ -17,7 +17,7 @@ import type { ClientRequestOptions } from "alepha/server";
  * `alepha.isBrowser()`.
  *
  * ```ts
- * api.listChatAgents({ params: { projectId } }, sideRead)
+ * api.listBots({ params: { projectId } }, sideRead)
  * ```
  */
 export const sideRead: ClientRequestOptions = {

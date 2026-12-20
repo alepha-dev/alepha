@@ -82,7 +82,7 @@ export const promptResourceSchema = z.object({
     .record(z.text({ maxLength: 32 }), z.array(z.text({ maxLength: 32 })))
     .optional(),
   /**
-   * The chat agent handle that posts this prompt's reply into a `room` arg
+   * The bot handle that posts this prompt's reply into a `room` arg
    * (#Q4900); absent means `lore`.
    */
   chatAgent: z.text({ maxLength: 40 }).optional(),

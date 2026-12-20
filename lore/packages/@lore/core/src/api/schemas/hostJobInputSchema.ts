@@ -88,7 +88,7 @@ export const hostJobInputSchema = z.object({
    */
   credential: z.enum(["app", "host"]).optional(),
   /**
-   * `json` for a chat agent's turn (#Q4250): its answer is read from the
+   * `json` for a bot's turn (#Q4250): its answer is read from the
    * CLI's one JSON result when the job ends.
    */
   output: z.enum(["json"]).optional(),

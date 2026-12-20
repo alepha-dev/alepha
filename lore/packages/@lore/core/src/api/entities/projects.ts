@@ -98,7 +98,7 @@ export const projects = $entity({
      * sign-in, `<Agent> (host)`, when it names neither an account nor an
      * agent. It wins over `defaultAgentAccountId` wherever a host agent can
      * run; setting an account as the default clears it, while setting it
-     * keeps the account id for what runs on accounts only (chat agents).
+     * keeps the account id for what runs on accounts only (bots).
      */
     defaultAgent: z.string().max(32).optional(),
     /**

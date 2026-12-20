@@ -12,7 +12,7 @@ import type {
   ChatAssistantController,
   ChatMessageController,
 } from "@lore/chat/api";
-import { ChatAgentAvatar, useChatToolSummary } from "@lore/chat/web";
+import { BotAvatar, useChatToolSummary } from "@lore/chat/web";
 import type { SearchController } from "@lore/core/api";
 import {
   assistantAskAtom,
@@ -456,13 +456,13 @@ const AssistantPanel = () => {
   ) : undefined;
 
   const icon = isJobAgent ? (
-    <ChatAgentAvatar
+    <BotAvatar
       name={tr("assistant.job.title")}
       builtin="job"
       className="size-6 rounded-[6px]"
     />
   ) : agent ? (
-    <ChatAgentAvatar
+    <BotAvatar
       name={agent.name}
       avatarId={agent.avatarId}
       className="size-6 rounded-[6px]"
@@ -481,7 +481,7 @@ const AssistantPanel = () => {
     <AssistantWelcome
       testId="assistant-agent-welcome"
       portrait={
-        <ChatAgentAvatar
+        <BotAvatar
           name={agent.name}
           avatarId={agent.avatarId}
           className="size-16 rounded-xl text-xl"
@@ -719,7 +719,7 @@ const AssistantPanel = () => {
       : sessionQuery.data;
 
   const expandedPortrait = agent ? (
-    <ChatAgentAvatar
+    <BotAvatar
       name={agent.name}
       avatarId={agent.avatarId}
       className="size-14 rounded-xl text-lg"

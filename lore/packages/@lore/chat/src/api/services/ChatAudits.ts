@@ -5,7 +5,7 @@ import { $audit } from "alepha/api/audits";
  */
 export class ChatAudits {
   /**
-   * A member's answer to a chat agent's confirmation card (#Q3210, #Q4896):
+   * A member's answer to a bot's confirmation card (#Q3210, #Q4896):
    * approve or deny, recorded under the user and scoped to the project.
    */
   readonly assistant = $audit({

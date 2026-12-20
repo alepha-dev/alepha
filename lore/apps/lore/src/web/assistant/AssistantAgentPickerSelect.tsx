@@ -1,5 +1,5 @@
 import { Control } from "@alepha/ui/form";
-import { ChatAgentAvatar } from "@lore/chat/web";
+import { BotAvatar } from "@lore/chat/web";
 import { z } from "alepha";
 import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -16,7 +16,7 @@ export interface AssistantAgentPickerSelectProps {
 
 /**
  * Full-width minimal `<Control select>` used by `AgentsSidebar` (#Q5610) to
- * switch between Lore, Job (#E236), and the project's chat agents.
+ * switch between Lore, Job (#E236), and the project's bots.
  */
 const AssistantAgentPickerSelect = (props: AssistantAgentPickerSelectProps) => {
   const { tr } = useI18n();
@@ -52,7 +52,7 @@ const AssistantAgentPickerSelect = (props: AssistantAgentPickerSelectProps) => {
             value: LORE_AGENT_VALUE,
             label: loreTitle,
             icon: (
-              <ChatAgentAvatar
+              <BotAvatar
                 name={loreTitle}
                 builtin="lore"
                 className="size-5 shrink-0 rounded-[5px]"
@@ -67,7 +67,7 @@ const AssistantAgentPickerSelect = (props: AssistantAgentPickerSelectProps) => {
             value: JOB_AGENT_ID,
             label: jobTitle,
             icon: (
-              <ChatAgentAvatar
+              <BotAvatar
                 name={jobTitle}
                 builtin="job"
                 className="size-5 shrink-0 rounded-[5px]"
@@ -81,7 +81,7 @@ const AssistantAgentPickerSelect = (props: AssistantAgentPickerSelectProps) => {
           value: agent.id,
           label: agent.name,
           icon: (
-            <ChatAgentAvatar
+            <BotAvatar
               name={agent.name}
               avatarId={agent.avatarId}
               className="size-5 shrink-0 rounded-[5px]"

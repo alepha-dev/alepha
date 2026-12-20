@@ -3,46 +3,46 @@ import { $inject, Alepha, z } from "alepha";
 import { $action, okSchema } from "alepha/server";
 
 import {
-  chatAgentBodySchema,
-  chatAgentResourceSchema,
-} from "../schemas/chatAgentResourceSchema.ts";
-import { ChatAgentService } from "../services/ChatAgentService.ts";
+  botBodySchema,
+  botResourceSchema,
+} from "../schemas/botResourceSchema.ts";
+import { BotService } from "../services/BotService.ts";
 import { ChatBuckets } from "../services/ChatBuckets.ts";
 
 /**
  * A project's bots (#E170, #Q4196). They are not Chat's (#Q5697): reading
  * them is `project:read`, a pre-prompt included, whether or not Chat is on;
- * creating, editing and deleting is `chat:agent`. Mentioning one in a room
+ * creating, editing and deleting is `bot:manage`. Mentioning one in a room
  * is a message, `chat:write`.
  */
-export class ChatAgentController {
-  protected readonly service = $inject(ChatAgentService);
+export class BotController {
+  protected readonly service = $inject(BotService);
   protected readonly alepha = $inject(Alepha);
 
   protected ownsProject = (requires: string) =>
     $ownsProject({ requires, param: "projectId" });
 
-  protected readonly agentParams = z.object({
+  protected readonly botParams = z.object({
     projectId: z.integer(),
-    agentId: z.uuid(),
+    botId: z.uuid(),
   });
 
-  listChatAgents = $action({
+  listBots = $action({
     method: "GET",
-    path: "/projects/:projectId/chat/agents",
+    path: "/projects/:projectId/bots",
     use: [this.ownsProject("project:read")],
     description:
-      "The project's agents: the built-in `lore` first (when AI is on for this Lore), then the project's own. `enabled` is false with AI off: the agents are listed, and none answers a mention. `tools` is every tool name an agent may declare.",
+      "The project's bots: the built-in `lore` first (when AI is on for this Lore), then the project's own. `enabled` is false with AI off: the bots are listed, and none answers a mention. `tools` is every tool name a bot may declare.",
     schema: {
       params: z.object({ projectId: z.integer() }),
       response: z.object({
-        items: z.array(chatAgentResourceSchema),
+        items: z.array(botResourceSchema),
         /**
          * Whether a mention starts a run here: AI is on.
          */
         enabled: z.boolean(),
         /**
-         * Every tool name an agent may declare as its own (#Q4430).
+         * Every tool name a bot may declare as its own (#Q4430).
          */
         tools: z.array(z.text()),
       }),
@@ -61,7 +61,7 @@ export class ChatAgentController {
    */
   getBotsAvailability = $action({
     method: "GET",
-    path: "/projects/:projectId/chat/bots/availability",
+    path: "/projects/:projectId/bots/availability",
     use: [this.ownsProject("project:read")],
     description:
       "Whether the project can run bots: it holds or borrows a machine and has an agent account.",
@@ -74,55 +74,55 @@ export class ChatAgentController {
     }),
   });
 
-  getChatAgent = $action({
+  getBot = $action({
     method: "GET",
-    path: "/projects/:projectId/chat/agents/:agentId",
+    path: "/projects/:projectId/bots/:botId",
     use: [this.ownsProject("project:read")],
-    description: "One of the project's agents, its pre-prompt included.",
+    description: "One of the project's bots, its pre-prompt included.",
     schema: {
-      params: this.agentParams,
-      response: chatAgentResourceSchema,
+      params: this.botParams,
+      response: botResourceSchema,
     },
     handler: async ({ params }) =>
-      this.service.get(params.projectId, params.agentId),
+      this.service.get(params.projectId, params.botId),
   });
 
-  createChatAgent = $action({
+  createBot = $action({
     method: "POST",
-    path: "/projects/:projectId/chat/agents",
-    use: [this.ownsProject("chat:agent")],
+    path: "/projects/:projectId/bots",
+    use: [this.ownsProject("bot:manage")],
     description:
-      "Create an agent: a `handle` a message mentions (2 to 32 lowercase letters, digits or dashes, not `lore`, not a member's), a `name`, a `prePrompt` (its persona and playbook), an optional `model`, optional `tools` (the names of the tools it uses, from `tools` in the agent list: a run then sends those definitions alone; none means every tool the member may be offered) and an optional `avatar`, an image uploaded to the `chat-agent-avatars` bucket.",
+      "Create a bot: a `handle` a message mentions (2 to 32 lowercase letters, digits or dashes, not `lore`, not a member's), a `name`, a `prePrompt` (its persona and playbook), an optional `model`, optional `tools` (the names of the tools it uses, from `tools` in the bot list: a run then sends those definitions alone; none means every tool the member may be offered) and an optional `avatar`, an image uploaded to the `chat-agent-avatars` bucket.",
     schema: {
       params: z.object({ projectId: z.integer() }),
-      body: chatAgentBodySchema,
-      response: chatAgentResourceSchema,
+      body: botBodySchema,
+      response: botResourceSchema,
     },
     handler: async ({ params, body, user }) =>
       this.service.create(params.projectId, user!, body),
   });
 
-  updateChatAgent = $action({
+  updateBot = $action({
     method: "PATCH",
-    path: "/projects/:projectId/chat/agents/:agentId",
-    use: [this.ownsProject("chat:agent")],
+    path: "/projects/:projectId/bots/:botId",
+    use: [this.ownsProject("bot:manage")],
     description:
-      "Edit an agent: only the fields given change; `avatar` or `model` set to null is removed, and an empty `tools` goes back to every tool the member may be offered.",
+      "Edit a bot: only the fields given change; `avatar` or `model` set to null is removed, and an empty `tools` goes back to every tool the member may be offered.",
     schema: {
-      params: this.agentParams,
-      body: chatAgentBodySchema.partial(),
-      response: chatAgentResourceSchema,
+      params: this.botParams,
+      body: botBodySchema.partial(),
+      response: botResourceSchema,
     },
     handler: async ({ params, body, user }) =>
-      this.service.update(params.projectId, params.agentId, user!, body),
+      this.service.update(params.projectId, params.botId, user!, body),
   });
 
-  uploadChatAgentAvatar = $action({
+  uploadBotAvatar = $action({
     method: "POST",
-    path: "/projects/:projectId/chat/agents/avatar",
-    use: [this.ownsProject("chat:agent")],
+    path: "/projects/:projectId/bots/avatar",
+    use: [this.ownsProject("bot:manage")],
     description:
-      "Upload an image (JPEG, PNG, GIF or WebP, 2 MB at most) to use as an agent's avatar. Pass the `fileId` as `avatar` to create or update the agent.",
+      "Upload an image (JPEG, PNG, GIF or WebP, 2 MB at most) to use as a bot's avatar. Pass the `fileId` as `avatar` to create or update the bot.",
     schema: {
       params: z.object({ projectId: z.integer() }),
       body: z.object({ file: z.file({ maxBytes: 2 * 1024 * 1024 }) }),
@@ -137,18 +137,18 @@ export class ChatAgentController {
     },
   });
 
-  deleteChatAgent = $action({
+  deleteBot = $action({
     method: "DELETE",
-    path: "/projects/:projectId/chat/agents/:agentId",
-    use: [this.ownsProject("chat:agent")],
+    path: "/projects/:projectId/bots/:botId",
+    use: [this.ownsProject("bot:manage")],
     description:
-      "Delete an agent: its handle is free again, and its past answers keep its name and avatar.",
+      "Delete a bot: its handle is free again, and its past answers keep its name and avatar.",
     schema: {
-      params: this.agentParams,
+      params: this.botParams,
       response: okSchema,
     },
     handler: async ({ params }) => {
-      await this.service.remove(params.projectId, params.agentId);
+      await this.service.remove(params.projectId, params.botId);
       return { ok: true };
     },
   });

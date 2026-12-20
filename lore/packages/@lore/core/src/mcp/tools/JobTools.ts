@@ -168,7 +168,7 @@ export class JobTools {
   job_landing_now = $tool({
     title: "Land now",
     description:
-      "Land now: starts the landing job without the five-minute wait, under either policy. It stacks the project's landing epics' `e/<n>` and loose quests' `q/<id>` branches on `lore/land`, verifies them once and fast-forwards the default branch. Answers the landing job. Refused with the reason: a landing job is already queued or running, nothing waits to land, or the project has no Agent host. Needs host:read. Under a job's own key, only a chat agent's call, as its member.",
+      "Land now: starts the landing job without the five-minute wait, under either policy. It stacks the project's landing epics' `e/<n>` and loose quests' `q/<id>` branches on `lore/land`, verifies them once and fast-forwards the default branch. Answers the landing job. Refused with the reason: a landing job is already queued or running, nothing waits to land, or the project has no Agent host. Needs host:read. Under a job's own key, only a bot's call, as its member.",
     schema: {
       params: jobLandingNowParamsSchema,
       result: jobLandingNowResultSchema,

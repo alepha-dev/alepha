@@ -8,7 +8,7 @@ import { useI18n } from "alepha/react/i18n";
 import { useRef, useState } from "react";
 
 import type { ChatRoomResource } from "../../../schemas/index.ts";
-import ChatAgentAvatar from "./ChatAgentAvatar.tsx";
+import BotAvatar from "./BotAvatar.tsx";
 
 /**
  * Who the `@` popup offers: a member who can see the room, or an agent.
@@ -222,7 +222,7 @@ const ChatComposer = (props: ChatComposerProps) => {
             ...(candidate.agent
               ? {
                   icon: (
-                    <ChatAgentAvatar
+                    <BotAvatar
                       name={candidate.label}
                       avatarId={candidate.avatarId}
                       builtin={candidate.builtin}

@@ -14,10 +14,10 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 
-import { type ChatAgent, chatAgents } from "../entities/chatAgents.ts";
+import { type Bot, bots } from "../entities/bots.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
 import type { ChatRoom } from "../entities/chatRooms.ts";
-import { ChatAgentMemory } from "./ChatAgentMemory.ts";
+import { BotMemory } from "./BotMemory.ts";
 
 /**
  * Optional page context carried by assistant float turns (#Q4895, #Q4898).
@@ -61,11 +61,11 @@ export class ChatHostPreamble {
   protected readonly projects = $repository(projects);
   protected readonly messages = $repository(chatMessages);
   protected readonly files = $inject(FileService);
-  protected readonly agents = $repository(chatAgents);
+  protected readonly agents = $repository(bots);
   protected readonly roster = $inject(ProjectRoster);
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly ranks = $inject(RankService);
-  protected readonly memory = $inject(ChatAgentMemory);
+  protected readonly memory = $inject(BotMemory);
   protected readonly chatSkills = $inject(ChatSkillDirectory);
   protected readonly dateTime = $inject(DateTimeProvider);
 
@@ -81,7 +81,7 @@ export class ChatHostPreamble {
     room: ChatRoom;
     trigger: ChatMessage;
     user: UserAccountToken;
-    agent?: ChatAgent;
+    agent?: Bot;
     source: "read" | "none";
     firstTurn: boolean;
     prevLastMessageId?: string;
@@ -128,7 +128,7 @@ export class ChatHostPreamble {
     project?: Project;
     source: "read" | "none";
     user: UserAccountToken;
-    agent?: ChatAgent;
+    agent?: Bot;
     where?: "room" | "panel";
   }): Promise<string> {
     const project =
@@ -349,7 +349,7 @@ export class ChatHostPreamble {
    */
   protected async buildMemorySection(
     projectId: number,
-    agent: ChatAgent,
+    agent: Bot,
     capabilities: Awaited<ReturnType<ProjectSecurityService["capabilitiesOf"]>>,
     permissions: string[] | undefined,
   ): Promise<string | undefined> {

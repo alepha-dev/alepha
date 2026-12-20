@@ -155,7 +155,7 @@ export class AgentHostService {
       where: { projectId: { eq: projectId } },
     });
     // Only the project's own machines and the ones lent to it, never the
-    // whole table (#Q5337): this runs on every chat agents request and MCP
+    // whole table (#Q5337): this runs on every bots request and MCP
     // call.
     const lent = [...new Set(loans.map((loan) => loan.machineId))];
     const candidates = await this.machines.findMany({

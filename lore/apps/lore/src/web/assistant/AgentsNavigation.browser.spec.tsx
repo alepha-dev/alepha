@@ -148,7 +148,7 @@ describe("AgentsNavigation (#Q5667)", () => {
               jobsAllowed: false,
             };
           },
-          listChatAgents: async () => [],
+          listBots: async () => [],
           listAssistantConversations: async () => ({
             items: [
               {
@@ -386,7 +386,7 @@ describe("AgentsNavigation (#Q5667)", () => {
             jobsEnabled: true,
             jobsAllowed: true,
           }),
-          listChatAgents: async () => [],
+          listBots: async () => [],
           listAssistantConversations: async (args: {
             query?: { agentId?: string };
           }) => ({

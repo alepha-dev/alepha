@@ -24,7 +24,7 @@ import { useRouter, useRouterState } from "alepha/react/router";
 import { MessagesSquare } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import type { ChatAgentController } from "../../../api/controllers/ChatAgentController.ts";
+import type { BotController } from "../../../api/controllers/BotController.ts";
 import type { ChatMessageController } from "../../../api/controllers/ChatMessageController.ts";
 import type { ChatRoomController } from "../../../api/controllers/ChatRoomController.ts";
 import type {
@@ -81,7 +81,7 @@ const ChatPage = () => {
   const users = useProjectUsers();
   const roomsApi = useClient<ChatRoomController>();
   const messagesApi = useClient<ChatMessageController>();
-  const agentsApi = useClient<ChatAgentController>();
+  const agentsApi = useClient<BotController>();
   const queries = useQueryClient();
   const hub = useInject(ChatFeedHub);
   const feed = useInject(MemberFeedHub);
@@ -491,9 +491,9 @@ const ChatPage = () => {
 
   const { data: agentPage } = useQuery(
     {
-      key: ["chat-agents", projectId],
+      key: ["bots", projectId],
       enabled: projectId > 0,
-      handler: () => agentsApi.listChatAgents({ params: { projectId } }),
+      handler: () => agentsApi.listBots({ params: { projectId } }),
     },
     [agentsApi, projectId],
   );
@@ -508,7 +508,7 @@ const ChatPage = () => {
   >(
     {
       handler: async (_context, message, decision) => {
-        await messagesApi.decideChatAgentCall({
+        await messagesApi.decideBotCall({
           params: { projectId, roomId: message.roomId, messageId: message.id },
           body: { decision },
         });
@@ -586,7 +586,7 @@ const ChatPage = () => {
       }}
       onReact={(message, emoji) => void react.run(message, emoji)}
       agentLabels={agentLabels}
-      chatAgents={agentPage?.items}
+      bots={agentPage?.items}
       deciding={deciding}
       onDecide={(message, decision) => {
         setDeciding(message.id);
@@ -637,7 +637,7 @@ const ChatPage = () => {
         members={memberPage?.items ?? []}
         agents={memberPage?.agents ?? []}
         agentLabels={agentLabels}
-        chatAgents={agentPage?.items}
+        bots={agentPage?.items}
         onClose={() => {
           referencePanel.close();
           inspector.setOpen(false);

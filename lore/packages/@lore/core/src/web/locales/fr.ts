@@ -1533,7 +1533,8 @@ export default {
     "Écrire dans les salons, en créer et rejoindre les salons ouverts",
   "permission.chat.manage":
     "Renommer et archiver tout salon, supprimer tout message",
-  "permission.chat.agent": "Créer, modifier et supprimer les bots du projet",
+  "permission.group.bot": "Bots",
+  "permission.bot.manage": "Créer, modifier et supprimer les bots du projet",
   "project.settings.nav.ranks": "Rangs",
   "project.capability.ship.option.uptime.label": "Superviser les applications",
   "project.capability.ship.option.uptime.description":

@@ -2,7 +2,7 @@ import { $ownsProject } from "@lore/core/api";
 import { $inject, z } from "alepha";
 import { $action, okSchema } from "alepha/server";
 
-import { chatRoomAgentResourceSchema } from "../schemas/chatRoomAgentResourceSchema.ts";
+import { chatRoomBotResourceSchema } from "../schemas/chatRoomBotResourceSchema.ts";
 import { chatRoomMemberResourceSchema } from "../schemas/chatRoomMemberResourceSchema.ts";
 import { chatRoomNameSchema } from "../schemas/chatRoomNameSchema.ts";
 import { chatRoomResourceSchema } from "../schemas/chatRoomResourceSchema.ts";
@@ -242,7 +242,7 @@ export class ChatRoomController {
         /**
          * The agents that have answered in the room (#Q4268).
          */
-        agents: z.array(chatRoomAgentResourceSchema),
+        agents: z.array(chatRoomBotResourceSchema),
       }),
     },
     handler: async ({ params, user }) => {

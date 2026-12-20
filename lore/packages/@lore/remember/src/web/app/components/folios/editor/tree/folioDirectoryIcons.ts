@@ -61,7 +61,7 @@ import {
  * and, some day, something nobody meant.
  */
 const DIRECTORY_BADGES: Record<string, LucideIcon> = {
-  // Where the project's chat agents keep their memory (#Q4612). `Bot` is a
+  // Where the project's bots keep their memory (#Q4612). `Bot` is a
   // head, two eyes and an antenna: four strokes, which read at 8px.
   agent: Bot,
   agents: Bot,

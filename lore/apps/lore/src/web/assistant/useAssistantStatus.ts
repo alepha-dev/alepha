@@ -13,7 +13,7 @@ import { useAuth } from "alepha/react/auth";
  * reader (`ChatAssistantController.getAssistantStatus`, #Q4898).
  *
  * Requires a member's `project:read` and a resolved host engine
- * (`ChatAgentEngine.of(projectId)`), not the `chat` capability: bots are not
+ * (`BotEngine.of(projectId)`), not the `chat` capability: bots are not
  * Chat's (#Q5697). `enabled` is `false` while loading, signed out, outside a
  * project, or when the project has no host engine.
  *

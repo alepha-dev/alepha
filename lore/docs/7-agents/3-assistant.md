@@ -188,7 +188,7 @@ stays closed to it. It opens the files attached to the message that mentions
 it, as in the panel.
 
 Prompt runs that take a `room` argument (such as the built-in **Daily brief**)
-post their reply into that room as the prompt's configured chat agent (`@lore`
+post their reply into that room as the prompt's configured bot (`@lore`
 by default). Replying to that agent in the room resumes the prompt run's
 session in its original workspace.
 
@@ -277,7 +277,7 @@ to grant.
 
 ## Next
 
-- [Chat agents](/lore/docs/project-chat-agents): custom personas, playbooks,
+- [Bots](/lore/docs/project-bots): custom personas, playbooks,
   code access and persistent memory.
 - [Prompts](/lore/docs/agents-prompts): scheduled prompts, skills and posting
   replies into chat rooms.

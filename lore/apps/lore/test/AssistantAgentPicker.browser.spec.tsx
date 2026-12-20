@@ -205,7 +205,7 @@ class PanelLinks extends LinkProvider {
               if (action === "getAssistantStatus") {
                 return statusResponse;
               }
-              if (action === "listChatAgents") {
+              if (action === "listBots") {
                 await agentsGate;
                 return { enabled: true, items: [MIMI] };
               }

@@ -115,17 +115,17 @@ export class AttachmentUploader {
   }
 
   /**
-   * Upload an image as a chat agent's avatar (#E170, #Q4200), to the
+   * Upload an image as a bot's avatar (#E170, #Q4200), to the
    * `chat-agent-avatars` bucket (image only, 2 MB), and answer its file id
-   * for the agent's `avatar`.
+   * for the bot's `avatar`.
    */
-  public async pushChatAgentAvatar(input: {
+  public async pushBotAvatar(input: {
     projectId: number;
     filePath: string;
     type?: string;
   }): Promise<{ fileId: string }> {
     return this.uploadBytes(
-      `/api/projects/${input.projectId}/chat/agents/avatar`,
+      `/api/projects/${input.projectId}/bots/avatar`,
       input.filePath,
       this.basename(input.filePath),
       input.type,

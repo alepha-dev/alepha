@@ -28,7 +28,7 @@ const PNG = Buffer.from(
  * runs, streaming, tool traces and server-held confirmation cards are covered
  * by `apps/e2e/web/assistant.spec.ts` against a scripted machine.
  */
-test.describe("Chat agents", () => {
+test.describe("Bots", () => {
   test("the owner creates an agent with a playbook and an avatar, a member reads it and cannot create one", async ({
     page,
     browser,
@@ -53,32 +53,30 @@ test.describe("Chat agents", () => {
 
       await page.goto(`/${slug}/settings/members/bots`);
       // AI is off on the e2e server: the page lists and edits, and says so.
-      await expect(page.getByTestId("chat-agents-ai-off")).toBeVisible();
-      await expect(page.getByTestId("chat-agents-empty")).toBeVisible();
+      await expect(page.getByTestId("bots-ai-off")).toBeVisible();
+      await expect(page.getByTestId("bots-empty")).toBeVisible();
 
       await page.getByRole("button", { name: "New bot" }).click();
-      const form = page.getByTestId("chat-agent-form");
+      const form = page.getByTestId("bot-form");
       await expect(form).toBeVisible();
       await form
-        .getByTestId("chat-agent-avatar-field")
+        .getByTestId("bot-avatar-field")
         .locator('input[type="file"]')
         .setInputFiles({
           name: "jarvis.png",
           mimeType: "image/png",
           buffer: PNG,
         });
-      await form.getByTestId("chat-agent-handle").locator("input").fill("lore");
-      await form.getByTestId("chat-agent-name").locator("input").fill("Jarvis");
-      await form.getByTestId("chat-agent-model").getByRole("combobox").click();
+      await form.getByTestId("bot-handle").locator("input").fill("lore");
+      await form.getByTestId("bot-name").locator("input").fill("Jarvis");
+      await form.getByTestId("bot-model").getByRole("combobox").click();
       await page
         .getByRole("option", { name: "claude-haiku", exact: true })
         .click();
-      await expect(form.getByTestId("chat-agent-source")).toContainText(
-        "ai:chat",
-      );
+      await expect(form.getByTestId("bot-source")).toContainText("ai:chat");
       // The tools its playbook uses (#Q4430), picked in the multi-select:
       // the assistant's names are listed with AI off too.
-      const tools = form.getByTestId("chat-agent-tools");
+      const tools = form.getByTestId("bot-tools");
       await tools.getByRole("combobox").click();
       await page
         .getByRole("option", { name: "quest_list", exact: true })
@@ -91,11 +89,11 @@ test.describe("Chat agents", () => {
       await expect(form).toBeVisible();
       await expect(tools).toContainText("2 tools");
       await page.screenshot({
-        path: test.info().outputPath("chat-agent-dialog-light.png"),
+        path: test.info().outputPath("bot-dialog-light.png"),
       });
       await page.emulateMedia({ colorScheme: "dark" });
       await page.screenshot({
-        path: test.info().outputPath("chat-agent-dialog-dark.png"),
+        path: test.info().outputPath("bot-dialog-dark.png"),
       });
       await page.emulateMedia({ colorScheme: "light" });
       await fillMarkdownEditor(
@@ -104,40 +102,30 @@ test.describe("Chat agents", () => {
       );
 
       // `lore` is the built-in's, even with AI off: refused on its field.
-      await form.getByTestId("chat-agent-save").click();
-      await expect(form.getByTestId("chat-agent-handle")).toContainText(
-        "built-in",
-      );
-      await form
-        .getByTestId("chat-agent-handle")
-        .locator("input")
-        .fill("jarvis");
+      await form.getByTestId("bot-save").click();
+      await expect(form.getByTestId("bot-handle")).toContainText("built-in");
+      await form.getByTestId("bot-handle").locator("input").fill("jarvis");
       const saved = page.waitForResponse(
-        (r) =>
-          r.request().method() === "POST" && r.url().endsWith("/chat/agents"),
+        (r) => r.request().method() === "POST" && r.url().endsWith("/bots"),
       );
-      await form.getByTestId("chat-agent-save").click();
+      await form.getByTestId("bot-save").click();
       expect((await saved).ok()).toBe(true);
       await expect(form).toBeHidden();
 
       const row = page.locator("tbody tr").filter({
-        has: page.locator(
-          '[data-testid="chat-agent-row"][data-handle="jarvis"]',
-        ),
+        has: page.locator('[data-testid="bot-row"][data-handle="jarvis"]'),
       });
       await expect(row).toContainText("Jarvis");
       await expect(row).toContainText("claude-haiku-5-5");
       await expect(row).toContainText("2 tools");
       // The uploaded picture, not the initials.
-      await expect(
-        row.getByTestId("chat-agent-avatar").locator("img"),
-      ).toBeVisible();
+      await expect(row.getByTestId("bot-avatar").locator("img")).toBeVisible();
       await page.screenshot({
-        path: test.info().outputPath("chat-agents-settings-light.png"),
+        path: test.info().outputPath("bots-settings-light.png"),
       });
       await page.emulateMedia({ colorScheme: "dark" });
       await page.screenshot({
-        path: test.info().outputPath("chat-agents-settings-dark.png"),
+        path: test.info().outputPath("bots-settings-dark.png"),
       });
       await page.emulateMedia({ colorScheme: "light" });
 
@@ -145,7 +133,7 @@ test.describe("Chat agents", () => {
       await member.page.goto(`/${slug}/settings/members/bots`);
       const theirs = member.page.locator("tbody tr").filter({
         has: member.page.locator(
-          '[data-testid="chat-agent-row"][data-handle="jarvis"]',
+          '[data-testid="bot-row"][data-handle="jarvis"]',
         ),
       });
       await expect(theirs).toBeVisible();
@@ -155,8 +143,8 @@ test.describe("Chat agents", () => {
       await expect(
         theirs.getByRole("button", { name: /row actions/i }),
       ).toHaveCount(0);
-      // Nor through the API: chat:agent is the owner's and the Admin's.
-      const create = (await apiPath(member.page, "createChatAgent")).replace(
+      // Nor through the API: bot:manage is the owner's and the Admin's.
+      const create = (await apiPath(member.page, "createBot")).replace(
         ":projectId",
         String(projectId),
       );
@@ -197,7 +185,7 @@ test.describe("Chat agents", () => {
  * 1920x929 the dialog stays inside the viewport, its body scrolls, and Save
  * is on screen and saves.
  */
-test.describe("Chat agent dialog", () => {
+test.describe("Bot dialog", () => {
   test("a long playbook keeps the dialog inside the viewport and Save reachable", async ({
     page,
   }) => {
@@ -213,10 +201,10 @@ test.describe("Chat agent dialog", () => {
     });
     await page.goto(`/${slug}/settings/members/bots`);
     await page.getByRole("button", { name: "New bot" }).click();
-    const form = page.getByTestId("chat-agent-form");
+    const form = page.getByTestId("bot-form");
     await expect(form).toBeVisible();
-    await form.getByTestId("chat-agent-handle").locator("input").fill("bruce");
-    await form.getByTestId("chat-agent-name").locator("input").fill("Bruce");
+    await form.getByTestId("bot-handle").locator("input").fill("bruce");
+    await form.getByTestId("bot-name").locator("input").fill("Bruce");
     // Inserted in one go: typing it key by key would take a minute, and
     // Enter would continue the list markup.
     const playbook = Array.from(
@@ -229,17 +217,16 @@ test.describe("Chat agent dialog", () => {
     await page.keyboard.insertText(playbook);
     await expect(editor).toContainText("Step 120:");
 
-    const dialog = page.getByTestId("chat-agent-dialog");
+    const dialog = page.getByTestId("bot-dialog");
     const box = await dialog.boundingBox();
     expect(box).not.toBeNull();
     expect(box!.y).toBeGreaterThanOrEqual(0);
     expect(box!.y + box!.height).toBeLessThanOrEqual(929);
-    const save = form.getByTestId("chat-agent-save");
+    const save = form.getByTestId("bot-save");
     await expect(save).toBeInViewport();
 
     const saved = page.waitForResponse(
-      (r) =>
-        r.request().method() === "POST" && r.url().endsWith("/chat/agents"),
+      (r) => r.request().method() === "POST" && r.url().endsWith("/bots"),
     );
     await save.click();
     expect((await saved).ok()).toBe(true);

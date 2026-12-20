@@ -20,16 +20,16 @@ import { Pencil, SmilePlus, Trash2 } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 
 import type {
-  ChatAgentResource,
+  BotResource,
   ChatMessageResource,
   ChatReactionEmoji,
 } from "../../../schemas/index.ts";
 import { chatMarkdown } from "../helpers/chatMarkdown.ts";
 import { useStreamReveal } from "../hooks/useStreamReveal.ts";
-import ChatAgentAnswer from "./ChatAgentAnswer.tsx";
-import ChatAgentAvatar from "./ChatAgentAvatar.tsx";
-import ChatAgentMark from "./ChatAgentMark.tsx";
-import ChatBotCard from "./ChatBotCard.tsx";
+import BotAnswer from "./BotAnswer.tsx";
+import BotAvatar from "./BotAvatar.tsx";
+import BotCard from "./BotCard.tsx";
+import BotMark from "./BotMark.tsx";
 
 export interface ChatMessageRowProps {
   message: ChatMessageResource;
@@ -42,7 +42,7 @@ export interface ChatMessageRowProps {
   /**
    * Full bot record for agent messages, when loaded (#Q5616).
    */
-  botAgent?: ChatAgentResource;
+  botAgent?: BotResource;
   /**
    * The previous message has the same author and is recent: no header.
    */
@@ -221,7 +221,7 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
       >
         {!props.continued ? (
           message.agent ? (
-            <ChatBotCard
+            <BotCard
               name={message.agentName ?? props.author}
               handle={props.botAgent?.handle ?? message.agent}
               avatarId={message.agentAvatarId}
@@ -231,12 +231,12 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
               triggerClassName="rounded-[9px]"
               triggerTestId="chat-message-bot-avatar-trigger"
             >
-              <ChatAgentAvatar
+              <BotAvatar
                 name={message.agentName ?? props.author}
                 avatarId={message.agentAvatarId}
                 builtin={!message.agentId}
               />
-            </ChatBotCard>
+            </BotCard>
           ) : (
             <ProjectUserCard
               user={props.user}
@@ -282,7 +282,7 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
         {!props.continued && (
           <div className="flex items-baseline gap-1.5">
             {message.agent ? (
-              <ChatBotCard
+              <BotCard
                 name={message.agentName ?? props.author}
                 handle={props.botAgent?.handle ?? message.agent}
                 avatarId={message.agentAvatarId}
@@ -292,7 +292,7 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
                 triggerTestId="chat-message-bot-name-trigger"
               >
                 {props.author}
-              </ChatBotCard>
+              </BotCard>
             ) : (
               <ProjectUserCard
                 user={props.user}
@@ -305,7 +305,7 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
                 {props.author}
               </ProjectUserCard>
             )}
-            {message.agent && <ChatAgentMark />}
+            {message.agent && <BotMark />}
             {props.pending ? (
               <span className="text-muted-foreground text-[11px]">
                 {tr("chat.message.sending")}
@@ -336,7 +336,7 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
           </div>
         )}
         {message.agent && props.agent && (
-          <ChatAgentAnswer
+          <BotAnswer
             message={message}
             me={props.me}
             mentioner={props.agent.mentioner}
@@ -430,7 +430,7 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
           </div>
         )}
         {message.agent && props.agent && (
-          <ChatAgentAnswer
+          <BotAnswer
             message={message}
             me={props.me}
             mentioner={props.agent.mentioner}

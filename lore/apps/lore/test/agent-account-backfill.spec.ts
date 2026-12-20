@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { chatAgents, ChatAgentService } from "@lore/chat/api";
+import { bots, BotService } from "@lore/chat/api";
 import {
   AgentAccountBackfill,
   AgentAccountService,
@@ -49,7 +49,7 @@ class Repos {
   legacyLoans = $repository(agentAccountProjects);
   accounts = $repository(accounts);
   links = $repository(accountProjects);
-  chatAgents = $repository(chatAgents);
+  bots = $repository(bots);
 }
 
 const TOKEN = "sk-ant-oat01-BACKFILL-SPEC-0123456789abcdef";
@@ -276,12 +276,12 @@ describe("agent accounts in accounts (#Q4960)", () => {
     expect((await w.repos.legacy.getById(older.id)).revokedAt).toBeDefined();
   });
 
-  it("resolves a copied account by its name in a run and in a host job's spec, and by its id in a chat agent", async ({
+  it("resolves a copied account by its name in a run and in a host job's spec, and by its id in a bot", async ({
     expect,
   }) => {
     const { older } = await seedLegacy(w);
-    // A chat agent saved with the account's id before the copy.
-    const agent = await w.repos.chatAgents.create({
+    // A bot saved with the account's id before the copy.
+    const agent = await w.repos.bots.create({
       projectId: w.projectId,
       handle: "jarvis",
       name: "Jarvis",
@@ -311,7 +311,7 @@ describe("agent accounts in accounts (#Q4960)", () => {
       value: TOKEN,
     });
 
-    const listed = await w.alepha.inject(ChatAgentService).list(w.projectId);
+    const listed = await w.alepha.inject(BotService).list(w.projectId);
     expect(listed.find((it) => it.id === agent.id)).toMatchObject({
       agentAccountId: older.id,
       agentAccountName: "Team Max",

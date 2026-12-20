@@ -21,7 +21,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bootLore } from "./fixtures/bootLore.ts";
 
 /**
- * `lore chat agent` (#E170, #Q4200) against the real Lore app, over HTTP,
+ * `lore bot` (#E170, #Q4200) against the real Lore app, over HTTP,
  * with a real API key: the parity spec proves the commands exist, this one
  * that they reach their actions, the playbook read from a file and the
  * avatar uploaded from a path.
@@ -128,7 +128,7 @@ const PNG = Uint8Array.from(
   (char) => char.charCodeAt(0),
 );
 
-describe("lore chat agent", () => {
+describe("lore bot", () => {
   let ctx: TestContext;
   const clis: Alepha[] = [];
 
@@ -182,7 +182,7 @@ describe("lore chat agent", () => {
     );
     await lore.fs.writeFile("/work/jarvis.png", PNG);
 
-    const created = await lore.json("chat agent create", [
+    const created = await lore.json("bot create", [
       "--handle",
       "jarvis",
       "--name",
@@ -202,15 +202,13 @@ describe("lore chat agent", () => {
       pre_prompt: "Checking means: the feedback, then the errors.",
     });
 
-    const listed = await lore.json("chat agent list");
-    expect(listed.agents.map((it: { handle: string }) => it.handle)).toEqual([
+    const listed = await lore.json("bot list");
+    expect(listed.bots.map((it: { handle: string }) => it.handle)).toEqual([
       "jarvis",
     ]);
-    expect(await lore.run("chat agent get", ["jarvis"])).toContain(
-      "Checking means",
-    );
+    expect(await lore.run("bot get", ["jarvis"])).toContain("Checking means");
 
-    const updated = await lore.json("chat agent update", [
+    const updated = await lore.json("bot update", [
       "jarvis",
       "--new-handle",
       "friday",
@@ -221,7 +219,7 @@ describe("lore chat agent", () => {
     expect(updated).toMatchObject({ handle: "friday", avatar: false });
     expect(updated.model).toBeUndefined();
 
-    const refused = await lore.fail("chat agent create", [
+    const refused = await lore.fail("bot create", [
       "--handle",
       "lore",
       "--name",
@@ -230,13 +228,13 @@ describe("lore chat agent", () => {
     // Reserved whether or not AI is on: this Lore has it off.
     expect(refused?.message).toContain("built-in");
 
-    await lore.run("chat agent delete", ["friday"]);
-    expect((await lore.json("chat agent list")).agents).toEqual([]);
+    await lore.run("bot delete", ["friday"]);
+    expect((await lore.json("bot list")).bots).toEqual([]);
     // With AI off, the list says no agent answers.
-    expect((await lore.json("chat agent list")).enabled).toBe(false);
+    expect((await lore.json("bot list")).enabled).toBe(false);
   });
 
-  it("refuses a member without chat:agent", async () => {
+  it("refuses a member without bot:manage", async () => {
     const owner = await user();
     const member = await user();
     const project = (
@@ -250,13 +248,13 @@ describe("lore chat agent", () => {
     await createTestMemberByProjectId(ctx.alepha, project.id, member.id);
     const lore = await cliOf(member, project.slug);
 
-    const error = await lore.fail("chat agent create", [
+    const error = await lore.fail("bot create", [
       "--handle",
       "jarvis",
       "--name",
       "Jarvis",
     ]);
     expect(error).toBeDefined();
-    expect((await lore.json("chat agent list")).agents).toEqual([]);
+    expect((await lore.json("bot list")).bots).toEqual([]);
   });
 });

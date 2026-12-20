@@ -2,7 +2,7 @@ import { HttpError } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import {
-  ChatAgentRunner,
+  BotRunner,
   ChatMessageController,
   ChatRoomController,
 } from "../src/api/index.ts";
@@ -135,7 +135,7 @@ describe("chat messages", () => {
       "hello again",
     ]);
     // Every deferred send has run: the retries sent no frame of their own.
-    await kit.alepha.inject(ChatAgentRunner).settled();
+    await kit.alepha.inject(BotRunner).settled();
     const createdFrames = (id: string) =>
       frames.filter(
         (it) =>

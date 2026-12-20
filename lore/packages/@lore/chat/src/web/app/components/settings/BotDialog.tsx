@@ -1,7 +1,7 @@
 import { Dialog, DialogContent } from "@alepha/ui";
 import { useClient, useQuery } from "alepha/react";
 
-import type { ChatAgentController } from "../../../../api/controllers/ChatAgentController.ts";
+import type { BotController } from "../../../../api/controllers/BotController.ts";
 import BotDialogCreateForm from "./BotDialogCreateForm.tsx";
 import BotDialogEditForm from "./BotDialogEditForm.tsx";
 
@@ -20,21 +20,21 @@ export interface BotDialogProps {
 }
 
 /**
- * Create or edit a chat agent (#E170, #Q4199, #Q4891), in a dialog over the
+ * Create or edit a bot (#E170, #Q4199, #Q4891), in a dialog over the
  * settings list. The forms are built from the create and update actions,
  * so a handle or engine field the server refuses lands under its field.
  *
  * Editing reads the agent first: the list leaves the pre-prompt out.
  */
 const BotDialog = (props: BotDialogProps) => {
-  const api = useClient<ChatAgentController>();
+  const api = useClient<BotController>();
   const { data: agent } = useQuery(
     {
-      key: ["chat-agent", props.projectId, props.agentId],
+      key: ["bot", props.projectId, props.agentId],
       enabled: !!props.agentId,
       handler: () =>
-        api.getChatAgent({
-          params: { projectId: props.projectId, agentId: props.agentId! },
+        api.getBot({
+          params: { projectId: props.projectId, botId: props.agentId! },
         }),
     },
     [api, props.projectId, props.agentId],
@@ -46,7 +46,7 @@ const BotDialog = (props: BotDialogProps) => {
           footer's Save stay in view however long the playbook (#Q4238). */}
       <DialogContent
         className="flex flex-col overflow-hidden sm:max-w-2xl"
-        data-testid="chat-agent-dialog"
+        data-testid="bot-dialog"
       >
         {!props.agentId ? (
           <BotDialogCreateForm {...props} />

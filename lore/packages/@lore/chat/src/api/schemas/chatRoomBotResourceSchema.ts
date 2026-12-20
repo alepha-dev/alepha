@@ -4,7 +4,7 @@ import { type Infer, z } from "alepha";
  * An agent that has answered in a room, as its members panel lists it
  * beside the people (#Q4268).
  */
-export const chatRoomAgentResourceSchema = z.object({
+export const chatRoomBotResourceSchema = z.object({
   /**
    * The handle it answered to, `lore` or a project agent's.
    */
@@ -23,4 +23,4 @@ export const chatRoomAgentResourceSchema = z.object({
   avatarId: z.text().optional(),
 });
 
-export type ChatRoomAgentResource = Infer<typeof chatRoomAgentResourceSchema>;
+export type ChatRoomBotResource = Infer<typeof chatRoomBotResourceSchema>;

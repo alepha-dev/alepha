@@ -523,7 +523,7 @@ export class AgentJobService {
   }
 
   /**
-   * What a chat agent's JSON or session run says on an agent that runs
+   * What a bot's JSON or session run says on an agent that runs
    * stream jobs only (#Q4648, #Q4666).
    */
   public static noChatFor(agent: string): string {
@@ -531,7 +531,7 @@ export class AgentJobService {
     const supported = AGENT_IDS.filter((id) => agentSupportsChat(id))
       .map((id) => AGENT_SPECS[id].name)
       .join(" or ");
-    return `This account runs ${name}; chat agents need ${supported || "an agent with sessions"} for now`;
+    return `This account runs ${name}; bots need ${supported || "an agent with sessions"} for now`;
   }
 
   /**
@@ -572,7 +572,7 @@ export class AgentJobService {
   }
 
   /**
-   * The tools a chat agent may start a job through, as its member (#Q5093):
+   * The tools a bot may start a job through, as its member (#Q5093):
    * a prompt run, Land now (#Q5101) and free text on a host (#Q5795).
    */
   public static readonly CHAT_STARTS: ReadonlySet<string> = new Set([
@@ -598,7 +598,7 @@ export class AgentJobService {
    * started the first, a member by hand or a trigger. The second is always
    * started by a trigger (an event the first job's output raised), and its
    * own events start nothing. A job key never starts a job by hand, except a
-   * chat agent's own call to one of {@link CHAT_STARTS}, under its member's
+   * bot's own call to one of {@link CHAT_STARTS}, under its member's
    * rights (#Q5087, #Q5093).
    */
   public async chainAllows(

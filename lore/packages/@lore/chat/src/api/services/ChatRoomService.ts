@@ -18,7 +18,7 @@ import {
   NotFoundError,
 } from "alepha/server";
 
-import { chatAgents } from "../entities/chatAgents.ts";
+import { bots } from "../entities/bots.ts";
 import { chatMentions } from "../entities/chatMentions.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
 import { chatPendingCalls } from "../entities/chatPendingCalls.ts";
@@ -27,7 +27,7 @@ import { chatRoomMembers } from "../entities/chatRoomMembers.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
 import { chatSessions } from "../entities/chatSessions.ts";
 import { chatSessionWakes } from "../entities/chatSessionWakes.ts";
-import type { ChatRoomAgentResource } from "../schemas/chatRoomAgentResourceSchema.ts";
+import type { ChatRoomBotResource } from "../schemas/chatRoomBotResourceSchema.ts";
 import {
   CHAT_PREVIEW_LENGTH,
   type ChatRoomResource,
@@ -90,7 +90,7 @@ export class ChatRoomService {
   protected readonly pendingCalls = $repository(chatPendingCalls);
   protected readonly wakes = $repository(chatSessionWakes);
   protected readonly sessions = $repository(chatSessions);
-  protected readonly agents = $repository(chatAgents);
+  protected readonly agents = $repository(bots);
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly ranks = $inject(RankService);
   protected readonly roster = $inject(ProjectRoster);
@@ -751,7 +751,7 @@ export class ChatRoomService {
     projectId: number,
     roomId: string,
     userId: string,
-  ): Promise<ChatRoomAgentResource[]> {
+  ): Promise<ChatRoomBotResource[]> {
     const room = await this.visibleRoom(projectId, roomId, userId);
     const rows = await this.messages.findMany({
       where: {
@@ -776,7 +776,7 @@ export class ChatRoomService {
       : [];
     const agentById = new Map(agents.map((agent) => [agent.id, agent]));
     const seen = new Set<string>();
-    const out: ChatRoomAgentResource[] = [];
+    const out: ChatRoomBotResource[] = [];
     for (const row of rows) {
       const key = row.agentId ?? row.agent!;
       if (seen.has(key)) continue;

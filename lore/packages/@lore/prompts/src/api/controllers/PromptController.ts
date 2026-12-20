@@ -292,7 +292,7 @@ export class PromptController {
   });
 
   /**
-   * The project's live chat agents (#Q4900), for picking which agent handle
+   * The project's live bots (#Q4900), for picking which agent handle
    * posts a prompt's reply into a `room` arg.
    */
   listPromptChatAgents = $action({

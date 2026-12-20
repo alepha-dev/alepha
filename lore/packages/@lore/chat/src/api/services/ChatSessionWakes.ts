@@ -22,7 +22,7 @@ import { $repository } from "alepha/orm";
 import { SecurityProvider, type UserAccountToken } from "alepha/security";
 import { BadRequestError, ConflictError, NotFoundError } from "alepha/server";
 
-import { chatAgents } from "../entities/chatAgents.ts";
+import { bots } from "../entities/bots.ts";
 import { chatMessages } from "../entities/chatMessages.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
 import { chatSessions } from "../entities/chatSessions.ts";
@@ -31,7 +31,7 @@ import {
   chatSessionWakes,
 } from "../entities/chatSessionWakes.ts";
 import type { ChatSessionWakeResource } from "../schemas/chatSessionWakeResourceSchema.ts";
-import { ChatAgentEngine } from "./ChatAgentEngine.ts";
+import { BotEngine } from "./BotEngine.ts";
 import { ChatPersonalRoomService } from "./ChatPersonalRoomService.ts";
 import { ChatRoomService } from "./ChatRoomService.ts";
 import { JobSessionService } from "./JobSessionService.ts";
@@ -120,12 +120,12 @@ export class ChatSessionWakes {
   protected readonly messages = $repository(chatMessages);
   protected readonly rooms = $repository(chatRooms);
   protected readonly sessions = $repository(chatSessions);
-  protected readonly agents = $repository(chatAgents);
+  protected readonly agents = $repository(bots);
   protected readonly projects = $repository(projects);
   protected readonly users = $repository(users);
   protected readonly security = $inject(SecurityProvider);
   protected readonly personal = $inject(ChatPersonalRoomService);
-  protected readonly engine = $inject(ChatAgentEngine);
+  protected readonly engine = $inject(BotEngine);
   protected readonly credit = $inject(AccountCreditService);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly jobKeys = $inject(JobKeyService);

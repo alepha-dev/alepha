@@ -1,5 +1,5 @@
 import {
-  ChatAgentController,
+  BotController,
   ChatAssistantController,
   ChatHostSessions,
   ChatMessageController,
@@ -664,7 +664,7 @@ describe("assistant session metadata, overrides, and rich trace (#Q5417)", () =>
     expect,
   }) => {
     const assistant = w.alepha.inject(ChatAssistantController);
-    const agentController = w.alepha.inject(ChatAgentController);
+    const agentController = w.alepha.inject(BotController);
     const runtimeRules = w.alepha.inject(RuntimeRulesProvider);
     const violations = w.alepha.inject(RuntimeViolationRecorder);
 
@@ -703,7 +703,7 @@ describe("assistant session metadata, overrides, and rich trace (#Q5417)", () =>
       rank: "viewer",
     });
 
-    const bot = await agentController.createChatAgent.run(
+    const bot = await agentController.createBot.run(
       {
         params: { projectId: w.projectId },
         body: {

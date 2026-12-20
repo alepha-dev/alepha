@@ -4,7 +4,7 @@ import { HttpError } from "alepha/server";
 import { afterEach, describe, it } from "vitest";
 
 import {
-  ChatAgentController,
+  BotController,
   ChatAssistantController,
   ChatAudience,
   ChatMessageController,
@@ -15,7 +15,7 @@ import { ChatTestKit } from "./chatTestKit.ts";
 /**
  * Bots are not Chat's (#Q5697): with the `chat` capability off, and with
  * `prompts` off too, a project's bots are listed, edited and talked to, gated
- * on `project:read` (`chat:agent` to write), while team rooms stay Chat's.
+ * on `project:read` (`bot:manage` to write), while team rooms stay Chat's.
  * And a project can run bots only with an Agent host and an agent account or
  * a signed-in host agent: a deploy-only machine is not enough.
  */
@@ -77,7 +77,7 @@ describe("bots without chat", () => {
   const available = async () =>
     (
       await kit.alepha
-        .inject(ChatAgentController)
+        .inject(BotController)
         .getBotsAvailability.fetch(
           { params: { projectId: kit.projectId } },
           { user: kit.viewer },
@@ -92,22 +92,22 @@ describe("bots without chat", () => {
       await agentHost({ signedIn: true });
       await account();
       for (const key of off) await setCapability(key, false);
-      const agents = kit.alepha.inject(ChatAgentController);
+      const agents = kit.alepha.inject(BotController);
       const assistant = kit.alepha.inject(ChatAssistantController);
       const params = { projectId: kit.projectId };
 
       expect(await available()).toBe(true);
 
-      // `chat:agent` still writes, a Member still may not.
+      // `bot:manage` still writes, a Member still may not.
       expect(
         await status(
-          agents.createChatAgent.fetch(
+          agents.createBot.fetch(
             { params, body: { handle: "jarvis", name: "Jarvis" } },
             { user: kit.member },
           ),
         ),
       ).toBe(403);
-      const { data: jarvis } = await agents.createChatAgent.fetch(
+      const { data: jarvis } = await agents.createBot.fetch(
         {
           params,
           body: { handle: "jarvis", name: "Jarvis", prePrompt: "Check." },
@@ -116,7 +116,7 @@ describe("bots without chat", () => {
       );
 
       // Every member reads them, the playbook included; a stranger does not.
-      const listed = await agents.listChatAgents.fetch(
+      const listed = await agents.listBots.fetch(
         { params },
         { user: kit.viewer },
       );
@@ -124,15 +124,13 @@ describe("bots without chat", () => {
         "lore",
         "jarvis",
       ]);
-      const read = await agents.getChatAgent.fetch(
-        { params: { ...params, agentId: jarvis.id } },
+      const read = await agents.getBot.fetch(
+        { params: { ...params, botId: jarvis.id } },
         { user: kit.viewer },
       );
       expect(read.data.prePrompt).toBe("Check.");
       expect(
-        await status(
-          agents.listChatAgents.fetch({ params }, { user: kit.stranger }),
-        ),
+        await status(agents.listBots.fetch({ params }, { user: kit.stranger })),
       ).toBe(403);
 
       // The assistant answers: Lore is enabled for a member.

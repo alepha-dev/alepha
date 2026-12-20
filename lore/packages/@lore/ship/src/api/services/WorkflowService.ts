@@ -37,7 +37,7 @@ import type { WorkflowsResource } from "../schemas/workflowsResourceSchema.ts";
  *
  * - Every write needs `deploy:workflow` (the controller's gate) and is
  *   refused under a job key: an agent job never starts a workflow through
- *   Lore. A chat agent's call is the one exception (#Q5093): it runs under
+ *   Lore. A bot's call is the one exception (#Q5093): it runs under
  *   the member who asked, with their rank, and no card holds it.
  * - Every dispatch, re-run and cancel is a `github` row on the project's
  *   activity, with who asked and, for a dispatch, the ref and the inputs.
@@ -218,7 +218,7 @@ export class WorkflowService {
 
   /**
    * An agent job never starts, re-runs or cancels a workflow through Lore,
-   * except a chat agent's own call, under its member's rights (#Q5093).
+   * except a bot's own call, under its member's rights (#Q5093).
    */
   protected async refuseJobKey(user: UserAccountToken): Promise<void> {
     // The caller's token, then the request's: a tool call reaches the

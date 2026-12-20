@@ -3,23 +3,23 @@ import { currentProjectAtom } from "@lore/core/web";
 import { useClient, useStore } from "alepha/react";
 import { useActionForm } from "alepha/react/form";
 
-import type { ChatAgentController } from "../../../../api/controllers/ChatAgentController.ts";
-import { chatAgentBodySchema } from "../../../../api/schemas/chatAgentResourceSchema.ts";
+import type { BotController } from "../../../../api/controllers/BotController.ts";
+import { botBodySchema } from "../../../../api/schemas/botResourceSchema.ts";
 import type { BotDialogProps } from "./BotDialog.tsx";
 import BotDialogAgentForm from "./BotDialogAgentForm.tsx";
 
 export type BotDialogCreateFormProps = BotDialogProps;
 
 const BotDialogCreateForm = (props: BotDialogCreateFormProps) => {
-  const api = useClient<ChatAgentController>();
+  const api = useClient<BotController>();
   const [project] = useStore(currentProjectAtom);
   const hasRepo =
     jobRepositoryOf(project?.repositoryUrl, {
       provider: project?.repositoryProvider,
     }) !== undefined;
-  const form = useActionForm(api.createChatAgent, {
-    id: "chat-agent-create",
-    schema: chatAgentBodySchema,
+  const form = useActionForm(api.createBot, {
+    id: "bot-create",
+    schema: botBodySchema,
     params: { projectId: props.projectId },
     initialValues: {
       handle: "",

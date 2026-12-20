@@ -44,7 +44,7 @@ export const chatRooms = $entity({
       onDelete: "cascade",
     }),
     /**
-     * The agent key (`"lore"` or a `chat_agents.id`) paired with a personal
+     * The agent key (`"lore"` or a `bots.id`) paired with a personal
      * room (`personalOf`).
      */
     agent: z.text({ maxLength: 40 }).optional(),

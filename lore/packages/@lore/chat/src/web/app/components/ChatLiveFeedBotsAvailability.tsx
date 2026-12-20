@@ -2,7 +2,7 @@ import { useAlepha, useClient } from "alepha/react";
 import { useRouterState } from "alepha/react/router";
 import { useEffect } from "react";
 
-import type { ChatAgentController } from "../../../api/controllers/ChatAgentController.ts";
+import type { BotController } from "../../../api/controllers/BotController.ts";
 import { botsAvailableAtom } from "../atoms/botsAvailableAtom.ts";
 
 export interface ChatLiveFeedBotsAvailabilityProps {
@@ -19,7 +19,7 @@ const ChatLiveFeedBotsAvailability = (
   props: ChatLiveFeedBotsAvailabilityProps,
 ) => {
   const alepha = useAlepha();
-  const api = useClient<ChatAgentController>();
+  const api = useClient<BotController>();
   const route = useRouterState().name ?? "";
   const settingsPage = route.startsWith("projectSettings") ? route : "";
   useEffect(() => {

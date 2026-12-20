@@ -205,7 +205,7 @@ export class ChatPendingCallService implements ChatToolApprovalGate {
    * card (#Q4896).
    *
    * Returns `false` when the message's `callId` does not belong to
-   * `chat_pending_calls` so `ChatAgentRunner.decide()` can fall back to legacy
+   * `chat_pending_calls` so `BotRunner.decide()` can fall back to legacy
    * Alepha AI runs until #Q4899 removes Alepha AI.
    */
   public async decide(

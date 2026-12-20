@@ -435,20 +435,30 @@ A measure takes `--metric-kind` (`vital`, `availability`, `latency` or `api`),
 
 A project's chat rooms, for a script or a coding agent that reports into a
 room. A private room you are not in does not exist here, as in the app.
-`@name` in a message notifies that member; `@lore`, or a project agent's
-handle, asks that agent, which answers in the room with your rights.
+`@name` in a message notifies that member; `@lore`, or a bot's handle, asks
+that bot, which answers in the room with your rights.
 
-| Command                                | What it does                                                          | Flags                                                                                                                                                                                                                   |
-| -------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lore chat room list`                  | The rooms you can see, open and private, with what is unread in each. |                                                                                                                                                                                                                         |
-| `lore chat message list <room>`        | A room's latest messages, newest first.                               | `--before <message id>`, `--limit` (1 to 100)                                                                                                                                                                           |
-| `lore chat message send <room> <text>` | Post a message as you.                                                |                                                                                                                                                                                                                         |
-| `lore chat attachment get <file>`      | Read a file attached to a message: text is printed.                   | `--out <path>` saves any file                                                                                                                                                                                           |
-| `lore chat agent list`                 | The agents a message can mention: `lore` and the project's own.       |                                                                                                                                                                                                                         |
-| `lore chat agent get <handle>`         | One agent, its persona and playbook included.                         |                                                                                                                                                                                                                         |
-| `lore chat agent create`               | Create an agent (Chat agents permission).                             | `--handle`, `--name`, `--pre-prompt` (text, `@file.md` or `@-` for stdin), `--host`, `--agent-account`, `--model`, `--source read\|none`, `--tool` (once per tool it uses), `--avatar <image>`                          |
-| `lore chat agent update <handle>`      | Edit an agent: only the flags given change.                           | `--new-handle`, `--name`, `--pre-prompt`, `--host`, `--agent-account`, `--model` (empty for the default), `--source read\|none`, `--tool` (replaces the list; `'[]'` for every tool), `--avatar <image>`, `--no-avatar` |
-| `lore chat agent delete <handle>`      | Delete an agent: its past answers stay, its handle is freed.          |                                                                                                                                                                                                                         |
+| Command                                | What it does                                                          | Flags                                         |
+| -------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------- |
+| `lore chat room list`                  | The rooms you can see, open and private, with what is unread in each. |                                               |
+| `lore chat message list <room>`        | A room's latest messages, newest first.                               | `--before <message id>`, `--limit` (1 to 100) |
+| `lore chat message send <room> <text>` | Post a message as you.                                                |                                               |
+| `lore chat attachment get <file>`      | Read a file attached to a message: text is printed.                   | `--out <path>` saves any file                 |
+
+## Bots
+
+A project's bots: `@lore` and the personas the project made, with their
+playbooks. Every member reads them; creating, editing and deleting one needs
+the **Create, edit and delete the project's bots** permission (`bot:manage`).
+See [Bots](/lore/docs/project-bots).
+
+| Command                    | What it does                                                  | Flags                                                                                                                                                                                                                   |
+| -------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lore bot list`            | The bots a message can mention: `lore` and the project's own. |                                                                                                                                                                                                                         |
+| `lore bot get <handle>`    | One bot, its persona and playbook included.                   |                                                                                                                                                                                                                         |
+| `lore bot create`          | Create a bot.                                                 | `--handle`, `--name`, `--pre-prompt` (text, `@file.md` or `@-` for stdin), `--host`, `--agent-account`, `--model`, `--source read\|none`, `--tool` (once per tool it uses), `--avatar <image>`                          |
+| `lore bot update <handle>` | Edit a bot: only the flags given change.                      | `--new-handle`, `--name`, `--pre-prompt`, `--host`, `--agent-account`, `--model` (empty for the default), `--source read\|none`, `--tool` (replaces the list; `'[]'` for every tool), `--avatar <image>`, `--no-avatar` |
+| `lore bot delete <handle>` | Delete a bot: its past answers stay, its handle is freed.     |                                                                                                                                                                                                                         |
 
 | Command                         | What it does                                                                                                  |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------- |

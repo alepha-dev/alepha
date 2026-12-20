@@ -11,6 +11,7 @@ import { AppsCommand } from "./commands/AppsCommand.ts";
 import { AreaCommand } from "./commands/AreaCommand.ts";
 import { ArtifactCommand } from "./commands/ArtifactCommand.ts";
 import { AttachmentCommand } from "./commands/AttachmentCommand.ts";
+import { BotCommand } from "./commands/BotCommand.ts";
 import { ChannelCommand } from "./commands/ChannelCommand.ts";
 import { ChatCommand } from "./commands/ChatCommand.ts";
 import { CiCommand } from "./commands/CiCommand.ts";
@@ -147,6 +148,8 @@ export const AlephaLoreCli = $module({
     EpicCommand,
     AreaCommand,
     ChatCommand,
+    // A project's bots (#E170).
+    BotCommand,
     CiCommand,
     PersonaCommand,
     UseCaseCommand,

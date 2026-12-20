@@ -1,5 +1,5 @@
 import {
-  ChatAgentController,
+  BotController,
   ChatAssistantController,
   ChatMessageController,
   ChatRoomController,
@@ -24,7 +24,7 @@ import {
 /**
  * Assistant float personal rooms & host-backed endpoints (#E202, #Q4898):
  * - `getAssistantStatus` requires `chat` capability, reports `enabled` from
- *   `ChatAgentEngine.of(projectId)`, and reports `allowed: false, reason: "role"`
+ *   `BotEngine.of(projectId)`, and reports `allowed: false, reason: "role"`
  *   when the caller lacks `ai:chat`.
  * - `sendAssistantMessage` creates hidden personal rooms (`personalOf`, `agent`)
  *   that are excluded from `listChatRooms` and `getChatUnreadCounts`, carry
@@ -175,9 +175,9 @@ describe("assistant float personal rooms (#Q4898)", () => {
     const assistant = w.alepha.inject(ChatAssistantController);
     const rooms = w.alepha.inject(ChatRoomController);
     const messages = w.alepha.inject(ChatMessageController);
-    const agents = w.alepha.inject(ChatAgentController);
+    const agents = w.alepha.inject(BotController);
 
-    const jarvis = await agents.createChatAgent.run(
+    const jarvis = await agents.createBot.run(
       {
         params: { projectId: w.projectId },
         body: { handle: "jarvis", name: "Jarvis", prePrompt: "Be sharp." },

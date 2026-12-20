@@ -22,11 +22,11 @@ import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
 import type {
-  ChatAgentResource,
+  BotResource,
   ChatMessageResource,
 } from "../../../schemas/index.ts";
 import { ChatI18n } from "../services/ChatI18n.ts";
-import ChatBotCard from "./ChatBotCard.tsx";
+import BotCard from "./BotCard.tsx";
 import ChatMessageRow from "./ChatMessageRow.tsx";
 import UserCardDirectMessageAction from "./UserCardDirectMessageAction.tsx";
 
@@ -48,7 +48,7 @@ const BOB: ProjectUser = {
   joinedAt: "2026-03-14T10:00:00.000Z",
 };
 
-const CUSTOM_BOT: ChatAgentResource = {
+const CUSTOM_BOT: BotResource = {
   id: "00000000-0000-4000-8000-000000000099",
   handle: "reviewer",
   name: "Reviewer",
@@ -60,7 +60,7 @@ const CUSTOM_BOT: ChatAgentResource = {
   memoryFolioShortId: 42,
 };
 
-const BUILTIN_LORE: ChatAgentResource = {
+const BUILTIN_LORE: BotResource = {
   id: "lore",
   handle: "lore",
   name: "Lore",
@@ -171,7 +171,7 @@ describe("User and Bot profile cards in Chat (#Q5616)", () => {
         permissions: options.permissions ?? [
           "chat:read",
           "chat:write",
-          "chat:agent",
+          "bot:manage",
         ],
       }),
     );
@@ -330,14 +330,14 @@ describe("User and Bot profile cards in Chat (#Q5616)", () => {
 
     const { rerender } = render(
       <AlephaContext.Provider value={a}>
-        <ChatBotCard
+        <BotCard
           name="Reviewer"
           handle="reviewer"
           agent={CUSTOM_BOT}
           triggerTestId="custom-bot-trigger"
         >
           <span>Reviewer</span>
-        </ChatBotCard>
+        </BotCard>
       </AlephaContext.Provider>,
     );
 
@@ -361,7 +361,7 @@ describe("User and Bot profile cards in Chat (#Q5616)", () => {
     // Single-tool custom bot uses singular label
     rerender(
       <AlephaContext.Provider value={a}>
-        <ChatBotCard
+        <BotCard
           key="single-tool"
           name="Reviewer"
           handle="reviewer"
@@ -369,7 +369,7 @@ describe("User and Bot profile cards in Chat (#Q5616)", () => {
           triggerTestId="single-tool-bot-trigger"
         >
           <span>Reviewer</span>
-        </ChatBotCard>
+        </BotCard>
       </AlephaContext.Provider>,
     );
     fireEvent.click(screen.getByTestId("single-tool-bot-trigger"));
@@ -380,7 +380,7 @@ describe("User and Bot profile cards in Chat (#Q5616)", () => {
     // Built-in @lore bot card
     rerender(
       <AlephaContext.Provider value={a}>
-        <ChatBotCard
+        <BotCard
           key="builtin"
           name="Lore"
           handle="lore"
@@ -389,7 +389,7 @@ describe("User and Bot profile cards in Chat (#Q5616)", () => {
           triggerTestId="builtin-bot-trigger"
         >
           <span>Lore</span>
-        </ChatBotCard>
+        </BotCard>
       </AlephaContext.Provider>,
     );
 

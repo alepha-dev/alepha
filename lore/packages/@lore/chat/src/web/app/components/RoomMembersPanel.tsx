@@ -14,13 +14,13 @@ import { useState } from "react";
 
 import type { ChatRoomController } from "../../../api/controllers/ChatRoomController.ts";
 import type {
-  ChatAgentResource,
-  ChatRoomAgentResource,
+  BotResource,
+  ChatRoomBotResource,
   ChatRoomResource,
 } from "../../../schemas/index.ts";
-import ChatAgentAvatar from "./ChatAgentAvatar.tsx";
-import ChatAgentMark from "./ChatAgentMark.tsx";
-import ChatBotCard from "./ChatBotCard.tsx";
+import BotAvatar from "./BotAvatar.tsx";
+import BotCard from "./BotCard.tsx";
+import BotMark from "./BotMark.tsx";
 import RoomFilesTab from "./RoomFilesTab.tsx";
 import RoomInviteDialog from "./RoomInviteDialog.tsx";
 import RoomLinksTab from "./RoomLinksTab.tsx";
@@ -40,16 +40,16 @@ export interface RoomMembersPanelProps {
    * The agents that have answered in the room (#Q4268), listed after the
    * people with the badge their messages carry.
    */
-  agents?: ChatRoomAgentResource[];
+  agents?: ChatRoomBotResource[];
   /**
    * The page's names for the agents it offers, by handle: `@lore`'s own.
    */
   agentLabels?: Record<string, string>;
   /**
-   * Project chat agents (`["chat-agents", projectId]`), used to populate
+   * Project bots (`["bots", projectId]`), used to populate
    * metadata on clickable bot profile cards (#Q5616).
    */
-  chatAgents?: ChatAgentResource[];
+  bots?: BotResource[];
   onClose: () => void;
   /**
    * Scrolls the conversation to the message that shared a file (#Q5602).
@@ -266,22 +266,18 @@ const RoomMembersPanel = (props: RoomMembersPanelProps) => {
                 </InspectorSection>
 
                 {agents.length > 0 && (
-                  <InspectorSection title={tr("chat.room.agents")} separator>
-                    <ul
-                      className="flex flex-col"
-                      data-testid="chat-room-agents"
-                    >
+                  <InspectorSection title={tr("chat.room.bots")} separator>
+                    <ul className="flex flex-col" data-testid="chat-room-bots">
                       {agents.map((agent) => {
                         const name =
                           agent.name ??
                           props.agentLabels?.[agent.handle] ??
                           agent.handle;
-                        const matchedAgent = props.chatAgents?.find(
-                          (candidate) =>
-                            agent.agentId
-                              ? candidate.id === agent.agentId
-                              : candidate.builtin ||
-                                candidate.handle === agent.handle,
+                        const matchedAgent = props.bots?.find((candidate) =>
+                          agent.agentId
+                            ? candidate.id === agent.agentId
+                            : candidate.builtin ||
+                              candidate.handle === agent.handle,
                         );
                         return (
                           <li
@@ -289,7 +285,7 @@ const RoomMembersPanel = (props: RoomMembersPanelProps) => {
                             data-testid="chat-room-agent"
                             className="flex min-h-[30px] items-center gap-2.5 text-[13px]"
                           >
-                            <ChatBotCard
+                            <BotCard
                               name={name}
                               handle={agent.handle}
                               avatarId={agent.avatarId}
@@ -299,15 +295,15 @@ const RoomMembersPanel = (props: RoomMembersPanelProps) => {
                               align="start"
                               triggerClassName="flex min-w-0 items-center gap-2.5 hover:underline"
                             >
-                              <ChatAgentAvatar
+                              <BotAvatar
                                 name={name}
                                 avatarId={agent.avatarId}
                                 builtin={!agent.agentId}
                                 className="size-6 rounded-md"
                               />
                               <span className="min-w-0 truncate">{name}</span>
-                            </ChatBotCard>
-                            <ChatAgentMark />
+                            </BotCard>
+                            <BotMark />
                             <span className="flex-1" />
                           </li>
                         );

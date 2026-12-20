@@ -89,7 +89,7 @@ export interface AgentJobRequest {
    */
   lane?: "read" | "write" | "chat";
   /**
-   * A chat agent's turn (#Q4250): the CLI's JSON result, and the
+   * A bot's turn (#Q4250): the CLI's JSON result, and the
    * conversation it starts or resumes.
    */
   output?: "json";

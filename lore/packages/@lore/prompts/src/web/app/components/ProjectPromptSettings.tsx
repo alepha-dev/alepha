@@ -78,7 +78,7 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
   const { prompt } = props;
   const api = useClient<PromptController>();
   const hasRoomArg = prompt.args.some((arg) => arg.type === "room");
-  const chatAgents = useQuery(
+  const bots = useQuery(
     {
       enabled: hasRoomArg,
       key: ["prompt-chat-agents", props.projectId],
@@ -388,12 +388,12 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
     [prompt.name, initialChatAgent],
   );
   const chatAgentItems = [
-    ...(chatAgents.data?.items ?? []).map((agent) => ({
+    ...(bots.data?.items ?? []).map((agent) => ({
       value: agent.handle,
       label: `@${agent.handle} — ${agent.name}`,
     })),
     ...(prompt.chatAgent &&
-    !chatAgents.data?.items.some((a) => a.handle === prompt.chatAgent)
+    !bots.data?.items.some((a) => a.handle === prompt.chatAgent)
       ? [{ value: prompt.chatAgent, label: `@${prompt.chatAgent}` }]
       : []),
   ];

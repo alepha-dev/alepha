@@ -41,7 +41,7 @@ class MachineReads {
 /**
  * A project's Agent hosts are its own machines and the ones lent to it
  * (#Q5337): read by those ids, never by reading every machine and
- * filtering, which ran on every chat agents request and MCP call.
+ * filtering, which ran on every bots request and MCP call.
  */
 describe("AgentHostService.listWithLoans", () => {
   it("reads only the project's own machines and the ones lent to it", async ({

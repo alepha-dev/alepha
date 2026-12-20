@@ -558,7 +558,7 @@ export const LoreCoreApi = $module({
     // The port a job's steps are read through (#Q4433): Plan registers its
     // reader over the quests.
     AgentJobSteps,
-    // The port chat agent memory reads/writes Remember folios through (#Q4897).
+    // The port bot memory reads/writes Remember folios through (#Q4897).
     AgentMemoryFolioPort,
     // The port a session wake reads a quest's status through (#Q5804).
     QuestStatusPort,

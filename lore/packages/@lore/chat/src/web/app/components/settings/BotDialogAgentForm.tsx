@@ -166,7 +166,7 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
   return (
     <form
       className="flex min-h-0 flex-1 flex-col gap-4"
-      data-testid="chat-agent-form"
+      data-testid="bot-form"
       onSubmit={(event) => {
         event.preventDefault();
         void props.form.submit();
@@ -181,12 +181,12 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
       </DialogHeader>
       <div
         className="-mx-4 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4"
-        data-testid="chat-agent-form-body"
+        data-testid="bot-form-body"
       >
         <div className="flex flex-col gap-4 sm:flex-row sm:items-stretch">
           <div
             className="flex shrink-0 flex-col"
-            data-testid="chat-agent-avatar-field"
+            data-testid="bot-avatar-field"
           >
             <BotAvatarUpload
               input={props.input.avatar}
@@ -195,9 +195,9 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
           </div>
           <div
             className="flex min-w-0 flex-1 flex-col gap-4"
-            data-testid="chat-agent-identity-fields"
+            data-testid="bot-identity-fields"
           >
-            <div data-testid="chat-agent-handle">
+            <div data-testid="bot-handle">
               <Control
                 input={props.input.handle}
                 label={tr("chat.bots.form.handle")}
@@ -205,7 +205,7 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
                 icon={AtSign}
               />
             </div>
-            <div data-testid="chat-agent-name">
+            <div data-testid="bot-name">
               <Control
                 input={props.input.name}
                 label={tr("chat.bots.form.name")}
@@ -215,7 +215,7 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <div data-testid="chat-agent-host">
+          <div data-testid="bot-host">
             <Control
               input={props.input.host}
               label={tr("chat.bots.form.host")}
@@ -233,7 +233,7 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
               icon={Server}
             />
           </div>
-          <div data-testid="chat-agent-account">
+          <div data-testid="bot-account">
             <Control
               input={props.input.agentAccount}
               label={tr("chat.bots.form.account")}
@@ -251,7 +251,7 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
               icon={KeyRound}
             />
           </div>
-          <div data-testid="chat-agent-model">
+          <div data-testid="bot-model">
             <Control
               input={props.input.model}
               label={tr("chat.bots.form.model")}
@@ -263,7 +263,7 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
               icon={Cpu}
             />
           </div>
-          <div className="flex flex-col gap-1" data-testid="chat-agent-source">
+          <div className="flex flex-col gap-1" data-testid="bot-source">
             <Control
               input={props.input.source}
               label={tr("chat.bots.form.source")}
@@ -273,7 +273,7 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
             />
             <p
               className="text-muted-foreground text-xs"
-              data-testid="chat-agent-source-notice"
+              data-testid="bot-source-notice"
             >
               {props.hasRepo
                 ? tr("chat.bots.form.sourceHint")
@@ -283,7 +283,7 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
         </div>
         {/* The tools it uses (#Q4430): a multi-select over the assistant's
             own names, empty meaning all of them. */}
-        <div data-testid="chat-agent-tools">
+        <div data-testid="bot-tools">
           <Control
             input={props.input.tools}
             label={tr("chat.bots.form.tools")}
@@ -307,7 +307,7 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
         <Button type="button" variant="outlined" onClick={props.onClose}>
           {tr("chat.bots.form.cancel")}
         </Button>
-        <Button type="submit" loading={loading} data-testid="chat-agent-save">
+        <Button type="submit" loading={loading} data-testid="bot-save">
           {tr("chat.bots.form.save")}
         </Button>
       </DialogFooter>

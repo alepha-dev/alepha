@@ -34,7 +34,7 @@ export const chatMessages = $entity({
     }),
     agent: z.text({ maxLength: 40 }).optional(),
     /**
-     * The project's `chat_agents` row that wrote it (#Q4196), none for
+     * The project's `bots` row that wrote it (#Q4196), none for
      * `@lore`. Its name and avatar are read from that row, so a rename shows
      * on past answers too. No foreign key: an agent is soft-deleted.
      */

@@ -47,7 +47,7 @@ export class ProjectErrorAccess {
 
   /**
    * Whether a model is reading (#Q4233, #Q4235): an agent job's key, or a
-   * run pinned to one project, which is what a chat agent answering in a
+   * run pinned to one project, which is what a bot answering in a
    * room runs under (`McpProjectScope.pinned`). A member's own MCP client
    * is neither, and reads the inbox as the page does.
    */

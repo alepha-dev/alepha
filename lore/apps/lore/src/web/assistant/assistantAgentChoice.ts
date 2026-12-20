@@ -1,7 +1,7 @@
 const key = (projectId: number) => `lore.assistant.agent.${projectId}`;
 
 /**
- * The chat agent this member last picked in the assistant's panel for
+ * The bot this member last picked in the assistant's panel for
  * `projectId` (#Q4827), remembered in this browser: its id, or `undefined`
  * for Lore. A browser that keeps nothing opens on Lore.
  */

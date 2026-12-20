@@ -1,8 +1,4 @@
-import {
-  ChatAgentController,
-  ChatAgentEngine,
-  ChatAgentService,
-} from "@lore/chat/api";
+import { BotController, BotEngine, BotService } from "@lore/chat/api";
 import {
   AgentAccountService,
   ProjectCapabilityController,
@@ -21,17 +17,17 @@ import {
 } from "./fixtures/automationWorld.ts";
 
 /**
- * Chat agent engine configuration and resolution (#E202, #Q4891): host,
+ * Bot engine configuration and resolution (#E202, #Q4891): host,
  * agent account, model, source defaults (`jobRepositoryOf`), write refusals,
- * `ChatAgentEngine.of`, legacy rows (`source: null`, invalid model), and
+ * `BotEngine.of`, legacy rows (`source: null`, invalid model), and
  * MCP round-trips.
  */
-describe("chat agent engine (#Q4891)", () => {
+describe("bot engine (#Q4891)", () => {
   let w: AutomationWorld;
 
   beforeEach(async () => {
     w = await automationWorld({
-      APP_SECRET: "test-secret-for-sealing-chat-agent-accounts-0123456789",
+      APP_SECRET: "test-secret-for-sealing-bot-accounts-0123456789",
     });
     await w.alepha.inject(ProjectCapabilityController).setCapability.run(
       {
@@ -87,14 +83,14 @@ describe("chat agent engine (#Q4891)", () => {
       w.owner,
     );
 
-  const agents = () => w.alepha.inject(ChatAgentController);
-  const engine = () => w.alepha.inject(ChatAgentEngine);
+  const agents = () => w.alepha.inject(BotController);
+  const engine = () => w.alepha.inject(BotEngine);
 
   it("defaults source to read when jobRepositoryOf finds a git remote and none without", async ({
     expect,
   }) => {
     // Project has no repositoryUrl initially -> defaults to "none".
-    const { data: noRepoAgent } = await agents().createChatAgent.fetch(
+    const { data: noRepoAgent } = await agents().createBot.fetch(
       {
         params: { projectId: w.projectId },
         body: { handle: "norpo", name: "No Repo" },
@@ -107,7 +103,7 @@ describe("chat agent engine (#Q4891)", () => {
     await w.entities.projects.updateById(w.projectId, {
       repositoryUrl: "git@gitlab.com:acme/app.git",
     });
-    const { data: withRepoAgent } = await agents().createChatAgent.fetch(
+    const { data: withRepoAgent } = await agents().createBot.fetch(
       {
         params: { projectId: w.projectId },
         body: { handle: "withrepo", name: "With Repo" },
@@ -117,7 +113,7 @@ describe("chat agent engine (#Q4891)", () => {
     expect(withRepoAgent.source).toBe("read");
 
     // Explicit `source: "none"` is kept even when a git remote is set.
-    const { data: explicitNone } = await agents().createChatAgent.fetch(
+    const { data: explicitNone } = await agents().createBot.fetch(
       {
         params: { projectId: w.projectId },
         body: { handle: "loreonly", name: "Lore Only", source: "none" },
@@ -128,7 +124,7 @@ describe("chat agent engine (#Q4891)", () => {
 
     // `write` is refused.
     await expect(
-      agents().createChatAgent.fetch(
+      agents().createBot.fetch(
         {
           params: { projectId: w.projectId },
           body: {
@@ -179,7 +175,7 @@ describe("chat agent engine (#Q4891)", () => {
       pattern: RegExp,
     ) => {
       const error = await agents()
-        .createChatAgent.fetch(
+        .createBot.fetch(
           {
             params: { projectId: w.projectId },
             body: { handle: "probe", name: "Probe", ...body } as never,
@@ -265,7 +261,7 @@ describe("chat agent engine (#Q4891)", () => {
     expect(agentSupportsChat("unknown")).toBe(false);
   });
 
-  it("resolves host, account, model and source in ChatAgentEngine.of for @lore, project agents, and legacy rows", async ({
+  it("resolves host, account, model and source in BotEngine.of for @lore, project agents, and legacy rows", async ({
     expect,
   }) => {
     // No account yet -> structured refusal `no_account`.
@@ -293,7 +289,7 @@ describe("chat agent engine (#Q4891)", () => {
     expect(loreWithRepo).toMatchObject({ ok: true, source: "read" });
 
     // Create explicit Copilot agent by slug/name + valid Copilot model.
-    const { data: bot } = await agents().createChatAgent.fetch(
+    const { data: bot } = await agents().createBot.fetch(
       {
         params: { projectId: w.projectId },
         body: {
@@ -316,10 +312,10 @@ describe("chat agent engine (#Q4891)", () => {
       source: "none",
     });
 
-    const repo = w.alepha.inject(ChatAgentService);
+    const repo = w.alepha.inject(BotService);
     const botRow = await w.alepha
       .inject(DatabaseProvider)
-      .execute(`SELECT * FROM chat_agents WHERE id = '${bot.id}'`);
+      .execute(`SELECT * FROM bots WHERE id = '${bot.id}'`);
     expect(botRow).toHaveLength(1);
     const resolvedBot = await engine().of(w.projectId, {
       hostId: bot.hostId,
@@ -357,7 +353,7 @@ describe("chat agent engine (#Q4891)", () => {
     });
   });
 
-  it("supports host, agent_account, model and source on MCP chat_agent_* tools", async ({
+  it("supports host, agent_account, model and source on MCP bot_* tools", async ({
     expect,
   }) => {
     await w.entities.projects.updateById(w.projectId, {
@@ -366,13 +362,10 @@ describe("chat agent engine (#Q4891)", () => {
     const copilot = await addAccount("copilot-main", "github_token");
     const key = await w.alepha
       .inject(ApiKeyController)
-      .createApiKey.fetch(
-        { body: { name: "mcp chat agent" } },
-        { user: w.owner },
-      );
+      .createApiKey.fetch({ body: { name: "mcp bot" } }, { user: w.owner });
     const token = key.data.token;
 
-    const created = await w.mcp(token, "chat_agent_create", {
+    const created = await w.mcp(token, "bot_create", {
       project: w.projectId,
       handle: "triage",
       name: "Triage",
@@ -394,7 +387,7 @@ describe("chat agent engine (#Q4891)", () => {
     });
 
     // Clear host, account and model back to defaults via empty strings.
-    const updated = await w.mcp(token, "chat_agent_update", {
+    const updated = await w.mcp(token, "bot_update", {
       project: w.projectId,
       handle: "triage",
       host: "",

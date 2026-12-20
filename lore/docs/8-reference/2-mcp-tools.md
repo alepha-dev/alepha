@@ -233,21 +233,30 @@ and [Traceability](/lore/docs/plan-traceability).
 ## Chat
 
 A project's chat rooms. A private room you are not in does not exist for
-these tools. A sent `@lore`, or a project agent's handle, starts that agent
-with your rights, under the same limits as the app.
+these tools. A sent `@lore`, or a bot's handle, starts that bot with your
+rights, under the same limits as the app.
 
-| Tool                  | What it does                                                                                                                                                                        |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `chat_room_list`      | The rooms you can see, with how many messages and mentions of you are unread in each.                                                                                               |
-| `chat_message_list`   | A room's latest messages, newest first, paged with `before`.                                                                                                                        |
-| `chat_message_send`   | Post a message in a room, as you.                                                                                                                                                   |
-| `chat_attachment_get` | Open a file attached to a message of a room you can see: an image inline, text decoded.                                                                                             |
-| `chat_agent_list`     | The agents a message can mention: `lore` and the project's own, whether a chat-ready host resolves, and the tools an agent may declare.                                             |
-| `chat_agent_get`      | One agent by its handle, its pre-prompt, host, `agent_account`, model and source included.                                                                                          |
-| `chat_agent_create`   | Create an agent: handle, name, pre-prompt, host, `agent_account`, model, source (`read` or `none`) and the tools it uses. An avatar goes through `lore chat agent create --avatar`. |
-| `chat_agent_update`   | Edit an agent by its handle: only the fields given change (`host`, `agent_account`, `model`, `source`, `tools`, `pre_prompt`, `name`, `new_handle`).                                |
-| `chat_agent_delete`   | Delete an agent: its past answers stay, its handle is freed.                                                                                                                        |
-| `memory_update`       | Chat-agent job-key only (hidden from member tokens and `@lore`): rewrites the project chat agent's memory folio (`<= 8,000` chars). Members edit it directly via `folio_update`.    |
+| Tool                  | What it does                                                                            |
+| --------------------- | --------------------------------------------------------------------------------------- |
+| `chat_room_list`      | The rooms you can see, with how many messages and mentions of you are unread in each.   |
+| `chat_message_list`   | A room's latest messages, newest first, paged with `before`.                            |
+| `chat_message_send`   | Post a message in a room, as you.                                                       |
+| `chat_attachment_get` | Open a file attached to a message of a room you can see: an image inline, text decoded. |
+
+## Bots
+
+A project's bots: `@lore` and the personas the project made. Reading them is
+every member's; writing them needs `bot:manage`. See
+[Bots](/lore/docs/project-bots).
+
+| Tool            | What it does                                                                                                                                                                 |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bot_list`      | The bots a message can mention: `lore` and the project's own, whether a chat-ready host resolves, and the tools a bot may declare.                                           |
+| `bot_get`       | One bot by its handle, its pre-prompt, host, `agent_account`, model and source included.                                                                                     |
+| `bot_create`    | Create a bot: handle, name, pre-prompt, host, `agent_account`, model, source (`read` or `none`) and the tools it uses. An avatar goes through `lore bot create --avatar`.    |
+| `bot_update`    | Edit a bot by its handle: only the fields given change (`host`, `agent_account`, `model`, `source`, `tools`, `pre_prompt`, `name`, `new_handle`).                            |
+| `bot_delete`    | Delete a bot: its past answers stay, its handle is freed.                                                                                                                    |
+| `memory_update` | Only under a bot's own session key (hidden from member tokens and `@lore`): rewrites the bot's memory folio (`<= 8,000` chars). Members edit it directly via `folio_update`. |
 
 Lore can wake an Agents session later: it then starts a turn in the session
 on your behalf. A session holds at most one pending wake, and each wake is a
@@ -296,7 +305,7 @@ clone with `lore clone`, which sets up the credentials.
 | `code_commit`      | One commit: message, parents, quests and changed files.                                                                                                |
 | `code_diff`        | Two revisions: the changed files, or one `path`'s unified diff.                                                                                        |
 | `code_blame`       | Each line's commit and quests, 200 lines a call; `pending` asks again.                                                                                 |
-| `code_status_set`  | Upsert a commit status (`sha`, `context`, `state`, optional `description` and `targetUrl`). Refused to agent job keys and chat agents.                 |
+| `code_status_set`  | Upsert a commit status (`sha`, `context`, `state`, optional `description` and `targetUrl`). Refused to agent job keys and bots.                        |
 | `ci_pipeline_list` | List DB-defined Lore CI pipelines configured for the project's Lore Git repository.                                                                    |
 | `ci_run_list`      | List recent Lore CI runs with optional `pipeline`, `ref`, `event`, `status`, and `limit` filters.                                                      |
 | `ci_run_get`       | Read a Lore CI run by UUID or `#runNumber`, including its DAG jobs and per-step summaries.                                                             |

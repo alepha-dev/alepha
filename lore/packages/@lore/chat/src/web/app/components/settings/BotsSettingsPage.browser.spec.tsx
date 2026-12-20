@@ -24,7 +24,7 @@ import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
-import type { ChatAgentResource } from "../../../../api/schemas/chatAgentResourceSchema.ts";
+import type { BotResource } from "../../../../api/schemas/botResourceSchema.ts";
 import { ChatI18n } from "../../services/ChatI18n.ts";
 import BotsSettingsPage from "./BotsSettingsPage.tsx";
 
@@ -33,7 +33,7 @@ preloadMarkdownEditor();
 
 const CREATOR_ID = crypto.randomUUID();
 
-const JARVIS: ChatAgentResource = {
+const JARVIS: BotResource = {
   id: crypto.randomUUID(),
   handle: "jarvis",
   name: "Jarvis",
@@ -45,7 +45,7 @@ const JARVIS: ChatAgentResource = {
   createdBy: CREATOR_ID,
   prePrompt: "Check things.",
 };
-const LORE: ChatAgentResource = {
+const LORE: BotResource = {
   id: "lore",
   handle: "lore",
   name: "Lore",
@@ -59,7 +59,7 @@ const LORE: ChatAgentResource = {
  */
 class FakeLinkProvider extends LinkProvider {
   public static enabled = true;
-  public static items: ChatAgentResource[] = [LORE, JARVIS];
+  public static items: BotResource[] = [LORE, JARVIS];
   public static tools: string[] = ["quest_list", "quest_get", "search"];
   public created: unknown[] = [];
   public updated: unknown[] = [];
@@ -86,7 +86,7 @@ class FakeLinkProvider extends LinkProvider {
           size: config.body.file.size,
         };
       },
-      listChatAgents: async () => ({
+      listBots: async () => ({
         items: FakeLinkProvider.items,
         enabled: FakeLinkProvider.enabled,
         tools: FakeLinkProvider.tools,
@@ -122,13 +122,13 @@ class FakeLinkProvider extends LinkProvider {
           lastName: "Smith",
         },
       ],
-      getChatAgent: async () =>
+      getBot: async () =>
         FakeLinkProvider.items.find((it) => it.id === JARVIS.id) ?? JARVIS,
-      updateChatAgent: async (config: { body: Record<string, unknown> }) => {
+      updateBot: async (config: { body: Record<string, unknown> }) => {
         this.updated.push(config.body);
         return { ...JARVIS, ...config.body };
       },
-      createChatAgent: async (config: { body: { handle: string } }) => {
+      createBot: async (config: { body: { handle: string } }) => {
         if (config.body.handle === "lore") {
           const message = "@lore is the built-in agent";
           throw new ValidationError(
@@ -139,8 +139,8 @@ class FakeLinkProvider extends LinkProvider {
         this.created.push(config.body);
         return { ...JARVIS, ...config.body };
       },
-      deleteChatAgent: async (config: { params: { agentId: string } }) => {
-        this.deleted.push(config.params.agentId);
+      deleteBot: async (config: { params: { botId: string } }) => {
+        this.deleted.push(config.params.botId);
         return { ok: true };
       },
     });
@@ -188,14 +188,14 @@ describe("Settings > Members > Bots (#Q5502)", () => {
       </AlephaContext.Provider>,
     );
     if (waitRows) {
-      await screen.findAllByTestId("chat-agent-row");
+      await screen.findAllByTestId("bot-row");
     }
     return alepha.inject(FakeLinkProvider);
   };
 
   const tableRowOf = (handle: string) => {
     const marker = screen
-      .getAllByTestId("chat-agent-row")
+      .getAllByTestId("bot-row")
       .find((it) => it.getAttribute("data-handle") === handle);
     return marker?.closest("tr") as HTMLElement;
   };
@@ -216,7 +216,7 @@ describe("Settings > Members > Bots (#Q5502)", () => {
   }) => {
     await mount();
 
-    const rows = screen.getAllByTestId("chat-agent-row");
+    const rows = screen.getAllByTestId("bot-row");
     expect(rows.map((it) => it.getAttribute("data-handle"))).toEqual([
       "lore",
       "jarvis",
@@ -250,7 +250,7 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     await waitFor(() =>
       expect(
         screen
-          .getAllByTestId("chat-agent-row")
+          .getAllByTestId("bot-row")
           .map((it) => it.getAttribute("data-handle")),
       ).toEqual(["jarvis"]),
     );
@@ -260,7 +260,7 @@ describe("Settings > Members > Bots (#Q5502)", () => {
 
     fireEvent.change(search, { target: { value: "" } });
     await waitFor(() =>
-      expect(screen.getAllByTestId("chat-agent-row")).toHaveLength(2),
+      expect(screen.getAllByTestId("bot-row")).toHaveLength(2),
     );
 
     const pick = async (filter: string, option: string) => {
@@ -290,7 +290,7 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     await waitFor(() =>
       expect(
         screen
-          .getAllByTestId("chat-agent-row")
+          .getAllByTestId("bot-row")
           .map((it) => it.getAttribute("data-handle")),
       ).toEqual(["lore"]),
     );
@@ -298,13 +298,13 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     // Clear Type filter, then filter by Source = Read -> only @jarvis remains.
     await pick("Type", "Built-in");
     await waitFor(() =>
-      expect(screen.getAllByTestId("chat-agent-row")).toHaveLength(2),
+      expect(screen.getAllByTestId("bot-row")).toHaveLength(2),
     );
     await pick("Source", "Read");
     await waitFor(() =>
       expect(
         screen
-          .getAllByTestId("chat-agent-row")
+          .getAllByTestId("bot-row")
           .map((it) => it.getAttribute("data-handle")),
       ).toEqual(["jarvis"]),
     );
@@ -315,7 +315,7 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     await waitFor(() =>
       expect(
         screen
-          .getAllByTestId("chat-agent-row")
+          .getAllByTestId("bot-row")
           .map((it) => it.getAttribute("data-handle")),
       ).toEqual(["jarvis"]),
     );
@@ -330,14 +330,14 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     ];
     await mount();
 
-    const links = screen.getAllByTestId("chat-agent-memory");
+    const links = screen.getAllByTestId("bot-memory");
     // `@lore` has none: only the project's own agents remember.
     expect(links).toHaveLength(1);
     expect(links[0]!.textContent).toBe("Memory");
     expect(links[0]!.getAttribute("href")).toMatch(/\/folios\/12$/);
   });
 
-  it("hides create, edit and delete without chat:agent", async ({ expect }) => {
+  it("hides create, edit and delete without bot:manage", async ({ expect }) => {
     await mount(["project:read", "chat:read", "chat:write"]);
 
     expect(screen.queryByRole("button", { name: "New bot" })).toBeNull();
@@ -352,20 +352,17 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     const fake = await mount();
 
     fireEvent.click(screen.getByRole("button", { name: "New bot" }));
-    const handle = (
-      await screen.findByTestId("chat-agent-handle")
-    ).querySelector("input")!;
+    const handle = (await screen.findByTestId("bot-handle")).querySelector(
+      "input",
+    )!;
     fireEvent.change(handle, { target: { value: "lore" } });
-    fireEvent.change(
-      screen.getByTestId("chat-agent-name").querySelector("input")!,
-      {
-        target: { value: "Lore two" },
-      },
-    );
-    fireEvent.click(screen.getByTestId("chat-agent-save"));
+    fireEvent.change(screen.getByTestId("bot-name").querySelector("input")!, {
+      target: { value: "Lore two" },
+    });
+    fireEvent.click(screen.getByTestId("bot-save"));
 
     await waitFor(() =>
-      expect(screen.getByTestId("chat-agent-handle").textContent).toContain(
+      expect(screen.getByTestId("bot-handle").textContent).toContain(
         "@lore is the built-in agent",
       ),
     );
@@ -384,10 +381,10 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     expect(tableRowOf("jarvis").textContent).toContain("2 tools");
     const items = await openRowMenu("jarvis");
     fireEvent.click(items.find((it) => it.textContent?.includes("Edit"))!);
-    const field = await screen.findByTestId("chat-agent-tools");
+    const field = await screen.findByTestId("bot-tools");
     expect(field.textContent).toContain("Tools");
     expect(field.textContent).toContain("2 tools");
-    fireEvent.click(screen.getByTestId("chat-agent-save"));
+    fireEvent.click(screen.getByTestId("bot-save"));
 
     await waitFor(() => expect(fake.updated).toHaveLength(1));
     expect(fake.updated[0]).toMatchObject({
@@ -400,10 +397,10 @@ describe("Settings > Members > Bots (#Q5502)", () => {
   }) => {
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "New bot" }));
-    const hostField = await screen.findByTestId("chat-agent-host");
-    const accountField = await screen.findByTestId("chat-agent-account");
-    const modelField = await screen.findByTestId("chat-agent-model");
-    const sourceField = await screen.findByTestId("chat-agent-source");
+    const hostField = await screen.findByTestId("bot-host");
+    const accountField = await screen.findByTestId("bot-account");
+    const modelField = await screen.findByTestId("bot-model");
+    const sourceField = await screen.findByTestId("bot-source");
     expect(hostField.textContent).toContain("Agent host");
     expect(accountField.textContent).toContain("Agent account");
     expect(modelField.textContent).toContain("Model");
@@ -425,12 +422,12 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     ];
     const fake = await mount();
 
-    const editButton = screen.queryByTestId("chat-agent-edit");
+    const editButton = screen.queryByTestId("bot-edit");
     if (editButton) {
       fireEvent.click(editButton);
     } else {
       const row = screen
-        .getAllByTestId("chat-agent-row")
+        .getAllByTestId("bot-row")
         .find((it) => it.getAttribute("data-handle") === "jarvis")!
         .closest("tr")!;
       fireEvent.click(
@@ -443,15 +440,15 @@ describe("Settings > Members > Bots (#Q5502)", () => {
       });
       fireEvent.click(items.find((it) => it.textContent?.includes("Edit"))!);
     }
-    const hostField = await screen.findByTestId("chat-agent-host");
-    const accountField = screen.getByTestId("chat-agent-account");
-    const modelField = screen.getByTestId("chat-agent-model");
+    const hostField = await screen.findByTestId("bot-host");
+    const accountField = screen.getByTestId("bot-account");
+    const modelField = screen.getByTestId("bot-model");
 
     fireEvent.click(hostField.querySelector('[data-slot="control-clear"]')!);
     fireEvent.click(accountField.querySelector('[data-slot="control-clear"]')!);
     fireEvent.click(modelField.querySelector('[data-slot="control-clear"]')!);
 
-    fireEvent.click(screen.getByTestId("chat-agent-save"));
+    fireEvent.click(screen.getByTestId("bot-save"));
 
     await waitFor(() => expect(fake.updated).toHaveLength(1));
     const body = fake.updated[0] as Record<string, unknown>;
@@ -481,12 +478,12 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     const fake = await mount();
     fake.uploadIds = [uploadedAvatarId, droppedAvatarId];
 
-    const editButton = screen.queryByTestId("chat-agent-edit");
+    const editButton = screen.queryByTestId("bot-edit");
     if (editButton) {
       fireEvent.click(editButton);
     } else {
       const row = screen
-        .getAllByTestId("chat-agent-row")
+        .getAllByTestId("bot-row")
         .find((it) => it.getAttribute("data-handle") === "jarvis")!
         .closest("tr")!;
       fireEvent.click(
@@ -501,19 +498,17 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     }
 
     // Existing avatar renders full-bleed inside the square box.
-    const box = await screen.findByTestId("chat-agent-avatar-box");
+    const box = await screen.findByTestId("bot-avatar-box");
     expect(box.className).toContain("aspect-square");
     const initialImg = screen.getByTestId(
-      "chat-agent-avatar-preview",
+      "bot-avatar-preview",
     ) as HTMLImageElement;
     expect(initialImg.getAttribute("src")).toBe(
       `/api/files/${existingAvatarId}`,
     );
 
     // Upload a replacement image via file input.
-    const input = screen.getByTestId(
-      "chat-agent-avatar-input",
-    ) as HTMLInputElement;
+    const input = screen.getByTestId("bot-avatar-input") as HTMLInputElement;
     const png = new File(["png-bytes"], "bot.png", { type: "image/png" });
     fireEvent.change(input, { target: { files: [png] } });
 
@@ -535,10 +530,10 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     });
 
     // Remove the avatar and save -> submits `avatar: null`.
-    fireEvent.click(screen.getByTestId("chat-agent-avatar-remove"));
-    expect(screen.queryByTestId("chat-agent-avatar-preview")).toBeNull();
+    fireEvent.click(screen.getByTestId("bot-avatar-remove"));
+    expect(screen.queryByTestId("bot-avatar-preview")).toBeNull();
 
-    fireEvent.click(screen.getByTestId("chat-agent-save"));
+    fireEvent.click(screen.getByTestId("bot-save"));
     await waitFor(() => expect(fake.updated).toHaveLength(1));
     expect((fake.updated[0] as Record<string, unknown>).avatar).toBeNull();
   });
@@ -563,7 +558,7 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     FakeLinkProvider.enabled = false;
     FakeLinkProvider.items = [{ ...JARVIS }];
     await mount();
-    expect(screen.getByTestId("chat-agents-ai-off")).toBeTruthy();
+    expect(screen.getByTestId("bots-ai-off")).toBeTruthy();
 
     cleanup();
     await alepha!.stop();
@@ -571,9 +566,9 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     FakeLinkProvider.items = [LORE];
     FakeLinkProvider.enabled = true;
     await mount();
-    const empty = screen.getByTestId("chat-agents-empty");
+    const empty = screen.getByTestId("bots-empty");
     expect(empty.querySelector("a")?.getAttribute("href")).toBe(
-      "https://alepha.dev/lore/docs/project-chat-agents",
+      "https://alepha.dev/lore/docs/project-bots",
     );
 
     cleanup();
@@ -581,9 +576,9 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     alepha = undefined;
     FakeLinkProvider.items = [];
     await mount(["*"], false);
-    const fullEmpty = await screen.findByTestId("chat-agents-empty");
+    const fullEmpty = await screen.findByTestId("bots-empty");
     expect(fullEmpty.querySelector("a")?.getAttribute("href")).toBe(
-      "https://alepha.dev/lore/docs/project-chat-agents",
+      "https://alepha.dev/lore/docs/project-bots",
     );
   });
 });

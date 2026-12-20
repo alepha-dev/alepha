@@ -4,7 +4,7 @@ import { users } from "alepha/api/users";
 import { $entity, db } from "alepha/orm";
 
 /**
- * A project's own chat agent (#E170, #Q4196): a persona with a playbook,
+ * A project's own bot (#E170, #Q4196): a persona with a playbook,
  * answered by the same engine as `@lore`, with the mentioner's rights.
  *
  * ⚠️ Deleting one is a soft delete: `deletedAt` set and `handle` cleared, so
@@ -13,8 +13,8 @@ import { $entity, db } from "alepha/orm";
  * of a project both have a null handle, and nulls are distinct in a unique
  * index on SQLite and Postgres alike: no partial index is needed.
  */
-export const chatAgents = $entity({
-  name: "chat_agents",
+export const bots = $entity({
+  name: "bots",
   schema: z.object({
     id: db.primaryKey(z.uuid()),
     createdAt: db.createdAt(),
@@ -96,4 +96,4 @@ export const chatAgents = $entity({
   indexes: [{ columns: ["projectId", "handle"], unique: true }],
 });
 
-export type ChatAgent = Infer<typeof chatAgents.schema>;
+export type Bot = Infer<typeof bots.schema>;

@@ -1,6 +1,6 @@
 import {
-  ChatAgentController,
-  ChatAgentRunner,
+  BotController,
+  BotRunner,
   ChatHostSessions,
   ChatLive,
   ChatMessageController,
@@ -107,7 +107,7 @@ describe("host-backed chat streaming (#Q4894)", () => {
         },
         { user: w.owner },
       );
-    await w.alepha.inject(ChatAgentRunner).settled();
+    await w.alepha.inject(BotRunner).settled();
     return res.data;
   };
 
@@ -374,7 +374,7 @@ describe("host-backed chat streaming (#Q4894)", () => {
     expect,
   }) => {
     const copilot = await addAccount("copilot-main", "github_token");
-    await w.alepha.inject(ChatAgentController).createChatAgent.fetch(
+    await w.alepha.inject(BotController).createBot.fetch(
       {
         params: { projectId: w.projectId },
         body: { handle: "copi", name: "Copi", agentAccount: copilot.name },

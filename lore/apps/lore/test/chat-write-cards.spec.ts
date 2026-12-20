@@ -1,5 +1,5 @@
 import {
-  ChatAgentRunner,
+  BotRunner,
   ChatMessageController,
   ChatRoomController,
 } from "@lore/chat/api";
@@ -97,7 +97,7 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
       },
       { user },
     );
-    await w.alepha.inject(ChatAgentRunner).settled();
+    await w.alepha.inject(BotRunner).settled();
     const [session] = await w.repos.chatSessions.findMany({
       where: { projectId: { eq: w.projectId }, userId: { eq: user.id } },
     });
@@ -123,7 +123,7 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
       data: line,
       offset,
     });
-    await w.alepha.inject(ChatAgentRunner).settled();
+    await w.alepha.inject(BotRunner).settled();
     return offset + Buffer.byteLength(line, "utf8");
   };
 
@@ -188,7 +188,7 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
       rank: "admin",
     });
     await expect(
-      w.alepha.inject(ChatMessageController).decideChatAgentCall.run(
+      w.alepha.inject(ChatMessageController).decideBotCall.run(
         {
           params: {
             projectId: w.projectId,
@@ -202,7 +202,7 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
     ).rejects.toThrow("Only the member who asked the agent");
 
     // 3. Mentioner approves -> audited directly under type `assistant`, sent to live job.
-    await w.alepha.inject(ChatMessageController).decideChatAgentCall.run(
+    await w.alepha.inject(ChatMessageController).decideBotCall.run(
       {
         params: {
           projectId: w.projectId,
@@ -283,7 +283,7 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
     });
     await emitClaudeTurnEnd(job1.id, "Please approve deleting this quest.");
     await w.finish(job1.id, "done");
-    await w.alepha.inject(ChatAgentRunner).settled();
+    await w.alepha.inject(BotRunner).settled();
 
     const [pending] = await w.repos.chatPendingCalls.findMany({
       where: { sessionId: { eq: session.sessionId } },
@@ -293,7 +293,7 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
     expect(paused.agentRun?.status).toBe("paused");
 
     // Member approves after job1 has ended -> launches a new --resume job (job2).
-    await w.alepha.inject(ChatMessageController).decideChatAgentCall.run(
+    await w.alepha.inject(ChatMessageController).decideBotCall.run(
       {
         params: {
           projectId: w.projectId,
@@ -304,7 +304,7 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
       },
       { user: w.owner },
     );
-    await w.alepha.inject(ChatAgentRunner).settled();
+    await w.alepha.inject(BotRunner).settled();
 
     const resumedSession = await w.repos.chatSessions.getById(session.id);
     expect(resumedSession.jobId).toBeTruthy();
@@ -345,7 +345,7 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
     expect(allPending).toHaveLength(1);
     const denyPending = allPending[0]!;
 
-    await w.alepha.inject(ChatMessageController).decideChatAgentCall.run(
+    await w.alepha.inject(ChatMessageController).decideBotCall.run(
       {
         params: {
           projectId: w.projectId,
@@ -381,7 +381,7 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
     ).toBeDefined();
   });
 
-  it("runs a chat agent's prompt_run, prompt_create, workflow call, deploy and feedback elsewhere at once, with no card, while a job that is not a chat stays refused (#Q5093)", async ({
+  it("runs a bot's prompt_run, prompt_create, workflow call, deploy and feedback elsewhere at once, with no card, while a job that is not a chat stays refused (#Q5093)", async ({
     expect,
   }) => {
     await w.alepha.inject(PromptController).createPrompt.run(
@@ -435,7 +435,7 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
       "cannot start, re-run or cancel a workflow",
     );
 
-    // A chat agent: every call below runs at once.
+    // A bot: every call below runs at once.
     const { session, token: chatToken } = await startLiveChatJob(
       "@lore run check-status",
     );

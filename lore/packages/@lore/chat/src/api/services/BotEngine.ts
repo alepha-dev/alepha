@@ -19,13 +19,13 @@ import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 import { NotFoundError } from "alepha/server";
 
-import type { ChatAgent } from "../entities/chatAgents.ts";
-import type { ChatAgentSource } from "../schemas/chatAgentResourceSchema.ts";
+import type { Bot } from "../entities/bots.ts";
+import type { BotSource } from "../schemas/botResourceSchema.ts";
 
 /**
- * Why a project or chat agent cannot run a host-backed chat session (#Q4891).
+ * Why a project or bot cannot run a host-backed chat session (#Q4891).
  */
-export type ChatAgentEngineRefusalCode =
+export type BotEngineRefusalCode =
   | "no_host"
   | "host_not_found"
   | "host_offline"
@@ -40,16 +40,16 @@ export type ChatAgentEngineRefusalCode =
   | "source_needs_repository";
 
 /**
- * Resolved execution engine for `@lore` or a project chat agent (#Q4891, #Q5418).
+ * Resolved execution engine for `@lore` or a project bot (#Q4891, #Q5418).
  */
-export interface ChatAgentEngineResolved {
+export interface BotEngineResolved {
   ok: true;
   host: AgentHostRef;
   account?: { id: string; name: string; agent: string };
   hostLogin?: boolean;
   agent: string;
   model?: string;
-  source: ChatAgentSource;
+  source: BotSource;
   /**
    * The project row loaded while resolving the engine, reused by downstream
    * preamble and job launch paths so they do not re-query `projects` (#Q5607).
@@ -63,17 +63,15 @@ export interface ChatAgentEngineResolved {
 }
 
 /**
- * Structured refusal when a project or chat agent has no usable host engine.
+ * Structured refusal when a project or bot has no usable host engine.
  */
-export interface ChatAgentEngineRefusal {
+export interface BotEngineRefusal {
   ok: false;
-  code: ChatAgentEngineRefusalCode;
+  code: BotEngineRefusalCode;
   reason: string;
 }
 
-export type ChatAgentEngineResult =
-  | ChatAgentEngineResolved
-  | ChatAgentEngineRefusal;
+export type BotEngineResult = BotEngineResolved | BotEngineRefusal;
 
 /**
  * Resolves the host, agent account, CLI, model and source a chat session runs
@@ -81,19 +79,19 @@ export type ChatAgentEngineResult =
  * reads only this resolver so there is one source of truth for engine gating
  * and structured refusal reasons.
  */
-export class ChatAgentEngine {
+export class BotEngine {
   protected readonly projects = $repository(projects);
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly agentAccounts = $inject(AgentAccountService);
 
   /**
-   * Default source mode for a chat agent or `@lore`: `read` when the project
+   * Default source mode for a bot or `@lore`: `read` when the project
    * has a configured git remote (`jobRepositoryOf`), else `none`.
    */
   public static defaultSource(
     repositoryUrl?: string | null,
     repositoryProvider?: string | null,
-  ): ChatAgentSource {
+  ): BotSource {
     return jobRepositoryOf(repositoryUrl, { provider: repositoryProvider })
       ? "read"
       : "none";
@@ -110,15 +108,15 @@ export class ChatAgentEngine {
 
   /**
    * Resolves the host engine for a project's `@lore` (`agent` omitted) or for
-   * a specific `chat_agents` row.
+   * a specific `bots` row.
    */
   public async of(
     projectId: number,
     agent?: Pick<
-      ChatAgent,
+      Bot,
       "hostId" | "agentAccountId" | "agent" | "model" | "source"
     > | null,
-  ): Promise<ChatAgentEngineResult> {
+  ): Promise<BotEngineResult> {
     const project = await this.projects.findOne(
       { where: { id: { eq: projectId } } },
       { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
@@ -222,7 +220,7 @@ export class ChatAgentEngine {
             return {
               ok: false,
               code: "no_account",
-              reason: `This project has no default agent account for chat: add a ${ChatAgentEngine.supportedAgentNames()} account in Settings > Accounts or sign in a host agent.`,
+              reason: `This project has no default agent account for chat: add a ${BotEngine.supportedAgentNames()} account in Settings > Accounts or sign in a host agent.`,
             };
           }
         }
@@ -238,8 +236,8 @@ export class ChatAgentEngine {
         ok: false,
         code: "unsupported_agent",
         reason: isHostLogin
-          ? `${name} cannot hold a chat session: chat requires ${ChatAgentEngine.supportedAgentNames()}.`
-          : `Agent account "${account!.name}" runs ${name}, which cannot hold a chat session: chat requires ${ChatAgentEngine.supportedAgentNames()}.`,
+          ? `${name} cannot hold a chat session: chat requires ${BotEngine.supportedAgentNames()}.`
+          : `Agent account "${account!.name}" runs ${name}, which cannot hold a chat session: chat requires ${BotEngine.supportedAgentNames()}.`,
       };
     }
 
@@ -285,9 +283,9 @@ export class ChatAgentEngine {
         provider: project?.repositoryProvider,
       }) ?? null;
     const hasRepo = repository !== null;
-    const source: ChatAgentSource =
+    const source: BotSource =
       agent?.source ??
-      ChatAgentEngine.defaultSource(
+      BotEngine.defaultSource(
         project?.repositoryUrl,
         project?.repositoryProvider,
       );

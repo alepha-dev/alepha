@@ -20,16 +20,16 @@ import { $repository } from "alepha/orm";
 import { SecurityProvider, type UserAccountToken } from "alepha/security";
 import { BadRequestError, ConflictError } from "alepha/server";
 
-import { type ChatAgent, chatAgents } from "../entities/chatAgents.ts";
+import { type Bot, bots } from "../entities/bots.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
 import { type ChatSession, chatSessions } from "../entities/chatSessions.ts";
 import type { ChatMessageResource } from "../schemas/chatMessageResourceSchema.ts";
 import {
-  ChatAgentEngine,
-  type ChatAgentEngineRefusal,
-  type ChatAgentEngineResolved,
-} from "./ChatAgentEngine.ts";
+  BotEngine,
+  type BotEngineRefusal,
+  type BotEngineResolved,
+} from "./BotEngine.ts";
 import { ChatAudience } from "./ChatAudience.ts";
 import { ChatHostPreamble, type ChatPageContext } from "./ChatHostPreamble.ts";
 import { ChatLive } from "./ChatLive.ts";
@@ -47,7 +47,7 @@ export type { TurnStreamState, TurnToolStep };
  */
 export interface ChatHostTarget {
   handle: string;
-  agent?: ChatAgent;
+  agent?: Bot;
 }
 
 /**
@@ -61,7 +61,7 @@ export type ChatHostStartResult =
       answer?: ChatMessage;
       decoratedAnswer?: ChatMessageResource;
     }
-  | { handled: false; refusal: ChatAgentEngineRefusal }
+  | { handled: false; refusal: BotEngineRefusal }
   /**
    * A turn already runs and the caller asked not to answer over it
    * (`whenBusy: "refuse"`, a session's wake, #Q5803): nothing was posted.
@@ -114,8 +114,8 @@ export class ChatHostSessions {
   protected readonly sessions = $repository(chatSessions);
   protected readonly messages = $repository(chatMessages);
   protected readonly rooms = $repository(chatRooms);
-  protected readonly agents = $repository(chatAgents);
-  protected readonly engine = $inject(ChatAgentEngine);
+  protected readonly agents = $repository(bots);
+  protected readonly engine = $inject(BotEngine);
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly agentJobs = $inject(AgentJobs);
   protected readonly audience = $inject(ChatAudience);
@@ -372,7 +372,7 @@ export class ChatHostSessions {
       pageContext?: ChatPageContext;
       modelOverride?: string | null;
       sourceOverride?: "read" | "none" | null;
-      resolved?: ChatAgentEngineResolved;
+      resolved?: BotEngineResolved;
       /**
        * What a turn already running does to this one: `note` (the default)
        * posts "I am still answering", `refuse` posts nothing and answers
@@ -390,7 +390,7 @@ export class ChatHostSessions {
         refusal: {
           ok: false,
           code: "no_host",
-          reason: "You need the ai:chat permission to talk to chat agents.",
+          reason: "You need the ai:chat permission to talk to bots.",
         },
       };
     }
@@ -1160,7 +1160,7 @@ export class ChatHostSessions {
     prompt: string,
     startedBy: string,
     resume: boolean,
-    agent?: ChatAgent,
+    agent?: Bot,
   ): Promise<HostJobSummary> {
     return this.agentJobs.start({
       projectId: session.projectId,
@@ -1974,9 +1974,7 @@ export class ChatHostSessions {
     await this.publish(room, message, "message.created");
   }
 
-  protected async agentRowOf(
-    session: ChatSession,
-  ): Promise<ChatAgent | undefined> {
+  protected async agentRowOf(session: ChatSession): Promise<Bot | undefined> {
     if (session.agentKey === "lore") return undefined;
     return this.agents.findOne(
       {

@@ -3,7 +3,7 @@ import { UserService } from "alepha/api/users";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import {
-  ChatAgentController,
+  BotController,
   ChatLifecycle,
   ChatMessageController,
   ChatRoomController,
@@ -82,7 +82,7 @@ describe("chat lifecycle", () => {
     expect,
   }) => {
     await seed();
-    await kit.alepha.inject(ChatAgentController).createChatAgent.fetch(
+    await kit.alepha.inject(BotController).createBot.fetch(
       {
         params: { projectId: kit.projectId },
         body: { handle: "jarvis", name: "Jarvis" },
@@ -127,7 +127,7 @@ describe("chat lifecycle", () => {
     const chat = plan.steps.find((step) => step.name === "chat")!;
     expect(chat.moved).toEqual({
       chat_rooms: 1,
-      chat_agents: 0,
+      bots: 0,
       chat_sessions: 0,
       chat_pending_calls: 0,
       chat_session_wakes: 0,
@@ -154,14 +154,14 @@ describe("chat lifecycle", () => {
   it("moves a merged project's agents, and refuses two live agents with one handle", async ({
     expect,
   }) => {
-    const agents = kit.alepha.inject(ChatAgentController);
+    const agents = kit.alepha.inject(BotController);
     const other = await kit.projects.createProject.fetch(
       { body: { title: "Beta", capabilities: [{ key: "chat" }] } },
       { user: kit.owner },
     );
     const beta = other.data.id;
     const create = (projectId: number, handle: string) =>
-      agents.createChatAgent.fetch(
+      agents.createBot.fetch(
         { params: { projectId }, body: { handle, name: handle } },
         { user: kit.owner },
       );
@@ -169,26 +169,26 @@ describe("chat lifecycle", () => {
     const { data: theirs } = await create(beta, "jarvis");
     // A deleted agent of each side has no handle, and never collides.
     const { data: gone } = await create(beta, "gone");
-    await agents.deleteChatAgent.fetch(
-      { params: { projectId: beta, agentId: gone.id } },
+    await agents.deleteBot.fetch(
+      { params: { projectId: beta, botId: gone.id } },
       { user: kit.owner },
     );
     const { data: here } = await create(kit.projectId, "gone");
-    await agents.deleteChatAgent.fetch(
-      { params: { projectId: kit.projectId, agentId: here.id } },
+    await agents.deleteBot.fetch(
+      { params: { projectId: kit.projectId, botId: here.id } },
       { user: kit.owner },
     );
     const merge = kit.alepha.inject(ProjectMergeService);
 
     await expect(merge.merge(beta, kit.projectId)).rejects.toThrow("jarvis");
 
-    await agents.deleteChatAgent.fetch(
-      { params: { projectId: beta, agentId: theirs.id } },
+    await agents.deleteBot.fetch(
+      { params: { projectId: beta, botId: theirs.id } },
       { user: kit.owner },
     );
     const plan = await merge.merge(beta, kit.projectId);
     const chat = plan.steps.find((step) => step.name === "chat")!;
-    expect(chat.moved).toMatchObject({ chat_agents: 2 });
+    expect(chat.moved).toMatchObject({ bots: 2 });
     expect(
       await rows.agents.count(
         { projectId: { eq: kit.projectId } },

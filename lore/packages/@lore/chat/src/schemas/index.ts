@@ -16,13 +16,13 @@ export {
   assistantSessionResourceSchema,
 } from "../api/schemas/assistantSessionResourceSchema.ts";
 export {
-  CHAT_AGENT_SOURCES,
-  type ChatAgentBody,
-  type ChatAgentResource,
-  type ChatAgentSource,
-  chatAgentBodySchema,
-  chatAgentResourceSchema,
-} from "../api/schemas/chatAgentResourceSchema.ts";
+  BOT_SOURCES,
+  type BotBody,
+  type BotResource,
+  type BotSource,
+  botBodySchema,
+  botResourceSchema,
+} from "../api/schemas/botResourceSchema.ts";
 export { chatCapabilityOptionsSchema } from "../api/schemas/chatCapabilityOptionsSchema.ts";
 export {
   type ChatClientFrame,
@@ -38,9 +38,9 @@ export {
   chatReactionSchema,
 } from "../api/schemas/chatReactionSchema.ts";
 export {
-  type ChatRoomAgentResource,
-  chatRoomAgentResourceSchema,
-} from "../api/schemas/chatRoomAgentResourceSchema.ts";
+  type ChatRoomBotResource,
+  chatRoomBotResourceSchema,
+} from "../api/schemas/chatRoomBotResourceSchema.ts";
 export {
   type ChatRoomFileResource,
   chatRoomFileResourceSchema,

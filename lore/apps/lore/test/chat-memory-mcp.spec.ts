@@ -1,7 +1,7 @@
 import {
-  ChatAgentController,
-  ChatAgentMemoryService,
-  ChatAgentRunner,
+  BotController,
+  BotMemoryService,
+  BotRunner,
   ChatMessageController,
   ChatRoomController,
 } from "@lore/chat/api";
@@ -24,7 +24,7 @@ import {
 } from "./fixtures/automationWorld.ts";
 
 /**
- * `memory_update` MCP tool for host-backed project chat agents (#E202, #Q4897):
+ * `memory_update` MCP tool for host-backed project bots (#E202, #Q4897):
  * - Visible in `tools/list` ONLY to a chat job key with `chatAgentId` (even
  *   when `agent.tools` narrows the agent's other tools).
  * - Hidden from `tools/list` and refused on `tools/call` for `@lore`, non-chat
@@ -126,7 +126,7 @@ describe("memory_update MCP tool (#Q4897)", () => {
       },
       { user },
     );
-    await w.alepha.inject(ChatAgentRunner).settled();
+    await w.alepha.inject(BotRunner).settled();
     const jobs = await w.repos.jobs.findMany({
       where: { projectId: { eq: w.projectId } },
       orderBy: [{ column: "createdAt", direction: "desc" }],
@@ -144,33 +144,29 @@ describe("memory_update MCP tool (#Q4897)", () => {
     return { job, token };
   };
 
-  it("exposes memory_update to project chat agent job keys, writes only that agent's folio with history, and enforces the 8000-char cap", async ({
+  it("exposes memory_update to project bot job keys, writes only that agent's folio with history, and enforces the 8000-char cap", async ({
     expect,
   }) => {
-    const jarvis = await w.alepha
-      .inject(ChatAgentController)
-      .createChatAgent.run(
-        {
-          params: { projectId: w.projectId },
-          body: {
-            handle: "jarvis",
-            name: "Jarvis",
-            prePrompt: "Be concise.",
-            // Narrowed tools: `memory_update` stays available automatically.
-            tools: ["quest_list"],
-          },
+    const jarvis = await w.alepha.inject(BotController).createBot.run(
+      {
+        params: { projectId: w.projectId },
+        body: {
+          handle: "jarvis",
+          name: "Jarvis",
+          prePrompt: "Be concise.",
+          // Narrowed tools: `memory_update` stays available automatically.
+          tools: ["quest_list"],
         },
-        { user: w.owner },
-      );
-    const friday = await w.alepha
-      .inject(ChatAgentController)
-      .createChatAgent.run(
-        {
-          params: { projectId: w.projectId },
-          body: { handle: "friday", name: "Friday", prePrompt: "Track bugs." },
-        },
-        { user: w.owner },
-      );
+      },
+      { user: w.owner },
+    );
+    const friday = await w.alepha.inject(BotController).createBot.run(
+      {
+        params: { projectId: w.projectId },
+        body: { handle: "friday", name: "Friday", prePrompt: "Track bugs." },
+      },
+      { user: w.owner },
+    );
     expect(jarvis.memoryFolioId).toBeDefined();
     expect(friday.memoryFolioId).toBeDefined();
 
@@ -246,11 +242,11 @@ describe("memory_update MCP tool (#Q4897)", () => {
 
     // Past the 8000-char cap is refused and leaves the folio unchanged.
     const tooLong = await w.mcp(jarvisToken, "memory_update", {
-      content: "x".repeat(ChatAgentMemoryService.CAP + 1),
+      content: "x".repeat(BotMemoryService.CAP + 1),
     });
     expect(tooLong.result?.isError).toBe(true);
     expect(tooLong.result?.content?.[0]?.text).toContain(
-      String(ChatAgentMemoryService.CAP),
+      String(BotMemoryService.CAP),
     );
     const afterRefusal = await w.alepha
       .inject(FolioController)
@@ -270,9 +266,9 @@ describe("memory_update MCP tool (#Q4897)", () => {
       content: "From @lore",
     });
     expect(loreCall.result?.isError).toBe(true);
-    expect(loreCall.result?.content?.[0]?.text).toContain("project chat agent");
+    expect(loreCall.result?.content?.[0]?.text).toContain("project bot");
 
-    // 2. Non-chat agent job key (prompt job).
+    // 2. Non-bot job key (prompt job).
     const nonChatJob = await w.alepha.inject(AgentJobs).start({
       projectId: w.projectId,
       prompt: "Non-chat job",
@@ -288,7 +284,7 @@ describe("memory_update MCP tool (#Q4897)", () => {
     });
     expect(nonChatCall.result?.isError).toBe(true);
     expect(nonChatCall.result?.content?.[0]?.text).toContain(
-      "not a non-chat agent job",
+      "not a non-bot job",
     );
 
     // 3. Member's own API key token.

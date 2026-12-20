@@ -3,22 +3,22 @@ import { currentProjectAtom } from "@lore/core/web";
 import { useClient, useStore } from "alepha/react";
 import { useActionForm } from "alepha/react/form";
 
-import type { ChatAgentController } from "../../../../api/controllers/ChatAgentController.ts";
+import type { BotController } from "../../../../api/controllers/BotController.ts";
 import {
-  type ChatAgentResource,
-  chatAgentBodySchema,
-} from "../../../../api/schemas/chatAgentResourceSchema.ts";
+  type BotResource,
+  botBodySchema,
+} from "../../../../api/schemas/botResourceSchema.ts";
 import type { BotDialogProps } from "./BotDialog.tsx";
 import BotDialogAgentForm, {
   HOST_AGENT_PREFIX,
 } from "./BotDialogAgentForm.tsx";
 
 export interface BotDialogEditFormProps extends BotDialogProps {
-  agent: ChatAgentResource;
+  agent: BotResource;
 }
 
 const BotDialogEditForm = (props: BotDialogEditFormProps) => {
-  const api = useClient<ChatAgentController>();
+  const api = useClient<BotController>();
   const [project] = useStore(currentProjectAtom);
   const hasRepo =
     jobRepositoryOf(project?.repositoryUrl, {
@@ -27,10 +27,10 @@ const BotDialogEditForm = (props: BotDialogEditFormProps) => {
   const initialAccountValue = props.agent.agent
     ? `${HOST_AGENT_PREFIX}${props.agent.agent}`
     : (props.agent.agentAccountName ?? props.agent.agentAccountId ?? null);
-  const form = useActionForm(api.updateChatAgent, {
-    id: "chat-agent-edit",
-    schema: chatAgentBodySchema.partial(),
-    params: { projectId: props.projectId, agentId: props.agent.id },
+  const form = useActionForm(api.updateBot, {
+    id: "bot-edit",
+    schema: botBodySchema.partial(),
+    params: { projectId: props.projectId, botId: props.agent.id },
     initialValues: {
       handle: props.agent.handle,
       name: props.agent.name,

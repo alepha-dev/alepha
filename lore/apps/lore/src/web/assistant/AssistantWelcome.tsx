@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 export interface AssistantWelcomeProps {
   /**
-   * Who answers: Lore's portrait, or a chat agent's avatar.
+   * Who answers: Lore's portrait, or a bot's avatar.
    */
   portrait: ReactNode;
   name: string;
@@ -16,7 +16,7 @@ export interface AssistantWelcomeProps {
 /**
  * What a new conversation of the assistant opens on (#Q4883): who answers,
  * their name and a short line, centred in the conversation as a welcome.
- * Lore and a project's chat agent share it, so both read alike; the
+ * Lore and a project's bot share it, so both read alike; the
  * header keeps its own small picture.
  */
 const AssistantWelcome = (props: AssistantWelcomeProps) => {

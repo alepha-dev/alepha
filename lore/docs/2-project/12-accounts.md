@@ -27,7 +27,7 @@ Each account comes from one **provider** and serves one or more
 
 | Capability  | What it is for                                                                                                      |
 | ----------- | ------------------------------------------------------------------------------------------------------------------- |
-| **agent**   | Signing in the agent CLI of an [agent job](/lore/docs/agents-jobs) or a [bot](/lore/docs/project-chat-agents).      |
+| **agent**   | Signing in the agent CLI of an [agent job](/lore/docs/agents-jobs) or a [bot](/lore/docs/project-bots).             |
 | **deploy**  | Deploying a copy of an app as a Cloudflare Worker (see [Deploying](/lore/docs/ship-deploying)).                     |
 | **ingress** | The Cloudflare tunnel of a machine's [ingress](/lore/docs/project-hosts#ingress).                                   |
 | **code**    | Reaching the repository the project is connected to, on GitHub (see [GitHub](/lore/docs/project-github)) or GitLab. |

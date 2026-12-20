@@ -1497,7 +1497,8 @@ export default {
   "permission.chat.read": "Read the open rooms and the rooms they are in",
   "permission.chat.write": "Write in rooms, create rooms and join open ones",
   "permission.chat.manage": "Rename and archive any room, delete any message",
-  "permission.chat.agent": "Create, edit and delete the project's bots",
+  "permission.group.bot": "Bots",
+  "permission.bot.manage": "Create, edit and delete the project's bots",
   "project.settings.nav.ranks": "Ranks",
   "project.capability.ship.option.uptime.label": "Monitor apps",
   "project.capability.ship.option.uptime.description":

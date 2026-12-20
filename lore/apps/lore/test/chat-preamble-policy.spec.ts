@@ -1,7 +1,7 @@
 import {
-  ChatAgentController,
-  ChatAgentRunner,
-  ChatAgentService,
+  BotController,
+  BotRunner,
+  BotService,
   ChatHostSessions,
   ChatMessageController,
   ChatRoomController,
@@ -149,7 +149,7 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
       data: line,
       offset: 0,
     });
-    await w.alepha.inject(ChatAgentRunner).settled();
+    await w.alepha.inject(BotRunner).settled();
   };
 
   it("builds the first-turn chat preamble without ONE_SHOT or BROWSER, includes persona, memory, speaker, date, llms.txt and ./src", async ({
@@ -164,20 +164,18 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
       { user: w.owner },
     );
 
-    const agent = await w.alepha
-      .inject(ChatAgentController)
-      .createChatAgent.run(
-        {
-          params: { projectId: w.projectId },
-          body: {
-            handle: "jarvis",
-            name: "Jarvis",
-            prePrompt: "Always answer in concise bullet points.",
-            source: "read",
-          },
+    const agent = await w.alepha.inject(BotController).createBot.run(
+      {
+        params: { projectId: w.projectId },
+        body: {
+          handle: "jarvis",
+          name: "Jarvis",
+          prePrompt: "Always answer in concise bullet points.",
+          source: "read",
         },
-        { user: w.owner },
-      );
+      },
+      { user: w.owner },
+    );
     expect(agent.memoryFolioId).toBeDefined();
     await w.alepha.inject(FolioController).update.run(
       {
@@ -194,7 +192,7 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
       },
       { user: w.owner },
     );
-    await w.alepha.inject(ChatAgentRunner).settled();
+    await w.alepha.inject(BotRunner).settled();
 
     const jobs = await w.repos.jobs.findMany({
       where: { projectId: { eq: w.projectId } },
@@ -231,19 +229,17 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
   it("omits agent memory when the speaker lacks folio:read or remember capability is off", async ({
     expect,
   }) => {
-    const agent = await w.alepha
-      .inject(ChatAgentController)
-      .createChatAgent.run(
-        {
-          params: { projectId: w.projectId },
-          body: {
-            handle: "helper",
-            name: "Helper",
-            prePrompt: "Be helpful.",
-          },
+    const agent = await w.alepha.inject(BotController).createBot.run(
+      {
+        params: { projectId: w.projectId },
+        body: {
+          handle: "helper",
+          name: "Helper",
+          prePrompt: "Be helpful.",
         },
-        { user: w.owner },
-      );
+      },
+      { user: w.owner },
+    );
     await w.alepha.inject(FolioController).update.run(
       {
         params: { id: agent.memoryFolioId! },
@@ -269,7 +265,7 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
       },
       { user: member },
     );
-    await w.alepha.inject(ChatAgentRunner).settled();
+    await w.alepha.inject(BotRunner).settled();
 
     const jobs = await w.repos.jobs.findMany({
       where: { projectId: { eq: w.projectId } },
@@ -297,7 +293,7 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     // Pre-existing room chatter before first mention.
     await send("Earlier note from teammate.", member);
     await send("@lore first question");
-    await w.alepha.inject(ChatAgentRunner).settled();
+    await w.alepha.inject(BotRunner).settled();
 
     const [job] = await w.repos.jobs.findMany({
       where: { projectId: { eq: w.projectId } },
@@ -356,10 +352,10 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     expect(secondPrompt).toContain("Ship chat preamble");
   });
 
-  it("derives ChatAgentService.toolNames() from MCP tools minus ChatToolPolicy.EXCLUDED", ({
+  it("derives BotService.toolNames() from MCP tools minus ChatToolPolicy.EXCLUDED", ({
     expect,
   }) => {
-    const names = w.alepha.inject(ChatAgentService).toolNames();
+    const names = w.alepha.inject(BotService).toolNames();
     expect(names).toContain("quest_list");
     expect(names).toContain("epic_list");
     expect(names).toContain("folio_list");
@@ -368,7 +364,7 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     expect(names).not.toContain("persona_signin_url");
     expect(names).not.toContain("chat_room_list");
     expect(names).not.toContain("chat_message_send");
-    expect(names).not.toContain("chat_agent_update");
+    expect(names).not.toContain("bot_update");
     expect(names).not.toContain("project_list");
     expect(names).not.toContain(ChatToolPolicy.MEMORY_TOOL);
   });
@@ -376,7 +372,7 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
   it("lets a chat cancel and move a job and run free text on a host, the rest of a host's and a machine's tools still excluded (#Q5795)", ({
     expect,
   }) => {
-    const names = w.alepha.inject(ChatAgentService).toolNames();
+    const names = w.alepha.inject(BotService).toolNames();
     for (const allowed of [
       "job_cancel",
       "job_move",
@@ -419,7 +415,7 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     expect,
   }) => {
     // Create a project agent limited strictly to `quest_list` and `folio_list`.
-    await w.alepha.inject(ChatAgentController).createChatAgent.run(
+    await w.alepha.inject(BotController).createBot.run(
       {
         params: { projectId: w.projectId },
         body: {
@@ -442,7 +438,7 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
       },
       { user: w.owner },
     );
-    await w.alepha.inject(ChatAgentRunner).settled();
+    await w.alepha.inject(BotRunner).settled();
 
     const [agentJob] = await w.repos.jobs.findMany({
       where: { projectId: { eq: w.projectId } },
@@ -476,7 +472,7 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
       "sigil_list",
       "chat_room_list",
       "chat_message_send",
-      "chat_agent_update",
+      "bot_update",
       "project_list",
       "account_list",
     ]) {
@@ -496,7 +492,7 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     });
     expect(outsideDeclared.result?.isError).toBe(true);
     expect(outsideDeclared.result?.content?.[0]?.text).toContain(
-      "not enabled for this chat agent",
+      "not enabled for this bot",
     );
 
     // Meanwhile, `@lore` (no `agent.tools` narrowing) sees allowed tools including
@@ -508,7 +504,7 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
       },
       { user: w.owner },
     );
-    await w.alepha.inject(ChatAgentRunner).settled();
+    await w.alepha.inject(BotRunner).settled();
 
     const allJobs = await w.repos.jobs.findMany({
       where: { projectId: { eq: w.projectId } },

@@ -23,18 +23,18 @@ import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { NotFoundError, ValidationError } from "alepha/server";
 
-import { type ChatAgent, chatAgents } from "../entities/chatAgents.ts";
+import { type Bot, bots } from "../entities/bots.ts";
 import type {
-  ChatAgentBody,
-  ChatAgentResource,
-  ChatAgentSource,
-} from "../schemas/chatAgentResourceSchema.ts";
-import { ChatAgentEngine } from "./ChatAgentEngine.ts";
-import { ChatAgentMemory } from "./ChatAgentMemory.ts";
+  BotBody,
+  BotResource,
+  BotSource,
+} from "../schemas/botResourceSchema.ts";
+import { BotEngine } from "./BotEngine.ts";
+import { BotMemory } from "./BotMemory.ts";
 import { ChatBuckets } from "./ChatBuckets.ts";
 
 /**
- * A project's chat agents (#E170, #Q4196): create, read, edit and delete,
+ * A project's bots (#E170, #Q4196): create, read, edit and delete,
  * and the handle and engine rules (#Q4891).
  *
  * A handle is what a message mentions: lowercase letters, digits and `-`, 2
@@ -43,13 +43,13 @@ import { ChatBuckets } from "./ChatBuckets.ts";
  * an agent's handle later loses to the agent, as with `@lore`.
  *
  * An agent may declare the tools it uses (#Q4430), each a name the
- * project's MCP tool surface has (`ChatAgentService.toolNames`): a typo is
+ * project's MCP tool surface has (`BotService.toolNames`): a typo is
  * refused when the agent is saved, not found out when a run offers nothing.
  *
- * Who may call what is the controller's (`chat:agent` for writes); this
+ * Who may call what is the controller's (`bot:manage` for writes); this
  * checks what a row may hold.
  */
-export class ChatAgentService {
+export class BotService {
   public static readonly HANDLE = /^[a-z0-9-]{2,32}$/;
 
   /**
@@ -61,15 +61,15 @@ export class ChatAgentService {
   public static readonly RESERVED = ["lore", "job"];
 
   protected readonly alepha = $inject(Alepha);
-  protected readonly agents = $repository(chatAgents);
+  protected readonly agents = $repository(bots);
   protected readonly projects = $repository(projects);
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly agentAccounts = $inject(AgentAccountService);
   protected readonly roster = $inject(ProjectRoster);
   protected readonly files = $inject(FileService);
   protected readonly dateTime = $inject(DateTimeProvider);
-  protected readonly memory = $inject(ChatAgentMemory);
-  protected readonly engine = $inject(ChatAgentEngine);
+  protected readonly memory = $inject(BotMemory);
+  protected readonly engine = $inject(BotEngine);
   protected readonly log = $logger();
 
   /**
@@ -109,7 +109,7 @@ export class ChatAgentService {
    * `lore` (when a host engine resolves) then the project's live agents: the
    * one list, read by the composer and the settings page alike.
    */
-  public async list(projectId: number): Promise<ChatAgentResource[]> {
+  public async list(projectId: number): Promise<BotResource[]> {
     const [project, own, hosts, accounts, hostEngine] = await Promise.all([
       this.projects.findOne({ where: { id: { eq: projectId } } }),
       this.agents.findMany({
@@ -120,10 +120,10 @@ export class ChatAgentService {
       this.agentAccounts.list(projectId),
       this.engine.of(projectId),
     ]);
-    const defaultSource = ChatAgentEngine.defaultSource(project?.repositoryUrl);
+    const defaultSource = BotEngine.defaultSource(project?.repositoryUrl);
     const hostSlugs = new Map(hosts.map((host) => [host.id, host.slug]));
     const accountNames = new Map(accounts.map((acc) => [acc.id, acc.name]));
-    const builtins: ChatAgentResource[] = hostEngine.ok
+    const builtins: BotResource[] = hostEngine.ok
       ? [
           {
             id: "lore",
@@ -151,10 +151,7 @@ export class ChatAgentService {
    * One live agent, its pre-prompt included: a playbook is no secret to the
    * members who read chat.
    */
-  public async get(
-    projectId: number,
-    agentId: string,
-  ): Promise<ChatAgentResource> {
+  public async get(projectId: number, agentId: string): Promise<BotResource> {
     const [agent, project, hosts, accounts] = await Promise.all([
       this.live(projectId, agentId),
       this.projects.findOne({ where: { id: { eq: projectId } } }),
@@ -165,7 +162,7 @@ export class ChatAgentService {
     return this.toResource(agent, true, shortIds, {
       hostSlugs: new Map(hosts.map((host) => [host.id, host.slug])),
       accountNames: new Map(accounts.map((acc) => [acc.id, acc.name])),
-      defaultSource: ChatAgentEngine.defaultSource(project?.repositoryUrl),
+      defaultSource: BotEngine.defaultSource(project?.repositoryUrl),
     });
   }
 
@@ -175,7 +172,7 @@ export class ChatAgentService {
    */
   protected async memoryShortIds(
     projectId: number,
-    agents: ChatAgent[],
+    agents: Bot[],
   ): Promise<Record<string, number>> {
     const ids = agents.flatMap((agent) =>
       agent.memoryFolioId ? [agent.memoryFolioId] : [],
@@ -184,7 +181,7 @@ export class ChatAgentService {
     try {
       return await this.memory.shortIds(projectId, ids);
     } catch (error) {
-      this.log.warn("Chat agents: memory folios could not be read", error);
+      this.log.warn("Bots: memory folios could not be read", error);
       return {};
     }
   }
@@ -212,8 +209,8 @@ export class ChatAgentService {
   public async create(
     projectId: number,
     user: UserAccountToken,
-    body: ChatAgentBody,
-  ): Promise<ChatAgentResource> {
+    body: BotBody,
+  ): Promise<BotResource> {
     const handle = await this.assertHandle(projectId, body.handle);
     const tools = this.assertTools(body.tools ?? []);
     if (body.avatar) await this.assertAvatar(body.avatar, user);
@@ -284,7 +281,7 @@ export class ChatAgentService {
     const memoryFolioId = await this.memory
       .create?.({ projectId, agentId: agent.id, name: agent.name, user })
       .catch((error: unknown) => {
-        this.log.warn("Chat agent: its memory folio was not created", error);
+        this.log.warn("Bot: its memory folio was not created", error);
         return undefined;
       });
     if (!memoryFolioId) return this.get(projectId, agent.id);
@@ -301,8 +298,8 @@ export class ChatAgentService {
     projectId: number,
     agentId: string,
     user: UserAccountToken,
-    body: Partial<ChatAgentBody>,
-  ): Promise<ChatAgentResource> {
+    body: Partial<BotBody>,
+  ): Promise<BotResource> {
     const agent = await this.live(projectId, agentId);
     const project = await this.projects.findOne({
       where: { id: { eq: projectId } },
@@ -482,15 +479,15 @@ export class ChatAgentService {
   }
 
   public toResource(
-    agent: ChatAgent,
+    agent: Bot,
     full = false,
     memoryShortIds: Record<string, number> = {},
     resolved?: {
       hostSlugs?: Map<string, string>;
       accountNames?: Map<string, string>;
-      defaultSource?: ChatAgentSource;
+      defaultSource?: BotSource;
     },
-  ): ChatAgentResource {
+  ): BotResource {
     const memoryShortId = agent.memoryFolioId
       ? memoryShortIds[agent.memoryFolioId]
       : undefined;
@@ -528,7 +525,7 @@ export class ChatAgentService {
     };
   }
 
-  protected async live(projectId: number, agentId: string): Promise<ChatAgent> {
+  protected async live(projectId: number, agentId: string): Promise<Bot> {
     const agent = await this.agents.findOne({
       where: {
         id: { eq: agentId },
@@ -598,7 +595,7 @@ export class ChatAgentService {
     if (!agentSupportsChat(account.agent)) {
       const name = agentSpecOf(account.agent)?.name ?? account.agent;
       throw refuse(
-        `Agent account "${account.name}" runs ${name}, which cannot hold a chat session: chat requires ${ChatAgentEngine.supportedAgentNames()}`,
+        `Agent account "${account.name}" runs ${name}, which cannot hold a chat session: chat requires ${BotEngine.supportedAgentNames()}`,
       );
     }
     if (host?.agents && !host.agents.includes(account.agent)) {
@@ -627,7 +624,7 @@ export class ChatAgentService {
     const spec = agentSpecOf(cli);
     if (!spec || !agentSupportsChat(cli)) {
       throw refuse(
-        `${spec?.name ?? cli} cannot hold a chat session: chat requires ${ChatAgentEngine.supportedAgentNames()}`,
+        `${spec?.name ?? cli} cannot hold a chat session: chat requires ${BotEngine.supportedAgentNames()}`,
       );
     }
     if (host?.agents && !host.agents.includes(cli)) {
@@ -647,7 +644,7 @@ export class ChatAgentService {
   }
 
   /**
-   * Validates a model id against the agent CLI the chat agent will run (#Q4891, #Q5418).
+   * Validates a model id against the agent CLI the bot will run (#Q4891, #Q5418).
    */
   protected async assertModel(
     projectId: number,
@@ -681,11 +678,11 @@ export class ChatAgentService {
    * resolves the default on create (#Q4891).
    */
   protected assertSource(
-    raw: ChatAgentSource | undefined,
+    raw: BotSource | undefined,
     repositoryUrl: string | undefined | null,
     applyDefault: boolean,
     repositoryProvider?: string | null,
-  ): ChatAgentSource | undefined {
+  ): BotSource | undefined {
     const hasRepo =
       jobRepositoryOf(repositoryUrl, { provider: repositoryProvider }) !==
       undefined;
@@ -694,7 +691,7 @@ export class ChatAgentService {
     }
     if ((raw as string) !== "read" && (raw as string) !== "none") {
       const message =
-        'Chat agents only support source "read" or "none", never "write"';
+        'Bots only support source "read" or "none", never "write"';
       throw new ValidationError(
         { part: "body", issues: [{ path: "/source", message }] },
         { message },
@@ -725,12 +722,12 @@ export class ChatAgentService {
         { part: "body", issues: [{ path: "/handle", message }] },
         { message },
       );
-    if (!ChatAgentService.HANDLE.test(handle)) {
+    if (!BotService.HANDLE.test(handle)) {
       throw refuse(
         "A handle is 2 to 32 lowercase letters, digits or dashes, like jarvis",
       );
     }
-    if (ChatAgentService.RESERVED.includes(handle)) {
+    if (BotService.RESERVED.includes(handle)) {
       throw refuse(`@${handle} is the built-in agent`);
     }
     const taken = await this.agents.findOne({

@@ -3,7 +3,7 @@ import { $module } from "alepha";
 
 import { ChatRouter } from "./app/ChatRouter.ts";
 import { ChatProjectLoader } from "./app/loaders/ChatProjectLoader.ts";
-import { ChatAgentUiRegistry } from "./app/services/ChatAgentUiRegistry.ts";
+import { BotUiRegistry } from "./app/services/BotUiRegistry.ts";
 import { ChatFeedHub } from "./app/services/ChatFeedHub.ts";
 import { ChatI18n } from "./app/services/ChatI18n.ts";
 import { ChatUnread } from "./app/services/ChatUnread.ts";
@@ -36,7 +36,7 @@ export const LoreChatWeb = $module({
     // once the app has started.
     alepha.with(ChatFeedHub);
     alepha.with(ChatUnread);
-    alepha.with(ChatAgentUiRegistry);
+    alepha.with(BotUiRegistry);
     alepha.with(ToolTrace);
     alepha.inject(ChatProjectLoader);
     alepha.inject(ChatShell);
@@ -54,11 +54,11 @@ export {
   type ConfirmTitle,
   type ConfirmVerb,
 } from "./app/components/assistantConfirmTitle.ts";
-export { default as ChatAgentAvatar } from "./app/components/ChatAgentAvatar.tsx";
+export { default as BotAvatar } from "./app/components/BotAvatar.tsx";
 export { ChatI18n } from "./app/services/ChatI18n.ts";
 export { ChatRouter } from "./app/ChatRouter.ts";
 export { useChatToolSummary } from "./app/hooks/useChatToolSummary.ts";
-export { ChatAgentUiRegistry } from "./app/services/ChatAgentUiRegistry.ts";
+export { BotUiRegistry } from "./app/services/BotUiRegistry.ts";
 export { ChatFeedHub } from "./app/services/ChatFeedHub.ts";
 export { ChatShell } from "./app/shell/ChatShell.ts";
 export { ToolTrace } from "./app/services/toolTrace.ts";

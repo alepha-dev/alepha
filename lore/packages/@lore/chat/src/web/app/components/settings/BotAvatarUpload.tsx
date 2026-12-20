@@ -197,7 +197,7 @@ export const BotAvatarUpload = (props: BotAvatarUploadProps) => {
     >
       <div
         ref={boxRef}
-        data-testid="chat-agent-avatar-box"
+        data-testid="bot-avatar-box"
         style={squareSize ? { width: squareSize } : undefined}
         className="relative aspect-square size-28 shrink-0 sm:aspect-auto sm:size-auto sm:min-h-28 sm:w-28 sm:flex-1"
         onDragOver={(event) => {
@@ -215,7 +215,7 @@ export const BotAvatarUpload = (props: BotAvatarUploadProps) => {
           accept="image/*"
           disabled={props.disabled || upload.loading}
           onChange={handleInputChange}
-          data-testid="chat-agent-avatar-input"
+          data-testid="bot-avatar-input"
           className="hidden"
         />
         <button
@@ -227,7 +227,7 @@ export const BotAvatarUpload = (props: BotAvatarUploadProps) => {
               ? tr("chat.bots.form.avatarReplace")
               : tr("chat.bots.form.avatarUpload")
           }
-          data-testid="chat-agent-avatar-trigger"
+          data-testid="bot-avatar-trigger"
           onClick={openPicker}
           className={cn(
             "group dark:bg-input/30 relative flex size-full cursor-pointer items-center justify-center overflow-hidden rounded-lg border bg-transparent transition-colors",
@@ -244,7 +244,7 @@ export const BotAvatarUpload = (props: BotAvatarUploadProps) => {
               <img
                 src={previewUrl}
                 alt={props.label}
-                data-testid="chat-agent-avatar-preview"
+                data-testid="bot-avatar-preview"
                 className="size-full object-cover"
               />
               <span
@@ -277,7 +277,7 @@ export const BotAvatarUpload = (props: BotAvatarUploadProps) => {
           <button
             type="button"
             data-slot="control-clear"
-            data-testid="chat-agent-avatar-remove"
+            data-testid="bot-avatar-remove"
             aria-label={tr("chat.bots.form.avatarRemove")}
             onClick={(event) => {
               event.stopPropagation();

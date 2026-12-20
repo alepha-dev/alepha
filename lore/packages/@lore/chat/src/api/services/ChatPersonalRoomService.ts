@@ -30,7 +30,7 @@ import {
   NotFoundError,
 } from "alepha/server";
 
-import { type ChatAgent, chatAgents } from "../entities/chatAgents.ts";
+import { type Bot, bots } from "../entities/bots.ts";
 import { chatMessages } from "../entities/chatMessages.ts";
 import { chatRoomMembers } from "../entities/chatRoomMembers.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
@@ -38,8 +38,8 @@ import { chatSessions } from "../entities/chatSessions.ts";
 import type { AssistantSessionResource } from "../schemas/assistantSessionResourceSchema.ts";
 import type { ChatMessageResource } from "../schemas/chatMessageResourceSchema.ts";
 import type { ChatMessageWake } from "../schemas/chatMessageWakeSchema.ts";
-import { ChatAgentEngine } from "./ChatAgentEngine.ts";
-import { ChatAgentRunner } from "./ChatAgentRunner.ts";
+import { BotEngine } from "./BotEngine.ts";
+import { BotRunner } from "./BotRunner.ts";
 import { ChatAskService } from "./ChatAskService.ts";
 import { ChatAudience } from "./ChatAudience.ts";
 import { ChatHostPreamble, type ChatPageContext } from "./ChatHostPreamble.ts";
@@ -111,7 +111,7 @@ export class ChatPersonalRoomService {
   protected readonly rooms = $repository(chatRooms);
   protected readonly members = $repository(chatRoomMembers);
   protected readonly messages = $repository(chatMessages);
-  protected readonly agents = $repository(chatAgents);
+  protected readonly agents = $repository(bots);
   protected readonly sessions = $repository(chatSessions);
   protected readonly hostJobRows = $repository(hostJobs);
   protected readonly machineRows = $repository(machines);
@@ -122,9 +122,9 @@ export class ChatPersonalRoomService {
   protected readonly roomService = $inject(ChatRoomService);
   protected readonly messageService = $inject(ChatMessageService);
   protected readonly parser = $inject(ChatMentionParser);
-  protected readonly engine = $inject(ChatAgentEngine);
+  protected readonly engine = $inject(BotEngine);
   protected readonly hostSessions = $inject(ChatHostSessions);
-  protected readonly runner = $inject(ChatAgentRunner);
+  protected readonly runner = $inject(BotRunner);
   protected readonly audience = $inject(ChatAudience);
   protected readonly live = $inject(ChatLive);
   protected readonly security = $inject(SecurityProvider);
@@ -217,7 +217,7 @@ export class ChatPersonalRoomService {
     projectId: number,
     userId: string,
     agentId?: string,
-    verifiedAgent?: ChatAgent,
+    verifiedAgent?: Bot,
   ): Promise<ChatRoom> {
     const agentKey = agentId ?? "lore";
     if (agentId && !verifiedAgent) {
@@ -740,7 +740,7 @@ export class ChatPersonalRoomService {
     );
 
     let room: ChatRoom;
-    let agentRow: ChatAgent | undefined;
+    let agentRow: Bot | undefined;
     const isNewRoom = !input.roomId;
     if (input.roomId) {
       room = await this.personalRoom(projectId, input.roomId, user.id);
@@ -1545,7 +1545,7 @@ export class ChatPersonalRoomService {
   protected async liveAgent(
     projectId: number,
     agentId: string,
-  ): Promise<ChatAgent | undefined> {
+  ): Promise<Bot | undefined> {
     const row = await this.agents.findOne({
       where: {
         id: { eq: agentId },

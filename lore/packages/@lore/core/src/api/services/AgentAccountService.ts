@@ -56,7 +56,7 @@ import { ProjectSecurityService } from "./ProjectSecurityService.ts";
  * marks `defaultFor: ["agent"]`, else the oldest usable one. A host agent
  * set as default (`projects.defaultAgent`, `<Agent> (host)`) wins wherever
  * a host agent can run; setting an account as default clears it, and
- * setting it keeps the account's mark, which chat agents still use.
+ * setting it keeps the account's mark, which bots still use.
  *
  * `projects.defaultAgentAccountId` is no longer how a default resolves. It
  * is still written beside the mark and cleared where it was, because one
@@ -353,7 +353,7 @@ export class AgentAccountService {
    * Makes a host-signed-in agent, `<Agent> (host)`, the project's default
    * (#Q4914): runs that name neither an account nor an agent take it on
    * their Agent host's own sign-in, and no account reads as the default.
-   * The account's `defaultFor` mark is kept: a chat agent, which runs on an
+   * The account's `defaultFor` mark is kept: a bot, which runs on an
    * account only, still takes that one rather than whichever is oldest.
    * `setDefault` on an account ends it.
    */

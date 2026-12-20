@@ -24,7 +24,7 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 
 import type { ChatRoomResource } from "../../../schemas/index.ts";
 import { clearLastRoomHistory } from "../hooks/useChatRooms.ts";
-import { ChatAgentUiRegistry } from "../services/ChatAgentUiRegistry.ts";
+import { BotUiRegistry } from "../services/BotUiRegistry.ts";
 import { ChatFeedHub } from "../services/ChatFeedHub.ts";
 import { ChatI18n } from "../services/ChatI18n.ts";
 import { ChatUnread } from "../services/ChatUnread.ts";
@@ -48,7 +48,7 @@ class FakeLinkProvider extends LinkProvider {
       getChatUnreadCounts: async () => ({ items: [] }),
       listChatRoomMembers: async () => ({ items: [], agents: [] }),
       listChatMessages: async () => ({ items: [], hasMore: false }),
-      listChatAgents: async () => ({ items: [], enabled: false, tools: [] }),
+      listBots: async () => ({ items: [], enabled: false, tools: [] }),
       getProjectUsers: async () => [],
       markChatRoomRead: async () => ({}),
     });
@@ -97,7 +97,7 @@ describe("ChatPage navigation (#Q5604)", () => {
       .with(MemberFeedHub)
       .with(ChatFeedHub)
       .with(ChatUnread)
-      .with(ChatAgentUiRegistry);
+      .with(BotUiRegistry);
     alepha.inject(I18n);
     alepha.inject(ChatI18n);
     await alepha.start();

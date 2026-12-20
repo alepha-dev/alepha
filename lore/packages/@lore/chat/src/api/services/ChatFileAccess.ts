@@ -3,7 +3,7 @@ import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 import { NotFoundError } from "alepha/server";
 
-import { chatAgents } from "../entities/chatAgents.ts";
+import { bots } from "../entities/bots.ts";
 import { chatMessages } from "../entities/chatMessages.ts";
 import { ChatBuckets } from "./ChatBuckets.ts";
 import { ChatRoomService } from "./ChatRoomService.ts";
@@ -19,7 +19,7 @@ import { ChatRoomService } from "./ChatRoomService.ts";
 export class ChatFileAccess {
   protected readonly messages = $repository(chatMessages);
   protected readonly rooms = $inject(ChatRoomService);
-  protected readonly agents = $repository(chatAgents);
+  protected readonly agents = $repository(bots);
 
   constructor() {
     // A bot's picture (#E170): any member of the project, a deleted bot's

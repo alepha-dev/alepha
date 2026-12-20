@@ -90,7 +90,7 @@ export default {
   "chat.room.panel.open": "Show room details",
   "chat.room.panel.close": "Close room details",
   "chat.room.people": "People",
-  "chat.room.agents": "Agents",
+  "chat.room.bots": "Bots",
   "chat.room.remove": "Remove",
   "chat.room.invite": "Invite a member",
   "chat.room.invite.submit": "Invite",

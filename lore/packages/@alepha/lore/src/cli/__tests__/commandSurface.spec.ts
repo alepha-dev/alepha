@@ -68,6 +68,7 @@ describe("the Lore CLI command surface", () => {
       "area",
       "artifacts",
       "attachments",
+      "bot",
       "channel",
       "chat",
       "ci",
@@ -171,7 +172,8 @@ describe("the Lore CLI command surface", () => {
       area: ["delete"],
       artifacts: ["push", "push-image", "list", "get"],
       attachments: ["push", "pull"],
-      chat: ["room", "message", "agent", "attachment"],
+      bot: ["list", "get", "create", "update", "delete"],
+      chat: ["room", "message", "attachment"],
       ci: [
         "pipelines",
         "runs",

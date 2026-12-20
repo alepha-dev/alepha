@@ -4,11 +4,11 @@ import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { BadRequestError, ForbiddenError } from "alepha/server";
 
-import { chatAgents } from "../entities/chatAgents.ts";
-import { ChatAgentMemory } from "./ChatAgentMemory.ts";
+import { bots } from "../entities/bots.ts";
+import { BotMemory } from "./BotMemory.ts";
 
 /**
- * A project chat agent's memory (#Q4612, #Q4897, #Q4899): a text folio named
+ * A project bot's memory (#Q4612, #Q4897, #Q4899): a text folio named
  * after the agent, in the project's `agents` directory, read into every
  * session preamble after its playbook and rewritten by `memory_update`.
  *
@@ -19,7 +19,7 @@ import { ChatAgentMemory } from "./ChatAgentMemory.ts";
  * set at job launch in #Q4895) may write its own agent's memory folio, never
  * taking an agent id from tool arguments.
  */
-export class ChatAgentMemoryService {
+export class BotMemoryService {
   /**
    * The directory memory folios live in, at the root of the folio tree.
    */
@@ -31,9 +31,9 @@ export class ChatAgentMemoryService {
   public static readonly CAP = 8000;
 
   protected readonly folios = $inject(AgentMemoryFolioPort);
-  protected readonly chatMemory = $inject(ChatAgentMemory);
+  protected readonly chatMemory = $inject(BotMemory);
   protected readonly keys = $inject(JobKeyService);
-  protected readonly agents = $repository(chatAgents);
+  protected readonly agents = $repository(bots);
 
   constructor() {
     this.chatMemory.create = (input) =>
@@ -66,15 +66,15 @@ export class ChatAgentMemoryService {
   ): Promise<string | undefined> {
     return this.folios.createInDirectory({
       projectId,
-      directory: ChatAgentMemoryService.DIRECTORY,
+      directory: BotMemoryService.DIRECTORY,
       title: name,
-      summary: `What the chat agent ${name} remembers between conversations: read into each of its runs, rewritten by it.`,
+      summary: `What the bot ${name} remembers between conversations: read into each of its runs, rewritten by it.`,
       user,
     });
   }
 
   /**
-   * Rewrites the memory of the project chat agent bound to the active chat
+   * Rewrites the memory of the project bot bound to the active chat
    * job key (`chatAgentId`), or (until #Q4899) an active in-process project
    * agent run. Refuses non-chat job keys, member tokens, and `@lore`.
    */
@@ -84,32 +84,32 @@ export class ChatAgentMemoryService {
   ): Promise<{ id: string; shortId: number; length: number }> {
     if (!user) {
       throw new ForbiddenError(
-        "memory_update requires an authenticated chat agent session.",
+        "memory_update requires an authenticated bot session.",
       );
     }
 
     const key = await this.keys.current();
     if (!key) {
       throw new ForbiddenError(
-        "memory_update is a chat agent's own: it runs only in a project chat agent's session, not with a member token.",
+        "memory_update is a bot's own: it runs only in a project bot's session, not with a member token.",
       );
     }
     if (!key.chatSessionId) {
       throw new ForbiddenError(
-        "memory_update is only available to a chat session, not a non-chat agent job.",
+        "memory_update is only available to a chat session, not a non-bot job.",
       );
     }
     if (!key.chatAgentId) {
       throw new ForbiddenError(
-        "memory_update is a chat agent's own: @lore has no memory folio.",
+        "memory_update is a bot's own: @lore has no memory folio.",
       );
     }
     const projectId = key.projectId;
     const agentId = key.chatAgentId;
 
-    if (content.length > ChatAgentMemoryService.CAP) {
+    if (content.length > BotMemoryService.CAP) {
       throw new BadRequestError(
-        `That memory is ${content.length} characters, past the ${ChatAgentMemoryService.CAP} it may hold. Compact it: merge what repeats, drop what matters least, and call memory_update again with the whole of it.`,
+        `That memory is ${content.length} characters, past the ${BotMemoryService.CAP} it may hold. Compact it: merge what repeats, drop what matters least, and call memory_update again with the whole of it.`,
       );
     }
 

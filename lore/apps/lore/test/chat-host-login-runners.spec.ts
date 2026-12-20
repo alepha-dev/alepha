@@ -1,7 +1,7 @@
 import {
-  ChatAgentController,
-  ChatAgentEngine,
-  ChatAgentService,
+  BotController,
+  BotEngine,
+  BotService,
   ChatAssistantController,
   ChatHostSessions,
   ChatMessageController,
@@ -40,13 +40,13 @@ describe("host-signed-in chat runners including Antigravity (#Q5418)", () => {
     await w.alepha.stop();
   });
 
-  it("supports Antigravity via zero-account fallback, defaultAgent, and ChatAgentService.available without accounts", async ({
+  it("supports Antigravity via zero-account fallback, defaultAgent, and BotService.available without accounts", async ({
     expect,
   }) => {
     expect(agentSupportsChat("antigravity")).toBe(true);
 
-    const engine = w.alepha.inject(ChatAgentEngine);
-    const agentService = w.alepha.inject(ChatAgentService);
+    const engine = w.alepha.inject(BotEngine);
+    const agentService = w.alepha.inject(BotService);
 
     // Host with signed-in Antigravity, zero project agent accounts.
     await setTestRunners(w.alepha, w.machineId, {
@@ -138,10 +138,10 @@ describe("host-signed-in chat runners including Antigravity (#Q5418)", () => {
     }
   });
 
-  it("creates a host-signed-in chat agent and runs an Antigravity ACP chat turn with usage folding", async ({
+  it("creates a host-signed-in bot and runs an Antigravity ACP chat turn with usage folding", async ({
     expect,
   }) => {
-    const agents = w.alepha.inject(ChatAgentController);
+    const agents = w.alepha.inject(BotController);
     const assistant = w.alepha.inject(ChatAssistantController);
     const messages = w.alepha.inject(ChatMessageController);
     const hostJobs = w.alepha.inject(HostJobService);
@@ -162,7 +162,7 @@ describe("host-signed-in chat runners including Antigravity (#Q5418)", () => {
       ],
     });
 
-    const bot = await agents.createChatAgent.run(
+    const bot = await agents.createBot.run(
       {
         params: { projectId: w.projectId },
         body: {

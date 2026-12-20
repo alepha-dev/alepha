@@ -1,5 +1,5 @@
-import { ChatAgentRunner, ChatRoomController } from "@lore/chat/api";
-import { ChatTools } from "@lore/chat/mcp";
+import { BotRunner, ChatRoomController } from "@lore/chat/api";
+import { BotTools, ChatTools } from "@lore/chat/mcp";
 import {
   AgentAccountService,
   HostJobService,
@@ -45,13 +45,14 @@ describe("chat tools", () => {
       );
     }
     const tools = ctx.alepha.inject(ChatTools);
+    const bots = ctx.alepha.inject(BotTools);
     // As the transport runs a tool: the caller is in the request context.
     const call = <R>(userId: string, fn: () => R): R =>
       ctx.alepha.context.run(() => {
         ctx.alepha.store.set(currentUserAtom, { id: userId, roles: ["user"] });
         return fn();
       });
-    return { ...ctx, project, owner, member, tools, call };
+    return { ...ctx, project, owner, member, tools, bots, call };
   };
 
   it("lists the rooms the caller can see, private ones only to their members", async ({
@@ -129,7 +130,7 @@ describe("chat tools", () => {
     expect(page.messages[0]?.body).toBe(long);
   });
 
-  it("creates, reads, edits and deletes an agent, as chat:agent only", async ({
+  it("creates, reads, edits and deletes a bot, as bot:manage only", async ({
     expect,
   }) => {
     const ctx = await boot();
@@ -144,7 +145,7 @@ describe("chat tools", () => {
 
     await expect(
       as(ctx.member.id).run(() =>
-        ctx.tools.chat_agent_create.execute({
+        ctx.bots.bot_create.execute({
           project: ctx.project.id,
           handle: "jarvis",
           name: "Jarvis",
@@ -152,7 +153,7 @@ describe("chat tools", () => {
       ),
     ).rejects.toThrow();
     const created = await owner.run(() =>
-      ctx.tools.chat_agent_create.execute({
+      ctx.bots.bot_create.execute({
         project: ctx.project.id,
         handle: "jarvis",
         name: "Jarvis",
@@ -171,7 +172,7 @@ describe("chat tools", () => {
     // the ones it has (#Q4430).
     await expect(
       owner.run(() =>
-        ctx.tools.chat_agent_update.execute({
+        ctx.bots.bot_update.execute({
           project: ctx.project.id,
           handle: "jarvis",
           tools: ["quest_lst"],
@@ -181,7 +182,7 @@ describe("chat tools", () => {
 
     // Every chat reader reads the playbook.
     const read = await as(ctx.member.id).run(() =>
-      ctx.tools.chat_agent_get.execute({
+      ctx.bots.bot_get.execute({
         project: ctx.project.id,
         handle: "@jarvis",
       }),
@@ -189,7 +190,7 @@ describe("chat tools", () => {
     expect(read.pre_prompt).toBe(playbook);
 
     const updated = await owner.run(() =>
-      ctx.tools.chat_agent_update.execute({
+      ctx.bots.bot_update.execute({
         project: ctx.project.id,
         handle: "jarvis",
         new_handle: "friday",
@@ -203,16 +204,16 @@ describe("chat tools", () => {
     expect(updated.tools).toBeUndefined();
 
     await owner.run(() =>
-      ctx.tools.chat_agent_delete.execute({
+      ctx.bots.bot_delete.execute({
         project: ctx.project.id,
         handle: "friday",
       }),
     );
     const listed = await owner.run(() =>
-      ctx.tools.chat_agent_list.execute({ project: ctx.project.id }),
+      ctx.bots.bot_list.execute({ project: ctx.project.id }),
     );
-    expect(listed).toMatchObject({ agents: [], enabled: false });
-    // The names an agent may declare, read with the agents.
+    expect(listed).toMatchObject({ bots: [], enabled: false });
+    // The names a bot may declare, read with the bots.
     expect(listed.tools).toContain("quest_get");
   });
 
@@ -258,6 +259,7 @@ describe("chat tools", () => {
       });
       await createTestMemberByProjectId(w.alepha, w.projectId, memberRow.id);
       const tools = w.alepha.inject(ChatTools);
+      const bots = w.alepha.inject(BotTools);
       const call = <R>(userId: string, fn: () => R): R =>
         w.alepha.context.run(() => {
           w.alepha.store.set(currentUserAtom, { id: userId, roles: ["user"] });
@@ -265,7 +267,7 @@ describe("chat tools", () => {
         });
 
       await call(w.owner.id, () =>
-        tools.chat_agent_create.execute({
+        bots.bot_create.execute({
           project: w.projectId,
           handle: "jarvis",
           name: "Jarvis",
@@ -279,7 +281,7 @@ describe("chat tools", () => {
           body: "@jarvis time to check",
         }),
       );
-      await w.alepha.inject(ChatAgentRunner).settled();
+      await w.alepha.inject(BotRunner).settled();
 
       const jobs = await w.repos.jobs.findMany({
         where: { projectId: { eq: w.projectId } },

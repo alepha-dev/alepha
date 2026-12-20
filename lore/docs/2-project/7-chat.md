@@ -124,7 +124,7 @@ answer:
   [What it can do](/lore/docs/agents-assistant#what-it-can-do)).
 
 A project can also define its own agents, each with a name, an avatar, a
-playbook and a model: see [Chat agents](/lore/docs/project-chat-agents).
+playbook and a model: see [Bots](/lore/docs/project-bots).
 
 To ask Lore something on your own, about the page you are on, open the
 [Assistant](/lore/docs/agents-assistant) from the **Talk to Lore** agent button

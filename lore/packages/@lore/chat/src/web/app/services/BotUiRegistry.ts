@@ -11,7 +11,7 @@ import type { ComponentType } from "react";
  * gets the registered fallback card, else the framework's generic one, and
  * one with no label its name.
  */
-export class ChatAgentUiRegistry {
+export class BotUiRegistry {
   protected readonly cards = new Map<
     string,
     ComponentType<AiChatConfirmCardProps>

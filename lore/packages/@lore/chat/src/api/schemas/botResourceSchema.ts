@@ -1,18 +1,18 @@
 import { type Infer, z } from "alepha";
 
 /**
- * Source modes a chat agent may take (#E202, #Q4891): read-only repository at
- * `./src`, or none. Chat agents never take `write`.
+ * Source modes a bot may take (#E202, #Q4891): read-only repository at
+ * `./src`, or none. Bots never take `write`.
  */
-export const CHAT_AGENT_SOURCES = ["read", "none"] as const;
+export const BOT_SOURCES = ["read", "none"] as const;
 
-export type ChatAgentSource = (typeof CHAT_AGENT_SOURCES)[number];
+export type BotSource = (typeof BOT_SOURCES)[number];
 
 /**
- * A chat agent as the API answers it (#E170): the built-in `lore` (id and
+ * A bot as the API answers it (#E170): the built-in `lore` (id and
  * handle `lore`, `builtin`) or one of the project's own.
  */
-export const chatAgentResourceSchema = z.object({
+export const botResourceSchema = z.object({
   /**
    * The row's uuid, or the built-in's handle.
    */
@@ -47,7 +47,7 @@ export const chatAgentResourceSchema = z.object({
    * Source mode (`read` or `none`, #Q4891). Resolved by the default rule for
    * `@lore` and legacy rows without an explicit value.
    */
-  source: z.enum(CHAT_AGENT_SOURCES).optional(),
+  source: z.enum(BOT_SOURCES).optional(),
   /**
    * The tools it declares; absent means every tool the member who mentions
    * it may be offered.
@@ -67,12 +67,12 @@ export const chatAgentResourceSchema = z.object({
   prePrompt: z.text({ size: "rich" }).optional(),
 });
 
-export type ChatAgentResource = Infer<typeof chatAgentResourceSchema>;
+export type BotResource = Infer<typeof botResourceSchema>;
 
 /**
  * What creates an agent, and (every field optional) edits one.
  */
-export const chatAgentBodySchema = z.object({
+export const botBodySchema = z.object({
   handle: z.text({ maxLength: 32 }),
   name: z.text({ minLength: 1, maxLength: 60 }),
   /**
@@ -102,7 +102,7 @@ export const chatAgentBodySchema = z.object({
    * Source mode (`read` or `none`, #Q4891). Omitted on create defaults to
    * `read` when the project has a git repository, else `none`.
    */
-  source: z.enum(CHAT_AGENT_SOURCES).nullable().optional(),
+  source: z.enum(BOT_SOURCES).nullable().optional(),
   /**
    * The tools it uses, by name, so a run sends those definitions alone. An
    * empty list is every tool the member may be offered. A name the assistant
@@ -115,4 +115,4 @@ export const chatAgentBodySchema = z.object({
   prePrompt: z.text({ size: "rich" }).optional(),
 });
 
-export type ChatAgentBody = Infer<typeof chatAgentBodySchema>;
+export type BotBody = Infer<typeof botBodySchema>;

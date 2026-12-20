@@ -4,7 +4,7 @@ import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { ConflictError } from "alepha/server";
 
-import { chatAgents } from "../entities/chatAgents.ts";
+import { bots } from "../entities/bots.ts";
 import type { ChatMessage } from "../entities/chatMessages.ts";
 import type { ChatRoom } from "../entities/chatRooms.ts";
 import { ChatHostSessions } from "./ChatHostSessions.ts";
@@ -15,8 +15,8 @@ import { ChatPendingCallService } from "./ChatPendingCallService.ts";
  * every chat turn and confirmation-card decision runs on the project's Agent
  * host via {@link ChatHostSessions} and {@link ChatPendingCallService}.
  */
-export class ChatAgentRunner {
-  protected readonly agents = $repository(chatAgents);
+export class BotRunner {
+  protected readonly agents = $repository(bots);
   protected readonly background = $inject(BackgroundTaskProvider);
   protected readonly hostSessions = $inject(ChatHostSessions);
   protected readonly pendingCalls = $inject(ChatPendingCallService);

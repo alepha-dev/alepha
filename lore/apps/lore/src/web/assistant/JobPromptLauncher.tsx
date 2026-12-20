@@ -1,5 +1,5 @@
 import { Button, Input, useToast } from "@alepha/ui";
-import { ChatAgentAvatar } from "@lore/chat/web";
+import { BotAvatar } from "@lore/chat/web";
 import type { PromptResource } from "@lore/core/schemas";
 import { useRank } from "@lore/core/web";
 import type { PromptController } from "@lore/prompts/api";
@@ -135,7 +135,7 @@ const JobPromptLauncher = (props: JobPromptLauncherProps) => {
       <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-6 py-8 sm:px-8 sm:py-10">
         <div className="my-auto flex w-full flex-col gap-6">
           <div className="flex flex-col items-center gap-3 text-center">
-            <ChatAgentAvatar
+            <BotAvatar
               name={tr("assistant.job.title")}
               builtin="job"
               className="size-12 rounded-xl"

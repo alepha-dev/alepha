@@ -1,4 +1,4 @@
-import { ChatAgentUiRegistry } from "@lore/chat/web";
+import { BotUiRegistry } from "@lore/chat/web";
 import {
   canInProject,
   hasCapability,
@@ -36,7 +36,7 @@ import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
 export class LoreAssistantShell {
   protected readonly shell = $inject(ShellExtensionRegistry);
   protected readonly projectShell = $inject(ProjectShellRegistry);
-  protected readonly chatAgents = $inject(ChatAgentUiRegistry);
+  protected readonly bots = $inject(BotUiRegistry);
   protected readonly jobChildCards = $inject(JobChildCardRegistry);
 
   constructor() {
@@ -76,7 +76,7 @@ export class LoreAssistantShell {
     });
     // `@lore` in a chat room shows the dock's own tool labels and write
     // cards (#Q3956): drawn once, in the app, and lent to chat.
-    this.chatAgents.register({
+    this.bots.register({
       card: assistantConfirmCard,
       useToolLabel: useAssistantToolLabel,
     });

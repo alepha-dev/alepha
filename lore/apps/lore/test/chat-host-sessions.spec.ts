@@ -1,6 +1,6 @@
 import {
-  ChatAgentController,
-  ChatAgentRunner,
+  BotController,
+  BotRunner,
   ChatHostSessions,
   ChatMessageController,
   ChatRoomController,
@@ -112,7 +112,7 @@ describe("host-backed chat sessions (#Q4893)", () => {
         },
         { user },
       );
-    await w.alepha.inject(ChatAgentRunner).settled();
+    await w.alepha.inject(BotRunner).settled();
     return res.data;
   };
 
@@ -307,19 +307,17 @@ describe("host-backed chat sessions (#Q4893)", () => {
     const copilot = await addAccount("copilot-main", "github_token");
     const claude = await addAccount("claude-main", "subscription");
 
-    const { data: bot } = await w.alepha
-      .inject(ChatAgentController)
-      .createChatAgent.fetch(
-        {
-          params: { projectId: w.projectId },
-          body: {
-            handle: "copi",
-            name: "Copi",
-            agentAccount: copilot.name,
-          },
+    const { data: bot } = await w.alepha.inject(BotController).createBot.fetch(
+      {
+        params: { projectId: w.projectId },
+        body: {
+          handle: "copi",
+          name: "Copi",
+          agentAccount: copilot.name,
         },
-        { user: w.owner },
-      );
+      },
+      { user: w.owner },
+    );
 
     await sendMessage(generalRoomId, w.owner, "@copi hello acp");
     const s1 = (
@@ -364,9 +362,9 @@ describe("host-backed chat sessions (#Q4893)", () => {
     expect(ans.agentRun?.status).toBe("done");
 
     // Switch agent from Copilot to Claude -> sessionId and workspace reset!
-    await w.alepha.inject(ChatAgentController).updateChatAgent.fetch(
+    await w.alepha.inject(BotController).updateBot.fetch(
       {
-        params: { projectId: w.projectId, agentId: bot.id },
+        params: { projectId: w.projectId, botId: bot.id },
         body: { agentAccount: claude.name },
       },
       { user: w.owner },
@@ -400,9 +398,9 @@ describe("host-backed chat sessions (#Q4893)", () => {
     await pushStdout(s2.jobId!, [
       { type: "result", is_error: false, result: "done" },
     ]);
-    await w.alepha.inject(ChatAgentController).updateChatAgent.fetch(
+    await w.alepha.inject(BotController).updateBot.fetch(
       {
-        params: { projectId: w.projectId, agentId: bot.id },
+        params: { projectId: w.projectId, botId: bot.id },
         body: { host: "agent-2" },
       },
       { user: w.owner },
@@ -564,7 +562,7 @@ describe("host-backed chat sessions (#Q4893)", () => {
   it("leaves a mention as plain text and posts the refusal reason once when no engine is configured", async ({
     expect,
   }) => {
-    // No agent account added -> `ChatAgentEngine.of` returns `no_account`.
+    // No agent account added -> `BotEngine.of` returns `no_account`.
     const msg1 = await sendMessage(
       generalRoomId,
       w.owner,
@@ -606,7 +604,7 @@ describe("host-backed chat sessions (#Q4893)", () => {
         },
         { user: w.owner },
       );
-      await w.alepha.inject(ChatAgentRunner).settled();
+      await w.alepha.inject(BotRunner).settled();
       return res.data;
     };
 

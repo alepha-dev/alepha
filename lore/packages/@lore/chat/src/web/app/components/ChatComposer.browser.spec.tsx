@@ -114,7 +114,7 @@ describe("ChatComposer", () => {
     const option = screen.getByRole("option");
     expect(option.textContent).toContain("Jarvis");
     expect(
-      option.querySelector("[data-testid='chat-agent-initials']")?.textContent,
+      option.querySelector("[data-testid='bot-initials']")?.textContent,
     ).toBe("JA");
     // The built-in keeps its bot and its hint.
     type(input, "@lor");

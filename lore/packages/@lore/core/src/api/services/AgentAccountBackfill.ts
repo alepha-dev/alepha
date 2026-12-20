@@ -18,7 +18,7 @@ import { CredentialSealService } from "./CredentialSealService.ts";
  * epic #E206), so every reader of an agent account reads one table.
  *
  * - **Verbatim**: an account keeps its id and its exact name, so what names
- *   it keeps resolving with no translation: `chat_agents.agentAccountId`,
+ *   it keeps resolving with no translation: `bots.agentAccountId`,
  *   a job's `input.agentAccount.id`, `prompts.agentAccount` and
  *   `prompt_queue.agentAccount` (by name).
  * - **Re-sealed**: its secret is opened under the legacy label and sealed

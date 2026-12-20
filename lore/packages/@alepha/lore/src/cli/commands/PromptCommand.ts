@@ -351,7 +351,7 @@ export class PromptCommand {
           ["Trigger", it.on],
           ["Pinned", it.pins.join(", ")],
           ...(it.chatAgent
-            ? [["Chat agent", `@${it.chatAgent}`] as [string, string]]
+            ? [["Bot", `@${it.chatAgent}`] as [string, string]]
             : []),
           ["Chat skill", it.chatSkill === false ? "no" : "yes"],
           ["Enabled", it.enabled ? "yes" : "no"],
@@ -447,7 +447,7 @@ export class PromptCommand {
       chatAgent: z
         .text({
           description:
-            "The chat agent handle that posts this prompt's reply into a room arg; empty clears it back to lore.",
+            "The bot handle that posts this prompt's reply into a room arg; empty clears it back to lore.",
         })
         .optional(),
       ...LoreOutput.FLAGS,

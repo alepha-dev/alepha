@@ -185,8 +185,10 @@ export class LorePermissions {
     "usecase:validate",
     // Any room, any message (#E161).
     "chat:manage",
-    // A project's chat agents (#E170): create, edit and delete them.
-    "chat:agent",
+    // A project's bots (#E170): create, edit and delete them. Its own Core
+    // group since bots stopped being Chat's (#Q5697): `chat:agent` until
+    // then, rewritten by the `bots` migration.
+    "bot:manage",
   ];
 
   /**
@@ -268,7 +270,7 @@ export class LorePermissions {
 
   /**
    * Talking to the assistant at all (#Q4783): in the dock, with `@lore` in a
-   * room, or to a project's chat agent. Application scope, like
+   * room, or to a project's bot. Application scope, like
    * {@link projectCreate}: a realm role grants it (`user` and `admin` hold
    * it), never a project rank, so it sits in {@link OUT_OF_SCOPE}.
    */
@@ -814,13 +816,22 @@ export class LorePermissions {
     name: "manage",
     label: "permission.chat.manage",
   });
+
+  // ---------------------------------------------------------------------------
+  // Bots (#E170, #Q5697): a project's bots, `@lore` aside. Core, not Chat's:
+  // a bot answers in the assistant panel and Agents mode with Chat off, so no
+  // capability claims the group. Reading one is `project:read`.
+  // ---------------------------------------------------------------------------
+
   /**
-   * Create, edit and delete the project's chat agents (#E170). Mentioning
-   * one needs `chat:write` only.
+   * Create, edit and delete the project's bots (`chat:agent` until the bots
+   * left Chat). Mentioning one in a room needs `chat:write` only.
    */
-  chatAgent = $permission({
-    group: "chat",
-    name: "agent",
-    label: "permission.chat.agent",
+  botManage = $permission({
+    group: "bot",
+    name: "manage",
+    label: "permission.bot.manage",
+    groupLabel: "permission.group.bot",
+    groupOrder: 42,
   });
 }

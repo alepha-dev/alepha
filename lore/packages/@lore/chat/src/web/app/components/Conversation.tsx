@@ -41,7 +41,7 @@ import {
 } from "react";
 
 import type {
-  ChatAgentResource,
+  BotResource,
   ChatMessageResource,
   ChatReactionEmoji,
   ChatRoomResource,
@@ -95,10 +95,10 @@ export interface ConversationProps {
    */
   agentLabels: Record<string, string>;
   /**
-   * Project chat agents (`["chat-agents", projectId]`), used to populate
+   * Project bots (`["bots", projectId]`), used to populate
    * metadata on clickable bot profile cards (#Q5616).
    */
-  chatAgents?: ChatAgentResource[];
+  bots?: BotResource[];
   onUpload: (file: File) => Promise<ChatPendingFile | undefined>;
   /**
    * Who is typing in the room now, other than the reader.
@@ -374,7 +374,7 @@ const Conversation = (props: ConversationProps) => {
     const own = !!props.me && message.authorId === props.me;
     const pending = !!props.sending?.has(message.id);
     const botAgent = message.agent
-      ? props.chatAgents?.find((candidate) =>
+      ? props.bots?.find((candidate) =>
           message.agentId
             ? candidate.id === message.agentId
             : candidate.builtin || candidate.handle === message.agent,

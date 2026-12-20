@@ -7,7 +7,7 @@ import {
 } from "@lore/core/web";
 import { SquareTerminal } from "lucide-react";
 
-export interface ChatAgentAvatarProps {
+export interface BotAvatarProps {
   /**
    * The agent's name, whose initials are drawn when it has no picture.
    */
@@ -28,7 +28,7 @@ export interface ChatAgentAvatarProps {
 }
 
 /**
- * A chat agent's picture (#E170, #Q4198): its uploaded avatar, or its
+ * A bot's picture (#E170, #Q4198): its uploaded avatar, or its
  * initials on a colour of its own when it has none or it fails to load.
  * Served from the authenticated file route: an agent's picture is read with
  * `chat:read`.
@@ -37,7 +37,7 @@ export interface ChatAgentAvatarProps {
  * as decoration beside the name the row prints, so it is hidden from
  * assistive technology.
  */
-const ChatAgentAvatar = (props: ChatAgentAvatarProps) => {
+const BotAvatar = (props: BotAvatarProps) => {
   const box = cn(
     "@container flex shrink-0 items-center justify-center overflow-hidden rounded-[9px]",
     props.className ?? "size-[30px]",
@@ -47,7 +47,7 @@ const ChatAgentAvatar = (props: ChatAgentAvatarProps) => {
       <span
         aria-hidden
         className={cn(box, "bg-muted text-foreground border-border border")}
-        data-testid="chat-agent-avatar"
+        data-testid="bot-avatar"
         data-builtin="job"
       >
         <SquareTerminal className="size-[62%]" aria-hidden="true" />
@@ -62,7 +62,7 @@ const ChatAgentAvatar = (props: ChatAgentAvatarProps) => {
           "relative inline-flex shrink-0 items-center justify-center",
           props.className ?? "size-[30px]",
         )}
-        data-testid="chat-agent-avatar"
+        data-testid="bot-avatar"
         data-builtin
       >
         <LoreLogo className="size-full object-contain" />
@@ -73,13 +73,13 @@ const ChatAgentAvatar = (props: ChatAgentAvatarProps) => {
     // Core's agent avatar, the robot every agent with no icon of its own is
     // drawn as, a quest's agent assignee included (#Q4353).
     return (
-      <span className="contents" data-testid="chat-agent-avatar">
+      <span className="contents" data-testid="bot-avatar">
         <AgentAvatar className={props.className ?? "size-[30px]"} />
       </span>
     );
   }
   return (
-    <span className={box} data-testid="chat-agent-avatar">
+    <span className={box} data-testid="bot-avatar">
       <FileImage
         id={props.avatarId}
         alt=""
@@ -87,7 +87,7 @@ const ChatAgentAvatar = (props: ChatAgentAvatarProps) => {
         fallback={
           <span
             aria-hidden
-            data-testid="chat-agent-initials"
+            data-testid="bot-initials"
             className={cn(
               "flex size-full items-center justify-center text-[42cqw] leading-none font-semibold select-none",
               projectMonogramColor(props.name),
@@ -101,4 +101,4 @@ const ChatAgentAvatar = (props: ChatAgentAvatarProps) => {
   );
 };
 
-export default ChatAgentAvatar;
+export default BotAvatar;

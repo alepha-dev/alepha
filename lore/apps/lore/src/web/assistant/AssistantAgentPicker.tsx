@@ -9,7 +9,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@alepha/ui";
-import { ChatAgentAvatar } from "@lore/chat/web";
+import { BotAvatar } from "@lore/chat/web";
 import { useI18n } from "alepha/react/i18n";
 import { ChevronsUpDown } from "lucide-react";
 
@@ -30,7 +30,7 @@ export interface AssistantAgentPickerProps {
    */
   variant?: "icon" | "button";
   /**
-   * Show the built-in `Lore` bot and custom chat agents (default `true`).
+   * Show the built-in `Lore` bot and custom bots (default `true`).
    * Set `false` in `prompts`-only projects where `chat` is off (#E236).
    */
   showLore?: boolean;
@@ -43,7 +43,7 @@ export interface AssistantAgentPickerProps {
 
 /**
  * Who the assistant's panel talks to (#Q4827, #Q5610), in its header: Lore,
- * then the project's chat agents, each with its picture. Picking one starts a
+ * then the project's bots, each with its picture. Picking one starts a
  * new conversation with it.
  */
 const AssistantAgentPicker = (props: AssistantAgentPickerProps) => {
@@ -98,7 +98,7 @@ const AssistantAgentPicker = (props: AssistantAgentPickerProps) => {
               data-testid="assistant-agent-lore"
               className="gap-2"
             >
-              <ChatAgentAvatar
+              <BotAvatar
                 name={tr("assistant.title")}
                 builtin="lore"
                 className="size-4"
@@ -112,7 +112,7 @@ const AssistantAgentPicker = (props: AssistantAgentPickerProps) => {
               data-testid="assistant-agent-job"
               className="gap-2"
             >
-              <ChatAgentAvatar
+              <BotAvatar
                 name={tr("assistant.job.title")}
                 builtin="job"
                 className="size-4 rounded-[4px]"
@@ -128,7 +128,7 @@ const AssistantAgentPicker = (props: AssistantAgentPickerProps) => {
                 data-testid="assistant-agent-option"
                 className="gap-2"
               >
-                <ChatAgentAvatar
+                <BotAvatar
                   name={agent.name}
                   avatarId={agent.avatarId}
                   className="size-4 rounded-[4px]"

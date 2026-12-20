@@ -1,9 +1,4 @@
-import type {
-  ChatAgentController,
-  ChatAgentResource,
-  ChatMessageController,
-  ChatRoomController,
-} from "@lore/chat/api";
+import type { ChatMessageController, ChatRoomController } from "@lore/chat/api";
 import type { ProjectController } from "@lore/core/api";
 import { $inject, AlephaError, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
@@ -11,7 +6,6 @@ import { $client } from "alepha/server/links";
 import { FileSystemProvider } from "alepha/system";
 
 import { $projectFlag } from "../schemas/projectFlag.ts";
-import { AttachmentUploader } from "../services/AttachmentUploader.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
@@ -19,9 +13,8 @@ import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 /**
  * `lore chat` (#E161, #Q3933): a project's chat rooms from a terminal or a
  * script. The pairs of `chat_room_list`, `chat_message_list` and
- * `chat_message_send`, of `chat_attachment_get` (`lore chat attachment get`,
- * #Q5160), and since #E170 (#Q4200) of the `chat_agent_*` tools, `lore chat agent ...`, which also uploads an agent's avatar: MCP
- * carries no file.
+ * `chat_message_send`, and of `chat_attachment_get` (`lore chat attachment get`,
+ * #Q5160). A project's bots are `lore bot` (`BotCommand`).
  */
 export class ChatCommand {
   protected readonly client = $inject(LoreClientService);
@@ -31,11 +24,9 @@ export class ChatCommand {
   protected readonly messages = $client<ChatMessageController>(
     this.client.scope(),
   );
-  protected readonly agents = $client<ChatAgentController>(this.client.scope());
   protected readonly projectApi = $client<ProjectController>(
     this.client.scope(),
   );
-  protected readonly uploader = $inject(AttachmentUploader);
   protected readonly fs = $inject(FileSystemProvider);
 
   public readonly roomList = $command({
@@ -361,327 +352,10 @@ export class ChatCommand {
     },
   });
 
-  protected static readonly SOURCES = ["read", "none"] as const;
-
-  protected static readonly HANDLE_ARG = z.text({
-    title: "handle",
-    description: "The agent's handle: jarvis.",
-  });
-
-  protected static readonly AGENT_FLAGS = {
-    name: z.text({ description: "The display name: Jarvis." }).optional(),
-    "pre-prompt": z
-      .text({
-        size: "rich",
-        atFile: true,
-        description:
-          "The persona and its playbook, in Markdown: inline, @playbook.md for a file, or @- for stdin.",
-      })
-      .optional(),
-    host: z
-      .text({
-        description:
-          "Agent host slug or id; empty string goes back to the project default.",
-      })
-      .optional(),
-    "agent-account": z
-      .text({
-        description:
-          "Agent account name or id; empty string goes back to the project default.",
-      })
-      .optional(),
-    model: z
-      .text({
-        description:
-          "A model id; empty string goes back to the account agent's default.",
-      })
-      .optional(),
-    source: z
-      .enum(ChatCommand.SOURCES)
-      .describe(
-        "Source code access: read (read-only ./src) or none. Defaults to read when the project has a git repository, else none.",
-      )
-      .optional(),
-    tool: z
-      .array(z.text())
-      .describe(
-        "A tool it uses, repeated for each: a run then sends those definitions alone. REPLACES the whole list; '[]' is every tool the member may be offered. lore chat agent list --output json names them.",
-      )
-      .optional(),
-    avatar: z
-      .text({ description: "An image to upload as its avatar, 2 MB at most." })
-      .optional(),
-  };
-
-  public readonly agentList = $command({
-    name: "list",
-    description:
-      "The agents a message can mention here: lore and the project's own",
-    use: [$projectFlag()],
-    flags: z.object({ ...LoreOutput.FLAGS }),
-    handler: async ({ flags, print }) => {
-      const { projectId } = await this.projects.named(flags.project);
-      const page = await this.agents.listChatAgents({
-        params: { projectId },
-      });
-      const rows = page.items.map((agent) => this.toAgent(agent));
-      if (flags.output === "json") {
-        this.render.json(print, {
-          agents: rows,
-          enabled: page.enabled,
-          tools: page.tools,
-        });
-        return;
-      }
-      if (!page.enabled) {
-        print("AI is off on this Lore: no agent answers until it is on.");
-      }
-      this.render.list(
-        print,
-        rows.map((agent) => ({
-          handle: `@${agent.handle}`,
-          title: agent.name,
-          fields: [
-            agent.builtin ? "built-in" : (agent.model ?? "default model"),
-          ],
-        })),
-        undefined,
-        "No agent here.",
-      );
-    },
-  });
-
-  public readonly agentGet = $command({
-    name: "get",
-    description: "One agent, its persona and playbook included",
-    args: ChatCommand.HANDLE_ARG,
-    use: [$projectFlag()],
-    flags: z.object({ ...LoreOutput.FLAGS }),
-    handler: async ({ args, flags, print }) => {
-      const { projectId, agentId } = await this.resolveAgent(
-        args,
-        flags.project,
-      );
-      const agent = this.toAgent(
-        await this.agents.getChatAgent({ params: { projectId, agentId } }),
-      );
-      if (flags.output === "json") {
-        this.render.json(print, agent);
-        return;
-      }
-      print(`@${agent.handle}  ${agent.name}`);
-      print(`host: ${agent.host ?? "project default"}`);
-      print(`agent-account: ${agent.agent_account ?? "project default"}`);
-      print(`model: ${agent.model ?? "agent default"}`);
-      print(`source: ${agent.source ?? "default"}`);
-      print(
-        `tools: ${agent.tools?.join(", ") ?? "every tool the member may be offered"}`,
-      );
-      print("");
-      print(agent.pre_prompt ?? "");
-    },
-  });
-
-  public readonly agentCreate = $command({
-    name: "create",
-    description:
-      "Create an agent (needs chat:agent): its handle, name, playbook, model, tools and avatar",
-    use: [$projectFlag()],
-    flags: z.object({
-      handle: z.text({
-        description:
-          "What a message mentions: 2 to 32 lowercase letters, digits or dashes.",
-      }),
-      ...ChatCommand.AGENT_FLAGS,
-      name: z.text({ description: "The display name: Jarvis." }),
-      ...LoreOutput.FLAGS,
-    }),
-    handler: async ({ flags, print, root }) => {
-      const { projectId } = await this.projects.named(flags.project);
-      const avatar = flags.avatar
-        ? await this.upload(projectId, root, flags.avatar)
-        : undefined;
-      const agent = await this.agents.createChatAgent({
-        params: { projectId },
-        body: {
-          handle: flags.handle,
-          name: flags.name,
-          prePrompt: flags["pre-prompt"] ?? "",
-          ...(flags.host ? { host: flags.host } : {}),
-          ...(flags["agent-account"]
-            ? { agentAccount: flags["agent-account"] }
-            : {}),
-          ...(flags.model ? { model: flags.model } : {}),
-          ...(flags.source ? { source: flags.source } : {}),
-          ...(flags.tool ? { tools: flags.tool } : {}),
-          ...(avatar ? { avatar } : {}),
-        },
-      });
-      this.render.written(
-        print,
-        flags.output,
-        this.toAgent(agent),
-        `Created @${agent.handle}`,
-      );
-    },
-  });
-
-  public readonly agentUpdate = $command({
-    name: "update",
-    description:
-      "Edit an agent (needs chat:agent): only the flags given change",
-    args: ChatCommand.HANDLE_ARG,
-    use: [$projectFlag()],
-    flags: z.object({
-      "new-handle": z.text({ description: "Its new handle." }).optional(),
-      ...ChatCommand.AGENT_FLAGS,
-      "no-avatar": z
-        .boolean()
-        .describe("Remove its avatar: initials on a colour instead.")
-        .optional(),
-      ...LoreOutput.FLAGS,
-    }),
-    handler: async ({ args, flags, print, root }) => {
-      if (flags.avatar && flags["no-avatar"]) {
-        throw new AlephaError("Pass --avatar or --no-avatar, not both.");
-      }
-      const { projectId, agentId } = await this.resolveAgent(
-        args,
-        flags.project,
-      );
-      const avatar = flags.avatar
-        ? await this.upload(projectId, root, flags.avatar)
-        : flags["no-avatar"]
-          ? null
-          : undefined;
-      const agent = await this.agents.updateChatAgent({
-        params: { projectId, agentId },
-        body: {
-          ...(flags["new-handle"] ? { handle: flags["new-handle"] } : {}),
-          ...(flags.name ? { name: flags.name } : {}),
-          ...(flags["pre-prompt"] !== undefined
-            ? { prePrompt: flags["pre-prompt"] }
-            : {}),
-          ...(flags.host !== undefined
-            ? { host: flags.host.trim() ? flags.host : null }
-            : {}),
-          ...(flags["agent-account"] !== undefined
-            ? {
-                agentAccount: flags["agent-account"].trim()
-                  ? flags["agent-account"]
-                  : null,
-              }
-            : {}),
-          ...(flags.model !== undefined
-            ? { model: flags.model.trim() ? flags.model : null }
-            : {}),
-          ...(flags.source !== undefined ? { source: flags.source } : {}),
-          ...(flags.tool !== undefined ? { tools: flags.tool } : {}),
-          ...(avatar !== undefined ? { avatar } : {}),
-        },
-      });
-      this.render.written(
-        print,
-        flags.output,
-        this.toAgent(agent),
-        `Updated @${agent.handle}`,
-      );
-    },
-  });
-
-  public readonly agentDelete = $command({
-    name: "delete",
-    description:
-      "Delete an agent (needs chat:agent): its past answers stay, its handle is freed",
-    args: ChatCommand.HANDLE_ARG,
-    use: [$projectFlag()],
-    flags: z.object({ ...LoreOutput.FLAGS }),
-    handler: async ({ args, flags, print }) => {
-      const { projectId, agentId } = await this.resolveAgent(
-        args,
-        flags.project,
-      );
-      await this.agents.deleteChatAgent({ params: { projectId, agentId } });
-      this.render.written(
-        print,
-        flags.output,
-        { ok: true },
-        `Deleted @${args.replace(/^@/, "")}`,
-      );
-    },
-  });
-
-  protected toAgent(agent: ChatAgentResource) {
-    return {
-      handle: agent.handle,
-      name: agent.name,
-      builtin: agent.builtin,
-      ...(agent.hostId ? { host_id: agent.hostId } : {}),
-      ...(agent.hostSlug ? { host: agent.hostSlug } : {}),
-      ...(agent.agentAccountId
-        ? { agent_account_id: agent.agentAccountId }
-        : {}),
-      ...(agent.agentAccountName
-        ? { agent_account: agent.agentAccountName }
-        : {}),
-      ...(agent.model ? { model: agent.model } : {}),
-      ...(agent.source ? { source: agent.source } : {}),
-      avatar: !!agent.avatarId,
-      ...(agent.tools?.length ? { tools: agent.tools } : {}),
-      ...(agent.prePrompt !== undefined ? { pre_prompt: agent.prePrompt } : {}),
-    };
-  }
-
-  protected async upload(
-    projectId: number,
-    root: string,
-    path: string,
-  ): Promise<string> {
-    const { fileId } = await this.uploader.pushChatAgentAvatar({
-      projectId,
-      filePath: this.fs.resolve(root, path),
-    });
-    return fileId;
-  }
-
-  /**
-   * A project's own agent by its handle; the built-in lore is not one.
-   */
-  protected async resolveAgent(
-    handle: string,
-    project: string | undefined,
-  ): Promise<{ projectId: number; agentId: string }> {
-    const { projectId } = await this.projects.named(project);
-    const wanted = handle.replace(/^@/, "").toLowerCase();
-    const page = await this.agents.listChatAgents({ params: { projectId } });
-    const agent = page.items.find((it) => !it.builtin && it.handle === wanted);
-    if (!agent) {
-      throw new AlephaError(
-        `No agent @${wanted} in this project: lore chat agent list gives their handles.`,
-      );
-    }
-    return { projectId, agentId: agent.id };
-  }
-
-  public readonly agent = $command({
-    name: "agent",
-    description: "A project's chat agents: list, read, create, edit, delete",
-    children: [
-      this.agentList,
-      this.agentGet,
-      this.agentCreate,
-      this.agentUpdate,
-      this.agentDelete,
-    ],
-    handler: async ({ help }) => {
-      help();
-    },
-  });
-
   public readonly chat = $command({
     name: "chat",
-    description: "A project's chat: rooms, messages and agents",
-    children: [this.room, this.message, this.agent, this.attachment],
+    description: "A project's chat: rooms and messages",
+    children: [this.room, this.message, this.attachment],
     handler: async ({ help }) => {
       help();
     },

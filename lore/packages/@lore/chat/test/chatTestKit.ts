@@ -17,7 +17,7 @@ import { AlephaFake, FakeProvider } from "alepha/testing/faker";
 
 import {
   ChatLive,
-  chatAgents,
+  bots,
   chatMentions,
   chatMessages,
   chatReactions,
@@ -101,7 +101,7 @@ export class ChatRows {
   public readonly messages = $repository(chatMessages);
   public readonly mentions = $repository(chatMentions);
   public readonly reactions = $repository(chatReactions);
-  public readonly agents = $repository(chatAgents);
+  public readonly agents = $repository(bots);
   public readonly jobs = $repository(hostJobs);
 }
 

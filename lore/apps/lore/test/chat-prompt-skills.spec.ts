@@ -1,5 +1,5 @@
 import {
-  ChatAgentRunner,
+  BotRunner,
   ChatHostPreamble,
   ChatMessageController,
   ChatRoomService,
@@ -207,7 +207,7 @@ describe("prompts as chat skills and prompt_create from chat (#Q4901, #Q5093)", 
       },
       { user: w.owner },
     );
-    await w.alepha.inject(ChatAgentRunner).settled();
+    await w.alepha.inject(BotRunner).settled();
 
     const [chatJob] = await w.repos.jobs.findMany({
       where: { projectId: { eq: w.projectId } },
@@ -230,7 +230,7 @@ describe("prompts as chat skills and prompt_create from chat (#Q4901, #Q5093)", 
       source: "read",
     };
 
-    // 1. A chat agent is trusted: the prompt is saved at once, no card.
+    // 1. A bot is trusted: the prompt is saved at once, no card.
     const created = await w.mcp(chatKey, "prompt_create", createArgs);
     expect(created.result?.isError).not.toBe(true);
     expect(

@@ -1,5 +1,5 @@
 import {
-  ChatAgentController,
+  BotController,
   ChatAssistantController,
   ChatMessageController,
   ChatRoomController,
@@ -32,7 +32,7 @@ import {
 
 /**
  * Built-in `Job` bot and session-backed prompt runs (#E236, #Q5597):
- * - Reserves `"job"` in `ChatAgentService.RESERVED`.
+ * - Reserves `"job"` in `BotService.RESERVED`.
  * - Every `PromptRunService.run` and `AgentRunService.run` job creates a
  *   project-shared `Job` Agent Session room (`personalOf: null`, `agent: "job"`,
  *   `hostJobId`) excluded from Chat room lists and unreads, isolated from `Lore`.
@@ -88,9 +88,9 @@ describe("Job Agent Sessions (#E236, #Q5597)", () => {
   it("reserves the 'job' handle for the built-in Job bot", async ({
     expect,
   }) => {
-    const agents = w.alepha.inject(ChatAgentController);
+    const agents = w.alepha.inject(BotController);
     await expect(
-      agents.createChatAgent.run(
+      agents.createBot.run(
         {
           params: { projectId: w.projectId },
           body: { handle: "job", name: "My Job Bot", prePrompt: "Test" },

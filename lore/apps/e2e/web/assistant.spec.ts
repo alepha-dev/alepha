@@ -599,7 +599,7 @@ const apiCall = async <T>(
 };
 
 /**
- * Scripted machine for a host-backed chat agent turn (#E202, #Q4903):
+ * Scripted machine for a host-backed bot turn (#E202, #Q4903):
  * announces Claude Code with a chat lane, pulls the real `job-run` spec and
  * its minted chat job key, streams a Claude `tool_use` + `tool_result` +
  * `text_delta`, triggers a real server-held MCP confirmation card via
@@ -764,7 +764,7 @@ const playChatMachine = (
   });
 };
 
-test.describe("host-backed chat agent", () => {
+test.describe("host-backed bot", () => {
   test("creates an agent on a scripted host, streams a reply with a tool trace, and approves a held write card (#Q4903)", async ({
     page,
     baseURL,
@@ -830,16 +830,16 @@ test.describe("host-backed chat agent", () => {
       // Create `@ops` through Settings > Members > Bots.
       await page.goto(`/${project.slug}/settings/members/bots`);
       await page.waitForLoadState("networkidle");
-      await expect(page.getByTestId("chat-agents-ai-off")).toHaveCount(0);
+      await expect(page.getByTestId("bots-ai-off")).toHaveCount(0);
       await page.getByRole("button", { name: "New bot" }).click();
-      const form = page.getByTestId("chat-agent-form");
+      const form = page.getByTestId("bot-form");
       await expect(form).toBeVisible();
-      await form.getByTestId("chat-agent-handle").locator("input").fill("ops");
-      await form.getByTestId("chat-agent-name").locator("input").fill("Ops");
-      await form.getByTestId("chat-agent-save").click();
+      await form.getByTestId("bot-handle").locator("input").fill("ops");
+      await form.getByTestId("bot-name").locator("input").fill("Ops");
+      await form.getByTestId("bot-save").click();
       await expect(form).toBeHidden({ timeout: 15_000 });
       await expect(
-        page.locator('[data-testid="chat-agent-row"][data-handle="ops"]'),
+        page.locator('[data-testid="bot-row"][data-handle="ops"]'),
       ).toBeVisible();
 
       // Mention `@ops` in #general and observe streamed text, trace and card.
@@ -852,9 +852,7 @@ test.describe("host-backed chat agent", () => {
       await expect(page.getByText("Please confirm deleting it.")).toBeVisible({
         timeout: 30_000,
       });
-      await expect(page.getByTestId("chat-agent-trace")).toContainText(
-        "Read 1 quest",
-      );
+      await expect(page.getByTestId("bot-trace")).toContainText("Read 1 quest");
 
       const card = page.getByTestId("assistant-confirm");
       await expect(card).toBeVisible({ timeout: 30_000 });

@@ -1785,7 +1785,7 @@ describe("HostJobService", () => {
     const reading = [{ ...tools[0]!, messages: true }];
     await setTestRunners(w.alepha, w.machineId, { tools: reading });
     expect(w.service.pokeable(row, reading)).toBe(true);
-    // A chat agent's JSON run is read whole at its end: no poke.
+    // A bot's JSON run is read whole at its end: no poke.
     expect(
       w.service.pokeable(
         { ...row, input: { ...row.input, output: "json" } },

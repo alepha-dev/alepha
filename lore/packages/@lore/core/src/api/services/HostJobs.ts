@@ -265,7 +265,7 @@ export interface HostJobQueue {
   start(request: HostJobRequest): Promise<HostJobSummary>;
   get(jobId: string): Promise<HostJobSummary | undefined>;
   /**
-   * One stream of a job's log, whole (#Q4250): what a chat agent's answer
+   * One stream of a job's log, whole (#Q4250): what a bot's answer
    * is read from once its job ended. Nothing else reads an agent's output.
    */
   text(jobId: string, stream: "stdout" | "stderr"): Promise<string>;

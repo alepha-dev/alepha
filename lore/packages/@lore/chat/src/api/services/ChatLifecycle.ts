@@ -3,7 +3,7 @@ import { $hook, $inject } from "alepha";
 import { FileService } from "alepha/api/files";
 import { $repository, DatabaseProvider } from "alepha/orm";
 
-import { chatAgents } from "../entities/chatAgents.ts";
+import { bots } from "../entities/bots.ts";
 import { chatMentions } from "../entities/chatMentions.ts";
 import { chatMessages } from "../entities/chatMessages.ts";
 import { chatPendingCalls } from "../entities/chatPendingCalls.ts";
@@ -47,7 +47,7 @@ export class ChatLifecycle {
   protected readonly mentions = $repository(chatMentions);
   protected readonly reactions = $repository(chatReactions);
   protected readonly files = $inject(FileService);
-  protected readonly agents = $repository(chatAgents);
+  protected readonly agents = $repository(bots);
   protected readonly sessions = $repository(chatSessions);
   protected readonly pendingCalls = $repository(chatPendingCalls);
   protected readonly wakes = $repository(chatSessionWakes);

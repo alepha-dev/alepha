@@ -29,7 +29,7 @@ const machineParams = projectParamsSchema.extend({
  * through the action the page calls, so it answers the same `machine:*`
  * refusals.
  *
- * ⚠️ Every one of them is in `ChatToolPolicy.EXCLUDED`: a chat agent never
+ * ⚠️ Every one of them is in `ChatToolPolicy.EXCLUDED`: a bot never
  * enrols, upgrades, reconfigures or deletes a machine.
  */
 export class MachineTools {
@@ -305,7 +305,7 @@ export class MachineTools {
   machine_default = $tool({
     title: "Set the default machine",
     description:
-      "Make a machine the project holds or borrows its default: the one an agent job, a chat agent or a run takes when it names no machine. Refused for a machine that runs no jobs (no runners module). Needs machine:update.",
+      "Make a machine the project holds or borrows its default: the one an agent job, a bot or a run takes when it names no machine. Refused for a machine that runs no jobs (no runners module). Needs machine:update.",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: { params: machineParams, result: machineResourceSchema },
     handler: async ({ params }) =>

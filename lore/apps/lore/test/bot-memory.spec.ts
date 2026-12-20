@@ -1,11 +1,11 @@
 import {
-  ChatAgentController,
-  ChatAgentMemoryService,
-  ChatAgentRunner,
+  BotController,
+  BotMemoryService,
+  BotRunner,
   ChatMessageController,
   ChatRoomController,
 } from "@lore/chat/api";
-import { ChatMemoryTools } from "@lore/chat/mcp";
+import { BotMemoryTools } from "@lore/chat/mcp";
 import {
   AgentAccountService,
   HostJobService,
@@ -25,12 +25,12 @@ import {
 } from "./fixtures/automationWorld.ts";
 
 /**
- * A project chat agent's memory (#Q4612, #Q4897, #Q4899): a folio in the
+ * A project bot's memory (#Q4612, #Q4897, #Q4899): a folio in the
  * `agents` directory, created with the agent, read into every host session
  * preamble after its playbook, and rewritten by its own `memory_update` MCP
  * tool with no card, reaching that folio and no other.
  */
-describe("a chat agent's memory", () => {
+describe("a bot's memory", () => {
   let w: AutomationWorld | undefined;
 
   afterEach(async () => {
@@ -40,7 +40,7 @@ describe("a chat agent's memory", () => {
 
   const boot = async () => {
     w = await automationWorld({
-      APP_SECRET: "test-secret-for-chat-agent-memory-0123456789abcdef",
+      APP_SECRET: "test-secret-for-bot-memory-0123456789abcdef",
     });
     for (const key of ["remember", "chat"] as const) {
       await w.alepha.inject(ProjectCapabilityController).setCapability.run(
@@ -69,7 +69,7 @@ describe("a chat agent's memory", () => {
         name: "claude-main",
         agent: "claude",
         kind: "subscription",
-        secret: "sk-ant-oat01-chat-agent-memory-token-0123456789",
+        secret: "sk-ant-oat01-bot-memory-token-0123456789",
       },
       w.owner,
     );
@@ -80,9 +80,9 @@ describe("a chat agent's memory", () => {
         { user: w.owner },
       )
     ).data.items.find((it) => it.name === "general")!;
-    const agents = w.alepha.inject(ChatAgentController);
+    const agents = w.alepha.inject(BotController);
     const messages = w.alepha.inject(ChatMessageController);
-    const runner = w.alepha.inject(ChatAgentRunner);
+    const runner = w.alepha.inject(BotRunner);
     const folios = w.alepha.inject(FolioController);
     const history = w.alepha.inject(FolioHistoryService);
 
@@ -91,7 +91,7 @@ describe("a chat agent's memory", () => {
 
     const create = async (handle: string, name: string) =>
       (
-        await agents.createChatAgent.fetch(
+        await agents.createBot.fetch(
           {
             params: { projectId: w!.projectId },
             body: { handle, name, prePrompt: "Answer as a butler." },
@@ -157,7 +157,7 @@ describe("a chat agent's memory", () => {
     expect(jarvis.memoryFolioShortId).toBe(jarvisFolio.shortId);
     expect(friday.memoryFolioId).not.toBe(jarvisFolio.id);
     const listed = (
-      await ctx.agents.listChatAgents.fetch(
+      await ctx.agents.listBots.fetch(
         { params: { projectId: ctx.w.projectId } },
         { user: ctx.w.owner },
       )
@@ -244,7 +244,7 @@ describe("a chat agent's memory", () => {
       "@jarvis remember everything",
     );
     const res = await ctx.w.mcp(token, "memory_update", {
-      content: "x".repeat(ChatAgentMemoryService.CAP + 1),
+      content: "x".repeat(BotMemoryService.CAP + 1),
     });
     expect(res.result?.isError).toBe(true);
     expect((await ctx.readFolio(jarvis.memoryFolioId!)).content).toBe("");
@@ -257,11 +257,11 @@ describe("a chat agent's memory", () => {
     const jarvis = await ctx.create("jarvis", "Jarvis");
 
     const refused = await ctx.w.alepha
-      .inject(ChatMemoryTools)
+      .inject(BotMemoryTools)
       .memory_update.execute({ content: "Not a run." }, { data: ctx.w.owner })
       .catch((error: Error) => error);
     expect(refused).toBeInstanceOf(Error);
-    expect((refused as Error).message).toContain("chat agent's own");
+    expect((refused as Error).message).toContain("bot's own");
 
     const { token: loreToken } = await ctx.startTurn(
       ctx.general.id,
@@ -293,8 +293,8 @@ describe("a chat agent's memory", () => {
     });
     expect(res.result?.isError).not.toBe(true);
 
-    const updated = await ctx.agents.getChatAgent.run(
-      { params: { projectId: ctx.w.projectId, agentId: jarvis.id } },
+    const updated = await ctx.agents.getBot.run(
+      { params: { projectId: ctx.w.projectId, botId: jarvis.id } },
       { user: ctx.w.owner },
     );
     expect(updated.memoryFolioId).toBeDefined();

@@ -3,7 +3,7 @@
  *
  * Moves the chat excluded-tool table out of Alepha AI's `LoreAiToolset` into
  * `@lore/core` so `JobKeyService` enforces it authoritatively on `tools/call`
- * and hides excluded tools in `tools/list`, and `ChatAgentService.toolNames()`
+ * and hides excluded tools in `tools/list`, and `BotService.toolNames()`
  * derives selectable tools directly from the MCP registry minus `EXCLUDED`.
  *
  * Every exclusion states its reason so the policy stays reviewable.
@@ -32,19 +32,19 @@ export class ChatToolPolicy {
   public static readonly SETTINGS =
     "Turns a project's capabilities on and off, which widens or narrows what every rank may do: stays on Settings > Capabilities (#Q4727).";
   public static readonly MACHINE =
-    "Enrols, upgrades, reconfigures, lends or deletes a machine running Bay (#Q4951): a member does it on the Machines page, never a chat agent.";
+    "Enrols, upgrades, reconfigures, lends or deletes a machine running Bay (#Q4951): a member does it on the Machines page, never a bot.";
   public static readonly MERGE =
-    "Merges code or writes commit check statuses (#Q5444): Lore's lander or a member does that, never a chat agent.";
+    "Merges code or writes commit check statuses (#Q5444): Lore's lander or a member does that, never a bot.";
 
   /**
    * The project-agent-only memory rewrite tool (#Q4612, #Q4897): never shown
-   * outside a project chat agent's session, and always permitted for a project
+   * outside a project bot's session, and always permitted for a project
    * agent even when `agent.tools` narrows its other tools.
    */
   public static readonly MEMORY_TOOL = "memory_update";
 
   /**
-   * How a chat agent looks at a file the member attached to the message it
+   * How a bot looks at a file the member attached to the message it
    * answers (#Q5160): always permitted in a chat, even when `agent.tools`
    * narrows the agent's other tools, since the turn names the file and an
    * agent that cannot open it answers blind. It reads only a file of a room
@@ -86,11 +86,11 @@ export class ChatToolPolicy {
     app_instance_create: ChatToolPolicy.HOST,
     app_instance_delete: ChatToolPolicy.HOST,
     app_instance_update: ChatToolPolicy.HOST,
+    bot_create: ChatToolPolicy.AGENTS,
+    bot_delete: ChatToolPolicy.AGENTS,
+    bot_update: ChatToolPolicy.AGENTS,
     channel_delete: ChatToolPolicy.AGENTS,
     channel_update: ChatToolPolicy.AGENTS,
-    chat_agent_create: ChatToolPolicy.AGENTS,
-    chat_agent_delete: ChatToolPolicy.AGENTS,
-    chat_agent_update: ChatToolPolicy.AGENTS,
     chat_message_list: ChatToolPolicy.ROOM,
     chat_message_send: ChatToolPolicy.ROOM,
     chat_room_list: ChatToolPolicy.ROOM,
@@ -151,7 +151,7 @@ export class ChatToolPolicy {
    * on a confirmation card before it runs (#Q4896): a tool declaring
    * `destructiveHint: true`, a delete nobody can take back, and a tool of
    * {@link CONFIRM_WHEN_RUNNING} whose job is running (`jobStatus`, which the
-   * caller reads, #Q5795). Nothing else asks: a chat agent is trusted, under
+   * caller reads, #Q5795). Nothing else asks: a bot is trusted, under
    * its member's rank (#Q5093).
    */
   public static needsConfirmation(

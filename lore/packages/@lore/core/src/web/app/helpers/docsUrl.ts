@@ -27,7 +27,7 @@ const GUIDES = [
   "ship-cloudflare-token",
   "project-accounts",
   "project-dashboard",
-  "project-chat-agents",
+  "project-bots",
   "project-github",
   "plan-releases",
   "plan-personas",

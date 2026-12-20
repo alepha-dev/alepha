@@ -13,7 +13,7 @@ import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 
-import { chatAgents } from "../entities/chatAgents.ts";
+import { bots } from "../entities/bots.ts";
 import { chatMessages } from "../entities/chatMessages.ts";
 import { chatRoomMembers } from "../entities/chatRoomMembers.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
@@ -55,7 +55,7 @@ export class ChatPromptBridge implements ChatRoomPoster {
   protected readonly rooms = $repository(chatRooms);
   protected readonly members = $repository(chatRoomMembers);
   protected readonly messages = $repository(chatMessages);
-  protected readonly agents = $repository(chatAgents);
+  protected readonly agents = $repository(bots);
 
   constructor() {
     this.posts.register(this);

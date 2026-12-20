@@ -1,6 +1,6 @@
 import {
-  ChatAgentRunner,
-  ChatAgentService,
+  BotRunner,
+  BotService,
   ChatHostSessions,
   ChatMessageController,
   ChatPersonalRoomService,
@@ -143,7 +143,7 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     const runs = w.alepha.inject(PromptRunService);
     const rooms = w.alepha.inject(ChatRoomService);
     const messages = w.alepha.inject(ChatMessageController);
-    const agents = w.alepha.inject(ChatAgentService);
+    const agents = w.alepha.inject(BotService);
 
     const general = await rooms.ensureGeneral(w.projectId, w.owner.id);
     const ops = await agents.create(w.projectId, w.owner, {
@@ -230,7 +230,7 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
       },
       { user: w.owner },
     );
-    await w.alepha.inject(ChatAgentRunner).settled();
+    await w.alepha.inject(BotRunner).settled();
     await w.alepha.inject(ChatHostSessions).settled();
 
     const allJobs = await w.repos.jobs.findMany({

@@ -7,7 +7,7 @@ import { chatMessageResourceSchema } from "../schemas/chatMessageResourceSchema.
 import { chatReactionSchema } from "../schemas/chatReactionSchema.ts";
 import { chatRoomFileResourceSchema } from "../schemas/chatRoomFileResourceSchema.ts";
 import { chatRoomLinkResourceSchema } from "../schemas/chatRoomLinkResourceSchema.ts";
-import { ChatAgentRunner } from "../services/ChatAgentRunner.ts";
+import { BotRunner } from "../services/BotRunner.ts";
 import { ChatBuckets } from "../services/ChatBuckets.ts";
 import { ChatMessageService } from "../services/ChatMessageService.ts";
 import { ChatRoomInspectorService } from "../services/ChatRoomInspectorService.ts";
@@ -202,7 +202,7 @@ export class ChatMessageController {
     },
   });
 
-  decideChatAgentCall = $action({
+  decideBotCall = $action({
     method: "POST",
     path: "/projects/:projectId/chat/rooms/:roomId/messages/:messageId/decision",
     use: [this.ownsProject("chat:write")],
@@ -215,7 +215,7 @@ export class ChatMessageController {
     },
     handler: async ({ params, body, user }) => {
       await this.alepha
-        .inject(ChatAgentRunner)
+        .inject(BotRunner)
         .decide(
           params.projectId,
           params.roomId,

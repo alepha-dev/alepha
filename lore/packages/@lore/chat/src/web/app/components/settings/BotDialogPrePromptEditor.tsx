@@ -18,7 +18,7 @@ export interface BotDialogPrePromptEditorProps {
 const BotDialogPrePromptEditor = (props: BotDialogPrePromptEditorProps) => {
   const [mode, setMode] = useState<MarkdownEditorMode>("edit");
   return (
-    <div className="relative" data-testid="chat-agent-preprompt">
+    <div className="relative" data-testid="bot-preprompt">
       <MarkdownModeToggle
         mode={mode}
         onChange={setMode}

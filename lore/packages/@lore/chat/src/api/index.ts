@@ -1,16 +1,16 @@
 import { LoreCoreApi } from "@lore/core/api";
 import { $module } from "alepha";
 
-import { ChatAgentController } from "./controllers/ChatAgentController.ts";
+import { BotController } from "./controllers/BotController.ts";
 import { ChatAssistantController } from "./controllers/ChatAssistantController.ts";
 import { ChatMessageController } from "./controllers/ChatMessageController.ts";
 import { ChatRoomController } from "./controllers/ChatRoomController.ts";
 import { ChatRoomHooks } from "./hooks/ChatRoomHooks.ts";
-import { ChatAgentEngine } from "./services/ChatAgentEngine.ts";
-import { ChatAgentMemory } from "./services/ChatAgentMemory.ts";
-import { ChatAgentMemoryService } from "./services/ChatAgentMemoryService.ts";
-import { ChatAgentRunner } from "./services/ChatAgentRunner.ts";
-import { ChatAgentService } from "./services/ChatAgentService.ts";
+import { BotEngine } from "./services/BotEngine.ts";
+import { BotMemory } from "./services/BotMemory.ts";
+import { BotMemoryService } from "./services/BotMemoryService.ts";
+import { BotRunner } from "./services/BotRunner.ts";
+import { BotService } from "./services/BotService.ts";
 import { ChatAudience } from "./services/ChatAudience.ts";
 import { ChatAudits } from "./services/ChatAudits.ts";
 import { ChatBuckets } from "./services/ChatBuckets.ts";
@@ -67,20 +67,20 @@ export const LoreChatApi = $module({
     ChatRoomInspectorService,
     ChatMentionNotifier,
     ChatTyping,
-    ChatAgentMemory,
-    ChatAgentMemoryService,
-    ChatAgentEngine,
+    BotMemory,
+    BotMemoryService,
+    BotEngine,
     ChatHostPreamble,
     ChatStreamParser,
     ChatHostSessions,
     ChatPendingCallService,
-    ChatAgentService,
-    ChatAgentRunner,
+    BotService,
+    BotRunner,
     ChatPersonalRoomService,
     // Wakes of an Agents session (#Q5803).
     ChatSessionWakes,
     ChatMessageController,
-    ChatAgentController,
+    BotController,
     ChatAssistantController,
     // Room channels (#Q4052): registered on core's registry at boot.
     ChatChannelRooms,
@@ -91,12 +91,12 @@ export const LoreChatApi = $module({
   ],
 });
 
-export { ChatAgentController } from "./controllers/ChatAgentController.ts";
+export { BotController } from "./controllers/BotController.ts";
 export { ChatAudits } from "./services/ChatAudits.ts";
 export { ChatAssistantController } from "./controllers/ChatAssistantController.ts";
 export { ChatMessageController } from "./controllers/ChatMessageController.ts";
 export { ChatRoomController } from "./controllers/ChatRoomController.ts";
-export { type ChatAgent, chatAgents } from "./entities/chatAgents.ts";
+export { type Bot, bots } from "./entities/bots.ts";
 export { type ChatMention, chatMentions } from "./entities/chatMentions.ts";
 export { type ChatMessage, chatMessages } from "./entities/chatMessages.ts";
 export {
@@ -108,7 +108,7 @@ export { ChatBuckets } from "./services/ChatBuckets.ts";
 export { chatRoomMembers } from "./entities/chatRoomMembers.ts";
 export { type ChatRoom, chatRooms } from "./entities/chatRooms.ts";
 export { type ChatSession, chatSessions } from "./entities/chatSessions.ts";
-export { ChatAgentRunner } from "./services/ChatAgentRunner.ts";
+export { BotRunner } from "./services/BotRunner.ts";
 export {
   ChatHostPreamble,
   type ChatPageContext,
@@ -125,14 +125,14 @@ export {
   type ChatHostTarget,
 } from "./services/ChatHostSessions.ts";
 export {
-  ChatAgentEngine,
-  type ChatAgentEngineRefusal,
-  type ChatAgentEngineRefusalCode,
-  type ChatAgentEngineResolved,
-  type ChatAgentEngineResult,
-} from "./services/ChatAgentEngine.ts";
-export { ChatAgentMemory } from "./services/ChatAgentMemory.ts";
-export { ChatAgentMemoryService } from "./services/ChatAgentMemoryService.ts";
+  BotEngine,
+  type BotEngineRefusal,
+  type BotEngineRefusalCode,
+  type BotEngineResolved,
+  type BotEngineResult,
+} from "./services/BotEngine.ts";
+export { BotMemory } from "./services/BotMemory.ts";
+export { BotMemoryService } from "./services/BotMemoryService.ts";
 export {
   type AssistantConversationResource,
   type AssistantSendResult,
@@ -140,19 +140,19 @@ export {
   ChatPersonalRoomService,
 } from "./services/ChatPersonalRoomService.ts";
 export { ChatPromptBridge } from "./services/ChatPromptBridge.ts";
-export { ChatAgentService } from "./services/ChatAgentService.ts";
+export { BotService } from "./services/BotService.ts";
 export {
   type ChatMessageResource,
   chatMessageResourceSchema,
 } from "./schemas/chatMessageResourceSchema.ts";
 export {
-  CHAT_AGENT_SOURCES,
-  type ChatAgentBody,
-  type ChatAgentResource,
-  type ChatAgentSource,
-  chatAgentBodySchema,
-  chatAgentResourceSchema,
-} from "./schemas/chatAgentResourceSchema.ts";
+  BOT_SOURCES,
+  type BotBody,
+  type BotResource,
+  type BotSource,
+  botBodySchema,
+  botResourceSchema,
+} from "./schemas/botResourceSchema.ts";
 export { ChatAudience } from "./services/ChatAudience.ts";
 export { ChatLifecycle } from "./services/ChatLifecycle.ts";
 export { ChatLive } from "./services/ChatLive.ts";

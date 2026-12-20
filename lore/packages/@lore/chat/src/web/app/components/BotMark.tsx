@@ -2,7 +2,7 @@ import { cn } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 import { Bot } from "lucide-react";
 
-export interface ChatAgentMarkProps {
+export interface BotMarkProps {
   className?: string;
 }
 
@@ -11,7 +11,7 @@ export interface ChatAgentMarkProps {
  * name, quieter than the name and the time, where a violet "agent" pill
  * used to be. Named "Agent" for a screen reader and on hover.
  */
-const ChatAgentMark = (props: ChatAgentMarkProps) => {
+const BotMark = (props: BotMarkProps) => {
   const { tr } = useI18n();
   const label = tr("chat.bot.tag");
   return (
@@ -19,7 +19,7 @@ const ChatAgentMark = (props: ChatAgentMarkProps) => {
       role="img"
       aria-label={label}
       title={label}
-      data-testid="chat-agent-mark"
+      data-testid="bot-mark"
       className={cn(
         "text-muted-foreground inline-flex shrink-0 self-center",
         props.className,
@@ -30,4 +30,4 @@ const ChatAgentMark = (props: ChatAgentMarkProps) => {
   );
 };
 
-export default ChatAgentMark;
+export default BotMark;

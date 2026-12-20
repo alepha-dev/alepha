@@ -39,6 +39,8 @@ const ALWAYS_SHOWN = [
   "account",
   // Machines are Core (#E205): the TypeScript Bay's, they work with Ship off.
   "machine",
+  // Bots are Core (#Q5697): a member talks to them with Chat off.
+  "bot",
 ];
 
 /**

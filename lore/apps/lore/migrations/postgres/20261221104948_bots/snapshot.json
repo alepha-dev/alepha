@@ -1,0 +1,63 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "5981f5d6-7c27-4bb4-a5a1-7bc2adcd3cc8",
+  "prevIds": ["3126952f-2036-44b2-86ba-51355b5bb841"],
+  "footprints": [
+    {
+      "statementType": "rename_table",
+      "statementTarget": ["table", "public", "chat_agents"],
+      "writes": [
+        "s|tbl|public.chat_agents",
+        "n|tbl|public.chat_agents",
+        "n|rel|public.chat_agents",
+        "n|type|public.chat_agents",
+        "s|tbl|public.bots",
+        "n|tbl|public.bots",
+        "n|rel|public.bots",
+        "n|type|public.bots"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "bots",
+        "chat_agents_project_id_handle_idx"
+      ],
+      "writes": [
+        "s|idx|public.chat_agents_project_id_handle_idx",
+        "n|idx|public.chat_agents_project_id_handle_idx",
+        "n|rel|public.chat_agents_project_id_handle_idx",
+        "s|idx|public.bots_project_id_handle_idx",
+        "n|idx|public.bots_project_id_handle_idx",
+        "n|rel|public.bots_project_id_handle_idx"
+      ],
+      "reads": [
+        "e|tbl|public.bots",
+        "n|sch|public",
+        "e|col|public.bots.project_id",
+        "e|col|public.bots.handle"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "rename",
+      "key": "tables\u0000[\"public\",\"chat_agents\"]",
+      "set": {
+        "name": "bots"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"chat_agents_project_id_handle_idx\"]",
+      "set": {
+        "name": "bots_project_id_handle_idx"
+      }
+    }
+  ]
+}

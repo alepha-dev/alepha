@@ -451,8 +451,8 @@ export class QuestLandingService {
    * Mark landed (review 27): a member clears `landing` by hand, when the
    * work shipped another way or its branch was dropped and the work kept. A
    * quest: its `landingAt`. An epic: every landing quest of it, then the
-   * epic completes. The branch is left alone. Refused to job keys, a chat
-   * agent's included.
+   * epic completes. The branch is left alone. Refused to job keys, a bot's
+   * included.
    */
   async markLanded(
     target: { quest: Quest } | { epic: Epic },

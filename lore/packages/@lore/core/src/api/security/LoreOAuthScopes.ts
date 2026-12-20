@@ -73,6 +73,8 @@ export class LoreOAuthScopes {
     "requirement",
     // Chat (#E161).
     "chat",
+    // Bots (#E170, #Q5697): created and edited from the CLI and the MCP.
+    "bot",
     "error",
     "quality",
     "app",

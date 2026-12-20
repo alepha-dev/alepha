@@ -30,7 +30,7 @@ export class AgentHostController {
   /**
    * The project's machines that run jobs (#Q4225): its own and those lent
    * to it, each with what its jobs user has, the agent CLIs first.
-   * What `lore agent hosts`, `agent_hosts` and the chat agent dialog read.
+   * What `lore agent hosts`, `agent_hosts` and the bot dialog read.
    */
   listProjectAgentHosts = $action({
     use: [

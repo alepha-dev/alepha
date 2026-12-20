@@ -82,7 +82,7 @@ const GAPS: string[] = [];
  */
 const JOB_KEY_ONLY: Record<string, string> = {
   memory_update:
-    "Chat-agent job-key only; members edit an agent's memory folio directly via `lore folio update`.",
+    "Bot job-key only; members edit a bot's memory folio directly via `lore folio update`.",
   ci_run:
     "Active ak_lorejob_* write-lane job key only (#E231, #Q5509); spawns/promotes a child CI run inside the parent job's write slot. Members use `lore ci dispatch`.",
   ask: "A write job's key only (#Q5764): it pauses the job's run on a member's answer, which a member gives on the Ask card in Lore Agents.",
@@ -120,7 +120,7 @@ const POSITIONAL = new Set([
   // `lore code tree|cat|log|blame <path>` and `show <sha>` (#Q4139, #Q5379).
   "path",
   "sha",
-  // A chat agent, by what a message mentions (#E170).
+  // A bot, by what a message mentions (#E170).
   "handle",
   // `lore job poke <id> [message]` (#Q4456).
   "message",
@@ -208,8 +208,8 @@ const commandOf = (tool: string, all: any[]): any => {
     ALIASES[tool] ?? tool.replaceAll("_", " ")
   ).split(" ");
   const name = SUBJECTS[subject] ?? subject;
-  // Two subjects may share a word (`lore agent` and `lore chat agent`,
-  // #Q4225): the one that has the tool's first verb is the tool's.
+  // Two subjects may share a word (#Q4225): the one that has the tool's
+  // first verb is the tool's.
   const candidates = all.filter(
     (command) =>
       command.name === name && (verbs.length === 0 || command.hasChildren),

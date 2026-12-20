@@ -37,7 +37,7 @@ describe("resolveDirectoryBadge", () => {
     expect(resolveDirectoryBadge("ops")).toBe(Server);
   });
 
-  it("should badge the directory the chat agents remember in (#Q4612)", ({
+  it("should badge the directory the bots remember in (#Q4612)", ({
     expect,
   }) => {
     expect(resolveDirectoryBadge("agents")).toBe(Bot);

@@ -1,4 +1,4 @@
-import type { ChatAgentController } from "@lore/chat/api";
+import type { BotController } from "@lore/chat/api";
 import {
   canInProject,
   currentProjectAtom,
@@ -19,7 +19,7 @@ import {
 export const JOB_AGENT_ID = "job";
 
 /**
- * A project chat agent (or the built-in `Job` worker) the panel may talk to
+ * A project bot (or the built-in `Job` worker) the panel may talk to
  * (#Q4827, #E236).
  */
 export interface AssistantAgent {
@@ -44,7 +44,7 @@ export interface UseAssistantAgentsOptions {
 
 export interface UseAssistantAgents {
   /**
-   * The project's own custom chat agents, built-ins (`Lore` and `Job`) aside.
+   * The project's own custom bots, built-ins (`Lore` and `Job`) aside.
    */
   agents: AssistantAgent[];
   /**
@@ -54,7 +54,7 @@ export interface UseAssistantAgents {
   selected?: AssistantAgent;
   /**
    * The active agent id (`undefined` for Lore, `"job"` for Job, or a custom
-   * bot UUID), keeping the picked id while `listChatAgents` is still loading
+   * bot UUID), keeping the picked id while `listBots` is still loading
    * so direct URL reloads of a project-bot session do not briefly bounce to
    * Lore and wipe the loaded conversation (#Q5579).
    */
@@ -64,7 +64,7 @@ export interface UseAssistantAgents {
 
 /**
  * Who the assistant's panel talks to (#Q4827, #E236): Lore, Job (in Agents
- * mode when Prompts is on), or one of the project's chat agents, the pick
+ * mode when Prompts is on), or one of the project's bots, the pick
  * remembered per project in this browser.
  */
 export const useAssistantAgents = (
@@ -72,7 +72,7 @@ export const useAssistantAgents = (
 ): UseAssistantAgents => {
   const [project] = useStore(currentProjectAtom);
   const projectId = project?.id ?? 0;
-  const api = useClient<ChatAgentController>();
+  const api = useClient<BotController>();
   const botsCap = !!project && canInProject(project, "project:read");
   const chatAllowed = options?.chatAllowed ?? botsCap;
   const jobsAllowed =
@@ -83,11 +83,11 @@ export const useAssistantAgents = (
   const { data } = useQuery(
     {
       // The key chat's own reads use, so a saved agent refreshes both.
-      key: ["chat-agents", projectId],
+      key: ["bots", projectId],
       enabled: botsCap && projectId > 0,
       // A side read (#Q5153): in the page's batch it held the dashboard for
       // 478 ms, and the panel is closed when the page opens.
-      handler: () => api.listChatAgents({ params: { projectId } }, sideRead),
+      handler: () => api.listBots({ params: { projectId } }, sideRead),
     },
     [api, projectId, botsCap],
   );

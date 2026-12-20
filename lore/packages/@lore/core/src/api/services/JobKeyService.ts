@@ -172,7 +172,7 @@ export class JobKeyService {
 
   /**
    * The MCP tool call a chat job key is making now, past every check of
-   * {@link onToolCall}, or `undefined` outside one (#Q5093). A chat agent is
+   * {@link onToolCall}, or `undefined` outside one (#Q5093). A bot is
    * trusted to start what a member could (a prompt run, a workflow, Land the
    * PR) under the member's own rights; the services that refuse every other
    * job key read this to tell the chat's call apart.
@@ -466,7 +466,7 @@ export class JobKeyService {
         };
       }
 
-      // A chat agent files feedback into another project as the member, the
+      // A bot files feedback into another project as the member, the
       // reporter's own gate deciding (#Q4631, #Q5093): the one call a chat
       // key makes outside its room's project.
       if (!(key.chatSessionId && name === "feedback_submit")) {
@@ -517,7 +517,7 @@ export class JobKeyService {
       }
       if (name === ChatToolPolicy.MEMORY_TOOL && !key.chatAgentId) {
         throw new ForbiddenError(
-          "memory_update is only available to a project chat agent",
+          "memory_update is only available to a project bot",
         );
       }
       if (
@@ -526,9 +526,7 @@ export class JobKeyService {
         name !== ChatToolPolicy.ATTACHMENT_TOOL &&
         !key.allowedTools.includes(name)
       ) {
-        throw new ForbiddenError(
-          `Tool '${name}' is not enabled for this chat agent`,
-        );
+        throw new ForbiddenError(`Tool '${name}' is not enabled for this bot`);
       }
     }
     const named = this.numberOf(args);

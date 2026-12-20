@@ -7,11 +7,11 @@ import { useI18n } from "alepha/react/i18n";
 import { Loader2 } from "lucide-react";
 
 import type { ChatMessageResource } from "../../../schemas/index.ts";
-import { ChatAgentUiRegistry } from "../services/ChatAgentUiRegistry.ts";
+import { BotUiRegistry } from "../services/BotUiRegistry.ts";
 import AssistantWriteCard from "./AssistantWriteCard.tsx";
-import ChatAgentTrace from "./ChatAgentTrace.tsx";
+import BotTrace from "./BotTrace.tsx";
 
-export interface ChatAgentAnswerProps {
+export interface BotAnswerProps {
   message: ChatMessageResource;
   me?: string;
   /**
@@ -39,9 +39,9 @@ export interface ChatAgentAnswerProps {
  * Everyone sees the card; only the member who asked can press it. The
  * server refuses anyone else too: the buttons are a courtesy, not the rule.
  */
-const ChatAgentAnswer = (props: ChatAgentAnswerProps) => {
+const BotAnswer = (props: BotAnswerProps) => {
   const { tr } = useI18n();
-  const registry = useInject(ChatAgentUiRegistry);
+  const registry = useInject(BotUiRegistry);
   const useToolLabel = registry.toolLabelHook();
   const labelOf = useToolLabel();
   const run = props.message.agentRun;
@@ -67,7 +67,7 @@ const ChatAgentAnswer = (props: ChatAgentAnswerProps) => {
 
   if (props.part === "trace") {
     return (
-      <ChatAgentTrace
+      <BotTrace
         tools={tools}
         busy={run.status === "running" && !props.message.body}
         startedAt={run.startedAt}
@@ -85,14 +85,14 @@ const ChatAgentAnswer = (props: ChatAgentAnswerProps) => {
         tools.length === 0 && (
           <p
             className="text-muted-foreground flex items-center gap-1.5 text-sm"
-            data-testid="chat-agent-thinking"
+            data-testid="bot-thinking"
           >
             <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
             {tr("chat.bot.thinking")}
           </p>
         )}
       {run.status === "paused" && Card && (
-        <div className="mt-2 max-w-md" data-testid="chat-agent-card">
+        <div className="mt-2 max-w-md" data-testid="bot-card">
           <fieldset disabled={!mine || props.deciding} className="contents">
             <Card
               pending={{
@@ -117,4 +117,4 @@ const ChatAgentAnswer = (props: ChatAgentAnswerProps) => {
   );
 };
 
-export default ChatAgentAnswer;
+export default BotAnswer;

@@ -7,7 +7,7 @@ import {
 
 import { useChatToolSummary } from "../hooks/useChatToolSummary.ts";
 
-export interface ChatAgentTraceProps {
+export interface BotTraceProps {
   tools: ReadonlyArray<AiChatToolStep>;
   label: AiChatToolLabel;
   /**
@@ -38,11 +38,11 @@ export interface ChatAgentTraceProps {
  * reads as its linked line ("Filed a quest #Q12", #Q4611), once. Drawn by
  * `@alepha/ui`'s `AiChatToolTrace`, as the assistant panel's runs are (#Q4212).
  */
-const ChatAgentTrace = (props: ChatAgentTraceProps) => {
+const BotTrace = (props: BotTraceProps) => {
   const summary = useChatToolSummary();
   if (props.tools.length === 0) return null;
   return (
-    <div className="mt-px mb-0.5" data-testid="chat-agent-trace">
+    <div className="mt-px mb-0.5" data-testid="bot-trace">
       <AiChatToolTrace
         tools={props.tools}
         busy={props.busy}
@@ -57,4 +57,4 @@ const ChatAgentTrace = (props: ChatAgentTraceProps) => {
   );
 };
 
-export default ChatAgentTrace;
+export default BotTrace;

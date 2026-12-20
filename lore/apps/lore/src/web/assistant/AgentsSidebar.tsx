@@ -14,7 +14,7 @@ import {
   useSidebar,
 } from "@alepha/ui";
 import type { ChatAssistantController } from "@lore/chat/api";
-import { ChatAgentAvatar } from "@lore/chat/web";
+import { BotAvatar } from "@lore/chat/web";
 import { canInProject, currentProjectAtom } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import {
@@ -968,7 +968,7 @@ const AgentsSidebar = () => {
               data-testid="assistant-agent-static"
               className="flex h-8 items-center gap-2 px-2"
             >
-              <ChatAgentAvatar
+              <BotAvatar
                 name={agentName}
                 avatarId={selectedAgent?.avatarId}
                 builtin={
