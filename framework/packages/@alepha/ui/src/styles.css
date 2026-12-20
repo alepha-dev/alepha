@@ -866,8 +866,9 @@
 }
 
 /* ────────────────────────────────────────────────────────────────────────
- * Tiled sidebar (`AppShell navStyle="tiles"`): tinted icon squircle tiles,
- * elevated active pill, hairline band dividers, and semantic badge pills.
+ * Tiled sidebar (`AppShell navStyle="tiles"`): outlined icon squircle tiles
+ * with a faint band tint, elevated active pill, groups set apart by their
+ * padding alone (no hairline, #Q5782), and semantic badge pills.
  * ──────────────────────────────────────────────────────────────────────── */
 
 [data-nav-style="tiles"] [data-slot="sidebar-group"] {
@@ -881,13 +882,6 @@
   --nav-tone-warning: var(--warning-text);
   --nav-tone-info: var(--chart-1);
   --nav-tone-danger: var(--danger-text);
-}
-
-[data-nav-style="tiles"]
-  [data-slot="sidebar-group"]
-  + [data-slot="sidebar-group"] {
-  border-top: 1px solid
-    color-mix(in oklch, var(--sidebar-border) 55%, transparent);
 }
 
 [data-nav-style="tiles"] [data-slot="sidebar-menu"] {
@@ -943,14 +937,22 @@
   height: 1.75rem;
 }
 
+/*
+ * At rest a tile is carried by a neutral 1px inset outline (the sidebar's
+ * border colour, never the band tone), and its band tint steps back to a
+ * faint fill you notice only beside a tile of another band (#Q5782). The
+ * icon keeps the band tone. #Q5528 removed an inset border that sat on a 15%
+ * fill; this one replaces the fill as what draws the tile.
+ */
 [data-slot="sidebar-nav-tile"] {
   --tile-tone: var(--nav-tone-primary);
   color: var(--tile-tone);
-  background-color: color-mix(in oklch, var(--tile-tone) 12%, transparent);
+  background-color: color-mix(in oklch, var(--tile-tone) 7%, transparent);
+  box-shadow: inset 0 0 0 1px var(--sidebar-border);
 }
 
 .dark [data-slot="sidebar-nav-tile"] {
-  background-color: color-mix(in oklch, var(--tile-tone) 15%, transparent);
+  background-color: color-mix(in oklch, var(--tile-tone) 8%, transparent);
 }
 
 [data-slot="sidebar-nav-tile"] > svg {
@@ -1034,9 +1036,11 @@
   --tile-tone: var(--nav-tone-neutral);
 }
 
-[data-slot="sidebar-nav-tile"][data-active] {
+[data-slot="sidebar-nav-tile"][data-active],
+.dark [data-slot="sidebar-nav-tile"][data-active] {
   background-color: var(--tile-tone);
   color: var(--nav-tone-active-fg);
+  box-shadow: none;
 }
 
 [data-slot="sidebar-menu-badge"][data-badge-tone] {

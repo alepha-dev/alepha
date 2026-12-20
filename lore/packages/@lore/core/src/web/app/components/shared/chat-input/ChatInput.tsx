@@ -554,7 +554,16 @@ const ChatInput = (props: ChatInputProps) => {
               )}
             >
               <span className="font-medium">/{command.name}</span>
-              <span className="text-muted-foreground truncate text-xs">
+              <span
+                className={cn(
+                  "truncate text-xs",
+                  // The hover fill under the active option leaves muted
+                  // text below the contrast threshold (#Q5782).
+                  index === active
+                    ? "text-foreground"
+                    : "text-muted-foreground",
+                )}
+              >
                 {command.description}
               </span>
             </div>
@@ -580,7 +589,16 @@ const ChatInput = (props: ChatInputProps) => {
               >
                 {candidate.icon}
                 <span className="font-medium">@{candidate.handle}</span>
-                <span className="text-muted-foreground truncate text-xs">
+                <span
+                  className={cn(
+                    "truncate text-xs",
+                    // The hover fill under the active option leaves muted
+                    // text below the contrast threshold (#Q5782).
+                    index === active
+                      ? "text-foreground"
+                      : "text-muted-foreground",
+                  )}
+                >
                   {props.mentions?.hint?.(candidate) ?? candidate.label}
                 </span>
               </div>
@@ -605,7 +623,16 @@ const ChatInput = (props: ChatInputProps) => {
                 <span className="font-mono text-xs font-medium">
                   #{item.ref}
                 </span>
-                <span className="text-muted-foreground truncate text-xs">
+                <span
+                  className={cn(
+                    "truncate text-xs",
+                    // The hover fill under the active option leaves muted
+                    // text below the contrast threshold (#Q5782).
+                    index === active
+                      ? "text-foreground"
+                      : "text-muted-foreground",
+                  )}
+                >
                   {item.title}
                 </span>
               </div>

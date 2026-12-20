@@ -3,12 +3,7 @@ import { useAlepha, useInject, useStore } from "alepha/react";
 import { useHead } from "alepha/react/head";
 import { useI18n } from "alepha/react/i18n";
 import { NestedView, useRouter, useRouterState } from "alepha/react/router";
-import {
-  type CSSProperties,
-  useEffect,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
 import { pageCrumbAtom } from "../../atoms/pageCrumbAtom.ts";
@@ -28,7 +23,6 @@ import { ProjectTrail } from "../../services/ProjectTrail.ts";
 import HeaderActions from "../shared/header/HeaderActions.tsx";
 import HeaderRepositoryButton from "../shared/header/HeaderRepositoryButton.tsx";
 import HeaderSearchButton from "../shared/header/HeaderSearchButton.tsx";
-import { projectAccentColor } from "../shared/projectMonogram.ts";
 import { useAtomsVersion } from "../shared/useAtomsVersion.ts";
 import {
   BAND_TONES,
@@ -264,15 +258,6 @@ const ProjectView = () => {
     ...nav,
     ...(settingsSections.length > 0 ? [{ items: settingsSections }] : []),
   ];
-  // Use the monogram hash hue only when the project has no uploaded icon;
-  // a custom logo falls back to the active theme's `--primary` so a green
-  // logo never gets a mismatched red/pink hash glow (#Q5513).
-  const sidebarStyle = project.icon
-    ? undefined
-    : ({
-        "--lore-project-glow": projectAccentColor(project.slug),
-      } as CSSProperties);
-
   const inSettings = activeMode.key === SETTINGS_MODE_KEY;
   const dashboardHref = router.path("projectDashboard", {
     params: { projectSlug },
@@ -410,8 +395,6 @@ const ProjectView = () => {
               // invisible over a light page.
               mainClassName="lore-page-dots"
               navStyle="tiles"
-              sidebarClassName="lore-project-sidebar"
-              sidebarStyle={sidebarStyle}
               brand={
                 <ProjectSwitcher
                   subtitle={headerSubtitle}

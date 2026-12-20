@@ -148,77 +148,10 @@
   }
 }
 
-/* ────────────────────────────────────────────────────────────────────────
- * Sidebar pattern — subtle dotted texture tinted with the active theme's
- * primary color. Uses mask-image so the SVG shape stays constant while
- * the fill follows `--primary`, giving each RPG theme its own mood.
- * ──────────────────────────────────────────────────────────────────────── */
-
-[data-sidebar="sidebar"]:not([data-mobile]),
-[data-slot="sidebar-wrapper"] {
-  position: relative;
-}
-
-body::before,
-[data-sidebar="sidebar"]:not([data-mobile])::before,
-[data-slot="sidebar-wrapper"]::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-color: var(--primary);
-  opacity: 0.05;
-  mask-image: url("data:image/svg+xml,%3Csvg width='16' height='16' viewBox='0 0 16 16' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0h2v2H0zm4 4h2v2H4zm4-4h2v2H8zm4 4h2v2h-2zm-8 4h2v2H4zm4 4h2v2H8zm-8 0h2v2H0zm8-4h2v2H8zm4 4h2v2h-2z' fill='black'/%3E%3C/svg%3E");
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg width='16' height='16' viewBox='0 0 16 16' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0h2v2H0zm4 4h2v2H4zm4-4h2v2H8zm4 4h2v2h-2zm-8 4h2v2H4zm4 4h2v2H8zm-8 0h2v2H0zm8-4h2v2H8zm4 4h2v2h-2z' fill='black'/%3E%3C/svg%3E");
-  mask-repeat: repeat;
-  -webkit-mask-repeat: repeat;
-}
-
-body::before {
-  position: fixed;
-  z-index: -1;
-}
-
-.dark body::before,
-.dark [data-sidebar="sidebar"]:not([data-mobile])::before,
-.dark [data-slot="sidebar-wrapper"]::before {
-  opacity: 0.06;
-}
-
-/* Soft radial top glow in the project sidebar, tinted from the project's
- * monogram hue (#Q5477). Sits at z-0 under the z-10 header/content/footer. */
-.lore-project-sidebar::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  top: 0;
-  height: 8.5rem;
-  z-index: 0;
-  pointer-events: none;
-  background: radial-gradient(
-    ellipse 95% 80% at 20% 0%,
-    color-mix(
-        in oklch,
-        var(--lore-project-glow, var(--primary)) 12%,
-        transparent
-      )
-      0%,
-    transparent 75%
-  );
-}
-
-.dark .lore-project-sidebar::after {
-  background: radial-gradient(
-    ellipse 95% 80% at 20% 0%,
-    color-mix(
-        in oklch,
-        var(--lore-project-glow, var(--primary)) 18%,
-        transparent
-      )
-      0%,
-    transparent 75%
-  );
-}
+/* The project shell is flat (#Q5782): no dotted texture behind the rail,
+ * the sidebar wrapper or the sidebar, and no top glow in the project
+ * sidebar. The body carried the same texture and lost it with them: pages
+ * that want dots say so with `.lore-page-dots`. */
 
 /* ────────────────────────────────────────────────────────────────────────
  * Heading typography.
@@ -1127,7 +1060,7 @@ body::before {
   pointer-events: none;
   background-color: var(--primary);
   /*
-   * Lower than the sidebar's 0.05: that texture is sparse dots, this one is
+   * Lower than the old sidebar dots' 0.05 (gone since #Q5782): those were sparse dots, this one is
    * continuous line work, so the same alpha carries noticeably more ink.
    */
   opacity: 0.045;

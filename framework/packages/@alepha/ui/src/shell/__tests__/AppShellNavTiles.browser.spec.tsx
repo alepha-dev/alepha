@@ -208,4 +208,40 @@ describe("AppShell navStyle tiles and footerNav", () => {
     const dotCss = css.slice(dotStart, dotStart + 400);
     expect(dotCss).toContain("background-color: var(--nav-tone-danger)");
   });
+
+  it("outlines resting tiles with a neutral inset and a faint band tint, keeps the current tile solid without an outline, and separates groups by spacing alone (#Q5782)", ({
+    expect,
+  }) => {
+    const css = readFileSync(
+      resolve(import.meta.dirname, "../../styles.css"),
+      "utf8",
+    );
+    const rule = (selector: string) => {
+      const start = css.indexOf(`\n${selector} {`);
+      expect(start, selector).toBeGreaterThan(-1);
+      return css.slice(start, css.indexOf("}", start));
+    };
+
+    const rest = rule('[data-slot="sidebar-nav-tile"]');
+    expect(rest).toContain("color: var(--tile-tone)");
+    expect(rest).toContain("box-shadow: inset 0 0 0 1px var(--sidebar-border)");
+    expect(rest).toContain("var(--tile-tone) 7%, transparent");
+    expect(rule('.dark [data-slot="sidebar-nav-tile"]')).toContain(
+      "var(--tile-tone) 8%, transparent",
+    );
+
+    const active = rule(
+      '[data-slot="sidebar-nav-tile"][data-active],\n.dark [data-slot="sidebar-nav-tile"][data-active]',
+    );
+    expect(active).toContain("background-color: var(--tile-tone)");
+    expect(active).toContain("color: var(--nav-tone-active-fg)");
+    expect(active).toContain("box-shadow: none");
+
+    expect(css).not.toMatch(
+      /\[data-slot="sidebar-group"\]\s*\+\s*\[data-slot="sidebar-group"\]/,
+    );
+    expect(
+      rule('[data-nav-style="tiles"] [data-slot="sidebar-group"]'),
+    ).toContain("padding-block: 0.4375rem");
+  });
 });

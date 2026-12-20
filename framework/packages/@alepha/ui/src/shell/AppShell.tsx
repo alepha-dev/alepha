@@ -117,8 +117,9 @@ export interface AppShellProps {
   /**
    * Visual treatment of sidebar navigation rows.
    * - `"default"`: plain icons with a left active indicator bar.
-   * - `"tiles"`: tinted icon squircle tiles that fill solid on the active item,
-   *   with semantic badge pills and hairline dividers between groups.
+   * - `"tiles"`: outlined icon squircle tiles with a faint tint that fill
+   *   solid on the active item, with semantic badge pills, groups set apart
+   *   by spacing alone.
    */
   navStyle?: "default" | "tiles";
   /**
