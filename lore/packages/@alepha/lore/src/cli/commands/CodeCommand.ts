@@ -222,13 +222,25 @@ export class CodeCommand {
     flags: z.object({
       ...CodeCommand.READ_FLAGS,
       page: z.integer().describe("The page, from 0").optional(),
+      limit: z
+        .integer()
+        .min(1)
+        .max(100)
+        .meta({ aliases: ["n"] })
+        .describe("Maximum number of commits to show (1-100). Defaults to 30.")
+        .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print, root }) => {
       await this.read(flags, root, async (target) => {
         const log = await this.browser.getCodeLog({
           params: target,
-          query: { ref: flags.ref, path: args, page: flags.page },
+          query: {
+            ref: flags.ref,
+            path: args,
+            page: flags.page,
+            limit: flags.limit,
+          },
         });
         if (flags.output === "json") {
           this.render.json(print, log);
@@ -244,7 +256,11 @@ export class CodeCommand {
             `${commit.sha.slice(0, 9)}  ${new Date(commit.committedAt * 1000).toISOString().slice(0, 10)}  ${commit.authorName}  ${commit.subject}${quests ? `  ${quests}` : ""}`,
           );
         }
-        if (log.more) print(`... more: --page ${log.page + 1}`);
+        if (log.more) {
+          const limitPart =
+            flags.limit !== undefined ? ` --limit ${flags.limit}` : "";
+          print(`... more: --page ${log.page + 1}${limitPart}`);
+        }
       });
     },
   });
