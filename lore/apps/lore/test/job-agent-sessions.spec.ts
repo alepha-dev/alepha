@@ -283,6 +283,32 @@ describe("Job Agent Sessions (#E236, #Q5597)", () => {
         },
       }),
       JSON.stringify({
+        type: "assistant",
+        message: {
+          content: [
+            {
+              type: "tool_use",
+              id: "tu_2",
+              name: "Bash",
+              input: { command: "yarn typecheck" },
+            },
+          ],
+        },
+      }),
+      JSON.stringify({
+        type: "user",
+        message: {
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: "tu_2",
+              is_error: true,
+              content: "Exit code 2\nsrc/a.ts(1,1): error TS2304",
+            },
+          ],
+        },
+      }),
+      JSON.stringify({
         type: "result",
         result: "Checked `#Q1` and `src/index.ts`: everything looks good.",
       }),
@@ -304,6 +330,14 @@ describe("Job Agent Sessions (#E236, #Q5597)", () => {
     expect(liveAnswer?.agentRun?.status).toBe("running");
     expect(liveAnswer?.agentRun?.tools?.[0]?.name).toBe("Read");
     expect(liveAnswer?.agentRun?.tools?.[0]?.state).toBe("done");
+    // The step's typed card is stored and read back (#Q5774).
+    expect(liveAnswer?.agentRun?.tools?.[1]?.card).toEqual({
+      type: "shell",
+      command: "yarn typecheck",
+      exitCode: 2,
+      outputTail: ["src/a.ts(1,1): error TS2304"],
+      outputLines: 1,
+    });
 
     await endTestJob(w.alepha, w.machineId, dispatched.commandId!, {
       status: "done",

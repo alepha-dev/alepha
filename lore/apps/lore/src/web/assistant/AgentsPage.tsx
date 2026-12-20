@@ -2,7 +2,7 @@ import { AiChatPanel } from "@alepha/ui/ai";
 import type { ChatAssistantController } from "@lore/chat/api";
 import type { AssistantSessionResource } from "@lore/chat/schemas";
 import type { HostJobController } from "@lore/core/api";
-import { HOST_JOB_CHANGED } from "@lore/core/schemas";
+import { HOST_JOB_CHANGED, type TraceStepCard } from "@lore/core/schemas";
 import {
   InlineTypedReferences,
   type JobChildCardStep,
@@ -262,6 +262,7 @@ const AgentsPage = (props: AgentsPageProps) => {
     effectiveSession?.hostJob?.id ?? effectiveSession?.jobId ?? "";
   const chatMessages = runtime?.chat.messages;
   const chatItems = runtime?.chat.items;
+  const chatJobIds = runtime?.chat.jobIdByMessageId;
   const hostJobIds = useMemo(() => {
     if (!isJobSession) return [];
     const ids = new Set<string>();
@@ -274,9 +275,25 @@ const AgentsPage = (props: AgentsPageProps) => {
   const toolSteps = useMemo<JobChildCardStep[]>(() => {
     if (!isJobSession) return [];
     const steps: JobChildCardStep[] = [];
+    // A tool line's id is `<message id>-tool-<n>` (`useAssistantChat`).
+    const jobIdOf = (itemId: string): string | undefined =>
+      chatJobIds?.[itemId.replace(/-tool-\d+$/, "")];
+    // A run of consecutive tool calls is one folded trace (`AiChatPanel`'s
+    // grouping): a message between two calls starts the next run.
+    let run = -1;
+    let inRun = false;
     for (const item of chatItems ?? []) {
-      if (item.role !== "tool" || !item.name) continue;
+      if (item.role !== "tool") {
+        inRun = false;
+        continue;
+      }
+      if (!inRun) {
+        run += 1;
+        inRun = true;
+      }
+      if (!item.name) continue;
       steps.push({
+        run,
         ...(item.stepId ? { id: item.stepId } : {}),
         name: item.name,
         state: item.running
@@ -290,10 +307,18 @@ const AgentsPage = (props: AgentsPageProps) => {
         ...(item.result !== undefined ? { result: item.result } : {}),
         ...(item.summary ? { summary: item.summary } : {}),
         ...(item.startedAt ? { startedAt: item.startedAt } : {}),
+        ...(item.kind ? { kind: item.kind } : {}),
+        ...(item.durationMs !== undefined
+          ? { durationMs: item.durationMs }
+          : {}),
+        ...(item.previewTruncated ? { previewTruncated: true } : {}),
+        ...(item.card ? { card: item.card as TraceStepCard } : {}),
+        ...(item.jobUrl ? { jobUrl: item.jobUrl } : {}),
+        ...(jobIdOf(item.id) ? { jobId: jobIdOf(item.id) } : {}),
       });
     }
     return steps;
-  }, [isJobSession, chatItems]);
+  }, [isJobSession, chatItems, chatJobIds]);
   const jobChildCards = useJobChildCards({
     projectId,
     projectSlug,

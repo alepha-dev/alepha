@@ -1,5 +1,9 @@
 import type { AiChatToolStep } from "@alepha/ui/ai";
-import { type JobChildCardContext, JobChildCardRegistry } from "@lore/core/web";
+import {
+  type JobChildCardContext,
+  JobChildCardRegistry,
+  type JobChildCardStep,
+} from "@lore/core/web";
 import { useInject } from "alepha/react";
 import { Fragment, type ReactNode } from "react";
 
@@ -28,7 +32,17 @@ export const useJobChildCards = (
     return { renderToolExtra: undefined, renderAfterItems: null };
   }
 
-  const renderToolExtra = (step: AiChatToolStep): ReactNode => {
+  // The trace hands back its own step, which knows no card: renderers get
+  // the session's step of the same id, with its kind, timing and card
+  // (#Q5774).
+  const stepsById = new Map<string, JobChildCardStep>();
+  for (const step of context.toolSteps) {
+    if (step.id) stepsById.set(step.id, step);
+  }
+
+  const renderToolExtra = (traceStep: AiChatToolStep): ReactNode => {
+    const step: JobChildCardStep =
+      (traceStep.id ? stepsById.get(traceStep.id) : undefined) ?? traceStep;
     const parts: ReactNode[] = [];
     for (const item of renderers) {
       const node = item.renderer.renderForStep(step);

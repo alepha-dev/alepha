@@ -400,6 +400,25 @@ export {
   traceContentText,
 } from "../api/schemas/traceStepNormalizer.ts";
 export {
+  type TraceCardHunk,
+  type TraceEditCard,
+  type TraceGitCard,
+  type TraceGitCommit,
+  type TraceLoreCard,
+  type TraceShellCard,
+  type TraceShellFields,
+  type TraceStepCard,
+  TraceStepCards,
+  type TraceTestFailure,
+  type TraceTestsCard,
+  type TraceTodoCard,
+  type TraceTodoItem,
+} from "../api/schemas/TraceStepCards.ts";
+export {
+  type TraceStepCardRecord,
+  traceStepCardSchema,
+} from "../api/schemas/traceStepCardSchema.ts";
+export {
   AGENT_ACCOUNT_AGENTS,
   AGENT_ACCOUNT_KIND_SPECS,
   AGENT_ACCOUNT_KINDS,

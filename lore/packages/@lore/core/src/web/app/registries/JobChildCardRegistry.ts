@@ -1,6 +1,9 @@
 import { AlephaError } from "alepha";
 import type { ReactNode } from "react";
 
+import type { TraceStepCard } from "../../../api/schemas/TraceStepCards.ts";
+import type { TraceStepKind } from "../../../api/schemas/traceStepNormalizer.ts";
+
 /**
  * One tool step passed to `JobChildCardRegistry` providers for anchoring
  * inline child cards directly beneath a matching tool call (e.g. `ci_run`).
@@ -13,6 +16,29 @@ export interface JobChildCardStep {
   result?: string;
   summary?: string;
   startedAt?: string;
+  kind?: TraceStepKind;
+  durationMs?: number;
+  /**
+   * The stored preview (`result`) is the cut head or tail of the output.
+   */
+  previewTruncated?: boolean;
+  /**
+   * The step's typed card payload (#E245, #Q5774), computed on the server
+   * for Claude Code steps: absent for an ACP harness, a tool without a
+   * card, or a step past the message's card budget, which keep their trace
+   * line.
+   */
+  card?: TraceStepCard;
+  jobUrl?: string;
+  /**
+   * The `host_jobs.id` of the turn that ran the step, when known.
+   */
+  jobId?: string;
+  /**
+   * The run of consecutive tool calls (one folded trace) the step belongs
+   * to, counted from 0 down the session.
+   */
+  run?: number;
 }
 
 /**

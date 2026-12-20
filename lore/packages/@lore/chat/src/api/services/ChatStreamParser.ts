@@ -6,6 +6,8 @@ import {
   summarizeChatToolCall,
   type TraceStepKind,
   traceContentText,
+  type TraceStepCard,
+  TraceStepCards,
 } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
@@ -28,6 +30,10 @@ export interface TurnToolStep {
   previewTruncated?: boolean;
   input?: Record<string, unknown>;
   summary?: string;
+  /**
+   * The step's typed card payload (#E245, #Q5774): Claude Code only.
+   */
+  card?: TraceStepCard;
 }
 
 export interface TurnStreamState {
@@ -68,8 +74,13 @@ export interface TurnParseResult {
 export class ChatStreamParser {
   protected readonly dateTime = $inject(DateTimeProvider);
 
+  /**
+   * The steps as `agentRun.tools` keeps them. Only a Job session keeps the
+   * cards (`withCards`, #Q5774): the job view draws them, a chat does not.
+   */
   public toStoredTools(
     tools: TurnToolStep[],
+    withCards = false,
   ): NonNullable<NonNullable<ChatMessage["agentRun"]>["tools"]> {
     const mapped = tools.map((tool) => ({
       ...(tool.id ? { id: tool.id.slice(0, 64) } : {}),
@@ -84,8 +95,9 @@ export class ChatStreamParser {
         ? { preview: tool.preview.slice(0, 1000) }
         : {}),
       ...(tool.previewTruncated ? { previewTruncated: true } : {}),
+      ...(withCards && tool.card ? { card: tool.card } : {}),
     }));
-    return applyTracePreviewBudget(mapped);
+    return TraceStepCards.applyBudget(applyTracePreviewBudget(mapped));
   }
 
   /**
@@ -175,6 +187,15 @@ export class ChatStreamParser {
           content: contentText,
         });
         if (summary) existing.summary = summary;
+        if (format === "claude") {
+          const card = TraceStepCards.build({
+            name: existing.rawName ?? existing.name,
+            input: existing.input,
+            result: resultContent,
+            isError: nextState === "failed",
+          });
+          if (card) existing.card = card;
+        }
       } else {
         if (state.text.trim().length > 0) {
           state.needsParagraphBreak = true;
@@ -194,6 +215,15 @@ export class ChatStreamParser {
           input,
           content: contentText,
         });
+        const card =
+          format === "claude"
+            ? TraceStepCards.build({
+                name: rawName || cleanName,
+                input,
+                result: resultContent,
+                isError: nextState === "failed",
+              })
+            : undefined;
         const step: TurnToolStep = {
           id: id || `tool-${state.tools.length}`,
           name: cleanName,
@@ -212,6 +242,7 @@ export class ChatStreamParser {
           ...(normalized.previewTruncated ? { previewTruncated: true } : {}),
           ...(input ? { input } : {}),
           ...(summary ? { summary } : {}),
+          ...(card ? { card } : {}),
         };
         state.tools.push(step);
       }
@@ -340,6 +371,13 @@ export class ChatStreamParser {
                   delete target.previewTruncated;
                 }
               }
+              const card = TraceStepCards.build({
+                name: target.rawName ?? target.name,
+                input: target.input,
+                result: block.content,
+                isError: isErr,
+              });
+              if (card) target.card = card;
               if (!isErr) {
                 const contentText = traceContentText(block.content);
                 const summary = summarizeChatToolCall({

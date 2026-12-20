@@ -1,4 +1,4 @@
-import { TRACE_STEP_KINDS } from "@lore/core/schemas";
+import { TRACE_STEP_KINDS, traceStepCardSchema } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 import { users } from "alepha/api/users";
 import { $entity, db } from "alepha/orm";
@@ -100,6 +100,11 @@ export const chatMessages = $entity({
               durationMs: z.integer().min(0).optional(),
               preview: z.text({ maxLength: 1000 }).optional(),
               previewTruncated: z.boolean().optional(),
+              /**
+               * The step's typed card payload (#E245, #Q5774), under its
+               * own 64 KB budget per message (`TraceStepCards`).
+               */
+              card: traceStepCardSchema.optional(),
             }),
           )
           .optional(),

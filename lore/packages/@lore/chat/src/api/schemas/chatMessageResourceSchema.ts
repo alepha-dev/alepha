@@ -1,4 +1,4 @@
-import { TRACE_STEP_KINDS } from "@lore/core/schemas";
+import { TRACE_STEP_KINDS, traceStepCardSchema } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
 /**
@@ -74,6 +74,10 @@ export const chatMessageResourceSchema = z.object({
             durationMs: z.integer().min(0).optional(),
             preview: z.text({ maxLength: 1000 }).optional(),
             previewTruncated: z.boolean().optional(),
+            /**
+             * The step's typed card payload (#E245, #Q5774).
+             */
+            card: traceStepCardSchema.optional(),
           }),
         )
         .optional(),

@@ -8,7 +8,11 @@ import {
   type HostJobVisibilityRef,
   LorePermissions,
 } from "@lore/core/api";
-import { modelBelongsTo, stripMcpLorePrefix } from "@lore/core/schemas";
+import {
+  modelBelongsTo,
+  stripMcpLorePrefix,
+  type TraceStepCard,
+} from "@lore/core/schemas";
 import { $hook, $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
@@ -795,6 +799,7 @@ export class ChatHostSessions {
         name: stripMcpLorePrefix(tool.name),
         state: tool.state,
         ...(tool.summary ? { summary: tool.summary } : {}),
+        ...(tool.card ? { card: tool.card as TraceStepCard } : {}),
       })),
       lastTextFlushedAt: 0,
     });
@@ -1424,6 +1429,7 @@ export class ChatHostSessions {
             : {}),
           ...(tool.preview !== undefined ? { preview: tool.preview } : {}),
           ...(tool.previewTruncated ? { previewTruncated: true } : {}),
+          ...(tool.card ? { card: tool.card as TraceStepCard } : {}),
         })),
         lastTextFlushedAt: 0,
       };

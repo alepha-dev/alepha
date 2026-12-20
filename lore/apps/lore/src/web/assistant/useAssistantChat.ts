@@ -128,6 +128,7 @@ const deriveView = (
           : {}),
         ...(step.previewTruncated ? { previewTruncated: true } : {}),
         ...(step.summary ? { summary: step.summary } : {}),
+        ...(step.card ? { card: step.card } : {}),
         ...(run?.startedAt ? { turnStartedAt: run.startedAt } : {}),
         ...(run?.finishedAt ? { turnFinishedAt: run.finishedAt } : {}),
       });

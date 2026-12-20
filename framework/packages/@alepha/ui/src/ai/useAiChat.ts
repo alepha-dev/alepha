@@ -503,6 +503,12 @@ export interface AiChatItem {
   turnStartedAt?: string;
   turnFinishedAt?: string;
   jobUrl?: string;
+  /**
+   * An app's own typed payload for a `tool` line, opaque to the panel: the
+   * app reads it back from `items` to draw a card of its own beside the
+   * trace (`renderToolExtra`).
+   */
+  card?: unknown;
 }
 
 /**

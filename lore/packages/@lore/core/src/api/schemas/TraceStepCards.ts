@@ -1,0 +1,729 @@
+import { stripMcpLorePrefix } from "./chatToolSummary.ts";
+import { traceContentText } from "./traceStepNormalizer.ts";
+
+/**
+ * One edit of an `edit` card: the text an Edit replaced and its replacement
+ * (a Write is one hunk whose `old` is empty).
+ */
+export interface TraceCardHunk {
+  old: string;
+  new: string;
+}
+
+/**
+ * Edit, MultiEdit and Write (#Q5774, rendered by the Diff card #Q5766).
+ */
+export interface TraceEditCard {
+  type: "edit";
+  path: string;
+  /**
+   * Write's result said it created the file.
+   */
+  created?: boolean;
+  /**
+   * Write replaced a file that existed: its old content is not in the call.
+   */
+  rewritten?: boolean;
+  hunks: TraceCardHunk[];
+  /**
+   * Line counts over the full text, kept when the hunks are cut.
+   */
+  added: number;
+  removed: number;
+  edits: number;
+  truncated?: boolean;
+}
+
+/**
+ * The fields every Bash card carries (#Q5767).
+ */
+export interface TraceShellFields {
+  command: string;
+  /**
+   * 0 on success, read from the failed result's `Exit code N` line, absent
+   * when unknown (a refused call, a running one).
+   */
+  exitCode?: number;
+  /**
+   * The last lines of the output (at most `TraceStepCards.TAIL_LINES`).
+   */
+  outputTail: string[];
+  outputLines: number;
+}
+
+export interface TraceShellCard extends TraceShellFields {
+  type: "shell";
+}
+
+/**
+ * One failing test of a `tests` card (#Q5768).
+ */
+export interface TraceTestFailure {
+  name: string;
+  file?: string;
+  line?: number;
+  message?: string;
+}
+
+export interface TraceTestsCard extends TraceShellFields {
+  type: "tests";
+  passed: number;
+  failed: number;
+  skipped: number;
+  files?: number;
+  /**
+   * At most `TraceStepCards.MAX_FAILURES`; `failed` says how many there were.
+   */
+  failures: TraceTestFailure[];
+}
+
+export interface TraceGitCommit {
+  sha?: string;
+  message?: string;
+}
+
+export interface TraceGitCard extends TraceShellFields {
+  type: "git";
+  commits: TraceGitCommit[];
+  branch?: string;
+  remote?: string;
+  remoteRef?: string;
+  /**
+   * The call ran `git push` and it did not fail.
+   */
+  pushed: boolean;
+}
+
+export interface TraceTodoItem {
+  content: string;
+  status: string;
+  activeForm?: string;
+}
+
+/**
+ * TodoWrite (`todos`, the whole list) or one call of the `TaskCreate` /
+ * `TaskUpdate` family (`task`, one change to fold into the list).
+ */
+export interface TraceTodoCard {
+  type: "todo";
+  todos?: TraceTodoItem[];
+  task?: {
+    id?: string;
+    content?: string;
+    activeForm?: string;
+    status?: string;
+  };
+}
+
+export interface TraceLoreCard {
+  type: "lore";
+  /**
+   * The tool, `mcp__lore__` stripped (`quest_complete`).
+   */
+  tool: string;
+  entity: "quest" | "folio" | "epic";
+  number?: number;
+  title?: string;
+  /**
+   * The status the call set, by its real name (`in_progress`, `landing`).
+   */
+  status?: string;
+  tags?: string[];
+  objective?: { id: number; title?: string; completed: boolean };
+  objectivesDone?: number;
+  objectivesTotal?: number;
+  created?: boolean;
+}
+
+/**
+ * The card payload of one tool step (#E245, #Q5774). Stored as
+ * `traceStepCardSchema`, a tagged object.
+ */
+export type TraceStepCard =
+  | TraceEditCard
+  | TraceShellCard
+  | TraceTestsCard
+  | TraceGitCard
+  | TraceTodoCard
+  | TraceLoreCard;
+
+/**
+ * Builds the bounded, typed card payload of a Claude Code `stream-json` tool
+ * step from its call's input and its full result (#E245, #Q5774), and keeps
+ * a message's cards under their own budget. Pure and browser-loadable, like
+ * `AgentTranscript`. An ACP harness gets no card: its steps keep the trace
+ * line.
+ */
+export class TraceStepCards {
+  /**
+   * Bytes of edit text (old and new, all hunks) one step keeps.
+   */
+  public static readonly EDIT_TEXT_MAX = 4 * 1024;
+  /**
+   * Bytes of card JSON one message keeps, apart from the preview budget.
+   */
+  public static readonly MESSAGE_BUDGET = 64 * 1024;
+  public static readonly COMMAND_MAX = 2048;
+  public static readonly TAIL_LINES = 8;
+  public static readonly LINE_MAX = 400;
+  public static readonly MAX_FAILURES = 5;
+  public static readonly FAILURE_MESSAGE_MAX = 600;
+  public static readonly MAX_TODOS = 50;
+  public static readonly MAX_COMMITS = 20;
+
+  /**
+   * Lore's own write tools that carry a card, by entity. Reads (`*_get`,
+   * `*_list`, ...) and every other tool keep the trace line.
+   */
+  public static readonly LORE_READ_SUFFIX =
+    /_(get|list|search|history|tags|context|info|status|logs|catalog|coverage|read|render)$/;
+
+  /**
+   * The status a Lore tool sets, when its result does not say.
+   */
+  public static readonly LORE_STATUS_OF: Record<string, string> = {
+    quest_accept: "in_progress",
+    quest_complete: "completed",
+    quest_hold: "on_hold",
+    quest_unhold: "in_progress",
+    quest_ready: "todo",
+    quest_shelve: "shelved",
+    quest_unshelve: "todo",
+    quest_unassign: "todo",
+    quest_draft: "draft",
+  };
+
+  /**
+   * The card of one step, or `undefined` when the tool has none. `name` is
+   * the raw tool name (`Edit`, `mcp__lore__quest_complete`), `result` the
+   * full tool result when it arrived.
+   */
+  public static build(options: {
+    name: string;
+    input?: Record<string, unknown>;
+    result?: unknown;
+    isError?: boolean;
+  }): TraceStepCard | undefined {
+    const name = options.name.trim();
+    const input = options.input;
+    const resultText =
+      options.result !== undefined
+        ? traceContentText(options.result)
+        : undefined;
+    if (!input && resultText === undefined) return undefined;
+    switch (name) {
+      case "Edit":
+      case "MultiEdit":
+      case "Write":
+        return input
+          ? TraceStepCards.editCard(name, input, resultText)
+          : undefined;
+      case "Bash":
+        return input
+          ? TraceStepCards.bashCard(input, resultText, options.isError === true)
+          : undefined;
+      case "TodoWrite":
+      case "TaskCreate":
+      case "TaskUpdate":
+        return input
+          ? TraceStepCards.todoCard(name, input, resultText)
+          : undefined;
+      default:
+        if (name.startsWith("mcp__lore__")) {
+          return TraceStepCards.loreCard(
+            stripMcpLorePrefix(name),
+            input ?? {},
+            options.isError === true ? undefined : resultText,
+          );
+        }
+        return undefined;
+    }
+  }
+
+  // --- edit -------------------------------------------------------------
+
+  public static editCard(
+    name: string,
+    input: Record<string, unknown>,
+    resultText: string | undefined,
+  ): TraceEditCard | undefined {
+    const path =
+      TraceStepCards.str(input.file_path) ?? TraceStepCards.str(input.path);
+    if (!path) return undefined;
+    const hunks: TraceCardHunk[] = [];
+    if (name === "Write") {
+      hunks.push({ old: "", new: TraceStepCards.rawStr(input.content) ?? "" });
+    } else if (name === "MultiEdit") {
+      const edits = Array.isArray(input.edits) ? input.edits : [];
+      for (const edit of edits) {
+        if (!edit || typeof edit !== "object") continue;
+        const rec = edit as Record<string, unknown>;
+        hunks.push({
+          old: TraceStepCards.rawStr(rec.old_string) ?? "",
+          new: TraceStepCards.rawStr(rec.new_string) ?? "",
+        });
+      }
+    } else {
+      hunks.push({
+        old: TraceStepCards.rawStr(input.old_string) ?? "",
+        new: TraceStepCards.rawStr(input.new_string) ?? "",
+      });
+    }
+    let added = 0;
+    let removed = 0;
+    for (const hunk of hunks) {
+      const counts = TraceStepCards.lineCounts(hunk.old, hunk.new);
+      added += counts.added;
+      removed += counts.removed;
+    }
+    const created =
+      name === "Write" && resultText !== undefined
+        ? /\bcreated successfully\b/i.test(resultText)
+        : undefined;
+    const kept = TraceStepCards.capHunks(hunks, TraceStepCards.EDIT_TEXT_MAX);
+    return {
+      type: "edit",
+      path: path.slice(0, 1000),
+      ...(created === true ? { created: true } : {}),
+      ...(created === false ? { rewritten: true } : {}),
+      hunks: kept.hunks,
+      added,
+      removed,
+      edits: hunks.length,
+      ...(kept.truncated ? { truncated: true } : {}),
+    };
+  }
+
+  /**
+   * Lines added and removed by replacing `before` with `after`, once the
+   * lines both share at their start and end are set aside.
+   */
+  public static lineCounts(
+    before: string,
+    after: string,
+  ): { added: number; removed: number } {
+    const a = before ? before.replace(/\n$/, "").split("\n") : [];
+    const b = after ? after.replace(/\n$/, "").split("\n") : [];
+    let start = 0;
+    while (start < a.length && start < b.length && a[start] === b[start]) {
+      start += 1;
+    }
+    let endA = a.length;
+    let endB = b.length;
+    while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
+      endA -= 1;
+      endB -= 1;
+    }
+    return { added: endB - start, removed: endA - start };
+  }
+
+  /**
+   * Keeps hunks while their text fits `maxBytes`, cutting the first that
+   * does not at a line boundary.
+   */
+  public static capHunks(
+    hunks: TraceCardHunk[],
+    maxBytes: number,
+  ): { hunks: TraceCardHunk[]; truncated: boolean } {
+    const kept: TraceCardHunk[] = [];
+    let left = maxBytes;
+    for (const hunk of hunks) {
+      const size =
+        TraceStepCards.bytes(hunk.old) + TraceStepCards.bytes(hunk.new);
+      if (size <= left) {
+        kept.push(hunk);
+        left -= size;
+        continue;
+      }
+      const half = Math.floor(left / 2);
+      const oldBudget = hunk.old ? (hunk.new ? half : left) : 0;
+      const newBudget =
+        left - Math.min(oldBudget, TraceStepCards.bytes(hunk.old));
+      const cut = {
+        old: TraceStepCards.cutLines(hunk.old, oldBudget),
+        new: TraceStepCards.cutLines(hunk.new, newBudget),
+      };
+      if (cut.old || cut.new) kept.push(cut);
+      return { hunks: kept, truncated: true };
+    }
+    return { hunks: kept, truncated: false };
+  }
+
+  /**
+   * The head of `text` that fits `maxBytes`, ending on a whole line when
+   * one fits.
+   */
+  public static cutLines(text: string, maxBytes: number): string {
+    if (TraceStepCards.bytes(text) <= maxBytes) return text;
+    let head = text.slice(0, Math.max(0, maxBytes));
+    while (head && TraceStepCards.bytes(head) > maxBytes) {
+      head = head.slice(0, -1);
+    }
+    const nl = head.lastIndexOf("\n");
+    return nl > 0 ? head.slice(0, nl + 1) : head;
+  }
+
+  // --- bash -------------------------------------------------------------
+
+  public static bashCard(
+    input: Record<string, unknown>,
+    resultText: string | undefined,
+    isError: boolean,
+  ): TraceShellCard | TraceTestsCard | TraceGitCard | undefined {
+    const command = TraceStepCards.rawStr(input.command)?.trim();
+    if (!command) return undefined;
+    const shell = TraceStepCards.shellFields(command, resultText, isError);
+    const git = TraceStepCards.gitFields(command, resultText, isError);
+    if (git) return { type: "git", ...shell, ...git };
+    return { type: "shell", ...shell };
+  }
+
+  public static shellFields(
+    command: string,
+    resultText: string | undefined,
+    isError: boolean,
+  ): TraceShellFields {
+    const cappedCommand =
+      command.length > TraceStepCards.COMMAND_MAX
+        ? command.slice(0, TraceStepCards.COMMAND_MAX)
+        : command;
+    if (resultText === undefined) {
+      return { command: cappedCommand, outputTail: [], outputLines: 0 };
+    }
+    let output = resultText;
+    let exitCode: number | undefined = isError ? undefined : 0;
+    if (isError) {
+      const match = /^Exit code (-?\d+)\s*(?:\n|$)/.exec(output);
+      if (match) {
+        exitCode = Number(match[1]);
+        output = output.slice(match[0].length);
+      }
+    }
+    const lines = output.replace(/\s+$/, "").split(/\r?\n/);
+    const all = lines.length === 1 && lines[0] === "" ? [] : lines;
+    return {
+      command: cappedCommand,
+      ...(exitCode !== undefined ? { exitCode } : {}),
+      outputTail: all
+        .slice(-TraceStepCards.TAIL_LINES)
+        .map((line) => line.slice(0, TraceStepCards.LINE_MAX)),
+      outputLines: all.length,
+    };
+  }
+
+  /**
+   * What a `git commit` / `git push` printed: commits from `[branch sha]
+   * message` lines (or the `-m` message of a quiet commit), the pushed ref
+   * from `old..new  src -> dst` lines (or the command's own arguments).
+   */
+  public static gitFields(
+    command: string,
+    resultText: string | undefined,
+    isError: boolean,
+  ): Omit<TraceGitCard, keyof TraceShellFields | "type"> | undefined {
+    const commits = /\bgit\s+(?:-[Cc]\s+\S+\s+)*commit\b/.test(command);
+    const pushes = /\bgit\s+(?:-[Cc]\s+\S+\s+)*push\b/.test(command);
+    if (!commits && !pushes) return undefined;
+    const output = resultText ?? "";
+    const found: TraceGitCommit[] = [];
+    let branch: string | undefined;
+    for (const match of output.matchAll(
+      /^\[([^\s\]]+)(?: \([^)]*\))? ([0-9a-f]{7,40})\] (.+)$/gm,
+    )) {
+      branch ??= match[1];
+      found.push({ sha: match[2], message: match[3].slice(0, 500) });
+    }
+    if (commits && found.length === 0 && resultText !== undefined && !isError) {
+      const message = TraceStepCards.commitMessageOf(command);
+      if (message) found.push({ message: message.slice(0, 500) });
+    }
+    let remote: string | undefined;
+    let remoteRef: string | undefined;
+    if (pushes) {
+      remote = /^To (\S+)/m.exec(output)?.[1];
+      const ref =
+        /^\s*[+*!= -]?\s*(?:[0-9a-f]{7,40}\.{2,3}[0-9a-f]{7,40}|\[new branch\])\s+(\S+)\s+->\s+(\S+)/m.exec(
+          output,
+        );
+      if (ref) {
+        remoteRef = ref[2];
+        branch = ref[2].replace(/^refs\/heads\//, "");
+      } else {
+        const fromArgs = TraceStepCards.pushBranchOf(command);
+        if (fromArgs) {
+          remoteRef = fromArgs;
+          branch = fromArgs;
+        }
+      }
+    }
+    return {
+      commits: found.slice(0, TraceStepCards.MAX_COMMITS),
+      ...(branch ? { branch: branch.slice(0, 200) } : {}),
+      ...(remote ? { remote: remote.slice(0, 500) } : {}),
+      ...(remoteRef ? { remoteRef: remoteRef.slice(0, 200) } : {}),
+      pushed: pushes && resultText !== undefined && !isError,
+    };
+  }
+
+  /**
+   * The first `-m` message of a `git commit` command, quotes removed.
+   */
+  public static commitMessageOf(command: string): string | undefined {
+    const match =
+      /\bcommit\b[^\n]*?\s-[a-zA-Z]*m\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+))/.exec(
+        command,
+      );
+    if (!match) return undefined;
+    const text = match[1] ?? match[2] ?? match[3] ?? "";
+    return (
+      text
+        .replace(/\\(["\\$`])/g, "$1")
+        .split("\n")[0]
+        ?.trim() || undefined
+    );
+  }
+
+  /**
+   * The branch a `git push` command names (`git push -u origin e/245`,
+   * `HEAD:refs/heads/q/6`), when it names one.
+   */
+  public static pushBranchOf(command: string): string | undefined {
+    const match = /\bgit\s+(?:-[Cc]\s+\S+\s+)*push\b([^\n;&|]*)/.exec(command);
+    if (!match) return undefined;
+    const args = match[1]
+      .trim()
+      .split(/\s+/)
+      .filter((arg) => arg && !arg.startsWith("-") && !/^\d?>/.test(arg));
+    if (args.length < 2) return undefined;
+    const refspec = args[1].replace(/^\+/, "");
+    const dst = refspec.includes(":") ? refspec.split(":")[1] : refspec;
+    if (!dst || dst === "HEAD") return undefined;
+    return dst.replace(/^refs\/heads\//, "");
+  }
+
+  // --- todo -------------------------------------------------------------
+
+  public static todoCard(
+    name: string,
+    input: Record<string, unknown>,
+    resultText: string | undefined,
+  ): TraceTodoCard | undefined {
+    if (name === "TodoWrite") {
+      const todos = Array.isArray(input.todos) ? input.todos : undefined;
+      if (!todos) return undefined;
+      const items: TraceTodoItem[] = [];
+      for (const todo of todos.slice(0, TraceStepCards.MAX_TODOS)) {
+        if (!todo || typeof todo !== "object") continue;
+        const rec = todo as Record<string, unknown>;
+        const content = TraceStepCards.str(rec.content);
+        if (!content) continue;
+        const activeForm = TraceStepCards.str(rec.activeForm);
+        items.push({
+          content: content.slice(0, 500),
+          status: (TraceStepCards.str(rec.status) ?? "pending").slice(0, 20),
+          ...(activeForm ? { activeForm: activeForm.slice(0, 500) } : {}),
+        });
+      }
+      return { type: "todo", todos: items };
+    }
+    const id =
+      TraceStepCards.str(input.taskId) ??
+      TraceStepCards.str(input.id) ??
+      (typeof input.taskId === "number" ? String(input.taskId) : undefined) ??
+      (resultText ? /#(\d+)/.exec(resultText)?.[1] : undefined);
+    const content =
+      TraceStepCards.str(input.subject) ?? TraceStepCards.str(input.content);
+    const activeForm = TraceStepCards.str(input.activeForm);
+    const status =
+      TraceStepCards.str(input.status) ??
+      (name === "TaskCreate" ? "pending" : undefined);
+    return {
+      type: "todo",
+      task: {
+        ...(id ? { id: id.slice(0, 64) } : {}),
+        ...(content ? { content: content.slice(0, 500) } : {}),
+        ...(activeForm ? { activeForm: activeForm.slice(0, 500) } : {}),
+        ...(status ? { status: status.slice(0, 20) } : {}),
+      },
+    };
+  }
+
+  // --- lore -------------------------------------------------------------
+
+  public static loreCard(
+    tool: string,
+    input: Record<string, unknown>,
+    resultText: string | undefined,
+  ): TraceLoreCard | undefined {
+    const entity = tool.startsWith("quest_")
+      ? "quest"
+      : tool.startsWith("folio_")
+        ? "folio"
+        : tool.startsWith("epic_")
+          ? "epic"
+          : undefined;
+    if (!entity || TraceStepCards.LORE_READ_SUFFIX.test(tool)) {
+      return undefined;
+    }
+    let result: Record<string, unknown> = {};
+    if (resultText) {
+      try {
+        const parsed = JSON.parse(resultText) as unknown;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          result = parsed as Record<string, unknown>;
+        }
+      } catch {
+        // A result that is not JSON names nothing the card reads.
+      }
+    }
+    const number =
+      TraceStepCards.int(result.shortId) ??
+      TraceStepCards.int(result.number) ??
+      TraceStepCards.int(input.shortId) ??
+      TraceStepCards.int(input.number);
+    const title =
+      TraceStepCards.str(result.title) ?? TraceStepCards.str(input.title);
+    const status =
+      TraceStepCards.str(result.status) ??
+      (resultText !== undefined
+        ? TraceStepCards.LORE_STATUS_OF[tool]
+        : undefined) ??
+      (tool === "quest_create" && resultText !== undefined
+        ? input.draft === true
+          ? "draft"
+          : "todo"
+        : undefined);
+    const tags = Array.isArray(input.tags)
+      ? input.tags
+          .filter((tag): tag is string => typeof tag === "string")
+          .map((tag) => tag.trim().toLowerCase().slice(0, 60))
+          .filter(Boolean)
+          .slice(0, 20)
+      : undefined;
+    const objectives = Array.isArray(result.objectives)
+      ? (result.objectives as unknown[]).filter(
+          (it): it is Record<string, unknown> =>
+            Boolean(it) && typeof it === "object",
+        )
+      : undefined;
+    let objective: TraceLoreCard["objective"];
+    if (tool === "quest_objective_set") {
+      const id = TraceStepCards.int(input.objectiveId);
+      if (id !== undefined) {
+        const found = objectives?.find((it) => it.id === id);
+        const objectiveTitle = TraceStepCards.str(found?.title);
+        objective = {
+          id,
+          ...(objectiveTitle ? { title: objectiveTitle.slice(0, 500) } : {}),
+          completed: input.completed === true,
+        };
+      }
+    }
+    return {
+      type: "lore",
+      tool: tool.slice(0, 100),
+      entity,
+      ...(number !== undefined ? { number } : {}),
+      ...(title ? { title: title.slice(0, 500) } : {}),
+      ...(status ? { status: status.slice(0, 40) } : {}),
+      ...(tags?.length ? { tags } : {}),
+      ...(objective ? { objective } : {}),
+      ...(objectives
+        ? {
+            objectivesDone: objectives.filter((it) => it.completed === true)
+              .length,
+            objectivesTotal: objectives.length,
+          }
+        : {}),
+      ...(tool.endsWith("_create") ? { created: true } : {}),
+    };
+  }
+
+  // --- budget -----------------------------------------------------------
+
+  /**
+   * Keeps a message's cards under `budgetBytes` of JSON (#Q5774), apart
+   * from the preview budget. First go the TodoWrite lists a later one
+   * replaced (the Plan card reads the last), then edit hunks, largest first
+   * (the card keeps its path and counts, `truncated`); past that, the step
+   * that would overflow and every later one lose their `card`, and keep
+   * their `kind` and `target` for the trace line.
+   */
+  public static applyBudget<T extends { card?: unknown }>(
+    steps: T[],
+    budgetBytes: number = TraceStepCards.MESSAGE_BUDGET,
+  ): T[] {
+    const sizes = steps.map((step) =>
+      step.card === undefined
+        ? 0
+        : TraceStepCards.bytes(JSON.stringify(step.card)),
+    );
+    let total = sizes.reduce((sum, size) => sum + size, 0);
+    if (total <= budgetBytes) return steps;
+    const out = steps.slice();
+    const lastList = out.findLastIndex((step) => {
+      const card = step.card as TraceStepCard | undefined;
+      return card?.type === "todo" && card.todos !== undefined;
+    });
+    for (let index = 0; index < lastList && total > budgetBytes; index += 1) {
+      const card = out[index]!.card as TraceStepCard | undefined;
+      if (card?.type !== "todo" || card.todos === undefined) continue;
+      const { card: _card, ...rest } = out[index]!;
+      out[index] = rest as T;
+      total -= sizes[index]!;
+      sizes[index] = 0;
+    }
+    const edits = out
+      .map((step, index) => ({ step, index }))
+      .filter(
+        (it) =>
+          (it.step.card as TraceStepCard | undefined)?.type === "edit" &&
+          ((it.step.card as TraceEditCard).hunks?.length ?? 0) > 0,
+      )
+      .sort((a, b) => sizes[b.index] - sizes[a.index]);
+    for (const it of edits) {
+      if (total <= budgetBytes) break;
+      const card = it.step.card as TraceEditCard;
+      const cut: TraceEditCard = { ...card, hunks: [], truncated: true };
+      const size = TraceStepCards.bytes(JSON.stringify(cut));
+      total -= sizes[it.index] - size;
+      sizes[it.index] = size;
+      out[it.index] = { ...it.step, card: cut };
+    }
+    if (total <= budgetBytes) return out;
+    let used = 0;
+    let exceeded = false;
+    return out.map((step, index) => {
+      if (step.card === undefined) return step;
+      if (!exceeded && used + sizes[index] <= budgetBytes) {
+        used += sizes[index];
+        return step;
+      }
+      exceeded = true;
+      const { card: _card, ...rest } = step;
+      return rest as T;
+    });
+  }
+
+  // --- helpers ----------------------------------------------------------
+
+  protected static readonly encoder = new TextEncoder();
+
+  public static bytes(text: string): number {
+    return TraceStepCards.encoder.encode(text).length;
+  }
+
+  protected static str(value: unknown): string | undefined {
+    return typeof value === "string" && value.trim() ? value.trim() : undefined;
+  }
+
+  protected static rawStr(value: unknown): string | undefined {
+    return typeof value === "string" ? value : undefined;
+  }
+
+  protected static int(value: unknown): number | undefined {
+    if (typeof value === "number" && Number.isInteger(value)) return value;
+    if (typeof value === "string" && /^\d+$/.test(value)) return Number(value);
+    return undefined;
+  }
+}

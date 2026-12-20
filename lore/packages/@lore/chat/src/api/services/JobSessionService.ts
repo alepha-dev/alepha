@@ -517,7 +517,7 @@ export class JobSessionService implements JobSessionHandler {
       return;
     }
 
-    const storedTools = this.streamParser.toStoredTools(tracker.state.tools);
+    const storedTools = this.streamParser.toStoredTools(tracker.state.tools, true);
     const body = tracker.state.text || tracker.state.assistantFallback;
     const refs = this.parser.parse(body, [], []).references;
     const updated = await this.messages.updateById(answer.id, {
@@ -567,7 +567,7 @@ export class JobSessionService implements JobSessionHandler {
         tool.state = succeeded ? "done" : "failed";
       }
     }
-    const storedTools = this.streamParser.toStoredTools(tracker.state.tools);
+    const storedTools = this.streamParser.toStoredTools(tracker.state.tools, true);
     const streamed = (
       tracker.state.text || tracker.state.assistantFallback
     ).trim();
