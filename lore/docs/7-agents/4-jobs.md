@@ -94,7 +94,7 @@ each job's log names them.
 
 **Install `git`.** A job that reads or changes the project's code needs it,
 and the project's repository (see [Repositories](#repositories)). Install `gh`
-too if a job works on GitHub pull requests of a project that is not connected
+too if a job reads the GitHub Actions runs of a project that is not connected
 to Lore's GitHub integration, and `cf` if your prompts deploy with
 Cloudflare's CLI.
 
@@ -107,8 +107,8 @@ optional. With it, every job is told it may start the app and look at it
 whenever seeing it tells more than reading its code: a triage reproduces a
 report about a screen at the reported viewport, a job that builds a change
 the user sees checks the screens it changed against the quest, a review
-opens the screens a pull request changes, and a use case run plays the app.
-Each says on the quest, the pull request or the run what it looked at.
+opens the screens a branch changes, and a use case run plays the app.
+Each says on the quest or the run what it looked at.
 Without it, the job says no browser check was made.
 
 ```bash
@@ -321,7 +321,7 @@ remote: `https://...`, `ssh://...` or `user@host:path`.
 
 - A project connected to [GitHub](/lore/docs/project-github): each job carries
   its own short-lived token, scoped to that one repository. The machine
-  fetches the code with it, the job pushes and opens pull requests with it, and its
+  fetches the code with it, the job pushes with it, and its
   commits are signed by the instance's GitHub App. Nothing needs signing in on
   the machine, and the job's page says which credential it ran with.
 - Any other repository (GitLab, Azure DevOps Server or TFS, GitHub without the
@@ -418,13 +418,52 @@ A few things only a job does:
   job** link opens the job.
 - **Work on quest**, **Work on epic** and **Work on feedback** run in a
   worktree on the work's branch, run the project's checks, look at a changed
-  screen when the machine has `playwright-cli`, commit naming the quest, push,
-  and open a pull request with `gh`, which they record on the quest.
+  screen when the machine has `playwright-cli`, commit naming the quest, push
+  the branch and complete the quest. They open no pull request: Lore lands the
+  branch (see [How work lands](#how-work-lands)).
 
 A quest a job accepts shows the job as a second assignee, the agent CLI's
 icon in front of the member it works for, linked to the job, until the job
 ends and hands the quest back to **To do**. The quest list's **Assignee**
 filter keeps those quests with **An agent**.
+
+## How work lands
+
+Lore lands work by branch, with no pull request. An epic is worked on its
+branch `e/<n>`, one commit per quest; a loose quest on its branch `q/<id>`.
+Nobody merges by hand and no job pushes to the default branch.
+
+1. **Completing** a quest whose branch holds commits the default branch lacks
+   makes it **Landing** (see [Epics](/lore/docs/plan-epics#the-statuses)).
+2. **Waiting.** Lore waits **five minutes** after the last quest went landing,
+   or the last write job ended, so the work of several jobs ending close
+   together lands in one run. Each new one starts the five minutes again.
+3. **Landing.** Lore starts the built-in **Land** job. It stacks every landing
+   branch onto the latest default branch on the branch `lore/land`, runs the
+   project's checks once on the whole stack, fixes what goes red, and
+   fast-forwards the default branch once it is green. It deletes the branches
+   it landed.
+4. **Landed.** The push to the default branch records each commit on the
+   quest it names, and completes the landing quests and their epics.
+
+A branch too hard to land with the others (a conflict, or a red check whose
+fix is not plain) is **skipped**: the job leaves it out, comments on its
+quests and tags them `needs-answer`. It lands with a later run once it moves.
+If the default branch itself fails the same check, the job files the fix as a
+quest and lands nothing: the branches stay landing until the next run.
+
+**Settings ▸ General ▸ Repository ▸ Landing** says when Lore lands:
+
+- **Lore lands**, the default: on its own, once the five minutes run out.
+- **Leave for review**: only when a member presses **Land now**.
+
+**Land now** skips the wait and lands what is waiting: the button beside the
+policy in Settings, `lore job land-now`, or the `job_landing_now` MCP tool. It
+is refused while a landing job runs, when nothing waits to land, when the
+project has no Agent host, or when Prompts is off.
+
+Outside contributors' pull requests on GitHub stay outside this: Lore does
+not land them, and merging one is a person's call on GitHub.
 
 ## A job's page
 
@@ -486,7 +525,7 @@ and a job working one quest counts its objectives instead. While it runs, the
 bar says which quest it is on (**Quest 3 of 5**), how many of that quest's
 objectives are ticked, how long ago its last step was, and how long it has run
 against its time limit (**40 min of 12 h**). Once every quest is done the bar
-is full and says the job is wrapping up: review, checks and merge come after
+is full and says the job is wrapping up: review, checks and push come after
 the last quest. Lore counts the steps itself, from the quests the job's key
 accepted and ticked, so the agent is never asked for them. An ended job keeps
 the count it ended with.
@@ -496,7 +535,7 @@ bar gives the time the rest should take, from the job's own pace so far, as a
 range: **About 20 min to 35 min for the 4 quests left**. The low end is the
 pace up to the last completed step, the high end counts the time since it, so
 a job that stalls sees its range widen. The range leaves out the review, checks
-and merge that follow the last quest. When the time run so far, the low end
+and push that follow the last quest. When the time run so far, the low end
 and half an hour for that last part pass the job's time limit, the job page
 and its row in the list warn that the steps left may not fit. The warning
 stops nothing: the job runs on until it ends or reaches its limit.
@@ -563,9 +602,7 @@ cancelled), replying in the chatbox starts a continuation run in the same
 **`Job`** session thread on the same machine, workspace, and branch, minting a
 fresh job key bounded by the replying member's rank. If the previous run failed
 because it hit the model's context-window limit, the reply automatically starts
-a fresh model conversation in that same workspace instead of overflowing again;
-if a write branch's pull request was already merged, the reply is refused so
-you can start a new prompt run cleanly.
+a fresh model conversation in that same workspace instead of overflowing again.
 
 You rarely need to nudge a quiet job by hand: the machine pokes a job on its
 own once its agent has written nothing for twenty minutes, and stops it,
@@ -581,8 +618,8 @@ its page: **The job failed: the agent account's quota is exceeded**.
 On a job that failed, timed out or was cancelled, **Run again** continues
 it: the new job runs on the same machine, in the same workspace and on the same
 branch, so it finds the uncommitted changes and unpushed commits the first
-one left there, and its pull request. When the agent CLI keeps its sessions
-(Claude Code, Copilot, and Antigravity all do — Copilot and Antigravity via ACP
+one left there. When the agent CLI keeps its sessions
+(Claude Code, Copilot, and Antigravity all do; Copilot and Antigravity via ACP
 `session/load`), the conversation is resumed too. **Start fresh** is the
 other choice: a new workspace, a new branch and a new session, as for a job
 started from its prompt.
@@ -613,7 +650,7 @@ A job its agent account's provider stops for want of credit reads **Failed**,
 its reason starting with `out_of_credit:`, and its job page says the account
 ran out of credit. Lore marks the account **Out of credit** (see
 [Accounts](/lore/docs/project-accounts)), and resumes the job, when it left a
-quest in progress or a pull request still a draft, once the account works
+quest in progress, once the account works
 again: in the same workspace, on the same branch, in the same conversation.
 One job is resumed once; a resume that stops the same way waits for the next
 time the account works.
@@ -666,14 +703,9 @@ lore job logs <id> --follow
 workspace, source, branch and commit), how it ended and its reply; `lore job
 cancel <id>` stops it, and `lore job move <id> --machine <slug>` moves a
 queued one to another machine. `lore job poke <id> "<message>"` pokes a running job,
-and with no message sends Wake up. `lore job land <number>` lands a pull
-request a job left open, or a member's own, and `lore job land-now` lands every ready one
-without the five-minute wait. `lore job stalled` lists the pull requests
-nothing will move on its own: a job's draft its job left unfinished, a pull
-request whose job failed, a ready one no landing took, or—when the GitHub App
-installation lacks **Workflows** write permission—one modifying
-`.github/workflows/`. Needs you shows the
-same rows. A job succeeds or fails by the agent's exit code: what
+and with no message sends Wake up. `lore job land-now` lands every waiting
+branch without the five-minute wait (see [How work lands](#how-work-lands)).
+A job succeeds or fails by the agent's exit code: what
 it did is what it wrote to Lore.
 
 ### Run free text
@@ -715,15 +747,14 @@ prompt of its own would, besides `machine:read`.
 ## Freezing the jobs
 
 Jobs start on their own: a prompt's trigger, the landing job that lands the
-job pull requests. To release, or to upgrade Bay on a machine, freeze them first:
+waiting branches. To release, or to upgrade Bay on a machine, freeze them first:
 the snowflake **Freeze jobs** button in the toolbar of
 **Settings ▸ Prompts ▸ Jobs**.
 
 - Every job waiting in the queue is cancelled.
 - A running job is left to finish.
 - Until you unfreeze, nothing starts a job but a run by hand: **Run** on a
-  prompt, `lore prompt run`, `lore agent run`, a chat message, **Land the PR**
-  and Land now. Triggers and the landing job start nothing.
+  prompt, `lore prompt run`, `lore agent run`, a chat message and Land now. Triggers and the landing job start nothing.
 - Clicking the snowflake again (**Unfreeze jobs**) lets them start again.
   Nothing cancelled is replayed.
 
@@ -748,9 +779,7 @@ accounts by name. No tool adds one: a secret given to a tool would land in the
 agent's transcript, so adding stays with Settings and `lore account create`; `job_list`, `job_get` and
 `job_cancel` read and stop jobs, `job_move` moves a queued one to another
 machine, `job_poke` pokes a running one,
-`job_pull_request_land` lands a pull request a job left open, or a member's own,
-`job_landing_now` lands every ready one without the wait, `job_stalled`
-lists the pull requests nothing moves, and
+`job_landing_now` lands every waiting branch without the wait, and
 `job_freeze` and `job_unfreeze` freeze the project's jobs and let them start
 again. Called with an agent job's own key, `prompt_run`, `agent_run`,
 `job_poke`, `job_freeze` and `job_unfreeze` are refused: a job never drives a

@@ -68,11 +68,10 @@ two panes beside the project sidebar:
   link to the full CI run page.
 - **Right inspector** (collapsible to a rail on desktop, remembered in the
   browser; opens in a sheet on narrow screens):
-  - **Touched**: every Lore entity (`#Q`, `#E`, `#F`), pull request, and `./src`
+  - **Touched**: every Lore entity (`#Q`, `#E`, `#F`) and `./src`
     file touched in the session; clicking a file scrolls to and opens the step
     that produced it. On **`Job`** sessions, this pane also surfaces live step
-    progress, usual runtime bars, pull-request **Land the PR** / **Fix PR**
-    controls, and landing batch summaries.
+    progress and usual runtime bars.
   - **Workspace**: the session's workspace directory, checked-out branch/ref,
     short commit SHA, source mode (`write`, `read`, or `none`), and session
     files.

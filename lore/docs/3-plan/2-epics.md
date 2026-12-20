@@ -29,8 +29,8 @@ An epic's page is split into tabs:
   a spec or an outcome note. They can be attached and detached in every status.
 - **Activity**: what happened to it.
 
-The side panel shows its status, its release, its pull requests, its progress
-and the areas it touches. An epic is written `#E4`, and `[[#E4]]` links to it from any Markdown.
+The side panel shows its status, its release, its progress and the areas it
+touches. An epic is written `#E4`, and `[[#E4]]` links to it from any Markdown.
 
 ## Creating an epic
 
@@ -52,7 +52,7 @@ what its quests are. You set the first two; the next three follow from the work.
 | **Draft**       | Every new epic.                                                                    | The plan is being written. Nothing in it can be started.                | Every one nobody has taken is a **Draft**.                                     |
 | **Ready**       | You click **Mark as ready**.                                                       | The plan is done, and can still be edited.                              | Its drafts are **To do**, open to anyone.                                      |
 | **In progress** | On its own, when its first quest is accepted.                                      | Work has started. The list of quests is frozen.                         | Worked one by one, with the usual [statuses](/lore/docs/plan-quests#statuses). |
-| **Landing**     | On its own, when its last open quest is resolved and one of its quests is landing. | The work is done, a pull request is not merged yet.                     | Completed, landing or shelved.                                                 |
+| **Landing**     | On its own, when its last open quest is resolved and one of its quests is landing. | The work is done, its branch has not landed yet.                        | Completed, landing or shelved.                                                 |
 | **Completed**   | On its own, when its last open quest is completed or shelved.                      | Final. Nothing reopens.                                                 | Completed or shelved.                                                          |
 | **Shelved**     | You click **Shelve**.                                                              | The whole plan is set aside. See [Shelving an epic](#shelving-an-epic). | Its open ones are shelved with it.                                             |
 
@@ -89,27 +89,23 @@ it is completed or shelved. Shelving a quest records that the work was planned
 and declined, the way skipping an objective does on a quest. A quest somebody
 accepted and will not finish is shelved too: shelving unassigns it.
 
-**Landing.** A quest completed while it carries an open or draft pull request
-on GitHub (its own, or the epic's when it records none) is **Landing**: its
-work is done and not on the default branch yet. An epic whose last open quest
-is resolved while one of its quests is landing is **Landing** too, and
-completes once its last landing quest is cleared:
+**Landing.** A quest completed while its branch (`e/<n>` for a quest of epic
+`n`, `q/<id>` for a loose one) holds commits the default branch lacks is
+**Landing**: its work is done and not on the default branch yet. An epic whose
+last open quest is resolved while one of its quests is landing is **Landing**
+too, and completes once its last landing quest is cleared:
 
-- the pull request merges: its quests complete, and their epic once none is
-  landing;
-- a person's pull request is closed unmerged: its quests read completed, as
-  the work was kept;
-- an agent job's pull request is closed unmerged: its quests go back to
-  **To do**, with a comment, since their work is not on the default branch,
-  and the epic goes back to **In progress**;
+- Lore lands the branch (see
+  [How work lands](/lore/docs/agents-jobs#how-work-lands)): the push to the
+  default branch completes its quests, and their epic once none is landing;
 - a member marks it landed, when the work reached the default branch another
   way: **Mark landed** on the quest's or the epic's page, a landing card
   dropped on the board's Completed column, `lore quest landed 12`, or
   `lore quest landed E3` for every landing quest of an epic. Each asks first,
-  naming the pull request, which it leaves as it is. An agent job cannot.
+  and leaves the branch as it is. An agent job cannot.
 
 A landing epic is refused, like a completed one, by delete, shelve, a status
-move and a new quest. This needs the project connected to GitHub.
+move and a new quest. This needs the project's repository set.
 
 A ready epic never completes this way, even if all its quests get shelved:
 nothing in it was worked, and its plan is still open for a quest that will be.
@@ -140,7 +136,7 @@ Adding a quest to an epic in progress is refused with the first two named:
 ## Depending on another epic
 
 **An epic cannot start while the epic it depends on is not completed.** A
-landing predecessor still blocks: its work is done, and not merged yet. An
+landing predecessor still blocks: its work is done, and not landed yet. An
 epic may name one predecessor. The epic page shows it in the side panel, as
 "Blocked by Epic 7" while it blocks and "After Epic 7" once it does not.
 
@@ -260,7 +256,6 @@ whether the plan is done is your call, so nothing refuses.
 lore epic create --title "Billing v2" --description "..."
 lore epic set status 22 --status ready
 lore epic shelve 22
-lore epic pull-request add 22 --url https://github.com/acme/crm/pull/118 --pr-number 118
 ```
 
 See [The lore CLI](/lore/docs/reference-cli) for every command.
@@ -281,10 +276,8 @@ epic, so an agent knows what happened.
   log.
 - There is no call to complete an epic: it completes with the request that
   resolves its last open quest.
-- `epic_pull_request_add` records the epic's pull request, in any status. An
-  epic lands as one pull request, so it is recorded once on the epic, and every
-  quest of the epic with none of its own shows it. `epic_get` returns them, and
-  `quest_get` returns them as `epicPullRequests` on such a quest.
+- `epic_get` and `quest_get` still return the pull requests recorded before
+  Lore landed work by branch, as history: no tool records new ones.
 
 `quest_list` leaves drafts out, as the Quests page does: `status: "draft"`
 lists them, and the epic's id as `epic` reads one epic's quests whatever their

@@ -2,7 +2,7 @@
 
 Projects hosted on Lore Git can run continuous integration directly on their
 attached Bay machines: no external CI service, no webhook glue, and no pipeline
-YAML stored inside git branches that a pull request could tamper with.
+YAML stored inside git branches that a job could tamper with.
 
 CI is available whenever the **Build** capability is enabled in **Settings ▸
 General ▸ Capabilities**, the project has a Lore Git repository (see
@@ -17,19 +17,20 @@ manage CI pipelines for the project's repository.
 
 Pipelines are stored in Lore's database rather than in the repository tree, so
 only administrators (`code:admin`) can create, edit, enable, disable, or delete
-them. An untrusted pull request or autonomous coding job cannot alter the
+them. An autonomous coding job cannot alter the
 verification steps or exfiltrate secrets by editing a workflow file.
 
 Click **New pipeline** to create a pipeline from scratch or start from a built-in
 preset. Each pipeline defines:
 
 - **Triggers**:
-  - **Pull request**: runs when a pull request is opened, reopened, or receives
-    new commits, with optional target `branches` and changed-file `paths` globs.
-    Older in-progress runs for the same branch and pipeline are superseded
+  - **Pull request**: the checks a job runs on its own pushed branch with
+    `ci_run` (a work job on its branch, or the landing job on `lore/land`), with
+    optional target `branches` and changed-file `paths` globs. Older
+    in-progress runs for the same branch and pipeline are superseded
     automatically when a newer commit is pushed.
-  - **Push**: runs on branch pushes (and automatically when a pull request is
-    merged into its base branch), with optional `branches` and `paths` globs.
+  - **Push**: runs on branch pushes (the landing job's fast-forward of the
+    default branch included), with optional `branches` and `paths` globs.
   - **Tag**: runs on matching git tag pushes (for example `v*`).
   - **Manual dispatch**: lets members with `ci:run` start a run on any branch or
     tag with optional typed inputs (`string`, `boolean`, or `choice`).
@@ -42,8 +43,7 @@ preset. Each pipeline defines:
 
 Lore CI shares each Bay machine's existing `write` lane with coding jobs:
 
-- **Standalone runs** (triggered by pull requests, pushes, tags, or manual
-  dispatches) wait in Lore's scheduler until an online attached machine has a
+- **Standalone runs** (triggered by pushes, tags, or manual dispatches) wait in Lore's scheduler until an online attached machine has a
   free `write` slot. Lore prefers the **Default CI machine** configured in
   **Settings ▸ General ▸ CI** (falling back to the project's default machine and
   then the oldest attached runner) and fans out parallel DAG jobs across other
@@ -55,19 +55,18 @@ Lore CI shares each Bay machine's existing `write` lane with coding jobs:
   inside its `write` slot with zero deadlock, and cancels any active child CI
   jobs automatically if the parent exits.
 
-## Pull request checks and Lander gating
+## Branch checks
 
-Every job in a pull request CI run writes its own commit status row onto the
-head commit (`<Pipeline> / <Job>`), linking directly to the in-app run and job
-log page (`/<project>/settings/pipelines/runs/<runId>?job=<jobId>`).
+Every job in a branch's CI run writes its own commit status row onto the head
+commit (`<Pipeline> / <Job>`), linking directly to the in-app run and job log
+page (`/<project>/settings/pipelines/runs/<runId>?job=<jobId>`).
 
-- While any job is queued or running, the pull request shows pending checks.
-- Once every job succeeds, the pull request checks turn green and Lore's lander
-  can merge it automatically.
-- When all pipelines on a pull request are skipped by `paths` filters, no status
-  rows are written so checks remain `none` and the pull request is not blocked.
-- Clicking a check link on the pull request rail opens the collapsible step logs
-  inside Lore without leaving the app.
+- While any job is queued or running, the branch's checks are pending.
+- Once every job succeeds, the checks turn green: on `lore/land`, the landing
+  job then fast-forwards the default branch (see
+  [How work lands](/lore/docs/agents-jobs#how-work-lands)).
+- When all pipelines are skipped by `paths` filters, no status rows are
+  written, so checks remain `none` and nothing is blocked.
 - Failed or timed-out runs on the default branch emit the project's
   `workflow_run.failed` event so notifications and incident automations fire.
 
@@ -94,7 +93,7 @@ terminal) to manage project-level encrypted CI secrets (`ci:secrets`).
   and never returned over HTTP, MCP, or chat.
 - By default, secrets are marked **Protected branches & tags only** and are
   injected only into standalone default-branch pushes, tags, and protected
-  manual dispatches — never into pull requests or child agent runs.
+  manual dispatches, never into branch checks or child agent runs.
 - Secrets are injected into Bay only when the machine pulls the job spec, never
   persisted in job inputs, and scrubbed from every stdout and stderr log chunk
   before logs leave the runner.

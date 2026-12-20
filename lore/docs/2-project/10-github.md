@@ -1,10 +1,10 @@
 # GitHub
 
 Connecting a project to a GitHub repository lets Lore follow its work: the
-commits and pull requests that name a quest attach themselves to it, a pull
-request's state, checks and review show beside the quest, GitHub's events can
-notify people or start a prompt, and agent jobs push and open pull requests
-with a token of their own.
+commits that name a quest attach themselves to it, GitHub's events can notify
+people or start a prompt, agent jobs push with a token of their own, and Lore
+lands the work by branch (see
+[How work lands](/lore/docs/agents-jobs#how-work-lands)).
 
 Lore talks to GitHub through one **GitHub App** per Lore instance. On
 lore.alepha.app it is set up already; on a Lore you host yourself, an instance
@@ -45,51 +45,40 @@ repository removed from the installation. The card then says so, and
 The App sees the repositories it is installed on and nothing else, and Lore
 uses each project's connection for that one repository. It asks GitHub for:
 
-| Permission    | Access | Why                                                                          |
-| ------------- | ------ | ---------------------------------------------------------------------------- |
-| Metadata      | read   | Every App has it: the repository's name and default branch.                  |
-| Contents      | write  | Agent jobs clone, commit and push; Lore reads workflow files.                |
-| Workflows     | write  | Agent jobs, Fix PR and the lander push and merge `.github/workflows/` edits. |
-| Pull requests | write  | Agent jobs open pull requests and post reviews.                              |
-| Checks        | write  | A pull request's checks, by name, on the quest and the job page.             |
-| Commit status | write  | The same for CI systems that report statuses rather than checks.             |
-| Actions       | write  | Starting, re-running and cancelling workflows from the Workflows page.       |
+| Permission    | Access | Why                                                                    |
+| ------------- | ------ | ---------------------------------------------------------------------- |
+| Metadata      | read   | Every App has it: the repository's name and default branch.            |
+| Contents      | write  | Agent jobs clone, commit and push; Lore reads workflow files.          |
+| Workflows     | write  | Agent jobs and the landing job push `.github/workflows/` edits.        |
+| Pull requests | write  | Agent jobs post reviews on outside contributors' pull requests.        |
+| Checks        | write  | A branch's checks, by name, on the job page.                           |
+| Commit status | write  | The same for CI systems that report statuses rather than checks.       |
+| Actions       | write  | Starting, re-running and cancelling workflows from the Workflows page. |
 
-Installations that have not approved **Workflows** yet keep working for every
-other pull request: Lore falls back to minting tokens without `workflows` and
-leaves pull requests touching `.github/workflows/` for you to merge on GitHub
-until the permission is accepted.
+Installations that have not approved **Workflows** yet keep working: Lore
+falls back to minting tokens without `workflows`, and a push touching
+`.github/workflows/` is refused by GitHub until the permission is accepted.
 
 Each token Lore asks GitHub for is narrower than this: scoped to the one
 repository and to the permissions that action needs, and valid one hour at
 most.
 
-## Commits and pull requests on quests
+## Commits on quests
 
-A commit or a pull request finds its quest when it names it as `#Q12`:
-
-- a commit, in its message, once it is pushed to the repository;
-- a pull request, in its title or its description, or by its branch when
-  that is `lore/q12`, the branch an agent job works on for quest 12.
-
-The quest then lists the commit, and the pull request with its state (open,
-draft, merged, closed), its checks (passing, failing, pending) and its review.
-A pull request naming an epic as `#E3` attaches to the epic the same way.
+A commit finds its quest when its message names it as `#Q12`, once it is
+pushed to the repository. The quest then lists the commit. Pull requests
+recorded on a quest or an epic before Lore landed by branch stay listed, as
+history: nothing records new ones.
 
 ## Events and prompt triggers
 
 Once a project is connected, **Settings ▸ Notifications** offers GitHub's
-events, to subscribe a member, Discord or a webhook to:
-
-- Pull request opened on GitHub, ready for review, merged, closed unmerged;
-- review requested, pull request reviewed;
-- checks failing, checks passing;
-- a workflow run failed on the default branch.
+event **Workflow run failed** (a workflow run failed on the default branch),
+to subscribe a member, Discord or a webhook to.
 
 The same events can start a [prompt](/lore/docs/agents-prompts). For example,
-a prompt with a `pullRequest` argument and the trigger **Pull request opened
-on GitHub** reviews every new pull request on its own; another on **Pull
-request checks failed** can read the failing checks and propose a fix.
+a prompt on **Workflow run failed** can read the failing run and propose a
+fix.
 
 ## Workflows
 
@@ -111,132 +100,25 @@ An [agent job](/lore/docs/agents-jobs) of a connected project carries its own
 GitHub token, made when its machine picks the job up and renewed while it runs:
 
 - it reaches the project's repository only;
-- a read job reads the code; a write job also pushes; both can open pull
-  requests, post reviews, and read checks, statuses and workflow runs;
-- its commits and pull requests are made by the App's bot,
-  `<app-name>[bot]`;
+- a read job reads the code; a write job also pushes; both can post reviews,
+  and read checks, statuses and workflow runs;
+- its commits are made by the App's bot, `<app-name>[bot]`;
 - nothing needs signing in on the machine: the jobs user's own git credentials
   are used only for projects that are not connected.
 
 The job's page says which credential it ran with: **The GitHub App's token**,
 or **The host's gh login**, which means the jobs user's own credentials.
 
-### How a job's pull request lands
-
-No job merges its own pull request: Lore lands them. **Settings > General >
-Repository > Job pull requests** says what Lore does once one is green:
-
-- **Lore merges when green**, the default. Lore merges through the App, at
-  the commit the checks ran on. This needs no paid GitHub feature, and no
-  agent waiting for CI. On a repository whose merge queue refuses the App,
-  Lore turns GitHub's auto-merge on instead.
-- **GitHub auto-merge**: Lore turns auto-merge on and GitHub lands it.
-- **Leave for review**: nobody merges it. It waits for you.
-
-Under every policy the job opens its pull request, waits on its own checks,
-fixes what is its own, and ends: never merging, never turning auto-merge on.
-
-#### One batch at a time
-
-A pull request is **ready to land** when it is not a draft and it goes into the
-default branch from a branch of the repository itself (not a fork). A job's pull request is ready once the job that opened
-it succeeded and no other job works its branch, or once a member marks its
-draft ready after that job ended, whatever its end; a member's own pull
-request needs nothing more. Lore does not land it at once: it waits **five minutes** after the last pull request
-became ready, so the work of several jobs ending close together lands
-together. Each newly ready pull request (a job ending, a pull request opened,
-a new push, a draft marked ready) starts the five minutes again.
-
-When the wait runs out:
-
-- **One pull request alone**, every check green and GitHub reporting it
-  mergeable, is merged (or given auto-merge, by the policy). No job starts.
-  One whose checks still run is merged when they pass.
-- **Several**, or one alone that is red, in conflict or behind (its branch
-  lacks the latest commit of the default branch, so its checks did not run
-  on what the default branch would become), become one
-  **batch**. Lore starts the **Land pull requests** job on it: the job
-  stacks them onto the latest default branch in one **landing pull request**
-  on the branch `lore/land`, fixes what goes red, and stops once it is green.
-  Lore merges the landing pull request by the policy only while it still
-  holds the latest default branch, and builds it again when not. It completes the
-  quests it carried, and closes each pull request it landed with a comment.
-
-A pull request too hard to land with the others (a conflict or a red check
-whose fix is not plain) is **skipped**: the job leaves it out, comments on its
-quests and tags them `needs-answer`. Lore does not take it again until its
-branch moves, or until you ask to land it.
-
-While a batch is landing, Lore merges nothing else, a lone pull request
-included: each merge to the default branch would put the landing pull
-request behind again. If the landing pull request stops being mergeable
-after its job ended (someone pushed to the default branch, a check went red
-on a rerun, a merge queue ejected it), Lore runs the job again on the same
-batch, three runs in all. After the third, Lore closes the landing pull
-request with a comment, and each pull request of the batch stays open, its
-quests tagged `needs-answer`.
-
-If the landing pull request is red because the default branch fails the same
-check, the batch is not to blame. The job files the fix as a quest, **holds**
-the batch, and ends. A held batch counts no run and gives up nothing, and a
-green pull request outside it still merges, the fix among them. The next merge
-into the default branch, whichever pull request it is, runs the batch again: a
-run that finds the default branch still red holds it again.
-
-Lore only ever lands a pull request on the repository's own branch, into its
-default branch: one a job of the project opened, or one a member opened. A pull
-request from a fork is never merged, and one that modifies files under
-`.github/workflows/` is left for a person when the GitHub App installation has
-not granted **Workflows** (`write`) yet (once granted, Lore pushes, fixes and
-lands workflow edits like any other pull request). Nor
-is one whose job failed, timed out
-or was cancelled, unless a member turns its draft ready after the job ended,
-or lands it with **Land the PR**. To keep a member's pull request out of the next batch,
-mark it a draft. **Needs you** on the dashboard lists the pull requests a
-person must act on: one **Left out of a landing** (skipped, with the landing
-job's reason), one of a **Landing abandoned**, every one under **Leave for
-review**, a landing pull request still open after its run ended, and the
-stalled ones: a **Draft left by its job**, a **PR of a failed job**, one
-**Ready, not landing**, and—when the installation lacks **Workflows**
-write—one that **Modifies workflows** (to merge on GitHub), a member's own
-included. The others are Lore's to land. Once it merges, the
-commits the default branch received are recorded on their quests, as for any
-push.
-
-#### Landing by hand
-
-**Land now** skips the five minutes and lands what is ready: the button
-beside the policy in Settings, `lore job land-now`, or the `job_landing_now`
-MCP tool. It is refused while a
-batch is landing (naming its landing pull request), or when nothing is ready.
-
-To land one pull request, open its job's page (the **Needs you** row leads
-there) and press **Land the PR** beside it. It is Land now with that pull
-request in, even one whose job failed or that a landing job skipped. You may
-add a note, shown to the landing job under that pull request, such as a check
-to ignore. The same action takes the pull request's number alone, from a
-shell or an agent: `lore job land 118`, or the `job_pull_request_land` MCP
-tool. By its number it lands a member's own pull request too, one no job
-opened, as the five-minute wait would; it is refused with what the pull
-request lacks when Lore would never land it (a draft, a fork's, into another
-branch, or one modifying `.github/workflows/` when the installation lacks
-**Workflows** write). A bot asked about a stuck pull request can call either, with the
-rights of the member who asked.
-
-A landing run's own page shows its batch: each pull request it took, landed or
-skipped with the reason, the member's notes, its runs and its landing pull
-request. The page of a job whose pull request a batch holds links that landing
-pull request.
-
-Both are refused, with the reason, when a batch is landing, the project leaves
-its pull requests for review, has no Agent host, or Prompts is off.
+No job merges or pushes to the default branch: Lore lands each job's branch,
+as described in [How work lands](/lore/docs/agents-jobs#how-work-lands).
 
 ## What Lore does not do
 
-- It does not merge a pull request from a fork.
+- It does not merge pull requests: an outside contributor's pull request is
+  merged on GitHub, by a person.
 - It does not complete a quest whose work is not done: completing stays your
-  call, or the agent's. A quest completed while its pull request is open reads
-  **Landing**, and the merge completes it (see
+  call, or the agent's. A quest completed while its branch is not on the
+  default branch yet reads **Landing**, and the landing completes it (see
   [Epics](/lore/docs/plan-epics#the-statuses)).
 
 ## From the command line

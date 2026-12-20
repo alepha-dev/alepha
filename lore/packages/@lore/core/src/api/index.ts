@@ -739,13 +739,9 @@ export { GitLabRepositoryService } from "./services/GitLabRepositoryService.ts";
 export { CodeRepositoryService } from "./services/CodeRepositoryService.ts";
 export { GitLabTransport } from "./services/GitLabTransport.ts";
 export {
-  type CodeForgeAutoMergeResult,
-  type CodeForgeChecksSnapshot,
   type CodeForgeCompareResult,
   type CodeForgeGitToken,
-  type CodeForgeMergeResult,
   type CodeForgeProvider,
-  type CodeForgePullRequest,
   CodeForgeRegistry,
   type CodeForgeRepository,
   type CodeForgeWebhookInput,

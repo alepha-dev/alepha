@@ -8,7 +8,6 @@ import { CODE_CAPABILITY } from "../schemas/codeProviderSchema.ts";
 import { AccountService } from "./AccountService.ts";
 import {
   type CodeForgeGitToken,
-  type CodeForgePullRequest,
   type CodeForgeRepository,
   type CodeForgeWebhookInput,
   CodeForgeRegistry,
@@ -26,14 +25,12 @@ import { GitLabCodeAccounts } from "./GitLabCodeAccounts.ts";
  * - **A job's git token** is the account's own token, `username: "oauth2"`:
  *   GitLab cannot mint a narrower one, so a read job carries it too. Bay
  *   scopes the credential helper to the instance's host.
- * - **A merge request** is fetched at `merge-requests/<iid>/head`.
  * - **A webhook** carries `X-Gitlab-Token`, the secret written when the
  *   repository was connected; Lore keeps only its SHA-256
  *   (`webhookSecretHash`) and compares in constant time.
  *
- * Workflows stay GitHub's (`ProjectRepositoryService.installationOf`), and the
- * pull request lander is not implemented for GitLab yet (`supportsLanding:
- * false`, explicit refusal on direct lander operations).
+ * Workflows stay GitHub's (`ProjectRepositoryService.installationOf`), and
+ * branch comparison and deletion are not implemented for GitLab yet.
  */
 export class GitLabCodeForgeProvider {
   /**
@@ -58,20 +55,13 @@ export class GitLabCodeForgeProvider {
     this.registry.register({
       id: "gitlab",
       label: "GitLab",
-      supportsLanding: false,
       listRepositories: (account, options) =>
         this.listRepositories(account, options),
       getRepository: (account, ref) => this.getRepository(account, ref),
       mintGitToken: (input) => this.mintGitToken(input),
-      getPullRequest: (row, number) => this.getPullRequest(row, number),
-      pullRequestRef: (number) => `merge-requests/${number}/head`,
       verifyWebhook: (input) => this.verifyWebhook(input),
-      listPullRequests: () => this.refuseLanding(),
-      compareCommits: () => this.refuseLanding(),
-      mergePullRequest: () => this.refuseLanding(),
-      commentOnPullRequest: () => this.refuseLanding(),
-      closePullRequest: () => this.refuseLanding(),
-      deleteBranch: () => this.refuseLanding(),
+      compareCommits: () => this.unsupported(),
+      deleteBranch: () => this.unsupported(),
     });
   }
 
@@ -152,57 +142,13 @@ export class GitLabCodeForgeProvider {
     };
   }
 
-  public async getPullRequest(
-    row: ProjectRepository,
-    number: number,
-  ): Promise<CodeForgePullRequest | undefined> {
-    const account = await this.accountOf(row);
-    const mr = await this.client.getMergeRequest(
-      row.baseUrl,
-      await this.tokenOf(account),
-      row.repositoryId,
-      number,
-    );
-    if (!mr) return undefined;
-    const fork =
-      mr.sourceProjectId !== undefined &&
-      mr.sourceProjectId !== row.repositoryId;
-    return {
-      externalId: mr.id,
-      number: mr.iid,
-      title: mr.title,
-      url: mr.webUrl,
-      state:
-        mr.state === "merged"
-          ? "merged"
-          : mr.state === "closed" || mr.state === "locked"
-            ? "closed"
-            : mr.draft
-              ? "draft"
-              : "open",
-      headRef: fork ? `fork:${mr.sourceBranch}`.slice(0, 255) : mr.sourceBranch,
-      headSha: mr.sha,
-      baseRef: mr.targetBranch,
-      ...(mr.authorUsername ? { authorLogin: mr.authorUsername } : {}),
-      ...(mr.authorId !== undefined ? { authorExternalId: mr.authorId } : {}),
-      ...(fork ? { fork: true } : {}),
-      ...(mr.updatedAt ? { updatedAt: mr.updatedAt } : {}),
-      ...(mr.mergedAt ? { mergedAt: mr.mergedAt } : {}),
-      ...(mr.closedAt ? { closedAt: mr.closedAt } : {}),
-      ...(mr.description ? { body: mr.description } : {}),
-    };
-  }
-
   /**
-   * GitLab does not implement lander operations yet (#Q5369): direct calls
-   * refuse cleanly, while reconciliation skips forges with
-   * `supportsLanding: false`.
+   * GitLab does not implement branch comparison and deletion yet (#Q5369):
+   * direct calls refuse cleanly.
    */
-  protected refuseLanding(): Promise<never> {
+  protected unsupported(): Promise<never> {
     return Promise.reject(
-      new BadRequestError(
-        "The pull request lander is not supported for GitLab yet",
-      ),
+      new BadRequestError("This is not supported for GitLab yet"),
     );
   }
 

@@ -744,7 +744,6 @@ describe("gitlab repositories", () => {
       Date.parse(token.expiresAt!) -
         ctx.alepha.inject(DateTimeProvider).nowMillis(),
     ).toBeLessThanOrEqual(3_600_000 + 5_000);
-    expect(ctx.forge.pullRequestRef(7)).toBe("merge-requests/7/head");
 
     // Workflows and the lander stay GitHub's.
     expect(() => ctx.repositories.installationOf(row!, "Workflows")).toThrow(

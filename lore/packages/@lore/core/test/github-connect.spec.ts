@@ -888,7 +888,6 @@ describe("github code accounts", () => {
         pull_requests: "write",
       },
     });
-    expect(forge.pullRequestRef(12)).toBe("pull/12/head");
     const [account] = await githubAccounts(ctx);
     expect(
       (await forge.listRepositories(account)).map((it) => it.fullPath),

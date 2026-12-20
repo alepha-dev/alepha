@@ -103,18 +103,18 @@ reaches that one error, and no agent runs on an error no member trusted.
 
 With **Requirements** on, ten more:
 
-| Prompt                               | Takes                                 | Code       | What it does                                                           |
-| ------------------------------------ | ------------------------------------- | ---------- | ---------------------------------------------------------------------- |
-| **Test a use case**                  | a use case, draft, ready or validated | read-only  | plays it as its personas, fixing nothing, and records one run          |
-| **Test a persona's use cases**       | a persona                             | read-only  | plays every use case the persona acts in, one run each                 |
-| **Test a persona's stale use cases** | a persona                             | read-only  | the same, for its stale use cases only                                 |
-| **Test every stale use case**        | nothing                               | read-only  | plays every stale use case of the project, one run each                |
-| **Write the end-to-end spec**        | a use case, draft, ready or validated | read-write | one test per criterion, in a pull request, recorded on the use case    |
-| **Prepare a demo**                   | a use case, ready or validated        | read-only  | writes the demo script and the data it needs, filed as a folio         |
-| **Explore as a persona**             | a persona                             | read-only  | uses the app in their shoes and comments every friction on the persona |
-| **Import a specification**           | a folio                               | none       | turns every requirement the folio states into a requirement            |
-| **Draft use cases**                  | a requirement                         | none       | drafts the use cases that would verify it, left in draft               |
-| **Draft an epic's use cases**        | an epic, draft, ready or in progress  | none       | drafts the use cases the epic delivers, left in draft                  |
+| Prompt                               | Takes                                 | Code       | What it does                                                            |
+| ------------------------------------ | ------------------------------------- | ---------- | ----------------------------------------------------------------------- |
+| **Test a use case**                  | a use case, draft, ready or validated | read-only  | plays it as its personas, fixing nothing, and records one run           |
+| **Test a persona's use cases**       | a persona                             | read-only  | plays every use case the persona acts in, one run each                  |
+| **Test a persona's stale use cases** | a persona                             | read-only  | the same, for its stale use cases only                                  |
+| **Test every stale use case**        | nothing                               | read-only  | plays every stale use case of the project, one run each                 |
+| **Write the end-to-end spec**        | a use case, draft, ready or validated | read-write | one test per criterion, on the branch `u/<n>`, recorded on the use case |
+| **Prepare a demo**                   | a use case, ready or validated        | read-only  | writes the demo script and the data it needs, filed as a folio          |
+| **Explore as a persona**             | a persona                             | read-only  | uses the app in their shoes and comments every friction on the persona  |
+| **Import a specification**           | a folio                               | none       | turns every requirement the folio states into a requirement             |
+| **Draft use cases**                  | a requirement                         | none       | drafts the use cases that would verify it, left in draft                |
+| **Draft an epic's use cases**        | an epic, draft, ready or in progress  | none       | drafts the use cases the epic delivers, left in draft                   |
 
 Lore never holds a password, and nobody answers a run. So the tests and
 **Explore as a persona** never play a deployed copy: the agent builds the app
@@ -131,8 +131,8 @@ and that one only, under the repository's own configuration (an age gate on
 new releases included). It never writes a second lockfile. It takes patches
 and minors only, and only patches for a `0.x` package. It skips prereleases
 and deprecated versions, and leaves alone what is pinned on purpose. Once the
-checks are green it opens the pull request and leaves it for Lore to land,
-the way every work prompt does (below).
+checks are green it pushes its branch and leaves it for Lore to land, the
+way every work prompt does (below).
 
 A prompt that works a quest, an epic or a feedback item never leaves the quest
 half done: it completes it, or, when it stops on a question for you, it says
@@ -296,11 +296,11 @@ the first one is going, depending on the prompt:
 - **Waits**: the run is queued, and starts when the running one ends. Ask
   again while it waits and nothing more is added, since the next run reads
   everything anyway. **Run** says **Queued**.
-  **Triage**, **Work on loose quests** and **Land pull requests** wait, and
+  **Triage**, **Work on loose quests** and **Land** wait, and
   so does a prompt of your own unless its editor says otherwise.
 - **Is refused**: **Run** says which job is already running. Every other
-  built-in is refused, since a second run on the same epic, quest or pull
-  request would redo the same work.
+  built-in is refused, since a second run on the same epic or quest would
+  redo the same work.
 
 ### The code a run finds
 
@@ -310,7 +310,7 @@ Each prompt says where its code comes from, set on the prompt, never at a run:
 - **Read-only**: the repository at its default branch (or the branch, tag or
   commit the prompt names), already checked out, never cloned by the agent.
 - **Read-write**: a worktree on a branch Lore names, from which the agent
-  pushes and opens its pull request.
+  pushes its work.
 
 A built-in comes with its own; you may change it on the prompt's
 **Settings** tab (**Source**), as you may your own prompt's, which its
@@ -363,8 +363,7 @@ args, the source, what **A second run** does while one is going, and the
 **Content**. **Duplicate** starts from any prompt, a
 built-in included; the copy no longer follows the built-in.
 
-An arg has a name, a type (epic, quest, feedback item, pull request,
-member, use case, persona, requirement, folio, error, room or choice) and, for
+An arg has a name, a type (epic, quest, feedback item, member, use case, persona, requirement, folio, error, room or choice) and, for
 an epic, a quest, a feedback item, a use case or an error, the statuses it
 accepts. A **choice**
 takes no item: its list is its options instead, at least two, each lowercase
@@ -401,11 +400,10 @@ trigger shows once the prompt runs on its own. **As written** takes the word
 the command line takes, as text:
 
 - **On project events** (`event:<key>`), the events of **Settings ▸
-  Notifications**: `quest.created`, `feedback.created`, `epic.ready`,
-  `pull_request.added` and the others. An event about a quest fills the
-  prompt's quest arg, one about a feedback item its feedback arg, one about an
-  epic its epic arg, one about a pull request its pull request arg: one run
-  per item. A prompt that takes nothing waits out its **Wait after the first
+  Notifications**: `quest.created`, `feedback.created`, `epic.ready`
+  and the others. An event about a quest fills the prompt's quest arg, one
+  about a feedback item its feedback arg, one about an epic its epic arg: one
+  run per item. A prompt that takes nothing waits out its **Wait after the first
   event**, set on the trigger, so a burst of events starts one run that reads
   all of them: 300 seconds for **Triage feedback and errors** and **Work on
   loose quests**, 60 for **Security check** and **Dependency update**, 0 (at
@@ -481,14 +479,16 @@ started by hand.
 
 ## How the work lands
 
-Every prompt that changes code lands it through a pull request, and how many
-quests one pull request holds depends on how the work was handed over:
+Every prompt that changes code pushes a branch and leaves it for Lore to
+land, with no pull request (see
+[How work lands](/lore/docs/agents-jobs#how-work-lands)). Which branch depends
+on how the work was handed over:
 
-| Handed over as           | Pull requests          |
-| ------------------------ | ---------------------- |
-| **Work on epic**         | one for the whole epic |
-| **Work on loose quests** | one for the whole run  |
-| any other work prompt    | one per quest          |
+| Handed over as           | Branch                          |
+| ------------------------ | ------------------------------- |
+| **Work on epic**         | `e/<n>`, one for the whole epic |
+| **Work on loose quests** | `q/<id>`, one per quest         |
+| any other work prompt    | `q/<id>`, one per quest         |
 
 A run of **Work on loose quests** takes its list once, when it starts: at most
 6 to-do quests in no epic, by priority, all accepted before the first one is
@@ -509,55 +509,39 @@ work this way. A note that belongs to the quest at hand stays a comment on it,
 and inside an epic in progress, work that belongs to the epic is an objective
 on one of its quests.
 
-Whatever the shape, one quest is one commit, and the pull request is merged by
-rebase, so main receives every quest's commit as it is and a bad quest can be
+Whatever the shape, one quest is one commit, and Lore lands by fast-forward,
+so main receives every quest's commit as it is and a bad quest can be
 reverted alone. The flow:
 
 1. A branch cut from the latest main, in a git worktree of the agent's own.
    Never on main.
 2. For each quest, the project's local checks, then one commit that names it.
    A later fix to a quest goes into that quest's commit, never into the next
-   one's.
-3. A pull request into main, its description linking the quests, and the pull
-   request recorded in Lore: once on the epic for an epic, on each quest
-   otherwise, so it shows in each quest's side rail. An epic or a run opens it
-   as a draft after its first quest and pushes after every quest, so CI runs
-   while the next quest is worked.
-4. CI on the pull request is the gate, when the project has CI. A green local
-   check is not.
-5. Before the pull request may land, a reviewer sub-agent reads it cold: the
-   diff, the quests and their objectives, and the repository's `AGENTS.md`
-   (or `CLAUDE.md`), never the author's reasoning. The agent fixes what holds
-   in the quest's own commit, runs the checks again and pushes, and its reply
-   says what the review found and fixed.
-6. Once the review's fixes are pushed, the agent leaves the pull request for
-   Lore to land. It never merges it, never turns on auto-merge, and never
-   rebases it for another pull request: Lore stacks the ready job pull
-   requests onto the latest main and merges them once green (see
-   [GitHub](/lore/docs/project-github)).
-   The agent waits on its own CI, each wait bounded to 20 minutes, and fixes
-   a red check in its quest's commit, three rounds at most. Only a CI still
-   red after that is left for you: the agent says why in a comment on its
-   quests and tags them `needs-answer`. When main fails the same check, the
-   fault is main's: the agent files its fix as a ready quest of high
-   priority, whose last objective asks Lore to land the held pull request
-   (**Land the PR**). The agent never pushes to main, and never merges main
-   into its branch. A quest the agent left with a comment, or tagged
-   `needs-answer`, does not hold back a run's or an epic's pull request: it
-   stays open, and the rest goes ready.
-7. Every quest completes once its commit is pushed, in the same run, without
-   waiting for CI or the merge: the merge lands after the agent has stopped.
-   A quest completed while its pull request is open reads **Landing**, and
-   the merge completes it; in an epic or a run, the quests that depend on it
+   one's. The branch is pushed after every quest.
+3. The project's local checks are the gate: the agent does not wait on remote
+   CI after pushing. Lore's landing job verifies the stacked batch once.
+4. Before the branch lands, a reviewer sub-agent reads it cold: the diff, the
+   quests and their objectives, and the repository's `AGENTS.md` (or
+   `CLAUDE.md`), never the author's reasoning. The agent fixes what holds in
+   the quest's own commit, runs the checks again and pushes, and its reply says
+   what the review found and fixed.
+5. The agent never pushes to main, never merges, and never merges main into
+   its branch. When a local check fails and main fails the same check, the
+   fault is main's: the agent files its fix as a ready quest of high priority.
+   A check still red after three rounds is left for you: the agent says why in
+   a comment on its quests and tags them `needs-answer`.
+6. Every quest completes once its commit is pushed, in the same run. A quest
+   completed while its branch is not on main yet reads **Landing**, and the
+   landing completes it; in an epic or a run, the quests that depend on it
    can start at once, and the epic's last quest moves the epic to landing.
    Lore records on every quest the commit main received.
 
-A quest or an epic that is landing and tagged `needs-answer` was left out of
-a landing batch. **Work on quest** and **Work on epic** take it too: the run
-works on its pull request's branch, fixes what kept it out, removes the tag
-and says what changed, and never accepts nor completes it again. Its new push
-makes the pull request ready to land. Neither prompt takes a landing item
-that is not tagged so, and no trigger starts one on it.
+A quest or an epic that is landing and tagged `needs-answer` was skipped by a
+landing run. **Work on quest** and **Work on epic** take it too: the run works
+on its branch, fixes what kept it out, removes the tag and says what changed,
+and never accepts nor completes it again. Its new push lets the next landing
+run take it. Neither prompt takes a landing item that is not tagged so, and no
+trigger starts one on it.
 
 An agent never stops with a quest it accepted still open, unless it stopped
 on a question for you. A run is one-shot: nobody answers its chat, so it

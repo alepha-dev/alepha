@@ -18,7 +18,7 @@ A project is made of **capabilities**: three pillars, **Plan**, **Remember** and
 **Reports** (Activity and Reports are on by default). You pick them when you
 create the project and you can switch any of them later, without losing anything. Your code stays
 on GitHub: name the repository in the project's settings and Lore links its
-commits and pull requests there.
+commits there.
 
 | Capability   | What you get                                                                                                                               | Start here                                      |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |

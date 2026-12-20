@@ -24,7 +24,7 @@ them on the project's [Agent host](/lore/docs/agents-prompts).
 | **Test a persona's stale use cases** | A persona             | The same, for the stale ones only.                                  |
 | **Test every stale use case**        | The Use cases page    | Plays every stale use case of the project, one run each.            |
 | **Explore as a persona**             | A persona             | Uses the app in their shoes and comments every friction on them.    |
-| **Write the end-to-end spec**        | A use case            | Writes one test per criterion into a pull request.                  |
+| **Write the end-to-end spec**        | A use case            | Writes one test per criterion, on the branch `u/<n>`.               |
 | **Prepare a demo**                   | A use case            | Writes the demo script and the data it needs.                       |
 | **Import a specification**           | The Requirements page | Turns a folio's requirements into requirements; the dialog asks it. |
 | **Draft use cases**                  | A requirement, a gap  | Drafts the use cases that would verify it.                          |

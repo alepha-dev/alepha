@@ -1,9 +1,7 @@
 import {
   type CodeForgeCompareResult,
   type CodeForgeGitToken,
-  type CodeForgeMergeResult,
   type CodeForgeProvider,
-  type CodeForgePullRequest,
   type CodeForgeRepository,
   CodeForgeRegistry,
   ProjectSecurityService,
@@ -11,13 +9,10 @@ import {
 import { type ProjectRepository, projects } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
-import { BadRequestError, ConflictError, NotFoundError } from "alepha/server";
+import { BadRequestError, NotFoundError } from "alepha/server";
 
 import { GitBackend } from "../backends/GitBackend.ts";
 import type { CodeRepository } from "../entities/codeRepositories.ts";
-import type { CodeMergeStrategy } from "../schemas/codeMergeStrategySchema.ts";
-import type { CodePullRequestState } from "../schemas/codePullRequestStateSchema.ts";
-import type { CodePullRequestSummary } from "../schemas/codePullRequestSummarySchema.ts";
 import { CiPipelineService } from "./CiPipelineService.ts";
 import { CodePullRequestService } from "./CodePullRequestService.ts";
 import { GitRepositoryService } from "./GitRepositoryService.ts";
@@ -35,7 +30,6 @@ export class LoreCodeForgeProvider implements CodeForgeProvider {
   public readonly id = "lore" as const;
   public readonly label = "Lore";
   public readonly requiresAccount = false;
-  public readonly supportsLanding = true;
 
   protected readonly forges = $inject(CodeForgeRegistry);
   protected readonly repositories = $inject(GitRepositoryService);
@@ -195,55 +189,6 @@ export class LoreCodeForgeProvider implements CodeForgeProvider {
     };
   }
 
-  public async listPullRequests(
-    row: ProjectRepository,
-    options: { state?: "open" | "closed" | "all"; limit?: number } = {},
-  ): Promise<CodeForgePullRequest[]> {
-    const repo = await this.findRepo(row);
-    if (!repo) return [];
-    const state = options.state ?? "open";
-    const states: CodePullRequestState[] | undefined =
-      state === "open"
-        ? ["open", "draft"]
-        : state === "closed"
-          ? ["closed", "merged"]
-          : undefined;
-    const { pullRequests } = await this.pullRequests.list(repo, {
-      ...(states ? { states } : {}),
-      limit: options.limit ?? 200,
-      baseUrl: row.baseUrl,
-    });
-    return pullRequests.map((pr) => this.toForgePullRequest(pr));
-  }
-
-  public async getPullRequest(
-    row: ProjectRepository,
-    number: number,
-  ): Promise<CodeForgePullRequest | undefined> {
-    const repo = await this.findRepo(row);
-    if (!repo) return undefined;
-    const prRow = await this.pullRequests.findByNumber(repo.id, number);
-    if (!prRow) return undefined;
-    let mergeableState = prRow.mergeableState;
-    if (prRow.state === "open" || prRow.state === "draft") {
-      const baseSha = await this.backend.resolve(
-        repo.backendRef,
-        `refs/heads/${prRow.baseRef}`,
-      );
-      if (baseSha && GitBackend.isSha(prRow.headSha)) {
-        mergeableState = await this.pullRequests.computeMergeableState(
-          repo.backendRef,
-          baseSha,
-          prRow.headSha,
-        );
-      }
-    }
-    const detail = await this.pullRequests.get(repo, number, {
-      baseUrl: row.baseUrl,
-    });
-    return this.toForgePullRequest(detail, mergeableState);
-  }
-
   public async compareCommits(
     row: ProjectRepository,
     base: string,
@@ -280,57 +225,6 @@ export class LoreCodeForgeProvider implements CodeForgeProvider {
     };
   }
 
-  public async mergePullRequest(
-    row: ProjectRepository,
-    number: number,
-    options: { sha: string; method?: "rebase" | "squash" | "merge" },
-  ): Promise<CodeForgeMergeResult> {
-    const repo = await this.requireRepo(row);
-    const strategy: CodeMergeStrategy =
-      options.method === "squash" ? "squash" : "ff";
-    try {
-      const result = await this.pullRequests.merge(
-        repo,
-        number,
-        undefined,
-        {
-          strategy,
-          expectedHeadSha: options.sha,
-          deleteBranch: false,
-        },
-        { allowSystem: true, baseUrl: row.baseUrl },
-      );
-      return {
-        status: "merged",
-        sha: result.mergeCommitSha,
-      };
-    } catch (error) {
-      if (error instanceof ConflictError || error instanceof BadRequestError) {
-        return { status: "refused", reason: error.message };
-      }
-      throw error;
-    }
-  }
-
-  public async commentOnPullRequest(
-    row: ProjectRepository,
-    number: number,
-    body: string,
-  ): Promise<void> {
-    const repo = await this.requireRepo(row);
-    await this.pullRequests.createComment(repo, number, undefined, { body });
-  }
-
-  public async closePullRequest(
-    row: ProjectRepository,
-    number: number,
-  ): Promise<void> {
-    const repo = await this.requireRepo(row);
-    await this.pullRequests.close(repo, number, undefined, false, {
-      baseUrl: row.baseUrl,
-    });
-  }
-
   public async deleteBranch(
     row: ProjectRepository,
     branch: string,
@@ -349,10 +243,6 @@ export class LoreCodeForgeProvider implements CodeForgeProvider {
     if (!sha) return;
     await this.backend.deleteRef(repo.backendRef, `refs/heads/${clean}`, sha);
     await this.pullRequests.onBranchDeleted(repo, clean, undefined);
-  }
-
-  public pullRequestRef(number: number): string {
-    return `pull/${number}/head`;
   }
 
   public async verifyWebhook(): Promise<boolean> {
@@ -375,32 +265,6 @@ export class LoreCodeForgeProvider implements CodeForgeProvider {
       );
     }
     return repo;
-  }
-
-  protected toForgePullRequest(
-    pr: CodePullRequestSummary & { body?: string },
-    mergeableState?: string,
-  ): CodeForgePullRequest {
-    const authorLogin = pr.author?.username || pr.author?.name;
-    const mergeable = mergeableState ?? pr.mergeableState;
-    return {
-      externalId: pr.number,
-      number: pr.number,
-      title: pr.title,
-      url: pr.url,
-      state: pr.state,
-      headRef: pr.headRef,
-      headSha: pr.headSha,
-      baseRef: pr.baseRef,
-      checks: pr.checks,
-      review: pr.review,
-      ...(authorLogin ? { authorLogin } : {}),
-      ...(mergeable ? { mergeableState: mergeable } : {}),
-      ...(pr.updatedAt ? { updatedAt: pr.updatedAt } : {}),
-      ...(pr.mergedAt ? { mergedAt: pr.mergedAt } : {}),
-      ...(pr.closedAt ? { closedAt: pr.closedAt } : {}),
-      ...(pr.body ? { body: pr.body } : {}),
-    };
   }
 
   protected originOf(baseUrl?: string): string {

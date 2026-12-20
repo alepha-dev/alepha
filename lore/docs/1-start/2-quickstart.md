@@ -54,7 +54,7 @@ is on), and **Agents** (full-page conversations with Lore's assistant and your
 project bots, when an Agent host is ready). Click the cog button beside the
 project name to open **Settings** in its own sidebar mode, listing **Back to
 project** and each visible settings section. Each mode remembers the last page
-you visited there. On desktop, the footer status bar tracks pull requests,
+you visited there. On desktop, the footer status bar tracks what is landing,
 running agent jobs, quota, and machines.
 
 ## 3. File a first quest

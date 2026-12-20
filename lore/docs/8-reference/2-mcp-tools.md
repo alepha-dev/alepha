@@ -31,8 +31,8 @@ them.
   which needs the project too. A release is named by its tag. An epic is
   `number` on an `epic_*` tool, and `epic_number` on a tool that points at one.
 - **References.** In any Markdown a tool writes, `[[#Q12]]` is a quest,
-  `[[#E3]]` an epic, `[[#F12]]` a folio, `[[#P120]]` a feedback item,
-  `[[#R7]]` a release and `[[#PR42]]` a pull request.
+  `[[#E3]]` an epic, `[[#F12]]` a folio, `[[#P120]]` a feedback item
+  and `[[#R7]]` a release.
 - **Mentions reach people.** `@name` in a comment puts a message in that
   member's [notifications](/lore/docs/project-notifications).
 - **Capabilities.** The keys are `plan`, `remember` and `ship`, and the
@@ -134,7 +134,7 @@ See [Epics](/lore/docs/plan-epics).
 | Tool                 | What it does                                                                    |
 | -------------------- | ------------------------------------------------------------------------------- |
 | `epic_list`          | Every epic, whatever its status, with its progress.                             |
-| `epic_get`           | One epic, with its progress, pull requests, folios and review log.              |
+| `epic_get`           | One epic, with its progress, folios and review log.                             |
 | `epic_create`        | Create an epic, as a draft.                                                     |
 | `epic_update`        | Change its title, description or predecessor, in any status.                    |
 | `epic_set_status`    | Move an epic between `draft` and `ready`, and its quests nobody took with it.   |
@@ -286,15 +286,6 @@ clone with `lore clone`, which sets up the credentials.
 | `code_diff`        | Two revisions: the changed files, or one `path`'s unified diff.                                                                                        |
 | `code_blame`       | Each line's commit and quests, 200 lines a call; `pending` asks again.                                                                                 |
 | `code_status_set`  | Upsert a commit status (`sha`, `context`, `state`, optional `description` and `targetUrl`). Refused to agent job keys and chat agents.                 |
-| `pr_list`          | List pull requests in the project's Lore repository (`state`, `head`, `base`, `author`).                                                               |
-| `pr_get`           | Read a pull request's metadata, reviews, comments, statuses, and optional bounded unified `diff`.                                                      |
-| `pr_create`        | Open a pull request (`head`, `base`, `title`, optional `body`, `draft`).                                                                               |
-| `pr_update`        | Update a pull request's `title`, `body`, or `base`.                                                                                                    |
-| `pr_ready`         | Mark a draft pull request ready for review, or pass `draft: true` to convert to draft.                                                                 |
-| `pr_comment`       | Post a general comment, inline diff comment (`path`, `side`, `line`), reply (`parentId`), or toggle thread resolution (`commentId`, `resolved`).       |
-| `pr_review`        | Submit an `approved`, `changes_requested`, or `commented` review with optional `body`.                                                                 |
-| `pr_close`         | Close an open pull request, or pass `reopen: true` to reopen a closed one.                                                                             |
-| `pr_merge`         | Merge an open pull request (`ff` or `squash`, optional `expectedHeadSha`, `deleteBranch`). Refused to agent job keys and chat agents.                  |
 | `ci_pipeline_list` | List DB-defined Lore CI pipelines configured for the project's Lore Git repository.                                                                    |
 | `ci_run_list`      | List recent Lore CI runs with optional `pipeline`, `ref`, `event`, `status`, and `limit` filters.                                                      |
 | `ci_run_get`       | Read a Lore CI run by UUID or `#runNumber`, including its DAG jobs and per-step summaries.                                                             |
@@ -418,9 +409,8 @@ prompts; changing one, its trigger and its pins needs `prompt:manage`; running
 one needs `machine:read` and the prompt's own permission, and running free text
 with `agent_run` needs `prompt:manage` and `machine:update` besides. Called with
 an agent job's own key, prompt writes, `prompt_run`, `agent_run`, `job_poke`
-`job_pull_request_land` and `job_landing_now` are refused (except
-`prompt_create`, `prompt_run`, `job_pull_request_land` and `job_landing_now`
-called by a bot, as the member who asked). The `prompt_*` tools and `agent_run` need the
+and `job_landing_now` are refused (except `prompt_create`, `prompt_run` and
+`job_landing_now` called by a bot, as the member who asked). The `prompt_*` tools and `agent_run` need the
 `prompts` capability, and are refused while the project has it off; `agent_hosts`
 and the `job_*` tools do not. Accounts are the [`account_*` tools](#accounts);
 making a signed-in host agent the default has no tool (`lore agent default`).
@@ -438,11 +428,7 @@ making a signed-in host agent the default has no tool (`lore agent default`).
 | `job_list`, `job_get`, `job_cancel` | The project's jobs, one job with its prompt, args, cause, reply and log, and stopping one.                                                                                                                                                                                                                                                                                           |
 | `job_move`                          | A queued job moved to another machine of its project that runs jobs: `machine` by slug or id. Refused once it runs, with the reason when the target cannot run it.                                                                                                                                                                                                                   |
 | `job_poke`                          | A message to a running agent job (Claude Code, Copilot, or Antigravity); without `message`, the Wake up preset.                                                                                                                                                                                                                                                                      |
-| `job_pull_request_land`             | Land the PR: lands a pull request an agent job or a member left open now, with the project's other ready ones: merged if alone, green and clean, else stacked by the landing job, the note shown under it. Takes the pull request's number. A bot may call it, as the member who asked.                                                                                              |
-| `job_landing_now`                   | Land now: the project's ready job pull requests land without the five-minute wait. Refused while a batch is landing. A bot may call it, as the member who asked.                                                                                                                                                                                                                     |
-| `job_stalled`                       | The pull requests nothing will move on its own: a job's draft its job left (`unfinished`), a failed job's pull request (`failed`), a ready one no landing took (`idle`), or one modifying `.github/workflows/` when the GitHub App installation lacks Workflows write permission (`workflows`), each with its reason.                                                                |
-| `landing_skip`                      | Called by the landing job only, under its own key: records that a pull request of its batch was left out of the landing pull request, with the reason.                                                                                                                                                                                                                               |
-| `landing_hold`                      | Called by the landing job only, under its own key: holds its batch while the default branch fails the check the landing pull request fails. No run is counted, and the next merge into the default branch runs it again.                                                                                                                                                             |
+| `job_landing_now`                   | Land now: every branch waiting to land lands without the five-minute wait. Refused while a landing job runs, or when nothing waits. A bot may call it, as the member who asked.                                                                                                                                                                                                      |
 | `job_freeze`, `job_unfreeze`        | Freeze the project's jobs (queued ones cancelled, only a run by hand starts one, a running one finishes); let them start again. Needs `prompt:manage`.                                                                                                                                                                                                                               |
 
 ## GitHub

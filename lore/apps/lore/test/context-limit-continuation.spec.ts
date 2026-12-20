@@ -1,5 +1,5 @@
 import { HostJobService, ProjectCapabilityController } from "@lore/core/api";
-import { comments, pullRequests } from "@lore/core/schemas";
+import { comments } from "@lore/core/schemas";
 import {
   ackMachineCommand,
   endTestJob,
@@ -683,59 +683,6 @@ describe("a job that exits 0 unfinished", () => {
           it.body.includes("unfinished:"),
       ),
     ).toBe(true);
-  });
-
-  it("reads as unfinished with its pull request still a draft, and succeeds once nothing is left", async ({
-    expect,
-  }) => {
-    const done = await jobOf(
-      (
-        await prompts.runPrompt.run(
-          {
-            params: { projectId: w.projectId, name: "work-loose-quests" },
-            body: {},
-          },
-          { user: w.owner },
-        )
-      ).jobId,
-    );
-    expect((await exitZero(done.id)).status).toBe("succeeded");
-    await w.drain(["prompts.context-continue", "prompts.dequeue"]);
-
-    const job = await jobOf(
-      (
-        await prompts.runPrompt.run(
-          {
-            params: { projectId: w.projectId, name: "work-loose-quests" },
-            body: {},
-          },
-          { user: w.owner },
-        )
-      ).jobId,
-    );
-    const rows = w.alepha
-      .inject(RepositoryProvider)
-      .getRepository(pullRequests);
-    await rows.create({
-      projectId: w.projectId,
-      repositoryId: 101,
-      repository: "acme/web",
-      githubId: 9555,
-      number: 555,
-      title: "A run of loose quests",
-      url: "https://github.com/acme/web/pull/555",
-      headRef: job.input.source!.branch!,
-      baseRef: "main",
-      headSha: "a".repeat(40),
-      state: "draft",
-      checks: "pending",
-      review: "none",
-    } as never);
-    const ended = await exitZero(job.id);
-    expect(ended.status).toBe("failed");
-    expect(ended.reason).toBe(
-      "unfinished: the agent exited 0 with pull request #555 still a draft",
-    );
   });
 });
 

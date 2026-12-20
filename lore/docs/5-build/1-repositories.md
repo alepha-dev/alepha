@@ -54,15 +54,12 @@ repositories** is all a pipeline needs.
 ## Browsing code
 
 **Code** in the sidebar opens the project's repository (`/<project>/code`),
-with five tabs.
+with four tabs.
 
 - **Files**: the default branch's folders and files, each with the last commit
   that touched it, and the folder's `README` rendered under them. Its links
   and images stay in the repository, at the same branch. Pick another branch
   or tag from the menu above the list.
-- **Pull requests**: native pull requests with inline diff comments, reviews,
-  commit checks, and fast-forward or squash merge. See
-  [Pull requests](/lore/docs/build-pull-requests).
 - **A file** shows its lines highlighted and numbered. Click a line number to
   select it, Shift-click another to select a range: the address carries it
   (`#L10-L20`). **Permalink** swaps the branch for the commit it points at, so

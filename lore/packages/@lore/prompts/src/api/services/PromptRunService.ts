@@ -304,7 +304,7 @@ export class PromptRunService {
       startedBy: user.id,
       // Run by a member, not by its trigger (#Q4917): the one run that
       // still starts while the project's jobs are frozen. A landing run a
-      // member asked for (Land now, Land the PR) too (#Q5101).
+      // member asked for (Land now) too (#Q5101).
       ...(cause.kind === "hand" || cause.byHand ? { byHand: true } : {}),
       // The job whose event started a triggered run: the chain guard reads
       // it (#Q4277).

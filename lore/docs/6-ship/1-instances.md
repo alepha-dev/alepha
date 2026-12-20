@@ -95,7 +95,7 @@ version, and the **Deploy** tab lists, on each run, the quests it put live
 recorded commit and whose commit is not in the history of the commit the copy
 runs. A quest closed with no commit never counts, and neither does one
 completed before the copy first deployed a commit: the copy was never waiting
-for it. Nor does a quest still **landing**, its pull request not merged yet:
+for it. Nor does a quest still **landing**, its branch not landed yet:
 no deploy can ship a commit the default branch does not hold. What a copy runs is read
 from the commit its newest successful deployment shipped, as Lore recorded it
 when that build was pushed

@@ -93,7 +93,7 @@ the existing names.
 
 A quest's page has its description and objectives in the middle, the
 **Discussion** underneath, and a side rail with its status, assignee, priority,
-size, due date, area, epic, release, commits, pull requests and tags.
+size, due date, area, epic, release, commits and tags.
 
 ![A quest's page, with its objectives, its discussion and its side rail](/screenshots/lore/quest-light.png)
 
@@ -119,7 +119,7 @@ is not the answer yet.
 Anywhere Lore renders Markdown (descriptions, comments, folios), `[[#Q12]]`
 links to quest 12 of the same project. The same syntax reaches the other kinds:
 `[[#F3]]` a folio, `[[#E4]]` an epic, `[[#R2]]` a release, `[[#P120]]` a
-feedback item, `[[#PR42]]` a pull request.
+feedback item.
 
 ## Statuses
 
@@ -132,7 +132,7 @@ A quest is always in one of seven statuses:
 | **In progress** | Accepted: someone (a person or an agent) is working on it.                   |
 | **On hold**     | Blocked on something outside itself: an answer, a credential, a decision.    |
 | **Shelved**     | Set aside as out of scope for now. Kept, but hidden from lists and progress. |
-| **Landing**     | Done, its pull request not merged yet. Completed once it merges.             |
+| **Landing**     | Done, its branch not landed yet. Completed once it lands.                    |
 | **Completed**   | Done.                                                                        |
 
 Agents and the command line name them `draft`, `todo`, `in_progress`,
@@ -146,9 +146,8 @@ flowchart LR
   todo -->|assign| todo
   todo -->|accept| in_progress
   in_progress -->|complete| completed
-  in_progress -->|complete, pull request open| landing
-  landing -->|merged, or marked landed| completed
-  landing -->|job pull request closed| todo
+  in_progress -->|complete, branch not landed| landing
+  landing -->|landed, or marked landed| completed
   in_progress -->|unassign| todo
   todo -->|shelve| shelved
   in_progress -->|shelve| shelved
@@ -235,7 +234,7 @@ the agent, the job, the member and whether the job is still running. Once the
 job has ended the icon turns grey and the card says so: the agent stays on the
 quest until it goes back to To do, which is expected. When the job ends, finished or not,
 every quest it still holds goes back to **To do**, with a line in its
-Discussion saying its job ended. Its comments, commits and pull request stay,
+Discussion saying its job ended. Its comments, commits and branch stay,
 so the next run, or you, can pick it up. Unassigning, completing or shelving
 the quest frees it from the job at once. A quest you accept yourself records
 no job.
@@ -292,12 +291,12 @@ can be completed, and a completed card cannot be moved.
 
 While a quest is landing, a **Landing** column sits right before the first
 Done one, whatever columns you configured: it holds the quests
-[landing](/lore/docs/plan-epics#the-statuses), done and waiting on their pull
-request to merge. Nothing is dropped into it, since only the merge puts a
-quest there and takes it out. A landing card dropped on Completed asks **Mark
-Q12 landed?**, naming its pull request: confirmed, the quest completes without
-waiting for the merge, and its pull request is left as it is. Any other drop
-of a landing card is refused.
+[landing](/lore/docs/plan-epics#the-statuses), done and waiting on their branch
+to land. Nothing is dropped into it, since only completing puts a quest there
+and only the landing takes it out. A landing card dropped on Completed asks
+**Mark Q12 landed?**: confirmed, the quest completes without waiting for the
+landing, and its branch is left as it is. Any other drop of a landing card is
+refused.
 
 The **Draft** column holds the [drafts](#drafts), held ones included, and its
 one door is To do:
@@ -337,28 +336,10 @@ Commits are recorded from the command line or by an agent, one by one or as the
 quest is completed. In a project connected to GitHub, a push to the default
 branch records the commits that name the quest by itself. A commit already recorded is not added twice, and one can
 still be added to a completed quest, since the final sha is often known only
-after the merge.
+after the landing.
 
-## Pull requests
-
-A pull request is recorded on a quest the same way: its URL, and its number and
-title when you have them. The rail lists them under **Pull requests**, linked to
-the URL as recorded. A pull request already recorded is not added twice, and one
-can still be added to a completed quest.
-
-A quest in an epic usually has none of its own: an epic lands as one pull
-request, recorded once on the epic, and each of its quests shows it in its rail,
-marked **From the epic**. A quest that records its own shows that one instead.
-In a project connected to GitHub, a pull request whose title, description or
-branch names the quest (`#Q12`, or a `lore/q12` branch) is recorded by itself; a
-bare `#12` names nothing. Each pull request of the connected repository then
-shows its state beside its number: **Open**, **Draft**, **In merge queue**,
-**Merged** or **Closed**, and a dot for its checks, kept up to date while one is
-open.
-
-```bash
-lore quest pull-request add 12 --url https://github.com/acme/crm/pull/118 --pr-number 118
-```
+Pull requests recorded on a quest before Lore landed work by branch stay in its
+rail, as plain links: nothing records new ones.
 
 ## Where a quest is live
 
@@ -455,9 +436,7 @@ starts with `project_context` (the areas, the epics, its active quests and the
 folio index in one call), accepts a quest with `quest_accept` before its first
 commit, ticks objectives with `quest_objective_set` as they are met, and closes
 with `quest_complete`, passing a `message` and its `commits`, in the run that
-pushes its commit rather than after the merge. It records the
-pull request it opened with `quest_pull_request_add`, or with
-`epic_pull_request_add` when the quest is part of an epic. `quest_get` carries
+pushes its commit rather than after the landing. `quest_get` carries
 `live`, the copies running the quest's commits, as the rail shows them, and
 `usage`, what working it cost. An agent in an interactive session records its
 usage before `quest_complete` with `lore quest usage add`, and passes

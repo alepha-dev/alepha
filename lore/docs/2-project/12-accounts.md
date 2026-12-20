@@ -177,8 +177,7 @@ it again. From then on:
   once with that reason.
 - A run a trigger or a schedule starts takes another agent account of the
   same agent that the project can use, or waits until this one works again.
-- A job it stopped with work left (a quest in progress, a pull request
-  still a draft) is resumed on its branch, in its workspace, once the
+- A job it stopped with work left (a quest in progress) is resumed on its branch, in its workspace, once the
   account works again. It is resumed once; if it stops again, it waits for
   the next time.
 - The member who added the account, and whoever started the job, are told

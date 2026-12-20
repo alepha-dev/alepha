@@ -223,7 +223,7 @@ export class ProjectRepositoryService {
   /**
    * The GitHub App installation a connection is reached through, or the
    * clean refusal a GitLab repository gets from a GitHub-only feature
-   * (#E208: workflows and the pull request lander stay GitHub's in v1).
+   * (#E208: workflows and branch deletion stay GitHub's in v1).
    */
   installationOf(row: ProjectRepository, feature = "This"): number {
     if (row.codeProvider !== "github" || row.installationId === undefined) {

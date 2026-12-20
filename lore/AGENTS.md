@@ -55,13 +55,13 @@ core <- prompts
 
 ## The workflow
 
-⚠️ **CI on the pull request is the gate. A green terminal is not. Nothing reaches `main` except through a pull request (#Q3633).**
+⚠️ **Lore lands every change (Quest Flow, #E246). Nothing reaches `main` but the fast-forward of Lore's landing job.**
 
-The repository's workflow is "The workflow" in `../framework/AGENTS.md` (#Q3706): one pull request for an epic, one for a run of loose quests, one per quest otherwise; one commit per quest, naming its `#Q<n>`; the pull request opened ready and left to Lore's lander, the default merger (#Q5201), which rebase-merges it once Verify is green on a head holding the tip of `main`, so `main` receives every quest's commit; the commit `main` received recorded with `quest_commit_add` after the merge. A worktree goes under `.worktrees/` at the repository root, never in a sibling folder such as `../alepha-<name>`. A small edit (a few lines, no decision anyone would look for later) needs no quest, but still lands through a pull request.
+The repository's workflow is "The workflow" in `../framework/AGENTS.md`: an epic on its branch `e/<n>`, any other quest on its own `q/<n>`, a small edit included; one commit per quest, naming its `#Q<n>`; `yarn v` green, then the branch pushed, with no pull request, and the quest completed on push. Lore's landing job stacks the landing branches on `lore/land`, verifies once and fast-forwards `main`, which records on each quest the commit `main` received. A worktree goes under `.worktrees/` at the repository root, never in a sibling folder such as `../alepha-<name>`.
 
-Every pull request runs Lore's jobs of **Verify** (`.github/workflows/verify.yml` at the root: `lore-checks`, `lore-test` x6, `lore-test-postgres` x3, `lore-e2e` x6, `lore-e2e-cli`, `lore-docker`, closed by `gate (lore)`).
+Every push to `lore/land` (the landing job's stack) and every outside contributor's pull request runs Lore's jobs of **Verify** (`.github/workflows/verify.yml` at the root: `lore-checks`, `lore-test` x6, `lore-test-postgres` x3, `lore-e2e` x6, `lore-e2e-cli`, `lore-docker`, closed by `gate (lore)`); Lore does not land a pull request.
 
-⚠️ **`main` deploys to production with no human gate.** Every push to `main` (a merged pull request, whose Verify ran on that very tree) starts **Deploy** (`deploy.yml`), whose job `lore` deploys the Bay stack `lore/next` on nfo-ovh-vps-3 (lore.alepha.app, on Bun and Postgres since 2026-12-17), unless the repository variable `LORE_DEPLOY`, the kill switch, is set to anything but `true`. A deploy whose commit carries a Postgres migration dumps production's database first, and Bay's scheduled stack-service backup policy dumps it hourly under tiered retention: read "Migration safety" in `apps/lore/AGENTS.md` before pushing a migration.
+⚠️ **`main` deploys to production with no human gate.** Every push to `main` (the landing job's fast-forward) starts **Deploy** (`deploy.yml`), whose job `lore` deploys the Bay stack `lore/next` on nfo-ovh-vps-3 (lore.alepha.app, on Bun and Postgres since 2026-12-17), unless the repository variable `LORE_DEPLOY`, the kill switch, is set to anything but `true`. A deploy whose commit carries a Postgres migration dumps production's database first, and Bay's scheduled stack-service backup policy dumps it hourly under tiered retention: read "Migration safety" in `apps/lore/AGENTS.md` before pushing a migration.
 
 **A hotfix can skip the wait** (#Q2707): `gh workflow run deploy.yml --ref main -f target=lore` (or `-f target=all`, which also ships the framework apps and the docs) deploys main as it stands, without looking for a Verify. Use it only when every commit main holds beyond the last deploy was green on its own branch, and never when one of them carries a migration. A dispatch from any other ref is skipped.
 
@@ -109,7 +109,7 @@ Use Lore over MCP when connected, or via the `lore` CLI (`-p alepha`), which has
 
 - Before a non-trivial change, orient with `project_context` (project `1`), then `folio_get` the relevant folios.
 - **Folios record decisions, quests record work.** Write a folio whenever a session produces a non-obvious decision.
-- **Every commit belongs to a quest**, a small edit excepted: find or file it (`quest_create` with an existing `area`), accept it before the first commit, name it as `#Q<n>` in every commit, complete it in the turn its commit is pushed, never "after the merge" (`framework/AGENTS.md`, "The workflow", step 5), and record the sha `main` received with `quest_commit_add` if you are still there after the merge.
+- **Every commit belongs to a quest**, a small edit included: find or file it (`quest_create` with an existing `area`), accept it before the first commit, name it as `#Q<n>` in every commit, and complete it in the turn its commit is pushed, never "after the landing" (`framework/AGENTS.md`, "The workflow", step 5). The landing records the sha `main` received.
 
 ### MCP and the CLI
 
