@@ -1000,4 +1000,278 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     expect(run2.status).toBe("queued");
     expect(run2.queueReason).toContain("1/1 write");
   });
+
+  it("reschedules onto a second runner on STEP_BUSY instead of self-cancelling the run (#Q5728)", async ({
+    expect,
+  }) => {
+    ctx = await bootCiWorld();
+    await connectRepo(ctx);
+    const pipelines = ctx.alepha.inject(CiPipelineService);
+    const orchestrator = ctx.alepha.inject(CiOrchestratorService);
+
+    ctx.history.commit("init", { "README.md": "v1\n" });
+    ctx.history.push();
+
+    const runnerA = await createTestMachine(ctx.alepha, {
+      projectId: ctx.projectId,
+      slug: "runner-a",
+      version: "1.3.0",
+    });
+    const runnerB = await createTestMachine(ctx.alepha, {
+      projectId: ctx.projectId,
+      slug: "runner-b",
+      version: "1.3.0",
+    });
+    await setTestRunners(ctx.alepha, runnerA.id, {
+      lanes: { write: 1, read: 1, chat: 1 },
+    });
+    await setTestRunners(ctx.alepha, runnerB.id, {
+      lanes: { write: 1, read: 1, chat: 1 },
+    });
+
+    const pipeline = await pipelines.create(
+      ctx.projectId,
+      {
+        slug: "verify",
+        name: "Verify",
+        triggers: { dispatch: {} },
+        jobs: {
+          build: { steps: [{ name: "Build", run: "echo build" }] },
+          test: {
+            needs: ["build"],
+            steps: [{ name: "Test", run: "echo test" }],
+          },
+        },
+      },
+      ctx.owner,
+    );
+
+    const run = await orchestrator.dispatch(
+      ctx.projectId,
+      pipeline.slug,
+      { ref: "main" },
+      ctx.owner,
+    );
+    const initialBuild = run.jobs.find((j) => j.jobKey === "build")!;
+    expect(initialBuild.status).toBe("running");
+    expect(initialBuild.hostJobId).toBeTruthy();
+    const firstHostJobId = initialBuild.hostJobId!;
+    const firstMachineId = initialBuild.machineId!;
+    const otherMachineId =
+      firstMachineId === runnerA.id ? runnerB.id : runnerA.id;
+
+    // First runner refuses with STEP_BUSY -> old hostJob cancelled, CI job rescheduled on other runner.
+    const firstHostJob = await ctx.probe.hostJobs.getById(firstHostJobId);
+    await ackMachineCommand(ctx.alepha, firstHostJob.machineId!, {
+      id: firstHostJob.commandId!,
+      status: "failed",
+      step: "busy",
+      reason: "write slot full",
+    });
+
+    const afterBusy = await orchestrator.getRun(ctx.projectId, run.id);
+    expect(afterBusy.status).toBe("running");
+    const rescheduledBuild = afterBusy.jobs.find((j) => j.jobKey === "build")!;
+    const downstreamTest = afterBusy.jobs.find((j) => j.jobKey === "test")!;
+    expect(rescheduledBuild.status).toBe("running");
+    expect(rescheduledBuild.machineId).toBe(otherMachineId);
+    expect(rescheduledBuild.hostJobId).toBeTruthy();
+    expect(rescheduledBuild.hostJobId).not.toBe(firstHostJobId);
+    expect(downstreamTest.status).toBe("queued");
+
+    // Completing the rescheduled build unlocks and runs downstream test -> full success.
+    await finishHostJob(ctx, rescheduledBuild.hostJobId!, "done");
+    const afterBuild = await orchestrator.getRun(ctx.projectId, run.id);
+    const runningTest = afterBuild.jobs.find((j) => j.jobKey === "test")!;
+    expect(runningTest.status).toBe("running");
+    await finishHostJob(ctx, runningTest.hostJobId!, "done");
+
+    const finalRun = await orchestrator.getRun(ctx.projectId, run.id);
+    expect(finalRun.status).toBe("succeeded");
+  });
+
+  it("prevents orphan hostJobs and cancelled-job resurrection during concurrent cancel-during-dispatch (#Q5728)", async ({
+    expect,
+  }) => {
+    ctx = await bootCiWorld();
+    await connectRepo(ctx);
+    const pipelines = ctx.alepha.inject(CiPipelineService);
+    const orchestrator = ctx.alepha.inject(CiOrchestratorService);
+    const scheduler = ctx.alepha.inject(CiSchedulerService);
+
+    ctx.history.commit("init", { "README.md": "v1\n" });
+    ctx.history.push();
+
+    const machine = await createTestMachine(ctx.alepha, {
+      projectId: ctx.projectId,
+      slug: "race-runner",
+      version: "1.3.0",
+    });
+    await setTestRunners(ctx.alepha, machine.id, {
+      lanes: { write: 2, read: 1, chat: 1 },
+    });
+
+    const pipeline = await pipelines.create(
+      ctx.projectId,
+      {
+        slug: "race",
+        name: "Race",
+        triggers: { dispatch: {} },
+        jobs: {
+          job1: { steps: [{ name: "Run", run: "echo 1" }] },
+        },
+      },
+      ctx.owner,
+    );
+
+    // Case A: cancel runs while hostJobsPort.start() is in flight -> started hostJob is cancelled.
+    const hostJobsPort = (scheduler as any).hostJobsPort;
+    const origStart = hostJobsPort.start.bind(hostJobsPort);
+    const origCancel = hostJobsPort.cancel.bind(hostJobsPort);
+    const cancelledHostJobs: string[] = [];
+    let interceptMode: "cancel-then-resolve" | "cancel-then-throw" | "none" =
+      "cancel-then-resolve";
+
+    hostJobsPort.cancel = async (id: string, by?: string) => {
+      cancelledHostJobs.push(id);
+      return origCancel(id, by);
+    };
+    hostJobsPort.start = async (input: any) => {
+      if (interceptMode === "cancel-then-resolve") {
+        const started = await origStart(input);
+        await ctx!.probe.ciJobs.updateById(input.subjectId, {
+          status: "cancelled",
+        });
+        return started;
+      }
+      if (interceptMode === "cancel-then-throw") {
+        await ctx!.probe.ciJobs.updateById(input.subjectId, {
+          status: "cancelled",
+        });
+        throw new Error("simulated dispatch failure");
+      }
+      return origStart(input);
+    };
+
+    try {
+      const runA = await orchestrator.dispatch(
+        ctx.projectId,
+        pipeline.slug,
+        { ref: "main" },
+        ctx.owner,
+      );
+      expect(cancelledHostJobs).toHaveLength(1);
+      const jobA = await ctx.probe.ciJobs.getById(runA.jobs[0]!.id);
+      expect(jobA.status).toBe("cancelled");
+      expect(jobA.hostJobId).toBeUndefined();
+
+      // Case B: cancel runs and hostJobsPort.start() throws -> cancelled job is NOT resurrected to queued.
+      interceptMode = "cancel-then-throw";
+      const runB = await orchestrator.dispatch(
+        ctx.projectId,
+        pipeline.slug,
+        { ref: "main" },
+        ctx.owner,
+      );
+      const jobB = await ctx.probe.ciJobs.getById(runB.jobs[0]!.id);
+      expect(jobB.status).toBe("cancelled");
+    } finally {
+      interceptMode = "none";
+      hostJobsPort.start = origStart;
+      hostJobsPort.cancel = origCancel;
+    }
+  });
+
+  it("emits workflow_run.failed once on parallel job completion and omits hostJobId on failedOnly reruns (#Q5728)", async ({
+    expect,
+  }) => {
+    ctx = await bootCiWorld();
+    await connectRepo(ctx);
+    const pipelines = ctx.alepha.inject(CiPipelineService);
+    const orchestrator = ctx.alepha.inject(CiOrchestratorService);
+    const prState = ctx.alepha.inject(PullRequestStateService);
+
+    const sha = ctx.history.commit("init", { "README.md": "v1\n" });
+    ctx.history.push();
+
+    const machine = await createTestMachine(ctx.alepha, {
+      projectId: ctx.projectId,
+      slug: "par-runner",
+      version: "1.3.0",
+    });
+    await setTestRunners(ctx.alepha, machine.id, {
+      lanes: { write: 4, read: 1, chat: 1 },
+    });
+
+    await pipelines.create(
+      ctx.projectId,
+      {
+        slug: "par",
+        name: "Parallel",
+        triggers: { push: { branches: ["main"] } },
+        jobs: {
+          a: { steps: [{ name: "A", run: "echo a" }] },
+          b: { steps: [{ name: "B", run: "echo b" }] },
+        },
+      },
+      ctx.owner,
+    );
+
+    const notifications: WorkflowRunChange[] = [];
+    const origNotify = prState.notifyWorkflowRun.bind(prState);
+    prState.notifyWorkflowRun = async (change: WorkflowRunChange) => {
+      notifications.push(change);
+      return origNotify(change);
+    };
+
+    try {
+      await orchestrator.onPush(
+        ctx.repository,
+        [
+          {
+            oldId: "0".repeat(40),
+            newId: sha,
+            ref: "refs/heads/main",
+          },
+        ],
+        ctx.owner,
+      );
+      const runs = await orchestrator.listRuns(ctx.projectId, {});
+      expect(runs).toHaveLength(1);
+      const detail = await orchestrator.getRun(ctx.projectId, runs[0]!.id);
+      const jobA = detail.jobs.find((j) => j.jobKey === "a")!;
+      const jobB = detail.jobs.find((j) => j.jobKey === "b")!;
+      expect(jobA.status).toBe("running");
+      expect(jobB.status).toBe("running");
+
+      // Finish both parallel jobs concurrently: A succeeds, B fails.
+      const hostA = await ctx.probe.hostJobs.getById(jobA.hostJobId!);
+      const hostB = await ctx.probe.hostJobs.getById(jobB.hostJobId!);
+      await Promise.all([
+        finishHostJob(ctx, hostA.id, "done"),
+        finishHostJob(ctx, hostB.id, "failed", { reason: "boom" }),
+      ]);
+
+      expect(notifications).toHaveLength(1);
+      expect(notifications[0]?.conclusion).toBe("failure");
+
+      // failedOnly rerun must NOT duplicate job A's hostJobId onto the new run.
+      const rerun = await orchestrator.rerun(
+        ctx.projectId,
+        detail.id,
+        { failedOnly: true },
+        ctx.owner,
+      );
+      const rerunA = rerun.jobs.find((j) => j.jobKey === "a")!;
+      const rerunB = rerun.jobs.find((j) => j.jobKey === "b")!;
+      expect(rerunA.status).toBe("succeeded");
+      expect(rerunA.hostJobId).toBeNull();
+      expect(rerunB.status).toBe("running");
+
+      const targets = await orchestrator.ciRunTargetsForJobs([hostA.id]);
+      expect(targets.get(hostA.id)).toEqual({ runId: detail.id });
+    } finally {
+      prState.notifyWorkflowRun = origNotify;
+    }
+  });
 });

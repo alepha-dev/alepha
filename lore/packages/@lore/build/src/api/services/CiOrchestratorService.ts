@@ -14,7 +14,7 @@ import { hostJobs, machines, projects } from "@lore/core/schemas";
 import { $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { $repository, $sequence } from "alepha/orm";
+import { $repository, $sequence, DatabaseProvider } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { BadRequestError, ForbiddenError, NotFoundError } from "alepha/server";
 
@@ -61,6 +61,7 @@ import { type GitRefCommand, GitReceivePack } from "./GitReceivePack.ts";
 export class CiOrchestratorService {
   protected readonly log = $logger();
   protected readonly alepha = $inject(Alepha);
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly runs = $repository(codeCiRuns);
   protected readonly ciJobs = $repository(codeCiJobs);
   protected readonly pipelines = $repository(codeCiPipelines);
@@ -574,68 +575,77 @@ export class CiOrchestratorService {
     });
 
     const runNumber = await this.codeCiRunNumber.next(String(repo.id));
-    const newRun = await this.runs.create({
-      projectId,
-      repositoryId: repo.id,
-      ...(original.pipelineId ? { pipelineId: original.pipelineId } : {}),
-      runNumber,
-      rerunOfRunId: original.id,
-      pipelineSlug: original.pipelineSlug,
-      pipelineName: original.pipelineName,
-      event: original.event === "child" ? "dispatch" : original.event,
-      ref: original.ref,
-      sha: original.sha,
-      ...(original.pullRequestNumber
-        ? { pullRequestNumber: original.pullRequestNumber }
-        : {}),
-      ...(original.inputs ? { inputs: original.inputs } : {}),
-      snapshot: original.snapshot,
-      status: "queued",
-      ...(user?.id ? { triggeredBy: user.id } : {}),
-    });
-
     const originalByKey = new Map(originalJobs.map((j) => [j.jobKey, j]));
-    const jobPayloads = Object.entries(original.snapshot).map(
-      ([jobKey, jobDef]) => {
-        const prev = originalByKey.get(jobKey);
-        if (options.failedOnly && prev && prev.status === "succeeded") {
-          return {
-            runId: newRun.id,
-            jobKey,
-            name: jobDef.name ?? jobKey,
-            ...(jobDef.needs?.length ? { needs: jobDef.needs } : {}),
-            status: "succeeded" as const,
-            ...(prev.machineId ? { machineId: prev.machineId } : {}),
-            ...(prev.hostJobId ? { hostJobId: prev.hostJobId } : {}),
-            ...(prev.startedAt ? { startedAt: prev.startedAt } : {}),
-            ...(prev.endedAt ? { endedAt: prev.endedAt } : {}),
-            ...(prev.exitCode !== undefined ? { exitCode: prev.exitCode } : {}),
-            ...(prev.stepsSummary ? { stepsSummary: prev.stepsSummary } : {}),
-          };
+    const { newRun, createdJobs } = await this.database.transactional(
+      async () => {
+        const createdRun = await this.runs.create({
+          projectId,
+          repositoryId: repo.id,
+          ...(original.pipelineId ? { pipelineId: original.pipelineId } : {}),
+          runNumber,
+          rerunOfRunId: original.id,
+          pipelineSlug: original.pipelineSlug,
+          pipelineName: original.pipelineName,
+          event: original.event === "child" ? "dispatch" : original.event,
+          ref: original.ref,
+          sha: original.sha,
+          ...(original.pullRequestNumber
+            ? { pullRequestNumber: original.pullRequestNumber }
+            : {}),
+          ...(original.inputs ? { inputs: original.inputs } : {}),
+          snapshot: original.snapshot,
+          status: "queued",
+          ...(user?.id ? { triggeredBy: user.id } : {}),
+        });
+
+        const jobPayloads = Object.entries(original.snapshot).map(
+          ([jobKey, jobDef]) => {
+            const prev = originalByKey.get(jobKey);
+            if (options.failedOnly && prev && prev.status === "succeeded") {
+              // Intentionally omit `hostJobId` so `ciRunTargetsForJobs` never
+              // sees duplicate `hostJobId` rows across runs (#Q5728).
+              return {
+                runId: createdRun.id,
+                jobKey,
+                name: jobDef.name ?? jobKey,
+                ...(jobDef.needs?.length ? { needs: jobDef.needs } : {}),
+                status: "succeeded" as const,
+                ...(prev.machineId ? { machineId: prev.machineId } : {}),
+                ...(prev.startedAt ? { startedAt: prev.startedAt } : {}),
+                ...(prev.endedAt ? { endedAt: prev.endedAt } : {}),
+                ...(prev.exitCode !== undefined
+                  ? { exitCode: prev.exitCode }
+                  : {}),
+                ...(prev.stepsSummary
+                  ? { stepsSummary: prev.stepsSummary }
+                  : {}),
+              };
+            }
+            return {
+              runId: createdRun.id,
+              jobKey,
+              name: jobDef.name ?? jobKey,
+              ...(jobDef.needs?.length ? { needs: jobDef.needs } : {}),
+              status: "queued" as const,
+            };
+          },
+        );
+        const jobs =
+          jobPayloads.length > 0
+            ? await this.ciJobs.createMany(jobPayloads)
+            : [];
+
+        if (jobs.length > 0 && jobs.every((j) => j.status === "succeeded")) {
+          const now = new Date(this.dt.nowMillis()).toISOString();
+          await this.runs.updateById(createdRun.id, {
+            status: "succeeded",
+            startedAt: now,
+            endedAt: now,
+          });
         }
-        return {
-          runId: newRun.id,
-          jobKey,
-          name: jobDef.name ?? jobKey,
-          ...(jobDef.needs?.length ? { needs: jobDef.needs } : {}),
-          status: "queued" as const,
-        };
+        return { newRun: createdRun, createdJobs: jobs };
       },
     );
-    const createdJobs =
-      jobPayloads.length > 0 ? await this.ciJobs.createMany(jobPayloads) : [];
-
-    if (
-      createdJobs.length > 0 &&
-      createdJobs.every((j) => j.status === "succeeded")
-    ) {
-      const now = new Date(this.dt.nowMillis()).toISOString();
-      await this.runs.updateById(newRun.id, {
-        status: "succeeded",
-        startedAt: now,
-        endedAt: now,
-      });
-    }
 
     await this.syncAllJobStatuses(repo, newRun, createdJobs);
     await this.audits.ci.logSuccess("rerun", {
@@ -708,6 +718,7 @@ export class CiOrchestratorService {
             where: { hostJobId: { eq: hostJob.id } },
           });
     if (!ciJob) return;
+    if (ciJob.hostJobId !== hostJob.id) return;
     if (CI_JOB_TERMINAL.includes(ciJob.status)) return;
 
     const status: CiJobStatus =
@@ -720,12 +731,23 @@ export class CiOrchestratorService {
             : "failed";
     const now = hostJob.endedAt ?? new Date(this.dt.nowMillis()).toISOString();
 
-    const updatedJob = await this.ciJobs.updateById(ciJob.id, {
-      status,
-      endedAt: now,
-      ...(hostJob.exitCode !== undefined ? { exitCode: hostJob.exitCode } : {}),
-      ...(ciSteps ? { stepsSummary: ciSteps } : {}),
-    });
+    const updatedIds = await this.ciJobs.updateMany(
+      {
+        id: { eq: ciJob.id },
+        hostJobId: { eq: hostJob.id },
+        status: { inArray: ["queued", "running"] },
+      },
+      {
+        status,
+        endedAt: now,
+        ...(hostJob.exitCode !== undefined
+          ? { exitCode: hostJob.exitCode }
+          : {}),
+        ...(ciSteps ? { stepsSummary: ciSteps } : {}),
+      },
+    );
+    if (updatedIds.length === 0) return;
+    const updatedJob = await this.ciJobs.getById(ciJob.id);
 
     const run = await this.runs.findById(ciJob.runId);
     if (!run) return;
@@ -755,12 +777,19 @@ export class CiOrchestratorService {
         : hasCancelled
           ? "cancelled"
           : "succeeded";
-      await this.runs.updateById(run.id, {
-        status: runStatus,
-        endedAt: now,
-      });
+      const finished = await this.runs.updateMany(
+        {
+          id: { eq: run.id },
+          status: { inArray: ["queued", "running"] },
+        },
+        {
+          status: runStatus,
+          endedAt: now,
+        },
+      );
 
       if (
+        finished.length > 0 &&
         runStatus === "failed" &&
         run.event === "push" &&
         run.ref === repo.defaultBranch
@@ -784,37 +813,40 @@ export class CiOrchestratorService {
     triggeredBy?: string;
   }): Promise<CodeCiRunRow> {
     const runNumber = await this.codeCiRunNumber.next(String(input.repo.id));
-    const run = await this.runs.create({
-      projectId: input.repo.projectId,
-      repositoryId: input.repo.id,
-      pipelineId: input.pipeline.id,
-      runNumber,
-      pipelineSlug: input.pipeline.slug,
-      pipelineName: input.pipeline.name,
-      event: input.event,
-      ref: input.ref,
-      sha: input.sha,
-      ...(input.pullRequestNumber !== undefined
-        ? { pullRequestNumber: input.pullRequestNumber }
-        : {}),
-      ...(input.parentJobId ? { parentJobId: input.parentJobId } : {}),
-      ...(input.inputs ? { inputs: input.inputs } : {}),
-      snapshot: input.pipeline.jobs,
-      status: "queued",
-      ...(input.triggeredBy ? { triggeredBy: input.triggeredBy } : {}),
-    });
+    const { run, createdJobs } = await this.database.transactional(async () => {
+      const createdRun = await this.runs.create({
+        projectId: input.repo.projectId,
+        repositoryId: input.repo.id,
+        pipelineId: input.pipeline.id,
+        runNumber,
+        pipelineSlug: input.pipeline.slug,
+        pipelineName: input.pipeline.name,
+        event: input.event,
+        ref: input.ref,
+        sha: input.sha,
+        ...(input.pullRequestNumber !== undefined
+          ? { pullRequestNumber: input.pullRequestNumber }
+          : {}),
+        ...(input.parentJobId ? { parentJobId: input.parentJobId } : {}),
+        ...(input.inputs ? { inputs: input.inputs } : {}),
+        snapshot: input.pipeline.jobs,
+        status: "queued",
+        ...(input.triggeredBy ? { triggeredBy: input.triggeredBy } : {}),
+      });
 
-    const jobPayloads = Object.entries(input.pipeline.jobs).map(
-      ([jobKey, jobDef]) => ({
-        runId: run.id,
-        jobKey,
-        name: jobDef.name ?? jobKey,
-        ...(jobDef.needs?.length ? { needs: jobDef.needs } : {}),
-        status: "queued" as const,
-      }),
-    );
-    const createdJobs =
-      jobPayloads.length > 0 ? await this.ciJobs.createMany(jobPayloads) : [];
+      const jobPayloads = Object.entries(input.pipeline.jobs).map(
+        ([jobKey, jobDef]) => ({
+          runId: createdRun.id,
+          jobKey,
+          name: jobDef.name ?? jobKey,
+          ...(jobDef.needs?.length ? { needs: jobDef.needs } : {}),
+          status: "queued" as const,
+        }),
+      );
+      const jobs =
+        jobPayloads.length > 0 ? await this.ciJobs.createMany(jobPayloads) : [];
+      return { run: createdRun, createdJobs: jobs };
+    });
 
     if (input.event === "pull_request" || input.event === "child") {
       await this.syncAllJobStatuses(input.repo, run, createdJobs);
@@ -914,13 +946,23 @@ export class CiOrchestratorService {
     }
     if (newlySkipped.length === 0) return jobs;
 
-    await this.ciJobs.updateMany(
-      { id: { inArray: newlySkipped.map((j) => j.id) } },
+    const skippedIds = await this.ciJobs.updateMany(
+      {
+        id: { inArray: newlySkipped.map((j) => j.id) },
+        status: { eq: "queued" },
+      },
       { status: "skipped", endedAt: now },
     );
-    await this.syncAllJobStatuses(repo, run, newlySkipped);
+    const skippedIdSet = new Set(skippedIds);
+    const actuallySkipped = newlySkipped.filter((j) => skippedIdSet.has(j.id));
+    if (actuallySkipped.length > 0) {
+      await this.syncAllJobStatuses(repo, run, actuallySkipped);
+    }
 
-    const skippedById = new Map(newlySkipped.map((j) => [j.id, j]));
+    const skippedById = new Map(actuallySkipped.map((j) => [j.id, j]));
+    if (actuallySkipped.length < newlySkipped.length) {
+      return await this.ciJobs.findMany({ where: { runId: { eq: run.id } } });
+    }
     return jobs.map((job) => skippedById.get(job.id) ?? job);
   }
 

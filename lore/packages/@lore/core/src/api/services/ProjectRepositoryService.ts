@@ -3,7 +3,7 @@ import { users } from "alepha/api/users";
 import { BackgroundTaskProvider } from "alepha/background";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { $repository } from "alepha/orm";
+import { $repository, DatabaseProvider } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import {
   BadRequestError,
@@ -84,6 +84,7 @@ export class ProjectRepositoryService {
 
   protected readonly log = $logger();
   protected readonly alepha = $inject(Alepha);
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly rows = $repository(projectRepositories);
   protected readonly projects = $repository(projects);
   protected readonly users = $repository(users);
@@ -142,7 +143,11 @@ export class ProjectRepositoryService {
     await this.rows.deleteMany(this.keyWhere(key));
     await this.rows.deleteMany({ projectId: { eq: projectId } });
     for (const row of own) {
-      if (!row.disconnectedAt) this.ended(row);
+      if (!row.disconnectedAt) {
+        await this.database.afterCommit(() => {
+          this.ended(row);
+        });
+      }
     }
   }
 
@@ -349,30 +354,33 @@ export class ProjectRepositoryService {
         `${input.repository.fullPath} is already connected to another Lore project. Disconnect it there first.`,
       );
     }
-    await this.makeWay(input.projectId, key);
-    let row: ProjectRepository;
-    try {
-      row = await this.rows.create({
-        id: crypto.randomUUID(),
-        projectId: input.projectId,
-        codeProvider: input.provider,
-        baseUrl: input.baseUrl,
-        repositoryId: input.repository.id,
-        owner: input.repository.owner,
-        name: input.repository.name,
-        fullPath: input.repository.fullPath,
-        defaultBranch: input.repository.defaultBranch,
-        connectedBy: input.user.id,
-        connectedAt: this.dateTime.nowISOString(),
+    const row = await this.database.transactional(async () => {
+      await this.makeWay(input.projectId, key);
+      let created: ProjectRepository;
+      try {
+        created = await this.rows.create({
+          id: crypto.randomUUID(),
+          projectId: input.projectId,
+          codeProvider: input.provider,
+          baseUrl: input.baseUrl,
+          repositoryId: input.repository.id,
+          owner: input.repository.owner,
+          name: input.repository.name,
+          fullPath: input.repository.fullPath,
+          defaultBranch: input.repository.defaultBranch,
+          connectedBy: input.user.id,
+          connectedAt: this.dateTime.nowISOString(),
+        });
+      } catch {
+        throw new ConflictError(
+          `${input.repository.fullPath} was just connected to another Lore project`,
+        );
+      }
+      await this.projects.updateById(input.projectId, {
+        repositoryUrl: input.cloneUrl,
+        repositoryProvider: input.provider,
       });
-    } catch {
-      throw new ConflictError(
-        `${input.repository.fullPath} was just connected to another Lore project`,
-      );
-    }
-    await this.projects.updateById(input.projectId, {
-      repositoryUrl: input.cloneUrl,
-      repositoryProvider: input.provider,
+      return created;
     });
     for (const listener of this.connectedListeners) {
       this.background.defer(async () => {
@@ -625,33 +633,36 @@ export class ProjectRepositoryService {
       accountLogin: repository.owner,
     });
     // A disconnected row of another project, and this project's own row
-    // whatever it holds, make way for the new one.
-    await this.makeWay(input.projectId, key);
-    let row: ProjectRepository;
-    try {
-      row = await this.rows.create({
-        id: crypto.randomUUID(),
-        projectId: input.projectId,
-        installationId: input.installationId,
-        codeAccountId: account.id,
-        codeProvider: "github",
-        baseUrl: GITHUB_BASE_URL,
-        repositoryId: repository.id,
-        owner: repository.owner,
-        name: repository.name,
-        fullPath: repository.fullName,
-        defaultBranch: repository.defaultBranch,
-        connectedBy: input.user.id,
-        connectedAt: this.dateTime.nowISOString(),
+    // whatever it holds, make way for the new one atomically.
+    const row = await this.database.transactional(async () => {
+      await this.makeWay(input.projectId, key);
+      let created: ProjectRepository;
+      try {
+        created = await this.rows.create({
+          id: crypto.randomUUID(),
+          projectId: input.projectId,
+          installationId: input.installationId,
+          codeAccountId: account.id,
+          codeProvider: "github",
+          baseUrl: GITHUB_BASE_URL,
+          repositoryId: repository.id,
+          owner: repository.owner,
+          name: repository.name,
+          fullPath: repository.fullName,
+          defaultBranch: repository.defaultBranch,
+          connectedBy: input.user.id,
+          connectedAt: this.dateTime.nowISOString(),
+        });
+      } catch {
+        throw new ConflictError(
+          `${repository.fullName} was just connected to another Lore project`,
+        );
+      }
+      await this.projects.updateById(input.projectId, {
+        repositoryUrl: `${GITHUB_BASE_URL}/${repository.fullName}`,
+        repositoryProvider: "github",
       });
-    } catch {
-      throw new ConflictError(
-        `${repository.fullName} was just connected to another Lore project`,
-      );
-    }
-    await this.projects.updateById(input.projectId, {
-      repositoryUrl: `${GITHUB_BASE_URL}/${repository.fullName}`,
-      repositoryProvider: "github",
+      return created;
     });
     // What follows a connect (the backfill of #Q4367), after the answer and
     // best effort: a listener registers, since the state service reads

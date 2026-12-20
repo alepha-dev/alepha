@@ -1,7 +1,8 @@
 import { ProjectCapabilityHooks, ProjectSecurityService } from "@lore/core/api";
 import { projects } from "@lore/core/schemas";
 import { $inject, Alepha, type Infer } from "alepha";
-import { $repository } from "alepha/orm";
+import { $logger } from "alepha/logger";
+import { $repository, DatabaseProvider } from "alepha/orm";
 import { ConflictError, NotFoundError } from "alepha/server";
 
 import { GitBackend } from "../backends/GitBackend.ts";
@@ -22,7 +23,9 @@ import { CodeCommitIndex } from "./CodeCommitIndex.ts";
  * `CodeRepositoryService` (which manages external forge connections).
  */
 export class GitRepositoryService {
+  protected readonly log = $logger();
   protected readonly alepha = $inject(Alepha);
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly backend = $inject(GitBackend);
   protected readonly projectSecurity = $inject(ProjectSecurityService);
   protected readonly index = $inject(CodeCommitIndex);
@@ -167,15 +170,33 @@ export class GitRepositoryService {
    * Delete every repository of a project (called by `BuildProjectDeletion`).
    */
   public async deleteAll(projectId: number): Promise<number> {
-    const rows = await this.repositories.findMany({
-      where: { projectId: { eq: projectId } },
+    const rows = await this.database.transactional(async () => {
+      const found = await this.repositories.findMany({
+        where: { projectId: { eq: projectId } },
+      });
+      for (const row of found) {
+        await this.blames.deleteFor(row.id);
+        await this.index.deleteFor(row.id);
+        await this.repositories.deleteById(row.id);
+      }
+      if (found.length > 0) {
+        await this.database.afterCommit(async () => {
+          for (const row of found) {
+            await this.backend.delete(row.backendRef).catch((error) => {
+              this.log.warn(
+                "Could not delete git repository storage after commit",
+                {
+                  repositoryId: row.id,
+                  backendRef: row.backendRef,
+                  error: error instanceof Error ? error.message : String(error),
+                },
+              );
+            });
+          }
+        });
+      }
+      return found;
     });
-    for (const row of rows) {
-      await this.backend.delete(row.backendRef);
-      await this.blames.deleteFor(row.id);
-      await this.index.deleteFor(row.id);
-      await this.repositories.deleteById(row.id);
-    }
     return rows.length;
   }
 

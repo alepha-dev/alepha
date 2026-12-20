@@ -79,6 +79,8 @@ export class CiSchedulerService {
     },
   });
 
+  protected readonly suppressedBusyCancels = new Set<string>();
+
   protected readonly onHostJobEnded = $hook({
     on: "host:job:ended",
     handler: async ({ job, ciSteps }) => {
@@ -104,7 +106,10 @@ export class CiSchedulerService {
             }),
           );
       }
-      if (HostJobStateService.laneOf(job) === "write") {
+      if (
+        HostJobStateService.laneOf(job) === "write" &&
+        !this.suppressedBusyCancels.has(job.id)
+      ) {
         await this.schedule().catch((error) =>
           this.log.warn("Could not schedule CI jobs after host job ended", {
             projectId: job.projectId,
@@ -126,14 +131,29 @@ export class CiSchedulerService {
             : await this.ciJobs.findOne({
                 where: { hostJobId: { eq: job.id } },
               });
-        if (ciJob && ciJob.status === "running") {
-          await this.ciJobs.updateById(ciJob.id, {
-            status: "queued",
-            machineId: null as never,
-            hostJobId: null as never,
-            startedAt: null as never,
-          });
-          await this.hostJobsPort.cancel(job.id).catch(() => {});
+        if (ciJob && ciJob.status === "running" && ciJob.hostJobId === job.id) {
+          const reset = await this.ciJobs.updateMany(
+            {
+              id: { eq: ciJob.id },
+              status: { eq: "running" },
+              hostJobId: { eq: job.id },
+            },
+            {
+              status: "queued",
+              machineId: null as never,
+              hostJobId: null as never,
+              startedAt: null as never,
+            },
+          );
+          if (reset.length === 0) {
+            return;
+          }
+          this.suppressedBusyCancels.add(job.id);
+          try {
+            await this.hostJobsPort.cancel(job.id).catch(() => {});
+          } finally {
+            this.suppressedBusyCancels.delete(job.id);
+          }
           await this.schedule(undefined, {
             excludeMachineId: job.machineId,
           }).catch((error) =>
@@ -677,10 +697,18 @@ export class CiSchedulerService {
         subjectId: ciJob.id,
         input: { timeoutSeconds },
       });
-      await this.ciJobs.updateMany(
-        { id: { eq: ciJob.id }, status: { eq: "running" } },
+      const attached = await this.ciJobs.updateMany(
+        {
+          id: { eq: ciJob.id },
+          status: { eq: "running" },
+          hostJobId: { isNull: true },
+        },
         { hostJobId: hostJob.id },
       );
+      if (attached.length === 0) {
+        await this.hostJobsPort.cancel(hostJob.id).catch(() => {});
+        return false;
+      }
       if (run.status === "queued") {
         await this.runs.updateMany(
           { id: { eq: run.id }, status: { eq: "queued" } },
@@ -689,13 +717,21 @@ export class CiSchedulerService {
       }
       return true;
     } catch (error) {
-      // Roll back claim so another pool machine or sweep can pick it up.
-      await this.ciJobs.updateById(ciJob.id, {
-        status: "queued",
-        machineId: null as never,
-        hostJobId: null as never,
-        startedAt: null as never,
-      });
+      // Roll back claim only if still running without a hostJob so a concurrent
+      // cancel can never be resurrected.
+      await this.ciJobs.updateMany(
+        {
+          id: { eq: ciJob.id },
+          status: { eq: "running" },
+          hostJobId: { isNull: true },
+        },
+        {
+          status: "queued",
+          machineId: null as never,
+          hostJobId: null as never,
+          startedAt: null as never,
+        },
+      );
       this.log.warn("Failed to dispatch CI job onto machine", {
         ciJobId: ciJob.id,
         machineId,
