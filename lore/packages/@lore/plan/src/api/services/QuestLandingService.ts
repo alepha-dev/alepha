@@ -99,6 +99,9 @@ export class QuestLandingService {
       this.batches.registerCarriers((projectId, urls) =>
         this.carriersOf(projectId, urls),
       );
+      this.lander.registerQuestFlowBranchDiscoverer((projectId) =>
+        this.discoverLandingBranches(projectId),
+      );
       this.batches.onEnd((end) => this.onBatchEnd(end));
       this.states.onPullRequest(async (change) => {
         await this.onChange(change).catch((error) =>
@@ -123,6 +126,15 @@ export class QuestLandingService {
       });
     },
   });
+
+  /**
+   * Arms the Lander wait for Quest Flow branches on Lore Git (#E243, #Q5740).
+   */
+  async armQuestFlow(projectId: number): Promise<void> {
+    await this.lander.arm(projectId).catch((error) =>
+      this.log.warn("Quest Flow lander not armed", { projectId, error }),
+    );
+  }
 
   /**
    * Discover all Quest Flow branches (`e/<n>` for landing epics, `q/<id>` for
