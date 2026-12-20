@@ -63,7 +63,7 @@ export const AlephaLoreDeploy = $module({
   services: [
     LoreClientService,
     LoreTokenStore,
-    // `.alepha/lore.json`, read at start (#Q2698).
+    // `lore.json`, read at start (#Q2698).
     LoreProjectLink,
     LoreProjectResolver,
     GitContextService,

@@ -31,7 +31,7 @@ without the global install.
 
 `LORE_API_KEY` is sent only to the instance `LORE_URL` names, or to the
 default one: with a key set
-and the instance coming from `.alepha/lore.json` or the last login, a command
+and the instance coming from `lore.json` or the last login, a command
 refuses rather than hand the key to a host a repository chose. `alepha deploy`
 is the exception, since it already runs the repository's own code.
 
@@ -47,7 +47,7 @@ API key comes from, how long a login lasts and how to revoke one.
 Every command looks for the instance in this order:
 
 1. the `LORE_URL` environment variable;
-2. `url` in the nearest `.alepha/lore.json`;
+2. `url` in the nearest `lore.json`;
 3. the last `lore login <url>`;
 4. `https://lore.alepha.app`.
 
@@ -60,10 +60,10 @@ Every command that works inside a project looks for it in this order:
 
 1. `--project <slug>` (or `-p`);
 2. the `LORE_PROJECT` environment variable;
-3. the nearest `.alepha/lore.json`, found by walking up from the current
+3. the nearest `lore.json`, found by walking up from the current
    directory.
 
-`.alepha/lore.json` is written by `lore project link <slug>` and
+`lore.json` is written by `lore project link <slug>` and
 `lore project create <name>`. It names the project, and the instance when
 `alepha init` wrote one or you add it:
 
@@ -115,13 +115,13 @@ Every command that works inside a project looks for it in this order:
 
 ## Environment variables
 
-| Variable       | What it does                                                                                                                       |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `LORE_API_KEY` | The API key to authenticate with. Takes precedence over `lore login`.                                                              |
-| `LORE_URL`     | The instance, e.g. `https://lore.example.com`. Wins over `.alepha/lore.json`, the last `lore login` and `https://lore.alepha.app`. |
-| `LORE_PROJECT` | The project, when `--project` is not given.                                                                                        |
-| `LORE_APP`     | The app, for app commands, when `--app` is not given. Defaults to the name in `package.json`, slugified.                           |
-| `LORE_ENV`     | The environment, for the deploy commands, when `--env` is not given. Without either, an app with exactly one environment uses it.  |
+| Variable       | What it does                                                                                                                      |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `LORE_API_KEY` | The API key to authenticate with. Takes precedence over `lore login`.                                                             |
+| `LORE_URL`     | The instance, e.g. `https://lore.example.com`. Wins over `lore.json`, the last `lore login` and `https://lore.alepha.app`.        |
+| `LORE_PROJECT` | The project, when `--project` is not given.                                                                                       |
+| `LORE_APP`     | The app, for app commands, when `--app` is not given. Defaults to the name in `package.json`, slugified.                          |
+| `LORE_ENV`     | The environment, for the deploy commands, when `--env` is not given. Without either, an app with exactly one environment uses it. |
 
 ## Projects
 

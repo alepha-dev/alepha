@@ -77,12 +77,12 @@ export class GitQuestHistory {
   public async walk(input: {
     root: string;
     /**
-     * Count a bare `#<n>` too (`.alepha/lore.json`'s `bareQuestRefs`).
+     * Count a bare `#<n>` too (`lore.json`'s `bareQuestRefs`).
      */
     bare: boolean;
     /**
      * Git pathspecs from the repository root: read only the commits that
-     * touched them (`.alepha/lore.json`'s `apps`).
+     * touched them (`lore.json`'s `apps`).
      */
     paths?: string[];
     /**

@@ -388,13 +388,12 @@ export class ProjectCommand {
    */
   /**
    * `lore project create <slug>`: a project with Apps and deploys on, and the
-   * current directory linked to it (`.alepha/lore.json`), so every later
+   * current directory linked to it (`lore.json`), so every later
    * command here finds it with no flag (#Q2698).
    */
   public readonly create = $command({
     name: "create",
-    description:
-      "Create a project and link this directory to it (.alepha/lore.json)",
+    description: "Create a project and link this directory to it (lore.json)",
     args: z.text({
       title: "name",
       description: "The project's name; its slug is derived from it",
@@ -402,7 +401,7 @@ export class ProjectCommand {
     flags: z.object({
       "no-link": z
         .boolean()
-        .describe("Create the project without writing .alepha/lore.json")
+        .describe("Create the project without writing lore.json")
         .optional(),
       ...LoreOutput.FLAGS,
     }),
@@ -440,8 +439,7 @@ export class ProjectCommand {
    */
   public readonly linkProject = $command({
     name: "link",
-    description:
-      "Link this directory to an existing project (.alepha/lore.json)",
+    description: "Link this directory to an existing project (lore.json)",
     args: z.text({ title: "project", description: "The project, by slug" }),
     flags: z.object({
       force: z

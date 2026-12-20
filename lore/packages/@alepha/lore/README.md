@@ -320,7 +320,7 @@ links the binary and `yarn lore ...` works with no global install.
 A command talks to the first of:
 
 1. `LORE_URL`.
-2. `url` in the nearest `.alepha/lore.json`, the file `lore project link`
+2. `url` in the nearest `lore.json`, the file `lore project link`
    writes the project into (`alepha init` writes the url too): a repository
    that commits it works for anyone who clones it.
 3. The instance of the last `lore login <url>`, kept in
@@ -328,14 +328,14 @@ A command talks to the first of:
 4. `https://lore.alepha.app`.
 
 `alepha deploy` reads `LORE_URL`, then `lore({ url })`, then
-`.alepha/lore.json`, then the default, and never the last login, so a deploy cannot follow whatever someone signed into last.
+`lore.json`, then the default, and never the last login, so a deploy cannot follow whatever someone signed into last.
 
 ### Which credential, in which order
 
 `LORE_API_KEY` names no host, so the `lore` binary sends it only to the
 instance `LORE_URL` names, or to the default one. With a key set and the
 instance coming from a
-`.alepha/lore.json` or the last login, it refuses: a cloned repository's
+`lore.json` or the last login, it refuses: a cloned repository's
 `"url"` must not collect the key of whoever runs `lore` in it.
 
 1. `LORE_API_KEY`, which is what CI has.

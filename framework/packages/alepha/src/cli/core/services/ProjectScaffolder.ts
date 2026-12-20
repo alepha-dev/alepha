@@ -1146,7 +1146,7 @@ export class ProjectScaffolder {
   /**
    * Link the directory to its Lore project and instance.
    *
-   * `.alepha/lore.json` gets the instance first (`{ "url": ... }`), written
+   * `lore.json` gets the instance first (`{ "url": ... }`), written
    * here, so the project's own `lore` CLI, the one `@alepha/lore` just
    * installed, knows which instance to ask; then that CLI adds the project
    * with `lore project link`, so the framework imports nothing of Lore. When
@@ -1168,10 +1168,8 @@ export class ProjectScaffolder {
             ? "bunx lore"
             : "npx lore";
     if (lore.url) {
-      const dir = this.fs.join(root, ".alepha");
-      const path = this.fs.join(dir, "lore.json");
+      const path = this.fs.join(root, "lore.json");
       if (!(await this.fs.exists(path))) {
-        await this.fs.mkdir(dir, { recursive: true });
         await this.fs.writeFile(
           path,
           `${JSON.stringify({ url: lore.url }, null, 2)}\n`,

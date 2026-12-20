@@ -91,7 +91,7 @@ lore project link acme
 lore quest list
 ```
 
-`lore project link` writes `.alepha/lore.json`, which every later command
+`lore project link` writes `lore.json`, which every later command
 finds by walking up from the current directory.
 [The lore CLI](/lore/docs/reference-cli) lists every command.
 
@@ -116,7 +116,7 @@ lore quest list -p acme
 
 On your own instance, set `LORE_URL` as well. The key goes only to the
 instance `LORE_URL` names, or to lore.alepha.app when it is unset. It never
-goes to an instance picked from `.alepha/lore.json` or your last `lore login`:
+goes to an instance picked from `lore.json` or your last `lore login`:
 there the command stops, exit code 3, and asks you to set `LORE_URL`.
 
 ```bash

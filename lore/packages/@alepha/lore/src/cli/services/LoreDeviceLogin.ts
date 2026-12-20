@@ -68,7 +68,7 @@ export class LoreDeviceLogin {
    * Sign this machine in to a Lore instance, and store the token.
    *
    * `url` names the instance (`lore login <url>`); without it, the one the
-   * command resolves (`LORE_URL`, `.alepha/lore.json`, the last login), and
+   * command resolves (`LORE_URL`, `lore.json`, the last login), and
    * an exit-3 error naming `lore login <url>` when there is none.
    *
    * `remember` makes it the instance of the last login, which a bare `lore`

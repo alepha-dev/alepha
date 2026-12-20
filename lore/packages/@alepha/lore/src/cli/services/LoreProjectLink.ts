@@ -2,7 +2,7 @@ import { $hook, $inject, AlephaError } from "alepha";
 import { FileSystemProvider } from "alepha/system";
 
 /**
- * `.alepha/lore.json`: the file that links a directory to its Lore project,
+ * `lore.json`: the file that links a directory to its Lore project,
  * `{ "project": "<slug>" }`.
  *
  * And to its instance, `"url": "https://lore.example.com"` (#Q4777): below
@@ -24,8 +24,9 @@ import { FileSystemProvider } from "alepha/system";
  *
  * It is what lets a repository with no `package.json` (a pure compose
  * project) run `lore stack deploy` with no flag and no environment variable.
- * `.alepha/` is the Alepha brand namespace, so the path is right for a user
- * who does not use Alepha Framework.
+ * It sits in the directory itself, beside `package.json`, where a reader
+ * looks for a project's configuration (#Q5772); `.alepha/lore.json`, where it
+ * lived before, is no longer read.
  *
  * Read once, when the CLI starts, walking up from the working directory to
  * the filesystem root, so a command run from a subdirectory finds it; the
@@ -35,7 +36,6 @@ import { FileSystemProvider } from "alepha/system";
 export class LoreProjectLink {
   protected readonly fs = $inject(FileSystemProvider);
 
-  public static readonly DIR = ".alepha";
   public static readonly FILE = "lore.json";
 
   /**
@@ -66,7 +66,7 @@ export class LoreProjectLink {
   });
 
   /**
-   * The nearest `.alepha/lore.json` from `start` upwards, or undefined.
+   * The nearest `lore.json` from `start` upwards, or undefined.
    *
    * `project` and `url` are each taken from the nearest file that names
    * them: a nested link naming only its project still reaches the instance a
@@ -79,7 +79,7 @@ export class LoreProjectLink {
     let link: LoreLink | undefined;
     let url: string | undefined;
     for (let depth = 0; depth < 64; depth++) {
-      const path = this.fs.join(dir, LoreProjectLink.DIR, LoreProjectLink.FILE);
+      const path = this.fs.join(dir, LoreProjectLink.FILE);
       if (await this.fs.exists(path)) {
         let json: {
           project?: unknown;
@@ -173,8 +173,7 @@ export class LoreProjectLink {
     project: string,
     force = false,
   ): Promise<string> {
-    const folder = this.fs.join(this.fs.resolve(dir), LoreProjectLink.DIR);
-    const path = this.fs.join(folder, LoreProjectLink.FILE);
+    const path = this.fs.join(this.fs.resolve(dir), LoreProjectLink.FILE);
     const current: Record<string, unknown> = (await this.fs.exists(path))
       ? await this.fs
           .readJsonFile<Record<string, unknown>>(path)
@@ -191,7 +190,6 @@ export class LoreProjectLink {
         );
       }
     }
-    await this.fs.mkdir(folder, { recursive: true });
     // Every other key is kept (`bareQuestRefs`, `apps`): relinking a
     // directory is not a reason to forget how its commits are read.
     await this.fs.writeJsonFile(path, { ...current, project });

@@ -181,9 +181,9 @@ describe("init --infra", () => {
 
       // The instance goes into the link first, so the project's `lore` CLI
       // knows where to look the project up (#Q4777).
-      expect(
-        JSON.parse(fs.getFileContent("/project/.alepha/lore.json")!),
-      ).toEqual({ url });
+      expect(JSON.parse(fs.getFileContent("/project/lore.json")!)).toEqual({
+        url,
+      });
       expect(
         shell.calls.some((call) =>
           call.command.endsWith("lore project link project"),

@@ -12,7 +12,7 @@ import { LoreGitCredentials } from "../services/LoreGitCredentials.ts";
  * token into a shell.
  *
  * `lore login <url>` names an instance and makes it current (#Q4777), for
- * every later command that `LORE_URL` and `.alepha/lore.json` leave
+ * every later command that `LORE_URL` and `lore.json` leave
  * unnamed; with none, `https://lore.alepha.app`. `whoami` says which one a command run
  * here would reach, why, and as whom.
  *
@@ -56,7 +56,7 @@ export class LoginCommand {
       .text({
         title: "url",
         description:
-          "The instance, e.g. https://lore.example.com. Without it, the one LORE_URL, .alepha/lore.json or the last login names, else https://lore.alepha.app.",
+          "The instance, e.g. https://lore.example.com. Without it, the one LORE_URL, lore.json or the last login names, else https://lore.alepha.app.",
       })
       .optional(),
     handler: async ({ args }) => {

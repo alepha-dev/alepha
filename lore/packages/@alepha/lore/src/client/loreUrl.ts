@@ -6,7 +6,7 @@
  * Pure on purpose: `LoreApiClient` runs in a Worker and the Playwright
  * reporter and persona sign-in run inside a test runner, so none of them may
  * read a file. Each passes its own option, then `LORE_URL`. The `lore`
- * binary adds `.alepha/lore.json` and the last `lore login` before calling
+ * binary adds `lore.json` and the last `lore login` before calling
  * it, in `LoreClientService`.
  *
  * An empty or blank candidate counts as absent: `LORE_URL=` in a `.env` file

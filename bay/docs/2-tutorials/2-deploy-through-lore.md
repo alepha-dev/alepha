@@ -31,7 +31,7 @@ own instance with `--lore-url https://lore.example.com` (and
 `npx lore login https://lore.example.com`).
 
 `project create` creates the project with **Deploy apps** on and links the
-folder to it (`.alepha/lore.json`), so the commands that follow know the
+folder to it (`lore.json`), so the commands that follow know the
 project; for an existing one, `npx lore project link <slug>` does the same.
 `capability enable` adds **Track apps**, which collects the telemetry, and
 keeps the options already on.

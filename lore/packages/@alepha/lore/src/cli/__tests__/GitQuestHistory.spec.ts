@@ -494,7 +494,7 @@ describe("LoreArtifactPusher's quest line", () => {
 
 /**
  * The two walks of one push (#Q3868): the whole history as always, and the
- * commits that touched the paths `.alepha/lore.json` declares for the app.
+ * commits that touched the paths `lore.json` declares for the app.
  * On a real repository and a real link file; only Lore's answer is stated.
  */
 describe("LoreArtifactPusher's walks", () => {
@@ -566,9 +566,8 @@ describe("LoreArtifactPusher's walks", () => {
       await git("commit", "-q", "-m", message as string);
       shas.push(await git("rev-parse", "HEAD"));
     }
-    mkdirSync(join(root, ".alepha"));
     writeFileSync(
-      join(root, ".alepha/lore.json"),
+      join(root, "lore.json"),
       JSON.stringify({ project: "acme", apps: { docs: ["apps/docs"] } }),
     );
   });

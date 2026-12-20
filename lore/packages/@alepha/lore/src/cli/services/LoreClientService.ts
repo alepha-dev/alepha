@@ -77,7 +77,7 @@ export class LoreClientService {
         default: "",
         secret: false,
         description:
-          "Origin of the Lore instance. Wins over .alepha/lore.json and the last `lore login <url>`; else https://lore.alepha.app.",
+          "Origin of the Lore instance. Wins over lore.json and the last `lore login <url>`; else https://lore.alepha.app.",
       }),
       LORE_PROJECT: z.text({
         default: "",
@@ -136,7 +136,7 @@ export class LoreClientService {
 
   /**
    * What `alepha deploy` and `alepha login` resolve the instance from:
-   * `LORE_URL`, `lore({ url })`, `.alepha/lore.json`, and never the last
+   * `LORE_URL`, `lore({ url })`, `lore.json`, and never the last
    * `lore login`, so a deploy cannot follow whatever someone signed into
    * last (#Q4777).
    */
@@ -160,7 +160,7 @@ export class LoreClientService {
    *
    * 1. `LORE_URL`
    * 2. `lore({ url })` in `alepha.config.ts` (deploys only)
-   * 3. `url` in the nearest `.alepha/lore.json`
+   * 3. `url` in the nearest `lore.json`
    * 4. the last `lore login <url>`, for the `lore` binary only
    *
    * 5. Lore's public instance, {@link DEFAULT_LORE_URL} (#E197)
@@ -175,7 +175,7 @@ export class LoreClientService {
     }
     const linked = normalizeLoreUrl(this.link.linkedUrl);
     if (linked) {
-      return { url: linked, from: this.link.linkedFrom ?? ".alepha/lore.json" };
+      return { url: linked, from: this.link.linkedFrom ?? "lore.json" };
     }
     const last = this.lastLoginAllowed
       ? normalizeLoreUrl(this.lastLogin)
@@ -272,7 +272,7 @@ export class LoreClientService {
   /**
    * `LORE_API_KEY` names no host, so the `lore` binary sends it only to an
    * instance the caller named in their own environment (`LORE_URL`), never
-   * to one a cloned repository's `.alepha/lore.json` or the last
+   * to one a cloned repository's `lore.json` or the last
    * `lore login` chose: a committed `"url"` would otherwise collect the key
    * of whoever runs `lore` in that checkout. The default instance is no
    * repository's choice, so it may receive the key.
@@ -448,7 +448,7 @@ export class LoreClientService {
 export interface LoreInstanceSource {
   url: string;
   /**
-   * `LORE_URL`, `alepha.config.ts`, the path of the `.alepha/lore.json` that
+   * `LORE_URL`, `alepha.config.ts`, the path of the `lore.json` that
    * names it, `the last lore login`, or `the default`.
    */
   from: string;

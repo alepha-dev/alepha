@@ -359,7 +359,7 @@ export class LoreArtifactPusher {
   /**
    * Walk the commit's history for quest references, from the newest
    * ancestor Lore already has a complete set for (#E154). A bare `#<n>`
-   * counts when the nearest `.alepha/lore.json` says `bareQuestRefs`.
+   * counts when the nearest `lore.json` says `bareQuestRefs`.
    *
    * When that file declares the app's paths (#Q3868), walk a second time
    * over the commits that touched them only. The whole-history walk is

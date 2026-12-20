@@ -19,12 +19,12 @@ a pushed build is the build of an app made with Alepha.
 
 ## Pushing a build
 
-| Flag        | Default                                                                              | What it is                                 |
-| ----------- | ------------------------------------------------------------------------------------ | ------------------------------------------ |
-| `--project` | `LORE_PROJECT`, else the project linked in `.alepha/lore.json` (`lore project link`) | The project slug, the one in your Lore URL |
-| `--app`     | the slugified `name` from your `package.json`                                        | The name the build is filed under          |
-| `--tag`     | `latest`                                                                             | The version this build is named by         |
-| `--force`   | off                                                                                  | Move a pinned tag that already holds bytes |
+| Flag        | Default                                                                      | What it is                                 |
+| ----------- | ---------------------------------------------------------------------------- | ------------------------------------------ |
+| `--project` | `LORE_PROJECT`, else the project linked in `lore.json` (`lore project link`) | The project slug, the one in your Lore URL |
+| `--app`     | the slugified `name` from your `package.json`                                | The name the build is filed under          |
+| `--tag`     | `latest`                                                                     | The version this build is named by         |
+| `--force`   | off                                                                          | Move a pinned tag that already holds bytes |
 
 `--project` and `--app` both have answers without you: the project from the
 environment or from the directory's link, the app from your `package.json`
@@ -73,7 +73,7 @@ The push prints one line about it, for example
 ### A bare `#123`
 
 Only `#Q123` counts by default. A project that writes quest numbers bare can
-opt in, in `.alepha/lore.json` at the root of the repository:
+opt in, in `lore.json` at the root of the repository:
 
 ```json
 { "project": "acme", "bareQuestRefs": true }

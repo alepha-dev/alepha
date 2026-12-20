@@ -475,7 +475,7 @@ export interface ArtifactUploadInput {
   /**
    * The app's own quest set part (#Q3868), JSON: `{ version: 1, paths,
    * base?, numbers, complete }`, for the commits that touched the paths
-   * `.alepha/lore.json` declares for it.
+   * `lore.json` declares for it.
    */
   appQuests?: string;
 

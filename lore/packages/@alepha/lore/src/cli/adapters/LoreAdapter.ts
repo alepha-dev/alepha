@@ -358,7 +358,7 @@ export class LoreAdapter extends InfraAdapter<LoreEnvironmentOptions> {
    *
    * `LORE_PROJECT` and `LORE_URL` win over the config, so CI needs no edit to a
    * committed file. The instance is `LORE_URL`, `lore({ url })`, then
-   * `.alepha/lore.json`; there is no default (#Q4777).
+   * `lore.json`; there is no default (#Q4777).
    */
   protected configure(ctx: InfraContext<LoreEnvironmentOptions>): string {
     // Never the last `lore login`: a deploy goes where the config, the

@@ -13,11 +13,11 @@ import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreProjectLink } from "../services/LoreProjectLink.ts";
 
 /**
- * `.alepha/lore.json` links a directory to its Lore project (#Q2698): written
+ * `lore.json` links a directory to its Lore project (#Q2698): written
  * by `lore project create` and `link`, found walking up from the working
  * directory, and read after `--project` and `LORE_PROJECT`.
  */
-describe(".alepha/lore.json", () => {
+describe("lore.json", () => {
   const create = async (env: Record<string, string> = {}) => {
     const alepha = Alepha.create({
       env: {
@@ -42,43 +42,61 @@ describe(".alepha/lore.json", () => {
     expect,
   }) => {
     const { fs, link } = await create();
-    await fs.writeJsonFile("/repo/.alepha/lore.json", { project: "hello" });
+    await fs.writeJsonFile("/repo/lore.json", { project: "hello" });
     await fs.mkdir("/repo/infra/compose", { recursive: true });
     expect(await link.find("/repo/infra/compose")).toEqual({
       project: "hello",
-      path: "/repo/.alepha/lore.json",
+      path: "/repo/lore.json",
       bareQuestRefs: false,
       apps: {},
     });
-    await fs.writeJsonFile("/repo/infra/.alepha/lore.json", {
+    await fs.writeJsonFile("/repo/infra/lore.json", {
       project: "inner",
     });
     expect((await link.find("/repo/infra/compose"))?.project).toBe("inner");
     expect(await link.find("/elsewhere")).toBeUndefined();
   });
 
+  it("lives beside package.json, and no longer reads .alepha/lore.json (#Q5772)", async ({
+    expect,
+  }) => {
+    const { fs, link } = await create();
+    await fs.writeJsonFile("/repo/.alepha/lore.json", { project: "old" });
+    expect(await link.find("/repo")).toBeUndefined();
+
+    const path = await link.write("/repo", "hello");
+    expect(path).toBe("/repo/lore.json");
+    expect(await fs.readJsonFile("/repo/lore.json")).toEqual({
+      project: "hello",
+    });
+    expect(await link.find("/repo")).toMatchObject({
+      project: "hello",
+      path: "/repo/lore.json",
+    });
+  });
+
   it("takes project and url each from the nearest file naming it (#Q4777)", async ({
     expect,
   }) => {
     const { fs, link } = await create();
-    await fs.writeJsonFile("/repo/.alepha/lore.json", {
+    await fs.writeJsonFile("/repo/lore.json", {
       project: "outer",
       url: "https://lore.example.com",
     });
-    await fs.writeJsonFile("/repo/app/.alepha/lore.json", { project: "inner" });
-    await fs.writeJsonFile("/repo/tool/.alepha/lore.json", {
+    await fs.writeJsonFile("/repo/app/lore.json", { project: "inner" });
+    await fs.writeJsonFile("/repo/tool/lore.json", {
       url: "https://lore.acme.test",
     });
 
     expect(await link.find("/repo/app")).toMatchObject({
       project: "inner",
       url: "https://lore.example.com",
-      path: "/repo/app/.alepha/lore.json",
+      path: "/repo/app/lore.json",
     });
     expect(await link.find("/repo/tool")).toMatchObject({
       project: "outer",
       url: "https://lore.acme.test",
-      path: "/repo/.alepha/lore.json",
+      path: "/repo/lore.json",
     });
   });
 
@@ -86,19 +104,19 @@ describe(".alepha/lore.json", () => {
     expect,
   }) => {
     const { fs, link } = await create();
-    await fs.writeJsonFile("/repo/.alepha/lore.json", {
+    await fs.writeJsonFile("/repo/lore.json", {
       project: "hello",
       bareQuestRefs: "yes",
     });
     expect((await link.find("/repo"))?.bareQuestRefs).toBe(false);
 
-    await fs.writeJsonFile("/repo/.alepha/lore.json", {
+    await fs.writeJsonFile("/repo/lore.json", {
       project: "hello",
       bareQuestRefs: true,
     });
     await link.write("/repo", "hello");
 
-    expect(await fs.readJsonFile("/repo/.alepha/lore.json")).toEqual({
+    expect(await fs.readJsonFile("/repo/lore.json")).toEqual({
       project: "hello",
       bareQuestRefs: true,
     });
@@ -115,7 +133,7 @@ describe(".alepha/lore.json", () => {
       api: [],
       shop: ["apps/shop\nrm"],
     };
-    await fs.writeJsonFile("/repo/.alepha/lore.json", {
+    await fs.writeJsonFile("/repo/lore.json", {
       project: "hello",
       apps,
     });
@@ -127,7 +145,7 @@ describe(".alepha/lore.json", () => {
     });
 
     await link.write("/repo", "hello");
-    expect(await fs.readJsonFile("/repo/.alepha/lore.json")).toEqual({
+    expect(await fs.readJsonFile("/repo/lore.json")).toEqual({
       project: "hello",
       apps,
     });
@@ -156,7 +174,7 @@ describe(".alepha/lore.json", () => {
       'already links this directory to "hello"',
     );
     await link.write("/repo", "other", true);
-    expect(await fs.readJsonFile("/repo/.alepha/lore.json")).toEqual({
+    expect(await fs.readJsonFile("/repo/lore.json")).toEqual({
       project: "other",
     });
   });
@@ -186,10 +204,8 @@ describe(".alepha/lore.json", () => {
         capabilities: [{ key: "ship", options: { deploy: true } }],
       },
     ]);
-    expect(await fs.readJsonFile(`${process.cwd()}/.alepha/lore.json`)).toEqual(
-      {
-        project: "hello",
-      },
-    );
+    expect(await fs.readJsonFile(`${process.cwd()}/lore.json`)).toEqual({
+      project: "hello",
+    });
   });
 });

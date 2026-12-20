@@ -13,7 +13,7 @@ import { LoreTokenStore } from "../services/LoreTokenStore.ts";
  *
  * 1. `LORE_URL`
  * 2. `lore({ url })`, for a deploy
- * 3. `url` in the nearest `.alepha/lore.json`
+ * 3. `url` in the nearest `lore.json`
  * 4. the last `lore login <url>`, for the `lore` binary only
  * 5. otherwise Lore's public instance (#E197)
  */
@@ -44,11 +44,7 @@ describe("the Lore instance", () => {
     // Written before start: the link and the last login are read then.
     const fs = alepha.inject(MemoryFileSystemProvider);
     if (options.link) {
-      await fs.mkdir(`${process.cwd()}/.alepha`, { recursive: true });
-      await fs.writeJsonFile(
-        `${process.cwd()}/.alepha/lore.json`,
-        options.link,
-      );
+      await fs.writeJsonFile(`${process.cwd()}/lore.json`, options.link);
     }
     if (options.lastLogin) {
       await alepha.inject(LoreTokenStore).setCurrent(options.lastLogin);
@@ -92,14 +88,14 @@ describe("the Lore instance", () => {
       });
     });
 
-    it("prefers .alepha/lore.json to the last login", async () => {
+    it("prefers lore.json to the last login", async () => {
       const { client } = await setup({
         link: { project: "acme", url: "https://lore.acme.test/" },
         lastLogin: "https://lore.example.com",
       });
 
       expect(client.hostname()).toBe("https://lore.acme.test");
-      expect(client.instance()?.from).toMatch(/\.alepha\/lore\.json$/);
+      expect(client.instance()?.from).toBe(`${process.cwd()}/lore.json`);
     });
 
     it("reads a link that names only the instance", async () => {

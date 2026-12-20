@@ -193,7 +193,7 @@ export class ArtifactController {
         commits: z.file({ maxBytes: 4 * 1024 * 1024 }).optional(),
         /**
          * The same two parts for the commits that touched the pushed app's
-         * paths (#Q3868), when `.alepha/lore.json` declares them. Kept once
+         * paths (#Q3868), when `lore.json` declares them. Kept once
          * per `(project, commitSha, app)`, beside the whole-history set.
          *
          * ⚠️ An object part sent before `file`, for `manifest`'s reason.
