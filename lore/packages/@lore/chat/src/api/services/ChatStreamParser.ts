@@ -77,7 +77,25 @@ export interface TurnParseResult {
  * steps, and turn telemetry (#Q4894, extracted in #Q5478).
  */
 export class ChatStreamParser {
+  public static readonly TOOL_ID_MAX = 64;
+  public static readonly TOOL_NAME_MAX = 255;
+  public static readonly TOOL_SUMMARY_MAX = 500;
+  public static readonly TOOL_TARGET_MAX = 200;
+  public static readonly TOOL_PREVIEW_MAX = 1000;
+  public static readonly FALLBACK_TOOL_NAME = "tool";
+
   protected readonly dateTime = $inject(DateTimeProvider);
+
+  protected normalizeToolName(raw: string): string {
+    const firstLine =
+      raw
+        .split(/\r?\n/)
+        .map((line) => line.replace(/\s+/g, " ").trim())
+        .find((line) => line.length > 0) ?? "";
+    if (!firstLine) return ChatStreamParser.FALLBACK_TOOL_NAME;
+    if (firstLine.length <= ChatStreamParser.TOOL_NAME_MAX) return firstLine;
+    return `${firstLine.slice(0, ChatStreamParser.TOOL_NAME_MAX - 3)}...`;
+  }
 
   /**
    * The steps as `agentRun.tools` keeps them. Only a Job session keeps the
@@ -87,21 +105,32 @@ export class ChatStreamParser {
     tools: TurnToolStep[],
     withCards = false,
   ): NonNullable<NonNullable<ChatMessage["agentRun"]>["tools"]> {
-    const mapped = tools.map((tool) => ({
-      ...(tool.id ? { id: tool.id.slice(0, 64) } : {}),
-      name: tool.name,
-      state: tool.state,
-      ...(tool.summary ? { summary: tool.summary.slice(0, 500) } : {}),
-      ...(tool.kind ? { kind: tool.kind } : {}),
-      ...(tool.target ? { target: tool.target.slice(0, 200) } : {}),
-      ...(tool.startedAt ? { startedAt: tool.startedAt } : {}),
-      ...(tool.durationMs !== undefined ? { durationMs: tool.durationMs } : {}),
-      ...(tool.preview !== undefined
-        ? { preview: tool.preview.slice(0, 1000) }
-        : {}),
-      ...(tool.previewTruncated ? { previewTruncated: true } : {}),
-      ...(withCards && tool.card ? { card: tool.card } : {}),
-    }));
+    const mapped = tools.map((tool) => {
+      const id = tool.id?.trim().slice(0, ChatStreamParser.TOOL_ID_MAX);
+      const summary = tool.summary?.slice(0, ChatStreamParser.TOOL_SUMMARY_MAX);
+      const target = tool.target?.slice(0, ChatStreamParser.TOOL_TARGET_MAX);
+      const durationMs =
+        typeof tool.durationMs === "number" && Number.isFinite(tool.durationMs)
+          ? Math.max(0, Math.round(tool.durationMs))
+          : undefined;
+      const preview =
+        tool.preview !== undefined
+          ? tool.preview.slice(0, ChatStreamParser.TOOL_PREVIEW_MAX)
+          : undefined;
+      return {
+        ...(id ? { id } : {}),
+        name: this.normalizeToolName(tool.name),
+        state: tool.state,
+        ...(summary ? { summary } : {}),
+        ...(tool.kind ? { kind: tool.kind } : {}),
+        ...(target ? { target } : {}),
+        ...(tool.startedAt ? { startedAt: tool.startedAt } : {}),
+        ...(durationMs !== undefined ? { durationMs } : {}),
+        ...(preview !== undefined ? { preview } : {}),
+        ...(tool.previewTruncated ? { previewTruncated: true } : {}),
+        ...(withCards && tool.card ? { card: tool.card } : {}),
+      };
+    });
     return TraceStepCards.applyBudget(applyTracePreviewBudget(mapped));
   }
 
@@ -138,7 +167,11 @@ export class ChatStreamParser {
     };
 
     const finishStepTiming = (step: TurnToolStep) => {
-      if (step.durationMs === undefined && step.startedAtMs !== undefined) {
+      if (
+        step.durationMs === undefined &&
+        step.startedAtMs !== undefined &&
+        Number.isFinite(step.startedAtMs)
+      ) {
         step.durationMs = Math.max(
           0,
           this.dateTime.nowMillis() - step.startedAtMs,
@@ -490,18 +523,26 @@ export class ChatStreamParser {
             const existing = id
               ? state.tools.find((it) => it.id === id)
               : undefined;
-            const rawName =
-              typeof update?.toolName === "string" && update.toolName
-                ? update.toolName
-                : typeof update?.name === "string" && update.name
-                  ? update.name
-                  : typeof update?.title === "string" && update.title
-                    ? update.title
-                    : (existing?.rawName ?? existing?.name ?? "tool");
-            const acpKind =
-              typeof update?.kind === "string" ? update.kind : undefined;
+            const toolName =
+              typeof update?.toolName === "string" && update.toolName.trim()
+                ? update.toolName.trim()
+                : undefined;
+            const explicitName =
+              typeof update?.name === "string" && update.name.trim()
+                ? update.name.trim()
+                : undefined;
             const title =
               typeof update?.title === "string" ? update.title : undefined;
+            const rawName =
+              toolName ??
+              explicitName ??
+              (title && title.trim()
+                ? this.normalizeToolName(title)
+                : (existing?.rawName ??
+                  existing?.name ??
+                  ChatStreamParser.FALLBACK_TOOL_NAME));
+            const acpKind =
+              typeof update?.kind === "string" ? update.kind : undefined;
             const nextState: "running" | "done" | "failed" =
               update?.status === "completed"
                 ? "done"
