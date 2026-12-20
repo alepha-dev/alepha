@@ -14,6 +14,7 @@ import { CodeBackupJobs } from "./jobs/CodeBackupJobs.ts";
 import { CodeBlameJobs } from "./jobs/CodeBlameJobs.ts";
 import { CodeIndexJobs } from "./jobs/CodeIndexJobs.ts";
 import { BuildAudits } from "./services/BuildAudits.ts";
+import { BuildGitBranchChecker } from "./services/BuildGitBranchChecker.ts";
 import { BuildProjectDeletion } from "./services/BuildProjectDeletion.ts";
 import { BuildProjectMerge } from "./services/BuildProjectMerge.ts";
 import { CiGlobMatcher } from "./services/CiGlobMatcher.ts";
@@ -55,6 +56,7 @@ export const LoreBuildApi = $module({
   imports: [LoreCoreApi, AlephaLock],
   services: [
     BuildAudits,
+    BuildGitBranchChecker,
     GitTreeDiff,
     CodeCommitIndex,
     CodeIndexJobs,
@@ -337,6 +339,7 @@ export { codeTreeSchema } from "./schemas/codeTreeSchema.ts";
 export { gitRepositorySchema } from "./schemas/gitRepositorySchema.ts";
 export { gitRepositorySlugSchema } from "./schemas/gitRepositorySlugSchema.ts";
 export { BuildAudits } from "./services/BuildAudits.ts";
+export { BuildGitBranchChecker } from "./services/BuildGitBranchChecker.ts";
 export { BuildProjectDeletion } from "./services/BuildProjectDeletion.ts";
 export { BuildProjectMerge } from "./services/BuildProjectMerge.ts";
 export { CiGlobMatcher } from "./services/CiGlobMatcher.ts";
