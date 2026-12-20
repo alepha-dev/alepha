@@ -774,7 +774,7 @@ describe("the agent job", () => {
       });
     });
 
-    it("writes on lore/q<n> for one quest, lore/job-<id> otherwise, and a request overrides the default", async ({
+    it("writes on q/<id> for one quest, a never-pushed scratch branch otherwise, and a request overrides the default (#Q5776)", async ({
       expect,
     }) => {
       await makeAgentHost(w);
@@ -784,10 +784,10 @@ describe("the agent job", () => {
         feedbackNumber: undefined,
         defaultSource: "write",
       });
-      expect(build.input.source).toEqual({ mode: "write", branch: "lore/q12" });
+      expect(build.input.source).toEqual({ mode: "write", branch: "q/12" });
       expect(build.input.workspace).toBe("q12");
       expect(build.input.prompt).toContain(
-        "**You are already in a git worktree of https://github.com/acme/web**, on branch `lore/q12`",
+        "**You are already in a git worktree of https://github.com/acme/web**, on branch `q/12`",
       );
       expect(build.input.prompt).toContain("Push before you finish");
 
@@ -799,9 +799,13 @@ describe("the agent job", () => {
       const name = `job-${text.id.slice(0, 8)}`;
       expect(text.input.source).toEqual({
         mode: "write",
-        branch: `lore/${name}`,
+        branch: `scratch/${name}`,
       });
       expect(text.input.workspace).toBe(name);
+      expect(text.input.prompt).toContain(
+        `on \`scratch/${name}\`, a local start branch made from its default branch that is never pushed`,
+      );
+      expect(text.input.prompt).toContain("git push -u origin q/<id>");
 
       const atTag = await triage(w, { source: { mode: "read", ref: "v1.2" } });
       expect(atTag.input.source).toEqual({ mode: "read", ref: "v1.2" });

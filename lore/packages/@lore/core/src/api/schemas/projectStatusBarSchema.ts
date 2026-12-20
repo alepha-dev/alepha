@@ -27,7 +27,7 @@ export const projectStatusBarSchema = z.object({
       failingCount: z.integer().min(0),
       readyCount: z.integer().min(0),
       /**
-       * Whether the viewer may trigger the `land-pull-requests` workflow from
+       * Whether the viewer may trigger the `land` workflow from
        * this bar: `machine:read`, `prompts` capability on, the built-in prompt
        * registered, a ready Agent host, a landing-capable forge, and a merge
        * policy other than `review`.

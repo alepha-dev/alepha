@@ -18,7 +18,7 @@ export const LANDING_WATCH_MINUTES = 20;
 /**
  * What a job does with its branch in Quest Flow: it never pushes directly to
  * the base branch and never merges it. Lore's landing run stacks ready
- * `landing` branches (`q/<id>`, `e/<n>`, or job branches) onto `lore/land`,
+ * `landing` branches (`q/<id>`, `e/<n>`) onto `lore/land`,
  * verifies the batch once, and fast-forwards the base branch once green.
  *
  * - `base`: the branch it lands on (`main`, or "the default branch");

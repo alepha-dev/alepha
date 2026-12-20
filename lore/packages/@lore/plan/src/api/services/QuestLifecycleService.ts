@@ -8,7 +8,6 @@ import {
 } from "@lore/core/api";
 import {
   formatReference,
-  isQuestFlowProject,
   type Project,
   REVIEW_POLICY_DEFAULT,
 } from "@lore/core/schemas";
@@ -663,7 +662,7 @@ export class QuestLifecycleService {
       })(),
     ]);
 
-    if (willLand && isQuestFlowProject(project)) {
+    if (willLand) {
       await this.landing.armQuestFlow(project.id);
     }
 
@@ -756,9 +755,7 @@ export class QuestLifecycleService {
     this.questMapper.assertTransition(quest, "approve", ["review"]);
     const now = this.dt.nowISOString();
     const epic = await this.epicWorkflow.epicOf(quest);
-    const willLand =
-      (await this.landing.landsOnComplete(quest, epic, project)) ||
-      isQuestFlowProject(project);
+    const willLand = await this.landing.landsOnComplete(quest, epic, project);
 
     quest.reviewAt = undefined;
     quest.reviewedAt = now;
@@ -793,7 +790,7 @@ export class QuestLifecycleService {
         );
       })(),
     ]);
-    if (willLand && isQuestFlowProject(project)) {
+    if (willLand) {
       await this.landing.armQuestFlow(project.id);
     }
     return this.questMapper.mapQuestToResource(quest);

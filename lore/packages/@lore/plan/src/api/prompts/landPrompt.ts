@@ -12,7 +12,7 @@ import { LANDING_ROUNDS, LANDING_WATCH_MINUTES } from "./landingRule.ts";
 export const LANDING_REFERENCES = 20;
 
 /**
- * `land-pull-requests` (#Q5100, epic #E211): one run lands one project's
+ * `land` (#Q5100, epic #E211; `land-pull-requests` until #Q5776): one run lands one project's
  * batch, which the server picked and stored before the run. It stacks the
  * batch's job pull requests onto the latest base in one landing pull request
  * on `lore/land`, skips the ones too hard to land, and ends once that pull
@@ -21,12 +21,12 @@ export const LANDING_REFERENCES = 20;
  * completes nothing.
  *
  * Never started by a trigger of its own: the lander starts it. The batch is
- * appended by `PlanPrompts.prepareLandPullRequests`.
+ * appended by `PlanPrompts.prepareLand`.
  *
  * ⚠️ English, never localized: its words name the tools it calls. No
  * secret ever goes in: it leaves Lore on a clipboard or in a job.
  */
-export const landPullRequestsPromptTextFor = (context: {
+export const landPromptTextFor = (context: {
   codeProvider?: CodeProvider;
   hasCiPipelines?: boolean;
 }): string => {
@@ -84,4 +84,4 @@ Then land the rest. If every source is skipped, do not touch the base branch and
 ${foundWorkRule}`;
 };
 
-export const landPullRequestsPromptText = landPullRequestsPromptTextFor({});
+export const landPromptText = landPromptTextFor({});

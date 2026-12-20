@@ -217,7 +217,7 @@ describe("ProjectStatusBarController", () => {
     ]);
     expect(withoutPrompts.pullRequests?.items[0]?.canLand).toBe(false);
 
-    // Enable Prompts, register land-pull-requests built-in and a mock agent runner choice.
+    // Enable Prompts, register the land built-in and a mock agent runner choice.
     await ctx.capabilityController.setCapability.fetch(
       {
         params: { projectId: project.id, key: "prompts" },
@@ -226,7 +226,7 @@ describe("ProjectStatusBarController", () => {
       { user: owner },
     );
     ctx.promptRegistry.register({
-      name: "land-pull-requests",
+      name: "land",
       title: "Land pull requests",
       description: "Land PRs",
       args: [],

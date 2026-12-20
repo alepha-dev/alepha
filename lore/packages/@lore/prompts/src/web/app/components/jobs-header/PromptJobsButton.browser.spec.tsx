@@ -499,7 +499,7 @@ describe("PromptJobsButton", () => {
     world.jobs = () => [
       job(1, {
         status: "running",
-        prompt: "land-pull-requests",
+        prompt: "land",
         subjectType: "landing_batch",
         subjectId: "batch-1",
         startedAt: ago(60),
@@ -507,7 +507,7 @@ describe("PromptJobsButton", () => {
       }),
       job(2, {
         status: "running",
-        prompt: "land-pull-requests",
+        prompt: "land",
         subjectType: "landing_batch",
         subjectId: "batch-2",
         startedAt: ago(120),

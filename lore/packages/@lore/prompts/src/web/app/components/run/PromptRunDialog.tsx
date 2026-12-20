@@ -65,7 +65,6 @@ export interface PromptRunDialogProps {
     agentAccount?: string;
     agent?: string;
     model?: string;
-    fix?: boolean;
   }) => void;
 }
 
@@ -78,8 +77,7 @@ export interface PromptRunDialogProps {
  * when it stores one; the account is sent by name. With no agent account
  * in the project, a run cannot sign in: the dialog says so, links to
  * Settings > Accounts and offers no Run. Empty, the model is the
- * agent's default. The source is the prompt's. `review-pr` adds its fix
- * option. Shared with the pinned button and the spotlight (#Q4284).
+ * agent's default. The source is the prompt's. Shared with the pinned button and the spotlight (#Q4284).
  *
  * A member arg starts on the signed-in member (#Q4294), which is what the
  * server takes for a member left out, so the default is visible and one
@@ -102,7 +100,6 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
     host: z.text({ maxLength: 64 }).optional(),
     agentAccount: z.text({ maxLength: 80 }).optional(),
     model: z.text({ maxLength: 120 }).optional(),
-    fix: z.boolean().optional(),
   };
   for (const arg of missing) {
     shape[`arg_${arg.name}`] =
@@ -144,7 +141,6 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
             : {}),
           ...(pickedAccount.agent ? { agent: pickedAccount.agent } : {}),
           ...(model ? { model } : {}),
-          ...(values.fix ? { fix: true } : {}),
         });
       },
     },
@@ -433,14 +429,6 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
               items={models}
               disabled={props.busy}
               data-testid="prompt-run-model"
-            />
-          )}
-          {props.mode === "run" && props.prompt.name === "review-pr" && (
-            <Control
-              input={input.fix}
-              label={tr("prompts.run.fix")}
-              switch
-              disabled={props.busy}
             />
           )}
           <DialogFooter>

@@ -34,3 +34,16 @@ export const parseQuestFlowBranch = (
 export const questFlowBranchOf = (
   item: { kind: "quest"; shortId: number } | { kind: "epic"; number: number },
 ): string => (item.kind === "epic" ? `e/${item.number}` : `q/${item.shortId}`);
+
+/**
+ * The local branch a write job on no single quest or epic starts on (#Q5776):
+ * `work-loose-quests`, `dependency-update`, `work-feedback`. Bay makes its
+ * worktree there, and it is never pushed: each quest the run works goes on
+ * its own `q/<id>`, the only branches the Lander stacks with `e/<n>`.
+ */
+export const scratchBranchOf = (jobName: string): string =>
+  `scratch/${jobName}`;
+
+/** Whether `branch` is a job's local start branch, never pushed. */
+export const isScratchBranch = (branch?: string): boolean =>
+  !!branch?.startsWith("scratch/");

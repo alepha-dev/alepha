@@ -173,16 +173,14 @@ describe("prompts", () => {
     expect(pinsOf(answer.items)).toMatchObject({
       "review-epic": ["epic"],
       "work-epic": ["epic"],
-      "land-pull-requests": ["epic"],
+      land: ["epic"],
       "work-quest": ["quest"],
       "work-feedback": ["feedback-item"],
       triage: ["feedback"],
       "work-loose-quests": ["quests"],
       "weekly-status": [],
-      "review-pr": [],
       "security-check": [],
       "dependency-update": [],
-      "fix-pr": [],
     });
     const titles = await controller.listPromptTitles.run(
       { params: { projectId: project.id } },
@@ -191,9 +189,9 @@ describe("prompts", () => {
     expect(
       titles.items.find((it) => it.name === "work-epic")?.pinStatuses,
     ).toEqual({ epic: ["ready", "in_progress"] });
-    expect(
-      titles.items.find((it) => it.name === "land-pull-requests")?.pinStatuses,
-    ).toEqual({ epic: ["landing"] });
+    expect(titles.items.find((it) => it.name === "land")?.pinStatuses).toEqual({
+      epic: ["landing"],
+    });
     // Each default is a registered page, and a view's item fills the arg
     // or scopes the pin by status (#Q5401).
     // The registry's pages, not the project's: Requirements' views are left
@@ -280,12 +278,9 @@ describe("prompts", () => {
     }
   });
 
-  it("names the browser step in review-pr and dependency-update (#Q4429)", async ({
+  it("names the browser step in dependency-update (#Q4429)", async ({
     expect,
   }) => {
-    const review = registry.get("review-pr")?.text ?? "";
-    expect(review).toContain("`command -v playwright-cli`");
-    expect(review).toContain("the review says no screen was looked at");
     const update = registry.get("dependency-update")?.text ?? "";
     expect(update).toContain("`command -v playwright-cli`");
     expect(update).toContain("open its main screens");
@@ -305,7 +300,7 @@ describe("prompts", () => {
     expect(text).not.toContain("a migration or money");
   });
 
-  it("lists Plan's eleven built-ins and Ship's one with their args and accepted statuses, and leaves out one the project cannot use", async ({
+  it("lists Plan's ten built-ins and Ship's one with their args and accepted statuses, and leaves out one the project cannot use", async ({
     expect,
   }) => {
     const items = await list();
@@ -317,11 +312,9 @@ describe("prompts", () => {
       "triage",
       "work-loose-quests",
       "weekly-status",
-      "review-pr",
       "security-check",
       "dependency-update",
-      "land-pull-requests",
-      "fix-pr",
+      "land",
       "investigate-error",
     ]);
     const byName = Object.fromEntries(items.map((it) => [it.name, it]));
@@ -336,17 +329,8 @@ describe("prompts", () => {
     });
     expect(byName["work-quest"]!.text).toContain("{{quest.reference}}");
     expect(byName["work-quest"]!.text).not.toContain("{{reference}}");
-    expect(byName["review-pr"]!.args).toEqual([
-      { name: "pullRequest", type: "pullRequest" },
-    ]);
-    expect(byName["fix-pr"]).toMatchObject({
-      builtin: true,
-      source: "write",
-      permission: "quest:update",
-      concurrency: "unique",
-      timeoutSeconds: 14_400,
-      args: [{ name: "pullRequest", type: "pullRequest" }],
-    });
+    expect(registry.get("review-pr")).toBeUndefined();
+    expect(registry.get("fix-pr")).toBeUndefined();
 
     const narrow = await createTestProject(alepha, {
       capabilities: [
@@ -517,7 +501,7 @@ describe("prompts", () => {
     // The review comes before pushing and landing.
     const loose = byName["work-loose-quests"]!.text;
     expect(loose).toContain(
-      "left with a comment, or tagged `needs-answer`, the run ends: read no new list. Review the branch (below)",
+      "left with a comment, or tagged `needs-answer`, the run ends: read no new list. Review the run's branches (below)",
     );
     expect(loose).not.toContain("If it is empty, mark the pull request ready");
     expect(byName["work-epic"]!.text).toContain(
@@ -563,13 +547,13 @@ describe("prompts", () => {
       expect(text).not.toContain("ask Lore to land");
       expect(text).not.toContain('and merge it"');
     }
-    // A run that works quests writes the stuck pull request on them; one
-    // that works none files a quest for it.
+    // A run writes a stuck branch on its quests: dependency-update files
+    // its own quest first (#Q5776).
     expect(byName["work-quest"]!.text).toContain(
       "write one comment on the quest with `quest_comment_add`",
     );
     expect(byName["dependency-update"]!.text).toContain(
-      "file one quest with `quest_create`, tagged `needs-answer`",
+      "write one comment on the quest with `quest_comment_add`",
     );
     // A completed quest or epic is landing until the merge.
     expect(byName["work-quest"]!.text).toContain(
@@ -592,7 +576,7 @@ describe("prompts", () => {
   }) => {
     const update = (body: Record<string, unknown>) =>
       controller.updatePrompt.run(
-        { params: { projectId: project.id, name: "review-pr" }, body },
+        { params: { projectId: project.id, name: "security-check" }, body },
         { user: owner },
       );
     await expect(update({ text: "Mine" })).rejects.toThrow(
@@ -605,13 +589,13 @@ describe("prompts", () => {
       source: "write",
       ref: "main",
     });
-    expect(changed.text).toBe(registry.get("review-pr")!.text);
+    expect(changed.text).toBe(registry.get("security-check")!.text);
     const stored = await rows.findMany({
       where: { projectId: { eq: project.id } },
     });
     expect(stored).toEqual([
       expect.objectContaining({
-        name: "review-pr",
+        name: "security-check",
         builtin: true,
         source: "write",
       }),
@@ -619,7 +603,7 @@ describe("prompts", () => {
     expect(stored[0]!.text).toBeUndefined();
     await expect(
       controller.deletePrompt.run(
-        { params: { projectId: project.id, name: "review-pr" } },
+        { params: { projectId: project.id, name: "security-check" } },
         { user: owner },
       ),
     ).rejects.toThrow("cannot be deleted");
@@ -804,9 +788,6 @@ describe("prompts", () => {
     expect(
       (await render("review-epic", { epic: String(draft.number) })).text,
     ).toContain(`Review the plan of epic #E${draft.number} "Big plan"`);
-
-    const pr = await render("review-pr", { pullRequest: "42" });
-    expect(pr.text).toContain("gh pr diff 42");
   });
 
   it("fills a member arg with the caller when it is left out", async ({
@@ -842,7 +823,7 @@ describe("prompts", () => {
           { user: member },
         )
       ).items.length,
-    ).toBe(13);
+    ).toBe(11);
     expect((await render("triage", {}, member)).text).toContain(
       "Triage the whole feedback inbox",
     );
@@ -882,7 +863,7 @@ describe("prompts", () => {
     expect(merged.find((it) => it.name === "work-quest")!.source).toBe("read");
   });
 
-  it("tells built-in write prompts to stay in a Bay-prepared job worktree and branch (#Q5426)", async ({
+  it("tells built-in write prompts to stay in a Bay-prepared job worktree, one quest per branch (#Q5426, #Q5776)", async ({
     expect,
   }) => {
     const quest = await createTestQuest(alepha, project, { title: "Fix bug" });
@@ -890,7 +871,7 @@ describe("prompts", () => {
       title: "Ready epic",
       status: "ready",
     });
-    const rendered = await Promise.all([
+    const [workQuest, workEpic, loose] = await Promise.all([
       render("work-quest", { quest: String(quest.shortId) }),
       render("work-epic", { epic: String(epic.number) }),
       render("work-loose-quests", {}),
@@ -898,16 +879,25 @@ describe("prompts", () => {
     const byName = Object.fromEntries(
       (await list()).map((it) => [it.name, it]),
     );
-    const texts = [
-      ...rendered.map((it) => it.text),
-      byName["work-feedback"]!.text,
-    ];
-    for (const text of texts) {
+    const feedback = byName["work-feedback"]!.text;
+    for (const text of [workQuest.text, workEpic.text]) {
       expect(text).toContain("Bay-prepared job worktree");
-      expect(text).toContain("lore/job-*");
       expect(text).toContain("do not create a nested worktree");
       expect(text).toContain("do not cut or rename the branch");
       expect(text).toContain("leave removal to Bay");
+      expect(text).not.toContain("lore/job-");
     }
+    expect(workQuest.text).toContain(`(on branch \`q/${quest.shortId}\``);
+    expect(workEpic.text).toContain(`(on branch \`e/${epic.number}\`)`);
+    // A run on several quests, or on one it files, starts on a scratch
+    // branch and puts each quest on its own `q/<id>`.
+    for (const text of [loose.text, feedback]) {
+      expect(text).toContain("Bay-prepared job worktree");
+      expect(text).toContain("`scratch/job-*` start branch");
+      expect(text).toContain("leave removal to Bay");
+      expect(text).not.toContain("lore/job-");
+    }
+    expect(loose.text).toContain("**One quest, one branch**");
+    expect(feedback).toContain("git switch -c q/<questNumber> origin/main");
   });
 });

@@ -201,7 +201,7 @@ export interface BuiltinPrompt {
    * Optional per-page item status filter for pinned menus (#Q5401): maps a
    * page key (for example `"epic"`) to the item statuses on which this
    * prompt is offered when pinned to that page. Lets a prompt with no arg of
-   * the page's type (`land-pull-requests`) show only on matching statuses,
+   * the page's type (`land`) show only on matching statuses,
    * and lets a prompt whose arg accepts wider statuses (`work-epic`) narrow
    * its pinned menu without restricting manual or triggered runs.
    */
@@ -335,10 +335,6 @@ export interface PromptRunContext {
    */
   text: string;
   items: Array<{ arg: PromptArg; value: string; item: PromptArgItem }>;
-  /**
-   * A run by hand's options: `fix` for a pull request review.
-   */
-  options: { fix?: boolean };
   cause: PromptJobCause;
   /**
    * The source the prompt settled, before the built-in changes it.

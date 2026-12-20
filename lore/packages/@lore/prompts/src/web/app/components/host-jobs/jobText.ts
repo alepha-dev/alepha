@@ -15,7 +15,15 @@ export const argsText = (job: { args?: PromptJobArg[] }): string =>
     .join(", ");
 
 /**
- * Concise summary of a `land-pull-requests` batch (#Q5393): `3 PRs (#142, #145, #148)`,
+ * The built-in a job's recorded prompt name is now (#Q5776): past jobs keep
+ * the name they ran under, and `land-pull-requests` is `land` since, so both
+ * read as a landing.
+ */
+export const jobPromptName = (name: string): string =>
+  name === "land-pull-requests" ? "land" : name;
+
+/**
+ * Concise summary of a `land` batch (#Q5393): `3 PRs (#142, #145, #148)`,
  * with skipped count when any source was skipped (`3 PRs (#142, #145, #148 · 1 skipped)`).
  */
 export const landingBatchSummaryText = (

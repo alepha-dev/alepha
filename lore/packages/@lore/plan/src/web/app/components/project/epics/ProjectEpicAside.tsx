@@ -1,6 +1,6 @@
 import { Badge, Progress, cn, textLinkUnderlineClassName } from "@alepha/ui";
 import { DetailAside, type DetailAsideRow } from "@alepha/ui/shell";
-import { isQuestFlowProject, questFlowBranchOf } from "@lore/core/schemas";
+import { questFlowBranchOf } from "@lore/core/schemas";
 import {
   capabilityOption,
   currentProjectAtom,
@@ -139,7 +139,7 @@ const ProjectEpicAside = (props: ProjectEpicAsideProps) => {
       // that only reports it would leave the FK writable by nothing but MCP.
       value: <EpicReleaseControl epic={props.epic} onChange={props.onChange} />,
     },
-    ...(isQuestFlowProject(project)
+    ...(project?.repositoryProvider === "lore" || project?.repositoryUrl
       ? (() => {
           const branch = questFlowBranchOf({
             kind: "epic",

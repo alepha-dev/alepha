@@ -1,8 +1,7 @@
 import { describe, it } from "vitest";
 
-import { fixPrPromptTextFor } from "../src/api/prompts/fixPrPrompt.ts";
 import { landingRule } from "../src/api/prompts/landingRule.ts";
-import { landPullRequestsPromptTextFor } from "../src/api/prompts/landPullRequestsPrompt.ts";
+import { landPromptTextFor } from "../src/api/prompts/landPrompt.ts";
 
 describe("Lore CI built-in prompt rendering (#Q5509)", () => {
   it("instructs agents to use ci_run on Lore Git repos with enabled pull_request pipelines", ({
@@ -18,15 +17,7 @@ describe("Lore CI built-in prompt rendering (#Q5509)", () => {
     expect(landing).toContain("ci_job_logs");
     expect(landing).not.toContain("gh pr checks");
 
-    const fixPr = fixPrPromptTextFor({
-      codeProvider: "lore",
-      hasCiPipelines: true,
-    });
-    expect(fixPr).toContain("ci_run");
-    expect(fixPr).toContain("ci_job_logs");
-    expect(fixPr).not.toContain("gh pr checks");
-
-    const land = landPullRequestsPromptTextFor({
+    const land = landPromptTextFor({
       codeProvider: "lore",
       hasCiPipelines: true,
     });
@@ -46,14 +37,7 @@ describe("Lore CI built-in prompt rendering (#Q5509)", () => {
     expect(landing).toContain("alepha verify");
     expect(landing).not.toContain("ci_run");
 
-    const fixPr = fixPrPromptTextFor({
-      codeProvider: "lore",
-      hasCiPipelines: false,
-    });
-    expect(fixPr).toContain('checks: "none"');
-    expect(fixPr).not.toContain("ci_run");
-
-    const land = landPullRequestsPromptTextFor({
+    const land = landPromptTextFor({
       codeProvider: "lore",
       hasCiPipelines: false,
     });

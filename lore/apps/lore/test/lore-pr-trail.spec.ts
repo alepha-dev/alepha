@@ -14,7 +14,6 @@ import {
   pullRequestRepositoryUrl,
 } from "@lore/core/schemas";
 import { quests } from "@lore/plan/schemas";
-import { PromptService } from "@lore/prompts/api";
 import { Alepha, z } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -44,7 +43,7 @@ describe("Lore PR cross-package trail, URL parsing & prompt wiring (#Q5442)", ()
     }
   });
 
-  it("attaches PRs to quests with Lore actorId, syncs commits on FF/squash merge, and renders Lore PR URLs in prompts", async ({
+  it("attaches PRs to quests with Lore actorId, and syncs commits on FF/squash merge", async ({
     expect,
   }) => {
     const dir = mkdtempSync(join(tmpdir(), "lore-pr-trail-"));
@@ -156,13 +155,6 @@ describe("Lore PR cross-package trail, URL parsing & prompt wiring (#Q5442)", ()
     const questRow = await probe.quests.findById(quest.data.id);
     expect(questRow?.pullRequests).toHaveLength(1);
     expect(questRow?.pullRequests?.[0]?.by).toBe(owner.id);
-
-    // PromptService renders Lore PR URL for review-pr.
-    const prompts = alepha.inject(PromptService);
-    const rendered = await prompts.render(projectId, owner, "review-pr", {
-      pullRequest: "1",
-    });
-    expect(rendered.text).toContain(`${origin}/${projectSlug}/code/pulls/1`);
 
     // FF merge syncs commit onto quest.commits.
     await ctrl.mergeCodePullRequest.fetch(

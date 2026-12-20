@@ -51,7 +51,7 @@ describe("prompt runs that continue a job", () => {
     const first = await job((await run("work-loose-quests")).jobId);
     expect(first.input.source).toMatchObject({ mode: "write" });
     const branch = first.input.source?.branch as string;
-    expect(branch).toBe(`lore/${first.input.workspace}`);
+    expect(branch).toBe(`scratch/${first.input.workspace}`);
     await sessionStarted(first.id);
     await w.repos.jobs.updateById(first.id, {
       status: "timed_out",
@@ -102,7 +102,7 @@ describe("prompt runs that continue a job", () => {
     expect(next.input.workspace).toBe(`q${quest.shortId}`);
     expect(next.input.source).toEqual({
       mode: "write",
-      branch: `lore/q${quest.shortId}`,
+      branch: `q/${quest.shortId}`,
       resume: true,
     });
     expect(next.input.session?.id).not.toBe(first.input.session?.id);

@@ -131,55 +131,7 @@ describe("lore prompt run, and prompt_run", () => {
     await rm(w.dataDir, { recursive: true, force: true });
   });
 
-  it("reviews a pull request as a read job at its head, and fixes on its branch (#Q4251, #Q5367)", async ({
-    expect,
-  }) => {
-    await w.repos.projects.updateById(w.projectId, {
-      repositoryUrl: "https://github.com/acme/web",
-    });
-    const review = await run(w, "review-pr", { args: { pullRequest: "42" } });
-    const read = await w.repos.jobs.getOne({
-      where: { id: { eq: review.jobId } },
-    });
-    expect(read.input).toMatchObject({
-      workspace: "pr-42",
-      source: {
-        mode: "read",
-        ref: "pull/42/head",
-      },
-    });
-    // A prompt's run (#Q4275): its subject is the prompt, its arg the pull
-    // request, its cause a member by hand.
-    expect(read).toMatchObject({
-      subjectType: "prompt",
-      subjectId: "review-pr",
-      prompt: "review-pr",
-      args: [{ name: "pullRequest", type: "pullRequest", value: "42" }],
-      cause: { kind: "hand" },
-    });
-    expect(read.input.prompt).toContain(
-      "Review pull request #42 of the Lore project",
-    );
-    expect(read.input.prompt).toContain("https://github.com/acme/web/pull/42");
-    expect(read.input.prompt).toContain("gh pr review 42");
-
-    // Review and fix: a write job whose branch Bay asks GitHub for.
-    const fix = await run(w, "review-pr", {
-      args: { pullRequest: "44" },
-      fix: true,
-    });
-    const fixJob = await w.repos.jobs.getOne({
-      where: { id: { eq: fix.jobId } },
-    });
-    expect(fixJob.input.source).toEqual({
-      mode: "write",
-      ref: "pull/44/head",
-    });
-
-    await expect(run(w, "review-pr")).rejects.toThrow("pullRequest");
-  });
-
-  it("checks the dependencies as a read job, and updates them as a write job on a branch Lore names (#Q4252)", async ({
+  it("checks the dependencies as a read job, and updates them as a write job on its own quest branch (#Q4252, #Q5776)", async ({
     expect,
   }) => {
     await w.repos.projects.updateById(w.projectId, {
@@ -203,11 +155,13 @@ describe("lore prompt run, and prompt_run", () => {
     const name = `job-${write.id.slice(0, 8)}`;
     expect(write.input).toMatchObject({
       workspace: name,
-      source: { mode: "write", branch: `lore/${name}` },
+      source: { mode: "write", branch: `scratch/${name}` },
     });
+    // The run files its quest first and pushes only its `q/<id>` (#Q5776).
+    expect(write.input.prompt).toContain("file the run's quest");
+    expect(write.input.prompt).toContain("and push `q/<id>`");
     // No free-text package list (#Q4275): a minor or a patch behind.
     expect(write.input.prompt).not.toContain("## This run's request");
-    expect(write.input.prompt).toContain("push the branch");
     expect(write.input.prompt).toContain("Do **not** open a pull request");
     // The repository's own package manager, never a second lockfile, and
     // the rules that let it run unattended (#Q4345).

@@ -11,7 +11,6 @@ import {
 } from "@lore/core/api";
 import {
   formatReference,
-  isQuestFlowProject,
   type Project,
   pullRequests,
   type PullRequestRow,
@@ -249,7 +248,7 @@ export class QuestLandingService {
   async landsOnComplete(
     quest: Carrier,
     epic?: Pick<Epic, "number" | "pullRequests"> | null,
-    project?: Pick<Project, "repositoryProvider" | "landingMode"> | null,
+    project?: Pick<Project, "repositoryProvider" | "repositoryUrl"> | null,
   ): Promise<boolean> {
     const urls = this.urlsOf(
       quest,
@@ -260,7 +259,8 @@ export class QuestLandingService {
         return true;
       }
     }
-    if (project && !isQuestFlowProject(project)) {
+    // No repository, no branch to land.
+    if (project && !project.repositoryProvider && !project.repositoryUrl) {
       return false;
     }
     const branch = epic

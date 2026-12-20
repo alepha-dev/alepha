@@ -404,7 +404,7 @@ describe("Lore PR MCP tools, guardrails, capability gating & prompts (#Q5444)", 
     ).rejects.toThrow(/build/i);
   });
 
-  it("renders Quest Flow work prompts without gh/PR ceremony and PR-specific prompts for Lore vs GitHub", async ({
+  it("renders Quest Flow work prompts without gh/PR ceremony on Lore Git and GitHub", async ({
     expect,
   }) => {
     const ctx = await bootFixture();
@@ -415,9 +415,8 @@ describe("Lore PR MCP tools, guardrails, capability gating & prompts (#Q5444)", 
       "work-feedback",
       "dependency-update",
       "write-use-case-spec",
-      "land-pull-requests",
+      "land",
     ] as const;
-    const prSpecificPromptNames = ["review-pr", "fix-pr"] as const;
 
     // Quest Flow prompts never invoke `gh pr` / `gh run` and never create PRs.
     for (const name of questFlowPromptNames) {
@@ -427,18 +426,9 @@ describe("Lore PR MCP tools, guardrails, capability gating & prompts (#Q5444)", 
       expect(prompt.text, `${name} (lore)`).toContain("Quest Flow");
     }
 
-    // Legacy PR-specific prompts (review-pr, fix-pr) still use pr_* on Lore Git.
-    for (const name of prSpecificPromptNames) {
-      const prompt = await ctx.prompts.get(ctx.projectId, name);
-      expect(prompt.text, `${name} (lore)`).not.toMatch(/\bgh\s+(?:pr|run)\b/);
-      expect(prompt.text, `${name} (lore)`).toMatch(
-        /\bpr_(?:create|get|ready|comment|review)\b/,
-      );
-    }
-
     // Preamble for Lore uses Quest Flow and bans gh / lore CLI.
     const lorePreamble = ctx.preamble.render(
-      { mode: "write", branch: "lore/q1" },
+      { mode: "write", branch: "q/1" },
       "https://lore.example/proj/app.git",
       "lore",
       "lore",
@@ -447,7 +437,7 @@ describe("Lore PR MCP tools, guardrails, capability gating & prompts (#Q5444)", 
     expect(lorePreamble).toContain("Never run `gh`");
     expect(lorePreamble).toContain("never run the `lore` CLI");
 
-    // Switch project provider to GitHub -> PR-specific prompts revert to `gh`, Quest Flow prompts stay PR-free.
+    // On GitHub too, Quest Flow prompts stay PR-free.
     const ghProject = await ctx.alepha
       .inject(ProjectController)
       .createProject.fetch(
@@ -468,17 +458,13 @@ describe("Lore PR MCP tools, guardrails, capability gating & prompts (#Q5444)", 
     await ctx.probe.projects.updateById(ghProject.data.id, {
       repositoryProvider: "github",
     });
-    for (const name of prSpecificPromptNames) {
-      const prompt = await ctx.prompts.get(ghProject.data.id, name);
-      expect(prompt.text, `${name} (github)`).toMatch(/\bgh\s+pr\b/);
-    }
     for (const name of questFlowPromptNames) {
       const prompt = await ctx.prompts.get(ghProject.data.id, name);
       expect(prompt.text, `${name} (github)`).not.toMatch(/\bgh\s+pr\b/);
     }
 
     const ghPreamble = ctx.preamble.render(
-      { mode: "write", branch: "lore/q1" },
+      { mode: "write", branch: "q/1" },
       "https://github.com/acme/app",
       "lore",
       "github",

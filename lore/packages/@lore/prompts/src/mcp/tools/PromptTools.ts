@@ -262,7 +262,6 @@ export class PromptTools {
           ...(params.agentAccount ? { agentAccount: params.agentAccount } : {}),
           ...(params.agent ? { agent: params.agent } : {}),
           ...(params.model ? { model: params.model } : {}),
-          ...(params.fix ? { fix: true } : {}),
           ...(params.continue ? { continue: params.continue } : {}),
         },
       });

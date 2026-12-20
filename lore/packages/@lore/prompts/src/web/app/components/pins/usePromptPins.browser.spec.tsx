@@ -51,7 +51,7 @@ const WORK_EPIC = {
 } as unknown as PromptResource;
 
 const LAND_PULL_REQUESTS = {
-  name: "land-pull-requests",
+  name: "land",
   builtin: true,
   title: "Land pull requests",
   description: "",

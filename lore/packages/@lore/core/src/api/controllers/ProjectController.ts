@@ -18,7 +18,6 @@ import { assignedWorkItemSchema } from "../schemas/assignedWorkItemSchema.ts";
 import { capabilityKeySchema } from "../schemas/capabilityKeySchema.ts";
 import { JOB_MERGE_POLICIES } from "../schemas/jobMergePolicy.ts";
 import { kanbanColumnConfigSchema } from "../schemas/kanbanColumnSchema.ts";
-import { LANDING_MODES } from "../schemas/landingMode.ts";
 import { paletteColorSchema } from "../schemas/paletteColorSchema.ts";
 import { projectActivityRowSchema } from "../schemas/projectActivityRowSchema.ts";
 import { projectNameAvailabilitySchema } from "../schemas/projectNameAvailabilitySchema.ts";
@@ -296,7 +295,6 @@ export class ProjectController {
           .optional(),
         jobMergePolicy: z.enum(JOB_MERGE_POLICIES).nullable().optional(),
         reviewPolicy: z.enum(REVIEW_POLICIES).nullable().optional(),
-        landingMode: z.enum(LANDING_MODES).nullable().optional(),
         tagColors: z.record(z.text(), paletteColorSchema).nullable().optional(),
         kanbanColumnConfig: kanbanColumnConfigSchema.nullable().optional(),
       }),

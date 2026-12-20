@@ -895,7 +895,7 @@ describe("AgentsSidebar (#Q5590)", () => {
     const renameCalls: Array<{ roomId: string; title: string | null }> = [];
     const items: AgentSessionListItem[] = [
       makeItem("00000000-0000-4000-8000-000000000031", now, {
-        title: "land-pull-requests",
+        title: "land",
       }),
     ];
 
@@ -951,7 +951,7 @@ describe("AgentsSidebar (#Q5590)", () => {
     );
 
     // 1. Open `...` menu -> click Rename -> inline input appears, focused, drag disabled.
-    await screen.findByText("land-pull-requests");
+    await screen.findByText("land");
     fireEvent.click(screen.getByTestId("assistant-rail-actions"));
     const renameMenuItem = await screen.findByTestId(
       "assistant-rail-rename-action",
@@ -959,7 +959,7 @@ describe("AgentsSidebar (#Q5590)", () => {
     fireEvent.click(renameMenuItem);
 
     const input = await screen.findByTestId("assistant-rail-rename-input");
-    expect((input as HTMLInputElement).value).toBe("land-pull-requests");
+    expect((input as HTMLInputElement).value).toBe("land");
     expect(input.closest("li")?.getAttribute("draggable")).toBe("false");
     expect(document.activeElement).toBe(input);
 

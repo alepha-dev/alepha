@@ -21,11 +21,6 @@ import {
   type JobMergePolicy,
 } from "../../../../../api/schemas/jobMergePolicy.ts";
 import {
-  effectiveLandingMode,
-  LANDING_MODES,
-  type LandingMode,
-} from "../../../../../api/schemas/landingMode.ts";
-import {
   REVIEW_POLICIES,
   REVIEW_POLICY_DEFAULT,
   type ReviewPolicy,
@@ -63,8 +58,6 @@ const ProjectSettingsJobMergePolicy = (
     onLore && rawPolicy === "github" ? "lore" : rawPolicy;
   const reviewPolicy: ReviewPolicy =
     project?.reviewPolicy ?? REVIEW_POLICY_DEFAULT;
-  const defaultLandingMode: LandingMode = onLore ? "quest" : "pr";
-  const landingMode: LandingMode = effectiveLandingMode(project);
   const canEdit = canInProject(project, "project:update");
 
   const save = useAction<[next: JobMergePolicy], void>(
@@ -96,21 +89,6 @@ const ProjectSettingsJobMergePolicy = (
       },
     },
     [projectApi, project?.id],
-  );
-  const saveLandingMode = useAction<[next: LandingMode], void>(
-    {
-      handler: async (_context, next) => {
-        if (!project) return;
-        const updated = await projectApi.updateProjectById({
-          params: { id: project.id },
-          body: {
-            landingMode: next === defaultLandingMode ? null : next,
-          },
-        });
-        setCurrentProject(alepha, updated);
-      },
-    },
-    [projectApi, project?.id, defaultLandingMode],
   );
   const jobApi = useClient<HostJobController>();
   const landing = useQuery(
@@ -167,21 +145,6 @@ const ProjectSettingsJobMergePolicy = (
     },
     [project?.id, reviewPolicy],
   );
-  const landingModeForm = useForm(
-    {
-      schema: z.object({ landingMode: z.enum(LANDING_MODES) }),
-      initialValues: { landingMode },
-      keepDirty: false,
-      handler: async () => {},
-      onChange: (_key, next) => {
-        if (next !== landingMode) {
-          void saveLandingMode.run(next as LandingMode);
-        }
-      },
-    },
-    [project?.id, landingMode],
-  );
-
   if (!project) return null;
 
   const policyItems = onLore
@@ -236,31 +199,6 @@ const ProjectSettingsJobMergePolicy = (
             </Button>
           )}
         </div>
-      </SettingsRow>
-      <SettingsRow
-        label={tr("project.landingMode")}
-        description={
-          {
-            quest: tr("project.landingMode.quest.description"),
-            pr: tr("project.landingMode.pr.description"),
-          }[landingMode]
-        }
-      >
-        <Control
-          select
-          input={landingModeForm.input.landingMode}
-          label=""
-          disabled={saveLandingMode.loading || !canEdit}
-          triggerClassName="w-full sm:w-64"
-          inputProps={{
-            "aria-label": tr("project.landingMode"),
-            "data-testid": "project-settings-landing-mode",
-          }}
-          items={[
-            { value: "quest", label: tr("project.landingMode.quest") },
-            { value: "pr", label: tr("project.landingMode.pr") },
-          ]}
-        />
       </SettingsRow>
       <SettingsRow
         label={tr("project.reviewPolicy")}

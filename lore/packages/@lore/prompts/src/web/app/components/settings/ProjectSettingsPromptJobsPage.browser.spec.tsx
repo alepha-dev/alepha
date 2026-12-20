@@ -447,14 +447,14 @@ describe("ProjectSettingsPromptJobsPage", () => {
   }) => {
     FakeLinkProvider.jobs = [
       job(1, {
-        prompt: "land-pull-requests",
+        prompt: "land",
         args: undefined,
         subjectType: "landing_batch",
         subjectId: "batch-single",
         landingBatchSummary: { total: 1, skipped: 0, numbers: [142] },
       }),
       job(2, {
-        prompt: "land-pull-requests",
+        prompt: "land",
         args: undefined,
         subjectType: "landing_batch",
         subjectId: "batch-multi",

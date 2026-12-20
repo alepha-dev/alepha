@@ -157,8 +157,6 @@ export default {
   "prompts.run.host": "Hôte Agent",
   "prompts.run.model": "Modèle",
   "prompts.run.model.default": "Modèle par défaut de l'hôte",
-  "prompts.run.fix":
-    "Pousser les corrections sur la branche de la pull request",
   "prompts.arg.epic": "Épopée",
   "prompts.arg.quest": "Quête",
   "prompts.arg.feedback": "Retour",

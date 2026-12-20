@@ -347,11 +347,7 @@ describe("Job ask (#E245, #Q5764)", () => {
 
     expect(AgentAskPolicy.mayAsk({ mode: "write", questNumber: 6 })).toBe(true);
     expect(
-      AgentAskPolicy.mayAsk({
-        mode: "write",
-        epicNumber: 2,
-        prompt: "land-pull-requests",
-      }),
+      AgentAskPolicy.mayAsk({ mode: "write", epicNumber: 2, prompt: "land" }),
     ).toBe(false);
     expect(AgentAskPolicy.mayAsk({ mode: "read", questNumber: 6 })).toBe(false);
     expect(AgentAskPolicy.mayAsk({ mode: "write" })).toBe(false);

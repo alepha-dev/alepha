@@ -4,8 +4,9 @@ import { landingRule } from "./landingRule.ts";
 
 /**
  * `dependency-update` (#E174): the dependencies a minor or a patch
- * behind, updated into a pull request with the repository's own package
- * manager, safe to run unattended every day (#Q4345).
+ * behind, updated with the repository's own package manager on a loose
+ * quest's branch `q/<id>` the run files first (#Q5776), safe to run
+ * unattended every day (#Q4345).
  *
  * ⚠️ English, never localized: its words name the tools it calls. No
  * secret ever goes in: it leaves Lore on a clipboard or in a job.
@@ -32,6 +33,10 @@ Name it from the lockfile at the repository's root, and use that one only, for e
 - **Never loosen the configuration** to get a version through: no editing the age gate, the registry, \`resolutions\` or \`overrides\` for that, no \`--ignore-scripts\`, \`--force\` or \`--legacy-peer-deps\` it does not already use. A version the configuration refuses waits for a later run.
 - With no lockfile at the root, or several, update nothing: end with a one-line summary saying which you found.
 
+## The quest
+
+Before changing anything, file the run's quest: \`quest_create\` (project_name "{{project}}", no epic, no \`draft\`, \`accept: true\`), titled "Update dependencies", with an area from \`project_context\` and one objective, "Patch and minor updates applied, checks green". Then switch to its branch \`q/<id>\` (its number), cut from the latest default branch: \`git switch -c q/<id> origin/<default branch>\`. Every change of this run goes there, and only that branch is pushed. Lore's landing run lands \`q/<id>\` branches only.
+
 ## Choose
 
 - **Patch and minor only.** A major version is left for a person: name it in your summary and commit note.
@@ -47,9 +52,10 @@ Name it from the lockfile at the repository's root, and use that one only, for e
 
 ## Deliver
 
-- Only when the checks pass: commit as the repository asks (listing what changed from and to, and what was left behind and why), and push the branch. Do **not** open a pull request.
-- Once the checks are green, ${landingRule({ base: "the default branch", indent: "  ", codeProvider: context.codeProvider, hasCiPipelines: context.hasCiPipelines })}
-- When nothing could be updated with the checks passing, push nothing: end with a one-line summary of why.`;
+- Only when the checks pass: commit as the repository asks, naming the quest (listing what changed from and to, and what was left behind and why), and push \`q/<id>\`. Do **not** open a pull request.
+- Once the checks are green, ${landingRule({ base: "the default branch", quests: "the quest", indent: "  ", codeProvider: context.codeProvider, hasCiPipelines: context.hasCiPipelines })}
+- Then \`quest_complete\` it with a short note: what was updated, what was left behind and why. It is \`landing\` until Lore's landing run fast-forwards the default branch.
+- When nothing could be updated with the checks passing, push nothing: complete the quest with its objective waived and the reason, and end with a one-line summary of why.`;
 };
 
 export const dependencyUpdatePromptText = dependencyUpdatePromptTextFor({});

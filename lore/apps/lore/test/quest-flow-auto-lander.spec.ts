@@ -33,7 +33,7 @@ describe("Quest Flow: auto-trigger Lander for Lore Git landing branches (#E243, 
     while (cleanups.length > 0) await cleanups.pop()!();
   });
 
-  it("arms Lander on quest_complete and starts land-pull-requests without PR rows, deduping concurrent runs", async ({
+  it("arms Lander on quest_complete and starts land without PR rows, deduping concurrent runs", async ({
     expect,
   }) => {
     const alepha = Alepha.create({
@@ -96,7 +96,7 @@ describe("Quest Flow: auto-trigger Lander for Lore Git landing branches (#E243, 
     const projectAfter = await probe.projects.getById(projectId);
     expect(projectAfter.landingDueAt).toBeDefined();
 
-    // Executing land() starts land-pull-requests in Quest Flow mode on lore/land.
+    // Executing land() starts land in Quest Flow mode on lore/land.
     const result = await lander.land(projectId);
     expect(result.outcome).toBe("landing");
     expect(result.jobId).toBeDefined();
@@ -120,11 +120,10 @@ describe("Quest Flow: auto-trigger Lander for Lore Git landing branches (#E243, 
     });
     expect(await lander.arm(projectId)).toBe(false);
 
-    // GitHub project with landingMode="quest" also arms Lander for Quest Flow branches (#E244, #Q5750).
+    // A GitHub project arms Lander for Quest Flow branches too (#Q5776).
     await probe.projects.updateById(projectId, {
       repositoryProvider: "github",
       repositoryUrl: "https://github.com/acme/app",
-      landingMode: "quest",
       jobMergePolicy: null as never,
       landingDueAt: null as never,
     });

@@ -32,6 +32,7 @@ import { useEffect, useState } from "react";
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
 import { jobPanelAtom } from "../../atoms/jobPanelAtom.ts";
 import { jobInFlight } from "../host-jobs/jobStatusIcon.ts";
+import { jobPromptName } from "../host-jobs/jobText.ts";
 import { useJobChanged } from "../host-jobs/useJobChanged.ts";
 import { useJobsFreeze } from "../host-jobs/useJobsFreeze.ts";
 import { PROMPT_LIST_STALE_TIME } from "../promptQueryOptions.ts";
@@ -133,7 +134,9 @@ const PromptJobsButton = () => {
     [prompts, project?.id, shown],
   );
   const titleOf = (name: string | undefined) =>
-    (name && titles.data?.items.find((it) => it.name === name)?.title) ||
+    (name &&
+      titles.data?.items.find((it) => it.name === jobPromptName(name))
+        ?.title) ||
     name ||
     "";
 

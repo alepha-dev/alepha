@@ -8,8 +8,12 @@
 export class AgentAskPolicy {
   /**
    * The prompts that land other jobs' work: write jobs that may not ask.
+   * `land` ran as `land-pull-requests` until #Q5776.
    */
-  public static readonly LANDING_PROMPTS = new Set(["land-pull-requests"]);
+  public static readonly LANDING_PROMPTS = new Set([
+    "land",
+    "land-pull-requests",
+  ]);
 
   public static mayAsk(job: {
     mode?: "none" | "read" | "write";

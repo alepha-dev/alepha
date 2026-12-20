@@ -131,7 +131,7 @@ export class WorkProjectEvents {
       }),
     });
     // A pull request recorded on a quest or an epic (#Q4276), once per pull
-    // request and project: `review-pr` listens to it.
+    // request and project.
     this.catalog.register({
       name: "pull_request.added",
       label: "Pull request added",

@@ -29,11 +29,11 @@ import {
   DEFAULT_AGENT,
   type HostJobSource,
   isGitHubRepository,
-  isQuestFlowProject,
   jobRepositoryOf,
   type JobMergePolicy,
   projects,
   questFlowBranchOf,
+  scratchBranchOf,
 } from "@lore/core/schemas";
 import { $inject, Alepha, AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
@@ -182,36 +182,28 @@ export class AgentJobService {
         }
       }
     }
-    // A write job not on one quest is named after itself (#Q4248); one on a
-    // pull request works on its branch, which Bay asks GitHub for (#Q4251).
+    // Every write job works on a Quest Flow branch (#Q5776): `e/<n>` for an
+    // epic, `q/<id>` for one quest, or the branch its caller names
+    // (`lore/land`). A job on several quests, or none yet, starts on a local
+    // scratch branch it never pushes, and puts each quest on its own `q/<id>`.
     const id = randomUUID();
     const jobName = `job-${id.slice(0, 8)}`;
     const projectForPreamble =
       request.lane === "chat"
         ? undefined
         : await this.projectOf(request.projectId);
-    const isQuestFlow = isQuestFlowProject(projectForPreamble);
     if (
       source.mode === "write" &&
       !source.branch &&
       !source.ref?.startsWith("pull/")
     ) {
-      if (isQuestFlow && request.epicNumber !== undefined) {
-        source.branch = questFlowBranchOf({
-          kind: "epic",
-          number: request.epicNumber,
-        });
-      } else if (isQuestFlow && this.oneQuest(request) !== undefined) {
-        source.branch = questFlowBranchOf({
-          kind: "quest",
-          shortId: request.questNumber!,
-        });
-      } else {
-        source.branch =
-          this.oneQuest(request) === undefined
-            ? `lore/${jobName}`
-            : `lore/q${request.questNumber}`;
-      }
+      const quest = this.oneQuest(request);
+      source.branch =
+        request.epicNumber !== undefined
+          ? questFlowBranchOf({ kind: "epic", number: request.epicNumber })
+          : quest !== undefined
+            ? questFlowBranchOf({ kind: "quest", shortId: quest })
+            : scratchBranchOf(jobName);
     }
     // A job neither on one quest nor naming a workspace gets one of its own,
     // whatever its source (#Q4587): a shared default made two unrelated jobs
@@ -369,7 +361,7 @@ export class AgentJobService {
 
   /**
    * The quest a job is on, when it is on one quest and nothing else: its
-   * branch is `lore/q<n>` and its workspace `q<n>`.
+   * branch is `q/<id>` and its workspace `q<n>`.
    */
   protected oneQuest(request: AgentJobRequest): number | undefined {
     if (

@@ -562,16 +562,4 @@ describe("PromptRunDialog", () => {
     expect(submitted[0]).not.toHaveProperty("agent");
     expect(submitted[0]).not.toHaveProperty("agentAccount");
   });
-
-  it("shows only the fix switch for review-pr and no trust switch (#Q5367)", async ({
-    expect,
-  }) => {
-    await show("run", false, {
-      stored: { name: "review-pr", title: "Review PR" },
-    });
-    expect(
-      screen.getByText("Push fixes to the pull request's branch"),
-    ).toBeTruthy();
-    expect(screen.queryByText(/trust the pull request/i)).toBeNull();
-  });
 });

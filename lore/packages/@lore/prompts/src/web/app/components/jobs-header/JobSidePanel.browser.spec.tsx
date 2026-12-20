@@ -289,7 +289,7 @@ describe("JobSidePanel", () => {
     expect,
   }) => {
     world.job = job({
-      prompt: "land-pull-requests",
+      prompt: "land",
       args: undefined,
       subjectType: "landing_batch",
       subjectId: "batch-1",

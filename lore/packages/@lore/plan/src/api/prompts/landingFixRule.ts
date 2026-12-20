@@ -3,14 +3,11 @@ import type { CodeProvider } from "@lore/core/schemas";
 import { QUEST_NEEDS_ANSWER_TAG } from "../schemas/questPresets.ts";
 
 /**
- * A landing item waiting on a fix (#Q5102, reconciled with `fix-pr` in
- * #Q5545): a quest or epic completed, its pull request skipped by the landing
- * job, tagged needs-answer. The dedicated `fix-pr` prompt handles general PR
- * repair from PR UI surfaces; when a work run (`work-epic` / `work-quest`) is
- * still invoked on a landing item tagged `needs-answer`, it follows the same
- * branch-repair contract and neither accepts nor completes anything so the
- * item stays `landing` throughout and the new head sha makes the pull request
- * ready to land again (#Q5101).
+ * A landing item waiting on a fix (#Q5102): a quest or epic completed, its
+ * branch skipped by the landing job, tagged needs-answer. A work run
+ * (`work-epic` / `work-quest`) invoked on it follows the branch-repair
+ * contract and neither accepts nor completes anything, so the item stays
+ * `landing` throughout and its pushed branch is ready to land again.
  *
  * - `item`: what the run works, "the quest" or "the epic";
  * - `quests`: whose comments and tags it reads and clears.

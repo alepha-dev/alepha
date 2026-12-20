@@ -18,7 +18,6 @@ import {
 } from "../schemas/jobMergePolicy.ts";
 import type { LandingBatchSummary } from "../schemas/landingBatchSummarySchema.ts";
 import type { LandingBatchView } from "../schemas/landingBatchViewSchema.ts";
-import { isQuestFlowProject } from "../schemas/landingMode.ts";
 import { AgentJobs } from "./AgentJobs.ts";
 import {
   type CodeForgeCompareResult,
@@ -160,7 +159,7 @@ export interface LandNowOutcome {
  *   one;
  * - more, and that one when it needs work, open a batch (the one open batch
  *   per project is the claim across isolates) and start the
- *   `land-pull-requests` built-in on it. A refused start (no Agent host,
+ *   `land` built-in on it. A refused start (no Agent host,
  *   Prompts off, jobs frozen) ends the batch `abandoned`.
  *
  * While a batch is open nothing else merges, lone pull requests included:
@@ -207,7 +206,7 @@ export class JobPullRequestLander {
   /**
    * The built-in that lands a batch.
    */
-  public static readonly LANDING_PROMPT = "land-pull-requests";
+  public static readonly LANDING_PROMPT = "land";
 
   /**
    * The built-in that repairs a conflicting, failing, or skipped pull request
@@ -293,7 +292,7 @@ export class JobPullRequestLander {
 
   /**
    * Registers Plan's Quest Flow branch discoverer (#E243, #Q5740) so Lander
-   * arms and starts `land-pull-requests` for `e/<n>` and `q/<id>` branches on
+   * arms and starts `land` for `e/<n>` and `q/<id>` branches on
    * Lore Git repositories without requiring PR rows.
    */
   public registerQuestFlowBranchDiscoverer(
@@ -311,9 +310,7 @@ export class JobPullRequestLander {
     const project = await this.projects.findOne({
       where: { id: { eq: projectId } },
     });
-    if (!isQuestFlowProject(project) || project?.jobsFrozenAt) {
-      return false;
-    }
+    if (project?.jobsFrozenAt) return false;
     const branches = await this.questFlowBranchDiscoverer(projectId);
     return branches.length > 0;
   }
@@ -1783,7 +1780,7 @@ export class JobPullRequestLander {
   }
 
   /**
-   * Starts `land-pull-requests` in Quest Flow mode (branch-native landing
+   * Starts `land` in Quest Flow mode (branch-native landing
    * without PR rows, #E243, #Q5740) when a Lore Git project has landing
    * `e/<n>` or `q/<id>` branches and no landing job is currently active.
    */

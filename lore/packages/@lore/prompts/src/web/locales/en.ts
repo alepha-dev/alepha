@@ -155,7 +155,6 @@ export default {
   "prompts.run.host": "Agent host",
   "prompts.run.model": "Model",
   "prompts.run.model.default": "The host's default",
-  "prompts.run.fix": "Push fixes to the pull request's branch",
   "prompts.arg.epic": "Epic",
   "prompts.arg.quest": "Quest",
   "prompts.arg.feedback": "Feedback",

@@ -379,7 +379,6 @@ export class PromptController {
         agentAccount: agentRunSchema.shape.agentAccount,
         agent: agentRunSchema.shape.agent,
         model: agentRunSchema.shape.model,
-        fix: z.boolean().optional(),
         /**
          * A run of this prompt that ended unfinished, continued in its
          * workspace and on its branch (#Q4340).

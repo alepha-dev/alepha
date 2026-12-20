@@ -373,21 +373,10 @@ describe("prompt runs", () => {
       key: { feedbackIds: [item.shortId] },
     });
     expect(triaged.input.prompt).toContain("Triage the whole feedback inbox");
-    // A pull request's review reads its head: the repository is needed.
+    // A run with no source needs no repository: the loose run's does.
     await w.entities.projects.updateById(w.projectId, {
       repositoryUrl: "https://github.com/acme/web",
     });
-    const pr = await job(
-      (await run("review-pr", { args: { pullRequest: "42" }, fix: true }))
-        .jobId,
-    );
-    expect(pr.input).toMatchObject({
-      workspace: "pr-42",
-      timeoutSeconds: 14_400,
-    });
-    await expect(run("work-quest", { fix: true })).rejects.toThrow(
-      "Only review-pr takes fix",
-    );
     const loose = await job((await run("work-loose-quests")).jobId);
     expect(loose.input.timeoutSeconds).toBe(43_200);
   });

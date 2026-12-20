@@ -13,8 +13,9 @@ import { visualCheckRule } from "./visualCheckRule.ts";
 export const LOOSE_QUESTS_PER_RUN = 6;
 
 /**
- * `work-loose-quests` (#E174): the quests under no epic, worked on one
- * branch for the run (Quest Flow — no pull request). The list is taken once,
+ * `work-loose-quests` (#E174): the quests under no epic, each worked and
+ * pushed on its own branch `q/<id>` (Quest Flow — no pull request, one quest
+ * per branch since #Q5776, so the Lander finds each). The list is taken once,
  * at the start, and accepted whole, at most {@link LOOSE_QUESTS_PER_RUN}
  * quests (#Q4406): a quest filed while the run works waits for the next run,
  * so a run has an end.
@@ -26,13 +27,14 @@ export const workLooseQuestsPromptTextFor = (context: {
   codeProvider?: CodeProvider;
   hasCiPipelines?: boolean;
 }): string => {
-  return `Work the loose quests of the Lore project "{{project}}", at most ${LOOSE_QUESTS_PER_RUN}, one at a time, in one run and one branch (Quest Flow — no pull request): quests in \`todo\` that belong to no epic and are not tagged \`${PROMPT_NEEDS_HUMAN_TAG}\`. The run takes its list once, at the start, works it, and ends.
+  return `Work the loose quests of the Lore project "{{project}}", at most ${LOOSE_QUESTS_PER_RUN}, one at a time, in one run, each on its own branch \`q/<id>\` (Quest Flow — no pull request): quests in \`todo\` that belong to no epic and are not tagged \`${PROMPT_NEEDS_HUMAN_TAG}\`. The run takes its list once, at the start, works it, and ends.
 
 The quests: {{projectUrl}}/quests
 
 ## Before touching code
 
-- If you are already running in a Bay-prepared job worktree (e.g. on branch \`lore/job-*\`), stay in that worktree and keep that branch for the whole run: do not create a nested worktree, and do not cut or rename the branch. Otherwise (when running locally in a primary checkout), work in a git worktree of your own, on one branch for the whole run (e.g. \`q/<firstId>\` or \`q/loose-<date>\`), cut from the latest main. Never on main. The run lands as one branch holding one commit per quest.
+- If you are already running in a Bay-prepared job worktree (on a local \`scratch/job-*\` start branch), stay in that worktree and do not create a nested one. Otherwise (when running locally in a primary checkout), work in a git worktree of your own. Never on main.
+- **One quest, one branch**: each quest is worked on its own branch \`q/<id>\` (its number), cut from the latest main (\`git switch -c q/<id> origin/main\`), holding that quest's one commit, and pushed on its own (\`git push -u origin q/<id>\`). Never push the scratch branch, and never put two quests on one branch: Lore's landing run finds \`q/<id>\` branches only, and lands each quest from its own.
 - Orient with \`project_context\` (project_name "{{project}}"), and read the repository's AGENTS.md (or CLAUDE.md): it names the project's verification command (\`alepha verify\` when available, or equivalent).
 
 ## The list, taken once
@@ -49,27 +51,27 @@ That list is the whole run. A quest filed while you work is not part of it: it w
 
 ## Each quest
 
-1. \`quest_get\` it. Its objectives and its discussion are the contract. Check its premise against the code before changing anything: if it is already done or no longer applies, complete it with those objectives waived and say why.
+1. \`quest_get\` it. Its objectives and its discussion are the contract. Switch to its branch \`q/<id>\`, cut from the latest main. Check its premise against the code before changing anything: if it is already done or no longer applies, complete it with those objectives waived and say why.
 2. Do the work. Tick each objective with \`quest_objective_set\` as it is met, not at the end.
 3. Run \`alepha verify\` when available (or the project's equivalent local checks) and fix everything red. A skipped check is a failure, not a pass. A change the user sees also gets a look ("A look at what the user sees", below).
 4. Commit it as one commit, naming the quest in its message. One quest is one commit: a later fix to this quest goes into its commit (a fixup, squashed into it before you push), never into another quest's.
-5. Push the branch. Do **not** open a pull request.
-6. \`quest_complete\` it with a short note: what shipped, what was left out, and the branch name. A quest on the list that depends on it can then start.
+5. Push its branch \`q/<id>\`. Do **not** open a pull request.
+6. \`quest_complete\` it with a short note: what shipped, what was left out, and the branch name. A quest on the list that depends on it can then start, on its own branch cut from main (or from \`q/<id>\` of the quest it depends on, when it needs that change: say so in its note).
 
-If main moves and the branch conflicts, leave the conflict: Lore's landing run rebases it with the other ready branches in view. Never merge main into it: a merge commit breaks one commit per quest.
+If main moves and a branch conflicts, leave the conflict: Lore's landing run rebases it with the other ready branches in view. Never merge main into it: a merge commit breaks one commit per quest.
 
 When a quest cannot be done as written, say so in a comment on it (\`quest_comment_add\`) and move on to the next on the list. Do not guess at a decision that is the owner's to make.
 
 ## When the list is done
 
-1. Once every quest on the list is completed, left with a comment, or tagged \`${QUEST_NEEDS_ANSWER_TAG}\`, the run ends: read no new list. Review the branch (below), fix any valid findings in the commit of the quest they belong to, run \`alepha verify\` (or equivalent), and push the branch. Do **not** open a pull request. Then ${landingRule({ base: "main", quests: "each quest of the branch", indent: "   ", codeProvider: context.codeProvider, hasCiPipelines: context.hasCiPipelines })}
+1. Once every quest on the list is completed, left with a comment, or tagged \`${QUEST_NEEDS_ANSWER_TAG}\`, the run ends: read no new list. Review the run's branches (below), fix any valid findings in the commit of the quest they belong to, on its branch, run \`alepha verify\` (or equivalent), and push the branches. Do **not** open a pull request. Then ${landingRule({ base: "main", quests: "each quest of the branch", indent: "   ", codeProvider: context.codeProvider, hasCiPipelines: context.hasCiPipelines })}
 2. If you created a local worktree yourself, remove it; in a Bay-prepared job worktree, leave removal to Bay. Then stop: do not wait for the merge. Lore records on each quest the commit main receives.
 
-Never stop with a quest you accepted still in progress: complete it, or leave it with a comment on why it cannot be done as written and hand it back with \`quest_unassign\`. Your reply names the pushed branch: its quests are landing until Lore merges it.
+Never stop with a quest you accepted still in progress: complete it, or leave it with a comment on why it cannot be done as written and hand it back with \`quest_unassign\`. Your reply names the pushed branches: their quests are landing until Lore merges them.
 
 ## Then report in your reply
 
-- **What shipped**, in a few lines: the quests completed, and the pushed branch, landing.
+- **What shipped**, in a few lines: the quests completed, each with its pushed branch \`q/<id>\`, landing.
 - **Left to their owners**, one line: the quests you left because they are assigned to somebody else, each with its assignee. Omit the line when there were none.
 - **Every quest you could not do as written**, numbered, one block each: what it asked, what stopped you, and the two or three ways forward with the one you would take. The decision is the owner's, and they are reading here.
 

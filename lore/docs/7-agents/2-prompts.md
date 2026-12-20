@@ -57,26 +57,24 @@ prompt itself asks for (working a quest needs to update quests).
 
 ## The built-in prompts
 
-| Prompt                         | Takes                                | Code       | What it does                                                                      |
-| ------------------------------ | ------------------------------------ | ---------- | --------------------------------------------------------------------------------- |
-| **Review Epic**                | an epic, draft or ready              | read-only  | sharpens a plan before anyone works it, and files one review on the epic          |
-| **Work on epic**               | an epic, ready or in progress        | read-write | works the epic quest by quest, in one pull request                                |
-| **Work on quest**              | a quest, to do or in progress        | read-write | one quest, one branch, one pull request, one commit                               |
-| **Work on feedback**           | a feedback item, pending or accepted | read-write | accepts the report, files the quest, does the work, tells the reporter            |
-| **Triage feedback and errors** | nothing                              | read-only  | accepts, rejects or asks about every pending report, and files real defects       |
-| **Work on loose quests**       | nothing                              | read-write | up to 6 to-do quests in no epic, taken at the start, in one pull request          |
-| **Weekly status**              | a member (you, unless you pick one)  | none       | reads the week's report and answers with what shipped, moved and needs you        |
-| **Review PR**                  | a pull request                       | read-only  | reviews the diff with `gh pr review`, and sums it up on the quest                 |
-| **Security check**             | nothing                              | read-only  | runs each package manager's audit, and files one quest per real vulnerability     |
-| **Dependency update**          | nothing                              | read-write | updates what is a minor or a patch behind, and opens a pull request if green      |
-| **Land pull requests**         | nothing                              | read-write | stacks the waiting job pull requests into one landing pull request, and greens it |
+| Prompt                         | Takes                                | Code       | What it does                                                                    |
+| ------------------------------ | ------------------------------------ | ---------- | ------------------------------------------------------------------------------- |
+| **Review Epic**                | an epic, draft or ready              | read-only  | sharpens a plan before anyone works it, and files one review on the epic        |
+| **Work on epic**               | an epic, ready or in progress        | read-write | works the epic quest by quest, on its branch `e/<n>`                            |
+| **Work on quest**              | a quest, to do or in progress        | read-write | one quest, one branch `q/<id>`, one commit                                      |
+| **Work on feedback**           | a feedback item, pending or accepted | read-write | accepts the report, files the quest, does the work, tells the reporter          |
+| **Triage feedback and errors** | nothing                              | read-only  | accepts, rejects or asks about every pending report, and files real defects     |
+| **Work on loose quests**       | nothing                              | read-write | up to 6 to-do quests in no epic, taken at the start, each on its own `q/<id>`   |
+| **Weekly status**              | a member (you, unless you pick one)  | none       | reads the week's report and answers with what shipped, moved and needs you      |
+| **Security check**             | nothing                              | read-only  | runs each package manager's audit, and files one quest per real vulnerability   |
+| **Dependency update**          | nothing                              | read-write | files a quest, updates what is a minor or a patch behind on its `q/<id>`        |
+| **Land**                       | nothing                              | read-write | stacks the landing branches onto `lore/land`, verifies once, fast-forwards main |
 
-**Land pull requests** lands a batch Lore stored: Lore picks the job pull
-requests ready to land and starts it on the branch `lore/land`. With no batch
-open, a run is refused. It merges and closes nothing itself; Lore merges the
-landing pull request once green, then closes the pull requests it carried. A
-pull request it cannot land is skipped, with a comment on its quests, and
-waits until its branch moves.
+**Land** lands the project's landing branches: Lore starts it on the branch
+`lore/land` once a quest or an epic is landing. It stacks every `e/<n>` and
+`q/<id>` branch onto the latest default branch, verifies the batch once, and
+fast-forwards the default branch. A branch it cannot land is skipped, with a
+comment on its quests, and waits for its next push.
 
 With **Ship** on, one more:
 
@@ -219,13 +217,13 @@ The built-ins come pinned to their pages, until you change where they show:
 | Built-in                          | Pinned on           |
 | --------------------------------- | ------------------- |
 | Review Epic, Work on epic         | Epic view           |
-| Land pull requests                | Epic view (landing) |
+| Land                              | Epic view (landing) |
 | Work on quest                     | Quest view          |
 | Work on feedback                  | Feedback view       |
 | Triage feedback and errors        | Feedback list       |
 | Work on loose quests              | Quest list          |
 | Investigate error                 | Error view          |
-| Weekly status, Review PR          | nowhere             |
+| Weekly status                     | nowhere             |
 | Security check, Dependency update | nowhere             |
 
 Requirements' built-ins, with that option on, come pinned the same way: **Test

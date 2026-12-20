@@ -2,6 +2,7 @@ import { AgentJobs } from "@lore/core/api";
 import {
   type CodeProvider,
   type HostJobSource,
+  isScratchBranch,
   type JobMergePolicy,
   projects,
 } from "@lore/core/schemas";
@@ -67,7 +68,7 @@ export class AgentRunPreamble {
   /**
    * How a write job's branch lands in Quest Flow: no job pushes directly to
    * the base branch or opens a pull request. Lore's landing run stacks ready
-   * `landing` branches (`q/<id>`, `e/<n>`, or job branches) onto `lore/land`,
+   * `landing` branches (`q/<id>`, `e/<n>`) onto `lore/land`,
    * verifies the batch once, and fast-forwards the base branch.
    */
   public static landing(_policy?: JobMergePolicy): string[] {
@@ -117,7 +118,9 @@ export class AgentRunPreamble {
           ]
         : source.mode === "write"
           ? [
-              `- **You are already in a git worktree of ${repository}**, on branch \`${source.branch}\`, made from ${ref} or continuing the branch the remote already has. Do not make another worktree or branch, and do not rename this one. The repository's procedure may ask for a worktree of your own or a branch cut from the latest main: this run has both already, so skip those steps.`,
+              isScratchBranch(source.branch)
+                ? `- **You are already in a git worktree of ${repository}**, on \`${source.branch}\`, a local start branch made from ${ref} that is never pushed. Each quest this run works goes on its own branch \`q/<id>\` (the quest's number): switch to it before its first change (\`git switch -c q/<id> origin/<base>\`, or \`git switch q/<id>\` when the remote already has it), commit there, and push it (\`git push -u origin q/<id>\`). Lore lands \`q/<id>\` and \`e/<n>\` branches only. Do not make another worktree.`
+                : `- **You are already in a git worktree of ${repository}**, on branch \`${source.branch}\`, made from ${ref} or continuing the branch the remote already has. Do not make another worktree or branch, and do not rename this one. The repository's procedure may ask for a worktree of your own or a branch cut from the latest main: this run has both already, so skip those steps.`,
               ...(source.resume
                 ? [
                     "- **This run continues an earlier one that ended unfinished** (a timeout, an error or a cancel): the worktree is as that run left it, uncommitted changes and unpushed commits included. Read `git status`, `git log` and the quest or epic discussion first, and carry on from there rather than starting over.",

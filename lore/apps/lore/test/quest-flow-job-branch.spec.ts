@@ -28,7 +28,7 @@ describe("Quest Flow: Lore Git agent write-job branch naming (#E243, #Q5738)", (
     while (cleanups.length > 0) await cleanups.pop()!();
   });
 
-  it("names write-job branches q/<id> and e/<n> on Lore Git repos, and keeps lore/* on GitHub", async ({
+  it("names write-job branches q/<id> and e/<n> on every forge (#Q5776)", async ({
     expect,
   }) => {
     const alepha = Alepha.create({
@@ -96,32 +96,10 @@ describe("Quest Flow: Lore Git agent write-job branch naming (#E243, #Q5738)", (
       branch: "e/7",
     });
 
-    // 2. GitHub -> keeps lore/q42
+    // 2. GitHub -> q/42 too: Quest Flow is the only workflow (#Q5776)
     await probe.projects.updateById(project.id, {
       repositoryProvider: "github",
       repositoryUrl: "https://github.com/acme/app",
-    });
-    const ghQuest = await jobs.start({
-      projectId: project.id,
-      subjectType: "quest",
-      subjectId: "42",
-      prompt: "Work on Q42",
-      questNumber: 42,
-      source: { mode: "write" },
-      agent: "claude",
-      startedBy: user.id,
-    });
-    const ghQuestRow = await probe.jobs.getById(ghQuest.id);
-    expect(ghQuestRow.input.source).toMatchObject({
-      mode: "write",
-      branch: "lore/q42",
-    });
-
-    // 3. GitHub with landingMode="quest" -> q/42 and e/7 (#E244, #Q5750)
-    await probe.projects.updateById(project.id, {
-      repositoryProvider: "github",
-      repositoryUrl: "https://github.com/acme/app",
-      landingMode: "quest",
     });
     const ghQuestFlow = await jobs.start({
       projectId: project.id,

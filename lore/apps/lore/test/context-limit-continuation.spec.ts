@@ -147,7 +147,7 @@ describe("context-limit auto-continuation", () => {
     expect(next.input.workspace).toBe(first.input.workspace);
     expect(next.input.source).toEqual({
       mode: "write",
-      branch: `lore/q${quest.shortId}`,
+      branch: `q/${quest.shortId}`,
       resume: true,
     });
     // Fresh agent session: never resumes the overflowed conversation.

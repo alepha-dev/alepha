@@ -190,10 +190,6 @@ export const promptRunParamsSchema = projectParamsSchema.extend({
     .text({ maxLength: 96 })
     .describe("The model; absent, the CLI's default.")
     .optional(),
-  fix: z
-    .boolean()
-    .describe("review-pr: push fixes to the pull request's branch.")
-    .optional(),
   continue: z
     .uuid()
     .describe(

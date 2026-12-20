@@ -162,7 +162,7 @@ export interface AgentJobRunner {
 export interface AgentBuiltinRun {
   projectId: number;
   /**
-   * The built-in's key, e.g. `land-pull-requests` or `fix-pr`.
+   * The built-in's key, e.g. `land` or `work-epic`.
    */
   name: string;
   /**

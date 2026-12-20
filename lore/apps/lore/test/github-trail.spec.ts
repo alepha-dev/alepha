@@ -2634,10 +2634,9 @@ describe("landing (#Q5099)", () => {
   });
 });
 
-describe("the land-pull-requests prompt (#Q5100)", () => {
+describe("the land prompt (#Q5100)", () => {
   type Ctx = Awaited<ReturnType<typeof setup>>;
-  const prompt = (ctx: Ctx) =>
-    ctx.alepha.inject(PromptRegistry).get("land-pull-requests")!;
+  const prompt = (ctx: Ctx) => ctx.alepha.inject(PromptRegistry).get("land")!;
   const prepare = (ctx: Ctx) =>
     prompt(ctx).prepare!({
       projectId: ctx.project.id,
@@ -2645,7 +2644,6 @@ describe("the land-pull-requests prompt (#Q5100)", () => {
       prompt: {} as never,
       text: prompt(ctx).text,
       items: [],
-      options: {},
       cause: { kind: "hand" },
       source: { mode: "write" },
     });
@@ -2970,7 +2968,6 @@ describe("work-quest and work-epic on a landing item waiting on a fix (#Q5102)",
       items: [
         { arg: { name: arg }, value, item: { fields: { number: value } } },
       ] as never,
-      options: {},
       cause: { kind: "hand" },
       source: { mode: "write" },
     });

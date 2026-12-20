@@ -441,7 +441,7 @@ describe("the lander: the wait, then one decision (#Q5101)", () => {
     expect(ctx.agentJobs.builtins).toEqual([
       {
         projectId: ctx.project.id,
-        name: "land-pull-requests",
+        name: "land",
         startedBy: ctx.project.createdBy,
         cause: { kind: "landing" },
       },

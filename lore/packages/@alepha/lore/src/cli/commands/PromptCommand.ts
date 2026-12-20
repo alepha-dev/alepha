@@ -595,10 +595,6 @@ export class PromptCommand {
       model: z
         .text({ description: "The model; absent, the CLI's default" })
         .optional(),
-      fix: z
-        .boolean()
-        .describe("review-pr: push its fixes to the pull request's branch")
-        .optional(),
       continue: z
         .text({
           description:
@@ -630,7 +626,6 @@ export class PromptCommand {
             : {}),
           ...(flags.agent ? { agent: flags.agent } : {}),
           ...(flags.model ? { model: flags.model } : {}),
-          ...(flags.fix ? { fix: true } : {}),
         },
       });
       const skipped = started.skipped.length

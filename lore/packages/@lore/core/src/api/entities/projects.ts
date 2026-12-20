@@ -5,7 +5,6 @@ import { $entity, db } from "alepha/orm";
 import { codeProviderSchema } from "../schemas/codeProviderSchema.ts";
 import { JOB_MERGE_POLICIES } from "../schemas/jobMergePolicy.ts";
 import { kanbanColumnConfigSchema } from "../schemas/kanbanColumnSchema.ts";
-import { LANDING_MODES } from "../schemas/landingMode.ts";
 import { paletteColorSchema } from "../schemas/paletteColorSchema.ts";
 import { REVIEW_POLICIES } from "../schemas/reviewPolicy.ts";
 
@@ -178,12 +177,11 @@ export const projects = $entity({
      */
     reviewPolicy: z.enum(REVIEW_POLICIES).meta({ mode: "text" }).optional(),
     /**
-     * How code lands on the default branch (#E244, #Q5749): `quest` (Quest
-     * Flow, branch-native landing with zero PRs) or `pr` (Pull Request flow).
-     * Absent defaults to `quest` on Lore Git and `pr` on external forges.
-     * Optional with no `db.default`, so the migration is additive.
+     * Retired (#Q5776): how code landed while Pull Request flow existed
+     * (#Q5749). Quest Flow is the only workflow now; nothing reads or writes
+     * the column, kept until #Q5781 drops it.
      */
-    landingMode: z.enum(LANDING_MODES).meta({ mode: "text" }).optional(),
+    landingMode: z.enum(["quest", "pr"]).meta({ mode: "text" }).optional(),
     /**
      * When the lander's wait runs out (#Q5101): set by a new readiness edge
      * of a job pull request (a write job's end, a new head sha, a batch's

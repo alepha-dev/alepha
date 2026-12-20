@@ -15,7 +15,7 @@ export type LandingBatchStatus = (typeof LANDING_BATCH_STATUSES)[number];
 
 /**
  * One landing batch of a project (#Q5106, epic #E211): the job pull
- * requests the lander took at once, stacked by the `land-pull-requests`
+ * requests the lander took at once, stacked by the `land`
  * job into one landing pull request on `lore/land`.
  *
  * - `open` while it lands; `merged` when its landing pull request merged,

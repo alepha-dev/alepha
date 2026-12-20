@@ -331,20 +331,20 @@ remote: `https://...`, `ssh://...` or `user@host:path`.
   (with `UseKeychain yes` on macOS). An HTTPS remote needs a credential helper
   in the jobs user's `~/.gitconfig`, such as Git Credential Manager.
 
-Pull requests (**Review PR**, a pull request's ref) are GitHub's only.
-
 ## Sources and workspaces
 
 Bay prepares the code a job works on before the agent starts, so the agent
 never clones, fetches or resets. Each job has a **source**:
 
 - **read**: the project's repository at the default branch, checked out at
-  `./src` and made read-only. A triage, an epic's review, a pull request's
-  review and a security check read. The read jobs of a project run at once,
+  `./src` and made read-only. A triage, an epic's review and a security check
+  read. The read jobs of a project run at once,
   up to the machine's read limit.
-- **write**: a git worktree on a branch Lore names, `lore/q<number>` for a job
-  on one quest and `lore/job-<id>` for any other. When the branch is already on
-  the remote the worktree continues it, so a follow-up on a quest (a CI fix, review
+- **write**: a git worktree on a branch Lore names, `q/<number>` for a job on
+  one quest and `e/<number>` for one on an epic. A job on several quests, or on
+  one it files, starts on a local `scratch/job-<id>` branch it never pushes,
+  and puts each quest on its own `q/<number>`: Lore lands those two kinds of
+  branch only. When the branch is already on the remote the worktree continues it, so a follow-up on a quest (a CI fix, review
   comments) finds its work again. Working a quest, an epic or a feedback item,
   and a dependency update, write.
 - **none**: an empty workspace, for a project with no repository. Its jobs
@@ -416,8 +416,6 @@ A few things only a job does:
   forwarded to the same quest, noise is resolved, and an item it is unsure
   about stays pending with a question. Once an item is triaged, its **Agent
   job** link opens the job.
-- **Review PR** reads a pull request's head; with **Push fixes to the pull request's branch** it works on
-  the pull request's own branch, and is refused for a fork.
 - **Work on quest**, **Work on epic** and **Work on feedback** run in a
   worktree on the work's branch, run the project's checks, look at a changed
   screen when the machine has `playwright-cli`, commit naming the quest, push,
@@ -639,10 +637,6 @@ lore prompt run triage --wait
 
 ```bash
 lore prompt run work-quest --quest Q42
-```
-
-```bash
-lore prompt run review-pr --pr 118
 ```
 
 `--host`, `--agent-account` (or `--agent <id>` for a host sign-in such as

@@ -206,7 +206,7 @@ describe("PromptPinsMenu on a blocked item", () => {
     } as unknown as PromptResource;
     const landPullRequests = {
       ...INVESTIGATE,
-      name: "land-pull-requests",
+      name: "land",
       title: "Land pull requests",
       args: [],
       pins: ["epic"],

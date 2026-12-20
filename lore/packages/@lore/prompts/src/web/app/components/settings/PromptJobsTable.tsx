@@ -25,6 +25,7 @@ import { jobInFlight } from "../host-jobs/jobStatusIcon.ts";
 import {
   argsText,
   durationText,
+  jobPromptName,
   landingBatchSummaryText,
 } from "../host-jobs/jobText.ts";
 import { useCancelJob } from "../host-jobs/useCancelJob.ts";
@@ -153,7 +154,7 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
           ...jobs.map((it) => it.prompt),
           ...(asked !== undefined ? [asked] : []),
         ]),
-        (name) => titleOf.get(name) ?? name,
+        (name) => titleOf.get(jobPromptName(name)) ?? name,
       ),
       control: { clearLabel: tr("jobs.filter.allPrompts") },
     },
@@ -287,7 +288,7 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
           className: "w-full max-w-0 min-w-48",
           cell: (job) => {
             const title = job.prompt
-              ? (titleOf.get(job.prompt) ?? job.prompt)
+              ? (titleOf.get(jobPromptName(job.prompt)) ?? job.prompt)
               : job.kind;
             const batchSummary = landingBatchSummaryText(
               job.landingBatchSummary,
