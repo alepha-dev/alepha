@@ -28,6 +28,7 @@ import type { JobMergePolicy } from "../schemas/jobMergePolicy.ts";
 import type { KanbanColumnConfigMap } from "../schemas/kanbanColumnSchema.ts";
 import type { PaletteColor } from "../schemas/paletteColorSchema.ts";
 import { ProjectSlugService } from "../schemas/ProjectSlugService.ts";
+import type { LandingMode } from "../schemas/landingMode.ts";
 import type { ReviewPolicy } from "../schemas/reviewPolicy.ts";
 import { ProjectPermissions } from "../security/ProjectPermissions.ts";
 import { AssignedWorkRegistry } from "./AssignedWorkRegistry.ts";
@@ -379,6 +380,7 @@ export class ProjectOverviewService {
       errorAutoResolveHours?: number | null;
       jobMergePolicy?: JobMergePolicy | null;
       reviewPolicy?: ReviewPolicy | null;
+      landingMode?: LandingMode | null;
       tagColors?: Record<string, PaletteColor> | null;
       kanbanColumnConfig?: KanbanColumnConfigMap | null;
     },
@@ -432,6 +434,9 @@ export class ProjectOverviewService {
 
     if ("reviewPolicy" in body) {
       project.reviewPolicy = body.reviewPolicy ?? undefined;
+    }
+    if ("landingMode" in body) {
+      project.landingMode = body.landingMode ?? undefined;
     }
 
     if ("tagColors" in body) {
