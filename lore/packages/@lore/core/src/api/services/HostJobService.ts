@@ -14,7 +14,7 @@ import {
   machineCommands,
 } from "../entities/machineCommands.ts";
 import { machineInventories } from "../entities/machineInventories.ts";
-import type { Machine } from "../entities/machines.ts";
+import { type Machine, machines } from "../entities/machines.ts";
 import { AgentJobPace } from "../schemas/AgentJobPace.ts";
 import type { AgentJobStepsValue } from "../schemas/agentJobStepsSchema.ts";
 import { agentSpecOf } from "../schemas/agentRegistry.ts";
@@ -209,6 +209,7 @@ export class HostJobService {
 
   protected readonly log = $logger();
   protected readonly jobs = $repository(hostJobs);
+  protected readonly machines = $repository(machines);
   protected readonly commandRows = $repository(machineCommands);
   protected readonly inventories = $repository(machineInventories);
   protected readonly files = $inject(FileService);
@@ -490,6 +491,19 @@ export class HostJobService {
     await this.bestEffort.run("poke the jobs past their last step", () =>
       this.pokeOverruns(),
     );
+    await this.bestEffort.run("flush pending Bay upgrades", async () => {
+      const pending = await this.machines.findMany({
+        where: { pendingUpgradeVersion: { isNotNull: true } },
+        columns: ["id"],
+      });
+      if (pending.length === 0) return;
+      const consoleService = this.alepha.inject(MachineConsoleService);
+      for (const row of pending) {
+        await this.bestEffort.run("flush pending Bay upgrade", () =>
+          consoleService.tryFlushPendingUpgrade(row.id),
+        );
+      }
+    });
   }
 
   /**
@@ -627,6 +641,20 @@ export class HostJobService {
         busyAt: this.state.now(),
       });
       if (moved) {
+        if (job.machineId && HostJobService.laneOf(job) === "write") {
+          await this.alepha
+            .inject(MachineConsoleService)
+            .tryFlushPendingUpgrade(job.machineId)
+            .catch((error) =>
+              this.log.warn(
+                "Could not flush pending Bay upgrade after job busy requeue",
+                {
+                  machineId: job.machineId,
+                  error: error instanceof Error ? error.message : String(error),
+                },
+              ),
+            );
+        }
         await this.alepha.events
           .emit("host:job:busy", {
             job: this.state.summary({ ...job, status: "queued" }),
@@ -645,7 +673,7 @@ export class HostJobService {
         commandId: command.id,
         reason: command.reason,
       });
-      await this.state.transition(job, {
+      const moved = await this.state.transition(job, {
         status: "queued",
         commandId: null,
         startedAt: null,
@@ -655,6 +683,20 @@ export class HostJobService {
             2000,
           ),
       });
+      if (moved && job.machineId && HostJobService.laneOf(job) === "write") {
+        await this.alepha
+          .inject(MachineConsoleService)
+          .tryFlushPendingUpgrade(job.machineId)
+          .catch((error) =>
+            this.log.warn(
+              "Could not flush pending Bay upgrade after job pull retry",
+              {
+                machineId: job.machineId,
+                error: error instanceof Error ? error.message : String(error),
+              },
+            ),
+          );
+      }
       if (job.machineId) {
         await this.pump(job.machineId).catch((error) =>
           this.log.warn("A job queued again was not offered", {

@@ -3,6 +3,7 @@ import {
   HostJobs,
   HostJobService,
   MachineCommandService,
+  MachineConsoleService,
   MachineGaugeSeries,
   MachineService,
   ProjectAnalytics,
@@ -512,6 +513,222 @@ describe("ProjectMachineController", () => {
     expect(immediate.pending).toBe(false);
     expect(immediate.commandId).toBeTruthy();
     expect(immediate.version).toBe("1.4.0");
+  });
+
+  it("closes deferred-upgrade TOCTOU drain, busy/pulling requeue, sweep, and cancel-resurrection races (#Q5729)", async ({
+    expect,
+  }) => {
+    const ada = await user(ctx, "ada");
+    const project = await createTestProject(ctx.alepha, { createdBy: ada.id });
+    const params = { projectId: project.id, machine: "race-box" };
+    const minted = await ctx.api.createMachine(
+      { params: { projectId: project.id }, body: { slug: "race-box" } },
+      { user: ada },
+    );
+    const id = minted.machine.id;
+    const dt = ctx.alepha.inject(DateTimeProvider);
+    const hostJobs = ctx.alepha.inject(HostJobService);
+    const commands = ctx.alepha.inject(MachineCommandService);
+    const consoleSvc = ctx.alepha.inject(MachineConsoleService);
+
+    await online(ctx, id, "1.3.0");
+    await setTestRunners(ctx.alepha, id, {
+      lanes: { write: 1, read: 2, chat: 1 },
+    });
+
+    const createRunningWriteJob = async (name: string) => {
+      const job = await ctx.repos.jobs.create({
+        projectId: project.id,
+        machineId: id,
+        kind: "agent",
+        status: "running",
+        input: {
+          agent: "claude",
+          hostLogin: true,
+          workspace: name,
+          prompt: "p",
+          timeoutSeconds: 60,
+          lane: "write",
+        },
+        queuedAt: dt.nowISOString(),
+        startedAt: dt.nowISOString(),
+      });
+      const cmd = await commands.enqueue(
+        await ctx.repos.machines.getById(id),
+        {
+          kind: "job-run",
+          payload: { app: "", environment: "", jobId: job.id },
+        },
+        ada.id,
+      );
+      await ctx.repos.jobs.updateById(job.id, { commandId: cmd.id });
+      return { job, cmd };
+    };
+
+    // (a) TOCTOU: last running write job finishes right between
+    // runningWriteJobsCount() and writing pendingUpgradeVersion in upgrade().
+    const { job: toctouJob } = await createRunningWriteJob("toctou-1");
+    let endDuringUpgrade = true;
+    ctx.alepha.events.on("repository:update:before", async ({ tableName }) => {
+      if (endDuringUpgrade && tableName === "machines") {
+        endDuringUpgrade = false;
+        await ctx.repos.jobs.updateById(toctouJob.id, {
+          status: "succeeded",
+          endedAt: dt.nowISOString(),
+        });
+      }
+    });
+
+    const toctouRes = await ctx.api.upgradeMachine(
+      { params, body: {} },
+      { user: ada },
+    );
+    expect(toctouRes.pending).toBe(false);
+    expect(toctouRes.commandId).toBeTruthy();
+    expect(
+      (await ctx.repos.machines.getById(id)).pendingUpgradeVersion,
+    ).toBeUndefined();
+    await commands.ack(id, {
+      type: "ack",
+      id: toctouRes.commandId!,
+      status: "done",
+    });
+
+    // (b) Sole running write job acks STEP_BUSY -> requeued and pending upgrade flushes immediately!
+    await ctx.repos.machines.updateById(id, { version: "1.3.0" });
+    const { job: busyJob, cmd: busyCmd } =
+      await createRunningWriteJob("busy-1");
+    const pendingBusy = await ctx.api.upgradeMachine(
+      { params, body: {} },
+      { user: ada },
+    );
+    expect(pendingBusy.pending).toBe(true);
+
+    await commands.ack(id, {
+      type: "ack",
+      id: busyCmd.id,
+      status: "failed",
+      step: "busy",
+      reason: "write slot full",
+    });
+
+    expect((await ctx.repos.jobs.getById(busyJob.id)).status).toBe("queued");
+    expect(
+      (await ctx.repos.machines.getById(id)).pendingUpgradeVersion,
+    ).toBeUndefined();
+    const afterBusyCmds = await ctx.repos.commands.findMany({
+      where: {
+        machineId: { eq: id },
+        kind: { eq: "upgrade" },
+        status: { inArray: ["pending", "sent", "running"] },
+      },
+    });
+    expect(afterBusyCmds).toHaveLength(1);
+    // Cancel the queued busyJob BEFORE finishing the upgrade so pump() doesn't restart it.
+    await hostJobs.cancel(busyJob.id);
+    await commands.ack(id, {
+      type: "ack",
+      id: afterBusyCmds[0]!.id,
+      status: "done",
+    });
+
+    // (b2) Sole running write job fails at step: "pulling" (requeued once) -> flushes pending upgrade!
+    await ctx.repos.machines.updateById(id, { version: "1.3.0" });
+    const { job: pullJob, cmd: pullCmd } =
+      await createRunningWriteJob("pull-1");
+    expect(
+      (await ctx.api.upgradeMachine({ params, body: {} }, { user: ada }))
+        .pending,
+    ).toBe(true);
+
+    await commands.ack(id, {
+      type: "ack",
+      id: pullCmd.id,
+      status: "failed",
+      step: "pulling",
+      reason: "transient 502",
+    });
+    expect((await ctx.repos.jobs.getById(pullJob.id)).status).toBe("queued");
+    expect(
+      (await ctx.repos.machines.getById(id)).pendingUpgradeVersion,
+    ).toBeUndefined();
+    const afterPullCmds = await ctx.repos.commands.findMany({
+      where: {
+        machineId: { eq: id },
+        kind: { eq: "upgrade" },
+        status: { inArray: ["pending", "sent", "running"] },
+      },
+    });
+    expect(afterPullCmds).toHaveLength(1);
+    await hostJobs.cancel(pullJob.id);
+    await commands.ack(id, {
+      type: "ack",
+      id: afterPullCmds[0]!.id,
+      status: "done",
+    });
+
+    // (b3) Sweep recovery: machine stuck with pendingUpgradeVersion and 0 running write jobs.
+    await ctx.repos.machines.updateById(id, {
+      version: "1.3.0",
+      pendingUpgradeVersion: "1.4.0",
+      pendingUpgradeBy: ada.id,
+      pendingUpgradeAt: dt.nowISOString(),
+    });
+    await hostJobs.sweep();
+    expect(
+      (await ctx.repos.machines.getById(id)).pendingUpgradeVersion,
+    ).toBeUndefined();
+    const afterSweepCmds = await ctx.repos.commands.findMany({
+      where: {
+        machineId: { eq: id },
+        kind: { eq: "upgrade" },
+        status: { inArray: ["pending", "sent", "running"] },
+      },
+    });
+    expect(afterSweepCmds).toHaveLength(1);
+    await commands.ack(id, {
+      type: "ack",
+      id: afterSweepCmds[0]!.id,
+      status: "done",
+    });
+
+    // (c) Atomic transaction rollback + concurrent cancelPendingUpgrade never resurrects pending upgrade.
+    await ctx.repos.machines.updateById(id, {
+      version: "1.3.0",
+      pendingUpgradeVersion: "1.4.0",
+      pendingUpgradeBy: ada.id,
+      pendingUpgradeAt: dt.nowISOString(),
+    });
+
+    let failCreate = true;
+    ctx.alepha.events.on("repository:create:before", ({ tableName }) => {
+      if (failCreate && tableName === "machine_commands") {
+        throw new Error("simulated command insert failure");
+      }
+    });
+    await expect(consoleSvc.tryFlushPendingUpgrade(id)).rejects.toThrow(
+      "simulated command insert failure",
+    );
+    failCreate = false;
+    // Transaction rolled back cleanly -> pendingUpgradeVersion preserved, 0 open upgrade commands.
+    expect((await ctx.repos.machines.getById(id)).pendingUpgradeVersion).toBe(
+      "1.4.0",
+    );
+
+    // Now cancel concurrently before flush runs -> flush sees cancelled state and never resurrects.
+    await consoleSvc.cancelPendingUpgrade(await ctx.repos.machines.getById(id));
+    expect(await consoleSvc.tryFlushPendingUpgrade(id)).toBe(false);
+    expect(
+      (await ctx.repos.machines.getById(id)).pendingUpgradeVersion,
+    ).toBeUndefined();
+    const openUpgrades = await ctx.repos.commands.findMany({
+      where: {
+        machineId: { eq: id },
+        kind: { eq: "upgrade" },
+        status: { inArray: ["pending", "sent", "running"] },
+      },
+    });
+    expect(openUpgrades).toHaveLength(0);
   });
 
   it("queues a Bay restart, refused offline and under a running job, and reads an older Bay's refusal as needing an upgrade (#Q5284)", async ({

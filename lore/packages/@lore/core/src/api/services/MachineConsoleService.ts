@@ -3,6 +3,7 @@ import { RankService } from "alepha/api/organizations";
 import { DateTimeProvider } from "alepha/datetime";
 import {
   $repository,
+  DatabaseProvider,
   type Page,
   type PageQuery,
   type PgQueryWhere,
@@ -67,6 +68,7 @@ type Tree = Record<string, unknown>;
  */
 export class MachineConsoleService {
   protected readonly alepha = $inject(Alepha);
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly machines = $repository(machines);
   protected readonly loans = $repository(machineProjects);
@@ -937,28 +939,37 @@ export class MachineConsoleService {
         pendingUpgradeBy: by ?? (null as never),
         pendingUpgradeAt: now,
       });
+      // Re-check immediately after persisting pendingUpgradeVersion to close
+      // the TOCTOU window where the last write job finished in between (#Q5729).
+      const flushed = await this.flushPendingUpgrade(machine.id);
+      if (flushed) {
+        return { command: flushed, version: wanted, pending: false };
+      }
       return { version: wanted, pending: true };
     }
-    if (machine.pendingUpgradeVersion) {
-      await this.machines.updateById(machine.id, {
-        pendingUpgradeVersion: null as never,
-        pendingUpgradeBy: null as never,
-        pendingUpgradeAt: null as never,
-      });
-    }
-    const command = await this.commands.enqueue(
-      machine,
-      {
-        kind: "upgrade",
-        payload: {
-          app: "",
-          environment: "",
-          version: wanted,
-          fromVersion: current,
+    const created = await this.database.transactional(async () => {
+      if (machine.pendingUpgradeVersion) {
+        await this.machines.updateById(machine.id, {
+          pendingUpgradeVersion: null as never,
+          pendingUpgradeBy: null as never,
+          pendingUpgradeAt: null as never,
+        });
+      }
+      return await this.commands.createPending(
+        machine,
+        {
+          kind: "upgrade",
+          payload: {
+            app: "",
+            environment: "",
+            version: wanted,
+            fromVersion: current,
+          },
         },
-      },
-      by,
-    );
+        by,
+      );
+    });
+    const command = await this.commands.deliver(machine, created);
     return { command, version: wanted, pending: false };
   }
 
@@ -987,17 +998,25 @@ export class MachineConsoleService {
 
   /**
    * Sends the queued `upgrade` command once `machineId` is online and has 0
-   * running write-lane jobs (#Q5687). Atomically claims the pending upgrade so
-   * concurrent endings never enqueue two commands.
+   * running write-lane jobs (#Q5687, #Q5729). Atomically claims the pending
+   * upgrade and inserts the `upgrade` command row inside one DB transaction
+   * so concurrent endings never enqueue two commands, no window opens for a
+   * new write job to slip in, and a failed insert never resurrects a
+   * concurrently cancelled upgrade.
    */
   async tryFlushPendingUpgrade(machineId: string): Promise<boolean> {
+    return Boolean(await this.flushPendingUpgrade(machineId));
+  }
+
+  protected async flushPendingUpgrade(
+    machineId: string,
+  ): Promise<MachineCommand | undefined> {
     const machine = await this.machines.findById(machineId);
-    if (!machine?.pendingUpgradeVersion) return false;
-    if (!this.service.isOnline(machine)) return false;
+    if (!machine?.pendingUpgradeVersion) return undefined;
+    if (!this.service.isOnline(machine)) return undefined;
 
     const targetVersion = machine.pendingUpgradeVersion;
     const requestedBy = machine.pendingUpgradeBy;
-    const requestedAt = machine.pendingUpgradeAt;
     const current = machine.version;
 
     // If the machine was already upgraded while offline/pending, clear and reopen.
@@ -1020,29 +1039,29 @@ export class MachineConsoleService {
       await this.alepha.events
         .emit("machine:inventory", { machineId: machine.id })
         .catch(() => {});
-      return false;
+      return undefined;
     }
 
-    const writing = await this.runningWriteJobsCount(machine.id);
-    if (writing > 0) return false;
+    const created = await this.database.transactional(async () => {
+      const writing = await this.runningWriteJobsCount(machine.id);
+      if (writing > 0) return undefined;
 
-    const claimed = await this.machines.updateMany(
-      {
-        id: { eq: machine.id },
-        pendingUpgradeVersion: { eq: targetVersion },
-      },
-      {
-        pendingUpgradeVersion: null as never,
-        pendingUpgradeBy: null as never,
-        pendingUpgradeAt: null as never,
-      },
-    );
-    if (Array.isArray(claimed) ? claimed.length === 0 : !claimed) {
-      return false;
-    }
+      const claimed = await this.machines.updateMany(
+        {
+          id: { eq: machine.id },
+          pendingUpgradeVersion: { eq: targetVersion },
+        },
+        {
+          pendingUpgradeVersion: null as never,
+          pendingUpgradeBy: null as never,
+          pendingUpgradeAt: null as never,
+        },
+      );
+      if (claimed.length === 0) {
+        return undefined;
+      }
 
-    try {
-      await this.commands.enqueue(
+      return await this.commands.createPending(
         machine,
         {
           kind: "upgrade",
@@ -1055,15 +1074,10 @@ export class MachineConsoleService {
         },
         requestedBy,
       );
-      return true;
-    } catch (error) {
-      await this.machines.updateById(machine.id, {
-        pendingUpgradeVersion: targetVersion,
-        ...(requestedBy ? { pendingUpgradeBy: requestedBy } : {}),
-        ...(requestedAt ? { pendingUpgradeAt: requestedAt } : {}),
-      });
-      throw error;
-    }
+    });
+
+    if (!created) return undefined;
+    return await this.commands.deliver(machine, created);
   }
 
   protected async runningWriteJobsCount(machineId: string): Promise<number> {

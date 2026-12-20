@@ -122,6 +122,53 @@ export class MachineCommandService {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly commands = $repository(machineCommands);
 
+  /**
+   * Inserts a pending `machine_commands` row without pushing it over the wire
+   * yet. Pair with {@link deliver} after a surrounding DB transaction commits
+   * so the machine never pulls a command before its row is visible (#Q5729).
+   */
+  async createPending(
+    machine: Machine,
+    input: {
+      kind: HostCommandKind;
+      payload: HostCommandPayload;
+      timeoutSeconds?: number;
+    },
+    requestedBy?: string,
+  ): Promise<MachineCommand> {
+    return await this.commands.create({
+      machineId: machine.id,
+      kind: input.kind,
+      payload: input.payload,
+      requestedBy,
+      timeoutSeconds:
+        input.timeoutSeconds ??
+        MachineCommandService.RUN_TIMEOUT_SECONDS[input.kind],
+    });
+  }
+
+  /**
+   * Pushes an already-committed command row to `machine` and marks it `sent`
+   * when delivered.
+   */
+  async deliver(
+    machine: Machine,
+    created: MachineCommand,
+  ): Promise<MachineCommand> {
+    const transport = this.alepha.inject(MachineCommandTransport);
+    const pushed = await transport.push(machine, this.frameOf(created));
+    this.log.info("Machine command enqueued", {
+      commandId: created.id,
+      kind: created.kind,
+      machineId: machine.id,
+      pushed,
+    });
+    if (pushed) {
+      return await this.markSent(created);
+    }
+    return created;
+  }
+
   async enqueue(
     machine: Machine,
     input: {
@@ -142,15 +189,7 @@ export class MachineCommandService {
       beforeSend?: (command: MachineCommand) => Promise<void>;
     } = {},
   ): Promise<MachineCommand> {
-    const created = await this.commands.create({
-      machineId: machine.id,
-      kind: input.kind,
-      payload: input.payload,
-      requestedBy,
-      timeoutSeconds:
-        input.timeoutSeconds ??
-        MachineCommandService.RUN_TIMEOUT_SECONDS[input.kind],
-    });
+    const created = await this.createPending(machine, input, requestedBy);
     if (options.beforeSend) {
       try {
         await options.beforeSend(created);
@@ -169,18 +208,7 @@ export class MachineCommandService {
         throw error;
       }
     }
-    const transport = this.alepha.inject(MachineCommandTransport);
-    const pushed = await transport.push(machine, this.frameOf(created));
-    this.log.info("Machine command enqueued", {
-      commandId: created.id,
-      kind: created.kind,
-      machineId: machine.id,
-      pushed,
-    });
-    if (pushed) {
-      return await this.markSent(created);
-    }
-    return created;
+    return await this.deliver(machine, created);
   }
 
   /**
