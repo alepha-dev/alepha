@@ -22,7 +22,8 @@ import { type Infer, z } from "alepha";
  * - `shell` (Bash): `command`, `exitCode` (absent when unknown),
  *   `outputTail` (last 8 lines), `outputLines`.
  * - `tests` (a Bash call that ran a test runner whose output parsed): the
- *   shell fields and `passed`, `failed`, `skipped`, `files`, `failures`.
+ *   shell fields and `passed`, `failed`, `skipped`, `files`,
+ *   `filesFailed`, `failures` (`TestOutputParsers`).
  * - `git` (a Bash call that ran `git commit` / `git push`): the shell fields
  *   and `commits`, `branch`, `remote`, `remoteRef`, `pushed`.
  * - `todo` (TodoWrite, or one call of the `TaskCreate` / `TaskUpdate`
@@ -59,12 +60,14 @@ export const traceStepCardSchema = z.object({
   failed: z.integer().min(0).optional(),
   skipped: z.integer().min(0).optional(),
   files: z.integer().min(0).optional(),
+  filesFailed: z.integer().min(0).optional(),
   failures: z
     .array(
       z.object({
         name: z.text({ maxLength: 500 }),
         file: z.text({ maxLength: 500 }).optional(),
         line: z.integer().min(0).optional(),
+        project: z.text({ maxLength: 100 }).optional(),
         message: z.text({ maxLength: 600 }).optional(),
       }),
     )

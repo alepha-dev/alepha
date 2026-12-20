@@ -1,4 +1,5 @@
 import { stripMcpLorePrefix } from "./chatToolSummary.ts";
+import { TestOutputParsers } from "./TestOutputParsers.ts";
 import { traceContentText } from "./traceStepNormalizer.ts";
 
 /**
@@ -60,8 +61,17 @@ export interface TraceShellCard extends TraceShellFields {
  */
 export interface TraceTestFailure {
   name: string;
+  /**
+   * As the runner printed it, made relative to the job's checkout when it
+   * can be (`TraceStepCards.repoPath`).
+   */
   file?: string;
   line?: number;
+  /**
+   * The Vitest project (`|@lore/chat|`) whose root `file` is relative to:
+   * the path is then not the repository's.
+   */
+  project?: string;
   message?: string;
 }
 
@@ -71,6 +81,7 @@ export interface TraceTestsCard extends TraceShellFields {
   failed: number;
   skipped: number;
   files?: number;
+  filesFailed?: number;
   /**
    * At most `TraceStepCards.MAX_FAILURES`; `failed` says how many there were.
    */
@@ -203,6 +214,11 @@ export class TraceStepCards {
     input?: Record<string, unknown>;
     result?: unknown;
     isError?: boolean;
+    /**
+     * The harness's working directory (Claude Code's `init` line), the job's
+     * checkout: paths under it are stored relative to it.
+     */
+    cwd?: string;
   }): TraceStepCard | undefined {
     const name = options.name.trim();
     const input = options.input;
@@ -220,7 +236,12 @@ export class TraceStepCards {
           : undefined;
       case "Bash":
         return input
-          ? TraceStepCards.bashCard(input, resultText, options.isError === true)
+          ? TraceStepCards.bashCard(
+              input,
+              resultText,
+              options.isError === true,
+              options.cwd,
+            )
           : undefined;
       case "TodoWrite":
       case "TaskCreate":
@@ -369,10 +390,27 @@ export class TraceStepCards {
     input: Record<string, unknown>,
     resultText: string | undefined,
     isError: boolean,
+    cwd?: string,
   ): TraceShellCard | TraceTestsCard | TraceGitCard | undefined {
     const command = TraceStepCards.rawStr(input.command)?.trim();
     if (!command) return undefined;
     const shell = TraceStepCards.shellFields(command, resultText, isError);
+    if (resultText !== undefined && TraceStepCards.isTestCommand(command)) {
+      const tests = TestOutputParsers.parse(resultText);
+      if (tests) {
+        const dir = TraceStepCards.commandDir(command);
+        return {
+          type: "tests",
+          ...shell,
+          ...tests,
+          failures: tests.failures.map((failure) => {
+            if (!failure.file || failure.project) return failure;
+            const file = TraceStepCards.repoPath(failure.file, cwd, dir);
+            return file ? { ...failure, file: file.slice(0, 500) } : failure;
+          }),
+        };
+      }
+    }
     const git = TraceStepCards.gitFields(command, resultText, isError);
     if (git) return { type: "git", ...shell, ...git };
     return { type: "shell", ...shell };
@@ -409,6 +447,73 @@ export class TraceStepCards {
         .map((line) => line.slice(0, TraceStepCards.LINE_MAX)),
       outputLines: all.length,
     };
+  }
+
+  /**
+   * A command whose first words, in any of its `&&` / `;` / `|` parts, run
+   * a test runner: `bun test`, `vitest`, `yarn test`, `yarn vitest`,
+   * `npx vitest`, `yarn v`, or `yarn w <workspace> test|vitest` (#Q5768).
+   */
+  public static isTestCommand(command: string): boolean {
+    for (const raw of command.split(/&&|\|\||;|\||\n/)) {
+      const part = raw
+        .trim()
+        .replace(/^\(+/, "")
+        .replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)+/, "")
+        .replace(/^timeout\s+\S+\s+/, "");
+      if (
+        /^(?:bun\s+test|vitest|npx\s+vitest|yarn\s+(?:test|vitest|v)|yarn\s+(?:w|workspace)\s+\S+\s+(?:test|vitest))(?:\s|$)/.test(
+          part,
+        )
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * The folder a command's leading `cd <dir> &&` moves to, if any.
+   */
+  public static commandDir(command: string): string | undefined {
+    const match = /^\s*cd\s+("[^"]+"|'[^']+'|[^\s;&|]+)\s*(?:&&|;)/.exec(
+      command,
+    );
+    return match ? match[1].replace(/^["']|["']$/g, "") : undefined;
+  }
+
+  /**
+   * A path relative to the job's checkout (`cwd`): an absolute path under
+   * it loses the prefix, a relative one is read from `dir` (the command's
+   * `cd`) when given. `undefined` when it lies outside the checkout.
+   */
+  public static repoPath(
+    path: string,
+    cwd: string | undefined,
+    dir?: string,
+  ): string | undefined {
+    const root = cwd?.replace(/\/+$/, "");
+    const join = (base: string, rest: string): string => {
+      const parts: string[] = [];
+      for (const segment of `${base}/${rest}`.split("/")) {
+        if (!segment || segment === ".") continue;
+        if (segment === "..") parts.pop();
+        else parts.push(segment);
+      }
+      return parts.join("/");
+    };
+    if (path.startsWith("/")) {
+      if (!root || !path.startsWith(`${root}/`)) return undefined;
+      return path.slice(root.length + 1);
+    }
+    if (!dir) return path;
+    if (dir.startsWith("/")) {
+      if (!root || !(dir === root || dir.startsWith(`${root}/`))) {
+        return undefined;
+      }
+      return join(dir.slice(root.length), path);
+    }
+    return join(dir, path);
   }
 
   /**

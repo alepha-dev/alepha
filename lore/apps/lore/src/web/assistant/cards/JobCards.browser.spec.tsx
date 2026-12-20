@@ -26,6 +26,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { AppI18n } from "../../AppI18n.ts";
 import { useJobCommandCards } from "./useJobCommandCards.tsx";
+import { useJobTestsCards } from "./useJobTestsCards.tsx";
 
 class StubRoutes {
   home = $page({ path: "/", component: () => null });
@@ -276,6 +277,165 @@ describe("Job session cards (#E245)", () => {
         ]),
       );
       expect(screen.queryByTestId("job-command-card")).toBeNull();
+      await alepha.stop();
+    });
+  });
+
+  describe("Test result card (#Q5768)", () => {
+    const failing: TraceStepCard = {
+      type: "tests",
+      command: "cd lore && yarn vitest run",
+      exitCode: 1,
+      outputTail: [],
+      outputLines: 40,
+      passed: 47,
+      failed: 4,
+      skipped: 2,
+      files: 12,
+      filesFailed: 1,
+      failures: [
+        {
+          name: "PingController › GET /api/ping › returns an ISO timestamp",
+          file: "lore/src/ping.spec.ts",
+          line: 24,
+          message:
+            'AssertionError: expected 1 to be "2026"\n\nExpected: "2026"\nReceived: 1',
+        },
+        {
+          name: "Other › fails too",
+          file: "test/other.spec.ts",
+          line: 8,
+          project: "@lore/chat",
+        },
+      ],
+    };
+
+    it("draws the bar, the counts and each failing test with its file link", async () => {
+      const alepha = await boot(["machine:read", "code:read"]);
+      draw(
+        alepha,
+        useJobTestsCards,
+        context([step("s1", failing, { state: "failed", durationMs: 5300 })], {
+          branch: "q/6",
+        }),
+      );
+      const card = screen.getByTestId("job-tests-card");
+      expect(card.getAttribute("data-state")).toBe("failed");
+      expect(card.textContent).toContain("Tests");
+      expect(card.textContent).toContain("cd lore && yarn vitest run");
+      expect(card.textContent).toContain("5.3s");
+      const segments = screen
+        .getByTestId("job-tests-bar")
+        .querySelectorAll("[data-segment]");
+      expect(
+        [...segments].map((it) => it.getAttribute("data-segment")),
+      ).toEqual(["passed", "failed", "skipped"]);
+      expect(screen.getByTestId("job-tests-counts").textContent).toBe(
+        "47 passed4 failed2 skipped12 files",
+      );
+      const failures = screen.getAllByTestId("job-tests-failure");
+      expect(failures).toHaveLength(2);
+      expect(failures[0]!.textContent).toContain(
+        "PingController › GET /api/ping › returns an ISO timestamp",
+      );
+      const files = screen.getAllByTestId("job-tests-file");
+      expect(files[0]!.textContent).toBe("ping.spec.ts:24");
+      expect(files[0]!.getAttribute("href")).toBe(
+        "/acme/code/blob/q/6/lore/src/ping.spec.ts#L24",
+      );
+      // A Vitest project's path is not the repository's: no link.
+      expect(files[1]!.tagName).toBe("SPAN");
+      expect(
+        failures[0]!.querySelector("pre .text-success-text")?.textContent,
+      ).toBe('Expected: "2026"');
+      expect(
+        failures[0]!.querySelector("pre .text-danger-text")?.textContent,
+      ).toBe("Received: 1");
+      expect(screen.getByTestId("job-tests-more").textContent).toBe(
+        "and 2 more failures · open in the job log",
+      );
+      expect(screen.getByTestId("job-tests-files-passed").textContent).toBe(
+        "11 files passed",
+      );
+      await alepha.stop();
+    });
+
+    it("collapses an all-green run to the header, the bar and the counts", async () => {
+      const alepha = await boot();
+      draw(
+        alepha,
+        useJobTestsCards,
+        context([
+          step("s1", {
+            ...failing,
+            exitCode: 0,
+            failed: 0,
+            skipped: 0,
+            filesFailed: 0,
+            failures: [],
+          }),
+        ]),
+      );
+      expect(
+        screen.getByTestId("job-tests-card").getAttribute("data-state"),
+      ).toBe("passed");
+      expect(screen.getByTestId("job-tests-counts").textContent).toBe(
+        "47 passed12 files",
+      );
+      expect(screen.queryByTestId("job-tests-failure")).toBeNull();
+      expect(screen.queryByTestId("job-tests-files-passed")).toBeNull();
+      await alepha.stop();
+    });
+
+    it("reads red when the command failed after its tests passed", async () => {
+      const alepha = await boot();
+      draw(
+        alepha,
+        useJobTestsCards,
+        context([
+          step(
+            "s1",
+            {
+              ...failing,
+              command: "yarn v",
+              exitCode: 1,
+              failed: 0,
+              filesFailed: 0,
+              failures: [],
+              outputTail: ["error during build:", "Could not resolve ./x"],
+            },
+            { state: "failed" },
+          ),
+        ]),
+      );
+      expect(
+        screen.getByTestId("job-tests-card").getAttribute("data-state"),
+      ).toBe("failed");
+      expect(screen.getByTestId("job-tests-output").textContent).toContain(
+        "exit 1",
+      );
+      expect(screen.getByTestId("job-tests-output").textContent).toContain(
+        "Could not resolve ./x",
+      );
+      await alepha.stop();
+    });
+
+    it("leaves a test command whose output did not parse to the Command card", async () => {
+      const alepha = await boot();
+      const steps = [
+        step("s1", {
+          type: "shell",
+          command: "yarn test",
+          exitCode: 127,
+          outputTail: ["yarn: command not found"],
+          outputLines: 1,
+        }),
+      ];
+      draw(alepha, useJobTestsCards, context(steps));
+      expect(screen.queryByTestId("job-tests-card")).toBeNull();
+      cleanup();
+      draw(alepha, useJobCommandCards, context(steps));
+      expect(screen.getByTestId("job-command-card")).toBeTruthy();
       await alepha.stop();
     });
   });

@@ -415,6 +415,10 @@ export {
   type TraceTodoItem,
 } from "../api/schemas/TraceStepCards.ts";
 export {
+  TestOutputParsers,
+  type TestRunSummary,
+} from "../api/schemas/TestOutputParsers.ts";
+export {
   type TraceStepCardRecord,
   traceStepCardSchema,
 } from "../api/schemas/traceStepCardSchema.ts";

@@ -49,6 +49,11 @@ export interface TurnStreamState {
   model?: string;
   contextTokens?: number;
   contextWindow?: number;
+  /**
+   * The harness's working directory, from Claude Code's `init` line: the
+   * job's checkout, which card paths are made relative to (#Q5768).
+   */
+  cwd?: string;
 }
 
 export interface TurnParseResult {
@@ -193,6 +198,7 @@ export class ChatStreamParser {
             input: existing.input,
             result: resultContent,
             isError: nextState === "failed",
+            cwd: state.cwd,
           });
           if (card) existing.card = card;
         }
@@ -222,6 +228,7 @@ export class ChatStreamParser {
                 input,
                 result: resultContent,
                 isError: nextState === "failed",
+                cwd: state.cwd,
               })
             : undefined;
         const step: TurnToolStep = {
@@ -268,6 +275,9 @@ export class ChatStreamParser {
         if (rec.type === "system" && rec.subtype === "init") {
           if (typeof rec.model === "string" && rec.model) {
             state.model = rec.model;
+          }
+          if (typeof rec.cwd === "string" && rec.cwd) {
+            state.cwd = rec.cwd;
           }
           continue;
         }
@@ -376,6 +386,7 @@ export class ChatStreamParser {
                 input: target.input,
                 result: block.content,
                 isError: isErr,
+                cwd: state.cwd,
               });
               if (card) target.card = card;
               if (!isErr) {

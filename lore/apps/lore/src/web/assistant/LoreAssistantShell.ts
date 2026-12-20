@@ -19,6 +19,7 @@ import {
 } from "./assistantOpenAtom.ts";
 import AssistantPanel from "./AssistantPanel.tsx";
 import { useJobCommandCards } from "./cards/useJobCommandCards.tsx";
+import { useJobTestsCards } from "./cards/useJobTestsCards.tsx";
 import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
 
 /**
@@ -80,6 +81,11 @@ export class LoreAssistantShell {
       key: "command",
       order: 20,
       useCards: useJobCommandCards,
+    });
+    this.jobChildCards.register({
+      key: "tests",
+      order: 21,
+      useCards: useJobTestsCards,
     });
   }
 }

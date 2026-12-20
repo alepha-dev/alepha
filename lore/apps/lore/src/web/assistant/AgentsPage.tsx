@@ -332,6 +332,9 @@ const AgentsPage = (props: AgentsPageProps) => {
         effectiveSession?.hostJob?.status === "running",
       ),
     toolSteps,
+    ...(effectiveSession?.hostJob?.branch
+      ? { branch: effectiveSession.hostJob.branch }
+      : {}),
   });
 
   const hostJobKey = ["job-session-host-job", primaryHostJobId];

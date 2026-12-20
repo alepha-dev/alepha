@@ -64,6 +64,11 @@ export interface JobChildCardContext {
    * Tool steps currently rendered in the session stream.
    */
   toolSteps: ReadonlyArray<JobChildCardStep>;
+  /**
+   * The branch the job works on (`input.source.branch`), when it has one:
+   * cards link the files they name at it.
+   */
+  branch?: string;
 }
 
 /**

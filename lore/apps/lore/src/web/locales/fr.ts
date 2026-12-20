@@ -163,4 +163,12 @@ export default {
   "assistant.card.command.copied": "Copié",
   "assistant.card.command.lastLines": "$1 dernières lignes sur $2",
   "assistant.card.command.showAll": "Tout afficher",
+  "assistant.card.tests.title": "Tests",
+  "assistant.card.tests.passed": "$1 réussis",
+  "assistant.card.tests.failed": "$1 en échec",
+  "assistant.card.tests.skipped": "$1 ignorés",
+  "assistant.card.tests.files": "$1 fichiers",
+  "assistant.card.tests.more": "et $1 autres échecs",
+  "assistant.card.tests.openLog": "voir le journal du job",
+  "assistant.card.tests.filesPassed": "$1 fichiers réussis",
 };

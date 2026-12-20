@@ -26,6 +26,27 @@ export class JobCardFormat {
   }
 
   /**
+   * A file of the project's repository at a revision, in the code view
+   * (`/<project>/code/blob/<revision>/<path>`, each segment encoded so a
+   * branch named `q/6` keeps its slash), at a line when given.
+   */
+  public static codeHref(
+    projectSlug: string,
+    revision: string,
+    path: string,
+    line?: number,
+  ): string {
+    const encode = (value: string) =>
+      value
+        .split("/")
+        .filter((segment) => segment !== "")
+        .map(encodeURIComponent)
+        .join("/");
+    const tail = [encode(revision), encode(path)].filter(Boolean).join("/");
+    return `/${projectSlug}/code/blob/${tail}${line ? `#L${line}` : ""}`;
+  }
+
+  /**
    * The first line of a command, as its card's header shows it.
    */
   public static firstLine(command: string): string {

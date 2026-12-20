@@ -156,4 +156,12 @@ export default {
   "assistant.card.command.copied": "Copied",
   "assistant.card.command.lastLines": "Last $1 of $2 lines",
   "assistant.card.command.showAll": "Show all",
+  "assistant.card.tests.title": "Tests",
+  "assistant.card.tests.passed": "$1 passed",
+  "assistant.card.tests.failed": "$1 failed",
+  "assistant.card.tests.skipped": "$1 skipped",
+  "assistant.card.tests.files": "$1 files",
+  "assistant.card.tests.more": "and $1 more failures",
+  "assistant.card.tests.openLog": "open in the job log",
+  "assistant.card.tests.filesPassed": "$1 files passed",
 } as const;
