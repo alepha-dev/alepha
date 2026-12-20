@@ -1,8 +1,14 @@
 import { Alepha, AlephaError } from "alepha";
 import type { PaymentIntentEntity } from "alepha/api/payments";
+import {
+  AlephaServer,
+  helmetOptions,
+  ServerHelmetProvider,
+} from "alepha/server";
 import Stripe from "stripe";
 import { describe, expect, it } from "vitest";
 
+import { AlephaPaymentsStripe } from "../../index.ts";
 import { StripePaymentProvider } from "../StripePaymentProvider.ts";
 
 const PLATFORM_SECRET = "whsec_test_platform_secret";
@@ -769,6 +775,7 @@ describe("StripePaymentProvider", () => {
       const created = provider.stubAccounts({ id: "acct_1", metadata: {} });
 
       await provider.createConnectAccount({
+        country: "FR",
         displayName: "Riverside Tennis",
         metadata: { venueSlug: "riverside" },
       });
@@ -790,6 +797,7 @@ describe("StripePaymentProvider", () => {
       const created = provider.stubAccounts({ id: "acct_1", metadata: {} });
 
       await provider.createConnectAccount({
+        country: "FR",
         displayName: "Riverside Tennis",
         email: "owner@riverside.test",
         entityType: "non_profit",
@@ -999,6 +1007,236 @@ describe("StripePaymentProvider", () => {
       await expect(provider.refundPayment("cs_test_1", 500)).rejects.toThrow(
         AlephaError,
       );
+    });
+  });
+
+  describe("security, generic defaults, status, and DI (#Q5733)", () => {
+    it("escapes quotes and backslashes in Stripe Search QL and rejects control chars", async () => {
+      const provider = make();
+      const queries: string[] = [];
+      (provider as unknown as { stripe: unknown }).stripe = {
+        customers: {
+          search: async (params: { query: string }) => {
+            queries.push(params.query);
+            return { data: [{ id: "cus_safe" }] };
+          },
+          create: async () => ({ id: "cus_new" }),
+        },
+        checkout: {
+          sessions: {
+            create: async () => ({
+              id: "cs_1",
+              url: "https://checkout.test/cs_1",
+            }),
+          },
+        },
+      };
+
+      const trickyUser = 'x\\" OR metadata["alepha_user_id"]:"victim';
+      await provider.createSetupSession(trickyUser, {
+        returnUrl: "https://app.test/return",
+      });
+
+      expect(queries).toEqual([
+        'metadata["alepha_user_id"]:"x\\\\\\" OR metadata[\\"alepha_user_id\\"]:\\"victim"',
+      ]);
+
+      await expect(
+        provider.createSetupSession("user\ninjected", {
+          returnUrl: "https://app.test/return",
+        }),
+      ).rejects.toThrow(AlephaError);
+    });
+
+    it("forwards generic primitive intent.metadata without app-specific keys", async () => {
+      const provider = make();
+      const calls = provider.recordBilling();
+
+      await provider.createSession(
+        {
+          id: "intent_42",
+          amount: 2500,
+          currency: "usd",
+          status: "created",
+          metadata: {
+            orderId: "ord_123",
+            quantity: 3,
+            gift: true,
+            nested: { ignored: true },
+            intentId: "should_not_override",
+          },
+        } as unknown as PaymentIntentEntity,
+        { returnUrl: "https://app.test/return" },
+      );
+
+      const params = calls[0]?.params as Record<string, unknown>;
+      expect(params.metadata).toEqual({
+        orderId: "ord_123",
+        quantity: "3",
+        gift: "true",
+        intentId: "intent_42",
+      });
+      expect(
+        (params.payment_intent_data as Record<string, unknown>)?.metadata,
+      ).toEqual({
+        orderId: "ord_123",
+        quantity: "3",
+        gift: "true",
+        intentId: "intent_42",
+      });
+    });
+
+    it("omits country and mcc in createConnectAccount when not provided", async () => {
+      const provider = make();
+      const created = provider.stubAccounts({ id: "acct_1", metadata: {} });
+
+      await provider.createConnectAccount({ displayName: "Acme Shop" });
+
+      expect(created[0]).not.toHaveProperty("identity");
+      const firstMerchant = (
+        created[0]?.configuration as
+          | { merchant: Record<string, unknown> }
+          | undefined
+      )?.merchant;
+      expect(firstMerchant).not.toHaveProperty("mcc");
+
+      await provider.createConnectAccount({
+        displayName: "Acme Shop",
+        country: "DE",
+        mcc: "5734",
+      });
+      expect(created[1]?.identity).toEqual({ country: "de" });
+      const secondMerchant = (
+        created[1]?.configuration as
+          | { merchant: Record<string, unknown> }
+          | undefined
+      )?.merchant;
+      expect(secondMerchant?.mcc).toBe("5734");
+    });
+
+    it("passes currency option cleanly in createSetupSession and createCheckoutSetup without eur hardcoding", async () => {
+      const provider = make();
+      const checkoutCalls: Array<Record<string, unknown>> = [];
+      (provider as unknown as { stripe: unknown }).stripe = {
+        customers: {
+          search: async () => ({ data: [{ id: "cus_1" }] }),
+          create: async () => ({ id: "cus_1" }),
+        },
+        checkout: {
+          sessions: {
+            create: async (params: Record<string, unknown>) => {
+              checkoutCalls.push(params);
+              return { id: "cs_setup", url: "https://checkout.test/setup" };
+            },
+          },
+        },
+      };
+
+      await provider.createSetupSession("u_1", {
+        returnUrl: "https://app.test/return",
+      });
+      await provider.createSetupSession("u_2", {
+        returnUrl: "https://app.test/return",
+        currency: "usd",
+      });
+      await provider.createCheckoutSetup({
+        successUrl: "https://app.test/ok",
+        cancelUrl: "https://app.test/cancel",
+      });
+      await provider.createCheckoutSetup({
+        successUrl: "https://app.test/ok",
+        cancelUrl: "https://app.test/cancel",
+        currency: "gbp",
+      });
+
+      expect(checkoutCalls[0]).not.toHaveProperty("currency");
+      expect(checkoutCalls[1]?.currency).toBe("usd");
+      expect(checkoutCalls[2]).not.toHaveProperty("currency");
+      expect(checkoutCalls[3]?.currency).toBe("gbp");
+    });
+
+    it("reports detailsSubmitted accurately in getConnectAccountStatus", async () => {
+      const provider = make();
+      const checkStatus = async (status: string | undefined) => {
+        (provider as unknown as { stripe: unknown }).stripe = {
+          v2: {
+            core: {
+              accounts: {
+                retrieve: async () => ({
+                  configuration: {
+                    merchant: {
+                      capabilities: {
+                        card_payments:
+                          status !== undefined ? { status } : undefined,
+                      },
+                    },
+                  },
+                }),
+              },
+            },
+          },
+        };
+        return provider.getConnectAccountStatus("acct_1");
+      };
+
+      await expect(checkStatus("unrequested")).resolves.toEqual({
+        detailsSubmitted: false,
+        chargesEnabled: false,
+        payoutsEnabled: false,
+      });
+      await expect(checkStatus("unsupported")).resolves.toEqual({
+        detailsSubmitted: false,
+        chargesEnabled: false,
+        payoutsEnabled: false,
+      });
+      await expect(checkStatus("pending")).resolves.toEqual({
+        detailsSubmitted: false,
+        chargesEnabled: false,
+        payoutsEnabled: false,
+      });
+      await expect(checkStatus(undefined)).resolves.toEqual({
+        detailsSubmitted: false,
+        chargesEnabled: false,
+        payoutsEnabled: false,
+      });
+      await expect(checkStatus("restricted")).resolves.toEqual({
+        detailsSubmitted: true,
+        chargesEnabled: false,
+        payoutsEnabled: false,
+      });
+      await expect(checkStatus("active")).resolves.toEqual({
+        detailsSubmitted: true,
+        chargesEnabled: true,
+        payoutsEnabled: true,
+      });
+    });
+
+    it("registers CSP sources via configure hook regardless of module registration order", async () => {
+      const alepha = Alepha.create({
+        env: {
+          STRIPE_SECRET_KEY: "sk_test_dummyKeyForUnitTests",
+          STRIPE_WEBHOOK_SECRET: PLATFORM_SECRET,
+        },
+      })
+        .with(AlephaPaymentsStripe)
+        .with(AlephaServer);
+      alepha.store.mut(helmetOptions, (old) => ({
+        ...old,
+        contentSecurityPolicy: {},
+      }));
+      // Instantiate provider before configure runs.
+      alepha.inject(StripePaymentProvider);
+      await alepha.start();
+      try {
+        const header =
+          alepha.inject(ServerHelmetProvider).getHeaders()[
+            "content-security-policy"
+          ] ?? "";
+        expect(header).toContain("https://js.stripe.com");
+        expect(header).toContain("https://api.stripe.com");
+      } finally {
+        await alepha.stop();
+      }
     });
   });
 });

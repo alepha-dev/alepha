@@ -82,6 +82,7 @@ export interface CreatePaymentMethodResult {
 
 export interface SetupSessionOptions extends ProviderAccountOptions {
   returnUrl: string;
+  currency?: string;
   metadata?: Record<string, string>;
 }
 

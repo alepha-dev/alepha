@@ -44,35 +44,80 @@ describe("StripePaymentProvider CSP sources", () => {
     return alepha;
   };
 
-  it("adds Stripe.js's script, frame and connect hosts when Stripe is the provider and the CSP is on", ({
+  it("adds Stripe.js's script, frame and connect hosts when Stripe is the provider and the CSP is on", async ({
     expect,
   }) => {
     const alepha = app(true).with(AlephaPaymentsStripe);
-    expect(alepha.inject(PaymentProvider)).toBeInstanceOf(
-      StripePaymentProvider,
-    );
+    await alepha.start();
+    try {
+      expect(alepha.inject(PaymentProvider)).toBeInstanceOf(
+        StripePaymentProvider,
+      );
 
-    const value = policy(alepha);
-    for (const [name, sources] of Object.entries(
-      StripePaymentProvider.CSP_SOURCES,
-    )) {
-      expect(directive(value, name)).toEqual(["'self'", ...sources]);
+      const value = policy(alepha);
+      for (const [name, sources] of Object.entries(
+        StripePaymentProvider.CSP_SOURCES,
+      )) {
+        expect(directive(value, name)).toEqual(["'self'", ...sources]);
+      }
+    } finally {
+      await alepha.stop();
     }
   });
 
-  it("adds no Stripe host with the in-memory provider", ({ expect }) => {
-    const alepha = app(true).with(AlephaApiPayments);
-    expect(alepha.inject(PaymentProvider)).not.toBeInstanceOf(
-      StripePaymentProvider,
-    );
-
-    expect(policy(alepha)).not.toContain("stripe.com");
+  it("registers CSP sources during configure even when StripePaymentProvider is registered before AlephaServer (#Q5733)", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create({
+      env: {
+        STRIPE_SECRET_KEY: "sk_test_dummy",
+        STRIPE_WEBHOOK_SECRET: "whsec_test",
+      },
+    })
+      .with(AlephaPaymentsStripe)
+      .with(AlephaServer);
+    alepha.store.mut(helmetOptions, (old) => ({
+      ...old,
+      contentSecurityPolicy: {},
+    }));
+    // Force StripePaymentProvider construction before AlephaServer starts.
+    alepha.inject(PaymentProvider);
+    await alepha.start();
+    try {
+      const value = policy(alepha);
+      for (const [name, sources] of Object.entries(
+        StripePaymentProvider.CSP_SOURCES,
+      )) {
+        expect(directive(value, name)).toEqual(["'self'", ...sources]);
+      }
+    } finally {
+      await alepha.stop();
+    }
   });
 
-  it("sends nothing while the CSP is off", ({ expect }) => {
-    const alepha = app(false).with(AlephaPaymentsStripe);
-    alepha.inject(PaymentProvider);
+  it("adds no Stripe host with the in-memory provider", async ({ expect }) => {
+    const alepha = app(true).with(AlephaApiPayments);
+    await alepha.start();
+    try {
+      expect(alepha.inject(PaymentProvider)).not.toBeInstanceOf(
+        StripePaymentProvider,
+      );
 
-    expect(policy(alepha)).toBe("");
+      expect(policy(alepha)).not.toContain("stripe.com");
+    } finally {
+      await alepha.stop();
+    }
+  });
+
+  it("sends nothing while the CSP is off", async ({ expect }) => {
+    const alepha = app(false).with(AlephaPaymentsStripe);
+    await alepha.start();
+    try {
+      alepha.inject(PaymentProvider);
+
+      expect(policy(alepha)).toBe("");
+    } finally {
+      await alepha.stop();
+    }
   });
 });

@@ -15,7 +15,7 @@ abstract class PaymentProvider {
 
   // saved cards: a setup session saves a card without a payment, and the
   // saved card can later be charged with the payer absent
-  createSetupSession(userId, { returnUrl, metadata?, stripeAccount?, idempotencyKey? }): Promise<{ url, providerRef }>;
+  createSetupSession(userId, { returnUrl, currency?, metadata?, stripeAccount?, idempotencyKey? }): Promise<{ url, providerRef }>;
   retrieveSavedPaymentMethod(userId, providerRef, options?): Promise<CreatePaymentMethodResult | null>;
   chargeOffSession(userId, paymentMethodRef, amount, options): Promise<{ status, providerRef?, code? }>;
 
@@ -109,7 +109,7 @@ Earlier versions shipped an `AlephaCliPlatformStripePlugin` that registered a `P
 
 ### Customer mapping
 
-`StripePaymentProvider` caches a mapping of Alepha `userId` → Stripe customer ID in the database cache (`alepha/cache/database`, TTL 30 days), keyed per account (`platform` or the connected account id). On a cache miss it searches Stripe by `metadata.alepha_user_id` and creates a new customer if none is found, with an idempotency key so two concurrent misses cannot create two customers.
+`StripePaymentProvider` caches a mapping of Alepha `userId` → Stripe customer ID in the application's configured cache (`alepha/cache`, TTL 30 days), keyed per account (`platform` or the connected account id). On a cache miss it searches Stripe by `metadata.alepha_user_id` and creates a new customer if none is found, with an idempotency key so two concurrent misses cannot create two customers.
 
 ### Checkout sessions
 

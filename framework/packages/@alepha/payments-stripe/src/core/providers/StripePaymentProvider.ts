@@ -1,4 +1,4 @@
-import { $env, $inject, Alepha, AlephaError } from "alepha";
+import { $env, $hook, $inject, Alepha, AlephaError } from "alepha";
 import type {
   CreatePaymentMethodResult,
   CreateSessionResult,
@@ -13,7 +13,6 @@ import type {
   WebhookEvent,
 } from "alepha/api/payments";
 import { $cache } from "alepha/cache";
-import { DatabaseCacheProvider } from "alepha/cache/database";
 import { $logger } from "alepha/logger";
 import { ServerHelmetProvider } from "alepha/server";
 import Stripe from "stripe";
@@ -34,7 +33,6 @@ export class StripePaymentProvider implements PaymentProvider {
   protected readonly customerCache = $cache<string>({
     name: "stripe:customers",
     ttl: [30, "days"],
-    provider: DatabaseCacheProvider,
   });
 
   /**
@@ -59,18 +57,24 @@ export class StripePaymentProvider implements PaymentProvider {
 
   constructor() {
     this.stripe = new Stripe(this.env.STRIPE_SECRET_KEY);
-    // This provider is the payment provider only when the app loads this
-    // module, and only then do Stripe's hosts join the policy: the in-memory
-    // provider adds none. Helmet sends them only while the CSP is on.
-    if (this.alepha.has(ServerHelmetProvider)) {
-      const helmet = this.alepha.inject(ServerHelmetProvider);
-      for (const [directive, sources] of Object.entries(
-        StripePaymentProvider.CSP_SOURCES,
-      )) {
-        helmet.addCspSource(directive, ...sources);
-      }
-    }
   }
+
+  protected readonly onConfigure = $hook({
+    on: "configure",
+    handler: () => {
+      // This provider is the payment provider only when the app loads this
+      // module, and only then do Stripe's hosts join the policy: the in-memory
+      // provider adds none. Helmet sends them only while the CSP is on.
+      if (this.alepha.has(ServerHelmetProvider)) {
+        const helmet = this.alepha.inject(ServerHelmetProvider);
+        for (const [directive, sources] of Object.entries(
+          StripePaymentProvider.CSP_SOURCES,
+        )) {
+          helmet.addCspSource(directive, ...sources);
+        }
+      }
+    },
+  });
 
   /**
    * Webhook signature verification needs HMAC over the raw body. The default
@@ -90,6 +94,23 @@ export class StripePaymentProvider implements PaymentProvider {
   }
 
   /**
+   * Escape a value for a double-quoted Stripe Search QL string literal.
+   * Rejects ASCII control characters and escapes backslashes and quotes so
+   * user-supplied identifiers cannot alter the predicate structure.
+   */
+  protected escapeSearchQueryValue(value: string): string {
+    for (let i = 0; i < value.length; i++) {
+      const code = value.charCodeAt(i);
+      if (code <= 0x1f || code === 0x7f) {
+        throw new AlephaError(
+          "Invalid control character in Stripe search value",
+        );
+      }
+    }
+    return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  }
+
+  /**
    * Get or create a Stripe customer for the given Alepha user ID.
    * Uses local cache first, then searches Stripe by metadata, and
    * creates a new customer if none is found.
@@ -104,9 +125,10 @@ export class StripePaymentProvider implements PaymentProvider {
     const account = options.stripeAccount
       ? { stripeAccount: options.stripeAccount }
       : undefined;
+    const escapedUserId = this.escapeSearchQueryValue(userId);
     const existing = await this.stripe.customers.search(
       {
-        query: `metadata["alepha_user_id"]:"${userId}"`,
+        query: `metadata["alepha_user_id"]:"${escapedUserId}"`,
         limit: 1,
       },
       account,
@@ -143,24 +165,28 @@ export class StripePaymentProvider implements PaymentProvider {
         ? await this.getOrCreateCustomer(intent.userId, options)
         : undefined;
 
-    const metadata = intent.metadata as { type?: string; guaranteeId?: string };
-    const isGuaranteeRecovery =
-      metadata?.type === "booking_guarantee" && !!metadata.guaranteeId;
-    const checkoutMetadata = {
-      ...(isGuaranteeRecovery
-        ? Object.fromEntries(
-            Object.entries(metadata)
-              .filter(([, value]) =>
-                ["string", "number", "boolean"].includes(typeof value),
-              )
-              .map(([key, value]) => [key, String(value)]),
-          )
-        : {}),
+    const rawMetadata =
+      intent.metadata && typeof intent.metadata === "object"
+        ? (intent.metadata as Record<string, unknown>)
+        : undefined;
+    const forwardedMetadata = rawMetadata
+      ? Object.fromEntries(
+          Object.entries(rawMetadata)
+            .filter(([, value]) =>
+              ["string", "number", "boolean"].includes(typeof value),
+            )
+            .map(([key, value]) => [key, String(value)]),
+        )
+      : {};
+    const checkoutMetadata: Record<string, string> = {
+      ...forwardedMetadata,
       intentId: intent.id,
     };
     const paymentIntentData: Stripe.Checkout.SessionCreateParams["payment_intent_data"] =
       options.authorize ? { capture_method: "manual" } : {};
-    if (isGuaranteeRecovery) paymentIntentData.metadata = checkoutMetadata;
+    if (Object.keys(forwardedMetadata).length > 0) {
+      paymentIntentData.metadata = checkoutMetadata;
+    }
     if (options.saveCard) paymentIntentData.setup_future_usage = "off_session";
     if (options.applicationFeeAmount && options.applicationFeeAmount > 0) {
       paymentIntentData.application_fee_amount = options.applicationFeeAmount;
@@ -545,7 +571,7 @@ export class StripePaymentProvider implements PaymentProvider {
     entityType?: "company" | "individual" | "non_profit";
     /**
      * Merchant Category Code, prefilled so Stripe skips the business-category
-     * question. Defaults to `7997` (membership sports/recreation clubs).
+     * question when provided.
      */
     mcc?: string;
     /**
@@ -618,7 +644,7 @@ export class StripePaymentProvider implements PaymentProvider {
     //    entity_type/merchant configuration to apply.
     //  - the legal entity the platform knows (`business`) is identity too,
     //    so it rides the same token.
-    const country = (opts.country ?? "FR").toLowerCase();
+    const country = opts.country?.toLowerCase();
     const entityType = opts.entityType ?? "company";
     const businessDetails =
       entityType === "individual"
@@ -649,7 +675,7 @@ export class StripePaymentProvider implements PaymentProvider {
 
     const account = await this.stripe.v2.core.accounts.create({
       account_token: token.id,
-      identity: { country },
+      ...(country ? { identity: { country } } : {}),
       dashboard: "full",
       defaults: {
         responsibilities: {
@@ -661,7 +687,7 @@ export class StripePaymentProvider implements PaymentProvider {
       configuration: {
         merchant: {
           capabilities: { card_payments: { requested: true } },
-          mcc: opts.mcc ?? "7997",
+          ...(opts.mcc ? { mcc: opts.mcc } : {}),
           ...(Object.keys(support).length > 0 ? { support } : {}),
         },
       },
@@ -681,7 +707,7 @@ export class StripePaymentProvider implements PaymentProvider {
     business: Parameters<
       StripePaymentProvider["createConnectAccount"]
     >[0]["business"],
-    country: string,
+    country?: string,
   ):
     | Stripe.V2.Core.AccountTokenCreateParams.Identity.BusinessDetails
     | undefined {
@@ -693,12 +719,15 @@ export class StripePaymentProvider implements PaymentProvider {
     }
     if (business.phone) details.phone = business.phone;
     if (business.address) {
+      const addressCountry = (
+        business.address.country ?? country
+      )?.toLowerCase();
       details.address = {
         line1: business.address.line1,
         ...(business.address.line2 ? { line2: business.address.line2 } : {}),
         postal_code: business.address.postalCode,
         city: business.address.city,
-        country: (business.address.country ?? country).toLowerCase(),
+        ...(addressCountry ? { country: addressCountry } : {}),
       };
     }
     const idNumbers = (business.idNumbers ?? []).filter((n) => n.value);
@@ -791,12 +820,16 @@ export class StripePaymentProvider implements PaymentProvider {
       include: ["configuration.merchant", "requirements"],
     });
     // v2 has no flat charges_enabled/details_submitted/payouts_enabled; derive
-    // from the merchant card_payments capability status.
+    // from the merchant card_payments capability status. Only states that occur
+    // after onboarding submission count as detailsSubmitted (never pending,
+    // unrequested, or unsupported).
     const status =
       account.configuration?.merchant?.capabilities?.card_payments?.status;
     const active = status === "active";
+    const detailsSubmitted =
+      status === "active" || status === "restricted" || status === "rejected";
     return {
-      detailsSubmitted: status != null && status !== "pending",
+      detailsSubmitted,
       chargesEnabled: active,
       payoutsEnabled: active,
     };
@@ -890,7 +923,7 @@ export class StripePaymentProvider implements PaymentProvider {
     const session = await this.stripe.checkout.sessions.create(
       {
         mode: "setup",
-        currency: "eur",
+        ...(options.currency ? { currency: options.currency } : {}),
         customer,
         allowed_payment_method_types: ["card"],
         success_url: options.returnUrl,
@@ -977,13 +1010,16 @@ export class StripePaymentProvider implements PaymentProvider {
   public async createCheckoutSetup(opts: {
     successUrl: string;
     cancelUrl: string;
+    currency?: string;
     customerEmail?: string;
     customerId?: string;
     metadata?: Record<string, string>;
   }): Promise<{ url: string; sessionId: string }> {
     const session = await this.stripe.checkout.sessions.create({
       mode: "setup",
-      currency: "eur",
+      ...(opts.currency
+        ? { currency: opts.currency }
+        : { allowed_payment_method_types: ["card"] }),
       success_url: opts.successUrl,
       cancel_url: opts.cancelUrl,
       customer: opts.customerId,
