@@ -35,7 +35,7 @@ capability or runs a host-signed-in runner such as Antigravity. The old addresse
 
 | Field                    | What it is                                                                                                                                                                                                                     |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Handle**               | What a message mentions, `jarvis` for `@jarvis`: 2 to 32 lowercase letters, digits and dashes. It cannot be a built-in bot's (`lore`, `job`, `review`...), another bot's, or a member's handle.                                |
+| **Handle**               | What a message mentions, `jarvis` for `@jarvis`: 2 to 32 lowercase letters, digits and dashes. It cannot be a built-in bot's (`lore`, `job`, `review`, `triage`...), another bot's, or a member's handle.                      |
 | **Name**                 | How the room shows it: Jarvis.                                                                                                                                                                                                 |
 | **Avatar**               | An image of up to 2 MB. Without one, the bot's initials are drawn on a colour.                                                                                                                                                 |
 | **Agent host**           | Which Agent host runs this bot's sessions. Empty uses the project's default Agent host.                                                                                                                                        |
@@ -67,6 +67,13 @@ nobody creates or deletes them; each shows only while the project can use it.
   each review from a fresh context, judges the change against its quest or
   epic, reports each bug with the input that shows it, and never grades its
   own work. It is drawn as a magnifier with a check on a violet tile.
+- **`@triage`** triages and briefs: it runs **Triage feedback and errors**,
+  **Weekly status** and **Daily brief**, in **Agents** mode, when the project
+  has **Plan** and **Prompts** on. Its playbook reads the incoming feedback
+  and open errors, searches the existing quests and epics before filing
+  anything, and files well-scoped quests with an area, a priority, a size and
+  their dependencies. In a project without Plan, those prompts run as `@job`.
+  It is drawn as an inbox on an amber tile.
 
 Other built-in bots work like `@job`, each with its own prompts and icon, and
 appear when the project has what they need. A job bot never answers a

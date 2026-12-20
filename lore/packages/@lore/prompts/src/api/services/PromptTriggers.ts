@@ -376,8 +376,12 @@ export class PromptTriggers {
     if (trigger.eventKeys?.length || trigger.schedule) {
       // A choice needs no stored value: a triggered run takes its first
       // option (#Q4415).
-      const stored = (arg: { name: string; type: string }) =>
-        !!argValues[arg.name] || arg.type === "choice";
+      // An optional arg may stay empty (#Q5704).
+      const stored = (arg: {
+        name: string;
+        type: string;
+        optional?: boolean;
+      }) => !!argValues[arg.name] || arg.type === "choice" || !!arg.optional;
       if (trigger.schedule) {
         const empty = prompt.args.find((arg) => !stored(arg));
         if (empty) {

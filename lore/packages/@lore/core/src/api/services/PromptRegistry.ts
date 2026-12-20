@@ -331,6 +331,13 @@ export interface PromptArgResolver {
   permission: string;
   resolve(context: PromptArgContext): Promise<PromptArgItem | undefined>;
   /**
+   * Whether this project can give the type at all (a `room` needs Chat on).
+   * An OPTIONAL arg of a type the project cannot give is left out, its value
+   * ignored, so a schedule that stored one keeps running (#Q5704); a
+   * required one is refused as before.
+   */
+  available?(project: Project): Promise<boolean>;
+  /**
    * Why an event may not fill this arg with this item, or nothing (#Q4277):
    * a quest tagged `needs-human` or born of outside text nobody confirmed,
    * an item no member trusted. A recorded skip, never a run.

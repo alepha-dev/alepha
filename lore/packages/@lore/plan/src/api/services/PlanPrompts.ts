@@ -30,6 +30,7 @@ import { landPromptText, landPromptTextFor } from "../prompts/landPrompt.ts";
 import { reviewBotPlaybook } from "../prompts/reviewBotPlaybook.ts";
 import { reviewEpicPromptText } from "../prompts/reviewEpicPrompt.ts";
 import { securityCheckPromptText } from "../prompts/securityCheckPrompt.ts";
+import { triageBotPlaybook } from "../prompts/triageBotPlaybook.ts";
 import { triagePromptText } from "../prompts/triagePrompt.ts";
 import { usageCopyNote } from "../prompts/usageCopyNote.ts";
 import { weeklyStatusPromptText } from "../prompts/weeklyStatusPrompt.ts";
@@ -72,6 +73,12 @@ export class PlanPrompts {
    */
   public static readonly REVIEW_BOT = "review";
 
+  /**
+   * The built-in bot that runs `triage` and `weekly-status` (and Chat's
+   * `daily-brief`, #Q5704): inbox triage and briefings, apart from `@job`.
+   */
+  public static readonly TRIAGE_BOT = "triage";
+
   protected readonly registry = $inject(PromptRegistry);
   protected readonly bots = $inject(BuiltinBotRegistry);
   protected readonly epics = $repository(epics);
@@ -95,6 +102,17 @@ export class PlanPrompts {
       mode: "job",
       needs: { capability: "prompts" },
       defaultPlaybook: reviewBotPlaybook,
+    });
+    // `@triage` (#Q5704): Plan's inbox; a job-mode bot also needs Prompts
+    // (`BuiltinBotRegistry.usable`).
+    this.bots.register({
+      handle: PlanPrompts.TRIAGE_BOT,
+      name: "Triage",
+      icon: "inbox",
+      tone: "amber",
+      mode: "job",
+      needs: { capability: "plan" },
+      defaultPlaybook: triageBotPlaybook,
     });
     this.registry.register({
       name: "review-epic",
@@ -204,6 +222,7 @@ export class PlanPrompts {
       settleSeconds: 300,
       pins: ["feedback"],
       needs: feedbackOption,
+      bot: PlanPrompts.TRIAGE_BOT,
       text: triagePromptText,
       prepare: (context) => this.prepareTriage(context),
       oneShot: true,
@@ -244,6 +263,7 @@ export class PlanPrompts {
       args: [{ name: "member", type: "member" }],
       source: "none",
       permission: "machine:read",
+      bot: PlanPrompts.TRIAGE_BOT,
       text: weeklyStatusPromptText,
       prepare: async () => ({ workspace: "status" }),
       oneShot: true,

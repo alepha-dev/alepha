@@ -1,14 +1,17 @@
 /**
- * `daily-brief` (#E202, #Q4900): a daily summary posted into a chat room.
- * Works across whatever capabilities the project has enabled; changes nothing
- * in the project.
+ * `daily-brief` (#E202, #Q4900): a daily summary, posted into a chat room
+ * when the run names one (#Q5704: the room is optional, and the brief runs
+ * as a `@triage` session with Chat off). Works across whatever capabilities
+ * the project has enabled; changes nothing in the project.
  *
  * ⚠️ English, never localized: its words name the tools it calls. No
  * secret ever goes in: it leaves Lore on a clipboard or in a job.
  */
-export const dailyBriefPromptText = `Write the daily brief for the Lore project "{{project}}", to be posted in {{room.reference}}.
+export const dailyBriefPromptText = `Write the daily brief for the Lore project "{{project}}".
 
 The project: {{projectUrl}}
+
+Your reply is the brief: when this run names a chat room, Lore posts it there; otherwise members read it in this session. Post nothing yourself.
 
 ## Read
 

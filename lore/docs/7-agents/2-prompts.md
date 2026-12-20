@@ -72,8 +72,10 @@ prompt itself asks for (working a quest needs to update quests).
 
 **Review Epic** runs as the built-in
 [`@review` bot](/lore/docs/project-bots#built-in-bots), in its own sessions in
-**Agents** mode, so the work `@job` wrote is reviewed by another identity; the
-others run as `@job`.
+**Agents** mode, so the work `@job` wrote is reviewed by another identity.
+**Triage feedback and errors**, **Weekly status** and **Daily brief** run as
+the built-in [`@triage` bot](/lore/docs/project-bots#built-in-bots) when the
+project has Plan on, and as `@job` otherwise. The others run as `@job`.
 
 **Land** lands the project's landing branches: Lore starts it on the branch
 `lore/land` once a quest or an epic is landing. It stacks every landing
@@ -87,11 +89,14 @@ With **Ship** on, one more:
 | --------------------- | --------------- | --------- | -------------------------------------------------------------------------------- |
 | **Investigate error** | a trusted error | read-only | reads one error against the code, answers on its thread, and forwards a real fix |
 
-With **Chat** on, one more:
+And one more, Chat on or off:
 
-| Prompt          | Takes                  | Code | What it does                                                                                      |
-| --------------- | ---------------------- | ---- | ------------------------------------------------------------------------------------------------- |
-| **Daily brief** | a room (or `personal`) | none | summarizes what moved since yesterday, what waits on a person, and what is overdue, into the room |
+| Prompt          | Takes                              | Code | What it does                                                                                                               |
+| --------------- | ---------------------------------- | ---- | -------------------------------------------------------------------------------------------------------------------------- |
+| **Daily brief** | optionally, a room (or `personal`) | none | summarizes what moved since yesterday, what waits on a person, and what is overdue, posted into the room when one is given |
+
+Without a room, the brief is the reply of its session in **Agents** mode;
+picking a room needs Chat on.
 
 Any prompt with a `room` arg posts its succeeded reply into that room as the
 prompt's configured **Chat agent** (`@lore` by default), verifying room access

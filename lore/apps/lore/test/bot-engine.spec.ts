@@ -367,8 +367,8 @@ describe("bot engine (#Q4891)", () => {
 
     const created = await w.mcp(token, "bot_create", {
       project: w.projectId,
-      handle: "triage",
-      name: "Triage",
+      handle: "sorter",
+      name: "Sorter",
       host: "agent-1",
       agent_account: copilot.name,
       model: "claude-sonnet-5.5",
@@ -377,7 +377,7 @@ describe("bot engine (#Q4891)", () => {
     const createdText = created.result?.content?.[0]?.text ?? "";
     const parsed = JSON.parse(createdText);
     expect(parsed).toMatchObject({
-      handle: "triage",
+      handle: "sorter",
       host: "agent-1",
       host_id: w.hostId,
       agent_account: "copilot-main",
@@ -389,7 +389,7 @@ describe("bot engine (#Q4891)", () => {
     // Clear host, account and model back to defaults via empty strings.
     const updated = await w.mcp(token, "bot_update", {
       project: w.projectId,
-      handle: "triage",
+      handle: "sorter",
       host: "",
       agent_account: "",
       model: "",

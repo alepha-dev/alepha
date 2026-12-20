@@ -264,7 +264,7 @@ const ProjectSettingsPromptsPage = () => {
     : [];
 
   const startCopy = (prompt: PromptResource) => {
-    if (prompt.args.every((arg) => arg.type === "member")) {
+    if (prompt.args.every((arg) => arg.type === "member" || arg.optional)) {
       void copy.run(prompt.name, {});
       return;
     }

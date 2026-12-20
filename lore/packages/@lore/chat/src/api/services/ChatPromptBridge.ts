@@ -32,13 +32,20 @@ import { ChatRoomService } from "./ChatRoomService.ts";
  * (#E202, #Q4900):
  *
  * - Registers the `room` prompt arg type (visible project rooms + `"personal"`).
- * - Registers the built-in `daily-brief` prompt (off/manual by default).
+ * - Registers the built-in `daily-brief` prompt (off/manual by default), a
+ *   `@triage` run whose `room` is optional (#Q5704).
  * - Posts succeeded prompt-run replies into the resolved room as `chatAgent`
  *   (else `@lore`), verifying room access at post time and seeding
  *   `chat_sessions` with the prompt job's exact `workspace` for `--resume`.
  */
 export class ChatPromptBridge implements ChatRoomPoster {
   public static readonly PERSONAL = "personal";
+
+  /**
+   * The built-in bot `daily-brief` runs as (#Q5704), registered by Plan:
+   * named by handle, since Chat never imports Plan.
+   */
+  public static readonly TRIAGE_BOT = "triage";
 
   protected readonly registry = $inject(PromptRegistry);
   protected readonly posts = $inject(ChatRoomPosts);
@@ -63,6 +70,13 @@ export class ChatPromptBridge implements ChatRoomPoster {
     this.registry.registerArg({
       type: "room",
       permission: "chat:read",
+      // A room exists only with Chat on: `daily-brief`'s optional room is
+      // left out with Chat off, and the brief still runs (#Q5704).
+      available: async (project) =>
+        this.security.hasCapability(
+          await this.security.capabilitiesOf(project.id),
+          "chat",
+        ),
       resolve: async ({ project, value, userId }) =>
         this.resolveRoomArg(project.id, value, userId),
     });
@@ -71,15 +85,17 @@ export class ChatPromptBridge implements ChatRoomPoster {
       this.roomArgOptions(projectId, userId),
     );
 
+    // A `@triage` session (#Q5704), Chat on or off: the room is optional,
+    // and the reply is posted there only when one is given.
     this.registry.register({
       name: "daily-brief",
       title: "Daily brief",
       description:
-        "Summarize what moved since yesterday, what waits on a person, and what is overdue, and post it into a chat room.",
-      args: [{ name: "room", type: "room" }],
+        "Summarize what moved since yesterday, what waits on a person, and what is overdue, and post it into a chat room when one is given.",
+      args: [{ name: "room", type: "room", optional: true }],
       source: "none",
       permission: "machine:read",
-      needs: { capability: "chat" },
+      bot: ChatPromptBridge.TRIAGE_BOT,
       text: dailyBriefPromptText,
       oneShot: true,
     });

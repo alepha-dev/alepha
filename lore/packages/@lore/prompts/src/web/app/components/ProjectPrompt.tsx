@@ -136,7 +136,7 @@ const ProjectPrompt = (props: ProjectPromptProps) => {
 
   const busy = copy.loading || run.loading || update.loading;
   const startCopy = (row: PromptResource) => {
-    if (row.args.every((arg) => arg.type === "member")) {
+    if (row.args.every((arg) => arg.type === "member" || arg.optional)) {
       void copy.run(row.name, {});
       return;
     }

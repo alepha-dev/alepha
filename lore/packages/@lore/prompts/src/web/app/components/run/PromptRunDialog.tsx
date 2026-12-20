@@ -103,7 +103,7 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
   };
   for (const arg of missing) {
     shape[`arg_${arg.name}`] =
-      arg.type === "member"
+      arg.type === "member" || arg.optional
         ? z.text({ maxLength: 120 }).optional()
         : z.text({ maxLength: 120 });
   }

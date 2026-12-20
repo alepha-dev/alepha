@@ -34,7 +34,8 @@ export type BuiltinBotTone = (typeof BUILTIN_BOT_TONES)[number];
  * - `icon` is a kebab-case lucide icon name (`square-terminal`), which the
  *   web draws on a tile of `tone`; `@lore` is drawn as Lore's logo instead.
  * - `needs` gates it like a built-in prompt's: a project without the
- *   capability (and option) neither lists nor runs it.
+ *   capability (and option) neither lists nor runs it. A `job`-mode bot
+ *   needs `prompts` too, which it need not name.
  * - `defaultPlaybook` and `defaultTools` are what a run uses until the
  *   project overrides them in Settings > Bots.
  */

@@ -147,11 +147,16 @@ export class BuiltinBotRegistry {
 
   /**
    * The built-ins a project can use: their `needs` capability (and option)
-   * on. `@lore` has no `needs`: whether it answers is the engine's.
+   * on. `@lore` has no `needs`: whether it answers is the engine's. A
+   * job-mode bot runs as prompt jobs, so it also needs `prompts` (#Q5704),
+   * whatever else it names: `@triage` needs `plan` and `prompts`.
    */
   public async usable(projectId: number): Promise<BuiltinBot[]> {
     const set = await this.security.capabilitiesOf(projectId);
     return this.all().filter((bot) => {
+      if (bot.mode === "job" && !this.security.hasCapability(set, "prompts")) {
+        return false;
+      }
       if (!bot.needs) return true;
       return bot.needs.option
         ? this.security.capabilityOption(

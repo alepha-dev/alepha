@@ -188,7 +188,11 @@ and "backlog gate" out of every built-in and the MCP server instructions.
 `BuiltinBotRegistry`, and `review-epic` names it with `bot`, so a review is
 never `@job`'s, the author's. The pull request half #Q5700 first carried (bot
 columns on PR comments and reviews, the self-review bypass) went with #E246,
-which removed Lore pull requests.
+which removed Lore pull requests. It registers `@triage` too (#Q5704:
+`PlanPrompts.TRIAGE_BOT`, icon `inbox`, needs `plan`, and `prompts` as every
+job-mode bot, playbook `prompts/triageBotPlaybook.ts`), which `triage`,
+`weekly-status` and Chat's `daily-brief` name; in a project without Plan they
+run as `@job`.
 
 ⚠️ **`shelved` parks a whole plan (#E78, folio #1365).** `shelveEpic` /
 `unshelveEpic` (`epic_shelve` / `epic_unshelve`, Shelve / Unshelve on the

@@ -28,7 +28,8 @@ import {
  * A `room` arg posts a succeeded prompt run's final reply into a chat room as
  * `prompts.chatAgent` (else `@lore`), seeds `chat_sessions` with the job's
  * exact workspace for `--resume`, checks private-room access at post time, and
- * registers the built-in `daily-brief` prompt (#E202, #Q4900).
+ * registers the built-in `daily-brief` prompt (#E202, #Q4900), a `@triage`
+ * run whose room is optional since #Q5704.
  */
 describe("a prompt run's reply in chat (#Q4900)", () => {
   let w: AutomationWorld;
@@ -91,7 +92,7 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     });
   };
 
-  it("registers daily-brief when chat is on (manual by default, schedule-ready) and hides it when chat is off", async ({
+  it("registers daily-brief as @triage's, Chat on or off (manual by default, schedule-ready, its room optional)", async ({
     expect,
   }) => {
     const prompts = w.alepha.inject(PromptController);
@@ -105,7 +106,8 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
       builtin: true,
       on: "manual",
       source: "none",
-      args: [{ name: "room", type: "room" }],
+      args: [{ name: "room", type: "room", optional: true }],
+      bot: "triage",
     });
 
     // Supports schedule configuration with room=personal.
@@ -122,7 +124,8 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     expect(scheduled.on).toBe("daily@8");
     expect(scheduled.argValues).toEqual({ room: "personal" });
 
-    // Hidden on a project with Chat off.
+    // Listed on a project with Chat off too (#Q5704): with Plan off as
+    // well, `@triage` cannot run there, so it runs as `@job`.
     const noChat = await createTestProject(w.alepha, {
       capabilities: [{ key: "prompts" }],
     });
@@ -131,9 +134,9 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
       { params: { projectId: noChat.id } },
       { user: w.owner },
     );
-    expect(
-      withoutChat.items.find((it) => it.name === "daily-brief"),
-    ).toBeUndefined();
+    const offBrief = withoutChat.items.find((it) => it.name === "daily-brief");
+    expect(offBrief).toBeDefined();
+    expect(offBrief?.bot).toBeUndefined();
   });
 
   it("posts daily-brief into a room as @lore (or chatAgent) and resumes the prompt's session in its exact workspace", async ({

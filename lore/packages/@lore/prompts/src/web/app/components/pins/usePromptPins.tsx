@@ -148,7 +148,7 @@ export const usePromptPins = (options: UsePromptPinsOptions = {}) => {
   ) => {
     const given = givenOf(prompt, item);
     const missing = prompt.args.filter(
-      (arg) => !given[arg.name] && arg.type !== "member",
+      (arg) => !given[arg.name] && arg.type !== "member" && !arg.optional,
     );
     if (mode === "copy" && missing.length === 0) {
       void copy.run(prompt.name, given);

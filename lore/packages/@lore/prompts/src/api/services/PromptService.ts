@@ -268,7 +268,9 @@ export class PromptService {
   public async get(projectId: number, name: string): Promise<PromptResource> {
     const { builtin, row } = await this.find(projectId, name);
     const [promptContext, lastJobSessionRoomId] = await Promise.all([
-      builtin?.textFor ? this.promptContextOf(projectId) : undefined,
+      builtin?.textFor || builtin?.bot
+        ? this.promptContextOf(projectId)
+        : undefined,
       row?.lastJobId ? this.jobSessions.roomIdForJob(row.lastJobId) : undefined,
     ]);
     return this.toResource(builtin, row, promptContext, lastJobSessionRoomId);
@@ -284,9 +286,10 @@ export class PromptService {
     name: string,
   ): Promise<{ prompt: PromptResource; timeoutSet?: number }> {
     const { builtin, row } = await this.find(projectId, name);
-    const promptContext = builtin?.textFor
-      ? await this.promptContextOf(projectId)
-      : undefined;
+    const promptContext =
+      builtin?.textFor || builtin?.bot
+        ? await this.promptContextOf(projectId)
+        : undefined;
     return {
       prompt: this.toResource(builtin, row, promptContext),
       timeoutSet: row?.timeoutSeconds ?? undefined,
@@ -574,6 +577,20 @@ export class PromptService {
     for (const arg of prompt.args) {
       const given = args[arg.name]?.trim();
       const value = given || (arg.type === "member" ? user.id : "");
+      const typeResolver = this.registry.arg(arg.type);
+      // An optional arg left out (#Q5704), or one of a type this project
+      // cannot give (a stored room with Chat off): its placeholders read
+      // empty, and the run carries no item for it.
+      if (
+        arg.optional &&
+        (!value ||
+          (typeResolver?.available && !(await typeResolver.available(project))))
+      ) {
+        for (const field of PROMPT_ARG_FIELDS[arg.type]) {
+          values[`${arg.name}.${field}`] = "";
+        }
+        continue;
+      }
       if (!value) {
         throw new BadRequestError(
           `The arg '${arg.name}' (${arg.type}) is missing`,
@@ -894,14 +911,21 @@ export class PromptService {
   protected async promptContextOf(projectId: number): Promise<{
     codeProvider?: CodeProvider;
     hasCiPipelines?: boolean;
+    bots?: ReadonlySet<string>;
   }> {
-    const project = await this.projects.findOne(
-      { where: { id: { eq: projectId } } },
-      { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
-    );
+    const [project, usableBots] = await Promise.all([
+      this.projects.findOne(
+        { where: { id: { eq: projectId } } },
+        { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
+      ),
+      this.builtinBots.usable(projectId),
+    ]);
+    // The built-in bots the project can use (#Q5704): a prompt naming one
+    // it cannot (`@triage` without Plan) runs as `job`.
+    const bots = new Set(usableBots.map((bot) => bot.handle));
     const codeProvider = project?.repositoryProvider ?? undefined;
     if (codeProvider !== "lore") {
-      return { codeProvider };
+      return { codeProvider, bots };
     }
     const conn = await this.projectRepos
       .latestOf(projectId)
@@ -911,13 +935,17 @@ export class PromptService {
       conn && forge?.hasCiPipelines
         ? await forge.hasCiPipelines(conn).catch(() => false)
         : false;
-    return { codeProvider, hasCiPipelines };
+    return { codeProvider, hasCiPipelines, bots };
   }
 
   public toResource(
     builtin: BuiltinPrompt | undefined,
     row: Prompt | undefined,
-    context?: { codeProvider?: CodeProvider; hasCiPipelines?: boolean },
+    context?: {
+      codeProvider?: CodeProvider;
+      hasCiPipelines?: boolean;
+      bots?: ReadonlySet<string>;
+    },
     lastJobSessionRoomId?: string,
   ): PromptResource {
     return {
@@ -973,9 +1001,12 @@ export class PromptService {
       pins: row?.pins ?? builtin?.pins ?? [],
       ...(builtin?.pinStatuses ? { pinStatuses: builtin.pinStatuses } : {}),
       ...(row?.chatAgent ? { chatAgent: row.chatAgent } : {}),
-      // The job-mode bot that runs it (#E240): a built-in's own, else `job`
-      // (left absent, as for every custom prompt).
-      ...(builtin?.bot && this.builtinBots.isJobBot(builtin.bot)
+      // The job-mode bot that runs it (#E240): a built-in's own while the
+      // project can use it (#Q5704), else `job` (left absent, as for every
+      // custom prompt).
+      ...(builtin?.bot &&
+      this.builtinBots.isJobBot(builtin.bot) &&
+      (!context?.bots || context.bots.has(builtin.bot))
         ? { bot: builtin.bot }
         : {}),
       chatSkill: row?.chatSkill ?? true,

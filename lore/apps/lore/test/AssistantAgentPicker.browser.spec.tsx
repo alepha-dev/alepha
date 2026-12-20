@@ -150,7 +150,7 @@ describe("AssistantAgentPicker", () => {
     expect(picked).toEqual(["reviewer"]);
   });
 
-  it("draws the modules' built-in job bots with their own icon (#Q5700)", async ({
+  it("draws the modules' built-in job bots with their own icon (#Q5700, #Q5704)", async ({
     expect,
   }) => {
     const picked = await mount(undefined, [
@@ -163,6 +163,14 @@ describe("AssistantAgentPicker", () => {
         icon: "search-check",
         tone: "violet",
       },
+      {
+        id: "triage",
+        name: "Triage",
+        builtin: "triage",
+        mode: "job",
+        icon: "inbox",
+        tone: "amber",
+      },
     ]);
 
     const bots = screen.getAllByTestId("assistant-agent-job-bot");
@@ -170,6 +178,12 @@ describe("AssistantAgentPicker", () => {
     const avatar = review.querySelector("[data-testid='bot-avatar']");
     expect(avatar?.getAttribute("data-builtin")).toBe("review");
     expect(avatar?.querySelector("svg.lucide-search-check")).toBeTruthy();
+    const triage = bots.find((it) => it.textContent?.includes("Triage"))!;
+    expect(
+      triage
+        .querySelector("[data-testid='bot-avatar']")
+        ?.querySelector("svg.lucide-inbox"),
+    ).toBeTruthy();
     fireEvent.click(review);
     expect(picked).toEqual(["review"]);
   });
