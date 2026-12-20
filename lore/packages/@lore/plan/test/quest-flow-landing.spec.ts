@@ -155,6 +155,8 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
     const repos = alepha.inject(WorkTestEntities);
     const gitBranches = alepha.inject(GitBranchRegistry);
 
+    await repos.projects.updateById(project.id, { repositoryProvider: "lore" });
+
     const unmergedBranches = new Set<string>();
     gitBranches.register(async (projectId, branch) => {
       return projectId === project.id && unmergedBranches.has(branch);
