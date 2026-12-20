@@ -1,5 +1,6 @@
 import { Badge, Progress, cn, textLinkUnderlineClassName } from "@alepha/ui";
 import { DetailAside, type DetailAsideRow } from "@alepha/ui/shell";
+import { questFlowBranchOf } from "@lore/core/schemas";
 import {
   capabilityOption,
   currentProjectAtom,
@@ -9,6 +10,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { useClient, useInject, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
+import { GitBranch } from "lucide-react";
 
 import type { QuestUsageController } from "../../../../../api/controllers/QuestUsageController.ts";
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
@@ -137,6 +139,28 @@ const ProjectEpicAside = (props: ProjectEpicAsideProps) => {
       // that only reports it would leave the FK writable by nothing but MCP.
       value: <EpicReleaseControl epic={props.epic} onChange={props.onChange} />,
     },
+    ...(project?.repositoryProvider === "lore" && project.slug
+      ? [
+          {
+            label: tr("epic.aside.branch"),
+            value: (
+              <Link
+                href={
+                  `/${project.slug}/code/compare/main...${questFlowBranchOf({ kind: "epic", number: props.epic.number })}` as `/${string}`
+                }
+                className={cn(
+                  textLinkUnderlineClassName,
+                  "hover:text-foreground inline-flex items-center gap-1.5 font-mono text-xs",
+                )}
+                data-testid="epic-aside-branch"
+              >
+                <GitBranch className="size-3.5" aria-hidden />
+                {questFlowBranchOf({ kind: "epic", number: props.epic.number })}
+              </Link>
+            ),
+          },
+        ]
+      : []),
     // What the epic shipped through (#Q3707), recorded by the agent that
     // opened it. Omitted until one is, like every other row. More than one
     // reads as the quest rail's does (#Q5190): one line, `+N`, a card.

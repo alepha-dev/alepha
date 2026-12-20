@@ -1,4 +1,5 @@
 import { Button } from "@alepha/ui";
+import { questFlowBranchOf } from "@lore/core/schemas";
 import {
   CommitLink,
   currentProjectAtom,
@@ -18,6 +19,7 @@ import {
   CircleDot,
   Flag,
   Flame,
+  GitBranch,
   GitCommitHorizontal,
   GitPullRequest,
   Hourglass,
@@ -167,6 +169,15 @@ const QuestViewRail = (props: QuestViewRailProps) => {
   // is a draft while its epic is, and the epic is where that changes, so
   // its page offers neither verb and says where to go instead.
   const loose = quest.epicId == null;
+  const questFlowBranch =
+    project?.repositoryProvider === "lore" && project.slug
+      ? epic
+        ? questFlowBranchOf({ kind: "epic", number: epic.number })
+        : loose
+          ? (quest.metadata.branch ??
+            questFlowBranchOf({ kind: "quest", shortId: quest.shortId }))
+          : undefined
+      : undefined;
   const offerReady = loose && quest.metadata.status === "draft";
   const offerDraft = loose && quest.metadata.status === "todo";
   const draftOfEpic =
@@ -331,6 +342,20 @@ const QuestViewRail = (props: QuestViewRailProps) => {
               subject={{ projectId: project.id, number: quest.shortId }}
             />
           ))}
+
+        <QuestViewRailRow icon={GitBranch} label={tr("quest.rail.branch")}>
+          {questFlowBranch && project?.slug ? (
+            <Link
+              href={
+                `/${project.slug}/code/compare/main...${questFlowBranch}` as `/${string}`
+              }
+              className="font-mono text-xs hover:underline"
+              data-testid="quest-rail-branch"
+            >
+              {questFlowBranch}
+            </Link>
+          ) : undefined}
+        </QuestViewRailRow>
 
         <QuestViewRailRow
           icon={GitPullRequest}

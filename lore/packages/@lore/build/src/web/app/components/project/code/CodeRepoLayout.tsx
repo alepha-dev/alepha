@@ -21,13 +21,16 @@ const CodeRepoLayout = () => {
   if (!project || !detail) return null;
 
   const active = state.name ?? "";
-  const tabs: PlateTab[] = CODE_REPO_TABS.map((tab) => ({
+  const visibleTabs = CODE_REPO_TABS.filter(
+    (tab) => tab.key !== "pulls" || project.repositoryProvider !== "lore",
+  );
+  const tabs: PlateTab[] = visibleTabs.map((tab) => ({
     key: tab.key,
     label: tr(tab.labelKey),
     href: tab.href(project.slug, detail.repository.defaultBranch),
   }));
   const activeTab =
-    CODE_REPO_TABS.find((tab) => tab.routes.includes(active))?.key ?? "files";
+    visibleTabs.find((tab) => tab.routes.includes(active))?.key ?? "files";
 
   return (
     <PlateLayout

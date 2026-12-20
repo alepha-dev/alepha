@@ -31,6 +31,7 @@ const CodeComparePage = (props: CodeComparePageProps) => {
   if (!project || !detail) return null;
   const { compare, diff } = props;
   const canCreatePr =
+    project.repositoryProvider !== "lore" &&
     canInProject(project, "code:write") &&
     compare.base.name !== compare.head.name &&
     compare.ahead > 0;

@@ -51,7 +51,6 @@ describe("Quest Flow: Lore Git agent write-job branch naming (#E243, #Q5738)", (
     cleanups.push(() => alepha.stop());
 
     const user = await entities.users.create({});
-    const owner = { id: user.id, roles: ["user"] };
     const machine = await createTestMachine(alepha, {
       slug: "runner-1",
       createdBy: user.id,
@@ -65,32 +64,32 @@ describe("Quest Flow: Lore Git agent write-job branch naming (#E243, #Q5738)", (
       repositoryProvider: "lore",
       repositoryUrl: "https://lore.example/p/app.git",
     });
-    const loreQuest = await jobs.start(
-      {
-        projectId: project.id,
-        prompt: "Work on Q42",
-        questNumber: 42,
-        source: { mode: "write" },
-        agent: "claude",
-      },
-      owner,
-    );
+    const loreQuest = await jobs.start({
+      projectId: project.id,
+      subjectType: "quest",
+      subjectId: "42",
+      prompt: "Work on Q42",
+      questNumber: 42,
+      source: { mode: "write" },
+      agent: "claude",
+      startedBy: user.id,
+    });
     const loreQuestRow = await probe.jobs.getById(loreQuest.id);
     expect(loreQuestRow.input.source).toMatchObject({
       mode: "write",
       branch: "q/42",
     });
 
-    const loreEpic = await jobs.start(
-      {
-        projectId: project.id,
-        prompt: "Work on E7",
-        epicNumber: 7,
-        source: { mode: "write" },
-        agent: "claude",
-      },
-      owner,
-    );
+    const loreEpic = await jobs.start({
+      projectId: project.id,
+      subjectType: "epic",
+      subjectId: "7",
+      prompt: "Work on E7",
+      epicNumber: 7,
+      source: { mode: "write" },
+      agent: "claude",
+      startedBy: user.id,
+    });
     const loreEpicRow = await probe.jobs.getById(loreEpic.id);
     expect(loreEpicRow.input.source).toMatchObject({
       mode: "write",
@@ -102,16 +101,16 @@ describe("Quest Flow: Lore Git agent write-job branch naming (#E243, #Q5738)", (
       repositoryProvider: "github",
       repositoryUrl: "https://github.com/acme/app",
     });
-    const ghQuest = await jobs.start(
-      {
-        projectId: project.id,
-        prompt: "Work on Q42",
-        questNumber: 42,
-        source: { mode: "write" },
-        agent: "claude",
-      },
-      owner,
-    );
+    const ghQuest = await jobs.start({
+      projectId: project.id,
+      subjectType: "quest",
+      subjectId: "42",
+      prompt: "Work on Q42",
+      questNumber: 42,
+      source: { mode: "write" },
+      agent: "claude",
+      startedBy: user.id,
+    });
     const ghQuestRow = await probe.jobs.getById(ghQuest.id);
     expect(ghQuestRow.input.source).toMatchObject({
       mode: "write",
