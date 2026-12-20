@@ -14,7 +14,7 @@
 | `/:projectSlug/chat/:room`    | `projectChatRoom`     | `components/ChatPage.tsx`                  |
 | `/:projectSlug/settings/bots` | `projectSettingsBots` | `components/settings/BotsSettingsPage.tsx` |
 
-Both 404 when the project has chat off or the rank lacks `chat:read`. A room is named in the URL by its name, unique in its project; with none, a wide screen opens `general` and a phone shows the room list.
+The two chat pages 404 when the project has chat off or the rank lacks `chat:read`. Settings > Bots does not depend on Chat (#Q5697): it is listed to every member (`project:read`) while the project can run bots (`available()`: an Agent host, and a usable agent account or an agent signed in on the host), and 404s otherwise. A room is named in the URL by its name, unique in its project; with none, a wide screen opens `general` and a phone shows the room list.
 
 ## The room list
 
@@ -22,14 +22,16 @@ One order for the whole project (`chat_rooms.position`): a rank with `chat:manag
 
 ## Live
 
-- **No socket of its own** (#Q4759): chat rides core's member feed, one socket per signed-in tab at `/ws/feed` (`MemberFeedSocketController`, `MemberFeedConnection` in the shell). Its frames are of kind `chat` (`ChatFeedKind`), their bodies still `chatServerFrameSchema` / `chatClientFrameSchema`. `ChatLive.send` emits through `MemberFeed`; `ChatTyping` registers the `chat` handler on `MemberFeedHandlers`; `useChatFeed` listens through `useMemberFeed`. `ChatLiveFeed` stays the per-project subscriber, still gated on the capability and `chat:read`.
+- **No socket of its own** (#Q4759): chat rides core's member feed, one socket per signed-in tab at `/ws/feed` (`MemberFeedSocketController`, `MemberFeedConnection` in the shell). Its frames are of kind `chat` (`ChatFeedKind`), their bodies still `chatServerFrameSchema` / `chatClientFrameSchema`. `ChatLive.send` emits through `MemberFeed`; `ChatTyping` registers the `chat` handler on `MemberFeedHandlers`; `useChatFeed` listens through `useMemberFeed`. `ChatLiveFeed` stays the per-project subscriber, mounted for any member (`project:read`) since personal bot conversations stream with Chat off (#Q5697); it refreshes room unreads only with the capability and `chat:read`.
 - **Every frame is addressed by the server** (`ChatLive.send`) to `ChatAudience.of(room)`, read at send time: the privacy rule, and why a removed member stops receiving at once.
 - **A send answers before its frames go** (#Q4112): `ChatMessageService.send` stores the message and returns it, then sends `message.created` (and starts an `@lore` run) through `BackgroundTaskProvider` so fan-out latency never holds up the sender. The page shows the message as pending meanwhile. A spec reading a send's frames waits for `RecordingChatLive.created(id)`.
 - **A frame is a hint.** The page's messages are one `useInfiniteQuery` entry (`["chat-messages", projectId, roomId]`) that frames are written into; the room list and unread counts are invalidated, at most once per half second. On every reconnection after the first, the page invalidates all three and reads the database again.
 
 ## Permissions
 
-`chat:read` (Viewer), `chat:write` (Member), `chat:manage` (Admin), declared in core's `LorePermissions` and claimed by the capability's `permissionGroups`. Migration `chat_permissions` granted them to stored ranks and API keys.
+`chat:read` (Viewer), `chat:write` (Member), `chat:manage` (Admin), declared in core's `LorePermissions` and claimed by the capability's `permissionGroups`. Migration `chat_permissions` granted them to stored ranks and API keys. They gate team rooms and direct messages only.
+
+**Bots are not Chat's** (#Q5697): the bot list, a bot's avatar, Settings > Bots, a member's personal bot conversations (the assistant float and Agents mode) and their attachments and live frames are gated on core's `project:read`, plus `ai:chat` to send or upload, whether or not the `chat` capability is on. Writing a bot is `chat:agent`. `@bot` mentions inside a room are a room message, so Chat's.
 
 ## The agent
 

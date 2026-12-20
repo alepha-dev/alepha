@@ -117,7 +117,8 @@ describe("settings tabs fullWidth", () => {
 
     const botsSection = sections.find((section) => section.key === "bots");
     expect(botsSection).toBeDefined();
-    expect(botsSection?.capability).toBe("chat");
+    // Bots need no Chat since #Q5697.
+    expect(botsSection?.capability).toBeUndefined();
     expect(botsSection?.labelKey).toBe("project.settings.nav.bots");
     expect(botsSection?.tabs.map((tab) => tab.route)).toEqual([
       "projectSettingsBots",
@@ -126,7 +127,7 @@ describe("settings tabs fullWidth", () => {
     const bots = shell.findSettingsTab("projectSettingsBots");
     expect(bots?.section.key).toBe("bots");
     expect(bots?.tab.labelKey).toBe("project.settings.tab.bots");
-    expect(bots?.tab.requires).toBe("chat:read");
+    expect(bots?.tab.requires).toBe("project:read");
     expect(bots?.tab.fullWidth).toBe(true);
     expect(bots?.tab.available).toBeTypeOf("function");
 

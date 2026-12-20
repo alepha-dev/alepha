@@ -429,6 +429,15 @@ export class ChatMessageService {
         );
       }
       room = rawRoom;
+    } else if (rawRoom.personalOf) {
+      // A personal bot room is the bot's, not Chat's (#Q5697): a member reads
+      // their own with `project:read`, whether or not Chat is on.
+      if (!(await this.security.holds(projectId, userId, "project:read"))) {
+        throw new ForbiddenError(
+          "Reading a bot conversation requires the project:read permission",
+        );
+      }
+      room = await this.rooms.visibleRoom(projectId, roomId, userId);
     } else {
       await this.security.assertCapability(projectId, "chat");
       if (!(await this.security.holds(projectId, userId, "chat:read"))) {
@@ -939,20 +948,31 @@ export class ChatMessageService {
   }
 
   /**
-   * Asserts that `userId` may upload an attachment in `projectId`: either
-   * `chat` capability + `chat:write`, or `prompts` capability + `machine:read`
-   * (for `Job` session file drops, #E236).
+   * Asserts that `userId` may upload an attachment in `projectId`: `chat`
+   * capability + `chat:write` (a room), `ai:chat` (a message to a bot,
+   * whether or not Chat is on, #Q5697), or `prompts` capability +
+   * `machine:read` (for `Job` session file drops, #E236).
    */
   public async assertCanUpload(
     projectId: number,
-    userId: string,
+    user: UserAccountToken,
   ): Promise<void> {
+    const userId = user.id;
     const caps = await this.security.capabilitiesOf(projectId);
     const chatOn = this.security.hasCapability(caps, "chat");
     const promptsOn = this.security.hasCapability(caps, "prompts");
     if (
       chatOn &&
       (await this.security.holds(projectId, userId, "chat:write"))
+    ) {
+      return;
+    }
+    // `ai:chat` is application scope (a realm role's, never a rank's), so
+    // it is read off the token; a member still needs `project:read`.
+    if (
+      this.auth.checkUserPermission(user, LorePermissions.AI_CHAT)
+        .isAuthorized &&
+      (await this.security.holds(projectId, userId, "project:read"))
     ) {
       return;
     }
@@ -965,7 +985,7 @@ export class ChatMessageService {
     throw new ForbiddenError(
       chatOn
         ? "Uploading chat attachments requires chat:write"
-        : "Uploading Job session attachments requires machine:read",
+        : "Uploading attachments requires ai:chat or machine:read",
     );
   }
 
@@ -1028,6 +1048,14 @@ export class ChatMessageService {
           "Reading Job session attachments requires the machine:read permission",
         );
       }
+    } else if (rawRoom.personalOf) {
+      // A personal bot room's files are its member's (#Q5697): no Chat.
+      if (!(await this.security.holds(projectId, userId, "project:read"))) {
+        throw new ForbiddenError(
+          "Reading bot conversation attachments requires the project:read permission",
+        );
+      }
+      await this.rooms.visibleRoom(projectId, message.roomId, userId);
     } else {
       await this.security.assertCapability(projectId, "chat");
       if (!(await this.security.holds(projectId, userId, "chat:read"))) {

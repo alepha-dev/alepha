@@ -85,11 +85,10 @@ export class ChatPromptBridge implements ChatRoomPoster {
     });
   }
 
+  /**
+   * The project's own bots, Chat on or off (#Q5697): a bot is not Chat's.
+   */
   public async listAgents(projectId: number): Promise<ChatRoomAgentOption[]> {
-    const capabilities = await this.security.capabilitiesOf(projectId);
-    if (!this.security.hasCapability(capabilities, "chat")) {
-      return [];
-    }
     const rows = await this.agents.findMany({
       where: {
         projectId: { eq: projectId },

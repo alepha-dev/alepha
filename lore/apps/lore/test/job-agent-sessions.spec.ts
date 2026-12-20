@@ -407,25 +407,27 @@ describe("Job Agent Sessions (#E236, #Q5597)", () => {
       { user: w.owner },
     );
 
-    // Status works for prompts-only: `enabled` (Lore float) is false, `jobsEnabled`/`jobsAllowed` true.
+    // Status with Chat off: Lore still answers (bots are not Chat's, #Q5697),
+    // and `jobsEnabled`/`jobsAllowed` are true.
     const ownerStatus = await assistant.getAssistantStatus.run(
       { params: { projectId: w.projectId } },
       { user: w.owner },
     );
     expect(ownerStatus).toEqual({
-      enabled: false,
-      allowed: false,
+      enabled: true,
+      allowed: true,
       jobsEnabled: true,
       jobsAllowed: true,
     });
 
-    // Lore conversations are refused when `chat` is off.
+    // Lore conversations are still listed when `chat` is off: bots are not
+    // Chat's (#Q5697).
     await expect(
       assistant.listAssistantConversations.run(
         { params: { projectId: w.projectId }, query: {} },
         { user: w.owner },
       ),
-    ).rejects.toThrow(/Chat/i);
+    ).resolves.toBeDefined();
 
     // Run a custom prompt with chat off -> creates a Job session readable with machine:read.
     await prompts.createPrompt.run(
@@ -569,7 +571,8 @@ describe("Job Agent Sessions (#E236, #Q5597)", () => {
       ),
     ).rejects.toThrow(/machine:read/i);
 
-    // Turning BOTH chat and prompts off refuses getAssistantStatus.
+    // Turning BOTH chat and prompts off still answers getAssistantStatus
+    // (bots are not Chat's, #Q5697), with no Job sessions.
     await caps.setCapability.run(
       {
         params: { projectId: w.projectId, key: "prompts" },
@@ -577,11 +580,10 @@ describe("Job Agent Sessions (#E236, #Q5597)", () => {
       },
       { user: w.owner },
     );
-    await expect(
-      assistant.getAssistantStatus.run(
-        { params: { projectId: w.projectId } },
-        { user: w.owner },
-      ),
-    ).rejects.toThrow(/Chat.*Prompts/i);
+    const neither = await assistant.getAssistantStatus.run(
+      { params: { projectId: w.projectId } },
+      { user: w.owner },
+    );
+    expect(neither.jobsEnabled).toBeUndefined();
   });
 });

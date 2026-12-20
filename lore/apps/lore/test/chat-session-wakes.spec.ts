@@ -218,21 +218,20 @@ describe("Agents session wakes (#Q5803)", () => {
       archivedAt: null as never,
     });
 
-    // The member lost the chat: the send refuses, nothing is posted.
+    // The member left the project: the send refuses, nothing is posted.
+    // (Turning Chat off no longer does it: a bot session needs only
+    // `project:read` since #Q5697.)
     const memberUser = await w.entities.users.create({ roles: ["user"] });
     const member: UserAccountToken = { id: memberUser.id, roles: ["user"] };
-    await createTestMemberByProjectId(w.alepha, w.projectId, member.id, {
-      rank: "member",
-    });
+    const seat = await createTestMemberByProjectId(
+      w.alepha,
+      w.projectId,
+      member.id,
+      { rank: "member" },
+    );
     const memberRoom = await loreSession(member);
     const lost = await ask(memberRoom, { userId: member.id });
-    await w.alepha.inject(ProjectCapabilityController).setCapability.run(
-      {
-        params: { projectId: w.projectId, key: "chat" },
-        body: { enabled: false },
-      },
-      { user: w.owner },
-    );
+    await w.entities.members.deleteById(seat.id);
     const outcome = await wakes.fire(lost.id);
     expect(outcome.outcome).toBe("cancelled");
     expect(

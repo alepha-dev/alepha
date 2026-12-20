@@ -132,8 +132,9 @@ export class ChatPersonalRoomService {
 
   /**
    * Project-scoped assistant status (#Q4898, #E236):
-   * - `enabled` / `allowed` report the interactive `Lore` chat assistant
-   *   (requires `chat` capability, host engine, and `ai:chat`).
+   * - `enabled` / `allowed` report the interactive `Lore` assistant
+   *   (requires `project:read`, a host engine, and `ai:chat`; not the `chat`
+   *   capability, #Q5697).
    * - `jobsEnabled` / `jobsAllowed` report `Job` Agent Sessions (requires
    *   `prompts` capability and `machine:read`, independent of `chat`).
    */
@@ -142,29 +143,22 @@ export class ChatPersonalRoomService {
     user: UserAccountToken,
   ): Promise<AssistantStatusResource> {
     const caps = await this.projectSecurity.capabilitiesOf(projectId);
-    const chatOn = this.projectSecurity.hasCapability(caps, "chat");
     const promptsOn = this.projectSecurity.hasCapability(caps, "prompts");
 
     let enabled = false;
     let allowed = false;
     let reason: "role" | undefined;
-    if (chatOn) {
-      const canChatRead = await this.projectSecurity.holds(
-        projectId,
-        user.id,
-        "chat:read",
-      );
-      if (canChatRead) {
-        const resolved = await this.engine.of(projectId);
-        if (resolved.ok) {
-          enabled = true;
-          allowed = this.security.checkUserPermission(
-            user,
-            LorePermissions.AI_CHAT,
-          ).isAuthorized;
-          if (!allowed) {
-            reason = "role";
-          }
+    // Bots are not Chat's (#Q5697): `project:read` is enough to see them.
+    if (await this.projectSecurity.holds(projectId, user.id, "project:read")) {
+      const resolved = await this.engine.of(projectId);
+      if (resolved.ok) {
+        enabled = true;
+        allowed = this.security.checkUserPermission(
+          user,
+          LorePermissions.AI_CHAT,
+        ).isAuthorized;
+        if (!allowed) {
+          reason = "role";
         }
       }
     }
@@ -263,7 +257,7 @@ export class ChatPersonalRoomService {
     if (agentId === "job") {
       return this.listJobConversations(projectId, userId, before);
     }
-    await this.assertChatRead(projectId, userId);
+    await this.assertBotRead(projectId, userId);
     const agentKey = agentId ?? "lore";
     const baseWhere = {
       projectId: { eq: projectId },
@@ -412,7 +406,7 @@ export class ChatPersonalRoomService {
       }
       room = raw;
     } else {
-      await this.assertChatRead(projectId, userId);
+      await this.assertBotRead(projectId, userId);
       room = await this.personalRoom(projectId, roomId, userId);
     }
     const pinnedAt = pinned ? this.dateTime.nowISOString() : undefined;
@@ -456,7 +450,7 @@ export class ChatPersonalRoomService {
       }
       room = raw;
     } else {
-      await this.assertChatRead(projectId, userId);
+      await this.assertBotRead(projectId, userId);
       room = await this.personalRoom(projectId, roomId, userId);
     }
     const trimmed = title?.trim() || undefined;
@@ -506,7 +500,7 @@ export class ChatPersonalRoomService {
       };
     }
 
-    await this.assertChatRead(projectId, user.id);
+    await this.assertBotRead(projectId, user.id);
     const room = query.roomId
       ? await this.personalRoom(projectId, query.roomId, user.id)
       : undefined;
@@ -728,7 +722,7 @@ export class ChatPersonalRoomService {
         return this.sendToJobSession(projectId, existingRoom, user, input);
       }
     }
-    await this.assertChatRead(projectId, user.id);
+    await this.assertBotRead(projectId, user.id);
     this.assertCanChat(user);
     const body = input.body ?? "";
     const attachments = input.attachments ?? [];
@@ -901,7 +895,7 @@ export class ChatPersonalRoomService {
       }
       return;
     }
-    await this.assertChatRead(projectId, user.id);
+    await this.assertBotRead(projectId, user.id);
     const room = await this.personalRoom(projectId, roomId, user.id);
     await this.hostSessions.stopTurn(room, user.id);
   }
@@ -1475,14 +1469,19 @@ export class ChatPersonalRoomService {
     return full.slice(0, ChatPersonalRoomService.TITLE_LENGTH);
   }
 
-  protected async assertChatRead(
+  /**
+   * A member may talk to the project's bots (#Q5697): `project:read`, whether
+   * or not Chat is on. `chat:*` stays Chat's, for rooms and direct messages.
+   */
+  protected async assertBotRead(
     projectId: number,
     userId: string,
   ): Promise<void> {
-    await this.projectSecurity.assertCapability(projectId, "chat");
-    if (!(await this.projectSecurity.holds(projectId, userId, "chat:read"))) {
+    if (
+      !(await this.projectSecurity.holds(projectId, userId, "project:read"))
+    ) {
       throw new ForbiddenError(
-        "Accessing Lore chat sessions requires the chat:read permission",
+        "Talking to the project's bots requires the project:read permission",
       );
     }
   }
@@ -1511,7 +1510,8 @@ export class ChatPersonalRoomService {
   /**
    * The member's own Agents session room, as its page reads it (#Q5803): a
    * Job session needs `prompts` and `machine:read`, a Lore or custom-bot
-   * session `chat:read` and to be the member's own. Throws otherwise.
+   * session `project:read` (#Q5697) and to be the member's own. Throws
+   * otherwise.
    */
   public async sessionRoom(
     projectId: number,
@@ -1526,7 +1526,7 @@ export class ChatPersonalRoomService {
       await this.assertPromptsMachineRead(projectId, userId);
       return raw;
     }
-    await this.assertChatRead(projectId, userId);
+    await this.assertBotRead(projectId, userId);
     return this.personalRoom(projectId, roomId, userId);
   }
 

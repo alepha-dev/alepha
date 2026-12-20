@@ -15,28 +15,27 @@ import { ChatSessionWakes } from "../services/ChatSessionWakes.ts";
  * Project-scoped endpoints for the in-app assistant float (#Q4898) and
  * Agents mode (`Lore`, custom bots, and built-in `Job` sessions, #E236).
  *
- * Capability-aware: `Lore`/custom bot endpoints require `chat` + `chat:read`
- * (`ai:chat` to write); `Job` session endpoints require `prompts` +
- * `machine:read` (independent of `chat`).
+ * Bots are not Chat's (#Q5697): `Lore`/custom bot endpoints require
+ * `project:read` (`ai:chat` to write), whether or not Chat is on; `Job`
+ * session endpoints require `prompts` + `machine:read`.
  */
 export class ChatAssistantController {
   protected readonly service = $inject(ChatPersonalRoomService);
   protected readonly wakes = $inject(ChatSessionWakes);
 
-  protected ownsProject = (requires: string) =>
-    $ownsProject({ requires, param: "projectId", capability: "chat" });
-
-  protected ownsChatOrPrompts = () =>
-    $ownsProject({
-      requires: "project:read",
-      param: "projectId",
-      capability: ["chat", "prompts"],
-    });
+  /**
+   * A personal bot room or a `Job` session (#Q5697): any member, whether or
+   * not Chat or Prompts is on. The service then checks what the room needs:
+   * `chat` and `chat:read` for a team room, `prompts` and `machine:read` for
+   * a `Job` session, `project:read` (+ `ai:chat` to send) for a bot's.
+   */
+  protected ownsMember = () =>
+    $ownsProject({ requires: "project:read", param: "projectId" });
 
   public readonly getAssistantStatus = $action({
     method: "GET",
     path: "/projects/:projectId/chat/assistant/status",
-    use: [this.ownsChatOrPrompts()],
+    use: [this.ownsMember()],
     description:
       "Whether this project has a host engine for the assistant float (`Lore`), whether the caller may chat (`ai:chat`), and whether `Job` sessions (`prompts` + `machine:read`) are available.",
     schema: {
@@ -56,7 +55,7 @@ export class ChatAssistantController {
   public readonly listAssistantConversations = $action({
     method: "GET",
     path: "/projects/:projectId/chat/assistant/conversations",
-    use: [this.ownsChatOrPrompts()],
+    use: [this.ownsMember()],
     description:
       'The caller\'s float / Agents conversations in this project with Lore, a picked project agent, or project-shared `Job` sessions (`agentId: "job"`), pinned first then newest activity first.',
     schema: {
@@ -97,7 +96,7 @@ export class ChatAssistantController {
   public readonly setAssistantConversationPinned = $action({
     method: "PATCH",
     path: "/projects/:projectId/chat/assistant/conversations/:roomId/pin",
-    use: [this.ownsChatOrPrompts()],
+    use: [this.ownsMember()],
     description:
       "Pin or unpin a personal agent session or a `Job` session in Agents mode.",
     schema: {
@@ -126,7 +125,7 @@ export class ChatAssistantController {
   public readonly renameAssistantConversation = $action({
     method: "PATCH",
     path: "/projects/:projectId/chat/assistant/conversations/:roomId/title",
-    use: [this.ownsChatOrPrompts()],
+    use: [this.ownsMember()],
     description:
       "Rename a personal agent session or a `Job` session in Agents mode (pass an empty string or null to clear the custom title).",
     schema: {
@@ -154,7 +153,7 @@ export class ChatAssistantController {
   public readonly sendAssistantMessage = $action({
     method: "POST",
     path: "/projects/:projectId/chat/assistant/send",
-    use: [this.ownsChatOrPrompts()],
+    use: [this.ownsMember()],
     description:
       "Send a message in a personal float conversation (creating one when `roomId` is omitted) or steer/resume a `Job` session.",
     schema: {
@@ -192,7 +191,7 @@ export class ChatAssistantController {
   public readonly decideAssistantCall = $action({
     method: "POST",
     path: "/projects/:projectId/chat/assistant/conversations/:roomId/messages/:messageId/decision",
-    use: [this.ownsProject("chat:read")],
+    use: [this.ownsMember()],
     description:
       "Approve or deny the risky write a personal float conversation is paused on.",
     schema: {
@@ -252,7 +251,7 @@ export class ChatAssistantController {
   public readonly getAssistantSession = $action({
     method: "GET",
     path: "/projects/:projectId/chat/assistant/session",
-    use: [this.ownsChatOrPrompts()],
+    use: [this.ownsMember()],
     description:
       "Caller-scoped session metadata, overrides, available models and chat skills for the expanded assistant harness or a `Job` session.",
     schema: {
@@ -270,7 +269,7 @@ export class ChatAssistantController {
   public readonly updateAssistantSession = $action({
     method: "PATCH",
     path: "/projects/:projectId/chat/assistant/conversations/:roomId/session",
-    use: [this.ownsProject("chat:read")],
+    use: [this.ownsMember()],
     description:
       "Update per-conversation narrow-only model/source overrides and recycle any warm live job.",
     schema: {
@@ -291,7 +290,7 @@ export class ChatAssistantController {
   public readonly restartAssistantSession = $action({
     method: "POST",
     path: "/projects/:projectId/chat/assistant/conversations/:roomId/restart",
-    use: [this.ownsProject("chat:read")],
+    use: [this.ownsMember()],
     description:
       "Restart the warm Bay job for a personal conversation while preserving session history.",
     schema: {
@@ -310,7 +309,7 @@ export class ChatAssistantController {
   public readonly stopAssistantTurn = $action({
     method: "POST",
     path: "/projects/:projectId/chat/assistant/conversations/:roomId/stop",
-    use: [this.ownsChatOrPrompts()],
+    use: [this.ownsMember()],
     description:
       "Stop the running host turn in a personal float conversation or cancel a running `Job` session.",
     schema: {

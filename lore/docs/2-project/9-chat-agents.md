@@ -1,7 +1,9 @@
 # Bots
 
-A bot is a named persona that a project's members mention in
-[Chat](/lore/docs/project-chat), with a standing playbook. `@lore` answers
+A bot is a named persona with a standing playbook, that a project's members
+talk to in **Agents** mode and the floating assistant, and mention in
+[Chat](/lore/docs/project-chat) when Chat is on. Bots do not need Chat: a
+project with Chat off still has them. `@lore` answers
 whatever you ask it; a bot already knows what its job is. Instead of
 writing `@lore run the feedback triage, then look at the open errors, then...`
 every morning, you write `@jarvis time to check`: Jarvis's playbook says what
@@ -18,13 +20,15 @@ that only the member who asked can approve.
 ## Creating a bot
 
 Open **Settings ▸ Bots**. The page lists `@lore`, the built-in
-bot, then the project's own. Everyone who reads chat sees the list; creating,
+bot, then the project's own. Every member of the project sees the list, Chat
+on or off; creating,
 editing and deleting bots needs the `chat:agent` permission (**Create, edit and delete the project's bots** in the ranks table).
 
-The section is there once the project can run a bot: it holds or borrows a
-[machine](/lore/docs/project-hosts) that either has a session-capable
-[account](/lore/docs/project-accounts) with the `agent` capability or runs a
-host-signed-in runner such as Antigravity. The old addresses under
+The section is there once the project can run a bot: it holds or borrows an
+Agent host (a [machine](/lore/docs/project-hosts) that runs agent jobs; one
+that only deploys or monitors does not count), and either has a
+session-capable [account](/lore/docs/project-accounts) with the `agent`
+capability or runs a host-signed-in runner such as Antigravity. The old addresses under
 **Settings ▸ Members ▸ Bots** and **Settings ▸ Machines ▸ Bots** lead here.
 
 **New bot** asks for:
@@ -77,7 +81,7 @@ When someone says "time to check":
 Be brief. Never file a quest without saying why first.
 ```
 
-⚠️ Every member who reads chat can read a bot's playbook. Keep secrets out
+⚠️ Every member of the project can read a bot's playbook. Keep secrets out
 of it.
 
 ## Choosing its tools
@@ -165,11 +169,14 @@ with its name and avatar, and its handle is free for another bot.
 
 ## Ranks
 
-| Permission     | Lets a member                                                          |
-| -------------- | ---------------------------------------------------------------------- |
-| **Read chat**  | See the bots and read their playbooks.                                 |
-| **Write chat** | Mention a bot in a message.                                            |
-| `chat:agent`   | Create, edit and delete the project's bots. Admins have it by default. |
+| Permission       | Lets a member                                                          |
+| ---------------- | ---------------------------------------------------------------------- |
+| **Read project** | See the bots, read their playbooks, and talk to them in Agents mode.   |
+| **Write chat**   | Mention a bot in a chat room.                                          |
+| `chat:agent`     | Create, edit and delete the project's bots. Admins have it by default. |
+
+Talking to a bot also needs the assistant permission (`ai:chat`), which every
+signed-in user holds by default.
 
 See [Members](/lore/docs/project-members).
 

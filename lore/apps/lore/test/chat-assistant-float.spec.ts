@@ -78,7 +78,7 @@ describe("assistant float personal rooms (#Q4898)", () => {
     );
   };
 
-  it("gates status on chat capability, host engine, and ai:chat permission", async ({
+  it("gates status on host engine and ai:chat permission, not on chat capability", async ({
     expect,
   }) => {
     const assistant = w.alepha.inject(ChatAssistantController);
@@ -132,7 +132,8 @@ describe("assistant float personal rooms (#Q4898)", () => {
       ),
     ).rejects.toThrow(/role/i);
 
-    // Turn chat off while prompts is on -> Lore float is disabled, Job sessions stay enabled (#E236).
+    // Turn chat off while prompts is on -> Lore stays enabled, since bots are
+    // not Chat's (#Q5697), and Job sessions stay enabled (#E236).
     await w.alepha.inject(ProjectCapabilityController).setCapability.run(
       {
         params: { projectId: w.projectId, key: "chat" },
@@ -145,13 +146,13 @@ describe("assistant float personal rooms (#Q4898)", () => {
       { user: w.owner },
     );
     expect(promptsOnly).toMatchObject({
-      enabled: false,
-      allowed: false,
+      enabled: true,
+      allowed: true,
       jobsEnabled: true,
       jobsAllowed: true,
     });
 
-    // Turn prompts off too -> endpoint refuses because neither chat nor prompts is on.
+    // Turn prompts off too -> Lore still answers, and Job sessions are gone.
     await w.alepha.inject(ProjectCapabilityController).setCapability.run(
       {
         params: { projectId: w.projectId, key: "prompts" },
@@ -159,12 +160,12 @@ describe("assistant float personal rooms (#Q4898)", () => {
       },
       { user: w.owner },
     );
-    await expect(
-      assistant.getAssistantStatus.run(
-        { params: { projectId: w.projectId } },
-        { user: w.owner },
-      ),
-    ).rejects.toThrow();
+    const neither = await assistant.getAssistantStatus.run(
+      { params: { projectId: w.projectId } },
+      { user: w.owner },
+    );
+    expect(neither).toMatchObject({ enabled: true, allowed: true });
+    expect(neither.jobsEnabled).toBeUndefined();
   });
 
   it("hides personal rooms from Chat lists & unreads, isolates per agent and member, carries pageContext, and stops turns", async ({

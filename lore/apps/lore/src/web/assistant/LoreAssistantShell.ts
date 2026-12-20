@@ -57,8 +57,7 @@ export class LoreAssistantShell {
         const status = context.get(assistantStatusAtom);
         const sameProject = status?.projectId === project.id;
         const chatAllowed =
-          hasCapability(project, "chat") &&
-          canInProject(project, "chat:read") &&
+          canInProject(project, "project:read") &&
           sameProject &&
           status.allowed;
         const jobsAllowed =

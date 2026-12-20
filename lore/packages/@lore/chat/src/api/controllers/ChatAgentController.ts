@@ -10,16 +10,17 @@ import { ChatAgentService } from "../services/ChatAgentService.ts";
 import { ChatBuckets } from "../services/ChatBuckets.ts";
 
 /**
- * A project's chat agents (#E170, #Q4196). Reading them is `chat:read`, a
- * pre-prompt included; creating, editing and deleting is `chat:agent`.
- * Mentioning one is a message, `chat:write`.
+ * A project's bots (#E170, #Q4196). They are not Chat's (#Q5697): reading
+ * them is `project:read`, a pre-prompt included, whether or not Chat is on;
+ * creating, editing and deleting is `chat:agent`. Mentioning one in a room
+ * is a message, `chat:write`.
  */
 export class ChatAgentController {
   protected readonly service = $inject(ChatAgentService);
   protected readonly alepha = $inject(Alepha);
 
   protected ownsProject = (requires: string) =>
-    $ownsProject({ requires, param: "projectId", capability: "chat" });
+    $ownsProject({ requires, param: "projectId" });
 
   protected readonly agentParams = z.object({
     projectId: z.integer(),
@@ -29,7 +30,7 @@ export class ChatAgentController {
   listChatAgents = $action({
     method: "GET",
     path: "/projects/:projectId/chat/agents",
-    use: [this.ownsProject("chat:read")],
+    use: [this.ownsProject("project:read")],
     description:
       "The project's agents: the built-in `lore` first (when AI is on for this Lore), then the project's own. `enabled` is false with AI off: the agents are listed, and none answers a mention. `tools` is every tool name an agent may declare.",
     schema: {
@@ -61,7 +62,7 @@ export class ChatAgentController {
   getBotsAvailability = $action({
     method: "GET",
     path: "/projects/:projectId/chat/bots/availability",
-    use: [this.ownsProject("chat:read")],
+    use: [this.ownsProject("project:read")],
     description:
       "Whether the project can run bots: it holds or borrows a machine and has an agent account.",
     schema: {
@@ -76,7 +77,7 @@ export class ChatAgentController {
   getChatAgent = $action({
     method: "GET",
     path: "/projects/:projectId/chat/agents/:agentId",
-    use: [this.ownsProject("chat:read")],
+    use: [this.ownsProject("project:read")],
     description: "One of the project's agents, its pre-prompt included.",
     schema: {
       params: this.agentParams,

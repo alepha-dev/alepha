@@ -26,10 +26,11 @@ export class ChatAudience {
       return this.readersOf(room.projectId, "machine:read");
     }
     if (room.personalOf) {
+      // A personal bot room is its member's, with Chat on or off (#Q5697).
       return (await this.canReadPermission(
         room.projectId,
         room.personalOf,
-        "chat:read",
+        "project:read",
       ))
         ? [room.personalOf]
         : [];
@@ -60,18 +61,26 @@ export class ChatAudience {
 
     const projectIds = [...new Set(rooms.map((room) => room.projectId))];
     const canReadChatProject = new Map<number, boolean>();
+    const canReadBotProject = new Map<number, boolean>();
     const canReadMachineProject = new Map<number, boolean>();
     const hasJobRoom = rooms.some(
       (room) => room.agent === "job" && !room.personalOf,
     );
+    const hasPersonalRoom = rooms.some((room) => room.personalOf === userId);
     const hasChatRoom = rooms.some(
-      (room) => !(room.agent === "job" && !room.personalOf),
+      (room) => !room.personalOf && room.agent !== "job",
     );
     for (const projectId of projectIds) {
       if (hasChatRoom) {
         canReadChatProject.set(
           projectId,
           await this.canReadPermission(projectId, userId, "chat:read"),
+        );
+      }
+      if (hasPersonalRoom) {
+        canReadBotProject.set(
+          projectId,
+          await this.canReadPermission(projectId, userId, "project:read"),
         );
       }
       if (hasJobRoom) {
@@ -88,11 +97,17 @@ export class ChatAudience {
         if (canReadMachineProject.get(room.projectId)) allowed.add(room.id);
         continue;
       }
-      if (!canReadChatProject.get(room.projectId)) continue;
       if (room.personalOf) {
-        if (room.personalOf === userId) allowed.add(room.id);
+        // A personal bot room: its member's, Chat on or off (#Q5697).
+        if (
+          room.personalOf === userId &&
+          canReadBotProject.get(room.projectId)
+        ) {
+          allowed.add(room.id);
+        }
         continue;
       }
+      if (!canReadChatProject.get(room.projectId)) continue;
       if (!room.private) {
         allowed.add(room.id);
         continue;

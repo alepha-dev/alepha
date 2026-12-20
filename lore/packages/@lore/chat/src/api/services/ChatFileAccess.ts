@@ -22,8 +22,9 @@ export class ChatFileAccess {
   protected readonly agents = $repository(chatAgents);
 
   constructor() {
-    // An agent's picture (#E170): whoever reads the project's chat, a
-    // deleted agent's too, since its past answers still show it.
+    // A bot's picture (#E170): any member of the project, a deleted bot's
+    // too, since its past answers still show it. Bots are not Chat's
+    // (#Q5697), so it is `project:read`, not `chat:read`.
     $inject(FileAccessRegistry).register(
       ChatBuckets.AGENT_AVATAR_BUCKET,
       async (fileId) => {
@@ -34,7 +35,7 @@ export class ChatFileAccess {
           { force: true },
         );
         return agent
-          ? { projectId: agent.projectId, permission: "chat:read" }
+          ? { projectId: agent.projectId, permission: "project:read" }
           : undefined;
       },
     );
@@ -52,6 +53,14 @@ export class ChatFileAccess {
         // by every member holding `machine:read`, independent of `chat:read`.
         if (ChatRoomService.isJobRoom(room)) {
           return { projectId: room.projectId, permission: "machine:read" };
+        }
+        // A personal bot room (#Q5697): its member's alone, with Chat on or
+        // off.
+        if (room.personalOf) {
+          if (room.personalOf !== reader.id) {
+            throw new NotFoundError("File not found");
+          }
+          return { projectId: room.projectId, permission: "project:read" };
         }
         if (
           room.private &&

@@ -67,12 +67,11 @@ export class AssistantRouter {
     if (!project) {
       throw new NotFoundError("Project not found");
     }
-    const chatOn =
-      hasCapability(project, "chat") && canInProject(project, "chat:read");
+    const botsOn = canInProject(project, "project:read");
     const promptsOn =
       hasCapability(project, "prompts") &&
       canInProject(project, "machine:read");
-    if (!chatOn && !promptsOn) {
+    if (!botsOn && !promptsOn) {
       throw new NotFoundError("Agents is not enabled for this project");
     }
 
@@ -82,7 +81,7 @@ export class AssistantRouter {
     const cachedStatus = this.alepha.store.get(assistantStatusAtom);
     const cachedUsable =
       cachedStatus?.projectId === project.id &&
-      ((chatOn && cachedStatus.enabled && cachedStatus.allowed) ||
+      ((botsOn && cachedStatus.enabled && cachedStatus.allowed) ||
         (promptsOn &&
           Boolean(cachedStatus.jobsEnabled) &&
           Boolean(cachedStatus.jobsAllowed)));
@@ -97,7 +96,7 @@ export class AssistantRouter {
         jobsEnabled: Boolean(status.jobsEnabled),
         jobsAllowed: Boolean(status.jobsAllowed),
       });
-      const chatAllowed = chatOn && status.enabled && status.allowed;
+      const chatAllowed = botsOn && status.enabled && status.allowed;
       const jobsAllowed =
         promptsOn && Boolean(status.jobsEnabled) && Boolean(status.jobsAllowed);
       if (!chatAllowed && !jobsAllowed) {

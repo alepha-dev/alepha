@@ -12,10 +12,10 @@ import { useAuth } from "alepha/react/auth";
  * Whether the assistant answers in the current project, for the signed-in
  * reader (`ChatAssistantController.getAssistantStatus`, #Q4898).
  *
- * Requires the `chat` capability on the project (review Q5 option C) and a
- * resolved host engine (`ChatAgentEngine.of(projectId)`). `enabled` is `false`
- * while loading, signed out, outside a project, with `chat` off, or when the
- * project has no host engine.
+ * Requires a member's `project:read` and a resolved host engine
+ * (`ChatAgentEngine.of(projectId)`), not the `chat` capability: bots are not
+ * Chat's (#Q5697). `enabled` is `false` while loading, signed out, outside a
+ * project, or when the project has no host engine.
  *
  * `allowed` says whether THIS reader may talk to it (#Q4783): `false` for a
  * reader without `ai:chat`, whose button stays, off, saying why.
@@ -29,19 +29,16 @@ export const useAssistantStatus = (): {
   const auth = useAuth();
   const [project] = useStore(currentProjectAtom);
   const projectId = project?.id ?? 0;
-  const chatOn =
-    !!project &&
-    hasCapability(project, "chat") &&
-    canInProject(project, "chat:read");
+  const botsOn = !!project && canInProject(project, "project:read");
   const promptsOn =
     !!project &&
     hasCapability(project, "prompts") &&
     canInProject(project, "machine:read");
   const status = useAssistantStatusQuery(
     projectId,
-    !!auth.user && (chatOn || promptsOn),
+    !!auth.user && (botsOn || promptsOn),
   );
-  const enabled = !!auth.user && chatOn && status.data?.enabled === true;
+  const enabled = !!auth.user && botsOn && status.data?.enabled === true;
   const jobsEnabled =
     !!auth.user && promptsOn && status.data?.jobsEnabled === true;
   return {

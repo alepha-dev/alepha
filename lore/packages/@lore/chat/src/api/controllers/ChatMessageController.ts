@@ -24,12 +24,14 @@ export class ChatMessageController {
   protected ownsProject = (requires: string) =>
     $ownsProject({ requires, param: "projectId", capability: "chat" });
 
-  protected ownsChatOrPrompts = () =>
-    $ownsProject({
-      requires: "project:read",
-      param: "projectId",
-      capability: ["chat", "prompts"],
-    });
+  /**
+   * A personal bot room or a `Job` session (#Q5697): any member, whether or
+   * not Chat or Prompts is on. The service then checks what the room needs:
+   * `chat` and `chat:read` for a team room, `prompts` and `machine:read` for
+   * a `Job` session, `project:read` (+ `ai:chat` to send) for a bot's.
+   */
+  protected ownsMember = () =>
+    $ownsProject({ requires: "project:read", param: "projectId" });
 
   protected readonly roomParams = z.object({
     projectId: z.integer(),
@@ -39,7 +41,7 @@ export class ChatMessageController {
   listChatMessages = $action({
     method: "GET",
     path: "/projects/:projectId/chat/rooms/:roomId/messages",
-    use: [this.ownsChatOrPrompts()],
+    use: [this.ownsMember()],
     description:
       "The latest messages of a room, newest first; pass `before` (a message id) for the page before it.",
     schema: {
@@ -146,7 +148,7 @@ export class ChatMessageController {
   getChatAttachment = $action({
     method: "GET",
     path: "/projects/:projectId/chat/attachments/:fileId",
-    use: [this.ownsChatOrPrompts()],
+    use: [this.ownsMember()],
     description:
       "Read one file attached to a chat message of a room you can see, its bytes in base64 (#Q5160).",
     schema: {
@@ -166,7 +168,7 @@ export class ChatMessageController {
   uploadChatAttachment = $action({
     method: "POST",
     path: "/projects/:projectId/chat/attachments",
-    use: [this.ownsChatOrPrompts()],
+    use: [this.ownsMember()],
     description:
       "Upload a file to attach to the next message you send, 10 MB at most. Pass its id in `sendChatMessage`'s `attachments`.",
     schema: {
@@ -185,7 +187,7 @@ export class ChatMessageController {
       }),
     },
     handler: async ({ params, body, user }) => {
-      await this.service.assertCanUpload(params.projectId, user!.id);
+      await this.service.assertCanUpload(params.projectId, user!);
       // Resolved here, not held as a field: a controller stays pure.
       const file = await this.alepha
         .inject(ChatBuckets)

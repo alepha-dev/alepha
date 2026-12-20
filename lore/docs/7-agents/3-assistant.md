@@ -10,9 +10,9 @@ Every chat conversation — in the assistant panel or in a chat room — runs on
 the project's **Agent host** using a session-capable runner: an agent account
 (**Claude Code** or **GitHub Copilot CLI**) or a host-signed-in runner such as
 **Antigravity** (`agy acp`), which requires no agent account in Lore. There are
-no server-side model API keys to configure on Lore itself. When a project has
-**Chat** off or has no ready Agent host, the assistant button is hidden and
-`@lore` mentions explain what is needed.
+no server-side model API keys to configure on Lore itself. The assistant does
+not need **Chat**: when a project has no ready Agent host, the assistant button
+is hidden and `@lore` mentions explain what is needed.
 
 ## Opening it
 
@@ -31,9 +31,10 @@ conversation:
   where it was.
 - **Agents mode (`/<project>/agents`).** Switch the sidebar to **Agents** using
   the **Project / Chat / Agents** mode switch, or click **Open in Agents** in
-  the floating card. Agents mode is available whenever **Chat** or **Prompts**
-  is enabled on the project (when only **Prompts** is enabled, Agents mode shows
-  the built-in **`Job`** bot for members holding `machine:read`). Each session
+  the floating card. Agents mode is available whenever the project can run
+  bots, Chat on or off, or **Prompts** is enabled (with **Prompts** on, Agents
+  mode also shows the built-in **`Job`** bot to members holding
+  `machine:read`). Each session
   has a shareable URL (`/<project>/agents/<conversationId>`, and
   `/<project>/agents/new` for a fresh one). Clicking **Float over project** (or
   the top-bar agent button while in Agents mode) returns to your last Project
@@ -174,8 +175,8 @@ an error, "this quest", "this epic", "this use case" or "this error" means the
 one in front of you: "what is missing in this use case?" needs no number. The
 empty chat offers a few questions that fit the page.
 
-The assistant is offered on project pages when **Chat** is enabled and a
-chat-ready Agent host resolves for the project. Home and your account have none.
+The assistant is offered on project pages when a chat-ready Agent host
+resolves for the project, whether or not **Chat** is enabled. Home and your account have none.
 
 ## In a chat room
 
@@ -263,14 +264,12 @@ they hold `machine:read`.
 
 ## Requirements
 
-To enable chat agents on a project:
-
-1. Turn on the **Chat** capability in **Settings > General > Capabilities**.
-2. Set up a
-   [machine for jobs](/lore/docs/agents-jobs#set-up-a-machine-for-jobs), which
-   makes it an Agent host, and either add a session-capable account (**Claude
-   Code** or **GitHub Copilot CLI**) in **Settings ▸ Accounts** or
-   sign in on the host with a host-signed-in runner such as **Antigravity**.
+To enable bots on a project, set up a
+[machine for jobs](/lore/docs/agents-jobs#set-up-a-machine-for-jobs), which
+makes it an Agent host, and either add a session-capable account (**Claude
+Code** or **GitHub Copilot CLI**) in **Settings ▸ Accounts** or sign in on the
+host with a host-signed-in runner such as **Antigravity**. The **Chat**
+capability is needed only to mention bots in chat rooms.
 
 Every account may talk to the assistant: the **Talk to the assistant**
 (`ai:chat`) permission comes with the default `user` role, so there is nothing

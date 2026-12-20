@@ -45,11 +45,11 @@ export class ChatShell {
       sidebar: ChatSidebar,
     });
     // The project's bots (#E170, dedicated Settings sidebar section since
-    // #Q5612), listed while chat is on, the reader holds `chat:read`, and the
-    // project can run a bot: a machine and an agent account (#Q5262).
+    // #Q5612), listed to every member (`project:read`) while the project can
+    // run a bot: an Agent host and an agent account (#Q5262). Chat on or
+    // off: bots are not Chat's (#Q5697).
     this.shell.registerSettings({
       key: "bots",
-      capability: "chat",
       order: 80,
       labelKey: "project.settings.nav.bots",
       icon: Bot,
@@ -57,7 +57,7 @@ export class ChatShell {
         {
           route: "projectSettingsBots",
           labelKey: "project.settings.tab.bots",
-          requires: "chat:read",
+          requires: "project:read",
           fullWidth: true,
           reads: [botsAvailableAtom],
           available: ({ get }, project) => {

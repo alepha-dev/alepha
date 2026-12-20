@@ -10,6 +10,8 @@ import { $inject, Alepha, z } from "alepha";
 import { Redirection } from "alepha/react/router";
 import { NotFoundError } from "alepha/server";
 
+import { botsAvailableAtom } from "./atoms/botsAvailableAtom.ts";
+
 /**
  * Chat's pages (#E161). Each mounts under core's project layout with
  * `$pageProject`, so no router names another module's page.
@@ -44,9 +46,10 @@ export class ChatRouter {
 
   /**
    * Settings > Bots (#E170, #Q4199; moved to its own Settings section in
-   * #Q5612): the project's bots. Listed while chat is on and the project can
-   * run one, to every rank that reads chat; writing them is `chat:agent`,
-   * which the page and the server both check.
+   * #Q5612): the project's bots. Bots are not Chat's (#Q5697): listed, Chat
+   * on or off, while the project can run one, to every member
+   * (`project:read`); writing them is `chat:agent`, which the page and the
+   * server both check.
    */
   projectSettingsBots = $pageProjectSettings({
     name: "projectSettingsBots",
@@ -55,6 +58,7 @@ export class ChatRouter {
       title: `${previous?.title ?? ""} › Bots`,
     }),
     lazy: () => import("./components/settings/BotsSettingsPage.tsx"),
+    loader: async () => this.botsGate(),
   });
 
   /**
@@ -90,8 +94,28 @@ export class ChatRouter {
   });
 
   /**
-   * What both pages require: the project, its chat capability, and a rank
-   * that reads chat.
+   * What Settings > Bots requires, as its nav entry does (#Q5697): the
+   * project, a member's `project:read`, and, once known, a project that can
+   * run bots. The `chat` capability plays no part.
+   */
+  protected botsGate() {
+    const project = this.alepha.store.get(currentProjectAtom);
+    if (!project) {
+      throw new NotFoundError("Project not found");
+    }
+    if (!canInProject(project, "project:read")) {
+      throw new NotFoundError("Your rank does not open the bots here");
+    }
+    const bots = this.alepha.store.get(botsAvailableAtom);
+    if (bots && bots.projectId === project.id && !bots.available) {
+      throw new NotFoundError("This project cannot run bots");
+    }
+    return {};
+  }
+
+  /**
+   * What both chat pages require: the project, its chat capability, and a
+   * rank that reads chat.
    */
   protected gate() {
     const project = this.alepha.store.get(currentProjectAtom);

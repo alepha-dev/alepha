@@ -11,7 +11,6 @@ import {
   ChatToolPolicy,
   DEFAULT_AGENT,
   jobRepositoryOf,
-  machineProjects,
   modelBelongsTo,
   projects,
 } from "@lore/core/schemas";
@@ -64,7 +63,6 @@ export class ChatAgentService {
   protected readonly alepha = $inject(Alepha);
   protected readonly agents = $repository(chatAgents);
   protected readonly projects = $repository(projects);
-  protected readonly machineLoans = $repository(machineProjects);
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly agentAccounts = $inject(AgentAccountService);
   protected readonly roster = $inject(ProjectRoster);
@@ -83,19 +81,20 @@ export class ChatAgentService {
   }
 
   /**
-   * Whether the project can run bots at all (#Q5262): it holds or borrows a
-   * machine, and an account with the `agent` capability. What lists the Bots
-   * tab under Settings > Members; offline or busy changes nothing here.
+   * Whether the project can run bots at all (#Q5262, #Q5697): an Agent host,
+   * its own or lent (a machine whose `runners` module runs agent jobs, not a
+   * deploy-only or monitor-only one), and either a usable account with the
+   * `agent` capability (revoked ones do not count) or an agent signed in on
+   * that host (#E201, #Q5418). What lists Settings > Bots; offline or busy
+   * changes nothing here. It never reads the `chat` capability: bots work
+   * with Chat off.
    */
   public async available(projectId: number): Promise<boolean> {
-    const machines = await this.machineLoans.count({
-      projectId: { eq: projectId },
-    });
-    if (!machines) return false;
-    if ((await this.agentAccounts.list(projectId)).length > 0) return true;
+    const hosts = await this.hostJobs.agentHosts(projectId);
+    if (!hosts.length) return false;
+    if ((await this.agentAccounts.usable(projectId)).length > 0) return true;
     const defaultAgent = await this.agentAccounts.defaultAgentOf(projectId);
     if (defaultAgent && agentSupportsChat(defaultAgent)) return true;
-    const hosts = await this.hostJobs.agentHosts(projectId);
     return hosts.some((host) =>
       (host.hostAgents ?? []).some(
         (cli) =>

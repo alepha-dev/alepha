@@ -12,11 +12,12 @@ import ChatLiveFeedBotsAvailability from "./ChatLiveFeedBotsAvailability.tsx";
 
 /**
  * Chat's listener on the member's live feed, mounted once at the layout's
- * root (#E161, #Q3940, #E236): active inside a project with `chat` on and
- * `chat:read`, OR `prompts` on and `machine:read` (so `Job` Agent Sessions
- * stream live even when Chat is off). The socket itself is core's, open on
- * every signed-in page (#Q4759); this only decides what chat does with its
- * frames.
+ * root (#E161, #Q3940, #E236, #Q5697): active inside any project the reader
+ * is a member of, since personal bot conversations stream with Chat off and
+ * `Job` Agent Sessions with `prompts` and `machine:read`. Room unreads are
+ * refreshed only with `chat` on and `chat:read`. The socket itself is core's,
+ * open on every signed-in page (#Q4759); this only decides what chat does
+ * with its frames.
  *
  * The chime (#Q5651) listens on every signed-in page, in a project or not:
  * a direct message or a mention is meant for the reader wherever they are.
@@ -29,22 +30,16 @@ const ChatLiveFeed = () => {
   const listener =
     browser && userId ? <ChatChimeListener userId={userId} /> : null;
   const [project] = useStore(currentProjectAtom);
-  const chatLive =
-    !!project &&
-    hasCapability(project, "chat") &&
-    canInProject(project, "chat:read");
-  const jobsLive =
-    !!project &&
-    hasCapability(project, "prompts") &&
-    canInProject(project, "machine:read");
-  if (!project || (!chatLive && !jobsLive)) {
+  if (!project || !canInProject(project, "project:read")) {
     return listener;
   }
+  const chatLive =
+    hasCapability(project, "chat") && canInProject(project, "chat:read");
   return (
     <>
       {listener}
       <ChatLiveConnection projectId={project.id} refreshUnread={chatLive} />
-      {chatLive && <ChatLiveFeedBotsAvailability projectId={project.id} />}
+      <ChatLiveFeedBotsAvailability projectId={project.id} />
     </>
   );
 };

@@ -17,7 +17,6 @@ import type { SearchController } from "@lore/core/api";
 import {
   assistantAskAtom,
   AssistantSuggestionRegistry,
-  canInProject,
   type ChatInputReference,
   currentProjectAtom,
   DiscussionAttachments,
@@ -623,7 +622,9 @@ const AssistantPanel = () => {
             {...((
               isJobAgent
                 ? Boolean(sessionQuery.data?.hostJob?.canSteer)
-                : canInProject(project, "chat:write")
+                : // A bot's conversation takes files with `ai:chat`, Chat on
+                  // or off (#Q5697).
+                  chatAllowed
             )
               ? {
                   onUpload: async (file: File) => {

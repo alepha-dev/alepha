@@ -32,7 +32,7 @@ export interface AssistantAgent {
 export interface UseAssistantAgentsOptions {
   /**
    * Whether the built-in `Lore` / custom chat bots are available to this
-   * caller (`chat` capability + `chat:read` + `ai:chat`).
+   * caller (`project:read` + `ai:chat`; Chat on or off, #Q5697).
    */
   chatAllowed?: boolean;
   /**
@@ -73,11 +73,8 @@ export const useAssistantAgents = (
   const [project] = useStore(currentProjectAtom);
   const projectId = project?.id ?? 0;
   const api = useClient<ChatAgentController>();
-  const chatCap =
-    !!project &&
-    hasCapability(project, "chat") &&
-    canInProject(project, "chat:read");
-  const chatAllowed = options?.chatAllowed ?? chatCap;
+  const botsCap = !!project && canInProject(project, "project:read");
+  const chatAllowed = options?.chatAllowed ?? botsCap;
   const jobsAllowed =
     options?.jobsAllowed ??
     (!!project &&
@@ -87,12 +84,12 @@ export const useAssistantAgents = (
     {
       // The key chat's own reads use, so a saved agent refreshes both.
       key: ["chat-agents", projectId],
-      enabled: chatCap && projectId > 0,
+      enabled: botsCap && projectId > 0,
       // A side read (#Q5153): in the page's batch it held the dashboard for
       // 478 ms, and the panel is closed when the page opens.
       handler: () => api.listChatAgents({ params: { projectId } }, sideRead),
     },
-    [api, projectId, chatCap],
+    [api, projectId, botsCap],
   );
   // The picks made since the page loaded, per project; a project not
   // picked in yet reads the remembered one. On the server nothing is
@@ -102,7 +99,7 @@ export const useAssistantAgents = (
     projectId in picks ? picks[projectId] : readAssistantAgent(projectId);
 
   const agents: AssistantAgent[] =
-    chatCap && data?.enabled
+    botsCap && data?.enabled
       ? data.items
           .filter((agent) => !agent.builtin)
           .map((agent) => ({
@@ -111,7 +108,7 @@ export const useAssistantAgents = (
             ...(agent.avatarId ? { avatarId: agent.avatarId } : {}),
           }))
       : [];
-  const loading = chatCap && projectId > 0 && data === undefined;
+  const loading = botsCap && projectId > 0 && data === undefined;
 
   const jobAgent: AssistantAgent = {
     id: JOB_AGENT_ID,
@@ -125,7 +122,7 @@ export const useAssistantAgents = (
     selected = jobAgent;
     effectiveAgentId = JOB_AGENT_ID;
   } else if (!chatAllowed && jobsAllowed) {
-    // Prompts-only project or member without `chat:read`/`ai:chat`: default to Job.
+    // No bot engine, or a member without `ai:chat`: default to Job.
     selected = jobAgent;
     effectiveAgentId = JOB_AGENT_ID;
   } else {
