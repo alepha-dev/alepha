@@ -138,6 +138,7 @@ import { DashboardScopeService } from "./services/DashboardScopeService.ts";
 import { DashboardSlotRegistry } from "./services/DashboardSlotRegistry.ts";
 import { DeliveryChangeRegistry } from "./services/DeliveryChangeRegistry.ts";
 import { ExportSourceRegistry } from "./services/ExportSourceRegistry.ts";
+import { ForgeGitBranchChecker } from "./services/ForgeGitBranchChecker.ts";
 import { GitBranchRegistry } from "./services/GitBranchRegistry.ts";
 import { GitHubAppService } from "./services/GitHubAppService.ts";
 import { GitHubCodeAccountBackfill } from "./services/GitHubCodeAccountBackfill.ts";
@@ -576,6 +577,7 @@ export const LoreCoreApi = $module({
     ChannelRoomRegistry,
     CommitReferenceRegistry,
     GitBranchRegistry,
+    ForgeGitBranchChecker,
     GitPushGuardRegistry,
     PullRequestCarrierRegistry,
     McpProjectScope,

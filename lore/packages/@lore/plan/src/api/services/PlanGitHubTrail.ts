@@ -14,6 +14,7 @@ import { type Quest, quests } from "../entities/quests.ts";
 import { appendPullRequests } from "../schemas/pullRequestSchema.ts";
 import { PlanCommitReferences } from "./PlanCommitReferences.ts";
 import { QuestCommitTrail } from "./QuestCommitTrail.ts";
+import { QuestLandingService } from "./QuestLandingService.ts";
 import { WorkEventSources } from "./WorkEventSources.ts";
 
 /**
@@ -52,6 +53,7 @@ export class PlanGitHubTrail {
   protected readonly identities = $repository(identities);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly commitTrail = $inject(QuestCommitTrail);
+  protected readonly landing = $inject(QuestLandingService);
 
   protected readonly onStart = $hook({
     on: "start",
@@ -215,6 +217,11 @@ export class PlanGitHubTrail {
       if (!commits) continue;
       await this.quests.updateById(quest.id, { commits });
     }
+    // Quest Flow on GitHub/GitLab (#E244, #Q5750): commits naming `#Q<n>`
+    // reaching the default branch clear `landingAt` and complete their epics.
+    await this.landing.onCommitsLanded(change.connection.projectId, [
+      ...byQuest.keys(),
+    ]);
   }
 
   /**

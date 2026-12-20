@@ -6,26 +6,28 @@ export type GitBranchUnmergedChecker = (
 ) => Promise<boolean>;
 
 /**
- * Cross-package branch-state registry (#E243, #Q5739): Build registers the
- * Lore Git implementation checking whether a branch exists and has commits
- * ahead of the repository's default branch; Plan queries it from
- * `QuestLandingService.landsOnComplete`.
+ * Cross-package branch-state registry (#E243, #Q5739, #E244, #Q5750):
+ * Build registers the Lore Git implementation and Core registers the external
+ * forge implementation (`CodeForgeProvider.compareCommits`); Plan queries it
+ * from `QuestLandingService.landsOnComplete`.
  */
 export class GitBranchRegistry {
-  protected checker?: GitBranchUnmergedChecker;
+  protected checkers: GitBranchUnmergedChecker[] = [];
 
   public register(checker: GitBranchUnmergedChecker): void {
-    if (this.checker) {
+    if (this.checkers.includes(checker)) {
       throw new AlephaError("Git branch checker already registered");
     }
-    this.checker = checker;
+    this.checkers.push(checker);
   }
 
   public async hasUnmergedBranch(
     projectId: number,
     branch: string,
   ): Promise<boolean> {
-    if (!this.checker) return false;
-    return this.checker(projectId, branch);
+    for (const checker of this.checkers) {
+      if (await checker(projectId, branch)) return true;
+    }
+    return false;
   }
 }
