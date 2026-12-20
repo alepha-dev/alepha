@@ -12,13 +12,14 @@ import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 import { Check, ChevronsUpDown, Home, LayoutGrid, Plus } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
 import { userDockAtom } from "../../atoms/userDockAtom.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import { ProjectIcon } from "../shared/ProjectIcon.tsx";
 import { useProjectCreateEntry } from "../shared/useProjectCreateEntry.ts";
+import { ProjectCardDialog } from "./ProjectCardDialog.tsx";
 import { ProjectRailCard } from "./ProjectRailCard.tsx";
 import ProjectSettingsButton from "./ProjectSettingsButton.tsx";
 import { RECENT_PROJECTS_CAP } from "./recentProjectsCap.ts";
@@ -52,8 +53,10 @@ export interface ProjectSwitcherProps {
  * One frame holding the project's icon and name, and — when two or more
  * sidebar modes are offered — the neutral frameless mode switch beneath it.
  *
- * On desktop the title row is plain content (not clickable): switching
- * projects is the rail's job there (#Q3374). On a phone, where the rail is
+ * On desktop the project's icon and name are one unstyled button opening the
+ * project card (#Q4834, back with #Q5785): switching projects is the rail's
+ * job there (#Q3374). Collapsed to the icon rail, the icon alone opens the
+ * same card. On a phone, where the rail is
  * hidden (`useIsMobile` breaks at 768px, the rail's `md`), the title row stays
  * the project dropdown trigger inside the same frame.
  *
@@ -71,6 +74,7 @@ const ProjectSwitcher = (props: ProjectSwitcherProps) => {
   const isMobile = useIsMobile();
   const { state } = useSidebar();
   const collapsed = !isMobile && state === "collapsed";
+  const [card, setCard] = useState(false);
 
   if (!project) {
     return null;
@@ -86,11 +90,30 @@ const ProjectSwitcher = (props: ProjectSwitcherProps) => {
           data-testid="project-title"
           className="flex h-10 min-w-0 items-center justify-between gap-1 px-1 group-data-[collapsible=icon]:h-8 group-data-[collapsible=icon]:w-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:overflow-hidden group-data-[collapsible=icon]:px-0"
         >
-          <ProjectRailCard
-            compact
+          {/* The trigger draws nothing of its own at rest (#Q5785): the
+              block keeps its design, and only the cursor and the focus ring
+              tell it is a button. The ring is inset: collapsed, the row is
+              the icon's size and clips anything drawn outside it. Its name
+              starts with the project's, the words on screen (WCAG 2.5.3). */}
+          <button
+            type="button"
+            data-testid="project-card-trigger"
+            aria-haspopup="dialog"
+            aria-label={tr("project.card.open", { args: [project.title] })}
+            onClick={() => setCard(true)}
+            className="focus-visible:ring-ring/50 min-w-0 cursor-pointer rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-inset"
+          >
+            <ProjectRailCard
+              compact
+              project={project}
+              title={<span className="font-semibold">{project.title}</span>}
+              subtitle={props.subtitle}
+            />
+          </button>
+          <ProjectCardDialog
             project={project}
-            title={<span className="font-semibold">{project.title}</span>}
-            subtitle={props.subtitle}
+            open={card}
+            onOpenChange={setCard}
           />
           {!collapsed && props.settingsHref && (
             <ProjectSettingsButton

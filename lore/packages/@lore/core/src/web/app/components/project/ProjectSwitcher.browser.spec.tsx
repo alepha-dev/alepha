@@ -100,6 +100,7 @@ describe("ProjectSwitcher", () => {
       settingsHref?: string;
       sidebarOpen?: boolean;
     } = {},
+    current: { permissions?: string[]; memberCount?: number } = {},
   ) => {
     setMobile(mobile);
     alepha = Alepha.create()
@@ -119,9 +120,10 @@ describe("ProjectSwitcher", () => {
       row(2, "Minorca", "2026-10-01T00:00:00.000Z"),
       row(3, "Acme"),
     ];
+    const found = projects.find((it) => it.id === currentId);
     alepha.store.set(
       currentProjectAtom,
-      projects.find((it) => it.id === currentId),
+      found ? { ...found, ...current } : undefined,
     );
     alepha.store.set(userProjectsAtom, {
       projects,
@@ -154,17 +156,49 @@ describe("ProjectSwitcher", () => {
     await screen.findByText("Acme");
   };
 
-  it("is a plain non-clickable title inside the project block on desktop (#Q5577)", async ({
+  it("opens the project card from the logo on desktop, for a viewer and an editor (#Q5785)", async ({
     expect,
   }) => {
-    await mount(1, false);
+    for (const permissions of [[], ["project:update", "quest:create"]]) {
+      await mount(1, false, [], {}, { permissions, memberCount: 4 });
 
-    const title = screen.getByTestId("project-title");
-    expect(title.textContent).toContain("Lore");
-    expect(title.tagName).toBe("DIV");
-    expect(title.hasAttribute("aria-haspopup")).toBe(false);
-    expect(screen.queryByTestId("project-switcher")).toBeNull();
-    expect(screen.queryByTestId("project-card")).toBeNull();
+      const title = screen.getByTestId("project-title");
+      expect(title.textContent).toContain("Lore");
+      // The block keeps its design: the title row itself is no button.
+      expect(title.tagName).toBe("DIV");
+      expect(screen.queryByTestId("project-switcher")).toBeNull();
+      expect(screen.queryByTestId("project-card")).toBeNull();
+
+      const trigger = screen.getByTestId("project-card-trigger");
+      expect(trigger.tagName).toBe("BUTTON");
+      expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
+      expect(trigger.getAttribute("aria-label")).toBe(
+        "Lore, open the project card",
+      );
+      expect(title.contains(trigger)).toBe(true);
+      // The logo is inside the trigger.
+      expect(trigger.contains(screen.getByTestId("project-rail-card"))).toBe(
+        true,
+      );
+
+      fireEvent.click(trigger);
+      const card = await screen.findByTestId("project-card");
+      expect(card.textContent).toContain("Lore");
+      expect(screen.getByTestId("project-card-members").textContent).toBe("4");
+      expect(screen.getByTestId("project-card-created")).toBeTruthy();
+
+      cleanup();
+      await alepha?.stop();
+      alepha = undefined;
+    }
+  });
+
+  it("opens the same card from the icon of the collapsed rail (#Q5785)", async ({
+    expect,
+  }) => {
+    await mount(1, false, [], { sidebarOpen: false });
+    fireEvent.click(screen.getByTestId("project-card-trigger"));
+    expect(await screen.findByTestId("project-card")).toBeTruthy();
   });
 
   it("renders modeSwitch inside the same project block frame on desktop and phone (#Q5577)", async ({
