@@ -31,10 +31,13 @@ export const landPullRequestsPromptTextFor = (context: {
   hasCiPipelines?: boolean;
 }): string => {
   const isLore = context.codeProvider === "lore";
+  const isGitHub = context.codeProvider === "github";
   const useLoreCi = isLore && Boolean(context.hasCiPipelines);
   const verifyBatch = useLoreCi
     ? `- Run Lore CI on \`${QuestLandingService.LANDING_BRANCH}\` inside this job's write slot: list enabled pipelines with \`ci_pipeline_list\`, invoke \`ci_run\` for each matching pipeline (with bounded \`waitSeconds <= 30\`), and poll \`ci_run_get\` / inspect failures with \`ci_job_logs\` (at most ${LANDING_WATCH_MINUTES} minutes per round) until all checks are green.`
-    : `- Run \`alepha verify\` when available (or the project's equivalent full verification suite named in AGENTS.md / CLAUDE.md) on \`${QuestLandingService.LANDING_BRANCH}\`.`;
+    : isGitHub
+      ? `- Push \`${QuestLandingService.LANDING_BRANCH}\` with \`--force-with-lease\` so remote GitHub Actions Verify runs on it, watch the run to completion (e.g. \`gh run list --branch ${QuestLandingService.LANDING_BRANCH} --limit 1\` and \`gh run watch <id>\`, or inspect failures with \`gh run view <id> --log-failed\`, at most ${LANDING_WATCH_MINUTES} minutes per round); if no remote CI workflow triggers, run \`alepha verify\` (or the verification command in AGENTS.md / CLAUDE.md).`
+      : `- Run \`alepha verify\` when available (or the project's equivalent full verification suite named in AGENTS.md / CLAUDE.md) on \`${QuestLandingService.LANDING_BRANCH}\`.`;
   const baseCheck = `- Before fixing a red, check whether it is the base branch's by reproducing the failing step on the base branch. If the base fails the same check, the fault is the base's: file its fix as a quest that is ready to be taken (\`quest_create\`, no \`draft\`, priority high), naming this landing batch, its last objective "once the check is green on the base, comment on the held landing quests that the base is fixed so Lore runs the batch again". Then record the hold with \`landing_hold\` (the project, and the reason: the check and how the base fails it), and end the run.`;
   return `Land the \`landing\` branches of the Lore project "{{project}}" (Quest Flow — no pull request): stack the branches listed under "The batch" below (or all \`landing\` epics \`e/<n>\` and loose quests \`q/<id>\`) onto the latest base branch on \`${QuestLandingService.LANDING_BRANCH}\`, verify the stacked batch once, and fast-forward the base branch once green.
 

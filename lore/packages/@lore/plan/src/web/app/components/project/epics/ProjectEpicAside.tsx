@@ -1,6 +1,6 @@
 import { Badge, Progress, cn, textLinkUnderlineClassName } from "@alepha/ui";
 import { DetailAside, type DetailAsideRow } from "@alepha/ui/shell";
-import { questFlowBranchOf } from "@lore/core/schemas";
+import { isQuestFlowProject, questFlowBranchOf } from "@lore/core/schemas";
 import {
   capabilityOption,
   currentProjectAtom,
@@ -139,27 +139,64 @@ const ProjectEpicAside = (props: ProjectEpicAsideProps) => {
       // that only reports it would leave the FK writable by nothing but MCP.
       value: <EpicReleaseControl epic={props.epic} onChange={props.onChange} />,
     },
-    ...(project?.repositoryProvider === "lore" && project.slug
-      ? [
-          {
-            label: tr("epic.aside.branch"),
-            value: (
-              <Link
-                href={
-                  `/${project.slug}/code/compare/main...${questFlowBranchOf({ kind: "epic", number: props.epic.number })}` as `/${string}`
-                }
-                className={cn(
-                  textLinkUnderlineClassName,
-                  "hover:text-foreground inline-flex items-center gap-1.5 font-mono text-xs",
-                )}
-                data-testid="epic-aside-branch"
-              >
-                <GitBranch className="size-3.5" aria-hidden />
-                {questFlowBranchOf({ kind: "epic", number: props.epic.number })}
-              </Link>
-            ),
-          },
-        ]
+    ...(isQuestFlowProject(project)
+      ? (() => {
+          const branch = questFlowBranchOf({
+            kind: "epic",
+            number: props.epic.number,
+          });
+          const externalHref =
+            project?.repositoryProvider !== "lore" && project?.repositoryUrl
+              ? `${project.repositoryUrl.replace(/\/+$/, "").replace(/\.git$/, "")}${
+                  project.repositoryProvider === "gitlab"
+                    ? "/-/compare/"
+                    : "/compare/"
+                }main...${branch}`
+              : undefined;
+          return [
+            {
+              label: tr("epic.aside.branch"),
+              value:
+                project?.repositoryProvider === "lore" && project.slug ? (
+                  <Link
+                    href={
+                      `/${project.slug}/code/compare/main...${branch}` as `/${string}`
+                    }
+                    className={cn(
+                      textLinkUnderlineClassName,
+                      "hover:text-foreground inline-flex items-center gap-1.5 font-mono text-xs",
+                    )}
+                    data-testid="epic-aside-branch"
+                  >
+                    <GitBranch className="size-3.5" aria-hidden />
+                    {branch}
+                  </Link>
+                ) : externalHref ? (
+                  <a
+                    href={externalHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={cn(
+                      textLinkUnderlineClassName,
+                      "hover:text-foreground inline-flex items-center gap-1.5 font-mono text-xs",
+                    )}
+                    data-testid="epic-aside-branch"
+                  >
+                    <GitBranch className="size-3.5" aria-hidden />
+                    {branch}
+                  </a>
+                ) : (
+                  <span
+                    className="inline-flex items-center gap-1.5 font-mono text-xs"
+                    data-testid="epic-aside-branch"
+                  >
+                    <GitBranch className="size-3.5" aria-hidden />
+                    {branch}
+                  </span>
+                ),
+            },
+          ];
+        })()
       : []),
     // What the epic shipped through (#Q3707), recorded by the agent that
     // opened it. Omitted until one is, like every other row. More than one
