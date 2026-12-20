@@ -8,6 +8,7 @@ import {
   JobSessions,
   ProjectRepositoryService,
   ForgePushWebhookService,
+  ProjectSecurityService,
 } from "@lore/core/api";
 import type { MachineJobCiStep } from "@lore/core/machine";
 import { hostJobs, machines, projects } from "@lore/core/schemas";
@@ -46,6 +47,7 @@ import { CiPipelineService } from "./CiPipelineService.ts";
 import { CiSchedulerService } from "./CiSchedulerService.ts";
 import { CodeCommitStatusService } from "./CodeCommitStatusService.ts";
 import { type GitRefCommand, GitReceivePack } from "./GitReceivePack.ts";
+import { GitRepositoryService } from "./GitRepositoryService.ts";
 
 /**
  * Orchestrates Lore CI runs and DAG progression for Lore Git repositories
@@ -75,6 +77,8 @@ export class CiOrchestratorService {
   protected readonly commitStatuses = $inject(CodeCommitStatusService);
   protected readonly pushes = $inject(ForgePushWebhookService);
   protected readonly projectRepos = $inject(ProjectRepositoryService);
+  protected readonly projectSecurity = $inject(ProjectSecurityService);
+  protected readonly gitRepos = $inject(GitRepositoryService);
   protected readonly hostJobsPort = $inject(HostJobs);
   protected readonly git = $inject(GitBackend);
   protected readonly audits = $inject(BuildAudits);
@@ -377,7 +381,7 @@ export class CiOrchestratorService {
     parentJobId: string;
     user?: UserAccountToken;
   }): Promise<CiRunDetail> {
-    const repo = await this.requireRepo(input.projectId);
+    const repo = await this.requireRepo(input.projectId, input.user);
     if (input.ref === repo.defaultBranch) {
       throw new ForbiddenError(
         `Child CI runs cannot target the default branch "${repo.defaultBranch}"`,
@@ -482,7 +486,7 @@ export class CiOrchestratorService {
     user?: UserAccountToken,
   ): Promise<CiRunDetail> {
     await this.refuseNonChatJobKey(user, "ci_dispatch");
-    const repo = await this.requireRepo(projectId);
+    const repo = await this.requireRepo(projectId, user);
     const pipeline = await this.pipelines.findOne({
       where: {
         projectId: { eq: projectId },
@@ -543,7 +547,7 @@ export class CiOrchestratorService {
     user?: UserAccountToken,
   ): Promise<CiRunDetail> {
     await this.refuseNonChatJobKey(user, "ci_cancel");
-    const repo = await this.requireRepo(projectId);
+    const repo = await this.requireRepo(projectId, user);
     const run = await this.resolveRunRow(projectId, repo.id, runRef);
     await this.cancelRunInternal(repo, run, user?.id);
     await this.audits.ci.logSuccess("cancel", {
@@ -568,7 +572,7 @@ export class CiOrchestratorService {
     user?: UserAccountToken,
   ): Promise<CiRunDetail> {
     await this.refuseNonChatJobKey(user, "ci_rerun");
-    const repo = await this.requireRepo(projectId);
+    const repo = await this.requireRepo(projectId, user);
     const original = await this.resolveRunRow(projectId, repo.id, runRef);
     const originalJobs = await this.ciJobs.findMany({
       where: { runId: { eq: original.id } },
@@ -652,7 +656,7 @@ export class CiOrchestratorService {
       ...auditActor(user),
       ...auditScope(projectId),
       resourceType: "ci",
-      resourceId: `${repo.slug}/${newRun.pipelineSlug}#${newRun.runNumber}`,
+      resourceId: `${newRun.pipelineSlug}#${newRun.runNumber}`,
       metadata: {
         runId: newRun.id,
         runNumber: newRun.runNumber,
@@ -1146,10 +1150,26 @@ export class CiOrchestratorService {
     return row;
   }
 
-  protected async requireRepo(projectId: number): Promise<CodeRepository> {
-    const repo = await this.repositories.findOne({
+  protected async requireRepo(
+    projectId: number,
+    user?: UserAccountToken,
+  ): Promise<CodeRepository> {
+    let repo: CodeRepository | undefined = await this.repositories.findOne({
       where: { projectId: { eq: projectId } },
     });
+    if (!repo) {
+      const hasBuild = await this.projectSecurity.hasCapabilityOrRefresh(
+        projectId,
+        "build",
+      );
+      const key =
+        (user
+          ? await this.jobKeys.scopeOf(user).catch(() => undefined)
+          : undefined) ?? (await this.jobKeys.current().catch(() => undefined));
+      if (hasBuild && !key) {
+        repo = await this.gitRepos.ensureDefault(projectId, user?.id);
+      }
+    }
     if (!repo) {
       throw new NotFoundError("This project has no Lore Git repository.");
     }

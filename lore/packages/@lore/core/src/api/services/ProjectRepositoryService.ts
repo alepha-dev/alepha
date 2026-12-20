@@ -503,6 +503,36 @@ export class ProjectRepositoryService {
   }
 
   /**
+   * Synchronizes a connected Lore Git `project_repositories` row when its
+   * project is renamed to `nextSlug` (#Q5730): updates `owner`, `fullPath`,
+   * and appends the previous `fullPath` to `formerNames`. Returns the updated
+   * Lore Git clone URL (`${baseUrl}/${nextSlug}.git`) so the caller can save
+   * `projects.repositoryUrl` in the same transaction.
+   */
+  async syncLoreProjectSlug(
+    projectId: number,
+    nextSlug: string,
+  ): Promise<string | undefined> {
+    const row = await this.connectionOf(projectId);
+    if (!row || row.codeProvider !== "lore") return undefined;
+    const before = row.fullPath;
+    const after = `${nextSlug}/${row.name}`;
+    const formerNames =
+      before.toLowerCase() === after.toLowerCase()
+        ? (row.formerNames ?? [])
+        : [before, ...(row.formerNames ?? []).filter((it) => it !== before)]
+            .filter((it) => it.toLowerCase() !== after.toLowerCase())
+            .slice(0, 10);
+    await this.rows.updateById(row.id, {
+      owner: nextSlug,
+      fullPath: after,
+      formerNames,
+    });
+    const base = row.baseUrl.replace(/\/+$/, "");
+    return `${base}/${nextSlug}.git`;
+  }
+
+  /**
    * Whether `owner/name` (a GitLab `fullPath`) names this row's repository,
    * now or before a rename (#Q4367).
    */
@@ -551,7 +581,10 @@ export class ProjectRepositoryService {
       if (!match) return undefined;
       const [, projectSlug, legacyRepoSlug, num] = match;
       const matchesProject =
-        projectSlug.toLowerCase() === row.owner.toLowerCase();
+        projectSlug.toLowerCase() === row.owner.toLowerCase() ||
+        (row.formerNames ?? []).some(
+          (it) => it.split("/")[0]?.toLowerCase() === projectSlug.toLowerCase(),
+        );
       if (legacyRepoSlug) {
         return this.names(row, `${projectSlug}/${legacyRepoSlug}`) ||
           matchesProject

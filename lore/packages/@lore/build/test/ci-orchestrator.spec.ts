@@ -21,6 +21,7 @@ import {
   createTestMachine,
   setTestRunners,
 } from "@lore/core/testing/machines";
+import { AuditService } from "alepha/api/audits";
 import { $repository } from "alepha/orm";
 import { afterEach, describe, it } from "vitest";
 
@@ -1270,8 +1271,41 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
 
       const targets = await orchestrator.ciRunTargetsForJobs([hostA.id]);
       expect(targets.get(hostA.id)).toEqual({ runId: detail.id });
+
+      // Rerun audit resourceId uses `${pipelineSlug}#${runNumber}` (no repo slug prefix, #Q5730).
+      const rerunAudits = await ctx.alepha
+        .inject(AuditService)
+        .find({ type: "ci", action: "rerun" });
+      expect(rerunAudits.content[0]?.resourceId).toBe(
+        `${rerun.pipelineSlug}#${rerun.runNumber}`,
+      );
     } finally {
       prState.notifyWorkflowRun = origNotify;
     }
+  });
+
+  it("lazily ensures the default Lore Git repository in CiPipelineService and CiOrchestratorService (#Q5730)", async ({
+    expect,
+  }) => {
+    ctx = await bootCiWorld();
+    const pipelines = ctx.alepha.inject(CiPipelineService);
+    const orchestrator = ctx.alepha.inject(CiOrchestratorService);
+    const gitRepos = ctx.alepha.inject(GitRepositoryService);
+
+    // Remove the existing code_repositories row to simulate a project that
+    // enabled Build before #Q5629 auto-created the default repo.
+    await gitRepos.deleteAll(ctx.projectId);
+    expect(await gitRepos.findByProject(ctx.projectId)).toBeUndefined();
+
+    // CiPipelineService.list lazily creates the default repo instead of throwing 404.
+    expect(await pipelines.list(ctx.projectId)).toEqual([]);
+    const createdByPipelines = await gitRepos.findByProject(ctx.projectId);
+    expect(createdByPipelines).toBeTruthy();
+
+    // Delete again and verify CiOrchestratorService.listRuns also lazily ensures it.
+    await gitRepos.deleteAll(ctx.projectId);
+    expect(await gitRepos.findByProject(ctx.projectId)).toBeUndefined();
+    expect(await orchestrator.listRuns(ctx.projectId, {})).toEqual([]);
+    expect(await gitRepos.findByProject(ctx.projectId)).toBeTruthy();
   });
 });

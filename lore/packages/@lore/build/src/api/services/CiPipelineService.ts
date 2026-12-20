@@ -1,4 +1,9 @@
-import { auditActor, auditScope, JobKeyService } from "@lore/core/api";
+import {
+  auditActor,
+  auditScope,
+  JobKeyService,
+  ProjectSecurityService,
+} from "@lore/core/api";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
@@ -23,6 +28,7 @@ import type { CiPipeline } from "../schemas/ciPipelineSchema.ts";
 import type { CiPipelineUpdate } from "../schemas/ciPipelineUpdateSchema.ts";
 import { BuildAudits } from "./BuildAudits.ts";
 import { CiPipelineValidator } from "./CiPipelineValidator.ts";
+import { GitRepositoryService } from "./GitRepositoryService.ts";
 
 /**
  * CRUD and starter presets for DB-defined Lore CI pipelines
@@ -36,6 +42,8 @@ export class CiPipelineService {
   protected readonly validator = $inject(CiPipelineValidator);
   protected readonly audits = $inject(BuildAudits);
   protected readonly jobKeys = $inject(JobKeyService);
+  protected readonly projectSecurity = $inject(ProjectSecurityService);
+  protected readonly gitRepos = $inject(GitRepositoryService);
 
   public static readonly PRESETS: CiPipelinePreset[] = [
     {
@@ -148,7 +156,7 @@ export class CiPipelineService {
     user?: UserAccountToken,
   ): Promise<CiPipeline> {
     await this.refuseJobKey(user);
-    const repo = await this.requireRepo(projectId);
+    const repo = await this.requireRepo(projectId, user);
     this.validator.validatePipeline({
       name: body.name,
       triggers: body.triggers,
@@ -196,7 +204,7 @@ export class CiPipelineService {
     user?: UserAccountToken,
   ): Promise<CiPipeline> {
     await this.refuseJobKey(user);
-    const repo = await this.requireRepo(projectId);
+    const repo = await this.requireRepo(projectId, user);
     const existing = await this.pipelines.findOne({
       where: {
         projectId: { eq: projectId },
@@ -241,7 +249,7 @@ export class CiPipelineService {
     user?: UserAccountToken,
   ): Promise<void> {
     await this.refuseJobKey(user);
-    const repo = await this.requireRepo(projectId);
+    const repo = await this.requireRepo(projectId, user);
     const existing = await this.pipelines.findOne({
       where: {
         projectId: { eq: projectId },
@@ -262,10 +270,26 @@ export class CiPipelineService {
     });
   }
 
-  protected async requireRepo(projectId: number): Promise<CodeRepository> {
-    const repo = await this.repositories.findOne({
+  protected async requireRepo(
+    projectId: number,
+    user?: UserAccountToken,
+  ): Promise<CodeRepository> {
+    let repo: CodeRepository | undefined = await this.repositories.findOne({
       where: { projectId: { eq: projectId } },
     });
+    if (!repo) {
+      const hasBuild = await this.projectSecurity.hasCapabilityOrRefresh(
+        projectId,
+        "build",
+      );
+      const key =
+        (user
+          ? await this.jobKeys.scopeOf(user).catch(() => undefined)
+          : undefined) ?? (await this.jobKeys.current().catch(() => undefined));
+      if (hasBuild && !key) {
+        repo = await this.gitRepos.ensureDefault(projectId, user?.id);
+      }
+    }
     if (!repo) {
       throw new NotFoundError("This project has no Lore Git repository.");
     }

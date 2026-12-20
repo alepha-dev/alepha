@@ -384,6 +384,7 @@ export class ProjectOverviewService {
     },
     user: UserAccountToken,
   ) {
+    const previousSlug = project.slug;
     if (body.title) {
       // `projectTitleSchema` trims, so no `.trim()` here.
       project.title = body.title;
@@ -471,12 +472,22 @@ export class ProjectOverviewService {
       project.repositoryUrl = next;
     }
 
-    await this.projects.save(project);
-    if (body.title && project.organizationId) {
-      await this.organizations.updateById(project.organizationId, {
-        name: body.title,
-      });
-    }
+    await this.database.transactional(async () => {
+      if (project.slug && project.slug !== previousSlug) {
+        const syncedUrl = await this.alepha
+          .inject(ProjectRepositoryService)
+          .syncLoreProjectSlug(project.id, project.slug);
+        if (syncedUrl) {
+          project.repositoryUrl = syncedUrl;
+        }
+      }
+      await this.projects.save(project);
+      if (body.title && project.organizationId) {
+        await this.organizations.updateById(project.organizationId, {
+          name: body.title,
+        });
+      }
+    });
     // Scoped, unlike `create` and `delete`. Those two are app-layer events:
     // a creation belongs to the deployment rather than to a project that
     // did not exist yet, and a deletion outlives the scope it would have

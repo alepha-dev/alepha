@@ -12,6 +12,7 @@ import {
   ProjectController,
   ProjectDeletionService,
   ProjectMergeService,
+  ProjectRepositoryService,
 } from "@lore/core/api";
 import {
   createPresetRanks,
@@ -39,6 +40,7 @@ import {
   GitRepositoryService,
   LocalGitBackend,
   LoreBuildApi,
+  LoreCodeForgeProvider,
 } from "../src/api/index.ts";
 
 const execFileAsync = promisify(execFile);
@@ -483,5 +485,94 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
     );
     expect(unauthLong.status).toBe(401);
     expect(recorder.of("security.open-write")).toHaveLength(0);
+  });
+
+  it("syncs Lore Git repositoryUrl, project_repositories, HTTP clone URL, and PR URL matching on project rename (#Q5730)", async ({
+    expect,
+  }) => {
+    const owner = await createUserWithKey();
+    const project = await createProjectWithBuild(owner.user, "Alpha Git");
+    const oldSlug = project.slug!;
+    const repos = alepha.inject(GitRepositoryService);
+    const repo = await repos.findByProject(project.id);
+    expect(repo).toBeTruthy();
+
+    const forge = alepha.inject(LoreCodeForgeProvider);
+    const projectRepos = alepha.inject(ProjectRepositoryService);
+    const repoInfo = await forge.getProjectRepository(
+      project.id,
+      { id: repo!.id },
+      { baseUrl },
+    );
+    await projectRepos.connectAccountless({
+      projectId: project.id,
+      user: owner.user,
+      provider: "lore",
+      baseUrl,
+      repository: repoInfo,
+      cloneUrl: `${baseUrl}/${oldSlug}.git`,
+    });
+
+    // Push a commit under the original slug.
+    const seedDir = join(workDir, "rename-seed");
+    await runGit(workDir, ["init", "-b", "main", seedDir]);
+    await writeFile(join(seedDir, "hello.txt"), "renamed-ok\n");
+    await runGit(seedDir, ["add", "hello.txt"]);
+    await runGit(seedDir, ["commit", "-m", "initial commit"]);
+    await runGit(seedDir, [
+      "remote",
+      "add",
+      "origin",
+      authedUrl(`${baseUrl}/${oldSlug}.git`, owner.apiKey),
+    ]);
+    await runGit(seedDir, ["push", "-u", "origin", "main"]);
+
+    // Rename the project (including passing the unchanged old repositoryUrl as Settings does).
+    const updated = await alepha
+      .inject(ProjectController)
+      .updateProjectById.fetch(
+        {
+          params: { id: project.id },
+          body: {
+            title: "Beta Git",
+            repositoryUrl: `${baseUrl}/${oldSlug}.git`,
+          },
+        },
+        { user: owner.user },
+      );
+
+    const newSlug = updated.data.slug!;
+    expect(newSlug).not.toBe(oldSlug);
+    expect(updated.data.repositoryUrl).toBe(`${baseUrl}/${newSlug}.git`);
+
+    const conn = await projectRepos.connectionOf(project.id);
+    expect(conn).toBeTruthy();
+    expect(conn!.owner).toBe(newSlug);
+    expect(conn!.fullPath).toBe(`${newSlug}/${repo!.slug}`);
+    expect(conn!.formerNames).toContain(`${oldSlug}/${repo!.slug}`);
+
+    // PR URL matching recognizes both the new slug and the former slug.
+    expect(
+      projectRepos.pullRequestNumberOf(
+        conn!,
+        `${baseUrl}/${newSlug}/code/pulls/7`,
+      ),
+    ).toBe(7);
+    expect(
+      projectRepos.pullRequestNumberOf(
+        conn!,
+        `${baseUrl}/${oldSlug}/code/pulls/7`,
+      ),
+    ).toBe(7);
+
+    // Real git clone using the synced projects.repositoryUrl succeeds.
+    const clonedDir = join(workDir, "rename-cloned");
+    await runGit(workDir, [
+      "clone",
+      authedUrl(updated.data.repositoryUrl!, owner.apiKey),
+      clonedDir,
+    ]);
+    const fileStat = await stat(join(clonedDir, "hello.txt"));
+    expect(fileStat.isFile()).toBe(true);
   });
 });
