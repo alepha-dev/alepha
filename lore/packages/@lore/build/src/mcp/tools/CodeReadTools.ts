@@ -137,7 +137,12 @@ export class CodeReadTools {
       const target = await this.target(params);
       const log = await this.browser.getCodeLog({
         params: target,
-        query: { ref: params.ref, path: params.path, page: params.page },
+        query: {
+          ref: params.ref,
+          path: params.path,
+          page: params.page,
+          limit: params.limit,
+        },
       });
       return {
         revision: log.revision,

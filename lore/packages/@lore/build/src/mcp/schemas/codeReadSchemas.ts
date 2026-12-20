@@ -60,7 +60,13 @@ export const codeLogParamsSchema = projectParamsSchema
     page: z
       .integer()
       .min(0)
-      .describe("The page, 30 commits each, from 0.")
+      .describe("The page, 30 commits each by default, from 0.")
+      .optional(),
+    limit: z
+      .integer()
+      .min(1)
+      .max(100)
+      .describe("Maximum number of commits to return (1-100). Defaults to 30.")
       .optional(),
   })
   .strict();
