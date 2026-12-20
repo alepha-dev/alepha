@@ -27,7 +27,6 @@ import { AlephaContext } from "alepha/react";
 import {
   FileText,
   FolderGit2,
-  GitPullRequest,
   PanelRightClose,
   Paperclip,
   Pencil,
@@ -63,8 +62,7 @@ export interface AssistantHarnessInspectorProps {
   onOpenReference?: (href: string) => boolean;
   /**
    * Operational `Job` session widgets ported from `ProjectJobAside`
-   * (`AgentJobStepper`, `JobUsualBar`, `ProjectJobPullRequests`,
-   * `ProjectJobLandingBatch`, #E236, #Q5600).
+   * (`AgentJobStepper`, `JobUsualBar`, #E236, #Q5600).
    */
   jobOperational?: ReactNode;
 }
@@ -129,7 +127,6 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
   const session = props.session;
   const hostJob = session?.hostJob;
   const isJobSession = session?.agent === "job" || Boolean(hostJob);
-  const jobPullRequests = hostJob?.pullRequests ?? [];
   const jobDurationMs =
     hostJob?.startedAt && hostJob?.endedAt
       ? Math.max(0, Date.parse(hostJob.endedAt) - Date.parse(hostJob.startedAt))
@@ -283,43 +280,6 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
             </InspectorSection>
 
             {props.jobOperational}
-
-            {!props.jobOperational && jobPullRequests.length > 0 && (
-              <InspectorSection title="Pull requests" separator>
-                <ul className="flex flex-col">
-                  {jobPullRequests.map((pr) => (
-                    <li key={pr.number}>
-                      <a
-                        href={pr.url}
-                        target={
-                          pr.url.startsWith("http") ? "_blank" : undefined
-                        }
-                        rel={
-                          pr.url.startsWith("http") ? "noreferrer" : undefined
-                        }
-                        data-testid="inspector-touched-pr"
-                        className="hover:bg-hover-weak -mx-1.5 flex min-h-[30px] items-center gap-2 rounded-md px-1.5 text-xs transition-colors"
-                      >
-                        <GitPullRequest
-                          className="text-muted-foreground size-3.5 shrink-0"
-                          aria-hidden="true"
-                        />
-                        <span className="shrink-0 font-mono">#{pr.number}</span>
-                        <span className="min-w-0 flex-1 truncate">
-                          {pr.title}
-                        </span>
-                        <Badge
-                          variant="outline"
-                          className="shrink-0 text-[10px]"
-                        >
-                          {pr.state}
-                        </Badge>
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </InspectorSection>
-            )}
 
             <InspectorSection title="Files" separator>
               {touched.files.length === 0 ? (

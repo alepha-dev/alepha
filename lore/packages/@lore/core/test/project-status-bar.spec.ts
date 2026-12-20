@@ -1,6 +1,7 @@
 import {
   AccountService,
   AgentJobs,
+  JobPullRequestLander,
   LoreCoreApi,
   ProjectCapabilityController,
   ProjectController,
@@ -9,12 +10,7 @@ import {
   PromptRegistry,
   QualityController,
 } from "@lore/core/api";
-import {
-  accounts,
-  machines,
-  projectRepositories,
-  pullRequests,
-} from "@lore/core/schemas";
+import { accounts, machines } from "@lore/core/schemas";
 import { Alepha, z } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -24,6 +20,8 @@ import { AlephaServer } from "alepha/server";
 import { AlephaFake, FakeProvider } from "alepha/testing/faker";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
+import { hostJobs } from "../src/api/entities/hostJobs.ts";
+
 const adminUser = { id: crypto.randomUUID(), roles: ["admin"] };
 
 const userDataSchema = z.object({
@@ -32,8 +30,7 @@ const userDataSchema = z.object({
 });
 
 class TestRows {
-  public readonly repositories = $repository(projectRepositories);
-  public readonly prs = $repository(pullRequests);
+  public readonly jobs = $repository(hostJobs);
   public readonly machines = $repository(machines);
   public readonly accounts = $repository(accounts);
 }
@@ -49,6 +46,7 @@ interface TestContext {
   machineController: ProjectMachineController;
   promptRegistry: PromptRegistry;
   agentJobs: AgentJobs;
+  lander: JobPullRequestLander;
   rows: TestRows;
   fakeProvider: FakeProvider;
 }
@@ -85,6 +83,7 @@ const setup = async (): Promise<TestContext> => {
     machineController: alepha.inject(ProjectMachineController),
     promptRegistry: alepha.inject(PromptRegistry),
     agentJobs: alepha.inject(AgentJobs),
+    lander: alepha.inject(JobPullRequestLander),
     rows: alepha.inject(TestRows),
     fakeProvider: alepha.inject(FakeProvider),
   };
@@ -131,7 +130,7 @@ describe("ProjectStatusBarController", () => {
     expect(status).toEqual({});
   });
 
-  it("returns connected repository PRs and gates canLand on prompts + host + merge policy", async ({
+  it("lists the branches waiting to land, the landing job, and gates Land now on prompts + host + merge policy (#Q5777)", async ({
     expect,
   }) => {
     const owner = await createTestUser(ctx);
@@ -142,80 +141,32 @@ describe("ProjectStatusBarController", () => {
       )
     ).data;
 
-    await ctx.rows.repositories.create({
-      projectId: project.id,
-      codeProvider: "github",
-      baseUrl: "https://github.com",
-      repositoryId: 42,
-      owner: "acme",
-      name: "app",
-      fullPath: "acme/app",
-      defaultBranch: "main",
-      installationId: 100,
-      connectedAt: new Date().toISOString(),
-      connectedBy: owner.id,
-    });
+    ctx.lander.registerQuestFlowBranchDiscoverer(async (projectId) =>
+      projectId === project.id
+        ? [
+            { kind: "epic", number: 4, branch: "e/4", title: "Status bar" },
+            { kind: "quest", number: 12, branch: "q/12", title: "Fix links" },
+          ]
+        : [],
+    );
 
-    await ctx.rows.prs.create({
-      projectId: project.id,
-      codeProvider: "github",
-      baseUrl: "https://github.com",
-      repositoryId: 42,
-      repository: "acme/app",
-      number: 12,
-      title: "Add status bar",
-      url: "https://github.com/acme/app/pull/12",
-      authorLogin: "alex",
-      headRef: "feat/status-bar",
-      baseRef: "main",
-      headSha: "aaaa1111",
-      state: "open",
-      checks: "passing",
-      review: "approved",
-    });
+    const read = async () =>
+      (
+        await ctx.statusBarController.getProjectStatusBar.fetch(
+          { params: { projectId: project.id } },
+          { user: owner },
+        )
+      ).data;
 
-    await ctx.rows.prs.create({
-      projectId: project.id,
-      codeProvider: "github",
-      baseUrl: "https://github.com",
-      repositoryId: 42,
-      repository: "acme/app",
-      number: 11,
-      title: "WIP refactor",
-      url: "https://github.com/acme/app/pull/11",
-      authorLogin: "alex",
-      headRef: "wip/refactor",
-      baseRef: "main",
-      headSha: "bbbb2222",
-      state: "draft",
-      checks: "failing",
-      review: "none",
-    });
-
-    // Without Prompts enabled, PRs show up but canLand is false.
-    const withoutPrompts = (
-      await ctx.statusBarController.getProjectStatusBar.fetch(
-        { params: { projectId: project.id } },
-        { user: owner },
-      )
-    ).data;
-
-    expect(withoutPrompts.pullRequests).toMatchObject({
-      source: "github",
-      repository: "acme/app",
-      repositoryUrl: "https://github.com/acme/app",
-      openCount: 1,
-      draftCount: 1,
-      total: 2,
-      failingCount: 1,
-      readyCount: 0,
+    // Without Prompts enabled, the branches show up but Land now does not.
+    const withoutPrompts = await read();
+    expect(withoutPrompts.landing).toEqual({
+      branches: [
+        { kind: "epic", number: 4, branch: "e/4", title: "Status bar" },
+        { kind: "quest", number: 12, branch: "q/12", title: "Fix links" },
+      ],
       canLand: false,
-      landingBusy: false,
     });
-    expect(withoutPrompts.pullRequests?.items.map((it) => it.number)).toEqual([
-      12, 11,
-    ]);
-    expect(withoutPrompts.pullRequests?.items[0]?.canLand).toBe(false);
 
     // Enable Prompts, register the land built-in and a mock agent runner choice.
     await ctx.capabilityController.setCapability.fetch(
@@ -227,8 +178,8 @@ describe("ProjectStatusBarController", () => {
     );
     ctx.promptRegistry.register({
       name: "land",
-      title: "Land pull requests",
-      description: "Land PRs",
+      title: "Land",
+      description: "Land the branches",
       args: [],
       source: "write",
       permission: "quest:update",
@@ -246,18 +197,25 @@ describe("ProjectStatusBarController", () => {
       choices: async () => [{ host: "builder-1", agent: "claude" }],
     });
 
-    const withPrompts = (
-      await ctx.statusBarController.getProjectStatusBar.fetch(
-        { params: { projectId: project.id } },
-        { user: owner },
-      )
-    ).data;
+    expect((await read()).landing?.canLand).toBe(true);
 
-    expect(withPrompts.pullRequests?.canLand).toBe(true);
-    expect(withPrompts.pullRequests?.readyCount).toBe(1);
-    expect(withPrompts.pullRequests?.items[0]?.canLand).toBe(true);
-    // Draft PRs cannot be handed to the lander.
-    expect(withPrompts.pullRequests?.items[1]?.canLand).toBe(false);
+    // A landing job in flight: shown, and Land now is off.
+    const job = await ctx.rows.jobs.create({
+      projectId: project.id,
+      kind: "agent",
+      status: "queued",
+      prompt: "land",
+      input: {
+        agent: "claude",
+        timeoutSeconds: 1800,
+        source: { mode: "write", branch: "lore/land" },
+      },
+      queuedAt: new Date().toISOString(),
+    });
+    const landing = await read();
+    expect(landing.landing?.job).toEqual({ id: job.id, status: "queued" });
+    expect(landing.landing?.canLand).toBe(false);
+    await ctx.rows.jobs.updateById(job.id, { status: "succeeded" });
 
     // Switching merge policy to "review" disables landing.
     await ctx.projectController.updateProjectById.fetch(
@@ -267,14 +225,9 @@ describe("ProjectStatusBarController", () => {
       },
       { user: owner },
     );
-
-    const underReview = (
-      await ctx.statusBarController.getProjectStatusBar.fetch(
-        { params: { projectId: project.id } },
-        { user: owner },
-      )
-    ).data;
-    expect(underReview.pullRequests?.canLand).toBe(false);
+    const underReview = await read();
+    expect(underReview.landing?.branches).toHaveLength(2);
+    expect(underReview.landing?.canLand).toBe(false);
   });
 
   it("returns default agent quota, online/offline machines, and quality coverage when configured", async ({
@@ -430,61 +383,5 @@ describe("ProjectStatusBarController", () => {
     expect(noQuality.coverage).toBeUndefined();
     expect(noQuality.machines?.total).toBe(2);
     expect(noQuality.agentQuota?.name).toBe("claude-team");
-  });
-
-  it("builds Lore Git repositoryUrl with /code so pulls links stay in-app (#Q5689)", async ({
-    expect,
-  }) => {
-    const owner = await createTestUser(ctx);
-    const project = (
-      await ctx.projectController.createProject.fetch(
-        { body: { title: "Acme" } },
-        { user: owner },
-      )
-    ).data;
-
-    await ctx.rows.repositories.create({
-      projectId: project.id,
-      codeProvider: "lore",
-      baseUrl: "https://lore.alepha.app",
-      repositoryId: 7,
-      owner: project.slug,
-      name: project.slug,
-      fullPath: `${project.slug}/${project.slug}`,
-      defaultBranch: "main",
-      connectedAt: new Date().toISOString(),
-      connectedBy: owner.id,
-    });
-
-    await ctx.rows.prs.create({
-      projectId: project.id,
-      codeProvider: "lore",
-      baseUrl: "https://lore.alepha.app",
-      repositoryId: 7,
-      repository: `${project.slug}/${project.slug}`,
-      number: 3,
-      title: "Fix status bar links",
-      url: `https://lore.alepha.app/${project.slug}/code/pulls/3`,
-      authorLogin: "owner",
-      headRef: "fix/status-bar",
-      baseRef: "main",
-      headSha: "cccc3333",
-      state: "open",
-      checks: "passing",
-      review: "none",
-    });
-
-    const status = (
-      await ctx.statusBarController.getProjectStatusBar.fetch(
-        { params: { projectId: project.id } },
-        { user: owner },
-      )
-    ).data;
-
-    expect(status.pullRequests).toMatchObject({
-      source: "lore",
-      repositoryUrl: `https://lore.alepha.app/${project.slug}/code`,
-      total: 1,
-    });
   });
 });

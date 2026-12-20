@@ -1,7 +1,5 @@
 import { type Infer, z } from "alepha";
 
-import { pullRequestStateSchema } from "./pullRequestStateSchema.ts";
-
 /**
  * Snapshot backing the desktop-only project status bar (#Q5518).
  *
@@ -12,60 +10,41 @@ import { pullRequestStateSchema } from "./pullRequestStateSchema.ts";
  */
 export const projectStatusBarSchema = z.object({
   /**
-   * Open and draft pull requests for the project's connected repository
-   * (GitHub/GitLab today, extensible for future Lore-native PRs).
-   * Omitted when the project has no connected repository.
+   * Quest Flow landing (#Q5777): the branches waiting to land, the landing
+   * job while one runs, and whether the viewer may start one now. Omitted
+   * when nothing is waiting and no landing job runs.
    */
-  pullRequests: z
+  landing: z
     .object({
-      source: z.enum(["github", "gitlab", "lore"]),
-      repository: z.string(),
-      repositoryUrl: z.string().optional(),
-      openCount: z.integer().min(0),
-      draftCount: z.integer().min(0),
-      total: z.integer().min(0),
-      failingCount: z.integer().min(0),
-      readyCount: z.integer().min(0),
-      /**
-       * Whether the viewer may trigger the `land` workflow from
-       * this bar: `machine:read`, `prompts` capability on, the built-in prompt
-       * registered, a ready Agent host, a landing-capable forge, and a merge
-       * policy other than `review`.
-       */
-      canLand: z.boolean(),
-      /**
-       * True while a non-held landing batch is already in flight.
-       */
-      landingBusy: z.boolean(),
-      landingPrNumber: z.integer().optional(),
-      landingPrUrl: z.string().optional(),
-      items: z.array(
-        pullRequestStateSchema.extend({
+      branches: z.array(
+        z.object({
+          kind: z.enum(["epic", "quest"]),
           /**
-           * Whether this specific pull request can be handed to the lander.
+           * The epic's number or the quest's per-project id.
            */
-          canLand: z.boolean(),
-          /**
-           * Whether the viewer can launch `fix-pr` on this pull request
-           * (#Q5545): open, targets the default branch, in conflict / failing /
-           * skipped, and neither from a fork nor modifying workflows.
-           */
-          canFix: z.boolean().optional(),
-          /**
-           * Why Fix PR is disabled on a qualifying pull request (#Q5545).
-           */
-          fixDisabledReason: z.enum(["workflows", "fork"]).optional(),
-          /**
-           * Active `fix-pr` job currently queued or running on this pull
-           * request (#Q5545).
-           */
-          fixJobId: z.uuid().optional(),
-          /**
-           * Backing `Job` Agent Session room for `fixJobId` (#E236, #Q5600).
-           */
-          fixJobSessionRoomId: z.string().optional(),
+          number: z.integer().min(1),
+          branch: z.string(),
+          title: z.string(),
         }),
       ),
+      /**
+       * The `land` job, queued or running. Shown to members with
+       * `machine:read` only.
+       */
+      job: z
+        .object({
+          id: z.uuid(),
+          status: z.enum(["queued", "running"]),
+          sessionRoomId: z.string().optional(),
+        })
+        .optional(),
+      /**
+       * Whether the viewer may start `land` now: `machine:read`, the
+       * `prompts` capability on, the built-in prompt registered, a merge
+       * policy other than `review`, a ready Agent host, branches waiting and
+       * no landing job running.
+       */
+      canLand: z.boolean(),
     })
     .optional(),
 

@@ -5,26 +5,17 @@ import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 
 import JobUsualBar from "./JobUsualBar.tsx";
-import ProjectJobLandingBatch from "./ProjectJobLandingBatch.tsx";
-import ProjectJobPullRequests from "./ProjectJobPullRequests.tsx";
 
 export interface JobSessionOperationalSectionProps {
   job: HostJobResource;
   projectSlug: string;
-  /**
-   * Pull request number from `?land=<number>`: opens its Land the PR dialog
-   * automatically when the `Job` session loads (#E236 Review Decision 3).
-   */
-  land?: number;
 }
 
 /**
  * Operational rail widgets ported from `ProjectJobAside` into
  * `AssistantHarnessInspector` for `Job` Agent Sessions (#E236 Review Decision 3,
  * #Q5600): live step progress (`AgentJobStepper`), usual runtime bar
- * (`JobUsualBar`), pull-request landing & fixing controls
- * (`ProjectJobPullRequests` + `?land=<number>`), landing batch summary
- * (`ProjectJobLandingBatch`), and queued-machines link.
+ * (`JobUsualBar`), queued-machines link and exit code.
  */
 const JobSessionOperationalSection = (
   props: JobSessionOperationalSectionProps,
@@ -37,12 +28,10 @@ const JobSessionOperationalSection = (
       job.status === "running" &&
       Boolean(job.usual) &&
       Boolean(job.startedAt));
-  const hasPrs = Boolean(job.pullRequests?.length);
-  const hasBatch = Boolean(job.landingBatch);
   const isQueued = job.status === "queued";
   const failedExit = job.exitCode !== undefined && job.exitCode !== 0;
 
-  if (!hasProgress && !hasPrs && !hasBatch && !isQueued && !failedExit) {
+  if (!hasProgress && !isQueued && !failedExit) {
     return null;
   }
 
@@ -83,26 +72,6 @@ const JobSessionOperationalSection = (
             >
               {tr("jobs.machines.couldRun")}
             </Link>
-          </div>
-        </InspectorSection>
-      )}
-
-      {hasPrs && (
-        <InspectorSection title={tr("jobs.field.pullRequest")} separator>
-          <div className="py-1">
-            <ProjectJobPullRequests
-              job={job}
-              projectSlug={props.projectSlug}
-              {...(props.land ? { land: props.land } : {})}
-            />
-          </div>
-        </InspectorSection>
-      )}
-
-      {hasBatch && job.landingBatch && (
-        <InspectorSection title={tr("jobs.field.landingBatch")} separator>
-          <div className="py-1">
-            <ProjectJobLandingBatch batch={job.landingBatch} />
           </div>
         </InspectorSection>
       )}

@@ -457,5 +457,4 @@ export default {
     "Which use cases does no epic cover?",
   "assistant.suggest.requirements.stale":
     "Which runs are stale and need playing again?",
-  "requirements.rail.pullRequest": "Covered requirements",
 } as const;

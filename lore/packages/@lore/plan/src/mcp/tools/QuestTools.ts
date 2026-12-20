@@ -33,10 +33,7 @@ import { QuestDraftService } from "../../api/services/QuestDraftService.ts";
 import { QuestQueryService } from "../../api/services/QuestQueryService.ts";
 import { QuestResourceMapper } from "../../api/services/QuestResourceMapper.ts";
 import { QuestUsageService } from "../../api/services/QuestUsageService.ts";
-import {
-  pullRequestBodyOf,
-  pullRequestRefsOf,
-} from "../schemas/pullRequestSchemas.ts";
+import { pullRequestRefsOf } from "../schemas/pullRequestSchemas.ts";
 // Same helper the UI labels a user with, so a name reads identically over
 // MCP and on the page. Precedent for reaching across: `FolioAttachmentService`
 // imports `folioAssetPath` from the same tree. It is a pure function with no
@@ -54,8 +51,6 @@ import {
   questUsageAddParamsSchema,
   questUsageAddResultSchema,
   questCommitAddResultSchema,
-  questPullRequestAddParamsSchema,
-  questPullRequestAddResultSchema,
   questCompleteParamsSchema,
   questCompleteResultSchema,
   questCreateParamsSchema,
@@ -1232,39 +1227,6 @@ export class QuestTools {
         shortId: quest.shortId,
         entry: shown,
         total: usage.total,
-      };
-    },
-  });
-
-  /**
-   * Record a pull request a quest shipped through (#Q3707).
-   */
-  quest_pull_request_add = $tool({
-    description:
-      "Record a pull request against a quest, so the pull request a quest shipped through is a field on the quest rather than a link buried in its discussion. Use it when you open the pull request, and pass its number and title too. " +
-      "For a quest in an epic, record the epic's one pull request with `epic_pull_request_add` instead: every quest of the epic with none of its own shows it. A run of loose quests landing as one pull request records it on each of its quests. " +
-      "Deduped on the URL, so recording the same pull request twice is a no-op. Allowed on completed quests. For a project connected to GitHub, a pull request naming the quest or epic attaches itself, and epic_get and quest_get return its state (open, draft, merged, closed, checks, review) beside the record.",
-    title: "Record a pull request on a quest",
-    annotations: {
-      readOnlyHint: false,
-      destructiveHint: false,
-      idempotentHint: true,
-    },
-    schema: {
-      params: questPullRequestAddParamsSchema,
-      result: questPullRequestAddResultSchema,
-    },
-    handler: async ({ params }) => {
-      const id = await this.resolveQuestId(params);
-      const quest = await this.questController.addQuestPullRequest({
-        params: { id },
-        body: pullRequestBodyOf(params),
-      });
-
-      return {
-        id: quest.id,
-        shortId: quest.shortId,
-        pullRequests: pullRequestRefsOf(quest.pullRequests),
       };
     },
   });

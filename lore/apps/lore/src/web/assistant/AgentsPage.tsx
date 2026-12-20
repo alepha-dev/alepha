@@ -60,10 +60,6 @@ const AgentsPage = (props: AgentsPageProps) => {
   const queryClient = useQueryClient();
   const memberFeedHub = useInject(MemberFeedHub);
 
-  const landAsked = Number(router.query?.land);
-  const land =
-    Number.isInteger(landAsked) && landAsked > 0 ? landAsked : undefined;
-
   const routeName = state.name ?? "";
   const urlConversationId = state.params.conversationId as string | undefined;
   const projectId = runtime?.project.id ?? 0;
@@ -437,18 +433,6 @@ const AgentsPage = (props: AgentsPageProps) => {
     };
   }, [isJobSession, primaryHostJobId, sessionJobStatus, queryClient]);
 
-  // Auto-open the inspector when `?land=<number>` asks to open Land the PR (#Q5600).
-  const autoOpenedLandRef = useRef<number | undefined>(undefined);
-  useEffect(() => {
-    const rt = runtimeRef.current;
-    if (!rt || !isJobSession || !land) return;
-    if (autoOpenedLandRef.current === land) return;
-    autoOpenedLandRef.current = land;
-    if (!rt.inspectorOpen) {
-      rt.setInspectorOpen(true);
-    }
-  }, [hasRuntime, isJobSession, land]);
-
   if (!runtime || !runtime.available) {
     return null;
   }
@@ -574,7 +558,6 @@ const AgentsPage = (props: AgentsPageProps) => {
               <JobSessionOperationalSection
                 job={hostJobDetail}
                 projectSlug={projectSlug}
-                {...(land ? { land } : {})}
               />
             ) : undefined
           }

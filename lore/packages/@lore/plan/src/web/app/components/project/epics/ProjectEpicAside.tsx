@@ -15,7 +15,7 @@ import { GitBranch } from "lucide-react";
 import type { QuestUsageController } from "../../../../../api/controllers/QuestUsageController.ts";
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
-import PullRequestLinks from "../../shared/PullRequestLinks.tsx";
+import PastPullRequestLinks from "../../shared/PastPullRequestLinks.tsx";
 import QuestUsageTotalLine from "../quest/QuestUsageTotalLine.tsx";
 import EpicReleaseControl from "./EpicReleaseControl.tsx";
 import { epicBlockedBy, epicStatusChip } from "./epicStatus.ts";
@@ -198,19 +198,17 @@ const ProjectEpicAside = (props: ProjectEpicAsideProps) => {
           ];
         })()
       : []),
-    // What the epic shipped through (#Q3707), recorded by the agent that
-    // opened it. Omitted until one is, like every other row. More than one
-    // reads as the quest rail's does (#Q5190): one line, `+N`, a card.
-    ...(props.epic.pullRequests?.length
+    // The pull requests a completed epic shipped through before Quest Flow
+    // (#E246): read-only history, shown once the epic is completed.
+    ...(props.epic.status === "completed" && props.epic.pullRequests?.length
       ? [
           {
             label: tr("epic.aside.pullRequests"),
             value: (
               <span className="text-sm">
-                <PullRequestLinks
+                <PastPullRequestLinks
                   pullRequests={props.epic.pullRequests}
                   align="start"
-                  collapse
                 />
               </span>
             ),

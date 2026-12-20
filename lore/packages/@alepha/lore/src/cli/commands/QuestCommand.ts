@@ -14,12 +14,7 @@ import { FileSystemProvider } from "alepha/system";
 
 import { SessionUsageReader } from "../../usage/index.ts";
 import { $projectFlag } from "../schemas/projectFlag.ts";
-import {
-  pullRequestBodyOf,
-  pullRequestFlags,
-  pullRequestLabelOf,
-  pullRequestLineOf,
-} from "../schemas/pullRequestFlags.ts";
+import { pullRequestLineOf } from "../schemas/pullRequestLine.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
@@ -1372,46 +1367,6 @@ export class QuestCommand {
     },
   });
 
-  public readonly pullRequestAdd = $command({
-    name: "add",
-    description:
-      "Record a pull request against a quest, completed ones included. A quest in an epic shows the epic's instead",
-    args: QuestCommand.REF_ARG,
-    use: [$projectFlag()],
-    flags: z.object({
-      ...pullRequestFlags,
-      ...LoreOutput.FLAGS,
-    }),
-    handler: async ({ args, flags, print }) => {
-      const shortId = this.refs.quest(args);
-      const { projectId } = await this.projects.named(flags.project);
-
-      const quest = await this.questApi.getQuestByShortId({
-        params: { projectId, shortId },
-      });
-      const updated = await this.questApi.addQuestPullRequest({
-        params: { id: quest.id },
-        body: pullRequestBodyOf(flags),
-      });
-
-      this.render.written(
-        print,
-        flags.output,
-        updated,
-        `Recorded ${pullRequestLabelOf(flags)} on Q${quest.shortId}`,
-      );
-    },
-  });
-
-  public readonly pullRequest = $command({
-    name: "pull-request",
-    description: "What a quest shipped through: record a pull request",
-    children: [this.pullRequestAdd],
-    handler: async ({ help }) => {
-      help();
-    },
-  });
-
   public readonly hold = $command({
     name: "hold",
     description: "Put a quest on hold: it is blocked on something outside it",
@@ -1871,7 +1826,6 @@ export class QuestCommand {
       this.objective,
       this.comment,
       this.commit,
-      this.pullRequest,
       this.usage,
       this.hold,
       this.unhold,

@@ -9,11 +9,6 @@ import { z } from "alepha";
 import { questUsageEntrySchema } from "../../api/schemas/questUsageEntrySchema.ts";
 import { questUsageInputSchema } from "../../api/schemas/questUsageInputSchema.ts";
 import { questUsageTotalSchema } from "../../api/schemas/questUsageTotalSchema.ts";
-import {
-  pullRequestParamsShape,
-  pullRequestRefSchema,
-} from "./pullRequestSchemas.ts";
-
 /**
  * One row of a quest's discussion, as MCP hands it out.
  *
@@ -105,16 +100,6 @@ export const questUsageAddResultSchema = z.object({
   shortId: z.integer(),
   entry: questUsageEntrySchema,
   total: questUsageTotalSchema,
-});
-
-export const questPullRequestAddParamsSchema = entityRefSchema.extend(
-  pullRequestParamsShape,
-);
-
-export const questPullRequestAddResultSchema = z.object({
-  id: z.integer(),
-  shortId: z.integer(),
-  pullRequests: z.array(pullRequestRefSchema),
 });
 
 export const questAttachmentGetParamsSchema = entityRefSchema.extend({

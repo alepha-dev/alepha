@@ -105,6 +105,17 @@ export interface LandNowOutcome {
 }
 
 /**
+ * A branch waiting to land in Quest Flow (#Q5777): an epic's `e/<n>` or a
+ * loose quest's `q/<id>`, with the number and title the status bar links.
+ */
+export interface QuestFlowLandingBranch {
+  kind: "epic" | "quest";
+  number: number;
+  branch: string;
+  title: string;
+}
+
+/**
  * Lore lands the pull requests its agent jobs open (#Q4690), one batch at a
  * time (#Q5101, epic #E211): jobs never merge.
  *
@@ -288,7 +299,7 @@ export class JobPullRequestLander {
 
   protected questFlowBranchDiscoverer?: (
     projectId: number,
-  ) => Promise<ReadonlyArray<{ branch: string }>>;
+  ) => Promise<ReadonlyArray<QuestFlowLandingBranch>>;
 
   /**
    * Registers Plan's Quest Flow branch discoverer (#E243, #Q5740) so Lander
@@ -298,9 +309,52 @@ export class JobPullRequestLander {
   public registerQuestFlowBranchDiscoverer(
     discoverer: (
       projectId: number,
-    ) => Promise<ReadonlyArray<{ branch: string }>>,
+    ) => Promise<ReadonlyArray<QuestFlowLandingBranch>>,
   ): void {
     this.questFlowBranchDiscoverer = discoverer;
+  }
+
+  /**
+   * The project's branches waiting to land (#Q5777): `e/<n>` of its landing
+   * epics and `q/<id>` of its landing loose quests, as Plan finds them.
+   */
+  public async landingBranches(
+    projectId: number,
+  ): Promise<QuestFlowLandingBranch[]> {
+    if (!this.questFlowBranchDiscoverer) return [];
+    return [...(await this.questFlowBranchDiscoverer(projectId))];
+  }
+
+  /**
+   * The project's landing job while one is queued or running (#Q5777): the
+   * `land` job on {@link LANDING_BRANCH}, or one on a landing batch.
+   */
+  public async activeLandingJob(
+    projectId: number,
+  ): Promise<{ id: string; status: "queued" | "running" } | undefined> {
+    const active = await this.jobs.findMany({
+      where: {
+        projectId: { eq: projectId },
+        status: { inArray: ["queued", "running"] },
+      },
+      limit: 50,
+    });
+    const job = active.find((it) => this.isLandingJob(it));
+    if (!job) return undefined;
+    return {
+      id: job.id,
+      status: job.status === "running" ? "running" : "queued",
+    };
+  }
+
+  protected isLandingJob(job: {
+    input: { source?: { branch?: string } };
+    subjectType?: string | null;
+  }): boolean {
+    return (
+      job.input.source?.branch === JobPullRequestLander.LANDING_BRANCH ||
+      job.subjectType === JobPullRequestLander.LANDING_SUBJECT
+    );
   }
 
   protected async hasQuestFlowLandingBranches(
@@ -1801,12 +1855,9 @@ export class JobPullRequestLander {
       },
       limit: 50,
     });
-    const alreadyLanding = activeJobs.some(
-      (job) =>
-        job.input.source?.branch === JobPullRequestLander.LANDING_BRANCH ||
-        job.subjectType === JobPullRequestLander.LANDING_SUBJECT,
-    );
-    if (alreadyLanding) return { outcome: "nothing" };
+    if (activeJobs.some((job) => this.isLandingJob(job))) {
+      return { outcome: "nothing" };
+    }
     const startedBy = options.startedBy ?? (await this.ownerOf(projectId));
     if (!startedBy) return { outcome: "nothing" };
     try {

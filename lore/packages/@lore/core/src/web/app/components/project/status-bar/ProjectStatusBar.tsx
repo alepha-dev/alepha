@@ -10,8 +10,8 @@ import { MemberFeedHub } from "../../../services/MemberFeedHub.ts";
 import { useMemberFeed } from "../../shared/useMemberFeed.ts";
 import StatusBarAgentQuota from "./StatusBarAgentQuota.tsx";
 import StatusBarCoverage from "./StatusBarCoverage.tsx";
+import StatusBarLanding from "./StatusBarLanding.tsx";
 import StatusBarMachines from "./StatusBarMachines.tsx";
-import StatusBarPullRequests from "./StatusBarPullRequests.tsx";
 
 /**
  * Desktop-only VS Code-style project status bar (#Q5518): full-bleed 26px
@@ -79,15 +79,13 @@ const ProjectStatusBar = () => {
   const data = status.data;
 
   // Interleave core left segments with registered left segments by numeric
-  // order (#Q5581): pull-requests (10), prompt-jobs (20), agent-quota (30),
+  // order (#Q5581): landing (10), prompt-jobs (20), agent-quota (30),
   // machines (40). Core segments keep sharing `getProjectStatusBar` data.
   const leftSegments = [
     {
-      key: "pull-requests",
+      key: "landing",
       order: 10,
-      node: (
-        <StatusBarPullRequests key="pull-requests" data={data?.pullRequests} />
-      ),
+      node: <StatusBarLanding key="landing" data={data?.landing} />,
     },
     {
       key: "agent-quota",

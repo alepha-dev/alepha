@@ -269,7 +269,7 @@ export const questGetResultSchema = z.object({
   pullRequests: z
     .array(pullRequestRefSchema)
     .describe(
-      "The pull requests recorded on this quest itself, with `quest_pull_request_add`. Usually empty for a quest in an epic, whose pull request is recorded on the epic: see `epicPullRequests`.",
+      "The pull requests this quest shipped through before Quest Flow: read-only history, never written any more. Usually empty for a quest in an epic, whose pull request was recorded on the epic: see `epicPullRequests`.",
     ),
   epicPullRequests: z
     .array(pullRequestRefSchema)

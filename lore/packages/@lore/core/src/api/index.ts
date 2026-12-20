@@ -1276,6 +1276,7 @@ export {
   type JobPullRequestLanding,
   type LandablePullRequest,
   type LandNowOutcome,
+  type QuestFlowLandingBranch,
 } from "./services/JobPullRequestLander.ts";
 export { HostsMetric } from "./services/HostsMetric.ts";
 export { HostStatsMetric } from "./services/HostStatsMetric.ts";

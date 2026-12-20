@@ -100,8 +100,13 @@ export class QuestLandingService {
       this.batches.registerCarriers((projectId, urls) =>
         this.carriersOf(projectId, urls),
       );
-      this.lander.registerQuestFlowBranchDiscoverer((projectId) =>
-        this.discoverLandingBranches(projectId),
+      this.lander.registerQuestFlowBranchDiscoverer(async (projectId) =>
+        (await this.discoverLandingBranches(projectId)).map((it) => ({
+          kind: it.kind,
+          number: it.kind === "epic" ? it.number : it.shortId,
+          branch: it.branch,
+          title: it.title,
+        })),
       );
       this.batches.onEnd((end) => this.onBatchEnd(end));
       this.states.onPullRequest(async (change) => {

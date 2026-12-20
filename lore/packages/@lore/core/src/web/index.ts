@@ -40,7 +40,6 @@ import { MemberFeedHub } from "./app/services/MemberFeedHub.ts";
 import { StackTraceParser } from "./app/services/StackTraceParser.ts";
 import { ThemesProvider } from "./app/services/ThemesProvider.ts";
 import { MachineShell } from "./app/shell/MachineShell.ts";
-import { PullRequestShell } from "./app/shell/PullRequestShell.ts";
 import { QualityShell } from "./app/shell/QualityShell.ts";
 import type coreEn from "./locales/en.ts";
 
@@ -127,7 +126,6 @@ export const LoreCoreWeb = $module({
     // The console's crumb and the delete blocker, not pages.
     alepha.inject(MachineShell);
     // Pull request typed references (`#PR<number>`, #Q5696).
-    alepha.inject(PullRequestShell);
     // Quality, a part of Reports since Build went (#Q4217): its tab, its
     // settings page and its tiles.
     alepha.with(QualityRouter);
@@ -165,7 +163,6 @@ export { $pageProject, $pageProjectSettings } from "./app/$pageProject.ts";
 export { CoreRouter } from "./app/CoreRouter.ts";
 export { HostRouter } from "./app/HostRouter.ts";
 export { MachineShell } from "./app/shell/MachineShell.ts";
-export { PullRequestShell } from "./app/shell/PullRequestShell.ts";
 export { default as MachineModuleBadge } from "./app/components/machine/MachineModuleBadge.tsx";
 export { QualityRouter } from "./app/QualityRouter.ts";
 export { QualityShell } from "./app/shell/QualityShell.ts";

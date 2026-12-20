@@ -5,12 +5,7 @@ import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 
 import { $projectFlag } from "../schemas/projectFlag.ts";
-import {
-  pullRequestBodyOf,
-  pullRequestFlags,
-  pullRequestLabelOf,
-  pullRequestLineOf,
-} from "../schemas/pullRequestFlags.ts";
+import { pullRequestLineOf } from "../schemas/pullRequestLine.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
@@ -363,46 +358,6 @@ export class EpicCommand {
     },
   });
 
-  public readonly pullRequestAdd = $command({
-    name: "add",
-    description:
-      "Record a pull request against an epic, in any status: every quest of the epic with none of its own shows it",
-    args: EpicCommand.REF_ARG,
-    use: [$projectFlag()],
-    flags: z.object({
-      ...pullRequestFlags,
-      ...LoreOutput.FLAGS,
-    }),
-    handler: async ({ args, flags, print }) => {
-      const number = this.refs.epic(args);
-      const { projectId } = await this.projects.named(flags.project);
-
-      const target = await this.epicApi.getEpicByNumber({
-        params: { projectId, number },
-      });
-      const updated = await this.epicApi.addEpicPullRequest({
-        params: { id: target.id },
-        body: pullRequestBodyOf(flags),
-      });
-
-      this.render.written(
-        print,
-        flags.output,
-        updated,
-        `Recorded ${pullRequestLabelOf(flags)} on E${number}`,
-      );
-    },
-  });
-
-  public readonly pullRequest = $command({
-    name: "pull-request",
-    description: "What an epic shipped through: record a pull request",
-    children: [this.pullRequestAdd],
-    handler: async ({ help }) => {
-      help();
-    },
-  });
-
   /**
    * `lore epic set status`, named by the rule the help teaches:
    * `epic_set_status` is `lore epic set status`. Declared after its child.
@@ -701,7 +656,6 @@ export class EpicCommand {
       this.unshelve,
       this.delete,
       this.review,
-      this.pullRequest,
       this.export,
     ],
     handler: async ({ help }) => {

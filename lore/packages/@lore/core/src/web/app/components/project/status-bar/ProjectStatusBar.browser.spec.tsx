@@ -27,8 +27,6 @@ import ProjectStatusBarButton from "./ProjectStatusBarButton.tsx";
 
 const apiState = {
   payload: {} as ProjectStatusBarData,
-  landedNumbers: [] as number[],
-  fixedNumbers: [] as number[],
   landNowCalls: 0,
 };
 
@@ -36,27 +34,10 @@ class FakeLinkProvider extends LinkProvider {
   override client(): any {
     return virtualClientFake({
       getProjectStatusBar: async () => apiState.payload,
-      landProjectPullRequest: async (input: {
-        params: { projectId: number; number: number };
-      }) => {
-        apiState.landedNumbers.push(input.params.number);
-        return {
-          outcome: "started",
-          jobId: "00000000-0000-0000-0000-000000000001",
-        };
-      },
-      fixProjectPullRequest: async (input: {
-        params: { projectId: number; number: number };
-      }) => {
-        apiState.fixedNumbers.push(input.params.number);
-        return {
-          jobId: "00000000-0000-0000-0000-000000000003",
-        };
-      },
       landNow: async () => {
         apiState.landNowCalls++;
         return {
-          outcome: "started",
+          outcome: "landing",
           jobId: "00000000-0000-0000-0000-000000000002",
         };
       },
@@ -84,8 +65,6 @@ describe("ProjectStatusBar", () => {
     await alepha?.stop();
     alepha = undefined;
     apiState.payload = {};
-    apiState.landedNumbers = [];
-    apiState.fixedNumbers = [];
     apiState.landNowCalls = 0;
   });
 
@@ -145,47 +124,16 @@ describe("ProjectStatusBar", () => {
     );
   };
 
-  it("renders PRs (with Land actions), agent quota, machines, coverage, and registered segments", async ({
+  it("renders landing branches (with Land now), agent quota, machines, coverage, and registered segments", async ({
     expect,
   }) => {
     apiState.payload = {
-      pullRequests: {
-        source: "github",
-        repository: "acme/app",
-        repositoryUrl: "https://github.com/acme/app",
-        openCount: 2,
-        draftCount: 0,
-        total: 2,
-        failingCount: 1,
-        readyCount: 1,
-        canLand: true,
-        landingBusy: false,
-        items: [
-          {
-            number: 42,
-            title: "Ship feature",
-            url: "https://github.com/acme/app/pull/42",
-            state: "open",
-            checks: "passing",
-            review: "approved",
-            headRef: "feat/ship",
-            baseRef: "main",
-            authorLogin: "alex",
-            canLand: true,
-          },
-          {
-            number: 41,
-            title: "Fix lint",
-            url: "https://github.com/acme/app/pull/41",
-            state: "open",
-            checks: "failing",
-            review: "none",
-            headRef: "fix/lint",
-            baseRef: "main",
-            authorLogin: "sam",
-            canLand: true,
-          },
+      landing: {
+        branches: [
+          { kind: "epic", number: 4, branch: "e/4", title: "Status bar" },
+          { kind: "quest", number: 12, branch: "q/12", title: "Fix links" },
         ],
+        canLand: true,
       },
       agentQuota: {
         name: "claude-team",
@@ -242,13 +190,10 @@ describe("ProjectStatusBar", () => {
     await mount({ registerRelease: true });
 
     await waitFor(() => {
-      expect(screen.getByTestId("status-bar-prs").textContent).toContain(
-        "2 PRs",
+      expect(screen.getByTestId("status-bar-landing").textContent).toContain(
+        "2 to land",
       );
     });
-    expect(screen.getByTestId("status-bar-prs").textContent).toContain(
-      "1 failing",
-    );
     expect(screen.getByTestId("status-bar-quota").textContent).toContain("42%");
     expect(screen.getByTestId("status-bar-machines").textContent).toContain(
       "2/3",
@@ -260,20 +205,32 @@ describe("ProjectStatusBar", () => {
       screen.getByTestId("status-bar-custom-release").textContent,
     ).toContain("v1.2.0");
 
-    // Open PR popover and click Land on PR #42.
-    fireEvent.click(screen.getByTestId("status-bar-prs"));
+    // Open the landing popover: each branch links to its epic or quest, and
+    // Land now starts the landing job.
+    fireEvent.click(screen.getByTestId("status-bar-landing"));
     await waitFor(() => {
-      expect(screen.getByTestId("status-bar-prs-popover")).toBeTruthy();
+      expect(screen.getByTestId("status-bar-landing-popover")).toBeTruthy();
     });
     expect(
       screen
-        .getByTestId("status-bar-prs-popover")
+        .getByTestId("status-bar-landing-popover")
         .querySelector('[data-slot="popover-arrow"]'),
     ).toBeTruthy();
-    expect(screen.getByTestId("status-bar-prs-land-now")).toBeTruthy();
-    fireEvent.click(screen.getByTestId("status-bar-pr-land-42"));
+    expect(
+      screen
+        .getByTestId("status-bar-landing-e/4")
+        .querySelector("a")
+        ?.getAttribute("href"),
+    ).toBe("/acme/epics/4");
+    expect(
+      screen
+        .getByTestId("status-bar-landing-q/12")
+        .querySelector("a")
+        ?.getAttribute("href"),
+    ).toBe("/acme/quests/12");
+    fireEvent.click(screen.getByTestId("status-bar-landing-now"));
     await waitFor(() => {
-      expect(apiState.landedNumbers).toEqual([42]);
+      expect(apiState.landNowCalls).toBe(1);
     });
 
     // Open Machines popover.
@@ -304,156 +261,38 @@ describe("ProjectStatusBar", () => {
     ).toContain("200/200 tests passed");
   });
 
-  it("hides Land controls when canLand is false", async ({ expect }) => {
-    apiState.payload = {
-      pullRequests: {
-        source: "github",
-        repository: "acme/app",
-        openCount: 1,
-        draftCount: 0,
-        total: 1,
-        failingCount: 0,
-        readyCount: 0,
-        canLand: false,
-        landingBusy: false,
-        items: [
-          {
-            number: 9,
-            title: "Docs update",
-            url: "https://github.com/acme/app/pull/9",
-            state: "open",
-            checks: "passing",
-            review: "none",
-            headRef: "docs",
-            baseRef: "main",
-            canLand: false,
-          },
-        ],
-      },
-    };
-
-    await mount();
-
-    await waitFor(() => {
-      expect(screen.getByTestId("status-bar-prs")).toBeTruthy();
-    });
-    fireEvent.click(screen.getByTestId("status-bar-prs"));
-    await waitFor(() => {
-      expect(screen.getByTestId("status-bar-prs-popover")).toBeTruthy();
-    });
-    expect(screen.queryByTestId("status-bar-prs-land-now")).toBeNull();
-    expect(screen.queryByTestId("status-bar-pr-land-9")).toBeNull();
-  });
-
-  it("renders Fix PR action, active-job link, and disabled reasons in the PR popover (#Q5545)", async ({
+  it("hides Land now when canLand is false, and links the running landing job (#Q5777)", async ({
     expect,
   }) => {
-    const activeJobId = "00000000-0000-0000-0000-000000000099";
     apiState.payload = {
-      pullRequests: {
-        source: "github",
-        repository: "acme/app",
-        openCount: 4,
-        draftCount: 0,
-        total: 4,
-        failingCount: 3,
-        readyCount: 0,
-        canLand: true,
-        landingBusy: false,
-        items: [
-          {
-            number: 51,
-            title: "Conflicting skipped PR",
-            url: "https://github.com/acme/app/pull/51",
-            state: "open",
-            checks: "failing",
-            review: "none",
-            headRef: "lore/q51",
-            baseRef: "main",
-            mergeableState: "dirty",
-            skipped: true,
-            canLand: true,
-            canFix: true,
-          },
-          {
-            number: 52,
-            title: "Active fix-pr job",
-            url: "https://github.com/acme/app/pull/52",
-            state: "open",
-            checks: "failing",
-            review: "none",
-            headRef: "lore/q52",
-            baseRef: "main",
-            canLand: true,
-            fixJobId: activeJobId,
-          },
-          {
-            number: 53,
-            title: "Workflow change",
-            url: "https://github.com/acme/app/pull/53",
-            state: "open",
-            checks: "failing",
-            review: "none",
-            headRef: "feat/ci",
-            baseRef: "main",
-            workflows: true,
-            canLand: false,
-            fixDisabledReason: "workflows",
-          },
-          {
-            number: 54,
-            title: "External fork PR",
-            url: "https://github.com/acme/app/pull/54",
-            state: "open",
-            checks: "passing",
-            review: "none",
-            headRef: "bob:fix",
-            baseRef: "main",
-            mergeableState: "dirty",
-            canLand: false,
-            fixDisabledReason: "fork",
-          },
+      landing: {
+        branches: [
+          { kind: "quest", number: 9, branch: "q/9", title: "Small fix" },
         ],
+        job: {
+          id: "00000000-0000-0000-0000-000000000009",
+          status: "running",
+          sessionRoomId: "room-9",
+        },
+        canLand: false,
       },
     };
 
     await mount();
 
     await waitFor(() => {
-      expect(screen.getByTestId("status-bar-prs")).toBeTruthy();
+      expect(screen.getByTestId("status-bar-landing").textContent).toContain(
+        "Landing…",
+      );
     });
-    fireEvent.click(screen.getByTestId("status-bar-prs"));
+    fireEvent.click(screen.getByTestId("status-bar-landing"));
     await waitFor(() => {
-      expect(screen.getByTestId("status-bar-prs-popover")).toBeTruthy();
+      expect(screen.getByTestId("status-bar-landing-popover")).toBeTruthy();
     });
-
-    // PR #51 shows Skipped badge and enabled Fix PR button.
-    expect(screen.getByTestId("status-bar-pr-51").textContent).toContain(
-      "Skipped by lander",
-    );
-    fireEvent.click(screen.getByTestId("status-bar-pr-fix-51"));
-    await waitFor(() => {
-      expect(apiState.fixedNumbers).toEqual([51]);
-    });
-
-    // PR #52 shows running-job link to the active fix-pr job and hides Fix/Land.
-    const fixingLink = screen.getByTestId("status-bar-pr-fixing-52");
-    expect(fixingLink.getAttribute("href")).toBe(`/acme/jobs/${activeJobId}`);
-    expect(screen.queryByTestId("status-bar-pr-fix-52")).toBeNull();
-    expect(screen.queryByTestId("status-bar-pr-land-52")).toBeNull();
-
-    // PR #53 and #54 show disabled Fix PR buttons with clear explanations.
-    const wfBtn = screen.getByTestId(
-      "status-bar-pr-fix-53",
-    ) as HTMLButtonElement;
-    expect(wfBtn.disabled).toBe(true);
-    expect(wfBtn.getAttribute("aria-label")).toContain(".github/workflows/");
-
-    const forkBtn = screen.getByTestId(
-      "status-bar-pr-fix-54",
-    ) as HTMLButtonElement;
-    expect(forkBtn.disabled).toBe(true);
-    expect(forkBtn.getAttribute("aria-label")).toContain("fork");
+    expect(screen.queryByTestId("status-bar-landing-now")).toBeNull();
+    expect(
+      screen.getByTestId("status-bar-landing-job").getAttribute("href"),
+    ).toBe("/acme/agents/room-9");
   });
 
   it("does not render at all on mobile viewports", async ({ expect }) => {
@@ -476,17 +315,11 @@ describe("ProjectStatusBar", () => {
     expect,
   }) => {
     apiState.payload = {
-      pullRequests: {
-        source: "github",
-        repository: "acme/app",
-        openCount: 1,
-        draftCount: 0,
-        total: 1,
-        failingCount: 0,
-        readyCount: 1,
+      landing: {
+        branches: [
+          { kind: "quest", number: 3, branch: "q/3", title: "Land me" },
+        ],
         canLand: false,
-        landingBusy: false,
-        items: [],
       },
       machines: {
         online: 1,
@@ -541,7 +374,7 @@ describe("ProjectStatusBar", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId("status-bar-prs")).toBeTruthy();
+      expect(screen.getByTestId("status-bar-landing")).toBeTruthy();
       expect(screen.getByTestId("jobs-header-button")).toBeTruthy();
       expect(screen.getByTestId("status-bar-machines")).toBeTruthy();
     });
@@ -553,146 +386,9 @@ describe("ProjectStatusBar", () => {
       ...leftContainer.querySelectorAll("[data-status-bar-item]"),
     ].map((el) => el.getAttribute("data-testid"));
     expect(order).toEqual([
-      "status-bar-prs",
+      "status-bar-landing",
       "jobs-header-button",
       "status-bar-machines",
     ]);
-  });
-
-  it("navigates in-app without target=_blank and closes popover for Lore PRs (#Q5689)", async ({
-    expect,
-  }) => {
-    apiState.payload = {
-      pullRequests: {
-        source: "lore",
-        repository: "acme/acme",
-        repositoryUrl: "https://lore.alepha.app/acme/code",
-        openCount: 1,
-        draftCount: 0,
-        total: 1,
-        failingCount: 0,
-        readyCount: 1,
-        canLand: true,
-        landingBusy: true,
-        landingPrNumber: 99,
-        landingPrUrl: "https://lore.alepha.app/acme/code/pulls/99",
-        items: [
-          {
-            number: 12,
-            title: "In-app PR link",
-            url: "https://lore.alepha.app/acme/code/pulls/12",
-            state: "open",
-            checks: "passing",
-            review: "none",
-            headRef: "feat/in-app",
-            baseRef: "main",
-            canLand: true,
-          },
-        ],
-      },
-    };
-
-    await mount();
-
-    await waitFor(() => {
-      expect(screen.getByTestId("status-bar-prs")).toBeTruthy();
-    });
-    fireEvent.click(screen.getByTestId("status-bar-prs"));
-    await waitFor(() => {
-      expect(screen.getByTestId("status-bar-prs-popover")).toBeTruthy();
-    });
-
-    const landingLink = screen.getByTestId(
-      "status-bar-prs-landing-link",
-    ) as HTMLAnchorElement;
-    expect(landingLink.getAttribute("href")).toBe("/acme/code/pulls/99");
-    expect(landingLink.getAttribute("target")).toBeNull();
-
-    const itemRow = screen.getByTestId("status-bar-pr-12");
-    const itemLink = itemRow.querySelector("a") as HTMLAnchorElement;
-    expect(itemLink.getAttribute("href")).toBe("/acme/code/pulls/12");
-    expect(itemLink.getAttribute("target")).toBeNull();
-
-    const allLink = screen.getByTestId(
-      "status-bar-prs-all",
-    ) as HTMLAnchorElement;
-    expect(allLink.getAttribute("href")).toBe("/acme/code/pulls");
-    expect(allLink.getAttribute("target")).toBeNull();
-
-    // Clicking an in-app Lore PR link closes the popover.
-    fireEvent.click(itemLink);
-    await waitFor(() => {
-      expect(screen.queryByTestId("status-bar-prs-popover")).toBeNull();
-    });
-  });
-
-  it("keeps target=_blank and external URLs for GitHub and GitLab PRs (#Q5689)", async ({
-    expect,
-  }) => {
-    apiState.payload = {
-      pullRequests: {
-        source: "gitlab",
-        repository: "acme/app",
-        repositoryUrl: "https://gitlab.com/acme/app",
-        openCount: 1,
-        draftCount: 0,
-        total: 1,
-        failingCount: 0,
-        readyCount: 1,
-        canLand: true,
-        landingBusy: true,
-        landingPrNumber: 77,
-        landingPrUrl: "https://gitlab.com/acme/app/-/merge_requests/77",
-        items: [
-          {
-            number: 5,
-            title: "External MR link",
-            url: "https://gitlab.com/acme/app/-/merge_requests/5",
-            state: "open",
-            checks: "passing",
-            review: "none",
-            headRef: "feat/external",
-            baseRef: "main",
-            canLand: true,
-          },
-        ],
-      },
-    };
-
-    await mount();
-
-    await waitFor(() => {
-      expect(screen.getByTestId("status-bar-prs")).toBeTruthy();
-    });
-    fireEvent.click(screen.getByTestId("status-bar-prs"));
-    await waitFor(() => {
-      expect(screen.getByTestId("status-bar-prs-popover")).toBeTruthy();
-    });
-
-    const landingLink = screen.getByTestId(
-      "status-bar-prs-landing-link",
-    ) as HTMLAnchorElement;
-    expect(landingLink.getAttribute("href")).toBe(
-      "https://gitlab.com/acme/app/-/merge_requests/77",
-    );
-    expect(landingLink.getAttribute("target")).toBe("_blank");
-    expect(landingLink.getAttribute("rel")).toBe("noopener noreferrer");
-
-    const itemRow = screen.getByTestId("status-bar-pr-5");
-    const itemLink = itemRow.querySelector("a") as HTMLAnchorElement;
-    expect(itemLink.getAttribute("href")).toBe(
-      "https://gitlab.com/acme/app/-/merge_requests/5",
-    );
-    expect(itemLink.getAttribute("target")).toBe("_blank");
-    expect(itemLink.getAttribute("rel")).toBe("noopener noreferrer");
-
-    const allLink = screen.getByTestId(
-      "status-bar-prs-all",
-    ) as HTMLAnchorElement;
-    expect(allLink.getAttribute("href")).toBe(
-      "https://gitlab.com/acme/app/-/merge_requests",
-    );
-    expect(allLink.getAttribute("target")).toBe("_blank");
-    expect(allLink.getAttribute("rel")).toBe("noopener noreferrer");
   });
 });

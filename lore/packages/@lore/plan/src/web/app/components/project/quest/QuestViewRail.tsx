@@ -36,7 +36,7 @@ import type { EpicController } from "../../../../../api/controllers/EpicControll
 import type { PullRequest } from "../../../../../api/schemas/pullRequestSchema.ts";
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
 import { currentEpicsAtom } from "../../../atoms/currentEpicsAtom.ts";
-import PullRequestLinks from "../../shared/PullRequestLinks.tsx";
+import PastPullRequestLinks from "../../shared/PastPullRequestLinks.tsx";
 import RailOverflow from "../../shared/RailOverflow.tsx";
 import QuestAssigneePicker from "./QuestAssigneePicker.tsx";
 import { formatEstimate } from "./questEstimate.ts";
@@ -154,16 +154,15 @@ const QuestViewRail = (props: QuestViewRailProps) => {
       ? (loadedEpics ?? epicsQuery.data)?.find((e) => e.id === quest.epicId)
       : undefined;
 
-  // The quest's own pull requests, or its epic's when it has none (#Q3707):
-  // an epic lands as one pull request, recorded once on the epic, and each
-  // of its quests points at it from here. Read off the epic list the Epic
-  // row already holds, so it costs no request of its own.
+  // The pull requests a completed quest shipped through before Quest Flow
+  // (#E246): its own, or its epic's when it has none, kept as read-only
+  // history and shown only once the quest is completed.
   const ownPullRequests = quest.pullRequests ?? [];
-  const pullRequests: PullRequest[] = ownPullRequests.length
-    ? ownPullRequests
-    : (epic?.pullRequests ?? []);
-  const pullRequestsFromEpic =
-    ownPullRequests.length === 0 && pullRequests.length > 0;
+  const pullRequests: PullRequest[] = !quest.completedAt
+    ? []
+    : ownPullRequests.length
+      ? ownPullRequests
+      : (epic?.pullRequests ?? []);
 
   // Draft by hand on a loose quest only (#E178): a quest filed under an epic
   // is a draft while its epic is, and the epic is where that changes, so
@@ -384,21 +383,14 @@ const QuestViewRail = (props: QuestViewRailProps) => {
           ) : undefined}
         </QuestViewRailRow>
 
-        <QuestViewRailRow
-          icon={GitPullRequest}
-          label={tr("quest.rail.pullRequests")}
-        >
-          {pullRequests.length ? (
-            <span className="flex min-w-0 flex-col items-end gap-0.5">
-              <PullRequestLinks pullRequests={pullRequests} collapse />
-              {pullRequestsFromEpic && (
-                <span className="text-muted-foreground text-xs">
-                  {tr("quest.rail.pullRequests.fromEpic")}
-                </span>
-              )}
-            </span>
-          ) : undefined}
-        </QuestViewRailRow>
+        {pullRequests.length > 0 && (
+          <QuestViewRailRow
+            icon={GitPullRequest}
+            label={tr("quest.rail.pullRequests")}
+          >
+            <PastPullRequestLinks pullRequests={pullRequests} />
+          </QuestViewRailRow>
+        )}
 
         {/* What working it cost (#E212): no row until something recorded
             usage on it, and none in a project without the Cost option

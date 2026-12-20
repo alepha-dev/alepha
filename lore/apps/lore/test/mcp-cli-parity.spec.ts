@@ -39,8 +39,6 @@ const ALIASES: Record<string, string> = {
   epic_set_status: "epic set status",
   // One hyphenated word on the command line, where the underscore would read
   // as two levels (#Q3707).
-  quest_pull_request_add: "quest pull-request add",
-  epic_pull_request_add: "epic pull-request add",
   job_pull_request_land: "job land",
   job_landing_now: "job land-now",
   // A past participle, as the status it clears (`landing`); `E3` names an epic.

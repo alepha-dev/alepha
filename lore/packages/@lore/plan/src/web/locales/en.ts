@@ -252,8 +252,6 @@ export default {
   "quest.rail.commits": "Commits",
   "quest.rail.branch": "Branch",
   "quest.rail.pullRequests": "Pull requests",
-  "quest.rail.pullRequests.fromEpic": "From the epic",
-  "quest.rail.pullRequests.more": "$1 pull requests, show all",
   "quest.rail.commits.more": "$1 commits, show all",
   "quest.rail.due": "Due",
   "quest.rail.cost": "Cost",

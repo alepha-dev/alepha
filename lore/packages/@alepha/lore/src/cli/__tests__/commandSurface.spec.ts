@@ -211,7 +211,6 @@ describe("the Lore CLI command surface", () => {
         "unshelve",
         "delete",
         "review",
-        "pull-request",
         "export",
       ],
       feedback: [
@@ -390,7 +389,6 @@ describe("the Lore CLI command surface", () => {
         "objective",
         "comment",
         "commit",
-        "pull-request",
         "usage",
         "hold",
         "unhold",
