@@ -34,7 +34,6 @@ const REFERENCE_PATHS: Record<
   persona: (slug, id) => `/${slug}/requirements/personas/${id}`,
   usecase: (slug, id) => `/${slug}/requirements/use-cases/${id}`,
   requirement: (slug, id) => `/${slug}/requirements?requirement=${id}`,
-  pull_request: (slug, id) => `/${slug}/code/pulls/${id}`,
 };
 
 /**

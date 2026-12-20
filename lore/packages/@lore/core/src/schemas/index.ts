@@ -195,29 +195,6 @@ export {
   type GitHubState,
 } from "../api/entities/githubStates.ts";
 export {
-  pullRequests,
-  type PullRequestRow,
-  PULL_REQUEST_STATES,
-  PULL_REQUEST_CHECKS,
-  PULL_REQUEST_REVIEWS,
-} from "../api/entities/pullRequests.ts";
-export {
-  landingBatches,
-  type LandingBatch,
-  type LandingBatchStatus,
-  LANDING_BATCH_STATUSES,
-} from "../api/entities/landingBatches.ts";
-export {
-  landingBatchSources,
-  type LandingBatchSource,
-  type LandingSourceOutcome,
-  LANDING_SOURCE_OUTCOMES,
-} from "../api/entities/landingBatchSources.ts";
-export {
-  pullRequestRefSchema,
-  type PullRequestRef,
-} from "../api/schemas/pullRequestRefSchema.ts";
-export {
   githubDeliveries,
   type GitHubDelivery,
   GITHUB_DELIVERY_STATUSES,

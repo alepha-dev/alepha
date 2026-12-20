@@ -4,7 +4,6 @@ import {
   FileText,
   Flag,
   Folder,
-  GitPullRequest,
   Inbox,
   Layers,
   Lock,
@@ -98,7 +97,6 @@ const hitIcon = (hit: HomeSearchHit): LucideIcon => {
   if (hit.kind === "epic") return Layers;
   if (hit.kind === "release") return Flag;
   if (hit.kind === "feedback") return Inbox;
-  if (hit.kind === "pull_request") return GitPullRequest;
   if (hit.kind === "directory") return Folder;
   return hit.protected ? Lock : FileText;
 };

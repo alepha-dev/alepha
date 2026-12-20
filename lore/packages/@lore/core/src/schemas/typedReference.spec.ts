@@ -23,8 +23,6 @@ describe("typedReference", () => {
     expect(formatReference("persona", 2)).toBe("#A2");
     expect(formatReference("usecase", 7)).toBe("#U7");
     expect(formatReference("requirement", 15)).toBe("#S15");
-    // Pull requests (#Q5696): 2-letter prefix, distinct from #P (feedback).
-    expect(formatReference("pull_request", 42)).toBe("#PR42");
   });
 
   it("reads back what it wrote, for every letter", () => {
@@ -37,30 +35,18 @@ describe("typedReference", () => {
     }
   });
 
-  it("is case-insensitive on the way in and keeps #P distinct from #PR", () => {
+  it("is case-insensitive on the way in", () => {
     expect(parseTypedReference("#q12")).toEqual({ kind: "quest", id: 12 });
     expect(parseTypedReference("#p120")).toEqual({ kind: "feedback", id: 120 });
     expect(parseTypedReference("#P42")).toEqual({ kind: "feedback", id: 42 });
-    expect(parseTypedReference("#PR42")).toEqual({
-      kind: "pull_request",
-      id: 42,
-    });
-    expect(parseTypedReference("#pr42")).toEqual({
-      kind: "pull_request",
-      id: 42,
-    });
-    expect(parseTypedReference("#Pr7")).toEqual({
-      kind: "pull_request",
-      id: 7,
-    });
   });
 
   it("refuses what is not the grammar", () => {
     expect(parseTypedReference("#12")).toBeUndefined();
     expect(parseTypedReference("#X12")).toBeUndefined();
     expect(parseTypedReference("#XX12")).toBeUndefined();
-    expect(parseTypedReference("#PRR12")).toBeUndefined();
-    expect(parseTypedReference("#PR")).toBeUndefined();
+    // Pull requests had `#PR` until Lore stopped having them (#Q5781).
+    expect(parseTypedReference("#PR42")).toBeUndefined();
     expect(parseTypedReference("#Q12#section")).toBeUndefined();
     expect(parseTypedReference("quest:#12")).toBeUndefined();
     expect(parseTypedReference("Some Title")).toBeUndefined();
@@ -70,7 +56,7 @@ describe("typedReference", () => {
   it("knows which link kinds have a letter", () => {
     expect(isReferenceKind("quest")).toBe(true);
     expect(isReferenceKind("release")).toBe(true);
-    expect(isReferenceKind("pull_request")).toBe(true);
+    expect(isReferenceKind("pull_request")).toBe(false);
     expect(isReferenceKind("blob")).toBe(false);
     expect(isReferenceKind("comment")).toBe(false);
     expect(isReferenceKind("toString")).toBe(false);

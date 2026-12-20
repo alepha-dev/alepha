@@ -1,4 +1,4 @@
-import type { PullRequestState, TraceStepCard } from "@lore/core/schemas";
+import type { TraceStepCard } from "@lore/core/schemas";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import {
   currentProjectAtom,
@@ -28,16 +28,11 @@ const SHA_1 = "3f9c2a1".padEnd(40, "0");
 const SHA_2 = "8b1d4e2".padEnd(40, "0");
 const PARENT = "1a2b3c4".padEnd(40, "0");
 
-let pullRequests: PullRequestState[] = [];
 const reads: string[] = [];
 
 class FakeLinkProvider extends LinkProvider {
   override client(): any {
     return virtualClientFake({
-      getJob: async () => {
-        reads.push("job");
-        return { id: "job-1", pullRequests };
-      },
       getCodeCommit: async (input: { params: { sha: string } }) => {
         reads.push(`commit:${input.params.sha.slice(0, 7)}`);
         return { sha: input.params.sha, parents: [PARENT] };
@@ -63,19 +58,6 @@ class FakeLinkProvider extends LinkProvider {
 class StubRoutes {
   home = $page({ path: "/", component: () => null });
 }
-
-const pr = (over: Partial<PullRequestState>): PullRequestState =>
-  ({
-    number: 12,
-    title: "q/6",
-    state: "open",
-    checks: "pending",
-    review: "none",
-    headRef: "q/6",
-    baseRef: "main",
-    url: "https://github.com/acme/app/pull/12",
-    ...over,
-  }) as PullRequestState;
 
 const git = (
   id: string,
@@ -179,7 +161,6 @@ describe("Commit and branch card (#E245, #Q5770)", () => {
 
   afterEach(() => {
     cleanup();
-    pullRequests = [];
     reads.length = 0;
   });
 
@@ -197,7 +178,7 @@ describe("Commit and branch card (#E245, #Q5770)", () => {
     expect(grouped.earlier.get("p1")).toEqual({ branch: "q/6", commits: 1 });
   });
 
-  it("is registered by BuildShell, and shows Pushed only until a pull request exists", async () => {
+  it("is registered by BuildShell, and shows Pushed only: Quest Flow opens no pull request to follow", async () => {
     const alepha = await boot();
     expect(
       alepha
@@ -230,50 +211,6 @@ describe("Commit and branch card (#E245, #Q5770)", () => {
     expect(stateOf("pushed")).toBe("done");
     expect(stateOf("verify")).toBe("waiting");
     expect(stateOf("landed")).toBe("waiting");
-    await alepha.stop();
-  });
-
-  it("follows the pull request: Verify running, then failed with its run", async () => {
-    pullRequests = [pr({ checks: "pending" })];
-    const alepha = await boot();
-    const view = draw(alepha);
-    await waitFor(() => expect(stateOf("verify")).toBe("active"));
-    expect(screen.getByTestId("job-commit-diff").textContent).toBe(
-      "Pull request #12",
-    );
-    view.unmount();
-    await alepha.stop();
-
-    pullRequests = [
-      pr({
-        checks: "failing",
-        failingChecks: [
-          { id: 1, name: "gate (lore)", url: "https://ci.example/run/9" },
-        ],
-      }),
-    ];
-    const again = await boot();
-    draw(again);
-    await waitFor(() => expect(stateOf("verify")).toBe("failed"));
-    expect(
-      screen.getByTestId("job-commit-failed-run").getAttribute("href"),
-    ).toBe("https://ci.example/run/9");
-    expect(stateOf("landed")).toBe("waiting");
-    await again.stop();
-  });
-
-  it("reads Landed once the pull request merged", async () => {
-    pullRequests = [
-      pr({
-        state: "merged",
-        checks: "passing",
-        mergedAt: "2026-12-20T10:00:00Z",
-      }),
-    ];
-    const alepha = await boot();
-    draw(alepha);
-    await waitFor(() => expect(stateOf("landed")).toBe("done"));
-    expect(stateOf("verify")).toBe("done");
     await alepha.stop();
   });
 

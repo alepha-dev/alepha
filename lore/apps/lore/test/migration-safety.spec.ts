@@ -123,6 +123,29 @@ const entityTables = async (): Promise<string[]> => {
  * a migration the baseline replaced, and git history keeps their reasons.
  */
 const SANCTIONED_DROPS: Record<string, string[]> = {
+  // Lore's pull requests are gone (#Q5781, #E246): three migrations, children
+  // first, so each table is a leaf when it goes and nothing else points at
+  // any of them.
+  "20261220205432_drop_pull_request_leaves": [
+    "code_pull_request_comments",
+    "code_pull_request_reviews",
+    "landing_batch_sources",
+  ],
+  "20261220205458_drop_pull_request_leaves": [
+    "code_pull_request_comments",
+    "code_pull_request_reviews",
+    "landing_batch_sources",
+  ],
+  "20261220205521_drop_pull_request_parents": [
+    "code_pull_requests",
+    "landing_batches",
+  ],
+  "20261220205539_drop_pull_request_parents": [
+    "code_pull_requests",
+    "landing_batches",
+  ],
+  "20261220205558_drop_pull_requests": ["pull_requests"],
+  "20261220205611_drop_pull_requests": ["pull_requests"],
   // GuardedBatch replaced by SQLite/Postgres transactions (#Q5332): leaf table
   // referenced by nothing.
   "20261217144927_drop_batch_guards": ["batch_guards"],

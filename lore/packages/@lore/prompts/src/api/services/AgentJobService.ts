@@ -30,7 +30,6 @@ import {
   type HostJobSource,
   isGitHubRepository,
   jobRepositoryOf,
-  type JobMergePolicy,
   projects,
   questFlowBranchOf,
   scratchBranchOf,
@@ -222,9 +221,6 @@ export class AgentJobService {
             this.preamble.render(
               source,
               repository,
-              source.mode === "write"
-                ? await this.mergePolicyOf(request.projectId)
-                : undefined,
               projectForPreamble?.repositoryProvider ?? undefined,
               AgentAskPolicy.mayAsk({
                 mode: source.mode,
@@ -373,21 +369,6 @@ export class AgentJobService {
       return undefined;
     }
     return request.questNumber;
-  }
-
-  /**
-   * The project's repository as a job is prepared from it: on GitHub, or
-   * undefined.
-   */
-  /**
-   * How the project's job pull requests land (#Q4690), for a write job's
-   * preamble.
-   */
-  public async mergePolicyOf(
-    projectId: number,
-  ): Promise<JobMergePolicy | undefined> {
-    const project = await this.projectOf(projectId);
-    return project?.jobMergePolicy;
   }
 
   /**

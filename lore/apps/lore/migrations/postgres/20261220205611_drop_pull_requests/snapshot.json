@@ -1,0 +1,175 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "3abb8df6-7043-42d9-a31f-67c87fbd374e",
+  "prevIds": ["72d814c3-c3ba-4608-a7b7-81036c1a5087"],
+  "footprints": [
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "pull_requests"],
+      "writes": [
+        "s|tbl|public.pull_requests",
+        "n|tbl|public.pull_requests",
+        "e|tbl|public.pull_requests",
+        "n|rel|public.pull_requests",
+        "n|type|public.pull_requests"
+      ],
+      "reads": ["n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"pull_requests\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"project_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"repository_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"repository\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"external_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"number\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"title\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"url\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"author_login\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"author_github_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"trusted_by\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"head_ref\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"base_ref\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"head_sha\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"state\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"queued\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"checks\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"review\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"mergeable_state\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"suites\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"statuses\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"failing_checks\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"merged_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"closed_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"github_updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"code_provider\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"base_url\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"ready_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"workflows\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"pull_requests_project_id_state_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"pull_requests_project_id_head_ref_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"pull_requests_code_provider_base_url_repository_id_number_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"pull_requests\",\"pull_requests_project_id_projects_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"pull_requests\",\"pull_requests_trusted_by_users_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"pull_requests\",\"pull_requests_pkey\"]"
+    }
+  ]
+}

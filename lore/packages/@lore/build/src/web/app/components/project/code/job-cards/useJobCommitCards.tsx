@@ -1,4 +1,3 @@
-import type { HostJobController } from "@lore/core/api";
 import {
   canInProject,
   currentProjectAtom,
@@ -6,13 +5,7 @@ import {
   type JobChildCardContext,
   type JobChildCardRenderer,
 } from "@lore/core/web";
-import {
-  useAction,
-  useClient,
-  useQuery,
-  useQueryClient,
-  useStore,
-} from "alepha/react";
+import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { GitBranch } from "lucide-react";
 import { useMemo } from "react";
@@ -24,11 +17,10 @@ import { JobCommitTracker } from "./JobCommitTracker.ts";
 
 /**
  * `JobChildCardRegistry` entry of the Commit and branch card (#E245,
- * #Q5770), from `@lore/build` because it reads the code and the pull
- * requests: one card per pushed branch at its last push, its files and
- * lines read from the repository by the pushed commits' shas, and a
- * Pushed → Verify → Landed tracker read from the job's pull request. It
- * polls only while that pull request can still move.
+ * #Q5770), from `@lore/build` because it reads the code: one card per
+ * pushed branch at its last push, its files and lines read from the
+ * repository by the pushed commits' shas, and a Pushed → Verify → Landed
+ * tracker, Pushed only while Quest Flow reports no landing to the job.
  */
 export const useJobCommitCards = (
   context: JobChildCardContext,
@@ -36,8 +28,6 @@ export const useJobCommitCards = (
   const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const codeApi = useClient<CodeBrowserController>();
-  const jobApi = useClient<HostJobController>();
-  const queryClient = useQueryClient();
   const canReadCode =
     Boolean(project) &&
     project!.id === context.projectId &&
@@ -48,20 +38,6 @@ export const useJobCommitCards = (
     () => JobCommitBranches.group(context.toolSteps, context.branch),
     [context.toolSteps, context.branch],
   );
-  const hasBranches = canReadCode && grouped.branches.size > 0;
-
-  // The job's pull requests: the same read as the session's inspector, so
-  // a `job.changed` frame refreshes both.
-  const jobKey = ["job-session-host-job", context.hostJobId];
-  const job = useQuery(
-    {
-      key: jobKey,
-      enabled: hasBranches && Boolean(context.hostJobId),
-      handler: () => jobApi.getJob({ params: { jobId: context.hostJobId } }),
-    },
-    [hasBranches, context.hostJobId],
-  );
-  const prs = job.data?.pullRequests;
 
   // Files and lines of the pushed commits, per branch with known shas.
   const ranges = [...grouped.branches.values()]
@@ -131,48 +107,17 @@ export const useJobCommitCards = (
     [canReadCode, context.projectId, rangesKey],
   );
 
-  const tracks = new Map(
-    [...grouped.branches.values()].map((branch) => {
-      const pr = JobCommitTracker.prOf(prs, branch.branch);
-      return [branch.branch, { pr, track: JobCommitTracker.of(pr) }] as const;
-    }),
-  );
-  const pollSeconds = hasBranches
-    ? Math.min(
-        ...[...tracks.values()]
-          .filter((it) => it.track.moving)
-          .map((it) => it.track.pollSeconds ?? 60),
-        Number.POSITIVE_INFINITY,
-      )
-    : Number.POSITIVE_INFINITY;
-  const moving = Number.isFinite(pollSeconds);
-
-  useAction(
-    {
-      runEvery: moving ? [pollSeconds, "seconds"] : undefined,
-      handler: async () => {
-        queryClient.invalidate(jobKey);
-      },
-    },
-    [moving, pollSeconds, context.hostJobId],
-  );
-
   return {
     renderForStep: (step) => {
       if (!canReadCode || !step.id) return null;
       const branch = grouped.branches.get(step.id);
       if (branch) {
-        const tracked = tracks.get(branch.branch)!;
         const last = branch.commits.findLast((commit) => commit.sha);
-        const pr = tracked.pr;
-        // A GitHub repository's diff is its pull request; Lore Git's is the
-        // commit in the code view.
-        const onForge = pr?.url.startsWith("https://github.com/");
         return (
           <JobCommitCard
             projectSlug={context.projectSlug}
             branch={branch}
-            track={tracked.track}
+            track={JobCommitTracker.pushed()}
             {...(stats.data?.[branch.branch]
               ? {
                   stats: {
@@ -182,28 +127,20 @@ export const useJobCommitCards = (
                   },
                 }
               : {})}
-            {...(onForge && pr
+            {...(last?.sha
               ? {
                   diff: {
-                    href: pr.url,
-                    label: "pr" as const,
-                    number: pr.number,
+                    // Several commits: the range the counts beside it
+                    // cover; one: that commit.
+                    href:
+                      branch.commits.filter((it) => it.sha).length > 1 &&
+                      stats.data?.[branch.branch]?.from
+                        ? `/${context.projectSlug}/code/compare/${stats.data[branch.branch]!.from}...${last.sha}`
+                        : `/${context.projectSlug}/code/commit/${last.sha}`,
+                    label: "lore" as const,
                   },
                 }
-              : last?.sha
-                ? {
-                    diff: {
-                      // Several commits: the range the counts beside it
-                      // cover; one: that commit.
-                      href:
-                        branch.commits.filter((it) => it.sha).length > 1 &&
-                        stats.data?.[branch.branch]?.from
-                          ? `/${context.projectSlug}/code/compare/${stats.data[branch.branch]!.from}...${last.sha}`
-                          : `/${context.projectSlug}/code/commit/${last.sha}`,
-                      label: "lore" as const,
-                    },
-                  }
-                : {})}
+              : {})}
           />
         );
       }

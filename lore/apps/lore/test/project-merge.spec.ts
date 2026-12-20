@@ -71,13 +71,6 @@ const NOT_MOVED: Record<string, string> = {
   // the target.
   agent_accounts: "the source's tokens, handed over only by its owner",
   agent_account_projects: "loans of the source's accounts, which stay",
-  // Lore's own pull requests, read by nothing since #Q5778: the source's
-  // rows go with it, and #Q5781 drops the table.
-  code_pull_requests: "the source's Lore pull requests, retired",
-  // A landing run of the source (#Q5106): its sources are the source's
-  // pull requests and quest numbers, as they were when it ran.
-  landing_batches: "the source's landing runs, as they ran",
-  landing_batch_sources: "the pull requests of the source's landing runs",
   // An account is a credential its home project hands over (#E206): moved
   // by a merge, the target's members would spend one nobody lent them. The
   // owner moves it, or lends it, to the target with the account's own move.
@@ -112,10 +105,6 @@ const NOT_MOVED: Record<string, string> = {
   // project it was handled for then, and moves with nothing.
   github_deliveries: "a delivery's log line, as it was handled",
   code_deliveries: "a delivery's log line, as it was handled",
-  // A pull request of the source's repository (#Q4367): the target keeps its
-  // own connection, and the records that moved with the quests read nothing
-  // until the source's repository is connected to the target.
-  pull_requests: "the source repository's pull requests",
   // A workflow started from the source (#Q4366): a dispatch of the source's
   // repository, read with its runs, which the target does not hold.
   workflow_dispatches: "the source repository's workflow dispatches",

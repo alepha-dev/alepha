@@ -23,7 +23,6 @@ import {
   machineInventories,
   machines,
   projectRepositories,
-  pullRequests,
 } from "@lore/core/schemas";
 import {
   ackMachineCommand,
@@ -83,7 +82,6 @@ export class AutomationRepos {
   executions = $repository(jobExecutionEntity);
   jobs = $repository(hostJobs);
   repositories = $repository(projectRepositories);
-  pullRequests = $repository(pullRequests);
   logs = $repository(hostJobLogs);
   machines = $repository(machines);
   inventories = $repository(machineInventories);

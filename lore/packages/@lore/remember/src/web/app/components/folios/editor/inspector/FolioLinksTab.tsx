@@ -122,37 +122,6 @@ const FolioLinksTab = (props: FolioLinksTabProps): ReactElement => {
           );
         }
 
-        if (ref.kind === "pull_request") {
-          const externalUrl = "url" in ref ? ref.url : undefined;
-          const prHref =
-            externalUrl ?? `/${projectSlug}/code/pulls/${ref.shortId}`;
-          return (
-            <li key={`${ref.kind}-${ref.shortId}`}>
-              {externalUrl ? (
-                <a
-                  href={externalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:bg-hover-weak flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors"
-                >
-                  <ArrowUpRight className="text-muted-foreground size-3.5 shrink-0" />
-                  {label}
-                </a>
-              ) : (
-                <Button
-                  variant="minimal"
-                  size="sm"
-                  className="h-auto w-full justify-start gap-2 px-2 py-1.5"
-                  href={prHref}
-                >
-                  <ArrowUpRight className="text-muted-foreground size-3.5 shrink-0" />
-                  {label}
-                </Button>
-              )}
-            </li>
-          );
-        }
-
         const route =
           ref.kind === "quest"
             ? "projectQuest"

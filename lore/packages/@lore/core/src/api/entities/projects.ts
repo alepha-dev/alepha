@@ -159,11 +159,10 @@ export const projects = $entity({
      */
     errorAutoResolveHours: z.integer().min(0).max(720).optional(),
     /**
-     * How a pull request an agent job opened lands (#Q4690): `lore` merges
-     * it once green, `github` leaves it to GitHub's auto-merge, `review`
-     * merges nothing. Absent is `lore`, the default
-     * (`JOB_MERGE_POLICY_DEFAULT`). Optional with no `db.default(...)`, for
-     * the reason above.
+     * Whether Lore lands the project's landing branches on its own (#Q4690,
+     * narrowed by #Q5781): `lore` once the wait runs out, `review` only on
+     * Land now. Absent is `lore`, the default (`JOB_MERGE_POLICY_DEFAULT`).
+     * Optional with no `db.default(...)`, for the reason above.
      */
     jobMergePolicy: z
       .enum(JOB_MERGE_POLICIES)
@@ -176,12 +175,6 @@ export const projects = $entity({
      * so the migration is a plain additive `ALTER TABLE ADD COLUMN`.
      */
     reviewPolicy: z.enum(REVIEW_POLICIES).meta({ mode: "text" }).optional(),
-    /**
-     * Retired (#Q5776): how code landed while Pull Request flow existed
-     * (#Q5749). Quest Flow is the only workflow now; nothing reads or writes
-     * the column, kept until #Q5781 drops it.
-     */
-    landingMode: z.enum(["quest", "pr"]).meta({ mode: "text" }).optional(),
     /**
      * When the lander's wait runs out (#Q5101): set by a new readiness edge
      * of a job pull request (a write job's end, a new head sha, a batch's

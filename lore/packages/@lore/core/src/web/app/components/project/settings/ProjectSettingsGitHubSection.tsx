@@ -194,9 +194,9 @@ const ProjectSettingsGitHubSection = () => {
           </div>
         )}
       </CardContent>
-      {/* How a job's pull request lands (#Q4690, #Q5445), once connected to GitHub or Lore Git. */}
+      {/* Whether Lore lands on its own (#Q4690, #Q5781), once connected to GitHub or Lore Git. */}
       {connection?.connected && (onGitHub || onLore) && (
-        <ProjectSettingsJobMergePolicy codeProvider={connection.codeProvider} />
+        <ProjectSettingsJobMergePolicy />
       )}
       {picking && (
         <ProjectSettingsRepositoryConnectDialog

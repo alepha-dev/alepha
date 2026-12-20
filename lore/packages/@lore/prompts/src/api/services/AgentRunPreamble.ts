@@ -3,7 +3,6 @@ import {
   type CodeProvider,
   type HostJobSource,
   isScratchBranch,
-  type JobMergePolicy,
   projects,
 } from "@lore/core/schemas";
 import { $repository } from "alepha/orm";
@@ -71,7 +70,7 @@ export class AgentRunPreamble {
    * `landing` branches (`q/<id>`, `e/<n>`) onto `lore/land`,
    * verifies the batch once, and fast-forwards the base branch.
    */
-  public static landing(_policy?: JobMergePolicy): string[] {
+  public static landing(): string[] {
     return [
       "- **Quest Flow (no pull requests)**: verify locally with `alepha verify` (when available, or the project's equivalent checks), push your branch, and leave merging to Lore's landing run. Never push directly to the base branch, never open a pull request, and never rebase for another quest's branch: Lore stacks all `landing` branches onto the latest base and fast-forwards once green.",
     ];
@@ -96,7 +95,6 @@ export class AgentRunPreamble {
   public render(
     source: HostJobSource,
     repository?: string,
-    mergePolicy?: JobMergePolicy,
     codeProvider?: CodeProvider,
     /**
      * The job may ask a member through `ask` (`AgentAskPolicy`, #Q5764).
@@ -127,7 +125,7 @@ export class AgentRunPreamble {
                   ]
                 : []),
               "- **Push before you finish**: unpushed work is kept on the host, not delivered.",
-              ...AgentRunPreamble.landing(mergePolicy),
+              ...AgentRunPreamble.landing(),
               ...loreGitLine,
             ]
           : [

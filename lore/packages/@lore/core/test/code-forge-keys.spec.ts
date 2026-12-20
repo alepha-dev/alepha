@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { accounts } from "../src/api/entities/accounts.ts";
 import { projectRepositories } from "../src/api/entities/projectRepositories.ts";
-import { pullRequests } from "../src/api/entities/pullRequests.ts";
 import { LoreCoreApi } from "../src/api/index.ts";
 import { AccountUsageRegistry } from "../src/api/services/AccountUsageRegistry.ts";
 import { ProjectEventCatalog } from "../src/api/services/ProjectEventCatalog.ts";
@@ -22,7 +21,6 @@ import {
 class Rows {
   accounts = $repository(accounts);
   repositories = $repository(projectRepositories);
-  pullRequests = $repository(pullRequests);
 }
 
 /**
@@ -39,33 +37,6 @@ describe("code forge keys", () => {
   let github: { id: number };
   let gitlab: { id: number };
   let accountId: string;
-
-  const pr = (
-    projectId: number,
-    codeProvider: "github" | "gitlab",
-    baseUrl: string,
-    url: string,
-  ) => ({
-    id: crypto.randomUUID(),
-    projectId,
-    codeProvider,
-    baseUrl,
-    repositoryId: 4242,
-    repository: "x",
-    // A GitHub pull request id is past 2^31 (5,540,897,219 in December
-    // 2026): Postgres stores it as bigint and must read it back as a number
-    // (#Q5349).
-    externalId: 5_540_897_219,
-    number: 7,
-    title: `${codeProvider} 7`,
-    url,
-    headRef: "lore/q1",
-    baseRef: "main",
-    headSha: codeProvider === "github" ? "a".repeat(40) : "b".repeat(40),
-    state: "open" as const,
-    checks: "none" as const,
-    review: "none" as const,
-  });
 
   beforeEach(async () => {
     alepha = Alepha.create({
@@ -120,22 +91,6 @@ describe("code forge keys", () => {
       defaultBranch: "main",
       connectedAt: "2026-12-01T10:00:00.000Z",
     });
-    await rows.pullRequests.create(
-      pr(
-        github.id,
-        "github",
-        "https://github.com",
-        "https://github.com/acme/web/pull/7",
-      ),
-    );
-    await rows.pullRequests.create(
-      pr(
-        gitlab.id,
-        "gitlab",
-        "https://git.example.app",
-        "https://git.example.app/acme/dept/team/shop/-/merge_requests/7",
-      ),
-    );
   });
 
   afterEach(async () => {
@@ -226,14 +181,14 @@ describe("code forge keys", () => {
     expect(await usage.references(accountId)).toEqual([]);
   });
 
-  it("offers the pull request events to a project connected to either forge", async ({
+  it("offers the code events to a project connected to either forge", async ({
     expect,
   }) => {
     alepha.inject(ProjectEventCatalog).register({
-      name: "pull_request.opened",
-      label: "Pull request opened",
-      resource: "pull_request",
-      subject: "pull_request",
+      name: "code_sample.created",
+      label: "Code sample created",
+      resource: "code",
+      subject: "code",
       fields: {},
       permission: "quest:read",
       requires: "code",
@@ -242,8 +197,8 @@ describe("code forge keys", () => {
     const catalog = alepha.inject(ProjectEventCatalogService);
     const names = async (projectId: number) =>
       (await catalog.describe(projectId)).map((it) => it.name);
-    expect(await names(gitlab.id)).toContain("pull_request.opened");
+    expect(await names(gitlab.id)).toContain("code_sample.created");
     await alepha.inject(AccountUsageRegistry).revoked(accountId);
-    expect(await names(gitlab.id)).not.toContain("pull_request.opened");
+    expect(await names(gitlab.id)).not.toContain("code_sample.created");
   });
 });

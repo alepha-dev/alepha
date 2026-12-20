@@ -12,9 +12,6 @@ import { $repository, type SQLLike } from "alepha/orm";
 
 import { codeCiPipelines } from "../entities/codeCiPipelines.ts";
 import { codeCiRuns } from "../entities/codeCiRuns.ts";
-import { codePullRequestComments } from "../entities/codePullRequestComments.ts";
-import { codePullRequestReviews } from "../entities/codePullRequestReviews.ts";
-import { codePullRequests } from "../entities/codePullRequests.ts";
 import { codeRepositories } from "../entities/codeRepositories.ts";
 
 /**
@@ -30,13 +27,6 @@ export class BuildProjectMerge {
   protected readonly merge = $inject(ProjectMergeService);
   protected readonly tables = $inject(ProjectMergeTables);
   protected readonly repositories = $repository(codeRepositories);
-  /**
-   * Lore's own pull request tables, read by nothing since #Q5778: registered
-   * only so their tables stay until #Q5781 drops them.
-   */
-  protected readonly retiredPullRequests = $repository(codePullRequests);
-  protected readonly retiredComments = $repository(codePullRequestComments);
-  protected readonly retiredReviews = $repository(codePullRequestReviews);
 
   protected static readonly moved: ProjectMergeTable[] = [
     {

@@ -90,15 +90,13 @@ describe("chatMarkdown references with their title", () => {
     );
   });
 
-  it("expands bare #PR<id> and #pr<id> without colliding with #P<id> (#Q5696)", ({
+  it("leaves #PR<id> bare now that Lore has no pull requests (#Q5781)", ({
     expect,
   }) => {
-    const out = chatMarkdown("Land #PR42 and #pr7, check #P42, keep `#PR9`.", {
+    const out = chatMarkdown("Land #PR42, check #P42.", {
       projectSlug: "acme",
       members: [],
     });
-    expect(out).toBe(
-      "Land [[#PR42]] and [[#PR7]], check [[#P42]], keep `#PR9`.",
-    );
+    expect(out).toBe("Land #PR42, check [[#P42]].");
   });
 });

@@ -1,0 +1,227 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "72d814c3-c3ba-4608-a7b7-81036c1a5087",
+  "prevIds": ["621a7d8f-97a6-48ed-8702-9c6699fb410b"],
+  "footprints": [
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "landing_batches"],
+      "writes": [
+        "s|tbl|public.landing_batches",
+        "n|tbl|public.landing_batches",
+        "e|tbl|public.landing_batches",
+        "n|rel|public.landing_batches",
+        "n|type|public.landing_batches"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "code_pull_requests"],
+      "writes": [
+        "s|tbl|public.code_pull_requests",
+        "n|tbl|public.code_pull_requests",
+        "e|tbl|public.code_pull_requests",
+        "n|rel|public.code_pull_requests",
+        "n|type|public.code_pull_requests"
+      ],
+      "reads": ["n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"landing_batches\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"code_pull_requests\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batches\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batches\",\"project_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batches\",\"status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batches\",\"open_project_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batches\",\"job_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batches\",\"runs\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batches\",\"landing_pull_request_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batches\",\"reason\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batches\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batches\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batches\",\"ended_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batches\",\"held_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_requests\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_requests\",\"project_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_requests\",\"repository_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_requests\",\"number\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_requests\",\"title\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_requests\",\"body\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_requests\",\"head_ref\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_requests\",\"base_ref\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_requests\",\"head_sha\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_requests\",\"state\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_requests\",\"mergeable_state\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_requests\",\"merge_strategy\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_requests\",\"merge_commit_sha\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_requests\",\"author_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_requests\",\"merged_by\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_requests\",\"ready_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_requests\",\"merged_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_requests\",\"closed_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_requests\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_requests\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"landing_batches_open_project_id_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"landing_batches_project_id_created_at_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"code_pull_requests_repository_id_number_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"code_pull_requests_repository_id_state_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"code_pull_requests_repository_id_head_ref_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"code_pull_requests_project_id_state_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"landing_batches\",\"landing_batches_project_id_projects_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"landing_batches\",\"landing_batches_landing_pull_request_id_pull_requests_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"code_pull_requests\",\"code_pull_requests_project_id_projects_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"code_pull_requests\",\"code_pull_requests_repository_id_code_repositories_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"code_pull_requests\",\"code_pull_requests_author_id_users_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"code_pull_requests\",\"code_pull_requests_merged_by_users_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"landing_batches\",\"landing_batches_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"code_pull_requests\",\"code_pull_requests_pkey\"]"
+    }
+  ]
+}

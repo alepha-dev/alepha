@@ -151,18 +151,6 @@ export {
   codeCommitStatuses,
 } from "./entities/codeCommitStatuses.ts";
 export {
-  type CodePullRequestCommentRow,
-  codePullRequestComments,
-} from "./entities/codePullRequestComments.ts";
-export {
-  type CodePullRequestReviewRow,
-  codePullRequestReviews,
-} from "./entities/codePullRequestReviews.ts";
-export {
-  type CodePullRequestRow,
-  codePullRequests,
-} from "./entities/codePullRequests.ts";
-export {
   type CodeRepository,
   codeRepositories,
 } from "./entities/codeRepositories.ts";
@@ -260,29 +248,14 @@ export { codeDiffFileSchema } from "./schemas/codeDiffFileSchema.ts";
 export { codeDiffHunkSchema } from "./schemas/codeDiffHunkSchema.ts";
 export { codeDiffLineSchema } from "./schemas/codeDiffLineSchema.ts";
 export { codeDiffSchema } from "./schemas/codeDiffSchema.ts";
-export {
-  CODE_DIFF_SIDES,
-  type CodeDiffSide,
-  codeDiffSideSchema,
-} from "./schemas/codeDiffSideSchema.ts";
 export { codeFileSchema } from "./schemas/codeFileSchema.ts";
 export { codeLocationQuerySchema } from "./schemas/codeLocationQuerySchema.ts";
 export { codeLogEntrySchema } from "./schemas/codeLogEntrySchema.ts";
 export { codeLogSchema } from "./schemas/codeLogSchema.ts";
-export {
-  CODE_MERGE_STRATEGIES,
-  type CodeMergeStrategy,
-  codeMergeStrategySchema,
-} from "./schemas/codeMergeStrategySchema.ts";
 export { codePersonSchema } from "./schemas/codePersonSchema.ts";
 export { codeQuestRefSchema } from "./schemas/codeQuestRefSchema.ts";
 export { codeRefSchema } from "./schemas/codeRefSchema.ts";
 export { codeRepositoryDetailSchema } from "./schemas/codeRepositoryDetailSchema.ts";
-export {
-  CODE_PULL_REQUEST_REVIEW_STATES,
-  type CodeReviewState,
-  codeReviewStateSchema,
-} from "./schemas/codeReviewStateSchema.ts";
 export { codeRevisionSchema } from "./schemas/codeRevisionSchema.ts";
 export { codeTagSchema } from "./schemas/codeTagSchema.ts";
 export { codeTreeCommitsSchema } from "./schemas/codeTreeCommitsSchema.ts";

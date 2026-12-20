@@ -18,7 +18,6 @@ import { CodeRepositoryController } from "../src/api/controllers/CodeRepositoryC
 import { codeDeliveries } from "../src/api/entities/codeDeliveries.ts";
 import { projectRepositories } from "../src/api/entities/projectRepositories.ts";
 import { projects } from "../src/api/entities/projects.ts";
-import { pullRequests } from "../src/api/entities/pullRequests.ts";
 import { LoreCoreApi } from "../src/api/index.ts";
 import { GitLabDeliveryJobs } from "../src/api/jobs/GitLabDeliveryJobs.ts";
 import { AccountService } from "../src/api/services/AccountService.ts";
@@ -47,7 +46,6 @@ import { MemoryGitLabTransport } from "../src/testing/MemoryGitLabTransport.ts";
 
 class Rows {
   repositories = $repository(projectRepositories);
-  pullRequests = $repository(pullRequests);
   deliveries = $repository(codeDeliveries);
   projects = $repository(projects);
 }
@@ -863,7 +861,6 @@ describe("gitlab webhooks", () => {
     expect(answer.status).toBe(202);
     const [delivery] = await settled(ctx);
     expect(delivery).toMatchObject({ status: "dropped" });
-    expect(await ctx.rows.pullRequests.findMany({})).toHaveLength(0);
   });
 
   it("hands a push's commits to the commit trail, and dedupes by the body without an event uuid", async ({
@@ -1038,7 +1035,6 @@ describe("gitlab webhooks", () => {
           ),
         ),
       );
-      expect(await rows.pullRequests.findMany({})).toHaveLength(0);
     } finally {
       await alepha.stop();
     }

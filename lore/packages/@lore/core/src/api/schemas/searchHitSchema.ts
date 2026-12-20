@@ -21,8 +21,6 @@ export const searchHitSchema = z.object({
     "persona",
     "usecase",
     "requirement",
-    // Connected repository pull requests (#Q5696).
-    "pull_request",
   ]),
   id: z.string(),
   /**

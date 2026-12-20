@@ -35,7 +35,7 @@ export class ResourceRegistry {
 
   /**
    * One or two letters, then digits, and nothing else: the reference grammar
-   * (`#Q12`, `#PR42`), matched case-insensitively.
+   * (`#Q12`), matched case-insensitively.
    */
   protected readonly REFERENCE = /^#([A-Za-z]{1,2})(\d+)$/;
 
@@ -263,9 +263,7 @@ export interface ResourceKind {
 
   /**
    * Optional dynamic readability check overriding the static {@link permission}
-   * check when access depends on project state (e.g. `pull_request` requires
-   * `code:read` for Lore Git repositories and `project:read` for external
-   * GitHub/GitLab repositories where `build` may be off, #Q5696).
+   * check when access depends on project state.
    */
   canRead?: (
     projectId: number,

@@ -12,9 +12,7 @@ import type {
   AssistantSessionResource,
   ChatMessageResource,
 } from "@lore/chat/schemas";
-import { repositoryLinks } from "@lore/core/schemas";
 import {
-  currentProjectAtom,
   formatReference,
   InlineTypedReferences,
   type InspectorReference,
@@ -23,7 +21,6 @@ import {
   isPlainLeftClick,
   parseTypedReference,
 } from "@lore/core/web";
-import { AlephaContext } from "alepha/react";
 import {
   FileText,
   FolderGit2,
@@ -32,7 +29,7 @@ import {
   Pencil,
   RefreshCw,
 } from "lucide-react";
-import { Fragment, type ReactNode, useContext, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useMemo, useState } from "react";
 
 import { collectTouchedFiles } from "./assistantTouchedFiles.ts";
 
@@ -77,10 +74,6 @@ const READ_FILES_INITIAL_CAP = 8;
 
 const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
   const [tab, setTab] = useState<InspectorTab>("touched");
-  const alepha = useContext(AlephaContext);
-  const currentProject = alepha
-    ? alepha.store.get(currentProjectAtom)
-    : undefined;
   const [expandedReadFilesFor, setExpandedReadFilesFor] = useState<
     string | null
   >(null);
@@ -232,28 +225,16 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
                     />
                   ) : (
                     touched.refs.map((ref, index) => {
-                      const href = referenceHref(
-                        props.projectSlug,
-                        ref,
-                        currentProject?.repositoryUrl,
-                      );
-                      const isExternal = href
-                        ? /^https?:\/\//i.test(href)
-                        : false;
+                      const href = referenceHref(props.projectSlug, ref);
                       return (
                         <Fragment key={ref}>
                           {index > 0 && ", "}
                           {href ? (
                             <a
                               href={href}
-                              target={isExternal ? "_blank" : undefined}
-                              rel={
-                                isExternal ? "noopener noreferrer" : undefined
-                              }
                               data-testid="inspector-touched-ref"
                               onClick={(event) => {
                                 if (
-                                  !isExternal &&
                                   props.onOpenReference &&
                                   isPlainLeftClick(event) &&
                                   props.onOpenReference(href)
@@ -702,7 +683,6 @@ type InspectorTab = "touched" | "workspace" | "session";
 const referenceHref = (
   projectSlug: string,
   ref: string,
-  repositoryUrl?: string | null,
 ): string | undefined => {
   const typed = parseTypedReference(ref.startsWith("#") ? ref : `#${ref}`);
   if (!typed) return undefined;
@@ -710,13 +690,6 @@ const referenceHref = (
   if (typed.kind === "folio") return `/${projectSlug}/folios/${typed.id}`;
   if (typed.kind === "epic") return `/${projectSlug}/epics/${typed.id}`;
   if (typed.kind === "feedback") return `/${projectSlug}/feedback/${typed.id}`;
-  if (typed.kind === "pull_request") {
-    const links = repositoryLinks(repositoryUrl);
-    if (links && links.forge !== "lore") {
-      return links.pullRequest(typed.id);
-    }
-    return `/${projectSlug}/code/pulls/${typed.id}`;
-  }
   return undefined;
 };
 

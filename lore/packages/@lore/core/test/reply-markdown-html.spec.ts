@@ -67,7 +67,7 @@ describe("ReplyMarkdownHtml - typed references (#Q5742)", () => {
     expect,
   }) => {
     const html = render(
-      "- [[#E242]] (3 quests: [[#Q5726]], [[#q5727]]): #E241 and [[#F12]], #P120, [[#R3]], #A2, [[#U7]], #S15, [[#PR42]], #PR43",
+      "- [[#E242]] (3 quests: [[#Q5726]], [[#q5727]]): #E241 and [[#F12]], #P120, [[#R3]], #A2, [[#U7]], #S15",
     );
 
     expect(html).toContain(
@@ -94,10 +94,6 @@ describe("ReplyMarkdownHtml - typed references (#Q5742)", () => {
     expect(html).toContain(
       'href="https://lore.example/acme/requirements?requirement=15"',
     );
-    expect(html).toContain('href="https://lore.example/acme/code/pulls/42"');
-    expect(html).toContain(">#PR42</a>");
-    expect(html).toContain('href="https://lore.example/acme/code/pulls/43"');
-    expect(html).toContain(">#PR43</a>");
     expect(html).not.toContain("[[");
     expect(html).not.toContain("]]");
   });

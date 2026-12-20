@@ -8,7 +8,6 @@ import { useI18n } from "alepha/react/i18n";
 
 import type { HostJobController } from "../../../../../api/controllers/HostJobController.ts";
 import type { ProjectController } from "../../../../../api/controllers/ProjectController.ts";
-import type { CodeProvider } from "../../../../../api/schemas/codeProviderSchema.ts";
 import {
   JOB_MERGE_POLICIES,
   JOB_MERGE_POLICY_DEFAULT,
@@ -24,32 +23,21 @@ import { setCurrentProject } from "../../../helpers/currentProjectWrite.ts";
 import { canInProject } from "../../../helpers/projectRank.ts";
 
 /**
- * Settings > General > GitHub: how an agent job's pull request lands
- * (#Q4690). No job merges (#Q5102): Lore lands the ready ones, and the
- * policy says what it does once one is green: merge it through its App (the
- * default), turn on GitHub's auto-merge, or nothing, leaving it for review.
- * A one-field form whose change is the write; the default is stored as no
- * value. The row's description is the chosen policy's.
+ * Settings > General: whether Lore lands the landing branches on its own
+ * (#Q4690, narrowed by #Q5781): `lore` once the wait runs out (the default,
+ * stored as no value), `review` only on Land now. A one-field form whose
+ * change is the write. The row's description is the chosen policy's.
  *
- * Land now (#Q5101, #Q5103) lands the ready job pull requests without the
- * five-minute wait; disabled with its reason while a batch lands, and
- * absent under review.
+ * Land now (#Q5101, #Q5103) lands the landing branches without the
+ * five-minute wait.
  */
-export interface ProjectSettingsJobMergePolicyProps {
-  codeProvider?: CodeProvider;
-}
-
-const ProjectSettingsJobMergePolicy = (
-  props: ProjectSettingsJobMergePolicyProps,
-) => {
+const ProjectSettingsJobMergePolicy = () => {
   const { tr } = useI18n();
   const alepha = useAlepha();
   const projectApi = useClient<ProjectController>();
   const [project] = useStore(currentProjectAtom);
-  const onLore = props.codeProvider === "lore";
-  const rawPolicy = project?.jobMergePolicy ?? JOB_MERGE_POLICY_DEFAULT;
   const policy: JobMergePolicy =
-    onLore && rawPolicy === "github" ? "lore" : rawPolicy;
+    project?.jobMergePolicy ?? JOB_MERGE_POLICY_DEFAULT;
   const reviewPolicy: ReviewPolicy =
     project?.reviewPolicy ?? REVIEW_POLICY_DEFAULT;
   const canEdit = canInProject(project, "project:update");
@@ -121,28 +109,14 @@ const ProjectSettingsJobMergePolicy = (
   );
   if (!project) return null;
 
-  const policyItems = onLore
-    ? [
-        { value: "lore", label: tr("project.github.mergePolicy.lore") },
-        { value: "review", label: tr("project.github.mergePolicy.review") },
-      ]
-    : [
-        { value: "lore", label: tr("project.github.mergePolicy.lore") },
-        { value: "github", label: tr("project.github.mergePolicy.github") },
-        { value: "review", label: tr("project.github.mergePolicy.review") },
-      ];
-
   return (
     <>
       <SettingsRow
-        label={tr("project.github.mergePolicy")}
+        label={tr("project.landing")}
         description={
           {
-            lore: onLore
-              ? tr("project.github.mergePolicy.lore.loreDescription")
-              : tr("project.github.mergePolicy.lore.description"),
-            github: tr("project.github.mergePolicy.github.description"),
-            review: tr("project.github.mergePolicy.review.description"),
+            lore: tr("project.landing.lore.description"),
+            review: tr("project.landing.review.description"),
           }[policy]
         }
       >
@@ -154,10 +128,13 @@ const ProjectSettingsJobMergePolicy = (
             disabled={save.loading || !canEdit}
             triggerClassName="w-full sm:w-64"
             inputProps={{
-              "aria-label": tr("project.github.mergePolicy"),
+              "aria-label": tr("project.landing"),
               "data-testid": "project-settings-job-merge-policy",
             }}
-            items={policyItems}
+            items={[
+              { value: "lore", label: tr("project.landing.lore") },
+              { value: "review", label: tr("project.landing.review") },
+            ]}
           />
           {jobApi.landNow.can() && (
             <Button

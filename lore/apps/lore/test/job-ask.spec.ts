@@ -355,13 +355,7 @@ describe("Job ask (#E245, #Q5764)", () => {
     const preamble = w.alepha.inject(AgentRunPreamble);
     const source = { mode: "write" as const, branch: "q/6" };
     expect(
-      preamble.render(
-        source,
-        "https://example.app/acme.git",
-        undefined,
-        undefined,
-        true,
-      ),
+      preamble.render(source, "https://example.app/acme.git", undefined, true),
     ).toContain("`ask` tool");
     expect(
       preamble.render(source, "https://example.app/acme.git"),

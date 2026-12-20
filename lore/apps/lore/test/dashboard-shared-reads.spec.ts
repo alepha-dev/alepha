@@ -3,13 +3,7 @@ import {
   ProjectController,
   ProjectDashboardController,
 } from "@lore/core/api";
-import {
-  type DashboardScope,
-  landingBatches,
-  landingBatchSources,
-  pullRequests,
-  type ReportsQuery,
-} from "@lore/core/schemas";
+import { type DashboardScope, type ReportsQuery } from "@lore/core/schemas";
 import { createPresetRanks, ReadCounter } from "@lore/core/testing";
 import {
   PersonaController,
@@ -26,7 +20,7 @@ import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
-import { $repository, AlephaOrm } from "alepha/orm";
+import { AlephaOrm } from "alepha/orm";
 import {
   AlephaSecurity,
   JwtProvider,
@@ -495,12 +489,6 @@ describe("dashboard shared reads", () => {
     it("loads a full board over the SSE stream with no runtime violations and under db.too-many-queries", async ({
       expect,
     }) => {
-      class BatchProbe {
-        batches = $repository(landingBatches);
-        sources = $repository(landingBatchSources);
-        prs = $repository(pullRequests);
-      }
-
       const fullAlepha = Alepha.create({
         env: { LOG_LEVEL: "error", SERVER_PORT: 0, DATABASE_URL: ":memory:" },
       });
@@ -511,7 +499,6 @@ describe("dashboard shared reads", () => {
       fullAlepha.with(AlephaEmail);
       fullAlepha.with(AlephaApiUsers);
       bootLore(fullAlepha);
-      const probe = fullAlepha.inject(BatchProbe);
       const violations = fullAlepha.inject(RuntimeViolationRecorder);
       const fullRepos = fullAlepha.inject(TestEntityRepositories);
       await fullAlepha.start();
@@ -668,47 +655,6 @@ describe("dashboard shared reads", () => {
           acceptedAt: dt.now().subtract(1, "minute").toISOString(),
           completedAt: dt.now().toISOString(),
         });
-
-        // 10 recent landing batches with sources (Error 2913).
-        const prRow = await probe.prs.create({
-          id: crypto.randomUUID(),
-          projectId: pid,
-          repositoryId: 101,
-          repository: "acme/web",
-          externalId: 1,
-          number: 1,
-          title: "PR 1",
-          url: "https://github.com/acme/web/pull/1",
-          headRef: "lore/q1",
-          headSha: "a".repeat(40),
-          baseRef: "main",
-          state: "merged",
-          checks: "passing",
-          review: "none",
-        });
-        for (let i = 0; i < 10; i++) {
-          const batchId = crypto.randomUUID();
-          await probe.batches.create({
-            id: batchId,
-            projectId: pid,
-            status: "merged",
-            runs: 1,
-            createdAt: dt
-              .now()
-              .subtract(10 - i, "hour")
-              .toISOString(),
-          });
-          await probe.sources.create({
-            id: crypto.randomUUID(),
-            projectId: pid,
-            batchId,
-            pullRequestId: prRow.id,
-            headSha: prRow.headSha,
-            outcome: "landed",
-            questIds: [],
-            epicIds: [],
-          });
-        }
 
         const addCard = (
           metric: string,

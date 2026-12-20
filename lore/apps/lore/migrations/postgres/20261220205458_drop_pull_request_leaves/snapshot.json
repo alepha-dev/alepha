@@ -1,0 +1,269 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "621a7d8f-97a6-48ed-8702-9c6699fb410b",
+  "prevIds": ["57a4ce74-dd51-4756-90dd-ab1aacda113e"],
+  "footprints": [
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "landing_batch_sources"],
+      "writes": [
+        "s|tbl|public.landing_batch_sources",
+        "n|tbl|public.landing_batch_sources",
+        "e|tbl|public.landing_batch_sources",
+        "n|rel|public.landing_batch_sources",
+        "n|type|public.landing_batch_sources"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "code_pull_request_comments"],
+      "writes": [
+        "s|tbl|public.code_pull_request_comments",
+        "n|tbl|public.code_pull_request_comments",
+        "e|tbl|public.code_pull_request_comments",
+        "n|rel|public.code_pull_request_comments",
+        "n|type|public.code_pull_request_comments"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "code_pull_request_reviews"],
+      "writes": [
+        "s|tbl|public.code_pull_request_reviews",
+        "n|tbl|public.code_pull_request_reviews",
+        "e|tbl|public.code_pull_request_reviews",
+        "n|rel|public.code_pull_request_reviews",
+        "n|type|public.code_pull_request_reviews"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "projects", "landing_mode"],
+      "writes": [
+        "s|col|public.projects.landing_mode",
+        "n|col|public.projects.landing_mode",
+        "e|col|public.projects.landing_mode"
+      ],
+      "reads": ["n|tbl|public.projects", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"landing_batch_sources\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"code_pull_request_comments\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"code_pull_request_reviews\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batch_sources\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batch_sources\",\"batch_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batch_sources\",\"project_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batch_sources\",\"pull_request_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batch_sources\",\"head_sha\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batch_sources\",\"outcome\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batch_sources\",\"reason\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batch_sources\",\"skipped_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batch_sources\",\"note\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batch_sources\",\"quest_ids\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batch_sources\",\"epic_ids\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batch_sources\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"landing_batch_sources\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_request_comments\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_request_comments\",\"pull_request_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_request_comments\",\"author_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_request_comments\",\"body\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_request_comments\",\"parent_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_request_comments\",\"path\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_request_comments\",\"side\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_request_comments\",\"line\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_request_comments\",\"commit_sha\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_request_comments\",\"resolved_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_request_comments\",\"resolved_by\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_request_comments\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_request_comments\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_request_reviews\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_request_reviews\",\"pull_request_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_request_reviews\",\"author_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_request_reviews\",\"state\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_request_reviews\",\"body\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_request_reviews\",\"commit_sha\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"code_pull_request_reviews\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"projects\",\"landing_mode\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"landing_batch_sources_batch_id_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"landing_batch_sources_pull_request_id_head_sha_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"code_pull_request_comments_pull_request_id_created_at_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"code_pull_request_comments_parent_id_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"code_pull_request_reviews_pull_request_id_created_at_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"landing_batch_sources\",\"landing_batch_sources_batch_id_landing_batches_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"landing_batch_sources\",\"landing_batch_sources_pull_request_id_pull_requests_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"code_pull_request_comments\",\"code_pull_request_comments_NA3mtLRyLHOn_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"code_pull_request_comments\",\"code_pull_request_comments_author_id_users_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"code_pull_request_comments\",\"code_pull_request_comments_YdrLxwXECW9A_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"code_pull_request_comments\",\"code_pull_request_comments_resolved_by_users_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"code_pull_request_reviews\",\"code_pull_request_reviews_RuwfwDRobFzA_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"code_pull_request_reviews\",\"code_pull_request_reviews_author_id_users_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"landing_batch_sources\",\"landing_batch_sources_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"code_pull_request_comments\",\"code_pull_request_comments_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"code_pull_request_reviews\",\"code_pull_request_reviews_pkey\"]"
+    }
+  ]
+}

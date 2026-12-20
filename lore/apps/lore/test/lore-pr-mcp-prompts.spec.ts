@@ -267,7 +267,6 @@ describe("Lore commit status MCP tool, guardrails & prompts (#Q5444)", () => {
       { mode: "write", branch: "q/1" },
       "https://lore.example/proj/app.git",
       "lore",
-      "lore",
     );
     expect(lorePreamble).toContain("Quest Flow (no pull requests)");
     expect(lorePreamble).toContain("Never run `gh`");
@@ -302,7 +301,6 @@ describe("Lore commit status MCP tool, guardrails & prompts (#Q5444)", () => {
     const ghPreamble = ctx.preamble.render(
       { mode: "write", branch: "q/1" },
       "https://github.com/acme/app",
-      "lore",
       "github",
     );
     expect(ghPreamble).not.toContain("Git and CI live in Lore");

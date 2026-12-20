@@ -233,7 +233,6 @@ export default {
   "spotlight.group.requirements": "Exigences",
   "spotlight.group.releases": "Versions",
   "spotlight.group.feedback": "Retours",
-  "spotlight.group.pullRequests": "Pull requests",
   "spotlight.group.folios": "Folios",
   "spotlight.group.projects": "Projets",
   "home.nav": "Accueil",
@@ -408,18 +407,13 @@ export default {
   "project.github.notConnected": "Non connecté",
   "project.github.installed": "App déjà installée sur GitHub",
   "project.github.disconnect": "Déconnecter",
-  "project.github.mergePolicy": "Pull requests des jobs",
-  "project.github.mergePolicy.lore": "Lore fusionne au vert",
-  "project.github.mergePolicy.github": "Auto-merge de GitHub",
-  "project.github.mergePolicy.review": "Laisser en revue",
-  "project.github.mergePolicy.lore.description":
-    "Lore fusionne la pull request d’un job avec son application GitHub une fois au vert, et active l’auto-merge quand une file de fusion la refuse.",
-  "project.github.mergePolicy.lore.loreDescription":
-    "Lore fusionne automatiquement la pull request d’un job dès que les contrôles sont au vert et qu’aucune modification n’est demandée.",
-  "project.github.mergePolicy.github.description":
-    "Lore active l’auto-merge de GitHub une fois la pull request d’un job prête, et GitHub la fusionne.",
-  "project.github.mergePolicy.review.description":
-    "Personne ne fusionne la pull request d’un job : elle vous attend.",
+  "project.landing": "Fusion",
+  "project.landing.lore": "Lore fusionne",
+  "project.landing.review": "Laisser en revue",
+  "project.landing.lore.description":
+    "Lore fusionne seul les branches à fusionner, une fois les cinq minutes d’attente écoulées.",
+  "project.landing.review.description":
+    "Rien ne fusionne seul : les branches attendent « Fusionner maintenant ».",
   "project.reviewPolicy": "Politique de revue",
   "project.reviewPolicy.none": "Aucune (voie rapide IA)",
   "project.reviewPolicy.always": "Toujours exiger une revue",

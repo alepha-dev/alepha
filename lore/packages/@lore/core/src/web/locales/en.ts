@@ -225,7 +225,6 @@ export default {
   "spotlight.group.requirements": "Requirements",
   "spotlight.group.releases": "Releases",
   "spotlight.group.feedback": "Feedback",
-  "spotlight.group.pullRequests": "Pull requests",
   "spotlight.group.folios": "Folios",
   "spotlight.group.projects": "Projects",
   "home.nav": "Home",
@@ -400,18 +399,13 @@ export default {
   "project.github.notConnected": "Not connected",
   "project.github.installed": "Already installed on GitHub",
   "project.github.disconnect": "Disconnect",
-  "project.github.mergePolicy": "Job pull requests",
-  "project.github.mergePolicy.lore": "Lore merges when green",
-  "project.github.mergePolicy.github": "GitHub auto-merge",
-  "project.github.mergePolicy.review": "Leave for review",
-  "project.github.mergePolicy.lore.description":
-    "Lore merges a job's pull request through its GitHub App once green, and turns on auto-merge where a merge queue refuses it.",
-  "project.github.mergePolicy.lore.loreDescription":
-    "Lore merges a job's pull request automatically once checks pass and no changes are requested.",
-  "project.github.mergePolicy.github.description":
-    "Lore turns on GitHub's auto-merge once a job's pull request is ready, and GitHub merges it.",
-  "project.github.mergePolicy.review.description":
-    "Nobody merges a job's pull request: it waits for you.",
+  "project.landing": "Landing",
+  "project.landing.lore": "Lore lands",
+  "project.landing.review": "Leave for review",
+  "project.landing.lore.description":
+    "Lore lands the landing branches on its own, once the five-minute wait runs out.",
+  "project.landing.review.description":
+    "Nothing lands on its own: the landing branches wait for Land now.",
   "project.reviewPolicy": "Review policy",
   "project.reviewPolicy.none": "None (AI Fast Lane)",
   "project.reviewPolicy.always": "Always require review",
