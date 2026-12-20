@@ -19,6 +19,16 @@ export class JobCardFormat {
   }
 
   /**
+   * A wait in whole minutes, as a paused job counts it: `0m`, `12m`,
+   * `2h 5m`.
+   */
+  public static minutes(ms: number): string {
+    const total = Math.max(0, Math.floor(ms / 60_000));
+    const hours = Math.floor(total / 60);
+    return hours > 0 ? `${hours}h ${total % 60}m` : `${total}m`;
+  }
+
+  /**
    * The job page of a host job, where its full log is read.
    */
   public static jobHref(projectSlug: string, jobId: string): string {

@@ -210,6 +210,39 @@ export class ChatAssistantController {
     },
   });
 
+  public readonly answerAssistantAsk = $action({
+    method: "POST",
+    path: "/projects/:projectId/chat/assistant/conversations/:roomId/messages/:messageId/ask",
+    use: [this.ownsChatOrPrompts()],
+    description:
+      "Answer, or skip, the question a Job session's agent asked through `ask`: the answer resumes the job.",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        roomId: z.uuid(),
+        messageId: z.uuid(),
+      }),
+      body: z.object({
+        answers: z
+          .array(z.text({ minLength: 1, maxLength: 2000 }))
+          .max(4)
+          .optional(),
+        skip: z.boolean().optional(),
+      }),
+      response: okSchema,
+    },
+    handler: async ({ params, body, user }) => {
+      await this.service.answerJobAsk(
+        params.projectId,
+        params.roomId,
+        params.messageId,
+        user!,
+        body,
+      );
+      return { ok: true };
+    },
+  });
+
   public readonly getAssistantSession = $action({
     method: "GET",
     path: "/projects/:projectId/chat/assistant/session",

@@ -134,7 +134,12 @@ const deriveView = (
       });
     };
 
-    if (run?.status === "running" || run?.status === "paused") {
+    // A Job session paused on its job's question (#Q5764) is no turn in
+    // flight: the run ended, and the Ask card holds the question.
+    if (
+      run?.status === "running" ||
+      (run?.status === "paused" && !run.pending)
+    ) {
       hasActiveRun = true;
       activeAnswerId = msg.id;
       for (let t = 0; t < tools.length; t += 1) {

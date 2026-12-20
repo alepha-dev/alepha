@@ -92,6 +92,7 @@ const JOB_KEY_ONLY: Record<string, string> = {
     "The landing job's key only, on its own batch (#Q5118); the next merge into the base releases a hold.",
   ci_run:
     "Active ak_lorejob_* write-lane job key only (#E231, #Q5509); spawns/promotes a child CI run inside the parent job's write slot. Members use `lore ci dispatch`.",
+  ask: "A write job's key only (#Q5764): it pauses the job's run on a member's answer, which a member gives on the Ask card in Lore Agents.",
 };
 
 /**

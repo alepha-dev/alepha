@@ -3,12 +3,18 @@ import { useInject } from "alepha/react";
 import { useEffect, useState } from "react";
 
 /**
- * Milliseconds since `startedAt`, ticking every second while `live` (a
- * running step's card counts up), or `undefined` without a start.
+ * Milliseconds since `startedAt`, ticking every `every` seconds while
+ * `live` (a running step's card counts up), or `undefined` without a
+ * start.
  */
 export const useElapsed = (
   startedAt: string | undefined,
   live: boolean,
+  /**
+   * Seconds between ticks: a label in minutes needs no second-by-second
+   * render.
+   */
+  every = 1,
 ): number | undefined => {
   const dateTime = useInject(DateTimeProvider);
   const [nowMs, setNowMs] = useState(() => dateTime.nowMillis());
@@ -19,11 +25,11 @@ export const useElapsed = (
       () => {
         setNowMs(dateTime.nowMillis());
       },
-      [1, "seconds"],
+      [every, "seconds"],
       true,
     );
     return () => dateTime.clearInterval(timer);
-  }, [live, startedAt, dateTime]);
+  }, [live, startedAt, dateTime, every]);
 
   if (!startedAt) return undefined;
   const startedMs = Date.parse(startedAt);

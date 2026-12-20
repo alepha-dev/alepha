@@ -414,6 +414,15 @@ export {
   type TraceTodoCard,
   type TraceTodoItem,
 } from "../api/schemas/TraceStepCards.ts";
+export { AgentAskPolicy } from "../api/schemas/AgentAskPolicy.ts";
+export {
+  type AgentAskInput,
+  agentAskInputSchema,
+} from "../api/schemas/agentAskInputSchema.ts";
+export {
+  type AgentRunPending,
+  agentRunPendingSchema,
+} from "../api/schemas/agentRunPendingSchema.ts";
 export {
   TestOutputParsers,
   type TestRunSummary,

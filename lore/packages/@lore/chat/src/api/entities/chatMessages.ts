@@ -1,4 +1,8 @@
-import { TRACE_STEP_KINDS, traceStepCardSchema } from "@lore/core/schemas";
+import {
+  agentRunPendingSchema,
+  TRACE_STEP_KINDS,
+  traceStepCardSchema,
+} from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 import { users } from "alepha/api/users";
 import { $entity, db } from "alepha/orm";
@@ -81,6 +85,16 @@ export const chatMessages = $entity({
          */
         startedAt: z.datetime().optional(),
         finishedAt: z.datetime().optional(),
+        /**
+         * What the answer waits on a person for (#E245, #Q5764): a job's
+         * question through the `ask` tool, kept once answered.
+         */
+        pending: agentRunPendingSchema.optional(),
+        /**
+         * The questions of the same run answered before `pending` was
+         * asked, oldest first, so their cards stay (#Q5764).
+         */
+        asked: z.array(agentRunPendingSchema).max(20).optional(),
         /**
          * The tools the run used, in order: the answer's trace line.
          */

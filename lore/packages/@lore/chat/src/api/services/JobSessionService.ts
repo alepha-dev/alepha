@@ -7,6 +7,8 @@ import {
   type JobSessionStartInput,
 } from "@lore/core/api";
 import {
+  type AgentAskInput,
+  type AgentRunPending,
   DEFAULT_AGENT,
   formatReference,
   HOST_JOB_TERMINAL,
@@ -17,6 +19,7 @@ import { $hook, $inject, Alepha } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
+import { BadRequestError, NotFoundError } from "alepha/server";
 
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
@@ -321,6 +324,192 @@ export class JobSessionService implements JobSessionHandler {
   }
 
   /**
+   * Claims a waiting question for one answer (#Q5764), under the job's own
+   * lock so a log flush or the run's end cannot write over it, and so two
+   * members answering at once get one answer through: the second is
+   * refused. Returns the question as it was, for `releaseAsk`.
+   */
+  public async claimAsk(
+    jobId: string,
+    messageId: string,
+    decision: {
+      by: string;
+      byName: string;
+      answers?: string[];
+      status: "running" | "done" | "failed";
+    },
+  ): Promise<{ message: ChatMessage; pending: AgentRunPending }> {
+    return this.serialize(jobId, async () => {
+      const message = await this.messages.findOne({
+        where: { id: { eq: messageId } },
+      });
+      const pending = message?.agentRun?.pending;
+      if (!message?.agentRun || !pending) {
+        throw new NotFoundError("Question not found");
+      }
+      if (pending.decidedAt) {
+        throw new BadRequestError("This question was already answered");
+      }
+      const updated = await this.messages.updateById(message.id, {
+        agentRun: {
+          ...message.agentRun,
+          status:
+            message.agentRun.status === "paused"
+              ? decision.status
+              : message.agentRun.status,
+          pending: {
+            ...pending,
+            decidedAt: this.dateTime.nowISOString(),
+            decidedBy: decision.by,
+            decidedByName: decision.byName.slice(0, 200),
+            ...(decision.answers
+              ? { answers: decision.answers }
+              : { skipped: true }),
+          },
+        },
+      });
+      return { message: updated, pending };
+    });
+  }
+
+  /**
+   * Puts a claimed question back as it waited, when its answer could not
+   * reach the job (#Q5764).
+   */
+  public async releaseAsk(
+    jobId: string,
+    messageId: string,
+    pending: AgentRunPending,
+  ): Promise<void> {
+    await this.serialize(jobId, async () => {
+      const message = await this.messages.findOne({
+        where: { id: { eq: messageId } },
+      });
+      if (!message?.agentRun || message.agentRun.pending?.id !== pending.id) {
+        return;
+      }
+      await this.messages.updateById(message.id, {
+        agentRun: { ...message.agentRun, status: "paused", pending },
+      });
+    });
+  }
+
+  /**
+   * The job's turn printed its end (`result`) while its process may still
+   * be exiting: a live message would reach nobody (#Q5764).
+   */
+  public turnEnded(jobId: string): boolean {
+    return this.trackers.get(jobId)?.state.finishedAt !== undefined;
+  }
+
+  /**
+   * The rooms whose latest answer waits on a question its job asked
+   * (#Q5764).
+   */
+  public async waitingRooms(roomIds: string[]): Promise<Set<string>> {
+    const out = new Set<string>();
+    // Each room's own latest answer: a busy room's answers never hide
+    // another's question.
+    const latest = await Promise.all(
+      [...new Set(roomIds)].map((roomId) =>
+        this.messages
+          .findMany({
+            where: { roomId: { eq: roomId }, agent: { eq: "job" } },
+            columns: ["roomId", "agentRun"],
+            orderBy: [{ column: "id", direction: "desc" }],
+            limit: 1,
+          })
+          .then((rows) => rows[0]),
+      ),
+    );
+    for (const answer of latest) {
+      const pending = answer?.agentRun?.pending;
+      if (answer && pending && !pending.decidedAt) out.add(answer.roomId);
+    }
+    return out;
+  }
+
+  /**
+   * The jobs whose session waits on a question the job asked: a room's
+   * latest answer is its latest job's (#Q5764).
+   */
+  public async waitingJobs(jobIds: string[]): Promise<Set<string>> {
+    const out = new Set<string>();
+    if (jobIds.length === 0) return out;
+    const rooms = await this.rooms.findMany({
+      where: {
+        hostJobId: { inArray: [...new Set(jobIds)] },
+        agent: { eq: "job" },
+      },
+      columns: ["id", "hostJobId"],
+    });
+    const waiting = await this.waitingRooms(rooms.map((room) => room.id));
+    for (const room of rooms) {
+      if (room.hostJobId && waiting.has(room.id)) out.add(room.hostJobId);
+    }
+    return out;
+  }
+
+  /**
+   * An answer whose job asked a member something nobody answered yet
+   * (#Q5764).
+   */
+  public static waiting(answer: ChatMessage | undefined): boolean {
+    const pending = answer?.agentRun?.pending;
+    return Boolean(pending && !pending.decidedAt);
+  }
+
+  /**
+   * Holds a job's question on its session's answer (#E245, #Q5764): the
+   * answer pauses on it (`agentRun.status: "paused"`, `agentRun.pending`),
+   * and its card shows it to the members. Refused while an earlier question
+   * of the same answer waits. Returns the answer, or `undefined` when the
+   * job has no session.
+   */
+  public async holdAsk(
+    jobId: string,
+    input: AgentAskInput,
+    questNumber?: number,
+  ): Promise<ChatMessage | undefined> {
+    let held: ChatMessage | undefined;
+    await this.serialize(jobId, async () => {
+      const resolved = await this.resolveTracker(jobId);
+      if (!resolved) return;
+      const { tracker, room } = resolved;
+      const answer = await this.messages.findOne({
+        where: { id: { eq: tracker.answerMessageId } },
+      });
+      if (!answer?.agentRun) return;
+      if (JobSessionService.waiting(answer)) {
+        throw new BadRequestError(
+          "A question of this run already waits for a member: end your turn now",
+        );
+      }
+      const earlier = answer.agentRun.pending;
+      const updated = await this.messages.updateById(answer.id, {
+        agentRun: {
+          ...answer.agentRun,
+          status: "paused",
+          // A question the run asked before, answered live: its card stays.
+          ...(earlier
+            ? { asked: [...(answer.agentRun.asked ?? []), earlier].slice(-20) }
+            : {}),
+          pending: {
+            kind: "ask",
+            id: this.crypto.randomUUID(),
+            input,
+            createdAt: this.dateTime.nowISOString(),
+            ...(questNumber !== undefined ? { questNumber } : {}),
+          },
+        },
+      });
+      await this.publishUpdated(room, updated);
+      held = updated;
+    });
+    return held;
+  }
+
+  /**
    * Waits for all in-flight per-job log and end handlers to finish (for specs).
    */
   public async settled(): Promise<void> {
@@ -517,7 +706,10 @@ export class JobSessionService implements JobSessionHandler {
       return;
     }
 
-    const storedTools = this.streamParser.toStoredTools(tracker.state.tools, true);
+    const storedTools = this.streamParser.toStoredTools(
+      tracker.state.tools,
+      true,
+    );
     const body = tracker.state.text || tracker.state.assistantFallback;
     const refs = this.parser.parse(body, [], []).references;
     const updated = await this.messages.updateById(answer.id, {
@@ -528,7 +720,8 @@ export class JobSessionService implements JobSessionHandler {
           status: "running",
           mentionerId: JobSessionService.NIL_UUID,
         }),
-        status: "running",
+        // A question the job asked keeps the answer paused (#Q5764).
+        status: JobSessionService.waiting(answer) ? "paused" : "running",
         jobId,
         ...(tracker.state.startedAt
           ? { startedAt: tracker.state.startedAt }
@@ -567,7 +760,10 @@ export class JobSessionService implements JobSessionHandler {
         tool.state = succeeded ? "done" : "failed";
       }
     }
-    const storedTools = this.streamParser.toStoredTools(tracker.state.tools, true);
+    const storedTools = this.streamParser.toStoredTools(
+      tracker.state.tools,
+      true,
+    );
     const streamed = (
       tracker.state.text || tracker.state.assistantFallback
     ).trim();
@@ -586,7 +782,13 @@ export class JobSessionService implements JobSessionHandler {
           status: succeeded ? "done" : "failed",
           mentionerId: job.startedBy ?? JobSessionService.NIL_UUID,
         }),
-        status: succeeded ? "done" : "failed",
+        // The run ends on its question: the session waits on a person
+        // (#Q5764), and the answer resumes it.
+        status: JobSessionService.waiting(answer)
+          ? "paused"
+          : succeeded
+            ? "done"
+            : "failed",
         jobId: job.id,
         ...((answer.agentRun?.startedAt ?? tracker.state.startedAt)
           ? { startedAt: answer.agentRun?.startedAt ?? tracker.state.startedAt }

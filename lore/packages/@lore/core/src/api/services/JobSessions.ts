@@ -43,6 +43,10 @@ export interface JobSessionHandler {
   ensureSession(input: JobSessionStartInput): Promise<JobSessionRef>;
   roomIdForJob(jobId: string): Promise<string | undefined>;
   roomIdsForJobs(jobIds: string[]): Promise<Map<string, string>>;
+  /**
+   * The jobs whose session waits on a question the job asked (#Q5764).
+   */
+  waitingJobs(jobIds: string[]): Promise<Set<string>>;
 }
 
 /**
@@ -133,6 +137,15 @@ export class JobSessions {
   public async roomIdsForJobs(jobIds: string[]): Promise<Map<string, string>> {
     if (!this.handler || jobIds.length === 0) return new Map();
     return this.handler.roomIdsForJobs(jobIds);
+  }
+
+  /**
+   * The jobs whose session waits on a person: a question the job asked
+   * through `ask` that nobody answered yet (#E245, #Q5764).
+   */
+  public async waitingJobs(jobIds: string[]): Promise<Set<string>> {
+    if (!this.handler || jobIds.length === 0) return new Set();
+    return this.handler.waitingJobs(jobIds);
   }
 
   public async ciRunTargetsForJobs(

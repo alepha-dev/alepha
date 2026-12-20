@@ -28,6 +28,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { AppI18n } from "../../AppI18n.ts";
+import { useJobAskCards } from "./useJobAskCards.tsx";
 import { useJobCommandCards } from "./useJobCommandCards.tsx";
 import { useJobDiffCards } from "./useJobDiffCards.tsx";
 import { useJobLoreCards } from "./useJobLoreCards.tsx";
@@ -35,10 +36,15 @@ import { useJobPlanCards } from "./useJobPlanCards.tsx";
 import { useJobTestsCards } from "./useJobTestsCards.tsx";
 
 const questReads: number[] = [];
+const askAnswers: unknown[] = [];
 
 class FakeLinkProvider extends LinkProvider {
   override client(): any {
     return virtualClientFake({
+      answerAssistantAsk: async (input: unknown) => {
+        askAnswers.push(input);
+        return { ok: true };
+      },
       listQuestRefs: async (input: { query: { shortIds: string } }) =>
         input.query.shortIds
           .split(",")
@@ -876,6 +882,124 @@ describe("Job session cards (#E245)", () => {
       ).toEqual(["Edited", "New"]);
       expect(cards[0]!.textContent).toContain("#F3");
       expect(cards[0]!.textContent).toContain("Ping design");
+      await alepha.stop();
+    });
+  });
+
+  describe("Ask card (#Q5764)", () => {
+    const pending = {
+      kind: "ask" as const,
+      id: "11111111-1111-4111-8111-111111111111",
+      messageId: "22222222-2222-4222-8222-222222222222",
+      createdAt: "2026-12-20T10:00:00.000Z",
+      input: {
+        questions: [
+          {
+            question: "Should `GET /api/ping` return the commit?",
+            options: [
+              { label: "Timestamp only", description: "Keep it minimal." },
+              { label: "Timestamp and commit", description: "Helps deploys." },
+            ],
+            recommended: "Timestamp and commit",
+          },
+          {
+            question: "Cache it?",
+            options: [{ label: "Yes" }, { label: "No" }],
+          },
+        ],
+      },
+    };
+    const askStep = (over: Record<string, unknown> = {}) =>
+      step("a1", undefined, {
+        name: "ask",
+        kind: "mcp",
+        pending: { ...pending, ...over },
+      });
+
+    it("draws the questions with their options, Recommended, Other, and answers them together", async () => {
+      const alepha = await boot();
+      askAnswers.length = 0;
+      draw(
+        alepha,
+        useJobAskCards,
+        context([askStep()], { roomId: "room-1", canSteer: true }),
+      );
+      const card = screen.getByTestId("job-ask-card");
+      expect(card.getAttribute("data-state")).toBe("waiting");
+      expect(card.querySelector("code")?.textContent).toBe("GET /api/ping");
+      expect(
+        screen.getAllByTestId("job-ask-index").map((it) => it.textContent),
+      ).toEqual(["1 of 2", "2 of 2"]);
+      expect(screen.getByTestId("job-ask-paused").textContent).toMatch(
+        /^Job paused · /,
+      );
+      expect(screen.getByTestId("job-ask-recommended").textContent).toBe(
+        "Recommended",
+      );
+      const send = screen.getByTestId("job-ask-send") as HTMLButtonElement;
+      expect(send.disabled).toBe(true);
+      const options = screen.getAllByTestId("job-ask-option");
+      fireEvent.click(options[1]!);
+      expect(options[1]!.getAttribute("aria-checked")).toBe("true");
+      expect(send.disabled).toBe(true);
+      // The second question answered in the member's own words.
+      const others = screen.getAllByTestId("job-ask-other");
+      fireEvent.change(others[1]!, { target: { value: "Only in production" } });
+      await waitFor(() => expect(send.disabled).toBe(false));
+      fireEvent.click(send);
+      await waitFor(() => expect(askAnswers).toHaveLength(1));
+      expect(askAnswers[0]).toMatchObject({
+        params: {
+          projectId: 7,
+          roomId: "room-1",
+          messageId: pending.messageId,
+        },
+        body: { answers: ["Timestamp and commit", "Only in production"] },
+      });
+      await alepha.stop();
+    });
+
+    it("is read-only for a member who may not steer the job", async () => {
+      const alepha = await boot();
+      draw(
+        alepha,
+        useJobAskCards,
+        context([askStep()], { roomId: "room-1", canSteer: false }),
+      );
+      expect(screen.getByTestId("job-ask-card")).toBeTruthy();
+      expect(screen.queryByTestId("job-ask-send")).toBeNull();
+      expect(screen.queryByTestId("job-ask-skip")).toBeNull();
+      expect(screen.queryByTestId("job-ask-other")).toBeNull();
+      await alepha.stop();
+    });
+
+    it("stays once answered, read-only, with the answers and who gave them", async () => {
+      const alepha = await boot();
+      draw(
+        alepha,
+        useJobAskCards,
+        context(
+          [
+            askStep({
+              decidedAt: "2026-12-20T10:02:00.000Z",
+              decidedByName: "Dana",
+              answers: ["Timestamp and commit", "No"],
+            }),
+          ],
+          { roomId: "room-1", canSteer: true },
+        ),
+      );
+      expect(
+        screen.getByTestId("job-ask-card").getAttribute("data-state"),
+      ).toBe("answered");
+      expect(
+        screen.getAllByTestId("job-ask-answer").map((it) => it.textContent),
+      ).toEqual(["Timestamp and commit", "No"]);
+      expect(screen.getByTestId("job-ask-by").textContent).toBe(
+        "Answered by Dana",
+      );
+      expect(screen.queryByTestId("job-ask-option")).toBeNull();
+      expect(screen.queryByTestId("job-ask-send")).toBeNull();
       await alepha.stop();
     });
   });

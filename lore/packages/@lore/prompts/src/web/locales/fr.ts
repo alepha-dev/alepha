@@ -330,4 +330,5 @@ export default {
   "prompts.settings.projectDefault": "Par défaut du projet ($1)",
   "prompts.settings.projectDefaultNone": "Par défaut du projet (aucun)",
   "prompts.settings.projectDefaultUnread": "Par défaut du projet",
+  "jobs.status.waiting": "attend une personne",
 };

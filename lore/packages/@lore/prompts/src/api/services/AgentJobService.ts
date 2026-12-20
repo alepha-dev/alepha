@@ -22,6 +22,7 @@ import {
   AGENT_JOB_TIMEOUT_SECONDS,
   AGENT_SPECS,
   type AgentAccount,
+  AgentAskPolicy,
   agentSpecOf,
   agentSupportsChat,
   agentSupportsSessions,
@@ -233,6 +234,21 @@ export class AgentJobService {
                 ? await this.mergePolicyOf(request.projectId)
                 : undefined,
               projectForPreamble?.repositoryProvider ?? undefined,
+              AgentAskPolicy.mayAsk({
+                mode: source.mode,
+                ...(request.questNumber !== undefined
+                  ? { questNumber: request.questNumber }
+                  : {}),
+                ...(request.epicNumber !== undefined
+                  ? { epicNumber: request.epicNumber }
+                  : {}),
+                ...(request.record?.prompt
+                  ? { prompt: request.record.prompt }
+                  : {}),
+                ...(request.subjectType
+                  ? { subjectType: request.subjectType }
+                  : {}),
+              }),
             ),
           );
     return this.port.start({

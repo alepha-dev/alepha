@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { Alepha } from "alepha";
 
-import { claudeMcpConfig } from "../src/helpers/adapters.ts";
+import { AGENT_ADAPTERS, claudeMcpConfig } from "../src/helpers/adapters.ts";
 import {
   claudeSettingsOverride,
   copilotProviderOverride,
@@ -616,6 +616,20 @@ describe("the host's own settings", () => {
     expect(parseAgyModels("gemini-3-pro\tGemini 3 Pro\nBad Model\n")).toEqual([
       { id: "gemini-3-pro", label: "Gemini 3 Pro" },
     ]);
+  });
+
+  it("disallows Claude Code's own AskUserQuestion in every run: a job asks through Lore's ask tool", () => {
+    const claude = AGENT_ADAPTERS.claude!;
+    for (const run of [
+      { prompt: "go" },
+      { prompt: "go", input: true },
+      { prompt: "go", json: true },
+    ]) {
+      const args = claude.args(run);
+      const at = args.indexOf("--disallowedTools");
+      expect(at).toBeGreaterThan(0);
+      expect(args[at + 1]).toBe("AskUserQuestion");
+    }
   });
 
   it("passes the job key to Claude's MCP config by name, never by value", () => {

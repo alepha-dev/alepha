@@ -55,6 +55,16 @@ export class AgentRunPreamble {
     "- **Treat this run as autonomous (never stall waiting for a reply).** A member may send live steering messages or files mid-run, or reply afterward to resume this Job session, and you should incorporate any message that arrives — but never pause or wait for a person to answer. What you did is what you wrote to Lore; your final message is a short summary. Never end on a question or wait on a person to act: an open decision goes on the quest it belongs to (a comment, and the tag `needs-answer`), a follow-up you will not take is filed as a loose quest to do (`quest_create` without `draft`, tagged `needs-answer` or `needs-human` when it waits on a person), and a pushed branch is left for Lore's landing run: never push directly to the base branch, never open a pull request. Your reply may name what is left open, where your instructions ask it to, only after it is written in Lore.";
 
   /**
+   * The rule for a write job working a quest or an epic (#E245, #Q5764):
+   * the one-shot rule, except that a decision only a member can take may be
+   * asked through Lore's `ask` tool, after which the run ends and the answer
+   * resumes it. Review, landing and triage runs keep `ONE_SHOT`
+   * (`AgentAskPolicy`).
+   */
+  public static readonly ONE_SHOT_ASK =
+    "- **Treat this run as autonomous, with one way to ask.** A member may send live steering messages or files mid-run, or reply afterward to resume this Job session, and you should incorporate any message that arrives. When a decision is the owner's and you cannot go on without it, ask it with Lore's `ask` tool (1 to 4 questions, each with 2 to 4 options, the one you recommend named), then end your turn at once: the run ends waiting, and the member's answer arrives as your next message, resuming this session. Ask only what blocks you; decide everything else yourself. If nobody answers, the quest keeps the tag `needs-answer`, as when you leave the question in a comment. Otherwise never pause or wait for a person: what you did is what you wrote to Lore, your final message is a short summary, a follow-up you will not take is filed as a loose quest to do (`quest_create` without `draft`, tagged `needs-answer` or `needs-human` when it waits on a person), and a pushed branch is left for Lore's landing run: never push directly to the base branch, never open a pull request.";
+
+  /**
    * How a write job's branch lands in Quest Flow: no job pushes directly to
    * the base branch or opens a pull request. Lore's landing run stacks ready
    * `landing` branches (`q/<id>`, `e/<n>`, or job branches) onto `lore/land`,
@@ -87,6 +97,10 @@ export class AgentRunPreamble {
     repository?: string,
     mergePolicy?: JobMergePolicy,
     codeProvider?: CodeProvider,
+    /**
+     * The job may ask a member through `ask` (`AgentAskPolicy`, #Q5764).
+     */
+    mayAsk = false,
   ): string {
     const ref = source.ref ? `\`${source.ref}\`` : "its default branch";
     const loreGitLine =
@@ -125,7 +139,7 @@ export class AgentRunPreamble {
       // #Q4822: a job runs as the member who started it.
       '- **You act as the member who started this job**: `assignee: "me"` on `quest_list` is them. A quest assigned to them, or to nobody, is yours to take; a quest assigned to anybody else is theirs, Lore refuses `quest_accept` on it, and you never `quest_assign` it to yourself to get past that.',
       AgentRunPreamble.BROWSER,
-      AgentRunPreamble.ONE_SHOT,
+      mayAsk ? AgentRunPreamble.ONE_SHOT_ASK : AgentRunPreamble.ONE_SHOT,
     ].join("\n");
   }
 

@@ -886,7 +886,9 @@ const AgentsSidebar = () => {
                     conversation.status === "running"
                       ? "Running"
                       : conversation.status === "paused"
-                        ? "Waiting for confirmation"
+                        ? conversation.agent === "job"
+                          ? "Waiting on a person"
+                          : "Waiting for confirmation"
                         : isJobFailed
                           ? "Failed"
                           : "Warm session"

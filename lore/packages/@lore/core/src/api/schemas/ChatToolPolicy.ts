@@ -11,6 +11,8 @@
 export class ChatToolPolicy {
   public static readonly HOST =
     "Reaches into a machine, a job or a deployed copy's settings, or reads a stack's logs: stays on its page.";
+  public static readonly ASK =
+    "Pauses an agent job on a member's answer: a chat has its member in the room already, and asks in its reply.";
   public static readonly SECRET =
     "Mints, rotates or deletes a credential, or lists them: never through a chat.";
   public static readonly CROSS =
@@ -67,6 +69,7 @@ export class ChatToolPolicy {
     account_update: ChatToolPolicy.SECRET,
     account_verify: ChatToolPolicy.SECRET,
     agent_hosts: ChatToolPolicy.HOST,
+    ask: ChatToolPolicy.ASK,
     agent_run: ChatToolPolicy.HOST,
     app_instance_create: ChatToolPolicy.HOST,
     app_instance_delete: ChatToolPolicy.HOST,

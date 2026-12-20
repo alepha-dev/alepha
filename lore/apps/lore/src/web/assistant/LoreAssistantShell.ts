@@ -18,6 +18,7 @@ import {
   isAgentsRoute,
 } from "./assistantOpenAtom.ts";
 import AssistantPanel from "./AssistantPanel.tsx";
+import { useJobAskCards } from "./cards/useJobAskCards.tsx";
 import { useJobCommandCards } from "./cards/useJobCommandCards.tsx";
 import { useJobDiffCards } from "./cards/useJobDiffCards.tsx";
 import { useJobLoreCards } from "./cards/useJobLoreCards.tsx";
@@ -80,6 +81,11 @@ export class LoreAssistantShell {
       useToolLabel: useAssistantToolLabel,
     });
     // A job session's tool calls drawn as cards under their step (#E245).
+    this.jobChildCards.register({
+      key: "ask",
+      order: 17,
+      useCards: useJobAskCards,
+    });
     this.jobChildCards.register({
       key: "plan",
       order: 18,

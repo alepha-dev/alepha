@@ -35,6 +35,7 @@ import type { AssistantSessionResource } from "../schemas/assistantSessionResour
 import type { ChatMessageResource } from "../schemas/chatMessageResourceSchema.ts";
 import { ChatAgentEngine } from "./ChatAgentEngine.ts";
 import { ChatAgentRunner } from "./ChatAgentRunner.ts";
+import { ChatAskService } from "./ChatAskService.ts";
 import { ChatAudience } from "./ChatAudience.ts";
 import { ChatHostPreamble, type ChatPageContext } from "./ChatHostPreamble.ts";
 import { ChatHostSessions } from "./ChatHostSessions.ts";
@@ -42,6 +43,7 @@ import { ChatLive } from "./ChatLive.ts";
 import { ChatMentionParser } from "./ChatMentionParser.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
 import { ChatRoomService } from "./ChatRoomService.ts";
+import { JobSessionService } from "./JobSessionService.ts";
 
 export interface AssistantStatusResource {
   enabled: boolean;
@@ -90,6 +92,8 @@ export class ChatPersonalRoomService {
   public static readonly MAX_HISTORY = 50;
   public static readonly TITLE_LENGTH = 80;
 
+  protected readonly asks = $inject(ChatAskService);
+  protected readonly jobSessionService = $inject(JobSessionService);
   protected readonly projects = $repository(projects);
   protected readonly ranks = $inject(RankService);
   protected readonly projectSecurity = $inject(ProjectSecurityService);
@@ -921,6 +925,7 @@ export class ChatPersonalRoomService {
         })
       : [];
     const jobById = new Map(jobRows.map((j) => [j.id, j]));
+    const waiting = await this.waitingJobRooms(rooms.map((r) => r.id));
 
     const details = await Promise.all(
       rooms.map(async (room) => {
@@ -952,10 +957,12 @@ export class ChatPersonalRoomService {
           ...(title ? { title } : {}),
           updatedAt: room.updatedAt,
           agent: "job",
-          status: (isActive ? "running" : "idle") as
-            | "running"
-            | "paused"
-            | "idle",
+          // A question the job asked waits on a person (#Q5764).
+          status: (waiting.has(room.id)
+            ? "paused"
+            : isActive
+              ? "running"
+              : "idle") as "running" | "paused" | "idle",
           warm: job?.status === "running",
           pinned: Boolean(room.pinnedAt),
           ...(room.pinnedAt ? { pinnedAt: room.pinnedAt } : {}),
@@ -983,6 +990,104 @@ export class ChatPersonalRoomService {
       hasMore,
       ...(nextCursor ? { nextCursor } : {}),
     };
+  }
+
+  /**
+   * The Job session rooms whose latest answer waits on a question its job
+   * asked (#E245, #Q5764).
+   */
+  protected async waitingJobRooms(roomIds: string[]): Promise<Set<string>> {
+    return this.jobSessionService.waitingRooms(roomIds);
+  }
+
+  /**
+   * Answers, or skips, the question a job asked through `ask` (#E245,
+   * #Q5764): the answer goes to the job as the session's next message, the
+   * way a member's reply does (a live message while the job runs, else a
+   * resumed run), and the card stays, read-only, with the answer and who
+   * gave it. Steering permission, as for any reply.
+   */
+  public async answerJobAsk(
+    projectId: number,
+    roomId: string,
+    messageId: string,
+    user: UserAccountToken,
+    input: { answers?: string[]; skip?: boolean },
+  ): Promise<void> {
+    const room = await this.roomService.roomById(roomId);
+    if (
+      !room ||
+      room.projectId !== projectId ||
+      !ChatRoomService.isJobRoom(room)
+    ) {
+      throw new NotFoundError("Job session not found");
+    }
+    const message = await this.messages.findOne({
+      where: { id: { eq: messageId } },
+    });
+    const pending = message?.agentRun?.pending;
+    if (!message || message.roomId !== room.id || !pending) {
+      throw new NotFoundError("Question not found");
+    }
+    if (pending.decidedAt) {
+      throw new BadRequestError("This question was already answered");
+    }
+    const questions = pending.input.questions;
+    const answers = input.skip
+      ? undefined
+      : (input.answers ?? []).map((it) => it.trim());
+    if (
+      answers &&
+      (answers.length !== questions.length || answers.some((it) => !it))
+    ) {
+      throw new BadRequestError("Answer every question, or skip");
+    }
+    const name = user.name?.trim() || user.email || "a member";
+    const jobId = message.agentRun?.jobId ?? room.hostJobId;
+    const job = room.hostJobId
+      ? await this.hostJobs.get(room.hostJobId)
+      : undefined;
+    if (!jobId || !job) {
+      throw new BadRequestError("This Job session has no linked host job");
+    }
+    // The run printed its end and its process is exiting: a live message
+    // would reach nobody, and a resume needs the run ended.
+    if (job.status === "running" && this.jobSessionService.turnEnded(jobId)) {
+      throw new BadRequestError(
+        "The job is ending its run: answer again in a moment, once it ended, and the answer resumes it",
+      );
+    }
+    // Claimed first, under the job's lock: one answer gets through, and a
+    // log flush or the run's end cannot write the question back over it.
+    const claimed = await this.jobSessionService.claimAsk(jobId, message.id, {
+      by: user.id,
+      byName: name,
+      ...(answers ? { answers } : {}),
+      status:
+        job.status === "running" || job.status === "queued"
+          ? "running"
+          : job.status === "succeeded"
+            ? "done"
+            : "failed",
+    });
+    try {
+      await this.sendToJobSession(projectId, room, user, {
+        body: ChatAskService.note(pending.input, name, answers),
+      });
+    } catch (error) {
+      await this.jobSessionService.releaseAsk(jobId, message.id, pending);
+      throw error;
+    }
+    const [decorated] = await this.messageService.decorate([claimed.message]);
+    if (decorated) {
+      await this.live.send(await this.audience.of(room), {
+        type: "message.updated",
+        projectId,
+        roomId: room.id,
+        message: decorated,
+      });
+    }
+    await this.asks.settled(projectId, pending.questNumber);
   }
 
   protected async sendToJobSession(
@@ -1277,7 +1382,11 @@ export class ChatPersonalRoomService {
         ? { contextTokens: job.inputTokens }
         : {}),
       jobId: job.id,
-      activeStatus: isActive ? "running" : "idle",
+      activeStatus: (await this.waitingJobRooms([room.id])).has(room.id)
+        ? "paused"
+        : isActive
+          ? "running"
+          : "idle",
       hostJob: {
         id: job.id,
         status: job.status,

@@ -230,6 +230,7 @@ import { QualityProjectMerge } from "./services/QualityProjectMerge.ts";
 import { QualityReportsSummary } from "./services/QualityReportsSummary.ts";
 import { QualityService } from "./services/QualityService.ts";
 import { QualityTrendMetric } from "./services/QualityTrendMetric.ts";
+import { QuestTagRegistry } from "./services/QuestTagRegistry.ts";
 import { ReportsSummaryRegistry } from "./services/ReportsSummaryRegistry.ts";
 import { ReportStatistics } from "./services/ReportStatistics.ts";
 import { ResourceLinkService } from "./services/ResourceLinkService.ts";
@@ -580,6 +581,7 @@ export const LoreCoreApi = $module({
     ForgeGitBranchChecker,
     GitPushGuardRegistry,
     PullRequestCarrierRegistry,
+    QuestTagRegistry,
     McpProjectScope,
     ProjectLimits,
     ProjectCacheSync,
@@ -994,6 +996,10 @@ export {
   PullRequestCarrierRegistry,
   type PullRequestCarriers,
 } from "./services/PullRequestCarrierRegistry.ts";
+export {
+  QuestTagRegistry,
+  type QuestTagWriter,
+} from "./services/QuestTagRegistry.ts";
 export {
   type PullRequestCarrierItem,
   pullRequestCarrierSchema,

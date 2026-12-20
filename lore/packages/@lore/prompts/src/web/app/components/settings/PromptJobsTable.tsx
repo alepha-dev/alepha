@@ -342,7 +342,7 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
           // "4/7", riding on the list's own read.
           cell: (job) => (
             <span className="flex flex-col items-start gap-1">
-              <JobStatusBadge status={job.status} />
+              <JobStatusBadge status={job.status} waiting={job.waiting} />
               {job.steps && (
                 <AgentJobStepper
                   compact

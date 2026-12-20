@@ -2,9 +2,15 @@ import { Badge, cn } from "@alepha/ui";
 import type { HostJobResource } from "@lore/core/schemas";
 
 import { JOB_STATUS_ICON } from "./jobStatusIcon.ts";
+import JobWaitingBadge from "./JobWaitingBadge.tsx";
 
 export interface JobStatusBadgeProps {
   status: HostJobResource["status"];
+  /**
+   * The job's session waits on a question it asked (#Q5764): shown as
+   * waiting, not as its ended run's status.
+   */
+  waiting?: boolean;
 }
 
 /**
@@ -14,6 +20,7 @@ export interface JobStatusBadgeProps {
  * so a long list of jobs reads at a glance. A spinner while the job runs.
  */
 const JobStatusBadge = (props: JobStatusBadgeProps) => {
+  if (props.waiting) return <JobWaitingBadge />;
   const glyph = JOB_STATUS_ICON[props.status];
   const Icon = glyph.icon;
   return (

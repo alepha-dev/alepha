@@ -61,6 +61,7 @@ import { PlanLiveQuests } from "./services/PlanLiveQuests.ts";
 import { PlanOutsideText } from "./services/PlanOutsideText.ts";
 import { PlanPrompts } from "./services/PlanPrompts.ts";
 import { PlanPullRequestCarriers } from "./services/PlanPullRequestCarriers.ts";
+import { PlanQuestTags } from "./services/PlanQuestTags.ts";
 import { ProjectBacklogReportService } from "./services/ProjectBacklogReportService.ts";
 import { ProjectFlowReportService } from "./services/ProjectFlowReportService.ts";
 import { ProjectPlanningReportService } from "./services/ProjectPlanningReportService.ts";
@@ -314,6 +315,8 @@ export const LorePlanApi = $module({
     PlanCommitReferences,
     PlanGitPushGuard,
     PlanPullRequestCarriers,
+    // A job's waiting question tags its quest (#Q5764).
+    PlanQuestTags,
     WorkReportsSummary,
     KanbanController,
     FeedbackController,

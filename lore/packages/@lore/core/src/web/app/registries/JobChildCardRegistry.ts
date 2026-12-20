@@ -1,6 +1,7 @@
 import { AlephaError } from "alepha";
 import type { ReactNode } from "react";
 
+import type { AgentRunPending } from "../../../api/schemas/agentRunPendingSchema.ts";
 import type { TraceStepCard } from "../../../api/schemas/TraceStepCards.ts";
 import type { TraceStepKind } from "../../../api/schemas/traceStepNormalizer.ts";
 
@@ -34,6 +35,11 @@ export interface JobChildCardStep {
    * The `host_jobs.id` of the turn that ran the step, when known.
    */
   jobId?: string;
+  /**
+   * The question an `ask` step holds (#Q5764): its answer message's
+   * `agentRun.pending`, on the last `ask` step of that answer.
+   */
+  pending?: AgentRunPending & { messageId: string };
   /**
    * The run of consecutive tool calls (one folded trace) the step belongs
    * to, counted from 0 down the session.
@@ -74,6 +80,15 @@ export interface JobChildCardContext {
    * is pinned to), when it works one.
    */
   questNumber?: number;
+  /**
+   * The session's room (`chat_rooms.id`).
+   */
+  roomId?: string;
+  /**
+   * The viewer may steer or resume the job (`canSteer`): answers its
+   * questions.
+   */
+  canSteer?: boolean;
 }
 
 /**

@@ -128,6 +128,9 @@ export const AGENT_ADAPTERS: Record<string, AgentAdapter> = {
           "bypassPermissions",
         ];
       }
+      // A headless run cannot answer Claude Code's own question tool: a job
+      // asks a member through Lore's `ask` MCP tool instead.
+      args.push("--disallowedTools", "AskUserQuestion");
       if (run.model) args.push("--model", run.model);
       if (run.sessionId && run.resume) args.push("--resume", run.sessionId);
       else if (run.sessionId) args.push("--session-id", run.sessionId);

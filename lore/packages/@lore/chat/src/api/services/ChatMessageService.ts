@@ -807,6 +807,12 @@ export class ChatMessageService {
               ...(message.agentRun.tools
                 ? { tools: message.agentRun.tools }
                 : {}),
+              ...(message.agentRun.pending
+                ? { pending: message.agentRun.pending }
+                : {}),
+              ...(message.agentRun.asked?.length
+                ? { asked: message.agentRun.asked }
+                : {}),
             },
           }
         : {}),

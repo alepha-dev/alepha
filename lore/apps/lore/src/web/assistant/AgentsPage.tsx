@@ -275,6 +275,29 @@ const AgentsPage = (props: AgentsPageProps) => {
   const toolSteps = useMemo<JobChildCardStep[]>(() => {
     if (!isJobSession) return [];
     const steps: JobChildCardStep[] = [];
+    // The questions a job's answer asked (#Q5764), drawn at the `ask`
+    // steps that asked them, the latest at the last one. A harness that
+    // names the call otherwise (ACP) gets it at the answer's last step, so
+    // a waiting question always has its card.
+    const askOf = new Map<string, NonNullable<JobChildCardStep["pending"]>>();
+    for (const msg of chatMessages ?? []) {
+      const pending = msg.agentRun?.pending;
+      if (!pending) continue;
+      const asks = [...(msg.agentRun?.asked ?? []), pending].map((it) => ({
+        ...it,
+        messageId: msg.id,
+      }));
+      const tools = (chatItems ?? []).filter(
+        (item) => item.role === "tool" && item.id.startsWith(`${msg.id}-tool-`),
+      );
+      const named = tools.filter((item) =>
+        /(^|[._\s:-])ask$/i.test(item.name ?? ""),
+      );
+      const anchors = named.length ? named : tools.slice(-1);
+      for (let k = 1; k <= Math.min(asks.length, anchors.length); k += 1) {
+        askOf.set(anchors[anchors.length - k]!.id, asks[asks.length - k]!);
+      }
+    }
     // A tool line's id is `<message id>-tool-<n>` (`useAssistantChat`).
     const jobIdOf = (itemId: string): string | undefined =>
       chatJobIds?.[itemId.replace(/-tool-\d+$/, "")];
@@ -315,10 +338,11 @@ const AgentsPage = (props: AgentsPageProps) => {
         ...(item.card ? { card: item.card as TraceStepCard } : {}),
         ...(item.jobUrl ? { jobUrl: item.jobUrl } : {}),
         ...(jobIdOf(item.id) ? { jobId: jobIdOf(item.id) } : {}),
+        ...(askOf.has(item.id) ? { pending: askOf.get(item.id)! } : {}),
       });
     }
     return steps;
-  }, [isJobSession, chatItems, chatJobIds]);
+  }, [isJobSession, chatItems, chatJobIds, chatMessages]);
   const hostJobKey = ["job-session-host-job", primaryHostJobId];
   const hostJobQuery = useQuery(
     {
@@ -353,6 +377,8 @@ const AgentsPage = (props: AgentsPageProps) => {
       ? { branch: effectiveSession.hostJob.branch }
       : {}),
     ...(jobQuestNumber !== undefined ? { questNumber: jobQuestNumber } : {}),
+    ...(currentConversationId ? { roomId: currentConversationId } : {}),
+    canSteer: Boolean(effectiveSession?.hostJob?.canSteer),
   });
 
   const sessionJobStatus = effectiveSession?.hostJob?.status;

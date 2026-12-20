@@ -1,4 +1,8 @@
-import { TRACE_STEP_KINDS, traceStepCardSchema } from "@lore/core/schemas";
+import {
+  agentRunPendingSchema,
+  TRACE_STEP_KINDS,
+  traceStepCardSchema,
+} from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
 /**
@@ -58,6 +62,12 @@ export const chatMessageResourceSchema = z.object({
       input: z.record(z.text(), z.any()).optional(),
       startedAt: z.datetime().optional(),
       finishedAt: z.datetime().optional(),
+      /**
+       * What the answer waits on a person for (#E245, #Q5764): a job's
+       * question through the `ask` tool, kept once answered.
+       */
+      pending: agentRunPendingSchema.optional(),
+      asked: z.array(agentRunPendingSchema).optional(),
       tools: z
         .array(
           z.object({

@@ -851,6 +851,10 @@ export class HostJobController {
     const sessionRoomIds = await this.jobSessions.roomIdsForJobs(
       rows.map((row) => row.id),
     );
+    // A job whose session waits on a question it asked (#Q5764).
+    const waiting = await this.jobSessions.waitingJobs(
+      rows.filter((row) => row.kind === "agent").map((row) => row.id),
+    );
     const ciJobIds = rows
       .filter((row) => row.kind === "ci")
       .map((row) => row.id);
@@ -868,6 +872,7 @@ export class HostJobController {
       ...(sessionRoomIds.has(row.id)
         ? { sessionRoomId: sessionRoomIds.get(row.id) }
         : {}),
+      ...(waiting.has(row.id) ? { waiting: true } : {}),
       ...(ciRunTargets.has(row.id)
         ? { ciRunTarget: ciRunTargets.get(row.id) }
         : {}),

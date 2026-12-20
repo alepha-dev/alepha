@@ -178,6 +178,11 @@ export const hostJobResourceSchema = z.object({
    */
   sessionRoomId: z.uuid().optional(),
   /**
+   * The job's session waits on a person (#E245, #Q5764): the job asked a
+   * question through `ask` and its run ended waiting for the answer.
+   */
+  waiting: z.boolean().optional(),
+  /**
    * Linked Lore CI run target for `kind: "ci"` jobs (#E236, #Q5600), so
    * `/jobs/:jobId` redirects and job links open `Code > CI > Run`.
    */
