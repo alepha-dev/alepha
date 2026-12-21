@@ -1752,6 +1752,7 @@ export class Alepha {
       return this.inject(substitute.use, {
         parent,
         lifetime,
+        args: opts.args,
       });
     }
 

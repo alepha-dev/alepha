@@ -80,4 +80,36 @@ describe("Alepha#with substitution", () => {
       }),
     ).toThrow(TooLateSubstitutionError);
   });
+
+  it("should construct the substitute with the arguments of the injection", ({
+    expect,
+  }) => {
+    class Connection {
+      channel: string;
+
+      constructor(channel: string) {
+        this.channel = channel;
+      }
+    }
+
+    class OtherConnection extends Connection {}
+
+    const alepha = Alepha.create().with({
+      provide: Connection,
+      use: OtherConnection,
+    });
+
+    const chat = alepha.inject(Connection, {
+      lifetime: "transient",
+      args: ["chat"],
+    });
+    const jobs = alepha.inject(Connection, {
+      lifetime: "transient",
+      args: ["jobs"],
+    });
+
+    expect(chat).toBeInstanceOf(OtherConnection);
+    expect(chat.channel).toBe("chat");
+    expect(jobs.channel).toBe("jobs");
+  });
 });
