@@ -565,6 +565,7 @@ const AgentsPage = (props: AgentsPageProps) => {
                   projectId={projectId}
                   projectSlug={projectSlug}
                   botName={runtime.title}
+                  onReferenceClick={referenceClick}
                 />
               ) : (
                 jobChildCards.renderToolCard?.(step)

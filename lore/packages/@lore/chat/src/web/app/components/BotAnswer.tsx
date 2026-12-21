@@ -36,6 +36,11 @@ export interface BotAnswerProps {
    */
   renderMarkdown?: (markdown: string) => ReactNode;
   projectSlug?: string;
+  projectId?: number;
+  /**
+   * Takes a plain click on a card's reference, as on the answer's.
+   */
+  onReferenceClick?: (href: string) => boolean;
 }
 
 /**
@@ -98,6 +103,8 @@ const BotAnswer = (props: BotAnswerProps) => {
               card={card}
               renderMarkdown={props.renderMarkdown!}
               projectSlug={props.projectSlug}
+              projectId={props.projectId}
+              onReferenceClick={props.onReferenceClick}
             />
           ))}
         </div>

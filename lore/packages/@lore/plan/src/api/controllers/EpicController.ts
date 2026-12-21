@@ -5,6 +5,7 @@ import {
   ResourceLinkService,
   auditActor,
   auditScope,
+  parseRefNumbers,
 } from "@lore/core/api";
 import { formatReference, type Project } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
@@ -301,16 +302,35 @@ export class EpicController {
       params: z.object({
         projectId: z.integer(),
       }),
+      query: z.object({
+        // These epics only (`3,12`), each with its quests done (#Q5992): a
+        // row that names an epic shows them, the whole list does not.
+        numbers: z.string().optional(),
+      }),
       response: z.array(epicRefResourceSchema),
     },
-    handler: async ({ params }) => {
-      return await this.epics.findMany({
+    handler: async ({ params, query }) => {
+      const numbers = parseRefNumbers(query.numbers);
+      if (numbers?.length === 0) return [];
+      const rows = await this.epics.findMany({
         where: {
           projectId: { eq: params.projectId },
+          ...(numbers ? { number: { inArray: numbers } } : {}),
         },
         columns: ["id", "number", "title", "status", "pullRequests"],
         orderBy: [{ column: "number", direction: "asc" }],
       });
+      if (!numbers) return rows;
+      const progress = await this.epicProgress.computeProgressOf(
+        rows.map((it) => it.id),
+      );
+      return rows.map((it) => ({
+        ...it,
+        progress: {
+          completed: progress.get(it.id)?.completed ?? 0,
+          total: progress.get(it.id)?.total ?? 0,
+        },
+      }));
     },
   });
 

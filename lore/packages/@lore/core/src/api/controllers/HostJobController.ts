@@ -109,6 +109,9 @@ export class HostJobController {
         // Only the jobs in one status, filtered in the query (#Q5889):
         // `job_list` and `lore job list` read 500 rows and filtered them.
         status: z.enum(HOST_JOB_STATUSES).optional(),
+        // Only the jobs named, comma-separated (#Q5992): a card's rows read
+        // theirs in one call. What is not a job id is dropped.
+        ids: z.string().max(4000).optional(),
       }),
       response: z.object({
         items: z.array(hostJobResourceSchema),
@@ -128,6 +131,14 @@ export class HostJobController {
           ...(query.excludeChat ? { excludeChat: true } : {}),
           ...(query.machineId ? { machineId: query.machineId } : {}),
           ...(query.status ? { status: query.status } : {}),
+          ...(query.ids !== undefined
+            ? {
+                ids: query.ids
+                  .split(",")
+                  .map((id) => id.trim())
+                  .filter((id) => z.uuid().safeParse(id).success),
+              }
+            : {}),
         },
       );
       const readableIds = await this.jobsPort.canReadJobs(rows, user?.id);

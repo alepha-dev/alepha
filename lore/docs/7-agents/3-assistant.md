@@ -216,7 +216,7 @@ script, and it gives the bot no right it did not have.
 - `table`: `{ "type": "table", "columns": ["Quest", "Status"], "rows": [["#Q3", "todo"]], "source": { "tool": "quest_list" } }`
 - `chart`, a line, bar or pie chart: `{ "type": "chart", "kind": "bar", "labels": ["todo", "done"], "series": [{ "name": "Quests", "values": [6, 11] }], "source": { "tool": "quest_list" } }`
 - `progress`: `{ "type": "progress", "label": "Checkout v2", "value": 3, "max": 7 }`
-- `ref`, a Lore item shown live: `{ "type": "ref", "kind": "quest", "id": "12" }` (`quest`, `epic`, `folio` or `job`)
+- `ref`, a Lore item shown live: `{ "type": "ref", "kind": "quest", "id": "12" }` (`quest`, `epic`, `folio` or `job`), as a row with its title, its status and what is done of it. Several in a row make one list
 - `diff`, a unified diff: `{ "type": "diff", "path": "src/cart.ts", "patch": "@@ -1 +1 @@\n-a\n+b" }`
 - `code`: `{ "type": "code", "language": "ts", "code": "const a = 1;" }`
 

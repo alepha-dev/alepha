@@ -1,4 +1,4 @@
-import type { Infer } from "alepha";
+import { type Infer, z } from "alepha";
 
 import { epics } from "../entities/epics.ts";
 
@@ -21,13 +21,22 @@ import { epics } from "../entities/epics.ts";
  * its epic's, and `quest_get` names the epic through this list, so carrying
  * them here costs that read nothing. Absent on almost every epic, and one
  * short entry on the rest.
+ *
+ * `progress`, its quests done of all, comes only when the call names the
+ * epics it wants (`numbers`, #Q5992): the whole list never pays the rollup.
  */
-export const epicRefResourceSchema = epics.schema.pick({
-  id: true,
-  number: true,
-  title: true,
-  status: true,
-  pullRequests: true,
-});
+export const epicRefResourceSchema = epics.schema
+  .pick({
+    id: true,
+    number: true,
+    title: true,
+    status: true,
+    pullRequests: true,
+  })
+  .extend({
+    progress: z
+      .object({ completed: z.integer(), total: z.integer() })
+      .optional(),
+  });
 
 export type EpicRefResource = Infer<typeof epicRefResourceSchema>;

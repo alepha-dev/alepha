@@ -12,6 +12,11 @@ export interface AssistantCardStepProps {
    * The bot's name, for the input's "Lore asks:".
    */
   botName: string;
+  /**
+   * Opens a reference the card holds in the page's inspector, as the
+   * replies' links do.
+   */
+  onReferenceClick?: (href: string) => boolean;
 }
 
 /**
@@ -30,12 +35,15 @@ const AssistantCardStep = (props: AssistantCardStepProps) => {
       <div data-testid="assistant-card-step">
         <CardView
           card={card}
+          projectId={props.projectId}
           projectSlug={props.projectSlug}
+          onReferenceClick={props.onReferenceClick}
           renderMarkdown={(markdown) => (
             <AssistantReply
               content={markdown}
               projectId={props.projectId}
               projectSlug={props.projectSlug}
+              onReferenceClick={props.onReferenceClick}
             />
           )}
         />

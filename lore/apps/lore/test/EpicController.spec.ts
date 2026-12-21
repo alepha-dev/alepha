@@ -979,6 +979,29 @@ describe("EpicController", () => {
     ]);
   });
 
+  it("reads the epics it names only, each with its quests done (#Q5992)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(ctx.alepha);
+    const user = ownerToken(project);
+    const named = await createTestEpic(ctx.alepha, project, {
+      status: "ready",
+    });
+    await createTestEpic(ctx.alepha, project, { status: "draft" });
+
+    const refs = await ctx.controller.getEpicRefs(
+      {
+        params: { projectId: project.id },
+        query: { numbers: `${named.number},9999` },
+      },
+      { user },
+    );
+
+    expect(refs.map((it) => [it.number, it.status, it.progress])).toEqual([
+      [named.number, "ready", { completed: 0, total: 0 }],
+    ]);
+  });
+
   it("refuses to read epic refs for a non-member", async ({ expect }) => {
     const project = await createTestProject(ctx.alepha);
 

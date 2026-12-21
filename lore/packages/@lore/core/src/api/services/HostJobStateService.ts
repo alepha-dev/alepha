@@ -182,8 +182,10 @@ export class HostJobStateService {
       excludeChat?: boolean;
       machineId?: string;
       status?: HostJobStatus;
+      ids?: string[];
     },
   ): Promise<HostJob[]> {
+    if (options?.ids?.length === 0) return [];
     const excludeChat = options?.excludeChat === true;
     const conditions: PgQueryWhere<typeof hostJobs.schema>[] = [
       { projectId: { eq: projectId } },
@@ -196,6 +198,9 @@ export class HostJobStateService {
     }
     if (options?.status) {
       conditions.push({ status: { eq: options.status } });
+    }
+    if (options?.ids) {
+      conditions.push({ id: { inArray: options.ids } });
     }
     if (endedSince) {
       conditions.push({

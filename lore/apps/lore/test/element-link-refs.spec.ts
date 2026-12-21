@@ -157,6 +157,47 @@ describe("QuestController.listQuestRefs", () => {
     ]);
   });
 
+  it("adds the status and the objectives done when asked for the detail (#Q5992)", async ({
+    expect,
+  }) => {
+    const user = await createUser(ctx);
+    const projectId = await createProject(ctx, user, "Refs");
+    const created = await ctx.quests.createQuest.fetch(
+      {
+        body: {
+          projectId,
+          title: "With objectives",
+          description: "",
+          area: "ops",
+          priority: "low",
+          objectives: [
+            { title: "First", completed: true },
+            { title: "Second", completed: false },
+          ],
+        },
+      },
+      { user },
+    );
+
+    const res = await ctx.quests.listQuestRefs.fetch(
+      {
+        params: { projectId },
+        query: { shortIds: `${created.data.shortId}`, detail: true },
+      },
+      { user },
+    );
+
+    expect(res.data).toEqual([
+      {
+        id: created.data.id,
+        shortId: created.data.shortId,
+        title: "With objectives",
+        status: "todo",
+        objectives: { completed: 1, total: 2 },
+      },
+    ]);
+  });
+
   it("drops what is not a positive number, and a number no quest has", async ({
     expect,
   }) => {

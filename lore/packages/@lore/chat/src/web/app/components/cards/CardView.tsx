@@ -1,6 +1,11 @@
+import { ReferenceRows } from "@lore/core/web";
 import type { ReactNode } from "react";
 
-import { CardFormat } from "../../../../schemas/cards/CardFormat.ts";
+import type { CardBlock } from "../../../../schemas/cards/cardBlockSchema.ts";
+import {
+  CardFormat,
+  type UnknownCardBlock,
+} from "../../../../schemas/cards/CardFormat.ts";
 import type { StoredCard } from "../../../../schemas/cards/storedCardSchema.ts";
 import CardBlockView from "./CardBlockView.tsx";
 import CardInputNote from "./CardInputNote.tsx";
@@ -9,45 +14,102 @@ export interface CardViewProps {
   card: StoredCard;
   renderMarkdown: (markdown: string) => ReactNode;
   projectSlug?: string;
+  /**
+   * With the slug, the project whose items the card's references read.
+   */
+  projectId?: number;
+  /**
+   * Takes a plain click on a reference, to open the item in an inspector
+   * pane beside the conversation.
+   */
+  onReferenceClick?: (href: string) => boolean;
 }
 
 /**
  * A card a bot showed under its answer (#E249): its title and its blocks,
  * drawn natively. A card carries no style: Lore's theme decides.
+ *
+ * References in a row are one list (#Q5992), and a card holding nothing else
+ * is that list under its title, with no frame around the list's own.
  */
 const CardView = (props: CardViewProps) => {
   const card = CardFormat.narrow(props.card);
+  const { projectId, projectSlug } = props;
+  const project =
+    projectId !== undefined && projectSlug
+      ? { projectId, projectSlug }
+      : undefined;
+  const parts = project
+    ? CardView.partsOf(card.blocks)
+    : card.blocks.map((block) => ({ block }));
+  const bare = parts.length === 1 && "refs" in parts[0];
   return (
     <section
-      className="bg-card border-border flex max-w-xl min-w-0 flex-col gap-3 rounded-lg border p-3"
+      className={
+        bare
+          ? "flex max-w-xl min-w-0 flex-col gap-1.5"
+          : "bg-card border-border flex max-w-xl min-w-0 flex-col gap-3 rounded-lg border p-3"
+      }
       data-testid="bot-answer-card"
       aria-label={card.title}
     >
       {card.title && (
         <h4 className="text-foreground text-sm font-medium">{card.title}</h4>
       )}
-      {card.blocks.map((block, index) =>
-        // Input docks in the tray above the composer (#Q5872): the message
+      {/* Blocks have no id but their place, which never changes. */}
+      {parts.map((part, index) =>
+        "refs" in part ? (
+          <ReferenceRows
+            key={index}
+            {...project!}
+            items={part.refs}
+            onReferenceClick={props.onReferenceClick}
+          />
+        ) : // Input docks in the tray above the composer (#Q5872): the message
         // keeps a line of what was asked, then of the answer.
-        block.type !== "unknown" && CardFormat.INPUT_TYPES.has(block.type) ? (
+        part.block.type !== "unknown" &&
+          CardFormat.INPUT_TYPES.has(part.block.type) ? (
           <CardInputNote
             key={index}
-            block={block}
+            block={part.block}
             title={card.title}
             answer={card.answer}
           />
         ) : (
           <CardBlockView
-            // Blocks have no id but their place, which never changes.
             key={index}
-            block={block}
+            block={part.block}
             renderMarkdown={props.renderMarkdown}
-            projectSlug={props.projectSlug}
+            projectSlug={projectSlug}
           />
         ),
       )}
     </section>
   );
+};
+
+type RefBlock = Extract<CardBlock, { type: "ref" }>;
+
+type CardPart = { refs: RefBlock[] } | { block: CardBlock | UnknownCardBlock };
+
+/**
+ * The card's blocks with each run of references put together.
+ */
+CardView.partsOf = (
+  blocks: ReadonlyArray<CardBlock | UnknownCardBlock>,
+): CardPart[] => {
+  const parts: CardPart[] = [];
+  for (const block of blocks) {
+    const last = parts.at(-1);
+    if (block.type !== "ref") {
+      parts.push({ block });
+    } else if (last && "refs" in last) {
+      last.refs.push(block);
+    } else {
+      parts.push({ refs: [block] });
+    }
+  }
+  return parts;
 };
 
 export default CardView;

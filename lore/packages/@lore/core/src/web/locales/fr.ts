@@ -1265,6 +1265,7 @@ export default {
   "dashboard.footer.visitors.noCompare": "pas encore de comparaison",
   "dashboard.footer.noBeacon": "aucune app ici ne remonte de pages vues",
   "folios.wikilink.loading": "Chargement…",
+  "reference.row.notFound": "Introuvable",
   "folios.wikilink.unavailable": "Aperçu indisponible",
   "nav.home": "Accueil",
   "common.close": "Fermer",

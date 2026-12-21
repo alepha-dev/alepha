@@ -438,6 +438,8 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
             onDecide={props.agent.onDecide}
             part="after"
             projectSlug={props.projectSlug}
+            projectId={props.projectId}
+            onReferenceClick={props.onReferenceClick}
             renderMarkdown={(markdown) => (
               <LoreViewer
                 className="text-sm leading-[1.45]! [&_p]:my-1.5 [&>:first-child]:mt-0 [&>:last-child]:mb-0"

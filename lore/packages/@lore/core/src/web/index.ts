@@ -403,6 +403,11 @@ export {
 } from "./app/components/shared/element/InlineTypedReferences.tsx";
 export { default as LoreEditor } from "./app/components/shared/element/LoreEditor.tsx";
 export { default as LoreViewer } from "./app/components/shared/element/LoreViewer.tsx";
+export {
+  default as ReferenceRows,
+  type ReferenceItem,
+  type ReferenceRowsProps,
+} from "./app/components/shared/element/ReferenceRows.tsx";
 export { default as WikiLinkHoverProvider } from "./app/components/shared/element/WikiLinkHoverProvider.tsx";
 export { default as WikiLinkPreviewState } from "./app/components/shared/element/WikiLinkPreviewState.tsx";
 export type { ElementRef } from "./app/components/shared/element/elementRef.ts";
@@ -546,8 +551,11 @@ export {
 } from "./app/registries/UserCardActionRegistry.ts";
 export { ElementReferenceBatcher } from "./app/components/shared/element/ElementReferenceBatcher.ts";
 export {
+  type ElementReferenceRow,
+  type ElementReferenceRows,
   ElementReferenceRegistry,
   type ElementReferenceSet,
+  type ReferenceState,
   type ReferencePanelProps,
   type WikiLinkPreviewProps,
 } from "./app/registries/ElementReferenceRegistry.ts";

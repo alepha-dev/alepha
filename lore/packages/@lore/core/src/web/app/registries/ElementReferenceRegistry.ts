@@ -123,6 +123,17 @@ export interface ElementReferenceKind extends ElementReferenceLinks {
     picker: boolean,
   ) => ElementReferenceSet;
   /**
+   * A HOOK: the named rows as a card lists them (`ReferenceRows`, #Q5992),
+   * with their status and what is done of them. Every row of a card passes
+   * all the numbers of its kind, so the read is one call under one key,
+   * never one a row. A kind with neither to show leaves it out: its titles
+   * come from `useReferences`.
+   */
+  useRows?: (
+    projectId: number,
+    numbers: readonly number[],
+  ) => ElementReferenceRows;
+  /**
    * A HOOK: the upload handler for an image pasted into an element of this
    * kind, or `undefined` when the kind has no attachment store. Called for
    * every kind on every render; it answers for `element` only when
@@ -143,6 +154,38 @@ export interface ElementReferenceSet {
   pending?: boolean;
   suggestions?: WikiLinkSuggestion[];
   attachments?: AttachmentRef[];
+}
+
+export interface ElementReferenceRows {
+  rows: ElementReferenceRow[];
+  loading: boolean;
+  /**
+   * The read failed: a row it does not hold is unknown, not missing.
+   */
+  failed?: boolean;
+}
+
+export interface ElementReferenceRow extends ElementReference {
+  state?: ReferenceState;
+  progress?: ReferenceProgress;
+}
+
+/**
+ * An item's status as its row's pill says it: the label, already
+ * translated, and what the status means.
+ */
+export interface ReferenceState {
+  label: string;
+  tone: "done" | "active" | "alert" | "idle";
+}
+
+/**
+ * What is done of an item: a quest's objectives, an epic's quests, a job's
+ * steps.
+ */
+export interface ReferenceProgress {
+  completed: number;
+  total: number;
 }
 
 export interface WikiLinkPreviewProps {

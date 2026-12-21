@@ -67,6 +67,21 @@ describe("job lists without prompts and replies", () => {
     );
     expect(onlyDone.items.map((it) => it.id)).toEqual([done.id]);
 
+    // The jobs named only, for a card's rows (#Q5992).
+    const named = await list.run(
+      {
+        params: { projectId: w.projectId },
+        query: { brief: true, ids: `${running.id}, not-a-job` },
+      },
+      { user: w.owner },
+    );
+    expect(named.items.map((it) => it.id)).toEqual([running.id]);
+    const none = await list.run(
+      { params: { projectId: w.projectId }, query: { ids: "not-a-job" } },
+      { user: w.owner },
+    );
+    expect(none.items).toEqual([]);
+
     const token = (
       await w.alepha
         .inject(ApiKeyController)

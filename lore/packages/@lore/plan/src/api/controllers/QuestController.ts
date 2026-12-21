@@ -234,6 +234,9 @@ export class QuestController {
         ids: z.string().optional(),
         search: z.string().optional(),
         status: z.string().optional(),
+        // With the status and the objectives done, for a row that shows them
+        // (#Q5992). A link reads neither, so it does not ask.
+        detail: z.boolean().optional(),
       }),
       response: z.array(
         z.object({
@@ -241,6 +244,9 @@ export class QuestController {
           title: z.string(),
           id: z.integer().optional(),
           status: questStatusSchema.optional(),
+          objectives: z
+            .object({ completed: z.integer(), total: z.integer() })
+            .optional(),
         }),
       ),
     },

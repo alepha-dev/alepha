@@ -1,5 +1,5 @@
-import { I18n } from "@lore/core/web";
-import { render, screen, within } from "@testing-library/react";
+import { ElementReferenceRegistry, I18n } from "@lore/core/web";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -31,6 +31,10 @@ describe("CardView", () => {
   const mount = async (
     card: StoredCard,
     blocks?: Record<string, (props: CardBlockRendererProps) => React.ReactNode>,
+    project?: {
+      projectId: number;
+      onReferenceClick?: (href: string) => boolean;
+    },
   ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
@@ -40,6 +44,19 @@ describe("CardView", () => {
     alepha.inject(I18n);
     alepha.inject(ChatI18n);
     alepha.inject(BotUiRegistry).register(blocks ? { blocks } : {});
+    alepha.inject(ElementReferenceRegistry).register({
+      kind: "quest",
+      order: 1,
+      brokenKey: "",
+      href: (slug, ref) => `/${slug}/quests/${ref.number}`,
+      match: () => undefined,
+      preview: () => null,
+      useReferences: () => ({ refs: [] }),
+      useRows: (_projectId, numbers) => ({
+        rows: numbers.map((number) => ({ number, title: `Quest ${number}` })),
+        loading: false,
+      }),
+    });
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     render(
@@ -47,6 +64,7 @@ describe("CardView", () => {
         <CardView
           card={card}
           projectSlug="acme"
+          {...project}
           renderMarkdown={(markdown) => (
             <div data-testid="markdown">{markdown}</div>
           )}
@@ -55,6 +73,59 @@ describe("CardView", () => {
     );
     return screen.getByTestId("bot-answer-card");
   };
+
+  const refs = (...ids: string[]) =>
+    ids.map((id) => ({ type: "ref" as const, kind: "quest" as const, id }));
+
+  it("draws a card of references only as one list under its title, with no frame around it (#Q5992)", async ({
+    expect,
+  }) => {
+    const opened: string[] = [];
+    const card = await mount(
+      { v: 1, title: "Next up", blocks: refs("12", "7") },
+      undefined,
+      {
+        projectId: 1,
+        onReferenceClick: (href) => {
+          opened.push(href);
+          return true;
+        },
+      },
+    );
+    expect(within(card).getByRole("heading").textContent).toBe("Next up");
+    expect(card.className).not.toContain("border");
+    expect(within(card).getAllByTestId("reference-rows")).toHaveLength(1);
+    const rows = within(card).getAllByTestId("reference-row");
+    expect(rows.map((it) => it.getAttribute("href"))).toEqual([
+      "/acme/quests/12",
+      "/acme/quests/7",
+    ]);
+    fireEvent.click(rows[1]);
+    expect(opened).toEqual(["/acme/quests/7"]);
+  });
+
+  it("keeps the card's frame around references beside other blocks, one list a run (#Q5992)", async ({
+    expect,
+  }) => {
+    const card = await mount(
+      {
+        v: 1,
+        blocks: [
+          ...refs("1", "2"),
+          { type: "text", text: "And then" },
+          ...refs("3"),
+        ],
+      },
+      undefined,
+      { projectId: 1 },
+    );
+    expect(card.className).toContain("bg-card");
+    expect(
+      within(card)
+        .getAllByTestId("reference-rows")
+        .map((it) => within(it).getAllByTestId("reference-row").length),
+    ).toEqual([2, 1]);
+  });
 
   it("draws text, stat, table, progress, code, ref and diff blocks", async ({
     expect,

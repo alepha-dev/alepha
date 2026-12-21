@@ -436,6 +436,7 @@ export class HostJobService {
       excludeChat?: boolean;
       machineId?: string;
       status?: HostJobStatus;
+      ids?: string[];
     },
   ): Promise<HostJob[]> {
     return this.state.listFor(projectId, limit, kind, endedSince, options);

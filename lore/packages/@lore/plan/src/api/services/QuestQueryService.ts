@@ -221,6 +221,7 @@ export class QuestQueryService {
       ids?: string;
       search?: string;
       status?: string;
+      detail?: boolean;
     },
     userId: string | undefined,
   ) {
@@ -267,6 +268,22 @@ export class QuestQueryService {
     });
     const parsed = parseRefNumbers(byId ? query.ids : query.shortIds) ?? [];
     if (parsed.length === 0) return [];
+    if (query.detail && !byId) {
+      const detailed = await this.quests.findMany({
+        where: {
+          projectId: { eq: projectId },
+          shortId: { inArray: parsed },
+        },
+        columns: [...columns, "objectives"],
+      });
+      return detailed.map((r) => ({
+        ...ref(r),
+        objectives: {
+          completed: r.objectives.filter((it) => it.completed).length,
+          total: r.objectives.length,
+        },
+      }));
+    }
     const rows = await this.quests.findMany({
       where: {
         projectId: { eq: projectId },

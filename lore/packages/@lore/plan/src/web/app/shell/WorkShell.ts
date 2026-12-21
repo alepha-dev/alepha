@@ -39,12 +39,14 @@ import { currentQuestCountAtom } from "../atoms/currentQuestCountAtom.ts";
 import { currentReleasesAtom } from "../atoms/currentReleasesAtom.ts";
 import { useDashboardEpicOptions } from "../components/project/epics/useDashboardEpicOptions.ts";
 import { useEpicReferences } from "../components/project/epics/useEpicReferences.ts";
+import { useEpicRows } from "../components/project/epics/useEpicRows.ts";
 import { useFeedbackReferences } from "../components/project/feedback/useFeedbackReferences.ts";
 import ProjectQuestLogAside from "../components/project/ProjectQuestLogAside.tsx";
 import { useAuthoredQuestsDeletionLine } from "../components/project/quest/useAuthoredQuestsDeletionLine.ts";
 import { useDashboardQuestTags } from "../components/project/quest/useDashboardQuestTags.ts";
 import { useQuestElementImageUpload } from "../components/project/quest/useQuestElementImageUpload.ts";
 import { useQuestReferences } from "../components/project/quest/useQuestReferences.ts";
+import { useQuestRows } from "../components/project/quest/useQuestRows.ts";
 import { latestReleasedVersion } from "../components/project/releases/latestReleasedVersion.ts";
 import StatusBarRelease from "../components/project/releases/StatusBarRelease.tsx";
 import { useDashboardReleaseOptions } from "../components/project/releases/useDashboardReleaseOptions.ts";
@@ -370,6 +372,7 @@ export class WorkShell {
         () => import("../components/project/quest/QuestReferencePanel.tsx"),
       ),
       useReferences: useQuestReferences,
+      useRows: useQuestRows,
       useImageUpload: useQuestElementImageUpload,
     });
     this.references.register({
@@ -390,6 +393,7 @@ export class WorkShell {
         () => import("../components/project/epics/EpicReferencePanel.tsx"),
       ),
       useReferences: useEpicReferences,
+      useRows: useEpicRows,
     });
     // Feedback has no page of its own, so `#P120` links to the inbox naming
     // the item.

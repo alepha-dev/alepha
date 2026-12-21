@@ -1241,6 +1241,7 @@ export default {
   "dashboard.footer.visitors.noCompare": "no comparison yet",
   "dashboard.footer.noBeacon": "no app here reports page views",
   "folios.wikilink.loading": "Loading…",
+  "reference.row.notFound": "Not found",
   "folios.wikilink.unavailable": "Preview unavailable",
   "nav.home": "Home",
   "common.close": "Close",
