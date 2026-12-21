@@ -24,7 +24,7 @@ export class ChatCardTools {
     description: [
       "Show a card under your answer: typed blocks Lore draws natively. Use it sparingly, for what prose does badly: a choice for the member to make (actions, choice, field, form), a chart, a stat or a table of figures, a set of live Lore items (ref), a diff or code. Everything else stays text in your answer.",
       `At most ${CardFormat.MAX_CARDS} cards an answer and ${CardFormat.MAX_BLOCKS} blocks a card; at most one block taking input a card, and one card with input an answer.`,
-      "A button posts its `posts` text as the member's next message to you: you then act on it with your own tools. A card with input ends your turn: stop writing once it is shown, and the member's answer arrives as your next message.",
+      "A button posts its `posts` text as the member's next message to you, with no need to mention yourself in it: you then act on it with your own tools. A card with input ends your turn: stop writing once it is shown, and the member's answer arrives as your next message.",
       "A stat, table or chart names its `source`: `{ tool }` a Lore MCP tool you called in this turn, or `{ unverified }` a short label for data from outside Lore.",
     ].join(" "),
     annotations: { readOnlyHint: false, destructiveHint: false },

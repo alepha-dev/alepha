@@ -348,6 +348,66 @@ describe("card input (#Q5872)", () => {
     ).toEqual({ posts: "Create the epic" });
   });
 
+  it("posts one mention when a button's text names the bot already, in any case (#Q5908)", async ({
+    expect,
+  }) => {
+    const named = (posts: string) => ({
+      v: 1,
+      blocks: [{ type: "actions", buttons: [{ label: "Create it", posts }] }],
+    });
+    const messageId = await askedAndDone(named("@Lore, create the epic"));
+    const card = (await w.repos.chatMessages.getById(messageId)).cards![0]!;
+    // The card's own note says what the button does, not whom it names.
+    expect(card.blocks[0]!.buttons).toEqual([
+      { label: "Create it", posts: "create the epic" },
+    ]);
+    await answer(messageId, { posts: "create the epic" });
+    await w.alepha.inject(BotRunner).settled();
+    expect(
+      (await w.messages()).filter((it) => it.body === "@lore create the epic"),
+    ).toHaveLength(1);
+  });
+
+  it("leaves a mention that is part of the button's sentence (#Q5908)", async ({
+    expect,
+  }) => {
+    const posts = "@lore's queue: retry it";
+    const messageId = await askedAndDone({
+      v: 1,
+      blocks: [{ type: "actions", buttons: [{ label: "Retry", posts }] }],
+    });
+    await answer(messageId, { posts });
+    await w.alepha.inject(BotRunner).settled();
+    expect((await w.messages()).map((it) => it.body)).toContain(posts);
+  });
+
+  it("adds no mention to one stored with a card before (#Q5908)", async ({
+    expect,
+  }) => {
+    const messageId = await askedAndDone();
+    await w.repos.chatMessages.updateById(messageId, {
+      cards: [
+        {
+          v: 1,
+          blocks: [
+            {
+              type: "actions",
+              buttons: [
+                { label: "Create it", posts: "@LORE create the epic" },
+                { label: "Ask the owner", posts: "@lore-owner decides" },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    await answer(messageId, { posts: "@LORE create the epic" });
+    await w.alepha.inject(BotRunner).settled();
+    const bodies = (await w.messages()).map((it) => it.body);
+    expect(bodies).toContain("@LORE create the epic");
+    expect(bodies.filter((it) => /@lore\s+@lore/i.test(it))).toEqual([]);
+  });
+
   it("refuses another member, and a value the card does not offer", async ({
     expect,
   }) => {

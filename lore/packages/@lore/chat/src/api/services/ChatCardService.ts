@@ -120,7 +120,12 @@ export class ChatCardService {
       throw new BadRequestError(late);
     }
     const stored = await this.messages.updateById(answer.id, {
-      cards: [...fresh, CardFormat.toStored(card)],
+      cards: [
+        ...fresh,
+        CardFormat.toStored(
+          this.withoutMentions(card, await this.handleOf(answer)),
+        ),
+      ],
     });
     await this.publish(stored);
     return {
@@ -198,17 +203,14 @@ export class ChatCardService {
     // personal conversation every message is to it.
     let body = checked.posted;
     if (!room.personalOf) {
-      const handle = message.agentId
-        ? (
-            await this.bots.findOne({
-              where: { id: { eq: message.agentId }, builtin: { eq: false } },
-            })
-          )?.handle
-        : message.agent;
+      const handle = await this.handleOf(message);
       if (!handle) {
         throw new NotFoundError("This bot no longer exists");
       }
-      body = `@${handle} ${checked.posted}`;
+      // One mention, when the text names the bot already (#Q5908).
+      body = this.mentions(checked.posted, handle)
+        ? checked.posted
+        : `@${handle} ${checked.posted}`;
     }
     if (body.length > ChatCardService.BODY_MAX) {
       throw new BadRequestError(
@@ -245,6 +247,59 @@ export class ChatCardService {
       .inject(ChatMessageService)
       .decorate([answered]);
     return resource!;
+  }
+
+  /**
+   * The handle of the bot that wrote `message`, as it is now, or undefined
+   * when the bot is gone.
+   */
+  protected async handleOf(message: ChatMessage): Promise<string | undefined> {
+    if (!message.agentId) return message.agent;
+    const bot = await this.bots.findOne({
+      where: { id: { eq: message.agentId }, builtin: { eq: false } },
+    });
+    return bot?.handle;
+  }
+
+  /**
+   * Whether `text` starts with the mention of `handle`, in any case.
+   */
+  protected mentions(text: string, handle: string): boolean {
+    // The handle as `ChatMentionParser` reads one.
+    const named = /^\s*@([\w.-]*\w)/.exec(text);
+    return named?.[1]!.toLowerCase() === handle.toLowerCase();
+  }
+
+  /**
+   * `text` without the mention of `handle` it starts with. A mention that is
+   * part of the sentence ("@lore's queue") or all there is stays.
+   */
+  protected withoutMention(text: string, handle: string): string {
+    if (!this.mentions(text, handle)) return text;
+    return /^\s*@[\w.-]*\w[\s,:]+([^\s,:].*)$/s.exec(text)?.[1] ?? text;
+  }
+
+  /**
+   * `card` with the bot's own mention taken off its buttons' `posts`
+   * (#Q5908): the member's message names the bot anyway, and the card's
+   * note reads what the button says.
+   */
+  protected withoutMentions(card: Card, handle: string | undefined): Card {
+    if (!handle) return card;
+    return {
+      ...card,
+      blocks: card.blocks.map((block) =>
+        block.type === "actions"
+          ? {
+              ...block,
+              buttons: block.buttons.map((button) => ({
+                ...button,
+                posts: this.withoutMention(button.posts, handle),
+              })),
+            }
+          : block,
+      ),
+    };
   }
 
   /**

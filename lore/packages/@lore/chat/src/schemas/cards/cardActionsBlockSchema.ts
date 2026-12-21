@@ -14,7 +14,9 @@ export const cardActionsBlockSchema = z.object({
         description: z.text({ maxLength: 140 }).optional(),
         posts: z
           .text({ maxLength: 500 })
-          .describe("What the member's message says when they click it."),
+          .describe(
+            "What the member's message says when they click it. Needs no mention of you: the message is addressed to you already.",
+          ),
       }),
     )
     .min(1)
