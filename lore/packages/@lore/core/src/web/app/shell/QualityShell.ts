@@ -1,8 +1,15 @@
 import { $inject } from "alepha";
+import { GitBranch } from "lucide-react";
 
+import { useReportsValues } from "../components/project/reports/kit/useReportsValues.ts";
 import { capabilityOption } from "../helpers/projectCapabilities.ts";
 import { ProjectShellRegistry } from "../registries/ProjectShellRegistry.ts";
 import { ReportsTabRegistry } from "../registries/ReportsTabRegistry.ts";
+
+/**
+ * The branches CI pushed a run for.
+ */
+const useReportBranchOptions = () => useReportsValues("branch");
 
 /**
  * Quality's part of the project shell, a part of Reports since Build went
@@ -24,7 +31,16 @@ export class QualityShell {
       order: 9.85,
       needs: "reports",
       option: "quality",
-      filters: ["period", "branch"],
+      filters: ["period", "compare", "branch"],
+      shown: ["branch"],
+    });
+    this.reports.registerFilter({
+      key: "branch",
+      labelKey: "reports.filter.branch",
+      emptyKey: "reports.filter.branch.all",
+      icon: GitBranch,
+      needs: "reports",
+      useOptions: useReportBranchOptions,
     });
 
     this.shell.registerSettingsTab("general", {

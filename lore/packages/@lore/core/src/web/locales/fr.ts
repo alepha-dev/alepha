@@ -634,19 +634,25 @@ export default {
   "project.capability.ship.option.deploy.description":
     "Envoyer un build sur une machine qui vous appartient.",
   "project.settings.nav.hosts": "Machines",
-  "reports.quality.section.coverage": "Couverture",
-  "reports.quality.section.tests": "Tests",
-  "reports.quality.section.coverageOverTime": "Couverture dans le temps",
-  "reports.quality.section.testsOverTime": "Tests dans le temps",
   "reports.quality.lines": "Lignes",
-  "reports.quality.statements": "Instructions",
-  "reports.quality.functions": "Fonctions",
+  "reports.filter.branch": "Branche",
+  "reports.filter.branch.all": "Branche par défaut",
+  "reports.quality.lineCoverage": "Couverture des lignes",
+  "reports.quality.branchCoverage": "Couverture des branches",
+  "reports.quality.tests": "Tests",
+  "reports.quality.runTime": "Durée",
+  "reports.quality.on": "$1, $2",
+  "reports.quality.withTarget": "$1, objectif $2",
+  "reports.quality.failing": "$1 en échec",
+  "reports.quality.failing.none": "Aucun en échec",
+  "reports.quality.latestRun": "Dernière exécution",
+  "reports.quality.coverageOn": "Couverture sur $1",
+  "reports.quality.testsOn": "Tests sur $1",
+  "reports.quality.byRelease": "Couverture à chaque release",
+  "reports.quality.release": "Release",
+  "reports.quality.day": "Jour",
+  "reports.quality.runs": "Exécutions",
   "reports.quality.branches": "Branches",
-  "reports.quality.total": "Total",
-  "reports.quality.passed": "Réussis",
-  "reports.quality.failed": "Échoués",
-  "reports.quality.duration": "Durée",
-  "reports.quality.skipped": "$1 ignorés",
   "reports.quality.lastRun": "Dernière exécution $1 sur $2, commit $3",
   "reports.quality.empty.title": "Rien n'a encore été envoyé",
   "reports.quality.empty.description":
@@ -655,26 +661,14 @@ export default {
     "L'envoi nécessite LORE_URL, l'adresse de ce Lore, et LORE_API_KEY, une clé d'API créée depuis la page des clés de votre compte.",
   "reports.csv": "CSV",
   "reports.delta": "$1 par rapport à avant",
-  "reports.quality.lines.definition":
-    "Part des lignes exécutées par le dernier passage.",
   "reports.quality.statements.definition":
     "Part des instructions exécutées par le dernier passage.",
   "reports.quality.functions.definition":
     "Part des fonctions appelées par le dernier passage.",
-  "reports.quality.branches.definition":
-    "Part des branches prises par le dernier passage.",
   "reports.quality.total.definition": "Tests du dernier passage.",
   "reports.quality.passed.definition": "Tests réussis au dernier passage.",
   "reports.quality.failed.definition": "Tests échoués au dernier passage.",
   "reports.quality.duration.definition": "Durée réelle du dernier passage.",
-  "reports.quality.section.coverage.definition":
-    "Couverture du dernier passage.",
-  "reports.quality.section.tests.definition":
-    "Nombre de tests du dernier passage.",
-  "reports.quality.section.coverageOverTime.definition":
-    "Couverture du dernier passage de chaque jour.",
-  "reports.quality.section.testsOverTime.definition":
-    "Tests réussis et échoués du dernier passage de chaque jour.",
   "project.reports.nav.summary": "Résumé",
   "reports.summary.copy": "Copier comme point d’avancement",
   "reports.summary.copied": "Point d’avancement copié",
@@ -756,16 +750,6 @@ export default {
   "reports.summary.line.feedbackTriaged.definition":
     "Retours acceptés ou rejetés sur la période.",
   "project.reports.nav.quality": "Qualité",
-  "reports.quality.branch": "Branche",
-  "reports.quality.target": "Cible",
-  "reports.quality.section.duration": "Durée des tests",
-  "reports.quality.section.duration.definition":
-    "Durée réelle du dernier passage de chaque jour, en secondes.",
-  "reports.quality.section.byTag": "Couverture par tag de version",
-  "reports.quality.section.byTag.definition":
-    "Couverture de lignes du passage dont le commit a produit un artefact de ce tag.",
-  "reports.quality.section.byTag.empty":
-    "Aucun passage ne correspond au commit d’un artefact.",
   "project.settings.coverageTarget": "Cible de couverture (%)",
   "project.settings.coverageTarget.hint":
     "Tracée en ligne sur le graphique de couverture des rapports. Laisser vide pour aucune.",

@@ -129,7 +129,7 @@ export interface ReportsTab {
 }
 
 export interface ReportsFilter {
-  key: Exclude<ReportsFilterKey, "period" | "grain" | "compare" | "branch">;
+  key: Exclude<ReportsFilterKey, "period" | "grain" | "compare">;
   labelKey: string;
   /**
    * What the filter reads while it narrows nothing: "All areas".

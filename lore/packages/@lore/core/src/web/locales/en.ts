@@ -624,19 +624,25 @@ export default {
   "project.capability.ship.option.deploy.description":
     "Push a build to a machine you own.",
   "project.settings.nav.hosts": "Machines",
-  "reports.quality.section.coverage": "Coverage",
-  "reports.quality.section.tests": "Tests",
-  "reports.quality.section.coverageOverTime": "Coverage over time",
-  "reports.quality.section.testsOverTime": "Tests over time",
   "reports.quality.lines": "Lines",
-  "reports.quality.statements": "Statements",
-  "reports.quality.functions": "Functions",
+  "reports.filter.branch": "Branch",
+  "reports.filter.branch.all": "Default branch",
+  "reports.quality.lineCoverage": "Line coverage",
+  "reports.quality.branchCoverage": "Branch coverage",
+  "reports.quality.tests": "Tests",
+  "reports.quality.runTime": "Run time",
+  "reports.quality.on": "$1, $2",
+  "reports.quality.withTarget": "$1, target $2",
+  "reports.quality.failing": "$1 failing",
+  "reports.quality.failing.none": "None failing",
+  "reports.quality.latestRun": "Latest run",
+  "reports.quality.coverageOn": "Coverage on $1",
+  "reports.quality.testsOn": "Tests on $1",
+  "reports.quality.byRelease": "Coverage at each release",
+  "reports.quality.release": "Release",
+  "reports.quality.day": "Day",
+  "reports.quality.runs": "Runs",
   "reports.quality.branches": "Branches",
-  "reports.quality.total": "Total",
-  "reports.quality.passed": "Passed",
-  "reports.quality.failed": "Failed",
-  "reports.quality.duration": "Duration",
-  "reports.quality.skipped": "$1 skipped",
   "reports.quality.lastRun": "Last run $1 on $2, commit $3",
   "reports.quality.empty.title": "Nothing pushed yet",
   "reports.quality.empty.description":
@@ -645,24 +651,14 @@ export default {
     "The push needs LORE_URL set to this Lore's address and LORE_API_KEY, an API key from your account's keys page.",
   "reports.csv": "CSV",
   "reports.delta": "$1 vs previous",
-  "reports.quality.lines.definition":
-    "Share of lines executed by the latest run.",
   "reports.quality.statements.definition":
     "Share of statements executed by the latest run.",
   "reports.quality.functions.definition":
     "Share of functions called by the latest run.",
-  "reports.quality.branches.definition":
-    "Share of branches taken by the latest run.",
   "reports.quality.total.definition": "Tests in the latest run.",
   "reports.quality.passed.definition": "Tests that passed in the latest run.",
   "reports.quality.failed.definition": "Tests that failed in the latest run.",
   "reports.quality.duration.definition": "Wall-clock time of the latest run.",
-  "reports.quality.section.coverage.definition": "Coverage of the latest run.",
-  "reports.quality.section.tests.definition": "Test counts of the latest run.",
-  "reports.quality.section.coverageOverTime.definition":
-    "Coverage of the last run of each day.",
-  "reports.quality.section.testsOverTime.definition":
-    "Passed and failed tests of the last run of each day.",
   "project.reports.nav.summary": "Summary",
   "reports.summary.copy": "Copy as status update",
   "reports.summary.copied": "Status update copied",
@@ -745,15 +741,6 @@ export default {
   "reports.summary.line.feedbackTriaged.definition":
     "Reports accepted or rejected in the period.",
   "project.reports.nav.quality": "Quality",
-  "reports.quality.branch": "Branch",
-  "reports.quality.target": "Target",
-  "reports.quality.section.duration": "Test duration",
-  "reports.quality.section.duration.definition":
-    "Wall-clock time of the last run of each day, in seconds.",
-  "reports.quality.section.byTag": "Coverage by release tag",
-  "reports.quality.section.byTag.definition":
-    "Line coverage of the run whose commit an artifact of that tag was built from.",
-  "reports.quality.section.byTag.empty": "No run matches an artifact’s commit.",
   "project.settings.coverageTarget": "Coverage target (%)",
   "project.settings.coverageTarget.hint":
     "Drawn as a line on the coverage chart in Reports. Leave empty for none.",

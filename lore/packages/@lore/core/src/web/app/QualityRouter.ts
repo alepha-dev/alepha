@@ -36,18 +36,22 @@ export class QualityRouter {
     schema: { query: reportsUrlSchema },
     lazy: () =>
       import("./components/project/reports/ReportsQuality.client.tsx"),
-    loader: async ({ query }) => ({
-      url: query,
-      quality: await this.qualityApi.getReportsQuality({
-        params: {
-          id: this.alepha.store.get(currentProjectAtom)?.id ?? -1,
+    loader: async ({ query }) => {
+      const quality = await this.qualityApi.getReportsQuality(
+        {
+          params: { id: this.alepha.store.get(currentProjectAtom)?.id ?? -1 },
+          query: this.reportsUrl.toQuery(
+            query,
+            this.reportsTabs.honours("reportsQuality"),
+          ),
         },
-        query: this.reportsUrl.toQuery(
-          query,
-          this.reportsTabs.honours("reportsQuality"),
-        ),
-      }),
-    }),
+        this.reportsUrl.options,
+      );
+      this.reportsUrl.offer({
+        branch: quality.branches.map((value) => ({ value, label: value })),
+      });
+      return { url: query, quality };
+    },
   });
 
   /**
