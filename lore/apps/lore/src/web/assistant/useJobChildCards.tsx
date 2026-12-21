@@ -1,4 +1,4 @@
-import type { AiChatToolStep } from "@alepha/ui/ai";
+import type { AiChatToolExtraContext, AiChatToolStep } from "@alepha/ui/ai";
 import {
   type JobChildCardContext,
   JobChildCardRegistry,
@@ -18,7 +18,9 @@ import { Fragment, type ReactNode } from "react";
 export const useJobChildCards = (
   context: JobChildCardContext,
 ): {
-  renderToolExtra: ((step: AiChatToolStep) => ReactNode) | undefined;
+  renderToolExtra:
+    | ((step: AiChatToolStep, context: AiChatToolExtraContext) => ReactNode)
+    | undefined;
   renderAfterItems: ReactNode;
 } => {
   const registry = useInject(JobChildCardRegistry);
@@ -40,12 +42,18 @@ export const useJobChildCards = (
     if (step.id) stepsById.set(step.id, step);
   }
 
-  const renderToolExtra = (traceStep: AiChatToolStep): ReactNode => {
+  const renderToolExtra = (
+    traceStep: AiChatToolStep,
+    placement: AiChatToolExtraContext,
+  ): ReactNode => {
+    // The trace's own `card` is untyped: a step the session does not know
+    // goes to the renderers without one.
+    const { card: _untyped, ...bare } = traceStep;
     const step: JobChildCardStep =
-      (traceStep.id ? stepsById.get(traceStep.id) : undefined) ?? traceStep;
+      (traceStep.id ? stepsById.get(traceStep.id) : undefined) ?? bare;
     const parts: ReactNode[] = [];
     for (const item of renderers) {
-      const node = item.renderer.renderForStep(step);
+      const node = item.renderer.renderForStep(step, placement);
       if (node !== null && node !== undefined) {
         parts.push(<Fragment key={item.key}>{node}</Fragment>);
       }

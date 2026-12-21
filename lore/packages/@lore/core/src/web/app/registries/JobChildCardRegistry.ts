@@ -92,13 +92,27 @@ export interface JobChildCardContext {
 }
 
 /**
+ * Where a step's card draws: under its folded trace, or beside the step once
+ * the trace is open.
+ */
+export interface JobChildCardPlacement {
+  folded: boolean;
+}
+
+/**
  * Renderer functions returned by a `JobChildCardEntry`'s hook.
  */
 export interface JobChildCardRenderer {
   /**
    * Renders inline card(s) anchored beneath `step`, or `null` when none match.
+   * `folded` is true while the step's trace is one line: a card worth seeing
+   * only beside its step (a command that succeeded) returns `null` then, so a
+   * long run of routine calls stays one line (#Q5800).
    */
-  renderForStep: (step: JobChildCardStep) => ReactNode;
+  renderForStep: (
+    step: JobChildCardStep,
+    context: JobChildCardPlacement,
+  ) => ReactNode;
   /**
    * Renders unmatched child cards in timestamp order after the stream rows.
    */

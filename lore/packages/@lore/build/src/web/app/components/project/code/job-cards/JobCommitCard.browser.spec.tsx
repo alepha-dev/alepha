@@ -111,7 +111,7 @@ const Harness = (props: { context: JobChildCardContext }) => {
     <>
       {props.context.toolSteps.map((step) => (
         <div key={step.id} data-testid={`step-${step.id}`}>
-          {renderer.renderForStep(step)}
+          {renderer.renderForStep(step, { folded: false })}
         </div>
       ))}
     </>

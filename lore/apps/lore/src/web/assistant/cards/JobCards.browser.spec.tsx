@@ -132,11 +132,12 @@ const context = (
 const Harness = (props: {
   use: (context: JobChildCardContext) => JobChildCardRenderer;
   context: JobChildCardContext;
+  folded?: boolean;
 }) => {
   const renderer = props.use(props.context);
   const nodes: ReactNode[] = props.context.toolSteps.map((step) => (
     <div key={step.id} data-testid={`step-${step.id}`}>
-      {renderer.renderForStep(step)}
+      {renderer.renderForStep(step, { folded: props.folded ?? false })}
     </div>
   ));
   return (
@@ -151,10 +152,11 @@ const draw = (
   alepha: Alepha,
   use: (context: JobChildCardContext) => JobChildCardRenderer,
   ctx: JobChildCardContext,
+  folded = false,
 ) =>
   render(
     <AlephaContext.Provider value={alepha}>
-      <Harness use={use} context={ctx} />
+      <Harness use={use} context={ctx} folded={folded} />
     </AlephaContext.Provider>,
   );
 
@@ -338,6 +340,98 @@ describe("Job session cards (#E245)", () => {
         ]),
       );
       expect(screen.queryByTestId("job-command-card")).toBeNull();
+      await alepha.stop();
+    });
+  });
+
+  describe("Folded trace (#Q5800)", () => {
+    const shell = (id: string, exitCode: number): JobChildCardStep =>
+      step(
+        id,
+        {
+          type: "shell",
+          command: `grep -rn needle-${id} .`,
+          exitCode,
+          outputTail: ["match"],
+          outputLines: 1,
+        },
+        exitCode === 0 ? {} : { state: "failed" },
+      );
+
+    it("draws no card for the commands that succeeded, and keeps a failed one", async () => {
+      const alepha = await boot();
+      const steps = [
+        ...Array.from({ length: 8 }, (_, i) => shell(`ok${i}`, 0)),
+        shell("bad", 1),
+      ];
+      draw(alepha, useJobCommandCards, context(steps), true);
+      const cards = screen.getAllByTestId("job-command-card");
+      expect(cards).toHaveLength(1);
+      expect(cards[0]!.getAttribute("data-state")).toBe("failed");
+      expect(cards[0]!.textContent).toContain("needle-bad");
+      await alepha.stop();
+    });
+
+    it("keeps a running command's live card while folded", async () => {
+      const alepha = await boot();
+      draw(
+        alepha,
+        useJobCommandCards,
+        context([
+          shell("ok0", 0),
+          step(
+            "live",
+            {
+              type: "shell",
+              command: "yarn build",
+              outputTail: [],
+              outputLines: 0,
+            },
+            { state: "running", startedAt: "2026-12-20T10:00:00.000Z" },
+          ),
+        ]),
+        true,
+      );
+      const cards = screen.getAllByTestId("job-command-card");
+      expect(cards.map((card) => card.getAttribute("data-state"))).toEqual([
+        "running",
+      ]);
+      await alepha.stop();
+    });
+
+    it("draws every command's card once the trace is open", async () => {
+      const alepha = await boot();
+      draw(
+        alepha,
+        useJobCommandCards,
+        context([shell("ok0", 0), shell("ok1", 0), shell("bad", 1)]),
+      );
+      expect(screen.getAllByTestId("job-command-card")).toHaveLength(3);
+      await alepha.stop();
+    });
+
+    it("keeps the Tests card while folded", async () => {
+      const alepha = await boot(["machine:read", "code:read"]);
+      draw(
+        alepha,
+        useJobTestsCards,
+        context([
+          step("t1", {
+            type: "tests",
+            command: "yarn vitest run",
+            exitCode: 0,
+            outputTail: [],
+            outputLines: 10,
+            passed: 2,
+            failed: 0,
+            skipped: 0,
+            files: 1,
+            failures: [],
+          }),
+        ]),
+        true,
+      );
+      expect(screen.getByTestId("job-tests-card")).toBeTruthy();
       await alepha.stop();
     });
   });

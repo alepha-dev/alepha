@@ -2007,6 +2007,38 @@ describe("AiChat", () => {
     expect(view.queryByTestId("ai-chat-jump-latest")).toBeNull();
   });
 
+  it("tells renderToolExtra whether the trace is folded, so an extra can show only beside its step", async () => {
+    const { view, say } = await mount(
+      (l) => {
+        l.streams.push([
+          { type: "conversation", conversationId },
+          { type: "tool_call", callId: "t1", name: "ci_run", input: {} },
+          { type: "tool_result", callId: "t1", name: "ci_run" },
+          { type: "text", text: "CI passed." },
+          { type: "end", reason: "stop" },
+        ]);
+      },
+      {
+        renderToolExtra: (step, { folded }) =>
+          folded ? null : (
+            <div data-testid="open-only-card">Card for {step.name}</div>
+          ),
+      },
+    );
+    await say("run ci");
+    await view.findByText("CI passed.");
+
+    expect(view.queryByTestId("ai-chat-tool-trace-extras")).toBeNull();
+    expect(view.queryByTestId("open-only-card")).toBeNull();
+
+    fireEvent.click(
+      view.getByTestId("ai-chat-tool-trace").querySelector("button")!,
+    );
+    expect(view.getByTestId("open-only-card").textContent).toBe(
+      "Card for ci_run",
+    );
+  });
+
   it("floats the composer band without a top border divider (#Q5638)", async () => {
     const { view } = await mount();
     const band = view.getByTestId("ai-chat-composer-band");

@@ -555,6 +555,7 @@ export {
   type JobChildCardContext,
   type JobChildCardEntry,
   JobChildCardRegistry,
+  type JobChildCardPlacement,
   type JobChildCardRenderer,
   type JobChildCardStep,
 } from "./app/registries/JobChildCardRegistry.ts";

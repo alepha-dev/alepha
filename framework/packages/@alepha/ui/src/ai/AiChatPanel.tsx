@@ -34,6 +34,7 @@ import { AiChatHeaderButton } from "./AiChatHeaderButton.tsx";
 import { AiChatHistory } from "./AiChatHistory.tsx";
 import { AiChatMessage, type AiChatToolLabel } from "./AiChatMessage.tsx";
 import {
+  type AiChatToolExtraContext,
   type AiChatToolStep,
   type AiChatToolSummary,
   AiChatToolTrace,
@@ -158,7 +159,10 @@ export interface AiChatViewProps {
    * Optional domain-specific extra UI anchored to a tool step inside
    * `AiChatToolTrace` (e.g. an expandable inline child job card).
    */
-  renderToolExtra?: (step: AiChatToolStep) => ReactNode;
+  renderToolExtra?: (
+    step: AiChatToolStep,
+    context: AiChatToolExtraContext,
+  ) => ReactNode;
   /**
    * Optional domain-specific nodes rendered after the thread's rows (for
    * example timestamp-ordered fallback cards not anchored to a tool step).
@@ -626,6 +630,7 @@ const groupToolRuns = (
           ...(item.previewTruncated ? { previewTruncated: true } : {}),
           ...(item.jobUrl ? { jobUrl: item.jobUrl } : {}),
           ...(item.summary ? { summary: item.summary } : {}),
+          ...(item.card !== undefined ? { card: item.card } : {}),
         },
         {
           startedAt: item.turnStartedAt,

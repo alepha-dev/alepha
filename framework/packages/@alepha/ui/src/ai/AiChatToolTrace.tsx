@@ -79,10 +79,21 @@ export interface AiChatToolTraceProps {
   /**
    * Optional domain-specific extra UI anchored to a tool step (for example an
    * expandable child job card). Rendered directly below the step when the trace
-   * is open, and cleanly below the summary row when folded so inline cards stay
-   * visible without expanding every step.
+   * is open, and below the summary row when folded, in the column of the
+   * thread's messages. `folded` says which: an extra worth seeing only beside
+   * its step returns nothing while folded, so a long run stays one line.
    */
-  renderToolExtra?: (step: AiChatToolStep) => ReactNode;
+  renderToolExtra?: (
+    step: AiChatToolStep,
+    context: AiChatToolExtraContext,
+  ) => ReactNode;
+}
+
+/**
+ * Where `renderToolExtra` draws: under the folded line, or beside its step.
+ */
+export interface AiChatToolExtraContext {
+  folded: boolean;
 }
 
 /**
@@ -114,6 +125,11 @@ export interface AiChatToolStep {
    * tool name; folded, the trace is its one line.
    */
   summary?: string;
+  /**
+   * The app's own payload for the call (`AiChatItem.card`), passed through
+   * untouched: a `summary` or a `renderToolExtra` reads it.
+   */
+  card?: unknown;
 }
 
 /**
@@ -257,13 +273,13 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
       ? props.tools
           .map((step, index) => ({
             key: step.id ?? `${step.name}-${index}`,
-            node: props.renderToolExtra?.(step),
+            node: props.renderToolExtra?.(step, { folded: true }),
           }))
           .filter((entry) => entry.node !== null && entry.node !== undefined)
       : [];
 
   return (
-    <div data-testid="ai-chat-tool-trace" className="px-0.5">
+    <div data-testid="ai-chat-tool-trace">
       <button
         type="button"
         aria-expanded={isOpen}
@@ -276,7 +292,7 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
             setOpen((value) => !value);
           }
         }}
-        className="text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded text-start text-xs"
+        className="text-muted-foreground hover:text-foreground mx-0.5 flex items-center gap-1.5 rounded text-start text-xs"
       >
         {working ? (
           <Spinner className="size-3.5 shrink-0" />
@@ -316,7 +332,7 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
       {!isOpen && foldedExtras.length > 0 && (
         <div
           data-testid="ai-chat-tool-trace-extras"
-          className="mt-1.5 flex flex-col gap-1.5"
+          className="me-4 mt-1.5 flex max-w-[calc(100%-1rem)] min-w-0 flex-col gap-1.5"
         >
           {foldedExtras.map((entry) => (
             <div key={entry.key}>{entry.node}</div>
@@ -328,7 +344,7 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
           ref={listRef}
           id={listId}
           data-testid="ai-chat-tool-trace-steps"
-          className="text-muted-foreground ms-1.5 mt-1 mb-1 flex flex-col gap-0.5 border-s ps-3 text-xs"
+          className="text-muted-foreground ms-2 mt-1 mb-1 flex flex-col gap-0.5 border-s ps-3 text-xs"
         >
           {props.tools.map((step, index) => {
             const stepJobUrl = step.jobUrl ?? props.jobUrl;
@@ -342,7 +358,7 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
             const isFocused = Boolean(
               props.focusedStepId && step.id === props.focusedStepId,
             );
-            const extra = props.renderToolExtra?.(step);
+            const extra = props.renderToolExtra?.(step, { folded: false });
             const stepBody = hasDrawer ? (
               <AiChatToolStepDetails
                 step={step}

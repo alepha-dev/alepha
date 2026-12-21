@@ -72,6 +72,46 @@ describe("ChatAgentTrace", () => {
     expect(toggle.className).not.toContain("text-danger-text");
   });
 
+  it("says an agent job's run by verb: files edited with their lines, commands run (#Q5800)", async ({
+    expect,
+  }) => {
+    const edit = (path: string, added: number, removed: number) => ({
+      name: "Edit",
+      state: "done" as const,
+      kind: "edit" as const,
+      card: { type: "edit", path, hunks: [], added, removed, edits: 1 },
+    });
+    const text = await mount([
+      { name: "Bash", state: "done", kind: "shell" },
+      edit("a.ts", 3, 1),
+      { name: "Bash", state: "done", kind: "shell" },
+      edit("b.ts", 4, 6),
+      edit("a.ts", 1, 1),
+      { name: "Read", state: "done", kind: "read" },
+      { name: "Grep", state: "done", kind: "read" },
+      { name: "BashOutput", state: "done", kind: "shell" },
+      { name: "Bash", state: "failed", kind: "shell" },
+    ]);
+
+    expect(text).toContain(
+      "Edited 2 files +8 −8, ran 2 commands, read 1 file, 1 search, 1 failed",
+    );
+  });
+
+  it("says a run of commands alone as Ran N commands (#Q5800)", async ({
+    expect,
+  }) => {
+    const text = await mount(
+      Array.from({ length: 6 }, () => ({
+        name: "Bash",
+        state: "done" as const,
+        kind: "shell" as const,
+      })),
+    );
+
+    expect(text).toContain("Ran 6 commands");
+  });
+
   it("folds to the summary alone, and opens on each write once, linked (#Q4869, #Q5623)", async ({
     expect,
   }) => {

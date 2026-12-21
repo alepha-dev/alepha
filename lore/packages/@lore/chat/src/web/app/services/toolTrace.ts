@@ -24,6 +24,30 @@ export interface ToolTraceSummary {
    * Kinds written (created, updated, completed, commented), the same way.
    */
   changed: Array<{ kind: ToolKind; count: number }>;
+  /**
+   * Commands run: an agent job's shell steps, and `host_bash`.
+   */
+  ran: number;
+  /**
+   * Files an agent job's edit steps wrote, each path once.
+   */
+  edited: number;
+  /**
+   * Lines those edits added and removed, as their cards count them.
+   */
+  added: number;
+  removed: number;
+}
+
+/**
+ * One call as the summary reads it: a job's step carries its `kind` and
+ * its card (`AiChatToolStep.card`), a chat room's tool its name only.
+ */
+export interface ToolTraceCall {
+  name: string;
+  state: string;
+  kind?: string;
+  card?: unknown;
 }
 
 /**
@@ -62,22 +86,77 @@ export class ToolTrace {
   }
 
   /**
-   * Count the calls of a run by kind, reads and writes apart. A failed or
+   * Count the calls of a run by kind, reads and writes apart, with the
+   * commands run and the files edited counted on their own, as a job's
+   * trace says them ("Edited 3 files, ran 1 command", #Q5800). A failed or
    * denied call is left out: it touched nothing.
    */
-  public summarize(
-    tools: ReadonlyArray<{ name: string; state: string }>,
-  ): ToolTraceSummary {
+  public summarize(tools: ReadonlyArray<ToolTraceCall>): ToolTraceSummary {
     const read = new Map<ToolKind, number>();
     const changed = new Map<ToolKind, number>();
+    const editedPaths = new Set<string>();
+    let ran = 0;
+    // A step whose card is past the message's budget still edited a file.
+    let editsWithoutCard = 0;
+    let added = 0;
+    let removed = 0;
     for (const tool of tools) {
       if (tool.state !== "done") continue;
-      const into = this.write.test(tool.name) ? changed : read;
-      const kind = this.kind(tool.name);
+      // Reading or stopping a background shell runs nothing new.
+      if (tool.name === "BashOutput" || tool.name === "KillShell") continue;
+      if (tool.kind === "shell" || this.kind(tool.name) === "command") {
+        ran += 1;
+        continue;
+      }
+      if (tool.kind === "edit") {
+        const card = this.editCard(tool.card);
+        if (card) {
+          editedPaths.add(card.path);
+          added += card.added;
+          removed += card.removed;
+        } else {
+          editsWithoutCard += 1;
+        }
+        continue;
+      }
+      const kind =
+        tool.kind === "read"
+          ? tool.name === "Grep" || tool.name === "Glob"
+            ? "search"
+            : "file"
+          : this.kind(tool.name);
+      const into =
+        tool.kind !== "read" && this.write.test(tool.name) ? changed : read;
       into.set(kind, (into.get(kind) ?? 0) + 1);
     }
     const list = (counts: Map<ToolKind, number>) =>
       [...counts].map(([kind, count]) => ({ kind, count }));
-    return { read: list(read), changed: list(changed) };
+    return {
+      read: list(read),
+      changed: list(changed),
+      ran,
+      edited: editedPaths.size + editsWithoutCard,
+      added,
+      removed,
+    };
+  }
+
+  /**
+   * The step's card when it is an edit's (`TraceEditCard`), read loosely:
+   * the trace hands it over as `unknown`.
+   */
+  protected editCard(
+    card: unknown,
+  ): { path: string; added: number; removed: number } | undefined {
+    if (!card || typeof card !== "object") return undefined;
+    const value = card as Record<string, unknown>;
+    if (value.type !== "edit" || typeof value.path !== "string") {
+      return undefined;
+    }
+    return {
+      path: value.path,
+      added: typeof value.added === "number" ? value.added : 0,
+      removed: typeof value.removed === "number" ? value.removed : 0,
+    };
   }
 }
