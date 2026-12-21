@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 import { LoreCoreApi } from "@lore/core/api";
 import { projects, users } from "@lore/core/schemas";
@@ -514,6 +515,59 @@ const dropViolations = (
   });
 };
 
+/**
+ * Replays the SQLite folder (and `extra` migrations after it) into an empty
+ * database, as the migrator does, with foreign keys off. `legacy` runs it
+ * with `legacy_alter_table` on, as some platforms' SQLite builds do: a
+ * table rename then leaves the other tables' `REFERENCES` on the old name
+ * (#Q5790).
+ */
+const replaySqlite = (legacy: boolean, extra: string[] = []) => {
+  const db = new DatabaseSync(":memory:", {
+    enableForeignKeyConstraints: false,
+  });
+  for (const sql of [
+    ...migrationDirs().map((dir) => migrationSql(dir)),
+    ...extra,
+  ]) {
+    // Each migration starts as the migrator runs it, foreign keys off, and
+    // in the build's own rename mode: a migration that sets either keeps
+    // it to itself. (With foreign keys on, even a legacy rename rewrites
+    // the keys.)
+    db.exec("PRAGMA foreign_keys=OFF");
+    if (legacy) db.exec("PRAGMA legacy_alter_table=ON");
+    for (const statement of sql.split("--> statement-breakpoint")) {
+      if (statement.trim()) db.exec(statement);
+    }
+  }
+  return db;
+};
+
+/**
+ * Every foreign key naming a table the schema does not hold, as
+ * `table.column -> missing`: a write checking it fails with "no such table".
+ */
+const danglingForeignKeys = (db: DatabaseSync): string[] => {
+  const tables = (
+    db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .all() as Array<{ name: string }>
+  ).map((row) => row.name);
+  const present = new Set(tables);
+  const out: string[] = [];
+  for (const table of tables) {
+    const keys = db
+      .prepare(`PRAGMA foreign_key_list(\`${table}\`)`)
+      .all() as Array<{ table: string; from: string }>;
+    for (const key of keys) {
+      if (!present.has(key.table)) {
+        out.push(`${table}.${key.from} -> ${key.table}`);
+      }
+    }
+  }
+  return out.sort();
+};
+
 describe("migration safety", () => {
   it("never drops a table this app owns, unsanctioned, in either folder", async ({
     expect,
@@ -761,6 +815,27 @@ describe("migration safety", () => {
         "folio_blobs is dropped without a SANCTIONED_DROPS entry",
       ]);
     });
+  });
+
+  it("leaves no foreign key naming a missing table, whatever the SQLite build's rename mode (#Q5790)", ({
+    expect,
+  }) => {
+    expect(danglingForeignKeys(replaySqlite(false))).toEqual([]);
+    expect(danglingForeignKeys(replaySqlite(true))).toEqual([]);
+  });
+
+  it("catches a synthetic rename that leaves a foreign key behind (#Q5790)", ({
+    expect,
+  }) => {
+    const parent = [
+      "CREATE TABLE `kennels` (`id` text PRIMARY KEY);--> statement-breakpoint",
+      "CREATE TABLE `dogs` (`id` text PRIMARY KEY, `kennel_id` text REFERENCES `kennels`(`id`));--> statement-breakpoint",
+      "ALTER TABLE `kennels` RENAME TO `shelters`;",
+    ].join("\n");
+    expect(danglingForeignKeys(replaySqlite(true, [parent]))).toEqual([
+      "dogs.kennel_id -> kennels",
+    ]);
+    expect(danglingForeignKeys(replaySqlite(false, [parent]))).toEqual([]);
   });
 
   it("boots a fresh database with the sigil family present", async ({
