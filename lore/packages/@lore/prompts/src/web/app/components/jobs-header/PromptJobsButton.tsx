@@ -15,15 +15,24 @@ import { HOST_JOB_SAFETY_POLL_MS } from "@lore/core/schemas";
 import {
   currentProjectAtom,
   hasCapability,
+  LandingBranchList,
+  LandNowButton,
   ProjectStatusBarButton,
   jobHref,
+  useProjectStatusBar,
   useRank,
 } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import { useClient, useInject, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
-import { ArrowUpRight, Coffee, Snowflake, SquareTerminal } from "lucide-react";
+import {
+  ArrowUpRight,
+  Coffee,
+  GitMerge,
+  Snowflake,
+  SquareTerminal,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
@@ -51,6 +60,10 @@ import PromptJobsRow from "./PromptJobsRow.tsx";
  * - **Its popover**: opens upward from the footer (`side="top"`), showing the
  *   counts and one row per job in flight or ended in the last 15 minutes; a
  *   row is a link to the job's page, `jobHref` (#Q5814).
+ * - **What is landing** (#Q5846, in place of the status bar's Landing
+ *   segment): the `land` job's row lists the branches it lands; with no
+ *   landing job listed, the branches waiting to land show above the jobs,
+ *   with their count and **Land now** when the viewer may start it.
  * - **What it says**: for about three seconds, widens in place inside the
  *   26 px bar with the name of a job this tab started, once queued and once
  *   ended. No motion under reduced motion.
@@ -140,6 +153,9 @@ const PromptJobsButton = () => {
   const jobs = (list.data?.items ?? []).filter(
     (job) => job.subjectType !== "chat_session" && job.input.lane !== "chat",
   );
+  // What is landing, from the status bar's own query (#Q5846): one request
+  // for the bar and this popover.
+  const landing = useProjectStatusBar(project?.id, shown).data?.landing;
   const frozenAt = list.data?.frozenAt;
   const freezable = can("prompt:manage");
   const recent = now - PromptJobsButton.RECENT_MS;
@@ -150,6 +166,13 @@ const PromptJobsButton = () => {
         (job.endedAt !== undefined && Date.parse(job.endedAt) >= recent),
     )
     .sort((a, b) => b.queuedAt.localeCompare(a.queuedAt));
+  const landJobId = landing?.job?.id;
+  const landJobListed =
+    landJobId !== undefined && listed.some((job) => job.id === landJobId);
+  const waiting =
+    landing && !landJobListed && landing.branches.length > 0
+      ? landing
+      : undefined;
   const running = listed.filter((job) => job.status === "running").length;
   const queued = listed.filter((job) => job.status === "queued").length;
   const inFlight = running + queued;
@@ -337,13 +360,44 @@ const PromptJobsButton = () => {
             </TooltipProvider>
           )}
         </div>
+        {waiting && (
+          <div className="border-b px-3 py-2" data-testid="jobs-header-landing">
+            <div className="flex items-center gap-2">
+              <GitMerge
+                className="text-primary size-3.5 shrink-0"
+                aria-hidden
+              />
+              <span
+                className="text-xs font-medium"
+                data-testid="jobs-header-landing-count"
+              >
+                {waiting.branches.length === 1
+                  ? tr("jobs.header.landingOne")
+                  : tr("jobs.header.landingMany", {
+                      args: [String(waiting.branches.length)],
+                    })}
+              </span>
+              {waiting.canLand && (
+                <span className="ms-auto">
+                  <LandNowButton />
+                </span>
+              )}
+            </div>
+            <LandingBranchList
+              branches={waiting.branches}
+              onNavigate={() => setOpen(false)}
+              testIdPrefix="jobs-header-landing-"
+              className="max-h-40 ps-5.5"
+            />
+          </div>
+        )}
         {/* With nothing listed, a line between the header and the link
             rather than their two borders against each other (#Q4570),
             drawn like the dashboard's empty Running jobs tile: its small
             muted Coffee icon centred above the line (#Q4660). A 20 px
             lucide icon, not the companion, which is drawn for 120 px and
             up and is too big for a 24rem popover (#F1559). */}
-        {listed.length === 0 && (
+        {listed.length === 0 && !waiting && (
           <div
             className="text-muted-foreground flex flex-col items-center justify-center gap-1.5 px-3 py-6 text-center text-[12.5px] text-balance"
             data-testid="jobs-header-empty"
@@ -379,6 +433,11 @@ const PromptJobsButton = () => {
                     tailPreview={tailPreview}
                     href={jobHref(slug, job)}
                     onOpen={() => setOpen(false)}
+                    {...(landing &&
+                    job.id === landJobId &&
+                    landing.branches.length > 0
+                      ? { landing: landing.branches }
+                      : {})}
                   />
                 );
               });

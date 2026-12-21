@@ -27,20 +27,12 @@ import ProjectStatusBarButton from "./ProjectStatusBarButton.tsx";
 
 const apiState = {
   payload: {} as ProjectStatusBarData,
-  landNowCalls: 0,
 };
 
 class FakeLinkProvider extends LinkProvider {
   override client(): any {
     return virtualClientFake({
       getProjectStatusBar: async () => apiState.payload,
-      landNow: async () => {
-        apiState.landNowCalls++;
-        return {
-          outcome: "landing",
-          jobId: "00000000-0000-0000-0000-000000000002",
-        };
-      },
     });
   }
 }
@@ -65,7 +57,6 @@ describe("ProjectStatusBar", () => {
     await alepha?.stop();
     alepha = undefined;
     apiState.payload = {};
-    apiState.landNowCalls = 0;
   });
 
   const mount = async (options?: {
@@ -124,7 +115,7 @@ describe("ProjectStatusBar", () => {
     );
   };
 
-  it("renders landing branches (with Land now), agent quota, machines, coverage, and registered segments", async ({
+  it("renders agent quota, machines, coverage, and registered segments, and no landing segment (#Q5846)", async ({
     expect,
   }) => {
     apiState.payload = {
@@ -204,11 +195,12 @@ describe("ProjectStatusBar", () => {
     await mount({ registerRelease: true });
 
     await waitFor(() => {
-      expect(screen.getByTestId("status-bar-landing").textContent).toContain(
-        "3 to land",
+      expect(screen.getByTestId("status-bar-quota").textContent).toContain(
+        "42%",
       );
     });
-    expect(screen.getByTestId("status-bar-quota").textContent).toContain("42%");
+    // What is landing shows in the jobs popover now, not as a segment.
+    expect(screen.queryByTestId("status-bar-landing")).toBeNull();
     expect(screen.getByTestId("status-bar-machines").textContent).toContain(
       "2/3",
     );
@@ -218,42 +210,6 @@ describe("ProjectStatusBar", () => {
     expect(
       screen.getByTestId("status-bar-custom-release").textContent,
     ).toContain("v1.2.0");
-
-    // Open the landing popover: each branch links to its epic or quest, and
-    // Land now starts the landing job.
-    fireEvent.click(screen.getByTestId("status-bar-landing"));
-    await waitFor(() => {
-      expect(screen.getByTestId("status-bar-landing-popover")).toBeTruthy();
-    });
-    expect(
-      screen
-        .getByTestId("status-bar-landing-popover")
-        .querySelector('[data-slot="popover-arrow"]'),
-    ).toBeTruthy();
-    expect(
-      screen
-        .getByTestId("status-bar-landing-e/4")
-        .querySelector("a")
-        ?.getAttribute("href"),
-    ).toBe("/acme/epics/4");
-    expect(
-      screen
-        .getByTestId("status-bar-landing-q/12")
-        .querySelector("a")
-        ?.getAttribute("href"),
-    ).toBe("/acme/quests/12");
-    // A run's branch holding several quests links each of them (#Q5815).
-    expect(
-      [
-        ...screen
-          .getByTestId("status-bar-landing-b/28ae8ade")
-          .querySelectorAll("a"),
-      ].map((it) => it.getAttribute("href")),
-    ).toEqual(["/acme/quests/21", "/acme/quests/22"]);
-    fireEvent.click(screen.getByTestId("status-bar-landing-now"));
-    await waitFor(() => {
-      expect(apiState.landNowCalls).toBe(1);
-    });
 
     // Open Machines popover.
     fireEvent.click(screen.getByTestId("status-bar-machines"));
@@ -281,40 +237,6 @@ describe("ProjectStatusBar", () => {
     expect(
       screen.getByTestId("status-bar-coverage-popover").textContent,
     ).toContain("200/200 tests passed");
-  });
-
-  it("hides Land now when canLand is false, and links the running landing job (#Q5777)", async ({
-    expect,
-  }) => {
-    apiState.payload = {
-      landing: {
-        branches: [
-          { branch: "q/9", quests: [{ shortId: 9, title: "Small fix" }] },
-        ],
-        job: {
-          id: "00000000-0000-0000-0000-000000000009",
-          status: "running",
-          sessionRoomId: "room-9",
-        },
-        canLand: false,
-      },
-    };
-
-    await mount();
-
-    await waitFor(() => {
-      expect(screen.getByTestId("status-bar-landing").textContent).toContain(
-        "Landing…",
-      );
-    });
-    fireEvent.click(screen.getByTestId("status-bar-landing"));
-    await waitFor(() => {
-      expect(screen.getByTestId("status-bar-landing-popover")).toBeTruthy();
-    });
-    expect(screen.queryByTestId("status-bar-landing-now")).toBeNull();
-    expect(
-      screen.getByTestId("status-bar-landing-job").getAttribute("href"),
-    ).toBe("/acme/agents/room-9");
   });
 
   it("does not render at all on mobile viewports", async ({ expect }) => {
@@ -396,7 +318,6 @@ describe("ProjectStatusBar", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId("status-bar-landing")).toBeTruthy();
       expect(screen.getByTestId("jobs-header-button")).toBeTruthy();
       expect(screen.getByTestId("status-bar-machines")).toBeTruthy();
     });
@@ -407,10 +328,6 @@ describe("ProjectStatusBar", () => {
     const order = [
       ...leftContainer.querySelectorAll("[data-status-bar-item]"),
     ].map((el) => el.getAttribute("data-testid"));
-    expect(order).toEqual([
-      "status-bar-landing",
-      "jobs-header-button",
-      "status-bar-machines",
-    ]);
+    expect(order).toEqual(["jobs-header-button", "status-bar-machines"]);
   });
 });

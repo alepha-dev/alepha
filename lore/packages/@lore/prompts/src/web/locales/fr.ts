@@ -37,6 +37,8 @@ export default {
   "jobs.header.all": "Toutes les tâches",
   "jobs.statusBar.one": "$1 tâche",
   "jobs.statusBar.other": "$1 tâches",
+  "jobs.header.landingOne": "1 branche en attente de fusion",
+  "jobs.header.landingMany": "$1 branches en attente de fusion",
   "jobs.col.cost": "Coût",
   "jobs.col.actions": "Actions",
   "jobs.col.tokens": "Jetons",

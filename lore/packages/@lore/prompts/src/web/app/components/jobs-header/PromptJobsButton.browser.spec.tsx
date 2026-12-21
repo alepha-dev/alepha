@@ -86,12 +86,24 @@ const world = {
   // prompt list (#Q4817).
   asked: [] as unknown[],
   wholePrompts: 0,
+  // The status bar's `landing` (#Q5846), and the Land now calls.
+  landing: undefined as unknown,
+  landNowCalls: 0,
 };
 
 class FakeLinkProvider extends LinkProvider {
   // matches the real client's own loose virtual-action shape
   override client(): any {
     return virtualClientFake({
+      getProjectStatusBar: async () =>
+        world.landing ? { landing: world.landing } : {},
+      landNow: async () => {
+        world.landNowCalls += 1;
+        return {
+          outcome: "landing",
+          jobId: "00000000-0000-4000-8000-000000000009",
+        };
+      },
       listProjectJobs: async (args: { query?: unknown }) => {
         world.asked.push(args.query);
         return {
@@ -166,6 +178,8 @@ describe("PromptJobsButton", () => {
     world.tail = "";
     world.asked = [];
     world.wholePrompts = 0;
+    world.landing = undefined;
+    world.landNowCalls = 0;
   });
 
   const show = async (
@@ -340,6 +354,150 @@ describe("PromptJobsButton", () => {
       expect(screen.queryByTestId("jobs-header-popover")).toBeNull(),
     );
     expect(screen.queryByTestId("job-panel")).toBeNull();
+  });
+
+  it("shows the branches waiting to land with their count and Land now, when no landing job is listed (#Q5846)", async ({
+    expect,
+  }) => {
+    world.landing = {
+      branches: [
+        {
+          branch: "e/4",
+          quests: [{ shortId: 40, title: "Bar" }],
+          epic: { number: 4, title: "Status bar" },
+        },
+        { branch: "q/12", quests: [{ shortId: 12, title: "Fix links" }] },
+        {
+          branch: "b/28ae8ade",
+          quests: [
+            { shortId: 21, title: "First of the run" },
+            { shortId: 22, title: "Second of the run" },
+          ],
+        },
+      ],
+      canLand: true,
+    };
+    await show();
+
+    fireEvent.click(await screen.findByTestId("jobs-header-button"));
+    const popover = await screen.findByTestId("jobs-header-popover");
+    const landing = await within(popover).findByTestId("jobs-header-landing");
+    expect(
+      within(landing).getByTestId("jobs-header-landing-count").textContent,
+    ).toBe("3 branches waiting to land");
+    // Nothing else listed: the landing section stands in for the empty line.
+    expect(within(popover).queryByTestId("jobs-header-empty")).toBeNull();
+    expect(
+      within(landing)
+        .getByTestId("jobs-header-landing-e/4")
+        .querySelector("a")
+        ?.getAttribute("href"),
+    ).toBe("/acme/epics/4");
+    expect(
+      within(landing)
+        .getByTestId("jobs-header-landing-q/12")
+        .querySelector("a")
+        ?.getAttribute("href"),
+    ).toBe("/acme/quests/12");
+    // A run's branch holding several quests links each of them (#Q5815).
+    expect(
+      [
+        ...within(landing)
+          .getByTestId("jobs-header-landing-b/28ae8ade")
+          .querySelectorAll("a"),
+      ].map((it) => it.getAttribute("href")),
+    ).toEqual(["/acme/quests/21", "/acme/quests/22"]);
+
+    fireEvent.click(within(landing).getByTestId("landing-now"));
+    await waitFor(() => expect(world.landNowCalls).toBe(1));
+  });
+
+  it("hides Land now when the viewer may not land (#Q5846)", async ({
+    expect,
+  }) => {
+    world.landing = {
+      branches: [{ branch: "q/9", quests: [{ shortId: 9, title: "Small" }] }],
+      canLand: false,
+    };
+    await show();
+
+    fireEvent.click(await screen.findByTestId("jobs-header-button"));
+    const landing = await screen.findByTestId("jobs-header-landing");
+    expect(
+      within(landing).getByTestId("jobs-header-landing-count").textContent,
+    ).toBe("1 branch waiting to land");
+    expect(within(landing).queryByTestId("landing-now")).toBeNull();
+  });
+
+  it("lists what the land job lands under its row, in place of its last line (#Q5846)", async ({
+    expect,
+  }) => {
+    const landId = "00000000-0000-4000-8000-000000000001";
+    world.jobs = () => [
+      job(1, { status: "running", prompt: "land", startedAt: ago(30) }),
+      job(2, { status: "running", prompt: "work-quest", startedAt: ago(60) }),
+    ];
+    world.tail = `${JSON.stringify({
+      type: "assistant",
+      message: { content: [{ type: "text", text: "gh run watch" }] },
+    })}\n`;
+    world.landing = {
+      branches: [
+        { branch: "q/5838", quests: [{ shortId: 5838, title: "Site gate" }] },
+      ],
+      job: { id: landId, status: "running" },
+      canLand: false,
+    };
+    await show();
+
+    fireEvent.click(await screen.findByTestId("jobs-header-button"));
+    const popover = await screen.findByTestId("jobs-header-popover");
+    // The land job's row carries the branches: no waiting section above.
+    const lands = await within(popover).findByTestId("jobs-header-landing-job");
+    expect(within(popover).queryByTestId("jobs-header-landing")).toBeNull();
+    expect(
+      within(lands)
+        .getByTestId("jobs-header-landing-q/5838")
+        .querySelector("a")
+        ?.getAttribute("href"),
+    ).toBe("/acme/quests/5838");
+    const rows = within(popover).getAllByTestId("jobs-header-row");
+    const landRow = rows.find((row) =>
+      row.getAttribute("href")?.endsWith(landId),
+    )!;
+    expect(landRow.parentElement!.contains(lands)).toBe(true);
+    // The other running job still reads its last line; the land job does not.
+    await waitFor(() =>
+      expect(
+        within(popover).getAllByTestId("jobs-header-last-line"),
+      ).toHaveLength(1),
+    );
+    expect(within(landRow).queryByTestId("jobs-header-last-line")).toBeNull();
+  });
+
+  it("lists what a queued land job will land under its row (#Q5846)", async ({
+    expect,
+  }) => {
+    world.jobs = () => [job(1, { status: "queued", prompt: "land" })];
+    world.landing = {
+      branches: [
+        { branch: "e/7", quests: [], epic: { number: 7, title: "E" } },
+      ],
+      job: { id: "00000000-0000-4000-8000-000000000001", status: "queued" },
+      canLand: false,
+    };
+    await show();
+
+    fireEvent.click(await screen.findByTestId("jobs-header-button"));
+    const popover = await screen.findByTestId("jobs-header-popover");
+    const lands = await within(popover).findByTestId("jobs-header-landing-job");
+    expect(
+      within(lands)
+        .getByTestId("jobs-header-landing-e/7")
+        .querySelector("a")
+        ?.getAttribute("href"),
+    ).toBe("/acme/epics/7");
+    expect(within(popover).queryByTestId("jobs-header-landing")).toBeNull();
   });
 
   it("draws a running job's steps as the compact bar, and none for a job without steps (#Q4545)", async ({

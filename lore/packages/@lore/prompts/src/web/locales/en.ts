@@ -37,6 +37,8 @@ export default {
   "jobs.header.all": "All jobs",
   "jobs.statusBar.one": "$1 job",
   "jobs.statusBar.other": "$1 jobs",
+  "jobs.header.landingOne": "1 branch waiting to land",
+  "jobs.header.landingMany": "$1 branches waiting to land",
   "jobs.col.cost": "Cost",
   "jobs.col.actions": "Actions",
   "jobs.col.tokens": "Tokens",

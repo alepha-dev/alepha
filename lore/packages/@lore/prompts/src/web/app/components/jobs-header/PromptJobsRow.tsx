@@ -1,6 +1,10 @@
 import { cn } from "@alepha/ui";
 import type { HostJobResource } from "@lore/core/schemas";
-import { AgentJobStepper } from "@lore/core/web";
+import {
+  AgentJobStepper,
+  type LandingBranch,
+  LandingBranchList,
+} from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 
@@ -37,6 +41,11 @@ export interface PromptJobsRowProps {
    * The row was followed: the list closes.
    */
   onOpen: () => void;
+  /**
+   * The branches this job lands, when it is the project's `land` job
+   * (#Q5846): listed under the row in place of its last line.
+   */
+  landing?: LandingBranch[];
 }
 
 /**
@@ -45,6 +54,10 @@ export interface PromptJobsRowProps {
  * as the compact bar when it has some (#Q4545), and the last line of its
  * transcript. Labels only, no sentence. The row is a link to the job's page
  * (#Q5814), so a middle or Ctrl/Cmd click opens it in a new tab.
+ *
+ * The `land` job lists the branches it lands instead of its last line
+ * (#Q5846), each linked to its epic or quest: below the row's link, since a
+ * link cannot hold links.
  */
 const PromptJobsRow = (props: PromptJobsRowProps) => {
   const { tr } = useI18n();
@@ -55,7 +68,7 @@ const PromptJobsRow = (props: PromptJobsRowProps) => {
   const last = useJobLastLine(
     job.id,
     job.input.agent,
-    props.open && running && (props.tailPreview ?? true),
+    props.open && running && !props.landing && (props.tailPreview ?? true),
   );
   const args = jobArgsText(job);
   const started = job.startedAt ?? job.queuedAt;
@@ -110,7 +123,7 @@ const PromptJobsRow = (props: PromptJobsRowProps) => {
             />
           </span>
         )}
-        {running && last && (
+        {running && last && !props.landing && (
           <span
             className="text-muted-foreground block truncate ps-6 font-mono text-[11px]"
             data-testid="jobs-header-last-line"
@@ -119,6 +132,16 @@ const PromptJobsRow = (props: PromptJobsRowProps) => {
           </span>
         )}
       </Link>
+      {props.landing && props.landing.length > 0 && (
+        <div className="ps-9 pe-3 pb-1.5" data-testid="jobs-header-landing-job">
+          <LandingBranchList
+            branches={props.landing}
+            onNavigate={props.onOpen}
+            testIdPrefix="jobs-header-landing-"
+            className="max-h-40"
+          />
+        </div>
+      )}
     </li>
   );
 };

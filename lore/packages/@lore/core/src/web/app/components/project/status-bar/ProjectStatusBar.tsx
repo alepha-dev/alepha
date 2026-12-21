@@ -1,8 +1,7 @@
 import { useIsMobile } from "@alepha/ui";
-import { useClient, useInject, useQuery, useStore } from "alepha/react";
+import { useInject, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
-import type { ProjectStatusBarController } from "../../../../../api/controllers/ProjectStatusBarController.ts";
 import { HOST_JOB_CHANGED } from "../../../../../api/schemas/hostJobValues.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { ProjectStatusBarRegistry } from "../../../registries/ProjectStatusBarRegistry.ts";
@@ -10,8 +9,8 @@ import { MemberFeedHub } from "../../../services/MemberFeedHub.ts";
 import { useMemberFeed } from "../../shared/useMemberFeed.ts";
 import StatusBarAgentQuota from "./StatusBarAgentQuota.tsx";
 import StatusBarCoverage from "./StatusBarCoverage.tsx";
-import StatusBarLanding from "./StatusBarLanding.tsx";
 import StatusBarMachines from "./StatusBarMachines.tsx";
+import { useProjectStatusBar } from "./useProjectStatusBar.ts";
 
 /**
  * Desktop-only VS Code-style project status bar (#Q5518): full-bleed 26px
@@ -19,8 +18,9 @@ import StatusBarMachines from "./StatusBarMachines.tsx";
  * main canvas).
  *
  * Displays strictly non-duplicate project signals:
- * - Left: connected repo PRs (+ Land action when Prompts is enabled), default
- *   agent quota, machines online/offline, plus any registered left segments.
+ * - Left: default agent quota, machines online/offline, plus any registered
+ *   left segments (`@lore/prompts` jobs, whose popover also shows what is
+ *   landing and **Land now**, #Q5846).
  * - Right: registered right segments (`@lore/plan` active release,
  *   `@lore/ship` apps health), and quality coverage.
  *
@@ -35,25 +35,11 @@ const ProjectStatusBar = () => {
   const [project] = useStore(currentProjectAtom);
   const registry = useInject(ProjectStatusBarRegistry);
   const hub = useInject(MemberFeedHub);
-  const api = useClient<ProjectStatusBarController>();
 
   const projectId = project?.id;
   const enabled = !isMobile && projectId !== undefined;
 
-  const status = useQuery(
-    {
-      enabled,
-      key: ["project-status-bar", projectId],
-      staleTime: [60, "seconds"],
-      keepPreviousData: true,
-      handler: () =>
-        api.getProjectStatusBar({
-          params: { projectId: projectId as number },
-        }),
-      onError: () => {},
-    },
-    [api, projectId, enabled],
-  );
+  const status = useProjectStatusBar(projectId, enabled);
 
   useMemberFeed<{ projectId?: number }>(
     HOST_JOB_CHANGED,
@@ -79,14 +65,10 @@ const ProjectStatusBar = () => {
   const data = status.data;
 
   // Interleave core left segments with registered left segments by numeric
-  // order (#Q5581): landing (10), prompt-jobs (20), agent-quota (30),
-  // machines (40). Core segments keep sharing `getProjectStatusBar` data.
+  // order (#Q5581): prompt-jobs (20), agent-quota (30), machines (40). The
+  // landing segment (10) is gone: the jobs popover shows it (#Q5846). Core
+  // segments keep sharing `getProjectStatusBar` data.
   const leftSegments = [
-    {
-      key: "landing",
-      order: 10,
-      node: <StatusBarLanding key="landing" data={data?.landing} />,
-    },
     {
       key: "agent-quota",
       order: 30,
