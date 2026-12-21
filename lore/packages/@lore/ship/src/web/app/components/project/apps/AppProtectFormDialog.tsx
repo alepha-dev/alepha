@@ -14,6 +14,7 @@ import { useForm, useFormState, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { Lock } from "lucide-react";
 
+import { SITE_GATE_MIN_PASSWORD_LENGTH } from "../../../../../api/schemas/siteGatePassword.ts";
 import { appProtectFormSchema } from "./appProtectFormSchema.ts";
 
 export interface AppProtectFormDialogProps {
@@ -104,7 +105,10 @@ const AppProtectFormDialog = (props: AppProtectFormDialogProps) => {
             <Button
               type="submit"
               loading={loading}
-              disabled={password.length > 0 && password.length < 12}
+              disabled={
+                password.length > 0 &&
+                password.length < SITE_GATE_MIN_PASSWORD_LENGTH
+              }
             >
               <Lock className="size-4" />
               {tr("app.settings.protect.action")}

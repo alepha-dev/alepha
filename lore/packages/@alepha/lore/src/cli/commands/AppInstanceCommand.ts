@@ -270,7 +270,7 @@ export class AppInstanceCommand {
       "site-gate-password": z
         .text({
           description:
-            "With --site-gate on: the password, at least 12 characters. Omit it and Lore generates one, printed once.",
+            "With --site-gate on: the password, at least 10 characters. Omit it and Lore generates one, printed once.",
         })
         .optional(),
       "confirm-production": z

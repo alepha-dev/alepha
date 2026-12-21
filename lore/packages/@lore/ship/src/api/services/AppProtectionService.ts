@@ -3,6 +3,7 @@ import { CryptoProvider } from "alepha/crypto";
 import { BadRequestError } from "alepha/server";
 
 import type { AppInstance } from "../entities/appInstances.ts";
+import { SITE_GATE_MIN_PASSWORD_LENGTH } from "../schemas/siteGatePassword.ts";
 import { AppRedeployService } from "./AppRedeployService.ts";
 import { AppSecretService } from "./AppSecretService.ts";
 
@@ -31,7 +32,7 @@ export class AppProtectionService {
   /**
    * The shortest password a person may type.
    */
-  public static readonly MIN_PASSWORD_LENGTH = 12;
+  public static readonly MIN_PASSWORD_LENGTH = SITE_GATE_MIN_PASSWORD_LENGTH;
 
   /**
    * Characters of a generated password: 24 of base64url, 18 random bytes.

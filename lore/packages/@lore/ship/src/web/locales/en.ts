@@ -597,7 +597,7 @@ export default {
   "app.settings.protect.offNow":
     "Not protected: anyone with its address opens it.",
   "app.settings.protect.help":
-    "Leave the password empty and Lore generates one, shown in a dialog. A typed one is at least 12 characters.",
+    "Leave the password empty and Lore generates one, shown in a dialog. A typed one is at least 10 characters.",
   "app.settings.protect.username": "Username",
   "app.settings.protect.password": "Password",
   "app.settings.protect.passwordPlaceholder": "Generated when empty",

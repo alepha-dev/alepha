@@ -175,7 +175,7 @@ export const appInstanceUpdateParamsSchema = projectParamsSchema.extend({
     .max(200)
     .optional()
     .describe(
-      "With `siteGate: true`: the password, at least 12 characters. Omit it and Lore generates one, answered once in `siteGateCredential`.",
+      "With `siteGate: true`: the password, at least 10 characters. Omit it and Lore generates one, answered once in `siteGateCredential`.",
     ),
 });
 

@@ -601,7 +601,7 @@ export default {
   "app.settings.protect.offNow":
     "Non protégée : quiconque a son adresse l'ouvre.",
   "app.settings.protect.help":
-    "Laissez le mot de passe vide et Lore en génère un, affiché dans une fenêtre. Un mot de passe saisi fait au moins 12 caractères.",
+    "Laissez le mot de passe vide et Lore en génère un, affiché dans une fenêtre. Un mot de passe saisi fait au moins 10 caractères.",
   "app.settings.protect.username": "Identifiant",
   "app.settings.protect.password": "Mot de passe",
   "app.settings.protect.passwordPlaceholder": "Généré si vide",

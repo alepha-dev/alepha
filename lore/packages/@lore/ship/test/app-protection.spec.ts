@@ -129,14 +129,23 @@ describe("Protect the app", () => {
     expect(read.siteGate).toEqual({ username: w.project.slug });
   });
 
-  it("takes a typed password of 12 characters or more, and refuses a shorter one", async () => {
+  it("takes a typed password of 10 characters or more, and refuses a shorter one (#Q5859)", async () => {
     const w = await world();
     await expect(
       api().protectApp.fetch(
-        { params: w.pair, body: { password: "too-short" } },
+        { params: w.pair, body: { password: "nine-char" } },
         { user: w.user },
       ),
-    ).rejects.toThrow(/at least 12/);
+    ).rejects.toThrow(/at least 10/);
+    for (const password of ["ten-chars!", "eleven-char"]) {
+      const typed = (
+        await api().protectApp.fetch(
+          { params: w.pair, body: { password } },
+          { user: w.user },
+        )
+      ).data;
+      expect(typed).toMatchObject({ password, generated: false });
+    }
     const made = (
       await api().protectApp.fetch(
         {

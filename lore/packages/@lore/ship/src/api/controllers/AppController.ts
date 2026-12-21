@@ -410,7 +410,7 @@ export class AppController {
 
   /**
    * Protect the app (#Q4615): turn the copy's site gate on, or change its
-   * credential. An empty password is generated; a typed one is at least 12
+   * credential. An empty password is generated; a typed one is at least 10
    * characters. Answers the credential once. The service redeploys the copy
    * on its own about a minute later (#Q4603).
    */

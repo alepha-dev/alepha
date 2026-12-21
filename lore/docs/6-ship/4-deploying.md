@@ -389,7 +389,7 @@ its production not, and it is independent of
   is the project's slug unless you type another. Leave the
   password empty and Lore generates one, shown in a dialog with a copy
   button for the username and one for the password; a password you type is
-  at least 12 characters. **Show password** opens that dialog again for
+  at least 10 characters. **Show password** opens that dialog again for
   whoever manages the app. To change the password, **Remove protection**,
   then protect the copy again.
 - A change deploys on its own: Lore redeploys the copy about a minute

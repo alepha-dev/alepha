@@ -265,6 +265,38 @@ describe("AppSettingsProtect", () => {
     );
   });
 
+  it("enables Protect the app from 10 typed password characters, not fewer (#Q5859)", async ({
+    expect,
+  }) => {
+    const bodies: unknown[] = [];
+    await mount(anInstance(), {
+      protectApp: (input: { body: unknown }) => {
+        bodies.push(input.body);
+        return { username: "acme", password: "ten-chars!", generated: false };
+      },
+    });
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /protect the app/i }),
+    );
+    const form = await screen.findByTestId("app-protect-dialog");
+    const submit = within(form).getByRole("button", {
+      name: /protect the app/i,
+    });
+    const password = form.querySelector(
+      'input[autocomplete="new-password"]',
+    ) as HTMLInputElement;
+    expect(form.textContent).toContain("at least 10 characters");
+
+    fireEvent.change(password, { target: { value: "nine-char" } });
+    await waitFor(() => expect(submit.hasAttribute("disabled")).toBe(true));
+
+    fireEvent.change(password, { target: { value: "ten-chars!" } });
+    await waitFor(() => expect(submit.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(submit);
+    await waitFor(() => expect(bodies).toEqual([{ password: "ten-chars!" }]));
+  });
+
   it("closes the dialog on Cancel without protecting anything", async ({
     expect,
   }) => {
