@@ -269,7 +269,7 @@ export class PromptService {
     const { builtin, row } = await this.find(projectId, name);
     const [promptContext, lastJobSessionRoomId] = await Promise.all([
       builtin?.textFor || builtin?.bot
-        ? this.promptContextOf(projectId)
+        ? this.promptContextOf(projectId, builtin.bot ? [builtin.bot] : [])
         : undefined,
       row?.lastJobId ? this.jobSessions.roomIdForJob(row.lastJobId) : undefined,
     ]);
@@ -288,7 +288,10 @@ export class PromptService {
     const { builtin, row } = await this.find(projectId, name);
     const promptContext =
       builtin?.textFor || builtin?.bot
-        ? await this.promptContextOf(projectId)
+        ? await this.promptContextOf(
+            projectId,
+            builtin.bot ? [builtin.bot] : [],
+          )
         : undefined;
     return {
       prompt: this.toResource(builtin, row, promptContext),
@@ -375,7 +378,10 @@ export class PromptService {
       }
     }
     await this.assertWhere(projectId, body, row);
-    const promptContext = await this.promptContextOf(projectId);
+    const promptContext = await this.promptContextOf(
+      projectId,
+      builtin?.bot ? [builtin.bot] : [],
+    );
     const patch: Record<string, unknown> = {
       ...this.wherePatch(body),
       ...(body.source === undefined ? {} : { source: body.source }),
@@ -908,7 +914,10 @@ export class PromptService {
     return normalized;
   }
 
-  protected async promptContextOf(projectId: number): Promise<{
+  protected async promptContextOf(
+    projectId: number,
+    only?: readonly string[],
+  ): Promise<{
     codeProvider?: CodeProvider;
     hasCiPipelines?: boolean;
     bots?: ReadonlySet<string>;
@@ -918,7 +927,8 @@ export class PromptService {
         { where: { id: { eq: projectId } } },
         { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
       ),
-      this.builtinBots.usable(projectId),
+      // One prompt's bot alone when the caller reads one prompt.
+      this.builtinBots.usable(projectId, only),
     ]);
     // The built-in bots the project can use (#Q5704): a prompt naming one
     // it cannot (`@triage` without Plan) runs as `job`.

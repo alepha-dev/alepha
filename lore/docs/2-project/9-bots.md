@@ -35,7 +35,7 @@ capability or runs a host-signed-in runner such as Antigravity. The old addresse
 
 | Field                    | What it is                                                                                                                                                                                                                     |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Handle**               | What a message mentions, `jarvis` for `@jarvis`: 2 to 32 lowercase letters, digits and dashes. It cannot be a built-in bot's (`lore`, `job`, `review`, `triage`...), another bot's, or a member's handle.                      |
+| **Handle**               | What a message mentions, `jarvis` for `@jarvis`: 2 to 32 lowercase letters, digits and dashes. It cannot be a built-in bot's (`lore`, `job`, `review`, `triage`, `lander`...), another bot's, or a member's handle.            |
 | **Name**                 | How the room shows it: Jarvis.                                                                                                                                                                                                 |
 | **Avatar**               | An image of up to 2 MB. Without one, the bot's initials are drawn on a colour.                                                                                                                                                 |
 | **Agent host**           | Which Agent host runs this bot's sessions. Empty uses the project's default Agent host.                                                                                                                                        |
@@ -74,6 +74,14 @@ nobody creates or deletes them; each shows only while the project can use it.
   anything, and files well-scoped quests with an area, a priority, a size and
   their dependencies. In a project without Plan, those prompts run as `@job`.
   It is drawn as an inbox on an amber tile.
+- **`@lander`** lands work: every landing job (**Land**, started by Lore's
+  lander, by **Land now** or from the prompt) is a `@lander` session in
+  **Agents** mode, shown when the project has **Prompts** on and a connected
+  repository. Its playbook stacks the landing branches on the latest default
+  branch, resolves conflicts with the whole batch in view, verifies once,
+  never moves the default branch past a red check, and says what it dropped
+  and why. You steer it while it runs and reply to resume it like any `@job`
+  session. It is drawn as a merge on a green tile.
 
 Other built-in bots work like `@job`, each with its own prompts and icon, and
 appear when the project has what they need. A job bot never answers a

@@ -33,7 +33,9 @@ export interface AssistantSessionPillsProps {
  */
 const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
   const session = props.session;
-  if (!session || session.agent === "job") return null;
+  // Every job-mode bot's session (`@job`, `@lander`...) runs a prompt job,
+  // which these pills do not narrow (#Q5703).
+  if (!session || session.agent === "job" || session.hostJob) return null;
 
   const activeModelOverride =
     !props.hasConversation && props.draftOverrides?.modelOverride !== undefined

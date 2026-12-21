@@ -39,12 +39,14 @@ export const botResourceSchema = z.object({
   icon: z.text().optional(),
   tone: z.enum(BUILTIN_BOT_TONES).optional(),
   /**
-   * The capability (and option) a built-in needs, as a built-in prompt's.
+   * The capability (and option) a built-in needs, as a built-in prompt's,
+   * and whether it needs a connected repository.
    */
   needs: z
     .object({
       capability: z.enum(CAPABILITY_KEYS),
       option: z.text().optional(),
+      repository: z.boolean().optional(),
     })
     .optional(),
   /**

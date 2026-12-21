@@ -75,7 +75,9 @@ prompt itself asks for (working a quest needs to update quests).
 **Agents** mode, so the work `@job` wrote is reviewed by another identity.
 **Triage feedback and errors**, **Weekly status** and **Daily brief** run as
 the built-in [`@triage` bot](/lore/docs/project-bots#built-in-bots) when the
-project has Plan on, and as `@job` otherwise. The others run as `@job`.
+project has Plan on, and as `@job` otherwise. **Land** runs as the
+built-in [`@lander` bot](/lore/docs/project-bots#built-in-bots) when the
+project has a connected repository. The others run as `@job`.
 
 **Land** lands the project's landing branches: Lore starts it on the branch
 `lore/land` once a quest or an epic is landing. It stacks every landing

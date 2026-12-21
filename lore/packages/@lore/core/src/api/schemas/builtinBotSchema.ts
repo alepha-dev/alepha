@@ -35,7 +35,8 @@ export type BuiltinBotTone = (typeof BUILTIN_BOT_TONES)[number];
  *   web draws on a tile of `tone`; `@lore` is drawn as Lore's logo instead.
  * - `needs` gates it like a built-in prompt's: a project without the
  *   capability (and option) neither lists nor runs it. A `job`-mode bot
- *   needs `prompts` too, which it need not name.
+ *   needs `prompts` too, which it need not name. `repository` also asks
+ *   for a connected repository (`@lander`, which lands pull requests).
  * - `defaultPlaybook` and `defaultTools` are what a run uses until the
  *   project overrides them in Settings > Bots.
  */
@@ -49,6 +50,7 @@ export const builtinBotSchema = z.object({
     .object({
       capability: z.enum(CAPABILITY_KEYS),
       option: z.text({ maxLength: 40 }).optional(),
+      repository: z.boolean().optional(),
     })
     .optional(),
   defaultPlaybook: z.text({ size: "rich" }).optional(),

@@ -26,6 +26,7 @@ import {
   dependencyUpdatePromptText,
   dependencyUpdatePromptTextFor,
 } from "../prompts/dependencyUpdatePrompt.ts";
+import { landerBotPlaybook } from "../prompts/landerBotPlaybook.ts";
 import { landPromptText, landPromptTextFor } from "../prompts/landPrompt.ts";
 import { reviewBotPlaybook } from "../prompts/reviewBotPlaybook.ts";
 import { reviewEpicPromptText } from "../prompts/reviewEpicPrompt.ts";
@@ -102,6 +103,17 @@ export class PlanPrompts {
       mode: "job",
       needs: { capability: "prompts" },
       defaultPlaybook: reviewBotPlaybook,
+    });
+    // `@lander` (#Q5703): the lander's landing jobs, only where there is a
+    // repository to land on.
+    this.bots.register({
+      handle: BuiltinBotRegistry.LANDER,
+      name: "Lander",
+      icon: "git-merge",
+      tone: "green",
+      mode: "job",
+      needs: { capability: "prompts", repository: true },
+      defaultPlaybook: landerBotPlaybook,
     });
     // `@triage` (#Q5704): Plan's inbox; a job-mode bot also needs Prompts
     // (`BuiltinBotRegistry.usable`).
@@ -312,6 +324,9 @@ export class PlanPrompts {
       // Offered on a landing epic's Prompts menu instead of `work-epic` (#Q5401).
       pins: ["epic"],
       pinStatuses: { epic: ["landing"] },
+      // Every landing job is `@lander`'s session (#Q5703): the Quest Flow
+      // landing job starts it through this prompt.
+      bot: BuiltinBotRegistry.LANDER,
       text: landPromptText,
       textFor: landPromptTextFor,
       prepare: (context) => this.prepareLand(context),

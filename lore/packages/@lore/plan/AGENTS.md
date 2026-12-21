@@ -192,7 +192,10 @@ which removed Lore pull requests. It registers `@triage` too (#Q5704:
 `PlanPrompts.TRIAGE_BOT`, icon `inbox`, needs `plan`, and `prompts` as every
 job-mode bot, playbook `prompts/triageBotPlaybook.ts`), which `triage`,
 `weekly-status` and Chat's `daily-brief` name; in a project without Plan they
-run as `@job`.
+run as `@job`. And `@lander` (#Q5703: `BuiltinBotRegistry.LANDER`, core's constant;
+icon `git-merge`, needs `prompts` and a connected repository via
+`needs.repository`, playbook `prompts/landerBotPlaybook.ts`), which `land`
+names: every Quest Flow landing job is its session.
 
 ⚠️ **`shelved` parks a whole plan (#E78, folio #1365).** `shelveEpic` /
 `unshelveEpic` (`epic_shelve` / `epic_unshelve`, Shelve / Unshelve on the

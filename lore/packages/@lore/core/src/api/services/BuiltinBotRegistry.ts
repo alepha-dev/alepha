@@ -1,6 +1,7 @@
-import { $inject, AlephaError } from "alepha";
+import { $inject, Alepha, AlephaError } from "alepha";
 
 import type { BuiltinBot } from "../schemas/builtinBotSchema.ts";
+import { ProjectRepositoryService } from "./ProjectRepositoryService.ts";
 import { ProjectSecurityService } from "./ProjectSecurityService.ts";
 
 /**
@@ -76,6 +77,13 @@ export class BuiltinBotRegistry {
    */
   public static readonly JOB = "job";
 
+  /**
+   * The bot core's lander lands as (#Q5703): Plan registers it with
+   * `land`, the prompt every Quest Flow landing job runs.
+   */
+  public static readonly LANDER = "lander";
+
+  protected readonly alepha = $inject(Alepha);
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly bots = new Map<string, BuiltinBot>();
   protected overrides?: BuiltinBotOverrideReader;
@@ -149,15 +157,32 @@ export class BuiltinBotRegistry {
    * The built-ins a project can use: their `needs` capability (and option)
    * on. `@lore` has no `needs`: whether it answers is the engine's. A
    * job-mode bot runs as prompt jobs, so it also needs `prompts` (#Q5704),
-   * whatever else it names: `@triage` needs `plan` and `prompts`.
+   * whatever else it names: `@triage` needs `plan` and `prompts`. A bot
+   * whose `needs.repository` is set also needs a connected repository
+   * (#Q5703, `@lander`), read once, and only when such a bot could
+   * otherwise be used (it is a job-mode bot: Prompts on). `only` narrows
+   * the answer to those handles, so a caller asking about one bot reads no
+   * repository for another.
    */
-  public async usable(projectId: number): Promise<BuiltinBot[]> {
+  public async usable(
+    projectId: number,
+    only?: readonly string[],
+  ): Promise<BuiltinBot[]> {
     const set = await this.security.capabilitiesOf(projectId);
-    return this.all().filter((bot) => {
-      if (bot.mode === "job" && !this.security.hasCapability(set, "prompts")) {
-        return false;
-      }
+    const prompts = this.security.hasCapability(set, "prompts");
+    const candidates = only
+      ? this.all().filter((bot) => only.includes(bot.handle))
+      : this.all();
+    const connected =
+      prompts && candidates.some((bot) => bot.needs?.repository)
+        ? !!(await this.alepha
+            .inject(ProjectRepositoryService)
+            .connectionOf(projectId))
+        : false;
+    return candidates.filter((bot) => {
+      if (bot.mode === "job" && !prompts) return false;
       if (!bot.needs) return true;
+      if (bot.needs.repository && !connected) return false;
       return bot.needs.option
         ? this.security.capabilityOption(
             set,
@@ -172,7 +197,7 @@ export class BuiltinBotRegistry {
    * Whether the project can use the built-in `handle`.
    */
   public async usableIn(projectId: number, handle: string): Promise<boolean> {
-    return (await this.usable(projectId)).some((bot) => bot.handle === handle);
+    return (await this.usable(projectId, [handle])).length > 0;
   }
 
   /**
