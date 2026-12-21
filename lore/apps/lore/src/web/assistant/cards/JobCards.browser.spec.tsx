@@ -39,11 +39,20 @@ import { useJobTestsCards } from "./useJobTestsCards.tsx";
 const questReads: number[] = [];
 const askAnswers: unknown[] = [];
 let hostJob: Record<string, unknown> = {};
+const stepReads: Array<{ jobId: string; ids: string }> = [];
+let jobSteps: Record<string, unknown>[] = [];
 
 class FakeLinkProvider extends LinkProvider {
   override client(): any {
     return virtualClientFake({
       getJob: async () => hostJob,
+      getJobSteps: async (input: {
+        params: { jobId: string };
+        query: { ids: string };
+      }) => {
+        stepReads.push({ jobId: input.params.jobId, ids: input.query.ids });
+        return { steps: jobSteps };
+      },
       answerAssistantAsk: async (input: unknown) => {
         askAnswers.push(input);
         return { ok: true };
@@ -259,9 +268,31 @@ describe("Job session cards (#E245)", () => {
       expect(screen.getByTestId("job-command-footer").textContent).toBe(
         "Last 2 of 31 lines",
       );
-      expect(
-        screen.getByTestId("job-command-show-all").getAttribute("href"),
-      ).toBe("/acme/jobs/job-7");
+      // Show all reads the step whole from the job's log, in place (#Q5878).
+      const showAll = screen.getByTestId("job-command-show-all");
+      expect(showAll.tagName).toBe("BUTTON");
+      expect(showAll.getAttribute("href")).toBeNull();
+      stepReads.length = 0;
+      jobSteps = [
+        {
+          id: "s1",
+          name: "Bash",
+          failed: true,
+          output: Array.from({ length: 31 }, (_, i) => `line ${i + 1}`).join(
+            "\n",
+          ),
+        },
+      ];
+      fireEvent.click(showAll);
+      await waitFor(() =>
+        expect(screen.getByTestId("job-card-full-output")).toBeTruthy(),
+      );
+      expect(stepReads).toEqual([{ jobId: "job-7", ids: "s1" }]);
+      const full = screen.getByTestId("job-card-full-output");
+      expect(full.textContent).toContain("line 1");
+      expect(full.textContent).toContain("line 31");
+      expect(screen.queryByTestId("job-command-footer")).toBeNull();
+      expect(document.querySelector("a[href^='/acme/jobs/']")).toBeNull();
       await alepha.stop();
     });
 
@@ -507,7 +538,27 @@ describe("Job session cards (#E245)", () => {
         failures[0]!.querySelector("pre .text-danger-text")?.textContent,
       ).toBe("Received: 1");
       expect(screen.getByTestId("job-tests-more").textContent).toBe(
-        "and 2 more failures · open in the job log",
+        "and 2 more failures · show the full output",
+      );
+      // Every failure, read whole from the job's log in place (#Q5878).
+      stepReads.length = 0;
+      jobSteps = [
+        {
+          id: "s1",
+          name: "Bash",
+          output: "FAIL one\nFAIL two\nFAIL three\nFAIL four",
+        },
+      ];
+      fireEvent.click(screen.getByTestId("job-tests-show-output"));
+      await waitFor(() =>
+        expect(screen.getByTestId("job-card-full-output")).toBeTruthy(),
+      );
+      expect(stepReads).toEqual([{ jobId: "job-1", ids: "s1" }]);
+      expect(screen.getByTestId("job-card-full-output").textContent).toContain(
+        "FAIL four",
+      );
+      expect(screen.getByTestId("job-tests-more").textContent).toBe(
+        "and 2 more failures",
       );
       expect(screen.getByTestId("job-tests-files-passed").textContent).toBe(
         "11 files passed",
@@ -697,7 +748,7 @@ describe("Job session cards (#E245)", () => {
       await alepha.stop();
     });
 
-    it("says a cut diff is truncated and links the job log", async () => {
+    it("says a cut diff is truncated and shows the full diff in place", async () => {
       const alepha = await boot();
       draw(
         alepha,
@@ -732,12 +783,35 @@ describe("Job session cards (#E245)", () => {
         cards[1]!.querySelector("[data-testid='job-diff-counts']"),
       ).toBeNull();
       const notes = screen.getAllByTestId("job-diff-truncated");
-      expect(notes[0]!.textContent).toBe(
-        "Diff truncated · open in the job log",
+      expect(notes[0]!.textContent).toBe("Diff truncated · show the full diff");
+      // No link back to the job page, which leads to this session (#Q5878).
+      expect(notes[0]!.querySelector("a")).toBeNull();
+      stepReads.length = 0;
+      jobSteps = [
+        {
+          id: "s1",
+          name: "Edit",
+          path: "src/big.ts",
+          hunks: [
+            {
+              old: "a\nb\n",
+              new: Array.from({ length: 40 }, (_, i) => `n${i}`).join("\n"),
+            },
+          ],
+          added: 40,
+          removed: 2,
+          edits: 1,
+        },
+      ];
+      fireEvent.click(screen.getAllByTestId("job-diff-show-full")[0]!);
+      await waitFor(() =>
+        expect(screen.getAllByTestId("job-diff-truncated")).toHaveLength(1),
       );
-      expect(notes[0]!.querySelector("a")?.getAttribute("href")).toBe(
-        "/acme/jobs/job-1",
-      );
+      expect(stepReads).toEqual([{ jobId: "job-1", ids: "s1" }]);
+      const first = screen.getAllByTestId("job-diff-card")[0]!;
+      // Every line, past the card's first twelve.
+      expect(first.textContent).toContain("n39");
+      expect(first.querySelector("[data-testid='job-diff-more']")).toBeNull();
       await alepha.stop();
     });
   });

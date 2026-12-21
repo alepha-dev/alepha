@@ -6,16 +6,18 @@ import { Link } from "alepha/react/router";
 import { CircleCheck, CircleX, FlaskConical } from "lucide-react";
 
 import { JobCardFormat } from "./JobCardFormat.ts";
+import JobCardFullOutput from "./JobCardFullOutput.tsx";
 import JobCardOutputLine from "./JobCardOutputLine.tsx";
 import { useElapsed } from "./useElapsed.ts";
+import { type JobStepsSource, useJobStepsFull } from "./useJobStepsFull.ts";
 
 export interface JobTestsCardProps {
   step: JobChildCardStep;
   card: TraceTestsCard;
   /**
-   * The job page, where the failures past the first five are read.
+   * Where the run's full output, every failure in it, is read (#Q5878).
    */
-  jobHref?: string;
+  full?: JobStepsSource;
   /**
    * The code view's link to a failing test's file, when the project has
    * code and the path is the repository's.
@@ -31,6 +33,8 @@ export interface JobTestsCardProps {
 const JobTestsCard = (props: JobTestsCardProps) => {
   const { tr } = useI18n();
   const card = props.card;
+  const whole = useJobStepsFull(props.full);
+  const shownWhole = whole.asked && !whole.loading && whole.steps !== undefined;
   const running = props.step.state === "running";
   const elapsed = useElapsed(props.step.startedAt, running);
   const duration = JobCardFormat.duration(
@@ -218,18 +222,27 @@ const JobTestsCard = (props: JobTestsCardProps) => {
               className="text-muted-foreground border-border border-t px-2.5 py-1.5 text-[11px]"
             >
               {tr("assistant.card.tests.more", { args: [String(more)] })}
-              {props.jobHref && (
+              {props.full && !shownWhole && (
                 <>
                   {" · "}
-                  <Link
-                    href={props.jobHref}
-                    className="hover:text-foreground hover:underline"
-                  >
-                    {tr("assistant.card.tests.openLog")}
-                  </Link>
+                  {whole.loading ? (
+                    tr("assistant.card.full.loading")
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="job-tests-show-output"
+                      onClick={whole.ask}
+                      className="hover:text-foreground hover:underline"
+                    >
+                      {tr("assistant.card.tests.showOutput")}
+                    </button>
+                  )}
                 </>
               )}
             </div>
+          )}
+          {more > 0 && shownWhole && (
+            <JobCardFullOutput step={whole.steps?.[0]} />
           )}
           {filesPassed > 0 && (
             <div

@@ -7,7 +7,6 @@ import {
 } from "@lore/core/web";
 import { useStore } from "alepha/react";
 
-import { JobCardFormat } from "./JobCardFormat.ts";
 import JobCommandCard from "./JobCommandCard.tsx";
 
 /**
@@ -47,8 +46,8 @@ export const useJobCommandCards = (
         <JobCommandCard
           step={step}
           card={card}
-          {...(canReadJobs && jobId
-            ? { jobHref: JobCardFormat.jobHref(context.projectSlug, jobId) }
+          {...(canReadJobs && jobId && step.id && step.state !== "running"
+            ? { full: { jobId, stepIds: [step.id] } }
             : {})}
         />
       );

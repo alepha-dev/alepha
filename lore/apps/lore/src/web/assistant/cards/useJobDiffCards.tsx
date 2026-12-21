@@ -1,4 +1,8 @@
-import type { TraceEditCard, TraceStepCard } from "@lore/core/schemas";
+import {
+  JobStepReader,
+  type TraceEditCard,
+  type TraceStepCard,
+} from "@lore/core/schemas";
 import {
   canInProject,
   currentProjectAtom,
@@ -20,6 +24,11 @@ import JobDiffCard from "./JobDiffCard.tsx";
  */
 interface DiffGroup {
   lastStepId: string;
+  /**
+   * Every step folded into the card, read back whole when it was cut.
+   */
+  stepIds: string[];
+  jobId: string | undefined;
   run: number | undefined;
   file: JobDiffFile;
   /**
@@ -76,6 +85,11 @@ export const useJobDiffCards = (
       if (current.cut) file.truncated = true;
       byLastStep.set(last.id!, {
         lastStepId: last.id!,
+        // The latest edits, when a run holds more than one read returns.
+        stepIds: current.steps
+          .slice(-JobStepReader.MAX_STEPS)
+          .map((step) => step.id!),
+        jobId: last.jobId,
         run: current.run,
         file,
         noCounts: current.cards.length === 0,
@@ -115,7 +129,7 @@ export const useJobDiffCards = (
     renderForStep: (step) => {
       const group = step.id ? groups.get(step.id) : undefined;
       if (!group) return null;
-      const jobId = step.jobId ?? context.hostJobId;
+      const jobId = group.jobId ?? context.hostJobId;
       const repoPath = !group.file.path.startsWith("/");
       return (
         <JobDiffCard
@@ -132,8 +146,8 @@ export const useJobDiffCards = (
                 ),
               }
             : {})}
-          {...(canReadJobs && jobId
-            ? { jobHref: JobCardFormat.jobHref(context.projectSlug, jobId) }
+          {...(canReadJobs && jobId && group.file.truncated
+            ? { full: { jobId, stepIds: group.stepIds } }
             : {})}
         />
       );

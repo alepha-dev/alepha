@@ -1,5 +1,6 @@
 import { cn } from "@alepha/ui";
 import { highlightLanguageOf, highlightLines } from "@alepha/ui/markdown";
+import type { TraceEditCard } from "@lore/core/schemas";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 import { ChevronDown, ChevronRight, FileCode } from "lucide-react";
@@ -7,6 +8,7 @@ import { useMemo, useState } from "react";
 
 import { JobCardFormat } from "./JobCardFormat.ts";
 import { JobDiff, type JobDiffFile } from "./JobDiff.ts";
+import { type JobStepsSource, useJobStepsFull } from "./useJobStepsFull.ts";
 
 export interface JobDiffCardProps {
   file: JobDiffFile;
@@ -20,9 +22,9 @@ export interface JobDiffCardProps {
    */
   openHref?: string;
   /**
-   * The job page, for a diff whose text was cut.
+   * Where the steps of a diff whose text was cut are read whole (#Q5878).
    */
-  jobHref?: string;
+  full?: JobStepsSource;
   /**
    * The step's counts are unknown (its card was past the budget).
    */
@@ -36,9 +38,32 @@ export interface JobDiffCardProps {
  */
 const JobDiffCard = (props: JobDiffCardProps) => {
   const { tr } = useI18n();
-  const file = props.file;
+  const whole = useJobStepsFull(props.full);
+  // The diff read back whole, once asked (#Q5878): every line shown.
+  const fullFile = useMemo(() => {
+    const cards: TraceEditCard[] = (whole.steps ?? []).flatMap((step) =>
+      step.hunks
+        ? [
+            {
+              type: "edit" as const,
+              path: step.path ?? props.file.path,
+              hunks: step.hunks,
+              added: step.added ?? 0,
+              removed: step.removed ?? 0,
+              edits: step.edits ?? 1,
+              ...(step.created ? { created: true } : {}),
+              ...(step.rewritten ? { rewritten: true } : {}),
+              ...(step.truncated ? { truncated: true } : {}),
+            },
+          ]
+        : [],
+    );
+    return cards.length ? JobDiff.file(cards) : undefined;
+  }, [whole.steps, props.file.path]);
+  const file = fullFile ?? props.file;
   const [open, setOpen] = useState(props.defaultOpen);
-  const [all, setAll] = useState(false);
+  const [expanded, setAll] = useState(false);
+  const all = expanded || Boolean(fullFile);
   const { dir, name } = JobCardFormat.splitPath(file.path);
   const hasBody = file.rows.length > 0;
   const shown = all ? file.rows : file.rows.slice(0, JobDiff.LINES);
@@ -211,15 +236,26 @@ const JobDiffCard = (props: JobDiffCardProps) => {
           className="border-border text-muted-foreground border-t px-3 py-1 text-[11px]"
         >
           {tr("assistant.card.diff.truncated")}
-          {props.jobHref && (
+          {props.full && !fullFile && (
             <>
               {" · "}
-              <Link
-                href={props.jobHref}
-                className="hover:text-foreground hover:underline"
-              >
-                {tr("assistant.card.diff.openLog")}
-              </Link>
+              {whole.loading ? (
+                tr("assistant.card.full.loading")
+              ) : whole.steps ? (
+                tr("assistant.card.full.gone")
+              ) : (
+                <button
+                  type="button"
+                  data-testid="job-diff-show-full"
+                  onClick={() => {
+                    whole.ask();
+                    setOpen(true);
+                  }}
+                  className="hover:text-foreground hover:underline"
+                >
+                  {tr("assistant.card.diff.showFull")}
+                </button>
+              )}
             </>
           )}
         </div>

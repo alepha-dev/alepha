@@ -395,6 +395,11 @@ export {
   type TraceTodoCard,
   type TraceTodoItem,
 } from "../api/schemas/TraceStepCards.ts";
+export {
+  type JobStepFull,
+  JobStepReader,
+  jobStepFullSchema,
+} from "../api/schemas/JobStepReader.ts";
 export { AgentAskPolicy } from "../api/schemas/AgentAskPolicy.ts";
 export {
   type AgentAskInput,

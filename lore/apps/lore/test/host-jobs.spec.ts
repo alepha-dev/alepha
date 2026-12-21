@@ -2230,6 +2230,59 @@ describe("HostJobService", () => {
     expect(statuses().at(-1)).toBe("succeeded");
   });
 
+  it("reads a step a session card cut back whole from the job's log (#Q5878)", async ({
+    expect,
+  }) => {
+    const job = await start(w);
+    const command = await commandOf(w, job.id);
+    // Past `rich`'s 65,535 characters, which the response must allow.
+    const output = Array.from(
+      { length: 50 },
+      (_, i) => `line ${i} ${"x".repeat(2000)}`,
+    ).join("\n");
+    const data = `${[
+      JSON.stringify({
+        type: "assistant",
+        message: {
+          content: [
+            {
+              type: "tool_use",
+              id: "toolu_1",
+              name: "Bash",
+              input: { command: "yarn v" },
+            },
+          ],
+        },
+      }),
+      JSON.stringify({
+        type: "user",
+        message: {
+          content: [
+            { type: "tool_result", tool_use_id: "toolu_1", content: output },
+          ],
+        },
+      }),
+    ].join("\n")}\n`;
+    // In frames, as Bay sends a long line: one row holds 64 KB at most.
+    for (let offset = 0; offset < data.length; offset += 50_000) {
+      await w.service.appendLog(w.machine, {
+        type: "log",
+        id: command.id,
+        stream: "stdout",
+        offset,
+        data: data.slice(offset, offset + 50_000),
+      });
+    }
+    const owner = { id: w.ownerId, roles: ["user"] };
+    const read = await w.alepha
+      .inject(HostJobController)
+      .getJobSteps.run(
+        { params: { jobId: job.id }, query: { ids: "toolu_1,toolu_2" } },
+        { user: owner },
+      );
+    expect(read.steps).toEqual([{ id: "toolu_1", name: "Bash", output }]);
+  });
+
   it("lists one kind of a project's jobs when asked, filtered by the server (#Q4760)", async ({
     expect,
   }) => {

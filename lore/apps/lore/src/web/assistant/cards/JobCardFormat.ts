@@ -29,13 +29,6 @@ export class JobCardFormat {
   }
 
   /**
-   * The job page of a host job, where its full log is read.
-   */
-  public static jobHref(projectSlug: string, jobId: string): string {
-    return `/${projectSlug}/jobs/${jobId}`;
-  }
-
-  /**
    * A file of the project's repository at a revision, in the code view
    * (`/<project>/code/blob/<revision>/<path>`, each segment encoded so a
    * branch named `q/6` keeps its slash), at a line when given.

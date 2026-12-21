@@ -268,6 +268,8 @@ export class TraceStepCards {
     input: Record<string, unknown>,
     resultText: string | undefined,
     cwd?: string,
+    // The whole edit read back for its card's "show the full diff" (#Q5878).
+    maxBytes: number = TraceStepCards.EDIT_TEXT_MAX,
   ): TraceEditCard | undefined {
     const rawPath =
       TraceStepCards.str(input.file_path) ?? TraceStepCards.str(input.path);
@@ -304,7 +306,7 @@ export class TraceStepCards {
       name === "Write" && resultText !== undefined
         ? /\bcreated successfully\b/i.test(resultText)
         : undefined;
-    const kept = TraceStepCards.capHunks(hunks, TraceStepCards.EDIT_TEXT_MAX);
+    const kept = TraceStepCards.capHunks(hunks, maxBytes);
     return {
       type: "edit",
       path: path.slice(0, 1000),
