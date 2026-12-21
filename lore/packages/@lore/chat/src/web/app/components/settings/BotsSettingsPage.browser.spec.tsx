@@ -507,6 +507,10 @@ describe("Settings > Bots (#Q5502, #Q5863)", () => {
     expect(screen.getByTestId("bot-delete")).toBeTruthy();
     expect(screen.queryByTestId("bot-reset")).toBeNull();
 
+    // A phone's way back, hidden from `sm` where the breadcrumb shows (#Q5900).
+    expect(page.className).toContain(
+      "sm:[&_[data-slot=config-layout-back]]:hidden",
+    );
     fireEvent.click(screen.getByRole("link", { name: "Bots" }));
     expect(pushed).toContainEqual({
       target: "projectSettingsBots",

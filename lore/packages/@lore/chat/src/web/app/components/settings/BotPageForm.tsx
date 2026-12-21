@@ -25,7 +25,7 @@ export interface BotPageFormProps {
    */
   tools: string[];
   /**
-   * Back to the list: Cancel, the back link, and after a delete.
+   * Back to the list: Cancel, a phone's back link, and after a delete.
    */
   onBack: () => void;
   /**
@@ -173,6 +173,10 @@ const BotPageForm = (props: BotPageFormProps) => {
     >
       <ConfigLayout
         data-testid="bot-page"
+        // The breadcrumb's "Bots" is the way back to the list (#Q5900). The
+        // top bar drops the breadcrumb below `sm`, so a phone, and only a
+        // phone, keeps the link above the name.
+        className="sm:[&_[data-slot=config-layout-back]]:hidden"
         back={{
           label: tr("chat.bots.page.back"),
           href: `/${project?.slug ?? ""}/settings/bots`,

@@ -302,6 +302,31 @@ describe("the leaf crumb of a detail page", () => {
     ]);
   });
 
+  it("a bot's page links Bots back to the list, and the list does not link itself (#Q5900)", async ({
+    expect,
+  }) => {
+    const { alepha } = await setup();
+    const trail = alepha.inject(ProjectTrail);
+    const settings = [
+      { label: "Acme", href: "/project" },
+      { label: "Settings" },
+    ];
+    alepha.store.set(pageCrumbAtom, {
+      routeName: "projectSettingsBot",
+      label: "Alfred",
+    });
+
+    expect(trail.crumbs("projectSettingsBot", { botId: "b1" })).toEqual([
+      ...settings,
+      { label: "Bots", href: "/projectSettingsBots" },
+      { label: "Alfred" },
+    ]);
+    expect(trail.crumbs("projectSettingsBots", {})).toEqual([
+      ...settings,
+      { label: "Bots" },
+    ]);
+  });
+
   it("a crumb to a tab the reader's rank does not open is plain text (#Q5902)", async ({
     expect,
   }) => {
