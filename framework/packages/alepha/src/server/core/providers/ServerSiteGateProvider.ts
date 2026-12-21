@@ -234,6 +234,33 @@ export class ServerSiteGateProvider {
   }
 
   /**
+   * A browser that answered the prompt sends the gate's credential as
+   * `Authorization: Basic` on every request, and the app's authentication
+   * turns a session cookie into a bearer token only when `Authorization` is
+   * empty. So before it reads the request, the gate's own credential (never
+   * an app's `$basicAuth` one) moves to `x-site-gate`, where the check below
+   * reads it.
+   */
+  protected readonly onRequest = $hook({
+    on: "server:request:before",
+    handler: ({ request }) => {
+      const expected = this.credential();
+      if (!expected || !request.headers.authorization?.startsWith("Basic ")) {
+        return;
+      }
+      const read = this.basic.read(request.headers);
+      if (
+        read?.source === "authorization" &&
+        this.basic.matches(read.credential, expected)
+      ) {
+        request.headers[ServerBasicAuth.HEADER] =
+          `${read.credential.username}:${read.credential.password}`;
+        delete request.headers.authorization;
+      }
+    },
+  });
+
+  /**
    * The check every route runs while the gate is on.
    */
   protected middleware(): Middleware {

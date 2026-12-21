@@ -11,6 +11,7 @@ import {
   $route,
   RequestOriginPolicy,
   type ServerRawRequest,
+  ServerSiteGateProvider,
 } from "alepha/server";
 import {
   $cookie,
@@ -62,6 +63,7 @@ export class ServerAuthProvider {
   protected readonly log = $logger();
   protected readonly alepha = $inject(Alepha);
   protected readonly serverCookiesProvider = $inject(ServerCookiesProvider);
+  protected readonly siteGate = $inject(ServerSiteGateProvider);
   protected readonly originPolicy = $inject(RequestOriginPolicy);
   protected readonly oauthService = $inject(ServerAuthOAuthService);
   protected readonly tokenService = $inject(ServerAuthTokenService);
@@ -204,7 +206,9 @@ export class ServerAuthProvider {
    */
   protected readonly onRequest = $hook({
     on: "server:request:before",
-    after: this.serverCookiesProvider,
+    // After the site gate, which takes its own Basic credential out of
+    // `Authorization`: left there, it would hide the session cookie.
+    after: [this.serverCookiesProvider, this.siteGate],
     handler: async ({ request }) => {
       const cookies = request.cookies;
 
