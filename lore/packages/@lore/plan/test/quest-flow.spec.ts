@@ -345,7 +345,7 @@ describe("QuestFlowService", () => {
     expect(await flow.points(projectId, [], { tag: "bug" })).toEqual([]);
   });
 
-  it("gives the flow report an empty series when from is after to", async ({
+  it("answers a flow report whose from is after its to", async ({
     expect,
   }) => {
     const { alepha, projectId, quest, iso } = await setup();
@@ -355,7 +355,7 @@ describe("QuestFlowService", () => {
       .inject(ProjectFlowReportService)
       .report(projectId, { from: iso(1), to: iso(3) });
 
-    expect(report.cumulative).toEqual([]);
+    expect(report.completed.series).toHaveLength(1);
   });
 
   it("reconstructs a query no snapshot can answer", async ({ expect }) => {

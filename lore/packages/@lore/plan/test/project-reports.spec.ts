@@ -488,229 +488,193 @@ describe("ProjectReportsController", () => {
   });
 
   /**
-   * The Flow tab's report (#Q3000).
+   * The Flow tab's report (#Q5974).
    */
   describe("getReportsFlow", () => {
     const day = 86_400_000;
-    const hour = 3_600_000;
+    const minute = 60_000;
 
     const seed = async () => {
       const owner = await createTestUser(ctx);
       const project = await createTestProject(ctx, owner);
       const now = ctx.now();
       const iso = (ago: number) => new Date(now - ago).toISOString();
-      const done = async (title: string, leadHours: number, hours: number) => {
-        const quest = await createTestQuest(ctx, owner, project.id, { title });
-        await ctx.questController.acceptQuest.fetch(
-          { params: { id: quest.id } },
-          { user: owner },
-        );
-        await ctx.questController.completeQuest.fetch(
-          { params: { id: quest.id }, body: {} },
-          { user: owner },
-        );
+      /**
+       * A quest accepted `cycle` minutes before it was completed, `ago` ago.
+       */
+      const done = async (
+        cycle: number,
+        ago = 0,
+        patch: Record<string, unknown> = {},
+      ) => {
+        const quest = await createTestQuest(ctx, owner, project.id);
         await ctx.repos.quests.updateById(quest.id, {
-          acceptedAt: iso(hours * hour),
-          completedAt: iso(0),
+          createdAt: iso(ago + (cycle + 60) * minute),
+          acceptedAt: iso(ago + cycle * minute),
+          acceptedBy: owner.id,
+          completedAt: iso(ago),
+          completedBy: owner.id,
+          ...patch,
         });
+        return quest;
       };
-      await done("short", 1, 2);
-      await done("long", 1, 100);
-      const open = await createTestQuest(ctx, owner, project.id);
-      await ctx.repos.quests.updateById(open.id, {
-        acceptedAt: iso(30 * day),
-        acceptedBy: owner.id,
-      });
-      return { owner, projectId: project.id, iso };
+      const report = async (query: ReportsQuery = {}) =>
+        (
+          await ctx.reportsController.getReportsFlow.fetch(
+            { params: { id: project.id }, query },
+            { user: owner },
+          )
+        ).data;
+      return { owner, projectId: project.id, iso, done, report };
     };
 
-    it("draws a dot per completed quest with its percentiles", async ({
+    it("measures the period and the one before it, in minutes", async ({
       expect,
     }) => {
-      const { owner, projectId, iso } = await seed();
+      const { iso, done, report } = await seed();
+      await done(10);
+      await done(30);
+      await done(20, 9 * day);
 
-      const res = await ctx.reportsController.getReportsFlow.fetch(
-        { params: { id: projectId }, query: { from: iso(7 * day) } },
-        { user: owner },
-      );
+      const data = await report({ from: iso(6 * day), compare: true });
 
-      expect(res.data.scatter).toHaveLength(2);
-      expect(res.data.cycleP50Hours).toBeCloseTo(51);
-      expect(res.data.cycleP85Hours).toBeCloseTo(100);
-      expect(res.data.period.completed).toBe(2);
+      expect(data.period).toMatchObject({ grain: "day", days: 7 });
+      expect(data.completed).toMatchObject({ value: 2, previous: 1 });
+      expect(data.cycle.value).toBeCloseTo(20);
+      expect(data.cycle.previous).toBeCloseTo(20);
+      expect(data.cycleP85).toBeCloseTo(30);
+      expect(data.lead.value).toBeCloseTo(80);
+      expect(data.completed.series).toHaveLength(7);
+      expect(data.completed.series?.at(-1)?.value).toBe(2);
+      expect(
+        data.completed.before?.reduce((sum, it) => sum + (it.value ?? 0), 0),
+      ).toBe(1);
+      // A day nobody finished anything has no median, which is not a zero.
+      expect(data.cycle.series?.[0]).not.toHaveProperty("value");
     });
 
-    it("buckets cycle time, each quest in one bucket", async ({ expect }) => {
-      const { owner, projectId, iso } = await seed();
-
-      const { data } = await ctx.reportsController.getReportsFlow.fetch(
-        { params: { id: projectId }, query: { from: iso(7 * day) } },
-        { user: owner },
-      );
-
-      const counts = Object.fromEntries(
-        data.cycleHistogram.map((row) => [row.key, row.count]),
-      );
-      expect(counts.under4h).toBe(1);
-      expect(counts.under1w).toBe(1);
-      expect(data.cycleHistogram.reduce((n, row) => n + row.count, 0)).toBe(2);
-    });
-
-    it("places an open quest against the completed percentiles", async ({
+    it("spreads the times over the buckets, with the previous period's", async ({
       expect,
     }) => {
-      const { owner, projectId, iso } = await seed();
+      const { iso, done, report } = await seed();
+      await done(2);
+      await done(200);
+      await done(200, 9 * day);
 
-      const { data } = await ctx.reportsController.getReportsFlow.fetch(
-        { params: { id: projectId }, query: { from: iso(7 * day) } },
-        { user: owner },
-      );
+      const compared = await report({ from: iso(6 * day), compare: true });
+      const alone = await report({ from: iso(6 * day) });
 
-      expect(data.aging[0]?.band).toBe("over_p85");
-      expect(data.aging[0]?.ageDays).toBeCloseTo(30);
+      const of = (key: string) => compared.spread.find((it) => it.key === key);
+      expect(of("under5m")).toEqual({ key: "under5m", quests: 1, before: 0 });
+      expect(of("under4h")).toEqual({ key: "under4h", quests: 1, before: 1 });
+      expect(alone.spread.every((it) => it.before === undefined)).toBe(true);
     });
 
-    it("reads sizes, estimates and due dates against what happened", async ({
-      expect,
-    }) => {
-      const owner = await createTestUser(ctx);
-      const project = await createTestProject(ctx, owner);
-      const now = ctx.now();
-      const iso = (ago: number) => new Date(now - ago).toISOString();
-      const done = async (patch: Record<string, unknown>) => {
-        const quest = await createTestQuest(ctx, owner, project.id);
-        await ctx.questController.acceptQuest.fetch(
-          { params: { id: quest.id } },
-          { user: owner },
-        );
-        await ctx.questController.completeQuest.fetch(
-          { params: { id: quest.id }, body: {} },
-          { user: owner },
-        );
-        await ctx.repos.quests.updateById(quest.id, {
-          acceptedAt: iso(10 * hour),
-          completedAt: iso(0),
-          ...patch,
-        });
-      };
-      await done({ size: 1, dueAt: iso(-hour) });
-      await done({
-        size: 5,
-        estimateMinutes: 120,
-        dueAt: iso(hour),
-        timerSessions: [{ startedAt: iso(4 * hour), stoppedAt: iso(hour) }],
-      });
-      await done({ size: 5, estimateMinutes: 60 });
-
-      const { data } = await ctx.reportsController.getReportsFlow.fetch(
-        { params: { id: project.id }, query: { from: iso(day) } },
-        { user: owner },
-      );
-
-      expect(data.sizes.map((row) => [row.size, row.quests])).toEqual([
-        [1, 1],
-        [5, 2],
-      ]);
-      expect(data.dueDates).toEqual({ withDue: 2, onTime: 1 });
-      const estimates = Object.fromEntries(
-        data.estimates.map((row) => [row.estimateHours, row]),
-      );
-      expect(estimates[2]?.tracked).toBe(true);
-      expect(estimates[2]?.actualHours).toBeCloseTo(3);
-      // No timer: its cycle time stands in, and says so.
-      expect(estimates[1]?.tracked).toBe(false);
-      expect(estimates[1]?.actualHours).toBeCloseTo(10);
-    });
-
-    it("starts lead time when the quest was ready, and cycle time when it was accepted", async ({
-      expect,
-    }) => {
-      const owner = await createTestUser(ctx);
-      const project = await createTestProject(ctx, owner);
-      const now = ctx.now();
-      const iso = (ago: number) => new Date(now - ago).toISOString();
-      const done = async (title: string, patch: Record<string, unknown>) => {
-        const quest = await createTestQuest(ctx, owner, project.id, { title });
-        await ctx.questController.acceptQuest.fetch(
-          { params: { id: quest.id } },
-          { user: owner },
-        );
-        await ctx.questController.completeQuest.fetch(
-          { params: { id: quest.id }, body: {} },
-          { user: owner },
-        );
-        await ctx.repos.quests.updateById(quest.id, {
-          createdAt: iso(100 * hour),
-          acceptedAt: iso(10 * hour),
-          completedAt: iso(0),
-          ...patch,
-        });
-      };
+    it("starts lead time when the quest was ready", async ({ expect }) => {
+      const { iso, done, report } = await seed();
       // Born a draft or released by its epic, both stamp `readyAt`.
-      await done("drafted", { readyAt: iso(40 * hour) });
-      await done("never drafted", {});
+      await done(10, 0, {
+        createdAt: iso(5 * day),
+        readyAt: iso(40 * minute),
+      });
 
-      const { data } = await ctx.reportsController.getReportsFlow.fetch(
-        { params: { id: project.id }, query: { from: iso(day) } },
-        { user: owner },
-      );
+      const data = await report({ from: iso(day) });
 
-      const lead = Object.fromEntries(
-        data.leadHistogram.map((row) => [row.key, row.count]),
-      );
-      // 40h since ready, 100h since created.
-      expect(lead.under3d).toBe(1);
-      expect(lead.under1w).toBe(1);
-      expect(data.leadP50Hours).toBeCloseTo(70);
-      expect(data.cycleP50Hours).toBeCloseTo(10);
+      expect(data.lead.value).toBeCloseTo(40);
+      expect(data.cycle.value).toBeCloseTo(10);
     });
 
-    it("draws drafts in a band of their own, out of To do", async ({
+    it("ranks what was completed, a release under its tag", async ({
       expect,
     }) => {
-      const { owner, projectId, iso } = await seed();
-      const draft = await createTestQuest(ctx, owner, projectId);
-      await ctx.repos.quests.updateById(draft.id, {
-        createdAt: iso(3 * day),
-        draftAt: iso(3 * day),
+      const { iso, done, report, projectId } = await seed();
+      const release = await ctx.repos.releases.create({
+        projectId,
+        number: 1,
+        tag: "1.2.0",
+        title: "Twelve",
       });
+      await done(10, 0, {
+        area: "api",
+        tags: ["bug", "ui"],
+        size: 2,
+        releaseId: release.id,
+      });
+      await done(20, 0, { area: "api", tags: ["bug"], size: 2 });
+      await done(90, 0, { area: "web", tags: [], size: 5 });
 
-      const { data } = await ctx.reportsController.getReportsFlow.fetch(
-        {
-          params: { id: projectId },
-          query: { from: iso(7 * day), grain: "day" },
-        },
-        { user: owner },
+      const { by } = await report({ from: iso(day) });
+
+      expect(by.area.map((row) => [row.key, row.quests])).toEqual([
+        ["api", 2],
+        ["web", 1],
+      ]);
+      expect(by.area[0]?.minutes).toBeCloseTo(15);
+      expect(by.tag.map((row) => [row.key, row.quests])).toEqual([
+        ["bug", 2],
+        ["ui", 1],
+      ]);
+      expect(by.size[0]).toMatchObject({ key: "2", quests: 2 });
+      expect(by.release).toContainEqual(
+        expect.objectContaining({
+          key: String(release.id),
+          label: "1.2.0",
+          quests: 1,
+        }),
       );
-
-      expect(data.cumulative.at(-1)).toMatchObject({
-        draft: 1,
-        todo: 0,
-        inProgress: 1,
-        done: 2,
-      });
-      expect(data.cumulative[0]?.draft).toBe(0);
+      expect(by.release).toContainEqual(
+        expect.objectContaining({ key: "", quests: 2 }),
+      );
     });
 
-    it("draws the cumulative flow at the grain, today's state last", async ({
+    it("lists the open quests, the oldest first, and the slowest done", async ({
       expect,
     }) => {
-      const { owner, projectId, iso } = await seed();
-
-      const { data } = await ctx.reportsController.getReportsFlow.fetch(
-        {
-          params: { id: projectId },
-          query: { from: iso(7 * day), grain: "day" },
-        },
-        { user: owner },
-      );
-
-      expect(data.cumulative.at(-1)).toMatchObject({
-        done: 2,
-        inProgress: 1,
-        exact: false,
+      const { owner, projectId, iso, done, report } = await seed();
+      await done(10);
+      const slow = await done(500);
+      const open = async (patch: Record<string, unknown>) => {
+        const quest = await createTestQuest(ctx, owner, projectId);
+        await ctx.repos.quests.updateById(quest.id, patch);
+        return quest.shortId;
+      };
+      const recent = await open({
+        acceptedAt: iso(day),
+        acceptedBy: owner.id,
       });
-      expect(data.throughput.at(-1)?.completed).toBe(2);
+      const old = await open({
+        acceptedAt: iso(30 * day),
+        acceptedBy: owner.id,
+        heldAt: iso(day),
+      });
+      const waiting = await open({ createdAt: iso(3 * day) });
+      await open({ draftAt: iso(day) });
+
+      const data = await report({ from: iso(6 * day) });
+
+      expect(data.open.value).toBe(3);
+      expect([data.inProgress, data.toDo]).toEqual([2, 1]);
+      expect(data.quests.inProgress.map((it) => it.shortId)).toEqual([
+        old,
+        recent,
+      ]);
+      expect(data.quests.inProgress[0]?.state).toBe("held");
+      expect(data.quests.toDo[0]).toMatchObject({ shortId: waiting });
+      expect(data.quests.toDo[0]?.minutes).toBeCloseTo(3 * 1440, 0);
+      expect(data.quests.slowest[0]).toMatchObject({ shortId: slow.shortId });
+      // The line ends on what is open now, a draft counted nowhere.
+      expect(data.open.series?.at(-1)?.value).toBe(3);
+    });
+
+    it("narrows every part to a filter", async ({ expect }) => {
+      const { iso, done, report } = await seed();
+      await done(10, 0, { size: 1, area: "api" });
+      await done(10, 0, { size: 3, area: "web" });
+
+      const data = await report({ from: iso(day), size: 3 });
+
+      expect(data.completed.value).toBe(1);
+      expect(data.by.area.map((row) => row.key)).toEqual(["web"]);
     });
   });
 
@@ -1167,168 +1131,6 @@ describe("ProjectReportsController", () => {
       expect(data.pendingAge.find((row) => row.key === "under1w")?.count).toBe(
         2,
       );
-    });
-  });
-
-  /**
-   * The Backlog tab's report (#Q3002).
-   */
-  describe("getReportsBacklog", () => {
-    const day = 86_400_000;
-    const backlog = async (
-      owner: { id: string; roles: string[] },
-      projectId: number,
-    ) =>
-      (
-        await ctx.reportsController.getReportsBacklog.fetch(
-          { params: { id: projectId }, query: {} },
-          { user: owner },
-        )
-      ).data;
-
-    it("keeps every value of an axis, stacked by state", async ({ expect }) => {
-      const owner = await createTestUser(ctx);
-      const project = await createTestProject(ctx, owner);
-      for (let index = 0; index < 10; index++) {
-        await createTestQuest(ctx, owner, project.id, {
-          area: `area-${index}`,
-        });
-      }
-      const held = await createTestQuest(ctx, owner, project.id, {
-        area: "area-0",
-        tags: ["bug", "ui"],
-      });
-      await ctx.repos.quests.updateById(held.id, {
-        heldAt: new Date(ctx.now() - 2 * day).toISOString(),
-        heldBy: owner.id,
-      });
-
-      const data = await backlog(owner, project.id);
-
-      expect(data.byArea).toHaveLength(10);
-      expect(data.byArea[0]).toEqual({
-        value: "area-0",
-        todo: 1,
-        inProgress: 0,
-        onHold: 1,
-      });
-      // One quest, two tags: the rows overlap.
-      expect(data.byTag.map((row) => row.value).sort()).toEqual(["bug", "ui"]);
-      expect(data.held[0]?.heldBy).toBe(owner.id);
-      expect(data.held[0]?.heldDays).toBeCloseTo(2);
-    });
-
-    it("counts drafts apart from the open quests", async ({ expect }) => {
-      const owner = await createTestUser(ctx);
-      const project = await createTestProject(ctx, owner);
-      await createTestQuest(ctx, owner, project.id, { area: "api" });
-      const draft = await createTestQuest(ctx, owner, project.id, {
-        area: "api",
-      });
-      await ctx.repos.quests.updateById(draft.id, {
-        draftAt: new Date(ctx.now()).toISOString(),
-      });
-      // A shelved draft is shelved, and in neither figure.
-      const shelved = await createTestQuest(ctx, owner, project.id);
-      await ctx.repos.quests.updateById(shelved.id, {
-        draftAt: new Date(ctx.now()).toISOString(),
-        shelvedAt: new Date(ctx.now()).toISOString(),
-      });
-
-      const data = await backlog(owner, project.id);
-
-      expect(data.open).toBe(1);
-      expect(data.drafts).toBe(1);
-      expect(data.byArea).toEqual([
-        { value: "api", todo: 1, inProgress: 0, onHold: 0 },
-      ]);
-    });
-
-    it("groups a blocked chain under the quest at its head", async ({
-      expect,
-    }) => {
-      const owner = await createTestUser(ctx);
-      const project = await createTestProject(ctx, owner);
-      const head = await createTestQuest(ctx, owner, project.id, {
-        title: "head",
-      });
-      const middle = await createTestQuest(ctx, owner, project.id);
-      const tail = await createTestQuest(ctx, owner, project.id);
-      await ctx.repos.quests.updateById(middle.id, { dependsOn: head.id });
-      await ctx.repos.quests.updateById(tail.id, { dependsOn: middle.id });
-
-      const { blocked } = await backlog(owner, project.id);
-
-      expect(blocked).toHaveLength(1);
-      expect(blocked[0]?.blocker.title).toBe("head");
-      expect(blocked[0]?.blocked).toHaveLength(2);
-      expect(blocked[0]?.depth).toBe(2);
-    });
-
-    it("survives a dependency cycle a past write left", async ({ expect }) => {
-      const owner = await createTestUser(ctx);
-      const project = await createTestProject(ctx, owner);
-      const a = await createTestQuest(ctx, owner, project.id);
-      const b = await createTestQuest(ctx, owner, project.id);
-      await ctx.repos.quests.updateById(a.id, { dependsOn: b.id });
-      await ctx.repos.quests.updateById(b.id, { dependsOn: a.id });
-
-      await expect(backlog(owner, project.id)).resolves.toBeDefined();
-    });
-
-    it("splits overdue from due soon, and leaves the far future out", async ({
-      expect,
-    }) => {
-      const owner = await createTestUser(ctx);
-      const project = await createTestProject(ctx, owner);
-      const due = async (days: number) => {
-        const quest = await createTestQuest(ctx, owner, project.id);
-        await ctx.repos.quests.updateById(quest.id, {
-          dueAt: new Date(ctx.now() + days * day).toISOString(),
-        });
-      };
-      await due(-3);
-      await due(3);
-      await due(30);
-
-      const data = await backlog(owner, project.id);
-
-      expect(data.overdue).toHaveLength(1);
-      expect(data.dueSoon).toHaveLength(1);
-    });
-
-    it("lists hygiene gaps, and counts objectives done against waived", async ({
-      expect,
-    }) => {
-      const owner = await createTestUser(ctx);
-      const project = await createTestProject(ctx, owner);
-      await createTestQuest(ctx, owner, project.id);
-      const done = await createTestQuest(ctx, owner, project.id);
-      await ctx.repos.quests.updateById(done.id, {
-        completedAt: new Date(ctx.now()).toISOString(),
-        objectives: [
-          { id: 0, title: "a", completed: true },
-          { id: 1, title: "b", completed: false, waivedReason: "no" },
-        ],
-      });
-
-      const data = await backlog(owner, project.id);
-
-      expect(data.hygiene[0]?.noObjectives).toBe(true);
-      expect(data.objectives).toEqual({ completed: 1, waived: 1 });
-    });
-
-    it("rates shelved quests over the project", async ({ expect }) => {
-      const owner = await createTestUser(ctx);
-      const project = await createTestProject(ctx, owner);
-      await createTestQuest(ctx, owner, project.id);
-      const shelved = await createTestQuest(ctx, owner, project.id);
-      await ctx.questController.shelveQuest.fetch(
-        { params: { id: shelved.id } },
-        { user: owner },
-      );
-
-      expect((await backlog(owner, project.id)).shelvedRate).toBe(50);
     });
   });
 

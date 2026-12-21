@@ -438,135 +438,26 @@ export default {
   "reports.team.day.5": "sam.",
   "reports.team.day.6": "dim.",
   "project.reports.nav.flow": "Flux",
-  "reports.flow.empty": "Rien n’a bougé sur cette période.",
-  "reports.flow.kpi.throughput": "Débit",
-  "reports.flow.kpi.throughput.definition": "Quêtes terminées sur la période.",
-  "reports.flow.kpi.cycle": "Temps de cycle médian",
-  "reports.flow.kpi.cycle.definition":
-    "Temps médian entre acceptation et fin, attente exclue.",
-  "reports.flow.kpi.lead": "Délai médian",
-  "reports.flow.kpi.lead.definition":
-    "Temps médian depuis que la quête est prête jusqu’à sa fin : depuis sa sortie du brouillon, ou depuis sa création si elle n’en a jamais été un. L’attente est incluse : c’est ce qu’a attendu le demandeur.",
-  "reports.flow.kpi.net": "Croissance nette du backlog",
-  "reports.flow.kpi.net.definition":
-    "Quêtes créées moins quêtes terminées sur la période.",
-  "reports.flow.kpi.wip": "En cours",
-  "reports.flow.kpi.wip.definition":
-    "Quêtes acceptées et non terminées, hors quêtes en attente.",
-  "reports.flow.series.completed": "Terminées",
-  "reports.flow.series.created": "Créées",
-  "reports.flow.series.rollingMedian": "Médiane glissante",
-  "reports.flow.series.hours": "Heures",
-  "reports.flow.series.quests": "Quêtes",
-  "reports.flow.throughput.title": "Débit et arrivées",
-  "reports.flow.throughput.definition":
-    "Quêtes créées et terminées par intervalle, avec la médiane des quatre derniers points. La croissance nette est créées moins terminées.",
-  "reports.flow.cumulative.title": "Flux cumulé",
-  "reports.flow.cumulative.definition":
-    "Quêtes dans chaque état à la fin de chaque intervalle. Le passé est reconstruit depuis les horodatages et l’historique ; les relevés nocturnes sont exacts depuis leur début, et ceux d’avant le décompte des brouillons n’en montrent aucun.",
-  "reports.flow.state.draft": "Brouillon",
-  "reports.flow.state.todo": "À faire",
-  "reports.flow.state.inProgress": "En cours",
-  "reports.flow.state.onHold": "En attente",
-  "reports.flow.state.done": "Terminées",
-  "reports.flow.wip.title": "Travail en cours dans le temps",
-  "reports.flow.wip.definition":
-    "Quêtes en cours à la fin de chaque intervalle, hors quêtes en attente.",
-  "reports.flow.scatter.title": "Temps de cycle",
-  "reports.flow.scatter.definition":
-    "Un point par quête terminée sur la période, attente exclue, avec les lignes p50 et p85. Cliquez un point pour ouvrir sa quête.",
-  "reports.flow.cycleHistogram.title": "Distribution du temps de cycle",
-  "reports.flow.cycleHistogram.definition":
-    "Quêtes terminées sur la période, par temps entre acceptation et fin.",
-  "reports.flow.leadHistogram.title": "Distribution du délai",
-  "reports.flow.leadHistogram.definition":
-    "Quêtes terminées sur la période, par temps depuis que la quête est prête jusqu’à sa fin : depuis sa sortie du brouillon, ou depuis sa création si elle n’en a jamais été un.",
-  "reports.flow.aging.title": "Ancienneté du travail en cours",
-  "reports.flow.aging.definition":
-    "Les plus anciennes quêtes en cours, en jours depuis l’acceptation, face aux p50 et p85 du temps de cycle des quêtes terminées, hors quêtes en attente.",
-  "reports.flow.band.under_p50": "sous p50",
-  "reports.flow.band.under_p85": "sous p85",
-  "reports.flow.band.over_p85": "au-delà de p85",
-  "reports.flow.time.title": "Temps en attente et par colonne",
-  "reports.flow.time.definition": "Là où les quêtes ont attendu.",
-  "reports.flow.time.hold": "En attente",
-  "reports.flow.time.hold.definition":
-    "Temps d’attente médian des quêtes terminées sur la période et mises en attente au moins une fois.",
-  "reports.flow.time.holdHint": "$1 quêtes, p85 $2",
-  "reports.flow.time.column.definition":
-    "Temps médian passé par une quête dans cette colonne, d’après ses déplacements.",
-  "reports.flow.sizes.title": "Temps de cycle par taille",
-  "reports.flow.sizes.definition":
-    "Temps de cycle médian et p85 par taille, pour les quêtes terminées sur la période.",
-  "reports.flow.size.1": "XS",
-  "reports.flow.size.2": "S",
-  "reports.flow.size.3": "M",
-  "reports.flow.size.4": "L",
-  "reports.flow.size.5": "XL",
-  "reports.flow.size.definition":
-    "Temps de cycle médian des quêtes de cette taille.",
-  "reports.flow.size.hint": "$1 quêtes, p85 $2",
-  "reports.flow.estimates.title": "Estimations et réalisé",
-  "reports.flow.estimates.definition":
-    "Quêtes terminées sur la période qui portent une estimation. Le réalisé est le temps chronométré, ou le temps de cycle sinon, qui mesure le temps écoulé et non l’effort.",
-  "reports.flow.estimates.tracked": "$1 estimé, $2 chronométré",
-  "reports.flow.estimates.cycle": "$1 estimé, $2 écoulé",
-  "reports.flow.due.title": "Échéances",
-  "reports.flow.due.definition":
-    "Quêtes terminées sur la période avant leur échéance, sur celles qui en avaient une.",
-  "reports.flow.due.rate": "Taux de respect",
-  "reports.flow.due.hint": "$1 sur $2 à l’heure",
-  "project.reports.nav.backlog": "Backlog",
-  "reports.backlog.empty": "Rien ici.",
-  "reports.backlog.kpi.open": "Quêtes ouvertes",
-  "reports.backlog.kpi.open.definition":
-    "Quêtes non terminées, en attente comprises, hors quêtes mises de côté et brouillons.",
-  "reports.backlog.kpi.drafts": "Brouillons",
-  "reports.backlog.kpi.drafts.definition":
-    "Quêtes pas encore prêtes à être prises, comptées à part : elles ne sont dans aucun des chiffres des quêtes ouvertes.",
-  "reports.backlog.kpi.overdue": "En retard",
-  "reports.backlog.kpi.overdue.definition":
-    "Quêtes ouvertes dont l’échéance est passée.",
-  "reports.backlog.kpi.shelved": "Taux de mise de côté",
-  "reports.backlog.kpi.shelved.definition":
-    "Quêtes mises de côté sur toutes les quêtes du projet, quels que soient les filtres.",
-  "reports.backlog.kpi.waived": "Objectifs abandonnés",
-  "reports.backlog.kpi.waived.definition":
-    "Objectifs abandonnés sur objectifs tranchés, pour les quêtes terminées sur la période.",
-  "reports.backlog.kpi.waivedHint": "$1 atteints, $2 abandonnés",
-  "reports.backlog.byArea.title": "Par domaine",
-  "reports.backlog.byArea.definition":
-    "Quêtes ouvertes par domaine, tous domaines, empilées par état.",
-  "reports.backlog.byTag.title": "Par tag",
-  "reports.backlog.byTag.definition":
-    "Quêtes ouvertes par tag, empilées par état. Une quête compte une fois par tag : les barres se recoupent.",
-  "reports.backlog.byPriority.title": "Par priorité",
-  "reports.backlog.byPriority.definition":
-    "Quêtes ouvertes par priorité, empilées par état.",
-  "reports.backlog.bySize.title": "Par taille",
-  "reports.backlog.bySize.definition":
-    "Quêtes ouvertes par taille, empilées par état.",
-  "reports.backlog.age.title": "Ancienneté du backlog",
-  "reports.backlog.age.definition":
-    "Quêtes ouvertes par temps écoulé depuis leur création.",
-  "reports.backlog.blocked.title": "Chaînes bloquées",
-  "reports.backlog.blocked.definition":
-    "Quêtes ouvertes qui attendent une autre quête ouverte, par quête en tête de chaîne.",
-  "reports.backlog.blocked.detail": "bloque $1, profondeur $2",
-  "reports.backlog.held.title": "En attente",
-  "reports.backlog.held.definition":
-    "Quêtes en attente, par qui et depuis combien de temps.",
-  "reports.backlog.overdue.title": "En retard",
-  "reports.backlog.overdue.definition":
-    "Quêtes ouvertes dont l’échéance est passée, par jours de retard.",
-  "reports.backlog.dueSoon.title": "Échéance sous 7 jours",
-  "reports.backlog.dueSoon.definition":
-    "Quêtes ouvertes à échéance dans les sept prochains jours.",
-  "reports.backlog.hygiene.title": "Hygiène",
-  "reports.backlog.hygiene.definition":
-    "Quêtes ouvertes sans objectifs ou sans description.",
-  "reports.backlog.hygiene.noObjectives": "sans objectifs",
-  "reports.backlog.hygiene.noDescription": "sans description",
+  "reports.flow.completed": "Terminées",
+  "reports.flow.created": "Créées",
+  "reports.flow.cycle": "De acceptée à terminée",
+  "reports.flow.lead": "De créée à terminée",
+  "reports.flow.open": "Ouvertes",
+  "reports.flow.open.footer": "$1 en cours, $2 à faire",
+  "reports.flow.completedAndCreated": "Terminées et créées",
+  "reports.flow.completedBy": "Terminées par",
+  "reports.flow.spread": "De acceptée à terminée, répartition",
+  "reports.flow.list.inProgress": "En cours",
+  "reports.flow.list.slowest": "Les plus longues",
+  "reports.flow.list.toDo": "À faire",
+  "reports.flow.state.held": "en pause",
+  "reports.flow.state.review": "en revue",
+  "reports.flow.state.landing": "en livraison",
+  "reports.flow.none.area": "Sans domaine",
+  "reports.flow.none.release": "Sans version",
+  "reports.flow.none.priority": "Sans priorité",
+  "reports.flow.none.size": "Sans taille",
+  "reports.flow.none.tag": "Sans tag",
   "project.reports.nav.planning": "Planification",
   "reports.planning.empty": "Aucune épopée démarrée sur cette période.",
   "reports.planning.scope": "Périmètre",

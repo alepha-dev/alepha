@@ -25,7 +25,7 @@ export class WorkFlowDashboardMetrics {
 
   constructor() {
     const toReports =
-      (route: "reportsFlow" | "reportsBacklog") =>
+      (route: "reportsFlow") =>
       (
         _scope: unknown,
         target: DashboardCardTarget,
@@ -96,7 +96,7 @@ export class WorkFlowDashboardMetrics {
       icon: "pie-chart",
       presentation: "progress",
       filters: questBreakdownFiltersSchema,
-      link: toReports("reportsBacklog"),
+      link: toReports("reportsFlow"),
     });
     this.catalog.register({
       ...common,

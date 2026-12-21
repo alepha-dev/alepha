@@ -593,31 +593,15 @@ export class WorkRouter {
     lazy: () => import("./components/project/reports/ReportsFlow.client.tsx"),
     loader: async ({ query }) => ({
       url: query,
-      flow: await this.projectReportsApi.getReportsFlow({
-        params: {
-          id: this.alepha.store.get(currentProjectAtom)?.id ?? -1,
+      flow: await this.projectReportsApi.getReportsFlow(
+        {
+          params: {
+            id: this.alepha.store.get(currentProjectAtom)?.id ?? -1,
+          },
+          query: this.reportsQuery("reportsFlow", query),
         },
-        query: this.reportsQuery("reportsFlow", query),
-      }),
-    }),
-  });
-
-  reportsBacklog = $page({
-    parent: this.core.projectReports,
-    name: "reportsBacklog",
-    prefetch: true,
-    path: "/backlog",
-    schema: { query: reportsUrlSchema },
-    lazy: () =>
-      import("./components/project/reports/ReportsBacklog.client.tsx"),
-    loader: async ({ query }) => ({
-      url: query,
-      backlog: await this.projectReportsApi.getReportsBacklog({
-        params: {
-          id: this.alepha.store.get(currentProjectAtom)?.id ?? -1,
-        },
-        query: this.reportsQuery("reportsBacklog", query),
-      }),
+        this.reportsUrl.options,
+      ),
     }),
   });
 
@@ -674,19 +658,24 @@ export class WorkRouter {
     }),
   });
 
-  // The Quests and Members tabs became Backlog and Team (#Q3016). The routes
-  // stay for the links people hold, like `reportsQuality`.
+  /**
+   * The Backlog tab is part of Flow (#Q5974), as the Quests tab was before it.
+   * The routes stay for the links people hold, like `reportsQuality`.
+   */
+  reportsBacklog = $page({
+    parent: this.core.projectReports,
+    name: "reportsBacklog",
+    path: "/backlog",
+    component: RedirectPage,
+    loader: async ({ url }) => this.movedReport("flow", url),
+  });
+
   reportsQuests = $page({
     parent: this.core.projectReports,
     name: "reportsQuests",
     path: "/quests",
     component: RedirectPage,
-    // Annotated `Promise<void>` because it always throws.
-    loader: async (): Promise<void> => {
-      throw new Redirection({
-        redirect: `/${this.alepha.store.get(currentProjectAtom)?.slug ?? ""}/reports/backlog`,
-      });
-    },
+    loader: async ({ url }) => this.movedReport("flow", url),
   });
 
   reportsMembers = $page({
@@ -694,12 +683,18 @@ export class WorkRouter {
     name: "reportsMembers",
     path: "/members",
     component: RedirectPage,
-    loader: async (): Promise<void> => {
-      throw new Redirection({
-        redirect: `/${this.alepha.store.get(currentProjectAtom)?.slug ?? ""}/reports/team`,
-      });
-    },
+    loader: async ({ url }) => this.movedReport("team", url),
   });
+
+  /**
+   * Sends a tab's old address to the one that replaced it, with its period and
+   * its filters.
+   */
+  protected movedReport(tab: string, url: URL): void {
+    throw new Redirection({
+      redirect: `/${this.alepha.store.get(currentProjectAtom)?.slug ?? ""}/reports/${tab}${url.search}`,
+    });
+  }
 
   projectFeedbackRequest = $page({
     parent: this.core.layout,

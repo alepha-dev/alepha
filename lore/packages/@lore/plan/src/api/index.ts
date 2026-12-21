@@ -61,11 +61,11 @@ import { PlanLiveQuests } from "./services/PlanLiveQuests.ts";
 import { PlanOutsideText } from "./services/PlanOutsideText.ts";
 import { PlanPrompts } from "./services/PlanPrompts.ts";
 import { PlanQuestTags } from "./services/PlanQuestTags.ts";
-import { ProjectBacklogReportService } from "./services/ProjectBacklogReportService.ts";
 import { ProjectFlowReportService } from "./services/ProjectFlowReportService.ts";
 import { ProjectPlanningReportService } from "./services/ProjectPlanningReportService.ts";
 import { ProjectReportsService } from "./services/ProjectReportsService.ts";
 import { ProjectSupportReportService } from "./services/ProjectSupportReportService.ts";
+import { ReportQuestReads } from "./services/ReportQuestReads.ts";
 import { ProjectTeamReportService } from "./services/ProjectTeamReportService.ts";
 import { QuestAgentService } from "./services/QuestAgentService.ts";
 import { QuestAttachmentService } from "./services/QuestAttachmentService.ts";
@@ -298,8 +298,8 @@ export const LorePlanApi = $module({
     AreaController,
     ProjectReportsController,
     ProjectReportsService,
-    ProjectBacklogReportService,
     ProjectFlowReportService,
+    ReportQuestReads,
     ProjectPlanningReportService,
     ProjectSupportReportService,
     ProjectTeamReportService,

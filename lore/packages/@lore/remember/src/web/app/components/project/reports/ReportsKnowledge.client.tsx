@@ -21,7 +21,7 @@ const ReportsKnowledge = (props: ReportsKnowledgeProps) => {
   const { knowledge } = props;
   const empty = tr("reports.knowledge.empty");
   const days = (value: number) =>
-    tr("reports.backlog.days", { args: [String(Math.round(value))] });
+    tr("reports.unit.d", { args: [String(Math.round(value))] });
 
   return (
     <>

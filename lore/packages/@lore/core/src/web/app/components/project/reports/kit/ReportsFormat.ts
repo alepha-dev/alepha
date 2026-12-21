@@ -1,6 +1,8 @@
 import { $inject } from "alepha";
 import { I18nProvider } from "alepha/react/i18n";
 
+import type { ReportsFigure } from "../../../../../../api/schemas/reportsFigureSchema.ts";
+
 /**
  * How the Reports kit writes a figure (#Q5972): short, and never more precise
  * than what was measured.
@@ -113,6 +115,33 @@ export class ReportsFormat {
         args: [this.number(difference, 1, 1)],
       })}`,
     };
+  }
+
+  /**
+   * The line under a count: what the previous period held, or, with no
+   * comparison, the pace.
+   */
+  countFooter(figure: ReportsFigure, days: number): string {
+    if (figure.previous === undefined) {
+      return this.i18n.tr("reports.footer.perDay", {
+        args: [this.number((figure.value ?? 0) / days, 1)],
+      });
+    }
+    const previous = this.count(figure.previous);
+    return days === 1
+      ? this.i18n.tr("reports.footer.before.one", { args: [previous] })
+      : this.i18n.tr("reports.footer.before", {
+          args: [previous, String(days)],
+        });
+  }
+
+  /**
+   * The line under a median duration: how long nearly all of them took.
+   */
+  withinFooter(p85?: number): string | undefined {
+    return p85 === undefined
+      ? undefined
+      : this.i18n.tr("reports.footer.within", { args: [this.duration(p85)] });
   }
 
   protected unit(

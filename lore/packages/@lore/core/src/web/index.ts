@@ -318,6 +318,11 @@ export {
   default as ReportsRows,
 } from "./app/components/project/reports/kit/ReportsRows.tsx";
 export {
+  type ReportsSeries,
+  default as ReportsSeriesTile,
+} from "./app/components/project/reports/kit/ReportsSeriesTile.tsx";
+export { default as ReportsSwitch } from "./app/components/project/reports/kit/ReportsSwitch.tsx";
+export {
   default as ReportsTable,
   type ReportsTableRow,
 } from "./app/components/project/reports/kit/ReportsTable.tsx";
@@ -329,6 +334,7 @@ export {
   type ReportsLink,
   useReportsAnchor,
 } from "./app/components/project/reports/kit/useReportsAnchor.ts";
+export { useReportsPick } from "./app/components/project/reports/kit/useReportsPick.ts";
 export { useReportsFormat } from "./app/components/project/reports/kit/useReportsFormat.ts";
 export { ReportsCsv, type ReportsCsvRow } from "./app/services/ReportsCsv.ts";
 export { ReportsSummaryMarkdown } from "./app/services/ReportsSummaryMarkdown.ts";

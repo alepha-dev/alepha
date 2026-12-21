@@ -426,134 +426,26 @@ export default {
   "reports.team.day.5": "Sat",
   "reports.team.day.6": "Sun",
   "project.reports.nav.flow": "Flow",
-  "reports.flow.empty": "Nothing moved in this period.",
-  "reports.flow.kpi.throughput": "Throughput",
-  "reports.flow.kpi.throughput.definition": "Quests completed in the period.",
-  "reports.flow.kpi.cycle": "Median cycle time",
-  "reports.flow.kpi.cycle.definition":
-    "Median time from accepted to completed, hold time excluded.",
-  "reports.flow.kpi.lead": "Median lead time",
-  "reports.flow.kpi.lead.definition":
-    "Median time since ready to completed: since the quest left draft, or since it was created if it never was one. Hold time is included: it is what the requester waited.",
-  "reports.flow.kpi.net": "Net backlog growth",
-  "reports.flow.kpi.net.definition":
-    "Quests created minus quests completed over the period.",
-  "reports.flow.kpi.wip": "In progress",
-  "reports.flow.kpi.wip.definition":
-    "Quests accepted and not completed now. Held quests are left out.",
-  "reports.flow.series.completed": "Completed",
-  "reports.flow.series.created": "Created",
-  "reports.flow.series.rollingMedian": "Rolling median",
-  "reports.flow.series.hours": "Hours",
-  "reports.flow.series.quests": "Quests",
-  "reports.flow.throughput.title": "Throughput and arrivals",
-  "reports.flow.throughput.definition":
-    "Quests created and completed per grain, with the median of the last four points. Net growth is created minus completed.",
-  "reports.flow.cumulative.title": "Cumulative flow",
-  "reports.flow.cumulative.definition":
-    "Quests in each state at the end of each grain. Past days are rebuilt from timestamps and history; nightly snapshots are exact from when they started, and those taken before drafts were counted show no draft.",
-  "reports.flow.state.draft": "Draft",
-  "reports.flow.state.todo": "To do",
-  "reports.flow.state.inProgress": "In progress",
-  "reports.flow.state.onHold": "On hold",
-  "reports.flow.state.done": "Done",
-  "reports.flow.wip.title": "Work in progress over time",
-  "reports.flow.wip.definition":
-    "Quests in progress at the end of each grain, held quests left out.",
-  "reports.flow.scatter.title": "Cycle time",
-  "reports.flow.scatter.definition":
-    "One dot per quest completed in the period, hold time excluded, with the p50 and p85 lines. Click a dot to open its quest.",
-  "reports.flow.cycleHistogram.title": "Cycle time distribution",
-  "reports.flow.cycleHistogram.definition":
-    "Quests completed in the period, by time from accepted to completed.",
-  "reports.flow.leadHistogram.title": "Lead time distribution",
-  "reports.flow.leadHistogram.definition":
-    "Quests completed in the period, by time since ready to completed: since the quest left draft, or since it was created if it never was one.",
-  "reports.flow.aging.title": "Aging work in progress",
-  "reports.flow.aging.definition":
-    "The oldest quests in progress, in days since accepted, against the p50 and p85 cycle time of completed quests. Held quests are left out.",
-  "reports.flow.band.under_p50": "under p50",
-  "reports.flow.band.under_p85": "under p85",
-  "reports.flow.band.over_p85": "over p85",
-  "reports.flow.time.title": "Time on hold and per board column",
-  "reports.flow.time.definition": "Where quests waited.",
-  "reports.flow.time.hold": "On hold",
-  "reports.flow.time.hold.definition":
-    "Median hold time of the quests completed in the period that were ever held.",
-  "reports.flow.time.holdHint": "$1 quests, p85 $2",
-  "reports.flow.time.column.definition":
-    "Median time a quest spent in this column, from its moved events.",
-  "reports.flow.sizes.title": "Cycle time by size",
-  "reports.flow.sizes.definition":
-    "Median and p85 cycle time per size, for quests completed in the period.",
-  "reports.flow.size.1": "XS",
-  "reports.flow.size.2": "S",
-  "reports.flow.size.3": "M",
-  "reports.flow.size.4": "L",
-  "reports.flow.size.5": "XL",
-  "reports.flow.size.definition":
-    "Median cycle time of the quests of this size.",
-  "reports.flow.size.hint": "$1 quests, p85 $2",
-  "reports.flow.estimates.title": "Estimates against actuals",
-  "reports.flow.estimates.definition":
-    "Quests completed in the period that carry an estimate. Actual is the time on their timer, or their cycle time when nothing was tracked, which is elapsed time rather than effort.",
-  "reports.flow.estimates.tracked": "$1 estimated, $2 tracked",
-  "reports.flow.estimates.cycle": "$1 estimated, $2 elapsed",
-  "reports.flow.due.title": "Due dates",
-  "reports.flow.due.definition":
-    "Quests completed in the period before their due date, over the ones that had one.",
-  "reports.flow.due.rate": "Hit rate",
-  "reports.flow.due.hint": "$1 of $2 on time",
-  "project.reports.nav.backlog": "Backlog",
-  "reports.backlog.empty": "Nothing here.",
-  "reports.backlog.kpi.open": "Open quests",
-  "reports.backlog.kpi.open.definition":
-    "Quests not completed, held ones included. Shelved quests and drafts are left out.",
-  "reports.backlog.kpi.drafts": "Drafts",
-  "reports.backlog.kpi.drafts.definition":
-    "Quests not ready to be taken yet, counted apart: they are in none of the open figures.",
-  "reports.backlog.kpi.overdue": "Overdue",
-  "reports.backlog.kpi.overdue.definition": "Open quests past their due date.",
-  "reports.backlog.kpi.shelved": "Shelved rate",
-  "reports.backlog.kpi.shelved.definition":
-    "Shelved quests over every quest of the project, whatever the filters.",
-  "reports.backlog.kpi.waived": "Objectives waived",
-  "reports.backlog.kpi.waived.definition":
-    "Objectives waived over objectives decided, on the quests completed in the period.",
-  "reports.backlog.kpi.waivedHint": "$1 completed, $2 waived",
-  "reports.backlog.byArea.title": "By area",
-  "reports.backlog.byArea.definition":
-    "Open quests per area, every area, stacked by state.",
-  "reports.backlog.byTag.title": "By tag",
-  "reports.backlog.byTag.definition":
-    "Open quests per tag, stacked by state. A quest counts once per tag it holds, so the bars overlap.",
-  "reports.backlog.byPriority.title": "By priority",
-  "reports.backlog.byPriority.definition":
-    "Open quests per priority, stacked by state.",
-  "reports.backlog.bySize.title": "By size",
-  "reports.backlog.bySize.definition":
-    "Open quests per size, stacked by state.",
-  "reports.backlog.age.title": "Backlog age",
-  "reports.backlog.age.definition":
-    "Open quests by time since they were created.",
-  "reports.backlog.blocked.title": "Blocked chains",
-  "reports.backlog.blocked.definition":
-    "Open quests waiting on another open quest, by the quest at the head of the chain.",
-  "reports.backlog.blocked.detail": "blocks $1, $2 deep",
-  "reports.backlog.held.title": "On hold",
-  "reports.backlog.held.definition":
-    "Held quests, who held them and for how long.",
-  "reports.backlog.overdue.title": "Overdue",
-  "reports.backlog.overdue.definition":
-    "Open quests past their due date, by days late.",
-  "reports.backlog.dueSoon.title": "Due within 7 days",
-  "reports.backlog.dueSoon.definition":
-    "Open quests due in the next seven days.",
-  "reports.backlog.hygiene.title": "Hygiene",
-  "reports.backlog.hygiene.definition":
-    "Open quests with no objectives or an empty description.",
-  "reports.backlog.hygiene.noObjectives": "no objectives",
-  "reports.backlog.hygiene.noDescription": "no description",
+  "reports.flow.completed": "Completed",
+  "reports.flow.created": "Created",
+  "reports.flow.cycle": "Accepted to done",
+  "reports.flow.lead": "Created to done",
+  "reports.flow.open": "Open now",
+  "reports.flow.open.footer": "$1 in progress, $2 to do",
+  "reports.flow.completedAndCreated": "Completed and created",
+  "reports.flow.completedBy": "Completed by",
+  "reports.flow.spread": "Accepted to done, spread",
+  "reports.flow.list.inProgress": "In progress",
+  "reports.flow.list.slowest": "Slowest",
+  "reports.flow.list.toDo": "To do",
+  "reports.flow.state.held": "on hold",
+  "reports.flow.state.review": "in review",
+  "reports.flow.state.landing": "landing",
+  "reports.flow.none.area": "No area",
+  "reports.flow.none.release": "No release",
+  "reports.flow.none.priority": "No priority",
+  "reports.flow.none.size": "No size",
+  "reports.flow.none.tag": "No tag",
   "project.reports.nav.planning": "Planning",
   "reports.planning.empty": "No epic has started in this period.",
   "reports.planning.scope": "Scope",

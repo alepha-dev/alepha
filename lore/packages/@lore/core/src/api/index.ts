@@ -1079,6 +1079,7 @@ export {
   ReportStatistics,
 } from "./services/ReportStatistics.ts";
 export {
+  type ReportsDayCount,
   type ReportsFold,
   type ReportsPeriod,
   ReportsPeriods,

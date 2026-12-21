@@ -96,6 +96,7 @@ export class ProjectReportsService {
     };
     if (query.area !== undefined) where.area = { eq: query.area };
     if (query.priority !== undefined) where.priority = { eq: query.priority };
+    if (query.size !== undefined) where.size = { eq: query.size };
     if (query.epicId !== undefined) where.epicId = { eq: query.epicId };
     if (query.releaseId !== undefined) {
       where.releaseId = { eq: query.releaseId };

@@ -116,15 +116,38 @@ describe("ReportsPeriods", () => {
     expect(periods.median([])).toBeUndefined();
   });
 
+  it("spreads values over their edges, the last one open", ({ expect }) => {
+    expect(
+      setup().periods.spread(
+        [
+          ["short", 5],
+          ["long", 60],
+          ["longer", Number.POSITIVE_INFINITY],
+        ],
+        [1, 5, 59, 60, 900],
+      ),
+    ).toEqual([
+      { key: "short", count: 1 },
+      { key: "long", count: 2 },
+      { key: "longer", count: 2 },
+    ]);
+  });
+
   it("counts what was standing at the end of each day", ({ expect }) => {
     const { periods } = setup();
     const period = periods.resolve(week);
 
     const line = periods.standing(
       period,
-      5,
-      ["2026-06-08T01:00:00.000Z", "2026-06-10T01:00:00.000Z"],
-      ["2026-06-10T02:00:00.000Z", "2026-06-10T03:00:00.000Z"],
+      [
+        { date: "2026-05-01", count: 9 },
+        { date: "2026-06-08", count: 1 },
+        { date: "2026-06-10", count: 1 },
+      ],
+      [
+        { date: "2026-06-07", count: 4 },
+        { date: "2026-06-10", count: 2 },
+      ],
     );
 
     expect(line.map((it) => it.value)).toEqual([6, 6, 5, 5, 5, 5, 5]);

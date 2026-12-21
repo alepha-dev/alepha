@@ -1,35 +1,33 @@
-import { cn, textLinkUnderlineClassName } from "@alepha/ui";
-import {
-  type ChartConfig,
-  ChartContainer,
-  ChartLegend,
-  ChartLegendContent,
-  ChartTooltip,
-  ChartTooltipContent,
-} from "@alepha/ui/chart";
 import type {
   ReportsFlow as ReportsFlowData,
   ReportsUrl,
 } from "@lore/core/schemas";
 import {
-  ReportsHistogram,
-  ReportsKpiRow,
-  ReportsScatterChart,
-  ReportsSection,
-  ReportsStackedArea,
-  useReportsDrillDown,
+  ReportsBarChart,
+  ReportsEmpty,
+  ReportsFigureTile,
+  ReportsGrid,
+  ReportsRanking,
+  type ReportsRow,
+  ReportsRows,
+  ReportsSeriesTile,
+  ReportsSwitch,
+  ReportsTile,
+  useReportsFormat,
+  useReportsPick,
 } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
-import { useRouter } from "alepha/react/router";
 import {
-  Bar,
-  CartesianGrid,
-  ComposedChart,
-  Line,
-  LineChart,
-  XAxis,
-  YAxis,
-} from "recharts";
+  ChartColumn,
+  ChartNoAxesColumn,
+  CircleCheck,
+  CircleDot,
+  Hourglass,
+  List,
+  ListOrdered,
+  Timer,
+} from "lucide-react";
+import { useState } from "react";
 
 export interface ReportsFlowProps {
   flow: ReportsFlowData;
@@ -37,438 +35,228 @@ export interface ReportsFlowProps {
 }
 
 /**
- * Reports "Flow" tab (#Q3000): how work moved through the period.
+ * Reports "Flow" tab (#Q5974): how fast work moves, what it is made of, and
+ * the quests behind it.
  */
 const ReportsFlow = (props: ReportsFlowProps) => {
   const { tr } = useI18n();
-  const router = useRouter();
-  const drillDown = useReportsDrillDown(props.url);
+  const format = useReportsFormat();
+  const pick = useReportsPick(props.url);
+  const [by, setBy] = useState<keyof ReportsFlowData["by"]>("area");
+  const [list, setList] =
+    useState<keyof ReportsFlowData["quests"]>("inProgress");
   const { flow } = props;
 
-  const duration = (hours: number) =>
-    hours >= 48 ? `${Math.round(hours / 24)}d` : `${Math.round(hours)}h`;
-  const net = flow.throughput.reduce((sum, point) => sum + point.net, 0);
-  const isEmpty = flow.scatter.length === 0 && flow.period.created === 0;
-  const empty = (
-    <p className="text-muted-foreground py-6 text-center text-sm">
-      {tr("reports.flow.empty")}
-    </p>
-  );
-  const bucket = (key: string) => tr(`reports.flow.bucket.${key}`);
-  const openQuest = (shortId: number) =>
-    router.push("projectQuest", {
-      params: {
-        projectSlug: router.state.params.projectSlug,
-        shortId: String(shortId),
-      },
-    });
+  const count = (value?: number) => format.count(value);
+  const duration = (value?: number) => format.duration(value);
 
-  const throughputConfig = {
-    completed: {
-      label: tr("reports.flow.series.completed"),
-      color: "var(--chart-1)",
+  const nameOf = (row: ReportsFlowData["by"]["area"][number]) => {
+    if (!row.key) {
+      return tr(`reports.flow.none.${by}`);
+    }
+    return by === "priority"
+      ? tr(`dashboard.filterValue.${row.key}`)
+      : (row.label ?? row.key);
+  };
+  const shares = flow.by[by].map((row) => ({ ...row, name: nameOf(row) }));
+
+  const rows: ReportsRow[] = flow.quests[list].map((quest) => ({
+    key: quest.shortId,
+    reference: `Q${quest.shortId}`,
+    title: quest.title,
+    meta: format.duration(quest.minutes),
+    link: {
+      route: "projectQuest",
+      params: { shortId: String(quest.shortId) },
     },
-    created: {
-      label: tr("reports.flow.series.created"),
-      color: "var(--chart-3)",
-    },
-    rollingMedian: {
-      label: tr("reports.flow.series.rollingMedian"),
-      color: "var(--chart-2)",
-    },
-  } satisfies ChartConfig;
-  const wipConfig = {
-    inProgress: {
-      label: tr("reports.flow.state.inProgress"),
-      color: "var(--chart-4)",
-    },
-  } satisfies ChartConfig;
+    ...(list === "inProgress"
+      ? quest.state
+        ? {
+            badge: tr(`reports.flow.state.${quest.state}`),
+            state: quest.state === "held" ? "warn" : "accent",
+          }
+        : {}
+      : list === "toDo"
+        ? {
+            badge: tr(`dashboard.filterValue.${quest.priority}`),
+            state: quest.priority === "high" ? "bad" : "neutral",
+          }
+        : { badge: String(quest.size) }),
+  }));
+
+  const spread = flow.spread.map((bucket) => ({
+    x: tr(`reports.spread.${bucket.key}`),
+    quests: bucket.quests,
+    before: bucket.before,
+  }));
+  const compared = flow.spread.some((bucket) => bucket.before !== undefined);
+  const beforeLabel = tr("reports.legend.before");
 
   return (
-    <>
-      <ReportsKpiRow
-        kpis={[
+    <ReportsGrid>
+      <ReportsFigureTile
+        icon={CircleCheck}
+        title={tr("reports.flow.completed")}
+        figure={flow.completed}
+        format={count}
+        footer={format.countFooter(flow.completed, flow.period.days)}
+      />
+      <ReportsFigureTile
+        icon={Timer}
+        title={tr("reports.flow.cycle")}
+        figure={flow.cycle}
+        format={duration}
+        footer={format.withinFooter(flow.cycleP85)}
+      />
+      <ReportsFigureTile
+        icon={Hourglass}
+        title={tr("reports.flow.lead")}
+        figure={flow.lead}
+        format={duration}
+        footer={format.withinFooter(flow.leadP85)}
+      />
+      <ReportsFigureTile
+        icon={CircleDot}
+        title={tr("reports.flow.open")}
+        figure={flow.open}
+        format={count}
+        footer={tr("reports.flow.open.footer", {
+          args: [count(flow.inProgress), count(flow.toDo)],
+        })}
+      />
+      <ReportsSeriesTile
+        icon={ChartColumn}
+        title={tr("reports.flow.completedAndCreated")}
+        period={flow.period}
+        series={[
           {
-            label: tr("reports.flow.kpi.throughput"),
-            definition: tr("reports.flow.kpi.throughput.definition"),
-            value: flow.period.completed,
-            delta: flow.previous && {
-              current: flow.period.completed,
-              previous: flow.previous.completed,
-              upIsGood: true,
-            },
+            key: "completed",
+            label: tr("reports.flow.completed"),
+            color: "first",
+            points: flow.completed.series ?? [],
           },
           {
-            label: tr("reports.flow.kpi.cycle"),
-            definition: tr("reports.flow.kpi.cycle.definition"),
-            value: duration(flow.cycleP50Hours),
-            hint: tr("reports.overview.kpi.cycleTimeHint", {
-              args: [duration(flow.cycleP85Hours)],
-            }),
-            delta: flow.previous && {
-              current: flow.period.medianCycleTimeHours,
-              previous: flow.previous.medianCycleTimeHours,
-              upIsGood: false,
-              format: duration,
-            },
-          },
-          {
-            label: tr("reports.flow.kpi.lead"),
-            definition: tr("reports.flow.kpi.lead.definition"),
-            value: duration(flow.leadP50Hours),
-            hint: tr("reports.overview.kpi.cycleTimeHint", {
-              args: [duration(flow.leadP85Hours)],
-            }),
-          },
-          {
-            label: tr("reports.flow.kpi.wip"),
-            definition: tr("reports.flow.kpi.wip.definition"),
-            value: flow.wip,
-          },
-          {
-            label: tr("reports.flow.kpi.net"),
-            definition: tr("reports.flow.kpi.net.definition"),
-            value: `${net > 0 ? "+" : ""}${net}`,
+            key: "created",
+            label: tr("reports.flow.created"),
+            color: "second",
+            points: flow.created,
           },
         ]}
+        before={flow.completed.before}
       />
-
-      <ReportsSection
-        title={tr("reports.flow.throughput.title")}
-        definition={tr("reports.flow.throughput.definition")}
-        csv={{ filename: "throughput", rows: flow.throughput }}
-      >
-        {isEmpty ? (
-          empty
-        ) : (
-          <ChartContainer
-            config={throughputConfig}
-            className="aspect-auto h-[260px] w-full"
-          >
-            <ComposedChart data={flow.throughput}>
-              <CartesianGrid vertical={false} />
-              <XAxis
-                dataKey="date"
-                tickLine={false}
-                axisLine={false}
-                tickMargin={8}
-              />
-              <YAxis
-                tickLine={false}
-                axisLine={false}
-                width={32}
-                allowDecimals={false}
-              />
-              <ChartTooltip content={<ChartTooltipContent />} />
-              <ChartLegend content={<ChartLegendContent />} />
-              <Bar
-                dataKey="completed"
-                fill="var(--color-completed)"
-                radius={[4, 4, 0, 0]}
-                className="cursor-pointer"
-                onClick={() => drillDown({ status: "completed" })}
-              />
-              <Bar
-                dataKey="created"
-                fill="var(--color-created)"
-                radius={[4, 4, 0, 0]}
-              />
-              <Line
-                dataKey="rollingMedian"
-                stroke="var(--color-rollingMedian)"
-                strokeWidth={2}
-                dot={false}
-              />
-            </ComposedChart>
-          </ChartContainer>
-        )}
-      </ReportsSection>
-
-      <ReportsSection
-        title={tr("reports.flow.cumulative.title")}
-        definition={tr("reports.flow.cumulative.definition")}
-        csv={{ filename: "cumulative-flow", rows: flow.cumulative }}
-      >
-        <ReportsStackedArea
-          data={flow.cumulative}
-          series={[
-            {
-              key: "done",
-              label: tr("reports.flow.state.done"),
-              color: "var(--chart-1)",
-            },
-            {
-              key: "onHold",
-              label: tr("reports.flow.state.onHold"),
-              color: "var(--chart-5)",
-            },
-            {
-              key: "inProgress",
-              label: tr("reports.flow.state.inProgress"),
-              color: "var(--chart-4)",
-            },
-            {
-              key: "todo",
-              label: tr("reports.flow.state.todo"),
-              color: "var(--chart-3)",
-            },
-            // Drafts (#Q4377), stacked last so the band sits on To do, as the
-            // state before it. `--chart-2`, the one the chart leaves free:
-            // the quest chip's violet is `--chart-4`, In progress, in dark
-            // mode, and a raw violet would skip the colour-blind palette.
-            {
-              key: "draft",
-              label: tr("reports.flow.state.draft"),
-              color: "var(--chart-2)",
-            },
-          ]}
-          onSelect={(key) =>
-            drillDown({
-              status: {
-                done: "completed",
-                onHold: "on_hold",
-                inProgress: "in_progress",
-                todo: "todo",
-                draft: "draft",
-              }[key],
-            })
-          }
-        />
-      </ReportsSection>
-
-      <ReportsSection
-        title={tr("reports.flow.wip.title")}
-        definition={tr("reports.flow.wip.definition")}
-      >
-        <ChartContainer
-          config={wipConfig}
-          className="aspect-auto h-[200px] w-full"
-        >
-          <LineChart data={flow.cumulative}>
-            <CartesianGrid vertical={false} />
-            <XAxis
-              dataKey="date"
-              tickLine={false}
-              axisLine={false}
-              tickMargin={8}
-            />
-            <YAxis
-              tickLine={false}
-              axisLine={false}
-              width={32}
-              allowDecimals={false}
-            />
-            <ChartTooltip content={<ChartTooltipContent />} />
-            <Line
-              dataKey="inProgress"
-              stroke="var(--color-inProgress)"
-              strokeWidth={2}
-              dot={false}
-            />
-          </LineChart>
-        </ChartContainer>
-      </ReportsSection>
-
-      <ReportsSection
-        title={tr("reports.flow.scatter.title")}
-        definition={tr("reports.flow.scatter.definition")}
-        csv={{ filename: "cycle-time", rows: flow.scatter }}
-      >
-        {flow.scatter.length === 0 ? (
-          empty
-        ) : (
-          <ReportsScatterChart
-            points={flow.scatter.map((row) => ({
-              shortId: row.shortId,
-              date: row.date,
-              value: row.hours,
-              label: `#${row.shortId} ${row.title}`,
-            }))}
-            valueLabel={tr("reports.flow.series.hours")}
-            lines={[
-              { label: "p50", value: flow.cycleP50Hours },
-              { label: "p85", value: flow.cycleP85Hours },
+      <ReportsTile
+        icon={ListOrdered}
+        title={tr("reports.flow.completedBy")}
+        size="half"
+        csv={shares.map((row) => ({
+          name: row.name,
+          quests: row.quests,
+          medianMinutes: row.minutes,
+        }))}
+        control={
+          <ReportsSwitch
+            label={tr("reports.flow.completedBy")}
+            value={by}
+            onChange={setBy}
+            options={[
+              { value: "area", label: tr("reports.filter.area") },
+              { value: "release", label: tr("reports.filter.release") },
+              { value: "priority", label: tr("reports.filter.priority") },
+              { value: "size", label: tr("reports.filter.size") },
+              { value: "tag", label: tr("reports.filter.tag") },
             ]}
-            onSelect={(point) => openQuest(point.shortId)}
           />
-        )}
-      </ReportsSection>
-
-      <div className="grid gap-8 lg:grid-cols-2">
-        <ReportsSection
-          title={tr("reports.flow.cycleHistogram.title")}
-          definition={tr("reports.flow.cycleHistogram.definition")}
-          csv={{ filename: "cycle-histogram", rows: flow.cycleHistogram }}
-        >
-          <ReportsHistogram
-            buckets={flow.cycleHistogram.map((row) => ({
-              label: bucket(row.key),
-              count: row.count,
-            }))}
-            countLabel={tr("reports.flow.series.quests")}
-          />
-        </ReportsSection>
-        <ReportsSection
-          title={tr("reports.flow.leadHistogram.title")}
-          definition={tr("reports.flow.leadHistogram.definition")}
-          csv={{ filename: "lead-histogram", rows: flow.leadHistogram }}
-        >
-          <ReportsHistogram
-            buckets={flow.leadHistogram.map((row) => ({
-              label: bucket(row.key),
-              count: row.count,
-            }))}
-            countLabel={tr("reports.flow.series.quests")}
-          />
-        </ReportsSection>
-      </div>
-
-      <ReportsSection
-        title={tr("reports.flow.aging.title")}
-        definition={tr("reports.flow.aging.definition")}
-        csv={{ filename: "aging-wip", rows: flow.aging }}
+        }
       >
-        {flow.aging.length === 0 ? (
-          empty
-        ) : (
-          <ul className="flex flex-col gap-1 text-sm">
-            {flow.aging.map((quest) => (
-              <li key={quest.shortId} className="flex items-center gap-3">
-                <button
-                  type="button"
-                  className={cn(
-                    textLinkUnderlineClassName,
-                    "hover:text-foreground min-w-0 flex-1 truncate text-left",
-                  )}
-                  onClick={() => openQuest(quest.shortId)}
-                >
-                  #{quest.shortId} {quest.title}
-                </button>
-                <span className="text-muted-foreground text-xs">
-                  {tr(`reports.flow.band.${quest.band}`)}
-                </span>
-                <span className="w-12 text-right tabular-nums">
-                  {Math.round(quest.ageDays)}d
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </ReportsSection>
-
-      <ReportsSection
-        title={tr("reports.flow.time.title")}
-        definition={tr("reports.flow.time.definition")}
-        csv={{ filename: "board-columns", rows: flow.columns }}
-      >
-        <ReportsKpiRow
-          kpis={[
-            {
-              label: tr("reports.flow.time.hold"),
-              definition: tr("reports.flow.time.hold.definition"),
-              value: duration(flow.hold.medianHours),
-              hint: tr("reports.flow.time.holdHint", {
-                args: [String(flow.hold.quests), duration(flow.hold.p85Hours)],
-              }),
-            },
-            ...flow.columns.map((column) => ({
-              label: column.column,
-              definition: tr("reports.flow.time.column.definition"),
-              value: duration(column.medianHours),
-              hint: tr("reports.overview.kpi.cycleTimeHint", {
-                args: [duration(column.p85Hours)],
-              }),
-            })),
+        <ReportsRanking
+          columns={[
+            { label: tr("reports.column.quests") },
+            { label: tr("reports.column.median") },
           ]}
+          rows={shares.map((row) => ({
+            key: row.key,
+            label: row.name,
+            weight: row.quests,
+            values: [count(row.quests), duration(row.minutes)],
+            fixed: !row.key,
+          }))}
+          {...pick(by === "release" ? "releaseId" : by)}
         />
-      </ReportsSection>
-
-      <ReportsSection
-        title={tr("reports.flow.sizes.title")}
-        definition={tr("reports.flow.sizes.definition")}
-        csv={{ filename: "cycle-by-size", rows: flow.sizes }}
+      </ReportsTile>
+      <ReportsTile
+        icon={ChartNoAxesColumn}
+        title={tr("reports.flow.spread")}
+        size="half"
+        csv={spread.map(({ x, ...row }) => ({ time: x, ...row }))}
+        legend={[
+          { label: tr("reports.column.quests"), color: "first" },
+          ...(compared
+            ? [{ label: beforeLabel, color: "muted" as const, dashed: true }]
+            : []),
+        ]}
       >
-        {flow.sizes.length === 0 ? (
-          empty
-        ) : (
-          <ReportsKpiRow
-            kpis={flow.sizes.map((row) => ({
-              label: tr(`reports.flow.size.${row.size}`),
-              definition: tr("reports.flow.size.definition"),
-              value: duration(row.medianHours),
-              hint: tr("reports.flow.size.hint", {
-                args: [String(row.quests), duration(row.p85Hours)],
-              }),
-            }))}
-          />
-        )}
-      </ReportsSection>
-
-      <ReportsSection
-        title={tr("reports.flow.estimates.title")}
-        definition={tr("reports.flow.estimates.definition")}
-        csv={{ filename: "estimates", rows: flow.estimates }}
-      >
-        {flow.estimates.length === 0 ? (
-          empty
-        ) : (
-          <ul className="flex flex-col gap-1 text-sm">
-            {flow.estimates.map((row) => (
-              <li key={row.shortId} className="flex items-center gap-3">
-                <button
-                  type="button"
-                  className={cn(
-                    textLinkUnderlineClassName,
-                    "hover:text-foreground min-w-0 flex-1 truncate text-left",
-                  )}
-                  onClick={() => openQuest(row.shortId)}
-                >
-                  #{row.shortId} {row.title}
-                </button>
-                <span className="text-muted-foreground text-xs tabular-nums">
-                  {tr(
-                    row.tracked
-                      ? "reports.flow.estimates.tracked"
-                      : "reports.flow.estimates.cycle",
-                    {
-                      args: [
-                        duration(row.estimateHours),
-                        duration(row.actualHours),
-                      ],
-                    },
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </ReportsSection>
-
-      <ReportsSection
-        title={tr("reports.flow.due.title")}
-        definition={tr("reports.flow.due.definition")}
-      >
-        {flow.dueDates.withDue === 0 ? (
-          empty
-        ) : (
-          <ReportsKpiRow
-            kpis={[
+        {spread.some((row) => row.quests || row.before) ? (
+          <ReportsBarChart
+            categories
+            label={tr("reports.flow.spread")}
+            data={spread}
+            series={[
               {
-                label: tr("reports.flow.due.rate"),
-                definition: tr("reports.flow.due.definition"),
-                value: `${Math.round((flow.dueDates.onTime / flow.dueDates.withDue) * 100)}%`,
-                hint: tr("reports.flow.due.hint", {
-                  args: [
-                    String(flow.dueDates.onTime),
-                    String(flow.dueDates.withDue),
-                  ],
-                }),
+                key: "quests",
+                label: tr("reports.column.quests"),
+                color: "first",
               },
             ]}
+            before={
+              compared ? { key: "before", label: beforeLabel } : undefined
+            }
+            format={count}
           />
+        ) : (
+          <ReportsEmpty text={tr("reports.empty.period")} />
         )}
-      </ReportsSection>
-    </>
+      </ReportsTile>
+      <ReportsTile
+        icon={List}
+        title={tr("reports.column.quests")}
+        size="half"
+        csv={flow.quests[list].map((quest) => ({
+          quest: quest.shortId,
+          title: quest.title,
+          minutes: Math.round(quest.minutes),
+        }))}
+        control={
+          <ReportsSwitch
+            label={tr("reports.column.quests")}
+            value={list}
+            onChange={setList}
+            options={[
+              { value: "inProgress", label: tr("reports.flow.list.inProgress") },
+              { value: "slowest", label: tr("reports.flow.list.slowest") },
+              { value: "toDo", label: tr("reports.flow.list.toDo") },
+            ]}
+          />
+        }
+      >
+        <ReportsRows
+          rows={rows}
+          all={{
+            route: "projectQuests",
+            query: {
+              status:
+                list === "inProgress"
+                  ? "in_progress"
+                  : list === "toDo"
+                    ? "todo"
+                    : "completed",
+              ...(props.url.area ? { area: props.url.area } : {}),
+              ...(props.url.tag ? { tag: props.url.tag } : {}),
+              ...(props.url.releaseId ? { release: props.url.releaseId } : {}),
+            },
+          }}
+        />
+      </ReportsTile>
+    </ReportsGrid>
   );
 };
 

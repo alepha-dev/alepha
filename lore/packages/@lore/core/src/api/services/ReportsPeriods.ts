@@ -28,9 +28,10 @@ export class ReportsPeriods {
    */
   resolve(query: ReportsQuery, earliest?: string): ReportsPeriod {
     const to = query.to ?? this.dt.nowISOString();
-    const fallback = this.dt.now().subtract(30, "day").toISOString();
+    const fallback = this.dt.now().subtract(29, "day").toISOString();
     const asked = query.from ?? earliest ?? fallback;
-    const from = Date.parse(asked) <= Date.parse(to) ? asked : to;
+    // A period is whole days: its first one is read, and compared, entire.
+    const from = `${(asked <= to ? asked : to).slice(0, 10)}T00:00:00.000Z`;
     const days = Math.max(
       Math.ceil((Date.parse(to) - Date.parse(from)) / DAY_MS),
       1,
@@ -52,6 +53,14 @@ export class ReportsPeriods {
           }
         : {}),
     };
+  }
+
+  /**
+   * The instant a day counted by the database stands at in a period: its
+   * start, which is inside whichever period holds any of it.
+   */
+  dayAt(date: string): string {
+    return `${date.slice(0, 10)}T00:00:00.000Z`;
   }
 
   /**
@@ -132,19 +141,30 @@ export class ReportsPeriods {
   }
 
   /**
-   * How many rows were there at the end of each bucket: what was open when the
-   * axis starts, plus what opened, minus what closed.
+   * Rows the database counted by day, summed on the axis.
+   */
+  days(
+    period: ReportsPeriod,
+    days: readonly ReportsDayCount[],
+  ): ReportsPoint[] {
+    return this.series(period, days, (row) => this.dayAt(row.date), sum);
+  }
+
+  /**
+   * How many there were at the end of each point: everything opened before it,
+   * less everything closed. Both lists start at the very first day.
    */
   standing(
     period: ReportsPeriod,
-    atStart: number,
-    opened: readonly string[],
-    closed: readonly string[],
+    opened: readonly ReportsDayCount[],
+    closed: readonly ReportsDayCount[],
   ): ReportsPoint[] {
-    const inOf = this.series(period, opened, (at) => at);
-    const outOf = this.series(period, closed, (at) => at);
-    let standing = atStart;
-    return inOf.map((point, index) => {
+    const start = period.from.slice(0, 10);
+    const early = (days: readonly ReportsDayCount[]) =>
+      sum(days.filter((row) => row.date < start));
+    const outOf = this.days(period, closed);
+    let standing = early(opened) - early(closed);
+    return this.days(period, opened).map((point, index) => {
       standing += (point.value ?? 0) - (outOf[index]?.value ?? 0);
       return { date: point.date, value: standing };
     });
@@ -190,6 +210,24 @@ export class ReportsPeriods {
 
   p85(values: readonly number[]): number | undefined {
     return values.length ? this.stats.percentile(values, 85) : undefined;
+  }
+
+  /**
+   * How many values fall in each bucket of a distribution, by its upper edge.
+   * The last edge is open.
+   */
+  spread<K extends string>(
+    edges: ReadonlyArray<readonly [key: K, under: number]>,
+    values: readonly number[],
+  ): Array<{ key: K; count: number }> {
+    const counts = new Map<K, number>(edges.map(([key]) => [key, 0]));
+    for (const value of values) {
+      const edge = edges.find(([, under]) => value < under) ?? edges.at(-1);
+      if (edge) {
+        counts.set(edge[0], (counts.get(edge[0]) ?? 0) + 1);
+      }
+    }
+    return [...counts.entries()].map(([key, count]) => ({ key, count }));
   }
 
   /**
@@ -242,6 +280,17 @@ export class ReportsPeriods {
 const DAY_MS = 86_400_000;
 
 const count = (rows: readonly unknown[]): number => rows.length;
+
+const sum = (days: readonly ReportsDayCount[]): number =>
+  days.reduce((total, row) => total + Number(row.count), 0);
+
+/**
+ * How many rows a UTC day holds, as `GROUP BY` answers it.
+ */
+export interface ReportsDayCount {
+  date: string;
+  count: number;
+}
 
 export type ReportsRowDate<T> = (row: T) => string | undefined;
 

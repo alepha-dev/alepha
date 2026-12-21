@@ -1,6 +1,5 @@
 import { $ownsProject, ProjectReportRegistry } from "@lore/core/api";
 import {
-  reportsBacklogSchema,
   reportsFlowSchema,
   reportsPlanningSchema,
   reportsQuerySchema,
@@ -11,7 +10,6 @@ import { $inject, z } from "alepha";
 import { $action } from "alepha/server";
 import { $etag } from "alepha/server/etag";
 
-import { ProjectBacklogReportService } from "../services/ProjectBacklogReportService.ts";
 import { ProjectFlowReportService } from "../services/ProjectFlowReportService.ts";
 import { ProjectPlanningReportService } from "../services/ProjectPlanningReportService.ts";
 import { ProjectSupportReportService } from "../services/ProjectSupportReportService.ts";
@@ -26,7 +24,6 @@ import { ProjectTeamReportService } from "../services/ProjectTeamReportService.t
  */
 export class ProjectReportsController {
   protected readonly flow = $inject(ProjectFlowReportService);
-  protected readonly backlog = $inject(ProjectBacklogReportService);
   protected readonly planning = $inject(ProjectPlanningReportService);
   protected readonly support = $inject(ProjectSupportReportService);
   protected readonly team = $inject(ProjectTeamReportService);
@@ -35,7 +32,6 @@ export class ProjectReportsController {
   constructor() {
     const { sections } = this;
     sections.register("flow", (id, query) => this.flow.report(id, query));
-    sections.register("backlog", (id, query) => this.backlog.report(id, query));
     sections.register("planning", (id, query) =>
       this.planning.report(id, query),
     );
@@ -44,7 +40,7 @@ export class ProjectReportsController {
   }
 
   /**
-   * Reports "Flow" tab: how work moved through the period (#Q3000).
+   * Reports "Flow" tab: how fast work moves, and the open quests (#Q5974).
    */
   getReportsFlow = $action({
     path: "/getReportsFlow/:id",
@@ -63,28 +59,6 @@ export class ProjectReportsController {
       response: reportsFlowSchema,
     },
     handler: ({ params, query }) => this.flow.report(params.id, query),
-  });
-
-  /**
-   * Reports "Backlog" tab: the open work as it stands (#Q3002).
-   */
-  getReportsBacklog = $action({
-    path: "/getReportsBacklog/:id",
-    method: "GET",
-    use: [
-      $etag({
-        control: { private: true, maxAge: 60, staleWhileRevalidate: 300 },
-      }),
-      $ownsProject({ requires: "stats:read", param: "id" }),
-    ],
-    schema: {
-      params: z.object({
-        id: z.integer(),
-      }),
-      query: reportsQuerySchema,
-      response: reportsBacklogSchema,
-    },
-    handler: ({ params, query }) => this.backlog.report(params.id, query),
   });
 
   /**

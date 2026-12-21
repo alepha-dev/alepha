@@ -59,7 +59,7 @@ const ReportsEpicTimeline = (props: ReportsEpicTimelineProps) => {
               />
             </div>
             <span className="text-muted-foreground text-right tabular-nums">
-              {tr("reports.backlog.days", {
+              {tr("reports.unit.d", {
                 args: [String(Math.round(epic.daysInProgress))],
               })}
             </span>

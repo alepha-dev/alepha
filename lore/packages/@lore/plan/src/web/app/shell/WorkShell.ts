@@ -460,30 +460,23 @@ export class WorkShell {
       useLine: useAuthoredQuestsDeletionLine,
     });
 
-    // Overview and Quests are derived from quests, so they belong to Work.
-    // Members is too (completed quests per member), but it needs no switch:
-    // the leaderboard exists for every project that has members.
-    const workFilters = [
-      "area",
-      "epicId",
-      "releaseId",
-      "tag",
-      "priority",
-      "memberId",
-    ] as const;
     this.reports.register({
       route: "reportsFlow",
       labelKey: "project.reports.nav.flow",
       order: 8,
       needs: "plan",
-      filters: ["period", "grain", "compare", ...workFilters],
-    });
-    this.reports.register({
-      route: "reportsBacklog",
-      labelKey: "project.reports.nav.backlog",
-      order: 9,
-      needs: "plan",
-      filters: ["period", ...workFilters],
+      filters: [
+        "period",
+        "compare",
+        "area",
+        "releaseId",
+        "priority",
+        "size",
+        "tag",
+        "epicId",
+        "memberId",
+      ],
+      shown: ["area", "releaseId"],
     });
     this.reports.register({
       route: "reportsPlanning",

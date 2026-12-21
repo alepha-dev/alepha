@@ -1,129 +1,99 @@
 import { type Infer, z } from "alepha";
 
-import { reportsPeriodFiguresSchema } from "./reportsSchemas.ts";
-
-const questRef = {
-  shortId: z.integer(),
-  title: z.string(),
-};
-
-const histogram = z.array(
-  z.object({
-    /**
-     * The bucket, a stable code the locale names:
-     * `reports.flow.bucket.<key>`.
-     */
-    key: z.text(),
-    count: z.integer(),
-  }),
-);
+import {
+  reportsFigureSchema,
+  reportsPeriodSchema,
+  reportsPointSchema,
+} from "./reportsFigureSchema.ts";
 
 /**
- * The Reports Flow tab (#Q3000): how work moved through the period.
+ * One line of "Completed by". `key` is the value the matching filter takes, and
+ * empty for the quests that have none.
+ */
+const share = z.object({
+  key: z.text(),
+  /**
+   * What it is called, when that is not `key`: a release's tag for its id.
+   */
+  label: z.text().optional(),
+  quests: z.integer(),
+  /**
+   * Minutes from accepted to done, the median.
+   */
+  minutes: z.number().optional(),
+});
+
+const quest = z.object({
+  shortId: z.integer(),
+  title: z.string(),
+  priority: z.text(),
+  size: z.integer(),
+  /**
+   * In progress or to do: how long it has been. Done: from accepted to done.
+   */
+  minutes: z.number(),
+  /**
+   * What an open quest in progress waits on.
+   */
+  state: z.enum(["held", "review", "landing"]).optional(),
+});
+
+/**
+ * The Reports Flow tab (#Q5974): how fast work moves, what it is made of, and
+ * the quests behind it. Every duration is in minutes, hold time taken out.
  */
 export const reportsFlowSchema = z.object({
-  period: reportsPeriodFiguresSchema,
-  previous: reportsPeriodFiguresSchema.optional(),
-  wip: z.integer(),
-  grain: z.enum(["day", "week", "month"]),
+  period: reportsPeriodSchema,
+  completed: reportsFigureSchema,
+  created: z.array(reportsPointSchema),
   /**
-   * Per grain: created, completed, the rolling median of completed over the
-   * last four points, and the net growth of the backlog.
+   * Accepted to done, the median.
    */
-  throughput: z.array(
-    z.object({
-      date: z.string(),
-      created: z.integer(),
-      completed: z.integer(),
-      rollingMedian: z.number(),
-      net: z.integer(),
-    }),
-  ),
+  cycle: reportsFigureSchema,
+  cycleP85: z.number().optional(),
   /**
-   * Quests in each state, at the end of each grain. `exact` says the point is
-   * a nightly snapshot rather than a reconstruction. `draft` is 0 on a
-   * snapshot taken before drafts were counted.
+   * Created, or ready for a quest that was a draft, to done: what whoever
+   * asked for it waited.
    */
-  cumulative: z.array(
-    z.object({
-      date: z.string(),
-      draft: z.integer(),
-      todo: z.integer(),
-      inProgress: z.integer(),
-      onHold: z.integer(),
-      done: z.integer(),
-      exact: z.boolean(),
-    }),
-  ),
+  lead: reportsFigureSchema,
+  leadP85: z.number().optional(),
   /**
-   * One dot per completed quest, newest 500.
+   * The open quests now, and how many there were at the end of each point.
    */
-  scatter: z.array(
-    z.object({
-      ...questRef,
-      date: z.string(),
-      hours: z.number(),
-    }),
-  ),
-  cycleP50Hours: z.number(),
-  cycleP85Hours: z.number(),
-  leadP50Hours: z.number(),
-  leadP85Hours: z.number(),
-  cycleHistogram: histogram,
-  leadHistogram: histogram,
-  /**
-   * The oldest quests in progress, held ones left out, against the percentile
-   * bands of what got completed.
-   */
-  aging: z.array(
-    z.object({
-      ...questRef,
-      ageDays: z.number(),
-      band: z.enum(["under_p50", "under_p85", "over_p85"]),
-    }),
-  ),
-  hold: z.object({
-    quests: z.integer(),
-    medianHours: z.number(),
-    p85Hours: z.number(),
+  open: reportsFigureSchema,
+  inProgress: z.integer(),
+  toDo: z.integer(),
+  by: z.object({
+    area: z.array(share),
+    release: z.array(share),
+    priority: z.array(share),
+    size: z.array(share),
+    tag: z.array(share),
   }),
-  columns: z.array(
+  /**
+   * How the times from accepted to done spread. `key` is a stable code the
+   * locale names: `reports.spread.<key>`.
+   */
+  spread: z.array(
     z.object({
-      column: z.string(),
+      key: z.text(),
       quests: z.integer(),
-      medianHours: z.number(),
-      p85Hours: z.number(),
+      before: z.integer().optional(),
     }),
   ),
-  /**
-   * Cycle time per t-shirt size, smallest first (#Q3001).
-   */
-  sizes: z.array(
-    z.object({
-      size: z.integer(),
-      quests: z.integer(),
-      medianHours: z.number(),
-      p85Hours: z.number(),
-    }),
-  ),
-  /**
-   * The estimate against what it took, for the quests that have one. Actual
-   * is the time tracked on the quest's timer, or its cycle time without one.
-   */
-  estimates: z.array(
-    z.object({
-      ...questRef,
-      estimateHours: z.number(),
-      actualHours: z.number(),
-      tracked: z.boolean(),
-    }),
-  ),
-  /**
-   * Quests completed in the period that had a deadline, and how many met it.
-   */
-  dueDates: z.object({
-    withDue: z.integer(),
-    onTime: z.integer(),
+  quests: z.object({
+    /**
+     * The oldest first.
+     */
+    inProgress: z.array(quest),
+    /**
+     * Completed in the period, the slowest first.
+     */
+    slowest: z.array(quest),
+    /**
+     * The oldest first.
+     */
+    toDo: z.array(quest),
   }),
 });
 

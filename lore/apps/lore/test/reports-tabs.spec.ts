@@ -39,7 +39,7 @@ const registry = (() => {
 describe("reportsTabs", () => {
   it("declares the filters of each tab, and honours none on an unknown tab", () => {
     expect(registry.honours("reportsFlow")).toContain("area");
-    expect(registry.honours("reportsBacklog")).not.toContain("grain");
+    expect(registry.honours("reportsFlow")).not.toContain("branch");
     expect(registry.honours("reportsQuality")).toContain("branch");
     expect(registry.honours("reportsDelivery")).not.toContain("branch");
     expect(registry.honours("nowhere")).toEqual([]);
@@ -63,7 +63,6 @@ describe("reportsTabs", () => {
     expect(names(["plan"])).toEqual([
       "reportsSummary",
       "reportsFlow",
-      "reportsBacklog",
       "reportsPlanning",
       "reportsSupport",
       "reportsTeam",
