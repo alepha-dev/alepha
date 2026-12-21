@@ -32,7 +32,7 @@ const PromptTriggerDialog = (props: PromptTriggerDialogProps) => {
 
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent className="sm:max-w-lg" data-testid="prompt-trigger">
+      <DialogContent className="sm:max-w-2xl" data-testid="prompt-trigger">
         <DialogHeader>
           <DialogTitle>
             {tr("prompts.trigger.title", { args: [props.prompt.title] })}

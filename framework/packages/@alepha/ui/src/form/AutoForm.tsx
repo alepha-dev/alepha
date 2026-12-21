@@ -8,7 +8,11 @@ import { type FormModel, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { type ReactNode, useEffect, useMemo } from "react";
 
-import type { ButtonIntent, ButtonVariant } from "../core/Button.tsx";
+import type {
+  ButtonIntent,
+  ButtonProps,
+  ButtonVariant,
+} from "../core/Button.tsx";
 import {
   Card,
   CardContent,
@@ -87,6 +91,12 @@ export interface AutoFormProps<T extends ZObject> {
    * Submit button label.
    */
   submitLabel?: string;
+  /**
+   * Extra props for the submit button. `disabled` closes it alone, where the
+   * form's own `disabled` closes every control: for a form that may not be
+   * saved yet, but whose fields are what makes it savable.
+   */
+  submitProps?: AutoFormSubmitProps;
   /**
    * Hide built-in submit button.
    */
@@ -355,6 +365,7 @@ export const AutoForm = <T extends ZObject>(props: AutoFormProps<T>) => {
     disabled: props.disabled,
     disabledIfPristine: props.disabledIfPristine,
     submitLabel: props.submitLabel,
+    submitProps: props.submitProps,
     noSubmit: props.noSubmit,
     onCancel: props.onCancel,
     skipReset: props.skipReset,
@@ -539,6 +550,15 @@ export interface AutoFormGroup {
     string | (Partial<Omit<ControlProps, "input">> & { name: string })
   >;
 }
+
+/**
+ * What a form may set on its submit button: never its type, its label
+ * (`submitLabel`) or its spinner, which follow the form.
+ */
+export type AutoFormSubmitProps = Omit<
+  ButtonProps,
+  "type" | "loading" | "children"
+> & { "data-testid"?: string };
 
 export interface AutoFormAction {
   label: string;

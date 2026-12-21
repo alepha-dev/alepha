@@ -297,7 +297,7 @@ All four are exported from `alepha/react/form`.
 
 ## With `@alepha/ui`
 
-Raw `<input {...props}>` is the bare layer. In an application using `@alepha/ui`, render each field with `Control` from `@alepha/ui/form`, which picks the widget from the schema (select, date, date range, number, upload, ...) and shows the label, description and field error. Flags force a variant (`<Control input={form.input.status} select />`). `AutoForm` renders a whole form from the schema.
+Raw `<input {...props}>` is the bare layer. In an application using `@alepha/ui`, render each field with `Control` from `@alepha/ui/form`, which picks the widget from the schema (select, date, date range, number, upload, ...) and shows the label, description and field error. Flags force a variant (`<Control input={form.input.status} select />`). `AutoForm` renders a whole form from the schema; its `submitProps` disable or tag the submit button alone (`<AutoForm form={form} submitProps={{ disabled: !ready }} />`).
 
 A date or datetime field takes `min` and `max` (a `Date` or an ISO string, `YYYY-MM-DD` read as a local date): the days outside them are disabled in the calendar, a time beyond a bound on its day is moved back to it, and the calendar's months stop at the bounds (`<Control input={form.input.startsAt} min={new Date()} />`).
 

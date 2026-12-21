@@ -8,7 +8,7 @@ import { useI18n } from "alepha/react/i18n";
 import { X } from "lucide-react";
 
 import { Button } from "../core/Button.tsx";
-import type { AutoFormAction } from "./AutoForm.tsx";
+import type { AutoFormAction, AutoFormSubmitProps } from "./AutoForm.tsx";
 import { AutoFormErrorPopover } from "./AutoFormErrorPopover.tsx";
 import { iconFor } from "./iconHint.tsx";
 
@@ -19,6 +19,7 @@ export interface AutoFormBottomBarProps {
   disabled?: boolean;
   disabledIfPristine?: boolean;
   submitLabel?: string;
+  submitProps?: AutoFormSubmitProps;
   noSubmit?: boolean;
   onCancel?: () => void;
   skipReset?: boolean;
@@ -97,10 +98,13 @@ export const AutoFormBottomBar = (props: AutoFormBottomBarProps) => {
         <AutoFormErrorPopover form={props.form} />
         {!props.noSubmit && (
           <Button
+            {...props.submitProps}
             type="submit"
             loading={props.loading}
             disabled={
-              props.disabled || (props.disabledIfPristine && !props.dirty)
+              props.disabled ||
+              props.submitProps?.disabled ||
+              (props.disabledIfPristine && !props.dirty)
             }
           >
             {props.submitLabel ?? tr("autoForm.save", { default: "Save" })}

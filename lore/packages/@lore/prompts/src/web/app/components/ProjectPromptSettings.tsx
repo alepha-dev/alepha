@@ -1,6 +1,10 @@
-import { CardContent, Switch } from "@alepha/ui";
+import { Switch } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
+import {
+  SettingsHeading,
+  SettingsRow,
+  SettingsSection,
+} from "@alepha/ui/settings";
 import { agentSpecOf, type PromptResource } from "@lore/core/schemas";
 import { AgentQuotaBar, useAgentRunDefaults } from "@lore/core/web";
 import { z } from "alepha";
@@ -541,44 +545,45 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
           />
         </SettingsRow>
       </SettingsSection>
-      <SettingsSection
-        title={tr("prompts.table.trigger")}
-        description={tr("prompts.trigger.description")}
+      <div
+        className="flex flex-col gap-3"
+        data-testid="prompt-settings-trigger"
       >
+        <SettingsHeading
+          title={tr("prompts.table.trigger")}
+          description={tr("prompts.trigger.description")}
+        />
         {triggered && (
-          <SettingsRow
-            label={tr(
-              prompt.enabled
-                ? "prompts.trigger.enabled"
-                : "prompts.trigger.disabled",
-            )}
-            description={tr("prompts.trigger.switch.description")}
-          >
-            <Switch
-              checked={prompt.enabled}
-              disabled={props.busy}
-              onCheckedChange={(value) => props.onSwitch(value)}
-              aria-label={tr(
+          <SettingsSection>
+            <SettingsRow
+              label={tr(
                 prompt.enabled
-                  ? "prompts.trigger.disable"
-                  : "prompts.trigger.enable",
+                  ? "prompts.trigger.enabled"
+                  : "prompts.trigger.disabled",
               )}
-              data-testid="prompt-page-switch"
-            />
-          </SettingsRow>
+              description={tr("prompts.trigger.switch.description")}
+            >
+              <Switch
+                checked={prompt.enabled}
+                disabled={props.busy}
+                onCheckedChange={(value) => props.onSwitch(value)}
+                aria-label={tr(
+                  prompt.enabled
+                    ? "prompts.trigger.disable"
+                    : "prompts.trigger.enable",
+                )}
+                data-testid="prompt-page-switch"
+              />
+            </SettingsRow>
+          </SettingsSection>
         )}
-        <CardContent
-          className="px-4 py-4"
-          data-testid="prompt-settings-trigger"
-        >
-          <PromptTriggerForm
-            projectId={props.projectId}
-            prompt={prompt}
-            disabled={props.busy}
-            onSaved={props.onTriggerSaved}
-          />
-        </CardContent>
-      </SettingsSection>
+        <PromptTriggerForm
+          projectId={props.projectId}
+          prompt={prompt}
+          disabled={props.busy}
+          onSaved={props.onTriggerSaved}
+        />
+      </div>
     </div>
   );
 };

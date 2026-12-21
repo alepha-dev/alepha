@@ -1,5 +1,4 @@
-import { Button } from "@alepha/ui";
-import { Control } from "@alepha/ui/form";
+import { AutoForm, type AutoFormGroup } from "@alepha/ui/form";
 import type { ProjectEventController } from "@lore/core/api";
 import {
   PROMPT_CHECKS,
@@ -14,7 +13,6 @@ import { useI18n } from "alepha/react/i18n";
 import { useRef } from "react";
 
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
-import PromptArgSelect from "./PromptArgSelect.tsx";
 import {
   PROMPT_ON_SCHEDULES,
   PROMPT_ON_WHENS,
@@ -172,7 +170,6 @@ const PromptTriggerForm = (props: PromptTriggerFormProps) => {
     },
     [prompt.name, held, argsKey],
   );
-  const input = form.input as Record<string, never>;
   const values = useFormValues(form);
   const when = (values.when as PromptOnFields["when"] | undefined) ?? on.when;
   const schedule =
@@ -240,170 +237,153 @@ const PromptTriggerForm = (props: PromptTriggerFormProps) => {
   const missingEvents = evented && picked.length === 0;
   const weekdays = [...PROMPT_WEEKDAYS.slice(1), PROMPT_WEEKDAYS[0]];
 
-  return (
-    <form
-      {...form.props}
-      className="flex flex-col gap-4"
-      data-testid="prompt-trigger-form"
-    >
-      <Control
-        select
-        input={input.when}
-        label={tr("prompts.trigger.on")}
-        disabled={busy}
-        triggerClassName="w-full sm:w-72"
-        inputProps={{ "data-testid": "prompt-trigger-when" }}
-        items={PROMPT_ON_WHENS.map((it) => ({
+  const width = "w-full sm:w-64";
+  // What shows follows the picks: the list is built on each render, with one
+  // select per arg of the prompt, whose options the server gives.
+  const fields: AutoFormGroup["fields"] = [
+    {
+      name: "when",
+      select: true,
+      label: tr("prompts.trigger.on"),
+      triggerClassName: width,
+      inputProps: { "data-testid": "prompt-trigger-when" },
+      items: PROMPT_ON_WHENS.map((it) => ({
+        value: it,
+        label: tr(`prompts.trigger.when.${it}`),
+      })),
+    },
+  ];
+  if (when === "text") {
+    fields.push({
+      name: "raw",
+      label: tr("prompts.trigger.raw"),
+      description: tr("prompts.trigger.on.description"),
+      inputProps: { "data-testid": "prompt-trigger-raw" },
+    });
+  }
+  if (evented) {
+    fields.push({
+      name: "events",
+      label: tr("prompts.trigger.events"),
+      description: missingEvents
+        ? tr("prompts.trigger.events.required")
+        : tr("prompts.trigger.events.description"),
+      disabled: catalog.loading,
+      items: eventItems,
+      triggerClassName: width,
+      clearLabel: tr("prompts.trigger.events.none"),
+      maxTriggerLength: 30,
+      countLabel: (count) =>
+        tr("prompts.trigger.events.count", { args: [String(count)] }),
+      inputProps: { "data-testid": "prompt-trigger-events" },
+    });
+  }
+  if (scheduled) {
+    fields.push({
+      name: "schedule",
+      select: true,
+      label: tr("prompts.trigger.schedule"),
+      description: tr("prompts.trigger.schedule.description"),
+      triggerClassName: width,
+      inputProps: { "data-testid": "prompt-trigger-schedule" },
+      items: PROMPT_ON_SCHEDULES.map((it) => ({
+        value: it,
+        label: tr(`prompts.trigger.schedule.${it}`),
+      })),
+    });
+    if (schedule === "weekly") {
+      fields.push({
+        name: "weekday",
+        select: true,
+        label: tr("prompts.trigger.weekday"),
+        triggerClassName: width,
+        inputProps: { "data-testid": "prompt-trigger-weekday" },
+        items: weekdays.map((it) => ({
           value: it,
-          label: tr(`prompts.trigger.when.${it}`),
-        }))}
+          label: tr(`prompts.weekday.${it}`),
+        })),
+      });
+    }
+    if (schedule === "daily" || schedule === "weekly") {
+      fields.push({
+        name: "hour",
+        select: true,
+        label: tr("prompts.trigger.hour"),
+        triggerClassName: width,
+        inputProps: { "data-testid": "prompt-trigger-hour" },
+        items: Array.from({ length: 24 }, (_, hour) => ({
+          value: String(hour),
+          label: tr("prompts.trigger.hour.value", {
+            args: [String(hour).padStart(2, "0")],
+          }),
+        })),
+      });
+    }
+  }
+  if (triggered) {
+    fields.push(
+      {
+        name: "check",
+        label: tr("prompts.trigger.check"),
+        checkboxes: true,
+        inputProps: { "data-testid": "prompt-trigger-check" },
+        items: PROMPT_CHECKS.map((check) => ({
+          value: check,
+          label: tr(`prompts.check.${check}`),
+        })),
+      },
+      ...prompt.args.map((arg) => ({
+        name: `arg_${arg.name}`,
+        select: true,
+        label: tr("prompts.trigger.argValue", {
+          args: [tr(`prompts.arg.${arg.type}`)],
+        }),
+        triggerClassName: width,
+        items: options.data?.[arg.name] ?? [],
+        disabled: options.loading,
+      })),
+      {
+        name: "maxRunsPerHour",
+        label: tr("prompts.trigger.perHour"),
+        number: true,
+      },
+      {
+        name: "maxRunsPerDay",
+        label: tr("prompts.trigger.perDay"),
+        number: true,
+      },
+    );
+    if (evented || when === "text") {
+      fields.push({
+        name: "settleSeconds",
+        label: tr("prompts.trigger.settle"),
+        description: tr("prompts.trigger.settle.description"),
+        number: true,
+      });
+    }
+  }
+
+  return (
+    <div
+      data-testid="prompt-trigger-form"
+      // A browser sizes a number input by its `max`: one width for them all.
+      className="sm:[&_input[type=number]]:w-28"
+    >
+      <AutoForm
+        form={form}
+        layout="row"
+        groups={[{ fields }]}
+        requiredMarker={false}
+        disabled={busy}
+        skipReset
+        onCancel={props.onCancel}
+        submitLabel={tr("prompts.save")}
+        submitProps={{
+          disabled: missingEvents,
+          "data-testid": "prompt-trigger-save",
+        }}
       />
-      {when === "text" && (
-        <Control
-          input={input.raw}
-          label={tr("prompts.trigger.raw")}
-          description={tr("prompts.trigger.on.description")}
-          disabled={busy}
-          inputProps={{ "data-testid": "prompt-trigger-raw" }}
-        />
-      )}
-      {evented && (
-        <Control
-          input={input.events}
-          label={tr("prompts.trigger.events")}
-          description={
-            missingEvents
-              ? tr("prompts.trigger.events.required")
-              : tr("prompts.trigger.events.description")
-          }
-          disabled={busy || catalog.loading}
-          items={eventItems}
-          clearLabel={tr("prompts.trigger.events.none")}
-          maxTriggerLength={60}
-          countLabel={(count) =>
-            tr("prompts.trigger.events.count", { args: [String(count)] })
-          }
-          inputProps={{ "data-testid": "prompt-trigger-events" }}
-        />
-      )}
-      {scheduled && (
-        <div className="flex flex-col gap-1">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Control
-              select
-              input={input.schedule}
-              label={tr("prompts.trigger.schedule")}
-              disabled={busy}
-              inputProps={{ "data-testid": "prompt-trigger-schedule" }}
-              items={PROMPT_ON_SCHEDULES.map((it) => ({
-                value: it,
-                label: tr(`prompts.trigger.schedule.${it}`),
-              }))}
-            />
-            {schedule === "weekly" && (
-              <Control
-                select
-                input={input.weekday}
-                label={tr("prompts.trigger.weekday")}
-                disabled={busy}
-                inputProps={{ "data-testid": "prompt-trigger-weekday" }}
-                items={weekdays.map((it) => ({
-                  value: it,
-                  label: tr(`prompts.weekday.${it}`),
-                }))}
-              />
-            )}
-            {(schedule === "daily" || schedule === "weekly") && (
-              <Control
-                select
-                input={input.hour}
-                label={tr("prompts.trigger.hour")}
-                disabled={busy}
-                inputProps={{ "data-testid": "prompt-trigger-hour" }}
-                items={Array.from({ length: 24 }, (_, hour) => ({
-                  value: String(hour),
-                  label: tr("prompts.trigger.hour.value", {
-                    args: [String(hour).padStart(2, "0")],
-                  }),
-                }))}
-              />
-            )}
-          </div>
-          <span className="text-muted-foreground text-xs">
-            {tr("prompts.trigger.schedule.description")}
-          </span>
-        </div>
-      )}
-      {triggered && (
-        <>
-          <Control
-            input={input.check}
-            label={tr("prompts.trigger.check")}
-            checkboxes
-            disabled={busy}
-            inputProps={{ "data-testid": "prompt-trigger-check" }}
-            items={PROMPT_CHECKS.map((check) => ({
-              value: check,
-              label: tr(`prompts.check.${check}`),
-            }))}
-          />
-          {prompt.args.map((arg) => (
-            <PromptArgSelect
-              key={arg.name}
-              input={input[`arg_${arg.name}`]}
-              label={tr("prompts.trigger.argValue", {
-                args: [tr(`prompts.arg.${arg.type}`)],
-              })}
-              items={options.data?.[arg.name] ?? []}
-              disabled={busy || options.loading}
-            />
-          ))}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Control
-              input={input.maxRunsPerHour}
-              label={tr("prompts.trigger.perHour")}
-              number
-              disabled={busy}
-            />
-            <Control
-              input={input.maxRunsPerDay}
-              label={tr("prompts.trigger.perDay")}
-              number
-              disabled={busy}
-            />
-          </div>
-          {(evented || when === "text") && (
-            <Control
-              input={input.settleSeconds}
-              label={tr("prompts.trigger.settle")}
-              description={tr("prompts.trigger.settle.description")}
-              number
-              disabled={busy}
-            />
-          )}
-        </>
-      )}
-      <div className="flex justify-end gap-2">
-        {props.onCancel && (
-          <Button
-            type="button"
-            variant="outlined"
-            onClick={props.onCancel}
-            disabled={save.loading}
-          >
-            {tr("prompts.cancel")}
-          </Button>
-        )}
-        <Button
-          type="submit"
-          loading={save.loading}
-          disabled={busy || missingEvents}
-          data-testid="prompt-trigger-save"
-        >
-          {tr("prompts.save")}
-        </Button>
-      </div>
-    </form>
+    </div>
   );
 };
 

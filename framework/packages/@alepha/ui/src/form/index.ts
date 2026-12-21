@@ -26,6 +26,7 @@ export {
   type AutoFormAction,
   type AutoFormGroup,
   type AutoFormProps,
+  type AutoFormSubmitProps,
 } from "./AutoForm.tsx";
 export {
   Control,

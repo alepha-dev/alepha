@@ -66,6 +66,29 @@ describe("AutoForm settings-card layout", () => {
     );
   });
 
+  it("closes the submit button alone through submitProps, the fields staying open", async () => {
+    const alepha = await start();
+    mount(
+      alepha,
+      <Probe
+        layout="row"
+        groups={[{ fields: ["username"] }]}
+        submitProps={{ disabled: true, "data-testid": "probe-save" }}
+      />,
+    );
+
+    const submit = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Save",
+    });
+    expect(submit).toBe(screen.getByTestId("probe-save"));
+    expect(submit.type).toBe("submit");
+    expect(submit.disabled).toBe(true);
+    expect(
+      screen.getByRole<HTMLInputElement>("textbox", { name: "Username" })
+        .disabled,
+    ).toBe(false);
+  });
+
   it("gives the action row the same padding as a field row", async () => {
     const alepha = await start();
     const { container } = mount(
