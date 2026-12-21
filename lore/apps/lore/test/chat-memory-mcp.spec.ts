@@ -175,8 +175,9 @@ describe("memory_update MCP tool (#Q4897)", () => {
 
     // Visible in tools/list for Jarvis (alongside declared `quest_list`).
     const jarvisTools = await listTools(jarvisToken);
-    // `chat_attachment_get` is every chat's (#Q5160).
+    // `chat_attachment_get` is every chat's (#Q5160), `card_show` too (#E249).
     expect(jarvisTools.sort()).toEqual([
+      "card_show",
       "chat_attachment_get",
       "memory_update",
       "quest_list",

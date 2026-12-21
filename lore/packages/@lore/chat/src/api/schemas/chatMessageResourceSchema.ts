@@ -5,6 +5,7 @@ import {
 } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
+import { storedCardSchema } from "../../schemas/cards/storedCardSchema.ts";
 import { chatMessageWakeSchema } from "./chatMessageWakeSchema.ts";
 
 /**
@@ -106,6 +107,11 @@ export const chatMessageResourceSchema = z.object({
         .optional(),
     })
     .optional(),
+  /**
+   * The cards a bot showed with its answer (#E249), as stored: a reader
+   * narrows each with `CardFormat.narrow`.
+   */
+  cards: z.array(storedCardSchema).optional(),
   attachments: z.array(
     z.object({
       id: z.uuid(),

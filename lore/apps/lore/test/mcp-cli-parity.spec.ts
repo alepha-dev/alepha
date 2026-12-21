@@ -87,6 +87,8 @@ const JOB_KEY_ONLY: Record<string, string> = {
     "Bot job-key only; members edit a bot's memory folio directly via `lore folio update`.",
   ci_run:
     "Active ak_lorejob_* write-lane job key only (#E231, #Q5509); spawns/promotes a child CI run inside the parent job's write slot. Members use `lore ci dispatch`.",
+  card_show:
+    "A chat session's key only (#E249): it shows a card under the bot's running answer, which no CLI caller has.",
   ask: "A write job's key only (#Q5764): it pauses the job's run on a member's answer, which a member gives on the Ask card in Lore Agents.",
 };
 

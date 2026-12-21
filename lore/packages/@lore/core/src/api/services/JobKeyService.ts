@@ -373,7 +373,7 @@ export class JobKeyService {
    * Filters `tools/list` per caller (#Q4895): a chat job key sees only the
    * tools permitted by `ChatToolPolicy` and `allowedTools` (plus
    * `memory_update` for project agents); non-chat callers never see
-   * `memory_update` (#Q4897). `onToolCall` remains the authoritative guard.
+   * `memory_update` (#Q4897) nor `card_show` (#E249). `onToolCall` remains the authoritative guard.
    */
   protected readonly onToolsList = $hook({
     on: "mcp:tool:list:before",
@@ -397,6 +397,8 @@ export class JobKeyService {
       payload.tools = payload.tools.filter(
         (tool) =>
           tool.name !== ChatToolPolicy.MEMORY_TOOL &&
+          // A card goes under a chat answer, which no other caller has (#E249).
+          tool.name !== ChatToolPolicy.CARD_TOOL &&
           // A job-mode bot's declared tools (#E240) narrow its job's list.
           (!key?.allowedTools?.length ||
             tool.name === ChatToolPolicy.ATTACHMENT_TOOL ||
@@ -534,10 +536,14 @@ export class JobKeyService {
         key.allowedTools?.length &&
         name !== ChatToolPolicy.MEMORY_TOOL &&
         name !== ChatToolPolicy.ATTACHMENT_TOOL &&
+        name !== ChatToolPolicy.CARD_TOOL &&
         !key.allowedTools.includes(name)
       ) {
         throw new ForbiddenError(`Tool '${name}' is not enabled for this bot`);
       }
+    } else if (name === ChatToolPolicy.CARD_TOOL) {
+      // A card goes under a chat answer, which no other job has (#E249).
+      throw new ForbiddenError("card_show is only available in a chat session");
     } else if (
       key.allowedTools?.length &&
       name !== ChatToolPolicy.ATTACHMENT_TOOL &&

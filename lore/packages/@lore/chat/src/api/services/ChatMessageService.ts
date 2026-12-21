@@ -905,6 +905,9 @@ export class ChatMessageService {
             },
           }
         : {}),
+      ...(message.cards?.length && !message.deletedAt
+        ? { cards: message.cards }
+        : {}),
       mentions: message.deletedAt ? [] : extras.mentions,
       reactions: message.deletedAt ? [] : extras.reactions,
       attachments: message.deletedAt ? [] : extras.attachments,

@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "00ad88ab-a385-4a42-a1c2-ceb1f19faee9",
+  "prevIds": ["d7825954-69c2-4fd5-b213-7814dc5a80ff"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "chat_messages", "cards"],
+      "writes": [
+        "s|col|public.chat_messages.cards",
+        "n|col|public.chat_messages.cards",
+        "e|col|public.chat_messages.cards"
+      ],
+      "reads": ["n|tbl|public.chat_messages", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_messages",
+        "name": "cards",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

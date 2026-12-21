@@ -7,6 +7,7 @@ import { type Infer, z } from "alepha";
 import { users } from "alepha/api/users";
 import { $entity, db } from "alepha/orm";
 
+import { storedCardSchema } from "../../schemas/cards/storedCardSchema.ts";
 import { chatMessageWakeSchema } from "../schemas/chatMessageWakeSchema.ts";
 import { chatRooms } from "./chatRooms.ts";
 
@@ -151,6 +152,14 @@ export const chatMessages = $entity({
      * the member's behalf, as the bot asked. Drawn as a "Woken" row.
      */
     wake: chatMessageWakeSchema.optional(),
+    /**
+     * The cards a bot showed with this answer (#E249), through `card_show`:
+     * a top-level column, never inside `agentRun`, which `ChatHostSessions`
+     * rewrites from the stream on every turn update. Blocks are stored as
+     * loose records and narrowed on read (`CardFormat.narrow`). No column
+     * default: an `ADD COLUMN`.
+     */
+    cards: z.array(storedCardSchema).optional(),
   }),
   indexes: [
     { columns: ["roomId", "id"] },

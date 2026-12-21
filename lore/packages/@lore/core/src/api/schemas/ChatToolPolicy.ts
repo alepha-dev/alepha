@@ -53,6 +53,15 @@ export class ChatToolPolicy {
   public static readonly ATTACHMENT_TOOL = "chat_attachment_get";
 
   /**
+   * How a bot shows a card under its answer (#E249): always permitted in a
+   * chat, even when `agent.tools` narrows the bot's other tools, since it
+   * grants no right (a card's button only posts the member's next
+   * message); never shown to nor callable by anything but a chat session's
+   * key, which is the only caller with an answer to show it under.
+   */
+  public static readonly CARD_TOOL = "card_show";
+
+  /**
    * The tools a chat holds for the member's confirmation card only while
    * the job they name (`id`) is running (#Q5795): cancelling a running job
    * kills its agent mid-turn and cannot be taken back, while cancelling a
@@ -205,6 +214,7 @@ export class ChatToolPolicy {
   ): boolean {
     if (ChatToolPolicy.isExcluded(name)) return false;
     if (name === ChatToolPolicy.ATTACHMENT_TOOL) return true;
+    if (name === ChatToolPolicy.CARD_TOOL) return true;
     if (name === ChatToolPolicy.MEMORY_TOOL) {
       return scope?.hasAgentMemory === true;
     }

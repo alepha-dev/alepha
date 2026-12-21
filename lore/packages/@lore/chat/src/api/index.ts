@@ -154,6 +154,7 @@ export {
   botResourceSchema,
 } from "./schemas/botResourceSchema.ts";
 export { ChatAudience } from "./services/ChatAudience.ts";
+export { ChatCardService } from "./services/ChatCardService.ts";
 export { ChatLifecycle } from "./services/ChatLifecycle.ts";
 export { ChatLive } from "./services/ChatLive.ts";
 export { ChatMentionNotifier } from "./services/ChatMentionNotifier.ts";

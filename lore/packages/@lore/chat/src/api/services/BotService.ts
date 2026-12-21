@@ -323,7 +323,9 @@ export class BotService {
       .filter(
         (name) =>
           !ChatToolPolicy.isExcluded(name) &&
-          name !== ChatToolPolicy.MEMORY_TOOL,
+          name !== ChatToolPolicy.MEMORY_TOOL &&
+          // Every chat's, never chosen (#E249).
+          name !== ChatToolPolicy.CARD_TOOL,
       );
   }
 
