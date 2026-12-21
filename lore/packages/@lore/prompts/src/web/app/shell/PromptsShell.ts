@@ -1,4 +1,5 @@
 import {
+  AgentTextRunSlot,
   PinnedPromptsSlot,
   ProjectShellRegistry,
   ProjectStatusBarRegistry,
@@ -11,6 +12,7 @@ import PromptJobsButton from "../components/jobs-header/PromptJobsButton.tsx";
 import PromptPinsMenu from "../components/pins/PromptPinsMenu.tsx";
 import { usePromptPins } from "../components/pins/usePromptPins.tsx";
 import { usePromptSpotlightGroup } from "../components/pins/usePromptSpotlightGroup.tsx";
+import AgentTextRunDialog from "../components/run/AgentTextRunDialog.tsx";
 
 /**
  * What Prompts puts in the project shell and in core's web slots (#E175):
@@ -24,6 +26,7 @@ export class PromptsShell {
   protected readonly pins = $inject(PinnedPromptsSlot);
   protected readonly spotlight = $inject(SpotlightSourceRegistry);
   protected readonly statusBar = $inject(ProjectStatusBarRegistry);
+  protected readonly agentTextRun = $inject(AgentTextRunSlot);
 
   constructor() {
     // Every member opens it: reading and copying a prompt needs no settings
@@ -54,6 +57,8 @@ export class PromptsShell {
       ],
     });
     this.pins.fill({ Button: PromptPinsMenu, usePins: usePromptPins });
+    // A machine's alerts, run on an Agent host (#Q5854).
+    this.agentTextRun.fill({ Dialog: AgentTextRunDialog });
     this.spotlight.register({
       key: "prompts",
       capability: "prompts",

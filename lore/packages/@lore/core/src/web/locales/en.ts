@@ -1541,6 +1541,14 @@ export default {
   "machines.alerts.many": "$1 alerts",
   "machines.alerts.level.warn": "Warning",
   "machines.alerts.level.fail": "Error",
+  "machines.alerts.fix.copy": "Copy",
+  "machines.alerts.fix.copy.hint":
+    "Copy the prompt that asks to fix these alerts.",
+  "machines.alerts.fix.copied": "Prompt copied",
+  "machines.alerts.fix.run": "Run",
+  "machines.alerts.fix.run.hint":
+    "Run the prompt as an agent job, on the Agent host and with the model you pick.",
+  "machines.alerts.fix.run.title": "Fix the alerts of $1",
   "machines.alerts.fixWithLore": "Fix with Lore",
   "machines.alerts.fixWithLore.hint":
     "Start a new conversation with Lore to diagnose and fix these alerts.",

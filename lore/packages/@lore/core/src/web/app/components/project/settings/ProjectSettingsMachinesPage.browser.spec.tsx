@@ -16,12 +16,16 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { $page, AlephaReactRouter, ReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
-import { afterEach, beforeAll, describe, it } from "vitest";
+import { afterEach, beforeAll, describe, it, vi } from "vitest";
 
 import { projectFixture } from "../../../../../testing/projectFixture.ts";
 import { virtualClientFake } from "../../../../../testing/virtualClientFake.ts";
 import { assistantAskAtom } from "../../../atoms/assistantAskAtom.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
+import {
+  type AgentTextRunDialogProps,
+  AgentTextRunSlot,
+} from "../../../registries/AgentTextRunSlot.ts";
 import { I18n } from "../../../services/I18n.ts";
 import ProjectSettingsMachinesPage from "./ProjectSettingsMachinesPage.tsx";
 
@@ -56,6 +60,28 @@ class Routes {
     component: () => null,
   });
 }
+
+/**
+ * Stands in for `@lore/prompts`' Run dialog (#Q5854): a button that says it
+ * was clicked, and the text it was handed.
+ */
+const runWorld = { fill: false, clicks: 0, text: "" };
+const recordRun = (text: string) => {
+  runWorld.text = text;
+};
+const clickRun = () => {
+  runWorld.clicks++;
+};
+const FakeRunDialog = (props: AgentTextRunDialogProps) => {
+  recordRun(props.text);
+  return props.open ? (
+    <div data-testid="fake-agent-run-dialog">
+      <button type="button" data-testid="fake-run-host" onClick={clickRun}>
+        vps-1
+      </button>
+    </div>
+  ) : null;
+};
 
 const world = {
   calls: [] as Array<{ action: string; request: unknown }>,
@@ -428,6 +454,10 @@ describe("ProjectSettingsMachinesPage", () => {
   afterEach(async () => {
     cleanup();
     localStorage.clear();
+    runWorld.fill = false;
+    runWorld.clicks = 0;
+    runWorld.text = "";
+    vi.restoreAllMocks();
     world.calls = [];
     world.lentCan = undefined;
     world.borrowable = [
@@ -486,6 +516,9 @@ describe("ProjectSettingsMachinesPage", () => {
       .with(AlephaReactI18n)
       .with(I18n);
     alepha.inject(Routes);
+    if (runWorld.fill) {
+      alepha.inject(AgentTextRunSlot).fill({ Dialog: FakeRunDialog });
+    }
     await alepha.start();
     await alepha.inject(I18nProvider).setLang(lang);
     // A filter persisted by the test before must not narrow this one.
@@ -712,6 +745,56 @@ describe("ProjectSettingsMachinesPage", () => {
     );
     // Row click propagation was stopped so the table did not navigate away.
     expect(router.pathname).toBe(initialPath);
+  });
+
+  it("copies the alerts' prompt and runs it from the Alerts popover, without navigating the row (#Q5854)", async ({
+    expect,
+  }) => {
+    world.boxHealth = {
+      state: "fail",
+      checks: [
+        {
+          check: "backups.stale",
+          module: "backups",
+          level: "fail",
+          line: "last backup is 48 hours old",
+        },
+      ],
+    };
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    runWorld.fill = true;
+    await show();
+    const router = alepha!.inject(ReactRouter);
+    const initialPath = router.pathname;
+
+    const badge = within(rowOf("box")).getByTestId("machine-alerts");
+    fireEvent.mouseEnter(badge);
+    fireEvent.focus(badge);
+    const popover = await screen.findByTestId("machine-alerts-popover");
+
+    fireEvent.click(within(popover).getByTestId("machine-alerts-fix-copy"));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0][0]).toContain(
+      "- [fail] (backups) last backup is 48 hours old",
+    );
+    expect(await screen.findByText("Prompt copied")).toBeTruthy();
+
+    fireEvent.click(within(popover).getByTestId("machine-alerts-fix-run"));
+    await screen.findByTestId("fake-agent-run-dialog");
+    expect(runWorld.text).toContain("`box`");
+    // A click in the dialog (picking a host) stays in it: the row under the
+    // popover does not open the machine's page.
+    fireEvent.click(screen.getByTestId("fake-run-host"));
+    expect(runWorld.clicks).toBe(1);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(router.pathname).toBe(initialPath);
+    expect(screen.getByTestId("fake-agent-run-dialog")).toBeTruthy();
   });
 
   it("sums each machine up compactly inline with details on hover: capacity, load, jobs, lends and version (#Q5273, #Q5525)", async ({

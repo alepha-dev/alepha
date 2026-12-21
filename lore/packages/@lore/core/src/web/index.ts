@@ -26,6 +26,7 @@ import { HostRouter } from "./app/HostRouter.ts";
 import { ProjectRouter } from "./app/ProjectRouter.ts";
 import { QualityRouter } from "./app/QualityRouter.ts";
 import { AccountProviderUiRegistry } from "./app/registries/AccountProviderUiRegistry.ts";
+import { AgentTextRunSlot } from "./app/registries/AgentTextRunSlot.ts";
 import { AssistantSuggestionRegistry } from "./app/registries/AssistantSuggestionRegistry.ts";
 import { CapabilityRowRegistry } from "./app/registries/CapabilityRowRegistry.ts";
 import { JobChildCardRegistry } from "./app/registries/JobChildCardRegistry.ts";
@@ -114,6 +115,8 @@ export const LoreCoreWeb = $module({
     // and the spotlight whether or not `@lore/prompts` fills them.
     alepha.inject(PinnedPromptsSlot);
     alepha.inject(SpotlightSourceRegistry);
+    // A machine alerts' Run on an Agent host (#Q5854).
+    alepha.inject(AgentTextRunSlot);
     // Project status bar segments contributed by feature modules
     // (`@lore/plan` active release, `@lore/ship` app health, #Q5518).
     alepha.inject(ProjectStatusBarRegistry);
@@ -254,6 +257,11 @@ export {
   type PinnedPromptsFiller,
   PinnedPromptsSlot,
 } from "./app/registries/PinnedPromptsSlot.ts";
+export {
+  type AgentTextRunDialogProps,
+  type AgentTextRunFiller,
+  AgentTextRunSlot,
+} from "./app/registries/AgentTextRunSlot.ts";
 export {
   type SpotlightActionRow,
   type SpotlightSource,

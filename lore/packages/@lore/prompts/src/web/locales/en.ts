@@ -120,6 +120,8 @@ export default {
   "prompts.copy.description":
     "Pick the items it is about: the copied text names them.",
   "prompts.run.title": "Run $1",
+  "prompts.agentRun.description":
+    "It runs as an agent job on the Agent host you pick, reading the default branch. Its session opens once it starts.",
   "prompts.run.description":
     "It runs on the Agent host you pick, with the prompt's own source. Follow it from Jobs, in the header.",
   "prompts.run.host": "Agent host",

@@ -58,6 +58,11 @@ export interface PromptRunDialogProps {
    * Model select lists the models of the chosen host's signed-in ones.
    */
   agents?: PromptHostAgent[];
+  /**
+   * The title and the description, for words that are not a saved prompt
+   * (a machine's alerts, #Q5854); absent, the prompt's.
+   */
+  heading?: { title: string; description: string };
   busy?: boolean;
   onSubmit: (body: {
     args: Record<string, string>;
@@ -342,14 +347,16 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
       <DialogContent className="sm:max-w-lg" data-testid="prompt-run-dialog">
         <DialogHeader>
           <DialogTitle>
-            {props.mode === "run"
-              ? tr("prompts.run.title", { args: [props.prompt.title] })
-              : tr("prompts.copy.title", { args: [props.prompt.title] })}
+            {props.heading?.title ??
+              (props.mode === "run"
+                ? tr("prompts.run.title", { args: [props.prompt.title] })
+                : tr("prompts.copy.title", { args: [props.prompt.title] }))}
           </DialogTitle>
           <DialogDescription>
-            {props.mode === "run"
-              ? tr("prompts.run.description")
-              : tr("prompts.copy.description")}
+            {props.heading?.description ??
+              (props.mode === "run"
+                ? tr("prompts.run.description")
+                : tr("prompts.copy.description"))}
           </DialogDescription>
         </DialogHeader>
         <form {...form.props} className="flex flex-col gap-3">

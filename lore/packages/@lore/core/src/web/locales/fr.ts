@@ -1581,6 +1581,14 @@ export default {
   "machines.alerts.many": "$1 alertes",
   "machines.alerts.level.warn": "Avertissement",
   "machines.alerts.level.fail": "Erreur",
+  "machines.alerts.fix.copy": "Copier",
+  "machines.alerts.fix.copy.hint":
+    "Copier l'invite qui demande de corriger ces alertes.",
+  "machines.alerts.fix.copied": "Invite copiée",
+  "machines.alerts.fix.run": "Lancer",
+  "machines.alerts.fix.run.hint":
+    "Lancer l'invite comme tâche d'agent, sur l'hôte Agent et avec le modèle choisis.",
+  "machines.alerts.fix.run.title": "Corriger les alertes de $1",
   "machines.alerts.fixWithLore": "Corriger avec Lore",
   "machines.alerts.fixWithLore.hint":
     "Démarrer une nouvelle conversation avec Lore pour diagnostiquer et corriger ces alertes.",

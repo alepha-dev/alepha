@@ -1,8 +1,10 @@
+import { Toaster } from "@alepha/ui";
 import {
   cleanup,
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { Alepha } from "alepha";
@@ -13,13 +15,17 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { $page, AlephaReactRouter, ReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
-import { afterEach, beforeAll, describe, it } from "vitest";
+import { afterEach, beforeAll, describe, it, vi } from "vitest";
 
 import type { MachineDoctorCheck } from "../../../../api/schemas/machineResourceSchema.ts";
 import { projectFixture } from "../../../../testing/projectFixture.ts";
 import { virtualClientFake } from "../../../../testing/virtualClientFake.ts";
 import { assistantAskAtom } from "../../atoms/assistantAskAtom.ts";
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
+import {
+  type AgentTextRunDialogProps,
+  AgentTextRunSlot,
+} from "../../registries/AgentTextRunSlot.ts";
 import { I18n } from "../../services/I18n.ts";
 import MachineOverview from "./MachineOverview.tsx";
 
@@ -27,6 +33,19 @@ const MACHINE = "00000000-0000-4000-8000-0000000000a1";
 
 const world = {
   checks: [] as MachineDoctorCheck[],
+  runDialog: undefined as AgentTextRunDialogProps | undefined,
+};
+
+/**
+ * Stands in for `@lore/prompts`' dialog: records what the page hands it.
+ */
+const recordRunDialog = (props: AgentTextRunDialogProps) => {
+  world.runDialog = props;
+};
+
+const FakeRunDialog = (props: AgentTextRunDialogProps) => {
+  recordRunDialog(props);
+  return props.open ? <div data-testid="fake-agent-run-dialog" /> : null;
 };
 
 class Routes {
@@ -84,11 +103,18 @@ describe("MachineOverview", () => {
   afterEach(async () => {
     cleanup();
     world.checks = [];
+    world.runDialog = undefined;
+    vi.restoreAllMocks();
     await alepha?.stop();
     alepha = undefined;
   });
 
-  const show = async () => {
+  const show = async (
+    options: {
+      run?: boolean;
+      project?: Parameters<typeof projectFixture>[0];
+    } = {},
+  ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -98,15 +124,24 @@ describe("MachineOverview", () => {
       .with(AlephaReactI18n)
       .with(I18n);
     alepha.inject(Routes);
+    if (options.run) {
+      alepha.inject(AgentTextRunSlot).fill({ Dialog: FakeRunDialog });
+    }
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(
       currentProjectAtom,
-      projectFixture({ id: 7, title: "Acme", slug: "acme" }),
+      projectFixture({
+        id: 7,
+        title: "Acme",
+        slug: "acme",
+        ...options.project,
+      }),
     );
     await alepha.inject(ReactRouter).push("/acme/machines/vps-1");
     render(
       <AlephaContext.Provider value={alepha}>
+        <Toaster />
         <MachineOverview />
       </AlephaContext.Provider>,
     );
@@ -223,6 +258,75 @@ describe("MachineOverview", () => {
     );
     expect(request?.message).toContain(
       "- [warn] (apps) TLS certificate expires in 3 days",
+    );
+  });
+
+  const backupAlert: MachineDoctorCheck = {
+    module: "backups",
+    check: "backups.stale",
+    level: "fail",
+    line: "Last database backup is 48 hours old",
+  };
+
+  it("copies the Fix with Lore prompt to the clipboard, with Agents off too (#Q5854)", async ({
+    expect,
+  }) => {
+    world.checks = [backupAlert];
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    await show();
+
+    fireEvent.click(screen.getByTestId("machine-overview-fix-copy"));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const text = writeText.mock.calls[0][0];
+    expect(text).toContain("VPS 1 (`vps-1`)");
+    expect(text).toContain(
+      "- [fail] (backups) Last database backup is 48 hours old",
+    );
+    expect(await screen.findByText("Prompt copied")).toBeTruthy();
+  });
+
+  it("offers Run only with the Prompts dialog, the capability and the permissions, and hands it the prompt (#Q5854)", async ({
+    expect,
+  }) => {
+    world.checks = [backupAlert];
+
+    // Unfilled slot: no Run.
+    await show();
+    expect(screen.queryByTestId("machine-overview-fix-run")).toBeNull();
+    cleanup();
+    await alepha?.stop();
+
+    // Prompts off: no Run.
+    await show({ run: true, project: { capabilities: ["plan", "ship"] } });
+    expect(screen.queryByTestId("machine-overview-fix-run")).toBeNull();
+    cleanup();
+    await alepha?.stop();
+
+    // A rank without prompt:manage: no Run.
+    await show({
+      run: true,
+      project: {
+        rank: { key: "member", name: "Member" },
+        permissions: ["machine:read", "machine:update"],
+      },
+    });
+    expect(screen.queryByTestId("machine-overview-fix-run")).toBeNull();
+    cleanup();
+    await alepha?.stop();
+
+    await show({ run: true });
+    expect(screen.queryByTestId("fake-agent-run-dialog")).toBeNull();
+    fireEvent.click(screen.getByTestId("machine-overview-fix-run"));
+    expect(await screen.findByTestId("fake-agent-run-dialog")).toBeTruthy();
+    expect(world.runDialog?.projectId).toBe(7);
+    expect(world.runDialog?.projectSlug).toBe("acme");
+    expect(world.runDialog?.title).toBe("Fix the alerts of VPS 1");
+    expect(world.runDialog?.text).toContain(
+      "- [fail] (backups) Last database backup is 48 hours old",
     );
   });
 });

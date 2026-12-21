@@ -122,6 +122,8 @@ export default {
   "prompts.copy.description":
     "Choisissez les éléments concernés : le texte copié les nomme.",
   "prompts.run.title": "Lancer $1",
+  "prompts.agentRun.description":
+    "Elle s'exécute comme tâche d'agent sur l'hôte Agent choisi, en lisant la branche par défaut. Sa session s'ouvre dès son lancement.",
   "prompts.run.description":
     "Elle s'exécute sur l'hôte Agent choisi, avec la source de l'invite. Suivez-la depuis Tâches, dans l'en-tête.",
   "prompts.run.host": "Hôte Agent",

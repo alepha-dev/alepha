@@ -1,14 +1,12 @@
-import { Badge, Button, Card, CardContent, cn, TimeAgo } from "@alepha/ui";
-import { useAlepha, useStore } from "alepha/react";
+import { Badge, Card, CardContent, cn, TimeAgo } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
-import { AlertTriangle, Sparkles } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { MachineDoctorCheck } from "../../../../api/schemas/machineResourceSchema.ts";
-import { assistantAskAtom } from "../../atoms/assistantAskAtom.ts";
-import { formatMachineAlertsPrompt } from "./machineAlertsPrompt.ts";
 import MachineModuleBadge from "./MachineModuleBadge.tsx";
 import { useMachine } from "./useMachine.ts";
+import { useMachineAlertsFix } from "./useMachineAlertsFix.tsx";
 
 /**
  * A machine's Overview tab (#Q5091): what it is (Bay, platform, address,
@@ -17,19 +15,23 @@ import { useMachine } from "./useMachine.ts";
  */
 const MachineOverview = () => {
   const { tr } = useI18n();
-  const alepha = useAlepha();
-  const [ask] = useStore(assistantAskAtom);
   const { machine } = useMachine();
-  if (!machine) {
-    return null;
-  }
   // Bay merges its host's own facts into the top level of the inventory.
-  const host = machine.inventory as Record<string, any> | undefined;
-  const last = machine.stats.at(-1);
+  const host = machine?.inventory as Record<string, any> | undefined;
   // Bay's doctor part (#Q5280); absent from an older Bay, which dims nothing.
   const checks = Array.isArray(host?.doctor?.checks)
     ? (host.doctor.checks as MachineDoctorCheck[])
     : undefined;
+  // Fix with Lore, Copy and Run (#Q5717, #Q5854).
+  const fix = useMachineAlertsFix(
+    { slug: machine?.slug ?? "", label: machine?.label },
+    checks ?? [],
+    "machine-overview",
+  );
+  if (!machine) {
+    return null;
+  }
+  const last = machine.stats.at(-1);
   const gauge = (key: string, unit = "%") => {
     const value = last?.gauges[key];
     return typeof value === "number"
@@ -129,36 +131,7 @@ const MachineOverview = () => {
                   {checks.length}
                 </Badge>
               </div>
-              {ask.available && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outlined"
-                  title={tr("machines.alerts.fixWithLore.hint")}
-                  disabled={ask.busy === true}
-                  data-testid="machine-overview-fix-with-lore"
-                  onClick={() => {
-                    const current = alepha.store.get(assistantAskAtom);
-                    alepha.store.set(assistantAskAtom, {
-                      ...current,
-                      request: {
-                        id: crypto.randomUUID(),
-                        message: formatMachineAlertsPrompt(
-                          {
-                            slug: machine.slug,
-                            label: machine.label,
-                          },
-                          checks,
-                          tr,
-                        ),
-                      },
-                    });
-                  }}
-                >
-                  <Sparkles className="size-3.5" aria-hidden />
-                  {tr("machines.alerts.fixWithLore")}
-                </Button>
-              )}
+              {fix.actions}
             </div>
             <ul
               className="flex flex-col gap-2"
@@ -241,6 +214,7 @@ const MachineOverview = () => {
           ))}
         </CardContent>
       </Card>
+      {fix.dialog}
     </div>
   );
 };
