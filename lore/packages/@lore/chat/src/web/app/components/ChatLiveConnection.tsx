@@ -1,8 +1,4 @@
-import {
-  DOCK_STATUS_KEY,
-  DOCK_UNREAD_KEY,
-  MemberFeedHub,
-} from "@lore/core/web";
+import { DOCK_STATUS_KEY, MemberFeedHub } from "@lore/core/web";
 import { useInject } from "alepha/react";
 import { useEffect, useRef } from "react";
 
@@ -27,9 +23,10 @@ const ChatLiveConnection = (props: ChatLiveConnectionProps) => {
   const hub = useInject(ChatFeedHub);
   const unread = useInject(ChatUnread);
   const memberFeed = useInject(MemberFeedHub);
-  // A new message may be a mention of the reader, which lands in their inbox
-  // a moment after the frame: the dock's badges read again then (#Q3981),
-  // once for a burst of messages.
+  // A new message moves the dock's status (its unread chat count) a moment
+  // after the frame, read again once for a burst of messages (#Q3981). The
+  // dock's inbox badges follow the inbox's own `inbox.changed` frame
+  // (#Q5650).
   const dockRefresh = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
@@ -50,7 +47,6 @@ const ChatLiveConnection = (props: ChatLiveConnectionProps) => {
       if (refreshUnread && frame.type === "message.created") {
         clearTimeout(dockRefresh.current);
         dockRefresh.current = setTimeout(() => {
-          memberFeed.refresh([DOCK_UNREAD_KEY]);
           memberFeed.refresh([DOCK_STATUS_KEY]);
         }, 1500);
       }

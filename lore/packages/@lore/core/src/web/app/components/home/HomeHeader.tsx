@@ -76,6 +76,9 @@ const HomeHeader = () => {
         // The account dialog's Notifications section, by its link form: the
         // inbox navigates with `onOpen`, and `?account=` opens the dialog.
         seeAllHref="/?account=notifications"
+        // The tab badge's owner is the layout's root (`InboxUnreadFeed`), on
+        // every page: a second owner here would flicker on navigation.
+        tabBadge={false}
         labels={{
           inbox: tr("inbox.title"),
           heading: tr("inbox.title"),

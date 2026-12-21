@@ -49,6 +49,9 @@ const ProjectInboxButton = () => {
   return (
     <ButtonInbox
       seeAllHref={seeAll}
+      // The tab badge's owner is the layout's root (`InboxUnreadFeed`), on
+      // every page: a second owner here would flicker on navigation.
+      tabBadge={false}
       labels={{
         inbox: tr("inbox.title"),
         heading: tr("inbox.title"),

@@ -28,6 +28,11 @@ In the inbox:
 - The search box filters what is loaded on the page, by title and preview, and
   **Load more** brings the next 25.
 
+The count also shows on the browser tab, on every page of Lore: the tab's
+title starts with it, `(3) Acme`, and its icon carries a red dot. Both follow
+the inbox as messages arrive and are read, in a tab in the background too, and
+go away at zero.
+
 The inbox belongs to your account, not to a project: the bell, the account
 dialog and the command palette, under **Notifications**, are the ways in. A
 link ending in `?account=inbox` opens it from anywhere in Lore.
