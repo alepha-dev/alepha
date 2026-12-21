@@ -23,6 +23,7 @@ import { useJobCommandCards } from "./cards/useJobCommandCards.tsx";
 import { useJobDiffCards } from "./cards/useJobDiffCards.tsx";
 import { useJobLoreCards } from "./cards/useJobLoreCards.tsx";
 import { useJobPlanCards } from "./cards/useJobPlanCards.tsx";
+import { useJobSummaryCards } from "./cards/useJobSummaryCards.tsx";
 import { useJobTestsCards } from "./cards/useJobTestsCards.tsx";
 import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
 
@@ -110,6 +111,12 @@ export class LoreAssistantShell {
       key: "tests",
       order: 21,
       useCards: useJobTestsCards,
+    });
+    // The Job done card, after every other card (#Q5809).
+    this.jobChildCards.register({
+      key: "summary",
+      order: 90,
+      useCards: useJobSummaryCards,
     });
   }
 }

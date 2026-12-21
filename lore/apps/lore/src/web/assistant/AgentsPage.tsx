@@ -377,6 +377,7 @@ const AgentsPage = (props: AgentsPageProps) => {
     ...(jobQuestNumber !== undefined ? { questNumber: jobQuestNumber } : {}),
     ...(currentConversationId ? { roomId: currentConversationId } : {}),
     canSteer: Boolean(effectiveSession?.hostJob?.canSteer),
+    ...(runtime ? { focusStep: runtime.focusStep } : {}),
   });
 
   const sessionJobStatus = effectiveSession?.hostJob?.status;

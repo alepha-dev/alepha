@@ -33,14 +33,17 @@ import { useJobCommandCards } from "./useJobCommandCards.tsx";
 import { useJobDiffCards } from "./useJobDiffCards.tsx";
 import { useJobLoreCards } from "./useJobLoreCards.tsx";
 import { useJobPlanCards } from "./useJobPlanCards.tsx";
+import { useJobSummaryCards } from "./useJobSummaryCards.tsx";
 import { useJobTestsCards } from "./useJobTestsCards.tsx";
 
 const questReads: number[] = [];
 const askAnswers: unknown[] = [];
+let hostJob: Record<string, unknown> = {};
 
 class FakeLinkProvider extends LinkProvider {
   override client(): any {
     return virtualClientFake({
+      getJob: async () => hostJob,
       answerAssistantAsk: async (input: unknown) => {
         askAnswers.push(input);
         return { ok: true };
@@ -1094,6 +1097,143 @@ describe("Job session cards (#E245)", () => {
       );
       expect(screen.queryByTestId("job-ask-option")).toBeNull();
       expect(screen.queryByTestId("job-ask-send")).toBeNull();
+      await alepha.stop();
+    });
+  });
+  describe("Job done card (#Q5809)", () => {
+    const steps = (): JobChildCardStep[] => [
+      step("e1", undefined, {
+        name: "Edit",
+        kind: "edit",
+        detail: "/home/bay/bay-jobs/acme/job-1/src/ping.ts",
+      }),
+      step("e2", undefined, {
+        name: "Write",
+        kind: "edit",
+        detail: "/home/bay/bay-jobs/acme/job-1/src/ping.spec.ts",
+      }),
+      step("e3", undefined, {
+        name: "Edit",
+        kind: "edit",
+        detail: "/home/bay/bay-jobs/acme/job-1/src/ping.ts",
+      }),
+      step("t1", {
+        type: "tests",
+        command: "yarn vitest run",
+        exitCode: 0,
+        outputTail: [],
+        outputLines: 4,
+        passed: 12,
+        failed: 0,
+        skipped: 0,
+        failures: [],
+      } as TraceStepCard),
+      step("g1", {
+        type: "git",
+        command: "git commit -m x && git push -u origin q/6",
+        exitCode: 0,
+        outputTail: [],
+        outputLines: 2,
+        commits: [{ sha: "abc1234", message: "feat: ping (#Q6)" }],
+        branch: "q/6",
+        pushed: true,
+      } as TraceStepCard),
+      step(
+        "l1",
+        {
+          type: "lore",
+          tool: "quest_complete",
+          entity: "quest",
+          number: 6,
+          title: "Add GET /api/ping",
+          status: "landing",
+        } as TraceStepCard,
+        { name: "quest_complete", kind: "mcp" },
+      ),
+    ];
+
+    it("ends a completed job with its outcome, stats and what it produced, each count bringing its card into view", async () => {
+      hostJob = {
+        id: "job-1",
+        projectId: 7,
+        kind: "agent",
+        status: "succeeded",
+        input: {},
+        queuedAt: "2026-12-20T10:00:00.000Z",
+        startedAt: "2026-12-20T10:00:00.000Z",
+        endedAt: "2026-12-20T10:12:30.000Z",
+        turns: 42,
+        inputTokens: 1200,
+        outputTokens: 3400,
+        costUsd: 1.234,
+      };
+      const focused: string[] = [];
+      const alepha = await boot();
+      draw(
+        alepha,
+        useJobSummaryCards,
+        context(steps(), { focusStep: (id) => focused.push(id) }),
+      );
+      const card = await screen.findByTestId("job-summary-card");
+      expect(card.getAttribute("data-outcome")).toBe("done");
+      expect(screen.getByTestId("job-summary-outcome").textContent).toBe(
+        "Job done",
+      );
+      expect(screen.getByTestId("job-summary-stats").textContent).toBe(
+        `12m 30s · 42 turns · ${(1200).toLocaleString()} in · ${(3400).toLocaleString()} out · $1.23`,
+      );
+      expect(screen.getByTestId("job-summary-files").textContent).toBe(
+        "2 files edited",
+      );
+      expect(screen.getByTestId("job-summary-commits").textContent).toBe(
+        "1 commit pushed to q/6",
+      );
+      expect(screen.getByTestId("job-summary-lore").textContent).toBe(
+        "1 Lore item changed",
+      );
+      expect(screen.getByTestId("job-summary-tests").textContent).toBe(
+        "Tests: 12 passed",
+      );
+      fireEvent.click(screen.getByTestId("job-summary-commits"));
+      fireEvent.click(screen.getByTestId("job-summary-files"));
+      expect(focused).toEqual(["g1", "e1"]);
+      await alepha.stop();
+    });
+
+    it("ends a failed job with its reason, and draws nothing while the job runs", async () => {
+      hostJob = {
+        id: "job-1",
+        projectId: 7,
+        kind: "agent",
+        status: "failed",
+        reason: "exit code 1",
+        input: {},
+        queuedAt: "2026-12-20T10:00:00.000Z",
+        startedAt: "2026-12-20T10:00:00.000Z",
+        endedAt: "2026-12-20T10:00:05.000Z",
+      };
+      const alepha = await boot();
+      const running = draw(
+        alepha,
+        useJobSummaryCards,
+        context([], { running: true }),
+      );
+      await act(async () => {});
+      expect(screen.queryByTestId("job-summary-card")).toBeNull();
+      running.unmount();
+
+      draw(alepha, useJobSummaryCards, context([]));
+      const card = await screen.findByTestId("job-summary-card");
+      expect(card.getAttribute("data-outcome")).toBe("failed");
+      expect(screen.getByTestId("job-summary-outcome").textContent).toBe(
+        "Job failed",
+      );
+      expect(screen.getByTestId("job-summary-reason").textContent).toBe(
+        "exit code 1",
+      );
+      expect(screen.getByTestId("job-summary-produced").textContent).toBe(
+        "No file, commit or Lore item changed",
+      );
       await alepha.stop();
     });
   });

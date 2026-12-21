@@ -89,6 +89,11 @@ export interface JobChildCardContext {
    * questions.
    */
   canSteer?: boolean;
+  /**
+   * Opens the trace holding a step and scrolls it into view (#Q5809): how
+   * a card points at another one, a summary at the cards it counts.
+   */
+  focusStep?: (stepId: string) => void;
 }
 
 /**
