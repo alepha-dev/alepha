@@ -110,7 +110,7 @@ describe("alepha capacitor init --ota", () => {
     const { read, run, fs, shell } = await setup();
     await run();
 
-    expect(shell.wasCalledMatching(/@capgo\/capacitor-updater@9\.1\.4/)).toBe(
+    expect(shell.wasCalledMatching(/@capgo\/capacitor-updater@9\.1\.5/)).toBe(
       true,
     );
     expect(await read("alepha.config.ts")).toContain(

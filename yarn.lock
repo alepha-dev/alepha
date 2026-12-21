@@ -48,7 +48,7 @@ __metadata:
     "@capacitor/device": "npm:^9.0.2"
     "@capacitor/haptics": "npm:^9.0.0"
     "@capacitor/splash-screen": "npm:^9.0.2"
-    "@capgo/capacitor-updater": "npm:^9.1.4"
+    "@capgo/capacitor-updater": "npm:^9.1.5"
     "@capgo/cli": "npm:^8.129.7"
     "@types/bun": "npm:^1.5.0"
     "@types/node": "npm:^26.6.12"
@@ -641,12 +641,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capgo/capacitor-updater@npm:^9.1.4":
-  version: 9.1.4
-  resolution: "@capgo/capacitor-updater@npm:9.1.4"
+"@capgo/capacitor-updater@npm:^9.1.5":
+  version: 9.1.5
+  resolution: "@capgo/capacitor-updater@npm:9.1.5"
   peerDependencies:
     "@capacitor/core": ^9.0.0
-  checksum: 10c0/9fc4d4c7852995fba0d53509290a8193e8314d5928d3e68013f02393ccb3c0c391f6a198f31c1c3429c195abc6040213bc4201dca98b5e63e53d295d2fe88a28
+  checksum: 10c0/b74341d3106465aab6e553c542513bde783fdac82ea7ae7417f2243a0a0363eba5e727e1cec826e0f44bb460ac4578a37e7d8b6310ff01c0a57132037992079d
   languageName: node
   linkType: hard
 
@@ -4669,7 +4669,7 @@ __metadata:
     jsdom: "npm:^31.3.0"
     magic-string: "npm:^1.5.1"
     miniflare: "npm:^5.20261216.0"
-    nodemailer: "npm:^10.6.7"
+    nodemailer: "npm:^10.6.8"
     openid-client: "npm:^6.9.1"
     oxfmt: "npm:^0.83.0"
     oxlint: "npm:^1.98.0"
@@ -8814,7 +8814,7 @@ __metadata:
     "@capacitor/haptics": "npm:^9.0.0"
     "@capacitor/ios": "npm:9.2.0"
     "@capacitor/splash-screen": "npm:^9.0.2"
-    "@capgo/capacitor-updater": "npm:^9.1.4"
+    "@capgo/capacitor-updater": "npm:^9.1.5"
     "@playwright/test": "npm:^1.66.1"
     "@tailwindcss/vite": "npm:^4.3.5"
     alepha: "workspace:^"
@@ -9022,10 +9022,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"nodemailer@npm:^10.6.7":
-  version: 10.6.7
-  resolution: "nodemailer@npm:10.6.7"
-  checksum: 10c0/1934eda4d79a7c0767ef2a964bcd312eb1d38e578da4e29500935b029b5e146d7e8eb995f64b2305bae92156a063603d80b176ab352e355d31d5e45580851b06
+"nodemailer@npm:^10.6.8":
+  version: 10.6.8
+  resolution: "nodemailer@npm:10.6.8"
+  checksum: 10c0/ba3f80aaf768d0cc7d7d2288063d72240e5d624f67d3a044bbd9feec34c3a77fa35d17ec206b6ef16376b34ec2d696ac498a6bd239585f3c3e3fb187314e1d00
   languageName: node
   linkType: hard
 

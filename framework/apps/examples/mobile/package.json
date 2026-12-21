@@ -24,7 +24,7 @@
     "@capacitor/haptics": "^9.0.0",
     "@capacitor/ios": "9.2.0",
     "@capacitor/splash-screen": "^9.0.2",
-    "@capgo/capacitor-updater": "^9.1.4",
+    "@capgo/capacitor-updater": "^9.1.5",
     "alepha": "workspace:^",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
