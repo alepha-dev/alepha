@@ -404,185 +404,192 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
 
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto p-4"
+      // The scroller spans the pane, so its bar sits at the pane's edge; the
+      // column inside is the one Settings > Project uses (#Q5898).
+      className="min-h-0 flex-1 overflow-auto"
       data-testid="prompt-page-settings"
     >
-      <SettingsSection>
-        <SettingsRow
-          label={tr("prompts.table.pins")}
-          description={tr("prompts.pins.description")}
-        >
-          <Control
-            input={pinsForm.input.pins}
-            label=""
-            disabled={props.busy}
-            triggerClassName="w-full sm:w-64"
-            items={props.pages.map((page) => ({
-              value: page.key,
-              label: tr(`prompts.page.${page.key}`, { default: page.label }),
-            }))}
-            clearLabel={tr("prompts.pins.none")}
-            maxTriggerLength={30}
-            countLabel={(count) =>
-              tr("prompts.pins.count", { args: [String(count)] })
-            }
-            inputProps={{
-              "aria-label": tr("prompts.table.pins"),
-              "data-testid": "prompt-settings-pins",
-            }}
-          />
-        </SettingsRow>
-        <SettingsRow
-          label={tr("prompts.source")}
-          description={tr("prompts.source.description")}
-        >
-          <Control
-            select
-            input={form.input.source}
-            label=""
-            disabled={props.busy}
-            triggerClassName="w-full sm:w-48"
-            inputProps={{
-              "aria-label": tr("prompts.source"),
-              "data-testid": "prompt-settings-source",
-            }}
-            items={[
-              { value: "none", label: tr("prompts.source.none") },
-              { value: "read", label: tr("prompts.source.read") },
-              { value: "write", label: tr("prompts.source.write") },
-            ]}
-          />
-        </SettingsRow>
-        <SettingsRow label={tr("prompts.run.host")}>
-          <Control
-            select
-            clearable
-            input={hostForm.input.host}
-            label=""
-            disabled={props.busy}
-            triggerClassName="w-full sm:w-64"
-            clearLabel={projectDefault(defaults.defaultHost, !defaults.loading)}
-            items={hostItems}
-            inputProps={{
-              "aria-label": tr("prompts.run.host"),
-              "data-testid": "prompt-settings-host",
-            }}
-          />
-        </SettingsRow>
-        <SettingsRow label={tr("prompts.run.account")}>
-          <div className="flex w-full flex-col gap-1.5 sm:w-64">
-            <Control
-              select
-              clearable
-              input={accountForm.input.account}
-              label=""
-              disabled={props.busy}
-              triggerClassName="w-full"
-              clearLabel={accountClearLabel}
-              items={accountItems}
-              inputProps={{
-                "aria-label": tr("prompts.run.account"),
-                "data-testid": "prompt-settings-account",
-              }}
-            />
-            {activeHostTool?.quota?.length ? (
-              <div
-                className="flex items-center gap-2 text-xs"
-                data-testid="prompt-settings-quota"
-              >
-                <AgentQuotaBar quota={activeHostTool.quota} />
-              </div>
-            ) : null}
-          </div>
-        </SettingsRow>
-        <SettingsRow label={tr("prompts.run.model")}>
-          <Control
-            select
-            clearable
-            input={modelForm.input.model}
-            label=""
-            disabled={props.busy}
-            triggerClassName="w-full sm:w-64"
-            clearLabel={tr("prompts.run.model.default")}
-            items={modelItems}
-            inputProps={{
-              "aria-label": tr("prompts.run.model"),
-              "data-testid": "prompt-settings-model",
-            }}
-          />
-        </SettingsRow>
-        {hasRoomArg && (
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 p-4 md:p-6">
+        <SettingsSection>
           <SettingsRow
-            label={tr("prompts.settings.bot")}
-            description={tr("prompts.settings.bot.description")}
+            label={tr("prompts.table.pins")}
+            description={tr("prompts.pins.description")}
           >
             <Control
-              select
-              clearable
-              input={chatAgentForm.input.chatAgent}
+              input={pinsForm.input.pins}
               label=""
               disabled={props.busy}
               triggerClassName="w-full sm:w-64"
-              clearLabel={tr("prompts.settings.bot.default")}
-              items={chatAgentItems}
+              items={props.pages.map((page) => ({
+                value: page.key,
+                label: tr(`prompts.page.${page.key}`, { default: page.label }),
+              }))}
+              clearLabel={tr("prompts.pins.none")}
+              maxTriggerLength={30}
+              countLabel={(count) =>
+                tr("prompts.pins.count", { args: [String(count)] })
+              }
               inputProps={{
-                "aria-label": tr("prompts.settings.bot"),
-                "data-testid": "prompt-settings-chat-agent",
+                "aria-label": tr("prompts.table.pins"),
+                "data-testid": "prompt-settings-pins",
               }}
             />
           </SettingsRow>
-        )}
-        <SettingsRow
-          label={tr("prompts.settings.chatSkill")}
-          description={tr("prompts.settings.chatSkill.description")}
-        >
-          <Switch
-            checked={prompt.chatSkill !== false}
-            disabled={props.busy}
-            onCheckedChange={(value) => props.onChatSkill?.(value)}
-            aria-label={tr("prompts.settings.chatSkill")}
-            data-testid="prompt-settings-chat-skill"
-          />
-        </SettingsRow>
-      </SettingsSection>
-      <div
-        className="flex flex-col gap-3"
-        data-testid="prompt-settings-trigger"
-      >
-        <SettingsHeading
-          title={tr("prompts.table.trigger")}
-          description={tr("prompts.trigger.description")}
-        />
-        {triggered && (
-          <SettingsSection>
-            <SettingsRow
-              label={tr(
-                prompt.enabled
-                  ? "prompts.trigger.enabled"
-                  : "prompts.trigger.disabled",
+          <SettingsRow
+            label={tr("prompts.source")}
+            description={tr("prompts.source.description")}
+          >
+            <Control
+              select
+              input={form.input.source}
+              label=""
+              disabled={props.busy}
+              triggerClassName="w-full sm:w-48"
+              inputProps={{
+                "aria-label": tr("prompts.source"),
+                "data-testid": "prompt-settings-source",
+              }}
+              items={[
+                { value: "none", label: tr("prompts.source.none") },
+                { value: "read", label: tr("prompts.source.read") },
+                { value: "write", label: tr("prompts.source.write") },
+              ]}
+            />
+          </SettingsRow>
+          <SettingsRow label={tr("prompts.run.host")}>
+            <Control
+              select
+              clearable
+              input={hostForm.input.host}
+              label=""
+              disabled={props.busy}
+              triggerClassName="w-full sm:w-64"
+              clearLabel={projectDefault(
+                defaults.defaultHost,
+                !defaults.loading,
               )}
-              description={tr("prompts.trigger.switch.description")}
-            >
-              <Switch
-                checked={prompt.enabled}
+              items={hostItems}
+              inputProps={{
+                "aria-label": tr("prompts.run.host"),
+                "data-testid": "prompt-settings-host",
+              }}
+            />
+          </SettingsRow>
+          <SettingsRow label={tr("prompts.run.account")}>
+            <div className="flex w-full flex-col gap-1.5 sm:w-64">
+              <Control
+                select
+                clearable
+                input={accountForm.input.account}
+                label=""
                 disabled={props.busy}
-                onCheckedChange={(value) => props.onSwitch(value)}
-                aria-label={tr(
-                  prompt.enabled
-                    ? "prompts.trigger.disable"
-                    : "prompts.trigger.enable",
-                )}
-                data-testid="prompt-page-switch"
+                triggerClassName="w-full"
+                clearLabel={accountClearLabel}
+                items={accountItems}
+                inputProps={{
+                  "aria-label": tr("prompts.run.account"),
+                  "data-testid": "prompt-settings-account",
+                }}
+              />
+              {activeHostTool?.quota?.length ? (
+                <div
+                  className="flex items-center gap-2 text-xs"
+                  data-testid="prompt-settings-quota"
+                >
+                  <AgentQuotaBar quota={activeHostTool.quota} />
+                </div>
+              ) : null}
+            </div>
+          </SettingsRow>
+          <SettingsRow label={tr("prompts.run.model")}>
+            <Control
+              select
+              clearable
+              input={modelForm.input.model}
+              label=""
+              disabled={props.busy}
+              triggerClassName="w-full sm:w-64"
+              clearLabel={tr("prompts.run.model.default")}
+              items={modelItems}
+              inputProps={{
+                "aria-label": tr("prompts.run.model"),
+                "data-testid": "prompt-settings-model",
+              }}
+            />
+          </SettingsRow>
+          {hasRoomArg && (
+            <SettingsRow
+              label={tr("prompts.settings.bot")}
+              description={tr("prompts.settings.bot.description")}
+            >
+              <Control
+                select
+                clearable
+                input={chatAgentForm.input.chatAgent}
+                label=""
+                disabled={props.busy}
+                triggerClassName="w-full sm:w-64"
+                clearLabel={tr("prompts.settings.bot.default")}
+                items={chatAgentItems}
+                inputProps={{
+                  "aria-label": tr("prompts.settings.bot"),
+                  "data-testid": "prompt-settings-chat-agent",
+                }}
               />
             </SettingsRow>
-          </SettingsSection>
-        )}
-        <PromptTriggerForm
-          projectId={props.projectId}
-          prompt={prompt}
-          disabled={props.busy}
-          onSaved={props.onTriggerSaved}
-        />
+          )}
+          <SettingsRow
+            label={tr("prompts.settings.chatSkill")}
+            description={tr("prompts.settings.chatSkill.description")}
+          >
+            <Switch
+              checked={prompt.chatSkill !== false}
+              disabled={props.busy}
+              onCheckedChange={(value) => props.onChatSkill?.(value)}
+              aria-label={tr("prompts.settings.chatSkill")}
+              data-testid="prompt-settings-chat-skill"
+            />
+          </SettingsRow>
+        </SettingsSection>
+        <div
+          className="flex flex-col gap-3"
+          data-testid="prompt-settings-trigger"
+        >
+          <SettingsHeading
+            title={tr("prompts.table.trigger")}
+            description={tr("prompts.trigger.description")}
+          />
+          {triggered && (
+            <SettingsSection>
+              <SettingsRow
+                label={tr(
+                  prompt.enabled
+                    ? "prompts.trigger.enabled"
+                    : "prompts.trigger.disabled",
+                )}
+                description={tr("prompts.trigger.switch.description")}
+              >
+                <Switch
+                  checked={prompt.enabled}
+                  disabled={props.busy}
+                  onCheckedChange={(value) => props.onSwitch(value)}
+                  aria-label={tr(
+                    prompt.enabled
+                      ? "prompts.trigger.disable"
+                      : "prompts.trigger.enable",
+                  )}
+                  data-testid="prompt-page-switch"
+                />
+              </SettingsRow>
+            </SettingsSection>
+          )}
+          <PromptTriggerForm
+            projectId={props.projectId}
+            prompt={prompt}
+            disabled={props.busy}
+            onSaved={props.onTriggerSaved}
+          />
+        </div>
       </div>
     </div>
   );
