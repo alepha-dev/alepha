@@ -7,6 +7,10 @@ import {
   capabilityOption,
   hasCapability,
 } from "../helpers/projectCapabilities.ts";
+import {
+  canInProject,
+  type ProjectRankSource,
+} from "../helpers/projectRank.ts";
 import type { ReportsFilterKey } from "../services/ReportsUrlQuery.ts";
 
 /**
@@ -75,14 +79,17 @@ export class ReportsTabRegistry {
    * Which Reports tabs this project has.
    */
   public tabs(
-    project: Pick<ProjectResource, "capabilities"> | undefined,
+    project:
+      | (Pick<ProjectResource, "capabilities"> & ProjectRankSource)
+      | undefined,
   ): ReportsTab[] {
     return this.entries.filter(
       (tab) =>
-        !tab.needs ||
-        (tab.option
-          ? capabilityOption(project, tab.needs, tab.option)
-          : hasCapability(project, tab.needs)),
+        (!tab.requires || canInProject(project, tab.requires)) &&
+        (!tab.needs ||
+          (tab.option
+            ? capabilityOption(project, tab.needs, tab.option)
+            : hasCapability(project, tab.needs))),
     );
   }
 }
@@ -104,6 +111,11 @@ export interface ReportsTab {
    * (Feedback is `plan.feedback`).
    */
   option?: string;
+  /**
+   * The permission the tab's rows have a read of their own for, beside the
+   * `stats:read` every report asks.
+   */
+  requires?: string;
   /**
    * The filters this tab honours: its loader reads only these, and the bar
    * offers no other (#Q5973).

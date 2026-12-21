@@ -1,4 +1,8 @@
-import { type ReportsPeriod, ReportsPeriods } from "@lore/core/api";
+import {
+  ReportsPages,
+  type ReportsPeriod,
+  ReportsPeriods,
+} from "@lore/core/api";
 import type { ReportsQuery, ReportsReleases } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
@@ -25,6 +29,7 @@ export class ProjectReleasesReportService {
   protected readonly quests = $repository(quests);
   protected readonly releases = $repository(releases);
   protected readonly reports = $inject(ProjectReportsService);
+  protected readonly pages = $inject(ReportsPages);
   protected readonly reads = $inject(ReportQuestReads);
   protected readonly periods = $inject(ReportsPeriods);
   protected readonly dt = $inject(DateTimeProvider);
@@ -249,7 +254,7 @@ export class ProjectReleasesReportService {
   }
 
   protected readReleases(projectId: number) {
-    return this.reads.pages((after) =>
+    return this.pages.all((after) =>
       this.releases.findMany({
         where: { projectId: { eq: projectId }, ...after },
         columns: [
@@ -263,13 +268,13 @@ export class ProjectReleasesReportService {
           "total",
         ],
         orderBy: { column: "id", direction: "asc" },
-        limit: ReportQuestReads.PAGE,
+        limit: this.pages.size,
       }),
     );
   }
 
   protected readEpics(projectId: number) {
-    return this.reads.pages((after) =>
+    return this.pages.all((after) =>
       this.epics.findMany({
         where: {
           projectId: { eq: projectId },
@@ -286,7 +291,7 @@ export class ProjectReleasesReportService {
           "releaseId",
         ],
         orderBy: { column: "id", direction: "asc" },
-        limit: ReportQuestReads.PAGE,
+        limit: this.pages.size,
       }),
     );
   }

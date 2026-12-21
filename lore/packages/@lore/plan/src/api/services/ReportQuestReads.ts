@@ -1,3 +1,4 @@
+import { ReportsPages } from "@lore/core/api";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository, type PgQueryWhere } from "alepha/orm";
@@ -13,9 +14,8 @@ import { QuestHoldTime } from "./QuestHoldTime.ts";
  * month than one statement may return (`db.unbounded-read`, #Q5489).
  */
 export class ReportQuestReads {
-  static readonly PAGE = 1000;
-
   protected readonly quests = $repository(quests);
+  protected readonly pages = $inject(ReportsPages);
   protected readonly holdTime = $inject(QuestHoldTime);
   protected readonly dt = $inject(DateTimeProvider);
 
@@ -42,7 +42,7 @@ export class ReportQuestReads {
       },
     };
     const [rows, held] = await Promise.all([
-      this.pages((after) =>
+      this.pages.all((after) =>
         this.quests.findMany({
           where: { ...where, ...after },
           columns: [
@@ -62,11 +62,11 @@ export class ReportQuestReads {
             "completedAt",
           ],
           orderBy: { column: "id", direction: "asc" },
-          limit: ReportQuestReads.PAGE,
+          limit: this.pages.size,
         }),
       ),
       // `history` is heavy, and only a quest once held needs it.
-      this.pages((after) =>
+      this.pages.all((after) =>
         this.quests.findMany({
           where: {
             ...where,
@@ -75,7 +75,7 @@ export class ReportQuestReads {
           } as typeof where,
           columns: ["id", "history"],
           orderBy: { column: "id", direction: "asc" },
-          limit: ReportQuestReads.PAGE,
+          limit: this.pages.size,
         }),
       ),
     ]);
@@ -114,7 +114,7 @@ export class ReportQuestReads {
    * The quests of `scope` not completed, whatever they wait on.
    */
   open(scope: PgQueryWhere<typeof quests.schema>) {
-    return this.pages((after) =>
+    return this.pages.all((after) =>
       this.quests.findMany({
         where: { ...scope, completedAt: { isNull: true }, ...after },
         columns: [
@@ -132,27 +132,9 @@ export class ReportQuestReads {
           "landingAt",
         ],
         orderBy: { column: "id", direction: "asc" },
-        limit: ReportQuestReads.PAGE,
+        limit: this.pages.size,
       }),
     );
-  }
-
-  /**
-   * Every row `read` gives, asked for in pages by primary key.
-   */
-  async pages<T extends { id: number }>(
-    read: (after: { id?: { gt: number } }) => Promise<T[]>,
-  ): Promise<T[]> {
-    const out: T[] = [];
-    let after = {};
-    for (;;) {
-      const page = await read(after);
-      out.push(...page);
-      if (page.length < ReportQuestReads.PAGE) {
-        return out;
-      }
-      after = { id: { gt: page[page.length - 1]!.id } };
-    }
   }
 }
 

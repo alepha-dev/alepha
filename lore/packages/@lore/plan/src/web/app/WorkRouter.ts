@@ -652,23 +652,6 @@ export class WorkRouter {
     },
   });
 
-  reportsTeam = $page({
-    parent: this.core.projectReports,
-    name: "reportsTeam",
-    prefetch: true,
-    path: "/team",
-    schema: { query: reportsUrlSchema },
-    lazy: () => import("./components/project/reports/ReportsTeam.client.tsx"),
-    loader: async ({ query }) => ({
-      team: await this.projectReportsApi.getReportsTeam({
-        params: {
-          id: this.alepha.store.get(currentProjectAtom)?.id ?? -1,
-        },
-        query: this.reportsQuery("reportsTeam", query),
-      }),
-    }),
-  });
-
   /**
    * The addresses tabs had before #E255. They stay for the links people hold,
    * like `reportsQuality`.
@@ -705,13 +688,34 @@ export class WorkRouter {
     loader: async ({ url }) => this.movedReport("flow", url),
   });
 
+  reportsTeam = $page({
+    parent: this.core.projectReports,
+    name: "reportsTeam",
+    path: "/team",
+    component: RedirectPage,
+    loader: async ({ url }) => this.movedTeam(url),
+  });
+
   reportsMembers = $page({
     parent: this.core.projectReports,
     name: "reportsMembers",
     path: "/members",
     component: RedirectPage,
-    loader: async ({ url }) => this.movedReport("team", url),
+    loader: async ({ url }) => this.movedTeam(url),
   });
+
+  /**
+   * What the members' own tab became: Agents, which a project with Prompts off
+   * does not have.
+   */
+  protected movedTeam(url: URL): void {
+    this.movedReport(
+      hasCapability(this.alepha.store.get(currentProjectAtom), "prompts")
+        ? "agents"
+        : "",
+      url,
+    );
+  }
 
   /**
    * Sends a tab's old address to the one that replaced it, with its period and

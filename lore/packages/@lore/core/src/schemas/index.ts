@@ -158,9 +158,11 @@ export {
   reportsDeliverySchema,
 } from "../api/schemas/reportsDeliverySchema.ts";
 export {
-  type ReportsTeam,
-  reportsTeamSchema,
-} from "../api/schemas/reportsTeamSchema.ts";
+  type ReportsAgents,
+  reportsAgentsSchema,
+  type ReportsJobResult,
+  reportsJobResultSchema,
+} from "../api/schemas/reportsAgentsSchema.ts";
 export {
   type ReportsSummaryLine,
   reportsSummaryLineSchema,

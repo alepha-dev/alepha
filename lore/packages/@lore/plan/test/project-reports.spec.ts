@@ -1,8 +1,4 @@
-import {
-  ProjectAnalytics,
-  ProjectAnalyticsController,
-  ProjectController,
-} from "@lore/core/api";
+import { ProjectAnalyticsController, ProjectController } from "@lore/core/api";
 import type { ReportsQuery } from "@lore/core/schemas";
 import { Alepha, z } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
@@ -839,165 +835,6 @@ describe("ProjectReportsController", () => {
   });
 
   /**
-   * The Support tab's report (#Q3006).
-   */
-  describe("getReportsTeam", () => {
-    it("reports load and contribution per member, by name, folding an empty channel", async ({
-      expect,
-    }) => {
-      const owner = await createTestUser(ctx);
-      const project = await createTestProject(ctx, owner);
-
-      const late = await createTestQuest(ctx, owner, project.id);
-      await ctx.questController.acceptQuest.fetch(
-        { params: { id: late.id } },
-        { user: owner },
-      );
-      await ctx.repos.quests.updateById(late.id, {
-        dueAt: "2000-01-01T00:00:00.000Z",
-      });
-
-      const activity = ctx.alepha.inject(ProjectAnalytics).activity;
-      const day = new Date(ctx.now()).toISOString().slice(0, 10);
-      const point = (over: { type: string; action: string; channel: string }) =>
-        activity.record({
-          project: String(project.id),
-          actor: owner.id,
-          count: 1,
-          ...over,
-        });
-      await point({ type: "folio", action: "update", channel: "mcp" });
-      await point({ type: "feedback", action: "accept", channel: "web" });
-      await point({ type: "app", action: "deploy", channel: "" });
-
-      const { data } = await ctx.reportsController.getReportsTeam.fetch(
-        { params: { id: project.id }, query: { from: `${day}T00:00:00.000Z` } },
-        { user: owner },
-      );
-
-      const member = data.members.find((row) => row.userId === owner.id)!;
-      expect(member).toMatchObject({
-        wip: 1,
-        held: 0,
-        overdue: 1,
-        folioRevisions: 1,
-        feedbackTriaged: 1,
-        deploys: 1,
-        agentWrites: 1,
-      });
-      // A channel nobody recorded never reads as a person at the keyboard.
-      expect(data.channels.map((row) => row.channel)).toContain("unknown");
-      expect(Object.keys(member)).not.toContain("rank");
-
-      // The grid counts the same writes, whichever cell the clock lands in.
-      expect(data.heatmap).toHaveLength(7);
-      expect(
-        data.heatmap.flat().reduce((sum, n) => sum + n, 0),
-      ).toBeGreaterThan(2);
-    });
-
-    it("counts a member's assigned quests apart from their load, with the oldest wait (#Q4824)", async ({
-      expect,
-    }) => {
-      const owner = await createTestUser(ctx);
-      const project = await createTestProject(ctx, owner);
-      const started = await createTestQuest(ctx, owner, project.id);
-      await ctx.questController.acceptQuest.fetch(
-        { params: { id: started.id } },
-        { user: owner },
-      );
-      const planned = await createTestQuest(ctx, owner, project.id);
-      await ctx.questController.assignQuest.fetch(
-        { params: { id: planned.id }, body: { userId: owner.id } },
-        { user: owner },
-      );
-      // Assigned three days ago: the wait counts from that history row.
-      const row = await ctx.repos.quests.getById(planned.id);
-      await ctx.repos.quests.updateById(planned.id, {
-        history: (row.history ?? []).map((entry) =>
-          entry.action === "assigned"
-            ? {
-                ...entry,
-                at: new Date(ctx.now() - 3 * 86_400_000).toISOString(),
-              }
-            : entry,
-        ),
-      });
-
-      const { data } = await ctx.reportsController.getReportsTeam.fetch(
-        { params: { id: project.id }, query: {} },
-        { user: owner },
-      );
-
-      expect(data.members.find((m) => m.userId === owner.id)).toMatchObject({
-        wip: 1,
-        assigned: 1,
-        assignedWaitDays: 3,
-      });
-    });
-
-    it("reads MCP calls per tool for this project alone", async ({
-      expect,
-    }) => {
-      const owner = await createTestUser(ctx);
-      const project = await createTestProject(ctx, owner);
-      const calls = ctx.alepha.inject(ProjectAnalytics).mcpCalls;
-      const call = (tool: string, outcome: string, target: string) =>
-        calls.record({
-          tool,
-          outcome,
-          actor: owner.id,
-          project: target,
-          count: 1,
-        });
-      await call("quest_get", "ok", String(project.id));
-      await call("quest_get", "refused", String(project.id));
-      await call("quest_get", "ok", String(project.id + 1));
-      await call("quest_list", "error", "none");
-
-      const { data } = await ctx.reportsController.getReportsTeam.fetch(
-        { params: { id: project.id }, query: {} },
-        { user: owner },
-      );
-
-      expect(data.mcp).toEqual([
-        { tool: "quest_get", ok: 1, refused: 1, error: 0 },
-      ]);
-      expect(data).not.toHaveProperty("automations");
-    });
-
-    it("pins the explorer to the project, and refuses a stranger", async ({
-      expect,
-    }) => {
-      const owner = await createTestUser(ctx);
-      const stranger = await createTestUser(ctx);
-      const project = await createTestProject(ctx, owner);
-      const explorer = ctx.alepha.inject(ProjectAnalyticsController);
-
-      const { data } = await explorer.listProjectDatasets.fetch(
-        { params: { projectId: project.id } },
-        { user: owner },
-      );
-
-      expect(data.map((row) => row.name).toSorted()).toEqual([
-        "mcp_calls",
-        "project_activity",
-      ]);
-      for (const dataset of data) {
-        expect(Object.keys(dataset.dimensions.properties ?? {})).not.toContain(
-          "project",
-        );
-      }
-      await expect(
-        explorer.listProjectDatasets.fetch(
-          { params: { projectId: project.id } },
-          { user: stranger },
-        ),
-      ).rejects.toThrow();
-    });
-  });
-
-  /**
    * The Feedback tab's report (#Q5976).
    */
   describe("getReportsFeedback", () => {
@@ -1460,6 +1297,38 @@ describe("ProjectReportsController", () => {
       expect(res.data.funnel.todo).toBe(2);
       expect(res.data.funnel.inProgress).toBe(0);
       expect(res.data.funnel.completed).toBe(0);
+    });
+  });
+
+  describe("the analytics explorer", () => {
+    it("pins the explorer to the project, and refuses a stranger", async ({
+      expect,
+    }) => {
+      const owner = await createTestUser(ctx);
+      const stranger = await createTestUser(ctx);
+      const project = await createTestProject(ctx, owner);
+      const explorer = ctx.alepha.inject(ProjectAnalyticsController);
+
+      const { data } = await explorer.listProjectDatasets.fetch(
+        { params: { projectId: project.id } },
+        { user: owner },
+      );
+
+      expect(data.map((row) => row.name).toSorted()).toEqual([
+        "mcp_calls",
+        "project_activity",
+      ]);
+      for (const dataset of data) {
+        expect(Object.keys(dataset.dimensions.properties ?? {})).not.toContain(
+          "project",
+        );
+      }
+      await expect(
+        explorer.listProjectDatasets.fetch(
+          { params: { projectId: project.id } },
+          { user: stranger },
+        ),
+      ).rejects.toThrow();
     });
   });
 });

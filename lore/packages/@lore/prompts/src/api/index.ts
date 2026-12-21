@@ -2,6 +2,7 @@ import { LoreCoreApi } from "@lore/core/api";
 import { $module } from "alepha";
 
 import { AgentRunController } from "./controllers/AgentRunController.ts";
+import { AgentsReportsController } from "./controllers/AgentsReportsController.ts";
 import { JobPingController } from "./controllers/JobPingController.ts";
 import { PromptController } from "./controllers/PromptController.ts";
 import { JobPingNotifications } from "./notifications/JobPingNotifications.ts";
@@ -11,6 +12,7 @@ import { AgentRunPreamble } from "./services/AgentRunPreamble.ts";
 import { AgentRunService } from "./services/AgentRunService.ts";
 import { ContextLimitContinuation } from "./services/ContextLimitContinuation.ts";
 import { JobPingService } from "./services/JobPingService.ts";
+import { ProjectAgentsReportService } from "./services/ProjectAgentsReportService.ts";
 import { PromptJobSessionBridge } from "./services/PromptJobSessionBridge.ts";
 import { PromptMachinePins } from "./services/PromptMachinePins.ts";
 import { PromptMerge } from "./services/PromptMerge.ts";
@@ -74,12 +76,16 @@ export const LorePromptsApi = $module({
     // The Running jobs dashboard card (#Q4342): its catalogue entry, its rows.
     PromptsDashboardMetrics,
     RunningJobsMetric,
+    // Reports > Agents (#Q5977).
+    ProjectAgentsReportService,
+    AgentsReportsController,
     // Steering permission & reply-to-resume bridge for `Job` sessions (#E236, #Q5598).
     PromptJobSessionBridge,
   ],
 });
 
 export { AgentHostController, AgentHostService } from "@lore/core/api";
+export { AgentsReportsController } from "./controllers/AgentsReportsController.ts";
 export { AgentRunController } from "./controllers/AgentRunController.ts";
 export { PromptController } from "./controllers/PromptController.ts";
 export { JobPingController } from "./controllers/JobPingController.ts";

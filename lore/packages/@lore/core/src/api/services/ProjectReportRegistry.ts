@@ -15,6 +15,7 @@ import { ReportsSummaryRegistry } from "./ReportsSummaryRegistry.ts";
 export class ProjectReportRegistry {
   protected readonly summary = $inject(ReportsSummaryRegistry);
   protected readonly sections = new Map<string, ProjectReportSection>();
+  protected readonly gates = new Map<string, string>();
 
   constructor() {
     this.register("summary", async (projectId, query) => ({
@@ -22,15 +23,30 @@ export class ProjectReportRegistry {
     }));
   }
 
-  public register(section: string, read: ProjectReportSection): void {
+  /**
+   * `requires` is the permission a section asks beside `stats:read`, when it
+   * names rows that have a read of their own.
+   */
+  public register(
+    section: string,
+    read: ProjectReportSection,
+    requires?: string,
+  ): void {
     if (this.sections.has(section)) {
       throw new AlephaError(`Report section '${section}' is registered twice`);
     }
     this.sections.set(section, read);
+    if (requires) {
+      this.gates.set(section, requires);
+    }
   }
 
   public names(): string[] {
     return [...this.sections.keys()].toSorted();
+  }
+
+  public requires(section: string): string | undefined {
+    return this.gates.get(section);
   }
 
   public async read(

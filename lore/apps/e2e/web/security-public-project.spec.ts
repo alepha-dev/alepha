@@ -105,7 +105,7 @@ test.describe("Project membership gate", () => {
         "getProjectMembers",
         "getProjectUsers",
         "getReportsFlow",
-        "getReportsTeam",
+        "getReportsReleases",
         "listProjectDatasets",
         "getBoard",
       ] as const;

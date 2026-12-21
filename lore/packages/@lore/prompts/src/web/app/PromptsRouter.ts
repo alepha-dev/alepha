@@ -1,12 +1,20 @@
+import { reportsUrlSchema } from "@lore/core/schemas";
 import {
   $pageProject,
   $pageProjectSettings,
   currentProjectAtom,
   hasCapability,
+  CoreRouter,
   ProjectPageSkeleton,
+  ReportsTabRegistry,
+  ReportsUrlQuery,
 } from "@lore/core/web";
 import { $inject, Alepha, z } from "alepha";
+import { $page } from "alepha/react/router";
 import { NotFoundError } from "alepha/server";
+import { $client } from "alepha/server/links";
+
+import type { AgentsReportsController } from "../../api/controllers/AgentsReportsController.ts";
 
 /**
  * The pages of `@lore/prompts` (#E175), each mounted under core's project
@@ -16,6 +24,11 @@ import { NotFoundError } from "alepha/server";
  */
 export class PromptsRouter {
   alepha = $inject(Alepha);
+  core = $inject(CoreRouter);
+  agentsReportsApi = $client<AgentsReportsController>();
+  reportsUrl = $inject(ReportsUrlQuery);
+  reportsTabs = $inject(ReportsTabRegistry);
+
   /**
    * Settings > Prompts, its Prompts tab (#Q4280): the built-ins and the
    * project's custom prompts, open to every member.
@@ -93,6 +106,39 @@ export class PromptsRouter {
     loader: async ({ params }) => {
       this.gate();
       return { name: params.name };
+    },
+  });
+
+  /**
+   * Reports > Agents (#Q5977): what the agent jobs did.
+   */
+  reportsAgents = $page({
+    parent: this.core.projectReports,
+    name: "reportsAgents",
+    prefetch: true,
+    path: "/agents",
+    schema: { query: reportsUrlSchema },
+    lazy: () => import("./components/reports/ReportsAgents.client.tsx"),
+    loader: async ({ query }) => {
+      this.gate();
+      const agents = await this.agentsReportsApi.getReportsAgents(
+        {
+          params: { id: this.alepha.store.get(currentProjectAtom)?.id ?? -1 },
+          query: this.reportsUrl.toQuery(
+            query,
+            this.reportsTabs.honours("reportsAgents"),
+          ),
+        },
+        this.reportsUrl.options,
+      );
+      const named = (values: string[]) =>
+        values.map((value) => ({ value, label: value }));
+      this.reportsUrl.offer({
+        prompt: named(agents.options.prompt),
+        machine: named(agents.options.machine),
+        startedBy: named(agents.options.startedBy),
+      });
+      return { url: query, agents };
     },
   });
 

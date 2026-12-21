@@ -495,16 +495,9 @@ export class WorkShell {
       order: 9.5,
       needs: "plan",
       option: "feedback",
+      requires: "feedback:read",
       filters: ["period", "compare", "page", "area"],
       shown: ["page", "area"],
-    });
-    // No `needs`: the contribution is core's `project_activity`, so a project
-    // with Work off still has a team.
-    this.reports.register({
-      route: "reportsTeam",
-      labelKey: "project.reports.nav.team",
-      order: 9.9,
-      filters: ["period"],
     });
     this.registerReportFilters();
 

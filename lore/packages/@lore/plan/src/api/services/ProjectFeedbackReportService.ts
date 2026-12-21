@@ -1,4 +1,4 @@
-import { ReportsPeriods } from "@lore/core/api";
+import { ReportsPages, ReportsPeriods } from "@lore/core/api";
 import type { ReportsFeedback, ReportsQuery } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
@@ -7,7 +7,6 @@ import { $repository } from "alepha/orm";
 import { feedback } from "../entities/feedback.ts";
 import { quests } from "../entities/quests.ts";
 import { FeedbackPageName } from "./FeedbackPageName.ts";
-import { ReportQuestReads } from "./ReportQuestReads.ts";
 
 /**
  * The Feedback tab's report (#Q5976): from received to shipped.
@@ -18,7 +17,7 @@ import { ReportQuestReads } from "./ReportQuestReads.ts";
 export class ProjectFeedbackReportService {
   protected readonly feedback = $repository(feedback);
   protected readonly quests = $repository(quests);
-  protected readonly reads = $inject(ReportQuestReads);
+  protected readonly pages = $inject(ReportsPages);
   protected readonly periods = $inject(ReportsPeriods);
   protected readonly pageName = $inject(FeedbackPageName);
   protected readonly dt = $inject(DateTimeProvider);
@@ -139,7 +138,7 @@ export class ProjectFeedbackReportService {
    */
   protected async read(projectId: number): Promise<ReportFeedback[]> {
     const [rows, linked] = await Promise.all([
-      this.reads.pages((after) =>
+      this.pages.all((after) =>
         this.feedback.findMany({
           where: { projectId: { eq: projectId }, ...after },
           columns: [
@@ -151,10 +150,10 @@ export class ProjectFeedbackReportService {
             "triagedAt",
           ],
           orderBy: { column: "id", direction: "asc" },
-          limit: ReportQuestReads.PAGE,
+          limit: this.pages.size,
         }),
       ),
-      this.reads.pages((after) =>
+      this.pages.all((after) =>
         this.quests.findMany({
           where: {
             projectId: { eq: projectId },
@@ -163,7 +162,7 @@ export class ProjectFeedbackReportService {
           },
           columns: ["id", "feedbackId", "completedAt", "area"],
           orderBy: { column: "id", direction: "asc" },
-          limit: ReportQuestReads.PAGE,
+          limit: this.pages.size,
         }),
       ),
     ]);
@@ -200,7 +199,7 @@ export class ProjectFeedbackReportService {
     until: string,
     every: boolean,
   ): Promise<Map<number, string>> {
-    const rows = await this.reads.pages((after) =>
+    const rows = await this.pages.all((after) =>
       this.feedback.findMany({
         where: {
           projectId: { eq: projectId },
@@ -209,7 +208,7 @@ export class ProjectFeedbackReportService {
         },
         columns: ["id", "source"],
         orderBy: { column: "id", direction: "asc" },
-        limit: ReportQuestReads.PAGE,
+        limit: this.pages.size,
       }),
     );
     return new Map(rows.map((row) => [row.id, this.pageName.of(row.source)]));
