@@ -11,6 +11,7 @@ import type { ReportsColor } from "./reportsColors.ts";
 import ReportsEmpty from "./ReportsEmpty.tsx";
 import ReportsLineChart from "./ReportsLineChart.client.tsx";
 import ReportsTile from "./ReportsTile.tsx";
+import type { ReportsTileMetric } from "./ReportsTileAddToDashboard.tsx";
 import { useReportsFormat } from "./useReportsFormat.ts";
 
 export interface ReportsSeriesTileProps {
@@ -34,6 +35,10 @@ export interface ReportsSeriesTileProps {
   format?: (value: number) => string;
   size?: "half" | "full";
   control?: ReactNode;
+  /**
+   * The dashboard metric showing the same thing, when there is one.
+   */
+  metric?: ReportsTileMetric;
 }
 
 /**
@@ -71,6 +76,7 @@ const ReportsSeriesTile = (props: ReportsSeriesTileProps) => {
       title={props.title}
       size={props.size ?? "half"}
       control={props.control}
+      metric={props.metric}
       csv={empty ? [] : rows}
       legend={[
         ...series.map((it) => ({ label: it.label, color: it.color })),

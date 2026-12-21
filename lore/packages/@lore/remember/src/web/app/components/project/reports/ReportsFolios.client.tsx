@@ -67,6 +67,7 @@ const ReportsFolios = (props: ReportsFoliosProps) => {
       <ReportsFigureTile
         icon={FilePlus}
         title={tr("reports.folios.created")}
+        metric={{ key: "foliosThisMonth" }}
         figure={report.created}
         format={count}
         footer={format.countFooter(report.created, report.period.days)}
@@ -109,6 +110,7 @@ const ReportsFolios = (props: ReportsFoliosProps) => {
       <ReportsTile
         icon={Folder}
         title={tr("reports.folios.byDirectory")}
+        metric={{ key: "foliosByDirectory" }}
         size="half"
         csv={directories.map((it) => ({
           directory: it.name,

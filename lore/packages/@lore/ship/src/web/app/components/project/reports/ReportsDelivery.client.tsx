@@ -91,6 +91,7 @@ const ReportsDelivery = (props: ReportsDeliveryProps) => {
       <ReportsSeriesTile
         icon={ChartColumn}
         title={tr("reports.delivery.deploys")}
+        metric={{ key: "recentDeployments" }}
         period={report.period}
         kind="stacked"
         series={[
@@ -111,6 +112,7 @@ const ReportsDelivery = (props: ReportsDeliveryProps) => {
       <ReportsSeriesTile
         icon={ChartColumn}
         title={tr("reports.delivery.openedAndFixed")}
+        metric={{ key: "errorTrend" }}
         period={report.period}
         series={[
           {
@@ -162,6 +164,7 @@ const ReportsDelivery = (props: ReportsDeliveryProps) => {
       <ReportsTile
         icon={Bug}
         title={tr("reports.delivery.errors")}
+        metric={{ key: "openErrors" }}
         size="half"
         csv={errors.map((row) => ({
           error: row.id,

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import type { ReportsCsvRow } from "../../../../services/ReportsCsv.ts";
 import { REPORTS_SWATCH_CLASS, type ReportsColor } from "./reportsColors.ts";
+import type { ReportsTileMetric } from "./ReportsTileAddToDashboard.tsx";
 import ReportsTileMenu from "./ReportsTileMenu.tsx";
 
 export interface ReportsTileProps {
@@ -19,10 +20,13 @@ export interface ReportsTileProps {
    */
   control?: ReactNode;
   /**
-   * What the tile draws, as rows. Without it, and without a `metric`, the
-   * tile has no menu.
+   * What the tile draws, as rows. Without it the tile has no menu.
    */
   csv?: readonly ReportsCsvRow[];
+  /**
+   * The dashboard metric showing the same thing, when there is one.
+   */
+  metric?: ReportsTileMetric;
   children: ReactNode;
 }
 
@@ -88,7 +92,11 @@ const ReportsTile = (props: ReportsTileProps) => {
         ) : null}
         {props.control}
         {props.csv ? (
-          <ReportsTileMenu title={props.title} csv={props.csv} />
+          <ReportsTileMenu
+            title={props.title}
+            csv={props.csv}
+            metric={props.metric}
+          />
         ) : null}
       </div>
       {props.children}

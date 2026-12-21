@@ -201,6 +201,7 @@ const ReportsFeedback = (props: ReportsFeedbackProps) => {
       <ReportsTile
         icon={Clock}
         title={tr("reports.feedback.open")}
+        metric={{ key: "untriagedFeedback" }}
         size="half"
         csv={report.open.map((row) => ({
           feedback: row.shortId,

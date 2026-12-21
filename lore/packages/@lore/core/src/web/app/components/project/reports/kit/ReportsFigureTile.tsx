@@ -7,6 +7,7 @@ import type { ReportsFigure } from "../../../../../../api/schemas/reportsFigureS
 import DashboardSparkline from "../../../dashboard/tiles/DashboardSparkline.tsx";
 import type { ReportsDelta } from "./ReportsFormat.ts";
 import ReportsTile from "./ReportsTile.tsx";
+import type { ReportsTileMetric } from "./ReportsTileAddToDashboard.tsx";
 import { useReportsAnchor } from "./useReportsAnchor.ts";
 import { useReportsFormat } from "./useReportsFormat.ts";
 
@@ -32,6 +33,10 @@ export interface ReportsFigureTileProps {
    */
   zoom?: boolean;
   footer?: string;
+  /**
+   * The dashboard metric showing the same thing, when there is one.
+   */
+  metric?: ReportsTileMetric;
   /**
    * The tab behind the figure. The tile then opens it, and has no menu.
    */
@@ -116,6 +121,7 @@ const ReportsFigureTile = (props: ReportsFigureTileProps) => {
     <ReportsTile
       icon={props.icon}
       title={props.title}
+      metric={props.metric}
       csv={
         props.route
           ? undefined

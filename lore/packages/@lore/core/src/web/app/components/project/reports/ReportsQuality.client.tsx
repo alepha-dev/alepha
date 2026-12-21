@@ -70,6 +70,7 @@ const ReportsQuality = (props: ReportsQualityProps) => {
       <ReportsFigureTile
         icon={ShieldCheck}
         title={tr("reports.quality.lineCoverage")}
+        metric={{ key: "qualityTrend" }}
         figure={lines}
         format={percent}
         delta={format.points(lines.value, lines.previous)}

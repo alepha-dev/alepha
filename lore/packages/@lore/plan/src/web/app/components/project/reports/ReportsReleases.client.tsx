@@ -58,6 +58,12 @@ const ReportsReleases = (props: ReportsReleasesProps) => {
             ? tr("reports.releases.release", { args: [release.name] })
             : tr("reports.releases.next")
         }
+        metric={
+          release && {
+            key: "releaseProgress",
+            scope: { kind: "release", releaseId: release.id },
+          }
+        }
         figure={release ? { value: share } : {}}
         format={(value) => format.percent(value)}
         progress={share}
@@ -191,6 +197,7 @@ const ReportsReleases = (props: ReportsReleasesProps) => {
       <ReportsTile
         icon={Layers}
         title={tr("reports.releases.epics")}
+        metric={{ key: "epicsInFlight" }}
         size="half"
         csv={report.epics.map((epic) => ({
           epic: epic.number,

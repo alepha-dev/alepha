@@ -236,6 +236,7 @@ const ReportsOverview = (props: ReportsOverviewProps) => {
         <ReportsSeriesTile
           icon={ChartColumn}
           title={tr("reports.overview.completedAndCreated")}
+          metric={{ key: "completedPerWeek" }}
           period={flow.period}
           series={[
             {

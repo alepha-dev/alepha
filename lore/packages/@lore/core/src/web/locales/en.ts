@@ -739,6 +739,8 @@ export default {
   "reports.tile.options": "$1: options",
   "reports.tile.copyCsv": "Copy as CSV",
   "reports.tile.csvCopied": "Copied as CSV",
+  "reports.tile.addToDashboard": "Add to dashboard",
+  "reports.tile.added": "Added to the dashboard",
   "reports.tile.seeAll": "See all",
   "reports.filter.period": "Period",
   "reports.filter.range.7d": "Last 7 days",

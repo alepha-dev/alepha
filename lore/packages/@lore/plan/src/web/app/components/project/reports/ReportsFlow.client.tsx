@@ -97,6 +97,7 @@ const ReportsFlow = (props: ReportsFlowProps) => {
       <ReportsFigureTile
         icon={CircleCheck}
         title={tr("reports.flow.completed")}
+        metric={{ key: "completedThisWeek" }}
         figure={flow.completed}
         format={count}
         footer={format.countFooter(flow.completed, flow.period.days)}
@@ -104,6 +105,7 @@ const ReportsFlow = (props: ReportsFlowProps) => {
       <ReportsFigureTile
         icon={Timer}
         title={tr("reports.flow.cycle")}
+        metric={{ key: "cycleTime" }}
         figure={flow.cycle}
         format={duration}
         footer={format.withinFooter(flow.cycleP85)}
@@ -118,6 +120,7 @@ const ReportsFlow = (props: ReportsFlowProps) => {
       <ReportsFigureTile
         icon={CircleDot}
         title={tr("reports.flow.open")}
+        metric={{ key: "activeQuests" }}
         figure={flow.open}
         format={count}
         footer={tr("reports.flow.open.footer", {
@@ -127,6 +130,7 @@ const ReportsFlow = (props: ReportsFlowProps) => {
       <ReportsSeriesTile
         icon={ChartColumn}
         title={tr("reports.flow.completedAndCreated")}
+        metric={{ key: "completedPerWeek" }}
         period={flow.period}
         series={[
           {
@@ -147,6 +151,7 @@ const ReportsFlow = (props: ReportsFlowProps) => {
       <ReportsTile
         icon={ListOrdered}
         title={tr("reports.flow.completedBy")}
+        metric={{ key: "questBreakdown" }}
         size="half"
         csv={shares.map((row) => ({
           name: row.name,

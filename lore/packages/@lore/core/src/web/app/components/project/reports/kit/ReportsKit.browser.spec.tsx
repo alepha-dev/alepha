@@ -5,16 +5,40 @@ import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
+import { LinkProvider } from "alepha/server/links";
 import { Inbox } from "lucide-react";
 import type { ReactNode } from "react";
 import { describe, it, vi } from "vitest";
 
+import { CoreDashboardMetrics } from "../../../../../../api/schemas/CoreDashboardMetrics.ts";
+import { projectFixture } from "../../../../../../testing/projectFixture.ts";
+import { currentProjectAtom } from "../../../../atoms/currentProjectAtom.ts";
 import { I18n } from "../../../../services/I18n.ts";
 import { ReportsCsv } from "../../../../services/ReportsCsv.ts";
 import ReportsFigureTile from "./ReportsFigureTile.tsx";
 import { ReportsFormat } from "./ReportsFormat.ts";
 import ReportsRanking from "./ReportsRanking.tsx";
 import ReportsTable from "./ReportsTable.tsx";
+import ReportsTile from "./ReportsTile.tsx";
+
+/**
+ * Answers the dashboard's calls, and keeps them.
+ */
+class FakeLinkProvider extends LinkProvider {
+  public readonly calls: Array<{ name: string; config?: unknown }> = [];
+
+  public override client(): any {
+    return new Proxy(
+      {},
+      {
+        get: (_target, name: string) => async (config?: unknown) => {
+          this.calls.push({ name, config });
+          return { cards: [] };
+        },
+      },
+    );
+  }
+}
 
 /**
  * The Reports kit (#Q5972), without its charts: jsdom measures nothing, so
@@ -23,6 +47,7 @@ import ReportsTable from "./ReportsTable.tsx";
 describe("Reports kit", () => {
   const setup = async () => {
     const alepha = Alepha.create()
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
       .with(AlephaLogger)
       .with(AlephaDateTime)
       .with(AlephaReact)
@@ -30,13 +55,15 @@ describe("Reports kit", () => {
       .with(AlephaReactI18n);
     alepha.inject(I18n);
     alepha.inject(ReportsCsv);
+    alepha.inject(CoreDashboardMetrics);
+    const links = alepha.inject(FakeLinkProvider);
     const format = alepha.inject(ReportsFormat);
     await alepha.start();
     const draw = (node: ReactNode) =>
       render(
         <AlephaContext.Provider value={alepha}>{node}</AlephaContext.Provider>,
       );
-    return { draw, format };
+    return { alepha, draw, format, links };
   };
 
   it("writes durations, tokens and changes short", async ({ expect }) => {
@@ -149,5 +176,48 @@ describe("Reports kit", () => {
     fireEvent.click(view.getByText("12"));
 
     expect(onPick).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers a tile's metric to who may edit the dashboard, and keeps the default board", async ({
+    expect,
+  }) => {
+    const { alepha, draw, links } = await setup();
+    const tile = (
+      <ReportsTile
+        icon={Inbox}
+        title="Work"
+        csv={[{ a: 1 }]}
+        metric={{ key: "needsYou" }}
+      >
+        body
+      </ReportsTile>
+    );
+    const asRank = (permissions: string[]) =>
+      alepha.store.set(currentProjectAtom, {
+        ...projectFixture({ capabilities: ["plan"] }),
+        permissions,
+      });
+
+    asRank(["project:read"]);
+    const reader = draw(tile);
+    fireEvent.click(reader.getByRole("button", { name: "Work: options" }));
+    await waitFor(() => reader.getByText("Copy as CSV"));
+    expect(reader.queryByText("Add to dashboard")).toBeNull();
+    reader.unmount();
+
+    asRank(["project:read", "project:update"]);
+    const editor = draw(tile);
+    fireEvent.click(editor.getByRole("button", { name: "Work: options" }));
+    fireEvent.click(await editor.findByText("Add to dashboard"));
+    await waitFor(() =>
+      expect(links.calls.map((call) => call.name)).toEqual([
+        "listProjectDashboardCards",
+        "customizeProjectDashboard",
+        "addProjectDashboardCard",
+      ]),
+    );
+    expect(links.calls[2]!.config).toMatchObject({
+      body: { metric: "needsYou", scope: { kind: "projects" } },
+    });
   });
 });

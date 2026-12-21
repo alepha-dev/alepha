@@ -13,10 +13,14 @@ import {
   ReportsCsv,
   type ReportsCsvRow,
 } from "../../../../services/ReportsCsv.ts";
+import ReportsTileAddToDashboard, {
+  type ReportsTileMetric,
+} from "./ReportsTileAddToDashboard.tsx";
 
 export interface ReportsTileMenuProps {
   title: string;
   csv: readonly ReportsCsvRow[];
+  metric?: ReportsTileMetric;
 }
 
 /**
@@ -40,6 +44,9 @@ const ReportsTileMenu = (props: ReportsTileMenuProps) => {
         <Ellipsis className="size-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-46">
+        {props.metric ? (
+          <ReportsTileAddToDashboard metric={props.metric} />
+        ) : null}
         <DropdownMenuItem
           disabled={props.csv.length === 0}
           onClick={() => void copy(csv.serialize(props.csv))}
