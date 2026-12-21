@@ -35,7 +35,7 @@ capability or runs a host-signed-in runner such as Antigravity. The old addresse
 
 | Field                    | What it is                                                                                                                                                                                                                     |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Handle**               | What a message mentions, `jarvis` for `@jarvis`: 2 to 32 lowercase letters, digits and dashes. It cannot be a built-in bot's (`lore`, `job`...), another bot's, or a member's handle.                                          |
+| **Handle**               | What a message mentions, `jarvis` for `@jarvis`: 2 to 32 lowercase letters, digits and dashes. It cannot be a built-in bot's (`lore`, `job`, `review`...), another bot's, or a member's handle.                                |
 | **Name**                 | How the room shows it: Jarvis.                                                                                                                                                                                                 |
 | **Avatar**               | An image of up to 2 MB. Without one, the bot's initials are drawn on a colour.                                                                                                                                                 |
 | **Agent host**           | Which Agent host runs this bot's sessions. Empty uses the project's default Agent host.                                                                                                                                        |
@@ -61,6 +61,12 @@ nobody creates or deletes them; each shows only while the project can use it.
   that name no other bot. A run is a session every member who can read the
   project's machines sees; you steer it while it runs and reply to resume it
   once it ended. It is drawn as a terminal on a grey tile.
+
+- **`@review`** reviews what another session wrote: it runs **Review Epic**,
+  in **Agents** mode, when the project has **Prompts** on. Its playbook starts
+  each review from a fresh context, judges the change against its quest or
+  epic, reports each bug with the input that shows it, and never grades its
+  own work. It is drawn as a magnifier with a check on a violet tile.
 
 Other built-in bots work like `@job`, each with its own prompts and icon, and
 appear when the project has what they need. A job bot never answers a

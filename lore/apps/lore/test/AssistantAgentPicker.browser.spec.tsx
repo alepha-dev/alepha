@@ -150,6 +150,30 @@ describe("AssistantAgentPicker", () => {
     expect(picked).toEqual(["reviewer"]);
   });
 
+  it("draws the modules' built-in job bots with their own icon (#Q5700)", async ({
+    expect,
+  }) => {
+    const picked = await mount(undefined, [
+      { id: "job", name: "Job", builtin: "job", mode: "job" },
+      {
+        id: "review",
+        name: "Review",
+        builtin: "review",
+        mode: "job",
+        icon: "search-check",
+        tone: "violet",
+      },
+    ]);
+
+    const bots = screen.getAllByTestId("assistant-agent-job-bot");
+    const review = bots.find((it) => it.textContent?.includes("Review"))!;
+    const avatar = review.querySelector("[data-testid='bot-avatar']");
+    expect(avatar?.getAttribute("data-builtin")).toBe("review");
+    expect(avatar?.querySelector("svg.lucide-search-check")).toBeTruthy();
+    fireEvent.click(review);
+    expect(picked).toEqual(["review"]);
+  });
+
   it("goes back to Lore with no agent id", async ({ expect }) => {
     const picked = await mount(MIMI);
 

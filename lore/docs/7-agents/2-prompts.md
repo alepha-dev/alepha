@@ -70,6 +70,11 @@ prompt itself asks for (working a quest needs to update quests).
 | **Dependency update**          | nothing                              | read-write | files a quest, updates what is a minor or a patch behind on its `b/<job>`       |
 | **Land**                       | nothing                              | read-write | stacks the landing branches onto `lore/land`, verifies once, fast-forwards main |
 
+**Review Epic** runs as the built-in
+[`@review` bot](/lore/docs/project-bots#built-in-bots), in its own sessions in
+**Agents** mode, so the work `@job` wrote is reviewed by another identity; the
+others run as `@job`.
+
 **Land** lands the project's landing branches: Lore starts it on the branch
 `lore/land` once a quest or an epic is landing. It stacks every landing
 branch (`e/<n>`, `q/<id>`, `b/<job>`) onto the latest default branch, verifies the batch once, and

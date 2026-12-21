@@ -1,5 +1,6 @@
 import {
   AgentJobs,
+  BuiltinBotRegistry,
   ProjectRepositoryService,
   type ProjectEvent,
   type PromptArgContext,
@@ -26,6 +27,7 @@ import {
   dependencyUpdatePromptTextFor,
 } from "../prompts/dependencyUpdatePrompt.ts";
 import { landPromptText, landPromptTextFor } from "../prompts/landPrompt.ts";
+import { reviewBotPlaybook } from "../prompts/reviewBotPlaybook.ts";
 import { reviewEpicPromptText } from "../prompts/reviewEpicPrompt.ts";
 import { securityCheckPromptText } from "../prompts/securityCheckPrompt.ts";
 import { triagePromptText } from "../prompts/triagePrompt.ts";
@@ -64,7 +66,14 @@ import { QuestResourceMapper } from "./QuestResourceMapper.ts";
  * reading it with their own permission.
  */
 export class PlanPrompts {
+  /**
+   * The built-in bot that runs `review-epic` (#Q5700): a
+   * reviewer apart from `@job`, the author of what it reviews.
+   */
+  public static readonly REVIEW_BOT = "review";
+
   protected readonly registry = $inject(PromptRegistry);
+  protected readonly bots = $inject(BuiltinBotRegistry);
   protected readonly epics = $repository(epics);
   protected readonly quests = $repository(quests);
   protected readonly feedback = $repository(feedback);
@@ -76,6 +85,17 @@ export class PlanPrompts {
   constructor() {
     const epicsOption = { capability: "plan", option: "epics" } as const;
     const feedbackOption = { capability: "plan", option: "feedback" } as const;
+    // `@review` (#Q5700): a job-mode bot, so it runs as a prompt job and
+    // needs Prompts on.
+    this.bots.register({
+      handle: PlanPrompts.REVIEW_BOT,
+      name: "Review",
+      icon: "search-check",
+      tone: "violet",
+      mode: "job",
+      needs: { capability: "prompts" },
+      defaultPlaybook: reviewBotPlaybook,
+    });
     this.registry.register({
       name: "review-epic",
       title: "Review Epic",
@@ -86,6 +106,7 @@ export class PlanPrompts {
       permission: "epic:write",
       pins: ["epic"],
       needs: epicsOption,
+      bot: PlanPrompts.REVIEW_BOT,
       text: reviewEpicPromptText,
       prepare: (context) => this.prepareReviewEpic(context),
       oneShot: true,

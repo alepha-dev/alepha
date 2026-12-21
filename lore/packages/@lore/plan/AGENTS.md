@@ -182,6 +182,14 @@ its run waits for the next event or scheduled check.
 `apps/lore/test/prompt-drafts.spec.ts` keeps "hidden", `includeDrafts`
 and "backlog gate" out of every built-in and the MCP server instructions.
 
+**Plan's built-in bots (#E240).** `PlanPrompts` registers the job-mode bot
+`@review` (#Q5700: `PlanPrompts.REVIEW_BOT`, icon `search-check`, needs
+`prompts`, playbook `prompts/reviewBotPlaybook.ts`) on core's
+`BuiltinBotRegistry`, and `review-epic` names it with `bot`, so a review is
+never `@job`'s, the author's. The pull request half #Q5700 first carried (bot
+columns on PR comments and reviews, the self-review bypass) went with #E246,
+which removed Lore pull requests.
+
 ⚠️ **`shelved` parks a whole plan (#E78, folio #1365).** `shelveEpic` /
 `unshelveEpic` (`epic_shelve` / `epic_unshelve`, Shelve / Unshelve on the
 epic page and the list row menu) are its only writers; `setEpicStatus`
