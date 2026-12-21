@@ -29,6 +29,7 @@ import { AccountProviderUiRegistry } from "./app/registries/AccountProviderUiReg
 import { AgentTextRunSlot } from "./app/registries/AgentTextRunSlot.ts";
 import { AssistantSuggestionRegistry } from "./app/registries/AssistantSuggestionRegistry.ts";
 import { CapabilityRowRegistry } from "./app/registries/CapabilityRowRegistry.ts";
+import { ComposerTrayRegistry } from "./app/registries/ComposerTrayRegistry.ts";
 import { JobChildCardRegistry } from "./app/registries/JobChildCardRegistry.ts";
 import { PinnedPromptsSlot } from "./app/registries/PinnedPromptsSlot.ts";
 import { ProjectStatusBarRegistry } from "./app/registries/ProjectStatusBarRegistry.ts";
@@ -123,6 +124,8 @@ export const LoreCoreWeb = $module({
     // Inline child cards rendered inside `Job` Agent Sessions (e.g. `@lore/build`
     // child CI step cards, #E236, #Q5599).
     alepha.inject(JobChildCardRegistry);
+    // Pending input docked above a conversation's composer (#Q5880).
+    alepha.inject(ComposerTrayRegistry);
     // Core's boot work (the 401 redirect, the global head, the reports tab
     // and services), apart from its pages so the router holds pages only
     // (#Q3400).
@@ -566,6 +569,15 @@ export {
 } from "./app/components/project/landing/LandingBranchList.tsx";
 export { default as LandNowButton } from "./app/components/project/landing/LandNowButton.tsx";
 export { jobHref } from "../api/schemas/jobHref.ts";
+export {
+  type ComposerTrayContext,
+  type ComposerTrayEntry,
+  ComposerTrayRegistry,
+} from "./app/registries/ComposerTrayRegistry.ts";
+export {
+  default as ComposerTray,
+  type ComposerTrayProps,
+} from "./app/components/composer-tray/ComposerTray.tsx";
 export {
   type JobChildCardContext,
   type JobChildCardEntry,

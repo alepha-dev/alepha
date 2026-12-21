@@ -1,4 +1,8 @@
-import { AiChatPanel } from "@alepha/ui/ai";
+import {
+  AiChatComposer,
+  type AiChatComposerProps,
+  AiChatPanel,
+} from "@alepha/ui/ai";
 import type { ChatAssistantController } from "@lore/chat/api";
 import type { AssistantSessionResource } from "@lore/chat/schemas";
 import type { HostJobController } from "@lore/core/api";
@@ -12,6 +16,7 @@ import {
   useInspectorReference,
   useMemberFeed,
   usePageCrumb,
+  ComposerTray,
 } from "@lore/core/web";
 import {
   JobSessionActions,
@@ -389,6 +394,44 @@ const AgentsPage = (props: AgentsPageProps) => {
     ...(runtime ? { focusStep: runtime.focusStep } : {}),
   });
 
+  // A `review-epic` job's session docks its epic's open review questions
+  // above the composer (#Q5880); its key is pinned to the epic's number.
+  const reviewEpicNumber =
+    isJobSession && hostJobDetail?.prompt === "review-epic"
+      ? hostJobDetail.input.key?.epicId
+      : undefined;
+  const renderComposer = runtime?.panelProps.renderComposer;
+  // The summary goes where the member could type it: not to a job that is
+  // queued, nor to one running that takes no message (as the composer).
+  const trayJob = effectiveSession?.hostJob;
+  const traySends =
+    Boolean(trayJob?.canSteer) &&
+    trayJob?.status !== "queued" &&
+    !(trayJob?.status === "running" && !trayJob.pokeable);
+  const composerWithTray =
+    reviewEpicNumber !== undefined
+      ? (composer: AiChatComposerProps) => (
+          <div className="flex flex-col gap-2">
+            <ComposerTray
+              context={{
+                projectId,
+                projectSlug,
+                epicNumbers: [reviewEpicNumber],
+                ...(currentConversationId
+                  ? { roomId: currentConversationId }
+                  : {}),
+                ...(traySends ? { send: composer.onSend } : {}),
+              }}
+            />
+            {renderComposer ? (
+              renderComposer(composer)
+            ) : (
+              <AiChatComposer {...composer} />
+            )}
+          </div>
+        )
+      : undefined;
+
   const sessionJobStatus = effectiveSession?.hostJob?.status;
   // A queued job runs no agent yet (#Q5812): its card says what it waits
   // on instead of "Thinking…", until either read says it started.
@@ -530,6 +573,7 @@ const AgentsPage = (props: AgentsPageProps) => {
           <AiChatPanel
             key={runtime.panelKey}
             {...runtime.panelProps}
+            {...(composerWithTray ? { renderComposer: composerWithTray } : {})}
             renderContent={(content: string) => (
               <AssistantQuotable onQuote={runtime.onQuote}>
                 <AssistantReply

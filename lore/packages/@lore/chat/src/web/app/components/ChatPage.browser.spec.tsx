@@ -6,6 +6,7 @@ import {
   I18n,
   MemberFeedHub,
   SpeechRecognitionProvider,
+  ComposerTrayRegistry,
 } from "@lore/core/web";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { Alepha } from "alepha";
@@ -100,6 +101,8 @@ describe("ChatPage navigation (#Q5604)", () => {
       .with(BotUiRegistry);
     alepha.inject(I18n);
     alepha.inject(ChatI18n);
+    // The tray above the composer reads it (#Q5880).
+    alepha.inject(ComposerTrayRegistry);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(

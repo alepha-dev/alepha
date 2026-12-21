@@ -13,6 +13,7 @@ import {
   UserAvatar,
 } from "@alepha/ui";
 import {
+  ComposerTray,
   displayName,
   mentionHandle,
   ProjectUserCard,
@@ -46,6 +47,7 @@ import type {
   ChatReactionEmoji,
   ChatRoomResource,
 } from "../../../schemas/index.ts";
+import { epicsUnderDiscussion } from "../helpers/epicsUnderDiscussion.ts";
 import ChatComposer, {
   type ChatMentionCandidate,
   type ChatPendingFile,
@@ -194,6 +196,10 @@ const Conversation = (props: ConversationProps) => {
     [props.users, props.candidates],
   );
   const mentionHandles = useMemo(() => handles.map((it) => it.name), [handles]);
+  const epicNumbers = useMemo(
+    () => epicsUnderDiscussion(props.messages),
+    [props.messages],
+  );
 
   // Stay at the bottom while the reader is there; keep the reader's place
   // when an older page is put above.
@@ -630,15 +636,30 @@ const Conversation = (props: ConversationProps) => {
               : tr("chat.room.archivedNotice")}
           </p>
         ) : props.canWrite ? (
-          <ChatComposer
-            room={room}
-            directName={directName}
-            candidates={props.candidates}
-            mentionHandles={mentionHandles}
-            onSend={props.onSend}
-            onUpload={props.onUpload}
-            onTyping={props.onTyping}
-          />
+          <>
+            {/* An epic the last bot answer names docks its open review
+                questions above the box (#Q5880). */}
+            <ComposerTray
+              className="mx-3.5 mb-2"
+              context={{
+                projectId: props.projectId,
+                projectSlug: props.projectSlug,
+                roomId: room.id,
+                epicNumbers,
+                send: (text) =>
+                  void props.onSend(text, [], crypto.randomUUID()),
+              }}
+            />
+            <ChatComposer
+              room={room}
+              directName={directName}
+              candidates={props.candidates}
+              mentionHandles={mentionHandles}
+              onSend={props.onSend}
+              onUpload={props.onUpload}
+              onTyping={props.onTyping}
+            />
+          </>
         ) : (
           <p className="text-muted-foreground bg-muted mx-3.5 rounded-lg border p-3 text-center text-sm">
             {tr("chat.room.readOnly")}
