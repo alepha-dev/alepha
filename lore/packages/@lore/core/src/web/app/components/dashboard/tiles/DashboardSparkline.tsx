@@ -9,17 +9,32 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-import type { DashboardCardValue } from "../../../../../api/schemas/dashboardCardValueSchema.ts";
 import { scaleSeries } from "./dashboardSeriesScale.ts";
 
 export interface DashboardSparklineProps {
-  series: NonNullable<DashboardCardValue["series"]>;
+  /**
+   * A reading with no `value` was not taken: the line goes straight to the
+   * next one, which stays on its own date.
+   */
+  series: Array<{ at: string; value?: number }>;
   /**
    * Height in pixels, or absent to fill a parent that sizes it. The width is
    * always the container's.
    */
   height?: number;
   className?: string;
+  /**
+   * The wash under the line. `true` when absent.
+   */
+  fill?: boolean;
+  /**
+   * Start the line at its lowest reading instead of zero. See `scaleSeries`.
+   */
+  zoom?: boolean;
+  /**
+   * How the tooltip writes a reading. A plain number when absent.
+   */
+  format?: (value: number) => string;
 }
 
 /**
@@ -47,10 +62,21 @@ const DashboardSparkline = (props: DashboardSparklineProps) => {
   const { l } = useI18n();
   const [hovered, setHovered] = useState<SparklineHover | undefined>(undefined);
   const tooltipRef = useRef<HTMLSpanElement | null>(null);
-  const { points } = scaleSeries(props.series.map((point) => point.value));
+  const taken = props.series.flatMap((point, index) =>
+    point.value === undefined ? [] : [{ ...point, value: point.value, index }],
+  );
+  const values = taken.map((point) => point.value);
+  const span = Math.max(props.series.length - 1, 1);
+  const points = scaleSeries(
+    values,
+    props.zoom && values.length > 0 ? Math.min(...values) : 0,
+  ).points.map((point, index) =>
+    taken.length === props.series.length
+      ? point
+      : { ...point, x: (taken[index]!.index / span) * 100 },
+  );
   const hover = hovered === undefined ? undefined : points[hovered.index];
-  const hoverPoint =
-    hovered === undefined ? undefined : props.series[hovered.index];
+  const hoverPoint = hovered === undefined ? undefined : taken[hovered.index];
 
   const anchorX =
     hovered && hover
@@ -123,18 +149,23 @@ const DashboardSparkline = (props: DashboardSparklineProps) => {
   if (points.length === 0) return null;
 
   const line = points.map((p) => `${p.x},${p.y}`).join(" ");
-  const area = `0,100 ${line} 100,100`;
+  const area = `${points[0]!.x},100 ${line} ${points[points.length - 1]!.x},100`;
   const last = points[points.length - 1]!;
 
-  // The nearest day to the pointer, by its x: the points are evenly spaced.
+  // The nearest reading to the pointer, by its x.
   const onMouseMove = (event: MouseEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     if (box.width <= 0) return;
     const ratio = (event.clientX - box.left) / box.width;
-    const index = Math.min(
-      points.length - 1,
-      Math.max(0, Math.round(ratio * (points.length - 1))),
-    );
+    let index = 0;
+    points.forEach((point, at) => {
+      if (
+        Math.abs(point.x - ratio * 100) <
+        Math.abs(points[index]!.x - ratio * 100)
+      ) {
+        index = at;
+      }
+    });
     setHovered((prev) =>
       prev &&
       prev.index === index &&
@@ -169,7 +200,9 @@ const DashboardSparkline = (props: DashboardSparklineProps) => {
         className="absolute inset-0 size-full overflow-visible"
         aria-hidden
       >
-        <polygon points={area} className="fill-current opacity-15" />
+        {props.fill === false ? null : (
+          <polygon points={area} className="fill-current opacity-15" />
+        )}
         <polyline
           points={line}
           fill="none"
@@ -206,7 +239,10 @@ const DashboardSparkline = (props: DashboardSparklineProps) => {
                   transform: "translate(-50%, -100%)",
                 }}
               >
-                {l(hoverPoint.at, { date: "ll" })}: {l(hoverPoint.value)}
+                {l(hoverPoint.at, { date: "ll" })}:{" "}
+                {props.format
+                  ? props.format(hoverPoint.value)
+                  : l(hoverPoint.value)}
               </span>,
               document.body,
             )}

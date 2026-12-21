@@ -5,6 +5,7 @@ import { $manifest, $robots } from "alepha/react/sitemap";
 import { currentUserAtom } from "alepha/security";
 import { isHttpError } from "alepha/server";
 
+import { ReportsFormat } from "./components/project/reports/kit/ReportsFormat.ts";
 import { AssistantSuggestionRegistry } from "./registries/AssistantSuggestionRegistry.ts";
 import { ReportsTabRegistry } from "./registries/ReportsTabRegistry.ts";
 import { ProjectTrail } from "./services/ProjectTrail.ts";
@@ -38,6 +39,7 @@ export class CoreWebBoot {
   // Read by components through `useInject`, so they exist before the lock.
   protected readonly reportsUrl = $inject(ReportsUrlQuery);
   protected readonly reportsCsv = $inject(ReportsCsv);
+  protected readonly reportsFormat = $inject(ReportsFormat);
   protected readonly reportsDrillDown = $inject(ReportsDrillDown);
   protected readonly reportsMarkdown = $inject(ReportsSummaryMarkdown);
 

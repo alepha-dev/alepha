@@ -297,6 +297,39 @@ export {
 } from "./app/components/project/reports/ReportsScatterChart.client.tsx";
 export { default as ReportsStackedArea } from "./app/components/project/reports/ReportsStackedArea.client.tsx";
 export { useReportsDrillDown } from "./app/components/project/reports/useReportsDrillDown.ts";
+export {
+  default as ReportsBarChart,
+  type ReportsChartSeries,
+} from "./app/components/project/reports/kit/ReportsBarChart.client.tsx";
+export { default as ReportsEmpty } from "./app/components/project/reports/kit/ReportsEmpty.tsx";
+export { default as ReportsFigureTile } from "./app/components/project/reports/kit/ReportsFigureTile.tsx";
+export {
+  type ReportsDelta,
+  ReportsFormat,
+} from "./app/components/project/reports/kit/ReportsFormat.ts";
+export { default as ReportsGrid } from "./app/components/project/reports/kit/ReportsGrid.tsx";
+export { default as ReportsLineChart } from "./app/components/project/reports/kit/ReportsLineChart.client.tsx";
+export {
+  default as ReportsRanking,
+  type ReportsRankingRow,
+} from "./app/components/project/reports/kit/ReportsRanking.tsx";
+export {
+  type ReportsRow,
+  default as ReportsRows,
+} from "./app/components/project/reports/kit/ReportsRows.tsx";
+export {
+  default as ReportsTable,
+  type ReportsTableRow,
+} from "./app/components/project/reports/kit/ReportsTable.tsx";
+export {
+  type ReportsLegendEntry,
+  default as ReportsTile,
+} from "./app/components/project/reports/kit/ReportsTile.tsx";
+export {
+  type ReportsLink,
+  useReportsAnchor,
+} from "./app/components/project/reports/kit/useReportsAnchor.ts";
+export { useReportsFormat } from "./app/components/project/reports/kit/useReportsFormat.ts";
 export { ReportsCsv, type ReportsCsvRow } from "./app/services/ReportsCsv.ts";
 export { ReportsSummaryMarkdown } from "./app/services/ReportsSummaryMarkdown.ts";
 export {

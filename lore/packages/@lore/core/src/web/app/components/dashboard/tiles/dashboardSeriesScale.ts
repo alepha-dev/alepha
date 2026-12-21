@@ -14,16 +14,23 @@ export interface DashboardScaledPoint {
  * a dashboard must not draw a calm fortnight as a crisis. A series whose
  * every reading is zero lies flat on the floor.
  *
+ * `floor` is the one exception, for a reading whose whole life is in its last
+ * few percent (a coverage): the caller names the baseline, and says so.
+ *
  * `y` grows downwards, as SVG does.
  */
 export const scaleSeries = (
   values: number[],
+  floor = 0,
 ): { points: DashboardScaledPoint[]; max: number } => {
-  const max = Math.max(0, ...values);
+  const max = Math.max(floor, ...values);
   const span = values.length > 1 ? values.length - 1 : 1;
   const points = values.map((value, index) => ({
     x: values.length > 1 ? (index / span) * 100 : 50,
-    y: max > 0 ? 100 - (Math.max(0, value) / max) * 100 : 100,
+    y:
+      max > floor
+        ? 100 - (Math.max(0, value - floor) / (max - floor)) * 100
+        : 100,
   }));
   return { points, max };
 };

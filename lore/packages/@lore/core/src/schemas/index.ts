@@ -175,6 +175,14 @@ export {
   reportsUrlSchema,
 } from "../api/schemas/reportsUrlSchema.ts";
 export {
+  type ReportsFigure,
+  reportsFigureSchema,
+  type ReportsPeriodResource,
+  reportsPeriodSchema,
+  type ReportsPoint,
+  reportsPointSchema,
+} from "../api/schemas/reportsFigureSchema.ts";
+export {
   type ReportsQuery,
   reportsQuerySchema,
 } from "../api/schemas/reportsQuerySchema.ts";

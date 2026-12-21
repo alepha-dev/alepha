@@ -228,6 +228,7 @@ import { QualityService } from "./services/QualityService.ts";
 import { QualityTrendMetric } from "./services/QualityTrendMetric.ts";
 import { QuestStatusPort } from "./services/QuestStatusPort.ts";
 import { QuestTagRegistry } from "./services/QuestTagRegistry.ts";
+import { ReportsPeriods } from "./services/ReportsPeriods.ts";
 import { ReportsSummaryRegistry } from "./services/ReportsSummaryRegistry.ts";
 import { ReportStatistics } from "./services/ReportStatistics.ts";
 import { ResourceLinkService } from "./services/ResourceLinkService.ts";
@@ -613,6 +614,7 @@ export const LoreCoreApi = $module({
     QualityController,
     QualityReportsController,
     ProjectReportRegistry,
+    ReportsPeriods,
     ReportStatistics,
     ReportsSummaryController,
     ReportsSummaryRegistry,
@@ -1076,6 +1078,12 @@ export {
   type ReportsGrain,
   ReportStatistics,
 } from "./services/ReportStatistics.ts";
+export {
+  type ReportsFold,
+  type ReportsPeriod,
+  ReportsPeriods,
+  type ReportsRowDate,
+} from "./services/ReportsPeriods.ts";
 export { ReportsSummaryController } from "./controllers/ReportsSummaryController.ts";
 export {
   ReportsSummaryRegistry,
