@@ -113,6 +113,10 @@ export class FeedbackAgentService {
     run?: {
       prompt: string;
       feedbackNumbers: number[];
+      /**
+       * What the run was given, for its title (#Q5887).
+       */
+      covers: { feedback: number; errors?: number };
       mark: (jobId: string) => Promise<void>;
     };
   }> {
@@ -155,9 +159,14 @@ export class FeedbackAgentService {
     if (!trusted.length && !errors) {
       return { skipped };
     }
+    const count = errors ? this.registry.count("errors") : undefined;
     return {
       skipped,
       run: {
+        covers: {
+          feedback: trusted.length,
+          ...(count ? { errors: await count(projectId) } : {}),
+        },
         prompt: await this.globalPrompt(
           project,
           trusted,

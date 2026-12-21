@@ -698,17 +698,7 @@ const AssistantPanel = () => {
   const firstUser = chat.messages.find(
     (m) => (m.authorId || (!m.agent && !m.agentRun)) && m.body.trim(),
   );
-  const jobTitle = sessionQuery.data?.hostJob?.prompt
-    ? [
-        sessionQuery.data.hostJob.prompt,
-        ...(sessionQuery.data.hostJob.args ?? []).map(
-          (a) => a.reference ?? a.value,
-        ),
-      ]
-        .filter(Boolean)
-        .join(" · ")
-        .slice(0, 80)
-    : undefined;
+  const jobTitle = sessionQuery.data?.hostJob?.title;
   const customSessionTitle = sessionQuery.data?.title?.trim() || undefined;
   const conversationTitle =
     customSessionTitle ??

@@ -48,7 +48,16 @@ export interface AgentJobRequest {
      * share it.
      */
     promptHash?: string;
+    /**
+     * The prompt's title when it ran (#Q5887).
+     */
+    title?: string;
   };
+  /**
+   * How many items a run with no args was given (#Q5887), when its prompt
+   * counts them: a triage's trusted feedback and the errors open to it.
+   */
+  covers?: { feedback?: number; errors?: number };
   /**
    * The workspace the job runs in on the host (#Q4218): `q<n>` for a
    * quest's work, unless the caller names one (a triage names `triage`),

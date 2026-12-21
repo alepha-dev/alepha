@@ -113,6 +113,103 @@ describe("@triager built-in bot", () => {
     expect(sessions.items.map((it) => it.id)).toEqual([room.id]);
   });
 
+  describe("a job session's title (#Q5887)", () => {
+    const titlesOf = async (agentId: string) =>
+      (
+        await w.alepha
+          .inject(ChatAssistantController)
+          .listAssistantConversations.run(
+            { params: { projectId: w.projectId }, query: { agentId } },
+            { user: w.owner },
+          )
+      ).items.map((it) => it.title);
+    const run = async (name: string, args?: Record<string, string>) =>
+      prompts().runPrompt.run(
+        {
+          params: { projectId: w.projectId, name },
+          body: args ? { args } : {},
+        },
+        { user: w.owner },
+      );
+    const fileError = (over: Record<string, unknown> = {}) =>
+      w.repos.errors.create({
+        projectId: w.projectId,
+        fingerprint: `fp-${crypto.randomUUID()}`,
+        name: "TypeError",
+        message: "cart is undefined",
+        origin: "server",
+        count: 1,
+        firstSeenAt: "2026-08-01T10:00:00.000Z",
+        lastSeenAt: "2026-08-01T10:05:00.000Z",
+        trustedAt: "2026-08-01T10:00:00.000Z",
+        ...over,
+      } as never);
+
+    it("counts what a run with no args was given: trusted feedback and open errors", async ({
+      expect,
+    }) => {
+      await w.file("The save button fails");
+      await w.file("The cart is empty");
+      await fileError();
+      // Neither reaches the agent, so neither is counted.
+      await fileError({ trustedAt: undefined, origin: "client" });
+      await fileError({ status: "resolved" });
+
+      const out = await run("triage");
+      const job = await w.repos.jobs.getById(out.jobId!);
+      expect(job.input.about).toEqual({
+        title: "Triage feedback and errors",
+        feedback: 2,
+        errors: 1,
+      });
+      expect(await titlesOf("triager")).toEqual([
+        "Triage feedback and errors · 2 feedback, 1 error",
+      ]);
+      // The session's own page says the same.
+      const session = await w.alepha
+        .inject(ChatAssistantController)
+        .getAssistantSession.run(
+          {
+            params: { projectId: w.projectId },
+            query: { roomId: out.roomId! },
+          },
+          { user: w.owner },
+        );
+      expect(session.hostJob?.title).toBe(
+        "Triage feedback and errors · 2 feedback, 1 error",
+      );
+    });
+
+    it("names the args of a run that has some, cut at the title's length", async ({
+      expect,
+    }) => {
+      const item = await w.file(`The save button ${"really ".repeat(12)}fails`);
+      const out = await run("work-feedback", {
+        feedback: String(item.shortId),
+      });
+      const job = await w.repos.jobs.getById(out.jobId!);
+      const [title] = await titlesOf(job.bot ?? "runner");
+      expect(title).toMatch(
+        new RegExp(`^${job.input.about?.title} · #P${item.shortId} The save`),
+      );
+      expect(title).toHaveLength(80);
+    });
+
+    it("reads a built-in's title for a job that recorded none, and shows the key of a prompt nobody can name", async ({
+      expect,
+    }) => {
+      await w.file();
+      const out = await run("triage");
+      const job = await w.repos.jobs.getById(out.jobId!);
+      const { about: _about, ...input } = job.input;
+      await w.repos.jobs.updateById(job.id, { input });
+      expect(await titlesOf("triager")).toEqual(["Triage feedback and errors"]);
+
+      await w.repos.jobs.updateById(job.id, { prompt: "gone-prompt" });
+      expect(await titlesOf("triager")).toEqual(["gone-prompt"]);
+    });
+  });
+
   it("runs weekly-status as @runner when the project cannot use @triager", async ({
     expect,
   }) => {

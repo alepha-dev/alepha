@@ -36,6 +36,10 @@ export class PromptRegistry {
     PromptCheck,
     (projectId: number) => Promise<boolean>
   >();
+  protected readonly counts = new Map<
+    PromptCheck,
+    (projectId: number) => Promise<number>
+  >();
 
   /**
    * The project's URL in Lore, what a prompt's `{{projectUrl}}` takes: part
@@ -135,6 +139,27 @@ export class PromptRegistry {
     source: PromptCheck,
   ): ((projectId: number) => Promise<boolean>) | undefined {
     return this.checks.get(source);
+  }
+
+  /**
+   * How many items a check's source holds (#Q5887), for what a run says it
+   * covers. Optional per source, and never what decides that a run starts:
+   * {@link check} is.
+   */
+  public registerCount(
+    source: PromptCheck,
+    count: (projectId: number) => Promise<number>,
+  ): void {
+    if (this.counts.has(source)) {
+      throw new AlephaError(`Prompt count '${source}' is registered twice`);
+    }
+    this.counts.set(source, count);
+  }
+
+  public count(
+    source: PromptCheck,
+  ): ((projectId: number) => Promise<number>) | undefined {
+    return this.counts.get(source);
   }
 }
 
@@ -400,6 +425,7 @@ export type PromptRunPlan = Partial<
     | "timeoutSeconds"
     | "source"
     | "untrusted"
+    | "covers"
     | "subjectType"
     | "subjectId"
   >

@@ -22,6 +22,9 @@ export class ShipPromptChecks {
     this.registry.registerCheck("errors", (projectId) =>
       this.trustedOpenErrors(projectId),
     );
+    this.registry.registerCount("errors", (projectId) =>
+      this.countTrustedOpenErrors(projectId),
+    );
   }
 
   public async trustedOpenErrors(projectId: number): Promise<boolean> {
@@ -39,5 +42,17 @@ export class ShipPromptChecks {
       },
     });
     return Boolean(open);
+  }
+
+  /**
+   * How many groups {@link trustedOpenErrors} finds, on a project that
+   * tracks errors: its caller checked that.
+   */
+  public async countTrustedOpenErrors(projectId: number): Promise<number> {
+    return this.errors.count({
+      projectId: { eq: projectId },
+      status: { eq: "open" },
+      trustedAt: { isNotNull: true },
+    });
   }
 }

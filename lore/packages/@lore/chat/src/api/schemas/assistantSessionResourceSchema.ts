@@ -75,6 +75,11 @@ export const assistantSessionResourceSchema = z.object({
       id: z.uuid(),
       status: z.enum(HOST_JOB_STATUSES),
       prompt: z.text().optional(),
+      /**
+       * What the session is called until somebody renames it, as the Agents
+       * sidebar lists it (#Q5887).
+       */
+      title: z.text().optional(),
       args: z.array(promptJobArgSchema).optional(),
       cause: promptJobCauseSchema.optional(),
       branch: z.text().optional(),

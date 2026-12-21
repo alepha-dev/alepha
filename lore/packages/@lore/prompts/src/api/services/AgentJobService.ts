@@ -296,6 +296,16 @@ export class AgentJobService {
             ? { session: { id: randomUUID() } }
             : {}),
         timeoutSeconds: this.timeoutOf(request.timeoutSeconds),
+        ...(request.record?.title || request.covers
+          ? {
+              about: {
+                ...(request.record?.title
+                  ? { title: request.record.title }
+                  : {}),
+                ...request.covers,
+              },
+            }
+          : {}),
         // Within the job's own time (#Q4718): a window past it never fires.
         ...(request.idleSeconds
           ? {

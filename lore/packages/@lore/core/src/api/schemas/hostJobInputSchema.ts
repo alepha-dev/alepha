@@ -114,6 +114,18 @@ export const hostJobInputSchema = z.object({
    * (20 min). Sent only to a host whose Bay announces `idleGuard`.
    */
   idleSeconds: z.integer().min(60).max(43_200).optional(),
+  /**
+   * What the run is about, for the title of its session (#Q5887): its
+   * prompt's title, and how many items a run with no args was given.
+   * Lore's record only: never sent to Bay. Absent on an older job.
+   */
+  about: z
+    .object({
+      title: z.string().max(120).optional(),
+      feedback: z.integer().min(0).optional(),
+      errors: z.integer().min(0).optional(),
+    })
+    .optional(),
   key: z
     .object({
       questId: z.integer().optional(),

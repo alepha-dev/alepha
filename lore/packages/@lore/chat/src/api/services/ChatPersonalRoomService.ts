@@ -7,6 +7,7 @@ import {
   JobSessions,
   LorePermissions,
   ProjectSecurityService,
+  PromptRegistry,
 } from "@lore/core/api";
 import {
   AGENT_MODELS,
@@ -124,6 +125,7 @@ export class ChatPersonalRoomService {
   protected readonly hostJobService = $inject(HostJobService);
   protected readonly jobSessions = $inject(JobSessions);
   protected readonly builtinBots = $inject(BuiltinBotRegistry);
+  protected readonly prompts = $inject(PromptRegistry);
   protected readonly preamble = $inject(ChatHostPreamble);
   protected readonly roomService = $inject(ChatRoomService);
   protected readonly messageService = $inject(ChatMessageService);
@@ -1410,6 +1412,7 @@ export class ChatPersonalRoomService {
     const branch = job.input.source?.branch ?? job.input.source?.ref;
     const isActive = job.status === "queued" || job.status === "running";
     const pokeable = this.hostJobService.pokeable(job, runners?.tools);
+    const jobTitle = this.jobTitleOf(job);
 
     return {
       agent: room.agent ?? "job",
@@ -1444,6 +1447,7 @@ export class ChatPersonalRoomService {
         id: job.id,
         status: job.status,
         ...(job.prompt ? { prompt: job.prompt } : {}),
+        ...(jobTitle ? { title: jobTitle } : {}),
         ...(job.args?.length ? { args: job.args } : {}),
         ...(job.cause ? { cause: job.cause } : {}),
         ...(branch ? { branch } : {}),
@@ -1471,18 +1475,31 @@ export class ChatPersonalRoomService {
     };
   }
 
+  /**
+   * A job session's title: its prompt's title, then the args it ran on or,
+   * for a run with no args, what it covers (#Q5887, "Triage · 2 feedback,
+   * 1 error"). The title is the one the job recorded; an older job reads the
+   * built-in's, and a prompt nobody can name shows its key.
+   */
   protected jobTitleOf(job: HostJob | undefined): string | undefined {
     if (!job) return undefined;
     if (!job.prompt) return undefined;
+    const about = job.input.about;
+    const title =
+      about?.title ?? this.prompts.get(job.prompt)?.title ?? job.prompt;
     const argParts = (job.args ?? [])
       .map((arg) => {
         const ref = arg.reference ?? arg.value;
         return arg.title ? `${ref} ${arg.title}` : ref;
       })
       .filter(Boolean);
-    const full = argParts.length
-      ? `${job.prompt} · ${argParts.join(", ")}`
-      : job.prompt;
+    if (!argParts.length) {
+      if (about?.feedback) argParts.push(`${about.feedback} feedback`);
+      if (about?.errors) {
+        argParts.push(`${about.errors} error${about.errors === 1 ? "" : "s"}`);
+      }
+    }
+    const full = argParts.length ? `${title} · ${argParts.join(", ")}` : title;
     return full.slice(0, ChatPersonalRoomService.TITLE_LENGTH);
   }
 

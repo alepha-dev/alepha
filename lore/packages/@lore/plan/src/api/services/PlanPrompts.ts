@@ -964,6 +964,7 @@ export class PlanPrompts {
     return {
       prompt: plan.run.prompt,
       feedbackNumbers: plan.run.feedbackNumbers,
+      covers: plan.run.covers,
       workspace: "triage",
       after: plan.run.mark,
       skipped: plan.skipped,

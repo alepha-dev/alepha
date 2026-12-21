@@ -367,6 +367,7 @@ export class PromptRunService {
         args,
         cause,
         promptHash: await this.hashOf(prompt.text),
+        title: prompt.title,
       },
     });
     await after?.(job.id);
