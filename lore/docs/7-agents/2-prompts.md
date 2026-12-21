@@ -551,10 +551,11 @@ reverted alone. The flow:
    can start at once, and the epic's last quest moves the epic to landing.
    Lore records on every quest the commit main received.
 
-A quest or an epic that is landing and tagged `needs-answer` was skipped by a
+A quest or an epic that is landing and tagged `needs-answer` was dropped by a
 landing run. **Work on quest** and **Work on epic** take it too: the run works
-on its branch, fixes what kept it out, removes the tag and says what changed,
-and never accepts nor completes it again. Its new push lets the next landing
+on the branch the quest was worked on (a run's `b/<job>` included), replays
+only the quests of it still landing, fixes what kept it out, removes the tag
+and says what changed, and never accepts nor completes it again. Its new push lets the next landing
 run take it. Neither prompt takes a landing item that is not tagged so, and no
 trigger starts one on it.
 

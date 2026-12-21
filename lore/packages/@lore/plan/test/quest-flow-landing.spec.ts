@@ -744,4 +744,84 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
     expect(landPromptText).toContain("(`needs #Q<id>`)");
     expect(landPromptText).not.toContain("Skipping a source");
   });
+  it("fixes a quest dropped from a b/<job> batch on b/<job>, in the run's workspace, and lists it alone in the next batch (#Q5820)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha);
+    const owner = ownerToken(project);
+    const quests = alepha.inject(QuestController);
+    const repos = alepha.inject(WorkTestEntities);
+    const landing = alepha.inject(QuestLandingService);
+    const commitRefs = alepha.inject(CommitReferenceRegistry);
+    const registry = alepha.inject(PromptRegistry);
+    const now = new Date().toISOString();
+
+    const made = [];
+    for (const title of ["Landed", "Dropped"]) {
+      const quest = await quests.createQuest(
+        {
+          body: {
+            projectId: project.id,
+            title,
+            area: "general",
+            priority: "medium",
+          },
+        },
+        { user: owner },
+      );
+      await repos.quests.updateById(quest.id, {
+        acceptedAt: now,
+        completedAt: now,
+        landingAt: now,
+        branch: "b/28ae8ade",
+      });
+      made.push(quest);
+    }
+    const [landed, dropped] = made as [
+      (typeof made)[number],
+      (typeof made)[number],
+    ];
+    await repos.quests.updateById(dropped.id, { tags: ["needs-answer"] });
+    await commitRefs.landed({
+      projectId: project.id,
+      commitSha: "2".repeat(40),
+      branch: "main",
+      numbers: [landed.shortId],
+    });
+
+    const plan = await registry.get("work-quest")!.prepare!({
+      projectId: project.id,
+      startedBy: owner.id,
+      text: "Fix it.",
+      items: [
+        {
+          arg: { name: "quest", type: "quest" },
+          item: { fields: { number: dropped.shortId } },
+        },
+      ],
+      options: {},
+      source: { mode: "write" },
+    } as never);
+    expect(plan.source).toEqual({
+      mode: "write",
+      branch: "b/28ae8ade",
+      resume: true,
+    });
+    expect(plan.workspace).toBe("job-28ae8ade");
+
+    // Once the fix removed the tag, the branch lands with that quest alone:
+    // the landed one is never listed, so its commit is not stacked again.
+    await repos.quests.updateById(dropped.id, { tags: [] });
+    expect(await landing.discoverLandingBranches(project.id)).toEqual([
+      {
+        branch: "b/28ae8ade",
+        quests: [{ shortId: dropped.shortId, title: "Dropped" }],
+      },
+    ]);
+    const workQuest = registry.get("work-quest")!.text;
+    expect(workQuest).toContain(
+      "keeping **only the commits of quests still `landing`**",
+    );
+    expect(workQuest).toContain("dropped only because it needed this one");
+  });
 });
