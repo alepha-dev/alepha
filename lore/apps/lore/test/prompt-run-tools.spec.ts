@@ -146,7 +146,7 @@ describe("lore prompt run, and prompt_run", () => {
       source: { mode: "read" },
     });
     expect(read.input.prompt).toContain("Check the dependencies");
-    expect(read.input.prompt).toContain("One quest per real vulnerability");
+    expect(read.input.prompt).toContain("One quest per vulnerable package");
 
     const update = await run(w, "dependency-update");
     const write = await w.repos.jobs.getOne({

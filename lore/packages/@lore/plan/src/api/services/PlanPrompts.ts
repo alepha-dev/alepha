@@ -301,7 +301,7 @@ export class PlanPrompts {
       name: "security-check",
       title: "Security check",
       description:
-        "Audit the dependencies and file a quest per real vulnerability.",
+        "Audit the dependencies and file a quest per vulnerable package.",
       args: [],
       // A burst of events lands in one run, a minute after the first (#Q4501).
       settleSeconds: 60,

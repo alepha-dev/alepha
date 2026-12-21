@@ -66,7 +66,7 @@ prompt itself asks for (working a quest needs to update quests).
 | **Triage feedback and errors** | nothing                              | read-only  | accepts, rejects or asks about every pending report, and files real defects     |
 | **Work on loose quests**       | nothing                              | read-write | up to 6 to-do quests in no epic, taken at the start, on one branch `b/<job>`    |
 | **Weekly status**              | a member (you, unless you pick one)  | none       | reads the week's report and answers with what shipped, moved and needs you      |
-| **Security check**             | nothing                              | read-only  | runs each package manager's audit, and files one quest per real vulnerability   |
+| **Security check**             | nothing                              | read-only  | runs each package manager's audit, and files one quest per vulnerable package   |
 | **Dependency update**          | nothing                              | read-write | files a quest, updates what is a minor or a patch behind on its `b/<job>`       |
 | **Land**                       | nothing                              | read-write | stacks the landing branches onto `lore/land`, verifies once, fast-forwards main |
 
