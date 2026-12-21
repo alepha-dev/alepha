@@ -142,7 +142,9 @@ browser offers speech recognition, types what you say.
   woken turn starts with a compact **Woken** line instead of a message of
   yours. A session holds one pending wake at a time, a wake is at least a
   minute away, and after 20 wakes in a row, or 24 hours, without a message of
-  yours, no more are taken until you write.
+  yours, no more are taken until you write. A bot sets a timer with
+  `session_wake_in` (check again in five minutes, then decide whether to wait
+  five more), and each woken turn decides whether to set the next one.
 
 ### Tool trace
 

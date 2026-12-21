@@ -363,4 +363,37 @@ export class ChatAssistantController {
       return { ok: true };
     },
   });
+
+  /**
+   * Asks a timer wake of a session (#Q5805): Lore starts a turn in it in
+   * `minutes`, on the member's behalf. The session is `roomId`, or the
+   * calling bot's own, read from its job key.
+   */
+  public readonly wakeChatSessionIn = $action({
+    method: "POST",
+    path: "/projects/:projectId/chat/assistant/wakes/timer",
+    use: [this.ownsChatOrPrompts()],
+    description:
+      "Wake an Agents session in a number of minutes, replacing its pending wake.",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      body: z.object({
+        roomId: z.uuid().optional(),
+        minutes: z.integer().min(1).max(ChatSessionWakes.MAX_TIMER_MINUTES),
+        note: z.text({ maxLength: 500 }),
+      }),
+      response: z.object({
+        wake: chatSessionWakeResourceSchema,
+        wakesLeft: z.integer(),
+      }),
+    },
+    handler: async ({ params, body, user }) =>
+      this.wakes.requestTimer({
+        projectId: params.projectId,
+        user: user!,
+        minutes: body.minutes,
+        note: body.note,
+        ...(body.roomId ? { roomId: body.roomId } : {}),
+      }),
+  });
 }

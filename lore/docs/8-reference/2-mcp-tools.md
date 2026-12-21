@@ -257,6 +257,7 @@ paid turn.
 | --------------------- | --------------------------------------------------------------------------------------------------- |
 | `session_wake_list`   | The pending wakes of your sessions, or of one session (`room`): when each fires and the bot's note. |
 | `session_wake_cancel` | Cancel a pending wake by its id: the session is not woken.                                          |
+| `session_wake_in`     | Wake your session (or `room`) in `minutes`, 1 to 1440, with a `note` for the woken turn.            |
 
 ## Notifications
 

@@ -454,6 +454,7 @@ handle, asks that agent, which answers in the room with your rights.
 | ------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `lore session wake list [room]` | The pending wakes of your Agents sessions, or of one session: when each fires and the bot's note. |
 | `lore session wake cancel <id>` | Cancel a pending wake: the session is not woken.                                                  |
+| `lore session wake in <room>`   | Wake a session in `--minutes` (1 to 1440), `--note` being what the woken turn reads.              |
 
 ## Notifications
 

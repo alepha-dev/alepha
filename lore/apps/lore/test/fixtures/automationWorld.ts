@@ -20,6 +20,7 @@ import {
   comments,
   hostJobLogs,
   hostJobs,
+  jobKeys,
   machineCommands,
   machineInventories,
   machines,
@@ -103,6 +104,7 @@ export class AutomationRepos {
   chatRooms = $repository(chatRooms);
   chatPendingCalls = $repository(chatPendingCalls);
   chatSessionWakes = $repository(chatSessionWakes);
+  jobKeys = $repository(jobKeys);
   projects = $repository(projects);
   chatMessages = $repository(chatMessages);
   chatMentions = $repository(chatMentions);
