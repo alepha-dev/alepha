@@ -48,6 +48,43 @@ const roundTrip = async (alepha: Alepha, parts: ExportPart[]) => {
 };
 
 describe("folio bundle writer", () => {
+  it("writes a file folio as its file, beside its title and summary", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create().with(AlephaSystem);
+    const written = alepha.inject(FolioBundleWriter).write(
+      folio({
+        type: "file",
+        title: "Network",
+        summary: "The network, drawn.",
+        content: "",
+        attachments: [
+          {
+            name: "network (1).png",
+            mimeType: "image/png",
+            open: () => new Blob([bytes("png")]).stream(),
+          },
+        ],
+      }),
+    );
+
+    const files = await roundTrip(alepha, [
+      { kind: "folios", count: 1, ...written },
+    ]);
+
+    expect([...files.keys()]).toEqual([
+      "manifest.json",
+      "folios/F52.md",
+      "folios/F52/network (1).png",
+    ]);
+    const { fields, body } = new ExportBundleReader().frontmatter(
+      new TextDecoder().decode(files.get("folios/F52.md")),
+    );
+    expect(fields.title).toBe("Network");
+    expect(fields.summary).toBe("The network, drawn.");
+    expect(body.trim()).toBe("[network (1).png](F52/network%20%281%29.png)");
+  });
+
   it("writes a text folio, its attachments in its own folder, and the manifest", async ({
     expect,
   }) => {

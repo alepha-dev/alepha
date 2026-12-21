@@ -239,6 +239,7 @@ describe("the Lore CLI command surface", () => {
         "column",
         "import",
         "export",
+        "download",
         "attachment",
       ],
       insights: ["read"],

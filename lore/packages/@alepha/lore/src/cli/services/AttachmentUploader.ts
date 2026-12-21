@@ -203,6 +203,24 @@ export class AttachmentUploader {
   }
 
   /**
+   * Upload the file a folio will be (#Q5961). It hangs on nothing until
+   * `lore folio create` names it, so it is sent once every other argument
+   * has been checked.
+   */
+  public async uploadFolioFile(
+    filePath: string,
+  ): Promise<{ fileId: string; name: string }> {
+    const name = this.basename(filePath);
+    const { fileId } = await this.uploadBytes(
+      "/api/folio/attachments/upload",
+      filePath,
+      name,
+      undefined,
+    );
+    return { fileId, name };
+  }
+
+  /**
    * The file's own name, for when `--name` gives none.
    *
    * Split on both separators rather than through `node:path`: this package

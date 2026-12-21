@@ -9,6 +9,7 @@ import type { FolioCellValue } from "../schemas/folioCellValueSchema.ts";
 import type { FolioColumnResource } from "../schemas/folioColumnResourceSchema.ts";
 import type { FolioRowFilter } from "../schemas/folioRowFilterSchema.ts";
 import type { FolioRowResource } from "../schemas/folioRowResourceSchema.ts";
+import { type FolioType, isRowsFolio } from "../schemas/folioTypeSchema.ts";
 import { FolioCellCodec } from "./FolioCellCodec.ts";
 
 /**
@@ -18,7 +19,7 @@ import { FolioCellCodec } from "./FolioCellCodec.ts";
 export interface FolioTableTarget {
   id: string;
   projectId: number;
-  type: string;
+  type: FolioType;
   title?: string;
   summary?: string;
 }
@@ -96,9 +97,11 @@ export class FolioTableCellService {
   public readonly folioRowNumber = $sequence();
 
   public assertTable(folio: FolioTableTarget): void {
-    if (folio.type === "text") {
+    if (!isRowsFolio(folio.type)) {
       throw new BadRequestError(
-        "This folio is not a table: its body is Markdown. Use the folio's content instead.",
+        folio.type === "file"
+          ? "This folio is not a table: it is a file. Download it instead."
+          : "This folio is not a table: its body is Markdown. Use the folio's content instead.",
       );
     }
   }

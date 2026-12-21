@@ -87,6 +87,11 @@ const folioMetadataSchema = z.object({
    */
   attachments: z.array(hydratedFolioAttachmentSchema).optional(),
   /**
+   * The stored file of a `file` folio, on every detail read (#Q5961).
+   * Absent when its row is gone.
+   */
+  file: hydratedFolioAttachmentSchema.optional(),
+  /**
    * Who changed the folio last, opt-in via `withLastWrite=true` (#Q5960).
    */
   lastWrite: folioLastWriteSchema.optional(),

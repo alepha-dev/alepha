@@ -12,6 +12,7 @@ import { ZipArchive } from "alepha/system";
 
 import type { FolioTableController } from "../../../../../api/controllers/FolioTableController.ts";
 import type { FolioResource as Folio } from "../../../../../api/schemas/folioResourceSchema.ts";
+import { isRowsFolio } from "../../../../../api/schemas/folioTypeSchema.ts";
 import {
   folioExportFilename,
   folioMarkdownExport,
@@ -106,7 +107,7 @@ export const useFolioExport = (input: UseFolioExportInput) => {
 
   const exportFolio = (): void => {
     if (!folio) return;
-    if (folio.type !== "text") {
+    if (isRowsFolio(folio.type)) {
       void exportTableAction.run();
       return;
     }

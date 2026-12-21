@@ -220,7 +220,7 @@ describe("FolioController.listFolioRefs", () => {
     await ctx.alepha.stop();
   });
 
-  it("answers the named folios by number, with their titles and nothing else", async ({
+  it("answers the named folios by number, with their titles and types and nothing else", async ({
     expect,
   }) => {
     const user = await createUser(ctx);
@@ -236,7 +236,9 @@ describe("FolioController.listFolioRefs", () => {
       { user },
     );
 
-    expect(res.data).toEqual([{ shortId: first.shortId, title: "First note" }]);
+    expect(res.data).toEqual([
+      { shortId: first.shortId, title: "First note", type: "text" },
+    ]);
   });
 
   it("reads the project in the path, never another one's folio of the same number", async ({
@@ -253,7 +255,9 @@ describe("FolioController.listFolioRefs", () => {
       { user },
     );
 
-    expect(res.data).toEqual([{ shortId: folio.shortId, title: "My note" }]);
+    expect(res.data).toEqual([
+      { shortId: folio.shortId, title: "My note", type: "text" },
+    ]);
   });
 
   it("refuses somebody who is not a member of the project", async ({

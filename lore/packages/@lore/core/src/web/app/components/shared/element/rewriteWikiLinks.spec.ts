@@ -67,3 +67,50 @@ describe("rewriteWikiLinks pending references", () => {
     expect(out).toBe("[#Q12](#lore-pending:quest) #Q12");
   });
 });
+
+/**
+ * `![[#F12]]` embeds a file folio (#Q5961).
+ */
+describe("rewriteWikiLinks embeds", () => {
+  const render = (content: string, mimeType: string) =>
+    rewriteWikiLinks(content, {
+      projectSlug: "acme",
+      kinds: [
+        { kind: "folio", href: (slug, ref) => `/${slug}/folios/${ref.number}` },
+      ],
+      refs: {
+        folio: [
+          {
+            number: 12,
+            title: "Network",
+            file: { id: "f-1", name: "network", mimeType, size: 2048 },
+          },
+          { number: 13, title: "Notes" },
+        ],
+      },
+    });
+
+  it("shows an image", ({ expect }) => {
+    expect(render("See ![[#F12]]", "image/png")).toBe(
+      "See ![Network](/api/files/f-1)",
+    );
+  });
+
+  it("links any other file, with its size", ({ expect }) => {
+    expect(render("![[#F12]]", "application/pdf")).toBe(
+      "[📎 Network (2 KB)](/acme/folios/12)",
+    );
+  });
+
+  it("reads as the plain link for a folio that is no file", ({ expect }) => {
+    expect(render("![[#F13]]", "image/png")).toBe("[Notes](/acme/folios/13)");
+  });
+
+  it("links a file that is only referenced", ({ expect }) => {
+    expect(render("[[#F12]]", "image/png")).toBe("[Network](/acme/folios/12)");
+  });
+
+  it("leaves an embed in code alone", ({ expect }) => {
+    expect(render("`![[#F12]]`", "image/png")).toBe("`![[#F12]]`");
+  });
+});

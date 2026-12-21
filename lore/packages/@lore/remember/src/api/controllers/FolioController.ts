@@ -8,6 +8,7 @@ import { folioRevisions } from "../entities/folioRevisions.ts";
 import { type Folio, folios } from "../entities/folios.ts";
 import { folioColumnInputOptionsSchema } from "../schemas/folioColumnInputOptionsSchema.ts";
 import { folioColumnTypeSchema } from "../schemas/folioColumnTypeSchema.ts";
+import { folioFileSchema } from "../schemas/folioFileSchema.ts";
 import { folioIdParamsSchema } from "../schemas/folioIdParamsSchema.ts";
 import { folioListEntrySchema } from "../schemas/folioListEntrySchema.ts";
 import { folioListQuerySchema } from "../schemas/folioListQuerySchema.ts";
@@ -18,6 +19,7 @@ import {
 import { folioRowSchema } from "../schemas/folioRowSchema.ts";
 import { folioSavedSchema } from "../schemas/folioSavedSchema.ts";
 import { folioTreeEntrySchema } from "../schemas/folioTreeEntrySchema.ts";
+import { folioTypeSchema } from "../schemas/folioTypeSchema.ts";
 import { FolioHistoryService } from "../services/FolioHistoryService.ts";
 import { FolioLive } from "../services/FolioLive.ts";
 import { FolioReadService } from "../services/FolioReadService.ts";
@@ -108,6 +110,8 @@ export class FolioController {
         z.object({
           shortId: z.integer(),
           title: z.string(),
+          type: folioTypeSchema,
+          file: folioFileSchema.optional(),
         }),
       ),
     },
@@ -238,6 +242,12 @@ export class FolioController {
           .max(50)
           .optional(),
         copyTableFrom: z.uuid().optional(),
+        /**
+         * A `file` folio's uploaded file, and the name it downloads under:
+         * the title when omitted.
+         */
+        fileId: z.uuid().optional(),
+        fileName: z.string().min(1).max(200).optional(),
       }),
       response: folioSavedSchema,
     },

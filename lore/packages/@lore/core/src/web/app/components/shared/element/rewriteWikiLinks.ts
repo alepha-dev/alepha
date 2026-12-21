@@ -2,6 +2,7 @@ import { outsideMarkdownCode } from "../../../../../schemas/markdownCodeSegments
 import {
   BROKEN_HREF_PREFIX,
   createWikiLinkResolver,
+  type ElementReference,
   formatAttachmentBytes,
   isImageAttachment,
   type WikiLinkResolver,
@@ -111,7 +112,10 @@ const rewriteSegment = (
 
   if (!hasWiki) return withAssets;
 
-  // Step 1 — every `[[...]]` token. A blank one is not a reference and is
+  // Step 1 — every `[[...]]` token, and `![[...]]`, its embed. An embed of a
+  // file folio shows the image, or links any other file with its size; of
+  // anything else there is nothing to show, so it reads as the plain link
+  // (#Q5961). A blank one is not a reference and is
   // left exactly as typed; anything else resolves to a link or to a broken
   // marker, never back to prose.
   //
@@ -120,16 +124,18 @@ const rewriteSegment = (
   // quests is naturally written) a repeat, so that one is dropped, or the
   // reader sees it twice (#Q4686). Read as `#Q12`, the title after it is
   // the only one, and stays.
-  const token = /\[\[([^\]\n]+)\]\]/g;
+  const token = /(!?)\[\[([^\]\n]+)\]\]/g;
   let out = "";
   let from = 0;
   for (let match = token.exec(withAssets); match;) {
-    const body = match[1];
+    const [, bang, body] = match;
     const target = resolver.resolve(body);
     out += withAssets.slice(from, match.index);
     from = match.index + match[0].length;
     if (!target) {
-      out += `[[${body}]]`;
+      out += match[0];
+    } else if (bang && "file" in target && target.file) {
+      out += embedOf(target.label, target.href, target.file);
     } else if ("reference" in target && label === "reference") {
       out += `[${target.reference}](${target.href})`;
     } else if (target.kind === "broken" && label === "reference") {
@@ -146,6 +152,26 @@ const rewriteSegment = (
     match = token.exec(withAssets);
   }
   return out + withAssets.slice(from);
+};
+
+/**
+ * What `![[#F12]]` becomes for a file: the image itself, or a link to the
+ * folio naming the file and its size.
+ */
+const embedOf = (
+  title: string,
+  href: string,
+  file: NonNullable<ElementReference["file"]>,
+): string => {
+  const shown = {
+    fileId: file.id,
+    shortId: 0,
+    name: file.name,
+    mime: file.mimeType,
+  };
+  return isImageAttachment(shown)
+    ? `![${escapeMarkdownLabel(title)}](/api/files/${file.id})`
+    : `[${escapeMarkdownLabel(`📎 ${title} (${formatAttachmentBytes(file.size)})`)}](${href})`;
 };
 
 /**

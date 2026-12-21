@@ -2,6 +2,7 @@ import { projects } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 import { $entity, db } from "alepha/orm";
 
+import { folioTypeSchema } from "../schemas/folioTypeSchema.ts";
 import { folioDirectories } from "./folioDirectories.ts";
 
 export const folios = $entity({
@@ -31,17 +32,15 @@ export const folios = $entity({
      * `text`, a Markdown note in `content`; `table`: typed columns and rows
      * in `folio_columns` / `folio_rows`, with `content` kept empty (#E144,
      * #Q3511), shown as a grid; or `calendar`: the same columns and rows,
-     * shown as a month laid out by a date column (#Q3717). Anything but
-     * `text` is rows. Set at creation and never changed.
+     * shown as a month laid out by a date column (#Q3717); or `file`: one
+     * stored file in `folio_blobs`, with `content` kept empty (#Q5961). Set
+     * at creation and never changed.
      *
      * One `ADD COLUMN` with a constant default, so every folio that existed
      * reads `text` and `folios` is never rebuilt (it is a cascade child of
      * `projects` and a cascade parent of revisions, attachments and rows).
      */
-    type: db.default(
-      z.enum(["text", "table", "calendar"]).meta({ mode: "text" }),
-      "text",
-    ),
+    type: db.default(folioTypeSchema.meta({ mode: "text" }), "text"),
     /**
      * When `true` the folio's `content` field is a passphrase-encrypted
      * JSON envelope produced client-side by `BrowserCryptoProvider`. The

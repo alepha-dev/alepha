@@ -142,9 +142,15 @@ export class FolioReadService {
         projectId: { eq: projectId },
         shortId: { inArray: shortIds },
       },
-      columns: ["shortId", "title"],
+      columns: ["id", "shortId", "title", "type"],
     });
-    return rows.map((r) => ({ shortId: r.shortId, title: r.title }));
+    const files = await this.attachmentService.filesOf(rows);
+    return rows.map((r) => ({
+      shortId: r.shortId,
+      title: r.title,
+      type: r.type,
+      file: files.get(r.id),
+    }));
   }
 
   /**
@@ -190,9 +196,18 @@ export class FolioReadService {
         : [],
     ]);
     const bodies = new Map(pinned.map((row) => [row.id, row.content]));
-    return (await this.withEpics(rows)).map((row) => {
+    const [entries, files] = await Promise.all([
+      this.withEpics(rows),
+      this.attachmentService.filesOf(rows),
+    ]);
+    return entries.map((row) => {
       const content = bodies.get(row.id);
-      return content === undefined ? row : { ...row, content };
+      const file = files.get(row.id);
+      return {
+        ...row,
+        ...(content === undefined ? {} : { content }),
+        ...(file ? { file } : {}),
+      };
     }) as FolioTreeEntry[];
   }
 
@@ -248,42 +263,44 @@ export class FolioReadService {
     },
   ) {
     const loadDirectories = this.directoryMapLoader(found.projectId);
-    const [[folio, epic], links, path, attachments, lastWrite] =
-      await Promise.all([
-        this.withEpics([found]).then(
-          async ([row]) =>
-            [
-              row,
-              query.withEpic && row.epicId != null
-                ? (
-                    await this.linkService.describe("epic", row.projectId, [
-                      row.epicId,
-                    ])
-                  )[0]
-                : undefined,
-            ] as const,
-        ),
-        query.withLinks
-          ? this.linkResolver.resolveLinks(
-              found.id,
-              found.projectId,
-              loadDirectories,
-            )
-          : undefined,
-        query.withPath
-          ? this.resolveDirectoryPath(found.directoryId, loadDirectories)
-          : undefined,
-        query.withAttachments
-          ? this.attachmentService.listHydratedByFolio(found.id)
-          : undefined,
-        query.withLastWrite ? this.lastWrite(found.id) : undefined,
-      ]);
+    const isFile = found.type === "file";
+    const [[folio, epic], links, path, stored, lastWrite] = await Promise.all([
+      this.withEpics([found]).then(
+        async ([row]) =>
+          [
+            row,
+            query.withEpic && row.epicId != null
+              ? (
+                  await this.linkService.describe("epic", row.projectId, [
+                    row.epicId,
+                  ])
+                )[0]
+              : undefined,
+          ] as const,
+      ),
+      query.withLinks
+        ? this.linkResolver.resolveLinks(
+            found.id,
+            found.projectId,
+            loadDirectories,
+          )
+        : undefined,
+      query.withPath
+        ? this.resolveDirectoryPath(found.directoryId, loadDirectories)
+        : undefined,
+      // A file folio always says which file it is.
+      query.withAttachments || isFile
+        ? this.attachmentService.listHydratedByFolio(found.id)
+        : undefined,
+      query.withLastWrite ? this.lastWrite(found.id) : undefined,
+    ]);
     if (
       !query.withLinks &&
       !query.withPath &&
       !query.withAttachments &&
       !query.withLastWrite &&
-      !query.withEpic
+      !query.withEpic &&
+      !isFile
     ) {
       return folio;
     }
@@ -292,7 +309,8 @@ export class FolioReadService {
       metadata: {
         links,
         path,
-        attachments,
+        attachments: isFile ? undefined : stored,
+        file: isFile ? stored?.[0] : undefined,
         lastWrite,
         epic: epic
           ? {

@@ -7,7 +7,7 @@ import type {
   FolioController,
 } from "@lore/remember/api";
 import { $inject, AlephaError } from "alepha";
-import { NotFoundError } from "alepha/server";
+import { BadRequestError, NotFoundError } from "alepha/server";
 import { $client } from "alepha/server/links";
 import { FileSystemProvider } from "alepha/system";
 
@@ -72,6 +72,34 @@ export class AttachmentDownloader {
       found.name,
       found.size,
       await this.target(input.root, found.name, input.out),
+    );
+  }
+
+  /**
+   * A file folio's own file (#Q5961).
+   */
+  public async pullFolioFile(input: {
+    projectId: number;
+    folioShortId: number;
+    root: string;
+    out?: string;
+  }): Promise<AttachmentPulled> {
+    const folio = await this.folios.getByShortId({
+      params: { projectId: input.projectId, shortId: input.folioShortId },
+    });
+    const file = folio.metadata?.file;
+    if (!file) {
+      throw new BadRequestError(
+        folio.type === "file"
+          ? `The file of folio #F${input.folioShortId} is gone.`
+          : `Folio #F${input.folioShortId} is a ${folio.type} folio, not a file: use lore folio get or lore folio export.`,
+      );
+    }
+    return this.save(
+      file.id,
+      file.name,
+      file.size,
+      await this.target(input.root, file.name, input.out),
     );
   }
 

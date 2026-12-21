@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 
 import type { FolioController } from "../../../../../api/controllers/FolioController.ts";
 import type { FolioResource as Folio } from "../../../../../api/schemas/folioResourceSchema.ts";
+import { isRowsFolio } from "../../../../../api/schemas/folioTypeSchema.ts";
 import { userFoliosAtom } from "../../../atoms/userFoliosAtom.ts";
 import {
   ensureProtectedKeysAutoLock,
@@ -347,7 +348,7 @@ export const useFolioActions = (
           body: {
             title: `${values.title.trim() || tr("folios.title-placeholder")}${tr("folio.action.duplicate-suffix")}`,
             summary: values.summary,
-            ...(folio.type !== "text"
+            ...(isRowsFolio(folio.type)
               ? { type: folio.type, copyTableFrom: folio.id }
               : { content: contentToSend, protected: isProtected }),
             projectId: project.id,
@@ -536,7 +537,7 @@ export const useFolioActions = (
   const actionState: FolioActionState = {
     locked,
     isNew: !input.folio,
-    isTable: !!input.folio && input.folio.type !== "text",
+    isTable: isRowsFolio(input.folio?.type),
     dirty: input.draft.dirty,
     isProtected,
     isPinned,

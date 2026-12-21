@@ -70,7 +70,7 @@ interface BuildFolioTreeInput {
     directoryId?: string;
     pinned?: boolean;
     protected?: boolean;
-    type?: "text" | "table" | "calendar";
+    type?: "text" | "table" | "calendar" | "file";
   }[];
 }
 

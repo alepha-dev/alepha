@@ -10,6 +10,7 @@ import { QueryCache, useAlepha, useStore } from "alepha/react";
 import { type ReactElement, useRef, useState } from "react";
 
 import type { FolioResource } from "../../../../../api/schemas/folioResourceSchema.ts";
+import { isRowsFolio } from "../../../../../api/schemas/folioTypeSchema.ts";
 import { rewriteFolioAssetReferences } from "../../../../../schemas/folioAssetReference.ts";
 import { folioModeAtom } from "../../../atoms/folioModeAtom.ts";
 import FolioDocument from "./document/FolioDocument.tsx";
@@ -196,7 +197,7 @@ const FolioWorkspaceContent = (
     importRows: () => void;
   } | null>(null);
   // A table and a calendar are both rows (#Q3717).
-  const isTable = !!props.folio && props.folio.type !== "text";
+  const isTable = isRowsFolio(props.folio?.type);
 
   // The element this workspace is showing. `LoreEditor` derives its own
   // links and upload target from it; the copy computed here exists only

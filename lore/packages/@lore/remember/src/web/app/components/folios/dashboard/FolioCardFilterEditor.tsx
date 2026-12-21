@@ -8,6 +8,7 @@ import { useI18n } from "alepha/react/i18n";
 import { CalendarDays, FileText, Table2 } from "lucide-react";
 import type { ReactElement } from "react";
 
+import { isRowsFolio } from "../../../../../api/schemas/folioTypeSchema.ts";
 import { projectDirectoriesAtom } from "../../../atoms/projectDirectoriesAtom.ts";
 import { userFoliosAtom } from "../../../atoms/userFoliosAtom.ts";
 
@@ -66,7 +67,7 @@ const FolioCardFilterEditor = (
     (folio) => folio.shortId === props.values.folio,
   );
   const shows =
-    picked && picked.type !== "text"
+    picked && isRowsFolio(picked.type)
       ? (["auto", "rows", "upcoming"] as const)
       : (["auto", "note"] as const);
   const show = shows.includes(props.values.show as never)

@@ -43,6 +43,11 @@ export interface ElementReference {
   tag?: string;
   status?: string;
   url?: string;
+  /**
+   * The stored file the row IS, for a kind that can be one (a file folio,
+   * #Q5961): what `![[#F12]]` shows.
+   */
+  file?: { id: string; name: string; mimeType: string; size: number };
 }
 
 /**
@@ -119,6 +124,7 @@ export type WikiLinkTarget =
        * surface that labels references by number reads instead (#Q4687).
        */
       reference: string;
+      file?: ElementReference["file"];
     }
   | {
       kind: "broken";
@@ -293,6 +299,7 @@ export const createWikiLinkResolver = (
       href: entry.links.href(projectSlug, ref),
       label: ref.title,
       reference: formatReference(typed.kind, typed.id),
+      ...(ref.file ? { file: ref.file } : {}),
     };
   };
 

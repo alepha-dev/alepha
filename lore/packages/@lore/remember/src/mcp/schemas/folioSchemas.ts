@@ -6,6 +6,8 @@ import {
 } from "@lore/core/schemas";
 import { z } from "alepha";
 
+import { folioTypeSchema } from "../../api/schemas/folioTypeSchema.ts";
+
 /**
  * The epic a folio is filed under. Same shape as the `epic` on quest rows
  * (`EpicRefService`): `number` is how an agent addresses the epic, and
@@ -29,7 +31,7 @@ export const folioRefSchema = z.object({
    * `text` (Markdown in `content`) or `table` (typed rows: read them with
    * the row tools).
    */
-  type: z.enum(["text", "table", "calendar"]),
+  type: folioTypeSchema,
   summary: z.string().optional(),
   updatedAt: z.string(),
   epic: folioEpicRefSchema.optional(),
@@ -91,10 +93,23 @@ export const folioFullSchema = z.object({
   title: z.string(),
   summary: z.string().optional(),
   /**
-   * `text`, or `table`: then `content` is empty and the folio is its
-   * `columns` and `rows`.
+   * `text`; `table` or `calendar`: then `content` is empty and the folio is
+   * its `columns` and `rows`; or `file`: then it is its `file`.
    */
-  type: z.enum(["text", "table", "calendar"]).optional(),
+  type: folioTypeSchema.optional(),
+  /**
+   * A file folio's stored file. MCP carries no bytes: `download` is the
+   * `lore` command line that fetches it. `folio_get` only.
+   */
+  file: z
+    .object({
+      name: z.string(),
+      mimeType: z.string(),
+      size: z.number(),
+      download: z.string(),
+      authentication: z.string(),
+    })
+    .optional(),
   content: z.string(),
   /**
    * A table's columns, its row count, and its first 50 rows; `truncated`

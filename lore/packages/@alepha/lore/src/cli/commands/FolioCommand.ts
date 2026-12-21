@@ -10,6 +10,8 @@ import { FileSystemProvider } from "alepha/system";
 
 import { FolioCsv } from "../../csv/FolioCsv.ts";
 import { $projectFlag } from "../schemas/projectFlag.ts";
+import { AttachmentDownloader } from "../services/AttachmentDownloader.ts";
+import { AttachmentUploader } from "../services/AttachmentUploader.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
@@ -27,6 +29,8 @@ import { ProjectExporter } from "../services/ProjectExporter.ts";
  * lore folio create -p alepha --title "Lore CLI plan" --summary "The plan." --content @plan.md --epic 45
  * lore folio update F1264 -p alepha --content @plan.md --summary "The plan, revised."
  * lore folio create -p alepha --title Hosting --summary "Options." --type table --column Host:text --column Price:number
+ * lore folio create -p alepha --file ./network.png --summary "The network, drawn."
+ * lore folio download F31 -p alepha -o ./network.png
  * lore folio row add F12 -p alepha --rows '[{"Host":"Fly","Price":5}]'
  * lore folio row list F12 -p alepha --where '[{"column":"Price","from":1}]' --sort Price
  * lore folio import hosting.csv -p alepha --summary "Options."
@@ -76,6 +80,8 @@ export class FolioCommand {
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly csv = new FolioCsv();
   protected readonly exporter = $inject(ProjectExporter);
+  protected readonly uploader = $inject(AttachmentUploader);
+  protected readonly downloader = $inject(AttachmentDownloader);
 
   protected static readonly REF_ARG = z.text({
     title: "ref",
@@ -182,8 +188,9 @@ export class FolioCommand {
         return;
       }
 
+      const file = folio.metadata?.file;
       const table =
-        folio.type !== "text"
+        folio.type === "table" || folio.type === "calendar"
           ? await this.tableApi.getFolioTable({ params: { id: folio.id } })
           : undefined;
       const links = folio.metadata?.links;
@@ -195,6 +202,9 @@ export class FolioCommand {
           ["Updated", folio.updatedAt],
           ["Pinned", folio.pinned ? "yes" : undefined],
           ["Protected", folio.protected ? "yes" : undefined],
+          ["File", file?.name],
+          ["Type", file?.mimeType],
+          ["Size", file && `${file.size} bytes`],
         ],
         body: table ? this.tableText(table) : folio.content,
         protected: folio.protected,
@@ -230,10 +240,13 @@ export class FolioCommand {
       "Create a folio, optionally in a directory and filed under an epic",
     use: [$projectFlag()],
     flags: z.object({
-      title: z.text({
-        maxLength: 200,
-        description: "The topic, in one line.",
-      }),
+      title: z
+        .text({
+          maxLength: 200,
+          description:
+            "The topic, in one line. With --file, the file's own name when omitted.",
+        })
+        .optional(),
       summary: z.text({
         maxLength: 500,
         description:
@@ -245,6 +258,12 @@ export class FolioCommand {
           maxLength: 1_000_000,
           atFile: true,
           description: "The folio, in Markdown. Required for a text folio.",
+        })
+        .optional(),
+      file: z
+        .text({
+          description:
+            "Make the folio this file, of any kind, 10 MB at most: an image, a PDF, an archive. Embed it in a text with ![[#F12]].",
         })
         .optional(),
       type: z
@@ -277,10 +296,25 @@ export class FolioCommand {
         .optional(),
       ...LoreOutput.FLAGS,
     }),
-    handler: async ({ flags, print }) => {
+    handler: async ({ flags, print, root }) => {
       // A table and a calendar are both rows (#Q3717).
       const isTable = flags.type === "table" || flags.type === "calendar";
-      if (!isTable && flags.content === undefined) {
+      const isFile = flags.file !== undefined;
+      if (
+        isFile &&
+        (flags.type ||
+          flags.content !== undefined ||
+          flags.column?.length ||
+          flags.pinned)
+      ) {
+        throw new UsageError(
+          "--file is the whole folio: it takes no --type, --content, --column or --pinned.",
+        );
+      }
+      if (!isFile && !flags.title) {
+        throw new UsageError("--title is required, unless --file names one.");
+      }
+      if (!isTable && !isFile && flags.content === undefined) {
         throw new UsageError(
           "--content is required for a text folio; a table (--type table) or a calendar (--type calendar) takes --column instead.",
         );
@@ -306,14 +340,28 @@ export class FolioCommand {
           })
         : undefined;
 
+      const uploaded = isFile
+        ? await this.uploader.uploadFolioFile(
+            flags.file!.startsWith("/")
+              ? flags.file!
+              : `${root.replace(/\/$/, "")}/${flags.file}`,
+          )
+        : undefined;
+
       const created = await this.folioApi.create({
         body: {
           projectId,
-          title: flags.title,
+          title: flags.title ?? uploaded!.name,
           summary: flags.summary,
-          ...(isTable
-            ? { type: flags.type as "table" | "calendar", columns }
-            : { content: flags.content }),
+          ...(uploaded
+            ? {
+                type: "file" as const,
+                fileId: uploaded.fileId,
+                fileName: uploaded.name,
+              }
+            : isTable
+              ? { type: flags.type as "table" | "calendar", columns }
+              : { content: flags.content }),
           ...(directory ? { directoryId: directory.id } : {}),
           ...(flags.pinned !== undefined ? { pinned: flags.pinned } : {}),
         },
@@ -344,6 +392,32 @@ export class FolioCommand {
         created,
         epic ? `${line}, filed under E${epic.number}` : line,
       );
+    },
+  });
+
+  public readonly download = $command({
+    name: "download",
+    description: "Download a file folio's file",
+    args: FolioCommand.REF_ARG,
+    use: [$projectFlag()],
+    flags: z.object({
+      out: z
+        .text({
+          aliases: ["o"],
+          description:
+            "Where to write it: a file path, or a directory to put it in. Defaults to the file's name in the current directory.",
+        })
+        .optional(),
+    }),
+    handler: async ({ args, flags, print, root }) => {
+      const { projectId } = await this.projects.named(flags.project);
+      const saved = await this.downloader.pullFolioFile({
+        projectId,
+        folioShortId: this.refs.folio(args),
+        root,
+        ...(flags.out ? { out: flags.out } : {}),
+      });
+      print(`Saved ${saved.name} to ${saved.path}`);
     },
   });
 
@@ -1148,6 +1222,7 @@ export class FolioCommand {
       this.column,
       this.import,
       this.export,
+      this.download,
       this.attachment,
     ],
     handler: async ({ help }) => {

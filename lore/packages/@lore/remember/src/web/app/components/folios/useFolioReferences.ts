@@ -78,7 +78,11 @@ export const useFolioReferences = (
         });
         batcher.seed(
           `folio:${projectId}`,
-          rows.map((f) => ({ number: f.shortId, title: f.title })),
+          rows.map((f) => ({
+            number: f.shortId,
+            title: f.title,
+            file: f.file,
+          })),
         );
         return rows;
       },
@@ -144,7 +148,7 @@ export const useFolioReferences = (
                 params: { projectId },
                 query: { shortIds: ids.join(",") },
               })
-            ).map((f) => ({ number: f.shortId, title: f.title })),
+            ).map((f) => ({ number: f.shortId, title: f.title, file: f.file })),
         ),
       onError: () => {},
     },
@@ -154,7 +158,11 @@ export const useFolioReferences = (
   return useMemo(
     () => ({
       refs: [
-        ...folios.map((f) => ({ number: f.shortId, title: f.title })),
+        ...folios.map((f) => ({
+          number: f.shortId,
+          title: f.title,
+          file: f.file,
+        })),
         ...(namedFolios ?? []),
       ],
       pending: namedLoading,

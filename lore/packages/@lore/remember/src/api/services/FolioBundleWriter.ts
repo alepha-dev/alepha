@@ -3,8 +3,10 @@ import { ExportBundle, type ExportFile } from "@lore/core/api";
 import type { ExportLeftOut } from "@lore/core/schemas";
 import { $inject } from "alepha";
 
+import { folioAssetPath } from "../../schemas/folioAssetReference.ts";
 import { folioMarkdownExport } from "../../schemas/folioMarkdownExport.ts";
 import { isAlreadyCompressed } from "../../schemas/folioZipExport.ts";
+import type { FolioType } from "../schemas/folioTypeSchema.ts";
 
 /**
  * One folio as a project export writes it (#E198), already read.
@@ -16,7 +18,7 @@ export interface FolioExportInput {
   pinned?: boolean;
   createdAt: string;
   updatedAt: string;
-  type: "text" | "table" | "calendar";
+  type: FolioType;
   /**
    * Its content is ciphertext only its passphrase opens: left out.
    */
@@ -53,7 +55,8 @@ export interface FolioExportTable {
  * `folios/F<n>.md`, through `folioMarkdownExport`, the one Markdown a folio
  * is exported as anywhere; a table or calendar as `folios/F<n>.csv`, through
  * `FolioCsv`, the module the folio's own CSV export and the CLI use; its
- * attachments under `folios/F<n>/`.
+ * attachments under `folios/F<n>/`; a file folio as its file there, beside a
+ * `folios/F<n>.md` holding its title and summary and naming the file.
  *
  * A folio's Markdown names an attachment `assets/<name>`, which is where the
  * single-folio `.zip` puts it. In a bundle every folio has its own folder, so
@@ -104,6 +107,25 @@ export class FolioBundleWriter {
               render(await content()),
             )
           : this.bundle.text(`folios/${ref}.md`, () => render(content)),
+      );
+    } else if (folio.type === "file") {
+      const file = folio.attachments[0];
+      files.push(
+        this.bundle.text(`folios/${ref}.md`, () =>
+          folioMarkdownExport({
+            shortId: folio.shortId,
+            title: folio.title,
+            summary: folio.summary ?? "",
+            createdAt: folio.createdAt,
+            updatedAt: folio.updatedAt,
+            content: file
+              ? this.pointAssets(
+                  `[${file.name.replace(/[\\[\]]/g, "\\$&")}](${folioAssetPath(file.name)})`,
+                  ref,
+                )
+              : "",
+          }),
+        ),
       );
     } else {
       const table = folio.table ?? { columns: [], rows: [] };

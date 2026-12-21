@@ -17,6 +17,7 @@ import {
 } from "../entities/folioAttachments.ts";
 import { folios } from "../entities/folios.ts";
 import { FOLIO_ATTACHMENT_BUCKET } from "../schemas/folioAttachmentLimits.ts";
+import type { FolioFile } from "../schemas/folioFileSchema.ts";
 import type { HydratedFolioAttachment } from "../schemas/hydratedFolioAttachmentSchema.ts";
 import { FolioHistoryService } from "./FolioHistoryService.ts";
 import { FolioLive } from "./FolioLive.ts";
@@ -125,6 +126,83 @@ export class FolioAttachmentService {
   }
 
   /**
+   * The stored file of each `file` folio among these, by folio id (#Q5961).
+   * Reads nothing when there is none, which is most projects' lists.
+   */
+  public async filesOf(
+    rows: ReadonlyArray<{ id: string; type: string }>,
+  ): Promise<Map<string, FolioFile>> {
+    const ids = rows.filter((row) => row.type === "file").map((row) => row.id);
+    if (ids.length === 0) return new Map();
+    const placed = await this.attachments.findMany({
+      where: { folioId: { inArray: ids } },
+      columns: ["fileId", "folioId", "name"],
+    });
+    const stored = new Map(
+      (
+        await this.frameworkFiles.findMany({
+          where: { id: { inArray: placed.map((row) => row.fileId) } },
+          columns: ["id", "mimeType", "size"],
+        })
+      ).map((file) => [file.id, file]),
+    );
+    const found = new Map<string, FolioFile>();
+    for (const row of placed) {
+      const file = stored.get(row.fileId);
+      if (!file) continue;
+      found.set(row.folioId, {
+        id: row.fileId,
+        name: row.name,
+        mimeType: file.mimeType,
+        size: file.size,
+      });
+    }
+    return found;
+  }
+
+  /**
+   * Refuse a file that was never uploaded to this bucket, or that a folio
+   * already holds: one `files` row belongs to one folio. With `userId`,
+   * refuse somebody else's upload too: until a folio holds it, a file is its
+   * uploader's alone to read.
+   */
+  public async assertUploaded(fileId: string, userId?: string): Promise<void> {
+    const [file, placed] = await Promise.all([
+      this.frameworkFiles.findOne({ where: { id: { eq: fileId } } }),
+      this.findById(fileId),
+    ]);
+    if (!file || (userId && file.creator && file.creator !== userId)) {
+      throw new BadRequestError("Framework file row not found — upload first");
+    }
+    if (file.bucket !== FolioAttachmentService.BUCKET) {
+      throw new BadRequestError(
+        `Framework file is in bucket '${file.bucket}', expected '${FolioAttachmentService.BUCKET}'`,
+      );
+    }
+    if (placed) {
+      throw new BadRequestError("This file already belongs to a folio.");
+    }
+  }
+
+  /**
+   * Hang an uploaded file on a folio, under this very name.
+   */
+  public async place(input: {
+    projectId: number;
+    folioId: string;
+    name: string;
+    fileId: string;
+  }): Promise<FolioAttachment> {
+    return this.attachments.create({
+      fileId: input.fileId,
+      projectId: input.projectId,
+      folioId: input.folioId,
+      shortId: await this.blobShortId.next(String(input.projectId)),
+      name: input.name,
+    });
+  }
+
+  /**
    * Register a folio attachment on top of an already-uploaded framework
    * file. Caller is responsible for the upload flow (typically via
    * framework `FileController` endpoints — Lore does not currently
@@ -142,17 +220,7 @@ export class FolioAttachmentService {
     name: string;
     fileId: string;
   }): Promise<FolioAttachment> {
-    const frameworkFile = await this.frameworkFiles.findOne({
-      where: { id: { eq: input.fileId } },
-    });
-    if (!frameworkFile) {
-      throw new BadRequestError("Framework file row not found — upload first");
-    }
-    if (frameworkFile.bucket !== FolioAttachmentService.BUCKET) {
-      throw new BadRequestError(
-        `Framework file is in bucket '${frameworkFile.bucket}', expected '${FolioAttachmentService.BUCKET}'`,
-      );
-    }
+    await this.assertUploaded(input.fileId);
 
     const folio = await this.folioRows.findOne({
       where: { id: { eq: input.folioId } },
@@ -160,16 +228,14 @@ export class FolioAttachmentService {
     if (!folio || folio.projectId !== input.projectId) {
       throw new BadRequestError("Target folio not found in this project");
     }
+    if (folio.type === "file") {
+      throw new BadRequestError(
+        "This folio is a file: it holds that one file and no attachment. Create another folio for this one.",
+      );
+    }
 
     const name = await this.autoSuffix(input.name, input.folioId);
-    const shortId = await this.blobShortId.next(String(input.projectId));
-    const attachment = await this.attachments.create({
-      fileId: input.fileId,
-      projectId: input.projectId,
-      folioId: input.folioId,
-      shortId,
-      name,
-    });
+    const attachment = await this.place({ ...input, name });
     await this.live.changed({
       projectId: input.projectId,
       folioId: input.folioId,
@@ -339,6 +405,14 @@ export class FolioAttachmentService {
   public async delete(fileId: string): Promise<void> {
     const attachment = await this.findById(fileId);
     if (!attachment) throw new NotFoundError("Blob not found");
+    const folio = await this.folioRows.findOne({
+      where: { id: { eq: attachment.folioId } },
+    });
+    if (folio?.type === "file") {
+      throw new BadRequestError(
+        "This file is the folio itself: delete the folio instead.",
+      );
+    }
 
     await this.attachments.deleteById(fileId);
 

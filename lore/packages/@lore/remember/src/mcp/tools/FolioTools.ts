@@ -19,6 +19,7 @@ import { FolioController } from "../../api/controllers/FolioController.ts";
 import { folioRevisions } from "../../api/entities/folioRevisions.ts";
 import { folioColumnInputOptionsSchema } from "../../api/schemas/folioColumnInputOptionsSchema.ts";
 import { folioColumnTypeSchema } from "../../api/schemas/folioColumnTypeSchema.ts";
+import { isRowsFolio } from "../../api/schemas/folioTypeSchema.ts";
 import {
   folioEpicRefSchema,
   folioFullSchema,
@@ -265,7 +266,7 @@ export class FolioTools {
 
   folio_list = $tool({
     description:
-      "List the project's folios (markdown notes that act as the project's shared memory), pinned first, then newest first. Returns id, title, `type` (`text`, or `table` for a folio of typed rows), summary, updatedAt and the `epic` the folio is filed under, if any — call `folio_get` to read full content. Pass `epic` to narrow the list to one epic's folios. For initial orientation on a project, prefer `project_context` — it returns this same index alongside the active quests in one round-trip.",
+      "List the project's folios (markdown notes that act as the project's shared memory), pinned first, then newest first. Returns id, title, `type` (`text`, `table` or `calendar` for a folio of typed rows, `file` for a stored file), summary, updatedAt and the `epic` the folio is filed under, if any — call `folio_get` to read full content. Pass `epic` to narrow the list to one epic's folios. For initial orientation on a project, prefer `project_context` — it returns this same index alongside the active quests in one round-trip.",
     title: "List folios",
     annotations: {
       readOnlyHint: true,
@@ -389,7 +390,7 @@ export class FolioTools {
 
   folio_get = $tool({
     description:
-      'Get the full content of a folio (markdown) plus its links. A table or calendar folio (`type: "table"` / `"calendar"`) answers its `columns`, `rowCount` and first 50 `rows` instead of content, cells keyed by column name, with `truncated` when there are more (read them with folio_row_list). Links: `outbound` is what this folio references with the typed grammar (`[[#F12]]` a folio, `[[#Q12]]` a quest, `[[#E3]]` an epic, `[[#P120]]` a feedback item, `[[#R12]]` a release; the number is the per-project id, and nothing else between `[[` and `]]` is a reference), `inbound` is the folios, quests and epics that reference this one. Use `inbound` as a backlink panel: it surfaces context that may be related. Accepts either the global UUID `id` or the per-project `shortId` (with `project` / `project_name`).',
+      'Get the full content of a folio (markdown) plus its links. A table or calendar folio (`type: "table"` / `"calendar"`) answers its `columns`, `rowCount` and first 50 `rows` instead of content, cells keyed by column name, with `truncated` when there are more (read them with folio_row_list). A file folio (`type: "file"`: an image, a PDF, an archive) answers its `file`, with the `download` command line that fetches it. Links: `outbound` is what this folio references with the typed grammar (`[[#F12]]` a folio, `[[#Q12]]` a quest, `[[#E3]]` an epic, `[[#P120]]` a feedback item, `[[#R12]]` a release; the number is the per-project id, and nothing else between `[[` and `]]` is a reference), `inbound` is the folios, quests and epics that reference this one. Use `inbound` as a backlink panel: it surfaces context that may be related. Accepts either the global UUID `id` or the per-project `shortId` (with `project` / `project_name`).',
     title: "Get folio",
     annotations: {
       readOnlyHint: true,
@@ -421,12 +422,12 @@ export class FolioTools {
               query,
             });
       const epic = folio.metadata?.epic;
+      const stored = folio.metadata?.file;
       // A table or a calendar answers its columns and first rows by name
       // (#Q3515, #Q3717).
-      const table =
-        folio.type !== "text"
-          ? await this.tableTools.tableView(folio.id)
-          : undefined;
+      const table = isRowsFolio(folio.type)
+        ? await this.tableTools.tableView(folio.id)
+        : undefined;
       return {
         id: folio.id,
         shortId: folio.shortId,
@@ -435,6 +436,16 @@ export class FolioTools {
         type: folio.type,
         content: folio.content,
         ...table,
+        file: stored && {
+          name: stored.name,
+          mimeType: stored.mimeType,
+          size: stored.size,
+          download: this.attachmentPush.composeFolioDownload({
+            projectId: folio.projectId,
+            shortId: folio.shortId,
+          }),
+          authentication: this.attachmentPush.authentication,
+        },
         createdAt: folio.createdAt,
         updatedAt: folio.updatedAt,
         epic: epic
@@ -451,7 +462,7 @@ export class FolioTools {
 
   folio_create = $tool({
     description:
-      "Create a new folio in a project — a markdown note that becomes part of the project's memory for AI agents. Provide `project` (id) or `project_name`. `content` is markdown. For a list you will add to or change row by row (a comparison of options, an inventory, dated goals), pass `type: \"table\"` and `columns` instead of content, then add rows with folio_row_add; a date column makes it readable as a calendar. Prose stays a text folio. Pass `epic_number` to file the folio under an epic (it then shows on the epic's Folios tab and in `epic_get`), the same way quest_create does. **Always pass `directory_shortId`** when the project organizes folios into directories: check `directory_list` or the pinned directory conventions in `project_context` and choose the deepest matching subject directory instead of leaving folios at the project root. **Always set `summary`** — a 1-2 sentence (~200 chars) description of what the folio is for. It's the field other agents (and future calls of yours) read in `project_context` to decide whether to fetch the body. Without a summary, the index falls back to the title and orientation suffers.",
+      "Create a new folio in a project — a markdown note that becomes part of the project's memory for AI agents. Provide `project` (id) or `project_name`. `content` is markdown. For a list you will add to or change row by row (a comparison of options, an inventory, dated goals), pass `type: \"table\"` and `columns` instead of content, then add rows with folio_row_add; a date column makes it readable as a calendar. Prose stays a text folio, and a file is a folio of its own through `folio_file_add`. Pass `epic_number` to file the folio under an epic (it then shows on the epic's Folios tab and in `epic_get`), the same way quest_create does. **Always pass `directory_shortId`** when the project organizes folios into directories: check `directory_list` or the pinned directory conventions in `project_context` and choose the deepest matching subject directory instead of leaving folios at the project root. **Always set `summary`** — a 1-2 sentence (~200 chars) description of what the folio is for. It's the field other agents (and future calls of yours) read in `project_context` to decide whether to fetch the body. Without a summary, the index falls back to the title and orientation suffers.",
     title: "Create folio",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
@@ -572,6 +583,82 @@ export class FolioTools {
         updatedAt: folio.updatedAt,
         epic: await this.epicRefFor(projectId, epicId),
         ...this.diagrams.warn(folio.content),
+      };
+    },
+  });
+
+  /**
+   * Say how to file a file as a folio of its own (#Q5961). It moves no bytes,
+   * as {@link folio_attachment_add} does not.
+   */
+  folio_file_add = $tool({
+    description:
+      "How to file a file as a folio of its own: an image, a PDF, an archive, anything worth a number, a directory and links rather than a place inside one text. Embed it in a text with `![[#F12]]`: an image shows, any other file is a link. For a file that only makes sense inside one text, use folio_attachment_add. " +
+      "⚠️ This tool moves NO bytes: it returns the `lore folio create --file` command line to run in a shell, which prints the new folio's number. 10 MB at most.",
+    title: "How to file a file as a folio",
+    annotations: { readOnlyHint: true, idempotentHint: true },
+    schema: {
+      params: z.object({
+        project: z.integer().optional(),
+        project_name: z.string().optional(),
+        file: z
+          .string()
+          .min(1)
+          .max(1000)
+          .describe(
+            "Path to the file on the machine you will run the command on. Used to fill in the returned command line; nothing is read here.",
+          ),
+        title: z
+          .string()
+          .min(1)
+          .max(200)
+          .describe("The folio's title. The file's own name when omitted.")
+          .optional(),
+        summary: z
+          .string()
+          .min(1)
+          .max(500)
+          .describe(
+            "1-2 sentences on what the file is, for whoever reads the index.",
+          ),
+        directory_shortId: z
+          .integer()
+          .describe(
+            "Place it in this directory (per-project shortId, see directory_list). The project root when omitted.",
+          )
+          .optional(),
+        epic_number: z
+          .integer()
+          .describe("File it under this epic (per-project number).")
+          .optional(),
+      }),
+      result: z.object({
+        command: z.string(),
+        authentication: z.string(),
+        projectId: z.integer(),
+      }),
+    },
+    handler: async ({ params }) => {
+      const projectId = await this.resolveProjectId(
+        params.project,
+        params.project_name,
+      );
+      // Checked here, so a wrong number is heard before a shell is opened.
+      await this.resolveDirectoryShortId(params.directory_shortId, projectId);
+      if (params.epic_number != null) {
+        await this.resolveEpicId(projectId, params.epic_number);
+      }
+      return {
+        command: this.attachmentPush.composeFolioFile({
+          projectId,
+          file: params.file,
+          title: params.title,
+          summary: params.summary,
+          directory: params.directory_shortId,
+          epic: params.epic_number,
+        }),
+        authentication: this.attachmentPush.authentication,
+        projectId,
       };
     },
   });

@@ -14,6 +14,8 @@ import {
 } from "../entities/folios.ts";
 import type { FolioColumnInputOptions } from "../schemas/folioColumnInputOptionsSchema.ts";
 import type { FolioColumnType } from "../schemas/folioColumnTypeSchema.ts";
+import { isRowsFolio } from "../schemas/folioTypeSchema.ts";
+import { FolioAttachmentService } from "./FolioAttachmentService.ts";
 import { FolioDirectoryService } from "./FolioDirectoryService.ts";
 import {
   FolioHistoryService,
@@ -40,6 +42,8 @@ export interface CreateFolioInput {
     options?: FolioColumnInputOptions;
   }>;
   copyTableFrom?: string;
+  fileId?: string;
+  fileName?: string;
 }
 
 export interface UpdateFolioInput {
@@ -77,6 +81,7 @@ export class FolioWriteService {
   protected readonly audits = $inject(RememberAudits);
   protected readonly readService = $inject(FolioReadService);
   protected readonly live = $inject(FolioLive);
+  protected readonly attachments = $inject(FolioAttachmentService);
 
   /**
    * Per-project sequence for `folios.shortId`. Must keep exact sequence
@@ -152,7 +157,7 @@ export class FolioWriteService {
   public async create(body: CreateFolioInput, user: UserAccountToken) {
     const summary = (body.summary ?? "").trim();
     const type = body.type ?? "text";
-    const isTable = type !== "text";
+    const isTable = isRowsFolio(type);
     if (isTable && body.content) {
       throw new BadRequestError(
         "A table folio has no Markdown content: create it with columns, then add rows.",
@@ -168,6 +173,19 @@ export class FolioWriteService {
         'Columns belong to a table or a calendar folio: pass `type: "table"` or `type: "calendar"`.',
       );
     }
+    if ((type === "file") !== (body.fileId !== undefined)) {
+      throw new BadRequestError(
+        'A file folio is created from an uploaded file: pass `type: "file"` and `fileId` together.',
+      );
+    }
+    if (type === "file") {
+      if (body.content || body.protected === true || body.pinned === true) {
+        throw new BadRequestError(
+          "A file folio has no text: it cannot take content, be encrypted or be pinned to context.",
+        );
+      }
+      await this.attachments.assertUploaded(body.fileId!, user.id);
+    }
     const source = body.copyTableFrom
       ? await this.folios.findOne({
           where: {
@@ -176,12 +194,12 @@ export class FolioWriteService {
           },
         })
       : undefined;
-    if (body.copyTableFrom && (!source || source.type === "text")) {
+    if (body.copyTableFrom && (!source || !isRowsFolio(source.type))) {
       throw new BadRequestError(
         "`copyTableFrom` names no table or calendar folio of this project.",
       );
     }
-    const content = isTable ? "" : (body.content ?? "");
+    const content = type !== "text" ? "" : (body.content ?? "");
     const isProtected = body.protected === true;
     const pinned = body.pinned === true;
     const directoryId = await this.resolveDirectoryId(
@@ -217,6 +235,14 @@ export class FolioWriteService {
               content,
             }),
       });
+      if (body.fileId) {
+        await this.attachments.place({
+          projectId: folio.projectId,
+          folioId: folio.id,
+          name: (body.fileName ?? body.title).trim(),
+          fileId: body.fileId,
+        });
+      }
       if (isTable) {
         if (source) {
           await this.tables.copyTable(source.id, folio.id, folio.projectId);
@@ -263,6 +289,14 @@ export class FolioWriteService {
     body: UpdateFolioInput,
     user: UserAccountToken,
   ) {
+    if (
+      existing.type === "file" &&
+      (body.content || body.pinned === true || body.protected === true)
+    ) {
+      throw new BadRequestError(
+        "This folio is a file: it has no text to edit, pin or encrypt. Its title, summary and directory can change.",
+      );
+    }
     if (
       existing.type !== "text" &&
       body.content !== undefined &&
@@ -360,7 +394,7 @@ export class FolioWriteService {
       );
       plan = !action
         ? undefined
-        : existing.type !== "text"
+        : isRowsFolio(existing.type)
           ? await this.historyService.prepareRevisionLazy(
               existing.id,
               user.id,

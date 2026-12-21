@@ -140,10 +140,10 @@ const folioIndexEntrySchema = z.object({
   shortId: z.integer(),
   title: z.string(),
   /**
-   * `text` (Markdown) or `table` (typed rows, read with the row tools), so
-   * an agent knows which one it is before opening it.
+   * `text` (Markdown), `table` or `calendar` (typed rows, read with the row
+   * tools) or `file` (a stored file), so an agent knows which one it is before opening it.
    */
-  type: z.enum(["text", "table", "calendar"]),
+  type: z.enum(["text", "table", "calendar", "file"]),
   updatedAt: z.string(),
   summary: z.string().optional(),
   /**

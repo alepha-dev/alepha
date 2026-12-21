@@ -11,6 +11,7 @@ import {
   folios,
 } from "../entities/folios.ts";
 import { knowledgeRelations } from "../relations/knowledgeRelations.ts";
+import { isRowsFolio } from "../schemas/folioTypeSchema.ts";
 import {
   FolioHistoryService,
   type RevisionPlan,
@@ -82,10 +83,9 @@ export class FolioRevisionService {
   }
 
   public async listHistory(folio: Folio) {
-    const live =
-      folio.type !== "text"
-        ? await this.tables.encodeSnapshot(folio.id)
-        : folio.content;
+    const live = isRowsFolio(folio.type)
+      ? await this.tables.encodeSnapshot(folio.id)
+      : folio.content;
     const revisions = await this.revisionsWith.findMany({
       where: { folioId: { eq: folio.id } },
       orderBy: [
@@ -153,7 +153,7 @@ export class FolioRevisionService {
       throw new NotFoundError("Revision not found");
     }
 
-    if (folio.type !== "text") {
+    if (isRowsFolio(folio.type)) {
       return this.revertTable(folio, revision, user, revisionId);
     }
 

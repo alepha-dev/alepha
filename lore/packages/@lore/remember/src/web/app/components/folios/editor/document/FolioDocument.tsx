@@ -12,6 +12,7 @@ import { lazy, type ReactElement, Suspense, useMemo } from "react";
 import { createPortal } from "react-dom";
 
 import type { FolioResource as Folio } from "../../../../../../api/schemas/folioResourceSchema.ts";
+import { isRowsFolio } from "../../../../../../api/schemas/folioTypeSchema.ts";
 import { currentFolioAttachmentsAtom } from "../../../../atoms/currentFolioAttachmentsAtom.ts";
 import { folioTextSizeAtom } from "../../../../atoms/folioTextSizeAtom.ts";
 import FolioPassphraseDialog from "../../FolioPassphraseDialog.tsx";
@@ -198,7 +199,7 @@ const FolioDocument = (props: FolioDocumentProps): ReactElement => {
       data-slot="folio-document"
       data-text-size={textSize.level}
       className={
-        props.folio && props.folio.type !== "text"
+        props.folio && isRowsFolio(props.folio.type)
           ? "flex h-full min-h-0 flex-col gap-0"
           : "flex flex-col gap-0"
       }
@@ -227,7 +228,7 @@ const FolioDocument = (props: FolioDocumentProps): ReactElement => {
           wrapper used to live in `FolioWorkspaceContent` and enclose the
           header and the rule as well, which is what kept all three the same
           width. */}
-      {props.folio && props.folio.type !== "text" ? (
+      {props.folio && isRowsFolio(props.folio.type) ? (
         // A table is its grid (#E144), wider than the prose measure: a
         // table reads by columns, and several need the room.
         <Suspense fallback={null}>

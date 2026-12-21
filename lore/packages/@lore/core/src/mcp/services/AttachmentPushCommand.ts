@@ -92,6 +92,39 @@ export class AttachmentPushCommand {
   }
 
   /**
+   * The `lore folio create --file` line that files a file as a folio of its
+   * own (#Q5961).
+   */
+  public composeFolioFile(input: {
+    projectId: number;
+    file: string;
+    summary: string;
+    title?: string;
+    directory?: number;
+    epic?: number;
+  }): string {
+    return [
+      "lore folio create",
+      `--file ${this.quote(input.file)}`,
+      `--project ${input.projectId}`,
+      ...(input.title ? [`--title ${this.quote(input.title)}`] : []),
+      `--summary ${this.quote(input.summary)}`,
+      ...(input.directory ? [`--directory ${input.directory}`] : []),
+      ...(input.epic ? [`--epic ${input.epic}`] : []),
+    ].join(" ");
+  }
+
+  /**
+   * The line that downloads a file folio's file.
+   */
+  public composeFolioDownload(input: {
+    projectId: number;
+    shortId: number;
+  }): string {
+    return `lore folio download ${input.shortId} --project ${input.projectId}`;
+  }
+
+  /**
    * What an agent has to have before the line above will run.
    *
    * ⚠️ The gap this names is real: the MCP session is authenticated as the

@@ -1,6 +1,7 @@
 import { type Infer, z } from "alepha";
 
 import { folios } from "../entities/folios.ts";
+import { folioFileSchema } from "./folioFileSchema.ts";
 
 /**
  * One folio as the tree, the router's seed and the pickers read it: every
@@ -27,6 +28,10 @@ export const folioTreeEntrySchema = folios.schema
   })
   .extend({
     content: folios.schema.shape.content.optional(),
+    /**
+     * What a `file` folio holds, for its icon and its embed (#Q5961).
+     */
+    file: folioFileSchema.optional(),
     // The epic that files it, from core's link graph (#Q2626): not a column.
     epicId: z.integer().optional(),
   });

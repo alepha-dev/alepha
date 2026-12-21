@@ -13,6 +13,7 @@ import type { FolioColumn } from "../entities/folioColumns.ts";
 import { type Folio, folios } from "../entities/folios.ts";
 import { folioCardFiltersSchema } from "../schemas/folioCardFiltersSchema.ts";
 import type { FolioRowResource } from "../schemas/folioRowResourceSchema.ts";
+import { isRowsFolio } from "../schemas/folioTypeSchema.ts";
 import { FolioCellCodec } from "./FolioCellCodec.ts";
 import { FolioTableService } from "./FolioTableService.ts";
 
@@ -114,7 +115,7 @@ export class FolioCardMetric implements DashboardMetricResolver {
       found.find((f) => f.projectId === projectId && f.shortId === shortId);
     const tableIds = pairs.flatMap((it) => {
       const f = folioOf(it.project!.id, it.filters!.folio);
-      return f && f.type !== "text" && !f.protected ? [f] : [];
+      return f && isRowsFolio(f.type) && !f.protected ? [f] : [];
     });
     const tables = await this.tables.tablesOf(tableIds);
 
@@ -135,7 +136,7 @@ export class FolioCardMetric implements DashboardMetricResolver {
         },
       };
       const limit = filters.limit ?? 5;
-      const table = folio.type !== "text" ? tables.get(folio.id) : undefined;
+      const table = isRowsFolio(folio.type) ? tables.get(folio.id) : undefined;
       const show =
         filters.show !== "auto"
           ? filters.show

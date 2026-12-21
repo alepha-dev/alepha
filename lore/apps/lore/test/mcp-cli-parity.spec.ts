@@ -33,6 +33,7 @@ const ALIASES: Record<string, string> = {
   // These three move no bytes: they hand back this command line.
   quest_attachment_add: "attachments push",
   folio_attachment_add: "attachments push",
+  folio_file_add: "folio create",
   usecase_run_attachment_add: "attachments push",
   deploy_start: "deploy",
   epic_set_status: "epic set status",
