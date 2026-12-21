@@ -573,6 +573,18 @@ export default {
     "The hosts this copy answers on, comma-separated, the first one canonical. Applied by its next deploy. Empty leaves them to the machine.",
   "app.settings.domains.save": "Save",
   "app.settings.domains.saved": "Domains saved: deploy to apply them",
+  "app.settings.follow.title": "Follows tag",
+  "app.settings.follow.description":
+    "Deploy every new build of this app pushed under a tag, as the member who pushed it. A deploy in progress is never interrupted: the next one waits for it.",
+  "app.settings.follow.label": "Tag",
+  "app.settings.follow.rowDescription":
+    "For example latest. Empty follows nothing, and drops a deploy still owed: the copy keeps what it runs.",
+  "app.settings.follow.save": "Save",
+  "app.settings.follow.saved": "Follows $1 now",
+  "app.settings.follow.stopped": "No longer follows a tag",
+  "app.settings.follow.owed":
+    "A deploy of $1 is owed, and starts once no deploy of this copy is queued or running.",
+  "app.settings.follow.blocked": "The last push of $1 was not deployed",
   "app.settings.personas.title": "Persona sign-in",
   "app.settings.personas.description":
     "Who may sign in as this copy's personas, with no password: Lore's agents, Open as and the Playwright fixture, through a short-lived ticket Lore mints. Its login page never offers them.",

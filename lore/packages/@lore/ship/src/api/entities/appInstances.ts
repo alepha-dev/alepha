@@ -294,6 +294,33 @@ export const appInstances = $entity({
      * queues.
      */
     redeployError: z.string().max(1_000).optional(),
+    /**
+     * The tag this copy follows (#Q5853), e.g. `latest`: a new build of
+     * this app pushed under it owes the copy a deploy of the tag, run by
+     * `AppFollowService`. Absent, the default, follows nothing; clearing it
+     * is the kill switch, and drops any deploy still owed.
+     */
+    followTag: z.string().max(100).optional(),
+    /**
+     * A deploy of {@link followTag} Lore owes this copy: set by a push,
+     * claimed once by `AppFollowService.runOne`, and kept while a deploy of
+     * the copy is queued or running. Its own column, beside
+     * {@link redeployDueAt}, so neither owed deploy cancels the other.
+     */
+    followDueAt: z.datetime().optional(),
+    /**
+     * Who pushed the build the owed deploy ships: the member it is deployed
+     * as, whose rank must carry `deploy:manage`. A logical reference, never
+     * a `db.ref`: this table is a cascade parent.
+     */
+    followBy: z.uuid().optional(),
+    /**
+     * Why the last owed deploy of {@link followTag} was not queued (the
+     * pusher may not deploy, the tag has no build this copy runs), shown on
+     * the copy's Settings. Cleared by the next push of the tag, or when the
+     * copy stops following it.
+     */
+    followError: z.string().max(1_000).optional(),
     createdBy: db.ref(z.uuid().optional(), () => users.cols.id),
     /**
      * The stack environment this copy is a member of, when it is one:

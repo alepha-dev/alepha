@@ -338,6 +338,32 @@ the tab does not lose the log: open **Log** on the run later. `lore deploy`
 streams the same log to your terminal and exits non-zero if the run fails, so
 it works in CI.
 
+### Deploy every new build of a tag
+
+A copy can **follow a tag**: every new build of the app pushed under that tag
+is then deployed to it, with no click. Set it on the copy's **Settings** tab,
+under **Follows tag**: type the tag (`latest`, usually) and **Save**.
+
+- **Who deploys it.** The member who pushed the build, or in CI the owner of
+  the API key it pushed with. Their rank must allow deploys, and the project
+  must have Deploy on. When they may not, nothing is deployed: **Follows tag**
+  says why, until the next push.
+- **What it deploys.** The tag, as it stands when the deploy is queued: not
+  the build the copy runs now. A push only counts when it carries a build of
+  the runtime the copy runs (a `bun` build pushed beside the `node` one a copy
+  runs deploys nothing), and the same bytes pushed again deploy nothing.
+- **When.** About a minute after the push. A deploy of the copy already queued
+  or running is never interrupted: the next one waits for it. Several pushes
+  meanwhile give one deploy, of the newest build.
+- **A copy that never deployed** is deployed all the same: following a tag is
+  your explicit choice.
+- **Turning it off** is the kill switch: clear the field and **Save**. A
+  deploy still owed is dropped, and the copy keeps what it runs.
+
+Every push of a new build is also the project event `artifact.pushed`, which a
+notification or a prompt trigger can listen to, like `deploy.succeeded` and
+`deploy.failed`, which a followed deploy fires as any other.
+
 ## 8. Roll back
 
 Every successful run on the **Deploy** tab offers **Roll back**.
@@ -532,7 +558,11 @@ lore deploy status --app my-app --env production
 lore deploy rollback --deployment <id>
 lore apps instance update --app my-app --env staging --site-gate on
 lore apps instance get --app my-app --env staging --reveal-site-gate
+lore apps instance update --app my-app --env staging --follow-tag latest
+lore apps instance update --app my-app --env staging --follow-tag ""
 ```
+
+`--follow-tag` makes the copy follow a tag, and an empty value stops it.
 
 The full list is in [The lore CLI](/lore/docs/reference-cli).
 
@@ -544,7 +574,8 @@ An agent deploys a stored build with `deploy_start`, follows it with
 machine.
 `app_instance_create` creates a copy, and is the one tool that can mark it
 ephemeral. `app_instance_update` protects a copy (`siteGate`) and sets its
-persona sign-in (`personaMode`); `app_instance_get` with `revealSiteGate`
+persona sign-in (`personaMode`) and the tag it follows (`followTag`, `null`
+to stop); `app_instance_get` with `revealSiteGate`
 answers the password, for a script. See
 [MCP tools](/lore/docs/reference-mcp-tools).
 

@@ -86,6 +86,7 @@ export default {
   "notifications.event.quest.held": "Quest put on hold",
   "notifications.event.quest.completed": "Quest completed",
   "notifications.event.quest.status_changed": "Quest status changed",
+  "notifications.event.artifact.pushed": "Artifact pushed",
   "notifications.event.deploy.failed": "Deploy failed",
   "notifications.event.deploy.succeeded": "Deploy succeeded",
   "notifications.event.monitor.down": "Monitor down",

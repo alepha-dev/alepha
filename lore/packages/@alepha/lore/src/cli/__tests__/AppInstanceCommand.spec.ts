@@ -20,7 +20,7 @@ import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
  * is named by slug among those lent to the project, in the same command that
  * creates the copy, and its id works too, for a script holding one.
  */
-describe("lore apps instance --machine", () => {
+describe("lore apps instance --machine and --follow-tag", () => {
   const create = () => {
     const alepha = Alepha.create({
       env: {
@@ -66,7 +66,7 @@ describe("lore apps instance --machine", () => {
         },
       },
     });
-    const run = async (sub: "create" | "update", argv: string) => {
+    const run = async (sub: "create" | "update", argv: string | string[]) => {
       await alepha.inject(CliProvider).run(command[sub] as never, { argv });
     };
     return { run, printed, calls };
@@ -118,6 +118,32 @@ describe("lore apps instance --machine", () => {
       {
         params: { projectId: 7, app: "myapp", env: "production" },
         body: { machineId: "e1" },
+      },
+    ]);
+  });
+
+  it("follows a tag with --follow-tag, and stops with an empty one", async ({
+    expect,
+  }) => {
+    const { run, calls } = create();
+    await run("update", "--app myapp --env production --follow-tag latest");
+    // As a shell passes `--follow-tag ""`: one empty argument.
+    await run("update", [
+      "--app",
+      "myapp",
+      "--env",
+      "production",
+      "--follow-tag",
+      "",
+    ]);
+    expect(calls.map((call) => call.request)).toEqual([
+      {
+        params: { projectId: 7, app: "myapp", env: "production" },
+        body: { followTag: "latest" },
+      },
+      {
+        params: { projectId: 7, app: "myapp", env: "production" },
+        body: { followTag: null },
       },
     ]);
   });

@@ -124,6 +124,7 @@ describe("Project events", () => {
       "agent.job.cancelled",
       "agent.job.failed",
       "agent.job.succeeded",
+      "artifact.pushed",
       "coverage.dropped",
       "deploy.failed",
       "deploy.succeeded",

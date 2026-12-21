@@ -7,6 +7,7 @@ import { useI18n } from "alepha/react/i18n";
 import { currentInstanceAtom } from "../../../atoms/currentInstanceAtom.ts";
 import AppSettingsDelete from "./AppSettingsDelete.tsx";
 import AppSettingsDomains from "./AppSettingsDomains.tsx";
+import AppSettingsFollow from "./AppSettingsFollow.tsx";
 import AppSettingsHost from "./AppSettingsHost.tsx";
 import AppSettingsMonitor from "./AppSettingsMonitor.tsx";
 import AppSettingsPersonas from "./AppSettingsPersonas.tsx";
@@ -85,6 +86,9 @@ const AppSettings = () => {
       <AppSettingsSigilFeatures />
 
       <AppSettingsHost />
+
+      {/* Follows tag (#Q5853), keyed for the draft reason above. */}
+      <AppSettingsFollow key={`follow-${instance.id}`} />
 
       {/* Persona sign-in (#Q4596), keyed for the draft reason above. */}
       <AppSettingsPersonas key={`personas-${instance.id}`} />

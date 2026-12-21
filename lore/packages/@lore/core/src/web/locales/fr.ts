@@ -95,6 +95,7 @@ export default {
   "notifications.event.quest.held": "Quête mise en attente",
   "notifications.event.quest.completed": "Quête terminée",
   "notifications.event.quest.status_changed": "Statut de quête modifié",
+  "notifications.event.artifact.pushed": "Artefact poussé",
   "notifications.event.deploy.failed": "Déploiement échoué",
   "notifications.event.deploy.succeeded": "Déploiement réussi",
   "notifications.event.monitor.down": "Moniteur en panne",

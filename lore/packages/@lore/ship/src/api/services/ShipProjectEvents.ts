@@ -6,7 +6,7 @@ import { appInstances } from "../entities/appInstances.ts";
 import { monitors } from "../entities/monitors.ts";
 
 /**
- * Ship's project events (#Q3889): deploys and monitors. A filter narrows
+ * Ship's project events (#Q3889): deploys, artifact pushes and monitors. A filter narrows
  * each to one app or monitor. The host events are core's since #E166
  * (`HostProjectEvents`).
  */
@@ -77,6 +77,35 @@ export class ShipProjectEvents {
         text: it.trusted_by
           ? "A member trusted it: an agent may read it now."
           : "A new server error, trusted on arrival: an agent may read it now.",
+      }),
+    });
+    // A new build stored under a tag (#Q5853), recorded by
+    // `AppFollowService`: what deploys a copy following the tag, and what a
+    // subscription or a prompt trigger may hear. Never for the same bytes
+    // pushed again.
+    this.catalog.register({
+      name: "artifact.pushed",
+      label: "Artifact pushed",
+      resource: "apps",
+      subject: "artifact",
+      fields: {
+        artifact_id: "text",
+        app: "text",
+        tag: "text",
+        runtime: "text",
+        format: "text",
+        commit: "text",
+        digest: "text",
+        pushed_by: "member",
+      },
+      needs: { capability: "ship" },
+      permission: "artifact:read",
+      filter: { field: "app", resource: "app" },
+      message: (it) => ({
+        title: `${this.text(it.app)} ${this.text(it.tag)} pushed`,
+        text: it.commit
+          ? `A new ${this.text(it.runtime)} build, from commit ${this.text(it.commit).slice(0, 7)}.`
+          : `A new ${this.text(it.runtime)} build.`,
       }),
     });
     for (const [name, label, badge] of [

@@ -261,10 +261,19 @@ A **stack** is a group of apps and services from one `compose.yml`, the Bay conc
 
 ## Ship's events and thresholds (#E159)
 
-Ship's project events are declared in `ShipProjectEvents` (deploys, monitors,
-open errors) and emitted beside their write
-(`DeployEventSources`, the uptime incident write). The
-monitor and Apps bells subscribe their viewer.
+Ship's project events are declared in `ShipProjectEvents` (deploys, artifact
+pushes, monitors, open errors) and emitted beside their write
+(`DeployEventSources`, the uptime incident write, `AppFollowService` for
+`artifact.pushed`). The monitor and Apps bells subscribe their viewer.
+
+**Follows tag** (#Q5853): `app_instances.followTag` makes a push of new bytes
+under that tag (`ArtifactController` calls `AppFollowService.pushed`) owe the
+copy a deploy of the TAG, in its own column `followDueAt` beside
+`redeployDueAt`, so neither owed deploy cancels the other. `AppRedeployJobs`
+claims it each minute, waits while a deploy of the copy is queued or running,
+and queues it through `DeployService.queue` as the pusher (`followBy`), who
+needs `deploy:manage` and Ship's `deploy` option; a refusal is kept in
+`followError`. Clearing `followTag` is the kill switch and drops what is owed.
 
 The two thresholds (table `project_thresholds`, #Q3894) are core's since
 #E162 (`ProjectThresholds`, `ProjectThresholdController`, `threshold_*`), and

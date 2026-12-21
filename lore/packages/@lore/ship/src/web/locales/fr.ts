@@ -577,6 +577,18 @@ export default {
   "app.settings.domains.save": "Enregistrer",
   "app.settings.domains.saved":
     "Domaines enregistrés : déployez pour les appliquer",
+  "app.settings.follow.title": "Suit un tag",
+  "app.settings.follow.description":
+    "Déployer chaque nouveau build de cette app poussé sous un tag, au nom du membre qui l'a poussé. Un déploiement en cours n'est jamais interrompu : le suivant l'attend.",
+  "app.settings.follow.label": "Tag",
+  "app.settings.follow.rowDescription":
+    "Par exemple latest. Vide, la copie ne suit rien et un déploiement encore dû est abandonné : elle garde ce qu'elle exécute.",
+  "app.settings.follow.save": "Enregistrer",
+  "app.settings.follow.saved": "Suit $1 désormais",
+  "app.settings.follow.stopped": "Ne suit plus aucun tag",
+  "app.settings.follow.owed":
+    "Un déploiement de $1 est dû, et démarre dès qu'aucun déploiement de cette copie n'est en file ou en cours.",
+  "app.settings.follow.blocked": "Le dernier push de $1 n'a pas été déployé",
   "app.settings.personas.title": "Connexion par persona",
   "app.settings.personas.description":
     "Qui peut se connecter sous les personas de cette copie, sans mot de passe : les agents de Lore, « Ouvrir en tant que » et la fixture Playwright, par un ticket à courte durée que Lore émet. Sa page de connexion ne les propose jamais.",

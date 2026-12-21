@@ -11,7 +11,7 @@ import { sigilResourceSchema } from "./sigilResourceSchema.ts";
  *
  * Derived from the entity rather than hand-copied, which is how
  * `lastSeenHostname` drifted to an unbounded string the last time a resource
- * restated its columns. `createdBy` is the one field dropped: a raw uuid
+ * restated its columns. `createdBy` and `followBy` are dropped: raw uuids
  * nothing on this surface resolves to a person.
  *
  * The two nested summaries are what let a caller render the right tab set from
@@ -28,7 +28,7 @@ import { sigilResourceSchema } from "./sigilResourceSchema.ts";
  * the repositories and the database provider into the client bundle.
  */
 export const appInstanceResourceSchema = appInstances.schema
-  .omit({ createdBy: true, hostId: true })
+  .omit({ createdBy: true, hostId: true, followBy: true })
   .extend({
     /**
      * The telemetry credential, when this instance has minted one. Its

@@ -33,6 +33,9 @@ const appInstanceSchema = appInstanceResourceSchema.pick({
   machine: true,
   personaMode: true,
   siteGate: true,
+  followTag: true,
+  followDueAt: true,
+  followError: true,
 });
 
 /**
@@ -156,6 +159,15 @@ export const appInstanceUpdateParamsSchema = projectParamsSchema.extend({
     .optional()
     .describe(
       "Required, true, to turn a persona mode other than `off` on for an env named `production`.",
+    ),
+  followTag: z
+    .string()
+    .min(1)
+    .max(100)
+    .nullable()
+    .optional()
+    .describe(
+      "The tag this copy follows, e.g. `latest`: every new build of the app pushed under it (with a build for the runtime the copy runs) is deployed here, about a minute after the push, as the member who pushed it, who needs `deploy:manage`. A burst of pushes gives one deploy of the newest build, and a deploy queued or running is never interrupted: the next one waits for it. Refused, the deploy is blocked and its reason is answered as `followError`. `null` stops following and drops a deploy still owed; the copy keeps what it runs.",
     ),
   siteGate: z
     .boolean()

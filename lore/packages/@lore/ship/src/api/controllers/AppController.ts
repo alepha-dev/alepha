@@ -13,6 +13,7 @@ import {
   type Machine,
   machines,
   projects,
+  releaseTagSchema,
 } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { $logger } from "alepha/logger";
@@ -30,6 +31,7 @@ import {
   appInstanceResourceSchema,
 } from "../schemas/appInstanceResourceSchema.ts";
 import { personaModeSchema } from "../schemas/personaModeSchema.ts";
+import { AppFollowService } from "../services/AppFollowService.ts";
 import { AppPersonaModeService } from "../services/AppPersonaModeService.ts";
 import { AppProtectionService } from "../services/AppProtectionService.ts";
 import { AppRedeployService } from "../services/AppRedeployService.ts";
@@ -79,6 +81,7 @@ export class AppController {
   protected personaModes = $inject(AppPersonaModeService);
   protected protection = $inject(AppProtectionService);
   protected redeploys = $inject(AppRedeployService);
+  protected follows = $inject(AppFollowService);
   protected projectRows = $repository(projects);
   protected security = $inject(ProjectSecurityService);
   protected service = $inject(AppService);
@@ -350,6 +353,12 @@ export class AppController {
          * `production`.
          */
         confirmProduction: z.boolean().optional(),
+        /**
+         * The tag this copy follows (#Q5853): a new build of the app pushed
+         * under it is deployed here, as the member who pushed it. `null`
+         * stops following, and drops a deploy still owed.
+         */
+        followTag: releaseTagSchema.nullable().optional(),
       }),
       response: appInstanceResourceSchema,
     },
@@ -394,6 +403,9 @@ export class AppController {
           confirmProduction: body.confirmProduction,
           updatedBy: user?.id,
         });
+      }
+      if (body.followTag !== undefined) {
+        instance = await this.follows.setTag(instance, body.followTag);
       }
 
       await this.audits.app.logSuccess("update", {
@@ -1193,6 +1205,11 @@ export class AppController {
       ...(instance.personaModeConfirmed ? { personaModeConfirmed: true } : {}),
       // A redeploy Lore owes the copy and could not queue, with its reason:
       // shown on Settings, which offers Try again (#Q4796).
+      // The tag it follows, and an owed deploy of it, waiting or blocked
+      // with its reason (#Q5853).
+      ...(instance.followTag ? { followTag: instance.followTag } : {}),
+      ...(instance.followDueAt ? { followDueAt: instance.followDueAt } : {}),
+      ...(instance.followError ? { followError: instance.followError } : {}),
       ...(instance.redeployError
         ? {
             redeployError: instance.redeployError,

@@ -16,6 +16,7 @@ import {
   appQuestSetPushSchema,
   commitQuestSetPushSchema,
 } from "../schemas/commitQuestSetPushSchema.ts";
+import { AppFollowService } from "../services/AppFollowService.ts";
 import { ArtifactDetailService } from "../services/ArtifactDetailService.ts";
 import { ArtifactLimits } from "../services/ArtifactLimits.ts";
 import { ArtifactService } from "../services/ArtifactService.ts";
@@ -48,6 +49,7 @@ export class ArtifactController {
   protected readonly artifacts = $inject(ArtifactService);
   protected readonly details = $inject(ArtifactDetailService);
   protected readonly questSets = $inject(CommitQuestSetService);
+  protected readonly follows = $inject(AppFollowService);
   protected readonly ancestry = $inject(CommitAncestryService);
   protected readonly files = $inject(FileService);
   protected readonly ranks = $inject(RankService);
@@ -238,6 +240,9 @@ export class ArtifactController {
         schema: body.schema,
         user,
       });
+      // `artifact.pushed`, and the deploy owed to every copy following this
+      // tag, as the pusher (#Q5853). Never a failed push.
+      await this.follows.pushed({ artifact, stored, pushedBy: user?.id });
 
       // ⚠️ On every path, the idempotent re-push included: the set belongs
       // to the commit, not to these bytes.
@@ -377,6 +382,8 @@ export class ArtifactController {
         force: body.force,
         digest: body.digest,
       });
+      // `artifact.pushed` (#Q5853). An image is deployed by no copy.
+      await this.follows.pushed({ artifact, stored, pushedBy: user?.id });
 
       return { artifact: this.resource(artifact), stored };
     },

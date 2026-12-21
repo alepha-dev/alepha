@@ -166,6 +166,20 @@ attached to `1.2.3` names the same build tomorrow.
 and for nothing else. If you find yourself reaching for it in a pipeline, the
 tag you want is `latest`.
 
+## A push can deploy
+
+A copy that **follows a tag** (its **Settings** tab, **Follows tag**) is
+deployed every time a new build of its app is pushed under that tag, as the
+member who pushed it. In CI that is the owner of the API key the push used, so
+that key's owner needs a rank allowed to deploy. Pushing `latest` from `main`
+with a staging copy following `latest` is continuous delivery, with no deploy
+step in the pipeline. See
+[Deploy every new build of a tag](/lore/docs/ship-deploying#deploy-every-new-build-of-a-tag).
+
+Every push of new bytes is also the project event `artifact.pushed`, carrying
+the app, the tag, the runtimes, the commit and who pushed. A notification or a
+prompt trigger can listen to it. Pushing the same bytes again records nothing.
+
 ## Container images
 
 When CI also pushes a container image to a registry, record it under the same

@@ -20,6 +20,7 @@ import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
  * lore apps instance list -p alepha
  * lore apps instance create --app acme --env staging -p alepha
  * lore apps instance update --app acme --env staging --url https://acme.dev
+ * lore apps instance update --app acme --env staging --follow-tag latest
  * ```
  *
  * An instance is the pair `(app, env)`, and both are always named: a guessed
@@ -141,6 +142,15 @@ export class AppInstanceCommand {
           ["Account", instance.accountId],
           ["Machine", instance.machineId],
           ["Persona sign-in", instance.personaMode],
+          ["Follows tag", instance.followTag],
+          [
+            "Follow deploy",
+            instance.followError
+              ? `blocked: ${instance.followError}`
+              : instance.followDueAt
+                ? "owed, waiting"
+                : undefined,
+          ],
           [
             "Protected",
             instance.siteGate
@@ -223,7 +233,7 @@ export class AppInstanceCommand {
   public readonly update = $command({
     name: "update",
     description:
-      "Rename either half, pin the address, or point the copy at a machine",
+      "Rename either half, pin the address, point the copy at a machine, or make it follow a tag",
     use: [$projectFlag()],
     flags: z.object({
       ...AppInstanceCommand.PAIR_FLAGS,
@@ -273,6 +283,12 @@ export class AppInstanceCommand {
             "With --site-gate on: the password, at least 10 characters. Omit it and Lore generates one, printed once.",
         })
         .optional(),
+      "follow-tag": z
+        .text({
+          description:
+            "Follow this tag, e.g. latest: every new build of the app pushed under it is deployed to this copy about a minute later, as the member who pushed it (who needs deploy:manage). An empty string stops following, and drops a deploy still owed.",
+        })
+        .optional(),
       "confirm-production": z
         .boolean()
         .describe(
@@ -314,6 +330,9 @@ export class AppInstanceCommand {
         ...(flags["persona-mode"] === undefined
           ? {}
           : { personaMode: flags["persona-mode"] }),
+        ...(flags["follow-tag"] === undefined
+          ? {}
+          : { followTag: flags["follow-tag"].trim() || null }),
       };
       const changed = [
         ...Object.keys(body),
@@ -321,7 +340,7 @@ export class AppInstanceCommand {
       ];
       if (changed.length === 0) {
         throw new UsageError(
-          "Nothing to update: pass at least one of --new-app, --new-env, --url, --account, --machine, --persona-mode or --site-gate.",
+          "Nothing to update: pass at least one of --new-app, --new-env, --url, --account, --machine, --persona-mode, --follow-tag or --site-gate.",
         );
       }
 

@@ -1,0 +1,115 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "125c9f7a-1661-4a53-985f-8f76cd292b03",
+  "prevIds": ["c62eecc9-462b-4eb3-bc97-e9cae40952c0"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "app_instances", "follow_tag"],
+      "writes": [
+        "s|col|public.app_instances.follow_tag",
+        "n|col|public.app_instances.follow_tag",
+        "e|col|public.app_instances.follow_tag"
+      ],
+      "reads": ["n|tbl|public.app_instances", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "app_instances", "follow_due_at"],
+      "writes": [
+        "s|col|public.app_instances.follow_due_at",
+        "n|col|public.app_instances.follow_due_at",
+        "e|col|public.app_instances.follow_due_at"
+      ],
+      "reads": ["n|tbl|public.app_instances", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "app_instances", "follow_by"],
+      "writes": [
+        "s|col|public.app_instances.follow_by",
+        "n|col|public.app_instances.follow_by",
+        "e|col|public.app_instances.follow_by"
+      ],
+      "reads": ["n|tbl|public.app_instances", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "app_instances", "follow_error"],
+      "writes": [
+        "s|col|public.app_instances.follow_error",
+        "n|col|public.app_instances.follow_error",
+        "e|col|public.app_instances.follow_error"
+      ],
+      "reads": ["n|tbl|public.app_instances", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "app_instances",
+        "name": "follow_tag",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "app_instances",
+        "name": "follow_due_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "app_instances",
+        "name": "follow_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "app_instances",
+        "name": "follow_error",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
