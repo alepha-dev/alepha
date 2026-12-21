@@ -131,7 +131,7 @@ describe("lore prompt run, and prompt_run", () => {
     await rm(w.dataDir, { recursive: true, force: true });
   });
 
-  it("checks the dependencies as a read job, and updates them as a write job on its own quest branch (#Q4252, #Q5776)", async ({
+  it("checks the dependencies as a read job, and updates them as a write job on the run's b/<job> branch (#Q4252, #Q5816)", async ({
     expect,
   }) => {
     await w.repos.projects.updateById(w.projectId, {
@@ -155,11 +155,13 @@ describe("lore prompt run, and prompt_run", () => {
     const name = `job-${write.id.slice(0, 8)}`;
     expect(write.input).toMatchObject({
       workspace: name,
-      source: { mode: "write", branch: `scratch/${name}` },
+      source: { mode: "write", branch: `b/${write.id.slice(0, 8)}` },
     });
-    // The run files its quest first and pushes only its `q/<id>` (#Q5776).
+    // The run files its quest first and works on the run's `b/<job>`
+    // (#Q5816), which the quest records.
     expect(write.input.prompt).toContain("file the run's quest");
-    expect(write.input.prompt).toContain("and push `q/<id>`");
+    expect(write.input.prompt).toContain("this run's one branch");
+    expect(write.input.prompt).not.toContain("q/<id>");
     // No free-text package list (#Q4275): a minor or a patch behind.
     expect(write.input.prompt).not.toContain("## This run's request");
     expect(write.input.prompt).toContain("Do **not** open a pull request");

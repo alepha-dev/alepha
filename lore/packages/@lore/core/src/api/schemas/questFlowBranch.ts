@@ -2,16 +2,20 @@
  * Canonical Quest Flow branch target parsed from a Git branch name (#E241, #Q5713):
  * - `q/<id>` → Loose Quest `#Q<id>`
  * - `e/<n>` → Epic `#E<n>`
+ * - `b/<job>` → one run's branch, holding several quests (#Q5816): the
+ *   first 8 characters of the job's id
  */
 export type QuestFlowBranchTarget =
   | { kind: "quest"; number: number; branch: string }
-  | { kind: "epic"; number: number; branch: string };
+  | { kind: "epic"; number: number; branch: string }
+  | { kind: "batch"; job: string; branch: string };
 
 const QUEST_BRANCH = /^q\/([1-9]\d{0,8})$/;
 const EPIC_BRANCH = /^e\/([1-9]\d{0,8})$/;
+const BATCH_BRANCH = /^b\/([0-9a-f]{8})$/;
 
 /**
- * Parse a Quest Flow branch name (`q/<id>` or `e/<n>`, with or without
+ * Parse a Quest Flow branch name (`q/<id>`, `e/<n>` or `b/<job>`, with or without
  * `refs/heads/` prefix), or `undefined` when it is not a Quest Flow branch.
  */
 export const parseQuestFlowBranch = (
@@ -24,6 +28,8 @@ export const parseQuestFlowBranch = (
   if (q) return { kind: "quest", number: Number(q[1]), branch };
   const e = EPIC_BRANCH.exec(branch);
   if (e) return { kind: "epic", number: Number(e[1]), branch };
+  const b = BATCH_BRANCH.exec(branch);
+  if (b) return { kind: "batch", job: b[1]!, branch };
   return undefined;
 };
 
@@ -36,10 +42,22 @@ export const questFlowBranchOf = (
 ): string => (item.kind === "epic" ? `e/${item.number}` : `q/${item.shortId}`);
 
 /**
- * The local branch a write job on no single quest or epic starts on (#Q5776):
- * `work-loose-quests`, `dependency-update`, `work-feedback`. Bay makes its
- * worktree there, and it is never pushed: each quest the run works goes on
- * its own `q/<id>`, the only branches the Lander stacks with `e/<n>`.
+ * The one branch of a run that works several quests, or one it files
+ * (#Q5816): `b/<first 8 characters of the job id>`, for the prompts that
+ * opt in (`work-loose-quests`, `work-feedback`, `dependency-update`). Each
+ * quest the run accepts records it, and the Lander lands them from there.
+ */
+export const batchBranchOf = (jobId: string): string =>
+  `b/${jobId.slice(0, 8)}`;
+
+/** Whether `branch` is a run's `b/<job>` branch. */
+export const isBatchBranch = (branch?: string): boolean =>
+  !!branch && BATCH_BRANCH.test(branch);
+
+/**
+ * The local branch any other write job on no single quest or epic starts on
+ * (#Q5776, e.g. `plan-requirements` before it switches to `u/<n>`). Bay
+ * makes its worktree there, and it is never pushed.
  */
 export const scratchBranchOf = (jobName: string): string =>
   `scratch/${jobName}`;

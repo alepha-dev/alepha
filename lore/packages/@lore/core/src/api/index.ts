@@ -950,6 +950,7 @@ export {
   type GitPushGuardInput,
   GitPushGuardRegistry,
   type QuestFlowBranchTarget,
+  batchBranchOf,
   parseQuestFlowBranch,
   questFlowBranchOf,
 } from "./services/GitPushGuardRegistry.ts";

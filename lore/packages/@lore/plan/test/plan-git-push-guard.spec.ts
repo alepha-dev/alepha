@@ -1,4 +1,5 @@
 import {
+  batchBranchOf,
   GitPushGuardRegistry,
   parseQuestFlowBranch,
   questFlowBranchOf,
@@ -62,6 +63,32 @@ describe("Quest Flow: 1:1 branch ownership & Lore Git push guard (#E241, #Q5713)
     expect(parseQuestFlowBranch("refs/heads/feat/other")).toBeUndefined();
     expect(questFlowBranchOf({ kind: "quest", shortId: 42 })).toBe("q/42");
     expect(questFlowBranchOf({ kind: "epic", number: 7 })).toBe("e/7");
+    // A run's one branch (#Q5816).
+    expect(batchBranchOf("28ae8ade-1111-4222-8333-944445555666")).toBe(
+      "b/28ae8ade",
+    );
+    expect(parseQuestFlowBranch("refs/heads/b/28ae8ade")).toEqual({
+      kind: "batch",
+      job: "28ae8ade",
+      branch: "b/28ae8ade",
+    });
+    expect(parseQuestFlowBranch("b/not-a-job")).toBeUndefined();
+  });
+
+  it("never refuses a push to a run's b/<job> branch, a deletion included (#Q5816)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha);
+    const guards = alepha.inject(GitPushGuardRegistry);
+    const push = (newId: string) =>
+      guards.check({
+        projectId: project.id,
+        repositoryId: "repo-1",
+        defaultBranch: "main",
+        commands: [{ ref: "refs/heads/b/28ae8ade", oldId: ZERO, newId }],
+      });
+    expect(await push(SHA)).toBeUndefined();
+    expect(await push(ZERO)).toBeUndefined();
   });
 
   it("allows pushing to q/<id> only while in_progress and freezes on review", async ({

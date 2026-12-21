@@ -22,6 +22,7 @@ import { QuestResourceMapper } from "./QuestResourceMapper.ts";
  *   `in_progress` (if it belongs to an epic, instructs pushing to `e/<n>`).
  * - Pushing to `e/<n>` requires Epic `#E<n>` to exist and be `in_progress`.
  * - Branches are frozen while their owner is `review` or `landing`.
+ * - A run's `b/<job>` (#Q5816) is not guarded: it holds several quests.
  */
 export class PlanGitPushGuard {
   protected static readonly ZERO_SHA = "0".repeat(40);
@@ -40,6 +41,9 @@ export class PlanGitPushGuard {
       if (command.newId === PlanGitPushGuard.ZERO_SHA) continue;
       const target = parseQuestFlowBranch(command.ref);
       if (!target) continue;
+      // A run's `b/<job>` (#Q5816) belongs to no one quest or epic: its
+      // quests record it, and it is not guarded, like any other branch.
+      if (target.kind === "batch") continue;
 
       if (target.kind === "quest") {
         const quest = await this.quests.findOne({
@@ -67,7 +71,7 @@ export class PlanGitPushGuard {
         if (status !== "in_progress") {
           return `Cannot push to ${target.branch}: ${ref} is ${status}, expected in_progress.`;
         }
-      } else {
+      } else if (target.kind === "epic") {
         const epic = await this.epics.findOne({
           where: {
             projectId: { eq: input.projectId },

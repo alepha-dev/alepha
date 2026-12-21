@@ -51,7 +51,8 @@ describe("prompt runs that continue a job", () => {
     const first = await job((await run("work-loose-quests")).jobId);
     expect(first.input.source).toMatchObject({ mode: "write" });
     const branch = first.input.source?.branch as string;
-    expect(branch).toBe(`scratch/${first.input.workspace}`);
+    // A loose-quests run works on its one `b/<job>` (#Q5816).
+    expect(branch).toBe(`b/${first.id.slice(0, 8)}`);
     await sessionStarted(first.id);
     await w.repos.jobs.updateById(first.id, {
       status: "timed_out",
@@ -77,6 +78,7 @@ describe("prompt runs that continue a job", () => {
     await w.repos.jobs.updateById(next.id, { status: "failed" });
     const fresh = await job((await run("work-loose-quests")).jobId);
     expect(fresh.input.workspace).not.toBe(first.input.workspace);
+    expect(fresh.input.source?.branch).toBe(`b/${fresh.id.slice(0, 8)}`);
     expect(fresh.input.source?.resume).toBeUndefined();
     expect(fresh.input.session?.id).not.toBe(first.input.session?.id);
     expect(fresh.input.prompt).not.toContain("This run continues");

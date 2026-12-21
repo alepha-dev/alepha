@@ -341,10 +341,12 @@ never clones, fetches or resets. Each job has a **source**:
   read. The read jobs of a project run at once,
   up to the machine's read limit.
 - **write**: a git worktree on a branch Lore names, `q/<number>` for a job on
-  one quest and `e/<number>` for one on an epic. A job on several quests, or on
-  one it files, starts on a local `scratch/job-<id>` branch it never pushes,
-  and puts each quest on its own `q/<number>`: Lore lands those two kinds of
-  branch only. When the branch is already on the remote the worktree continues it, so a follow-up on a quest (a CI fix, review
+  one quest and `e/<number>` for one on an epic. **Work on loose quests**,
+  **Work on feedback** and **Dependency update** work on one branch for the
+  run, `b/<job>` (the first eight characters of the job's id), one commit per
+  quest: each quest the run accepts keeps it, and Lore lands them from there.
+  Any other job on no single quest starts on a local `scratch/job-<id>` branch
+  it never pushes. When the branch is already on the remote the worktree continues it, so a follow-up on a quest (a CI fix, review
   comments) finds its work again. Working a quest, an epic or a feedback item,
   and a dependency update, write.
 - **none**: an empty workspace, for a project with no repository. Its jobs
@@ -430,7 +432,8 @@ filter keeps those quests with **An agent**.
 ## How work lands
 
 Lore lands work by branch, with no pull request. An epic is worked on its
-branch `e/<n>`, one commit per quest; a loose quest on its branch `q/<id>`.
+branch `e/<n>`, one commit per quest; a loose quest on its branch `q/<id>`,
+or with the others of its run on the run's `b/<job>`.
 Nobody merges by hand and no job pushes to the default branch.
 
 A quest a job accepts keeps the branch that job works on, shown under
