@@ -34,6 +34,7 @@ import { CoreBuckets } from "./CoreBuckets.ts";
 import { HostJobLogService, type HostLogJob } from "./HostJobLogService.ts";
 import { HostJobPokeService } from "./HostJobPokeService.ts";
 import {
+  type HostJobCancelOptions,
   type HostJobEndOutcome,
   HostJobQueueService,
 } from "./HostJobQueueService.ts";
@@ -328,8 +329,12 @@ export class HostJobService {
     return this.queueService.removeWorkspaces(projectId, workspace);
   }
 
-  public cancel(jobId: string, by?: string): Promise<HostJob> {
-    return this.queueService.cancel(jobId, by);
+  public cancel(
+    jobId: string,
+    by?: string,
+    options?: HostJobCancelOptions,
+  ): Promise<HostJob> {
+    return this.queueService.cancel(jobId, by, options);
   }
 
   public move(jobId: string, machineId: string): Promise<HostJob> {
@@ -983,7 +988,7 @@ export class HostJobService {
           ? {}
           : { costUsd: outcome.totals.costUsd }),
       },
-      ["queued", "running"],
+      outcome.onlyFrom ?? ["queued", "running"],
     );
     if (!ending) {
       return await this.getRow(job.id);

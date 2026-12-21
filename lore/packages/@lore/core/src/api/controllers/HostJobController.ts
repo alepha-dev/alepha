@@ -32,6 +32,7 @@ import { questFlowBranchStateSchema } from "../schemas/questFlowBranchStateSchem
 import { $ownsProject } from "../security/$ownsProject.ts";
 import { HostJobs } from "../services/HostJobs.ts";
 import { HostJobService } from "../services/HostJobService.ts";
+import { JobKeyService } from "../services/JobKeyService.ts";
 import { JobSessions } from "../services/JobSessions.ts";
 import { Lander } from "../services/Lander.ts";
 import { MachineReadAccess } from "../services/MachineReadAccess.ts";
@@ -59,6 +60,7 @@ export class HostJobController {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly lander = $inject(Lander);
   protected readonly jobSessions = $inject(JobSessions);
+  protected readonly jobKeys = $inject(JobKeyService);
 
   protected ownsJob = (requires: string) =>
     $ownsProject({
@@ -241,7 +243,13 @@ export class HostJobController {
       if (!(await this.jobsPort.canReadJob(row, user?.id))) {
         throw new NotFoundError("No such job");
       }
-      const job = await this.service.cancel(params.jobId, user?.id);
+      // A chat's `job_cancel` nobody confirmed was checked while the job
+      // was queued: one that started since is refused, never killed unasked
+      // (#Q5828).
+      const call = this.jobKeys.chatCall();
+      const job = await this.service.cancel(params.jobId, user?.id, {
+        unlessStarted: call?.tool === "job_cancel" && !call.confirmed,
+      });
       const [resource] = await this.present([job]);
       return resource;
     },

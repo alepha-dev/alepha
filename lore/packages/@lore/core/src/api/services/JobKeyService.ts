@@ -421,6 +421,8 @@ export class JobKeyService {
       await this.checkEpicQuest(key, name, args);
       await this.checkOutsideText(key, name, args);
 
+      // Whether the member approved this call on a card (#Q5828).
+      let confirmed = false;
       if (
         key.chatSessionId &&
         ChatToolPolicy.needsConfirmation(
@@ -430,8 +432,12 @@ export class JobKeyService {
         )
       ) {
         if (!this.chatApprovalGate) {
+          // Worded by what the tool does (#Q5828): a cancel stops a job.
+          const does = ChatToolPolicy.CONFIRM_WHEN_RUNNING.has(name)
+            ? "stops a running job"
+            : "deletes for good";
           throw new ForbiddenError(
-            `Tool '${name}' deletes for good and needs a member's confirmation, which is unavailable`,
+            `Tool '${name}' ${does} and needs a member's confirmation, which is unavailable`,
           );
         }
         const argumentsHash = JobKeyService.argumentsHash(args);
@@ -448,6 +454,7 @@ export class JobKeyService {
             },
           });
         }
+        confirmed = true;
       }
 
       if (key.chatSessionId && holder) {
@@ -455,6 +462,7 @@ export class JobKeyService {
           sessionId: key.chatSessionId,
           userId: key.userId,
           tool: name,
+          confirmed,
         };
       }
 
@@ -736,6 +744,12 @@ export interface ChatToolCall {
   sessionId: string;
   userId: string;
   tool: string;
+  /**
+   * The member approved this very call on a confirmation card (#Q5828).
+   * A call that needed none reads false: `job_cancel` then refuses a job
+   * that started running since the check.
+   */
+  confirmed: boolean;
 }
 
 /**

@@ -41,6 +41,12 @@ export interface HostJobEndOutcome {
   resultTruncated?: boolean;
   totals?: HostJobTotals;
   ciSteps?: MachineJobCiStep[];
+  /**
+   * End the job only from these statuses, in the same conditional write:
+   * `["queued"]` leaves a job the pump started meanwhile running (#Q5828).
+   * Absent, a queued or a running job.
+   */
+  onlyFrom?: Array<"queued" | "running">;
 }
 
 /**
@@ -355,10 +361,31 @@ export class HostJobQueueService {
    * Cancels a job: a queued one ends at once, a running one is sent a
    * `job-cancel` and ends when the machine says it has.
    */
-  public async cancel(jobId: string, by?: string): Promise<HostJob> {
+  public async cancel(
+    jobId: string,
+    by?: string,
+    options?: HostJobCancelOptions,
+  ): Promise<HostJob> {
     const job = await this.state.getRow(jobId);
     if (HOST_JOB_TERMINAL.includes(job.status)) {
       return job;
+    }
+    // A chat's cancel checked while the job was queued, and nobody confirmed
+    // it (#Q5828): a job that started since is not stopped unasked.
+    const started = new ConflictError(
+      `Job ${job.id} started running after this cancel was checked: stopping a running job needs the member's confirmation. Call job_cancel again to ask for it.`,
+    );
+    if (options?.unlessStarted) {
+      if (job.status !== "queued") throw started;
+      // Ended only if still queued, in one write: the pump may start it
+      // between this read and the end.
+      const ended = await this.endJob(job.id, {
+        status: "cancelled",
+        reason: "Cancelled before it started",
+        onlyFrom: ["queued"],
+      });
+      if (ended.status !== "cancelled") throw started;
+      return ended;
     }
     if (job.status === "queued" || !job.commandId) {
       return this.endJob(job.id, {
@@ -573,4 +600,15 @@ export class HostJobQueueService {
       }),
     );
   }
+}
+
+/**
+ * How {@link HostJobQueueService.cancel} cancels (#Q5828).
+ */
+export interface HostJobCancelOptions {
+  /**
+   * Cancel only a job that is still queued, and refuse one that started:
+   * a chat's cancel nobody confirmed, checked while the job was queued.
+   */
+  unlessStarted?: boolean;
 }

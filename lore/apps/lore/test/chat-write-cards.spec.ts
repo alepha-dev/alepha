@@ -12,9 +12,14 @@ import {
   ProjectController,
 } from "@lore/core/api";
 import { createTestMemberByProjectId } from "@lore/core/testing";
-import { ackMachineCommand, setTestRunners } from "@lore/core/testing/machines";
+import {
+  ackMachineCommand,
+  createTestMachine,
+  setTestRunners,
+} from "@lore/core/testing/machines";
 import { QuestController } from "@lore/plan/api";
 import { PromptController } from "@lore/prompts/api";
+import { RankService } from "alepha/api/organizations";
 import type { UserAccountToken } from "alepha/security";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -655,5 +660,134 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
     expect(denied.result?.content?.[0]?.text).toContain(
       "does not grant prompt:manage",
     );
+  });
+  it("refuses a chat's unconfirmed cancel of a job that started running after the check, and moves a queued job to another machine (#Q5828)", async ({
+    expect,
+  }) => {
+    const { session, token } = await startLiveChatJob("@lore cancel it");
+    const jobs = w.alepha.inject(HostJobService);
+    const startJob = (subjectId: string) =>
+      w.alepha.inject(AgentJobs).start({
+        projectId: w.projectId,
+        prompt: `Job ${subjectId}`,
+        source: { mode: "none" },
+        startedBy: w.owner.id,
+        subjectType: "manual",
+        subjectId,
+      });
+    // The first job takes the machine's one slot; the next waits queued.
+    const first = await startJob("first");
+    await jobs.pump(w.hostId);
+    expect((await w.repos.jobs.getById(first.id)).status).toBe("running");
+    const running = await startJob("running");
+    expect((await w.repos.jobs.getById(running.id)).status).toBe("queued");
+
+    // The hook reads the job queued; the job starts before the cancel runs.
+    const unsubscribe = w.alepha.events.on("mcp:tool:call:begin", {
+      priority: "last",
+      callback: async ({ name }) => {
+        if (name === "job_cancel") {
+          await w.repos.jobs.updateById(running.id, { status: "running" });
+        }
+      },
+    });
+    const raced = await w.mcp(token, "job_cancel", { id: running.id });
+    unsubscribe();
+    expect(raced.result?.isError).toBe(true);
+    expect(raced.result?.content?.[0]?.text).toContain(
+      "started running after this cancel was checked",
+    );
+    expect((await w.repos.jobs.getById(running.id)).status).toBe("running");
+    expect(
+      await w.repos.chatPendingCalls.findMany({
+        where: { sessionId: { eq: session.sessionId } },
+      }),
+    ).toHaveLength(0);
+
+    // Called again, the cancel of the running job waits for the card.
+    const held = await w.mcp(token, "job_cancel", { id: running.id });
+    expect(held.result?.content?.[0]?.text).toContain(
+      "approval on the confirmation card in Lore",
+    );
+
+    // A queued job moves from chat to another machine of the project.
+    const target = await createTestMachine(w.alepha, {
+      slug: "agent-2",
+      projectId: w.projectId,
+      createdBy: w.owner.id,
+    });
+    await setTestRunners(w.alepha, target.id, {
+      lanes: { write: 1, read: 1, chat: 4 },
+      tools: [
+        {
+          name: "claude",
+          kind: "agent",
+          found: true,
+          version: "2",
+          messages: true,
+        },
+      ],
+    });
+    const queued = await startJob("move");
+    expect((await w.repos.jobs.getById(queued.id)).status).toBe("queued");
+    const moved = await w.mcp(token, "job_move", {
+      id: queued.id,
+      machine: "agent-2",
+    });
+    expect(moved.result?.isError, moved.result?.content?.[0]?.text).not.toBe(
+      true,
+    );
+    expect((await w.repos.jobs.getById(queued.id)).machineId).toBe(target.id);
+  });
+
+  it("refuses job_cancel and job_move from chat to a member without machine:read (#Q5828)", async ({
+    expect,
+  }) => {
+    const memberUser = await w.entities.users.create({ roles: ["user"] });
+    const member: UserAccountToken = { id: memberUser.id, roles: ["user"] };
+    await createTestMemberByProjectId(w.alepha, w.projectId, member.id, {
+      rank: "member",
+    });
+    const { token } = await startLiveChatJob("@lore stop that job", member);
+    const job = await w.alepha.inject(AgentJobs).start({
+      projectId: w.projectId,
+      prompt: "Someone's job",
+      source: { mode: "none" },
+      startedBy: w.owner.id,
+      subjectType: "manual",
+      subjectId: "no-machines",
+    });
+
+    // Queued: the cancel asks no card, so the rank alone decides.
+    await w.repos.jobs.updateById(job.id, { status: "queued" });
+
+    // The member keeps the chat and loses the machines.
+    const project = await w.repos.projects.getById(w.projectId);
+    await w.alepha.context.run(() =>
+      w.alepha.inject(RankService).save(
+        project.organizationId!,
+        {
+          key: "no-machines",
+          name: "No machines",
+          permissions: ["project:read", "chat:read", "chat:write"],
+        },
+        w.owner,
+      ),
+    );
+    await createTestMemberByProjectId(w.alepha, w.projectId, member.id, {
+      rank: "no-machines",
+    });
+
+    for (const [tool, args] of [
+      ["job_cancel", { id: job.id }],
+      ["job_move", { id: job.id, machine: "nowhere" }],
+    ] as const) {
+      const refused = await w.mcp(token, tool, args);
+      expect(refused.result?.isError, tool).toBe(true);
+      expect(refused.result?.content?.[0]?.text, tool).toMatch(
+        /machine:read|not found|no such job/i,
+      );
+    }
+    expect((await w.repos.jobs.getById(job.id)).status).not.toBe("cancelled");
   });
 });
