@@ -267,6 +267,20 @@ describe("AgentsSidebar (#Q5590)", () => {
         "active:not-aria-[haspopup]:translate-y-px",
       );
     }
+    // An open group's header has no fill unless hovered (#Q5861): it keeps
+    // aria-expanded, without the minimal Button's expanded fill.
+    for (const key of ["pinned", "today"]) {
+      const header = screen.getByTestId(`agents-group-toggle-${key}`);
+      expect(header.getAttribute("aria-expanded")).toBe("true");
+      expect(header.className).not.toContain("aria-expanded:bg-muted");
+      expect(header.className).toContain("aria-expanded:bg-transparent");
+      expect(header.className).toContain("aria-expanded:hover:bg-hover");
+    }
+    expect(
+      screen
+        .getByTestId("agents-group-toggle-yesterday")
+        .getAttribute("aria-expanded"),
+    ).toBe("false");
     // An open group's header keeps a gap above its first session (#Q5845).
     const gap = (key: string) =>
       screen

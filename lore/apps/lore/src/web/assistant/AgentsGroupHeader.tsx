@@ -26,7 +26,8 @@ export interface AgentsGroupHeaderProps {
  *
  * It is `@alepha/ui`'s `Button` (#Q5845), so it presses like every other
  * button (the `translate-y-px` nudge), and an open group's header keeps a
- * small gap above its first session.
+ * small gap above its first session. An open group's header keeps
+ * `aria-expanded` and is filled only on hover, like a closed one (#Q5861).
  */
 const AgentsGroupHeader = (props: AgentsGroupHeaderProps) => {
   const { tr } = useI18n();
@@ -41,6 +42,9 @@ const AgentsGroupHeader = (props: AgentsGroupHeaderProps) => {
       onClick={props.onToggle}
       className={cn(
         "text-foreground/70 hover:text-foreground hover:bg-hover h-7 w-full justify-start gap-1 rounded-md px-2 text-xs font-medium",
+        // An open group's header is filled only on hover (#Q5861): the
+        // minimal Button fills an `aria-expanded` one, as menus want.
+        "aria-expanded:text-foreground/70 aria-expanded:hover:text-foreground aria-expanded:hover:bg-hover aria-expanded:bg-transparent",
         props.open && "mb-1",
       )}
     >
