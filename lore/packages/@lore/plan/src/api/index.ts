@@ -44,6 +44,7 @@ import { EpicReviewService } from "./services/EpicReviewService.ts";
 import { EpicsInFlightMetric } from "./services/EpicsInFlightMetric.ts";
 import { EpicWorkflowService } from "./services/EpicWorkflowService.ts";
 import { FeedbackAgentService } from "./services/FeedbackAgentService.ts";
+import { FeedbackPageName } from "./services/FeedbackPageName.ts";
 import { FeedbackRateLimiter } from "./services/FeedbackRateLimiter.ts";
 import { FeedbackTriageService } from "./services/FeedbackTriageService.ts";
 import { FeedbackTrustedReporters } from "./services/FeedbackTrustedReporters.ts";
@@ -61,11 +62,10 @@ import { PlanLiveQuests } from "./services/PlanLiveQuests.ts";
 import { PlanOutsideText } from "./services/PlanOutsideText.ts";
 import { PlanPrompts } from "./services/PlanPrompts.ts";
 import { PlanQuestTags } from "./services/PlanQuestTags.ts";
+import { ProjectFeedbackReportService } from "./services/ProjectFeedbackReportService.ts";
 import { ProjectFlowReportService } from "./services/ProjectFlowReportService.ts";
-import { ProjectPlanningReportService } from "./services/ProjectPlanningReportService.ts";
+import { ProjectReleasesReportService } from "./services/ProjectReleasesReportService.ts";
 import { ProjectReportsService } from "./services/ProjectReportsService.ts";
-import { ProjectSupportReportService } from "./services/ProjectSupportReportService.ts";
-import { ReportQuestReads } from "./services/ReportQuestReads.ts";
 import { ProjectTeamReportService } from "./services/ProjectTeamReportService.ts";
 import { QuestAgentService } from "./services/QuestAgentService.ts";
 import { QuestAttachmentService } from "./services/QuestAttachmentService.ts";
@@ -93,12 +93,12 @@ import { QuestUsageService } from "./services/QuestUsageService.ts";
 import { RecentlyShippedMetric } from "./services/RecentlyShippedMetric.ts";
 import { ReleaseAttachmentService } from "./services/ReleaseAttachmentService.ts";
 import { ReleaseContentService } from "./services/ReleaseContentService.ts";
-import { ReleaseForecast } from "./services/ReleaseForecast.ts";
 import { ReleaseOutlookMetric } from "./services/ReleaseOutlookMetric.ts";
 import { ReleaseProgressMetric } from "./services/ReleaseProgressMetric.ts";
 import { ReleasePublishGuards } from "./services/ReleasePublishGuards.ts";
 import { ReleasesToPublishMetric } from "./services/ReleasesToPublishMetric.ts";
 import { RemindersDueMetric } from "./services/RemindersDueMetric.ts";
+import { ReportQuestReads } from "./services/ReportQuestReads.ts";
 import { TagCompletionMetric } from "./services/TagCompletionMetric.ts";
 import { UnfinishedJobQuests } from "./services/UnfinishedJobQuests.ts";
 import { UntriagedFeedbackMetric } from "./services/UntriagedFeedbackMetric.ts";
@@ -300,13 +300,13 @@ export const LorePlanApi = $module({
     ProjectReportsService,
     ProjectFlowReportService,
     ReportQuestReads,
-    ProjectPlanningReportService,
-    ProjectSupportReportService,
+    FeedbackPageName,
+    ProjectReleasesReportService,
+    ProjectFeedbackReportService,
     ProjectTeamReportService,
     QuestFlowHistory,
     QuestFlowService,
     QuestHoldTime,
-    ReleaseForecast,
     WorkDeliveryChanges,
     // The commits recorded on each quest, for live quests (#E154).
     PlanLiveQuestCommits,
@@ -387,7 +387,6 @@ export {
   type QuestFlowPoint,
   QuestFlowService,
 } from "./services/QuestFlowService.ts";
-export { ReleaseForecast } from "./services/ReleaseForecast.ts";
 export { ProjectReportsService } from "./services/ProjectReportsService.ts";
 export { FeedbackAgentService } from "./services/FeedbackAgentService.ts";
 export { PlanOutsideText } from "./services/PlanOutsideText.ts";

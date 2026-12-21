@@ -1,9 +1,10 @@
-import { $inject } from "alepha";
+import { $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 
 import type { ReportsQuery } from "../../../api/schemas/reportsQuerySchema.ts";
 import type { ReportsUrl } from "../../../api/schemas/reportsUrlSchema.ts";
 import { prioritySchema } from "../../../mcp/schemas/prioritySchema.ts";
+import { reportsValuesAtom } from "../atoms/reportsValuesAtom.ts";
 
 /**
  * A filter of the Reports bar, as a tab declares the ones it honours.
@@ -35,6 +36,7 @@ export type ReportsFilterKey =
  * sees the filters it declares.
  */
 export class ReportsUrlQuery {
+  protected readonly alepha = $inject(Alepha);
   protected readonly dt = $inject(DateTimeProvider);
 
   /**
@@ -67,6 +69,17 @@ export class ReportsUrlQuery {
     } finally {
       this.refreshing = false;
     }
+  }
+
+  /**
+   * Hand the bar the values a report found for its own filters.
+   */
+  offer(
+    values: Partial<
+      Record<ReportsFilterKey, Array<{ value: string; label: string }>>
+    >,
+  ): void {
+    this.alepha.store.set(reportsValuesAtom, values);
   }
 
   /**

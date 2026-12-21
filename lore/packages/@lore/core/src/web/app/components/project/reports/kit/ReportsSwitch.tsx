@@ -16,7 +16,7 @@ export interface ReportsSwitchProps<T extends string> {
  */
 const ReportsSwitch = <T extends string>(props: ReportsSwitchProps<T>) => {
   return (
-    <div className="-me-1.5 min-w-0 overflow-x-auto [scrollbar-width:none]">
+    <div className="-me-1.5 min-w-0 [scrollbar-width:none] overflow-x-auto">
       <Segmented
         aria-label={props.label}
         size="xs"

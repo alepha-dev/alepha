@@ -12,7 +12,6 @@ import {
   QuestDraftService,
   QuestFlowHistory,
   QuestFlowService,
-  ReleaseForecast,
 } from "../src/api/index.ts";
 import { ProjectFlowReportService } from "../src/api/services/ProjectFlowReportService.ts";
 import { WorkTestEntities } from "../src/testing/index.ts";
@@ -199,34 +198,6 @@ describe("QuestFlowHistory", () => {
   });
 });
 
-describe("ReleaseForecast", () => {
-  const forecast = new ReleaseForecast();
-
-  it("needs no week for nothing left", ({ expect }) => {
-    expect(forecast.weeks(0, [0, 0])).toEqual({ p50: 0, p85: 0 });
-  });
-
-  it("refuses to predict from a history with no completion", ({ expect }) => {
-    expect(forecast.weeks(5, [0, 0, 0])).toBeUndefined();
-  });
-
-  it("reads a steady pace exactly", ({ expect }) => {
-    expect(forecast.weeks(10, [5, 5, 5])).toEqual({ p50: 2, p85: 2 });
-  });
-
-  it("widens with a bursty pace of the same mean", ({ expect }) => {
-    const bursty = forecast.weeks(20, [0, 0, 0, 20])!;
-
-    expect(bursty.p85).toBeGreaterThan(bursty.p50);
-  });
-
-  it("gives the same dates for the same history", ({ expect }) => {
-    expect(forecast.weeks(20, [1, 4, 0, 9])).toEqual(
-      forecast.weeks(20, [1, 4, 0, 9]),
-    );
-  });
-});
-
 describe("QuestFlowService", () => {
   const setup = async () => {
     const alepha = Alepha.create({
@@ -345,9 +316,7 @@ describe("QuestFlowService", () => {
     expect(await flow.points(projectId, [], { tag: "bug" })).toEqual([]);
   });
 
-  it("answers a flow report whose from is after its to", async ({
-    expect,
-  }) => {
+  it("answers a flow report whose from is after its to", async ({ expect }) => {
     const { alepha, projectId, quest, iso } = await setup();
     await quest({ createdAt: iso(5) });
 

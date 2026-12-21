@@ -142,13 +142,13 @@ export {
   reportsFlowSchema,
 } from "../api/schemas/reportsFlowSchema.ts";
 export {
-  type ReportsPlanning,
-  reportsPlanningSchema,
-} from "../api/schemas/reportsPlanningSchema.ts";
+  type ReportsReleases,
+  reportsReleasesSchema,
+} from "../api/schemas/reportsReleasesSchema.ts";
 export {
-  type ReportsSupport,
-  reportsSupportSchema,
-} from "../api/schemas/reportsSupportSchema.ts";
+  type ReportsFeedback,
+  reportsFeedbackSchema,
+} from "../api/schemas/reportsFeedbackSchema.ts";
 export {
   type ReportsKnowledge,
   reportsKnowledgeSchema,

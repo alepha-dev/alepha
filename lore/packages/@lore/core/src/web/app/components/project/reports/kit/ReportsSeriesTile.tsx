@@ -1,5 +1,5 @@
-import type { LucideIcon } from "lucide-react";
 import { useI18n } from "alepha/react/i18n";
+import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type {

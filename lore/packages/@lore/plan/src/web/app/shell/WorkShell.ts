@@ -25,6 +25,7 @@ import {
   Ruler,
   Signal,
   MapPin,
+  PanelTop,
   MessageSquarePlus,
   ScrollText,
 } from "lucide-react";
@@ -52,6 +53,7 @@ import {
   useReportAreaOptions,
   useReportEpicOptions,
   useReportMemberOptions,
+  useReportPageOptions,
   useReportPriorityOptions,
   useReportReleaseOptions,
   useReportSizeOptions,
@@ -479,19 +481,22 @@ export class WorkShell {
       shown: ["area", "releaseId"],
     });
     this.reports.register({
-      route: "reportsPlanning",
-      labelKey: "project.reports.nav.planning",
-      order: 9.5,
+      route: "reportsReleases",
+      labelKey: "project.reports.nav.releases",
+      order: 9,
       needs: "plan",
-      filters: ["period", "grain", "epicId", "releaseId"],
+      option: "releases",
+      filters: ["period", "compare", "releaseId"],
+      shown: ["releaseId"],
     });
     this.reports.register({
-      route: "reportsSupport",
-      labelKey: "project.reports.nav.support",
-      order: 9.6,
+      route: "reportsFeedback",
+      labelKey: "project.reports.nav.feedback",
+      order: 9.5,
       needs: "plan",
       option: "feedback",
-      filters: ["period", "grain"],
+      filters: ["period", "compare", "page", "area"],
+      shown: ["page", "area"],
     });
     // No `needs`: the contribution is core's `project_activity`, so a project
     // with Work off still has a team.
@@ -578,6 +583,13 @@ export class WorkShell {
       emptyKey: "reports.filter.epic.all",
       icon: Layers,
       useOptions: useReportEpicOptions,
+    });
+    filter({
+      key: "page",
+      labelKey: "reports.filter.page",
+      emptyKey: "reports.filter.page.all",
+      icon: PanelTop,
+      useOptions: useReportPageOptions,
     });
     filter({
       key: "memberId",

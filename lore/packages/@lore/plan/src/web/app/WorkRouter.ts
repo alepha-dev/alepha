@@ -605,40 +605,51 @@ export class WorkRouter {
     }),
   });
 
-  reportsPlanning = $page({
+  reportsReleases = $page({
     parent: this.core.projectReports,
-    name: "reportsPlanning",
+    name: "reportsReleases",
     prefetch: true,
-    path: "/planning",
+    path: "/releases",
     schema: { query: reportsUrlSchema },
     lazy: () =>
-      import("./components/project/reports/ReportsPlanning.client.tsx"),
+      import("./components/project/reports/ReportsReleases.client.tsx"),
     loader: async ({ query }) => ({
-      planning: await this.projectReportsApi.getReportsPlanning({
-        params: {
-          id: this.alepha.store.get(currentProjectAtom)?.id ?? -1,
+      url: query,
+      releases: await this.projectReportsApi.getReportsReleases(
+        {
+          params: {
+            id: this.alepha.store.get(currentProjectAtom)?.id ?? -1,
+          },
+          query: this.reportsQuery("reportsReleases", query),
         },
-        query: this.reportsQuery("reportsPlanning", query),
-      }),
+        this.reportsUrl.options,
+      ),
     }),
   });
 
-  reportsSupport = $page({
+  reportsFeedback = $page({
     parent: this.core.projectReports,
-    name: "reportsSupport",
+    name: "reportsFeedback",
     prefetch: true,
-    path: "/support",
+    path: "/feedback",
     schema: { query: reportsUrlSchema },
     lazy: () =>
-      import("./components/project/reports/ReportsSupport.client.tsx"),
-    loader: async ({ query }) => ({
-      support: await this.projectReportsApi.getReportsSupport({
-        params: {
-          id: this.alepha.store.get(currentProjectAtom)?.id ?? -1,
+      import("./components/project/reports/ReportsFeedback.client.tsx"),
+    loader: async ({ query }) => {
+      const feedback = await this.projectReportsApi.getReportsFeedback(
+        {
+          params: {
+            id: this.alepha.store.get(currentProjectAtom)?.id ?? -1,
+          },
+          query: this.reportsQuery("reportsFeedback", query),
         },
-        query: this.reportsQuery("reportsSupport", query),
-      }),
-    }),
+        this.reportsUrl.options,
+      );
+      this.reportsUrl.offer({
+        page: feedback.pages.map((page) => ({ value: page, label: page })),
+      });
+      return { url: query, feedback };
+    },
   });
 
   reportsTeam = $page({
@@ -659,9 +670,25 @@ export class WorkRouter {
   });
 
   /**
-   * The Backlog tab is part of Flow (#Q5974), as the Quests tab was before it.
-   * The routes stay for the links people hold, like `reportsQuality`.
+   * The addresses tabs had before #E255. They stay for the links people hold,
+   * like `reportsQuality`.
    */
+  reportsPlanning = $page({
+    parent: this.core.projectReports,
+    name: "reportsPlanning",
+    path: "/planning",
+    component: RedirectPage,
+    loader: async ({ url }) => this.movedReport("releases", url),
+  });
+
+  reportsSupport = $page({
+    parent: this.core.projectReports,
+    name: "reportsSupport",
+    path: "/support",
+    component: RedirectPage,
+    loader: async ({ url }) => this.movedReport("feedback", url),
+  });
+
   reportsBacklog = $page({
     parent: this.core.projectReports,
     name: "reportsBacklog",

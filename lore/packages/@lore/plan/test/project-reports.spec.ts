@@ -679,128 +679,21 @@ describe("ProjectReportsController", () => {
   });
 
   /**
-   * The Planning tab's report (#Q3003).
+   * The Releases tab's report (#Q5975).
    */
-  describe("getReportsPlanning", () => {
+  describe("getReportsReleases", () => {
     const day = 86_400_000;
 
     const seed = async () => {
       const owner = await createTestUser(ctx);
       const project = await createTestProject(ctx, owner);
-      const iso = (ago: number) =>
-        new Date(ctx.now() - ago * day).toISOString();
-      const epic = await ctx.repos.epics.create({
-        projectId: project.id,
-        number: 7,
-        title: "Started epic",
-        description: "",
-        status: "in_progress",
-        startedAt: iso(10),
-      });
-      await ctx.repos.epics.create({
-        projectId: project.id,
-        number: 8,
-        title: "Draft epic",
-        description: "",
-        status: "draft",
-      });
-      const quest = async (patch: Record<string, unknown>) => {
-        const row = await createTestQuest(ctx, owner, project.id);
-        await ctx.repos.quests.updateById(row.id, {
-          epicId: epic.id,
-          ...patch,
-        });
-        return row;
-      };
-      await ctx.repos.quests.updateById((await quest({})).id, {
-        createdAt: iso(20),
-      });
-      return { owner, projectId: project.id, epic, quest, iso };
-    };
-
-    const planning = async (
-      owner: { id: string; roles: string[] },
-      projectId: number,
-      query: Record<string, unknown> = {},
-    ) =>
-      (
-        await ctx.reportsController.getReportsPlanning.fetch(
-          { params: { id: projectId }, query },
-          { user: owner },
-        )
-      ).data;
-
-    it("lists started epics only, with their age", async ({ expect }) => {
-      const { owner, projectId } = await seed();
-
-      const { epics } = await planning(owner, projectId);
-
-      expect(epics.map((epic) => epic.title)).toEqual(["Started epic"]);
-      expect(epics[0]?.daysInProgress).toBeCloseTo(10);
-    });
-
-    it("counts a quest filed after the start as scope added", async ({
-      expect,
-    }) => {
-      const { owner, projectId, quest, iso } = await seed();
-      // `createTestQuest` stamps now, after `startedAt`.
-      await quest({});
-      await quest({ shelvedAt: iso(1) });
-
-      const [epic] = (await planning(owner, projectId)).epics;
-
-      expect(epic?.scopeAdded).toBe(2);
-      expect(epic?.scopeCut).toBe(1);
-      expect(epic?.total).toBe(2);
-    });
-
-    it("reads a quest moved out from its history", async ({ expect }) => {
-      const { owner, projectId, quest, iso } = await seed();
-      const moved = await quest({});
-      await ctx.repos.quests.updateById(moved.id, {
-        epicId: null,
-        history: [
-          {
-            at: iso(1),
-            by: owner.id,
-            action: "updated",
-            changes: [{ field: "epic", from: "#E7" }],
-          },
-        ],
-      });
-
-      const [epic] = (await planning(owner, projectId)).epics;
-
-      expect(epic?.scopeCut).toBe(1);
-    });
-
-    it("gives the burn-up of the epic in progress, its scope beside done", async ({
-      expect,
-    }) => {
-      const { owner, projectId, epic, quest, iso } = await seed();
-      await quest({ acceptedAt: iso(2), completedAt: iso(1) });
-
-      const { burnup } = await planning(owner, projectId);
-
-      expect(burnup?.epicId).toBe(epic.id);
-      expect(burnup?.points.at(-1)).toMatchObject({ done: 1, scope: 2 });
-    });
-  });
-
-  /**
-   * The Planning tab's releases (#Q3004).
-   */
-  describe("getReportsPlanning, releases", () => {
-    const day = 86_400_000;
-
-    it("reads a published release's slip, size, cadence and carry-over", async ({
-      expect,
-    }) => {
-      const owner = await createTestUser(ctx);
-      const project = await createTestProject(ctx, owner);
-      const iso = (ago: number) =>
-        new Date(ctx.now() - ago * day).toISOString();
-      const release = (number: number, tag: string, patch: object) =>
+      const iso = (daysAgo: number) =>
+        new Date(ctx.now() - daysAgo * day).toISOString();
+      const release = (
+        number: number,
+        tag: string,
+        patch: Record<string, unknown> = {},
+      ) =>
         ctx.repos.releases.create({
           projectId: project.id,
           number,
@@ -808,60 +701,140 @@ describe("ProjectReportsController", () => {
           title: tag,
           ...patch,
         });
-      await release(1, "1.0.0", { releasedAt: iso(30), total: 4 });
-      await release(2, "1.1.0", {
-        releasedAt: iso(10),
-        targetDate: iso(13),
-        total: 9,
-        inProgress: 2,
-      });
+      const quest = async (patch: Record<string, unknown>) => {
+        const row = await createTestQuest(ctx, owner, project.id);
+        await ctx.repos.quests.updateById(row.id, patch);
+        return row;
+      };
+      const report = async (query: ReportsQuery = {}) =>
+        (
+          await ctx.reportsController.getReportsReleases.fetch(
+            { params: { id: project.id }, query },
+            { user: owner },
+          )
+        ).data;
+      return { owner, projectId: project.id, iso, release, quest, report };
+    };
 
-      const { data } = await ctx.reportsController.getReportsPlanning.fetch(
-        { params: { id: project.id }, query: {} },
-        { user: owner },
-      );
-
-      const [newest, oldest] = data.releases.published;
-      expect(newest?.label).toBe("1.1.0");
-      expect(newest?.slipDays).toBeCloseTo(3);
-      expect(newest?.carriedOver).toBe(2);
-      expect(newest?.cadenceDays).toBeCloseTo(20);
-      expect(oldest?.slipDays).toBeUndefined();
-      expect(oldest?.cadenceDays).toBeUndefined();
-    });
-
-    it("forecasts an open release from recent throughput", async ({
+    it("reads the open release and what the period published", async ({
       expect,
     }) => {
-      const owner = await createTestUser(ctx);
-      const project = await createTestProject(ctx, owner);
-      const release = await ctx.repos.releases.create({
-        projectId: project.id,
+      const { iso, release, quest, report } = await seed();
+      await release(1, "1.0.0", {
+        createdAt: iso(40),
+        releasedAt: iso(20),
+        completed: 9,
+        total: 9,
+      });
+      await release(2, "1.1.0", {
+        createdAt: iso(10),
+        releasedAt: iso(3),
+        completed: 4,
+        total: 4,
+      });
+      const next = await release(3, "1.2.0", { createdAt: iso(3) });
+      await quest({ releaseId: next.id, completedAt: iso(0) });
+      await quest({ releaseId: next.id });
+      await quest({ releaseId: next.id, shelvedAt: iso(0) });
+
+      const data = await report({ from: iso(13), compare: true });
+
+      expect(data.release).toMatchObject({ name: "1.2.0", done: 1, total: 2 });
+      expect(data.picked).toBeUndefined();
+      expect(data.published).toMatchObject({ value: 1, previous: 1 });
+      expect(data.latest).toBe("1.1.0");
+      expect(data.size).toMatchObject({ value: 4, previous: 9 });
+      expect(data.largest).toEqual({ name: "1.1.0", quests: 4 });
+      // The chart is the last ones published, whatever the period.
+      expect(data.recent.map((row) => row.name)).toEqual(["1.0.0", "1.1.0"]);
+      // The open one first, then this period's, then the one before's.
+      expect(data.releases.map((row) => row.name)).toEqual([
+        "1.2.0",
+        "1.1.0",
+        "1.0.0",
+      ]);
+      expect(data.releases[1]?.minutes).toBeCloseTo(7 * 1440, 0);
+    });
+
+    it("turns every figure to the release picked", async ({ expect }) => {
+      const { owner, projectId, iso, release, quest, report } = await seed();
+      const picked = await release(1, "1.0.0", {
+        createdAt: iso(40),
+        releasedAt: iso(20),
+        completed: 2,
+        total: 2,
+      });
+      await release(2, "1.1.0");
+      const epic = {
+        projectId,
+        description: "",
+        status: "completed" as const,
+        startedAt: iso(30),
+        completedAt: iso(28),
+      };
+      await ctx.repos.epics.create({
+        ...epic,
         number: 1,
-        tag: "2.0.0",
-        title: "2.0.0",
+        title: "In it",
+        releaseId: picked.id,
       });
-      const open = await createTestQuest(ctx, owner, project.id);
-      await ctx.repos.quests.updateById(open.id, { releaseId: release.id });
-      const closed = await createTestQuest(ctx, owner, project.id);
-      await ctx.repos.quests.updateById(closed.id, {
-        releaseId: release.id,
-        acceptedAt: new Date(ctx.now() - day).toISOString(),
-        completedAt: new Date(ctx.now()).toISOString(),
+      await ctx.repos.epics.create({ ...epic, number: 2, title: "Elsewhere" });
+      for (const ago of [25, 22]) {
+        await quest({
+          releaseId: picked.id,
+          acceptedAt: iso(ago + 1),
+          acceptedBy: owner.id,
+          completedAt: iso(ago),
+        });
+      }
+
+      const data = await report({ from: iso(6), releaseId: picked.id });
+
+      expect(data.release?.name).toBe("1.0.0");
+      expect(data.picked?.cycle.value).toBeCloseTo(1440);
+      // Its own axis: from its first quest to its last, adding up.
+      expect(data.picked?.done.points.map((point) => point.value)).toEqual([
+        1, 1, 1, 2,
+      ]);
+      expect(data.epicsCompleted.value).toBe(1);
+      expect(data.epicMinutes).toBeCloseTo(2 * 1440);
+      expect(data.epics.map((row) => row.title)).toEqual(["In it"]);
+      expect(data.releases).toHaveLength(1);
+    });
+
+    it("lists the epics in progress first, a draft one never", async ({
+      expect,
+    }) => {
+      const { projectId, iso, quest, report } = await seed();
+      const epic = (number: number, title: string, patch: object) =>
+        ctx.repos.epics.create({
+          projectId,
+          number,
+          title,
+          description: "",
+          status: "in_progress",
+          ...patch,
+        });
+      await epic(1, "Done", {
+        status: "completed",
+        startedAt: iso(9),
+        completedAt: iso(1),
       });
+      const running = await epic(2, "Running", { startedAt: iso(10) });
+      await epic(3, "Draft", { status: "draft" });
+      await epic(4, "Long gone", {
+        status: "completed",
+        startedAt: iso(90),
+        completedAt: iso(80),
+      });
+      await quest({ epicId: running.id, completedAt: iso(1) });
+      await quest({ epicId: running.id });
 
-      const { data } = await ctx.reportsController.getReportsPlanning.fetch(
-        { params: { id: project.id }, query: {} },
-        { user: owner },
-      );
+      const { epics } = await report({ from: iso(13) });
 
-      const [row] = data.releases.open;
-      expect(row).toMatchObject({ done: 1, total: 2 });
-      expect(row?.burnup.at(-1)).toMatchObject({ done: 1, scope: 2 });
-      expect(row?.forecast).toBeDefined();
-      expect((row?.forecast?.p85 ?? "") >= (row?.forecast?.p50 ?? "")).toBe(
-        true,
-      );
+      expect(epics.map((row) => row.title)).toEqual(["Running", "Done"]);
+      expect(epics[0]).toMatchObject({ done: 1, total: 2 });
+      expect(epics[0]?.minutes).toBeCloseTo(10 * 1440, 0);
     });
   });
 
@@ -1024,113 +997,147 @@ describe("ProjectReportsController", () => {
     });
   });
 
-  describe("getReportsSupport", () => {
+  /**
+   * The Feedback tab's report (#Q5976).
+   */
+  describe("getReportsFeedback", () => {
     const hour = 3_600_000;
-    const day = 24 * hour;
 
     const seed = async () => {
       const owner = await createTestUser(ctx);
       const project = await createTestProject(ctx, owner);
-      const iso = (ago: number) => new Date(ctx.now() - ago).toISOString();
+      const iso = (hoursAgo: number) =>
+        new Date(ctx.now() - hoursAgo * hour).toISOString();
       let shortId = 0;
-      const report = (patch: object) =>
-        ctx.repos.feedback.create({
+      const send = async (patch: object = {}, ago = 0) => {
+        const row = await ctx.repos.feedback.create({
           projectId: project.id,
           shortId: ++shortId,
-          title: "r",
+          title: `r${shortId}`,
           description: "d",
           status: "pending",
           ...patch,
         });
-      return { owner, projectId: project.id, iso, report };
+        await ctx.repos.feedback.updateById(row.id, { createdAt: iso(ago) });
+        return row;
+      };
+      const quest = async (feedbackId: number, patch: object = {}) => {
+        const row = await createTestQuest(ctx, owner, project.id);
+        await ctx.repos.quests.updateById(row.id, { feedbackId, ...patch });
+        return row;
+      };
+      const report = async (query: ReportsQuery = {}) =>
+        (
+          await ctx.reportsController.getReportsFeedback.fetch(
+            { params: { id: project.id }, query },
+            { user: owner },
+          )
+        ).data;
+      return { iso, send, quest, report };
     };
 
-    const support = async (
-      owner: { id: string; roles: string[] },
-      projectId: number,
-    ) =>
-      (
-        await ctx.reportsController.getReportsSupport.fetch(
-          { params: { id: projectId }, query: {} },
-          { user: owner },
-        )
-      ).data;
-
-    it("splits intake by type, an untagged report being other", async ({
-      expect,
-    }) => {
-      const { owner, projectId, report } = await seed();
-      await report({ tags: ["type=bug", "severity=high"] });
-      await report({ tags: ["type=feature"] });
-      await report({ tags: [] });
-
-      const data = await support(owner, projectId);
-
-      expect(data.intake.at(-1)).toMatchObject({
-        bug: 1,
-        feature: 1,
-        other: 1,
-      });
-      expect(data.severity).toContainEqual({ value: "high", count: 1 });
+    const from = (hostPath: string) => ({
+      source: {
+        hostUrl: `https://app.example${hostPath}`,
+        hostPath,
+        userAgent: "",
+      },
     });
 
-    it("measures time to triage, and counts what it cannot", async ({
+    it("measures the answer and the wait, period against period", async ({
       expect,
     }) => {
-      const { owner, projectId, report, iso } = await seed();
-      await report({ status: "rejected" });
-      const measured = await report({ status: "accepted" });
-      await ctx.repos.feedback.updateById(measured.id, {
-        triagedAt: new Date(
-          Date.parse(measured.createdAt) + 4 * hour,
-        ).toISOString(),
-      });
-      await report({ status: "pending", createdAt: iso(day) });
+      const { iso, send, quest, report } = await seed();
+      const shipped = await send({ status: "accepted", triagedAt: iso(6) }, 10);
+      await quest(shipped.id, { completedAt: iso(2) });
+      await send({ status: "rejected", triagedAt: iso(4) }, 6);
+      await send({}, 1);
+      await send({ status: "rejected", triagedAt: iso(8 * 24) }, 8 * 24 + 1);
 
-      const data = await support(owner, projectId);
+      const data = await report({ from: iso(6 * 24), compare: true });
 
-      expect(data.outcomes).toEqual({ accepted: 1, rejected: 1, pending: 1 });
-      expect(data.triage).toMatchObject({ measured: 1, unknown: 1 });
-      expect(data.triage.medianHours).toBeCloseTo(4);
-    });
-
-    it("ships a report once every quest it became is done", async ({
-      expect,
-    }) => {
-      const { owner, projectId, report, iso } = await seed();
-      const row = await report({ status: "accepted" });
-      const first = await createTestQuest(ctx, owner, projectId);
-      const second = await createTestQuest(ctx, owner, projectId);
-      await ctx.repos.quests.updateById(first.id, {
-        feedbackId: row.id,
-        completedAt: iso(0),
-      });
-      await ctx.repos.quests.updateById(second.id, { feedbackId: row.id });
-
-      expect((await support(owner, projectId)).conversion).toMatchObject({
+      expect(data.received).toMatchObject({ value: 3, previous: 1 });
+      expect(data.answered.value).toBeCloseTo(180);
+      expect(data.answered.previous).toBeCloseTo(60);
+      expect(data.waiting).toBe(1);
+      expect(data.shipping.value).toBeCloseTo(480);
+      expect(data.steps).toEqual({
+        received: 3,
         accepted: 1,
+        withQuest: 1,
+        shipped: 1,
+      });
+      expect(
+        data.shipped.reduce((sum, point) => sum + (point.value ?? 0), 0),
+      ).toBe(1);
+    });
+
+    it("ships a feedback once every quest it became is done", async ({
+      expect,
+    }) => {
+      const { iso, send, quest, report } = await seed();
+      const row = await send({ status: "accepted" }, 5);
+      await quest(row.id, { completedAt: iso(1) });
+      const second = await quest(row.id);
+
+      expect((await report()).steps).toMatchObject({
         withQuest: 1,
         shipped: 0,
       });
 
       await ctx.repos.quests.updateById(second.id, { completedAt: iso(0) });
 
-      expect((await support(owner, projectId)).conversion.shipped).toBe(1);
+      expect((await report()).steps.shipped).toBe(1);
     });
 
-    it("ranks host and path tags, and ages what is pending", async ({
-      expect,
-    }) => {
-      const { owner, projectId, report } = await seed();
-      await report({ tags: ["host=a.dev", "path=/x"] });
-      await report({ tags: ["host=a.dev"] });
+    it("ranks pages and areas, and narrows to one", async ({ expect }) => {
+      const { send, quest, report } = await seed();
+      const first = await send({
+        status: "accepted",
+        ...from("/orders/12/edit"),
+      });
+      await send(from("/orders/77"));
+      await send(from("/"));
+      await send();
+      await quest(first.id, { area: "api" });
 
-      const data = await support(owner, projectId);
+      const { by, pages } = await report();
+      const one = await report({ page: "orders/:id" });
+      const api = await report({ area: "api" });
 
-      expect(data.sources[0]).toEqual({ value: "host=a.dev", count: 2 });
-      expect(data.pendingAge.find((row) => row.key === "under1w")?.count).toBe(
-        2,
+      expect(by.page.map((row) => [row.key, row.received])).toEqual([
+        ["orders/:id", 2],
+        ["/", 1],
+        ["", 1],
+      ]);
+      expect(by.area).toContainEqual(
+        expect.objectContaining({ key: "api", received: 1 }),
       );
+      expect(pages).toEqual(["orders/:id", "/"]);
+      expect(one.received.value).toBe(2);
+      // The filter's options stay whole while it narrows.
+      expect(one.pages).toEqual(["orders/:id", "/"]);
+      expect(api.received.value).toBe(1);
+    });
+
+    it("lists what still waits, the oldest first", async ({ expect }) => {
+      const { iso, send, quest, report } = await seed();
+      const filed = await send({ status: "accepted" }, 100 * 24);
+      await quest(filed.id);
+      await send({}, 1);
+      await send({ status: "accepted" }, 3);
+      await send({ status: "rejected" }, 9);
+      const done = await send({ status: "accepted" }, 9);
+      await quest(done.id, { completedAt: iso(0) });
+
+      const { open } = await report({ from: iso(24) });
+
+      // The first came long before the period: it still waits.
+      expect(open.map((row) => [row.shortId, row.state])).toEqual([
+        [1, "accepted"],
+        [3, "noQuest"],
+        [2, "waiting"],
+      ]);
     });
   });
 

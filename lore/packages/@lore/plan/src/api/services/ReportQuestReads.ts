@@ -13,7 +13,7 @@ import { QuestHoldTime } from "./QuestHoldTime.ts";
  * month than one statement may return (`db.unbounded-read`, #Q5489).
  */
 export class ReportQuestReads {
-  protected static readonly PAGE = 1000;
+  static readonly PAGE = 1000;
 
   protected readonly quests = $repository(quests);
   protected readonly holdTime = $inject(QuestHoldTime);
@@ -137,7 +137,10 @@ export class ReportQuestReads {
     );
   }
 
-  protected async pages<T extends { id: number }>(
+  /**
+   * Every row `read` gives, asked for in pages by primary key.
+   */
+  async pages<T extends { id: number }>(
     read: (after: { id?: { gt: number } }) => Promise<T[]>,
   ): Promise<T[]> {
     const out: T[] = [];

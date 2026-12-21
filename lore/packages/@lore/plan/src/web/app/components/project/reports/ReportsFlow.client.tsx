@@ -231,7 +231,10 @@ const ReportsFlow = (props: ReportsFlowProps) => {
             value={list}
             onChange={setList}
             options={[
-              { value: "inProgress", label: tr("reports.flow.list.inProgress") },
+              {
+                value: "inProgress",
+                label: tr("reports.flow.list.inProgress"),
+              },
               { value: "slowest", label: tr("reports.flow.list.slowest") },
               { value: "toDo", label: tr("reports.flow.list.toDo") },
             ]}

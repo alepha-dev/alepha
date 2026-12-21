@@ -1,18 +1,18 @@
 import { $ownsProject, ProjectReportRegistry } from "@lore/core/api";
 import {
   reportsFlowSchema,
-  reportsPlanningSchema,
+  reportsReleasesSchema,
   reportsQuerySchema,
-  reportsSupportSchema,
+  reportsFeedbackSchema,
   reportsTeamSchema,
 } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { $action } from "alepha/server";
 import { $etag } from "alepha/server/etag";
 
+import { ProjectFeedbackReportService } from "../services/ProjectFeedbackReportService.ts";
 import { ProjectFlowReportService } from "../services/ProjectFlowReportService.ts";
-import { ProjectPlanningReportService } from "../services/ProjectPlanningReportService.ts";
-import { ProjectSupportReportService } from "../services/ProjectSupportReportService.ts";
+import { ProjectReleasesReportService } from "../services/ProjectReleasesReportService.ts";
 import { ProjectTeamReportService } from "../services/ProjectTeamReportService.ts";
 
 /**
@@ -24,18 +24,20 @@ import { ProjectTeamReportService } from "../services/ProjectTeamReportService.t
  */
 export class ProjectReportsController {
   protected readonly flow = $inject(ProjectFlowReportService);
-  protected readonly planning = $inject(ProjectPlanningReportService);
-  protected readonly support = $inject(ProjectSupportReportService);
+  protected readonly releases = $inject(ProjectReleasesReportService);
+  protected readonly feedback = $inject(ProjectFeedbackReportService);
   protected readonly team = $inject(ProjectTeamReportService);
   protected readonly sections = $inject(ProjectReportRegistry);
 
   constructor() {
     const { sections } = this;
     sections.register("flow", (id, query) => this.flow.report(id, query));
-    sections.register("planning", (id, query) =>
-      this.planning.report(id, query),
+    sections.register("releases", (id, query) =>
+      this.releases.report(id, query),
     );
-    sections.register("support", (id, query) => this.support.report(id, query));
+    sections.register("feedback", (id, query) =>
+      this.feedback.report(id, query),
+    );
     sections.register("team", (id, query) => this.team.report(id, query));
   }
 
@@ -62,10 +64,10 @@ export class ProjectReportsController {
   });
 
   /**
-   * Reports "Planning" tab: epics and releases (#Q3003).
+   * Reports "Releases" tab: what each release holds (#Q5975).
    */
-  getReportsPlanning = $action({
-    path: "/getReportsPlanning/:id",
+  getReportsReleases = $action({
+    path: "/getReportsReleases/:id",
     method: "GET",
     use: [
       $etag({
@@ -78,18 +80,18 @@ export class ProjectReportsController {
         id: z.integer(),
       }),
       query: reportsQuerySchema,
-      response: reportsPlanningSchema,
+      response: reportsReleasesSchema,
     },
-    handler: ({ params, query }) => this.planning.report(params.id, query),
+    handler: ({ params, query }) => this.releases.report(params.id, query),
   });
 
   /**
-   * Reports "Support" tab: feedback from intake to shipped (#Q3006). Readable
-   * with Support off, like any existing data: the tab is what the capability
+   * Reports "Feedback" tab: from received to shipped (#Q5976). Readable with
+   * feedback off, like any existing data: the tab is what the capability
    * gates.
    */
-  getReportsSupport = $action({
-    path: "/getReportsSupport/:id",
+  getReportsFeedback = $action({
+    path: "/getReportsFeedback/:id",
     method: "GET",
     use: [
       $etag({
@@ -102,9 +104,9 @@ export class ProjectReportsController {
         id: z.integer(),
       }),
       query: reportsQuerySchema,
-      response: reportsSupportSchema,
+      response: reportsFeedbackSchema,
     },
-    handler: ({ params, query }) => this.support.report(params.id, query),
+    handler: ({ params, query }) => this.feedback.report(params.id, query),
   });
 
   /**

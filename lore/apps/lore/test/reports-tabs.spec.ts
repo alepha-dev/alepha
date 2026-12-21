@@ -63,13 +63,13 @@ describe("reportsTabs", () => {
     expect(names(["plan"])).toEqual([
       "reportsSummary",
       "reportsFlow",
-      "reportsPlanning",
-      "reportsSupport",
+      "reportsReleases",
+      "reportsFeedback",
       "reportsTeam",
     ]);
   });
 
-  it("hides the Support tab while Plan's feedback option is off", () => {
+  it("hides the Feedback tab while Plan's feedback option is off", () => {
     const tabs = registry
       .tabs(
         projectFixture({
@@ -78,8 +78,8 @@ describe("reportsTabs", () => {
         }),
       )
       .map((tab) => tab.route);
-    expect(tabs).toContain("reportsPlanning");
-    expect(tabs).not.toContain("reportsSupport");
+    expect(tabs).toContain("reportsReleases");
+    expect(tabs).not.toContain("reportsFeedback");
   });
 
   it("leaves Team standing on a project with no capability at all", () => {

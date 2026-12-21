@@ -14,6 +14,7 @@ import { QualityDashboardMetrics } from "../api/schemas/QualityDashboardMetrics.
 import { QualityNumericCatalog } from "../api/schemas/QualityNumericCatalog.ts";
 import { currentProjectAtom } from "./app/atoms/currentProjectAtom.ts";
 import { currentProjectMemberAtom } from "./app/atoms/currentProjectMemberAtom.ts";
+import { reportsValuesAtom } from "./app/atoms/reportsValuesAtom.ts";
 import { userProjectsAtom } from "./app/atoms/userProjectsAtom.ts";
 import AccountDeleteWarning from "./app/components/account/AccountDeleteWarning.tsx";
 import { LoreAccountSections } from "./app/components/account/LoreAccountSections.ts";
@@ -68,7 +69,12 @@ export const LoreCoreWeb = $module({
   // (the old `AppRouter` held an unused field that registered it, #E75).
   // The socket client too: the shell holds the member's live feed (#Q4759).
   imports: [AlephaReactUi, AlephaCrypto, AlephaReactAuth, AlephaWebSocket],
-  atoms: [currentProjectAtom, currentProjectMemberAtom, userProjectsAtom],
+  atoms: [
+    currentProjectAtom,
+    currentProjectMemberAtom,
+    reportsValuesAtom,
+    userProjectsAtom,
+  ],
   register(alepha) {
     // Injected here rather than listed in `services`: a listed service is
     // tagged with this module, and injecting it anywhere then registers the
@@ -335,6 +341,7 @@ export {
   useReportsAnchor,
 } from "./app/components/project/reports/kit/useReportsAnchor.ts";
 export { useReportsPick } from "./app/components/project/reports/kit/useReportsPick.ts";
+export { useReportsValues } from "./app/components/project/reports/kit/useReportsValues.ts";
 export { useReportsFormat } from "./app/components/project/reports/kit/useReportsFormat.ts";
 export { ReportsCsv, type ReportsCsvRow } from "./app/services/ReportsCsv.ts";
 export { ReportsSummaryMarkdown } from "./app/services/ReportsSummaryMarkdown.ts";

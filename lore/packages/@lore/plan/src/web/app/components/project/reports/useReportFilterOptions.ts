@@ -2,6 +2,7 @@ import {
   currentProjectAtom,
   type DashboardPickerContext,
   useProjectUsers,
+  useReportsValues,
   displayName,
 } from "@lore/core/web";
 import { useStore } from "alepha/react";
@@ -11,6 +12,7 @@ import { currentAreasAtom } from "../../../atoms/currentAreasAtom.ts";
 import { useDashboardEpicOptions } from "../epics/useDashboardEpicOptions.ts";
 import { useDashboardQuestTags } from "../quest/useDashboardQuestTags.ts";
 import { useDashboardReleaseOptions } from "../releases/useDashboardReleaseOptions.ts";
+import { useFeedbackPageLabel } from "./useFeedbackPageLabel.ts";
 
 export interface ReportFilterOption {
   value: string;
@@ -66,3 +68,14 @@ export const useReportMemberOptions = (): ReportFilterOption[] =>
     value: user.id,
     label: displayName(user, user.id.slice(0, 8)),
   }));
+
+/**
+ * The pages the open report found feedback on.
+ */
+export const useReportPageOptions = (): ReportFilterOption[] => {
+  const pageLabel = useFeedbackPageLabel();
+  return useReportsValues("page").map((page) => ({
+    value: page.value,
+    label: pageLabel(page.value),
+  }));
+};

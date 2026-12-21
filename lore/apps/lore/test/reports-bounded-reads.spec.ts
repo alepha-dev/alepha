@@ -174,16 +174,6 @@ describe("reports bounded reads (>1,000 rows, #Q5489)", () => {
     const deliveryReports = alepha.inject(DeliveryReportsController);
 
     violations.clear();
-    const backlog = (
-      await planReports.getReportsBacklog.fetch(
-        { params: { id: projectId }, query: {} },
-        { user: owner },
-      )
-    ).data;
-    expect(backlog.objectives).toEqual({ completed: ROWS, waived: ROWS });
-    violations.expectNone("db.unbounded-read");
-
-    violations.clear();
     const flow = (
       await planReports.getReportsFlow.fetch(
         {
@@ -196,25 +186,21 @@ describe("reports bounded reads (>1,000 rows, #Q5489)", () => {
         { user: owner },
       )
     ).data;
-    expect(flow.sizes).toEqual([
-      expect.objectContaining({ size: 1, quests: ROWS }),
+    expect(flow.by.size).toEqual([
+      expect.objectContaining({ key: "1", quests: ROWS }),
     ]);
     violations.expectNone("db.unbounded-read");
 
     violations.clear();
-    const planning = (
-      await planReports.getReportsPlanning.fetch(
+    const releases = (
+      await planReports.getReportsReleases.fetch(
         { params: { id: projectId }, query: {} },
         { user: owner },
       )
     ).data;
-    expect(planning.epics).toHaveLength(1);
-    expect(planning.epics[0]).toMatchObject({ total: ROWS, done: ROWS });
-    expect(planning.releases.open).toHaveLength(1);
-    expect(planning.releases.open[0]).toMatchObject({
-      total: ROWS,
-      done: ROWS,
-    });
+    expect(releases.epics).toHaveLength(1);
+    expect(releases.epics[0]).toMatchObject({ total: ROWS, done: ROWS });
+    expect(releases.release).toMatchObject({ total: ROWS, done: ROWS });
     violations.expectNone("db.unbounded-read");
 
     violations.clear();

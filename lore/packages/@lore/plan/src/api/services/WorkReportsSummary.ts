@@ -85,14 +85,14 @@ export class WorkReportsSummary {
         value: epicsShipped,
         format: "count" as const,
         upIsGood: true,
-        tab: "reportsPlanning",
+        tab: "reportsReleases",
       },
       {
         key: "releasesShipped",
         value: releasesShipped,
         format: "count" as const,
         upIsGood: true,
-        tab: "reportsPlanning",
+        tab: "reportsReleases",
       },
     ];
   }
@@ -119,7 +119,7 @@ export class WorkReportsSummary {
         status: { eq: "pending" },
       }),
     ]);
-    const tab = "reportsSupport";
+    const tab = "reportsFeedback";
     return [
       { key: "feedbackIn", value: received, format: "count" as const, tab },
       {
