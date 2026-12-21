@@ -408,9 +408,11 @@ See [Prompts](/lore/docs/agents-prompts) and
 prompts; changing one, its trigger and its pins needs `prompt:manage`; running
 one needs `machine:read` and the prompt's own permission, and running free text
 with `agent_run` needs `prompt:manage` and `machine:update` besides. Called with
-an agent job's own key, prompt writes, `prompt_run`, `agent_run`, `job_poke`
-and `job_landing_now` are refused (except `prompt_create`, `prompt_run` and
-`job_landing_now` called by a bot, as the member who asked). The `prompt_*` tools and `agent_run` need the
+an agent job's own key, prompt writes, `prompt_run`, `agent_run`, `job_poke`,
+`job_move` and `job_landing_now` are refused (except `prompt_create`,
+`prompt_run`, `agent_run`, `job_move` and `job_landing_now` called by a bot, as
+the member who asked; a bot's cancel of a running job waits on the member's
+confirmation card). The `prompt_*` tools and `agent_run` need the
 `prompts` capability, and are refused while the project has it off; `agent_hosts`
 and the `job_*` tools do not. Accounts are the [`account_*` tools](#accounts);
 making a signed-in host agent the default has no tool (`lore agent default`).

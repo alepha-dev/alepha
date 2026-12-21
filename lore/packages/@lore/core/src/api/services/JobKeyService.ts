@@ -423,7 +423,11 @@ export class JobKeyService {
 
       if (
         key.chatSessionId &&
-        ChatToolPolicy.needsConfirmation(name, annotations)
+        ChatToolPolicy.needsConfirmation(
+          name,
+          annotations,
+          await this.jobStatusFor(name, args),
+        )
       ) {
         if (!this.chatApprovalGate) {
           throw new ForbiddenError(
@@ -462,6 +466,21 @@ export class JobKeyService {
       }
     },
   });
+
+  /**
+   * The status of the job a tool of {@link ChatToolPolicy.CONFIRM_WHEN_RUNNING}
+   * names by `id` (#Q5795), read only for those tools; undefined when the
+   * tool is another or the job does not exist (the tool answers that itself).
+   */
+  protected async jobStatusFor(
+    name: string,
+    args: Record<string, unknown>,
+  ): Promise<string | undefined> {
+    if (!ChatToolPolicy.CONFIRM_WHEN_RUNNING.has(name)) return undefined;
+    if (typeof args.id !== "string") return undefined;
+    const job = await this.port.get(args.id);
+    return job?.status;
+  }
 
   protected readonly onToolEnd = $hook({
     on: "mcp:tool:call:end",

@@ -36,7 +36,8 @@ import { PromptRunService } from "./PromptRunService.ts";
  *   takes, no less: `prompt:manage` (the action's gate), `machine:update` (a
  *   custom prompt's own permission) and `machine:read`. No new permission, so
  *   no rank needs one granted.
- * - **Never under a job's key**: a job never drives a job.
+ * - **Never under a job's key**: a job never drives a job. A chat bot's own
+ *   call is its member's run (#Q5795).
  * - **Source**: read, at `ref` or the default branch, falling to none on a
  *   project with no repository. A free-text run never writes.
  * - **Recorded**: the job's prompt is the text as given, behind the
@@ -75,7 +76,8 @@ export class AgentRunService {
       freshSession?: boolean;
     },
   ): Promise<{ jobId: string; roomId?: string; url: string }> {
-    if (await this.keys.current()) {
+    const key = await this.keys.current();
+    if (key && !this.keys.isChatCallTo(key, ["agent_run"])) {
       throw new ForbiddenError(
         "An agent job cannot run an agent: a job never starts a job",
       );

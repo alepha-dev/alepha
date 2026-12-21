@@ -568,11 +568,12 @@ export class AgentJobService {
 
   /**
    * The tools a chat agent may start a job through, as its member (#Q5093):
-   * a prompt run and Land now (#Q5101).
+   * a prompt run, Land now (#Q5101) and free text on a host (#Q5795).
    */
   public static readonly CHAT_STARTS: ReadonlySet<string> = new Set([
     "prompt_run",
     "job_landing_now",
+    "agent_run",
   ]);
 
   /**

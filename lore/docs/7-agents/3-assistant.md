@@ -190,8 +190,10 @@ source is **read**, it also inspects the repository read-only at `./src`.
 
 Some MCP tools stay excluded from every chat session by server policy:
 
-- what reaches into a machine, a job or a deployed copy's settings, a stack's
-  logs, and editing personas, which redeploys the apps that show them;
+- what reaches into a machine, a deployed copy's settings or a stack's logs,
+  poking a job, and editing personas, which redeploys the apps that show them
+  (cancelling and moving a job, listing the Agent hosts and running free text
+  on one stay allowed);
 - what mints, rotates or lists a credential: sigils, accounts, a persona's
   sign-in link;
 - what spans projects or reads your own inbox, since an answer in a room is
@@ -214,14 +216,16 @@ For how-to questions about Lore itself, the agent consults
 accepting, shelving or completing a quest, creating or updating an epic,
 writing or updating a folio, adding or changing a dashboard card, accepting or
 rejecting feedback, filing feedback, publishing a release, saving or running a
-prompt, deploying, rolling back and running a workflow run as soon as the agent
-calls them, with your rights: what your rank cannot do, the agent cannot
+prompt, running free text on an Agent host, moving a queued job, cancelling a
+queued job, deploying, rolling back and running a workflow run as soon as the
+agent calls them, with your rights: what your rank cannot do, the agent cannot
 either. Expand the tool trace to see each tool call and its result. When Lore
 refuses a call, the agent reads the reason and tells you.
 
 **A delete waits on a server-held confirmation card.** Deleting a quest, an
-epic, a release or anything else for good, or removing a table folio's column,
-cannot be undone, so the server holds the call before it runs, pauses the
+epic, a release or anything else for good, removing a table folio's column, or
+cancelling a job that is already running cannot be undone, so the server holds
+the call before it runs, pauses the
 answer with a card showing the exact tool and arguments, and runs that one
 call once the member who asked clicks **Approve**. Deny it and nothing runs. In
 a room, everyone sees the card, and only the member who asked can decide.

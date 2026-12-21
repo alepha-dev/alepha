@@ -113,7 +113,7 @@ export class JobTools {
   job_cancel = $tool({
     title: "Cancel a host job",
     description:
-      "Stops a host job: a queued one ends at once, a running one is killed on its host and ends cancelled.",
+      "Stops a host job: a queued one ends at once, a running one is killed on its host and ends cancelled. In a chat, cancelling a running job waits for the member's confirmation.",
     schema: { params: jobIdParamsSchema, result: jobGetResultSchema },
     handler: async ({ params }) => {
       return this.jobs.cancelJob({ params: { jobId: params.id } });
@@ -123,10 +123,11 @@ export class JobTools {
   job_move = $tool({
     title: "Move a queued host job to another machine",
     description:
-      "Moves a host job that is still queued to another machine of its project, its own or one lent to it, that runs jobs: one a busy or offline machine holds back. Refused once the job runs, and when the target cannot run it (jobs off, not lent, the job's agent missing or signed out there), with the reason. A chat's turn, a resumed conversation or a continued worktree stays on its machine. Only this job moves: a prompt's machine pin is unchanged. Needs host:read. Refused under a job's own key: a job never drives a job.",
+      "Moves a host job that is still queued to another machine of its project, its own or one lent to it, that runs jobs: one a busy or offline machine holds back. Refused once the job runs, and when the target cannot run it (jobs off, not lent, the job's agent missing or signed out there), with the reason. A chat's turn, a resumed conversation or a continued worktree stays on its machine. Only this job moves: a prompt's machine pin is unchanged. Needs host:read. Refused under a job's own key: a job never drives a job, a chat bot's call aside, as its member.",
     schema: { params: jobMoveParamsSchema, result: jobGetResultSchema },
     handler: async ({ params }) => {
-      if (await this.keys.current()) {
+      const key = await this.keys.current();
+      if (key && !this.keys.isChatCallTo(key, ["job_move"])) {
         throw new ForbiddenError(
           "An agent job cannot move a job: a job never drives a job",
         );

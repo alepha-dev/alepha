@@ -551,4 +551,109 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
       }),
     ).toHaveLength(0);
   });
+  it("cancels a queued job and moves one from chat at once, holds the cancel of a running job on a card, and runs agent_hosts and agent_run as the member (#Q5795)", async ({
+    expect,
+  }) => {
+    const { session, token } = await startLiveChatJob("@lore cancel it");
+    const jobs = w.alepha.inject(HostJobService);
+    const startJob = (subjectId: string) =>
+      w.alepha.inject(AgentJobs).start({
+        projectId: w.projectId,
+        prompt: `Job ${subjectId}`,
+        source: { mode: "none" },
+        startedBy: w.owner.id,
+        subjectType: "manual",
+        subjectId,
+      });
+
+    // The first job takes the machine's one slot in its lane; the next
+    // ones wait queued behind it.
+    const running = await startJob("running");
+    await jobs.pump(w.hostId);
+    expect((await w.repos.jobs.getById(running.id)).status).toBe("running");
+    const queued = await startJob("queued");
+    const toMove = await startJob("move");
+    expect((await w.repos.jobs.getById(queued.id)).status).toBe("queued");
+    expect((await w.repos.jobs.getById(toMove.id)).status).toBe("queued");
+
+    // A queued job: cancelled at once, no card.
+    const cancelled = await w.mcp(token, "job_cancel", { id: queued.id });
+    expect(cancelled.result?.isError).not.toBe(true);
+    expect((await w.repos.jobs.getById(queued.id)).status).toBe("cancelled");
+    expect(
+      await w.repos.chatPendingCalls.findMany({
+        where: { sessionId: { eq: session.sessionId } },
+      }),
+    ).toHaveLength(0);
+
+    // Moving a queued job passes the job key's gate: the move itself
+    // answers (here, no such machine), never "a job never drives a job".
+    const moved = await w.mcp(token, "job_move", {
+      id: toMove.id,
+      machine: "nowhere",
+    });
+    expect(moved.result?.content?.[0]?.text).not.toContain("cannot move a job");
+    expect(
+      await w.repos.chatPendingCalls.findMany({
+        where: { sessionId: { eq: session.sessionId } },
+      }),
+    ).toHaveLength(0);
+
+    // A running job: the cancel waits for the member's card.
+    const held = await w.mcp(token, "job_cancel", { id: running.id });
+    expect(held.result?.isError).not.toBe(true);
+    expect(held.result?.content?.[0]?.text).toContain(
+      "approval on the confirmation card in Lore",
+    );
+    expect((await w.repos.jobs.getById(running.id)).status).toBe("running");
+    const [pending] = await w.repos.chatPendingCalls.findMany({
+      where: { sessionId: { eq: session.sessionId } },
+    });
+    expect(pending?.tool).toBe("job_cancel");
+
+    // agent_hosts lists the hosts; agent_run starts free text as the member.
+    const hosts = await w.mcp(token, "agent_hosts", { project: w.projectId });
+    expect(hosts.result?.isError).not.toBe(true);
+    const run = await w.mcp(token, "agent_run", {
+      project: w.projectId,
+      text: "Summarize the README",
+    });
+    expect(run.result?.content?.[0]?.text).not.toContain("cannot run an agent");
+    expect(run.result?.isError).not.toBe(true);
+  });
+
+  it("refuses agent_run from chat to a member without prompt:manage, and to a job that is not a chat (#Q5795)", async ({
+    expect,
+  }) => {
+    const nonChatJob = await w.alepha.inject(AgentJobs).start({
+      projectId: w.projectId,
+      prompt: "Non-chat job",
+      source: { mode: "none" },
+      startedBy: w.owner.id,
+      subjectType: "manual",
+      subjectId: "test-agent-run",
+    });
+    const nonChatToken = await w.keyOf(nonChatJob.id);
+    const refused = await w.mcp(nonChatToken, "agent_run", {
+      project: w.projectId,
+      text: "hello",
+    });
+    expect(refused.result?.isError).toBe(true);
+    expect(refused.result?.content?.[0]?.text).toContain("cannot run an agent");
+
+    const memberUser = await w.entities.users.create({ roles: ["user"] });
+    const member: UserAccountToken = { id: memberUser.id, roles: ["user"] };
+    await createTestMemberByProjectId(w.alepha, w.projectId, member.id, {
+      rank: "member",
+    });
+    const { token } = await startLiveChatJob("@lore run it", member);
+    const denied = await w.mcp(token, "agent_run", {
+      project: w.projectId,
+      text: "hello",
+    });
+    expect(denied.result?.isError).toBe(true);
+    expect(denied.result?.content?.[0]?.text).toContain(
+      "does not grant prompt:manage",
+    );
+  });
 });

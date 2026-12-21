@@ -373,6 +373,48 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     expect(names).not.toContain(ChatToolPolicy.MEMORY_TOOL);
   });
 
+  it("lets a chat cancel and move a job and run free text on a host, the rest of a host's and a machine's tools still excluded (#Q5795)", ({
+    expect,
+  }) => {
+    const names = w.alepha.inject(ChatAgentService).toolNames();
+    for (const allowed of [
+      "job_cancel",
+      "job_move",
+      "agent_hosts",
+      "agent_run",
+    ]) {
+      expect(ChatToolPolicy.isExcluded(allowed)).toBe(false);
+      expect(ChatToolPolicy.isAllowed(allowed)).toBe(true);
+      expect(names).toContain(allowed);
+    }
+    for (const excluded of [
+      "job_poke",
+      "host_jobs",
+      "stack_logs",
+      "ci_run",
+      "machine_list",
+      "machine_restart",
+    ]) {
+      expect(ChatToolPolicy.isExcluded(excluded)).toBe(true);
+      expect(names).not.toContain(excluded);
+    }
+    // Only a running job's cancel waits for the member's card.
+    expect(ChatToolPolicy.needsConfirmation("job_cancel", {}, "running")).toBe(
+      true,
+    );
+    expect(ChatToolPolicy.needsConfirmation("job_cancel", {}, "queued")).toBe(
+      false,
+    );
+    expect(ChatToolPolicy.needsConfirmation("job_move", {}, "running")).toBe(
+      false,
+    );
+    expect(
+      ChatToolPolicy.needsConfirmation("quest_delete", {
+        destructiveHint: true,
+      }),
+    ).toBe(true);
+  });
+
   it("enforces ChatToolPolicy.EXCLUDED and agent.tools server-side on tools/list and tools/call, and a room message cannot widen tools", async ({
     expect,
   }) => {

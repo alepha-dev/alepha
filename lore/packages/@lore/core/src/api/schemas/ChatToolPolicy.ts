@@ -53,9 +53,23 @@ export class ChatToolPolicy {
   public static readonly ATTACHMENT_TOOL = "chat_attachment_get";
 
   /**
+   * The tools a chat holds for the member's confirmation card only while
+   * the job they name (`id`) is running (#Q5795): cancelling a running job
+   * kills its agent mid-turn and cannot be taken back, while cancelling a
+   * queued one only drops a job that never started.
+   */
+  public static readonly CONFIRM_WHEN_RUNNING: ReadonlySet<string> = new Set([
+    "job_cancel",
+  ]);
+
+  /**
    * Every MCP tool a chat session is never allowed to call, with its reason.
    * The account tools that carry no secret stay allowed (#Q4650); `epic_list` stays allowed for
-   * host chat (Alepha AI's `getEpicRefs` is not an MCP tool).
+   * host chat (Alepha AI's `getEpicRefs` is not an MCP tool). A chat bot
+   * cancels and moves a job, lists the Agent hosts and runs free text on one
+   * (`job_cancel`, `job_move`, `agent_hosts`, `agent_run`, #Q5795) under its
+   * member's rights; the rest of a host's and a job's tools stay on their
+   * pages.
    */
   public static readonly EXCLUDED: Record<string, string> = {
     account_default: ChatToolPolicy.SECRET,
@@ -68,9 +82,7 @@ export class ChatToolPolicy {
     account_unlend: ChatToolPolicy.SECRET,
     account_update: ChatToolPolicy.SECRET,
     account_verify: ChatToolPolicy.SECRET,
-    agent_hosts: ChatToolPolicy.HOST,
     ask: ChatToolPolicy.ASK,
-    agent_run: ChatToolPolicy.HOST,
     app_instance_create: ChatToolPolicy.HOST,
     app_instance_delete: ChatToolPolicy.HOST,
     app_instance_update: ChatToolPolicy.HOST,
@@ -91,9 +103,7 @@ export class ChatToolPolicy {
     host_jobs: ChatToolPolicy.HOST,
     inbox_list: ChatToolPolicy.CROSS,
     inbox_read: ChatToolPolicy.CROSS,
-    job_cancel: ChatToolPolicy.HOST,
     job_freeze: ChatToolPolicy.AGENTS,
-    job_move: ChatToolPolicy.HOST,
     job_poke: ChatToolPolicy.HOST,
     job_unfreeze: ChatToolPolicy.AGENTS,
     machine_apps_scale: ChatToolPolicy.MACHINE,
@@ -138,15 +148,21 @@ export class ChatToolPolicy {
 
   /**
    * Whether a chat job key's call to `name` is held for the member's approval
-   * on a confirmation card before it runs (#Q4896): only a tool declaring
-   * `destructiveHint: true`, a delete nobody can take back. Nothing else asks:
-   * a chat agent is trusted, under its member's rank (#Q5093).
+   * on a confirmation card before it runs (#Q4896): a tool declaring
+   * `destructiveHint: true`, a delete nobody can take back, and a tool of
+   * {@link CONFIRM_WHEN_RUNNING} whose job is running (`jobStatus`, which the
+   * caller reads, #Q5795). Nothing else asks: a chat agent is trusted, under
+   * its member's rank (#Q5093).
    */
   public static needsConfirmation(
-    _name: string,
+    name: string,
     annotations?: { destructiveHint?: boolean },
+    jobStatus?: string,
   ): boolean {
-    return annotations?.destructiveHint === true;
+    if (annotations?.destructiveHint === true) return true;
+    return (
+      ChatToolPolicy.CONFIRM_WHEN_RUNNING.has(name) && jobStatus === "running"
+    );
   }
 
   /**
