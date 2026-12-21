@@ -198,6 +198,7 @@ const FolioWorkspaceContent = (
   } | null>(null);
   // A table and a calendar are both rows (#Q3717).
   const isTable = isRowsFolio(props.folio?.type);
+  const isFile = props.folio?.type === "file";
 
   // The element this workspace is showing. `LoreEditor` derives its own
   // links and upload target from it; the copy computed here exists only
@@ -304,8 +305,8 @@ const FolioWorkspaceContent = (
           {/* The mode lives in a toolbar row above the document (#Q3653),
               where a lone pencil used to float over its corner. Outside the
               scroll container, so it stays put while the text scrolls. A
-              table has no Markdown face to switch to (#E144). */}
-          {!isTable && (
+              table has no Markdown face to switch to (#E144), nor has a file. */}
+          {!isTable && !isFile && (
             <FolioModeToolbar
               mode={mode}
               onChange={setMode}
@@ -327,7 +328,11 @@ const FolioWorkspaceContent = (
                 held to the prose measure. `FolioDocument` applies both per
                 section — a single wrapper at this level cannot, since it
                 would have to be two different widths at once. */}
-            <div className={isTable ? "flex h-full flex-col" : "flex flex-col"}>
+            <div
+              className={
+                isTable || isFile ? "flex h-full flex-col" : "flex flex-col"
+              }
+            >
               <FolioDocument
                 folio={props.folio}
                 directoryId={props.directoryId}

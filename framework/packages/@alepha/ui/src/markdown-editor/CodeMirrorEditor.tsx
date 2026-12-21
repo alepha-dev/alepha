@@ -11,7 +11,11 @@ import {
 
 import { useToast } from "../core/useToast.tsx";
 import { createMarkdownExtensions } from "./codeMirrorSetup.ts";
-import { imageMarkdown, insertAtCursor } from "./insertAtCursor.ts";
+import {
+  type ImageUploadResult,
+  insertAtCursor,
+  uploadMarkdown,
+} from "./insertAtCursor.ts";
 import { minimalChange } from "./minimalChange.ts";
 
 import "./MarkdownEditor.css";
@@ -38,11 +42,11 @@ export interface CodeMirrorEditorProps {
    */
   extensions?: Extension[];
   /**
-   * Uploads a pasted or dropped image and resolves to the markdown reference
-   * to insert at the caret. When omitted, paste and drop keep CodeMirror's
+   * Uploads a pasted or dropped image and resolves to the reference to embed
+   * at the caret, or to the whole markdown to insert there. When omitted, paste and drop keep CodeMirror's
    * default behaviour.
    */
-  imageUploadHandler?: (file: File) => Promise<string>;
+  imageUploadHandler?: (file: File) => Promise<ImageUploadResult>;
   /**
    * Called with the live `EditorView` on mount and `null` on unmount.
    */
@@ -118,7 +122,7 @@ export const CodeMirrorEditor = (props: CodeMirrorEditorProps) => {
                 (reference) => {
                   insertAtCursor(
                     editorView,
-                    imageMarkdown(file.name, reference),
+                    uploadMarkdown(file.name, reference),
                   );
                 },
                 (error) => failedRef.current(error),
@@ -137,7 +141,7 @@ export const CodeMirrorEditor = (props: CodeMirrorEditorProps) => {
                 (reference) => {
                   insertAtCursor(
                     editorView,
-                    imageMarkdown(file.name, reference),
+                    uploadMarkdown(file.name, reference),
                   );
                 },
                 (error) => failedRef.current(error),

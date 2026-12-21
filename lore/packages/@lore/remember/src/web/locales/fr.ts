@@ -262,27 +262,28 @@ export default {
   "folios.editor.inspector.history": "Historique",
   "folios.editor.inspector.links": "Liens",
   "folios.editor.inspector.attachments": "Fichiers",
-  "folios.editor.inspector.attachments-add": "Ajouter des fichiers",
-  "folios.editor.inspector.attachments-drop": "Déposez des fichiers ici",
-  "folios.editor.inspector.attachments-browse": "ou cliquez pour parcourir",
-  "folios.editor.inspector.attachments-empty": "Aucun fichier joint.",
-  "folios.editor.inspector.attachments-unsaved":
-    "Enregistrez le folio avant de joindre des fichiers.",
   "folios.editor.inspector.attachments-rename-title": "Renommer le fichier",
   "folios.editor.inspector.attachments-rename-body":
     "Les références dans ce folio sont mises à jour automatiquement.",
   "folios.editor.inspector.attachments-copy-ref":
     "Copier la référence markdown",
-  "folios.editor.inspector.attachments-total": "$1 fichiers · $2",
-  "folios.upload.tooLarge":
-    "$1 fait $2 ; les pièces jointes sont limitées à $3 Mo",
+  "folios.upload.pending": "Envoi de $1",
+  "folios.upload.pending-many": "Envoi de $1 fichiers",
+  "folios.upload.busy": "Attendez la fin de l'envoi en cours",
+  "folios.upload.failed-title": "Échec de l'envoi",
+  "folios.editor.tree.upload": "Envoyer des fichiers",
+  "folios.editor.inspector.info": "Infos",
+  "folios.file.type": "Type",
+  "folios.file.size": "Taille",
+  "folios.file.path": "Chemin",
+  "folios.file.added": "Ajouté",
+  "folios.file.download": "Télécharger",
+  "folios.file.unreadable": "Ce fichier n'a pas pu être lu.",
+  "folios.upload.tooLarge": "$1 fait $2 ; les fichiers sont limités à $3 Mo",
   "folios.upload.tooLargeForServer":
     "$1 ($2) dépasse ce que ce serveur accepte",
   "folios.upload.refused": "$1 a été refusé : $2",
   "folios.upload.failed": "$1 n'a pas pu être envoyé (statut $2)",
-  "folios.editor.inspector.attachments-upload-failed": "Échec de l'envoi",
-  "folios.editor.inspector.attachments-busy":
-    "Attendez la fin de l'envoi en cours",
   "folios.editor.inspector.attachments-confirm-delete-title":
     "Supprimer le fichier ?",
   "folios.editor.inspector.attachments-confirm-delete":

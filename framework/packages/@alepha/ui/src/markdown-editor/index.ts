@@ -12,8 +12,10 @@
 export type { MarkdownExtensionOptions } from "./codeMirrorSetup.ts";
 export {
   buildInsertion,
+  type ImageUploadResult,
   imageMarkdown,
   insertAtCursor,
+  uploadMarkdown,
 } from "./insertAtCursor.ts";
 export {
   type MarkdownCommandId,

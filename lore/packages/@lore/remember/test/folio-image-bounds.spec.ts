@@ -3,17 +3,12 @@ import { describe, it } from "vitest";
 import { FOLIO_IMAGE_MAX_WIDTH } from "../src/web/index.ts";
 
 /**
- * Every folio image upload path must downscale through the SAME bound.
+ * Every folio upload downscales an image through the SAME bound. There is one
+ * upload path since #Q5962, `useFolioUpload`, for the tree, a paste and a
+ * drop in a text: this holds it to that, and to sending the resized file.
  *
- * There are three of them — the editor's image button, a ⌘V paste (MDXEditor
- * routes clipboard images through the editor's upload handler), and the
- * Attachments panel — and only two of them are obvious. The paste path was
- * shipped without compression precisely because it is invisible: it has no
- * UI of its own, so reading the components does not reveal it.
- *
- * Asserted by reading the sources rather than by rendering: what matters is
- * that no upload path exists which does not call `resizeImage`, and that is
- * a property of the file set, not of any one component's behaviour.
+ * Asserted by reading the source: calling `resizeImage` and then sending the
+ * original anyway compresses nothing while looking entirely correct.
  */
 const read = async (path: string): Promise<string> => {
   const { readFile } = await import("node:fs/promises");
@@ -21,10 +16,7 @@ const read = async (path: string): Promise<string> => {
   return readFile(join(import.meta.dirname, "..", path), "utf8");
 };
 
-const UPLOAD_PATHS = [
-  "src/web/app/components/shared/markdown-editor/useFolioImageUpload.ts",
-  "src/web/app/components/folios/editor/inspector/FolioAttachmentsTab.tsx",
-];
+const UPLOAD_PATHS = ["src/web/app/components/folios/useFolioUpload.ts"];
 
 describe("folio image uploads are always downscaled", () => {
   for (const path of UPLOAD_PATHS) {
@@ -46,8 +38,8 @@ describe("folio image uploads are always downscaled", () => {
       // entirely correct. `resizeImage` also renames `.png` to `.webp` when
       // it re-encodes, so the appended file is what decides the stored
       // attachment name too.
-      // Both send through `uploadFolioFile` (#Q5125), which appends what
-      // it is handed: what matters is that it is handed the resized file.
+      // `uploadFolioFile` (#Q5125) sends what it is handed: what matters is
+      // that it is handed the resized file.
       expect(source).toMatch(/uploadFolioFile\(\s*file,/);
       expect(source).not.toMatch(/uploadFolioFile\(\s*original/);
     });

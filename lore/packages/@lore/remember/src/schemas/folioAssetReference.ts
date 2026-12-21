@@ -1,9 +1,10 @@
 /**
  * The markdown an attachment is referenced by: `![name](assets/<name>)`.
  *
- * One definition because there are two writers — the editor's upload handler
- * (`useFolioImageUpload`) and the Attachments tab's "copy reference" — and
- * one reader (`rewriteWikiLinks`'s `assets/` pass). A reference that
+ * One definition because the "copy reference" of a folio's own files and the
+ * MCP attachment tools write it, and `rewriteWikiLinks`'s `assets/` pass
+ * reads it. An image dropped in a text is a folio of its own since #Q5962 and
+ * is embedded as `![[#F12]]` instead. A reference that
  * disagrees with the reader by so much as an encoding rule produces a
  * broken-link marker on a file that is sitting right there in the panel, and
  * nothing else in the app would report it.

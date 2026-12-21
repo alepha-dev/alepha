@@ -51,7 +51,7 @@ const FolioCardFilterEditor = (
   };
 
   const options = (folios ?? [])
-    .filter((folio) => !folio.protected)
+    .filter((folio) => !folio.protected && folio.type !== "file")
     .map((folio) => ({ folio, path: pathOf(folio.directoryId) }))
     .filter(
       ({ folio, path }) =>

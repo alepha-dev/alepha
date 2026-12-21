@@ -15,14 +15,23 @@ import {
   Table2,
   CalendarDays,
   FolderPlus,
-  Lock,
   PanelLeftClose,
   Pin,
   RefreshCw,
+  Upload,
 } from "lucide-react";
-import { lazy, type ReactElement, Suspense, useEffect, useState } from "react";
+import {
+  lazy,
+  type ReactElement,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
+import FolioIcon from "../../FolioIcon.tsx";
 import FolioPassphraseDialog from "../../FolioPassphraseDialog.tsx";
+import { pickFiles } from "../../pickFiles.ts";
 import { classifyDroppedFolioFiles } from "./folioDropFiles.ts";
 import { asFolioNode, type FolioTreeData } from "./folioTree.ts";
 import FolioTreeContextMenu from "./FolioTreeContextMenu.tsx";
@@ -85,6 +94,10 @@ export interface FolioTreeActions {
    */
   createFolio: (parentId?: string) => void;
   createDirectory: (parentId?: string) => void;
+  /**
+   * Opens the file picker and files what is chosen, as a drop there would.
+   */
+  upload: (parentId?: string) => void;
 }
 
 /**
@@ -145,7 +158,8 @@ const FolioTree = (props: FolioTreeProps): ReactElement => {
   // OS file drops (#Q3517, #Q5586): `.csv` opens the table import dialog,
   // `.txt` / `.md` / `.markdown` create text folios in the target directory
   // (a directory row imports into it, a folio row into its directory, the
-  // empty pane into the root), and unsupported file types are silently ignored.
+  // empty pane into the root), and any other file becomes a folio of its own
+  // (#Q5962).
   const [importing, setImporting] = useState<
     { directoryId?: string; file?: File } | undefined
   >(undefined);
@@ -153,8 +167,6 @@ const FolioTree = (props: FolioTreeProps): ReactElement => {
   const dropFiles = (id: string | undefined, files: File[]) => {
     setFileOverRoot(false);
     if (!canWrite) return;
-    const { csvFile, textFiles } = classifyDroppedFolioFiles(files);
-    if (!csvFile && textFiles.length === 0) return;
     const node = id
       ? tree.rows.find((row) => row.node.id === id)?.node
       : undefined;
@@ -164,17 +176,30 @@ const FolioTree = (props: FolioTreeProps): ReactElement => {
         : node.data.kind === "directory"
           ? node.id
           : node.parentId;
+    addFiles(files, directoryId);
+  };
+  const addFiles = (files: File[], directoryId?: string) => {
+    const { csvFile, textFiles, otherFiles } = classifyDroppedFolioFiles(files);
     if (textFiles.length > 0) {
       void commands.importTextFiles(textFiles, directoryId);
+    }
+    if (otherFiles.length > 0) {
+      void commands.uploadFiles(otherFiles, directoryId);
     }
     if (csvFile) {
       setImporting({ directoryId, file: csvFile });
     }
   };
+  const upload = (directoryId?: string) => {
+    void pickFiles().then((files) => addFiles(files, directoryId));
+  };
+  const uploadRef = useRef(upload);
+  uploadRef.current = upload;
   useEffect(() => {
     onActions?.({
       createFolio: (parentId) => void commands.createFolio(parentId),
       createDirectory: (parentId) => void commands.createDirectory(parentId),
+      upload: (parentId) => uploadRef.current(parentId),
     });
   }, [onActions, commands]);
 
@@ -296,6 +321,10 @@ const FolioTree = (props: FolioTreeProps): ReactElement => {
                   <CalendarDays className="size-4" />
                   {tr("folios.editor.tree.new-calendar")}
                 </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => upload()}>
+                  <Upload className="size-4" />
+                  {tr("folios.editor.tree.upload")}
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setImporting({})}>
                   <FileUp className="size-4" />
                   {tr("folios.editor.tree.import-csv")}
@@ -372,17 +401,7 @@ const FolioTree = (props: FolioTreeProps): ReactElement => {
             // base `:root` / `.dark` only, so it is light/dark aware but NOT
             // theme aware. These are defined once per theme in `main.css` -
             // the directory half lives in `FolioTreeDirectoryIcon`.
-            const Icon =
-              folio.data.kind === "protected"
-                ? Lock
-                : folio.data.calendar
-                  ? CalendarDays
-                  : folio.data.table
-                    ? Table2
-                    : FileText;
-            return (
-              <Icon className="size-3.5 shrink-0 text-[var(--folio-tree-folio)]" />
-            );
+            return <FolioIcon kind={folio.data.icon ?? "text"} />;
           }}
           renderTrailing={(node) => {
             const folio = asFolioNode(node);
@@ -396,6 +415,7 @@ const FolioTree = (props: FolioTreeProps): ReactElement => {
               commands={commands}
               projectSlug={props.projectSlug}
               currentFolioId={props.currentFolioId}
+              onUpload={upload}
             />
           )}
           // Dragging a row IS a move, so a reader who may not write does not
@@ -417,7 +437,9 @@ const FolioTree = (props: FolioTreeProps): ReactElement => {
             so a right-click on a row still gets the row's own menu - see
             this component's doc. Behind the same `canWrite` as the header's
             create buttons. */}
-        {canWrite && <FolioTreeRootContextMenu commands={commands} />}
+        {canWrite && (
+          <FolioTreeRootContextMenu commands={commands} onUpload={upload} />
+        )}
       </div>
 
       {/* The tree's own passphrase dialog, and the SAME component the editor

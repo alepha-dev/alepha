@@ -23,6 +23,7 @@ import {
   Trash2,
   Table2,
   CalendarDays,
+  Upload,
 } from "lucide-react";
 import type { ReactElement } from "react";
 
@@ -40,6 +41,10 @@ export interface FolioTreeContextMenuProps {
    * editor.
    */
   currentFolioId?: string;
+  /**
+   * Files what the picker answers, in the directory the menu opened on.
+   */
+  onUpload: (directoryId: string) => void;
 }
 
 /**
@@ -175,6 +180,10 @@ const FolioTreeContextMenu = (
             <CalendarDays className="size-4" />
             {tr("folios.editor.tree.new-calendar")}
           </ContextMenuItem>
+          <ContextMenuItem onClick={() => props.onUpload(node.id)}>
+            <Upload className="size-4" />
+            {tr("folios.editor.tree.upload")}
+          </ContextMenuItem>
           <ContextMenuItem
             onClick={() => props.commands.createDirectory(node.id)}
           >
@@ -201,33 +210,38 @@ const FolioTreeContextMenu = (
             <Pencil className="size-4" />
             {tr("folios.editor.tree.rename")}
           </ContextMenuItem>
-          <ContextMenuItem onClick={() => props.commands.duplicate(node)}>
-            <Copy className="size-4" />
-            {tr("folio.action.duplicate")}
-          </ContextMenuItem>
+          {!node.data.file && (
+            <ContextMenuItem onClick={() => props.commands.duplicate(node)}>
+              <Copy className="size-4" />
+              {tr("folio.action.duplicate")}
+            </ContextMenuItem>
+          )}
           <ContextMenuItem onClick={handleCopyWikiLink}>
             <Link2 className="size-4" />
             {tr("folios.editor.tree.copy-wiki-link")}
           </ContextMenuItem>
-          <ContextMenuItem
-            disabled={node.data.table === true}
-            onClick={() => props.commands.togglePin(node)}
-          >
-            {node.data.pinned ? (
-              <PinOff className="size-4" />
-            ) : (
-              <Pin className="size-4" />
-            )}
-            {node.data.pinned
-              ? tr("folios.editor.action.unpin")
-              : tr("folios.editor.action.pin")}
-          </ContextMenuItem>
+          {!node.data.file && (
+            <ContextMenuItem
+              disabled={node.data.table === true}
+              onClick={() => props.commands.togglePin(node)}
+            >
+              {node.data.pinned ? (
+                <PinOff className="size-4" />
+              ) : (
+                <Pin className="size-4" />
+              )}
+              {node.data.pinned
+                ? tr("folios.editor.action.unpin")
+                : tr("folios.editor.action.pin")}
+            </ContextMenuItem>
+          )}
           {/* Unprotected folios only, and never the one open in the editor -
               both conditions are the file doc's, and neither is cosmetic. A
               protected row already shows the lock, and its reverse is the
               item that stays absent for the reason above. */}
           {node.data.kind === "folio" &&
             !node.data.table &&
+            !node.data.file &&
             node.id !== props.currentFolioId && (
               <ContextMenuItem
                 onClick={() => props.commands.beginEncrypt(node)}

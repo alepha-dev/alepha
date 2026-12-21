@@ -6,6 +6,7 @@ import { useState } from "react";
 import { cn } from "../core/utils.ts";
 import { MarkdownView } from "../markdown/MarkdownView.tsx";
 import { CodeMirrorEditor } from "./CodeMirrorEditor.tsx";
+import type { ImageUploadResult } from "./insertAtCursor.ts";
 import { MarkdownFormatToolbar } from "./MarkdownFormatToolbar.tsx";
 import { MarkdownSelectionToolbar } from "./MarkdownSelectionToolbar.tsx";
 import { MarkdownToolbarBand } from "./MarkdownToolbarBand.tsx";
@@ -33,9 +34,10 @@ export interface MarkdownEditorInnerProps {
    */
   mode?: MarkdownEditorMode;
   /**
-   * Uploads a pasted or dropped image and resolves to the reference to embed.
+   * Uploads a pasted or dropped image and resolves to the reference to embed,
+   * or to the whole markdown to insert.
    */
-  imageUploadHandler?: (file: File) => Promise<string>;
+  imageUploadHandler?: (file: File) => Promise<ImageUploadResult>;
   /**
    * CodeMirror completion sources plugged into autocompletion when non-empty.
    */

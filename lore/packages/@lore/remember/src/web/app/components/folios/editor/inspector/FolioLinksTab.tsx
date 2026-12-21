@@ -14,6 +14,7 @@ import type {
   FolioLinks,
   FolioResource,
 } from "../../../../../../api/schemas/folioResourceSchema.ts";
+import FolioAttachments from "./FolioAttachments.tsx";
 
 export interface FolioLinksTabProps {
   /**
@@ -30,6 +31,11 @@ export interface FolioLinksTabProps {
    * `projectFoliosFolio.head()` already casts around.
    */
   folio?: FolioResource;
+  /**
+   * A protected folio's files are not renamed or deleted here.
+   */
+  protectedFolio?: boolean;
+  onAttachmentRenamed?: (from: string, to: string) => void;
 }
 
 type Ref = FolioLinks["outbound"][number] | FolioLinks["inbound"][number];
@@ -61,11 +67,23 @@ const FolioLinksTab = (props: FolioLinksTabProps): ReactElement => {
   const inbound = links?.inbound ?? [];
   const outbound = links?.outbound ?? [];
 
+  const attachments = props.folio && (
+    <FolioAttachments
+      folioId={props.folio.id}
+      projectId={props.folio.projectId}
+      disabled={props.protectedFolio}
+      onRenamed={props.onAttachmentRenamed}
+    />
+  );
+
   if (inbound.length === 0 && outbound.length === 0) {
     return (
-      <p className="text-muted-foreground px-3 py-4 text-center text-xs italic">
-        {tr("folios.editor.inspector.no-links")}
-      </p>
+      <div className="flex flex-col">
+        <p className="text-muted-foreground px-3 py-4 text-center text-xs italic">
+          {tr("folios.editor.inspector.no-links")}
+        </p>
+        {attachments}
+      </div>
     );
   }
 
@@ -183,6 +201,7 @@ const FolioLinksTab = (props: FolioLinksTabProps): ReactElement => {
           {renderRefs(outbound)}
         </section>
       )}
+      {attachments}
     </div>
   );
 };

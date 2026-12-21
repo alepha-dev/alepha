@@ -213,7 +213,7 @@ describe("Lore MCP: folio attachments", () => {
 
     // A protected folio's `content` is a client-side encryption envelope the
     // server cannot read. The editor hides its upload handler for exactly
-    // that reason (`useFolioImageUpload` returns undefined), and a rename
+    // that reason (`useFolioElementImageUpload` returns undefined), and a rename
     // there cannot repoint the `assets/` references either. Neither MCP nor
     // the CLI is the door around it - the CLI repeats this refusal rather
     // than relying on it, and `AttachmentUploader.spec.ts` pins that.

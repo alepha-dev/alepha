@@ -120,6 +120,9 @@ export class FolioAttachmentService {
         sha256: file.checksum,
         originalName: file.originalName,
         tags: file.tags,
+        addedBy: file.creator
+          ? { userId: file.creator, name: file.creatorName }
+          : undefined,
       });
     }
     return hydrated;
@@ -263,7 +266,7 @@ export class FolioAttachmentService {
    * name.
    *
    * The cost of addressing attachments by name rather than by id (which is
-   * what makes an export portable — see `useFolioImageUpload`): a rename
+   * what makes an export portable): a rename
    * that skipped this would leave every embed in the document resolving to
    * nothing, silently, with the image still present in the panel.
    *

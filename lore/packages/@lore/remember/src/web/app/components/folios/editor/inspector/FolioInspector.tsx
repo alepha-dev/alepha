@@ -4,13 +4,13 @@ import { PanelRightClose } from "lucide-react";
 import type { ReactElement } from "react";
 
 import type { FolioResource as Folio } from "../../../../../../api/schemas/folioResourceSchema.ts";
-import FolioAttachmentsTab from "./FolioAttachmentsTab.tsx";
 import FolioHistoryTab from "./FolioHistoryTab.tsx";
+import FolioInfoTab from "./FolioInfoTab.tsx";
 import FolioLinksTab from "./FolioLinksTab.tsx";
 import FolioOutlineTab from "./FolioOutlineTab.tsx";
 import FolioPinnedBudget from "./FolioPinnedBudget.tsx";
 
-export type FolioInspectorTab = "outline" | "history" | "links" | "attachments";
+export type FolioInspectorTab = "outline" | "info" | "history" | "links";
 
 export interface FolioInspectorProps {
   /**
@@ -53,7 +53,7 @@ export interface FolioInspectorProps {
    */
   onReverted: (folio: Folio) => Promise<void>;
   /**
-   * An attachment was renamed: see `FolioAttachmentsTabProps.onRenamed`.
+   * An attachment was renamed: see `FolioAttachmentsProps.onRenamed`.
    */
   onAttachmentRenamed?: (from: string, to: string) => void;
   /**
@@ -62,10 +62,8 @@ export interface FolioInspectorProps {
    */
   contentElement: HTMLElement | null;
   /**
-   * True while the open folio is end-to-end encrypted. The Attachments tab
-   * refuses uploads then — plaintext bytes must not sit beside encrypted
-   * content, the same rule `useFolioImageUpload` enforces for the editor's
-   * own image button.
+   * True while the open folio is end-to-end encrypted. Its files are
+   * then neither renamed nor deleted: the text naming them is ciphertext.
    */
   protectedFolio?: boolean;
 }
@@ -75,14 +73,14 @@ export interface FolioInspectorProps {
 // job is dense text.
 const TABS: { id: FolioInspectorTab; labelKey: string }[] = [
   { id: "outline", labelKey: "folios.editor.inspector.outline" },
+  { id: "info", labelKey: "folios.editor.inspector.info" },
   { id: "history", labelKey: "folios.editor.inspector.history" },
   { id: "links", labelKey: "folios.editor.inspector.links" },
-  { id: "attachments", labelKey: "folios.editor.inspector.attachments" },
 ];
 
 /**
- * The right-hand inspector: a 320px pane with three tabs (Outline /
- * History / Links) and a pinned-context budget footer shown only for
+ * The right-hand inspector: a 320px pane with three tabs (Outline for a
+ * text, Info for a file / History / Links) and a pinned-context budget footer shown only for
  * pinned folios. Mounted from `FolioWorkspaceContent.tsx`, inside the page
  * that remounts per folio, unlike the tree pane, because every tab here needs
  * something that lives in that subtree (the draft's live content,
@@ -93,11 +91,18 @@ const TABS: { id: FolioInspectorTab; labelKey: string }[] = [
  */
 const FolioInspector = (props: FolioInspectorProps): ReactElement => {
   const { tr } = useI18n();
-  // A table has no headings, so no Outline (#E144): it opens on History.
-  const isTable = !!props.folio && props.folio.type !== "text";
-  const tabs = isTable ? TABS.filter((t) => t.id !== "outline") : TABS;
+  // The first tab says what the folio is made of: a text's headings, a
+  // file's facts. A table has neither (#E144) and opens on History.
+  const type = props.folio?.type ?? "text";
+  const first: FolioInspectorTab | undefined =
+    type === "text" ? "outline" : type === "file" ? "info" : undefined;
+  const tabs = TABS.filter(
+    (t) => t.id === first || t.id === "history" || t.id === "links",
+  );
   const tab: FolioInspectorTab =
-    isTable && props.tab === "outline" ? "history" : props.tab;
+    props.tab === "outline" || props.tab === "info"
+      ? (first ?? "history")
+      : props.tab;
 
   return (
     <div
@@ -147,6 +152,11 @@ const FolioInspector = (props: FolioInspectorProps): ReactElement => {
             contentElement={props.contentElement}
           />
         </div>
+        {props.folio && first === "info" && (
+          <div className={tab === "info" ? undefined : "hidden"}>
+            <FolioInfoTab folio={props.folio} />
+          </div>
+        )}
         <div className={tab === "history" ? undefined : "hidden"}>
           {props.folio ? (
             <FolioHistoryTab
@@ -162,14 +172,10 @@ const FolioInspector = (props: FolioInspectorProps): ReactElement => {
           )}
         </div>
         <div className={tab === "links" ? undefined : "hidden"}>
-          <FolioLinksTab folio={props.folio} />
-        </div>
-        <div className={tab === "attachments" ? undefined : "hidden"}>
-          <FolioAttachmentsTab
-            folioId={props.folio?.id}
-            projectId={props.folio?.projectId}
-            disabled={props.protectedFolio}
-            onRenamed={props.onAttachmentRenamed}
+          <FolioLinksTab
+            folio={props.folio}
+            protectedFolio={props.protectedFolio}
+            onAttachmentRenamed={props.onAttachmentRenamed}
           />
         </div>
       </PaneTabsPanel>

@@ -234,7 +234,7 @@ export const useFolioActions = (
         });
     setCurrentContent(contentToSend);
     let nextFolios = folio
-      ? folios.map((f) => (f.id === saved.id ? (saved as Folio) : f))
+      ? folios.map((f) => (f.id === saved.id ? { ...f, ...saved } : f))
       : [saved as Folio, ...folios];
     setFolios(nextFolios);
     input.draft.markSaved(saved.updatedAt, values, saved.revisionsChanged);
@@ -448,7 +448,7 @@ export const useFolioActions = (
           body: { directoryId },
         });
         setFolios(
-          folios.map((f) => (f.id === updated.id ? (updated as Folio) : f)),
+          folios.map((f) => (f.id === updated.id ? { ...f, ...updated } : f)),
         );
         setCurrentDirectoryId(directoryId ?? undefined);
         setMoveDialogOpen(false);
@@ -538,6 +538,7 @@ export const useFolioActions = (
     locked,
     isNew: !input.folio,
     isTable: isRowsFolio(input.folio?.type),
+    isFile: input.folio?.type === "file",
     dirty: input.draft.dirty,
     isProtected,
     isPinned,

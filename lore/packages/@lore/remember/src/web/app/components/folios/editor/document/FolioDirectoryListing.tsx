@@ -9,17 +9,15 @@ import {
   ChevronRight,
   CornerLeftUp,
   FilePlus,
-  FileText,
-  Table2,
-  CalendarDays,
   FolderPlus,
-  Lock,
   Pin,
 } from "lucide-react";
 import { type ReactElement, useMemo, useState } from "react";
 
 import { projectDirectoriesAtom } from "../../../../atoms/projectDirectoriesAtom.ts";
 import { userFoliosAtom } from "../../../../atoms/userFoliosAtom.ts";
+import FolioIcon from "../../FolioIcon.tsx";
+import { folioIconKind } from "../../folioIconKind.ts";
 import FolioTreeDirectoryIcon from "../tree/FolioTreeDirectoryIcon.tsx";
 
 export interface FolioDirectoryListingProps {
@@ -260,13 +258,6 @@ const FolioDirectoryListing = (
         })}
 
         {childFolios.map((f) => {
-          const Icon = f.protected
-            ? Lock
-            : f.type === "calendar"
-              ? CalendarDays
-              : f.type === "table"
-                ? Table2
-                : FileText;
           const updated = dateTime.of(f.updatedAt);
           return (
             <Link
@@ -277,7 +268,7 @@ const FolioDirectoryListing = (
               className={`${rowClass} text-sm`}
             >
               <span className="flex min-w-0 items-center gap-3">
-                <Icon className="size-3.5 shrink-0 text-[var(--folio-tree-folio)]" />
+                <FolioIcon kind={folioIconKind(f)} />
                 <span className="flex min-w-0 flex-col">
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span className="truncate">{f.title}</span>

@@ -12,6 +12,7 @@ const isTextOrMarkdownFile = (file: File): boolean =>
 export interface ClassifiedFolioDrop {
   csvFile?: File;
   textFiles: File[];
+  otherFiles: File[];
 }
 
 /**
@@ -19,21 +20,24 @@ export interface ClassifiedFolioDrop {
  * - `.csv` → table folio import dialog
  * - `.txt`, `.md`, `.markdown` (or extensionless `text/plain` / `text/markdown`)
  *   → text folio creation
- * - anything else → silently ignored
+ * - anything else, a second `.csv` included → a file folio (#Q5962)
  */
 export const classifyDroppedFolioFiles = (
   files: File[],
 ): ClassifiedFolioDrop => {
   let csvFile: File | undefined;
   const textFiles: File[] = [];
+  const otherFiles: File[] = [];
   for (const file of files) {
-    if (isCsvFile(file)) {
-      csvFile ??= file;
+    if (isCsvFile(file) && !csvFile) {
+      csvFile = file;
     } else if (isTextOrMarkdownFile(file)) {
       textFiles.push(file);
+    } else {
+      otherFiles.push(file);
     }
   }
-  return { csvFile, textFiles };
+  return { csvFile, textFiles, otherFiles };
 };
 
 /**

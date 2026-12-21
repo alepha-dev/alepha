@@ -89,6 +89,9 @@ const FolioMenubar = (props: FolioMenubarProps): ReactElement => {
     if (item.id === "folio.export" && props.state.isTable) {
       return "folios.editor.action.export-csv";
     }
+    if (item.id === "folio.export" && props.state.isFile) {
+      return "folios.file.download";
+    }
     if (!item.alternateLabelKey) return item.labelKey;
     if (item.id === "folio.keep" && props.state.isNew) {
       return item.alternateLabelKey;

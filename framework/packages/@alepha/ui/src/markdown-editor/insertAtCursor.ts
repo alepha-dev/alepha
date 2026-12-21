@@ -34,3 +34,18 @@ export const insertAtCursor = (view: EditorView, text: string): void => {
  */
 export const imageMarkdown = (name: string, reference: string): string =>
   `![${name.replace(/[[\]()]/g, "")}](${reference})`;
+
+/**
+ * What an upload answers: a reference, inserted as `![name](reference)`, or
+ * the whole markdown to insert when the text names a file another way.
+ */
+export type ImageUploadResult = string | { markdown: string };
+
+/**
+ * The markdown an upload's answer is inserted as.
+ */
+export const uploadMarkdown = (
+  name: string,
+  result: ImageUploadResult,
+): string =>
+  typeof result === "string" ? imageMarkdown(name, result) : result.markdown;

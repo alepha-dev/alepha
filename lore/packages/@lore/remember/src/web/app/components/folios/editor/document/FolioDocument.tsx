@@ -20,6 +20,7 @@ import FolioMenubar from "../menubar/FolioMenubar.tsx";
 import { useFolioShortcuts } from "../menubar/useFolioShortcuts.ts";
 import type { UseFolioActionsResult } from "../useFolioActions.ts";
 import type { FolioDraft } from "../useFolioDraft.ts";
+import FolioFileDocument from "./FolioFileDocument.tsx";
 import FolioLockedPanel from "./FolioLockedPanel.tsx";
 import FolioMoveDialog from "./FolioMoveDialog.tsx";
 import FolioSummaryDialog from "./FolioSummaryDialog.tsx";
@@ -199,7 +200,7 @@ const FolioDocument = (props: FolioDocumentProps): ReactElement => {
       data-slot="folio-document"
       data-text-size={textSize.level}
       className={
-        props.folio && isRowsFolio(props.folio.type)
+        props.folio && props.folio.type !== "text"
           ? "flex h-full min-h-0 flex-col gap-0"
           : "flex flex-col gap-0"
       }
@@ -239,6 +240,12 @@ const FolioDocument = (props: FolioDocumentProps): ReactElement => {
             onCommands={props.onTableCommands}
           />
         </Suspense>
+      ) : props.folio?.type === "file" ? (
+        props.folio.metadata?.file && (
+          <div className="min-h-0 flex-1">
+            <FolioFileDocument file={props.folio.metadata.file} />
+          </div>
+        )
       ) : (
         // Both (#Q3653) doubles the measure: an editor and its preview, each
         // at the reading width.

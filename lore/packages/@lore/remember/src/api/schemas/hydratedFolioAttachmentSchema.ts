@@ -22,6 +22,12 @@ export const hydratedFolioAttachmentSchema = z.object({
   sha256: z.string().optional(),
   originalName: z.string().optional(),
   tags: z.array(z.string()).optional(),
+  /**
+   * Who uploaded it.
+   */
+  addedBy: z
+    .object({ userId: z.uuid(), name: z.string().optional() })
+    .optional(),
 });
 
 export type HydratedFolioAttachment = Infer<

@@ -527,6 +527,19 @@ const NOT_FOR_TABLE = new Map<FolioActionId, string>([
 ]);
 
 /**
+ * Actions a file folio has no use for (#Q5962): there is no text in it to
+ * write, search, pin for agents or encrypt, and a copy of a file is the
+ * file again.
+ */
+const NOT_FOR_FILE = new Set<FolioActionId>([
+  "folio.duplicate",
+  "folio.pin",
+  "folio.encrypt",
+  "folio.addToDashboard",
+  "edit.find",
+]);
+
+/**
  * Why an action is unavailable, as an i18n key, when the reason is worth
  * saying (a table cannot be pinned or encrypted); `undefined` otherwise.
  */
@@ -613,6 +626,10 @@ export interface FolioActionState {
    * their reason ({@link folioActionDisabledReason}).
    */
   isTable?: boolean;
+  /**
+   * The folio is a file (#Q5962): see {@link NOT_FOR_FILE}.
+   */
+  isFile?: boolean;
 }
 
 export const isFolioActionEnabled = (
@@ -627,7 +644,11 @@ export const isFolioActionEnabled = (
   if (state.readOnly && NEEDS_WRITE.has(id)) return false;
   if (state.isTable && NOT_FOR_TABLE.has(id)) return false;
   if (state.isProtected && id === "folio.addToDashboard") return false;
-  if (state.isTable && (NEEDS_EDIT_MODE.has(id) || MARKDOWN_ONLY.has(id))) {
+  if (state.isFile && NOT_FOR_FILE.has(id)) return false;
+  if (
+    (state.isTable || state.isFile) &&
+    (NEEDS_EDIT_MODE.has(id) || MARKDOWN_ONLY.has(id))
+  ) {
     return false;
   }
   if (!state.isTable && ONLY_FOR_TABLE.has(id)) return false;

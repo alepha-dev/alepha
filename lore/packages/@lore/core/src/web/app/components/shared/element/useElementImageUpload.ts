@@ -1,3 +1,4 @@
+import type { ImageUploadResult } from "@alepha/ui/markdown-editor";
 import { useInject } from "alepha/react";
 
 import { ElementReferenceRegistry } from "../../../registries/ElementReferenceRegistry.ts";
@@ -16,7 +17,7 @@ import type { ElementRef } from "./elementRef.ts";
 export const useElementImageUpload = (
   element: ElementRef,
   enabled = true,
-): ((file: File) => Promise<string>) | undefined => {
+): ((file: File) => Promise<ImageUploadResult>) | undefined => {
   const registry = useInject(ElementReferenceRegistry);
 
   // One hook per registered kind with an attachment store, each answering

@@ -1,4 +1,4 @@
-import { DialogProvider } from "@alepha/ui";
+import { DialogProvider, Toaster } from "@alepha/ui";
 import { I18n, MemberFeedHub, PublicUrl } from "@lore/core/web";
 import {
   act,
@@ -14,7 +14,7 @@ import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { $page, AlephaReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { projectDirectoriesAtom } from "../../../../atoms/projectDirectoriesAtom.ts";
 import { userFoliosAtom } from "../../../../atoms/userFoliosAtom.ts";
@@ -125,6 +125,7 @@ describe("FolioTree", () => {
   });
 
   afterEach(async () => {
+    vi.unstubAllGlobals();
     await alepha?.stop();
     alepha = undefined;
     calls.length = 0;
@@ -159,6 +160,7 @@ describe("FolioTree", () => {
     render(
       <AlephaContext.Provider value={alepha!}>
         <DialogProvider>
+          <Toaster />
           <FolioTree
             projectId={1}
             projectSlug="alepha"
@@ -382,7 +384,7 @@ describe("FolioTree", () => {
       ).toBeUndefined();
     });
 
-    it("holds the header's three verbs, and none that need a row", async () => {
+    it("holds the header's verbs, and none that need a row", async () => {
       const view = await mount();
 
       await act(async () => {
@@ -397,6 +399,7 @@ describe("FolioTree", () => {
           .filter((text) => text?.startsWith("New ")),
       ).toEqual(["New doc", "New table", "New calendar", "New directory"]);
       expect(screen.getByText("New directory")).toBeTruthy();
+      expect(screen.getByText("Upload files")).toBeTruthy();
       expect(screen.getByText("Refresh the tree")).toBeTruthy();
       // Open, rename and delete are all questions about a row, and there is
       // no row here.
@@ -1092,30 +1095,93 @@ describe("FolioTree", () => {
       expect(calls.filter((c) => c.name === "create")).toHaveLength(0);
     });
 
-    it("silently ignores unsupported file types", async () => {
+    it("files any other kind of file as a folio of its own, in the directory it is dropped on", async () => {
+      const fetch = vi.fn(async (_url: string, _init: RequestInit) =>
+        Response.json({ id: "66666666-6666-4666-8666-666666666666" }),
+      );
+      vi.stubGlobal("fetch", fetch);
       await mount();
-      const pdf = new File(["%PDF"], "manual.pdf", {
-        type: "application/pdf",
-      });
-      const png = new File(["png"], "diagram.png", { type: "image/png" });
-      const jsonWithTextMime = new File(['{"a":1}'], "config.json", {
-        type: "text/plain",
-      });
-      const dotfileWithTextMime = new File(["SECRET=1"], ".env", {
-        type: "text/plain",
-      });
 
       await act(async () => {
         dispatchFileEvent(rowFor("Framework"), "drop", [
-          pdf,
-          png,
-          jsonWithTextMime,
-          dotfileWithTextMime,
+          new File(["%PDF"], "manual.pdf", { type: "application/pdf" }),
+          new File(['{"a":1}'], "config.json", { type: "text/plain" }),
         ]);
       });
 
+      await waitFor(() => {
+        expect(
+          calls.filter((c) => c.name === "create").map((c) => c.input.body),
+        ).toEqual([
+          {
+            projectId: 1,
+            title: "manual.pdf",
+            type: "file",
+            fileId: "66666666-6666-4666-8666-666666666666",
+            directoryId: DIR_A,
+          },
+          {
+            projectId: 1,
+            title: "config.json",
+            type: "file",
+            fileId: "66666666-6666-4666-8666-666666666666",
+            directoryId: DIR_A,
+          },
+        ]);
+      });
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(fetch.mock.calls[0]![0]).toBe("/api/files?bucket=archive-blobs");
+    });
+
+    it("says why a file is refused, and files nothing", async () => {
+      const fetch = vi.fn();
+      vi.stubGlobal("fetch", fetch);
+      await mount();
+      const file = new File(["x"], "codes.docx");
+      Object.defineProperty(file, "size", { value: 14 * 1024 * 1024 });
+
+      await act(async () => {
+        dispatchFileEvent(rowFor("Framework"), "drop", [file]);
+      });
+
+      expect(
+        await screen.findByText(
+          "codes.docx is 14.0 MB; files are limited to 10 MB",
+        ),
+      ).toBeTruthy();
+      expect(fetch).not.toHaveBeenCalled();
       expect(calls.filter((c) => c.name === "create")).toHaveLength(0);
-      expect(screen.queryByText("Import a CSV as a table")).toBeNull();
+    });
+
+    it("offers a file neither Duplicate, Pin nor Encrypt, and draws it by its kind", async () => {
+      await mount();
+      act(() => {
+        alepha!.store.set(userFoliosAtom, [
+          {
+            ...folioOf("77777777-7777-4777-8777-777777777777", "shot.png"),
+            type: "file" as const,
+            file: {
+              id: "66666666-6666-4666-8666-666666666666",
+              name: "shot.png",
+              mimeType: "image/png",
+              size: 1,
+            },
+          },
+        ]);
+      });
+      const row = (await screen.findByText("shot.png")).closest(
+        '[data-slot="tree-view-row"]',
+      )!;
+      expect(row.querySelector('[data-kind="image"]')).toBeTruthy();
+
+      await act(async () => {
+        fireEvent.contextMenu(row);
+      });
+
+      expect(await screen.findByText("Rename")).toBeTruthy();
+      expect(screen.queryByText("Duplicate")).toBeNull();
+      expect(screen.queryByText("Pin")).toBeNull();
+      expect(screen.queryByText("Encrypt")).toBeNull();
     });
 
     it("refuses drops for read-only viewers", async () => {

@@ -1,4 +1,4 @@
-import { useDialog } from "@alepha/ui";
+import { useDialog, useToast } from "@alepha/ui";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -6,6 +6,7 @@ import { useRouter } from "alepha/react/router";
 import type { DirectoryController } from "../../../../../../api/controllers/DirectoryController.ts";
 import type { FolioController } from "../../../../../../api/controllers/FolioController.ts";
 import type { FolioTreeEntry } from "../../../../../../api/schemas/folioTreeEntrySchema.ts";
+import { useFolioUpload } from "../../useFolioUpload.ts";
 import { folioTitleFromFileName } from "./folioDropFiles.ts";
 import type { FolioTreeNode } from "./folioTree.ts";
 import type { FolioTreeDirectoryItem } from "./useFolioTreeMove.ts";
@@ -30,6 +31,8 @@ export const useFolioTreeMutations = (input: UseFolioTreeMutationsInput) => {
   const { tr } = useI18n();
   const router = useRouter();
   const dialog = useDialog();
+  const toast = useToast();
+  const uploadFile = useFolioUpload();
   const folioApi = useClient<FolioController>();
   const directoryApi = useClient<DirectoryController>();
 
@@ -150,6 +153,76 @@ export const useFolioTreeMutations = (input: UseFolioTreeMutationsInput) => {
     parentId?: string,
   ): Promise<void> => {
     await importTextFilesAction.run(files, parentId);
+  };
+
+  /**
+   * One after another, each its own folio: what was placed before a refusal
+   * stays placed.
+   */
+  const uploadFilesAction = useAction<[File[], string | undefined], void>(
+    {
+      handler: async (_ctx, files: File[], directoryId?: string) => {
+        const placed: FolioTreeEntry[] = [];
+        const progress = toast.show(
+          files.length === 1
+            ? tr("folios.upload.pending", { args: [files[0].name] })
+            : tr("folios.upload.pending-many", {
+                args: [String(files.length)],
+              }),
+          "info",
+          { duration: 60_000 },
+        );
+        try {
+          for (const file of files) {
+            placed.push(await uploadFile({ file, projectId, directoryId }));
+          }
+        } finally {
+          toast.dismiss(progress);
+          if (placed.length > 0) {
+            setFolios([...placed.toReversed(), ...folios]);
+            expandOne(directoryId);
+          }
+        }
+        const last = placed.at(-1);
+        if (!last) return;
+        await router.push(
+          router.path("projectFoliosFolio", {
+            params: { projectSlug, shortId: last.shortId },
+          }),
+        );
+      },
+      invalidates: [["folioTree", projectId]],
+      onError: async (error) => {
+        await dialog.alert({
+          title: tr("folios.upload.failed-title"),
+          description: error.message,
+        });
+      },
+    },
+    [
+      folios,
+      setFolios,
+      uploadFile,
+      projectId,
+      projectSlug,
+      router,
+      tr,
+      expandOne,
+      toast,
+      dialog,
+    ],
+  );
+
+  const uploadFiles = async (
+    files: File[],
+    directoryId?: string,
+  ): Promise<void> => {
+    // A second batch while one is sent is dropped by `run()`: say so.
+    if (uploadFilesAction.loading) {
+      toast.show(tr("folios.upload.busy"), "warning");
+      return;
+    }
+    await uploadFilesAction.run(files, directoryId);
   };
 
   const createDirectoryAction = useAction<[string | undefined], void>(
@@ -338,6 +411,7 @@ export const useFolioTreeMutations = (input: UseFolioTreeMutationsInput) => {
     createTable,
     createCalendar,
     importTextFiles,
+    uploadFiles,
     createDirectory,
     remove,
     duplicate,

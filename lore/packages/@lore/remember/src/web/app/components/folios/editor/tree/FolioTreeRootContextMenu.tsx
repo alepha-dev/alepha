@@ -6,7 +6,13 @@ import {
   ContextMenuTrigger,
 } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
-import { CalendarDays, FilePlus, FolderPlus, Table2 } from "lucide-react";
+import {
+  CalendarDays,
+  FilePlus,
+  FolderPlus,
+  Table2,
+  Upload,
+} from "lucide-react";
 import type { ReactElement } from "react";
 
 import FolioTreeRefreshMenuItem from "./FolioTreeRefreshMenuItem.tsx";
@@ -14,6 +20,10 @@ import type { FolioTreeCommands } from "./useFolioTreeModel.ts";
 
 export interface FolioTreeRootContextMenuProps {
   commands: FolioTreeCommands;
+  /**
+   * Files what the picker answers, at the root.
+   */
+  onUpload: () => void;
 }
 
 /**
@@ -42,8 +52,8 @@ export interface FolioTreeRootContextMenuProps {
  * reason. Empty space belongs to no directory, and inheriting the last
  * selection would file a folio somewhere the click never named.
  *
- * Three items and no more: the two creates and Refresh (#Q3120), the header's
- * three buttons. Open, rename and delete are all questions about a row, and
+ * The creates, Upload files (#Q5962) and Refresh (#Q3120), the header's own
+ * verbs, and no more. Open, rename and delete are all questions about a row, and
  * there is no row here.
  *
  * Mounted only under `canWrite` by the caller, the same permission behind
@@ -74,6 +84,10 @@ const FolioTreeRootContextMenu = (
         <ContextMenuItem onClick={() => props.commands.createCalendar()}>
           <CalendarDays className="size-4" />
           {tr("folios.editor.tree.new-calendar")}
+        </ContextMenuItem>
+        <ContextMenuItem onClick={() => props.onUpload()}>
+          <Upload className="size-4" />
+          {tr("folios.editor.tree.upload")}
         </ContextMenuItem>
         <ContextMenuItem onClick={() => props.commands.createDirectory()}>
           <FolderPlus className="size-4" />

@@ -1,3 +1,4 @@
+import type { ImageUploadResult } from "@alepha/ui/markdown-editor";
 import { $inject, AlephaError } from "alepha";
 import type { ComponentType } from "react";
 
@@ -130,7 +131,7 @@ export interface ElementReferenceKind extends ElementReferenceLinks {
   useImageUpload?: (
     element: ElementRef,
     enabled: boolean,
-  ) => ((file: File) => Promise<string>) | undefined;
+  ) => ((file: File) => Promise<ImageUploadResult>) | undefined;
 }
 
 export interface ElementReferenceSet {

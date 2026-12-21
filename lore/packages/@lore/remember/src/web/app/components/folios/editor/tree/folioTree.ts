@@ -7,6 +7,10 @@ import {
   type TreeRow,
 } from "@alepha/ui/tree";
 
+import type { FolioFile } from "../../../../../../api/schemas/folioFileSchema.ts";
+import type { FolioType } from "../../../../../../api/schemas/folioTypeSchema.ts";
+import { type FolioIconKind, folioIconKind } from "../../folioIconKind.ts";
+
 /**
  * Lore's adapter over the shared tree model in `@alepha/ui`. The algorithms
  * (cycle breaking, flattening, drop resolution) live there; this file is the
@@ -38,6 +42,14 @@ export interface FolioTreeData {
    * drawn with a calendar icon.
    */
   calendar?: boolean;
+  /**
+   * A file folio (#Q5962): nothing in it to duplicate, pin or encrypt.
+   */
+  file?: boolean;
+  /**
+   * What a folio is drawn as. Absent on a directory, which has its own icon.
+   */
+  icon?: FolioIconKind;
 }
 
 /**
@@ -70,7 +82,8 @@ interface BuildFolioTreeInput {
     directoryId?: string;
     pinned?: boolean;
     protected?: boolean;
-    type?: "text" | "table" | "calendar" | "file";
+    type?: FolioType;
+    file?: FolioFile;
   }[];
 }
 
@@ -103,6 +116,8 @@ export const buildFolioTree = (input: BuildFolioTreeInput): FolioTreeNode[] => {
         pinned: f.pinned,
         ...(f.type === "table" || f.type === "calendar" ? { table: true } : {}),
         ...(f.type === "calendar" ? { calendar: true } : {}),
+        ...(f.type === "file" ? { file: true } : {}),
+        icon: folioIconKind(f),
       },
     })),
   ]) as FolioTreeNode[];

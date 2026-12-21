@@ -19,7 +19,10 @@ import {
 } from "../../../../../schemas/folioMarkdownExport.ts";
 import { folioZipEntries } from "../../../../../schemas/folioZipExport.ts";
 import { currentFolioAttachmentsAtom } from "../../../atoms/currentFolioAttachmentsAtom.ts";
-import { triggerFolioDownload } from "./document/triggerFolioDownload.ts";
+import {
+  triggerFolioDownload,
+  triggerFolioLink,
+} from "./document/triggerFolioDownload.ts";
 import type { FolioDraft } from "./useFolioDraft.ts";
 
 export interface UseFolioExportInput {
@@ -107,6 +110,11 @@ export const useFolioExport = (input: UseFolioExportInput) => {
 
   const exportFolio = (): void => {
     if (!folio) return;
+    const file = folio.metadata?.file;
+    if (file) {
+      triggerFolioLink(`/api/files/${file.id}`, file.name);
+      return;
+    }
     if (isRowsFolio(folio.type)) {
       void exportTableAction.run();
       return;

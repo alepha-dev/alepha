@@ -18,6 +18,7 @@ import { FolioHistoryService } from "./services/FolioHistoryService.ts";
 import { FolioLinkResolver } from "./services/FolioLinkResolver.ts";
 import { FolioLive } from "./services/FolioLive.ts";
 import { FolioNameService } from "./services/FolioNameService.ts";
+import { FolioPreviewPolicy } from "./services/FolioPreviewPolicy.ts";
 import { FolioReadService } from "./services/FolioReadService.ts";
 import { FolioRecentlyDeleted } from "./services/FolioRecentlyDeleted.ts";
 import { FolioRevisionService } from "./services/FolioRevisionService.ts";
@@ -97,6 +98,8 @@ export const LoreRememberApi = $module({
     FolioResourceKind,
     DirectoryResourceKind,
     KnowledgeFileAccess,
+    // A page may frame the PDF it read (#Q5962); nothing injects it.
+    FolioPreviewPolicy,
     // Registers its project merge step (#Q2781); nothing injects it.
     KnowledgeProjectMerge,
     // The folio arg of the prompts registry (#Q4343); nothing injects it.

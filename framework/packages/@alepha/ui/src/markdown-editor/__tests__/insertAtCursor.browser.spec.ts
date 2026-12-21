@@ -1,7 +1,7 @@
 import { EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 
-import { buildInsertion } from "../insertAtCursor.ts";
+import { buildInsertion, uploadMarkdown } from "../insertAtCursor.ts";
 
 describe("buildInsertion", () => {
   it("inserts at the caret, not at the start of the document", () => {
@@ -48,5 +48,19 @@ describe("buildInsertion", () => {
 
     expect(next.doc.toString()).toBe("see: ![x](assets/x.webp)");
     expect(next.selection.main.anchor).toBe(24);
+  });
+});
+
+describe("uploadMarkdown", () => {
+  it("wraps a reference as an image", () => {
+    expect(uploadMarkdown("a (1).png", "assets/a.png")).toBe(
+      "![a 1.png](assets/a.png)",
+    );
+  });
+
+  it("inserts the markdown an upload answers as it is", () => {
+    expect(uploadMarkdown("a.png", { markdown: "![[#F12]]" })).toBe(
+      "![[#F12]]",
+    );
   });
 });
