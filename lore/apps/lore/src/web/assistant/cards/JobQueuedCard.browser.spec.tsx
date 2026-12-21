@@ -1,11 +1,12 @@
 import type { HostJobResource } from "@lore/core/schemas";
+import { HOST_JOB_CHANGED } from "@lore/core/schemas";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
-import { currentProjectAtom, I18n } from "@lore/core/web";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { currentProjectAtom, I18n, MemberFeedHub } from "@lore/core/web";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
-import { AlephaContext, AlephaReact } from "alepha/react";
+import { AlephaContext, AlephaReact, QueryCache } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { $page, AlephaReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
@@ -52,12 +53,19 @@ const machine = (over: Record<string, unknown> = {}) => ({
 
 let machines: unknown[] = [];
 let inFlight: HostJobResource[] = [];
+let calls = { machines: 0, jobs: 0 };
 
 class FakeLinkProvider extends LinkProvider {
   override client(): any {
     return virtualClientFake({
-      listMachines: async () => ({ items: machines }),
-      listProjectJobs: async () => ({ items: inFlight }),
+      listMachines: async () => {
+        calls.machines += 1;
+        return { items: machines };
+      },
+      listProjectJobs: async () => {
+        calls.jobs += 1;
+        return { items: inFlight };
+      },
     });
   }
 }
@@ -74,6 +82,7 @@ const boot = async () => {
     .with(AlephaReact)
     .with(AlephaReactI18n)
     .with(AlephaReactRouter)
+    .with(MemberFeedHub)
     .with(StubRoutes);
   alepha.inject(I18n);
   alepha.inject(AppI18n);
@@ -94,6 +103,7 @@ describe("JobQueuedCard (#Q5812)", () => {
   });
 
   afterEach(async () => {
+    calls = { machines: 0, jobs: 0 };
     cleanup();
     await alepha?.stop();
     alepha = undefined;
@@ -136,8 +146,10 @@ describe("JobQueuedCard (#Q5812)", () => {
         "2 of the project's jobs wait ahead of it.",
       ),
     );
+    // The fixture's time is fixed and the clock is not: under a minute (or
+    // ahead of the clock) reads "just now", later in minutes.
     expect(screen.getByTestId("job-queued-waited").textContent).toMatch(
-      /^queued \d+/,
+      /^queued (just now|\d+)/,
     );
     expect(screen.getByTestId("job-move")).toBeTruthy();
   });
@@ -180,6 +192,166 @@ describe("JobQueuedCard (#Q5812)", () => {
       expect(screen.getByTestId("job-queued-reason").textContent).toBe(
         "On server-1, which has a free slot: it starts in a moment.",
       ),
+    );
+  });
+  it("does not call a machine with no lanes, or none of the job's kind, free (#Q5827)", async () => {
+    const mine = job("job-1", "2026-12-21T10:00:00.000Z");
+    machines = [
+      machine({
+        summary: {
+          jobs: {
+            width: { write: 0, read: 2, chat: 4 },
+            running: { write: 0, read: 0, chat: 0 },
+            queued: 1,
+          },
+        },
+      }),
+    ];
+    inFlight = [mine];
+    alepha = await boot();
+    const view = render(
+      <AlephaContext.Provider value={alepha}>
+        <JobQueuedCard job={mine} />
+      </AlephaContext.Provider>,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("job-queued-reason").textContent).toBe(
+        "On server-1, which runs no write jobs: it cannot start there, move it to another machine.",
+      ),
+    );
+    view.unmount();
+    await alepha.stop();
+
+    // Runners that report no lanes at all.
+    machines = [machine({ summary: { jobs: null } })];
+    alepha = await boot();
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <JobQueuedCard job={mine} />
+      </AlephaContext.Provider>,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("job-queued-reason").textContent).toBe(
+        "On server-1, which runs no write jobs: it cannot start there, move it to another machine.",
+      ),
+    );
+  });
+
+  it("says nothing of a machine the list does not hold, and 'no machine' only for a job with none (#Q5827)", async () => {
+    const mine = job("job-1", "2026-12-21T10:00:00.000Z", { machineSlug: "" });
+    machines = [];
+    inFlight = [mine];
+    alepha = await boot();
+    const view = render(
+      <AlephaContext.Provider value={alepha}>
+        <JobQueuedCard job={mine} />
+      </AlephaContext.Provider>,
+    );
+    await waitFor(() => expect(calls.machines).toBe(1));
+    await act(async () => {});
+    expect(screen.queryByTestId("job-queued-reason")).toBeNull();
+    view.unmount();
+
+    const none = job("job-2", "2026-12-21T10:00:00.000Z", {
+      machineId: undefined,
+      machineSlug: undefined,
+    });
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <JobQueuedCard job={none} />
+      </AlephaContext.Provider>,
+    );
+    expect(screen.getByTestId("job-queued-reason").textContent).toBe(
+      "No machine takes it yet: it starts when one can run the project's jobs.",
+    );
+  });
+
+  it("reads the lane and the jobs ahead again on the project's job.changed frames (#Q5827)", async () => {
+    const mine = job("job-3", "2026-12-21T10:05:00.000Z");
+    machines = [machine()];
+    inFlight = [job("job-1", "2026-12-21T10:00:00.000Z"), mine];
+    alepha = await boot();
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <JobQueuedCard job={mine} />
+      </AlephaContext.Provider>,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("job-queued-ahead").textContent).toBe(
+        "1 of the project's jobs waits ahead of it.",
+      ),
+    );
+    const hub = alepha.inject(MemberFeedHub);
+
+    // Another project's job: nothing to read again.
+    await act(async () => {
+      hub.publish({
+        kind: HOST_JOB_CHANGED,
+        data: { projectId: 8, jobId: "elsewhere", status: "running" },
+      });
+    });
+    expect(calls).toEqual({ machines: 1, jobs: 1 });
+
+    // The job ahead started and the lane has room again.
+    machines = [
+      machine({
+        summary: {
+          jobs: {
+            width: { write: 2, read: 2, chat: 4 },
+            running: { write: 1, read: 0, chat: 0 },
+            queued: 1,
+          },
+        },
+      }),
+    ];
+    inFlight = [
+      job("job-1", "2026-12-21T10:00:00.000Z", { status: "running" }),
+      mine,
+    ];
+    await act(async () => {
+      hub.publish({
+        kind: HOST_JOB_CHANGED,
+        data: { projectId: 7, jobId: "job-1", status: "running" },
+      });
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("job-queued-reason").textContent).toBe(
+        "On server-1, which has a free slot: it starts in a moment.",
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.queryByTestId("job-queued-ahead")).toBeNull(),
+    );
+  });
+
+  it("reads 'just now' for its first minute, not '0m' (#Q5827)", async () => {
+    const mine = job("job-1", new Date().toISOString());
+    machines = [machine()];
+    inFlight = [mine];
+    alepha = await boot();
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <JobQueuedCard job={mine} />
+      </AlephaContext.Provider>,
+    );
+    expect(screen.getByTestId("job-queued-waited").textContent).toBe(
+      "queued just now",
+    );
+  });
+  it("has the page read its job again once its own read sees the job started, a frame lost (#Q5827)", async () => {
+    const mine = job("job-3", "2026-12-21T10:05:00.000Z");
+    machines = [machine()];
+    inFlight = [{ ...mine, status: "running" } as HostJobResource];
+    alepha = await boot();
+    const cache = alepha.inject(QueryCache);
+    cache.set(["job-session-host-job", "job-3"], mine);
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <JobQueuedCard job={mine} />
+      </AlephaContext.Provider>,
+    );
+    await waitFor(() =>
+      expect(cache.get(["job-session-host-job", "job-3"])).toBeUndefined(),
     );
   });
 });

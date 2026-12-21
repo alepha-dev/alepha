@@ -2,11 +2,14 @@ import type {
   HostJobController,
   ProjectMachineController,
 } from "@lore/core/api";
-import type { HostJobResource } from "@lore/core/schemas";
+import { HOST_JOB_CHANGED, type HostJobResource } from "@lore/core/schemas";
+import { MemberFeedHub, useMemberFeed } from "@lore/core/web";
 import { JobMoveMenu, laneOf } from "@lore/prompts/web";
-import { useClient, useQuery } from "alepha/react";
+import type { DurationLike } from "alepha/datetime";
+import { useClient, useInject, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Hourglass } from "lucide-react";
+import { useEffect } from "react";
 
 import { JobCardFormat } from "./JobCardFormat.ts";
 import { useElapsed } from "./useElapsed.ts";
@@ -23,12 +26,21 @@ export interface JobQueuedCardProps {
 }
 
 /**
+ * How often the card reads the machine and the jobs ahead again while the
+ * job waits, beside the project's `job.changed` frames: another project's
+ * job, or the machine going offline, sends this project no frame.
+ */
+const QUEUED_CARD_POLL: DurationLike = [30, "seconds"];
+
+/**
  * What a queued job's session shows in place of "Thinking…" (#Q5812): no
  * agent runs yet, the job waits for a slot. It names the machine and why it
- * waits (offline, its lane full, or a slot free and the job about to
- * start), how long it has waited, and how many of the project's jobs wait
- * ahead of it there, with Move to… where a move applies. It goes as soon as
- * the job runs.
+ * waits (offline, no lane for the job, its lane full, or a slot free and the
+ * job about to start), how long it has waited, and how many of the
+ * project's jobs wait ahead of it there, with Move to… where a move applies.
+ * Both reads refresh while the job waits (#Q5827), on the project's
+ * `job.changed` frames and a slow poll, and stop with the card, which goes
+ * as soon as the job runs.
  */
 const JobQueuedCard = (props: JobQueuedCardProps) => {
   const { tr } = useI18n();
@@ -36,23 +48,29 @@ const JobQueuedCard = (props: JobQueuedCardProps) => {
   const machinesApi = useClient<ProjectMachineController>();
   const jobsApi = useClient<HostJobController>();
   const lane = laneOf(job);
-
   // The same read as Move to…, so the menu opens on it.
+  const machinesKey = ["project-machines", job.projectId, "move"];
   const machines = useQuery(
     {
-      key: ["project-machines", job.projectId, "move"],
+      key: machinesKey,
       handler: () =>
         machinesApi.listMachines({ params: { projectId: job.projectId } }),
+      runEvery: QUEUED_CARD_POLL,
+      // A refresh keeps the reason on screen until its answer replaces it.
+      keepPreviousData: true,
       onError: () => {},
     },
     [machinesApi, job.projectId],
   );
   // The machine's jobs in flight that this project sees: those queued
   // before this one in its lane are ahead of it.
+  const aheadKey = ["job-queued-ahead", job.projectId, job.id, job.machineId];
   const inFlight = useQuery(
     {
       enabled: Boolean(job.machineId),
-      key: ["job-queued-ahead", job.id, job.machineId],
+      key: aheadKey,
+      runEvery: QUEUED_CARD_POLL,
+      keepPreviousData: true,
       handler: () =>
         jobsApi.listProjectJobs({
           params: { projectId: job.projectId },
@@ -67,30 +85,69 @@ const JobQueuedCard = (props: JobQueuedCardProps) => {
     [jobsApi, job.id, job.projectId, job.machineId, job.queuedAt],
   );
 
+  // Another of the project's jobs started, ended or moved: the lane and the
+  // queue ahead may have changed.
+  const hub = useInject(MemberFeedHub);
+  useMemberFeed<{ projectId?: number }>(
+    HOST_JOB_CHANGED,
+    (frame) => {
+      if (frame.projectId !== undefined && frame.projectId !== job.projectId) {
+        return;
+      }
+      hub.refresh(machinesKey);
+      hub.refresh(aheadKey);
+    },
+    () => {
+      hub.refresh(machinesKey);
+      hub.refresh(aheadKey);
+    },
+  );
+
+  const own = inFlight.data?.items.find((it) => it.id === job.id);
+  const ownStarted = own !== undefined && own.status !== "queued";
+  // The card's own read sees the job past `queued`, its frame lost: the
+  // page reads the job again (`AgentsPage`'s key), which takes the card
+  // away and its polls with it, so none outlives the wait.
+  useEffect(() => {
+    if (ownStarted) hub.refresh(["job-session-host-job", job.id]);
+  }, [ownStarted, hub, job.id]);
+
   const waitedMs = useElapsed(job.queuedAt, true, 30);
   const machine = machines.data?.items.find((it) => it.id === job.machineId);
   const slug = machine?.slug ?? job.machineSlug;
   const jobs = machine?.summary?.jobs;
-  const reason = !slug
+  const laneName =
+    lane === "write"
+      ? tr("assistant.card.queued.lane.write")
+      : lane === "chat"
+        ? tr("assistant.card.queued.lane.chat")
+        : tr("assistant.card.queued.lane.read");
+  // Nothing is said of a machine the list does not hold (its read failed,
+  // or it is not the project's to see): its state is unknown, and it is not
+  // "no machine".
+  const reason = !job.machineId
     ? tr("assistant.card.queued.noMachine")
-    : !machine
+    : !machine || !slug
       ? undefined
       : !machine.online
         ? tr("assistant.card.queued.offline", { args: [slug] })
-        : jobs && jobs.running[lane] >= Math.max(1, jobs.width[lane])
-          ? tr("assistant.card.queued.busy", {
-              args: [
-                slug,
-                lane === "write"
-                  ? tr("assistant.card.queued.lane.write")
-                  : lane === "chat"
-                    ? tr("assistant.card.queued.lane.chat")
-                    : tr("assistant.card.queued.lane.read"),
-                String(jobs.running[lane]),
-                String(jobs.width[lane]),
-              ],
-            })
-          : tr("assistant.card.queued.free", { args: [slug] });
+        : // A list read without the summary says nothing of the lanes.
+          !machine.summary
+          ? undefined
+          : // A machine whose runners report no lanes, or none of this
+            // kind, never starts the job: it is not "free".
+            !jobs || jobs.width[lane] <= 0
+            ? tr("assistant.card.queued.noLane", { args: [slug, laneName] })
+            : jobs.running[lane] >= jobs.width[lane]
+              ? tr("assistant.card.queued.busy", {
+                  args: [
+                    slug,
+                    laneName,
+                    String(jobs.running[lane]),
+                    String(jobs.width[lane]),
+                  ],
+                })
+              : tr("assistant.card.queued.free", { args: [slug] });
   const ahead = inFlight.data
     ? inFlight.data.items.filter(
         (it) =>
@@ -117,9 +174,11 @@ const JobQueuedCard = (props: JobQueuedCardProps) => {
             className="text-muted-foreground ms-auto shrink-0 tabular-nums"
             data-testid="job-queued-waited"
           >
-            {tr("assistant.card.queued.waited", {
-              args: [JobCardFormat.minutes(waitedMs)],
-            })}
+            {waitedMs < 60_000
+              ? tr("assistant.card.queued.waitedNow")
+              : tr("assistant.card.queued.waited", {
+                  args: [JobCardFormat.minutes(waitedMs)],
+                })}
           </span>
         )}
       </div>

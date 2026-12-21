@@ -166,12 +166,15 @@ export default {
   "assistant.card.command.showAll": "Show all",
   "assistant.card.queued.title": "Waiting for a slot",
   "assistant.card.queued.waited": "queued $1",
+  "assistant.card.queued.waitedNow": "queued just now",
   "assistant.card.queued.noMachine":
     "No machine takes it yet: it starts when one can run the project's jobs.",
   "assistant.card.queued.offline":
     "On $1, which is offline: it starts once the machine is back.",
   "assistant.card.queued.busy":
     "On $1, whose $2 lane is full ($3 of $4 running): it starts when one ends.",
+  "assistant.card.queued.noLane":
+    "On $1, which runs no $2 jobs: it cannot start there, move it to another machine.",
   "assistant.card.queued.free":
     "On $1, which has a free slot: it starts in a moment.",
   "assistant.card.queued.lane.write": "write",

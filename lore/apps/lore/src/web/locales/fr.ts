@@ -173,12 +173,15 @@ export default {
   "assistant.card.command.showAll": "Tout afficher",
   "assistant.card.queued.title": "En attente d'une place",
   "assistant.card.queued.waited": "en attente depuis $1",
+  "assistant.card.queued.waitedNow": "en attente depuis un instant",
   "assistant.card.queued.noMachine":
     "Aucune machine ne la prend encore : elle démarre dès qu'une machine peut lancer les tâches du projet.",
   "assistant.card.queued.offline":
     "Sur $1, hors ligne : elle démarre quand la machine revient.",
   "assistant.card.queued.busy":
     "Sur $1, dont la file $2 est pleine ($3 sur $4 en cours) : elle démarre quand l'une se termine.",
+  "assistant.card.queued.noLane":
+    "Sur $1, qui ne lance aucune tâche en $2 : elle ne peut pas y démarrer, déplacez-la sur une autre machine.",
   "assistant.card.queued.free":
     "Sur $1, qui a une place libre : elle démarre dans un instant.",
   "assistant.card.queued.lane.write": "écriture",
