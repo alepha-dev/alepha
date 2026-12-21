@@ -361,15 +361,17 @@ so. To give an instance a new key, or one you kept somewhere, see
 ## Host backups
 
 Bay can back up its own configuration and every secret on the host—encrypted
-to an [age](https://age-encryption.org/) public key (`age1...`) whose private
-identity never touches the server:
+to an [age](https://age-encryption.org/) public key whose private identity
+never touches the server. Both kinds of age key work: the post-quantum one
+(`age1pq1...`) that `age-keygen` makes by default since age 1.4, and the
+X25519 one (`age1...`) of `age-keygen -pq=false` or an older age:
 
 ```bash
 # On your workstation (store the private identity in your password manager):
 age-keygen -o bay-host.key
 
-# On the host (public key only):
-bay set apps:backup:hostRecipient age1...
+# On the host (public key only, the "Public key" line age-keygen printed):
+bay set apps:backup:hostRecipient age1pq1...
 bay host backup --now
 bay host backups
 ```

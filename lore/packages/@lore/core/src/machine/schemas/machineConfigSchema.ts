@@ -139,15 +139,17 @@ export const appsConfigSchema = z
           .regex(/^[0-9a-f]{64}$/i, "a 64-character hex signing key")
           .optional(),
         /**
-         * age public recipient (`age1...`) for encrypted host configuration
-         * and secret backups (`config.json`, `state.json`, apps' `.env`, stack
-         * directories, `ingress/`). Public key only; never a secret.
+         * age public recipient for encrypted host configuration and secret
+         * backups (`config.json`, `state.json`, apps' `.env`, stack
+         * directories, `ingress/`): an X25519 one (`age1...`) or a
+         * post-quantum hybrid one (`age1pq1...`, what `age-keygen` makes
+         * since age 1.4). Public key only; never a secret.
          */
         hostRecipient: z
           .string()
           .regex(
-            /^age1[023456789acdefghjklmnpqrstuvwxyz]{58,}$/,
-            "an age public recipient (age1...)",
+            /^age1(?:pq1)?[023456789acdefghjklmnpqrstuvwxyz]{58,}$/,
+            "an age public recipient (age1... or age1pq1...)",
           )
           .optional(),
         schedule: z.string().default("0 3 * * *"),

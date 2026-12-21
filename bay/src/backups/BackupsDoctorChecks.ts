@@ -144,7 +144,7 @@ export class BackupsDoctorChecks {
             return {
               status: "warn",
               detail:
-                "host backups are off: config.json, apps' .env and stack compose files exist only on this host (bay set apps:backup:hostRecipient age1...)",
+                "host backups are off: config.json, apps' .env and stack compose files exist only on this host (bay set apps:backup:hostRecipient age1pq1... or age1..., the public key age-keygen prints)",
             };
           }
           let last = this.state.current?.hostBackup?.last;

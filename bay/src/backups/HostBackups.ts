@@ -118,7 +118,7 @@ export class HostBackups {
         { status: 409 },
         {
           message:
-            "apps:backup:hostRecipient is not set: configure an age public key first (bay set apps:backup:hostRecipient age1...)",
+            "apps:backup:hostRecipient is not set: configure an age public key first (bay set apps:backup:hostRecipient age1pq1... or age1..., the public key age-keygen prints)",
         },
       );
     }

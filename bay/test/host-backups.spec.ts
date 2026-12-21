@@ -13,7 +13,11 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { generateIdentity, identityToRecipient } from "age-encryption";
+import {
+  generateHybridIdentity,
+  generateIdentity,
+  identityToRecipient,
+} from "age-encryption";
 import { Alepha } from "alepha";
 
 import { AppStore } from "../src/apps/AppStore.ts";
@@ -24,6 +28,7 @@ import {
   collectHostFiles,
   decryptHostTar,
   fetchVerifiedHostBackup,
+  encryptHostTar,
   HostBackups,
   restoreHostTar,
 } from "../src/backups/HostBackups.ts";
@@ -320,6 +325,31 @@ describe("HostBackups (#Q5434)", () => {
     expect(() =>
       restoreHostTar(plainTar, destPaths, { force: true }),
     ).not.toThrow();
+  });
+
+  it("accepts a post-quantum recipient (age1pq1...), age-keygen's default since age 1.4, and decrypts with its identity (#Q5858)", async () => {
+    const identity = await generateHybridIdentity();
+    const recipient = await identityToRecipient(identity);
+    expect(recipient.startsWith("age1pq1")).toBe(true);
+
+    const config = Alepha.create().inject(ConfigStore);
+    const parsed = config.parse({
+      apps: { backup: { hostRecipient: recipient } },
+    });
+    expect(parsed.apps.backup.hostRecipient).toBe(recipient);
+    // A corrupted PQ recipient is still refused, by its bech32 checksum.
+    const last = recipient.endsWith("q") ? "p" : "q";
+    expect(() =>
+      config.parse({
+        apps: { backup: { hostRecipient: `${recipient.slice(0, -1)}${last}` } },
+      }),
+    ).toThrow(/apps:backup:hostRecipient/);
+
+    const tar = packHostTar([
+      { path: "config.json", data: new TextEncoder().encode("{}") },
+    ]);
+    const ciphertext = await encryptHostTar(tar, recipient);
+    expect(await decryptHostTar(ciphertext, `${identity}\n`)).toEqual(tar);
   });
 
   it("prunes host backups manifest-first with locked-delete tolerance", async () => {
