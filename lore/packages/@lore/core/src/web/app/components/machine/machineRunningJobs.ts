@@ -82,20 +82,23 @@ export const machineRunningJobs = async (
   }
   const { items } = await api.listProjectJobs({
     params: { projectId: project.id },
-    query: { limit: 500, brief: true, machineId: machine.id },
+    query: {
+      limit: 500,
+      brief: true,
+      machineId: machine.id,
+      status: "running",
+    },
   });
-  return items
-    .filter((job) => job.status === "running")
-    .map((job) => ({
-      id: job.id,
-      lane: laneOf(job),
-      ...(job.startedAt ? { startedAt: job.startedAt } : {}),
-      readable: true,
-      projectTitle: project.title,
-      ...(project.slug ? { projectSlug: project.slug } : {}),
-      ...(questOf(job.args) ? { quest: questOf(job.args) } : {}),
-      ...(job.prompt ? { prompt: job.prompt } : {}),
-      ...(job.sessionRoomId ? { sessionRoomId: job.sessionRoomId } : {}),
-      ...(job.ciRunTarget ? { ciRunTarget: job.ciRunTarget } : {}),
-    }));
+  return items.map((job) => ({
+    id: job.id,
+    lane: laneOf(job),
+    ...(job.startedAt ? { startedAt: job.startedAt } : {}),
+    readable: true,
+    projectTitle: project.title,
+    ...(project.slug ? { projectSlug: project.slug } : {}),
+    ...(questOf(job.args) ? { quest: questOf(job.args) } : {}),
+    ...(job.prompt ? { prompt: job.prompt } : {}),
+    ...(job.sessionRoomId ? { sessionRoomId: job.sessionRoomId } : {}),
+    ...(job.ciRunTarget ? { ciRunTarget: job.ciRunTarget } : {}),
+  }));
 };

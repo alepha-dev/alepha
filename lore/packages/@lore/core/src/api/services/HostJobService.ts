@@ -24,6 +24,7 @@ import type { HostJobUsual } from "../schemas/hostJobUsualSchema.ts";
 import {
   HOST_JOB_TERMINAL,
   type HostJobKind,
+  type HostJobStatus,
 } from "../schemas/hostJobValues.ts";
 import type { HostLogFrame } from "../schemas/hostLogFrameSchema.ts";
 import { AccountCreditService } from "./AccountCreditService.ts";
@@ -431,7 +432,11 @@ export class HostJobService {
     limit = 100,
     kind?: HostJobKind,
     endedSince?: string,
-    options?: { excludeChat?: boolean; machineId?: string },
+    options?: {
+      excludeChat?: boolean;
+      machineId?: string;
+      status?: HostJobStatus;
+    },
   ): Promise<HostJob[]> {
     return this.state.listFor(projectId, limit, kind, endedSince, options);
   }

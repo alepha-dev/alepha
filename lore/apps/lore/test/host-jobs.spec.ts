@@ -2275,7 +2275,7 @@ describe("HostJobService", () => {
     expect(ended?.input.prompt).toBeUndefined();
     expect(ended?.input.timeoutSeconds).toBe(900);
     expect(ended?.result).toBeUndefined();
-    // Whole without `brief`: the job page and the jobs table read them.
+    // Whole without `brief`: the job page reads them.
     const whole = await list.run(
       { params: { projectId: w.projectId }, query: {} },
       { user: owner },

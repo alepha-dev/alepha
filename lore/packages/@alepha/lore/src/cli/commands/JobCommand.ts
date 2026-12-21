@@ -69,15 +69,15 @@ export class JobCommand {
     }),
     handler: async ({ flags, print }) => {
       const { projectId } = await this.projects.named(flags.project);
-      const { items, frozenAt } = await this.api.listProjectJobs({
+      // The brief list, filtered on status by the server (#Q5889).
+      const { items: jobs, frozenAt } = await this.api.listProjectJobs({
         params: { projectId },
-        query: { limit: flags.status ? 500 : (flags.limit ?? 50) },
+        query: {
+          limit: flags.limit ?? 50,
+          brief: true,
+          ...(flags.status ? { status: flags.status } : {}),
+        },
       });
-      const jobs = (
-        flags.status
-          ? items.filter((item) => item.status === flags.status)
-          : items
-      ).slice(0, flags.limit ?? 50);
       if (flags.output === "json") {
         this.render.json(print, {
           jobs,

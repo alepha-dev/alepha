@@ -20,6 +20,7 @@ import {
 } from "../schemas/hostJobResourceSchema.ts";
 import {
   HOST_JOB_KINDS,
+  HOST_JOB_STATUSES,
   HOST_JOB_TERMINAL,
   HOST_JOB_WAKE_UP,
 } from "../schemas/hostJobValues.ts";
@@ -104,6 +105,9 @@ export class HostJobController {
         // Only the jobs of one machine (#Q5277): the Machines side panel
         // on a machine this project borrows.
         machineId: z.uuid().optional(),
+        // Only the jobs in one status, filtered in the query (#Q5889):
+        // `job_list` and `lore job list` read 500 rows and filtered them.
+        status: z.enum(HOST_JOB_STATUSES).optional(),
       }),
       response: z.object({
         items: z.array(hostJobResourceSchema),
@@ -122,6 +126,7 @@ export class HostJobController {
         {
           ...(query.excludeChat ? { excludeChat: true } : {}),
           ...(query.machineId ? { machineId: query.machineId } : {}),
+          ...(query.status ? { status: query.status } : {}),
         },
       );
       const readableIds = await this.jobsPort.canReadJobs(rows, user?.id);
