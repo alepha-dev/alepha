@@ -410,7 +410,9 @@ const InvoicePage = (props: InvoicePageProps) => {
   reduced motion.
 - Every icon button of the header (history, new conversation, minimize, full screen, close) is
   named by a tooltip. `<AiChatHeaderButton label="..." />` gives one of your `headerActions` the
-  same look and tooltip.
+  same look and tooltip. A control that belongs with the title rather than with the panel's
+  actions, such as a switch of whom the panel talks to, goes in `titleActions`: it sits right
+  after the title, which still truncates before it.
 - Closing hides the panel and never stops a turn: the answer keeps streaming and is there when the
   panel opens again. An app whose own header has a button for the chat can drop the minimize
   button and its pill with `minimizable={false}`, and let that button say what the closed chat is

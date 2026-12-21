@@ -442,24 +442,25 @@ const AssistantPanel = () => {
   const title = isJobAgent
     ? (jobAgent?.name ?? tr("assistant.job.title"))
     : (agent?.name ?? tr("assistant.title"));
-  const headerActions = project ? (
-    <>
-      {agents.length > 0 && (
-        <AssistantAgentPicker
-          agents={agents}
-          selected={isJobAgent ? undefined : agent}
-          showJob={false}
-          onSelect={select}
-        />
-      )}
-      <AssistantHistory
-        projectId={project.id}
-        current={chat.conversationId}
-        agentId={isJobAgent ? undefined : agent?.id}
-        disabled={chat.loading}
-        onOpen={(id) => void chat.open(id)}
+  // The bot selector sits right after the bot's name, on the left (#Q5871);
+  // history stays with the panel's other actions, on the right.
+  const titleActions =
+    project && agents.length > 0 ? (
+      <AssistantAgentPicker
+        agents={agents}
+        selected={isJobAgent ? undefined : agent}
+        showJob={false}
+        onSelect={select}
       />
-    </>
+    ) : undefined;
+  const headerActions = project ? (
+    <AssistantHistory
+      projectId={project.id}
+      current={chat.conversationId}
+      agentId={isJobAgent ? undefined : agent?.id}
+      disabled={chat.loading}
+      onOpen={(id) => void chat.open(id)}
+    />
   ) : undefined;
 
   const icon = isJobAgent ? (
@@ -579,6 +580,7 @@ const AssistantPanel = () => {
         chat,
         history: false as const,
         title,
+        titleActions,
         headerActions,
         icon,
         emptyCentered: true,

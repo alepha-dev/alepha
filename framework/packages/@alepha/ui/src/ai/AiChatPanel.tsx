@@ -96,6 +96,11 @@ export interface AiChatViewProps {
    */
   headerActions?: ReactNode;
   /**
+   * The app's own controls on the title's line, right after it: a switch of
+   * whom the panel talks to, say. The title still truncates before them.
+   */
+  titleActions?: ReactNode;
+  /**
    * Offer the list of past conversations, in a header menu. Default true.
    */
   history?: boolean;
@@ -348,7 +353,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
     : undefined;
 
   const title = props.title ?? tr("ai.chat.title", { default: "Assistant" });
-  const titleClassName = "truncate text-base font-medium";
+  const titleClassName = "min-w-0 truncate text-base font-medium";
 
   return (
     <div data-testid="ai-chat" className="flex h-full min-h-0 w-full flex-col">
@@ -365,11 +370,21 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
         >
           {props.icon ?? <Sparkles className="text-primary size-4 shrink-0" />}
           <div className="flex min-w-0 flex-1 flex-col">
-            {props.renderTitle ? (
-              props.renderTitle(title, titleClassName)
-            ) : (
-              <h2 className={titleClassName}>{title}</h2>
-            )}
+            <div className="flex min-w-0 items-center gap-1">
+              {props.renderTitle ? (
+                props.renderTitle(title, titleClassName)
+              ) : (
+                <h2 className={titleClassName}>{title}</h2>
+              )}
+              {props.titleActions && (
+                <div
+                  data-slot="ai-chat-title-actions"
+                  className="flex shrink-0 items-center"
+                >
+                  {props.titleActions}
+                </div>
+              )}
+            </div>
             {props.subtitle && (
               <p
                 data-testid="ai-chat-subtitle"

@@ -508,7 +508,22 @@ describe("AssistantPanel", () => {
     fireEvent.pointerUp(header, { clientX: 500, clientY: 270 });
     expect(card.style.transform).toBe("translate(-100px, -50px)");
 
-    fireEvent.click(await screen.findByTestId("assistant-agent-picker"));
+    // The selector sits right after the bot's name, on the left (#Q5871);
+    // history and the panel's own actions stay on the right.
+    const picker = await screen.findByTestId("assistant-agent-picker");
+    const titleActions = picker.closest('[data-slot="ai-chat-title-actions"]');
+    expect(titleActions).toBeTruthy();
+    expect(titleActions?.previousElementSibling?.textContent).toBe("Lore");
+    // The title block grows; every button after it is on the right.
+    const titleBlock = header.firstElementChild?.nextElementSibling;
+    expect(titleBlock?.contains(picker)).toBe(true);
+    expect(titleBlock?.className).toContain("flex-1");
+    const right = [...header.children].slice(
+      [...header.children].indexOf(titleBlock as Element) + 1,
+    );
+    expect(right.length).toBeGreaterThanOrEqual(3);
+
+    fireEvent.click(picker);
     fireEvent.click(await screen.findByTestId("assistant-agent-option"));
 
     await waitFor(() =>
