@@ -13,6 +13,7 @@ import {
 } from "@alepha/ui/table";
 import { agentSpecOf } from "@lore/core/schemas";
 import {
+  BotAvatar,
   canInProject,
   currentProjectAtom,
   displayName,
@@ -47,7 +48,6 @@ import {
   BOT_SOURCES,
   type BotResource,
 } from "../../../../api/schemas/botResourceSchema.ts";
-import BotAvatar from "../BotAvatar.tsx";
 import BotCreateDialog from "./BotCreateDialog.tsx";
 import { botPageId } from "./botPageId.ts";
 

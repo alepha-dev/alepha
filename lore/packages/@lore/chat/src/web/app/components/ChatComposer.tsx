@@ -1,4 +1,5 @@
 import {
+  BotAvatar,
   ChatInput,
   type ChatInputCommand,
   DiscussionAttachments,
@@ -8,7 +9,6 @@ import { useI18n } from "alepha/react/i18n";
 import { useRef, useState } from "react";
 
 import type { ChatRoomResource } from "../../../schemas/index.ts";
-import BotAvatar from "./BotAvatar.tsx";
 
 /**
  * Who the `@` popup offers: a member who can see the room, or an agent.

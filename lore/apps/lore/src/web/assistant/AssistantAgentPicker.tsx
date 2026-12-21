@@ -11,7 +11,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@alepha/ui";
-import { BotAvatar } from "@lore/chat/web";
+import { BotAvatar } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { ChevronsUpDown } from "lucide-react";
 

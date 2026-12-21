@@ -10,6 +10,7 @@ import {
   LorePermissions,
 } from "@lore/core/api";
 import {
+  BotSprites,
   modelBelongsTo,
   stripMcpLorePrefix,
   type TraceStepCard,
@@ -21,7 +22,6 @@ import { $repository } from "alepha/orm";
 import { SecurityProvider, type UserAccountToken } from "alepha/security";
 import { BadRequestError, ConflictError } from "alepha/server";
 
-import { BotSprites } from "../../schemas/BotSprites.ts";
 import { type Bot, bots } from "../entities/bots.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";

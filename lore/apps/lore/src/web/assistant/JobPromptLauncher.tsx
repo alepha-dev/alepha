@@ -1,7 +1,6 @@
 import { Button, Input, useToast } from "@alepha/ui";
-import { BotAvatar } from "@lore/chat/web";
 import type { PromptResource } from "@lore/core/schemas";
-import { useRank } from "@lore/core/web";
+import { BotAvatar, useRank } from "@lore/core/web";
 import type { PromptController } from "@lore/prompts/api";
 import { PromptRunDialog } from "@lore/prompts/web";
 import { useAction, useClient, useQuery, useQueryClient } from "alepha/react";

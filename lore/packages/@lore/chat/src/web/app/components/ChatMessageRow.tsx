@@ -9,10 +9,11 @@ import {
   UserAvatar,
 } from "@alepha/ui";
 import {
+  BotAvatar,
   DiscussionAttachments,
   LoreViewer,
-  ProjectUserCard,
   type ProjectUser,
+  ProjectUserCard,
 } from "@lore/core/web";
 import { ClientOnly } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -27,7 +28,6 @@ import type {
 import { chatMarkdown } from "../helpers/chatMarkdown.ts";
 import { useStreamReveal } from "../hooks/useStreamReveal.ts";
 import BotAnswer from "./BotAnswer.tsx";
-import BotAvatar from "./BotAvatar.tsx";
 import BotCard from "./BotCard.tsx";
 import BotMark from "./BotMark.tsx";
 

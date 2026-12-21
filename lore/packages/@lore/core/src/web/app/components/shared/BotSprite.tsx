@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 import {
   type BotSprite as Sprite,
   BotSprites,
-} from "../../../schemas/BotSprites.ts";
+} from "../../../../schemas/BotSprites.ts";
 
 export interface BotSpriteProps {
   /**

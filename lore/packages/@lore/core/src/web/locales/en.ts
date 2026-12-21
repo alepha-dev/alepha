@@ -560,6 +560,9 @@ export default {
   "project.card.capabilities": "Capabilities",
   "user.card.you": "You",
   "user.card.joined": "Joined $1",
+  "bot.author.tag": "bot",
+  "bot.author.for": "For $1",
+  "bot.author.session": "Open the session",
   "project.capability.plan.label": "Plan",
   "project.capability.plan.description":
     "Quests, epics, releases, a board, feedback.",

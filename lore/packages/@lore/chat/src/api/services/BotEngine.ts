@@ -4,6 +4,8 @@ import {
   type BuiltinBotOverride,
   BuiltinBotRegistry,
   HostJobs,
+  ProjectBotDirectory,
+  type ProjectBotRef,
   ProjectSecurityService,
 } from "@lore/core/api";
 import {
@@ -12,6 +14,7 @@ import {
   type AgentAccount,
   agentSpecOf,
   agentSupportsChat,
+  BotSprites,
   jobRepositoryOf,
   modelBelongsTo,
   type Project,
@@ -92,6 +95,7 @@ export class BotEngine {
   protected readonly projects = $repository(projects);
   protected readonly bots = $repository(bots);
   protected readonly builtinBots = $inject(BuiltinBotRegistry);
+  protected readonly projectBots = $inject(ProjectBotDirectory);
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly agentAccounts = $inject(AgentAccountService);
 
@@ -102,6 +106,37 @@ export class BotEngine {
       const row = await this.builtinOverride(projectId, handle);
       return row ? BotEngine.overrideOf(row) : undefined;
     });
+    // Where core reads the name and sprite of the bot that signed a write
+    // (#E251). A deleted bot is answered by id: what it wrote keeps its name.
+    this.projectBots.register({
+      byIds: async (ids) =>
+        (
+          await this.bots.findMany(
+            { where: { id: { inArray: ids } } },
+            { force: true },
+          )
+        ).map((row) => BotEngine.refOf(row)),
+      live: async (projectId) =>
+        (
+          await this.bots.findMany({
+            where: { projectId: { eq: projectId }, builtin: { eq: false } },
+            orderBy: "name",
+          })
+        ).map((row) => BotEngine.refOf(row)),
+    });
+  }
+
+  /**
+   * A bot as core names and draws it.
+   */
+  public static refOf(row: Bot): ProjectBotRef {
+    return {
+      id: row.id,
+      projectId: row.projectId,
+      ...(row.handle ? { handle: row.handle } : {}),
+      name: row.name,
+      sprite: BotSprites.ofRow(row),
+    };
   }
 
   /**

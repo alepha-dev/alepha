@@ -14,8 +14,7 @@ import {
   useSidebar,
 } from "@alepha/ui";
 import type { ChatAssistantController } from "@lore/chat/api";
-import { BotAvatar } from "@lore/chat/web";
-import { canInProject, currentProjectAtom } from "@lore/core/web";
+import { BotAvatar, canInProject, currentProjectAtom } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import {
   useAction,

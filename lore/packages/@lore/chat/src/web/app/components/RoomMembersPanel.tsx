@@ -1,11 +1,12 @@
 import { Button, PaneTabs, PaneTabsPanel, UserAvatar } from "@alepha/ui";
 import {
+  BotAvatar,
   displayName,
   type InspectorReference,
   InspectorReferencePane,
   InspectorSection,
-  ProjectUserCard,
   type ProjectUser,
+  ProjectUserCard,
 } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -18,7 +19,6 @@ import type {
   ChatRoomBotResource,
   ChatRoomResource,
 } from "../../../schemas/index.ts";
-import BotAvatar from "./BotAvatar.tsx";
 import BotCard from "./BotCard.tsx";
 import BotMark from "./BotMark.tsx";
 import RoomFilesTab from "./RoomFilesTab.tsx";

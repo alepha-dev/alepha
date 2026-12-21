@@ -18,7 +18,7 @@ export type BuiltinBotMode = (typeof BUILTIN_BOT_MODES)[number];
  *
  * - `handle` is what a message or a prompt names, reserved in every project.
  * - `sprite` names the pixel sprite it is drawn with (#Q5811), one of
- *   `BotSprites.BUILTIN` in `@lore/chat` (`lore`, `runner`, `reviewer`, ...).
+ *   `BotSprites.BUILTIN` (`lore`, `runner`, `reviewer`, ...).
  * - `needs` gates it like a built-in prompt's: a project without the
  *   capability (and option) neither lists nor runs it. A `job`-mode bot
  *   needs `prompts` too, which it need not name. `repository` also asks

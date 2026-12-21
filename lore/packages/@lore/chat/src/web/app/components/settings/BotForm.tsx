@@ -4,9 +4,10 @@ import {
   AGENT_MODELS,
   agentSpecOf,
   agentSupportsChat,
+  BotSprites,
   DEFAULT_AGENT,
 } from "@lore/core/schemas";
-import { useAgentRunDefaults } from "@lore/core/web";
+import { BotAvatar, useAgentRunDefaults } from "@lore/core/web";
 import {
   type BaseInputField,
   useFormState,
@@ -23,8 +24,6 @@ import {
 } from "lucide-react";
 
 import type { BotResource } from "../../../../api/schemas/botResourceSchema.ts";
-import { BotSprites } from "../../../../schemas/BotSprites.ts";
-import BotAvatar from "../BotAvatar.tsx";
 import BotPrePromptEditor from "./BotPrePromptEditor.tsx";
 import BotSpritePicker from "./BotSpritePicker.tsx";
 

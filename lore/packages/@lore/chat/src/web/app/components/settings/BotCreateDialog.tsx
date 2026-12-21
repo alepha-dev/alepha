@@ -7,7 +7,7 @@ import {
   DialogTitle,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import { jobRepositoryOf } from "@lore/core/schemas";
+import { BotSprites, jobRepositoryOf } from "@lore/core/schemas";
 import { currentProjectAtom } from "@lore/core/web";
 import { useClient, useStore } from "alepha/react";
 import { useActionForm, useFormState, useFormValues } from "alepha/react/form";
@@ -19,7 +19,6 @@ import {
   type BotResource,
   botBodySchema,
 } from "../../../../api/schemas/botResourceSchema.ts";
-import { BotSprites } from "../../../../schemas/BotSprites.ts";
 import BotSpritePicker from "./BotSpritePicker.tsx";
 
 export interface BotCreateDialogProps {

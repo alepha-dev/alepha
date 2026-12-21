@@ -114,6 +114,7 @@ import { AgentJobSteps } from "./services/AgentJobSteps.ts";
 import { AgentMemoryFolioPort } from "./services/AgentMemoryFolioPort.ts";
 import { AnthropicKeyProbe } from "./services/AnthropicKeyProbe.ts";
 import { BayReleaseTarget } from "./services/BayReleaseTarget.ts";
+import { BotSignatures } from "./services/BotSignatures.ts";
 import { BuiltinBotRegistry } from "./services/BuiltinBotRegistry.ts";
 import { ChannelRoomRegistry } from "./services/ChannelRoomRegistry.ts";
 import { ChatRoomPosts } from "./services/ChatRoomPosts.ts";
@@ -196,6 +197,7 @@ import { NoteMetric } from "./services/NoteMetric.ts";
 import { ProjectActivityService } from "./services/ProjectActivityService.ts";
 import { ProjectArchiveGuard } from "./services/ProjectArchiveGuard.ts";
 import { ProjectAudience } from "./services/ProjectAudience.ts";
+import { ProjectBotDirectory } from "./services/ProjectBotDirectory.ts";
 import { ProjectCacheSync } from "./services/ProjectCacheSync.ts";
 import { ProjectChannelService } from "./services/ProjectChannelService.ts";
 import { ProjectDashboardCardService } from "./services/ProjectDashboardCardService.ts";
@@ -575,6 +577,10 @@ export const LoreCoreApi = $module({
     // The built-in bots (#E240): `lore`, `runner` and the modules' own, and
     // the port their per-project overrides are read through.
     BuiltinBotRegistry,
+    // Which bot made a write (#E251), and the port it reads a project's own
+    // bots through.
+    ProjectBotDirectory,
+    BotSignatures,
     // Prompts (#E174): the built-ins Plan registers. The engine is
     // `@lore/prompts`' (#E175).
     PromptRegistry,
@@ -1009,6 +1015,15 @@ export {
   AgentMemoryFolioPort,
   type AgentMemoryFolioStore,
 } from "./services/AgentMemoryFolioPort.ts";
+export {
+  BotSignatures,
+  type SignedBotLookup,
+} from "./services/BotSignatures.ts";
+export {
+  ProjectBotDirectory,
+  type ProjectBotRef,
+  type ProjectBotSource,
+} from "./services/ProjectBotDirectory.ts";
 export {
   type BuiltinBotOverride,
   type BuiltinBotOverrideReader,

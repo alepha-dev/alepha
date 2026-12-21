@@ -570,6 +570,9 @@ export default {
   "project.card.capabilities": "Capacités",
   "user.card.you": "Vous",
   "user.card.joined": "Membre depuis le $1",
+  "bot.author.tag": "bot",
+  "bot.author.for": "Pour $1",
+  "bot.author.session": "Ouvrir la session",
   "project.capability.plan.label": "Planifier",
   "project.capability.plan.description":
     "Quêtes, épopées, versions, un tableau, des retours.",

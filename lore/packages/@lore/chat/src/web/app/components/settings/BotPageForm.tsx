@@ -1,7 +1,7 @@
 import { Badge, Button, useDialog, useToast } from "@alepha/ui";
 import { ConfigLayout } from "@alepha/ui/shell";
 import { jobRepositoryOf } from "@lore/core/schemas";
-import { canInProject, currentProjectAtom } from "@lore/core/web";
+import { BotAvatar, canInProject, currentProjectAtom } from "@lore/core/web";
 import { useAction, useClient, useQueryClient, useStore } from "alepha/react";
 import { useActionForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -12,7 +12,6 @@ import {
   type BotResource,
   botBodySchema,
 } from "../../../../api/schemas/botResourceSchema.ts";
-import BotAvatar from "../BotAvatar.tsx";
 import BotForm, { HOST_AGENT_PREFIX } from "./BotForm.tsx";
 
 export interface BotPageFormProps {

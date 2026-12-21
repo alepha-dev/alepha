@@ -489,6 +489,22 @@ export {
 } from "./app/components/shared/LoreLogoAnimated.tsx";
 export type { LoreSpriteMood } from "./app/components/shared/LoreSpriteMoods.ts";
 export {
+  default as BotAvatar,
+  type BotAvatarProps,
+} from "./app/components/shared/BotAvatar.tsx";
+export {
+  default as BotSprite,
+  type BotSpriteProps,
+} from "./app/components/shared/BotSprite.tsx";
+export {
+  BotAuthorCard,
+  type BotAuthorCardProps,
+} from "./app/components/shared/BotAuthorCard.tsx";
+export {
+  ProjectAuthor,
+  type ProjectAuthorProps,
+} from "./app/components/shared/ProjectAuthor.tsx";
+export {
   ProjectUserCard,
   type ProjectUserCardProps,
 } from "./app/components/shared/ProjectUserCard.tsx";

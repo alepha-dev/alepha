@@ -89,6 +89,17 @@ The browser side follows the same rule: core's web code (`ProjectView`, the edit
 - **Project merge**: `CoreProjectMerge` moves the rows by `projectId`; Plan's `WorkProjectMerge` rewrites the `[[#Q12]]` references of every body, whatever the subject.
 - **What every thread shares is core's too**: `MentionNotifier` (`@name` to a `mention` event for the member named, with its rules in its class comment), `src/schemas/commentReferences.ts` (`#Q12` and `@member` in a body, and the stretches neither is expanded in, read by the web and by the notifier), and the `DiscussionComment` card and `DiscussionComposer` every feed draws. ⚠️ A `MentionSubject`'s `title` is never text the subject did not write itself: an error's is its kind ("Browser error"), since its `name` and `message` come from an application's runtime and would ride into an inbox and an e-mail.
 
+## Who made a write: the bot's signature (#E251)
+
+A bot's job writes with its owner's rights, so the account on a row is the owner's. Beside it, a **signature** (`botSignatureSchema`: `{ handle, jobId }` for a built-in, `{ botId, jobId }` for a project bot) names the bot.
+
+- **`BotSignatures.current()` is the only source**: the key behind the request (`job_keys.bot`, `chatAgentId`), never a body or a tool parameter. A member, their own agent and a CI job sign nothing. It never throws.
+- **What Lore writes itself is not signed**, even inside a bot's request: that caller opts out.
+- **`BotSignatures.resolve(projectId, reader, signatures)` is the only way out**: `signedBotSchema`, name and sprite as they are now, in a fixed number of reads. Its `jobId` is there only for a reader who may open that job, so a stored signature never reaches a response as it is.
+- `BotSignatures.same` / `keyOf` compare bots, never jobs: "own" and folding are per bot.
+- `ProjectBotDirectory` is the port project bots are read through, filled by `@lore/chat` (`BotEngine`).
+- **On the web**, an author prints through `ProjectAuthor`: a person with `ProjectUserCard`, a bot with `BotAuthorCard`.
+
 ## Machines (#E205)
 
 A machine is a computer running Bay that a project holds (its home, `machines.projectId`) or borrows (`machine_projects`). It is core's: enrolment and token, the socket (`/ws/machines`), commands, inventory, stats, events, the offline alerts, Agent hosts, and the console and settings pages (`HostRouter`, `MachineShell`). No capability gates any of it. Its API is `ProjectMachineController` (members) and `MachineController` (the machine). Agent jobs are `host_jobs` rows naming a machine, sent as `job-run` commands; the machine posts `log` frames and uploads `outcome.json`, and the ack closes the row.

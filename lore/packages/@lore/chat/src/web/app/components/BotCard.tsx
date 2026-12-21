@@ -6,7 +6,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@alepha/ui";
-import { canInProject, currentProjectAtom } from "@lore/core/web";
+import { BotAvatar, canInProject, currentProjectAtom } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -14,7 +14,6 @@ import { BookOpen, Settings2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import type { BotResource } from "../../../schemas/index.ts";
-import BotAvatar from "./BotAvatar.tsx";
 import BotMark from "./BotMark.tsx";
 
 export interface BotCardProps {

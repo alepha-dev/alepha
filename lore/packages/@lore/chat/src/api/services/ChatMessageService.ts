@@ -5,6 +5,7 @@ import {
   ProjectRoster,
   ProjectSecurityService,
 } from "@lore/core/api";
+import { BotSprites } from "@lore/core/schemas";
 import { $inject, Alepha, z } from "alepha";
 import { FileService } from "alepha/api/files";
 import { BackgroundTaskProvider } from "alepha/background";
@@ -26,7 +27,6 @@ import {
   TooManyRequestsError,
 } from "alepha/server";
 
-import { BotSprites } from "../../schemas/BotSprites.ts";
 import { CardText } from "../../schemas/cards/CardText.ts";
 import { bots } from "../entities/bots.ts";
 import { chatMentions } from "../entities/chatMentions.ts";

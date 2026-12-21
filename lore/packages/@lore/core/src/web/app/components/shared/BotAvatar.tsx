@@ -1,6 +1,6 @@
 import { cn } from "@alepha/ui";
 
-import { BotSprites } from "../../../schemas/BotSprites.ts";
+import { BotSprites } from "../../../../schemas/BotSprites.ts";
 import BotSprite from "./BotSprite.tsx";
 
 export interface BotAvatarProps {

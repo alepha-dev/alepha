@@ -4,8 +4,10 @@ import {
   type AgentJobRequest,
   type HostJobSummary,
   LorePermissions,
+  ProjectBotDirectory,
   ProjectRankPresets,
 } from "@lore/core/api";
+import { BotSprites } from "@lore/core/schemas";
 import { createTestMachine } from "@lore/core/testing/machines";
 import { HttpError, ValidationError } from "alepha/server";
 import { afterEach, describe, it } from "vitest";
@@ -16,7 +18,6 @@ import {
   ChatMessageController,
   ChatRoomController,
 } from "../src/api/index.ts";
-import { BotSprites } from "../src/schemas/BotSprites.ts";
 import { ChatRows, ChatTestKit, RecordingChatLive } from "./chatTestKit.ts";
 
 /**
@@ -324,6 +325,40 @@ describe("bots", () => {
     expect(kept.handle ?? undefined).toBeUndefined();
     expect(kept.deletedAt).toBeDefined();
     expect(kept.name).toBe("Jarvis");
+  });
+
+  it("answers core the bots that signed a write by id, renamed and deleted ones included (#E251)", async ({
+    expect,
+  }) => {
+    const { agents } = await boot();
+    const params = { projectId: kit.projectId };
+    const make = async (name: string) =>
+      (await create(agents, kit.owner, { name })).data;
+    const jarvis = await make("Jarvis");
+    const friday = await make("Friday");
+    await agents.updateBot.fetch(
+      { params: { ...params, botId: friday.id }, body: { name: "Monday" } },
+      { user: kit.owner },
+    );
+    await agents.deleteBot.fetch(
+      { params: { ...params, botId: jarvis.id } },
+      { user: kit.owner },
+    );
+
+    const directory = kit.alepha.inject(ProjectBotDirectory);
+    const byId = new Map(
+      (await directory.byIds([jarvis.id, friday.id])).map((it) => [it.id, it]),
+    );
+    expect(byId.get(jarvis.id)?.name).toBe("Jarvis");
+    expect(byId.get(jarvis.id)?.handle).toBeUndefined();
+    expect(byId.get(friday.id)).toMatchObject({
+      name: "Monday",
+      handle: "monday",
+      sprite: friday.sprite,
+    });
+    expect((await directory.live(kit.projectId)).map((it) => it.name)).toEqual([
+      "Monday",
+    ]);
   });
 
   it("resolves @handle to the project's agent and starts its host run", async ({

@@ -6,6 +6,7 @@ import {
   ProjectRoster,
   ProjectSecurityService,
 } from "@lore/core/api";
+import { BotSprites } from "@lore/core/schemas";
 import { $inject, Alepha } from "alepha";
 import { FileService } from "alepha/api/files";
 import { RankService } from "alepha/api/organizations";
@@ -18,7 +19,6 @@ import {
   NotFoundError,
 } from "alepha/server";
 
-import { BotSprites } from "../../schemas/BotSprites.ts";
 import { bots } from "../entities/bots.ts";
 import { chatCardAnswers } from "../entities/chatCardAnswers.ts";
 import { chatCredentials } from "../entities/chatCredentials.ts";

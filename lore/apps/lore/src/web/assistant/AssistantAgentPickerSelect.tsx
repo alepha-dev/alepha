@@ -1,5 +1,5 @@
 import { Control } from "@alepha/ui/form";
-import { BotAvatar } from "@lore/chat/web";
+import { BotAvatar } from "@lore/core/web";
 import { z } from "alepha";
 import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";

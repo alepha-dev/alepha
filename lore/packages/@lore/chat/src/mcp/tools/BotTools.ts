@@ -1,5 +1,5 @@
 import { ProjectTools } from "@lore/core/mcp";
-import { BUILTIN_BOT_MODES } from "@lore/core/schemas";
+import { BotSprites, BUILTIN_BOT_MODES } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { $tool } from "alepha/mcp";
 import { NotFoundError } from "alepha/server";
@@ -9,7 +9,6 @@ import {
   BOT_SOURCES,
   type BotResource,
 } from "../../api/schemas/botResourceSchema.ts";
-import { BotSprites } from "../../schemas/BotSprites.ts";
 
 /**
  * A project's bots from an agent (#E170, #Q4200): list, read, create, edit

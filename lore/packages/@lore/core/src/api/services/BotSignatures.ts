@@ -1,0 +1,211 @@
+import { $inject, Alepha } from "alepha";
+import { $logger } from "alepha/logger";
+import { $repository } from "alepha/orm";
+import type { UserAccountToken } from "alepha/security";
+
+import { BotSprites } from "../../schemas/BotSprites.ts";
+import { chunkList } from "../chunkList.ts";
+import { hostJobs } from "../entities/hostJobs.ts";
+import type { BotSignature } from "../schemas/botSignatureSchema.ts";
+import type { SignedBot } from "../schemas/signedBotSchema.ts";
+import { BuiltinBotRegistry } from "./BuiltinBotRegistry.ts";
+import { HostJobs } from "./HostJobs.ts";
+import { JobKeyService } from "./JobKeyService.ts";
+import { MachineReadAccess } from "./MachineReadAccess.ts";
+import {
+  ProjectBotDirectory,
+  type ProjectBotRef,
+} from "./ProjectBotDirectory.ts";
+
+/**
+ * Which bot made a write (#E251). The account a write records stays the
+ * key's owner, whose rights bound it; the signature beside it names the bot.
+ *
+ * - **{@link current} is the only source of a signature**: the key behind the
+ *   current request, never a request body or a tool parameter, so nobody
+ *   signs as a bot they are not.
+ * - **What Lore writes itself is not signed**, even inside a bot's request:
+ *   a caller writing in Lore's own name does not ask for a signature.
+ * - **{@link resolve} is the only way out**: name and sprite as they are now,
+ *   and the job id only for a reader who may open that job.
+ */
+export class BotSignatures {
+  /**
+   * The name of a project bot this project cannot name: another project's,
+   * or one whose row is gone, which no delete in the app does (a deleted bot
+   * keeps its row, and so its name).
+   */
+  public static readonly UNKNOWN_NAME = "Bot";
+
+  protected readonly log = $logger();
+  protected readonly alepha = $inject(Alepha);
+  protected readonly builtins = $inject(BuiltinBotRegistry);
+  protected readonly projectBots = $inject(ProjectBotDirectory);
+  protected readonly jobs = $repository(hostJobs);
+
+  /**
+   * The signature of the current request, or nothing: a member's session or
+   * own key, a CI job's key, and no request at all sign nothing. A lookup
+   * that fails signs nothing either, and never fails the write.
+   */
+  public async current(): Promise<BotSignature | undefined> {
+    const request = this.alepha.store.get("alepha.http.request") as
+      | { user?: UserAccountToken }
+      | undefined;
+    if (!request?.user) return undefined;
+    try {
+      // Resolved where it is used: the key service reaches the MCP scope,
+      // which most writes never load.
+      const key = await this.alepha.inject(JobKeyService).scopeOf(request.user);
+      if (!key) return undefined;
+      if (key.chatAgentId) return { botId: key.chatAgentId, jobId: key.jobId };
+      if (key.bot) return { handle: key.bot, jobId: key.jobId };
+      return undefined;
+    } catch (error) {
+      this.log.warn("A write's bot could not be read: it is not signed", {
+        error,
+      });
+      return undefined;
+    }
+  }
+
+  /**
+   * What tells one bot from another, whatever the job: a built-in's handle
+   * or a project bot's id. Undefined for a member's own write.
+   */
+  public static keyOf(
+    signature: BotSignature | null | undefined,
+  ): string | undefined {
+    return signature?.botId ?? signature?.handle ?? undefined;
+  }
+
+  /**
+   * Whether two writes are the same bot's, or both nobody's: what "own" and
+   * folding compare. Two jobs of one bot are the same bot.
+   */
+  public static same(
+    a: BotSignature | null | undefined,
+    b: BotSignature | null | undefined,
+  ): boolean {
+    return BotSignatures.keyOf(a) === BotSignatures.keyOf(b);
+  }
+
+  /**
+   * Resolves the signatures of a page of one project's rows for `reader`, in
+   * a number of reads that does not grow with the rows: the project bots,
+   * the jobs, and what the reader may open.
+   */
+  public async resolve(
+    projectId: number,
+    reader: UserAccountToken | undefined,
+    signatures: Iterable<BotSignature | null | undefined>,
+  ): Promise<SignedBotLookup> {
+    const signed = [...signatures].filter((it): it is BotSignature => !!it);
+    if (signed.length === 0) return () => undefined;
+    const botIds = [
+      ...new Set(signed.flatMap((it) => (it.botId ? [it.botId] : []))),
+    ];
+    const [bots, readable] = await Promise.all([
+      this.projectBots.byIds(botIds),
+      this.readableJobs(projectId, reader, [
+        ...new Set(signed.map((it) => it.jobId)),
+      ]),
+    ]);
+    // A bot can write in another project (a feedback it files there), whose
+    // readers are not told a private bot's name.
+    const byId = new Map(
+      bots
+        .filter((bot) => bot.projectId === projectId)
+        .map((bot) => [bot.id, bot]),
+    );
+    return (signature) => {
+      if (!signature) return undefined;
+      return {
+        ...this.identity(signature, byId),
+        ...(readable.has(signature.jobId) ? { jobId: signature.jobId } : {}),
+      };
+    };
+  }
+
+  /**
+   * One signature for `reader`: {@link resolve} for a page that holds one.
+   */
+  public async resolveOne(
+    projectId: number,
+    reader: UserAccountToken | undefined,
+    signature: BotSignature | null | undefined,
+  ): Promise<SignedBot | undefined> {
+    return (await this.resolve(projectId, reader, [signature]))(signature);
+  }
+
+  protected identity(
+    signature: BotSignature,
+    byId: ReadonlyMap<string, ProjectBotRef>,
+  ): SignedBot {
+    if (signature.botId) {
+      const bot = byId.get(signature.botId);
+      return bot
+        ? {
+            ...(bot.handle ? { handle: bot.handle } : {}),
+            name: bot.name,
+            sprite: bot.sprite,
+          }
+        : {
+            name: BotSignatures.UNKNOWN_NAME,
+            sprite: BotSprites.fromSeed(signature.botId),
+          };
+    }
+    const handle = signature.handle ?? "";
+    const builtin = this.builtins.get(handle);
+    return builtin
+      ? { handle, name: builtin.name, sprite: builtin.sprite }
+      : {
+          ...(handle ? { handle } : {}),
+          name: handle || BotSignatures.UNKNOWN_NAME,
+          sprite: BotSprites.fromSeed(handle),
+        };
+  }
+
+  /**
+   * The jobs of this project `reader` may open: `machine:read`, then the
+   * job's own visibility (a chat session's job is private to those who read
+   * its room). A job of another project is left out, since the link is
+   * `/<project>/jobs/<id>`.
+   */
+  protected async readableJobs(
+    projectId: number,
+    reader: UserAccountToken | undefined,
+    jobIds: string[],
+  ): Promise<Set<string>> {
+    const readable = new Set<string>();
+    if (!reader || jobIds.length === 0) return readable;
+    const access = this.alepha.inject(MachineReadAccess);
+    if (!(await access.canRead(projectId, reader))) return readable;
+    for (const ids of chunkList(jobIds, 500)) {
+      const rows = await this.jobs.findMany({
+        where: { id: { inArray: ids }, projectId: { eq: projectId } },
+        columns: [
+          "id",
+          "projectId",
+          "kind",
+          "input",
+          "startedBy",
+          "subjectType",
+          "subjectId",
+        ],
+      });
+      const allowed = await this.alepha
+        .inject(HostJobs)
+        .canReadJobs(rows, reader.id);
+      for (const id of allowed) readable.add(id);
+    }
+    return readable;
+  }
+}
+
+/**
+ * Answers a stored signature as a reader sees it, or nothing for none.
+ */
+export type SignedBotLookup = (
+  signature: BotSignature | null | undefined,
+) => SignedBot | undefined;

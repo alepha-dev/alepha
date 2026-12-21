@@ -7,9 +7,10 @@ import {
 } from "@lore/core/api";
 import {
   type AgentAccount,
-  type BuiltinBot,
   agentSpecOf,
   agentSupportsChat,
+  BotSprites,
+  type BuiltinBot,
   ChatToolPolicy,
   DEFAULT_AGENT,
   jobRepositoryOf,
@@ -24,7 +25,6 @@ import { $repository, DbConflictError } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { NotFoundError, ValidationError } from "alepha/server";
 
-import { BotSprites } from "../../schemas/BotSprites.ts";
 import { type Bot, bots } from "../entities/bots.ts";
 import type {
   BotBody,

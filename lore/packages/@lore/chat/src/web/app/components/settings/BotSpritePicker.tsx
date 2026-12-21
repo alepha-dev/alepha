@@ -1,9 +1,8 @@
 import { cn } from "@alepha/ui";
+import { BotSprites } from "@lore/core/schemas";
+import { BotSprite } from "@lore/core/web";
 import { type BaseInputField, useFieldValue } from "alepha/react/form";
 import type { KeyboardEvent } from "react";
-
-import { BotSprites } from "../../../../schemas/BotSprites.ts";
-import BotSprite from "../BotSprite.tsx";
 
 export interface BotSpritePickerProps {
   /**

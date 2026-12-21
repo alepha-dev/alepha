@@ -1,11 +1,11 @@
 import { BotRunner, ChatRoomController } from "@lore/chat/api";
 import { BotTools, ChatTools } from "@lore/chat/mcp";
-import { BotSprites } from "@lore/chat/schemas";
 import {
   AgentAccountService,
   HostJobService,
   ProjectCapabilityController,
 } from "@lore/core/api";
+import { BotSprites } from "@lore/core/schemas";
 import {
   createTestMemberByProjectId,
   createTestProject,

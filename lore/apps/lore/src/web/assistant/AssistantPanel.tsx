@@ -13,11 +13,12 @@ import type {
   ChatAssistantController,
   ChatMessageController,
 } from "@lore/chat/api";
-import { BotAvatar, useChatToolSummary } from "@lore/chat/web";
+import { useChatToolSummary } from "@lore/chat/web";
 import type { SearchController } from "@lore/core/api";
 import {
   assistantAskAtom,
   AssistantSuggestionRegistry,
+  BotAvatar,
   type ChatInputReference,
   currentProjectAtom,
   DiscussionAttachments,

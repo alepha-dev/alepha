@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { BotSprites } from "@lore/chat/schemas";
+import { BotSprites } from "@lore/core/schemas";
 import { describe, it } from "vitest";
 
 /**
