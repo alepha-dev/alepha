@@ -192,9 +192,11 @@ test.describe("Project settings — capabilities", () => {
     await page.waitForURL(`**/${slug}/quests`, { timeout: 15_000 });
     await expect(cog).not.toHaveAttribute("aria-current", "page");
 
-    // Clicking the cog again reopens the last Settings page (/settings/members).
+    // Clicking the cog again opens the Settings root, never the last
+    // Settings page (#Q5881).
+    await expect(cog).toHaveAttribute("href", `/${slug}/settings`);
     await cog.click();
-    await page.waitForURL(`**/${slug}/settings/members`, { timeout: 15_000 });
+    await page.waitForURL(`**/${slug}/settings`, { timeout: 15_000 });
     await expect(cog).toHaveAttribute("aria-current", "page");
 
     // Clicking the Chat segment leaves Settings mode.
@@ -224,7 +226,7 @@ test.describe("Project settings — capabilities", () => {
     await page.getByRole("button", { name: /Collapse sidebar/ }).click();
     await expect(cog).toBeVisible();
     await cog.click();
-    await page.waitForURL(`**/${slug}/settings/members`, { timeout: 15_000 });
+    await page.waitForURL(`**/${slug}/settings`, { timeout: 15_000 });
     await expect(cog).toHaveAttribute("aria-current", "page");
     await expect(sidebar.getByTestId("settings-back-to-project")).toBeVisible();
     await page.getByRole("button", { name: /Expand sidebar/ }).click();
@@ -252,9 +254,7 @@ test.describe("Project settings — capabilities", () => {
     const mobileCog = sheet.getByTestId("project-settings-button");
     await expect(mobileCog).toBeVisible();
     await mobileCog.click();
-    await page.waitForURL(`**/${slug}/settings/capabilities`, {
-      timeout: 15_000,
-    });
+    await page.waitForURL(`**/${slug}/settings`, { timeout: 15_000 });
     await expect(sheet.getByTestId("settings-back-to-project")).toBeVisible();
     await sheet
       .locator(

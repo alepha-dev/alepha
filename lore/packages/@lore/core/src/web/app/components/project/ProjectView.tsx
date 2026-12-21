@@ -227,20 +227,12 @@ const ProjectView = () => {
       .sort((a, b) => a.order - b.order)
       .map(toItem);
 
-  const visibleSettingsTabRoutes = new Set<string>();
-  const visibleSettingsTabHrefs: string[] = [];
   const settingsSections: ProjectSettingsSidebarSection[] = shell
     .settingsSections()
     .flatMap((section) => {
       const tabs = visibleSettingsTabs(section, project, context.get);
       const first = tabs[0];
       if (!first) return [];
-      for (const tab of tabs) {
-        visibleSettingsTabRoutes.add(tab.route);
-        visibleSettingsTabHrefs.push(
-          router.path(tab.route, { params: { projectSlug } }),
-        );
-      }
       return [
         {
           key: section.key,
@@ -280,7 +272,6 @@ const ProjectView = () => {
   const settingsRootHref = router.path("projectSettingsBanner", {
     params: { projectSlug },
   });
-  const firstSettingsHref = settingsSections[0]?.href ?? settingsRootHref;
   const allowedProjectPrefixes = [
     ...nav.flatMap((group) =>
       group.items.flatMap((item) =>
@@ -288,18 +279,6 @@ const ProjectView = () => {
       ),
     ),
     `${dashboardHref}/dashboards`,
-  ];
-  const allowedSettingsPrefixes = [
-    ...visibleSettingsTabHrefs.filter((href) => href !== settingsRootHref),
-    ...(visibleSettingsTabRoutes.has("projectSettingsMachines")
-      ? [`${dashboardHref}/machines`]
-      : []),
-    ...(visibleSettingsTabRoutes.has("projectSettingsPrompts")
-      ? [`${dashboardHref}/prompts`]
-      : []),
-    ...(visibleSettingsTabRoutes.has("projectSettingsPromptJobs")
-      ? [`${dashboardHref}/jobs`]
-      : []),
   ];
   const resolveProjectHref = (): string => {
     const remembered = lastModePath(projectSlug, PROJECT_MODE_KEY);
@@ -311,22 +290,12 @@ const ProjectView = () => {
     }
     return dashboardHref;
   };
-  const resolveSettingsHref = (): string => {
-    const remembered = lastModePath(projectSlug, SETTINGS_MODE_KEY);
-    if (
-      remembered &&
-      matchAllowedPath(remembered, allowedSettingsPrefixes, [settingsRootHref])
-    ) {
-      return remembered;
-    }
-    return firstSettingsHref;
-  };
   // Guarded with `isClient` so SSR and initial hydration agree on `dashboardHref`
   // before reading `sessionStorage`, avoiding a React hydration mismatch on `<Link href>`.
   const backToProjectHref = isClient ? resolveProjectHref() : dashboardHref;
-  // The cog's link (#Q5762), behind the same `isClient` guard: the
-  // remembered settings page lives in `sessionStorage`.
-  const settingsHref = isClient ? resolveSettingsHref() : firstSettingsHref;
+  // The cog always leads to the Settings root (#Q5881): it no longer
+  // reopens the last Settings page of the tab (#Q5762).
+  const settingsHref = settingsRootHref;
 
   const headerSubtitle = shell.headerSubtitleFor(project, context);
   const offeredModes = shell.offeredModes(project, context);
