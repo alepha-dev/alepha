@@ -17,7 +17,7 @@ import {
 import { $hook, $inject, Alepha } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository } from "alepha/orm";
+import { $repository, sql } from "alepha/orm";
 import { BadRequestError, NotFoundError } from "alepha/server";
 
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
@@ -50,6 +50,11 @@ interface JobStreamTracker {
 export class JobSessionService implements JobSessionHandler {
   public static readonly FLUSH_MS = 400;
   public static readonly NIL_UUID = "00000000-0000-0000-0000-000000000000";
+  /**
+   * Rooms read per statement by `waitingRooms`, under every driver's limit
+   * of bound parameters.
+   */
+  public static readonly ROOM_CHUNK = 500;
 
   protected readonly alepha = $inject(Alepha);
   protected readonly rooms = $repository(chatRooms);
@@ -374,27 +379,40 @@ export class JobSessionService implements JobSessionHandler {
 
   /**
    * The rooms whose latest answer waits on a question its job asked
-   * (#Q5764).
+   * (#Q5764), read in two statements per chunk of rooms whatever their
+   * number (#Q5796): each room's latest `agent = "job"` answer id, grouped by
+   * room, then those answers. Each room's own latest answer counts, so a
+   * busy room's answers never hide another's question.
    */
   public async waitingRooms(roomIds: string[]): Promise<Set<string>> {
     const out = new Set<string>();
-    // Each room's own latest answer: a busy room's answers never hide
-    // another's question.
-    const latest = await Promise.all(
-      [...new Set(roomIds)].map((roomId) =>
-        this.messages
-          .findMany({
-            where: { roomId: { eq: roomId }, agent: { eq: "job" } },
-            columns: ["roomId", "agentRun"],
-            orderBy: [{ column: "id", direction: "desc" }],
-            limit: 1,
-          })
-          .then((rows) => rows[0]),
-      ),
-    );
-    for (const answer of latest) {
-      const pending = answer?.agentRun?.pending;
-      if (answer && pending && !pending.decidedAt) out.add(answer.roomId);
+    const unique = [...new Set(roomIds)];
+    for (let i = 0; i < unique.length; i += JobSessionService.ROOM_CHUNK) {
+      const chunk = unique.slice(i, i + JobSessionService.ROOM_CHUNK);
+      // Message ids are time-ordered uuids: the greatest is the latest, and
+      // their text sorts as they do (Postgres has no `max(uuid)`).
+      const latest = await this.messages.aggregate({
+        select: {
+          roomId: true,
+          latest: {
+            max: { expr: sql<string>`cast(${this.messages.table.id} as text)` },
+          },
+        },
+        where: { roomId: { inArray: chunk }, agent: { eq: "job" } },
+        groupBy: ["roomId"],
+      });
+      const ids = latest
+        .map((row) => row.latest.max)
+        .filter((id): id is string => typeof id === "string");
+      if (ids.length === 0) continue;
+      const answers = await this.messages.findMany({
+        where: { id: { inArray: ids } },
+        columns: ["roomId", "agentRun"],
+      });
+      for (const answer of answers) {
+        const pending = answer.agentRun?.pending;
+        if (pending && !pending.decidedAt) out.add(answer.roomId);
+      }
     }
     return out;
   }
