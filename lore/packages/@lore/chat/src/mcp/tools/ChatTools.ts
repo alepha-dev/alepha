@@ -146,7 +146,8 @@ export class ChatTools {
             message.agent ??
             message.authorId ??
             "a removed member",
-          body: message.body,
+          // A bot's cards read as text after its words (#E249).
+          body: [message.body, message.cardsText].filter(Boolean).join("\n\n"),
           createdAt: message.createdAt,
           edited: !!message.editedAt,
           deleted: !!message.deletedAt,

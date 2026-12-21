@@ -27,6 +27,7 @@ import {
 } from "alepha/server";
 
 import { BotSprites } from "../../schemas/BotSprites.ts";
+import { CardText } from "../../schemas/cards/CardText.ts";
 import { bots } from "../entities/bots.ts";
 import { chatMentions } from "../entities/chatMentions.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
@@ -906,7 +907,7 @@ export class ChatMessageService {
           }
         : {}),
       ...(message.cards?.length && !message.deletedAt
-        ? { cards: message.cards }
+        ? { cards: message.cards, cardsText: CardText.all(message.cards) }
         : {}),
       mentions: message.deletedAt ? [] : extras.mentions,
       reactions: message.deletedAt ? [] : extras.reactions,

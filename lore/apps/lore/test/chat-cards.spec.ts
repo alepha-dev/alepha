@@ -165,3 +165,72 @@ describe("card_show (#Q5873)", () => {
     expect(text(memberCall)).toContain("only available in a chat session");
   });
 });
+
+/**
+ * The text fallback of cards (#E249, #Q5876): a card-only answer is read by
+ * the next bot in the room's history, and over MCP as text.
+ */
+describe("card text fallback (#Q5876)", () => {
+  let w: CardWorld;
+
+  beforeEach(async () => {
+    w = await cardWorld();
+  });
+
+  afterEach(async () => {
+    await w.stop();
+  });
+
+  const cardOnlyAnswer = () =>
+    w.repos.chatMessages.create({
+      roomId: w.generalRoomId,
+      agent: "lore",
+      body: "",
+      references: [],
+      agentRun: { status: "done", mentionerId: w.owner.id },
+      cards: [
+        {
+          v: 1,
+          title: "Proposal",
+          blocks: [
+            { type: "stat", label: "Open quests", value: 12 },
+            {
+              type: "actions",
+              buttons: [{ label: "Create", posts: "Create the epic" }],
+            },
+          ],
+        },
+      ],
+    });
+
+  it("keeps a card-only answer in the room history the next bot reads", async ({
+    expect,
+  }) => {
+    await cardOnlyAnswer();
+    const { jobId } = await w.mention("@lore what did you propose?");
+    const job = await w.repos.jobs.getById(jobId);
+    const prompt = job.input.prompt ?? "";
+    expect(prompt).toContain("<room-messages>");
+    expect(prompt).toContain("Open quests: 12");
+    expect(prompt).toContain("1. Create the epic");
+  });
+
+  it("answers a card as text over chat_message_list and with the message", async ({
+    expect,
+  }) => {
+    await cardOnlyAnswer();
+    const answer = (await w.messages()).find((it) => it.agent === "lore")!;
+    expect(answer.cardsText).toBe(
+      "[Proposal]\n\nOpen quests: 12\n\n1. Create the epic",
+    );
+    const { token } = await w.alepha
+      .inject(ApiKeyController)
+      .createApiKey.run({ body: { name: "member-key" } }, { user: w.owner });
+    const listed = await w.mcp(token, "chat_message_list", {
+      room: "general",
+      project: w.projectId,
+    });
+    expect(listed.result?.isError).not.toBe(true);
+    expect(listed.result?.content?.[0]?.text).toContain("1. Create the epic");
+  });
+});

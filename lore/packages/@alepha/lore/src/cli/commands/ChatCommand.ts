@@ -126,7 +126,9 @@ export class ChatCommand {
           message.agent ??
           message.authorId ??
           "a removed member",
-        body: message.body,
+        // A bot's cards print as text after its words (#E249), buttons as
+        // a numbered list a typed reply answers.
+        body: [message.body, message.cardsText].filter(Boolean).join("\n\n"),
         createdAt: message.createdAt,
         edited: !!message.editedAt,
         deleted: !!message.deletedAt,

@@ -14,6 +14,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 
+import { CardText } from "../../schemas/cards/CardText.ts";
 import { type Bot, bots } from "../entities/bots.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
 import type { ChatRoom } from "../entities/chatRooms.ts";
@@ -528,7 +529,10 @@ export class ChatHostPreamble {
           })
         ).toReversed();
 
-    const live = rows.filter((it) => !it.deletedAt && it.body.trim());
+    // A card-only answer (#E249) is read through its cards' text.
+    const live = rows.filter(
+      (it) => !it.deletedAt && (it.body.trim() || it.cards?.length),
+    );
     if (!live.length) return [];
 
     const names = new Map(
@@ -558,7 +562,10 @@ export class ChatHostPreamble {
         names.get(it.authorId ?? "") ??
         "a removed member",
       agent: !!it.agent,
-      text: it.body.slice(0, ChatHostPreamble.MESSAGE_CAP),
+      text: [it.body.trim(), CardText.all(it.cards)]
+        .filter(Boolean)
+        .join("\n\n")
+        .slice(0, ChatHostPreamble.MESSAGE_CAP),
     }));
   }
 

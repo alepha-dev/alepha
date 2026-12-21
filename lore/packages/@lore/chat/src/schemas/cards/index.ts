@@ -54,3 +54,4 @@ export {
   cardTextBlockSchema,
 } from "./cardTextBlockSchema.ts";
 export { type StoredCard, storedCardSchema } from "./storedCardSchema.ts";
+export { CardText } from "./CardText.ts";

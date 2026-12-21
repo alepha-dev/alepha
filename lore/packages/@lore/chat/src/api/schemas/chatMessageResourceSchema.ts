@@ -112,6 +112,11 @@ export const chatMessageResourceSchema = z.object({
    * narrows each with `CardFormat.narrow`.
    */
   cards: z.array(storedCardSchema).optional(),
+  /**
+   * Those cards as plain text (`CardText.all`), for what draws no card: the
+   * CLI and MCP clients.
+   */
+  cardsText: z.text({ size: "rich" }).optional(),
   attachments: z.array(
     z.object({
       id: z.uuid(),
