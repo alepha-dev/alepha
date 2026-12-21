@@ -204,6 +204,11 @@ export default {
   "assistant.card.summary.testsFailed": "Tests : $1 en échec",
   "assistant.card.summary.nothing":
     "Aucun fichier, commit ni élément Lore modifié",
+  "assistant.wake.woken": "Réveillée : $1",
+  "assistant.wake.wokenOn": "Réveillée sur $1 : $2",
+  "assistant.wake.pendingAt": "Réveil à $1",
+  "assistant.wake.pendingOn": "Réveil quand $1 change",
+  "assistant.wake.cancel": "Annuler",
   "assistant.card.tests.title": "Tests",
   "assistant.card.tests.passed": "$1 réussis",
   "assistant.card.tests.failed": "$1 en échec",

@@ -23,7 +23,12 @@ import { RankService } from "alepha/api/organizations";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 import { SecurityProvider, type UserAccountToken } from "alepha/security";
-import { BadRequestError, ForbiddenError, NotFoundError } from "alepha/server";
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from "alepha/server";
 
 import { type ChatAgent, chatAgents } from "../entities/chatAgents.ts";
 import { chatMessages } from "../entities/chatMessages.ts";
@@ -32,6 +37,7 @@ import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
 import { chatSessions } from "../entities/chatSessions.ts";
 import type { AssistantSessionResource } from "../schemas/assistantSessionResourceSchema.ts";
 import type { ChatMessageResource } from "../schemas/chatMessageResourceSchema.ts";
+import type { ChatMessageWake } from "../schemas/chatMessageWakeSchema.ts";
 import { ChatAgentEngine } from "./ChatAgentEngine.ts";
 import { ChatAgentRunner } from "./ChatAgentRunner.ts";
 import { ChatAskService } from "./ChatAskService.ts";
@@ -88,6 +94,12 @@ export interface AssistantSendResult {
  * or stop turns in it.
  */
 export class ChatPersonalRoomService {
+  /**
+   * What `send` throws, as a `ConflictError`, when a wake finds a turn
+   * running (#Q5803): the wake waits its turn.
+   */
+  public static readonly TURN_BUSY = "A turn is running in this session";
+
   public static readonly MAX_HISTORY = 50;
   public static readonly TITLE_LENGTH = 80;
 
@@ -695,6 +707,11 @@ export class ChatPersonalRoomService {
       pageContext?: ChatPageContext;
       modelOverride?: string | null;
       sourceOverride?: "read" | "none" | null;
+      /**
+       * Lore's own message waking the session (#Q5803), never a member's:
+       * `ChatSessionWakes` passes it, no endpoint takes it.
+       */
+      wake?: ChatMessageWake;
     },
   ): Promise<AssistantSendResult> {
     if (input.agentId === "job") {
@@ -776,6 +793,7 @@ export class ChatPersonalRoomService {
       body,
       references: parsed.references,
       ...(attachments.length ? { attachments } : {}),
+      ...(input.wake ? { wake: input.wake } : {}),
       ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
     });
     if (!isNewRoom) {
@@ -819,8 +837,21 @@ export class ChatPersonalRoomService {
         ...(input.sourceOverride !== undefined
           ? { sourceOverride: input.sourceOverride }
           : {}),
+        ...(input.wake ? { whenBusy: "refuse" as const } : {}),
       },
     );
+    if (!started.handled && "busy" in started) {
+      // A wake found a turn running (#Q5803): its message goes, and the
+      // wake waits its turn.
+      await this.messages.deleteById(userMessage.id);
+      await this.live.send([user.id], {
+        type: "message.deleted",
+        projectId,
+        roomId: room.id,
+        messageId: userMessage.id,
+      });
+      throw new ConflictError(ChatPersonalRoomService.TURN_BUSY);
+    }
 
     const decoratedAnswer =
       started.handled && started.answer
@@ -1103,6 +1134,7 @@ export class ChatPersonalRoomService {
       body?: string;
       attachments?: string[];
       idempotencyKey?: string;
+      wake?: ChatMessageWake;
     },
   ): Promise<AssistantSendResult> {
     await this.assertPromptsMachineRead(projectId, user.id);
@@ -1183,6 +1215,7 @@ export class ChatPersonalRoomService {
         body,
         references: parsed.references,
         ...(attachments.length ? { attachments } : {}),
+        ...(input.wake ? { wake: input.wake } : {}),
         ...(input.idempotencyKey
           ? { idempotencyKey: input.idempotencyKey }
           : {}),
@@ -1234,6 +1267,7 @@ export class ChatPersonalRoomService {
       body,
       references: parsed.references,
       ...(attachments.length ? { attachments } : {}),
+      ...(input.wake ? { wake: input.wake } : {}),
       ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
     });
 
@@ -1465,6 +1499,35 @@ export class ChatPersonalRoomService {
         "Accessing Job sessions requires the machine:read permission",
       );
     }
+  }
+
+  /**
+   * A Job session's host job, as the wakes read its status (#Q5803).
+   */
+  public async hostJobOf(jobId: string) {
+    return this.hostJobs.get(jobId);
+  }
+
+  /**
+   * The member's own Agents session room, as its page reads it (#Q5803): a
+   * Job session needs `prompts` and `machine:read`, a Lore or custom-bot
+   * session `chat:read` and to be the member's own. Throws otherwise.
+   */
+  public async sessionRoom(
+    projectId: number,
+    roomId: string,
+    userId: string,
+  ): Promise<ChatRoom> {
+    const raw = await this.roomService.roomById(roomId);
+    if (!raw || raw.projectId !== projectId) {
+      throw new NotFoundError("Room not found");
+    }
+    if (ChatRoomService.isJobRoom(raw)) {
+      await this.assertPromptsMachineRead(projectId, userId);
+      return raw;
+    }
+    await this.assertChatRead(projectId, userId);
+    return this.personalRoom(projectId, roomId, userId);
   }
 
   protected async personalRoom(

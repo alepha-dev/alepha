@@ -7,7 +7,9 @@ import { assistantAgentIdSchema } from "../schemas/assistantAgentIdSchema.ts";
 import { assistantSessionResourceSchema } from "../schemas/assistantSessionResourceSchema.ts";
 import { chatMessageBodySchema } from "../schemas/chatMessageBodySchema.ts";
 import { chatMessageResourceSchema } from "../schemas/chatMessageResourceSchema.ts";
+import { chatSessionWakeResourceSchema } from "../schemas/chatSessionWakeResourceSchema.ts";
 import { ChatPersonalRoomService } from "../services/ChatPersonalRoomService.ts";
+import { ChatSessionWakes } from "../services/ChatSessionWakes.ts";
 
 /**
  * Project-scoped endpoints for the in-app assistant float (#Q4898) and
@@ -19,6 +21,7 @@ import { ChatPersonalRoomService } from "../services/ChatPersonalRoomService.ts"
  */
 export class ChatAssistantController {
   protected readonly service = $inject(ChatPersonalRoomService);
+  protected readonly wakes = $inject(ChatSessionWakes);
 
   protected ownsProject = (requires: string) =>
     $ownsProject({ requires, param: "projectId", capability: "chat" });
@@ -319,6 +322,44 @@ export class ChatAssistantController {
     },
     handler: async ({ params, user }) => {
       await this.service.stop(params.projectId, params.roomId, user!);
+      return { ok: true };
+    },
+  });
+
+  /**
+   * The pending wakes of the member's sessions (#Q5803): of one room with
+   * `roomId`, else every one of the member's in the project.
+   */
+  public readonly listChatSessionWakes = $action({
+    method: "GET",
+    path: "/projects/:projectId/chat/assistant/wakes",
+    use: [this.ownsChatOrPrompts()],
+    description:
+      "The pending wakes of an Agents session, or of all your sessions in the project.",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      query: z.object({ roomId: z.uuid().optional() }),
+      response: z.object({ items: z.array(chatSessionWakeResourceSchema) }),
+    },
+    handler: async ({ params, query, user }) => ({
+      items: await this.wakes.list(params.projectId, user!, query.roomId),
+    }),
+  });
+
+  /**
+   * Cancels a pending wake of a session the member can open (#Q5803).
+   */
+  public readonly cancelChatSessionWake = $action({
+    method: "POST",
+    path: "/projects/:projectId/chat/assistant/wakes/:wakeId/cancel",
+    use: [this.ownsChatOrPrompts()],
+    description: "Cancel a pending wake of an Agents session.",
+    schema: {
+      params: z.object({ projectId: z.integer(), wakeId: z.uuid() }),
+      response: okSchema,
+    },
+    handler: async ({ params, user }) => {
+      await this.wakes.cancelAs(params.projectId, user!, params.wakeId);
       return { ok: true };
     },
   });

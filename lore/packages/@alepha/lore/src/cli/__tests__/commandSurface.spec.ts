@@ -104,6 +104,7 @@ describe("the Lore CLI command surface", () => {
       "repo",
       "requirement",
       "secrets",
+      "session",
       "sigil",
       "stack",
       "subscription",
@@ -187,6 +188,7 @@ describe("the Lore CLI command surface", () => {
       subscription: ["list", "set"],
       channel: ["list", "add", "update", "delete", "rotate"],
       threshold: ["get", "set"],
+      session: ["wake"],
       dashboard: [
         "list",
         "metrics",

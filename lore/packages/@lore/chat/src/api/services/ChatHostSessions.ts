@@ -61,7 +61,12 @@ export type ChatHostStartResult =
       answer?: ChatMessage;
       decoratedAnswer?: ChatMessageResource;
     }
-  | { handled: false; refusal: ChatAgentEngineRefusal };
+  | { handled: false; refusal: ChatAgentEngineRefusal }
+  /**
+   * A turn already runs and the caller asked not to answer over it
+   * (`whenBusy: "refuse"`, a session's wake, #Q5803): nothing was posted.
+   */
+  | { handled: false; busy: true };
 
 /**
  * Runs chat conversations as persistent Claude Code / Copilot CLI sessions on
@@ -368,6 +373,12 @@ export class ChatHostSessions {
       modelOverride?: string | null;
       sourceOverride?: "read" | "none" | null;
       resolved?: ChatAgentEngineResolved;
+      /**
+       * What a turn already running does to this one: `note` (the default)
+       * posts "I am still answering", `refuse` posts nothing and answers
+       * `busy`, for a wake that waits its turn (#Q5803).
+       */
+      whenBusy?: "note" | "refuse";
     },
   ): Promise<ChatHostStartResult> {
     if (
@@ -428,6 +439,9 @@ export class ChatHostSessions {
           currentAnswer?.agentRun?.status === "running" ||
           currentAnswer?.agentRun?.status === "paused"
         ) {
+          if (options?.whenBusy === "refuse") {
+            return { handled: false, busy: true };
+          }
           await this.postNote(
             room,
             { agent: agentHandle, agentId },

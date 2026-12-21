@@ -26,6 +26,7 @@ import { chatReactions } from "../entities/chatReactions.ts";
 import { chatRoomMembers } from "../entities/chatRoomMembers.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
 import { chatSessions } from "../entities/chatSessions.ts";
+import { chatSessionWakes } from "../entities/chatSessionWakes.ts";
 import type { ChatRoomAgentResource } from "../schemas/chatRoomAgentResourceSchema.ts";
 import {
   CHAT_PREVIEW_LENGTH,
@@ -87,6 +88,7 @@ export class ChatRoomService {
   protected readonly mentions = $repository(chatMentions);
   protected readonly reactions = $repository(chatReactions);
   protected readonly pendingCalls = $repository(chatPendingCalls);
+  protected readonly wakes = $repository(chatSessionWakes);
   protected readonly sessions = $repository(chatSessions);
   protected readonly agents = $repository(chatAgents);
   protected readonly security = $inject(ProjectSecurityService);
@@ -575,6 +577,7 @@ export class ChatRoomService {
       await this.reactions.deleteMany({ roomId: { eq: room.id } });
       await this.mentions.deleteMany({ roomId: { eq: room.id } });
       await this.pendingCalls.deleteMany({ roomId: { eq: room.id } });
+      await this.wakes.deleteMany({ roomId: { eq: room.id } });
       await this.sessions.deleteMany({ roomId: { eq: room.id } });
       await this.members.deleteMany({ roomId: { eq: room.id } });
       await this.messages.deleteMany({ roomId: { eq: room.id } });

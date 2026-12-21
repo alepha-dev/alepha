@@ -474,6 +474,12 @@ export interface AiChatItem {
    */
   files?: AiChatFile[];
   /**
+   * A `user` line the app posted for an event, not something a person
+   * typed (a session woken on a timer, for one): drawn as one compact,
+   * muted row reading this text, in place of the bubble.
+   */
+  notice?: string;
+  /**
    * The tool, on a `tool` line.
    */
   name?: string;

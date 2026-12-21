@@ -14,6 +14,7 @@ import {
   useInject,
   useQueryClient,
 } from "alepha/react";
+import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -77,6 +78,7 @@ export const useAssistantChat = (
 ): UseAssistantChat => {
   const assistantApi = useClient<ChatAssistantController>();
   const messageApi = useClient<ChatMessageController>();
+  const { tr } = useI18n();
   const hub = useInject(ChatFeedHub);
   const alepha = useAlepha();
   const router = useRouter();
@@ -516,8 +518,13 @@ export const useAssistantChat = (
   );
 
   const view = useMemo(
-    () => deriveView(messages, optimisticUser),
-    [messages, optimisticUser],
+    () =>
+      deriveView(messages, optimisticUser, (wake) =>
+        wake.event
+          ? tr("assistant.wake.wokenOn", { args: [wake.event, wake.note] })
+          : tr("assistant.wake.woken", { args: [wake.note] }),
+      ),
+    [messages, optimisticUser, tr],
   );
 
   const decideAction = useAction<[decision: "approve" | "deny"], void>(

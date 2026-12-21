@@ -136,6 +136,13 @@ browser offers speech recognition, types what you say.
   call). After a **`Job`** session ends, replying in the same chatbox resumes
   the run on the same machine, workspace, and branch (starting a fresh model
   session automatically if the previous run hit a context-window cutoff).
+- **Wakes**: Lore can wake a session later, starting a turn on your behalf
+  with your rights. A pending wake shows above the box (**Wakes at …** or
+  **Wakes when … changes**, with the bot's note) and **Cancel** drops it. A
+  woken turn starts with a compact **Woken** line instead of a message of
+  yours. A session holds one pending wake at a time, a wake is at least a
+  minute away, and after 20 wakes in a row, or 24 hours, without a message of
+  yours, no more are taken until you write.
 
 ### Tool trace
 

@@ -59,3 +59,11 @@ export {
   type ChatServerFrame,
   chatServerFrameSchema,
 } from "../api/schemas/chatServerFrameSchema.ts";
+export {
+  type ChatSessionWakeResource,
+  chatSessionWakeResourceSchema,
+} from "../api/schemas/chatSessionWakeResourceSchema.ts";
+export {
+  type ChatMessageWake,
+  chatMessageWakeSchema,
+} from "../api/schemas/chatMessageWakeSchema.ts";

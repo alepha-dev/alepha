@@ -17,6 +17,7 @@ import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
+import { LinkProvider } from "alepha/server/links";
 import { afterEach, describe, it } from "vitest";
 
 import { AppI18n } from "@/web/AppI18n.ts";
@@ -24,6 +25,19 @@ import { AppI18n } from "@/web/AppI18n.ts";
 import AssistantComposer, {
   type AssistantComposerProps,
 } from "../src/web/assistant/AssistantComposer.tsx";
+
+/**
+ * No server behind the composer: its pending-wake banner (#Q5803) reads no
+ * wake.
+ */
+class ComposerLinks extends LinkProvider {
+  override client(): any {
+    return new Proxy(
+      {},
+      { get: () => Object.assign(async () => ({ items: [] }), {}) },
+    );
+  }
+}
 
 /**
  * The assistant's message box (#Q5088): Lore's chat input in the panel,
@@ -42,6 +56,7 @@ describe("AssistantComposer", () => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: ComposerLinks })
       .with(AlephaReact)
       .with(AlephaReactI18n)
       .with(SpeechRecognitionProvider);

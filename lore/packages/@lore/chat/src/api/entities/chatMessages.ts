@@ -7,6 +7,7 @@ import { type Infer, z } from "alepha";
 import { users } from "alepha/api/users";
 import { $entity, db } from "alepha/orm";
 
+import { chatMessageWakeSchema } from "../schemas/chatMessageWakeSchema.ts";
 import { chatRooms } from "./chatRooms.ts";
 
 /**
@@ -139,6 +140,11 @@ export const chatMessages = $entity({
      * an older client's send.
      */
     idempotencyKey: z.text({ maxLength: 64 }).optional(),
+    /**
+     * The wake this message was posted for (#Q5803): Lore started the turn on
+     * the member's behalf, as the bot asked. Drawn as a "Woken" row.
+     */
+    wake: chatMessageWakeSchema.optional(),
   }),
   indexes: [
     { columns: ["roomId", "id"] },

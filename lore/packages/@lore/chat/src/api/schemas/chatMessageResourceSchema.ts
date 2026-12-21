@@ -5,6 +5,8 @@ import {
 } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
+import { chatMessageWakeSchema } from "./chatMessageWakeSchema.ts";
+
 /**
  * A message as a reader sees it (#E161, #Q3926). A deleted one keeps its id,
  * author and time, and loses its body and mentions.
@@ -31,6 +33,10 @@ export const chatMessageResourceSchema = z.object({
    * sent it can tell its pending copy from the stored message (#Q5320).
    */
   idempotencyKey: z.text({ maxLength: 64 }).optional(),
+  /**
+   * Posted by Lore to wake the session (#Q5803), not typed by the member.
+   */
+  wake: chatMessageWakeSchema.optional(),
   editedAt: z.datetime().optional(),
   deletedAt: z.datetime().optional(),
   /**

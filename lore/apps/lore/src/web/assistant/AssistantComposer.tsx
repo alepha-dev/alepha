@@ -14,6 +14,7 @@ import { AlertTriangle, Info, Pencil, Reply, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import AssistantSessionPills from "./AssistantSessionPills.tsx";
+import AssistantWakeBanner from "./AssistantWakeBanner.tsx";
 import { JOB_AGENT_ID } from "./useAssistantAgents.ts";
 
 export interface AssistantComposerProps extends AiChatComposerProps {
@@ -322,6 +323,10 @@ const AssistantComposer = (props: AssistantComposerProps) => {
 
   return (
     <div ref={root} data-testid="ai-chat-composer" className="space-y-1.5">
+      <AssistantWakeBanner
+        conversationId={props.conversationId}
+        busy={props.busy}
+      />
       {liveSteer && pokeSemantics && (
         <div
           data-testid="assistant-steer-notice"

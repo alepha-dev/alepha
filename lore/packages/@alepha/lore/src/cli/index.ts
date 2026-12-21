@@ -42,6 +42,7 @@ import { RepoCommand } from "./commands/RepoCommand.ts";
 import { RequirementCommand } from "./commands/RequirementCommand.ts";
 import { RootCommand } from "./commands/RootCommand.ts";
 import { SecretsCommand } from "./commands/SecretsCommand.ts";
+import { SessionCommand } from "./commands/SessionCommand.ts";
 import { SigilCommand } from "./commands/SigilCommand.ts";
 import { StackCommand } from "./commands/StackCommand.ts";
 import { SubscriptionCommand } from "./commands/SubscriptionCommand.ts";
@@ -160,6 +161,8 @@ export const AlephaLoreCli = $module({
     // Channels, thresholds, the inbox and preferences (#Q3914).
     ChannelCommand,
     ThresholdCommand,
+    // Agents sessions' wakes (#Q5803).
+    SessionCommand,
     InboxCommand,
     // A project's dashboards and their cards (#Q4206).
     DashboardCommand,

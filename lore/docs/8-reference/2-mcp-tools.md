@@ -249,6 +249,15 @@ with your rights, under the same limits as the app.
 | `chat_agent_delete`   | Delete an agent: its past answers stay, its handle is freed.                                                                                                                        |
 | `memory_update`       | Chat-agent job-key only (hidden from member tokens and `@lore`): rewrites the project chat agent's memory folio (`<= 8,000` chars). Members edit it directly via `folio_update`.    |
 
+Lore can wake an Agents session later: it then starts a turn in the session
+on your behalf. A session holds at most one pending wake, and each wake is a
+paid turn.
+
+| Tool                  | What it does                                                                                        |
+| --------------------- | --------------------------------------------------------------------------------------------------- |
+| `session_wake_list`   | The pending wakes of your sessions, or of one session (`room`): when each fires and the bot's note. |
+| `session_wake_cancel` | Cancel a pending wake by its id: the session is not woken.                                          |
+
 ## Notifications
 
 Who is told when something changes in a project, and your own inbox. A

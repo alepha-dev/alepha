@@ -21,6 +21,12 @@ export interface OptimisticUserMessage {
 export const deriveView = (
   messages: ChatMessageResource[],
   optimisticUser?: OptimisticUserMessage,
+  /**
+   * How a wake's row reads (#Q5803), translated by the caller.
+   */
+  wakeNotice: (wake: NonNullable<ChatMessageResource["wake"]>) => string = (
+    wake,
+  ) => `Woken: ${wake.note}`,
 ) => {
   const items: AiChatItem[] = [];
   const jobIdByMessageId: Record<string, string> = {};
@@ -40,6 +46,8 @@ export const deriveView = (
         content: msg.body,
         createdAt: msg.createdAt,
         ...(msg.attachments.length ? { files: msg.attachments } : {}),
+        // Lore woke the session (#Q5803): a row, not the member's bubble.
+        ...(msg.wake ? { notice: wakeNotice(msg.wake) } : {}),
       });
       continue;
     }

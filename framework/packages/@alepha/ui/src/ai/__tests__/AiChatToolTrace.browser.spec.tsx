@@ -251,3 +251,26 @@ describe("AiChatToolTrace (#Q5419)", () => {
     expect(icon?.getAttribute("class")).toContain("text-danger-text");
   });
 });
+
+describe("AiChatMessage notice", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("draws a user line the app posted for an event as a compact notice, not a bubble", () => {
+    wrap(
+      <AiChatMessage
+        item={{
+          id: "n1",
+          role: "user",
+          content: "Lore woke this session.",
+          notice: "Woken: check the deploy",
+        }}
+      />,
+    );
+    expect(screen.getByTestId("ai-chat-notice").textContent).toBe(
+      "Woken: check the deploy",
+    );
+    expect(screen.queryByTestId("ai-chat-user")).toBeNull();
+  });
+});

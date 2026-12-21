@@ -1,5 +1,5 @@
 import { useI18n } from "alepha/react/i18n";
-import { Ban, Check, Scissors, X } from "lucide-react";
+import { AlarmClock, Ban, Check, Scissors, X } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "../core/Button.tsx";
@@ -91,6 +91,20 @@ export const AiChatMessage = (props: AiChatMessageProps) => {
           <Check className="text-success-text size-3.5 shrink-0" />
         )}
         <span>{label}</span>
+      </div>
+    );
+  }
+
+  if (item.role === "user" && item.notice) {
+    return (
+      <div
+        data-testid="ai-chat-notice"
+        className="text-muted-foreground flex min-w-0 items-center gap-1.5 self-center px-2 text-xs"
+      >
+        <AlarmClock aria-hidden="true" className="size-3.5 shrink-0" />
+        <span className="truncate" title={item.notice}>
+          {item.notice}
+        </span>
       </div>
     );
   }

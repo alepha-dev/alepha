@@ -860,6 +860,7 @@ export class ChatMessageService {
         ? { idempotencyKey: message.idempotencyKey }
         : {}),
       references: message.references ?? [],
+      ...(message.wake ? { wake: message.wake } : {}),
       ...(message.editedAt ? { editedAt: message.editedAt } : {}),
       ...(message.deletedAt ? { deletedAt: message.deletedAt } : {}),
       ...(message.agentRun

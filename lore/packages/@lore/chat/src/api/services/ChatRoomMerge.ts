@@ -12,6 +12,7 @@ import { chatAgents } from "../entities/chatAgents.ts";
 import { chatPendingCalls } from "../entities/chatPendingCalls.ts";
 import { chatRooms } from "../entities/chatRooms.ts";
 import { chatSessions } from "../entities/chatSessions.ts";
+import { chatSessionWakes } from "../entities/chatSessionWakes.ts";
 
 /**
  * Rooms move with a merged project (#E161). Members, messages and the rest
@@ -40,6 +41,7 @@ export class ChatRoomMerge {
     { kind: "chat agent", entity: chatAgents },
     { kind: "chat session", entity: chatSessions },
     { kind: "chat pending call", entity: chatPendingCalls },
+    { kind: "chat session wake", entity: chatSessionWakes },
   ];
 
   protected readonly agents = $repository(chatAgents);
@@ -58,6 +60,7 @@ export class ChatRoomMerge {
         "chat_agents",
         "chat_sessions",
         "chat_pending_calls",
+        "chat_session_wakes",
       ],
       plan: async (context) => {
         const result = await this.tables.move(context, ChatRoomMerge.moved[0]!);
@@ -70,6 +73,7 @@ export class ChatRoomMerge {
           context,
           ChatRoomMerge.moved[3]!,
         );
+        const wakes = await this.tables.move(context, ChatRoomMerge.moved[4]!);
         const targetGeneral = await this.rooms.findOne({
           where: {
             projectId: { eq: context.targetProjectId },
@@ -94,6 +98,7 @@ export class ChatRoomMerge {
             chat_agents: agents.moved,
             chat_sessions: sessions.moved,
             chat_pending_calls: pendingCalls.moved,
+            chat_session_wakes: wakes.moved,
           },
           renumbered: [],
           joined: [],
@@ -111,6 +116,7 @@ export class ChatRoomMerge {
             ...agents.statements,
             ...sessions.statements,
             ...pendingCalls.statements,
+            ...wakes.statements,
           ],
         };
       },

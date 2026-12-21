@@ -6,6 +6,7 @@ import {
   chatMentions,
   chatMessages,
   chatPendingCalls,
+  chatSessionWakes,
   chatRooms,
   chatSessions,
 } from "@lore/chat/api";
@@ -23,6 +24,7 @@ import {
   machineInventories,
   machines,
   projectRepositories,
+  projects,
 } from "@lore/core/schemas";
 import {
   ackMachineCommand,
@@ -100,6 +102,8 @@ export class AutomationRepos {
   chatSessions = $repository(chatSessions);
   chatRooms = $repository(chatRooms);
   chatPendingCalls = $repository(chatPendingCalls);
+  chatSessionWakes = $repository(chatSessionWakes);
+  projects = $repository(projects);
   chatMessages = $repository(chatMessages);
   chatMentions = $repository(chatMentions);
 }

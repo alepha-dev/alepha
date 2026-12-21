@@ -63,3 +63,28 @@ describe("deriveView, the optimistic user message (#Q5754)", () => {
     ]);
   });
 });
+
+describe("deriveView, a woken session (#Q5803)", () => {
+  it("draws Lore's wake message as a notice, never as the member's bubble", ({
+    expect,
+  }) => {
+    const view = deriveView(
+      [
+        stored({
+          body: "Lore woke this session: the timer you set ran out.",
+          wake: {
+            wakeId: "0193f000-0000-7000-8000-0000000000aa",
+            kind: "timer",
+            note: "Check #Q12",
+          },
+        }),
+      ],
+      undefined,
+      (wake) => `Woken: ${wake.note}`,
+    );
+    expect(view.items[0]).toMatchObject({
+      role: "user",
+      notice: "Woken: Check #Q12",
+    });
+  });
+});

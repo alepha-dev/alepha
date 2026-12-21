@@ -29,6 +29,7 @@ import { ChatPromptBridge } from "./services/ChatPromptBridge.ts";
 import { ChatRoomInspectorService } from "./services/ChatRoomInspectorService.ts";
 import { ChatRoomMerge } from "./services/ChatRoomMerge.ts";
 import { ChatRoomService } from "./services/ChatRoomService.ts";
+import { ChatSessionWakes } from "./services/ChatSessionWakes.ts";
 import { ChatStreamParser } from "./services/ChatStreamParser.ts";
 import { ChatTyping } from "./services/ChatTyping.ts";
 import { JobSessionService } from "./services/JobSessionService.ts";
@@ -76,6 +77,8 @@ export const LoreChatApi = $module({
     ChatAgentService,
     ChatAgentRunner,
     ChatPersonalRoomService,
+    // Wakes of an Agents session (#Q5803).
+    ChatSessionWakes,
     ChatMessageController,
     ChatAgentController,
     ChatAssistantController,
@@ -157,6 +160,23 @@ export { ChatMentionNotifier } from "./services/ChatMentionNotifier.ts";
 export { ChatMessageService } from "./services/ChatMessageService.ts";
 export { ChatRoomInspectorService } from "./services/ChatRoomInspectorService.ts";
 export { ChatPendingCallService } from "./services/ChatPendingCallService.ts";
+export {
+  type ChatSessionWakeOutcome,
+  type ChatSessionWakeRequest,
+  ChatSessionWakes,
+} from "./services/ChatSessionWakes.ts";
+export {
+  type ChatSessionWake,
+  chatSessionWakes,
+} from "./entities/chatSessionWakes.ts";
+export {
+  type ChatSessionWakeResource,
+  chatSessionWakeResourceSchema,
+} from "./schemas/chatSessionWakeResourceSchema.ts";
+export {
+  type ChatMessageWake,
+  chatMessageWakeSchema,
+} from "./schemas/chatMessageWakeSchema.ts";
 export { ChatTyping } from "./services/ChatTyping.ts";
 export { ChatRoomService } from "./services/ChatRoomService.ts";
 export { JobSessionService } from "./services/JobSessionService.ts";
