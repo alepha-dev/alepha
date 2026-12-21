@@ -1,5 +1,6 @@
 import { DialogProvider, Toaster, TooltipProvider } from "@alepha/ui";
 import {
+  ComposerTrayRegistry,
   ElementReferenceRegistry,
   I18n,
   type ProjectUser,
@@ -110,6 +111,8 @@ describe("Conversation, replies", () => {
     alepha.inject(ChatI18n);
     alepha.inject(ToolTrace);
     alepha.inject(BotUiRegistry);
+    // The tray above the composer reads it (#Q5880).
+    alepha.inject(ComposerTrayRegistry);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
 

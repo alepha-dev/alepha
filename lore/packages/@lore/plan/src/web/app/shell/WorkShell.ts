@@ -12,6 +12,7 @@ import {
   hasCapability,
   canInProject,
   AssistantSuggestionRegistry,
+  ComposerTrayRegistry,
   SettingsEntriesRegistry,
 } from "@lore/core/web";
 import { $inject } from "alepha";
@@ -37,6 +38,7 @@ import { currentFeedbackCountAtom } from "../atoms/currentFeedbackCountAtom.ts";
 import { currentQuestAtom } from "../atoms/currentQuestAtom.ts";
 import { currentQuestCountAtom } from "../atoms/currentQuestCountAtom.ts";
 import { currentReleasesAtom } from "../atoms/currentReleasesAtom.ts";
+import { useEpicReviewTray } from "../components/project/epics/review-tray/useEpicReviewTray.tsx";
 import { useDashboardEpicOptions } from "../components/project/epics/useDashboardEpicOptions.ts";
 import { useEpicReferences } from "../components/project/epics/useEpicReferences.ts";
 import { useEpicRows } from "../components/project/epics/useEpicRows.ts";
@@ -81,8 +83,16 @@ export class WorkShell {
   protected readonly reports = $inject(ReportsTabRegistry);
   protected readonly suggestions = $inject(AssistantSuggestionRegistry);
   protected readonly entries = $inject(SettingsEntriesRegistry);
+  protected readonly trays = $inject(ComposerTrayRegistry);
 
   constructor() {
+    // An epic's open review questions, docked above the composer of a
+    // conversation about it (#Q5880).
+    this.trays.register({
+      key: "epic-review",
+      order: 10,
+      useTray: useEpicReviewTray,
+    });
     // Plan's half of Settings > Plan > Entries (#Q5174): the trusted
     // reporters, while the inbox is on and the reader may triage it.
     this.entries.register({

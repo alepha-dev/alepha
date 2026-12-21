@@ -14,6 +14,7 @@ import {
   useToast,
 } from "@alepha/ui";
 import {
+  ComposerTray,
   displayName,
   mentionHandle,
   ProjectUserCard,
@@ -48,6 +49,7 @@ import type {
   ChatReplyTarget,
   ChatRoomResource,
 } from "../../../schemas/index.ts";
+import { epicsUnderDiscussion } from "../helpers/epicsUnderDiscussion.ts";
 import { useTappedMessage } from "../hooks/useTappedMessage.ts";
 import CardInputTray from "./cards/CardInputTray.tsx";
 import ChatComposer, {
@@ -219,6 +221,10 @@ const Conversation = (props: ConversationProps) => {
     [props.users, props.candidates],
   );
   const mentionHandles = useMemo(() => handles.map((it) => it.name), [handles]);
+  const epicNumbers = useMemo(
+    () => epicsUnderDiscussion(props.messages),
+    [props.messages],
+  );
 
   // Stay at the bottom while the reader is there; keep the reader's place
   // when an older page is put above.
@@ -720,6 +726,19 @@ const Conversation = (props: ConversationProps) => {
               me={props.me}
               messages={props.messages}
               botNameOf={authorOf}
+            />
+            {/* An epic the last bot answer names docks its open review
+                questions above the box (#Q5880). */}
+            <ComposerTray
+              className="mx-3.5 mb-2"
+              context={{
+                projectId: props.projectId,
+                projectSlug: props.projectSlug,
+                roomId: room.id,
+                epicNumbers,
+                send: (text) =>
+                  void props.onSend(text, [], crypto.randomUUID()),
+              }}
             />
             <ChatComposer
               room={room}

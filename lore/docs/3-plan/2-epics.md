@@ -224,6 +224,13 @@ answer** of your own, or **Waive** it to set it aside. A decision you disagree
 with is overturned with **Overturn**: you write the decision that replaces it,
 and the old one leaves the log.
 
+The open blockers and questions also show above the message box where the epic
+is being discussed: in the session of the job that reviewed it, and in a chat
+room when a bot's last answer names the epic. The recommended suggestion is
+already picked. Pick another one, write your own words, or **Waive** a
+question, then click **Submit**: your answers are recorded on the review, and
+one message in the conversation says which.
+
 When Agents are enabled for the project (see [Assistant](/lore/docs/agents-assistant)),
 each open question also offers **Discuss with Lore**. Clicking it opens a new
 read-only conversation with Lore preloaded with the question, its context, and

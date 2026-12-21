@@ -3,6 +3,7 @@ import {
   I18n,
   type ProjectUser,
   SpeechRecognitionProvider,
+  ComposerTrayRegistry,
 } from "@lore/core/web";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Alepha } from "alepha";
@@ -100,6 +101,8 @@ describe("Direct messages UI (#Q5589)", () => {
       .with(SpeechRecognitionProvider);
     alepha.inject(I18n);
     alepha.inject(ChatI18n);
+    // The tray above the composer reads it (#Q5880).
+    alepha.inject(ComposerTrayRegistry);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     return alepha;
