@@ -43,7 +43,9 @@ export interface PaneTabsProps<T extends string = string> {
  * and `pe-2` (8 px, matching the inset of a 28 px `icon-sm` trailing button)
  * on the end edge.
  */
-export const PaneTabs = <T extends string = string>(props: PaneTabsProps<T>) => {
+export const PaneTabs = <T extends string = string>(
+  props: PaneTabsProps<T>,
+) => {
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const activeIndex = props.tabs.findIndex((t) => t.id === props.value);
@@ -59,7 +61,10 @@ export const PaneTabs = <T extends string = string>(props: PaneTabsProps<T>) => 
     itemRefs.current[wrapped]?.focus();
   };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+  const handleKeyDown = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
     switch (inlineArrowKey(event)) {
       case "ArrowRight":
         event.preventDefault();
@@ -113,7 +118,9 @@ export const PaneTabs = <T extends string = string>(props: PaneTabsProps<T>) => 
               onKeyDown={(event) => handleKeyDown(event, index)}
               className={cn(
                 "focus-visible:ring-ring/50 flex h-6.5 items-center rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2",
-                active ? "bg-hover text-foreground" : "text-muted-foreground hover:text-foreground",
+                active
+                  ? "bg-hover text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
               )}
             >
               {tab.label}

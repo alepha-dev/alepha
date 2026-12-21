@@ -1581,7 +1581,10 @@ describe("BayAdapter  -  the Bay-owned key list", () => {
       authority, and it is in this repository, so this reads its source.
     */
     const source = await readFile(
-      new URL("../../../../../../../bay/src/helpers/appEnv.ts", import.meta.url),
+      new URL(
+        "../../../../../../../bay/src/helpers/appEnv.ts",
+        import.meta.url,
+      ),
       "utf8",
     );
     const block = source.match(

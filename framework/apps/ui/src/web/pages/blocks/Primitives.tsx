@@ -60,7 +60,9 @@ const Primitives = () => {
                     </Button>
                   }
                 />
-                <TooltipContent>Opens after the provider's delay</TooltipContent>
+                <TooltipContent>
+                  Opens after the provider's delay
+                </TooltipContent>
               </Tooltip>
             </div>
           </Group>
@@ -89,7 +91,9 @@ const Primitives = () => {
                     </DropdownMenuItem>
                   </DropdownMenuGroup>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem variant="destructive">Delete</DropdownMenuItem>
+                  <DropdownMenuItem variant="destructive">
+                    Delete
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
@@ -102,7 +106,9 @@ const Primitives = () => {
               </CollapsibleTrigger>
               <CollapsiblePanel data-testid="primitives-collapsible-panel">
                 <div className="text-muted-foreground grid gap-2 pt-3 text-sm">
-                  <p>Sign in as one of the demo accounts, no password needed.</p>
+                  <p>
+                    Sign in as one of the demo accounts, no password needed.
+                  </p>
                   <div className="flex gap-2">
                     <Button variant="outlined" size="sm">
                       Viewer
@@ -188,7 +194,8 @@ const Primitives = () => {
                 }
               />
               <div className="text-muted-foreground px-4.75 py-3 text-xs">
-                Active tab: <span className="text-foreground">{inspectorTab}</span>
+                Active tab:{" "}
+                <span className="text-foreground">{inspectorTab}</span>
               </div>
             </div>
           </Group>

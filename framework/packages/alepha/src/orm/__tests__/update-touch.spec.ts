@@ -93,7 +93,11 @@ const testUpdateOneAndSave = async (alepha: Alepha) => {
   const created = await app.releases.create({ projectId: 2, tag: "2.0.0" });
   await dateTime.travel(1, "hour");
 
-  const viaById = await app.releases.updateById(created.id, { tag: "2.0.1" }, { touch: false });
+  const viaById = await app.releases.updateById(
+    created.id,
+    { tag: "2.0.1" },
+    { touch: false },
+  );
   expect(viaById.tag).toBe("2.0.1");
   expect(iso(viaById.updatedAt)).toBe(iso(created.updatedAt));
 
@@ -119,7 +123,11 @@ const testNoUpdatedAtColumn = async (alepha: Alepha) => {
   await alepha.start();
 
   const row = await app.plain.create({ label: "a" });
-  const updated = await app.plain.updateById(row.id, { label: "b" }, { touch: false });
+  const updated = await app.plain.updateById(
+    row.id,
+    { label: "b" },
+    { touch: false },
+  );
   expect(updated.label).toBe("b");
 };
 
@@ -135,7 +143,11 @@ const testVersionFalse = async (alepha: Alepha) => {
   await dateTime.travel(1, "hour");
   // `updateMany` with `version: false` leaves `version` intact while still
   // stamping `updatedAt` and firing events.
-  await app.releases.updateMany({ id: { eq: a.id } }, { tag: "3.0.1" }, { version: false });
+  await app.releases.updateMany(
+    { id: { eq: a.id } },
+    { tag: "3.0.1" },
+    { version: false },
+  );
   const afterMany = await app.releases.getById(a.id);
   expect(afterMany.tag).toBe("3.0.1");
   expect(afterMany.version).toBe(a.version);
@@ -156,7 +168,10 @@ const testVersionFalse = async (alepha: Alepha) => {
   expect(stale.version).toBe(a.version);
 
   // Default behavior still bumps `version`.
-  const bumped = await app.releases.updateOne({ id: { eq: a.id } }, { tag: "3.0.4" });
+  const bumped = await app.releases.updateOne(
+    { id: { eq: a.id } },
+    { tag: "3.0.4" },
+  );
   expect(bumped.version).toBe(a.version + 1);
 };
 
@@ -175,7 +190,8 @@ const typeChecks = (app: App) => {
 };
 void typeChecks;
 
-const sqlite = () => Alepha.create({ env: { DATABASE_URL: "sqlite://:memory:" } });
+const sqlite = () =>
+  Alepha.create({ env: { DATABASE_URL: "sqlite://:memory:" } });
 const postgres = () => Alepha.create().with(AlephaOrmTestPostgres);
 
 describe("UpdateOptions.touch", () => {

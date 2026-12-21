@@ -40,7 +40,9 @@ describe("PaneTabs", () => {
       />,
     );
 
-    const container = document.querySelector('[data-slot="pane-tabs"]') as HTMLElement;
+    const container = document.querySelector(
+      '[data-slot="pane-tabs"]',
+    ) as HTMLElement;
     expect(container.className).toContain("h-11");
     expect(container.className).toContain("ps-2.25");
     expect(container.className).toContain("pe-2");
@@ -67,22 +69,34 @@ describe("PaneTabs", () => {
     render(<Harness />);
 
     fireEvent.click(screen.getByRole("tab", { name: "Links" }));
-    expect(screen.getByRole("tab", { name: "Links" }).getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByRole("tab", { name: "Outline" }).getAttribute("aria-selected")).toBe(
-      "false",
-    );
+    expect(
+      screen.getByRole("tab", { name: "Links" }).getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(
+      screen
+        .getByRole("tab", { name: "Outline" })
+        .getAttribute("aria-selected"),
+    ).toBe("false");
   });
 
   it("supports arrow-key, Home, and End navigation with roving tabIndex", () => {
     render(<Harness />);
 
     const tabs = () => screen.getAllByRole("tab");
-    expect(tabs().map((t) => t.getAttribute("tabindex"))).toEqual(["0", "-1", "-1"]);
+    expect(tabs().map((t) => t.getAttribute("tabindex"))).toEqual([
+      "0",
+      "-1",
+      "-1",
+    ]);
 
     fireEvent.keyDown(tabs()[0]!, { key: "ArrowRight" });
     expect(tabs()[1]?.getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(tabs()[1]);
-    expect(tabs().map((t) => t.getAttribute("tabindex"))).toEqual(["-1", "0", "-1"]);
+    expect(tabs().map((t) => t.getAttribute("tabindex"))).toEqual([
+      "-1",
+      "0",
+      "-1",
+    ]);
 
     fireEvent.keyDown(tabs()[1]!, { key: "End" });
     expect(tabs()[2]?.getAttribute("aria-selected")).toBe("true");

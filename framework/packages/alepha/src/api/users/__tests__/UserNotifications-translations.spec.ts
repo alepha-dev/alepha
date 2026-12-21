@@ -59,9 +59,13 @@ describe("UserNotifications translations", () => {
       const english = await render();
       for (const lang of ["fr", "ar", "nl"]) {
         const translated = await render(lang);
-        expect(translated.body, `${template.name} in ${lang}`).not.toBe(english.body);
+        expect(translated.body, `${template.name} in ${lang}`).not.toBe(
+          english.body,
+        );
         if (type === "email") {
-          expect(translated.subject, `${template.name} in ${lang}`).not.toBe(english.subject);
+          expect(translated.subject, `${template.name} in ${lang}`).not.toBe(
+            english.subject,
+          );
         }
       }
       if (type === "email") {

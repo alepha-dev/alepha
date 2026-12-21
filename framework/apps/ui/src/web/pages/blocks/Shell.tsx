@@ -59,14 +59,20 @@ import { Showcase } from "@/web/components/Showcase.tsx";
  * than an artefact of the preview, and it is worth knowing before doing it.
  */
 const KNOBS = z.object({
-  variant: z.enum(["sidebar", "floating", "inset"]).default("floating").meta({ title: "variant" }),
+  variant: z
+    .enum(["sidebar", "floating", "inset"])
+    .default("floating")
+    .meta({ title: "variant" }),
   headerOutside: z.boolean().default(false).meta({ title: "headerOutside" }),
   breadcrumbs: z.boolean().default(true).meta({ title: "breadcrumbs" }),
   topbar: z.boolean().default(true).meta({ title: "topbarActions" }),
   footer: z.boolean().default(true).meta({ title: "sidebarFooter" }),
   navAccordion: z.boolean().default(true).meta({ title: "navAccordion" }),
   navAnimate: z.boolean().default(true).meta({ title: "navAnimate" }),
-  navToggleIcon: z.enum(["caret", "plusMinus"]).default("caret").meta({ title: "navToggleIcon" }),
+  navToggleIcon: z
+    .enum(["caret", "plusMinus"])
+    .default("caret")
+    .meta({ title: "navToggleIcon" }),
 });
 
 const GROUPS: {
@@ -265,7 +271,9 @@ const Shell = () => {
                   <span className="bg-primary text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded">
                     α
                   </span>
-                  <span className="truncate group-data-[collapsible=icon]:hidden">Acme</span>
+                  <span className="truncate group-data-[collapsible=icon]:hidden">
+                    Acme
+                  </span>
                 </div>
                 <div className="group-data-[collapsible=icon]:hidden">
                   <Segmented
@@ -299,7 +307,11 @@ const Shell = () => {
                   <Button variant="minimal" size="icon-sm" aria-label="Search">
                     <Search />
                   </Button>
-                  <Button variant="minimal" size="icon-sm" aria-label="Notifications">
+                  <Button
+                    variant="minimal"
+                    size="icon-sm"
+                    aria-label="Notifications"
+                  >
                     <Bell />
                   </Button>
                 </>
@@ -324,35 +336,46 @@ const Shell = () => {
               <div className="max-w-2xl space-y-4 text-sm">
                 <p>
                   The frame an application mounts once and routes into.{" "}
-                  <code className="bg-muted rounded px-1">children</code> defaults to{" "}
-                  <code className="bg-muted rounded px-1">&lt;NestedView /&gt;</code>, so a real app
-                  passes nothing here and lets the router fill it. The rail is live: every entry is
-                  a link back to this page with a different{" "}
-                  <code className="bg-muted rounded px-1">?nav=</code>, which is what moves the
-                  active marker.
+                  <code className="bg-muted rounded px-1">children</code>{" "}
+                  defaults to{" "}
+                  <code className="bg-muted rounded px-1">
+                    &lt;NestedView /&gt;
+                  </code>
+                  , so a real app passes nothing here and lets the router fill
+                  it. The rail is live: every entry is a link back to this page
+                  with a different{" "}
+                  <code className="bg-muted rounded px-1">?nav=</code>, which is
+                  what moves the active marker.
                 </p>
                 <ul className="text-muted-foreground list-disc space-y-1 pl-5">
                   <li>
-                    <span className="text-foreground font-medium">sidebar</span> - flush, side by
-                    side.
+                    <span className="text-foreground font-medium">sidebar</span>{" "}
+                    - flush, side by side.
                   </li>
                   <li>
-                    <span className="text-foreground font-medium">floating</span> - the page owns
-                    the background, the rail is a card on it.
+                    <span className="text-foreground font-medium">
+                      floating
+                    </span>{" "}
+                    - the page owns the background, the rail is a card on it.
                   </li>
                   <li>
-                    <span className="text-foreground font-medium">inset</span> - the rail owns the
-                    background, the page is the card.
+                    <span className="text-foreground font-medium">inset</span> -
+                    the rail owns the background, the page is the card.
                   </li>
                   <li>
-                    <span className="text-foreground font-medium">headerOutside</span> applies to
-                    inset alone, so its switch does nothing on the other two.
+                    <span className="text-foreground font-medium">
+                      headerOutside
+                    </span>{" "}
+                    applies to inset alone, so its switch does nothing on the
+                    other two.
                   </li>
                 </ul>
                 <p className="text-muted-foreground">
-                  The rail itself, its groups, badges and sub-menus, has its own page at{" "}
-                  <code className="bg-muted rounded px-1">/blocks/sidebar</code>. This one is about
-                  the frame around it: the top bar, the breadcrumbs, and how the two surfaces meet.
+                  The rail itself, its groups, badges and sub-menus, has its own
+                  page at{" "}
+                  <code className="bg-muted rounded px-1">/blocks/sidebar</code>
+                  . This one is about the frame around it: the top bar, the
+                  breadcrumbs, and how the two surfaces meet.
                 </p>
               </div>
             </div>
