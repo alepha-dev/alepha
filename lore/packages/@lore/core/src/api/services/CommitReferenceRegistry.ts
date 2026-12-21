@@ -95,6 +95,11 @@ export interface CommitLanding {
   commitSha: string;
   branch: string;
   numbers: number[];
+  /**
+   * The job whose push it was, on Lore Git only: another forge's push does
+   * not say.
+   */
+  jobId?: string;
 }
 
 export type CommitLandingHandler = (landing: CommitLanding) => Promise<void>;

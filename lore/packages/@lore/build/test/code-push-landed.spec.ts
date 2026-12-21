@@ -27,6 +27,7 @@ describe("CodePushRecorder: Quest Flow default-branch landing hook (#Q5761)", ()
       commitSha: string;
       branch: string;
       numbers: number[];
+      jobId?: string;
     }> = [];
     ctx.alepha
       .inject(CommitReferenceRegistry)
@@ -39,23 +40,22 @@ describe("CodePushRecorder: Quest Flow default-branch landing hook (#Q5761)", ()
       `${(text.length + 4).toString(16).padStart(4, "0")}${text}`;
     const pkt = `${pktLine("unpack ok\n")}${pktLine("ok refs/heads/main\n")}0000`;
     const recorder = ctx.alepha.inject(CodePushRecorder);
-    await recorder.record(
-      {
-        repository: ctx.repository,
-        repoPath: ctx.repository.slug,
-        user: ctx.owner as never,
-        commands: [
-          {
-            ref: "refs/heads/main",
-            oldId: baseSha,
-            newId: nextSha,
-          },
-        ],
-        capabilities: ["report-status"],
-        pushOptions: [],
-      },
-      new TextEncoder().encode(pkt),
-    );
+    const push = {
+      repository: ctx.repository,
+      repoPath: ctx.repository.slug,
+      user: ctx.owner as never,
+      commands: [
+        {
+          ref: "refs/heads/main",
+          oldId: baseSha,
+          newId: nextSha,
+        },
+      ],
+      capabilities: ["report-status"],
+      pushOptions: [],
+    };
+    const response = new TextEncoder().encode(pkt);
+    await recorder.record(push, response);
 
     expect(landed).toEqual([
       {
@@ -65,5 +65,10 @@ describe("CodePushRecorder: Quest Flow default-branch landing hook (#Q5761)", ()
         numbers: [6],
       },
     ]);
+
+    // A job's push says which job, for the landing to be signed (#Q5921).
+    const jobId = crypto.randomUUID();
+    await recorder.record({ ...push, jobId }, response);
+    expect(landed.at(-1)).toMatchObject({ numbers: [6], jobId });
   });
 });

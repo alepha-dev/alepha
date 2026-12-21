@@ -1274,6 +1274,7 @@ export { MachineTokenService } from "./services/MachineTokenService.ts";
 export { $machineAuth } from "./security/$machineAuth.ts";
 export {
   Lander,
+  type LandingRun,
   type LanderOutcome,
   type LandNowOutcome,
   type QuestFlowBranchPlanState,

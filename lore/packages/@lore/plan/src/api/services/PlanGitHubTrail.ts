@@ -74,9 +74,12 @@ export class PlanGitHubTrail {
     }
     // Quest Flow on GitHub/GitLab (#E244, #Q5750): commits naming `#Q<n>`
     // reaching the default branch clear `landingAt` and complete their epics.
-    await this.landing.onCommitsLanded(change.connection.projectId, [
-      ...byQuest.keys(),
-    ]);
+    // The forge does not say which job pushed: the running one is asked.
+    await this.landing.onCommitsLanded(
+      change.connection.projectId,
+      [...byQuest.keys()],
+      { by: "running" },
+    );
   }
 
   /**

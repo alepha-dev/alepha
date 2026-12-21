@@ -10,6 +10,7 @@ import {
 } from "@lore/core/api";
 import {
   githubDeliveries,
+  hostJobs,
   jobKeys,
   projectRepositories,
 } from "@lore/core/schemas";
@@ -34,6 +35,7 @@ import {
 
 class Rows {
   deliveries = $repository(githubDeliveries);
+  jobs = $repository(hostJobs);
   keys = $repository(jobKeys);
   repositories = $repository(projectRepositories);
   quests = $repository(quests);
@@ -194,6 +196,56 @@ describe("pushes from GitHub and GitLab", () => {
       commits: [commit("2".repeat(40), "fix(web): the login redirect #Q5")],
     });
     expect((await ctx.questOf(ctx.quest5.id))!.commits).toHaveLength(1);
+  });
+
+  it("signs a landing by the Lander when its job runs and the quest was landing before it (#Q5921)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const done = {
+      acceptedAt: "2026-12-20T09:00:00.000Z",
+      completedAt: "2026-12-20T09:00:00.000Z",
+      completedBy: ctx.project.createdBy,
+    };
+    await ctx.rows.quests.updateById(ctx.quest5.id, {
+      ...done,
+      landingAt: "2026-12-20T09:00:00.000Z",
+    });
+    // Completed after the run started: not one it stacked.
+    await ctx.rows.quests.updateById(ctx.quest12.id, {
+      ...done,
+      landingAt: "2026-12-20T11:00:00.000Z",
+    });
+    const job = await ctx.rows.jobs.create({
+      projectId: ctx.project.id,
+      kind: "agent",
+      status: "running",
+      bot: "lander",
+      startedBy: ctx.project.createdBy,
+      queuedAt: "2026-12-20T10:00:00.000Z",
+      startedAt: "2026-12-20T10:00:00.000Z",
+      input: {
+        timeoutSeconds: 600,
+        source: { mode: "write", branch: "lore/land" },
+      },
+    });
+    await ctx.deliver("push", {
+      ref: "refs/heads/main",
+      commits: [
+        { id: "4".repeat(40), message: "feat: one #Q5" },
+        { id: "5".repeat(40), message: "feat: two #Q12" },
+      ],
+    });
+    const landed = (await ctx.questOf(ctx.quest5.id))!;
+    expect(landed.landingAt).toBeUndefined();
+    expect(landed.history.at(-1)).toMatchObject({
+      action: "landed",
+      bot: { handle: "lander", jobId: job.id },
+    });
+    const later = (await ctx.questOf(ctx.quest12.id))!;
+    expect(later.landingAt).toBeUndefined();
+    expect(later.history.at(-1)?.action).toBe("landed");
+    expect(later.history.at(-1)?.bot).toBeUndefined();
   });
 
   it("attaches a GitLab push's commits with GitLab as their source and the project's full path (#Q4971)", async ({

@@ -3,6 +3,7 @@ import {
   GitBranchRegistry,
   JobKeyService,
   Lander,
+  type LandingRun,
   type QuestFlowBranchPlanState,
   type QuestFlowLandingBranch,
 } from "@lore/core/api";
@@ -82,15 +83,18 @@ export class QuestLandingService {
         this.branchStates(projectId, targets),
       );
       this.commitRefs.registerLanding(async (landing) => {
-        await this.onCommitsLanded(landing.projectId, landing.numbers).catch(
-          (error) =>
-            this.log.warn(
-              "Landing not updated from landed default-branch commits",
-              {
-                projectId: landing.projectId,
-                error,
-              },
-            ),
+        await this.onCommitsLanded(
+          landing.projectId,
+          landing.numbers,
+          landing.jobId ? { by: { jobId: landing.jobId } } : {},
+        ).catch((error) =>
+          this.log.warn(
+            "Landing not updated from landed default-branch commits",
+            {
+              projectId: landing.projectId,
+              error,
+            },
+          ),
         );
       });
     },
@@ -326,10 +330,17 @@ export class QuestLandingService {
    * Quest Flow merge hook (#E241, #Q5714): when commits naming `#Q<n>` reach
    * the default branch (e.g. Lander fast-forwarding `lore/land` -> `main`),
    * clear `landingAt` on those quests and complete their epics once cleared.
+   *
+   * A landing is signed by the Lander only when its job is known (#Q5921):
+   * `by` names the job that pushed (Lore Git), or is `running` when the
+   * forge does not say and the landing job running now may have. That one
+   * signs only the quests that were landing before it started, which are
+   * the ones it stacked. Anyone else's push signs nothing.
    */
   async onCommitsLanded(
     projectId: number,
     numbers: number[],
+    options: { by?: { jobId: string } | "running" } = {},
   ): Promise<number[]> {
     if (numbers.length === 0) return [];
     const landing = await this.quests.findMany({
@@ -341,10 +352,18 @@ export class QuestLandingService {
       limit: 500,
     });
     if (landing.length === 0) return [];
+    const run = options.by
+      ? await this.lander.landingRun(
+          projectId,
+          options.by === "running" ? undefined : options.by.jobId,
+        )
+      : undefined;
     const cleared: number[] = [];
     const epicIds = new Set<number>();
     for (const quest of landing) {
-      if (await this.land(quest)) {
+      const known =
+        run && (options.by !== "running" || quest.landingAt! <= run.startedAt);
+      if (await this.land(quest, known ? { run } : {})) {
         cleared.push(quest.id);
         if (quest.epicId) epicIds.add(quest.epicId);
       }
@@ -419,16 +438,30 @@ export class QuestLandingService {
 
   /**
    * One quest leaves `landing` for `completed`, once: the write is
-   * conditioned on `landingAt` still being set.
+   * conditioned on `landingAt` still being set. The entry of a landing the
+   * Lander's `run` made is signed, and its account is the one that run works
+   * for; the status event's actor stays who completed the quest.
    */
-  protected async land(quest: Quest, by?: string): Promise<boolean> {
-    const now = this.dateTime.nowISOString();
-    const actor = by ?? quest.completedBy ?? quest.acceptedBy;
+  protected async land(
+    quest: Quest,
+    options: { by?: string; run?: LandingRun } = {},
+  ): Promise<boolean> {
+    const at = this.dateTime.nowISOString();
+    const { run } = options;
+    const actor = options.by ?? quest.completedBy ?? quest.acceptedBy;
     let history: SqlLike = sql`history`;
-    if (actor) {
+    if (run) {
       history = this.sqlx.jsonArrayAppend(
         history,
-        this.entries.own({ at: now, by: actor, action: "landed" }),
+        this.entries.signedAs(
+          { at, by: run.userId, action: "landed" },
+          run.bot,
+        ),
+      );
+    } else if (actor) {
+      history = this.sqlx.jsonArrayAppend(
+        history,
+        this.entries.own({ at, by: actor, action: "landed" }),
       );
     }
     const ids = await this.quests.updateMany(
@@ -467,7 +500,7 @@ export class QuestLandingService {
           `Quest ${formatReference("quest", quest.shortId)} is not landing: only a completed quest whose branch has not landed yet is marked landed.`,
         );
       }
-      await this.land(quest, user.id);
+      await this.land(quest, { by: user.id });
       const epicCompleted = quest.epicId
         ? await this.workflow.landIfCleared(quest.epicId, user)
         : false;
@@ -485,7 +518,7 @@ export class QuestLandingService {
     });
     const done: number[] = [];
     for (const quest of landing) {
-      if (await this.land(quest, user.id)) done.push(quest.shortId);
+      if (await this.land(quest, { by: user.id })) done.push(quest.shortId);
     }
     const epicCompleted = await this.workflow.landIfCleared(epic.id, user);
     return { quests: done, epicCompleted };

@@ -228,6 +228,7 @@ export class GitAccessService {
         roles: ["user"],
       },
       viaJobToken: true,
+      jobId: payload.jobId,
       ...(payload.tagsOnly ? { tagsOnly: true } : {}),
     };
   }
@@ -260,6 +261,10 @@ export type GitAccessDecision =
        * passes the default branch's Verify protection by an option.
        */
       viaJobToken: boolean;
+      /**
+       * The job whose `lgt_` token it is, read from its signed payload.
+       */
+      jobId?: string;
       /**
        * A push may only create tags (#Q5852): a protected CI run's token.
        */

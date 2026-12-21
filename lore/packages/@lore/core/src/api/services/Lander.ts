@@ -7,6 +7,7 @@ import { BadRequestError, ConflictError } from "alepha/server";
 
 import { hostJobs } from "../entities/hostJobs.ts";
 import { projects } from "../entities/projects.ts";
+import type { BotSignature } from "../schemas/botSignatureSchema.ts";
 import { HOST_JOB_TERMINAL } from "../schemas/hostJobValues.ts";
 import {
   JOB_MERGE_POLICY_DEFAULT,
@@ -18,6 +19,7 @@ import {
 } from "../schemas/questFlowBranch.ts";
 import type { QuestFlowBranchState } from "../schemas/questFlowBranchStateSchema.ts";
 import { AgentJobs } from "./AgentJobs.ts";
+import { BuiltinBotRegistry } from "./BuiltinBotRegistry.ts";
 import type { HostJobSummary } from "./HostJobs.ts";
 
 /**
@@ -32,6 +34,16 @@ export type LanderOutcome = "landing" | "nothing";
 export interface LandNowOutcome {
   outcome: "landing";
   jobId?: string;
+}
+
+/**
+ * A run of the Lander: how it signs, the account it runs for, and when it
+ * started.
+ */
+export interface LandingRun {
+  bot: BotSignature;
+  userId: string;
+  startedAt: string;
 }
 
 /**
@@ -214,6 +226,40 @@ export class Lander {
       }
       return { branch, state: "waiting" };
     });
+  }
+
+  /**
+   * The Lander's run behind a push to the default branch (#E251), so what
+   * it landed is signed: the job `jobId` names, or without one the landing
+   * job running now, for a forge that does not say which job pushed.
+   * Nothing when that job is not a landing job the Lander itself ran.
+   */
+  public async landingRun(
+    projectId: number,
+    jobId?: string,
+  ): Promise<LandingRun | undefined> {
+    const row = jobId
+      ? await this.jobs.findOne({
+          where: { id: { eq: jobId }, projectId: { eq: projectId } },
+        })
+      : await this.activeLandingRow(projectId);
+    if (
+      !row?.startedAt ||
+      !this.isLandingJob(row) ||
+      row.bot !== BuiltinBotRegistry.LANDER ||
+      (!jobId && row.status !== "running")
+    ) {
+      return undefined;
+    }
+    // Whom its key acts for, as `JobKeyService.mint` picks them.
+    const userId = row.startedBy ?? (await this.ownerOf(projectId));
+    return userId
+      ? {
+          bot: { handle: BuiltinBotRegistry.LANDER, jobId: row.id },
+          userId,
+          startedAt: row.startedAt,
+        }
+      : undefined;
   }
 
   protected async activeLandingRow(projectId: number) {

@@ -146,6 +146,7 @@ export class CodePushRecorder {
           commitSha: defaultBranchTip,
           branch: push.repository.defaultBranch,
           numbers,
+          ...(push.jobId ? { jobId: push.jobId } : {}),
         });
       }
     }
@@ -224,6 +225,10 @@ export interface CodePush {
   repository: CodeRepository;
   repoPath: string;
   user: UserAccountToken;
+  /**
+   * The job that pushed, when a job's git token authenticated the push.
+   */
+  jobId?: string;
   commands: GitRefCommand[];
   capabilities: string[];
   pushOptions: string[];

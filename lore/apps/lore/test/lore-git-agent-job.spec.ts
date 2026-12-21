@@ -14,6 +14,7 @@ import {
 } from "@lore/core/api";
 import { hostJobs, jobRepositoryOf } from "@lore/core/schemas";
 import { QuestController } from "@lore/plan/api";
+import { quests } from "@lore/plan/schemas";
 import { Alepha, z } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import {
@@ -49,6 +50,7 @@ const runGit = async (cwd: string, args: string[]) =>
 
 class HostJobRepoHolder {
   public readonly hostJobs = $repository(hostJobs);
+  public readonly quests = $repository(quests);
 }
 
 describe("LoreCodeForgeProvider & Bay agent jobs on Lore Git (#Q5378)", () => {
@@ -273,6 +275,33 @@ describe("LoreCodeForgeProvider & Bay agent jobs on Lore Git (#Q5378)", () => {
         .getQuestById.fetch({ params: { id: quest.id } }, { user: owner })
     ).data;
     expect(updatedQuest.commits?.some((c) => c.sha === commitSha)).toBe(true);
+
+    // The same token held by the landing job: what its push lands is signed
+    // by the Lander, with that job (#Q5921).
+    const questRows = alepha.inject(HostJobRepoHolder).quests;
+    const landingAt = new Date().toISOString();
+    await questRows.updateById(quest.id, {
+      acceptedAt: landingAt,
+      completedAt: landingAt,
+      landingAt,
+    });
+    await jobsRepo.updateById(job.id, {
+      bot: "lander",
+      startedAt: new Date().toISOString(),
+      input: { ...job.input, source: { mode: "write", branch: "lore/land" } },
+    });
+    await writeFile(join(repoWork, "landed.ts"), "export const on = true;\n");
+    await runGit(repoWork, ["add", "landed.ts"]);
+    await runGit(repoWork, ["commit", "-m", `feat: #Q${quest.shortId}`]);
+    await runGit(repoWork, ["push", "origin", "main"]);
+    const landedQuest = await questRows.getById(quest.id);
+    expect(landedQuest.landingAt).toBeUndefined();
+    expect(landedQuest.history.at(-1)).toMatchObject({
+      action: "landed",
+      by: owner.id,
+      bot: { handle: "lander", jobId: job.id },
+    });
+    await jobsRepo.updateById(job.id, { input: job.input });
 
     // Verify read-only job token can fetch (200) and cannot push (403).
     const readCred = await agentGit.forgeCredentialFor({

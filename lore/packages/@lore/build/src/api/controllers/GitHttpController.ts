@@ -184,6 +184,7 @@ export class GitHttpController {
           repository,
           repoPath: target.projectSlug,
           user: decision.user,
+          ...(decision.jobId ? { jobId: decision.jobId } : {}),
           commands: inspected.commands,
           capabilities: inspected.capabilities,
           pushOptions: inspected.pushOptions,

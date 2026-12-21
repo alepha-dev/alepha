@@ -312,6 +312,13 @@ them, do not change.
   dated hold lifted, an ended job's hand back), which may run inside a bot's
   request. `test/quest-bot-signatures.spec.ts` scans the sources for an entry
   built anywhere else.
+- **A landing is signed only when the landing job is known (#Q5921)**, by
+  `signedAs`, since no job key makes that write: Lore does, seeing a push. On
+  Lore Git the push's git token names its job; another forge's push does not,
+  so the running landing job signs the quests that were landing before it
+  started. `Lander.landingRun` answers nothing for a job that is not the
+  Lander's own on `lore/land`. The entry's `by` is the account that job runs
+  for, `completedBy` stays who completed the quest.
 - **`QuestResourceMapper` needs the reader**, since a job's id is answered only
   to somebody who may open that job. `mapQuestToResource` resolves the whole
   feed of one quest; `mapQuestsToResources` resolves the assignee's bot of a
