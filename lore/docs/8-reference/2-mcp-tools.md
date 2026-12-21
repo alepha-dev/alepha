@@ -81,15 +81,18 @@ A project's [dashboards](/lore/docs/project-dashboard) and their cards. Reading
 needs membership; changing a dashboard needs `project:update`, as on the page.
 A card's value is not read here: `project_report` reads the Reports figures.
 
-| Tool                       | What it does                                                                                                  |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `dashboard_list`           | The project's dashboards, in order, by id and name.                                                           |
-| `dashboard_metric_catalog` | The metrics a card can show: the scopes each accepts, the schema of its filters, and the capability it needs. |
-| `dashboard_card_list`      | A dashboard's stored cards, in grid order. Empty while the first dashboard shows the default one.             |
-| `dashboard_card_add`       | Add a card at the end of a dashboard, on the project or narrowed to some of its apps, an epic or a release.   |
-| `dashboard_card_update`    | Change a card's metric, scope, filters, size, height or section.                                              |
-| `dashboard_card_remove`    | Remove a card.                                                                                                |
-| `dashboard_card_reorder`   | Put a dashboard's cards in a new order, given every card id.                                                  |
+| Tool                       | What it does                                                                                                                                             |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dashboard_list`           | The project's dashboards, in order, by id and name.                                                                                                      |
+| `dashboard_metric_catalog` | The metrics a card can show: the scopes each accepts, the schema of its filters, and the capability it needs.                                            |
+| `dashboard_card_list`      | A dashboard's stored cards, in grid order. Empty while the first dashboard shows the default one.                                                        |
+| `dashboard_card_add`       | Add a card at the end of a dashboard, on the project or narrowed to some of its apps, an epic or a release. The cards of the default dashboard are kept. |
+| `dashboard_card_update`    | Change a card's metric, scope, filters, size, height or section. Refreshes a Bot card in place.                                                          |
+| `dashboard_card_remove`    | Remove a card.                                                                                                                                           |
+| `dashboard_card_reorder`   | Put a dashboard's cards in a new order, given every card id.                                                                                             |
+
+The metric `card` is a [Bot card](/lore/docs/project-dashboard#bot-cards): its
+content is `filters.card`, in the format of `card_show`, display blocks only.
 
 A card narrowed to apps names them by their sigil ids, which `sigil_list`
 answers: `{ "kind": "apps", "sigilIds": ["..."] }`. Every tool takes

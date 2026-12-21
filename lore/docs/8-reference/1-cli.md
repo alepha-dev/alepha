@@ -198,6 +198,14 @@ none means the project's first.
 For example, a unique-visitors card for one app:
 `lore dashboard add uniqueVisitors --app docs`.
 
+The metric `card` is a [Bot card](/lore/docs/project-dashboard#bot-cards), whose
+content is its filters:
+`lore dashboard add card --filters '{"card":{"v":1,"title":"CI","blocks":[{"type":"text","text":"All green."}]}}'`.
+`add` prints its id, and
+`lore dashboard update <card> --filters '...'` with the whole card refreshes it.
+The first card added to a dashboard that still shows the default one keeps the
+cards on screen: they are stored with it.
+
 ## Quests
 
 | Command                            | What it does                                                                                                                                                         | Flags                                                                                                                                                                                                                                                      |

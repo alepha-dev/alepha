@@ -244,6 +244,11 @@ number or text, or in your own words. This is how `lore chat` answers a card.
 
 A bot shows at most four cards in one answer, one of them asking.
 
+**Keeping a card.** A card that asks nothing has a pin at its top right, for
+members who may edit the dashboard: it puts a copy on one of the project's
+dashboards, where a bot can also keep one up to date. See
+[Bot cards](/lore/docs/project-dashboard#bot-cards).
+
 **In a bot's playbook.** `@lore` already knows when a card helps. For a bot
 you write in [Bots](/lore/docs/project-bots), say it in its pre-prompt, for
 instance: "End a proposal with an `actions` card whose buttons say what to

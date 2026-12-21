@@ -39,7 +39,8 @@ into the project. Three things are worth knowing:
   "Nothing running right now". Only a card about something you may not read
   stays hidden, and someone editing the dashboard sees it with the reason.
 - **The figures are read when the page opens.** Nothing refreshes by itself:
-  reload the page for fresh numbers.
+  reload the page for fresh numbers. A [Bot card](#bot-cards) shows what a
+  bot last wrote, and says when.
 - **Activity is a card.** It shows the project's last recorded writes. The full
   feed, with its filters, is the **Activity** page in the sidebar.
 
@@ -153,6 +154,9 @@ The **Add card** panel lists them in these groups.
 | **Watched units** | The systemd units a machine watches, and their state now                          |
 | **Running jobs**  | The agent jobs queued or running now, their machine and since when. Needs Prompts |
 
+A [Bot card](#bot-cards) belongs to this group too. It is the one card the panel
+does not offer: a bot writes it, or you pin it from a chat.
+
 **Quests**
 
 | Card                 | What it shows                                                                               |
@@ -254,6 +258,54 @@ folios sees it collapsed. An encrypted folio cannot go on a card, and a card
 whose folio is deleted or encrypted later says it has no folio.
 
 ![A dashboard with a Folio card showing what comes next](/screenshots/lore/dashboard-folio-light.png)
+
+### Bot cards
+
+A **Bot card** holds a [card a bot wrote](/lore/docs/agents-assistant#cards):
+text, figures, a table, a chart, a progress bar, a diff, live references. It is
+for what no other card shows, such as the state of a system outside Lore. Its
+header reads the card's own title, or **Bot card** when it has none.
+
+It is not in the **Add card** panel, since you do not write one by hand. It gets
+on a dashboard in two ways, and both need the permission to edit it.
+
+**Pin an answer.** When a bot answers with a card worth keeping, click the pin
+at the card's top right, in a room, in the floating assistant or in Agents mode,
+and pick the dashboard. Lore copies the card: the tile stays when the message,
+the room or the bot is gone.
+
+⚠️ Everyone who can read the project's dashboard sees a pinned card, even when
+it comes from a private room or from your own conversation with a bot.
+
+A card that asks something (buttons, options, a form) cannot be pinned.
+
+**Let a bot keep one fresh.** Ask a bot for the card once, then give a
+[scheduled prompt](/lore/docs/agents-prompts) the job of refreshing it, naming
+the tile by its id. The bot that added it can tell you the id, and
+`lore dashboard cards` lists it. For instance, every weekday at eight:
+
+> Read last night's CI runs. Update dashboard card 42 with
+> `dashboard_card_update`: the median duration as a `stat`, the failed runs as
+> a `table`. Send the whole card even when nothing changed. If card 42 no
+> longer exists, say so and stop.
+
+The prompt runs with its owner's rights, so its owner needs the permission to
+edit the dashboard. An open page shows the new card the next time it is loaded.
+Delete the card when you no longer want it: a prompt that names its id does not
+put it back.
+
+**Its age.** A Bot card is a snapshot, so its last line always says when its
+content was written: when the bot showed it, for a pinned card, or when it was
+last updated. Moving or resizing the card does not change it. An old date on a
+card that should be fresh usually means its prompt stopped running.
+
+**Not verified by Lore.** Lore checks a bot's figures only in a chat, where it
+sees which tools the bot called. A pinned card keeps that check, so its figures
+read "from" the tool they came from. A card written straight to the dashboard,
+by a scheduled prompt, an agent or a script, was not checked: its last line and
+each of its sources say **not verified by Lore**, and so does a pinned card
+once something has updated it. The figures may well be right: it means that
+their source is the word of whoever wrote them.
 
 ### Rules worth knowing
 

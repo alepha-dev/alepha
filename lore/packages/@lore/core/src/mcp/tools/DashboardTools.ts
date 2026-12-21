@@ -82,7 +82,7 @@ export class DashboardTools {
   dashboard_card_add = $tool({
     title: "Add a dashboard card",
     description:
-      "Add a card at the end of a project dashboard, which keeps the tiles it shows: on a first dashboard still showing the computed board they are stored first, as cards. Needs project:update. The metric must accept the scope's kind (dashboard_metric_catalog), and an app, epic or release in the scope must belong to the project.",
+      'Add a card at the end of a project dashboard, which keeps the tiles it shows: on a first dashboard still showing the computed board they are stored first, as cards. Needs project:update. The metric must accept the scope\'s kind (dashboard_metric_catalog), and an app, epic or release in the scope must belong to the project. Use the metric that already shows the figure when dashboard_metric_catalog has one: Lore keeps it fresh. For what Lore has no metric for, `metric: "card"` is a Bot card, a snapshot you write: `filters: { card: { v: 1, title, blocks } }`, the format of card_show, display blocks only (text, stat, table, chart, progress, ref, diff, code). The tile says when you wrote it and that Lore did not verify it. Keep the id this answers: to refresh the card, call dashboard_card_update with that id, never dashboard_card_add again.',
     annotations: { readOnlyHint: false, idempotentHint: false },
     schema: {
       params: dashboardCardAddParamsSchema.strict(),
@@ -106,7 +106,7 @@ export class DashboardTools {
   dashboard_card_update = $tool({
     title: "Update a dashboard card",
     description:
-      "Change a card's metric, scope, filters, size, height or section; what is omitted is left alone. Needs project:update.",
+      'Change a card\'s metric, scope, filters, size, height or section; what is omitted is left alone. Needs project:update. To refresh a Bot card (`metric: "card"`), send the whole new card in `filters` to the same tile, by the id dashboard_card_add answered or dashboard_card_list lists: `filters: { card: { v: 1, title, blocks } }`. Send it even when nothing changed, since that is what moves the date the tile shows. When the id you were given is gone, somebody removed the tile: say so, and do not add it back.',
     annotations: { readOnlyHint: false, idempotentHint: true },
     schema: {
       params: dashboardCardUpdateParamsSchema.strict(),
