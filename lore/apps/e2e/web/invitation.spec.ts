@@ -542,11 +542,13 @@ test.describe("Invitation flow (in-app inbox)", () => {
           /\/invitations\/[^/]+\/revoke$/.test(r.url()),
         { timeout: 15_000 },
       );
-      // Two clicks to reach it since #1695: the inline × became an item in
-      // the same three-dots menu the member cards carry, so both card kinds
-      // offer their destructive action in one shape.
-      await page.getByTestId("invitation-actions").click();
-      await page.getByTestId("revoke-invitation").click();
+      // The invitation is a row of the members table (#Q5904), revoked from
+      // the row menu every other row has.
+      await page
+        .getByRole("row", { name: b.email })
+        .getByRole("button", { name: "Open row actions" })
+        .click();
+      await page.getByRole("menuitem", { name: /^revoke$/i }).click();
       await page.getByRole("button", { name: /^revoke$/i }).click();
       expect((await revokeResp).ok()).toBe(true);
 

@@ -14,7 +14,7 @@ const Members = () => {
     <Showcase
       id="pages/organizations/Members"
       title="Organization: members"
-      description="Members, pending invitations, rank assignment, and ownership transfer."
+      description="A table of members and pending invitations: search, rank assignment, removal and ownership transfer."
     >
       {() => (
         <OrganizationMembers

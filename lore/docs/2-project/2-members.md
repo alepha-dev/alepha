@@ -6,6 +6,9 @@ what each of them can do, and handing the project over.
 Everything here lives in **Settings ▸ Members**, which has two tabs: **Members**
 and **Ranks**.
 
+The **Members** tab is a table: who, and their rank. The search box finds
+someone by name or email address.
+
 ## Inviting someone
 
 1. Open **Settings ▸ Members** and choose **Invite**.

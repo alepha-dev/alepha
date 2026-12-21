@@ -156,6 +156,7 @@ export const CORE_SETTINGS_SECTIONS: SettingsSectionDef[] = [
         // The member list carries emails and full records: a custom rank
         // may leave it out.
         requires: "member:read",
+        fullWidth: true,
       },
       {
         route: "projectSettingsRanks",

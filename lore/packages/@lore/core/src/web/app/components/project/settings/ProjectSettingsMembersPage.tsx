@@ -13,10 +13,11 @@ const ProjectSettingsMembersPage = () => {
   if (!project) return null;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="-m-4 flex min-h-0 flex-1 flex-col md:-m-6">
       <OrganizationMembers
         organizationId={project.organizationId}
         can={can}
+        flat
         onLeft={() => router.push("home")}
       />
     </div>

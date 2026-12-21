@@ -31,10 +31,14 @@ describe("settings tabs fullWidth", () => {
     await alepha.stop();
   });
 
-  it("should run Machines and Ranks full width", ({ expect }) => {
+  it("should run Machines, Members and Ranks full width", ({ expect }) => {
     expect(
       shell.findSettingsTab("projectSettingsMachines")?.tab.fullWidth,
     ).toBe(true);
+    // A table since #Q5904: the column #Q4118 gave back was for its cards.
+    expect(shell.findSettingsTab("projectSettingsMembers")?.tab.fullWidth).toBe(
+      true,
+    );
     expect(shell.findSettingsTab("projectSettingsRanks")?.tab.fullWidth).toBe(
       true,
     );
@@ -46,8 +50,6 @@ describe("settings tabs fullWidth", () => {
     for (const route of [
       "projectSettingsBanner",
       "projectSettingsCapabilities",
-      // #Q4053 widened it alongside Ranks; it keeps the column (#Q4118).
-      "projectSettingsMembers",
       "projectSettingsQuality",
     ]) {
       const found = shell.findSettingsTab(route);

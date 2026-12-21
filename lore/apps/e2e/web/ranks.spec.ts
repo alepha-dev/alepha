@@ -222,7 +222,9 @@ test.describe("Ranks", () => {
         b.page.getByRole("button", { name: /^invite$/i }),
       ).toHaveCount(0);
       await expect(b.page.getByTestId("member-rank")).toHaveCount(0);
-      await expect(b.page.getByTestId("member-actions")).toHaveCount(0);
+      await expect(
+        b.page.getByRole("button", { name: "Open row actions" }),
+      ).toHaveCount(0);
 
       // ── The API agrees, and names the permission ──────────────────────
       const projectId = await projectIdOf(b.page, slug);
@@ -392,7 +394,10 @@ test.describe("Ranks", () => {
       await page.goto(`/${slug}/settings/members`);
       await page.waitForLoadState("networkidle");
 
-      await page.getByTestId("member-actions").first().click();
+      await page
+        .getByRole("button", { name: "Open row actions" })
+        .first()
+        .click();
       await page.getByRole("menuitem", { name: /transfer ownership/i }).click();
 
       // The promoter's new rank is a real choice, and it lands on the row.
@@ -452,9 +457,9 @@ test.describe("Ranks", () => {
       await expect(
         d.page.getByRole("button", { name: /^invite$/i }),
       ).toBeVisible({ timeout: 10_000 });
-      await expect(d.page.getByTestId("member-actions").first()).toBeVisible({
-        timeout: 10_000,
-      });
+      await expect(
+        d.page.getByRole("button", { name: "Open row actions" }).first(),
+      ).toBeVisible({ timeout: 10_000 });
     } finally {
       await d.ctx.close();
     }

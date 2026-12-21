@@ -18,6 +18,7 @@ const organizationId = "00000000-0000-4000-8000-000000000003";
 class Links extends LinkProvider {
   public removed: Array<Record<string, unknown>> = [];
   public created: Array<Record<string, unknown>> = [];
+  public assigned: Array<Record<string, unknown>> = [];
   public requested: string[] = [];
 
   override client(): any {
@@ -45,7 +46,12 @@ class Links extends LinkProvider {
                   rank: "member",
                   createdAt: "2026-09-02T10:00:00.000Z",
                   updatedAt: "2026-09-02T10:00:00.000Z",
-                  user: { id: memberId, username: "kim" },
+                  user: {
+                    id: memberId,
+                    username: "kim",
+                    email: "kim@example.com",
+                  },
+                  rankName: "Member",
                 },
               ];
             }
@@ -80,6 +86,9 @@ class Links extends LinkProvider {
             }
             if (name === "createOrganizationInvitation") {
               this.created.push(input);
+            }
+            if (name === "assignOrganizationRank") {
+              this.assigned.push(input);
             }
             if (name === "removeOrganizationMember") {
               this.removed.push(input.params);
@@ -129,9 +138,22 @@ describe("OrganizationMembers", () => {
     return { links: alepha.inject(Links), view };
   };
 
+  // The table's row holding this text.
+  const rowOf = (view: ReturnType<typeof render>, text: string) =>
+    view.getByText(text).closest("tr") as HTMLElement;
+  const openMenu = (row: HTMLElement) =>
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Open row actions" }),
+    );
+
   it("only renders management controls when can allows member management", async () => {
     const managed = await mount(true);
-    expect(managed.view.getAllByTestId("member-actions")).toHaveLength(1);
+    await managed.view.findByText("pending@example.com");
+    // One menu for the member, one for the invitation, none for the owner.
+    expect(
+      managed.view.getAllByRole("button", { name: "Open row actions" }),
+    ).toHaveLength(2);
+    expect(managed.view.getByTestId("member-rank")).toBeDefined();
     // axe: the members table with management controls (#Q3338).
     await expectAccessible();
     managed.view.unmount();
@@ -139,52 +161,93 @@ describe("OrganizationMembers", () => {
     alepha = undefined;
 
     const readOnly = await mount(false);
-    expect(readOnly.view.queryByTestId("member-actions")).toBeNull();
+    expect(
+      readOnly.view.queryByRole("button", { name: "Open row actions" }),
+    ).toBeNull();
+    expect(readOnly.view.queryByTestId("member-rank")).toBeNull();
+    expect(
+      readOnly.view.queryByRole("button", { name: "Invite member" }),
+    ).toBeNull();
     expect(readOnly.links.requested).not.toContain(
       "getOrganizationInvitations",
     );
   });
 
-  it("names each member's rank once per row, for a manager and for a viewer (#Q3783)", async () => {
+  it("names each member's rank once per row, in its column, for a manager and for a viewer (#Q3783)", async () => {
     // Case-blind: a viewer reads no ranks, so the badge falls back to the
-    // rank's key ("owner").
+    // name the member carries, then to the rank's key ("owner").
     const rankLabels = (row: HTMLElement) =>
       within(row).queryAllByText(/^(owner|member)$/i);
 
-    const managed = await mount(true);
-    let rows = managed.view.getAllByTestId("member-row");
-    expect(rows).toHaveLength(2);
-    // The picker is the rank: a badge on the owner's own row, a select on
-    // the other, and nothing beside the name.
-    for (const row of rows) expect(rankLabels(row)).toHaveLength(1);
-    for (const identity of managed.view.getAllByTestId("member-identity")) {
-      expect(rankLabels(identity)).toHaveLength(0);
+    for (const canManage of [true, false]) {
+      const { view } = await mount(canManage);
+      for (const name of ["ada", "kim"]) {
+        expect(rankLabels(rowOf(view, name)), name).toHaveLength(1);
+      }
+      for (const identity of view.getAllByTestId("member-identity")) {
+        expect(rankLabels(identity)).toHaveLength(0);
+      }
+      view.unmount();
+      await alepha?.stop();
+      alepha = undefined;
     }
-    managed.view.unmount();
-    await alepha?.stop();
-    alepha = undefined;
-
-    // No picker for a viewer, so the badge by the name is the rank.
-    const readOnly = await mount(false);
-    rows = readOnly.view.getAllByTestId("member-row");
-    expect(rows).toHaveLength(2);
-    for (const row of rows) expect(rankLabels(row)).toHaveLength(1);
-    expect(
-      within(readOnly.view.getAllByTestId("member-identity")[0]).getByText(
-        /^owner$/i,
-      ),
-    ).toBeDefined();
   });
 
-  it("shows pending invitations and never offers owner in the invite form", async () => {
+  it("changes a rank from the row, and never the owner's or one's own", async () => {
+    const { links, view } = await mount(true);
+    // The owner's row, the reader's own here, holds a badge.
+    expect(within(rowOf(view, "ada")).queryByTestId("member-rank")).toBeNull();
+
+    fireEvent.keyDown(within(rowOf(view, "kim")).getByTestId("member-rank"), {
+      key: "ArrowDown",
+    });
+    fireEvent.click(
+      await view.findByRole("option", { name: "Release manager" }),
+    );
+    await waitFor(() =>
+      expect(links.assigned).toEqual([
+        {
+          params: { organizationId, userId: memberId },
+          body: { key: "release-manager" },
+        },
+      ]),
+    );
+  });
+
+  it("finds a member by name or email, and an invitation by its address", async () => {
     const { view } = await mount(true);
+    await view.findByText("pending@example.com");
+    const search = view.getByPlaceholderText("Search");
+
+    fireEvent.change(search, { target: { value: "KIM@example" } });
+    await waitFor(() => expect(view.queryByText("ada")).toBeNull());
+    expect(view.getByText("kim")).toBeDefined();
+    expect(view.queryByText("pending@example.com")).toBeNull();
+
+    fireEvent.change(search, { target: { value: "pending" } });
+    expect(await view.findByText("pending@example.com")).toBeDefined();
+    await waitFor(() => expect(view.queryByText("kim")).toBeNull());
+  });
+
+  it("shows pending invitations as rows, with their expiry and Revoke, and never offers owner in the invite form", async () => {
+    const { links, view } = await mount(true);
 
     expect(view.getAllByTestId("member-identity")).toHaveLength(2);
     expect(await view.findByText("pending@example.com")).toBeDefined();
-    expect(view.getByText("Release manager")).toBeDefined();
-    fireEvent.click(view.getByTestId("invitation-actions"));
-    expect(await view.findByTestId("revoke-invitation")).toBeDefined();
-    fireEvent.click(view.getByRole("button", { name: "Invite member" }));
+    const row = rowOf(view, "pending@example.com");
+    expect(within(row).getByText("Invited")).toBeDefined();
+    expect(within(row).getByText("Release manager")).toBeDefined();
+    expect(row.textContent).toContain("Expires");
+    openMenu(row);
+    fireEvent.click(await view.findByRole("menuitem", { name: "Revoke" }));
+    fireEvent.click(await view.findByRole("button", { name: "Revoke" }));
+    await waitFor(() =>
+      expect(links.requested).toContain("revokeOrganizationInvitation"),
+    );
+
+    const invite = view.getByRole("button", { name: "Invite member" });
+    await waitFor(() => expect(invite).toHaveProperty("disabled", false));
+    fireEvent.click(invite);
     fireEvent.keyDown(await view.findByTestId("invite-rank"), {
       key: "ArrowDown",
     });
@@ -227,8 +290,12 @@ describe("OrganizationMembers", () => {
   it("removes a member only after confirmation", async () => {
     const { links, view } = await mount(true);
 
-    fireEvent.click(view.getByTestId("member-actions"));
-    fireEvent.click(await view.findByTestId("remove-member"));
+    openMenu(rowOf(view, "kim"));
+    // The owner may hand the organization over from the same menu.
+    expect(
+      await view.findByRole("menuitem", { name: "Transfer ownership" }),
+    ).toBeDefined();
+    fireEvent.click(await view.findByRole("menuitem", { name: "Remove" }));
     expect(links.removed).toEqual([]);
 
     fireEvent.click(await view.findByRole("button", { name: "Remove" }));
