@@ -131,7 +131,7 @@ export default {
   "chat.message.delete": "Delete",
   "chat.message.delete.title": "Delete this message?",
   "chat.message.delete.description":
-    "Everyone in the room sees that a message was deleted, not what it said.",
+    "It disappears for everyone in the room. A bot answer to it keeps a trace that a message was there.",
   "chat.message.delete.confirm": "Delete",
   "project.settings.tab.bots": "Bots",
   "chat.bots.title": "Bots",

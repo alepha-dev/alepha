@@ -133,7 +133,7 @@ export default {
   "chat.message.delete": "Supprimer",
   "chat.message.delete.title": "Supprimer ce message ?",
   "chat.message.delete.description":
-    "Tout le salon voit qu'un message a été supprimé, pas ce qu'il disait.",
+    "Il disparaît pour tout le salon. Une réponse de bot à ce message garde la trace qu'il a existé.",
   "chat.message.delete.confirm": "Supprimer",
   "project.settings.tab.bots": "Bots",
   "chat.bots.title": "Bots",

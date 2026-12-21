@@ -10,7 +10,9 @@ import { $page, AlephaReactRouter } from "alepha/react/router";
 import { afterEach, describe, it } from "vitest";
 
 import type { ChatMessageResource } from "../../../schemas/index.ts";
+import { BotUiRegistry } from "../services/BotUiRegistry.ts";
 import { ChatI18n } from "../services/ChatI18n.ts";
+import { ToolTrace } from "../services/toolTrace.ts";
 import ChatMessageRow from "./ChatMessageRow.tsx";
 
 const AGENT = crypto.randomUUID();
@@ -62,6 +64,7 @@ describe("ChatMessageRow, an agent's answer", () => {
     author: string,
     extraProps: {
       continued?: boolean;
+      agent?: { mentioner: string };
       user?: {
         id: string;
         username?: string;
@@ -82,6 +85,8 @@ describe("ChatMessageRow, an agent's answer", () => {
     alepha.inject(ElementReferenceRegistry);
     alepha.inject(I18n);
     alepha.inject(ChatI18n);
+    alepha.inject(ToolTrace);
+    alepha.inject(BotUiRegistry);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     render(
@@ -101,6 +106,13 @@ describe("ChatMessageRow, an agent's answer", () => {
             onEdit={async () => true}
             onDelete={async () => {}}
             nameOf={() => ""}
+            agent={
+              extraProps.agent && {
+                mentioner: extraProps.agent.mentioner,
+                deciding: false,
+                onDecide: () => {},
+              }
+            }
           />
         </DialogProvider>
       </AlephaContext.Provider>,
@@ -119,6 +131,35 @@ describe("ChatMessageRow, an agent's answer", () => {
     expect(screen.queryByText("agent")).toBeNull();
     expect(screen.getByTestId("bot-sprite")).toBeTruthy();
     expect(screen.getByTestId("bot-avatar").querySelector("img")).toBeNull();
+  });
+
+  it("drops the trace of a deleted answer, and keeps it on a standing one (#Q5894)", async ({
+    expect,
+  }) => {
+    const run = {
+      status: "done",
+      mentionerId: crypto.randomUUID(),
+      tools: [{ name: "quest_get", state: "done" }],
+    } as ChatMessageResource["agentRun"];
+
+    await mount(answer({ agentRun: run }), "Jarvis", {
+      agent: { mentioner: "Alice" },
+    });
+    expect(screen.queryByTestId("bot-trace")).not.toBeNull();
+    cleanup();
+    await alepha?.stop();
+
+    await mount(
+      answer({
+        body: "",
+        agentRun: run,
+        deletedAt: "2026-11-23T12:05:00.000Z",
+      }),
+      "Jarvis",
+      { agent: { mentioner: "Alice" } },
+    );
+    expect(screen.queryByTestId("bot-trace")).toBeNull();
+    expect(screen.getByText("This message was deleted.")).toBeTruthy();
   });
 
   it("draws the sprite the agent picked (#Q5811)", async ({ expect }) => {

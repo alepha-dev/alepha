@@ -336,8 +336,9 @@ const Conversation = (props: ConversationProps) => {
 
   const rows: ReactNode[] = [];
   let previousDay: string | undefined;
-  props.messages.forEach((message, index) => {
-    const previous = props.messages[index - 1];
+  const shown = shownMessages(props.messages);
+  shown.forEach((message, index) => {
+    const previous = shown[index - 1];
     const currentDay = messageDayKey(message.createdAt, isClient);
     const sameDay = !!previous && previousDay === currentDay;
     if (!sameDay) {
@@ -600,7 +601,7 @@ const Conversation = (props: ConversationProps) => {
         )}
         {/* Centred in the room, icon over text, as the page's own "no
             such room" state is. */}
-        {props.messages.length === 0 && !props.loading && (
+        {shown.length === 0 && !props.loading && (
           <div
             className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-8 text-center"
             data-testid="chat-room-empty"
@@ -681,6 +682,21 @@ export default Conversation;
 const subscribeHydration = () => () => {};
 const getClientSnapshot = () => true;
 const getServerSnapshot = () => false;
+
+/**
+ * The messages the room shows (#Q5894). A deleted message is a gap nobody
+ * needs to see, unless the next message still standing is a bot's answer to
+ * its author: that answer would read as orphaned without its tombstone.
+ */
+export const shownMessages = (
+  messages: ChatMessageResource[],
+): ChatMessageResource[] =>
+  messages.filter((message, index) => {
+    if (!message.deletedAt) return true;
+    if (!message.authorId) return false;
+    const next = messages.slice(index + 1).find((it) => !it.deletedAt);
+    return next?.agentRun?.mentionerId === message.authorId;
+  });
 
 const messageDayKey = (iso: string, local: boolean): string => {
   const date = new Date(iso);

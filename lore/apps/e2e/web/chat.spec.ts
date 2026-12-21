@@ -135,7 +135,7 @@ test.describe("Chat", () => {
           .filter({ hasText: "please look again" }),
       ).toContainText("(edited)", { timeout: 15_000 });
 
-      // Delete: the row stays, its words go, for everyone.
+      // Delete: the row goes for everyone, since nothing replies to it (#Q5894).
       const edited = page
         .getByTestId("chat-message")
         .filter({ hasText: "please look again" });
@@ -145,10 +145,12 @@ test.describe("Chat", () => {
         .getByRole("alertdialog")
         .getByRole("button", { name: "Delete" })
         .click();
+      await expect(member.page.getByText("please look again")).toHaveCount(0, {
+        timeout: 15_000,
+      });
       await expect(
         member.page.getByText("This message was deleted."),
-      ).toBeVisible({ timeout: 15_000 });
-      await expect(member.page.getByText("please look again")).toHaveCount(0);
+      ).toHaveCount(0);
 
       // A reaction from the member shows under the owner's message, live.
       const hello = member.page

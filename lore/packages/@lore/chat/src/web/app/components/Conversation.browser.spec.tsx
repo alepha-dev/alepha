@@ -18,7 +18,9 @@ import type {
   ChatMessageResource,
   ChatRoomResource,
 } from "../../../schemas/index.ts";
+import { BotUiRegistry } from "../services/BotUiRegistry.ts";
 import { ChatI18n } from "../services/ChatI18n.ts";
+import { ToolTrace } from "../services/toolTrace.ts";
 import Conversation from "./Conversation.tsx";
 
 const ROOM: ChatRoomResource = {
@@ -91,6 +93,8 @@ describe("Conversation Discord-style polish (#Q5620)", () => {
     alepha.inject(ElementReferenceRegistry);
     alepha.inject(I18n);
     alepha.inject(ChatI18n);
+    alepha.inject(ToolTrace);
+    alepha.inject(BotUiRegistry);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
 
@@ -128,15 +132,12 @@ describe("Conversation Discord-style polish (#Q5620)", () => {
     );
   };
 
-  it("inserts day dividers, groups same-author messages across >5min within a day, and breaks grouping across days, authors, and deleted messages", async ({
+  it("inserts day dividers, groups same-author messages across >5min within a day, and breaks grouping across days and authors", async ({
     expect,
   }) => {
     const day1a = new Date(2026, 11, 17, 10, 0, 0).toISOString();
     // 25 minutes later on the same local day -> still grouped.
     const day1b = new Date(2026, 11, 17, 10, 25, 0).toISOString();
-    // Deleted message breaks grouping for the following message.
-    const day1cDeleted = new Date(2026, 11, 17, 10, 30, 0).toISOString();
-    const day1dAfterDeleted = new Date(2026, 11, 17, 10, 31, 0).toISOString();
     // Next local calendar day by same author -> new day divider, not continued.
     const day2a = new Date(2026, 11, 18, 9, 15, 0).toISOString();
     // Different author on day 2 -> not continued.
@@ -145,8 +146,6 @@ describe("Conversation Discord-style polish (#Q5620)", () => {
     await mount([
       msg("m1", ALICE_ID, day1a, "First on day 1"),
       msg("m2", ALICE_ID, day1b, "25m later same author"),
-      msg("m3", ALICE_ID, day1cDeleted, "", { deletedAt: day1cDeleted }),
-      msg("m4", ALICE_ID, day1dAfterDeleted, "After deleted"),
       msg("m5", ALICE_ID, day2a, "First on day 2"),
       msg("m6", BOB_ID, day2b, "Bob replies"),
     ]);
@@ -157,13 +156,73 @@ describe("Conversation Discord-style polish (#Q5620)", () => {
     expect(dividers[1]!.textContent).toContain("18 December 2026");
 
     const rows = screen.getAllByTestId("chat-message");
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(4);
     expect(rows[0]!.getAttribute("data-continued")).toBeNull();
     expect(rows[1]!.getAttribute("data-continued")).toBe("true");
     expect(rows[2]!.getAttribute("data-continued")).toBeNull();
     expect(rows[3]!.getAttribute("data-continued")).toBeNull();
-    expect(rows[4]!.getAttribute("data-continued")).toBeNull();
-    expect(rows[5]!.getAttribute("data-continued")).toBeNull();
+  });
+
+  it("hides a deleted message nothing replies to, and a deleted bot answer with it (#Q5894)", async ({
+    expect,
+  }) => {
+    const at = (minute: number) =>
+      new Date(2026, 11, 17, 10, minute, 0).toISOString();
+    await mount([
+      msg("m1", ALICE_ID, at(0), "Before"),
+      msg("m2", ALICE_ID, at(1), "", { deletedAt: at(2) }),
+      msg("m3", ALICE_ID, at(1), "", {
+        authorId: undefined,
+        agent: "berry",
+        deletedAt: at(2),
+        agentRun: {
+          status: "done",
+          mentionerId: ALICE_ID,
+          tools: [{ name: "quest_get", state: "done" }],
+        } as ChatMessageResource["agentRun"],
+      }),
+      msg("m4", BOB_ID, at(3), "After"),
+    ]);
+
+    const rows = screen.getAllByTestId("chat-message");
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining("Before"),
+      expect.stringContaining("After"),
+    ]);
+    expect(screen.queryByText("This message was deleted.")).toBeNull();
+  });
+
+  it("keeps a deleted message's tombstone while a bot answer to its author still stands (#Q5894)", async ({
+    expect,
+  }) => {
+    const at = (minute: number) =>
+      new Date(2026, 11, 17, 10, minute, 0).toISOString();
+    await mount([
+      msg("m1", ALICE_ID, at(0), "", { deletedAt: at(2) }),
+      msg("m2", ALICE_ID, at(1), "Here is the answer", {
+        authorId: undefined,
+        agent: "berry",
+        agentRun: {
+          status: "done",
+          mentionerId: ALICE_ID,
+        } as ChatMessageResource["agentRun"],
+      }),
+    ]);
+
+    const rows = screen.getAllByTestId("chat-message");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.textContent).toContain("This message was deleted.");
+    expect(rows[1]!.textContent).toContain("Here is the answer");
+  });
+
+  it("shows the empty state when every message is a hidden deleted one (#Q5894)", async ({
+    expect,
+  }) => {
+    const at = new Date(2026, 11, 17, 10, 0, 0).toISOString();
+    await mount([msg("m1", ALICE_ID, at, "", { deletedAt: at })]);
+
+    expect(screen.queryAllByTestId("chat-message")).toHaveLength(0);
+    expect(screen.getByTestId("chat-room-empty")).toBeTruthy();
   });
 
   it("anchors messages to the bottom with solid bg-background and keeps empty state centered", async ({

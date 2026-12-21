@@ -335,7 +335,7 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
             )}
           </div>
         )}
-        {message.agent && props.agent && (
+        {message.agent && props.agent && !message.deletedAt && (
           <BotAnswer
             message={message}
             me={props.me}
@@ -429,7 +429,7 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
             )}
           </div>
         )}
-        {message.agent && props.agent && (
+        {message.agent && props.agent && !message.deletedAt && (
           <BotAnswer
             message={message}
             me={props.me}
