@@ -17,7 +17,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer, ServerEventLoopProbe } from "alepha/server";
+import { AlephaServer } from "alepha/server";
 import { AlephaFake, FakeProvider } from "alepha/testing/faker";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -2115,15 +2115,12 @@ describe("live quests", () => {
       expect(proj?.byQuest.get(6)?.has(w.instance.id)).toBe(true);
     });
 
-    it("handles 500 large-bitmap historical deployments without blocking the event loop (#Q5737)", async ({
+    it("reads 500 large-bitmap historical deployments without decoding a full Set per row (#Q5737)", async ({
       expect,
     }) => {
       const w = await world();
       const rows = alepha.inject(TestRows);
       const live = alepha.inject(LiveQuestService);
-      const rules = alepha.inject(RuntimeRulesProvider);
-      const violations = alepha.inject(RuntimeViolationRecorder);
-      rules.options.coldStart = false;
 
       // 5 carrying copies x 100 succeeded runs = 500 deployments across 500
       // distinct commits, each holding ~5,700 quests (mirroring production).
@@ -2202,41 +2199,30 @@ describe("live quests", () => {
       await rows.sets.createMany(setRows);
       await rows.deployments.createMany(deploymentRows as never);
 
-      // Pure bitmap decode + membership + diff over all 500 rows stays in single-digit ms.
-      const pureStart = performance.now();
-      const decoded = setRows.map((r) => QuestBitmap.decodeBytes(r.quests));
-      let hits = 0;
-      for (const bytes of decoded) {
-        if (QuestBitmap.has(bytes, targetQuest)) hits++;
-      }
-      const sampleDiff = QuestBitmap.diff(decoded[99]!, decoded[98]!);
-      const pureElapsedMs = performance.now() - pureStart;
-      expect(hits).toBe(250);
-      expect(sampleDiff).toEqual({ added: [5_751], removed: [] });
-      expect(pureElapsedMs).toBeLessThan(50);
-
-      // End-to-end questLiveness, verificationLivenessMany, and instance diff
-      // across all 500 historical deployments trigger no loop.blocked violation.
-      // ServerEventLoopProbe stays off under test unless explicitly started.
-      const probe = alepha.inject(ServerEventLoopProbe);
-      let maxLagMs = 0;
-      let lastTick = performance.now();
-      const timer = setInterval(() => {
-        const now = performance.now();
-        maxLagMs = Math.max(maxLagMs, now - lastTick - 10);
-        lastTick = now;
-      }, 10);
-
-      violations.clear();
-      probe.start();
+      // Counted rather than timed (#Q5926): in-memory SQLite answers without
+      // ever yielding, so a timer sees the three reads as one block, as long
+      // as the runner is busy. A full Set is for a copy's live set alone,
+      // never for a run of its history.
+      const toSet = QuestBitmap.toSet;
+      let fullSets = 0;
+      QuestBitmap.toSet = (bytes) => {
+        fullSets++;
+        return toSet(bytes);
+      };
+      const fullSetsOf = async <T>(read: () => Promise<T>) => {
+        fullSets = 0;
+        const result = await read();
+        return { result, fullSets };
+      };
       try {
-        // Yield once so the probe timer is armed before measuring.
-        await new Promise((resolve) => setTimeout(resolve, 15));
+        // The count sees a decode, so none below means none happened.
+        QuestBitmap.decode(encodedLatest);
+        expect(fullSets).toBe(1);
 
-        const liveness = await rules.runUnit(
-          { kind: "request", route: "/mcp/tools/quest_get" },
+        const { result: liveness, fullSets: livenessSets } = await fullSetsOf(
           () => live.questLiveness(w.project.id, linkedQuest),
         );
+        expect(livenessSets).toBeLessThanOrEqual(copies.length);
         expect(liveness.settled).toBe(true);
         expect(liveness.instances).toHaveLength(5);
         for (const [copyIdx, copy] of copies.entries()) {
@@ -2245,13 +2231,13 @@ describe("live quests", () => {
           ).toBe(new Date(Date.UTC(2026, 10, 1, copyIdx, 50)).toISOString());
         }
 
-        const verified = await rules.runUnit(
-          { kind: "job", route: "errors.verify-live-quests" },
+        const { result: verified, fullSets: verifiedSets } = await fullSetsOf(
           () =>
             live.verificationLivenessMany(
               new Map([[w.project.id, [targetQuest, linkedQuest]]]),
             ),
         );
+        expect(verifiedSets).toBeLessThanOrEqual(copies.length);
         expect(verified.get(w.project.id)?.byQuest.get(targetQuest)?.size).toBe(
           5,
         );
@@ -2259,10 +2245,10 @@ describe("live quests", () => {
           5,
         );
 
-        const detail = await rules.runUnit(
-          { kind: "request", route: "/api/projects/live/instance" },
-          () => live.instance(w.project.id, w.instance.id),
+        const { result: detail, fullSets: detailSets } = await fullSetsOf(() =>
+          live.instance(w.project.id, w.instance.id),
         );
+        expect(detailSets).toBeLessThanOrEqual(1);
         expect(detail?.runs[0]).toMatchObject({
           known: true,
           added: [5_751],
@@ -2274,15 +2260,9 @@ describe("live quests", () => {
           added: [targetQuest, linkedQuest],
           removed: [],
         });
-
-        // Allow one probe tick to observe any event-loop stall.
-        await new Promise((resolve) => setTimeout(resolve, 25));
       } finally {
-        probe.stop();
-        clearInterval(timer);
+        QuestBitmap.toSet = toSet;
       }
-      violations.expectNone("loop.blocked");
-      expect(maxLagMs).toBeLessThan(200);
     });
   });
 });
