@@ -2,6 +2,7 @@ import {
   AccountCreditService,
   AgentJobs,
   HostJobs,
+  type HostJobSummary,
   HourlyChecks,
   type ProjectEvent,
   ProjectEventCatalog,
@@ -1061,6 +1062,14 @@ export class PromptTriggers {
       // the rest of the burst still lands in that one run.
       if (row.pending && !autoContinue) {
         await this.scheduleSettle(row, job.id);
+      } else if (!autoContinue) {
+        await this.chain(row, job).catch((error) =>
+          this.log.warn("A prompt's next run could not be chained", {
+            prompt: row.name,
+            job: job.id,
+            error,
+          }),
+        );
       }
       const origin = ContextLimitContinuation.originOf(job.cause);
       // Neither a member's run nor the lander's counts toward disabling a
@@ -1107,6 +1116,78 @@ export class PromptTriggers {
       });
     },
   });
+
+  /**
+   * Loop until done (#Q5818): a run that SUCCEEDED starts the next one at
+   * once when its built-in says work is left (`BuiltinPrompt.chain`: Plan's
+   * `work-loose-quests` and `work-epic`, which also need the run, or a
+   * continuation of it, to have completed a quest, so a stuck list does not
+   * loop). Only through an enabled row that has a trigger (events or a
+   * schedule: a row saved for its host or model alone is no trigger), whose
+   * gate applies (prompts on, jobs frozen, host, the ceilings, which count a
+   * chained run), never behind a run already queued for the same args, and
+   * with the same args: `work-epic` stays on its epic. Its cause names the
+   * run before it and the root run's origin. A ceiling's refusal of an
+   * event-triggered run with no args is kept as a pending burst, as the
+   * settle path keeps one, and runs when the window frees up.
+   */
+  protected async chain(row: Prompt, job: HostJobSummary): Promise<void> {
+    if (job.status !== "succeeded" || !row.enabled || !job.prompt) return;
+    if (!row.eventKeys?.length && !row.schedule) return;
+    const builtin = this.registry.get(job.prompt);
+    if (!builtin?.chain) return;
+    const waiting = await this.queue.findOne({
+      where: {
+        projectId: { eq: job.projectId },
+        prompt: { eq: job.prompt },
+        key: { eq: PromptRunService.keyOf(job.args) },
+      },
+    });
+    if (waiting) return;
+    const args = Object.fromEntries(
+      (job.args ?? []).map((arg) => [arg.name, arg.value]),
+    );
+    const more = await builtin.chain({
+      projectId: job.projectId,
+      jobIds: await this.continuedFrom(job),
+      args,
+    });
+    if (!more) return;
+    const outcome = await this.runTriggered(
+      row,
+      {
+        kind: "chain",
+        parentJobId: job.id,
+        origin: ContextLimitContinuation.originOf(job.cause),
+      },
+      args,
+    );
+    if (outcome.retryAt && row.eventKeys?.length && !job.args?.length) {
+      await this.rearm(row, outcome.retryAt);
+    }
+  }
+
+  /**
+   * A job and the runs it auto-continued (#Q5818): a continuation finishes
+   * the quests its parent accepted, which still name the parent as
+   * `workedByJobId`.
+   */
+  protected async continuedFrom(job: HostJobSummary): Promise<string[]> {
+    const ids = [job.id];
+    let cause = job.cause;
+    while (
+      cause?.kind === "continuation" &&
+      cause.parentJobId &&
+      ids.length < 25
+    ) {
+      ids.push(cause.parentJobId);
+      const parent = await this.jobs.findOne({
+        where: { id: { eq: cause.parentJobId } },
+      });
+      cause = parent?.cause ?? undefined;
+    }
+    return ids;
+  }
 
   /**
    * Releases a prompt's `pending` event burst when a deferred context-limit

@@ -266,6 +266,19 @@ export interface BuiltinPrompt {
    */
   acceptsEvent?: (event: ProjectEvent) => Promise<boolean>;
   /**
+   * Loop until done (#Q5818): asked when a run of it SUCCEEDED and its
+   * prompt has an enabled trigger row, with the run's args and its job id
+   * followed by those of the runs it auto-continued.
+   * `true` starts the next run at once, through the row's gate, with the
+   * same args. Absent, a run never chains. Plan's `work-loose-quests` and
+   * `work-epic` say yes while the run completed a quest and work is left.
+   */
+  chain?: (context: {
+    projectId: number;
+    jobIds: string[];
+    args: Record<string, string>;
+  }) => Promise<boolean>;
+  /**
    * No built-in waits for an answer in its session: a question goes where a
    * person finds it, and the run ends.
    */

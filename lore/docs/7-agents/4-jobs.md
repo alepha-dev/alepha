@@ -477,7 +477,7 @@ in a new tab. **Move to…** and **Cancel** are on that page.
 
 **Settings ▸ Prompts ▸ Jobs** lists every job of the project, newest first:
 its prompt and the items it was given, what started it (you, an event, the
-schedule, or an automatic continuation), its host, status, duration and tokens. Filter by prompt, status or
+schedule, an automatic continuation, or the run before it), its host, status, duration and tokens. Filter by prompt, status or
 host. A queued or running job has **Cancel** in its row's **Actions**, asked
 first, as on its page. A job belongs to the project. The `host_jobs` MCP tool
 lists what ran on a machine for every project, and shows of another project's job

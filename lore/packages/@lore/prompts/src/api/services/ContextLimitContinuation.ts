@@ -282,7 +282,10 @@ export class ContextLimitContinuation {
     cause: PromptJobCause | undefined,
   ): "hand" | "event" | "schedule" | "landing" {
     if (!cause) return "hand";
-    if (cause.kind === "continuation") return cause.origin ?? "hand";
+    // A continuation and a chained run (#Q5818) carry their root's origin.
+    if (cause.kind === "continuation" || cause.kind === "chain") {
+      return cause.origin ?? "hand";
+    }
     return cause.kind;
   }
 

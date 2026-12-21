@@ -175,7 +175,8 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
       control: { clearLabel: tr("jobs.filter.allHosts") },
     },
   } satisfies DataTableFilterFields;
-  // By hand (by whom), by an event (which), or by the schedule.
+  // By hand (by whom), by an event (which), by the schedule, or after the
+  // run before it.
   const causeText = (job: HostJobResource): string => {
     if (job.cause?.kind === "event") {
       return tr("jobs.cause.event", { args: [job.cause.event ?? ""] });
@@ -187,6 +188,12 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
             args: [job.cause.parentJobId.slice(0, 8)],
           })
         : tr("jobs.cause.continuationBare");
+    }
+    // Loop until done (#Q5818): started at once after the run before it.
+    if (job.cause?.kind === "chain") {
+      return job.cause.parentJobId
+        ? tr("jobs.cause.chain", { args: [job.cause.parentJobId.slice(0, 8)] })
+        : tr("jobs.cause.chainBare");
     }
     return job.startedByName
       ? tr("jobs.cause.handBy", { args: [job.startedByName] })
