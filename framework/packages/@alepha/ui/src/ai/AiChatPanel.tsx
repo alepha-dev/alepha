@@ -33,6 +33,7 @@ import { AiChatEmpty, type AiChatSuggestion } from "./AiChatEmpty.tsx";
 import { AiChatHeaderButton } from "./AiChatHeaderButton.tsx";
 import { AiChatHistory } from "./AiChatHistory.tsx";
 import { AiChatMessage, type AiChatToolLabel } from "./AiChatMessage.tsx";
+import { AiChatThreadSkeleton } from "./AiChatThreadSkeleton.tsx";
 import {
   type AiChatToolExtraContext,
   type AiChatToolStep,
@@ -249,6 +250,10 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
   const thread = useRef<HTMLDivElement>(null);
   const busy = chat.loading && !chat.pending;
   const empty = chat.items.length === 0 && !chat.streaming && !busy;
+  // A stored conversation loading, not a turn running: its transcript is
+  // on the way, so the thread shows its shape rather than Thinking….
+  const opening =
+    busy && !chat.answering && chat.items.length === 0 && !chat.streaming;
 
   // The thread follows its newest line only while the reader is at the
   // bottom (#Q5797): once they scroll up to read, a new line no longer pulls
@@ -405,6 +410,9 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
         ref={thread}
         onScroll={onThreadScroll}
         data-testid="ai-chat-thread"
+        // The skeleton is hidden from assistive tech: the thread says it is
+        // loading instead.
+        aria-busy={opening || undefined}
         // Full-height scroll container so the vertical scrollbar runs flush
         // to the bottom edge of the pane, with the composer sticky at the foot
         // (#Q5662). `overflow-x-hidden`: a line wider than the column scrolls
@@ -434,6 +442,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
             />
           ) : (
             <>
+              {opening && <AiChatThreadSkeleton />}
               {rows.map((row) =>
                 row.kind === "tools" ? (
                   <AiChatToolTrace
@@ -493,8 +502,9 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                   )}
                 </div>
               )}
-              {busy && !chat.streaming && props.busyIndicator}
+              {busy && !opening && !chat.streaming && props.busyIndicator}
               {busy &&
+                !opening &&
                 !turnTrace &&
                 !chat.streaming &&
                 !props.busyIndicator && (

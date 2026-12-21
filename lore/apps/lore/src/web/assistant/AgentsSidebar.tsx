@@ -38,6 +38,7 @@ import {
 } from "react";
 
 import AgentsGroupHeader from "./AgentsGroupHeader.tsx";
+import AgentsSidebarSkeleton from "./AgentsSidebarSkeleton.tsx";
 import AssistantAgentPicker from "./AssistantAgentPicker.tsx";
 import { useAssistantRuntime } from "./assistantRuntime.ts";
 import {
@@ -1014,7 +1015,9 @@ const AgentsSidebar = () => {
             <p className="text-muted-foreground px-4 py-2.5 text-xs">
               {tr("ai.chat.noHistory", { default: "No conversation yet" })}
             </p>
-          ) : null
+          ) : (
+            <AgentsSidebarSkeleton />
+          )
         ) : (
           <>
             {pinnedGroup && (

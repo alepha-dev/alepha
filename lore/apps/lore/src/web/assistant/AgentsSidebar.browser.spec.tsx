@@ -301,6 +301,75 @@ describe("AgentsSidebar (#Q5590)", () => {
     });
   });
 
+  it("shows skeleton group headers and session rows while the sessions load, then the real rows in their place (#Q5799)", async ({
+    expect,
+  }) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const now = new Date();
+
+    class FakeLinkProvider extends LinkProvider {
+      override client(): any {
+        return virtualClientFake({
+          listAssistantConversations: async () => {
+            await held;
+            return {
+              items: [
+                makeItem("00000000-0000-4000-8000-000000000001", now, {
+                  title: "Loaded session",
+                }),
+              ],
+              hasMore: false,
+            };
+          },
+        });
+      }
+    }
+
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(Routes);
+    alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({ capabilities: ["chat"] }),
+    );
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    render(
+      <AlephaContext.Provider value={alepha!}>
+        <SidebarProvider>
+          <AgentsSidebar />
+        </SidebarProvider>
+      </AlephaContext.Provider>,
+    );
+
+    // Loading: placeholders, never the blank list nor "No conversation yet".
+    await waitFor(() =>
+      expect(screen.getByTestId("agents-sidebar-skeleton")).toBeTruthy(),
+    );
+    const rows = screen.getAllByTestId("agents-session-skeleton");
+    expect(rows.length).toBeGreaterThan(0);
+    // The height of a real session row (h-8), so nothing shifts.
+    for (const row of rows) {
+      expect(row.className).toContain("h-8");
+    }
+    expect(screen.queryByText("No conversation yet")).toBeNull();
+
+    release();
+    await waitFor(() =>
+      expect(screen.getByText("Loaded session")).toBeTruthy(),
+    );
+    expect(screen.queryByTestId("agents-sidebar-skeleton")).toBeNull();
+  });
+
   it("renders framed card with minimal Control select bot picker, New session button, and blank space below it (#Q5610, #Q5794)", async ({
     expect,
   }) => {
