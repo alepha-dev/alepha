@@ -1,4 +1,11 @@
-import { Badge, Button, useDialog } from "@alepha/ui";
+import {
+  Badge,
+  Button,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  useDialog,
+} from "@alepha/ui";
 import { type LinkedCollection, formatReference } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -270,10 +277,25 @@ const ReleasePlate = (props: ReleasePlateProps) => {
           </Button>
         )}
         {!published && releaseApi.updateRelease.can() && (
-          <Button variant="outlined" size="lg" onClick={props.onEdit}>
-            <Pencil className="size-4" />
-            {tr("release.detail.edit")}
-          </Button>
+          // Icon only and minimal, like the epic header's (#Q4509, #Q5840):
+          // the pencil says what it does, the tooltip and the label name it.
+          // `icon-lg` is the height of the `lg` buttons beside it.
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="minimal"
+                  size="icon-lg"
+                  aria-label={tr("release.detail.edit")}
+                  data-testid="release-edit"
+                  onClick={props.onEdit}
+                />
+              }
+            >
+              <Pencil className="size-4" />
+            </TooltipTrigger>
+            <TooltipContent>{tr("release.detail.edit")}</TooltipContent>
+          </Tooltip>
         )}
         {/* ⚠️ Hidden, not disabled, when the rank lacks `release:manage`: a
             release nobody here may publish should not advertise a Publish
