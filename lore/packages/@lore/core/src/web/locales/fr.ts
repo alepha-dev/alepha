@@ -273,7 +273,7 @@ export default {
     "Ce compte possède le maximum de $1 projets. Supprimez-en un dont vous n’avez plus besoin, ou transférez-le, et cette page vous laissera passer.",
   "project.create.limit.back": "Revenir à mes projets",
   "home.start-first-project": "Lancer votre premier projet",
-  "home.create-account": "Créer un compte",
+  "home.create-project-cta": "Créer un projet",
   "home.already-registered": "Déjà inscrit ? Se connecter",
   "home.sign-in": "Se connecter",
   "home.registration-closed":

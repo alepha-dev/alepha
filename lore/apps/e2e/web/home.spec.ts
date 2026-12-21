@@ -432,9 +432,11 @@ test.describe("Home (switcher cap)", () => {
 });
 
 test.describe("Home (signed out)", () => {
-  test("'Create an account' reaches the register page", async ({ page }) => {
+  test("'Create a project' reaches the register page", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("link", { name: /create an account/i }).click();
+    await page
+      .getByRole("link", { name: "Create a project", exact: true })
+      .click();
 
     await expect(page).toHaveURL(/\/auth\/register\?/);
     // The intent survives, and with it the message and the seeded redirect —

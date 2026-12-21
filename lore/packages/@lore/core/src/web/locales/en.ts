@@ -265,7 +265,7 @@ export default {
     "This account owns the maximum of $1 projects. Delete one you no longer need, or hand it to somebody else, and this page will let you through.",
   "project.create.limit.back": "Back to my projects",
   "home.start-first-project": "Start your first project",
-  "home.create-account": "Create an account",
+  "home.create-project-cta": "Create a project",
   "home.already-registered": "Already registered? Sign in",
   "home.sign-in": "Sign in",
   "home.registration-closed":
