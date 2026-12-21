@@ -329,40 +329,6 @@ export default {
   "folios.editor.pinned.note":
     "Les folios épinglés sont envoyés en entier à chaque appel project_context.",
   "project.menu.create-folio": "Nouveau folio",
-  "project.reports.nav.knowledge": "Folios",
-  "reports.knowledge.empty": "Rien ici.",
-  "reports.knowledge.pinned": "épinglé",
-  "reports.knowledge.kpi.total": "Folios",
-  "reports.knowledge.kpi.total.definition": "Tous les folios du projet.",
-  "reports.knowledge.kpi.stale": "Périmés",
-  "reports.knowledge.kpi.stale.definition":
-    "Folios non modifiés depuis $1 jours, épinglés d’abord.",
-  "reports.knowledge.kpi.orphans": "Orphelins",
-  "reports.knowledge.kpi.orphans.definition":
-    "Folios vers lesquels rien ne pointe. Les folios épinglés sont exclus : épingler est un chemin d’accès.",
-  "reports.knowledge.kpi.links": "Liens médians par folio",
-  "reports.knowledge.kpi.links.definition":
-    "Liens entrants par folio, médiane, depuis les folios et les quêtes.",
-  "reports.knowledge.kpi.reverts": "Retours arrière",
-  "reports.knowledge.kpi.reverts.definition":
-    "Révisions ramenant un folio à une version antérieure, sur la période.",
-  "reports.knowledge.activity.title": "Activité",
-  "reports.knowledge.activity.definition":
-    "Folios créés et révisions enregistrées par intervalle.",
-  "reports.knowledge.series.created": "Créés",
-  "reports.knowledge.series.revised": "Révisés",
-  "reports.knowledge.series.folios": "Folios",
-  "reports.knowledge.mostRevised.title": "Les plus révisés",
-  "reports.knowledge.mostRevised.definition":
-    "Les folios ayant le plus de révisions sur la période.",
-  "reports.knowledge.mostLinked.title": "Les plus liés",
-  "reports.knowledge.mostLinked.definition":
-    "Les folios ayant le plus de liens entrants.",
-  "reports.knowledge.stale.title": "Folios périmés",
-  "reports.knowledge.orphans.title": "Folios orphelins",
-  "reports.knowledge.byDirectory.title": "Par dossier",
-  "reports.knowledge.byDirectory.definition":
-    "Folios par dossier de premier niveau.",
   "epic.tab.folios": "Folios",
   "epic.folios.title": "Folios",
   "epic.folios.empty": "Aucun folio associé pour le moment.",
@@ -421,4 +387,21 @@ export default {
     "Quelles décisions ce folio consigne-t-il ?",
   "assistant.suggest.folio.quests":
     "Crée les quêtes du travail que décrit ce folio",
+  "project.reports.nav.folios": "Folios",
+  "reports.folios.total": "Folios",
+  "reports.folios.unlinkedCount": "$1 sans lien entrant",
+  "reports.folios.created": "Créés",
+  "reports.folios.revised": "Révisés",
+  "reports.folios.stale": "À l'abandon",
+  "reports.folios.stale.footer": "Sans révision depuis $1 jours",
+  "reports.folios.createdAndRevised": "Créés et révisés",
+  "reports.folios.byDirectory": "Folios par dossier",
+  "reports.folios.root": "Racine du projet",
+  "reports.folios.linked": "Les plus liés",
+  "reports.folios.linked.none": "Aucun folio lié",
+  "reports.folios.links.one": "1 lien",
+  "reports.folios.links": "$1 liens",
+  "reports.folios.tidy": "À ranger",
+  "reports.folios.tidy.none": "Rien à ranger",
+  "reports.folios.unlinked": "Sans lien entrant",
 };

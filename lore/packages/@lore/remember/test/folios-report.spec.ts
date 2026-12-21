@@ -6,14 +6,15 @@ import {
   LogDestinationProvider,
   MemoryDestinationProvider,
 } from "alepha/logger";
-import { AlephaOrm, DatabaseProvider, sql } from "alepha/orm";
+import { $repository, AlephaOrm, DatabaseProvider, sql } from "alepha/orm";
 import { CronProvider } from "alepha/scheduler";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
+import { folioRevisions } from "../src/api/entities/folioRevisions.ts";
 import { LoreRememberApi } from "../src/api/index.ts";
-import { ProjectKnowledgeReportService } from "../src/api/services/ProjectKnowledgeReportService.ts";
+import { ProjectFoliosReportService } from "../src/api/services/ProjectFoliosReportService.ts";
 import {
   createTestFolio,
   createTestProject,
@@ -25,10 +26,14 @@ import {
  */
 const onPostgres = process.env.DATABASE_TEST_DIALECT === "postgres";
 
+class Revisions {
+  public readonly rows = $repository(folioRevisions);
+}
+
 /**
- * The Knowledge tab's report (#Q3007).
+ * The Folios tab's report (#Q5980).
  */
-describe("ProjectKnowledgeReportService", () => {
+describe("ProjectFoliosReportService", () => {
   const day = 86_400_000;
   let alepha: Alepha;
   let repos: KnowledgeTestEntities;
@@ -44,6 +49,7 @@ describe("ProjectKnowledgeReportService", () => {
     alepha.with(AlephaApiUsers);
     alepha.with(LoreRememberApi);
     repos = alepha.inject(KnowledgeTestEntities);
+    alepha.inject(Revisions);
     await alepha.start();
   });
 
@@ -51,7 +57,7 @@ describe("ProjectKnowledgeReportService", () => {
     await alepha.stop();
   });
 
-  const service = () => alepha.inject(ProjectKnowledgeReportService);
+  const service = () => alepha.inject(ProjectFoliosReportService);
 
   it("puts a stale pinned folio first, and reads no period into staleness", async ({
     expect,
@@ -72,12 +78,15 @@ describe("ProjectKnowledgeReportService", () => {
 
     const report = await service().report(project.id, { staleDays: 90 });
 
-    expect(report.stale.map((row) => row.title)).toEqual(["Pinned", "Older"]);
-    expect(report.staleCount).toBe(2);
+    expect(report.tidy.stale.map((row) => row.title)).toEqual([
+      "Pinned",
+      "Older",
+    ]);
+    expect(report.stale).toEqual({ count: 2, days: 90 });
     expect(report.total).toBe(3);
   });
 
-  it("calls a folio an orphan until something links to it", async ({
+  it("lists a folio as linked from nowhere until something links to it", async ({
     expect,
   }) => {
     const project = await createTestProject(alepha);
@@ -95,9 +104,36 @@ describe("ProjectKnowledgeReportService", () => {
 
     const report = await service().report(project.id, {});
 
-    expect(report.orphans.map((row) => row.title)).toEqual(["Orphan"]);
-    expect(report.mostLinked[0]).toMatchObject({ title: "Linked", links: 1 });
-    expect(report.medianLinksPerFolio).toBe(0.5);
+    expect(report.tidy.unlinked.map((row) => row.title)).toEqual(["Orphan"]);
+    expect(report.unlinked).toBe(1);
+    expect(report.linked[0]).toMatchObject({ title: "Linked", links: 1 });
+  });
+
+  it("counts what the period wrote, a first version as a creation", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha);
+    const folio = await createTestFolio(alepha, project, { title: "One" });
+    const revision = (at: string, action: "create" | "edit") =>
+      alepha.inject(Revisions).rows.create({
+        folioId: folio.id,
+        at,
+        action,
+        contentSnapshot: "",
+        titleSnapshot: "One",
+      });
+    await revision(folio.createdAt, "create");
+    await revision(folio.createdAt, "edit");
+    const before = new Date(Date.parse(folio.createdAt) - 8 * day);
+    await revision(before.toISOString(), "edit");
+
+    const report = await service().report(project.id, {
+      from: new Date(Date.parse(folio.createdAt) - 6 * day).toISOString(),
+      compare: true,
+    });
+
+    expect(report.created).toMatchObject({ value: 1, previous: 0 });
+    expect(report.revised).toMatchObject({ value: 1, previous: 1 });
   });
 
   it("gives every folio a directory, the root included", async ({ expect }) => {
@@ -106,7 +142,7 @@ describe("ProjectKnowledgeReportService", () => {
 
     const report = await service().report(project.id, {});
 
-    expect(report.byDirectory).toEqual([{ name: "/", count: 1 }]);
+    expect(report.directories).toEqual([{ folios: 1 }]);
   });
 
   it("scopes inbound folio links to the project and ignores soft-deleted folios", async ({
@@ -140,10 +176,10 @@ describe("ProjectKnowledgeReportService", () => {
 
     const report = await service().report(project.id, {});
 
-    expect(report.mostLinked).toEqual([
+    expect(report.linked).toEqual([
       { shortId: target.shortId, title: "Target", links: 1 },
     ]);
-    expect(report.orphanCount).toBe(0);
+    expect(report.unlinked).toBe(0);
   });
 
   // SQLite only on purpose: it reads SQLite's EXPLAIN QUERY PLAN (#Q4974).
@@ -177,9 +213,7 @@ describe("ProjectKnowledgeReportService", () => {
         });
 
         const before = logs.logs.length;
-        await traced
-          .inject(ProjectKnowledgeReportService)
-          .report(project.id, {});
+        await traced.inject(ProjectFoliosReportService).report(project.id, {});
 
         const linkQueries = logs.logs
           .slice(before)

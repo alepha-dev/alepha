@@ -318,39 +318,6 @@ export default {
   "folios.editor.pinned.note":
     "Pinned folios are sent whole with every project_context call.",
   "project.menu.create-folio": "New Folio",
-  "project.reports.nav.knowledge": "Folios",
-  "reports.knowledge.empty": "Nothing here.",
-  "reports.knowledge.pinned": "pinned",
-  "reports.knowledge.kpi.total": "Folios",
-  "reports.knowledge.kpi.total.definition": "Every folio of the project.",
-  "reports.knowledge.kpi.stale": "Stale",
-  "reports.knowledge.kpi.stale.definition":
-    "Folios not updated for $1 days, pinned ones first.",
-  "reports.knowledge.kpi.orphans": "Orphans",
-  "reports.knowledge.kpi.orphans.definition":
-    "Folios nothing links to. Pinned folios are left out: pinning is a way in.",
-  "reports.knowledge.kpi.links": "Median links per folio",
-  "reports.knowledge.kpi.links.definition":
-    "Inbound links per folio, median, from folios and from quests.",
-  "reports.knowledge.kpi.reverts": "Reverts",
-  "reports.knowledge.kpi.reverts.definition":
-    "Revisions that put a folio back to an older one, in the period.",
-  "reports.knowledge.activity.title": "Activity",
-  "reports.knowledge.activity.definition":
-    "Folios created and revisions recorded per grain.",
-  "reports.knowledge.series.created": "Created",
-  "reports.knowledge.series.revised": "Revised",
-  "reports.knowledge.series.folios": "Folios",
-  "reports.knowledge.mostRevised.title": "Most revised",
-  "reports.knowledge.mostRevised.definition":
-    "The folios with the most revisions in the period.",
-  "reports.knowledge.mostLinked.title": "Most linked",
-  "reports.knowledge.mostLinked.definition":
-    "The folios with the most inbound links.",
-  "reports.knowledge.stale.title": "Stale folios",
-  "reports.knowledge.orphans.title": "Orphan folios",
-  "reports.knowledge.byDirectory.title": "By directory",
-  "reports.knowledge.byDirectory.definition": "Folios per top-level directory.",
   "epic.tab.folios": "Folios",
   "epic.folios.title": "Folios",
   "epic.folios.empty": "No folios attached yet.",
@@ -409,4 +376,21 @@ export default {
     "Which decisions does this folio record?",
   "assistant.suggest.folio.quests":
     "File quests for the work this folio describes",
+  "project.reports.nav.folios": "Folios",
+  "reports.folios.total": "Folios",
+  "reports.folios.unlinkedCount": "$1 linked from nowhere",
+  "reports.folios.created": "Created",
+  "reports.folios.revised": "Revised",
+  "reports.folios.stale": "Stale",
+  "reports.folios.stale.footer": "Not revised for $1 days",
+  "reports.folios.createdAndRevised": "Created and revised",
+  "reports.folios.byDirectory": "Folios by directory",
+  "reports.folios.root": "Project root",
+  "reports.folios.linked": "Most linked",
+  "reports.folios.linked.none": "No folio is linked",
+  "reports.folios.links.one": "1 link",
+  "reports.folios.links": "$1 links",
+  "reports.folios.tidy": "To tidy",
+  "reports.folios.tidy.none": "Nothing to tidy",
+  "reports.folios.unlinked": "Linked from nowhere",
 } as const;

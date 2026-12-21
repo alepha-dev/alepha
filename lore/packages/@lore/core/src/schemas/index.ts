@@ -150,9 +150,9 @@ export {
   reportsFeedbackSchema,
 } from "../api/schemas/reportsFeedbackSchema.ts";
 export {
-  type ReportsKnowledge,
-  reportsKnowledgeSchema,
-} from "../api/schemas/reportsKnowledgeSchema.ts";
+  type ReportsFolios,
+  reportsFoliosSchema,
+} from "../api/schemas/reportsFoliosSchema.ts";
 export {
   type ReportsDelivery,
   reportsDeliverySchema,

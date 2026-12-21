@@ -5,19 +5,20 @@ import {
   currentProjectAtom,
   hasCapability,
   canInProject,
+  RedirectPage,
   ReportsTabRegistry,
   ReportsUrlQuery,
 } from "@lore/core/web";
 import { $inject, Alepha, z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { QueryCache } from "alepha/react";
-import { $page } from "alepha/react/router";
+import { $page, Redirection } from "alepha/react/router";
 import { NotFoundError } from "alepha/server";
 import { $client } from "alepha/server/links";
 
 import type { DirectoryController } from "../../api/controllers/DirectoryController.ts";
 import type { FolioController } from "../../api/controllers/FolioController.ts";
-import type { KnowledgeReportsController } from "../../api/controllers/KnowledgeReportsController.ts";
+import type { FoliosReportsController } from "../../api/controllers/FoliosReportsController.ts";
 import type { FolioResource } from "../../api/schemas/folioResourceSchema.ts";
 import { currentFolioAttachmentsAtom } from "./atoms/currentFolioAttachmentsAtom.ts";
 import { folioTreeSeedAtom } from "./atoms/folioTreeSeedAtom.ts";
@@ -33,30 +34,51 @@ export class KnowledgeRouter {
   alepha = $inject(Alepha);
   core = $inject(CoreRouter);
   folioApi = $client<FolioController>();
-  reportsApi = $client<KnowledgeReportsController>();
+  reportsApi = $client<FoliosReportsController>();
   reportsUrl = $inject(ReportsUrlQuery);
   reportsTabs = $inject(ReportsTabRegistry);
   directoryApi = $client<DirectoryController>();
   dateTime = $inject(DateTimeProvider);
 
+  /**
+   * Reports > Folios (#Q5980): what was written, linked and left to tidy.
+   */
+  reportsFolios = $page({
+    parent: this.core.projectReports,
+    name: "reportsFolios",
+    prefetch: true,
+    path: "/folios",
+    schema: { query: reportsUrlSchema },
+    lazy: () => import("./components/project/reports/ReportsFolios.client.tsx"),
+    loader: async ({ query }) => ({
+      folios: await this.reportsApi.getReportsFolios(
+        {
+          params: { id: this.alepha.store.get(currentProjectAtom)?.id ?? -1 },
+          query: this.reportsUrl.toQuery(
+            query,
+            this.reportsTabs.honours("reportsFolios"),
+          ),
+        },
+        this.reportsUrl.options,
+      ),
+    }),
+  });
+
+  /**
+   * The address Folios had when it was Knowledge.
+   */
   reportsKnowledge = $page({
     parent: this.core.projectReports,
     name: "reportsKnowledge",
     path: "/knowledge",
-    schema: { query: reportsUrlSchema },
-    lazy: () =>
-      import("./components/project/reports/ReportsKnowledge.client.tsx"),
-    loader: async ({ query }) => ({
-      knowledge: await this.reportsApi.getReportsKnowledge({
-        params: {
-          id: this.alepha.store.get(currentProjectAtom)?.id ?? -1,
-        },
-        query: this.reportsUrl.toQuery(
-          query,
-          this.reportsTabs.honours("reportsKnowledge"),
-        ),
-      }),
-    }),
+    component: RedirectPage,
+    // Annotated `Promise<void>` because it always throws.
+    loader: async ({ url }): Promise<void> => {
+      throw new Redirection({
+        redirect:
+          url.pathname.replace(/\/knowledge\/?$/, "/folios") + url.search,
+      });
+    },
   });
 
   /**

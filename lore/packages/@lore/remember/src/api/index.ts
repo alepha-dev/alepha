@@ -4,8 +4,8 @@ import { $module } from "alepha";
 import { DirectoryController } from "./controllers/DirectoryController.ts";
 import { FolioAttachmentController } from "./controllers/FolioAttachmentController.ts";
 import { FolioController } from "./controllers/FolioController.ts";
+import { FoliosReportsController } from "./controllers/FoliosReportsController.ts";
 import { FolioTableController } from "./controllers/FolioTableController.ts";
-import { KnowledgeReportsController } from "./controllers/KnowledgeReportsController.ts";
 import { FolioPurgeJobs } from "./jobs/FolioPurgeJobs.ts";
 import { DirectoryResourceKind } from "./resources/DirectoryResourceKind.ts";
 import { FolioResourceKind } from "./resources/FolioResourceKind.ts";
@@ -39,7 +39,7 @@ import { KnowledgeFileAccess } from "./services/KnowledgeFileAccess.ts";
 import { KnowledgeProjectMerge } from "./services/KnowledgeProjectMerge.ts";
 import { KnowledgeReportsSummary } from "./services/KnowledgeReportsSummary.ts";
 import { PinnedFolioMetric } from "./services/PinnedFolioMetric.ts";
-import { ProjectKnowledgeReportService } from "./services/ProjectKnowledgeReportService.ts";
+import { ProjectFoliosReportService } from "./services/ProjectFoliosReportService.ts";
 import { RecentFoliosMetric } from "./services/RecentFoliosMetric.ts";
 import { RememberAgentMemoryFolios } from "./services/RememberAgentMemoryFolios.ts";
 import { RememberAudits } from "./services/RememberAudits.ts";
@@ -67,8 +67,8 @@ export const LoreRememberApi = $module({
     // by name, and the controllers that use one stay pure (#Q3404).
     KnowledgeBuckets,
     RememberAudits,
-    KnowledgeReportsController,
-    ProjectKnowledgeReportService,
+    FoliosReportsController,
+    ProjectFoliosReportService,
     KnowledgeReportsSummary,
     FolioNameService,
     FolioDirectoryService,
@@ -127,7 +127,7 @@ export const LoreRememberApi = $module({
 export { folioHistoryAtom } from "./atoms/folioHistoryAtom.ts";
 export { RememberAudits } from "./services/RememberAudits.ts";
 export { DirectoryController } from "./controllers/DirectoryController.ts";
-export { KnowledgeReportsController } from "./controllers/KnowledgeReportsController.ts";
+export { FoliosReportsController } from "./controllers/FoliosReportsController.ts";
 export { FolioAttachmentController } from "./controllers/FolioAttachmentController.ts";
 export { FolioController } from "./controllers/FolioController.ts";
 export { FolioTableController } from "./controllers/FolioTableController.ts";

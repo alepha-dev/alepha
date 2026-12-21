@@ -2,7 +2,7 @@ import { ProjectController } from "@lore/core/api";
 import { folioLinks } from "@lore/core/schemas";
 import { ProjectReportsController } from "@lore/plan/api";
 import { epics, quests, releases } from "@lore/plan/schemas";
-import { KnowledgeReportsController } from "@lore/remember/api";
+import { FoliosReportsController } from "@lore/remember/api";
 import { folioRevisions, folios } from "@lore/remember/schemas";
 import { DeliveryReportsController } from "@lore/ship/api";
 import { appInstances, deployments } from "@lore/ship/schemas";
@@ -205,7 +205,7 @@ describe("reports bounded reads (>1,000 rows, #Q5489)", () => {
     violations.expectNone("db.unbounded-read");
   }, 60_000);
 
-  it("serves Knowledge report past 1,000 inbound folio_links and folio_revisions without db.unbounded-read", async ({
+  it("serves the Folios report past 1,000 inbound folio_links and folio_revisions without db.unbounded-read", async ({
     expect,
   }) => {
     const target = await repos.folios.create({
@@ -233,23 +233,23 @@ describe("reports bounded reads (>1,000 rows, #Q5489)", () => {
       repos.revisions.createMany(batch),
     );
 
-    const knowledgeReports = alepha.inject(KnowledgeReportsController);
+    const folioReports = alepha.inject(FoliosReportsController);
     violations.clear();
-    const knowledge = (
-      await knowledgeReports.getReportsKnowledge.fetch(
-        { params: { id: projectId }, query: {} },
+    const report = (
+      await folioReports.getReportsFolios.fetch(
+        {
+          params: { id: projectId },
+          query: { from: "2026-06-01T00:00:00.000Z" },
+        },
         { user: owner },
       )
     ).data;
 
-    expect(knowledge.mostLinked[0]).toMatchObject({
+    expect(report.linked[0]).toMatchObject({
       shortId: 1,
       links: ROWS,
     });
-    expect(knowledge.mostRevised[0]).toMatchObject({
-      shortId: 1,
-      revisions: ROWS,
-    });
+    expect(report.revised.value).toBe(ROWS);
     violations.expectNone("db.unbounded-read");
   }, 60_000);
 });

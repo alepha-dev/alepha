@@ -41,7 +41,7 @@ export class KnowledgeReportsSummary {
         }),
       }),
     ]);
-    const tab = "reportsKnowledge";
+    const tab = "reportsFolios";
     return [
       {
         key: "foliosCreated",

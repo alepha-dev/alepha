@@ -59,11 +59,12 @@ export class KnowledgeShell {
       ),
     );
     this.reports.register({
-      route: "reportsKnowledge",
-      labelKey: "project.reports.nav.knowledge",
-      order: 9.7,
+      route: "reportsFolios",
+      labelKey: "project.reports.nav.folios",
+      order: 9.9,
       needs: "remember",
-      filters: ["period", "grain"],
+      requires: "folio:read",
+      filters: ["period", "compare"],
     });
     this.shell.registerNav("remember", [
       {
