@@ -41,6 +41,30 @@ const openAdvanced = async (page: Page) => {
   }
 };
 
+/**
+ * Picks `name` in the quests table's Status filter, which sits on the bar by
+ * default, so its list opens from its own trigger (#Q5801).
+ *
+ * The open is retried until the option shows: under load the list has been
+ * seen closed after a click on the trigger, on the real table (`aria-busy`
+ * gone), and that never reproduced locally (10 loaded runs, then 4 at an 8x
+ * CPU throttle with a mutation log of the bar: one placeholder swap, before
+ * the click, and no remount after it). A blind second click would close a
+ * list the first one opened, so the trigger is clicked only while the option
+ * is not visible.
+ */
+const pickStatusFilter = async (page: Page, name: string) => {
+  const trigger = page.locator(
+    '[data-filter="status"] [data-slot="combobox-trigger"]',
+  );
+  const option = page.getByRole("option", { name });
+  await expect(async () => {
+    if (!(await option.isVisible())) await trigger.click();
+    await expect(option).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+  await option.click();
+};
+
 test.describe("Quest", () => {
   test("accept → complete from quest view", async ({ page }) => {
     test.setTimeout(60_000);
@@ -951,10 +975,7 @@ test.describe("Quest", () => {
       // Status is `mode: "default"`, so it is on the bar already and the
       // list opens from its own trigger. It used to be added from the "+"
       // menu, which opened the list as a side effect of mounting it.
-      await page
-        .locator('[data-filter="status"] [data-slot="combobox-trigger"]')
-        .click();
-      await page.getByRole("option", { name: "Shelved" }).click();
+      await pickStatusFilter(page, "Shelved");
       await expect(page.getByText(questTitle).first()).toBeVisible({
         timeout: 10_000,
       });
@@ -2138,10 +2159,7 @@ test.describe("Quest", () => {
     await test.step("the shelved row offers Unshelve, not Shelve", async () => {
       // See the note in "Shelved filter brings it back": Status is on the
       // bar by default, so its list opens from its own trigger.
-      await page
-        .locator('[data-filter="status"] [data-slot="combobox-trigger"]')
-        .click();
-      await page.getByRole("option", { name: "Shelved" }).click();
+      await pickStatusFilter(page, "Shelved");
       // A multi-select does NOT close on pick - the point is to take several
       // - so the popup would sit over the table for the row-action click
       // below. Single-select used to close itself.
