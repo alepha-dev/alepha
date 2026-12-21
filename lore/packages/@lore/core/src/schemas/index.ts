@@ -12,6 +12,11 @@
 export { CapabilityRegistry } from "../api/schemas/CapabilityRegistry.ts";
 export { MemberFeedChannels } from "../api/schemas/MemberFeedChannels.ts";
 export {
+  INBOX_CHANGED,
+  type InboxFeedFrame,
+  inboxFeedFrameSchema,
+} from "../api/schemas/inboxFeedFrameSchema.ts";
+export {
   type MemberFeedFrame,
   memberFeedFrameSchema,
 } from "../api/schemas/memberFeedFrameSchema.ts";

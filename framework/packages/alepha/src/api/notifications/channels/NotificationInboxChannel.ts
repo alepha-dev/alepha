@@ -5,6 +5,7 @@ import { notificationInboxEntity } from "../entities/notificationInboxEntity.ts"
 import type { NotificationChannels } from "../primitives/$notification.ts";
 import { NotificationInboxRecipientProvider } from "../providers/NotificationInboxRecipientProvider.ts";
 import type { NotificationPayload } from "../schemas/notificationPayloadSchema.ts";
+import { NotificationInboxService } from "../services/NotificationInboxService.ts";
 import {
   NotificationChannel,
   type NotificationRendered,
@@ -71,6 +72,7 @@ export class NotificationInboxChannel extends NotificationChannel<
 > {
   protected readonly recipients = $inject(NotificationInboxRecipientProvider);
   protected readonly repo = $repository(notificationInboxEntity);
+  protected readonly inbox = $inject(NotificationInboxService);
 
   public readonly channel = "inbox";
   public readonly addressable = true;
@@ -133,6 +135,15 @@ export class NotificationInboxChannel extends NotificationChannel<
       body: rendered.body ?? null,
       href: rendered.href,
       readAt: null,
+    });
+
+    await this.inbox.emitChanged({
+      userId: rendered.userId,
+      action: "created",
+      scope: rendered.scope ?? undefined,
+      count: 1,
+      template: rendered.template,
+      href: rendered.href,
     });
 
     // The row's own id, so a receipt points at the message it produced.

@@ -838,6 +838,32 @@ The hourly purge covers expiry, and only ever removes messages that have been
 **read**. An unread message is kept at any age: it waited for you, which is
 the feature.
 
+### Hearing about changes
+
+Every write to an account's inbox emits `notification:inbox:changed` once
+the row is written: a message filed (`created`), one marked read (`read`),
+"mark all read" (`readAll`) and `NotificationInboxService.markReadByHref`
+(`readByHref`), only when a row actually changed. It carries the `userId`,
+the `action`, and where it applies the `scope`, `count`, `template` and
+`href`. It is best effort: a listener that throws is logged and never fails
+the write. An app pushing a live unread count to the account's open tabs
+listens here, and reads the total itself, since writes may race:
+
+```typescript
+import { $hook } from "alepha";
+
+class LiveUnread {
+  onChanged = $hook({
+    on: "notification:inbox:changed",
+    handler: async ({ userId }) => {
+      // count the account's unread rows, push the total to its tabs
+    },
+  });
+}
+```
+
+An app that writes `notification_inbox` itself emits the hook too.
+
 ### The unread count on the tab
 
 `ButtonInbox` from `@alepha/ui/shell` also shows its unread count on the

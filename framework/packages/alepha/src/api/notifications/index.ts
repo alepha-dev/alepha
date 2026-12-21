@@ -24,6 +24,7 @@ import { NotificationAttachmentService } from "./services/NotificationAttachment
 import { NotificationChannelService } from "./services/NotificationChannelService.ts";
 import { NotificationDeliveryService } from "./services/NotificationDeliveryService.ts";
 import { NotificationDeviceService } from "./services/NotificationDeviceService.ts";
+import type { NotificationInboxChangedEvent } from "./services/NotificationInboxService.ts";
 import { NotificationInboxService } from "./services/NotificationInboxService.ts";
 import { NotificationIngestService } from "./services/NotificationIngestService.ts";
 import { NotificationSenderService } from "./services/NotificationSenderService.ts";
@@ -178,6 +179,14 @@ declare module "alepha" {
      * own outcome and writes the receipt directly.
      */
     "notification:delivery:reported": NotificationDeliveryEvent;
+    /**
+     * An account's inbox changed: a message was filed, or messages were
+     * marked read (one, all, or by `href`). Emitted after the write, only
+     * when a row changed, and best effort: a listener that throws is logged
+     * and never fails the write. An app pushing a live unread count to the
+     * account's open tabs listens here.
+     */
+    "notification:inbox:changed": NotificationInboxChangedEvent;
   }
 }
 

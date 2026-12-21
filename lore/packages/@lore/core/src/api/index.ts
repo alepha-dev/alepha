@@ -75,6 +75,7 @@ import { ProjectEventDeliveryJobs } from "./jobs/ProjectEventDeliveryJobs.ts";
 import { ProjectEventJobs } from "./jobs/ProjectEventJobs.ts";
 import { ProjectExportJobs } from "./jobs/ProjectExportJobs.ts";
 import { QualityJobs } from "./jobs/QualityJobs.ts";
+import { InboxFeedNotifications } from "./notifications/InboxFeedNotifications.ts";
 import { InvitationNotifications } from "./notifications/InvitationNotifications.ts";
 import { LoreInboxNotifications } from "./notifications/LoreInboxNotifications.ts";
 import { NotificationHtmlEscaper } from "./notifications/NotificationHtmlEscaper.ts";
@@ -386,6 +387,9 @@ export const LoreCoreApi = $module({
     // The nightly backfill of the Admin and Viewer ranks; nothing injects it.
     DefaultRankJobs,
     InvitationNotifications,
+    // The unread total, pushed live to the member's tabs on every inbox
+    // change; nothing injects it.
+    InboxFeedNotifications,
     // The inbox half: two templates, and the one HTML escaper the four
     // notification classes share.
     LoreInboxNotifications,

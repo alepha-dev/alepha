@@ -17,6 +17,7 @@ import { notificationInboxCountSchema } from "../schemas/notificationInboxCountS
 import { notificationInboxPageSchema } from "../schemas/notificationInboxPageSchema.ts";
 import type { NotificationInboxQuery } from "../schemas/notificationInboxQuerySchema.ts";
 import { notificationInboxQuerySchema } from "../schemas/notificationInboxQuerySchema.ts";
+import { NotificationInboxService } from "../services/NotificationInboxService.ts";
 
 /**
  * The read side of the inbox: list it, count it, mark it read.
@@ -49,6 +50,7 @@ export class NotificationInboxController {
   protected readonly group: string = "notifications";
   protected readonly repo = $repository(notificationInboxEntity);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly inbox = $inject(NotificationInboxService);
 
   /**
    * How many messages a page holds when the caller does not say.
@@ -162,6 +164,14 @@ export class NotificationInboxController {
         },
         { readAt: this.now() },
       );
+      if (updated.length > 0) {
+        await this.inbox.emitChanged({
+          userId: user.id,
+          action: "readAll",
+          scope: query.scope,
+          count: updated.length,
+        });
+      }
       return { ok: true, count: updated.length };
     },
   });
@@ -188,6 +198,14 @@ export class NotificationInboxController {
       }
       if (!row.readAt) {
         await this.repo.updateById(row.id, { readAt: this.now() });
+        await this.inbox.emitChanged({
+          userId: user.id,
+          action: "read",
+          scope: row.scope ?? undefined,
+          count: 1,
+          template: row.template,
+          href: row.href,
+        });
       }
       return { ok: true, id: row.id };
     },

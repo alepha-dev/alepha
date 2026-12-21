@@ -194,15 +194,27 @@ export class InvitationNotifications {
           });
           if (!project) return;
 
-          await this.inboxEntries.updateMany(
+          const scope = `project:${project.id}`;
+          const updated = await this.inboxEntries.updateMany(
             {
               userId: { eq: acceptedBy.id },
               template: { eq: this.invitationInbox.name },
-              scope: { eq: `project:${project.id}` },
+              scope: { eq: scope },
               readAt: { isNull: true },
             },
             { readAt: this.dateTime.nowISOString() },
           );
+          // A write outside the framework's inbox paths: it reports itself,
+          // so the invitee's tabs drop the count live.
+          if (updated.length > 0) {
+            await this.alepha.events.emit("notification:inbox:changed", {
+              userId: acceptedBy.id,
+              action: "read",
+              scope,
+              count: updated.length,
+              template: this.invitationInbox.name,
+            });
+          }
         },
       );
     },

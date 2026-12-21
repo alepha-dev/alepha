@@ -1,5 +1,6 @@
-import { $inject } from "alepha";
+import { $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
+import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 
 import { notificationInboxEntity } from "../entities/notificationInboxEntity.ts";
@@ -14,8 +15,32 @@ import { notificationInboxEntity } from "../entities/notificationInboxEntity.ts"
  * page that is itself what a message announced.
  */
 export class NotificationInboxService {
+  protected readonly alepha = $inject(Alepha);
   protected readonly repo = $repository(notificationInboxEntity);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly log = $logger();
+
+  /**
+   * Tell listeners an account's inbox changed (`notification:inbox:changed`).
+   *
+   * Best effort: the write it reports has already happened, so a listener
+   * that throws is logged and never fails it.
+   */
+  public async emitChanged(
+    event: NotificationInboxChangedEvent,
+  ): Promise<void> {
+    try {
+      await this.alepha.events.emit("notification:inbox:changed", event, {
+        catch: true,
+      });
+    } catch (error) {
+      this.log.warn("notification:inbox:changed listener failed", {
+        userId: event.userId,
+        action: event.action,
+        error,
+      });
+    }
+  }
 
   /**
    * Delete **read** messages older than the cutoff, in one bounded batch.
@@ -74,6 +99,15 @@ export class NotificationInboxService {
       },
       { readAt: this.dateTime.nowISOString() },
     );
+    if (updated.length > 0) {
+      await this.emitChanged({
+        userId,
+        action: "readByHref",
+        scope: options.scope,
+        count: updated.length,
+        href,
+      });
+    }
     return updated.length;
   }
 
@@ -94,4 +128,26 @@ export class NotificationInboxService {
     const removed = await this.repo.deleteMany({ userId: { eq: userId } });
     return removed.length;
   }
+}
+
+/**
+ * What `notification:inbox:changed` carries: whose inbox, and what happened
+ * to it. A listener that needs the unread total reads it, since several
+ * writes may race.
+ */
+export interface NotificationInboxChangedEvent {
+  userId: string;
+  /**
+   * `created`: a message was filed. `read`: one was marked read.
+   * `readAll`: "mark all read", optionally within `scope`. `readByHref`:
+   * `NotificationInboxService.markReadByHref`.
+   */
+  action: "created" | "read" | "readAll" | "readByHref";
+  scope?: string;
+  /**
+   * How many messages changed.
+   */
+  count?: number;
+  template?: string;
+  href?: string;
 }
