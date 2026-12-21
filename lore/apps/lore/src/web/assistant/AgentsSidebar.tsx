@@ -5,7 +5,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  Separator,
   SidebarGroupContent,
   SidebarMenu,
   SidebarMenuButton,
@@ -1002,7 +1001,12 @@ const AgentsSidebar = () => {
         </Button>
       </div>
 
-      <Separator data-testid="agents-sidebar-separator" />
+      {/* Blank space, not a line, between New session and the groups (#Q5794). */}
+      <div
+        aria-hidden="true"
+        data-testid="agents-sidebar-spacer"
+        className="h-2 shrink-0"
+      />
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto py-1">
         {groups.length === 0 ? (

@@ -237,8 +237,9 @@ describe("AgentsSidebar (#Q5590)", () => {
 
     // Consecutive session groups do not render sidebar-group siblings, so the
     // tiled sidebar-group + sidebar-group border-top divider never appears
-    // between them while the separator below + New session stays present (#Q5614).
-    expect(screen.getByTestId("agents-sidebar-separator")).toBeTruthy();
+    // between them; below + New session is blank space, not a line (#Q5794).
+    expect(screen.getByTestId("agents-sidebar-spacer")).toBeTruthy();
+    expect(screen.queryByTestId("agents-sidebar-separator")).toBeNull();
     for (const key of ["pinned", "today", "yesterday", "older"]) {
       const groupEl = screen.getByTestId(`agents-group-${key}`);
       expect(groupEl.getAttribute("data-slot")).toBeNull();
@@ -248,7 +249,7 @@ describe("AgentsSidebar (#Q5590)", () => {
     ).toBe(0);
     expect(
       view.container.querySelectorAll('[data-slot="separator"]').length,
-    ).toBe(1);
+    ).toBe(0);
     expect(screen.queryByText("Yesterday paused")).toBeNull();
 
     // Every header is a full-width rounded button with a hover fill and a
@@ -300,7 +301,7 @@ describe("AgentsSidebar (#Q5590)", () => {
     });
   });
 
-  it("renders framed card with minimal Control select bot picker, New session button, and horizontal separator (#Q5610)", async ({
+  it("renders framed card with minimal Control select bot picker, New session button, and blank space below it (#Q5610, #Q5794)", async ({
     expect,
   }) => {
     const selectedAgents: Array<string | undefined> = [];
@@ -391,7 +392,7 @@ describe("AgentsSidebar (#Q5590)", () => {
     expect(selectedAgents).toEqual(["agent-1"]);
 
     // Minimal (borderless) full-width + New session button sits directly below
-    // the bot selector card, outside it, and above the horizontal separator (#Q5663).
+    // the bot selector card, outside it, and above the session groups (#Q5663).
     const newSession = screen.getByTestId("assistant-harness-new-session");
     expect(card.contains(newSession)).toBe(false);
     expect(
@@ -402,12 +403,13 @@ describe("AgentsSidebar (#Q5590)", () => {
     expect(newSession.className).not.toContain("border-border");
     expect(newSession.textContent).toContain("New session");
 
-    // Horizontal separator below the action button.
-    const separator = screen.getByTestId("agents-sidebar-separator");
-    expect(separator).toBeTruthy();
-    expect(separator.getAttribute("data-slot")).toBe("separator");
+    // Blank space below the action button, no line (#Q5794).
+    expect(screen.queryByTestId("agents-sidebar-separator")).toBeNull();
+    expect(document.querySelector('[data-slot="separator"]')).toBeNull();
+    const spacer = screen.getByTestId("agents-sidebar-spacer");
+    expect(spacer.className).toContain("h-2");
     expect(
-      newSession.compareDocumentPosition(separator) &
+      newSession.compareDocumentPosition(spacer) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
