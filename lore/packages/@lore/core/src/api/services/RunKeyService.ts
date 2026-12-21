@@ -84,6 +84,15 @@ export class RunKeyService {
   ]);
 
   /**
+   * The action registry, which the `lore` CLI reads before any call of its
+   * own (#Q5969). It names no project and holds no project's data, only the
+   * routes this key's scope may call, each of which is checked on its own.
+   */
+  public static readonly REGISTRY_ROUTES: ReadonlySet<string> = new Set([
+    "GET /api/_links",
+  ]);
+
+  /**
    * Routes that only dispatch other actions, each of which is checked on
    * its own.
    */
@@ -255,7 +264,8 @@ export class RunKeyService {
 
   /**
    * Whether the route `request` reached resolves its project: gated by
-   * `$ownsProject`, one of {@link RESOLVING_ROUTES}, or a dispatcher.
+   * `$ownsProject`, one of {@link RESOLVING_ROUTES}, the action registry, or
+   * a dispatcher.
    */
   protected resolvesProject(request: ServerRequest | undefined): boolean {
     const metadata = request?.metadata as
@@ -267,6 +277,7 @@ export class RunKeyService {
     const name = `${method} ${path}`;
     if (
       RunKeyService.RESOLVING_ROUTES.has(name) ||
+      RunKeyService.REGISTRY_ROUTES.has(name) ||
       RunKeyService.DISPATCH_ROUTES.has(name)
     ) {
       return true;
