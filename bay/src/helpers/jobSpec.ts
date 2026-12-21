@@ -19,6 +19,12 @@ export interface AgentJobSpec {
   workspace?: string;
   source?: JobSource;
   key?: string;
+  /**
+   * The run's API key, pinned to its project: the agent gets it as
+   * `LORE_API_KEY`, with `LORE_URL`, so the `lore` CLI works in the run
+   * without a login on this machine.
+   */
+  runKey?: string;
   mcpUrl?: string;
   output?: "json";
   session?: { id: string; resume?: boolean };
@@ -38,6 +44,7 @@ export interface CheckJobSpec {
   workspace?: string;
   source?: JobSource;
   key?: string;
+  runKey?: string;
   mcpUrl?: string;
   output?: "json";
   session?: { id: string; resume?: boolean };
@@ -164,6 +171,7 @@ const SPEC_KEYS = new Set([
   "workspace",
   "source",
   "key",
+  "runKey",
   "mcpUrl",
   "output",
   "session",
@@ -532,6 +540,7 @@ export const parseJobSpec = (
     project: str(body.project, "project"),
     workspace: str(body.workspace, "workspace"),
     key: str(body.key, "key"),
+    runKey: str(body.runKey, "runKey"),
     mcpUrl: str(body.mcpUrl, "mcpUrl"),
     output: str(body.output, "output") as "json" | undefined,
     prompt: str(body.prompt, "prompt"),
@@ -590,6 +599,7 @@ export const validateSpec = (
       spec.project ||
       spec.workspace ||
       spec.key ||
+      spec.runKey ||
       spec.mcpUrl ||
       spec.prompt ||
       spec.source ||
@@ -786,6 +796,9 @@ const validateAgent = (
     );
   }
   if (!KEY_PATTERN.test(spec.key ?? "")) fail("an agent job carries a job key");
+  if (spec.runKey !== undefined && !KEY_PATTERN.test(spec.runKey)) {
+    fail("the run key is not a credential this bay passes to an agent");
+  }
   sameOrigin(spec.mcpUrl ?? "", loreUrl, "the MCP URL");
   const prompt = spec.prompt ?? "";
   if (!prompt.trim()) fail("an agent job carries a prompt");

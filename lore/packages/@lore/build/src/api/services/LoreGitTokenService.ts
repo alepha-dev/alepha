@@ -27,6 +27,11 @@ export class LoreGitTokenService {
     repoId: number;
     projectId: number;
     write: boolean;
+    /**
+     * A write that may only create tags (#Q5852): a protected CI run's,
+     * which may tag a release and push nothing else.
+     */
+    tagsOnly?: boolean;
     jobId: string;
     userId?: string;
     ttlSeconds?: number;
@@ -37,6 +42,7 @@ export class LoreGitTokenService {
       repoId: input.repoId,
       projectId: input.projectId,
       write: input.write,
+      ...(input.tagsOnly ? { tagsOnly: true } : {}),
       jobId: input.jobId,
       ...(input.userId ? { userId: input.userId } : {}),
       exp: Math.floor(expMs / 1000),
@@ -97,6 +103,7 @@ export class LoreGitTokenService {
       typeof p.projectId === "number" &&
       Number.isInteger(p.projectId) &&
       typeof p.write === "boolean" &&
+      (p.tagsOnly === undefined || typeof p.tagsOnly === "boolean") &&
       typeof p.jobId === "string" &&
       p.jobId.length > 0 &&
       (p.userId === undefined || typeof p.userId === "string") &&
@@ -110,6 +117,11 @@ export interface LoreGitTokenPayload {
   repoId: number;
   projectId: number;
   write: boolean;
+  /**
+   * Every ref a push names must be a new tag (#Q5852): enforced at
+   * `git-receive-pack` by `GitHttpController`.
+   */
+  tagsOnly?: boolean;
   jobId: string;
   userId?: string;
   exp: number;

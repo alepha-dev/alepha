@@ -607,6 +607,9 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     expect(mainSpec.secrets).toEqual({
       PUBLIC_TOKEN: "pub-123",
       DEPLOY_KEY: "super-secret-456",
+      // A protected run's own credentials (#Q5852).
+      LORE_API_KEY: expect.stringMatching(/^ak_lorerun_/),
+      LORE_GIT_TOKEN: expect.stringMatching(/^lgt_/),
     });
 
     await finishHostJob(ctx, mainDeploy.hostJobId!, "failed", {

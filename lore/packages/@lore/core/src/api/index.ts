@@ -232,6 +232,7 @@ import { ReportsSummaryRegistry } from "./services/ReportsSummaryRegistry.ts";
 import { ReportStatistics } from "./services/ReportStatistics.ts";
 import { ResourceLinkService } from "./services/ResourceLinkService.ts";
 import { RetiredHostTable } from "./services/RetiredHostTable.ts";
+import { RunKeyService } from "./services/RunKeyService.ts";
 import { SubscriptionService } from "./services/SubscriptionService.ts";
 import { UserDockService } from "./services/UserDockService.ts";
 import { UserPreferenceService } from "./services/UserPreferenceService.ts";
@@ -553,6 +554,9 @@ export const LoreCoreApi = $module({
     // Job keys (#Q3995): the credential a host job holds, its pins checked on
     // every MCP call and git request it makes. Registers the port's issuer.
     JobKeyService,
+    // Run keys (#Q5852): the API credential of a protected CI job or a
+    // prompt run, pinned to its project on every route it may reach.
+    RunKeyService,
     // The port agent jobs start through (#Q3988): `@lore/prompts`
     // registers its runner (#E175).
     AgentJobs,
@@ -1064,6 +1068,7 @@ export {
   LiveQuestRegistry,
 } from "./services/LiveQuestRegistry.ts";
 export { McpProjectScope } from "./services/McpProjectScope.ts";
+export { RunKeyService } from "./services/RunKeyService.ts";
 export { LegalPages } from "./services/LegalPages.ts";
 export { ProjectLimits } from "./services/ProjectLimits.ts";
 export {

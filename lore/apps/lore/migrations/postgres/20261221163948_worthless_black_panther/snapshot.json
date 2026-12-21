@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d7825954-69c2-4fd5-b213-7814dc5a80ff",
+  "prevIds": ["125c9f7a-1661-4a53-985f-8f76cd292b03"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "job_keys", "kind"],
+      "writes": [
+        "s|col|public.job_keys.kind",
+        "n|col|public.job_keys.kind",
+        "e|col|public.job_keys.kind"
+      ],
+      "reads": ["n|tbl|public.job_keys", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "job_keys",
+        "name": "kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

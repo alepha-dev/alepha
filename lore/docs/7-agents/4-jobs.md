@@ -407,6 +407,19 @@ to the member who started the job, so it can do what their rank allows, held
 to the project, and to the feedback items, quest or epic the job is about. It
 reaches the MCP server only: Lore's API refuses it.
 
+A prompt run also gets a **run key**, for the `lore` command line: Bay puts it
+in the agent's environment as `LORE_API_KEY`, with `LORE_URL` naming the Lore
+the job came from, so `lore` works in the run without a `lore login` on the
+machine. It belongs to the same member, is made and revoked with the job key,
+and is scrubbed from the job's log. It is held to the job's project: a request
+for another project, or one that names no project (the account, API keys,
+other projects' lists), is refused, and so is git. It may read the project,
+push and read artifacts, manage releases, push quality reports and deploy,
+within the member's rank; it never edits pipelines or CI secrets. It reads no
+quest: the job reads its quests through Lore's tools, which hide what nobody
+on the team trusted yet. A
+chat's job gets none, and neither does a job on a Bay older than 1.5.0.
+
 A job never starts another agent job.
 
 ## What an agent does

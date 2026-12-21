@@ -68,9 +68,22 @@ branches still take one.
 
 ### In CI
 
-Set `LORE_API_KEY` to an API key, and the credential helper answers git with
-it. A key narrowed to **Clone and fetch repositories** and **Push to
-repositories** is all a pipeline needs.
+Lore's own CI needs no key to clone: each job checks the commit out with a
+short-lived token of its own. On a protected run (a push to the default
+branch, a tag, or a manual dispatch on either), that token may also **create
+tags**, and nothing else: it cannot push a branch, move a tag or delete one.
+Bay drops the checkout's credentials before the first step, so the token is in
+the steps' environment as `LORE_GIT_TOKEN`:
+
+```bash
+git tag v1.2.0
+git push "https://x-lore-token:${LORE_GIT_TOKEN}@lore.example.app/acme.git" v1.2.0
+```
+
+Any other CI sets `LORE_API_KEY` to an API key, and the credential helper
+answers git with it. A key narrowed to **Clone and fetch repositories** and
+**Push to repositories** is all a pipeline needs. A job's run key (see
+[CI pipelines](/lore/docs/build-ci)) is not accepted by git.
 
 ## Browsing code
 

@@ -235,6 +235,12 @@ export class AgentRunner {
     if (adapter.name === "copilot" && copilotHost)
       env.COPILOT_GH_HOST = copilotHost;
     if (isAgent && !adapter.acp && spec.key) env[JOB_KEY_ENV] = spec.key;
+    // The run's API key, for the `lore` CLI the agent may run: it reaches
+    // the job's project on the Lore this job came from, and nothing else.
+    if (isAgent && spec.runKey && spec.mcpUrl) {
+      env.LORE_API_KEY = spec.runKey;
+      env.LORE_URL = new URL(spec.mcpUrl).origin;
+    }
     if (spec.agentAccount) env[spec.agentAccount.env] = spec.agentAccount.value;
     if (ctx.credentials)
       Object.assign(

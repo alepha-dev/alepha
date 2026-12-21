@@ -164,6 +164,37 @@ terminal) to manage project-level encrypted CI secrets (`ci:secrets`).
   persisted in job inputs, and scrubbed from every stdout and stderr log chunk
   before logs leave the runner.
 
+## A job's environment
+
+Every step sees `LORE_CI=1`, `LORE_PROJECT`, `LORE_REPO`, `LORE_PIPELINE`,
+`LORE_RUN_ID`, `LORE_RUN_NUMBER`, `LORE_CI_JOB` (the job's name in the
+pipeline), `LORE_EVENT`, `LORE_REF`, `LORE_SHA`, `LORE_PR_NUMBER` on a pull
+request run, and `LORE_INPUT_<NAME>` for each dispatch input. `LORE_JOB_KEY`
+is the former name of `LORE_CI_JOB`, still set for one release: read
+`LORE_CI_JOB`.
+
+### In CI: the `lore` command line
+
+A **protected run** (a push to the default branch, a tag, or a manual dispatch
+on either) gets `LORE_URL` and `LORE_API_KEY` automatically, so
+`lore artifacts push`, `lore releases ...` and `lore quality push` work in its
+steps with **no `LORE_API_KEY` secret to configure**. The key is made when the
+machine pulls the job, revoked when the job ends, and scrubbed from the log
+like a secret. It belongs to the member who pushed or started the run (the
+project owner when nobody did) and is held to this project: a request for
+another project, or one that names no project (the account, API keys, other
+projects' lists), is refused, and so is git. It may read the project and its
+quests, push and read artifacts, manage releases, push quality reports and
+deploy, within that member's rank; it never edits pipelines or CI secrets.
+
+The same run's git token may create tags, and nothing else: see
+[Repositories](/lore/docs/build-repositories#in-ci) for pushing a release tag
+with `LORE_GIT_TOKEN`.
+
+Branch checks, `lore/land` and child runs get neither: a pipeline step there
+that needs Lore's API uses an encrypted CI secret. A `LORE_API_KEY` or
+`LORE_GIT_TOKEN` secret a job declares replaces the one Lore provides.
+
 ## Caches and Docker services
 
 - **Caches**: relative workspace paths listed in `cache` (such as

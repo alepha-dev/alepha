@@ -26,6 +26,7 @@ import {
 } from "@lore/core/testing/machines";
 import { AgentJobService } from "@lore/prompts/api";
 import { Alepha } from "alepha";
+import { apiKeyEntity } from "alepha/api/keys";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
@@ -37,6 +38,10 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 import { registerTestMachines } from "./fixtures/automationWorld.ts";
 import { bootLore } from "./fixtures/bootLore.ts";
 import { TestEntityRepositories } from "./fixtures/entities.ts";
+
+class RunKeyRows {
+  apiKeys = $repository(apiKeyEntity);
+}
 
 /**
  * The agent job (#Q3986, light since #Q4222), core's kind on the host job
@@ -73,6 +78,7 @@ const setup = async () => {
   alepha.with(AlephaApiUsers);
   bootLore(alepha);
   const entities = alepha.inject(TestEntityRepositories);
+  alepha.inject(RunKeyRows);
   const repos = alepha.inject(Repos);
   await registerTestMachines(alepha);
   await alepha.start();
@@ -198,6 +204,47 @@ describe("the agent job", () => {
       feedbackNumber: 4,
     });
     expect(key).not.toHaveProperty("tools");
+  });
+
+  it("gives a prompt run a run key on a Bay that takes one, revoked with its job key (#Q5852)", async ({
+    expect,
+  }) => {
+    await makeAgentHost(w);
+    const job = await triage(w);
+    const row = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
+    // An older Bay refuses a field it does not know: none is sent.
+    const before = await w.hostRows.spec(row, "https://lore.test");
+    expect(before).not.toHaveProperty("runKey");
+
+    await w.repos.machines.updateById(w.machine.id, { version: "1.5.0" });
+    const spec = await w.hostRows.spec(row, "https://lore.test");
+    expect(String(spec.key)).toMatch(/^ak_lorejob_/);
+    expect(String(spec.runKey)).toMatch(/^ak_lorerun_/);
+    const keys = await w.repos.keys.findMany({
+      where: { jobId: { eq: job.id }, revokedAt: { isNull: true } },
+    });
+    expect(keys.map((it) => it.kind ?? "job").sort()).toEqual(["job", "run"]);
+    expect(keys.every((it) => it.projectId === w.machine.projectId)).toBe(true);
+    // No quest:read: a prompt run reads quests over MCP, where its job key's
+    // pins and the hiding of untrusted text hold.
+    const runRow = keys.find((it) => it.kind === "run")!;
+    const apiKey = await w.alepha
+      .inject(RunKeyRows)
+      .apiKeys.findById(runRow.apiKeyId);
+    expect(apiKey?.permissions).not.toContain("quest:read");
+    expect(apiKey?.permissions).toContain("artifact:push");
+    expect(runRow.userId).toBeTruthy();
+
+    const running = await w.repos.jobs.getOne({
+      where: { id: { eq: job.id } },
+    });
+    await endTestJob(w.alepha, running.machineId!, running.commandId!, {
+      status: "done",
+    });
+    const live = await w.repos.keys.findMany({
+      where: { jobId: { eq: job.id }, revokedAt: { isNull: true } },
+    });
+    expect(live).toHaveLength(0);
   });
 
   it("runs Claude with its model, runs a quest in q<n>, and clamps its time", async ({

@@ -59,6 +59,7 @@ while IFS= read -r line; do
   echo '{"type":"user"}'
   echo "env account: $CLAUDE_CODE_OAUTH_TOKEN" >&2
   echo "key set: \${LORE_JOB_KEY:+yes}" >&2
+  echo "run key: $LORE_API_KEY at $LORE_URL" >&2
   echo '{"type":"result","is_error":false,"result":"all done","num_turns":2,"usage":{"input_tokens":10,"output_tokens":5}}'
 done
 `;
@@ -317,6 +318,22 @@ describe.skipIf(asRoot)("runners", () => {
       expect((await onDisk()).runners?.probedAt).toBeUndefined();
     } finally {
       release();
+      await ctx.cleanup();
+    }
+  });
+
+  it("hands a run key to the agent as LORE_API_KEY with LORE_URL, scrubbed from its log", async () => {
+    const runKey = `ak_lorerun_${"r".repeat(32)}`;
+    const ctx = await setup({ [JOB]: agent({ runKey }) });
+    try {
+      ctx.send(JOB, "job-run");
+      ctx.start();
+      await ctx.until(() => ctx.ack(JOB));
+      expect(ctx.ack(JOB)).toEqual({ type: "ack", id: JOB, status: "done" });
+      const stderr = ctx.logOf(JOB, "stderr");
+      expect(stderr).toContain(`run key: [redacted] at ${ctx.loreUrl}`);
+      expect(JSON.stringify(ctx.received)).not.toContain(runKey);
+    } finally {
       await ctx.cleanup();
     }
   });

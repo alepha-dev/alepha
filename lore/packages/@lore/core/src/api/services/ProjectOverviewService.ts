@@ -34,6 +34,7 @@ import { AssignedWorkRegistry } from "./AssignedWorkRegistry.ts";
 import { CoreBuckets } from "./CoreBuckets.ts";
 import { DefaultRankService } from "./DefaultRankService.ts";
 import { LoreAudits } from "./LoreAudits.ts";
+import { McpProjectScope } from "./McpProjectScope.ts";
 import { MentionEvents } from "./MentionEvents.ts";
 import { ProjectCapabilityHooks } from "./ProjectCapabilityHooks.ts";
 import { ProjectCountRegistry } from "./ProjectCountRegistry.ts";
@@ -591,6 +592,8 @@ export class ProjectOverviewService {
     }
 
     await this.ranks.assert(project.organizationId!, "project:read", user);
+    // A pinned request (a run key's, #Q5852) reads its own project only.
+    this.alepha.inject(McpProjectScope).resolved(project.id);
 
     const memberCount = await this.organizationMembers.count({
       organizationId: { eq: project.organizationId! },

@@ -1,4 +1,9 @@
-import { $context, createMiddleware, type Middleware } from "alepha";
+import {
+  $context,
+  createMiddleware,
+  type Middleware,
+  type MiddlewareMetadata,
+} from "alepha";
 import { $ownsOrganization } from "alepha/api/organizations";
 import { OPTIONS } from "alepha/internal";
 import type { Repository } from "alepha/orm";
@@ -161,7 +166,7 @@ export const $ownsProject = (options: OwnsProjectOptions): SecureMiddleware => {
   if (!options.capability) {
     const scoped = ((handler: any) =>
       gate(withScope(handler))) as never as Middleware;
-    scoped[OPTIONS] = gate[OPTIONS];
+    scoped[OPTIONS] = projectGateOptions(gate[OPTIONS]);
     return scoped as SecureMiddleware;
   }
 
@@ -213,9 +218,22 @@ export const $ownsProject = (options: OwnsProjectOptions): SecureMiddleware => {
   // this, then the handler.
   const composed = ((handler: any) =>
     gate(withScope(withCapability(handler)))) as never as Middleware;
-  composed[OPTIONS] = gate[OPTIONS];
+  composed[OPTIONS] = projectGateOptions(gate[OPTIONS]);
   return composed as SecureMiddleware;
 };
+
+/**
+ * The gate's metadata, marked as resolving its project (#Q5852): what
+ * `RunKeyService` reads to admit a run key on a route. Part of this file's
+ * documented exception, for the reason the gate itself is.
+ */
+const projectGateOptions = (
+  options: MiddlewareMetadata | undefined,
+): MiddlewareMetadata | undefined =>
+  options && {
+    ...options,
+    meta: { ...options.meta, [McpProjectScope.PROJECT_GATE]: "gate" },
+  };
 
 // ---------------------------------------------------------------------------------------------------------------------
 

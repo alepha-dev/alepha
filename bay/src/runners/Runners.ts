@@ -565,8 +565,9 @@ export class Runners {
     const list: string[] = [];
     if (spec.kind === "ci") {
       if (spec.secrets) list.push(...Object.values(spec.secrets));
-    } else if (spec.agentAccount?.value) {
-      list.push(spec.agentAccount.value);
+    } else {
+      if (spec.agentAccount?.value) list.push(spec.agentAccount.value);
+      if (spec.runKey) list.push(spec.runKey);
     }
     if (spec.github?.token) list.push(spec.github.token);
     return list.filter((s) => s.length > 0);

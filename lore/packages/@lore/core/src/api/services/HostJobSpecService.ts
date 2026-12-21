@@ -32,6 +32,7 @@ import {
   HostJobStateService,
   type MachineRunners,
 } from "./HostJobStateService.ts";
+import { RunKeyService } from "./RunKeyService.ts";
 
 /**
  * Execution spec & git/agent credential resolution for host jobs (#Q5470):
@@ -79,6 +80,13 @@ export class HostJobSpecService {
    * agent starts. An older Bay refuses the field, so Lore leaves it out.
    */
   public static readonly MIN_BAY_SETUP_VERSION = "1.5.0";
+
+  /**
+   * Minimum Bay release that takes `runKey` (#Q5852) and hands it to the
+   * agent as `LORE_API_KEY`. An older Bay refuses a spec field it does not
+   * know, so Lore leaves it out.
+   */
+  public static readonly MIN_BAY_RUN_KEY_VERSION = "1.5.0";
 
   /**
    * Whether a Bay machine reporting `bayVersion` is at least `min`: a
@@ -149,11 +157,12 @@ export class HostJobSpecService {
         : false,
       await this.setupOf(job, project),
     );
-    const [key, github] = await Promise.all([
+    const [key, github, runKey] = await Promise.all([
       input.key
         ? this.port.mintKey(this.state.summary(job), input.key)
         : undefined,
       source ? this.forgeCredentialFor(job, project) : undefined,
+      this.runKeyFor(job),
     ]);
     return {
       kind: job.kind,
@@ -165,6 +174,7 @@ export class HostJobSpecService {
       ...(input.output ? { output: input.output } : {}),
       ...(input.session ? { session: input.session } : {}),
       ...(key ? { key } : {}),
+      ...(runKey ? { runKey } : {}),
       mcpUrl: `${origin}/mcp`,
       prompt: input.prompt ?? "",
       timeoutSeconds: input.timeoutSeconds,
@@ -402,6 +412,32 @@ export class HostJobSpecService {
       machine?.version ?? undefined,
       HostJobSpecService.MIN_BAY_DISPOSABLE_SOURCE_VERSION,
     );
+  }
+
+  /**
+   * The run key of a prompt run (#Q5852): an agent job holding a job key,
+   * outside a chat, on a Bay that hands it to the agent. Its `lore` CLI then
+   * reaches the job's project with no login on the machine. Revoked with
+   * the job key when the job ends.
+   */
+  protected async runKeyFor(job: HostJob): Promise<string | undefined> {
+    if (job.kind !== "agent" || !job.input.key) return undefined;
+    if (job.input.key.chatSessionId || this.state.lane(job) === "chat") {
+      return undefined;
+    }
+    if (!job.machineId) return undefined;
+    const machine = await this.machines.findOne({
+      where: { id: { eq: job.machineId } },
+    });
+    if (
+      !HostJobSpecService.bayAtLeast(
+        machine?.version ?? undefined,
+        HostJobSpecService.MIN_BAY_RUN_KEY_VERSION,
+      )
+    ) {
+      return undefined;
+    }
+    return this.alepha.inject(RunKeyService).mint(this.state.summary(job));
   }
 
   /**

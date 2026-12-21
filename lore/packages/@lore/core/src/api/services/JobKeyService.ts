@@ -42,7 +42,8 @@ import { McpProjectScope } from "./McpProjectScope.ts";
  *   open, within the project: there is no tool allowlist since #Q4222.
  *
  * Expires after the job's timeout plus {@link MARGIN_SECONDS}, and is
- * revoked on every terminal status. Its owner never gets the framework's
+ * revoked on every terminal status. A run key (`ak_lorerun_`, #Q5852) is a
+ * row of the same table, revoked with it: see `RunKeyService`. Its owner never gets the framework's
  * "API key expires soon" notice for it: there is nothing to rotate.
  */
 export class JobKeyService {
@@ -253,13 +254,14 @@ export class JobKeyService {
 
   /**
    * Mints a key for a job and answers its token, once. A second mint for
-   * the same job (a redelivered spec pull) revokes the first.
+   * the same job (a redelivered spec pull) revokes the first, and leaves the
+   * job's run key alone (#Q5852).
    */
   public async mint(
     job: HostJobSummary,
     scope: HostJobKeyScope,
   ): Promise<string> {
-    await this.revoke(job.id);
+    await this.revoke(job.id, "job");
     const userId = job.startedBy ?? (await this.ownerOf(job.projectId));
     const owner = await this.users.findOne({ where: { id: { eq: userId } } });
     const roles = (owner as { roles?: string[] } | undefined)?.roles ?? [
@@ -301,13 +303,15 @@ export class JobKeyService {
   }
 
   /**
-   * Revokes every live key of a job.
+   * Revokes every live key of a job, its run key included (#Q5852), or only
+   * those of one `kind`: `job` is every row that is not a run key's.
    */
-  public async revoke(jobId: string): Promise<void> {
+  public async revoke(jobId: string, kind?: "job" | "run"): Promise<void> {
     const live = await this.rows.findMany({
       where: { jobId: { eq: jobId }, revokedAt: { isNull: true } },
     });
     for (const row of live) {
+      if (kind && (row.kind ?? "job") !== kind) continue;
       await this.apiKeys.revoke(row.apiKeyId, row.userId).catch((error) => {
         this.log.warn("A job key's api key could not be revoked", {
           jobId,

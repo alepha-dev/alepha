@@ -2,6 +2,7 @@ import {
   HostJobs,
   HostJobStateService,
   type HostJobSummary,
+  RunKeyService,
 } from "@lore/core/api";
 import { BayUpgrade, hostJobs, projects } from "@lore/core/schemas";
 import { $hook, $inject, Alepha } from "alepha";
@@ -67,6 +68,7 @@ export class CiSchedulerService {
   protected readonly hostJobState = $inject(HostJobStateService);
   protected readonly secrets = $inject(CiSecretService);
   protected readonly gitTokens = $inject(LoreGitTokenService);
+  protected readonly runKeys = $inject(RunKeyService);
   protected readonly git = $inject(GitBackend);
   protected readonly dt = $inject(DateTimeProvider);
 
@@ -274,7 +276,9 @@ export class CiSchedulerService {
     const { token, expiresAt } = this.gitTokens.mint({
       repoId: repo.id,
       projectId: run.projectId,
-      write: false,
+      // A protected run may push a new tag, and nothing else (#Q5852).
+      write: isProtected,
+      ...(isProtected ? { tagsOnly: true } : {}),
       jobId: job.id,
       ...(run.triggeredBy ? { userId: run.triggeredBy } : {}),
       ttlSeconds: Math.max(
@@ -283,6 +287,13 @@ export class CiSchedulerService {
       ),
     });
 
+    const credentials = await this.runCredentialsOf(
+      job,
+      isProtected,
+      origin,
+      token,
+    );
+    const secrets = { ...credentials.secrets, ...resolvedSecrets };
     const normalizedOrigin = origin.replace(/\/+$/, "");
     const parsedOrigin = new URL(normalizedOrigin);
     const projectSlug = project.slug ?? String(project.id);
@@ -295,6 +306,9 @@ export class CiSchedulerService {
       LORE_PIPELINE: run.pipelineSlug,
       LORE_RUN_ID: run.id,
       LORE_RUN_NUMBER: String(run.runNumber),
+      LORE_CI_JOB: ciJob.jobKey,
+      // The old name of `LORE_CI_JOB`, kept one release (#Q5852): Bay's agent
+      // adapters use `LORE_JOB_KEY` for the MCP credential.
       LORE_JOB_KEY: ciJob.jobKey,
       LORE_EVENT: run.event,
       LORE_REF: run.ref,
@@ -302,6 +316,7 @@ export class CiSchedulerService {
       ...(run.pullRequestNumber !== undefined
         ? { LORE_PR_NUMBER: String(run.pullRequestNumber) }
         : {}),
+      ...credentials.env,
       ...jobDef.env,
     };
     if (run.inputs) {
@@ -353,9 +368,7 @@ export class CiSchedulerService {
           : {}),
       })),
       env,
-      ...(Object.keys(resolvedSecrets).length > 0
-        ? { secrets: resolvedSecrets }
-        : {}),
+      ...(Object.keys(secrets).length > 0 ? { secrets } : {}),
       ...(jobDef.cache?.length ? { cachePaths: jobDef.cache } : {}),
       ...(services?.length ? { services } : {}),
       timeoutSeconds,
@@ -739,6 +752,30 @@ export class CiSchedulerService {
       });
       return false;
     }
+  }
+
+  /**
+   * What a protected run's job holds beyond its checkout (#Q5852): a run key
+   * as `LORE_API_KEY` and this Lore as `LORE_URL`, so the `lore` CLI pushes
+   * artifacts, releases and reports with no secret to configure, and its
+   * tags-only git token as `LORE_GIT_TOKEN`, since Bay drops the checkout's
+   * credentials before the first step. Both travel as secrets, so Bay scrubs
+   * them from the log, and a secret of the same name the pipeline declares
+   * still wins. The key is revoked with the job's other keys when it ends.
+   * Nothing on `lore/land`, a work branch or a child run.
+   */
+  protected async runCredentialsOf(
+    job: HostJobSummary,
+    isProtected: boolean,
+    origin: string,
+    gitToken: string,
+  ): Promise<{ env: Record<string, string>; secrets: Record<string, string> }> {
+    if (!isProtected) return { env: {}, secrets: {} };
+    const key = await this.runKeys.mint(job);
+    return {
+      env: { LORE_URL: origin.replace(/\/+$/, "") },
+      secrets: { LORE_API_KEY: key, LORE_GIT_TOKEN: gitToken },
+    };
   }
 
   protected async isProtectedRun(

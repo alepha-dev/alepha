@@ -22,6 +22,13 @@ export class McpProjectScope {
 
   static readonly KEY = "lore.mcp.project";
 
+  /**
+   * The metadata key `$ownsProject` sets on its middleware (#Q5852): the
+   * route resolves its project through the gate. `RunKeyService` admits a
+   * run key on such a route.
+   */
+  static readonly PROJECT_GATE = "lore.project";
+
   protected readonly onRequest = $hook({
     on: "server:request:before",
     priority: "first",
@@ -91,6 +98,29 @@ export class McpProjectScope {
       );
     }
     holder.pinned = projectId;
+  }
+
+  /**
+   * Pins the current request to one project (#Q5852): what a run key's API
+   * call runs under, set by `RunKeyService` before the action runs. Seeds
+   * the holder on a request that has none (an `/api` request), so every
+   * `$ownsProject` after it refuses another project. Throws when the
+   * request is pinned to another one already.
+   */
+  public hold(projectId: number): void {
+    if (!this.alepha.context.get<McpProjectHolder>(McpProjectScope.KEY)) {
+      this.alepha.context.set<McpProjectHolder>(McpProjectScope.KEY, {});
+    }
+    this.pin(projectId);
+  }
+
+  /**
+   * The project a gate of this request has passed on, or undefined when none
+   * has yet.
+   */
+  public resolvedProject(): number | undefined {
+    return this.alepha.context.get<McpProjectHolder>(McpProjectScope.KEY)
+      ?.project;
   }
 
   current(): string {

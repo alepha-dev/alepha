@@ -35,6 +35,11 @@ export class GitHttpController {
 
   protected static readonly GIT_PROTOCOL = /^[A-Za-z0-9=:.,_-]{1,128}$/;
 
+  /**
+   * The null object id, SHA-1 or SHA-256.
+   */
+  protected static readonly NULL_ID = /^0+$/;
+
   protected static readonly SERVICES: ReadonlySet<string> = new Set([
     "git-upload-pack",
     "git-receive-pack",
@@ -183,6 +188,12 @@ export class GitHttpController {
           capabilities: inspected.capabilities,
           pushOptions: inspected.pushOptions,
         };
+        const tagRefusal = decision.tagsOnly
+          ? this.tagsOnlyRefusal(inspected.commands)
+          : undefined;
+        if (tagRefusal) {
+          return this.refusePush(reply, body, inspected, tagRefusal);
+        }
         const refusal = await this.refusalOf(
           repository.projectId,
           String(repository.id),
@@ -307,6 +318,53 @@ export class GitHttpController {
       return `the repository is over its size cap (${Math.round(max / 1024 / 1024)} MiB)`;
     }
     return undefined;
+  }
+
+  /**
+   * Why a tags-only token's push is refused (#Q5852), or undefined: every
+   * ref it names must be a tag it creates. A branch, a moved tag or a
+   * deleted one is refused, the whole push with it.
+   */
+  protected tagsOnlyRefusal(
+    commands: Array<{ oldId: string; newId: string; ref: string }>,
+  ): string | undefined {
+    for (const command of commands) {
+      if (!command.ref.startsWith("refs/tags/")) {
+        return `this token pushes new tags only, not ${command.ref}`;
+      }
+      if (GitHttpController.NULL_ID.test(command.newId)) {
+        return `this token creates tags only, it cannot delete ${command.ref}`;
+      }
+      // A create names no old object; git then refuses it if the tag
+      // exists after all, so a stale client cannot move one either.
+      if (!GitHttpController.NULL_ID.test(command.oldId)) {
+        return `this token creates tags only: ${command.ref} exists already`;
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * Answers a refused push: the pack drained, and the refusal reported per
+   * ref when the client asked for a report, as a 403 otherwise.
+   */
+  protected async refusePush(
+    reply: ServerRequest["reply"],
+    body: ReadableStream<Uint8Array>,
+    inspected: Awaited<ReturnType<GitReceivePack["inspect"]>>,
+    refusal: string,
+  ): Promise<string | StreamLike> {
+    await this.drain(body);
+    const report = this.receivePack.refusal(
+      inspected.commands,
+      inspected.capabilities,
+      refusal,
+    );
+    reply.setHeader("cache-control", "no-cache");
+    if (!report) return this.text(reply, 403, refusal);
+    reply.setStatus(200);
+    reply.setHeader("content-type", "application/x-git-receive-pack-result");
+    return new Response(report as BodyInit).body as StreamLike;
   }
 
   protected bodyOf(

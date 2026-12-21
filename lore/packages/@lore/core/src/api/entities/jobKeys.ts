@@ -18,7 +18,13 @@ import { projects } from "./projects.ts";
  *   is refused.
  *
  * The key reaches Lore's MCP only, and any tool its owner's rank allows
- * within those pins (#Q4222). Every check is server side (`JobKeyService`),
+ * within those pins (#Q4222).
+ *
+ * A row of `kind: "run"` is a run key's (#Q5852): an `ak_lorerun_...` api
+ * key minted beside the job key for a protected CI job or a prompt run,
+ * which reaches Lore's API as well, pinned to `projectId` and refused on any
+ * route that resolves no project (`RunKeyService`). Absent `kind` is a job
+ * key. Every check is server side (`JobKeyService`),
  * never the prompt's. `revokedAt` is set on every terminal job status; the api
  * key is revoked with it.
  */
@@ -54,6 +60,9 @@ export const jobKeys = $entity({
     // default, an `ADD COLUMN`.
     bot: z.text({ maxLength: 40 }).optional(),
     allowedTools: z.array(z.text()).optional(),
+    // `run` for a run key (#Q5852), absent for a job key. Nullable with no
+    // default, an `ADD COLUMN`.
+    kind: z.enum(["job", "run"]).meta({ mode: "text" }).optional(),
     expiresAt: z.string(),
     revokedAt: z.string().optional(),
   }),

@@ -22,7 +22,8 @@ import { LoreGitTokenService } from "./LoreGitTokenService.ts";
  * 2. Unknown project or non-member → 404 (never 403).
  * 3. Member missing `code:read` / `code:write` in token scope or rank → 403.
  * 4. `build` capability off → 404 on read, 400 on write.
- * 5. Unknown repository or MCP-only job key (`ak_lorejob_`) → 404.
+ * 5. Unknown repository, MCP-only job key (`ak_lorejob_`) or run key
+ *    (`ak_lorerun_`) → 404.
  */
 export class GitAccessService {
   protected readonly security = $inject(SecurityProvider);
@@ -73,7 +74,9 @@ export class GitAccessService {
       message: "Repository not found",
     };
 
-    // A job key (`ak_lorejob_`) reaches Lore's MCP only: git smart HTTP refuses it.
+    // A job key (`ak_lorejob_`) reaches Lore's MCP only, and a run key
+    // (`ak_lorerun_`, #Q5852, a `job_keys` row too) its project's API: git
+    // smart HTTP refuses both.
     if (await this.jobKeys.scopeOf(user)) {
       return notFound;
     }
@@ -225,6 +228,7 @@ export class GitAccessService {
         roles: ["user"],
       },
       viaJobToken: true,
+      ...(payload.tagsOnly ? { tagsOnly: true } : {}),
     };
   }
 
@@ -256,6 +260,10 @@ export type GitAccessDecision =
        * passes the default branch's Verify protection by an option.
        */
       viaJobToken: boolean;
+      /**
+       * A push may only create tags (#Q5852): a protected CI run's token.
+       */
+      tagsOnly?: boolean;
     }
   | {
       allowed: false;
