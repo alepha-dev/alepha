@@ -9,6 +9,7 @@ import { $repository } from "alepha/orm";
 
 import { epics } from "../entities/epics.ts";
 import { quests } from "../entities/quests.ts";
+import { QUEST_NEEDS_ANSWER_TAG } from "../schemas/questPresets.ts";
 import { QuestResourceMapper } from "./QuestResourceMapper.ts";
 
 /**
@@ -21,7 +22,10 @@ import { QuestResourceMapper } from "./QuestResourceMapper.ts";
  * - Pushing to `q/<id>` requires Loose Quest `#Q<id>` to exist and be
  *   `in_progress` (if it belongs to an epic, instructs pushing to `e/<n>`).
  * - Pushing to `e/<n>` requires Epic `#E<n>` to exist and be `in_progress`.
- * - Branches are frozen while their owner is `review` or `landing`.
+ * - Branches are frozen while their owner is `review` or `landing`, except
+ *   a landing one that waits on a fix (#Q5829): a landing quest tagged
+ *   `needs-answer`, or an epic one of whose landing quests is. The landing
+ *   fix (`landingFixRule`) rebases and force-pushes exactly that branch.
  * - A run's `b/<job>` (#Q5816) is not guarded: it holds several quests.
  */
 export class PlanGitPushGuard {
@@ -65,6 +69,7 @@ export class PlanGitPushGuard {
           }
         }
         const status = this.mapper.questStatus(quest);
+        if (status === "landing" && this.waitsOnFix(quest)) continue;
         if (status === "review" || status === "landing") {
           return `Branch ${target.branch} is frozen while ${ref} is ${status}.`;
         }
@@ -82,6 +87,9 @@ export class PlanGitPushGuard {
         if (!epic) {
           return `Branch ${target.branch} has no matching epic ${ref} in this project.`;
         }
+        if (epic.status === "landing" && (await this.epicWaitsOnFix(epic.id))) {
+          continue;
+        }
         if (epic.status === "review" || epic.status === "landing") {
           return `Branch ${target.branch} is frozen while ${ref} is ${epic.status}.`;
         }
@@ -91,5 +99,31 @@ export class PlanGitPushGuard {
       }
     }
     return undefined;
+  }
+
+  /**
+   * A landing quest tagged `needs-answer`: a landing run left its branch
+   * out of a batch, and the landing fix pushes to it (#Q5829).
+   */
+  protected waitsOnFix(quest: { tags?: string[] | null }): boolean {
+    return (quest.tags ?? []).includes(QUEST_NEEDS_ANSWER_TAG);
+  }
+
+  /**
+   * One landing quest of the epic is tagged `needs-answer` (#Q5817 drops
+   * one quest of an `e/<n>` and leaves the epic landing, #Q5829).
+   */
+  protected async epicWaitsOnFix(epicId: number): Promise<boolean> {
+    const landing = await this.quests.findMany({
+      where: {
+        epicId: { eq: epicId },
+        landingAt: { isNotNull: true },
+      },
+      limit: 2000,
+    });
+    return landing.some(
+      (quest) =>
+        this.mapper.questStatus(quest) === "landing" && this.waitsOnFix(quest),
+    );
   }
 }

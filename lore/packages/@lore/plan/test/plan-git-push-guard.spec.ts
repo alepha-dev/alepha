@@ -196,4 +196,97 @@ describe("Quest Flow: 1:1 branch ownership & Lore Git push guard (#E241, #Q5713)
       new RegExp(`push to branch e/${epic.number}`),
     );
   });
+
+  it("lets a landing fix push to a frozen q/<id> or e/<n> only once tagged needs-answer (#Q5829)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha);
+    const owner = ownerToken(project);
+    const epics = alepha.inject(EpicController);
+    const quests = alepha.inject(QuestController);
+    const guards = alepha.inject(GitPushGuardRegistry);
+    const repos = alepha.inject(WorkTestEntities);
+    const now = new Date().toISOString();
+
+    const push = (ref: string) =>
+      guards.check({
+        projectId: project.id,
+        repositoryId: "repo-1",
+        defaultBranch: "main",
+        commands: [{ ref, oldId: ZERO, newId: SHA }],
+      });
+
+    // A loose quest landing: frozen, until a landing run tags it.
+    const loose = await quests.createQuest(
+      {
+        body: {
+          projectId: project.id,
+          title: "Landing loose quest",
+          area: "general",
+          priority: "medium",
+        },
+      },
+      { user: owner },
+    );
+    await repos.quests.updateById(loose.id, {
+      acceptedAt: now,
+      completedAt: now,
+      landingAt: now,
+    });
+    expect(await push(`refs/heads/q/${loose.shortId}`)).toMatch(
+      /frozen while .* is landing/i,
+    );
+    await repos.quests.updateById(loose.id, { tags: ["bug", "needs-answer"] });
+    expect(await push(`refs/heads/q/${loose.shortId}`)).toBeUndefined();
+
+    // A landed quest keeps refusing, tag or not.
+    await repos.quests.updateById(loose.id, { landingAt: null });
+    expect(await push(`refs/heads/q/${loose.shortId}`)).toMatch(
+      /expected in_progress/i,
+    );
+
+    // An epic landing: frozen, until one of its landing quests is tagged.
+    const epic = await epics.createEpic(
+      { params: { projectId: project.id }, body: { title: "Landing epic" } },
+      { user: owner },
+    );
+    await epics.setEpicStatus(
+      { params: { id: epic.id }, body: { status: "ready" } },
+      { user: owner },
+    );
+    const make = (title: string) =>
+      quests.createQuest(
+        {
+          body: {
+            projectId: project.id,
+            title,
+            area: "general",
+            priority: "medium",
+            epicId: epic.id,
+          },
+        },
+        { user: owner },
+      );
+    const first = await make("First epic quest");
+    const second = await make("Second epic quest");
+    for (const quest of [first, second]) {
+      await repos.quests.updateById(quest.id, {
+        acceptedAt: now,
+        completedAt: now,
+        landingAt: now,
+      });
+    }
+    await repos.epics.updateById(epic.id, { status: "landing" });
+    expect(await push(`refs/heads/e/${epic.number}`)).toMatch(
+      /frozen while .* is landing/i,
+    );
+    // A tag on a quest no longer landing does not open the branch.
+    await repos.quests.updateById(first.id, {
+      landingAt: null,
+      tags: ["needs-answer"],
+    });
+    expect(await push(`refs/heads/e/${epic.number}`)).toMatch(/frozen/i);
+    await repos.quests.updateById(second.id, { tags: ["needs-answer"] });
+    expect(await push(`refs/heads/e/${epic.number}`)).toBeUndefined();
+  });
 });
