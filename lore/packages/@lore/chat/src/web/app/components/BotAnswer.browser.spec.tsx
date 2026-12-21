@@ -232,7 +232,11 @@ describe("BotAnswer", () => {
         />
       </AlephaContext.Provider>,
     );
-    expect(screen.getByTestId("bot-thinking")).toBeTruthy();
+    expect(
+      screen
+        .getByTestId("bot-thinking")
+        .querySelector("[data-testid=lore-lens]"),
+    ).toBeTruthy();
 
     // First tool event hides the thinking indicator.
     rerender(

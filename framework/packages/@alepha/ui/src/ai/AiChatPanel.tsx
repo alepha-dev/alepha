@@ -189,6 +189,13 @@ export interface AiChatViewProps {
    * for instance. While set, the turn's trace shows no spinner either.
    */
   busyIndicator?: ReactNode;
+  /**
+   * The app's own mark for a working turn, in place of the default spinner:
+   * on the thinking row and on the line of a run of tool calls. Give it a
+   * spinner's size (`size-3.5`), and hide it from assistive tech, since the
+   * row already says what happens.
+   */
+  spinner?: ReactNode;
 }
 
 /**
@@ -507,6 +514,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                     summary={props.toolSummary}
                     renderContent={props.renderContent}
                     renderToolExtra={props.renderToolExtra}
+                    spinner={props.spinner}
                   />
                 ) : (
                   <AiChatMessage
@@ -575,7 +583,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                     className="text-muted-foreground flex items-center gap-1.5 px-0.5 text-xs"
                     aria-live="polite"
                   >
-                    <Spinner className="size-3.5" />
+                    {props.spinner ?? <Spinner className="size-3.5" />}
                     {tr("ai.chat.thinking", { default: "Thinking…" })}
                   </div>
                 )}

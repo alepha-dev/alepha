@@ -87,6 +87,12 @@ export interface AiChatToolTraceProps {
     step: AiChatToolStep,
     context: AiChatToolExtraContext,
   ) => ReactNode;
+  /**
+   * Drawn on the line while the run works, in place of the default spinner:
+   * an app's own mark. Give it a spinner's size (`size-3.5`), and hide it
+   * from assistive tech, since the line already says what happens.
+   */
+  spinner?: ReactNode;
 }
 
 /**
@@ -147,6 +153,11 @@ const KIND_ICONS: Record<AiChatToolStepKind, typeof Wrench> = {
   other: Wrench,
 };
 
+/**
+ * What appears on the working line fades in, at once under reduced motion.
+ */
+const EASE_IN = "animate-in fade-in duration-300 motion-reduce:animate-none";
+
 const formatTurnElapsed = (ms: number): string => {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
   if (totalSeconds < 60) return `${totalSeconds}s`;
@@ -159,7 +170,7 @@ const formatTurnElapsed = (ms: number): string => {
  * A run of tool calls as one line that opens on every step: "Used 4 tools",
  * or the app's own summary. Folded, nothing shows under that line; open,
  * each step shows once. While a call runs, or the turn is still `busy`,
- * the same line carries a spinner, what happens now (the call in flight,
+ * the same line carries a spinner (or the app's own, `spinner`), what happens now (the call in flight,
  * or "Thinking…"), and a live elapsed timer when `startedAt` is provided.
  * The AI chat and Lore's chat rooms both draw their tool calls with it.
  */
@@ -173,6 +184,10 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
 
   const running = props.tools.findLast((step) => step.state === "running");
   const working = Boolean(running) || Boolean(props.busy);
+  // Seen at work here: only then does its icon ease in as the run ends, so
+  // a thread that opens on past runs does not fade each of them in.
+  const [worked, setWorked] = useState(working);
+  if (working && !worked) setWorked(true);
 
   const startedMs = props.startedAt ? Date.parse(props.startedAt) : Number.NaN;
   const finishedMs = props.finishedAt
@@ -295,9 +310,12 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
         className="text-muted-foreground hover:text-foreground mx-0.5 flex items-center gap-1.5 rounded text-start text-xs"
       >
         {working ? (
-          <Spinner className="size-3.5 shrink-0" />
+          (props.spinner ?? <Spinner className="size-3.5 shrink-0" />)
         ) : (
-          <Wrench className="size-3.5 shrink-0" aria-hidden="true" />
+          <Wrench
+            className={cn("size-3.5 shrink-0", worked && EASE_IN)}
+            aria-hidden="true"
+          />
         )}
         {line !== undefined && (
           <span data-testid="ai-chat-tool-trace-line">{line}</span>
@@ -309,7 +327,13 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
             className="flex items-center gap-1.5"
           >
             {line !== undefined && <span aria-hidden="true">·</span>}
-            {activity}
+            {/* Keyed by its words, so each new activity eases in. */}
+            <span
+              key={activity}
+              className={cn(EASE_IN, "slide-in-from-bottom-1")}
+            >
+              {activity}
+            </span>
           </span>
         )}
         {elapsedLabel !== undefined && (

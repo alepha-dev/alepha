@@ -11,6 +11,7 @@ import type {
   HostJobPoke,
   HostJobResource,
 } from "@lore/core/schemas";
+import { LoreLens } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -243,6 +244,7 @@ const ProjectJobTranscript = (props: ProjectJobTranscriptProps) => {
                           ? { result: tool.result }
                           : {}),
                       }))}
+                      spinner={<LoreLens />}
                     />
                   );
                 }

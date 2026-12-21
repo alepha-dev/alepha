@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
+import { LoreSpriteLensRenderer } from "./LoreSpriteLensRenderer.ts";
 import { LoreSpriteMoods } from "./LoreSpriteMoods.ts";
 import { LoreSpritePortraitRenderer } from "./LoreSpritePortraitRenderer.ts";
 import type { LoreSpriteRenderer } from "./LoreSpriteRenderer.ts";
@@ -116,6 +117,45 @@ describe("LoreSpriteRenderer resolution", () => {
       expect(canvas.height).toBe(side * ratio);
     });
   }
+
+  it("draws the lens once and never schedules a frame under reduced motion (#Q5905)", ({
+    expect,
+  }) => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({ matches: true })),
+    );
+    vi.stubGlobal("devicePixelRatio", 2);
+    const arcs: number[] = [];
+    const nothing = () => {};
+    const canvas = document.createElement("canvas");
+    Object.defineProperty(canvas, "clientWidth", { value: 18 });
+    Object.defineProperty(canvas, "clientHeight", { value: 18 });
+    Object.defineProperty(canvas, "getContext", {
+      value: () => ({
+        setTransform: nothing,
+        clearRect: nothing,
+        translate: nothing,
+        scale: nothing,
+        save: nothing,
+        restore: nothing,
+        beginPath: nothing,
+        fill: nothing,
+        stroke: nothing,
+        arc: (_x: number, _y: number, radius: number) => arcs.push(radius),
+        createRadialGradient: () => ({ addColorStop: nothing }),
+      }),
+    });
+
+    renderer = new LoreSpriteLensRenderer(canvas, {});
+    renderer.start();
+
+    expect(canvas.width).toBe(36);
+    // The dial's three arcs, and the whole mark inside its 200 unit box.
+    expect(arcs.filter((radius) => radius === 80)).toHaveLength(3);
+    expect(Math.max(...arcs)).toBeLessThan(100);
+    expect(requestAnimationFrame).not.toHaveBeenCalled();
+  });
 
   it("follows the layout box when it does change", ({ expect }) => {
     vi.stubGlobal("devicePixelRatio", 1);

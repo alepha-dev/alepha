@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 
+import { LoreSpriteLensRenderer } from "./LoreSpriteLensRenderer.ts";
 import { type LoreSpriteMood, LoreSpriteMoods } from "./LoreSpriteMoods.ts";
 import { LoreSpritePortraitRenderer } from "./LoreSpritePortraitRenderer.ts";
 import type { LoreSpriteSeekingLook } from "./LoreSpriteSeekingRenderer.ts";
@@ -32,6 +33,12 @@ export interface LoreLogoAnimatedProps {
    * pointer.
    */
   portrait?: boolean;
+  /**
+   * Draw her lens alone, for a mark of 14 to 24 px
+   * (`LoreSpriteLensRenderer`). `LoreLens` is the one to use in a line. Like
+   * a portrait, it has no mood and follows no pointer.
+   */
+  lens?: boolean;
 }
 
 /**
@@ -45,7 +52,8 @@ export interface LoreLogoAnimatedProps {
  * rather than a flash. A change of `mood` or `look` is a new entrance.
  *
  * Small marks (header, favicon) keep the raster `LoreLogo`: this one is drawn
- * for a box of 120 px and up, or as a `portrait` for an avatar.
+ * for a box of 120 px and up, as a `portrait` for an avatar, or as her `lens`
+ * for a line of text.
  */
 const LoreLogoAnimated = (props: LoreLogoAnimatedProps) => {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -63,16 +71,18 @@ const LoreLogoAnimated = (props: LoreLogoAnimatedProps) => {
     ) {
       return;
     }
-    const renderer = props.portrait
-      ? new LoreSpritePortraitRenderer(canvas, {})
-      : LoreSpriteMoods.create(
-          canvas,
-          { follow: props.follow, look: props.look },
-          props.mood,
-        );
+    const renderer = props.lens
+      ? new LoreSpriteLensRenderer(canvas, {})
+      : props.portrait
+        ? new LoreSpritePortraitRenderer(canvas, {})
+        : LoreSpriteMoods.create(
+            canvas,
+            { follow: props.follow, look: props.look },
+            props.mood,
+          );
     renderer.start();
     return () => renderer.destroy();
-  }, [props.follow, props.mood, props.look, props.portrait]);
+  }, [props.follow, props.mood, props.look, props.portrait, props.lens]);
 
   return (
     <canvas

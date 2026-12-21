@@ -86,6 +86,44 @@ describe("AiChatToolTrace (#Q5419)", () => {
     ).toContain("12s");
   });
 
+  it("draws the app's spinner while the run works, and its icon once done (#Q5905)", () => {
+    const alepha = Alepha.create().with(AlephaReactI18n);
+    const trace = (state: "running" | "done") => (
+      <AlephaContext.Provider value={alepha}>
+        <AiChatToolTrace
+          tools={[{ id: "s1", name: "Bash", state }]}
+          spinner={<i data-testid="own-spinner" />}
+        />
+      </AlephaContext.Provider>
+    );
+
+    const { rerender } = render(trace("running"));
+    expect(screen.getByTestId("own-spinner")).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+
+    rerender(trace("done"));
+    expect(screen.queryByTestId("own-spinner")).toBeNull();
+  });
+
+  it("eases the icon in only for a run seen at work (#Q5905)", () => {
+    const alepha = Alepha.create().with(AlephaReactI18n);
+    const trace = (state: "running" | "done") => (
+      <AlephaContext.Provider value={alepha}>
+        <AiChatToolTrace tools={[{ id: "s1", name: "Bash", state }]} />
+      </AlephaContext.Provider>
+    );
+    const icon = () =>
+      screen.getByTestId("ai-chat-tool-trace").querySelector("svg");
+
+    const past = render(trace("done"));
+    expect(icon()?.classList.contains("animate-in")).toBe(false);
+    past.unmount();
+
+    const { rerender } = render(trace("running"));
+    rerender(trace("done"));
+    expect(icon()?.classList.contains("animate-in")).toBe(true);
+  });
+
   it("renders legacy steps identically without new fields", () => {
     wrap(
       <AiChatToolTrace

@@ -434,6 +434,10 @@ export {
   type LoreEmptyStateProps,
 } from "./app/components/shared/LoreEmptyState.tsx";
 export {
+  default as LoreLens,
+  type LoreLensProps,
+} from "./app/components/shared/LoreLens.tsx";
+export {
   default as LoreLogo,
   type LoreLogoProps,
 } from "./app/components/shared/LoreLogo.tsx";

@@ -4,6 +4,7 @@ import {
   type AiChatToolStep,
   AiChatToolTrace,
 } from "@alepha/ui/ai";
+import { LoreLens } from "@lore/core/web";
 
 import { useChatToolSummary } from "../hooks/useChatToolSummary.ts";
 
@@ -52,6 +53,7 @@ const BotTrace = (props: BotTraceProps) => {
         label={props.label}
         summary={summary}
         renderContent={props.renderContent}
+        spinner={<LoreLens />}
       />
     </div>
   );

@@ -2,9 +2,9 @@ import {
   type AiChatContentRenderer,
   type AiChatToolLabel,
 } from "@alepha/ui/ai";
+import { LoreLens } from "@lore/core/web";
 import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { Loader2 } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { ChatMessageResource } from "../../../schemas/index.ts";
@@ -109,7 +109,7 @@ const BotAnswer = (props: BotAnswerProps) => {
             className="text-muted-foreground flex items-center gap-1.5 text-sm"
             data-testid="bot-thinking"
           >
-            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+            <LoreLens />
             {tr("chat.bot.thinking")}
           </p>
         )}

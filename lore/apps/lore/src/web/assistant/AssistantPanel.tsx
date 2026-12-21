@@ -22,6 +22,7 @@ import {
   currentProjectAtom,
   DiscussionAttachments,
   InlineTypedReferences,
+  LoreLens,
   sidePanelAtom,
 } from "@lore/core/web";
 import {
@@ -594,6 +595,7 @@ const AssistantPanel = () => {
         suggestions,
         toolLabel,
         toolSummary,
+        spinner: <LoreLens />,
         confirmCard: assistantConfirmCard,
         renderContent: (content: string) => (
           <AssistantQuotable onQuote={setQuote}>

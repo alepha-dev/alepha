@@ -1020,6 +1020,33 @@ describe("AiChat", () => {
     expect(view.queryByTestId("waiting-card")).toBeNull();
   });
 
+  it("draws the app's spinner beside Thinking… (#Q5905)", async () => {
+    let release = () => {};
+    const started = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { view, say } = await mount(
+      (l) => {
+        l.streams.push([
+          { type: "conversation", conversationId },
+          { wait: started },
+          { type: "text", text: "Started." },
+          { type: "end", reason: "stop" },
+        ]);
+      },
+      { spinner: <i data-testid="own-spinner" /> },
+    );
+    await say("go");
+
+    const thinking = await view.findByTestId("ai-chat-thinking");
+    expect(thinking.querySelector("[data-testid=own-spinner]")).toBeTruthy();
+    expect(thinking.querySelector("[data-slot=spinner]")).toBeNull();
+
+    release();
+    await view.findByText("Started.");
+    expect(view.queryByTestId("own-spinner")).toBeNull();
+  });
+
   it("says how many tools ran when the app gives no summary", async () => {
     const { view, say } = await mount((l) => {
       l.streams.push([
