@@ -393,6 +393,7 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "nav.sidebar.expand": "Expand sidebar",
   "nav.sidebar.title": "Sidebar",
   "nav.sidebar.toggle": "Toggle sidebar",
+  "nav.sidebar.resize": "Resize sidebar",
 
   // The command palette's dialog, when its caller names it nothing.
   "command.dialog.description": "Search for a command to run...",

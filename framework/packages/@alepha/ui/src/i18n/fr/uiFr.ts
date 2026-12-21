@@ -418,6 +418,7 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "nav.sidebar.expand": "Déplier la barre latérale",
   "nav.sidebar.title": "Barre latérale",
   "nav.sidebar.toggle": "Afficher ou masquer la barre latérale",
+  "nav.sidebar.resize": "Redimensionner la barre latérale",
 
   // The command palette's dialog, when its caller names it nothing.
   "command.dialog.description": "Rechercher une commande à exécuter…",

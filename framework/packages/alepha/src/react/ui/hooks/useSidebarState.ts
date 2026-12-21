@@ -1,3 +1,6 @@
+import { useAlepha } from "alepha/react";
+
+import { uiAtom, type UiState } from "../atoms/uiAtom.ts";
 import { useUiState } from "./useUiState.ts";
 
 /**
@@ -23,11 +26,18 @@ import { useUiState } from "./useUiState.ts";
  * const { collapsed, setCollapsed, toggle } = useSidebarState();
  */
 export const useSidebarState = () => {
+  const alepha = useAlepha();
   const [state, set] = useUiState();
   const collapsed = state.sidebar.collapsed;
+  // The store's value now, not this render's: a resize that unfolds the
+  // sidebar keeps its width and opens it in one handler, and the second
+  // write must not undo the first.
+  const latest = (): UiState =>
+    alepha.store.get(uiAtom) ?? uiAtom.options.default!;
 
   const setCollapsed = (next: boolean) => {
-    set({ ...state, sidebar: { ...state.sidebar, collapsed: next } });
+    const now = latest();
+    set({ ...now, sidebar: { ...now.sidebar, collapsed: next } });
     if (typeof document !== "undefined") {
       document.documentElement.setAttribute(
         "data-sidebar",
@@ -36,9 +46,35 @@ export const useSidebarState = () => {
     }
   };
 
+  /**
+   * Keeps the expanded width a resizable shell's edge was dragged to, and
+   * puts it on `<html>` as `--alepha-sidebar-width`, the variable the boot
+   * script paints from the cookie before hydration.
+   */
+  const setWidth = (next: number | undefined) => {
+    const now = latest();
+    const { width: _width, ...sidebar } = now.sidebar;
+    set({
+      ...now,
+      sidebar: next === undefined ? sidebar : { ...sidebar, width: next },
+    });
+    if (typeof document !== "undefined") {
+      if (next === undefined) {
+        document.documentElement.style.removeProperty("--alepha-sidebar-width");
+      } else {
+        document.documentElement.style.setProperty(
+          "--alepha-sidebar-width",
+          `${next}px`,
+        );
+      }
+    }
+  };
+
   return {
     collapsed,
     setCollapsed,
+    width: state.sidebar.width,
+    setWidth,
     toggle: () => setCollapsed(!collapsed),
   };
 };

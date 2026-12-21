@@ -32,6 +32,14 @@ import {
   SidebarMenu,
   SidebarProvider,
 } from "../core/Sidebar.tsx";
+import {
+  SIDEBAR_RESIZE_DEFAULT_WIDTH,
+  SIDEBAR_RESIZE_MAX_WIDTH,
+  SIDEBAR_RESIZE_MIN_WIDTH,
+  type SidebarResizePreview,
+  SidebarResizer,
+  type SidebarResizerProps,
+} from "../core/SidebarResizer.tsx";
 import { Toaster } from "../core/Toaster.tsx";
 import { TooltipProvider } from "../core/Tooltip.tsx";
 import { DialogProvider } from "../core/useDialog.tsx";
@@ -247,6 +255,17 @@ export interface AppShellProps {
    * flex/overflow contract described above.
    */
   mainClassName?: string;
+  /**
+   * Resize the desktop sidebar by dragging its edge, in place of the topbar's
+   * collapse button: dragged below `minWidth` it folds to the icon rail, and
+   * the rail dragged back out unfolds it. The width is kept in the
+   * `alepha-ui` cookie beside the collapsed state. Cmd/Ctrl+B still toggles
+   * it, and a phone keeps its sheet and the button that opens it. `true`
+   * takes the defaults of {@link SidebarResizer}.
+   */
+  sidebarResize?:
+    | boolean
+    | Pick<SidebarResizerProps, "minWidth" | "maxWidth" | "defaultWidth">;
 }
 
 /**
@@ -254,8 +273,39 @@ export interface AppShellProps {
  * Built on shadcn `<Sidebar>` + `<Breadcrumb>`.
  */
 export const AppShell = (props: AppShellProps) => {
-  const { collapsed, setCollapsed } = useSidebarState();
+  const {
+    collapsed,
+    setCollapsed,
+    width: keptWidth,
+    setWidth,
+  } = useSidebarState();
   const isMobile = useIsMobile();
+  const resize = props.sidebarResize
+    ? props.sidebarResize === true
+      ? {}
+      : props.sidebarResize
+    : undefined;
+  // The sidebar under the pointer while its edge is dragged.
+  const [resizing, setResizing] = useState<SidebarResizePreview>();
+  const defaultWidth = resize?.defaultWidth ?? SIDEBAR_RESIZE_DEFAULT_WIDTH;
+  // The cookie is shared by every shell of the site: a width kept under
+  // another shell's bounds is drawn within this one's.
+  const width =
+    keptWidth === undefined
+      ? undefined
+      : Math.min(
+          resize?.maxWidth ?? SIDEBAR_RESIZE_MAX_WIDTH,
+          Math.max(resize?.minWidth ?? SIDEBAR_RESIZE_MIN_WIDTH, keptWidth),
+        );
+  // Before hydration the kept width is unknown here: the boot script has put
+  // it on `<html>` as `--alepha-sidebar-width`.
+  const sidebarWidth = resize
+    ? resizing
+      ? `${resizing.width}px`
+      : width !== undefined
+        ? `${width}px`
+        : `var(--alepha-sidebar-width, ${defaultWidth}px)`
+    : undefined;
   const nav = props.nav ?? [];
   const footerNav = props.footerNav ?? [];
   const navStyle = props.navStyle ?? "default";
@@ -325,7 +375,9 @@ export const AppShell = (props: AppShellProps) => {
           and can therefore afford to give way. They truncate while there is
           still something to read, and below `sm` they are dropped outright
           rather than left as an unreadable sliver. */}
-      <div className="flex shrink-0 items-center">
+      {/* A resizable sidebar has its edge instead, on desktop: the button
+          stays on a phone, where it opens the sheet. */}
+      <div className={cn("flex shrink-0 items-center", resize && "md:hidden")}>
         <AppShellStatefulSidebarTrigger />
         <Separator orientation="vertical" className="mx-2" />
       </div>
@@ -433,8 +485,14 @@ export const AppShell = (props: AppShellProps) => {
         <NavigationProgress {...(progress === true ? {} : progress)} />
       )}
       <SidebarProvider
-        open={!collapsed}
+        open={resizing ? resizing.open : !collapsed}
         onOpenChange={(o: boolean) => setCollapsed(!o)}
+        data-sidebar-resizing={resizing ? "" : undefined}
+        style={
+          sidebarWidth
+            ? ({ "--sidebar-width": sidebarWidth } as CSSProperties)
+            : undefined
+        }
         // `fill` = a parent owns the height (e.g. a full-width banner above
         // the shell). The desktop sidebar is `fixed inset-y-0 h-svh` (pinned
         // to the VIEWPORT), so it would overlap whatever sits above the
@@ -447,7 +505,20 @@ export const AppShell = (props: AppShellProps) => {
             : undefined
         }
       >
-        <Sidebar collapsible="icon" variant={variant}>
+        <Sidebar
+          collapsible="icon"
+          variant={variant}
+          edge={
+            resize ? (
+              <SidebarResizer
+                {...resize}
+                width={width ?? defaultWidth}
+                onWidth={setWidth}
+                onPreview={setResizing}
+              />
+            ) : undefined
+          }
+        >
           <div
             data-nav-style={navStyle}
             className={cn(

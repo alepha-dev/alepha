@@ -223,13 +223,15 @@ test.describe("Project settings — capabilities", () => {
     // Collapsed icon rail: cog sits under mode icons and enters Settings.
     await page.goto(`/${slug}/quests`);
     await page.waitForLoadState("networkidle");
-    await page.getByRole("button", { name: /Collapse sidebar/ }).click();
+    // The project shell folds by its edge on desktop (#Q5882), and still on
+    // Ctrl+B; the topbar button is a phone's only.
+    await page.keyboard.press("Control+b");
     await expect(cog).toBeVisible();
     await cog.click();
     await page.waitForURL(`**/${slug}/settings`, { timeout: 15_000 });
     await expect(cog).toHaveAttribute("aria-current", "page");
     await expect(sidebar.getByTestId("settings-back-to-project")).toBeVisible();
-    await page.getByRole("button", { name: /Expand sidebar/ }).click();
+    await page.keyboard.press("Control+b");
 
     // Disable Chat: no mode switch -> one-row block (icon, name, cog), Back to project exits.
     await page.goto(`/${slug}/settings/capabilities`);

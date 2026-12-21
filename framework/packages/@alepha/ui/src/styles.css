@@ -1291,9 +1291,11 @@
  * never fights React after hydration.
  */
 html[data-sidebar="collapsed"]
+  [data-slot="sidebar-wrapper"]:not([data-sidebar-resizing])
   [data-slot="sidebar"][data-state="expanded"]
   [data-slot="sidebar-gap"],
 html[data-sidebar="collapsed"]
+  [data-slot="sidebar-wrapper"]:not([data-sidebar-resizing])
   [data-slot="sidebar"][data-state="expanded"]
   [data-slot="sidebar-container"] {
   width: var(--sidebar-width-icon);
@@ -1301,12 +1303,24 @@ html[data-sidebar="collapsed"]
 }
 
 html[data-sidebar="collapsed"]
+  [data-slot="sidebar-wrapper"]:not([data-sidebar-resizing])
   [data-slot="sidebar"][data-state="expanded"]:is(
     [data-variant="floating"],
     [data-variant="inset"]
   )
   :is([data-slot="sidebar-gap"], [data-slot="sidebar-container"]) {
   width: calc(var(--sidebar-width-icon) + 1rem + 2px);
+}
+
+/*
+ * A sidebar whose edge is being dragged (`AppShell`'s `sidebarResize`)
+ * follows the pointer without the width transition lagging it, and the rail
+ * dragged out shows the sidebar unfolding before the release commits it,
+ * which the pre-hydration rule above would hold at the icon width.
+ */
+[data-slot="sidebar-wrapper"][data-sidebar-resizing]
+  :is([data-slot="sidebar-gap"], [data-slot="sidebar-container"]) {
+  transition: none;
 }
 
 /* ────────────────────────────────────────────────────────────────────────
