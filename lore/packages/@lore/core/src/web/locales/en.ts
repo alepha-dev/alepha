@@ -1172,6 +1172,8 @@ export default {
   "dashboard.archived.quests": "Open its quests",
   "dashboard.addCard": "Add card",
   "dashboard.card.options": "Card options",
+  "dashboard.card.updated": "Updated $1",
+  "dashboard.card.unverified": "Not verified by Lore",
   "dashboard.card.scope": "Change scope",
   "dashboard.card.duplicate": "Duplicate",
   "dashboard.card.delete": "Delete card",

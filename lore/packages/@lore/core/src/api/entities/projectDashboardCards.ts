@@ -118,6 +118,23 @@ export const projectDashboardCards = $entity({
      * same reason as {@link height}.
      */
     section: z.string().max(60).optional(),
+    /**
+     * When the card's content was last written (#Q5929): a write that sends
+     * `filters` or `metric`, even with the same figures, and never a resize,
+     * a move or a new section. For a card pinned from a chat, when the bot
+     * showed it. Null reads as {@link createdAt}. The server's alone, so it
+     * is no part of `filters`, which the caller writes.
+     */
+    contentAt: z.datetime().optional(),
+    /**
+     * The chat message and the index of the card a Bot card was copied from,
+     * written only by Lore's own pin (#Q5929): what makes its sources
+     * verified. Any new content clears both. No foreign key: the tile
+     * outlives the message. Never answered: whoever reads the dashboard may
+     * not be allowed to know of the room.
+     */
+    pinnedMessageId: z.uuid().optional(),
+    pinnedCardIndex: z.integer().min(0).optional(),
     createdAt: db.createdAt(),
   }),
   indexes: [

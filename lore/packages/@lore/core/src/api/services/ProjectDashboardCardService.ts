@@ -1,4 +1,5 @@
 import { $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 import { BadRequestError } from "alepha/server";
 
@@ -15,6 +16,16 @@ import {
   type DashboardTarget,
   ProjectDashboardService,
 } from "./ProjectDashboardService.ts";
+
+/**
+ * Where a pinned Bot card was copied from (#Q5929), and when the bot showed
+ * it. Only a caller that read the card itself from storage may give one.
+ */
+export interface DashboardCardProvenance {
+  messageId: string;
+  cardIndex: number;
+  shownAt: string;
+}
 
 /**
  * Storage and layout of one project's dashboard cards.
@@ -37,7 +48,11 @@ import {
  *    `dashboardId` belongs to the first, so a read of the first matches it,
  *    and a write that needs the first's row creates it and adopts it
  *    (`ProjectDashboardService.targetForWrite`).
- * 3. **Nothing seeds.** {@link list} returns what is there, which on a new
+ * 3. **What a snapshot says of itself is the server's (#Q5929).** A Bot card's
+ *    date and provenance are set here and nowhere in the caller's input: a
+ *    write of `filters` or `metric` dates the content and clears the
+ *    provenance, and only {@link add}'s `provenance` sets one.
+ * 4. **Nothing seeds.** {@link list} returns what is there, which on a new
  *    project is an empty array, and it writes nothing on the way. There is no
  *    seeding marker here because there is nothing for one to tell apart —
  *    see `projectDashboardCards`.
@@ -47,6 +62,7 @@ export class ProjectDashboardCardService {
   protected readonly catalog = $inject(DashboardMetricCatalog);
   protected readonly dashboards = $inject(ProjectDashboardService);
   protected readonly metrics = $inject(DashboardMetricRegistry);
+  protected readonly dateTime = $inject(DateTimeProvider);
 
   /**
    * This project's cards, in grid order.
@@ -77,7 +93,8 @@ export class ProjectDashboardCardService {
   }
 
   /**
-   * Add a card at the end of the dashboard's grid.
+   * Add a card at the end of the dashboard's grid. `provenance` is Lore's own
+   * pin's, never a caller's.
    */
   async add(
     projectId: number,
@@ -90,6 +107,7 @@ export class ProjectDashboardCardService {
       height?: number;
       section?: string;
     },
+    provenance?: DashboardCardProvenance,
   ): Promise<DashboardCardResource> {
     const filters = this.validate(input.metric, input.scope, input.filters);
     await this.metrics.checkFilters(projectId, input.metric, filters);
@@ -113,6 +131,9 @@ export class ProjectDashboardCardService {
         input.height ?? this.catalog.find(input.metric)?.defaultSize?.height,
       section: input.section,
       position: (last[0]?.position ?? -1) + 1,
+      contentAt: provenance?.shownAt ?? this.dateTime.nowISOString(),
+      pinnedMessageId: provenance?.messageId,
+      pinnedCardIndex: provenance?.cardIndex,
     });
 
     return this.toResource(row);
@@ -143,7 +164,10 @@ export class ProjectDashboardCardService {
       input.metric !== undefined ||
       input.scope !== undefined ||
       input.filters !== undefined;
-    let filters = current.filters;
+    // New content, even when the figures are the same: whoever sent them did
+    // check them (#Q5929).
+    const content = input.metric !== undefined || input.filters !== undefined;
+    let filters: Record<string, unknown> | undefined;
     if (configured) {
       // A metric change invalidates the old filters by definition, so they are
       // re-derived from the new metric's defaults unless the caller sent some.
@@ -158,9 +182,18 @@ export class ProjectDashboardCardService {
     const row = await this.cards.updateOne(
       { id: { eq: current.id } },
       {
-        metric,
-        scope,
-        filters,
+        // Only what was sent, `undefined` being left alone: a resize that
+        // wrote back the content it read would undo a refresh made meanwhile.
+        ...(content
+          ? {
+              metric,
+              filters,
+              contentAt: this.dateTime.nowISOString(),
+              pinnedMessageId: null,
+              pinnedCardIndex: null,
+            }
+          : {}),
+        scope: input.scope,
         size: input.size ?? current.size,
         height: input.height ?? current.height,
         // An empty string clears the heading, as `null`: the ORM drops an
@@ -382,6 +415,12 @@ export class ProjectDashboardCardService {
       height: row.height ?? 1,
       section: row.section ?? undefined,
       position: row.position ?? 0,
+      ...(this.catalog.find(row.metric)?.presentation === "card"
+        ? {
+            contentAt: row.contentAt ?? row.createdAt,
+            verified: !!row.pinnedMessageId,
+          }
+        : {}),
     };
   }
 }

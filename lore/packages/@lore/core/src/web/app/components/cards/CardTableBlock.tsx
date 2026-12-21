@@ -3,6 +3,10 @@ import CardSourceLine from "./CardSourceLine.tsx";
 
 export interface CardTableBlockProps {
   block: CardTableBlockData;
+  /**
+   * See `CardSourceLine`.
+   */
+  verified?: boolean;
 }
 
 /**
@@ -52,7 +56,7 @@ const CardTableBlock = (props: CardTableBlockProps) => {
           </tbody>
         </table>
       </div>
-      <CardSourceLine source={block.source} />
+      <CardSourceLine source={block.source} verified={props.verified} />
     </div>
   );
 };

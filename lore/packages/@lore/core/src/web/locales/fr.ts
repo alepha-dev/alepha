@@ -1194,6 +1194,8 @@ export default {
   "dashboard.archived.quests": "Ouvrir ses quêtes",
   "dashboard.addCard": "Ajouter une carte",
   "dashboard.card.options": "Options de la carte",
+  "dashboard.card.updated": "Mis à jour $1",
+  "dashboard.card.unverified": "Non vérifié par Lore",
   "dashboard.card.scope": "Changer la portee",
   "dashboard.card.duplicate": "Dupliquer",
   "dashboard.card.delete": "Supprimer la carte",

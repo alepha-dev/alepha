@@ -5,6 +5,12 @@ import type { CardSource } from "../../../../schemas/cards/cardSourceSchema.ts";
 
 export interface CardSourceLineProps {
   source?: CardSource;
+  /**
+   * Whether Lore checked the source when the card was shown, true unless
+   * said otherwise (#Q5929). A dashboard tile somebody wrote may name any
+   * tool: Lore did not see the call, so the line says so.
+   */
+  verified?: boolean;
 }
 
 /**
@@ -15,7 +21,7 @@ const CardSourceLine = (props: CardSourceLineProps) => {
   const { tr } = useI18n();
   const source = props.source;
   if (!source) return null;
-  if ("tool" in source) {
+  if ("tool" in source && props.verified !== false) {
     return (
       <p
         className="text-muted-foreground mt-1 text-[11px]"
@@ -31,7 +37,9 @@ const CardSourceLine = (props: CardSourceLineProps) => {
       data-testid="card-source-unverified"
     >
       <ShieldAlert className="size-3 shrink-0" aria-hidden="true" />
-      {tr("card.source.unverified", { args: [source.unverified] })}
+      {tr("card.source.unverified", {
+        args: ["tool" in source ? source.tool : source.unverified],
+      })}
     </p>
   );
 };

@@ -47,7 +47,10 @@ describe("Bot card tile", () => {
     return alepha;
   };
 
-  const mount = async (filters: Record<string, unknown>) => {
+  const mount = async (
+    filters: Record<string, unknown>,
+    facts: Partial<DashboardCardResource> = {},
+  ) => {
     const app = await boot();
     const catalog = app.inject(DashboardMetricCatalog);
     render(
@@ -62,6 +65,7 @@ describe("Bot card tile", () => {
               size: 2,
               height: 2,
               position: 0,
+              ...facts,
             } satisfies DashboardCardResource,
           ]}
           metrics={new Map(catalog.all().map((it) => [it.key, it]))}
@@ -121,6 +125,70 @@ describe("Bot card tile", () => {
     expect(within(tile).getByText("Bot card")).toBeTruthy();
     expect(within(tile).getByTestId("card-unknown")).toBeTruthy();
     expect(within(tile).getByText("Still here")).toBeTruthy();
+  });
+
+  it("says its age and that Lore did not verify it, a text-only or progress-only card included (#Q5929)", async ({
+    expect,
+  }) => {
+    const contentAt = new Date(
+      new Date().getTime() - 3 * 86_400_000,
+    ).toISOString();
+    for (const block of [
+      { type: "text", text: "12 open" },
+      { type: "progress", label: "Done", value: 3, max: 4 },
+    ]) {
+      const tile = await mount(
+        { card: { v: 1, blocks: [block] } },
+        { contentAt, verified: false },
+      );
+      const age = within(tile).getByTestId("tile-card-age");
+      expect(age.textContent).toContain("Updated 3 days ago");
+      expect(age.textContent).toContain("Not verified by Lore");
+      cleanup();
+      await alepha?.stop();
+    }
+  });
+
+  it("marks a tool source as not verified, unless Lore copied the card itself (#Q5929)", async ({
+    expect,
+  }) => {
+    const card = {
+      v: 1,
+      blocks: [
+        {
+          type: "stat",
+          label: "Open",
+          value: 12,
+          source: { tool: "quest_list" },
+        },
+        {
+          type: "table",
+          columns: ["A"],
+          rows: [["1"]],
+          source: { tool: "quest_list" },
+        },
+      ],
+    };
+    const written = await mount({ card }, { verified: false });
+    expect(within(written).queryByTestId("card-source")).toBeNull();
+    expect(
+      within(written)
+        .getAllByTestId("card-source-unverified")
+        .map((it) => it.textContent),
+    ).toEqual([
+      "from quest_list, not verified by Lore",
+      "from quest_list, not verified by Lore",
+    ]);
+    cleanup();
+    await alepha?.stop();
+
+    const pinned = await mount({ card }, { verified: true });
+    expect(
+      within(pinned)
+        .getAllByTestId("card-source")
+        .map((it) => it.textContent),
+    ).toEqual(["from quest_list", "from quest_list"]);
+    expect(within(pinned).queryByTestId("tile-card-unverified")).toBeNull();
   });
 
   it("is not offered in the Add card panel", async ({ expect }) => {

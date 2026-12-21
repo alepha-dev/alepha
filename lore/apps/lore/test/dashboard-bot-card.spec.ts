@@ -1,7 +1,9 @@
+import { ProjectDashboardCardService } from "@lore/core/api";
 import { DashboardTools } from "@lore/core/mcp";
 import { projectDashboardCards } from "@lore/core/schemas";
 import { createPresetRanks } from "@lore/core/testing";
 import { Alepha } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 import { currentUserAtom, type UserAccountToken } from "alepha/security";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -208,5 +210,161 @@ describe("Bot card tile", () => {
   it("reads as empty with no card", async ({ expect }) => {
     const made = await call(tools.dashboard_card_add, { metric: "card" });
     expect(made.filters).toEqual({});
+  });
+
+  /**
+   * What a snapshot says of itself (#Q5929): its age, and whether Lore
+   * copied the card itself.
+   */
+  describe("age and provenance", () => {
+    const card = { v: 1 as const, title: "Weekly", blocks: [stat] };
+    const messageId = "01900000-0000-7000-8000-0000000000aa";
+    const shownAt = "2026-01-02T03:04:05.000Z";
+    const pin = () =>
+      alepha.inject(ProjectDashboardCardService).add(
+        project.id,
+        undefined,
+        {
+          metric: "card",
+          scope: { kind: "projects", projectIds: [project.id] },
+          filters: { card },
+        },
+        { messageId, cardIndex: 1, shownAt },
+      );
+    const later = async () => {
+      const time = alepha.inject(DateTimeProvider);
+      time.pause();
+      // Seconds: days would run every scheduled job of the app.
+      await time.travel(5, "second");
+      return time.nowISOString();
+    };
+    const listed = async (id: number) => {
+      const { cards } = await call(tools.dashboard_card_list, {});
+      return cards.find((it: any) => it.id === id);
+    };
+
+    it("dates a written card from the write, and does not verify it", async ({
+      expect,
+    }) => {
+      const made = await add(card);
+      expect(made.verified).toBe(false);
+      expect(Date.parse(made.contentAt)).toBeGreaterThan(0);
+
+      const at = await later();
+      const same = await call(tools.dashboard_card_update, {
+        card: made.id,
+        filters: { card },
+      });
+      expect(same.contentAt).toBe(at);
+      expect(same.verified).toBe(false);
+    });
+
+    it("leaves the age and the provenance alone on a resize, a section, a move and a scope", async ({
+      expect,
+    }) => {
+      const made = await pin();
+      expect(made).toMatchObject({ contentAt: shownAt, verified: true });
+      const other = await add(card);
+      await later();
+      await call(tools.dashboard_card_update, { card: made.id, size: 3 });
+      await call(tools.dashboard_card_update, {
+        card: made.id,
+        section: "Pinned",
+      });
+      await call(tools.dashboard_card_update, {
+        card: made.id,
+        scope: { kind: "projects" },
+      });
+      const { cards } = await call(tools.dashboard_card_list, {});
+      await call(tools.dashboard_card_reorder, {
+        ids: [
+          other.id,
+          ...cards
+            .map((it: any) => it.id)
+            .filter((id: number) => id !== other.id),
+        ],
+      });
+      expect(await listed(made.id)).toMatchObject({
+        size: 3,
+        section: "Pinned",
+        contentAt: shownAt,
+        verified: true,
+        filters: { card },
+      });
+    });
+
+    it("clears the provenance on new content, the same figures included, and on a new metric", async ({
+      expect,
+    }) => {
+      const made = await pin();
+      const at = await later();
+      const updated = await call(tools.dashboard_card_update, {
+        card: made.id,
+        filters: { card },
+      });
+      expect(updated).toMatchObject({ contentAt: at, verified: false });
+      expect((await rows.tiles.getById(made.id)).pinnedMessageId ?? null).toBe(
+        null,
+      );
+
+      const second = await pin();
+      const changed = await call(tools.dashboard_card_update, {
+        card: second.id,
+        metric: "card",
+      });
+      expect(changed.verified).toBe(false);
+    });
+
+    it("answers neither the message nor its place, to anyone", async ({
+      expect,
+    }) => {
+      const made = await pin();
+      expect(JSON.stringify([made, await listed(made.id)])).not.toContain(
+        messageId,
+      );
+      expect(await listed(made.id)).not.toHaveProperty("pinnedCardIndex");
+    });
+
+    it("takes neither from a caller", async ({ expect }) => {
+      const claimed = {
+        contentAt: shownAt,
+        verified: true,
+        pinnedMessageId: messageId,
+        pinnedCardIndex: 0,
+      };
+      // MCP refuses a param it does not know.
+      await expect(
+        call(tools.dashboard_card_add, {
+          metric: "card",
+          filters: { card },
+          ...claimed,
+        }),
+      ).rejects.toThrow();
+      // Beside the card, or in it, they are dropped.
+      const made = await call(tools.dashboard_card_add, {
+        metric: "card",
+        filters: { ...claimed, card: { ...card, ...claimed } },
+      });
+      expect(made.verified).toBe(false);
+      expect(made.contentAt).not.toBe(shownAt);
+      expect(made.filters).toEqual({ card });
+    });
+
+    it("reads a row from before the column as written when it was made", async ({
+      expect,
+    }) => {
+      const made = await add(card);
+      await rows.tiles.updateById(made.id, { contentAt: null });
+      const row = await rows.tiles.getById(made.id);
+      expect((await listed(made.id)).contentAt).toBe(row.createdAt);
+    });
+
+    it("says neither of a metric read as the board loads", async ({
+      expect,
+    }) => {
+      const made = await call(tools.dashboard_card_add, { metric: "note" });
+      expect(made).not.toHaveProperty("verified");
+      expect(made).not.toHaveProperty("contentAt");
+    });
   });
 });

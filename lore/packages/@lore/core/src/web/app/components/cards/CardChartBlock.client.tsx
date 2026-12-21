@@ -25,6 +25,10 @@ import CardSourceLine from "./CardSourceLine.tsx";
 
 export interface CardChartBlockProps {
   block: CardChartBlockData;
+  /**
+   * See `CardSourceLine`.
+   */
+  verified?: boolean;
 }
 
 /**
@@ -138,7 +142,7 @@ const CardChartBlock = (props: CardChartBlockProps) => {
           </LineChart>
         )}
       </ChartContainer>
-      <CardSourceLine source={block.source} />
+      <CardSourceLine source={block.source} verified={props.verified} />
     </figure>
   );
 };

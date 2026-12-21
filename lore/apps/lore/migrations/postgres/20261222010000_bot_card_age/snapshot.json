@@ -1,0 +1,104 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a69c4d39-f79a-4fc4-83a0-4c4fe13f2758",
+  "prevIds": ["3a3ec5c2-b93c-4c2b-9c40-dfd255de2e7d"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "project_dashboard_cards",
+        "content_at"
+      ],
+      "writes": [
+        "s|col|public.project_dashboard_cards.content_at",
+        "n|col|public.project_dashboard_cards.content_at",
+        "e|col|public.project_dashboard_cards.content_at"
+      ],
+      "reads": ["n|tbl|public.project_dashboard_cards", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "project_dashboard_cards",
+        "pinned_message_id"
+      ],
+      "writes": [
+        "s|col|public.project_dashboard_cards.pinned_message_id",
+        "n|col|public.project_dashboard_cards.pinned_message_id",
+        "e|col|public.project_dashboard_cards.pinned_message_id"
+      ],
+      "reads": ["n|tbl|public.project_dashboard_cards", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "project_dashboard_cards",
+        "pinned_card_index"
+      ],
+      "writes": [
+        "s|col|public.project_dashboard_cards.pinned_card_index",
+        "n|col|public.project_dashboard_cards.pinned_card_index",
+        "e|col|public.project_dashboard_cards.pinned_card_index"
+      ],
+      "reads": ["n|tbl|public.project_dashboard_cards", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "project_dashboard_cards",
+        "name": "content_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "project_dashboard_cards",
+        "name": "pinned_message_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "project_dashboard_cards",
+        "name": "pinned_card_index",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

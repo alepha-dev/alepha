@@ -18,6 +18,11 @@ export interface CardBlockViewProps {
   block: CardBlock | UnknownCardBlock;
   renderMarkdown: (markdown: string) => ReactNode;
   projectSlug?: string;
+  /**
+   * Whether a `{ tool }` source was checked by Lore, true unless said
+   * otherwise: see `CardSourceLine`.
+   */
+  verified?: boolean;
 }
 
 /**
@@ -49,9 +54,9 @@ const CardBlockView = (props: CardBlockViewProps) => {
         <div data-testid="card-text">{props.renderMarkdown(block.text)}</div>
       );
     case "stat":
-      return <CardStatBlock block={block} />;
+      return <CardStatBlock block={block} verified={props.verified} />;
     case "table":
-      return <CardTableBlock block={block} />;
+      return <CardTableBlock block={block} verified={props.verified} />;
     case "progress":
       return <CardProgressBlock block={block} />;
     case "chart":
@@ -60,7 +65,7 @@ const CardBlockView = (props: CardBlockViewProps) => {
       return (
         <ClientOnly fallback={CardBlockView.chartRoom}>
           <Suspense fallback={CardBlockView.chartRoom}>
-            <CardBlockView.Chart block={block} />
+            <CardBlockView.Chart block={block} verified={props.verified} />
           </Suspense>
         </ClientOnly>
       );

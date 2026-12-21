@@ -36,6 +36,18 @@ export const dashboardCardResourceSchema = z.object({
    * Absent on a stored card, which belongs to no slot.
    */
   slot: z.string().optional(),
+  /**
+   * When a Bot card's figures were written, or shown for one pinned from a
+   * chat (#Q5929). Absent on any other metric, whose figures are read as the
+   * board loads.
+   */
+  contentAt: z.string().optional(),
+  /**
+   * Whether Lore copied a Bot card itself from the answer that showed it, so
+   * its sources were checked. Never the message nor its room: whoever reads
+   * the dashboard may not be allowed to know of either.
+   */
+  verified: z.boolean().optional(),
 });
 
 export type DashboardCardResource = Infer<typeof dashboardCardResourceSchema>;

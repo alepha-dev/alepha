@@ -88,7 +88,13 @@ const DashboardTileBody = (props: DashboardTileBodyProps) => {
 
   // A Bot card is the tile's own content too (#Q5928).
   if (presentation === "card" && props.card.filters.card) {
-    return <DashboardTileCard card={props.card.filters.card as StoredCard} />;
+    return (
+      <DashboardTileCard
+        card={props.card.filters.card as StoredCard}
+        contentAt={props.card.contentAt}
+        verified={props.card.verified}
+      />
+    );
   }
 
   if (!value) {

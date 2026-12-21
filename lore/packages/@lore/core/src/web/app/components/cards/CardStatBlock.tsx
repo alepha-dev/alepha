@@ -3,6 +3,10 @@ import CardSourceLine from "./CardSourceLine.tsx";
 
 export interface CardStatBlockProps {
   block: CardStatBlockData;
+  /**
+   * See `CardSourceLine`.
+   */
+  verified?: boolean;
 }
 
 /**
@@ -24,7 +28,7 @@ const CardStatBlock = (props: CardStatBlockProps) => {
       {block.hint && (
         <p className="text-muted-foreground text-xs">{block.hint}</p>
       )}
-      <CardSourceLine source={block.source} />
+      <CardSourceLine source={block.source} verified={props.verified} />
     </div>
   );
 };
