@@ -33,6 +33,7 @@ describe("the card format (#E249)", () => {
           kind: "bar",
           labels: ["Mon", "Tue"],
           series: [{ name: "Runs", values: [3, 4] }],
+          source: { tool: "ci_run_list" },
         },
         { type: "progress", label: "Done", value: 3, max: 7 },
         { type: "ref", kind: "quest", id: "12" },
@@ -87,6 +88,29 @@ describe("the card format (#E249)", () => {
     ).toBe(false);
   });
 
+  it("refuses a stat, table or chart with no source (#Q5875)", ({ expect }) => {
+    for (const block of [
+      { type: "stat", label: "Open", value: 3 },
+      { type: "table", columns: ["A"], rows: [["a"]] },
+      {
+        type: "chart",
+        kind: "pie",
+        labels: ["a"],
+        series: [{ name: "s", values: [1] }],
+      },
+    ]) {
+      expect(cardSchema.safeParse({ v: 1, blocks: [block] }).success).toBe(
+        false,
+      );
+      expect(
+        cardSchema.safeParse({
+          v: 1,
+          blocks: [{ ...block, source: { unverified: "gh run list" } }],
+        }).success,
+      ).toBe(true);
+    }
+  });
+
   it("refuses more than 20 blocks, 10 fields, 6 series", ({ expect }) => {
     const text = { type: "text" as const, text: "x" };
     expect(
@@ -121,6 +145,7 @@ describe("the card format (#E249)", () => {
               name: `s${i}`,
               values: [1],
             })),
+            source: { unverified: "x" },
           },
         ],
       }).success,
@@ -183,7 +208,12 @@ describe("the card format (#E249)", () => {
       CardFormat.refusalOf(
         card([
           { type: "text", text: "x" },
-          { type: "table", columns: ["A"], rows: [["a", "b"]] },
+          {
+            type: "table",
+            columns: ["A"],
+            rows: [["a", "b"]],
+            source: { unverified: "a list" },
+          },
         ]),
       ),
     ).toMatch(/^blocks\[1\]\.rows\[0\]/);

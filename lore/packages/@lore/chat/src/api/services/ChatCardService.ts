@@ -28,6 +28,7 @@ import { ChatLive } from "./ChatLive.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
 import { ChatPersonalRoomService } from "./ChatPersonalRoomService.ts";
 import { ChatRoomService } from "./ChatRoomService.ts";
+import { ChatTurnCalls } from "./ChatTurnCalls.ts";
 
 /**
  * The cards of bot answers (#E249): `card_show` appends one to the answer
@@ -93,6 +94,21 @@ export class ChatCardService {
     const refusal = CardFormat.refusalOf(card, existing);
     if (refusal) {
       throw new BadRequestError(refusal);
+    }
+    // A verified source names a Lore tool this turn called (#Q5875).
+    const called = await this.alepha.inject(ChatTurnCalls).of(answer.id);
+    for (const [index, block] of card.blocks.entries()) {
+      if (
+        (block.type === "stat" ||
+          block.type === "table" ||
+          block.type === "chart") &&
+        "tool" in block.source &&
+        !called.has(block.source.tool)
+      ) {
+        throw new BadRequestError(
+          `blocks[${index}].source: you did not call ${block.source.tool} in this turn. Name a Lore tool you called for these figures, or { unverified: "<where they come from>" }.`,
+        );
+      }
     }
     // Re-read just before the write, so an answer recorded or a card shown
     // meanwhile is kept, and the bounds hold against what is stored.

@@ -1,0 +1,269 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "bf20ce58-98a0-4564-9f7f-bca27d97adc7",
+  "prevIds": ["14040f76-34bb-48c0-8ee8-d15bcebea477"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "chat_turn_calls"],
+      "writes": [
+        "s|tbl|public.chat_turn_calls",
+        "n|tbl|public.chat_turn_calls",
+        "e|tbl|public.chat_turn_calls",
+        "n|rel|public.chat_turn_calls",
+        "n|type|public.chat_turn_calls",
+        "n|rel|public.chat_turn_calls_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "chat_turn_calls",
+        "chat_turn_calls_answer_id_tool_arguments_hash_idx"
+      ],
+      "writes": [
+        "s|idx|public.chat_turn_calls_answer_id_tool_arguments_hash_idx",
+        "n|idx|public.chat_turn_calls_answer_id_tool_arguments_hash_idx",
+        "e|idx|public.chat_turn_calls_answer_id_tool_arguments_hash_idx",
+        "n|rel|public.chat_turn_calls_answer_id_tool_arguments_hash_idx"
+      ],
+      "reads": [
+        "n|tbl|public.chat_turn_calls",
+        "n|sch|public",
+        "n|col|public.chat_turn_calls.answer_id",
+        "n|col|public.chat_turn_calls.tool",
+        "n|col|public.chat_turn_calls.arguments_hash"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "chat_turn_calls"],
+      "writes": [
+        "s|fk|public.chat_turn_calls.chat_turn_calls_answer_id_chat_messages_id_fkey",
+        "n|fk|public.chat_turn_calls.chat_turn_calls_answer_id_chat_messages_id_fkey",
+        "e|fk|public.chat_turn_calls.chat_turn_calls_answer_id_chat_messages_id_fkey",
+        "n|con|public.chat_turn_calls.chat_turn_calls_answer_id_chat_messages_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.chat_turn_calls",
+        "n|sch|public",
+        "n|tbl|public.chat_messages",
+        "n|sch|public",
+        "n|col|public.chat_turn_calls.answer_id",
+        "n|col|public.chat_messages.id",
+        "e|uniqueness|public.chat_messages.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "chat_turn_calls"],
+      "writes": [
+        "s|fk|public.chat_turn_calls.chat_turn_calls_room_id_chat_rooms_id_fkey",
+        "n|fk|public.chat_turn_calls.chat_turn_calls_room_id_chat_rooms_id_fkey",
+        "e|fk|public.chat_turn_calls.chat_turn_calls_room_id_chat_rooms_id_fkey",
+        "n|con|public.chat_turn_calls.chat_turn_calls_room_id_chat_rooms_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.chat_turn_calls",
+        "n|sch|public",
+        "n|tbl|public.chat_rooms",
+        "n|sch|public",
+        "n|col|public.chat_turn_calls.room_id",
+        "n|col|public.chat_rooms.id",
+        "e|uniqueness|public.chat_rooms.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "chat_turn_calls",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_turn_calls",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_turn_calls",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_turn_calls",
+        "name": "answer_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_turn_calls",
+        "name": "room_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_turn_calls",
+        "name": "tool",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_turn_calls",
+        "name": "arguments_hash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_turn_calls",
+        "name": "chat_turn_calls_answer_id_tool_arguments_hash_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "answer_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "tool",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "arguments_hash",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_turn_calls",
+        "name": "chat_turn_calls_answer_id_chat_messages_id_fkey",
+        "nameExplicit": false,
+        "columns": ["answer_id"],
+        "schemaTo": "public",
+        "tableTo": "chat_messages",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_turn_calls",
+        "name": "chat_turn_calls_room_id_chat_rooms_id_fkey",
+        "nameExplicit": false,
+        "columns": ["room_id"],
+        "schemaTo": "public",
+        "tableTo": "chat_rooms",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_turn_calls",
+        "name": "chat_turn_calls_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

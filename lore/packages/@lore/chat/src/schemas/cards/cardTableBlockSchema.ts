@@ -15,7 +15,7 @@ export const cardTableBlockSchema = z.object({
   rows: z
     .array(z.array(z.union([z.number(), z.text({ maxLength: 200 })])).max(12))
     .max(50),
-  source: cardSourceSchema.optional(),
+  source: cardSourceSchema,
 });
 
 export type CardTableBlock = Infer<typeof cardTableBlockSchema>;

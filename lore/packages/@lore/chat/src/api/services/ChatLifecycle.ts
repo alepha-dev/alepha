@@ -13,6 +13,7 @@ import { chatRoomMembers } from "../entities/chatRoomMembers.ts";
 import { chatRooms } from "../entities/chatRooms.ts";
 import { chatSessions } from "../entities/chatSessions.ts";
 import { chatSessionWakes } from "../entities/chatSessionWakes.ts";
+import { chatTurnCalls } from "../entities/chatTurnCalls.ts";
 import { ChatBuckets } from "./ChatBuckets.ts";
 
 /**
@@ -53,6 +54,7 @@ export class ChatLifecycle {
   protected readonly pendingCalls = $repository(chatPendingCalls);
   protected readonly wakes = $repository(chatSessionWakes);
   protected readonly cardAnswers = $repository(chatCardAnswers);
+  protected readonly turnCalls = $repository(chatTurnCalls);
 
   constructor() {
     this.deletion.registerStep({
@@ -96,6 +98,7 @@ export class ChatLifecycle {
       await this.pendingCalls.deleteMany({ roomId: { inArray: roomIds } });
       await this.wakes.deleteMany({ roomId: { inArray: roomIds } });
       await this.cardAnswers.deleteMany({ roomId: { inArray: roomIds } });
+      await this.turnCalls.deleteMany({ roomId: { inArray: roomIds } });
       await this.sessions.deleteMany({ roomId: { inArray: roomIds } });
       await this.members.deleteMany({ roomId: { inArray: roomIds } });
       await this.messages.deleteMany({ roomId: { inArray: roomIds } });
@@ -132,6 +135,7 @@ export class ChatLifecycle {
       await this.pendingCalls.deleteMany({ roomId: { inArray: personalIds } });
       await this.wakes.deleteMany({ roomId: { inArray: personalIds } });
       await this.cardAnswers.deleteMany({ roomId: { inArray: personalIds } });
+      await this.turnCalls.deleteMany({ roomId: { inArray: personalIds } });
       await this.sessions.deleteMany({ roomId: { inArray: personalIds } });
       await this.members.deleteMany({ roomId: { inArray: personalIds } });
       await this.messages.deleteMany({ roomId: { inArray: personalIds } });

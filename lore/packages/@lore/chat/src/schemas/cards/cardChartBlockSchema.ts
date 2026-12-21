@@ -25,7 +25,7 @@ export const cardChartBlockSchema = z.object({
     .min(1)
     .max(6),
   unit: z.text({ maxLength: 20 }).optional(),
-  source: cardSourceSchema.optional(),
+  source: cardSourceSchema,
 });
 
 export type CardChartBlock = Infer<typeof cardChartBlockSchema>;

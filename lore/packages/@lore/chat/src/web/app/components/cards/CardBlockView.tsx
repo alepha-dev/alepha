@@ -1,7 +1,7 @@
-import { useInject } from "alepha/react";
+import { ClientOnly, useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
-import type { ReactNode } from "react";
+import { lazy, type ReactNode, Suspense } from "react";
 
 import type { CardBlock } from "../../../../schemas/cards/cardBlockSchema.ts";
 import {
@@ -54,6 +54,16 @@ const CardBlockView = (props: CardBlockViewProps) => {
       return <CardTableBlock block={block} />;
     case "progress":
       return <CardProgressBlock block={block} />;
+    case "chart":
+      // recharts is browser-only (`.client`) and loaded with the first
+      // chart: its room is kept meanwhile.
+      return (
+        <ClientOnly fallback={CardBlockView.chartRoom}>
+          <Suspense fallback={CardBlockView.chartRoom}>
+            <CardBlockView.Chart block={block} />
+          </Suspense>
+        </ClientOnly>
+      );
     case "ref":
       return (
         <div data-testid="card-ref" data-kind={block.kind}>
@@ -85,8 +95,8 @@ const CardBlockView = (props: CardBlockViewProps) => {
         </div>
       );
     default:
-      // Charts (#Q5875) and input blocks (#Q5872) have views of their own;
-      // until then they read as their text.
+      // An input block docks in the composer's tray (`CardInputTray`):
+      // drawn here, it reads as its text.
       return (
         <div data-testid={`card-${block.type}`}>
           {props.renderMarkdown(CardText.block(block))}
@@ -94,5 +104,15 @@ const CardBlockView = (props: CardBlockViewProps) => {
       );
   }
 };
+
+/**
+ * The chart view, loaded with the first chart a page shows.
+ */
+CardBlockView.Chart = lazy(() => import("./CardChartBlock.client.tsx"));
+
+/**
+ * The room a chart keeps while it loads.
+ */
+CardBlockView.chartRoom = <div className="h-[240px]" aria-hidden="true" />;
 
 export default CardBlockView;

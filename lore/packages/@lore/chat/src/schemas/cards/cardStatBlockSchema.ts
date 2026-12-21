@@ -14,7 +14,7 @@ export const cardStatBlockSchema = z.object({
    * A short line under the figure: a trend, a comparison.
    */
   hint: z.text({ maxLength: 120 }).optional(),
-  source: cardSourceSchema.optional(),
+  source: cardSourceSchema,
 });
 
 export type CardStatBlock = Infer<typeof cardStatBlockSchema>;

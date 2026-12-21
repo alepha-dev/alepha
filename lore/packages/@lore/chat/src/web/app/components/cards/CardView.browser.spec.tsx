@@ -164,4 +164,41 @@ describe("CardView", () => {
     });
     expect(within(newer).getAllByTestId("card-unknown")).toHaveLength(1);
   });
+
+  it("draws a line, a bar and a pie chart, each with its source line (#Q5875)", async ({
+    expect,
+  }) => {
+    const chart = (kind: "line" | "bar" | "pie", source: object) => ({
+      type: "chart",
+      kind,
+      title: `A ${kind}`,
+      labels: ["Mon", "Tue", "Wed"],
+      series: [
+        { name: "ok", values: [3, 4, 5] },
+        { name: "failed", values: [1, 0, 2] },
+      ],
+      source,
+    });
+    const card = await mount({
+      v: 1,
+      blocks: [
+        chart("line", { tool: "ci_run_list" }),
+        chart("bar", { tool: "quest_list" }),
+        chart("pie", { unverified: "gh run list" }),
+      ],
+    });
+    const charts = await within(card).findAllByTestId("card-chart");
+    expect(charts.map((it) => it.getAttribute("data-kind"))).toEqual([
+      "line",
+      "bar",
+      "pie",
+    ]);
+    expect(within(charts[0]!).getByText("A line")).toBeDefined();
+    expect(within(charts[0]!).getByTestId("card-source").textContent).toBe(
+      "from ci_run_list",
+    );
+    expect(
+      within(charts[2]!).getByTestId("card-source-unverified").textContent,
+    ).toBe("from gh run list, not verified by Lore");
+  });
 });

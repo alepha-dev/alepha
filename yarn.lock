@@ -2453,6 +2453,7 @@ __metadata:
     lucide-react: "npm:^1.94.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
+    recharts: "npm:^3.11.3"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
   languageName: unknown

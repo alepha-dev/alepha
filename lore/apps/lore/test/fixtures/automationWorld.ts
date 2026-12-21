@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   chatCardAnswers,
   chatMentions,
+  chatTurnCalls,
   chatMessages,
   chatPendingCalls,
   chatSessionWakes,
@@ -110,6 +111,7 @@ export class AutomationRepos {
   chatMessages = $repository(chatMessages);
   chatMentions = $repository(chatMentions);
   chatCardAnswers = $repository(chatCardAnswers);
+  chatTurnCalls = $repository(chatTurnCalls);
 }
 
 /**

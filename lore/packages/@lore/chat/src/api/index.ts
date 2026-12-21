@@ -32,6 +32,7 @@ import { ChatRoomMerge } from "./services/ChatRoomMerge.ts";
 import { ChatRoomService } from "./services/ChatRoomService.ts";
 import { ChatSessionWakes } from "./services/ChatSessionWakes.ts";
 import { ChatStreamParser } from "./services/ChatStreamParser.ts";
+import { ChatTurnCalls } from "./services/ChatTurnCalls.ts";
 import { ChatTyping } from "./services/ChatTyping.ts";
 import { JobSessionService } from "./services/JobSessionService.ts";
 
@@ -78,8 +79,10 @@ export const LoreChatApi = $module({
     BotService,
     BotRunner,
     ChatPersonalRoomService,
-    // Bot answers' cards and their answers (#E249).
+    // Bot answers' cards and their answers, and the calls a turn made,
+    // which a card's source names (#E249).
     ChatCardService,
+    ChatTurnCalls,
     // Wakes of an Agents session (#Q5803).
     ChatSessionWakes,
     ChatMessageController,
@@ -104,6 +107,7 @@ export {
   type ChatCardAnswer,
   chatCardAnswers,
 } from "./entities/chatCardAnswers.ts";
+export { type ChatTurnCall, chatTurnCalls } from "./entities/chatTurnCalls.ts";
 export { type ChatMention, chatMentions } from "./entities/chatMentions.ts";
 export { type ChatMessage, chatMessages } from "./entities/chatMessages.ts";
 export {
@@ -162,6 +166,7 @@ export {
 } from "./schemas/botResourceSchema.ts";
 export { ChatAudience } from "./services/ChatAudience.ts";
 export { ChatCardService } from "./services/ChatCardService.ts";
+export { ChatTurnCalls } from "./services/ChatTurnCalls.ts";
 export { ChatLifecycle } from "./services/ChatLifecycle.ts";
 export { ChatLive } from "./services/ChatLive.ts";
 export { ChatMentionNotifier } from "./services/ChatMentionNotifier.ts";

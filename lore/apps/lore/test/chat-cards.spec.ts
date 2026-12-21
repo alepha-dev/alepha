@@ -198,7 +198,12 @@ describe("card text fallback (#Q5876)", () => {
           v: 1,
           title: "Proposal",
           blocks: [
-            { type: "stat", label: "Open quests", value: 12 },
+            {
+              type: "stat",
+              label: "Open quests",
+              value: 12,
+              source: { tool: "quest_list" },
+            },
             {
               type: "actions",
               buttons: [{ label: "Create", posts: "Create the epic" }],
@@ -226,7 +231,7 @@ describe("card text fallback (#Q5876)", () => {
     await cardOnlyAnswer();
     const answer = (await w.messages()).find((it) => it.agent === "lore")!;
     expect(answer.cardsText).toBe(
-      "[Proposal]\n\nOpen quests: 12\n\n1. Create the epic",
+      "[Proposal]\n\nOpen quests: 12\n(from quest_list)\n\n1. Create the epic",
     );
     const { token } = await w.alepha
       .inject(ApiKeyController)
@@ -462,5 +467,124 @@ describe("card input (#Q5872)", () => {
         (it) => it.body === "@lore Title: Onboarding\nSize: 3",
       ),
     ).toBe(true);
+  });
+});
+
+/**
+ * Card sources (#E249, #Q5875): a stat, table or chart names where its
+ * figures come from; a `{ tool }` source must be a Lore tool the bot called
+ * in the running turn, which the session records and resets per turn.
+ */
+describe("card sources (#Q5875)", () => {
+  let w: CardWorld;
+
+  beforeEach(async () => {
+    w = await cardWorld();
+  });
+
+  afterEach(async () => {
+    await w.stop();
+  });
+
+  const chart = (source: object) => ({
+    v: 1,
+    blocks: [
+      {
+        type: "chart",
+        kind: "bar",
+        labels: ["todo", "done"],
+        series: [{ name: "Quests", values: [4, 2] }],
+        source,
+      },
+    ],
+  });
+  const text = (it: { result?: { content?: Array<{ text?: string }> } }) =>
+    it.result?.content?.[0]?.text ?? "";
+
+  it("refuses a tool source the bot did not call this turn, and accepts it once called", async ({
+    expect,
+  }) => {
+    const { token } = await w.mention("@lore chart the quests");
+    const early = await w.mcp(
+      token,
+      "card_show",
+      chart({ tool: "quest_list" }),
+    );
+    expect(early.result?.isError).toBe(true);
+    expect(text(early)).toContain(
+      "blocks[0].source: you did not call quest_list in this turn",
+    );
+
+    const listed = await w.mcp(token, "quest_list", { project: w.projectId });
+    expect(listed.result?.isError).not.toBe(true);
+    const answer = (await w.messages()).find((it) => it.agent === "lore")!;
+    const calls = await w.repos.chatTurnCalls.findMany({
+      where: { answerId: { eq: answer.id } },
+    });
+    expect(calls.map((it) => it.tool)).toEqual(["quest_list"]);
+
+    const shown = await w.mcp(
+      token,
+      "card_show",
+      chart({ tool: "quest_list" }),
+    );
+    expect(shown.result?.isError).not.toBe(true);
+  });
+
+  it("accepts an unverified source, and refuses no source at all", async ({
+    expect,
+  }) => {
+    const { token } = await w.mention("@lore chart the CI timings");
+    const unverified = await w.mcp(
+      token,
+      "card_show",
+      chart({ unverified: "gh run list" }),
+    );
+    expect(unverified.result?.isError).not.toBe(true);
+    const none = await w.mcp(token, "card_show", {
+      v: 1,
+      blocks: [{ type: "stat", label: "Runs", value: 3 }],
+    });
+    expect(none.result?.isError).toBe(true);
+    const answer = (await w.messages()).find((it) => it.agent === "lore")!;
+    expect(answer.cards).toHaveLength(1);
+    expect(answer.cardsText).toContain("not verified by Lore");
+  });
+
+  it("forgets the calls of a turn when the next one starts, and never counts a refused call", async ({
+    expect,
+  }) => {
+    const { token } = await w.mention("@lore first");
+    await w.mcp(token, "quest_list", { project: w.projectId });
+    // A call the key refuses never ran: not counted.
+    const refused = await w.mcp(token, "sigil_list", { project: w.projectId });
+    expect(refused.result?.isError).toBe(true);
+    const [session] = await w.repos.chatSessions.findMany({
+      where: { roomId: { eq: w.generalRoomId } },
+    });
+    const firstAnswer = session!.activeAnswerId!;
+    expect(
+      (
+        await w.repos.chatTurnCalls.findMany({
+          where: { answerId: { eq: firstAnswer } },
+        })
+      ).map((it) => it.tool),
+    ).toEqual(["quest_list"]);
+    const row = await w.repos.chatMessages.getById(firstAnswer);
+    await w.repos.chatMessages.updateById(firstAnswer, {
+      body: "Done.",
+      agentRun: { ...row.agentRun!, status: "done" },
+    });
+    await w.repos.chatSessions.updateById(session!.id, {
+      activeAnswerId: null as never,
+    });
+    const { token: second } = await w.mention("@lore second");
+    const shown = await w.mcp(
+      second,
+      "card_show",
+      chart({ tool: "quest_list" }),
+    );
+    expect(shown.result?.isError).toBe(true);
+    expect(text(shown)).toContain("you did not call quest_list in this turn");
   });
 });

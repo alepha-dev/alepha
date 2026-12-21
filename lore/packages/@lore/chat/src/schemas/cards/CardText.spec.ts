@@ -45,6 +45,7 @@ describe("CardText (#E249, #Q5876)", () => {
           { name: "ok", values: [3, 4] },
           { name: "failed", values: [1] },
         ],
+        source: { tool: "ci_run_list" },
       }),
     ).toBe(
       [
@@ -53,6 +54,7 @@ describe("CardText (#E249, #Q5876)", () => {
         "----|----|-------",
         "Mon | 3  | 1",
         "Tue | 4  |",
+        "(from ci_run_list)",
       ].join("\n"),
     );
     expect(
