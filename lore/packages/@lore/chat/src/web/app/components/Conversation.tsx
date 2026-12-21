@@ -46,6 +46,7 @@ import type {
   ChatReactionEmoji,
   ChatRoomResource,
 } from "../../../schemas/index.ts";
+import CardInputTray from "./cards/CardInputTray.tsx";
 import ChatComposer, {
   type ChatMentionCandidate,
   type ChatPendingFile,
@@ -630,15 +631,25 @@ const Conversation = (props: ConversationProps) => {
               : tr("chat.room.archivedNotice")}
           </p>
         ) : props.canWrite ? (
-          <ChatComposer
-            room={room}
-            directName={directName}
-            candidates={props.candidates}
-            mentionHandles={mentionHandles}
-            onSend={props.onSend}
-            onUpload={props.onUpload}
-            onTyping={props.onTyping}
-          />
+          <>
+            {/* A bot's open questions to the reader dock here (#E249). */}
+            <CardInputTray
+              projectId={props.projectId}
+              roomId={room.id}
+              me={props.me}
+              messages={props.messages}
+              botNameOf={authorOf}
+            />
+            <ChatComposer
+              room={room}
+              directName={directName}
+              candidates={props.candidates}
+              mentionHandles={mentionHandles}
+              onSend={props.onSend}
+              onUpload={props.onUpload}
+              onTyping={props.onTyping}
+            />
+          </>
         ) : (
           <p className="text-muted-foreground bg-muted mx-3.5 rounded-lg border p-3 text-center text-sm">
             {tr("chat.room.readOnly")}

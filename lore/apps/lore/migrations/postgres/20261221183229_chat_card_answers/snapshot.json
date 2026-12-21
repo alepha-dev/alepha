@@ -1,0 +1,296 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "14040f76-34bb-48c0-8ee8-d15bcebea477",
+  "prevIds": ["00ad88ab-a385-4a42-a1c2-ceb1f19faee9"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "chat_card_answers"],
+      "writes": [
+        "s|tbl|public.chat_card_answers",
+        "n|tbl|public.chat_card_answers",
+        "e|tbl|public.chat_card_answers",
+        "n|rel|public.chat_card_answers",
+        "n|type|public.chat_card_answers",
+        "n|rel|public.chat_card_answers_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "chat_card_answers",
+        "chat_card_answers_message_id_card_index_idx"
+      ],
+      "writes": [
+        "s|idx|public.chat_card_answers_message_id_card_index_idx",
+        "n|idx|public.chat_card_answers_message_id_card_index_idx",
+        "e|idx|public.chat_card_answers_message_id_card_index_idx",
+        "n|rel|public.chat_card_answers_message_id_card_index_idx"
+      ],
+      "reads": [
+        "n|tbl|public.chat_card_answers",
+        "n|sch|public",
+        "n|col|public.chat_card_answers.message_id",
+        "n|col|public.chat_card_answers.card_index"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "chat_card_answers"],
+      "writes": [
+        "s|fk|public.chat_card_answers.chat_card_answers_message_id_chat_messages_id_fkey",
+        "n|fk|public.chat_card_answers.chat_card_answers_message_id_chat_messages_id_fkey",
+        "e|fk|public.chat_card_answers.chat_card_answers_message_id_chat_messages_id_fkey",
+        "n|con|public.chat_card_answers.chat_card_answers_message_id_chat_messages_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.chat_card_answers",
+        "n|sch|public",
+        "n|tbl|public.chat_messages",
+        "n|sch|public",
+        "n|col|public.chat_card_answers.message_id",
+        "n|col|public.chat_messages.id",
+        "e|uniqueness|public.chat_messages.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "chat_card_answers"],
+      "writes": [
+        "s|fk|public.chat_card_answers.chat_card_answers_room_id_chat_rooms_id_fkey",
+        "n|fk|public.chat_card_answers.chat_card_answers_room_id_chat_rooms_id_fkey",
+        "e|fk|public.chat_card_answers.chat_card_answers_room_id_chat_rooms_id_fkey",
+        "n|con|public.chat_card_answers.chat_card_answers_room_id_chat_rooms_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.chat_card_answers",
+        "n|sch|public",
+        "n|tbl|public.chat_rooms",
+        "n|sch|public",
+        "n|col|public.chat_card_answers.room_id",
+        "n|col|public.chat_rooms.id",
+        "e|uniqueness|public.chat_rooms.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "chat_card_answers"],
+      "writes": [
+        "s|fk|public.chat_card_answers.chat_card_answers_user_id_users_id_fkey",
+        "n|fk|public.chat_card_answers.chat_card_answers_user_id_users_id_fkey",
+        "e|fk|public.chat_card_answers.chat_card_answers_user_id_users_id_fkey",
+        "n|con|public.chat_card_answers.chat_card_answers_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.chat_card_answers",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.chat_card_answers.user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "chat_card_answers",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_card_answers",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_card_answers",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_card_answers",
+        "name": "message_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_card_answers",
+        "name": "room_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_card_answers",
+        "name": "card_index",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_card_answers",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_card_answers",
+        "name": "chat_card_answers_message_id_card_index_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "message_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "card_index",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_card_answers",
+        "name": "chat_card_answers_message_id_chat_messages_id_fkey",
+        "nameExplicit": false,
+        "columns": ["message_id"],
+        "schemaTo": "public",
+        "tableTo": "chat_messages",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_card_answers",
+        "name": "chat_card_answers_room_id_chat_rooms_id_fkey",
+        "nameExplicit": false,
+        "columns": ["room_id"],
+        "schemaTo": "public",
+        "tableTo": "chat_rooms",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_card_answers",
+        "name": "chat_card_answers_user_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": ["user_id"],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_card_answers",
+        "name": "chat_card_answers_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

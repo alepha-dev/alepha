@@ -1,5 +1,6 @@
 import type { CardAnswer } from "./cardAnswerSchema.ts";
 import { type CardBlock, cardBlockSchema } from "./cardBlockSchema.ts";
+import type { CardField } from "./cardFieldSchema.ts";
 import { type Card, cardSchema } from "./cardSchema.ts";
 import type { StoredCard } from "./storedCardSchema.ts";
 
@@ -21,6 +22,25 @@ export interface NarrowCard {
   title?: string;
   blocks: Array<CardBlock | UnknownCardBlock>;
   answer?: CardAnswer;
+}
+
+/**
+ * What a member sends to answer a card's input block (#E249): a button's
+ * `posts`, the labels of a choice, or a field's or form's values by name.
+ */
+export interface CardAnswerInput {
+  posts?: string;
+  choice?: string[];
+  values?: Record<string, unknown>;
+}
+
+/**
+ * An answer checked against its block: what is stored on the card, and
+ * the text the member's message to the bot says.
+ */
+export interface CheckedCardAnswer {
+  value: Record<string, unknown>;
+  posted: string;
 }
 
 /**
@@ -220,6 +240,105 @@ export class CardFormat {
       ...(card.title ? { title: card.title } : {}),
       blocks: card.blocks as unknown as Array<Record<string, unknown>>,
     };
+  }
+
+  /**
+   * Checks a member's answer against the input block it answers (#E249),
+   * and answers what to store and what to post, or the reason it is
+   * refused.
+   */
+  public static checkAnswer(
+    block: CardBlock,
+    input: CardAnswerInput,
+  ): CheckedCardAnswer | string {
+    switch (block.type) {
+      case "actions": {
+        const button = block.buttons.find((it) => it.posts === input.posts);
+        if (!button) return "Pick one of the card's buttons.";
+        return { value: { posts: button.posts }, posted: button.posts };
+      }
+      case "choice": {
+        const labels = block.options.map((it) => it.label);
+        const chosen = [...new Set(input.choice ?? [])];
+        if (chosen.length === 0) return "Pick an option.";
+        if (!block.multiple && chosen.length > 1) {
+          return "Pick one option only.";
+        }
+        if (chosen.some((it) => !labels.includes(it))) {
+          return "Pick among the card's options.";
+        }
+        const ordered = labels.filter((it) => chosen.includes(it));
+        return { value: { choice: ordered }, posted: ordered.join(", ") };
+      }
+      case "field":
+      case "form": {
+        const fields: CardField[] =
+          block.type === "field" ? [block] : block.fields;
+        const values: Record<string, string | number> = {};
+        for (const field of fields) {
+          const raw = input.values?.[field.name];
+          const text =
+            typeof raw === "string"
+              ? raw.trim()
+              : typeof raw === "number" && Number.isFinite(raw)
+                ? String(raw)
+                : "";
+          if (!text) {
+            if (field.required) return `${field.label} is required.`;
+            continue;
+          }
+          if (text.length > 2000) {
+            return `${field.label} is 2000 characters at most.`;
+          }
+          if (field.input === "number") {
+            const number = Number(text);
+            if (!Number.isFinite(number)) {
+              return `${field.label} is a number.`;
+            }
+            values[field.name] = number;
+          } else {
+            values[field.name] = text;
+          }
+        }
+        if (Object.keys(values).length === 0) return "Fill in the card.";
+        const posted =
+          block.type === "field"
+            ? String(values[block.name])
+            : fields
+                .filter((it) => values[it.name] !== undefined)
+                .map((it) => `${it.label}: ${values[it.name]}`)
+                .join("\n");
+        return { value: { values }, posted };
+      }
+      default:
+        return "This block takes no answer.";
+    }
+  }
+
+  /**
+   * What a typed reply answers an input block with (#E249): a button or a
+   * choice's option whose posted text or label it equals (trimmed, any
+   * case) or whose number it is, else the member's own words.
+   */
+  public static typedAnswer(
+    block: CardBlock,
+    text: string,
+  ): Record<string, unknown> {
+    const typed = text.trim();
+    const same = (a: string) => a.trim().toLowerCase() === typed.toLowerCase();
+    const index = /^\d+$/.test(typed) ? Number(typed) - 1 : -1;
+    if (block.type === "actions") {
+      const button =
+        block.buttons[index] ??
+        block.buttons.find((it) => same(it.posts) || same(it.label));
+      if (button) return { posts: button.posts };
+    }
+    if (block.type === "choice") {
+      const option =
+        block.options[index] ?? block.options.find((it) => same(it.label));
+      if (option) return { choice: [option.label] };
+    }
+    return { text: typed };
   }
 
   /**

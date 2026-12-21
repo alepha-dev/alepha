@@ -14,6 +14,7 @@ import { BotService } from "./services/BotService.ts";
 import { ChatAudience } from "./services/ChatAudience.ts";
 import { ChatAudits } from "./services/ChatAudits.ts";
 import { ChatBuckets } from "./services/ChatBuckets.ts";
+import { ChatCardService } from "./services/ChatCardService.ts";
 import { ChatChannelRooms } from "./services/ChatChannelRooms.ts";
 import { ChatFileAccess } from "./services/ChatFileAccess.ts";
 import { ChatHostPreamble } from "./services/ChatHostPreamble.ts";
@@ -77,6 +78,8 @@ export const LoreChatApi = $module({
     BotService,
     BotRunner,
     ChatPersonalRoomService,
+    // Bot answers' cards and their answers (#E249).
+    ChatCardService,
     // Wakes of an Agents session (#Q5803).
     ChatSessionWakes,
     ChatMessageController,
@@ -97,6 +100,10 @@ export { ChatAssistantController } from "./controllers/ChatAssistantController.t
 export { ChatMessageController } from "./controllers/ChatMessageController.ts";
 export { ChatRoomController } from "./controllers/ChatRoomController.ts";
 export { type Bot, bots } from "./entities/bots.ts";
+export {
+  type ChatCardAnswer,
+  chatCardAnswers,
+} from "./entities/chatCardAnswers.ts";
 export { type ChatMention, chatMentions } from "./entities/chatMentions.ts";
 export { type ChatMessage, chatMessages } from "./entities/chatMessages.ts";
 export {

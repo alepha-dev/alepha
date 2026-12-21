@@ -40,6 +40,7 @@ import { BotEngine } from "./BotEngine.ts";
 import { BotRunner } from "./BotRunner.ts";
 import { ChatAudience } from "./ChatAudience.ts";
 import { ChatBuckets } from "./ChatBuckets.ts";
+import { ChatCardService } from "./ChatCardService.ts";
 import { ChatHostSessions } from "./ChatHostSessions.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMentionNotifier } from "./ChatMentionNotifier.ts";
@@ -265,6 +266,19 @@ export class ChatMessageService {
           }),
     ]);
 
+    // A reply to a bot answers its open input card (#E249), before the
+    // bot's next turn reads the room.
+    if (user && parsed.agents.length > 0) {
+      const agent = parsed.agents[0]!;
+      await this.alepha
+        .inject(ChatCardService)
+        .closeByTypedReply(
+          room,
+          user,
+          agent,
+          body.replace(new RegExp(`@${agent}\\b`, "gi"), ""),
+        );
+    }
     const [resource] = await this.decorate([message]);
     // The sender's answer is the stored message. The frames to every reader
     // and the `@lore` run (#Q3930) go after the response, in this order, so

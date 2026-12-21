@@ -139,6 +139,15 @@ describe("CardText (#E249, #Q5876)", () => {
     expect(CardText.answer({ values: { title: "A", size: 3 } })).toBe(
       "title: A; size: 3",
     );
+    expect(
+      CardText.answer(
+        { values: { title: "A" } },
+        {
+          type: "form",
+          fields: [{ name: "title", label: "Title" }],
+        },
+      ),
+    ).toBe("Title: A");
     expect(CardText.answer({ choice: ["a", "b"] })).toBe("a, b");
     expect(CardText.answer({ text: "maybe later" })).toBe("maybe later");
     expect(CardText.all(undefined)).toBe("");

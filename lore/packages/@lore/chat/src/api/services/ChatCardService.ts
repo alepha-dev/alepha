@@ -1,16 +1,33 @@
+import { ProjectRoster, ProjectSecurityService } from "@lore/core/api";
 import { $inject, Alepha } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { $repository } from "alepha/orm";
-import { BadRequestError } from "alepha/server";
+import { $repository, DbConflictError } from "alepha/orm";
+import type { UserAccountToken } from "alepha/security";
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from "alepha/server";
 
-import { CardFormat } from "../../schemas/cards/CardFormat.ts";
+import {
+  type CardAnswerInput,
+  CardFormat,
+} from "../../schemas/cards/CardFormat.ts";
 import type { Card } from "../../schemas/cards/cardSchema.ts";
+import type { StoredCard } from "../../schemas/cards/storedCardSchema.ts";
+import { bots } from "../entities/bots.ts";
+import { chatCardAnswers } from "../entities/chatCardAnswers.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
-import { chatRooms } from "../entities/chatRooms.ts";
+import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
 import { chatSessions } from "../entities/chatSessions.ts";
+import type { ChatMessageResource } from "../schemas/chatMessageResourceSchema.ts";
 import { ChatAudience } from "./ChatAudience.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
+import { ChatPersonalRoomService } from "./ChatPersonalRoomService.ts";
+import { ChatRoomService } from "./ChatRoomService.ts";
 
 /**
  * The cards of bot answers (#E249): `card_show` appends one to the answer
@@ -27,6 +44,23 @@ export class ChatCardService {
   protected readonly rooms = $repository(chatRooms);
   protected readonly audience = $inject(ChatAudience);
   protected readonly live = $inject(ChatLive);
+  protected readonly answers = $repository(chatCardAnswers);
+  protected readonly bots = $repository(bots);
+  protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly roster = $inject(ProjectRoster);
+  protected readonly security = $inject(ProjectSecurityService);
+
+  /**
+   * How many of a bot's latest answers a typed reply looks through for an
+   * open input card.
+   */
+  protected static readonly OPEN_CARD_LOOKBACK = 20;
+
+  /**
+   * The longest message a member may send (`chatMessageBodySchema`): an
+   * answer posted longer would be a message no member could type.
+   */
+  protected static readonly BODY_MAX = 4000;
 
   /**
    * Append `card` to the running answer of the chat session `sessionId`
@@ -63,9 +97,8 @@ export class ChatCardService {
     // Re-read just before the write, so an answer recorded or a card shown
     // meanwhile is kept, and the bounds hold against what is stored.
     const fresh =
-      (
-        await this.messages.findOne({ where: { id: { eq: answer.id } } })
-      )?.cards ?? existing;
+      (await this.messages.findOne({ where: { id: { eq: answer.id } } }))
+        ?.cards ?? existing;
     const late = CardFormat.refusalOf(card, fresh);
     if (late) {
       throw new BadRequestError(late);
@@ -79,6 +112,244 @@ export class ChatCardService {
       input: CardFormat.hasInput(card),
       answer: stored,
     };
+  }
+
+  /**
+   * The mentioner answers the input card `index` of the answer `messageId`
+   * (#E249): checked against the block, recorded once (a second answer,
+   * from another click or tab, is a 409), then posted to the bot as the
+   * member's own next message, which starts its next turn on the same
+   * session under the member's rights.
+   */
+  public async answer(
+    projectId: number,
+    roomId: string,
+    messageId: string,
+    index: number,
+    user: UserAccountToken,
+    input: CardAnswerInput,
+  ): Promise<ChatMessageResource> {
+    const rooms = this.alepha.inject(ChatRoomService);
+    const room = await rooms.visibleRoom(projectId, roomId, user.id);
+    const message = await this.messages.findOne({
+      where: { id: { eq: messageId } },
+    });
+    if (!message || message.roomId !== room.id || !message.agent) {
+      throw new NotFoundError("Message not found");
+    }
+    if (message.agentRun?.mentionerId !== user.id) {
+      throw new ForbiddenError(
+        "Only the member who asked the bot answers its card",
+      );
+    }
+    if (message.deletedAt) {
+      throw new NotFoundError("Message not found");
+    }
+    // The bot takes the answer as its next turn, which cannot start while
+    // this one runs: answered now, it would never reach the bot.
+    if (
+      message.agentRun.status === "running" ||
+      message.agentRun.status === "paused"
+    ) {
+      throw new ConflictError(
+        "The bot is still answering: answer its card once its answer is done",
+      );
+    }
+    // A room's answer is a message in it: `chat:write`, as a send. A
+    // personal conversation's send checks its own rights.
+    if (
+      !room.personalOf &&
+      !(await this.security.holds(projectId, user.id, "chat:write"))
+    ) {
+      throw new ForbiddenError("Answering a card in a room needs chat:write");
+    }
+    const stored = message.cards?.[index];
+    const asked = stored
+      ? CardFormat.inputOf(CardFormat.narrow(stored))
+      : undefined;
+    if (!stored || !asked) {
+      throw new NotFoundError("This card asks nothing");
+    }
+    if (stored.answer) {
+      throw new ConflictError("This card was answered already");
+    }
+    const checked = CardFormat.checkAnswer(asked.block, input);
+    if (typeof checked === "string") {
+      throw new BadRequestError(checked);
+    }
+    // The member's message, as if they had typed it: in a room it names
+    // the bot by its handle now (a renamed bot keeps its answers), in a
+    // personal conversation every message is to it.
+    let body = checked.posted;
+    if (!room.personalOf) {
+      const handle = message.agentId
+        ? (
+            await this.bots.findOne({
+              where: { id: { eq: message.agentId }, builtin: { eq: false } },
+            })
+          )?.handle
+        : message.agent;
+      if (!handle) {
+        throw new NotFoundError("This bot no longer exists");
+      }
+      body = `@${handle} ${checked.posted}`;
+    }
+    if (body.length > ChatCardService.BODY_MAX) {
+      throw new BadRequestError(
+        `The answer is longer than a message may be (${ChatCardService.BODY_MAX} characters)`,
+      );
+    }
+    const answered = await this.record(
+      room.projectId,
+      message,
+      index,
+      user,
+      checked.value,
+    );
+    if (!answered) {
+      throw new ConflictError("This card was answered already");
+    }
+    try {
+      if (room.personalOf) {
+        await this.alepha
+          .inject(ChatPersonalRoomService)
+          .send(projectId, user, { roomId: room.id, body });
+      } else {
+        await this.alepha
+          .inject(ChatMessageService)
+          .send(projectId, room.id, user.id, body, [], user);
+      }
+    } catch (error) {
+      // Not posted (a rate limit, an archived room): the card stays open,
+      // so the member can answer it again.
+      await this.unrecord(message.id, index);
+      throw error;
+    }
+    const [resource] = await this.alepha
+      .inject(ChatMessageService)
+      .decorate([answered]);
+    return resource!;
+  }
+
+  /**
+   * A member's message to `agent` in `room` (any bot of a personal room,
+   * whose answers are all its one bot's) answers that bot's open input
+   * card, when one of its latest answers to them holds one (#E249): as the
+   * button or option it names, else as their words. How the CLI answers a
+   * card. Nothing happens when there is no open card.
+   */
+  public async closeByTypedReply(
+    room: ChatRoom,
+    user: UserAccountToken,
+    agent: string | undefined,
+    text: string,
+  ): Promise<void> {
+    const recent = await this.messages.findMany({
+      where: {
+        roomId: { eq: room.id },
+        ...(agent ? { agent: { eq: agent } } : { agent: { isNotNull: true } }),
+      },
+      orderBy: [{ column: "id", direction: "desc" }],
+      limit: ChatCardService.OPEN_CARD_LOOKBACK,
+    });
+    // Only the bot's latest answer to the member: an older card left open
+    // is not what they are replying to, and a running answer takes no
+    // reply (its turn refuses the message).
+    const message = recent.find((it) => it.agentRun?.mentionerId === user.id);
+    if (
+      !message ||
+      message.deletedAt ||
+      message.agentRun?.status === "running" ||
+      message.agentRun?.status === "paused"
+    ) {
+      return;
+    }
+    {
+      const index = (message.cards ?? []).findIndex(
+        (card) => !card.answer && CardFormat.hasInput(card),
+      );
+      if (index < 0) return;
+      const input = CardFormat.inputOf(
+        CardFormat.narrow(message.cards![index]!),
+      );
+      if (!input) return;
+      await this.record(
+        room.projectId,
+        message,
+        index,
+        user,
+        CardFormat.typedAnswer(input.block, text),
+      );
+      return;
+    }
+  }
+
+  /**
+   * Takes back an answer whose message could not be posted: the guard row
+   * and the card's `answer` go, and the card is open again.
+   */
+  protected async unrecord(messageId: string, index: number): Promise<void> {
+    await this.answers.deleteMany({
+      messageId: { eq: messageId },
+      cardIndex: { eq: index },
+    });
+    const fresh = await this.messages.findOne({
+      where: { id: { eq: messageId } },
+    });
+    if (!fresh?.cards?.[index]) return;
+    const cards = fresh.cards.map((card, at) => {
+      if (at !== index) return card;
+      const { answer: _answer, ...open } = card;
+      return open;
+    });
+    await this.publish(await this.messages.updateById(messageId, { cards }));
+  }
+
+  /**
+   * Writes `value` as card `index`'s answer once: the guard row's unique
+   * insert decides, and the loser gets `undefined`.
+   */
+  protected async record(
+    projectId: number,
+    message: ChatMessage,
+    index: number,
+    user: UserAccountToken,
+    value: Record<string, unknown>,
+  ): Promise<ChatMessage | undefined> {
+    try {
+      await this.answers.create({
+        messageId: message.id,
+        roomId: message.roomId,
+        cardIndex: index,
+        userId: user.id,
+      });
+    } catch (error) {
+      if (error instanceof DbConflictError) return undefined;
+      throw error;
+    }
+    const byName = (await this.roster.of(projectId)).find(
+      (it) => it.userId === user.id,
+    )?.label;
+    // Re-read: a card shown meanwhile must not be lost.
+    const fresh =
+      (await this.messages.findOne({ where: { id: { eq: message.id } } })) ??
+      message;
+    const cards: StoredCard[] = (fresh.cards ?? []).map((card, at) =>
+      at === index
+        ? {
+            ...card,
+            answer: {
+              at: this.dateTime.nowISOString(),
+              by: user.id,
+              ...(byName ? { byName } : {}),
+              value,
+            },
+          }
+        : card,
+    );
+    const stored = await this.messages.updateById(message.id, { cards });
+    await this.publish(stored);
+    return stored;
   }
 
   /**

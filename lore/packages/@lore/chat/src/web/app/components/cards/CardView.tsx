@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { CardFormat } from "../../../../schemas/cards/CardFormat.ts";
 import type { StoredCard } from "../../../../schemas/cards/storedCardSchema.ts";
 import CardBlockView from "./CardBlockView.tsx";
+import CardInputNote from "./CardInputNote.tsx";
 
 export interface CardViewProps {
   card: StoredCard;
@@ -25,15 +26,26 @@ const CardView = (props: CardViewProps) => {
       {card.title && (
         <h4 className="text-foreground text-sm font-medium">{card.title}</h4>
       )}
-      {card.blocks.map((block, index) => (
-        <CardBlockView
-          // Blocks have no id but their place, which never changes.
-          key={index}
-          block={block}
-          renderMarkdown={props.renderMarkdown}
-          projectSlug={props.projectSlug}
-        />
-      ))}
+      {card.blocks.map((block, index) =>
+        // Input docks in the tray above the composer (#Q5872): the message
+        // keeps a line of what was asked, then of the answer.
+        block.type !== "unknown" && CardFormat.INPUT_TYPES.has(block.type) ? (
+          <CardInputNote
+            key={index}
+            block={block}
+            title={card.title}
+            answer={card.answer}
+          />
+        ) : (
+          <CardBlockView
+            // Blocks have no id but their place, which never changes.
+            key={index}
+            block={block}
+            renderMarkdown={props.renderMarkdown}
+            projectSlug={props.projectSlug}
+          />
+        ),
+      )}
     </section>
   );
 };

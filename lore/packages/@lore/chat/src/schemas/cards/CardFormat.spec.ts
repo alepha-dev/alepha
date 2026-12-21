@@ -227,4 +227,79 @@ describe("the card format (#E249)", () => {
     });
     expect(newer.blocks).toEqual([{ type: "unknown", was: "text" }]);
   });
+
+  it("checks an answer against its block, and says what it posts (#Q5872)", ({
+    expect,
+  }) => {
+    const actions = {
+      type: "actions" as const,
+      buttons: [
+        { label: "Create", posts: "Create the epic" },
+        { label: "Not now", posts: "Not now" },
+      ],
+    };
+    expect(CardFormat.checkAnswer(actions, { posts: "Not now" })).toEqual({
+      value: { posts: "Not now" },
+      posted: "Not now",
+    });
+    expect(CardFormat.checkAnswer(actions, { posts: "Delete" })).toBeTypeOf(
+      "string",
+    );
+    const choice = {
+      type: "choice" as const,
+      label: "Which?",
+      options: [{ label: "a" }, { label: "b" }, { label: "c" }],
+    };
+    expect(CardFormat.checkAnswer(choice, { choice: ["a", "b"] })).toBe(
+      "Pick one option only.",
+    );
+    expect(
+      CardFormat.checkAnswer(
+        { ...choice, multiple: true },
+        { choice: ["c", "a"] },
+      ),
+    ).toEqual({ value: { choice: ["a", "c"] }, posted: "a, c" });
+    expect(CardFormat.checkAnswer(choice, { choice: ["z"] })).toBeTypeOf(
+      "string",
+    );
+    expect(
+      CardFormat.checkAnswer(
+        { type: "field", name: "why", label: "Why?", required: true },
+        { values: { why: "  " } },
+      ),
+    ).toBe("Why? is required.");
+  });
+
+  it("matches a typed reply to a button or an option by number or text (#Q5872)", ({
+    expect,
+  }) => {
+    const actions = {
+      type: "actions" as const,
+      buttons: [
+        { label: "Create", posts: "Create the epic" },
+        { label: "Not now", posts: "Not now" },
+      ],
+    };
+    expect(CardFormat.typedAnswer(actions, "2")).toEqual({ posts: "Not now" });
+    expect(CardFormat.typedAnswer(actions, " create THE epic ")).toEqual({
+      posts: "Create the epic",
+    });
+    expect(CardFormat.typedAnswer(actions, "create")).toEqual({
+      posts: "Create the epic",
+    });
+    expect(CardFormat.typedAnswer(actions, "9")).toEqual({ text: "9" });
+    expect(CardFormat.typedAnswer(actions, "maybe later")).toEqual({
+      text: "maybe later",
+    });
+    expect(
+      CardFormat.typedAnswer(
+        {
+          type: "choice",
+          label: "Which?",
+          options: [{ label: "0.40" }, { label: "0.41" }],
+        },
+        "0.41",
+      ),
+    ).toEqual({ choice: ["0.41"] });
+  });
 });

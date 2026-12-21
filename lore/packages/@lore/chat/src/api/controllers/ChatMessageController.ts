@@ -9,6 +9,7 @@ import { chatRoomFileResourceSchema } from "../schemas/chatRoomFileResourceSchem
 import { chatRoomLinkResourceSchema } from "../schemas/chatRoomLinkResourceSchema.ts";
 import { BotRunner } from "../services/BotRunner.ts";
 import { ChatBuckets } from "../services/ChatBuckets.ts";
+import { ChatCardService } from "../services/ChatCardService.ts";
 import { ChatMessageService } from "../services/ChatMessageService.ts";
 import { ChatRoomInspectorService } from "../services/ChatRoomInspectorService.ts";
 
@@ -225,6 +226,42 @@ export class ChatMessageController {
         );
       return { ok: true };
     },
+  });
+
+  answerChatCard = $action({
+    method: "POST",
+    path: "/projects/:projectId/chat/rooms/:roomId/messages/:messageId/cards/:index/answer",
+    // A room's or a personal conversation's: the service checks what the
+    // room needs, as for its messages.
+    use: [this.ownsMember()],
+    description:
+      "Answer the input of a card a bot showed under its answer: a button's `posts`, the labels of a `choice`, or a field's or form's `values` by name. Only the member who asked the bot answers, once; the answer is then posted to the bot as their next message.",
+    schema: {
+      params: this.roomParams.extend({
+        messageId: z.uuid(),
+        index: z.integer().min(0).max(3),
+      }),
+      body: z.object({
+        posts: z.text({ maxLength: 500 }).optional(),
+        choice: z
+          .array(z.text({ maxLength: 80 }))
+          .max(10)
+          .optional(),
+        values: z.record(z.text(), z.any()).optional(),
+      }),
+      response: chatMessageResourceSchema,
+    },
+    handler: async ({ params, body, user }) =>
+      this.alepha
+        .inject(ChatCardService)
+        .answer(
+          params.projectId,
+          params.roomId,
+          params.messageId,
+          params.index,
+          user!,
+          body,
+        ),
   });
 
   toggleChatReaction = $action({

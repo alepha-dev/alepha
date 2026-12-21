@@ -20,6 +20,7 @@ import {
 
 import { BotSprites } from "../../schemas/BotSprites.ts";
 import { bots } from "../entities/bots.ts";
+import { chatCardAnswers } from "../entities/chatCardAnswers.ts";
 import { chatMentions } from "../entities/chatMentions.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
 import { chatPendingCalls } from "../entities/chatPendingCalls.ts";
@@ -92,6 +93,7 @@ export class ChatRoomService {
   protected readonly reactions = $repository(chatReactions);
   protected readonly pendingCalls = $repository(chatPendingCalls);
   protected readonly wakes = $repository(chatSessionWakes);
+  protected readonly cardAnswers = $repository(chatCardAnswers);
   protected readonly sessions = $repository(chatSessions);
   protected readonly agents = $repository(bots);
   protected readonly security = $inject(ProjectSecurityService);
@@ -581,6 +583,7 @@ export class ChatRoomService {
       await this.mentions.deleteMany({ roomId: { eq: room.id } });
       await this.pendingCalls.deleteMany({ roomId: { eq: room.id } });
       await this.wakes.deleteMany({ roomId: { eq: room.id } });
+      await this.cardAnswers.deleteMany({ roomId: { eq: room.id } });
       await this.sessions.deleteMany({ roomId: { eq: room.id } });
       await this.members.deleteMany({ roomId: { eq: room.id } });
       await this.messages.deleteMany({ roomId: { eq: room.id } });

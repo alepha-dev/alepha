@@ -1,7 +1,12 @@
-import { BotController } from "@lore/chat/api";
+import {
+  BotController,
+  BotRunner,
+  ChatMessageController,
+} from "@lore/chat/api";
 import { AgentJobs } from "@lore/core/api";
+import { createTestMemberByProjectId } from "@lore/core/testing";
 import { ApiKeyController } from "alepha/api/keys";
-import { afterEach, beforeEach, describe, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { type CardWorld, cardWorld } from "./fixtures/cardWorld.ts";
 
@@ -232,5 +237,230 @@ describe("card text fallback (#Q5876)", () => {
     });
     expect(listed.result?.isError).not.toBe(true);
     expect(listed.result?.content?.[0]?.text).toContain("1. Create the epic");
+  });
+});
+
+/**
+ * Card input (#E249, #Q5872): only the mentioner answers, once, and the
+ * answer is posted as their next message to the bot, which starts its next
+ * turn; a typed reply to the bot answers its open card too.
+ */
+describe("card input (#Q5872)", () => {
+  let w: CardWorld;
+
+  beforeEach(async () => {
+    w = await cardWorld();
+  });
+
+  afterEach(async () => {
+    await w.stop();
+  });
+
+  const ask = {
+    v: 1,
+    title: "Create the epic Member onboarding v2?",
+    blocks: [
+      { type: "text", text: "Four quests, in this order." },
+      {
+        type: "actions",
+        buttons: [
+          { label: "Create it", posts: "Create the epic" },
+          { label: "Not now", posts: "Not now" },
+        ],
+      },
+    ],
+  };
+
+  /**
+   * The bot shows `card` and its turn ends, as the host would end it.
+   */
+  const askedAndDone = async (card: object = ask) => {
+    const { token } = await w.mention("@lore plan member onboarding");
+    const shown = await w.mcp(token, "card_show", card);
+    expect(shown.result?.isError).not.toBe(true);
+    const answer = (await w.messages()).find((it) => it.agent === "lore")!;
+    const row = await w.repos.chatMessages.getById(answer.id);
+    await w.repos.chatMessages.updateById(answer.id, {
+      body: "Here is the plan.",
+      agentRun: { ...row.agentRun!, status: "done" },
+    });
+    const [session] = await w.repos.chatSessions.findMany({
+      where: { roomId: { eq: w.generalRoomId } },
+    });
+    await w.repos.chatSessions.updateById(session!.id, {
+      activeAnswerId: null as never,
+    });
+    return answer.id;
+  };
+
+  const answer = (
+    messageId: string,
+    body: Record<string, unknown>,
+    user = w.owner,
+  ) =>
+    w.alepha.inject(ChatMessageController).answerChatCard.fetch(
+      {
+        params: {
+          projectId: w.projectId,
+          roomId: w.generalRoomId,
+          messageId,
+          index: 0,
+        },
+        body,
+      },
+      { user },
+    );
+
+  it("records a click once and posts it to the bot as the member's message, starting its next turn", async ({
+    expect,
+  }) => {
+    const messageId = await askedAndDone();
+    const answered = (await answer(messageId, { posts: "Create the epic" }))
+      .data;
+    expect(answered.cards?.[0]?.answer).toMatchObject({
+      by: w.owner.id,
+      value: { posts: "Create the epic" },
+    });
+    await w.alepha.inject(BotRunner).settled();
+    const messages = await w.messages();
+    const posted = messages.find(
+      (it) => it.authorId === w.owner.id && it.body === "@lore Create the epic",
+    );
+    expect(posted).toBeDefined();
+    // The next turn: a new running answer after the member's message.
+    const next = messages.at(-1)!;
+    expect(next.agent).toBe("lore");
+    expect(next.id > posted!.id).toBe(true);
+    expect(next.agentRun?.status).toBe("running");
+
+    // Answered once: a second click is a conflict, and posts nothing.
+    await expect(answer(messageId, { posts: "Not now" })).rejects.toThrow();
+    const after = await w.messages();
+    expect(after.filter((it) => it.body === "@lore Not now")).toHaveLength(0);
+    expect(
+      after.find((it) => it.id === messageId)!.cards![0]!.answer!.value,
+    ).toEqual({ posts: "Create the epic" });
+  });
+
+  it("refuses another member, and a value the card does not offer", async ({
+    expect,
+  }) => {
+    const messageId = await askedAndDone();
+    const other = await w.entities.users.create({
+      roles: ["user"],
+      email: "teammate@example.app",
+    });
+    await createTestMemberByProjectId(w.alepha, w.projectId, other.id, {
+      rank: "member",
+    });
+    await expect(
+      answer(
+        messageId,
+        { posts: "Create the epic" },
+        { id: other.id, roles: ["user"] },
+      ),
+    ).rejects.toThrow(/Only the member who asked/);
+    await expect(answer(messageId, { posts: "Delete it" })).rejects.toThrow(
+      /buttons/,
+    );
+    const card = (await w.messages()).find((it) => it.id === messageId)!
+      .cards![0]!;
+    expect(card.answer).toBeUndefined();
+  });
+
+  it("refuses an answer while the bot's turn still runs, and keeps the card open", async ({
+    expect,
+  }) => {
+    const { token } = await w.mention("@lore plan member onboarding");
+    await w.mcp(token, "card_show", ask);
+    const running = (await w.messages()).find((it) => it.agent === "lore")!;
+    expect(running.agentRun?.status).toBe("running");
+    await expect(
+      answer(running.id, { posts: "Create the epic" }),
+    ).rejects.toThrow(/still answering/);
+    const after = (await w.messages()).find((it) => it.id === running.id)!;
+    expect(after.cards?.[0]?.answer).toBeUndefined();
+    expect(
+      await w.repos.chatCardAnswers.count({ messageId: { eq: running.id } }),
+    ).toBe(0);
+  });
+
+  it("answers the open card with the member's own words when the reply names no button", async ({
+    expect,
+  }) => {
+    const older = await askedAndDone();
+    await w.mention("@lore and the release?");
+    const card = (await w.messages()).find((it) => it.id === older)!.cards![0]!;
+    expect(card.answer?.value).toEqual({ text: "and the release?" });
+  });
+
+  it("answers once under two concurrent clicks", async ({ expect }) => {
+    const messageId = await askedAndDone();
+    const results = await Promise.allSettled([
+      answer(messageId, { posts: "Create the epic" }),
+      answer(messageId, { posts: "Not now" }),
+    ]);
+    expect(results.filter((it) => it.status === "fulfilled")).toHaveLength(1);
+    await w.alepha.inject(BotRunner).settled();
+    const posted = (await w.messages()).filter(
+      (it) =>
+        it.body === "@lore Create the epic" || it.body === "@lore Not now",
+    );
+    expect(posted).toHaveLength(1);
+    expect(
+      await w.repos.chatCardAnswers.count({ messageId: { eq: messageId } }),
+    ).toBe(1);
+  });
+
+  it("answers an open card by a typed reply to the bot, by number or as text", async ({
+    expect,
+  }) => {
+    const messageId = await askedAndDone();
+    await w.alepha.inject(ChatMessageController).sendChatMessage.run(
+      {
+        params: { projectId: w.projectId, roomId: w.generalRoomId },
+        body: { body: "@lore 2" },
+      },
+      { user: w.owner },
+    );
+    await w.alepha.inject(BotRunner).settled();
+    const card = (await w.messages()).find((it) => it.id === messageId)!
+      .cards![0]!;
+    expect(card.answer?.value).toEqual({ posts: "Not now" });
+  });
+
+  it("checks a form's fields and posts them as label: value lines", async ({
+    expect,
+  }) => {
+    const messageId = await askedAndDone({
+      v: 1,
+      blocks: [
+        {
+          type: "form",
+          fields: [
+            { name: "title", label: "Title", required: true },
+            { name: "size", label: "Size", input: "number" },
+          ],
+        },
+      ],
+    });
+    await expect(answer(messageId, { values: { size: "3" } })).rejects.toThrow(
+      /Title is required/,
+    );
+    await expect(
+      answer(messageId, { values: { title: "Onboarding", size: "big" } }),
+    ).rejects.toThrow(/Size is a number/);
+    const answered = (
+      await answer(messageId, { values: { title: "Onboarding", size: "3" } })
+    ).data;
+    expect(answered.cards?.[0]?.answer?.value).toEqual({
+      values: { title: "Onboarding", size: 3 },
+    });
+    await w.alepha.inject(BotRunner).settled();
+    expect(
+      (await w.messages()).some(
+        (it) => it.body === "@lore Title: Onboarding\nSize: 3",
+      ),
+    ).toBe(true);
   });
 });

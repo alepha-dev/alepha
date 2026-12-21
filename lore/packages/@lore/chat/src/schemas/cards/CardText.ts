@@ -50,7 +50,13 @@ export class CardText {
     }
     if (narrow.answer) {
       lines.push(
-        `Answered${narrow.answer.byName ? ` by ${narrow.answer.byName}` : ""}: ${CardText.answer(narrow.answer.value)}`,
+        `Answered${narrow.answer.byName ? ` by ${narrow.answer.byName}` : ""}: ${CardText.answer(
+          narrow.answer.value,
+          narrow.blocks.find(
+            (it) =>
+              it.type !== "unknown" && CardFormat.INPUT_TYPES.has(it.type),
+          ),
+        )}`,
       );
     }
     return lines.join("\n\n");
@@ -58,16 +64,52 @@ export class CardText {
 
   /**
    * What an answer's value reads as: the posted text, the choices taken,
-   * the form's values, or the member's own words.
+   * the form's values (by their labels when `block` is given), or the
+   * member's own words.
    */
-  public static answer(value: Record<string, unknown>): string {
+  public static answer(
+    value: Record<string, unknown>,
+    block?: CardBlock | UnknownCardBlock,
+  ): string {
     if (typeof value.posts === "string") return value.posts;
     if (Array.isArray(value.choice)) return value.choice.join(", ");
     if (typeof value.text === "string") return value.text;
     if (value.values && typeof value.values === "object") {
       return Object.entries(value.values as Record<string, unknown>)
-        .map(([key, it]) => `${key}: ${String(it)}`)
+        .map(([key, it]) => `${CardText.labelOf(block, key)}: ${String(it)}`)
         .join("; ");
+    }
+    return "";
+  }
+
+  /**
+   * A field's label by its name, in a field or a form block; the name when
+   * there is no such field.
+   */
+  protected static labelOf(
+    block: CardBlock | UnknownCardBlock | undefined,
+    name: string,
+  ): string {
+    if (block?.type === "field")
+      return block.name === name ? block.label : name;
+    if (block?.type === "form") {
+      return block.fields.find((it) => it.name === name)?.label ?? name;
+    }
+    return name;
+  }
+
+  /**
+   * What an input block asks, in a few words (#E249): the card's title,
+   * else the block's own label, else its buttons or fields.
+   */
+  public static question(block: CardBlock, title?: string): string {
+    if (title) return title;
+    if (block.type === "choice" || block.type === "field") return block.label;
+    if (block.type === "actions") {
+      return block.buttons.map((it) => it.label).join(" / ");
+    }
+    if (block.type === "form") {
+      return block.fields.map((it) => it.label).join(", ");
     }
     return "";
   }

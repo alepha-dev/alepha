@@ -19,7 +19,7 @@ import {
   modelBelongsTo,
   projects,
 } from "@lore/core/schemas";
-import { $inject } from "alepha";
+import { $inject, Alepha } from "alepha";
 import { RankService } from "alepha/api/organizations";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
@@ -43,6 +43,7 @@ import { BotEngine } from "./BotEngine.ts";
 import { BotRunner } from "./BotRunner.ts";
 import { ChatAskService } from "./ChatAskService.ts";
 import { ChatAudience } from "./ChatAudience.ts";
+import { ChatCardService } from "./ChatCardService.ts";
 import { ChatHostPreamble, type ChatPageContext } from "./ChatHostPreamble.ts";
 import { ChatHostSessions } from "./ChatHostSessions.ts";
 import { ChatLive } from "./ChatLive.ts";
@@ -107,6 +108,7 @@ export class ChatPersonalRoomService {
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   protected readonly asks = $inject(ChatAskService);
+  protected readonly alepha = $inject(Alepha);
   protected readonly jobSessionService = $inject(JobSessionService);
   protected readonly projects = $repository(projects);
   protected readonly ranks = $inject(RankService);
@@ -818,6 +820,14 @@ export class ChatPersonalRoomService {
       roomId: room.id,
       message: decoratedMessage,
     });
+
+    // The member's words answer the bot's open input card first (#E249);
+    // a wake is Lore's message, never an answer.
+    if (!isNewRoom && !input.wake && body.trim()) {
+      await this.alepha
+        .inject(ChatCardService)
+        .closeByTypedReply(room, user, undefined, body);
+    }
 
     const started = await this.hostSessions.startTurn(
       room,
