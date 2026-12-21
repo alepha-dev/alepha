@@ -24,7 +24,7 @@ import { bootLore } from "./fixtures/bootLore.ts";
  * `lore bot` (#E170, #Q4200) against the real Lore app, over HTTP,
  * with a real API key: the parity spec proves the commands exist, this one
  * that they reach their actions, the playbook read from a file and the
- * avatar uploaded from a path.
+ * sprite picked by name (#Q5811).
  */
 const userDataSchema = z.object({
   username: z.string(),
@@ -120,14 +120,6 @@ const cliFor = (ctx: TestContext, token: string, project: string) => {
   return { cli, run, json, fail, fs };
 };
 
-// A 1x1 transparent PNG: what an avatar upload needs to be an image.
-const PNG = Uint8Array.from(
-  atob(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
-  ),
-  (char) => char.charCodeAt(0),
-);
-
 describe("lore bot", () => {
   let ctx: TestContext;
   const clis: Alepha[] = [];
@@ -165,7 +157,7 @@ describe("lore bot", () => {
     return lore;
   };
 
-  it("creates an agent with a playbook file and an avatar, reads, edits and deletes it", async () => {
+  it("creates an agent with a playbook file and a sprite, reads, edits and deletes it", async () => {
     const owner = await user();
     const project = (
       await ctx.alepha
@@ -180,7 +172,6 @@ describe("lore bot", () => {
       "/work/playbook.md",
       "Checking means: the feedback, then the errors.",
     );
-    await lore.fs.writeFile("/work/jarvis.png", PNG);
 
     const created = await lore.json("bot create", [
       "--handle",
@@ -191,14 +182,14 @@ describe("lore bot", () => {
       "@playbook.md",
       "--model",
       "claude-haiku-5-5",
-      "--avatar",
-      "jarvis.png",
+      "--sprite",
+      "hoot",
     ]);
     expect(created).toMatchObject({
       handle: "jarvis",
       name: "Jarvis",
       model: "claude-haiku-5-5",
-      avatar: true,
+      sprite: "hoot",
       pre_prompt: "Checking means: the feedback, then the errors.",
     });
 
@@ -214,9 +205,19 @@ describe("lore bot", () => {
       "friday",
       "--model",
       "",
-      "--no-avatar",
+      "--sprite",
+      "pip",
     ]);
-    expect(updated).toMatchObject({ handle: "friday", avatar: false });
+    expect(updated).toMatchObject({ handle: "friday", sprite: "pip" });
+
+    // A sprite the gallery does not have is refused, with the list.
+    const unknown = await lore.fail("bot update", [
+      "friday",
+      "--sprite",
+      "dragon",
+    ]);
+    expect(unknown?.message).toContain("No sprite is named 'dragon'");
+    expect(unknown?.message).toContain("inky");
     expect(updated.model).toBeUndefined();
 
     const refused = await lore.fail("bot create", [

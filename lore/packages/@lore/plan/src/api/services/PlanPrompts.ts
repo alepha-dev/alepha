@@ -98,8 +98,7 @@ export class PlanPrompts {
     this.bots.register({
       handle: PlanPrompts.REVIEW_BOT,
       name: "Review",
-      icon: "search-check",
-      tone: "violet",
+      sprite: "review",
       mode: "job",
       needs: { capability: "prompts" },
       defaultPlaybook: reviewBotPlaybook,
@@ -109,8 +108,7 @@ export class PlanPrompts {
     this.bots.register({
       handle: BuiltinBotRegistry.LANDER,
       name: "Lander",
-      icon: "git-merge",
-      tone: "green",
+      sprite: "lander",
       mode: "job",
       needs: { capability: "prompts", repository: true },
       defaultPlaybook: landerBotPlaybook,
@@ -120,8 +118,7 @@ export class PlanPrompts {
     this.bots.register({
       handle: PlanPrompts.TRIAGE_BOT,
       name: "Triage",
-      icon: "inbox",
-      tone: "amber",
+      sprite: "triage",
       mode: "job",
       needs: { capability: "plan" },
       defaultPlaybook: triageBotPlaybook,

@@ -6,6 +6,7 @@
  *
  * @module
  */
+export { type BotSprite, BotSprites } from "./BotSprites.ts";
 export { ChatFeedKind } from "./ChatFeedKind.ts";
 export {
   type AssistantAgentId,

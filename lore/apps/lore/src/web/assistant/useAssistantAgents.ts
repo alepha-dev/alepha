@@ -1,5 +1,4 @@
 import type { BotController } from "@lore/chat/api";
-import type { BuiltinBotTone } from "@lore/core/schemas";
 import {
   canInProject,
   currentProjectAtom,
@@ -27,7 +26,10 @@ export const JOB_AGENT_ID = "job";
 export interface AssistantAgent {
   id: string;
   name: string;
-  avatarId?: string;
+  /**
+   * Its pixel sprite (#Q5811), as the bot list answers it.
+   */
+  sprite?: string;
   /**
    * A built-in's handle (`job`, ...), which `BotAvatar` draws by.
    */
@@ -37,8 +39,6 @@ export interface AssistantAgent {
    * jobs started from the prompt launcher.
    */
   mode?: "interactive" | "job";
-  icon?: string;
-  tone?: BuiltinBotTone;
 }
 
 /**
@@ -49,8 +49,7 @@ export const DEFAULT_JOB_AGENT: AssistantAgent = {
   name: "Job",
   builtin: JOB_AGENT_ID,
   mode: "job",
-  icon: "square-terminal",
-  tone: "muted",
+  sprite: "job",
 };
 
 export interface UseAssistantAgentsOptions {
@@ -136,7 +135,7 @@ export const useAssistantAgents = (
           .map((agent) => ({
             id: agent.id,
             name: agent.name,
-            ...(agent.avatarId ? { avatarId: agent.avatarId } : {}),
+            sprite: agent.sprite,
           }))
       : [];
   const loading = botsCap && projectId > 0 && data === undefined;
@@ -148,8 +147,7 @@ export const useAssistantAgents = (
       name: agent.name,
       builtin: agent.handle,
       mode: "job" as const,
-      ...(agent.icon ? { icon: agent.icon } : {}),
-      ...(agent.tone ? { tone: agent.tone } : {}),
+      sprite: agent.sprite,
     }));
   const jobAgents: AssistantAgent[] = !jobsAllowed
     ? []

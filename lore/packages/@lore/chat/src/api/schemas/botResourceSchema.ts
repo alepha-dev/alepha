@@ -1,8 +1,4 @@
-import {
-  BUILTIN_BOT_MODES,
-  BUILTIN_BOT_TONES,
-  CAPABILITY_KEYS,
-} from "@lore/core/schemas";
+import { BUILTIN_BOT_MODES, CAPABILITY_KEYS } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
 /**
@@ -16,7 +12,7 @@ export type BotSource = (typeof BOT_SOURCES)[number];
 /**
  * A bot as the API answers it (#E170): a built-in registered on core's
  * `BuiltinBotRegistry` (id and handle its handle, `builtin`, with its
- * `mode`, `icon`, `tone` and `needs`, #E240) or one of the project's own.
+ * `mode` and `needs`, #E240) or one of the project's own.
  */
 export const botResourceSchema = z.object({
   /**
@@ -33,11 +29,10 @@ export const botResourceSchema = z.object({
    */
   mode: z.enum(BUILTIN_BOT_MODES).optional(),
   /**
-   * A built-in's lucide icon name (`square-terminal`) and the tone of its
-   * tile; `lore` is drawn as Lore's logo.
+   * The pixel sprite it is drawn with (#Q5811): a built-in's own
+   * (`BotSprites.BUILTIN`), or a project bot's pick from the gallery.
    */
-  icon: z.text().optional(),
-  tone: z.enum(BUILTIN_BOT_TONES).optional(),
+  sprite: z.text(),
   /**
    * The capability (and option) a built-in needs, as a built-in prompt's,
    * and whether it needs a connected repository.
@@ -54,8 +49,6 @@ export const botResourceSchema = z.object({
    * defaults" deletes them.
    */
   overridden: z.boolean().optional(),
-  avatarId: z.uuid().optional(),
-  avatarUrl: z.text().optional(),
   /**
    * The Agent host this agent runs on (#Q4891); absent means the project's
    * default Agent host.
@@ -110,9 +103,10 @@ export const botBodySchema = z.object({
   handle: z.text({ maxLength: 32 }),
   name: z.text({ minLength: 1, maxLength: 60 }),
   /**
-   * An image uploaded to the `chat-agent-avatars` bucket; `null` removes it.
+   * Its sprite, a name of the gallery (`BotSprites.NAMES`); omitted on
+   * create, one is picked from the handle. Any other name is refused.
    */
-  avatar: z.uuid().nullable().optional(),
+  sprite: z.text({ maxLength: 32 }).optional(),
   /**
    * Agent host slug or uuid (#Q4891); empty or `null` uses the project's
    * default Agent host.

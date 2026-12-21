@@ -56,14 +56,14 @@ describe("@triage built-in bot", () => {
       ).items.map((it) => [it.name, it.bot]),
     );
 
-  it("is registered by Plan as a job-mode bot with its icon and playbook, gated on Plan and Prompts", async ({
+  it("is registered by Plan as a job-mode bot with its sprite and playbook, gated on Plan and Prompts", async ({
     expect,
   }) => {
     const registry = w.alepha.inject(BuiltinBotRegistry);
     expect(registry.get("triage")).toMatchObject({
       handle: "triage",
       name: "Triage",
-      icon: "inbox",
+      sprite: "triage",
       mode: "job",
       needs: { capability: "plan" },
     });

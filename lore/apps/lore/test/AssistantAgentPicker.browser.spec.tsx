@@ -122,8 +122,7 @@ describe("AssistantAgentPicker", () => {
         name: "Reviewer",
         builtin: "reviewer",
         mode: "job",
-        icon: "eye",
-        tone: "blue",
+        sprite: "review",
       },
     ]);
 
@@ -150,7 +149,7 @@ describe("AssistantAgentPicker", () => {
     expect(picked).toEqual(["reviewer"]);
   });
 
-  it("draws the modules' built-in job bots with their own icon (#Q5700, #Q5704)", async ({
+  it("draws the modules' built-in job bots with their own sprite (#Q5700, #Q5704, #Q5811)", async ({
     expect,
   }) => {
     const picked = await mount(undefined, [
@@ -160,16 +159,14 @@ describe("AssistantAgentPicker", () => {
         name: "Review",
         builtin: "review",
         mode: "job",
-        icon: "search-check",
-        tone: "violet",
+        sprite: "review",
       },
       {
         id: "triage",
         name: "Triage",
         builtin: "triage",
         mode: "job",
-        icon: "inbox",
-        tone: "amber",
+        sprite: "triage",
       },
     ]);
 
@@ -177,13 +174,17 @@ describe("AssistantAgentPicker", () => {
     const review = bots.find((it) => it.textContent?.includes("Review"))!;
     const avatar = review.querySelector("[data-testid='bot-avatar']");
     expect(avatar?.getAttribute("data-builtin")).toBe("review");
-    expect(avatar?.querySelector("svg.lucide-search-check")).toBeTruthy();
+    expect(
+      avatar
+        ?.querySelector("[data-testid='bot-sprite']")
+        ?.getAttribute("data-sprite"),
+    ).toBe("review");
     const triage = bots.find((it) => it.textContent?.includes("Triage"))!;
     expect(
       triage
-        .querySelector("[data-testid='bot-avatar']")
-        ?.querySelector("svg.lucide-inbox"),
-    ).toBeTruthy();
+        .querySelector("[data-testid='bot-sprite']")
+        ?.getAttribute("data-sprite"),
+    ).toBe("triage");
     fireEvent.click(review);
     expect(picked).toEqual(["review"]);
   });
@@ -483,12 +484,14 @@ describe("AssistantPanel", () => {
     app.store.set(assistantOpenAtom, true);
 
     const card = await screen.findByTestId("ai-chat-float");
-    const portrait = screen.getByTestId("assistant-portrait");
-    expect(portrait.querySelector("canvas")).toBeNull();
-    expect(portrait.querySelectorAll("img").length).toBe(2);
-    const listening = screen.getByTestId("assistant-listening");
-    expect(listening.querySelector("canvas")).toBeNull();
-    expect(listening.querySelectorAll("img").length).toBe(2);
+    // Lore is drawn as its own pixel sprite (#Q5811), not a picture.
+    const sprite = (testId: string) =>
+      screen
+        .getByTestId(testId)
+        .querySelector("[data-testid='bot-sprite']")
+        ?.getAttribute("data-sprite");
+    expect(sprite("assistant-portrait")).toBe("lore");
+    expect(sprite("assistant-listening")).toBe("lore");
     const loreWelcome = screen.getByTestId("assistant-lore-welcome");
     expect(loreWelcome.textContent).toContain("Lore");
     expect(loreWelcome.textContent).toContain(

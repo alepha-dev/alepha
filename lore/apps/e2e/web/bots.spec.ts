@@ -11,16 +11,10 @@ import {
   registerAndVerify,
 } from "./_helpers.ts";
 
-// A 1x1 PNG: what the avatar field takes.
-const PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
-  "base64",
-);
-
 /**
  * Bots, end to end (#E170, #Q4201, under Settings > Members > Bots since
  * #Q5262): the owner creates `@jarvis` on Settings > Members > Bots with a
- * playbook, a model and an avatar; a Member sees it and its playbook but
+ * playbook, a model and a sprite (#Q5811); a Member sees it and its playbook but
  * cannot create one, by the page or by the API.
  *
  * The e2e server runs with no Agent host attached here, so no agent answers in
@@ -29,7 +23,7 @@ const PNG = Buffer.from(
  * by `apps/e2e/web/assistant.spec.ts` against a scripted machine.
  */
 test.describe("Bots", () => {
-  test("the owner creates an agent with a playbook and an avatar, a member reads it and cannot create one", async ({
+  test("the owner creates an agent with a playbook and a sprite, a member reads it and cannot create one", async ({
     page,
     browser,
     baseURL,
@@ -59,14 +53,12 @@ test.describe("Bots", () => {
       await page.getByRole("button", { name: "New bot" }).click();
       const form = page.getByTestId("bot-form");
       await expect(form).toBeVisible();
-      await form
-        .getByTestId("bot-avatar-field")
-        .locator('input[type="file"]')
-        .setInputFiles({
-          name: "jarvis.png",
-          mimeType: "image/png",
-          buffer: PNG,
-        });
+      // Fifteen sprites to pick from, no upload.
+      await expect(
+        form.getByTestId("bot-sprite-picker").getByRole("radio"),
+      ).toHaveCount(15);
+      await expect(form.locator('input[type="file"]')).toHaveCount(0);
+      await form.getByTestId("bot-sprite-option-hoot").click();
       await form.getByTestId("bot-handle").locator("input").fill("lore");
       await form.getByTestId("bot-name").locator("input").fill("Jarvis");
       await form.getByTestId("bot-model").getByRole("combobox").click();
@@ -118,8 +110,10 @@ test.describe("Bots", () => {
       await expect(row).toContainText("Jarvis");
       await expect(row).toContainText("claude-haiku-5-5");
       await expect(row).toContainText("2 tools");
-      // The uploaded picture, not the initials.
-      await expect(row.getByTestId("bot-avatar").locator("img")).toBeVisible();
+      // The sprite it picked.
+      await expect(
+        row.getByTestId("bot-avatar").getByTestId("bot-sprite"),
+      ).toHaveAttribute("data-sprite", "hoot");
       await page.screenshot({
         path: test.info().outputPath("bots-settings-light.png"),
       });

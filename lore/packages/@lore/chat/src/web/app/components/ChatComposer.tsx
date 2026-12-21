@@ -24,9 +24,9 @@ export interface ChatMentionCandidate {
   label: string;
   agent?: boolean;
   /**
-   * A project agent's picture (#Q4198); the built-in `@lore` has none.
+   * The agent's pixel sprite (#Q5811).
    */
-  avatarId?: string;
+  sprite?: string;
   builtin?: boolean;
 }
 
@@ -224,8 +224,8 @@ const ChatComposer = (props: ChatComposerProps) => {
                   icon: (
                     <BotAvatar
                       name={candidate.label}
-                      avatarId={candidate.avatarId}
-                      builtin={candidate.builtin}
+                      sprite={candidate.sprite}
+                      builtin={candidate.builtin ? candidate.handle : undefined}
                       className="size-4 rounded-[4px]"
                     />
                   ),

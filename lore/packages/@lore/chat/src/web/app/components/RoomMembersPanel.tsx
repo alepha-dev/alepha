@@ -288,7 +288,7 @@ const RoomMembersPanel = (props: RoomMembersPanelProps) => {
                             <BotCard
                               name={name}
                               handle={agent.handle}
-                              avatarId={agent.avatarId}
+                              sprite={agent.sprite}
                               builtin={!agent.agentId}
                               agent={matchedAgent}
                               side="left"
@@ -297,8 +297,10 @@ const RoomMembersPanel = (props: RoomMembersPanelProps) => {
                             >
                               <BotAvatar
                                 name={name}
-                                avatarId={agent.avatarId}
-                                builtin={!agent.agentId}
+                                sprite={agent.sprite}
+                                builtin={
+                                  agent.agentId ? undefined : agent.handle
+                                }
                                 className="size-6 rounded-md"
                               />
                               <span className="min-w-0 truncate">{name}</span>

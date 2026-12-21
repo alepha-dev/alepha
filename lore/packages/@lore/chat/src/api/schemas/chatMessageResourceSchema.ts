@@ -22,11 +22,12 @@ export const chatMessageResourceSchema = z.object({
    */
   agentId: z.uuid().optional(),
   /**
-   * That agent's current name and picture (#Q4198), read from its row by
-   * `agentId`: a renamed or deleted agent's past answers show them too.
+   * That agent's current name and sprite (#Q4198, #Q5811), read from its
+   * row by `agentId`: a renamed or deleted agent's past answers show them
+   * too.
    */
   agentName: z.text().optional(),
-  agentAvatarId: z.uuid().optional(),
+  agentSprite: z.text().optional(),
   body: z.text({ size: "rich" }),
   /**
    * The key its author's composer sent it with (#Q5199), so the tab that

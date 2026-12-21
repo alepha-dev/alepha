@@ -341,10 +341,8 @@ const BotsSettingsPage = () => {
               >
                 <BotAvatar
                   name={agent.name}
-                  avatarId={agent.avatarId}
+                  sprite={agent.sprite}
                   builtin={agent.builtin ? agent.handle : undefined}
-                  icon={agent.icon}
-                  tone={agent.tone}
                 />
                 <div className="flex min-w-0 flex-col">
                   <div className="flex items-center gap-1.5">

@@ -13,26 +13,12 @@ export const BUILTIN_BOT_MODES = ["interactive", "job"] as const;
 export type BuiltinBotMode = (typeof BUILTIN_BOT_MODES)[number];
 
 /**
- * The colour of a built-in bot's icon tile. `muted` is `@job`'s grey tile.
- */
-export const BUILTIN_BOT_TONES = [
-  "muted",
-  "blue",
-  "green",
-  "amber",
-  "violet",
-  "rose",
-] as const;
-
-export type BuiltinBotTone = (typeof BUILTIN_BOT_TONES)[number];
-
-/**
  * A built-in bot as a module declares it on `BuiltinBotRegistry`, and as
  * the bot list answers it to the web: browser-safe, no function.
  *
  * - `handle` is what a message or a prompt names, reserved in every project.
- * - `icon` is a kebab-case lucide icon name (`square-terminal`), which the
- *   web draws on a tile of `tone`; `@lore` is drawn as Lore's logo instead.
+ * - `sprite` names the pixel sprite it is drawn with (#Q5811), one of
+ *   `BotSprites.BUILTIN` in `@lore/chat` (`lore`, `job`, `review`, ...).
  * - `needs` gates it like a built-in prompt's: a project without the
  *   capability (and option) neither lists nor runs it. A `job`-mode bot
  *   needs `prompts` too, which it need not name. `repository` also asks
@@ -43,8 +29,7 @@ export type BuiltinBotTone = (typeof BUILTIN_BOT_TONES)[number];
 export const builtinBotSchema = z.object({
   handle: z.text({ maxLength: 32 }),
   name: z.text({ maxLength: 60 }),
-  icon: z.text({ maxLength: 40 }),
-  tone: z.enum(BUILTIN_BOT_TONES).optional(),
+  sprite: z.text({ maxLength: 32 }),
   mode: z.enum(BUILTIN_BOT_MODES),
   needs: z
     .object({

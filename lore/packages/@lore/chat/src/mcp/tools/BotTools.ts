@@ -9,11 +9,12 @@ import {
   BOT_SOURCES,
   type BotResource,
 } from "../../api/schemas/botResourceSchema.ts";
+import { BotSprites } from "../../schemas/BotSprites.ts";
 
 /**
  * A project's bots from an agent (#E170, #Q4200): list, read, create, edit
- * and delete them, and reset a built-in to its defaults (#E240). Each pairs with a `lore bot ...` command, which also
- * uploads a bot's avatar: MCP carries no file.
+ * and delete them, and reset a built-in to its defaults (#E240). Each pairs with a `lore bot ...`
+ * command.
  *
  * They call `BotController`'s actions, so its gates are theirs: reading is
  * `project:read`, writing `bot:manage`.
@@ -45,7 +46,7 @@ export class BotTools {
     agent_account: z.text().optional(),
     model: z.text().optional(),
     source: z.enum(BOT_SOURCES).optional(),
-    avatar: z.boolean(),
+    sprite: z.text(),
     tools: z.array(z.text()).optional(),
     pre_prompt: z.text({ size: "rich" }).optional(),
   });
@@ -104,8 +105,7 @@ export class BotTools {
   });
 
   bot_create = $tool({
-    description:
-      "Create a bot in the project (needs bot:manage): a handle members mention (2 to 32 lowercase letters, digits or dashes, not `lore`, not a member's), a display name, its pre-prompt (Markdown: what it does and how it answers, added after Lore's own instructions; every chat reader can read it, so keep secrets out), optional host (Agent host slug or id; omit for the project default), optional agent_account (account name or id; omit for the project default), optional model id (omit for the agent's default), optional source (`read` for read-only repository access at ./src, or `none`; defaults to `read` when the project has a git repository, else `none`; never `write`), and optionally the tools it uses (`tools`; none means every tool the member may be offered). An avatar is uploaded with `lore bot create --avatar <image>`: MCP carries no file.",
+    description: `Create a bot in the project (needs bot:manage): a handle members mention (2 to 32 lowercase letters, digits or dashes, not \`lore\`, not a member's), a display name, its pre-prompt (Markdown: what it does and how it answers, added after Lore's own instructions; every chat reader can read it, so keep secrets out), optional host (Agent host slug or id; omit for the project default), optional agent_account (account name or id; omit for the project default), optional model id (omit for the agent's default), optional source (\`read\` for read-only repository access at ./src, or \`none\`; defaults to \`read\` when the project has a git repository, else \`none\`; never \`write\`), and optionally the tools it uses (\`tools\`; none means every tool the member may be offered). Optional sprite: the gallery sprite it is drawn with (${BotSprites.NAMES.join(", ")}); omit and one is picked from the handle.`,
     title: "Create a bot",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
@@ -138,6 +138,12 @@ export class BotTools {
           .array(z.string())
           .describe(`${BotTools.TOOLS} Omit for every tool.`)
           .optional(),
+        sprite: z
+          .string()
+          .describe(
+            "A gallery sprite's name; omit for one picked from the handle.",
+          )
+          .optional(),
         ...this.projectParams,
       }),
       result: this.botSchema,
@@ -161,6 +167,7 @@ export class BotTools {
             ...(params.model ? { model: params.model } : {}),
             ...(params.source ? { source: params.source } : {}),
             ...(params.tools ? { tools: params.tools } : {}),
+            ...(params.sprite ? { sprite: params.sprite } : {}),
           },
         }),
       );
@@ -168,8 +175,7 @@ export class BotTools {
   });
 
   bot_update = $tool({
-    description:
-      "Edit a bot by its handle (needs bot:manage): only the fields given change. A built-in (`lore`, `job`, ...) keeps its handle, name and icon: editing it stores the project's override of its host, agent account, model, playbook (`pre_prompt`) and tools, which bot_reset deletes. `new_handle` renames what members mention; `host`, `agent_account`, or `model` set to an empty string goes back to the default; `source` is `read` or `none`; `tools` REPLACES the tools it declares, and an empty list goes back to every tool the member may be offered. The avatar changes with `lore bot update --avatar <image>` or `--no-avatar`.",
+    description: `Edit a bot by its handle (needs bot:manage): only the fields given change. A built-in (\`lore\`, \`job\`, ...) keeps its handle, name and sprite: editing it stores the project's override of its host, agent account, model, playbook (\`pre_prompt\`) and tools, which bot_reset deletes. \`new_handle\` renames what members mention; \`host\`, \`agent_account\`, or \`model\` set to an empty string goes back to the default; \`source\` is \`read\` or \`none\`; \`tools\` REPLACES the tools it declares, and an empty list goes back to every tool the member may be offered. \`sprite\` picks another gallery sprite (${BotSprites.NAMES.join(", ")}).`,
     title: "Edit a bot",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
@@ -205,6 +211,10 @@ export class BotTools {
             `${BotTools.TOOLS} REPLACES the whole list: pass every tool it should keep, or [] for every tool.`,
           )
           .optional(),
+        sprite: z
+          .string()
+          .describe("Another gallery sprite's name.")
+          .optional(),
         ...this.projectParams,
       }),
       result: this.botSchema,
@@ -235,6 +245,7 @@ export class BotTools {
               : {}),
             ...(params.source !== undefined ? { source: params.source } : {}),
             ...(params.tools !== undefined ? { tools: params.tools } : {}),
+            ...(params.sprite !== undefined ? { sprite: params.sprite } : {}),
           },
         }),
       );
@@ -243,7 +254,7 @@ export class BotTools {
 
   bot_delete = $tool({
     description:
-      "Delete a bot by its handle (needs bot:manage). Its past answers keep showing with its name and avatar, and its handle is free for another bot. A built-in is never deleted: bot_reset puts it back to its defaults.",
+      "Delete a bot by its handle (needs bot:manage). Its past answers keep showing with its name and sprite, and its handle is free for another bot. A built-in is never deleted: bot_reset puts it back to its defaults.",
     title: "Delete a bot",
     annotations: { readOnlyHint: false, destructiveHint: true },
     schema: {
@@ -293,7 +304,7 @@ export class BotTools {
       ...(bot.agentAccountName ? { agent_account: bot.agentAccountName } : {}),
       ...(bot.model ? { model: bot.model } : {}),
       ...(bot.source ? { source: bot.source } : {}),
-      avatar: !!bot.avatarId,
+      sprite: bot.sprite,
       ...(bot.tools?.length ? { tools: bot.tools } : {}),
       ...(bot.prePrompt !== undefined ? { pre_prompt: bot.prePrompt } : {}),
     };

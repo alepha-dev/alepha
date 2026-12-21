@@ -53,6 +53,7 @@ const CUSTOM_BOT: BotResource = {
   handle: "reviewer",
   name: "Reviewer",
   builtin: false,
+  sprite: "inky",
   model: "claude-sonnet-4",
   agentAccountName: "team-claude",
   source: "read",
@@ -65,6 +66,7 @@ const BUILTIN_LORE: BotResource = {
   handle: "lore",
   name: "Lore",
   builtin: true,
+  sprite: "lore",
   source: "read",
 };
 

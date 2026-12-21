@@ -21,6 +21,7 @@ import { $repository } from "alepha/orm";
 import { SecurityProvider, type UserAccountToken } from "alepha/security";
 import { BadRequestError, ConflictError } from "alepha/server";
 
+import { BotSprites } from "../../schemas/BotSprites.ts";
 import { type Bot, bots } from "../entities/bots.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
@@ -413,8 +414,8 @@ export class ChatHostSessions {
       const decorateFreshAnswer = (msg: ChatMessage): ChatMessageResource =>
         messageService.toResource(msg, {
           ...(target.agent ? { agentName: target.agent.name } : {}),
-          ...(target.agent?.avatar
-            ? { agentAvatarId: target.agent.avatar }
+          ...(target.agent
+            ? { agentSprite: BotSprites.ofRow(target.agent) }
             : {}),
           mentions: [],
           reactions: [],

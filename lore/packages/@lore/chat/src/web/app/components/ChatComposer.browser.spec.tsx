@@ -104,7 +104,7 @@ describe("ChatComposer", () => {
     expect(options()).toEqual(["grace"]);
   });
 
-  it("lists a project's agent with its initials and its name, and inserts its handle", async ({
+  it("lists a project's agent with its sprite and its name, and inserts its handle", async ({
     expect,
   }) => {
     const input = await mount();
@@ -113,9 +113,7 @@ describe("ChatComposer", () => {
     expect(options()).toEqual(["jarvis"]);
     const option = screen.getByRole("option");
     expect(option.textContent).toContain("Jarvis");
-    expect(
-      option.querySelector("[data-testid='bot-initials']")?.textContent,
-    ).toBe("JA");
+    expect(option.querySelector("[data-testid='bot-sprite']")).toBeTruthy();
     // The built-in keeps its bot and its hint.
     type(input, "@lor");
     expect(screen.getByRole("option").textContent).toContain("Prompt the bot");

@@ -98,23 +98,7 @@ export class ChatLifecycle {
       await this.messages.deleteMany({ roomId: { inArray: roomIds } });
     }
     await this.rooms.deleteMany({ projectId: { eq: projectId } });
-    // The project's agents (#E170), deleted ones included, and their
-    // pictures.
-    const agents = await this.agents.findMany(
-      {
-        where: { projectId: { eq: projectId } },
-        columns: ["avatar"],
-      },
-      { force: true },
-    );
-    const avatars = agents.flatMap((it) => (it.avatar ? [it.avatar] : []));
-    if (avatars.length > 0) {
-      await this.database.afterCommit(async () => {
-        await this.files.deleteFiles(avatars, {
-          bucket: ChatBuckets.AGENT_AVATAR_BUCKET,
-        });
-      });
-    }
+    // The project's agents (#E170), deleted ones included.
     await this.agents.deleteMany(
       { projectId: { eq: projectId } },
       { force: true },

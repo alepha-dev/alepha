@@ -976,13 +976,11 @@ const AgentsSidebar = () => {
             >
               <BotAvatar
                 name={agentName}
-                avatarId={selectedAgent?.avatarId}
+                sprite={selectedAgent?.sprite}
                 builtin={
                   selectedAgent?.builtin ??
                   (!selectedAgent ? "lore" : undefined)
                 }
-                icon={selectedAgent?.icon}
-                tone={selectedAgent?.tone}
                 className="size-5 rounded-[5px]"
               />
               <span className="truncate text-sm font-medium">{agentName}</span>

@@ -26,6 +26,7 @@ import {
   TooManyRequestsError,
 } from "alepha/server";
 
+import { BotSprites } from "../../schemas/BotSprites.ts";
 import { bots } from "../entities/bots.ts";
 import { chatMentions } from "../entities/chatMentions.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
@@ -802,7 +803,7 @@ export class ChatMessageService {
         ? this.agents.findMany(
             {
               where: { id: { inArray: agentIds } },
-              columns: ["id", "name", "avatar"],
+              columns: ["id", "name", "handle", "sprite"],
             },
             { force: true },
           )
@@ -824,7 +825,7 @@ export class ChatMessageService {
         : undefined;
       return this.toResource(message, {
         ...(agent ? { agentName: agent.name } : {}),
-        ...(agent?.avatar ? { agentAvatarId: agent.avatar } : {}),
+        ...(agent ? { agentSprite: BotSprites.ofRow(agent) } : {}),
         mentions: mentions
           .filter((it) => it.messageId === message.id && it.userId)
           .map((it) => it.userId!),
@@ -854,7 +855,7 @@ export class ChatMessageService {
     message: ChatMessage,
     extras: Pick<
       ChatMessageResource,
-      "mentions" | "reactions" | "attachments" | "agentName" | "agentAvatarId"
+      "mentions" | "reactions" | "attachments" | "agentName" | "agentSprite"
     >,
   ): ChatMessageResource {
     return {
@@ -865,7 +866,7 @@ export class ChatMessageService {
       ...(message.agent ? { agent: message.agent } : {}),
       ...(message.agentId ? { agentId: message.agentId } : {}),
       ...(extras.agentName ? { agentName: extras.agentName } : {}),
-      ...(extras.agentAvatarId ? { agentAvatarId: extras.agentAvatarId } : {}),
+      ...(extras.agentSprite ? { agentSprite: extras.agentSprite } : {}),
       body: message.body,
       ...(message.idempotencyKey
         ? { idempotencyKey: message.idempotencyKey }

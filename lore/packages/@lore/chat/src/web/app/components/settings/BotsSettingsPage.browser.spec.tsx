@@ -38,6 +38,7 @@ const JARVIS: BotResource = {
   handle: "jarvis",
   name: "Jarvis",
   builtin: false,
+  sprite: "inky",
   hostSlug: "agent-1",
   agentAccountName: "claude-main",
   model: "claude-haiku-5-5",
@@ -51,7 +52,7 @@ const LORE: BotResource = {
   name: "Lore",
   builtin: true,
   mode: "interactive",
-  icon: "lore",
+  sprite: "lore",
   overridden: false,
   source: "none",
 };
@@ -61,8 +62,7 @@ const JOB: BotResource = {
   name: "Job",
   builtin: true,
   mode: "job",
-  icon: "square-terminal",
-  tone: "muted",
+  sprite: "job",
   overridden: true,
   model: "claude-haiku-5-5",
   prePrompt: "Be terse.",
@@ -80,28 +80,10 @@ class FakeLinkProvider extends LinkProvider {
   public updated: unknown[] = [];
   public deleted: string[] = [];
   public reset: string[] = [];
-  public uploaded: Array<{ bucket?: string; name: string }> = [];
-  public uploadIds: string[] = [];
 
   // matches the real client's own loose virtual-action shape
   override client(): any {
     return virtualClientFake({
-      uploadFile: async (config: {
-        body: { file: File };
-        query?: { bucket?: string };
-      }) => {
-        this.uploaded.push({
-          bucket: config.query?.bucket,
-          name: config.body.file.name,
-        });
-        const id = this.uploadIds.shift() ?? crypto.randomUUID();
-        return {
-          id,
-          name: config.body.file.name,
-          mimeType: config.body.file.type,
-          size: config.body.file.size,
-        };
-      },
       listBots: async () => ({
         items: FakeLinkProvider.items,
         enabled: FakeLinkProvider.enabled,
@@ -487,80 +469,49 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     });
   });
 
-  it("uploads, previews, replaces, and removes a square avatar in BotDialog (#Q5503)", async ({
+  it("picks a bot's sprite from the 15-sprite grid in BotDialog (#Q5811)", async ({
     expect,
   }) => {
-    const existingAvatarId = crypto.randomUUID();
-    const uploadedAvatarId = crypto.randomUUID();
-    const droppedAvatarId = crypto.randomUUID();
-    FakeLinkProvider.items = [
-      LORE,
-      {
-        ...JARVIS,
-        avatarId: existingAvatarId,
-      },
-    ];
     const fake = await mount();
-    fake.uploadIds = [uploadedAvatarId, droppedAvatarId];
 
-    const editButton = screen.queryByTestId("bot-edit");
-    if (editButton) {
-      fireEvent.click(editButton);
-    } else {
-      const row = screen
-        .getAllByTestId("bot-row")
-        .find((it) => it.getAttribute("data-handle") === "jarvis")!
-        .closest("tr")!;
-      fireEvent.click(
-        row.querySelector('button[aria-label="Open row actions"]')!,
+    const items = await openRowMenu("jarvis");
+    fireEvent.click(items.find((it) => it.textContent?.includes("Edit"))!);
+
+    const picker = await screen.findByTestId("bot-sprite-picker");
+    const options = within(picker).getAllByRole("radio");
+    expect(options).toHaveLength(15);
+    // Its current sprite is the one picked.
+    const checked = () =>
+      options
+        .filter((it) => it.getAttribute("aria-checked") === "true")
+        .map((it) => it.getAttribute("aria-label"));
+    expect(checked()).toEqual(["inky"]);
+    // No upload is offered any more.
+    expect(screen.queryByTestId("bot-avatar-input")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("bot-sprite-option-quack"));
+    expect(checked()).toEqual(["quack"]);
+    // One tab stop, the picked sprite; the arrows move the pick, a row at a
+    // time up and down.
+    expect(
+      options.filter((it) => it.tabIndex === 0).map((it) => it.ariaLabel),
+    ).toEqual(["quack"]);
+    const press = (key: string) =>
+      fireEvent.keyDown(
+        options.find((it) => it.getAttribute("aria-checked") === "true")!,
+        { key },
       );
-      const items = await waitFor(() => {
-        const found = [...document.querySelectorAll('[role="menuitem"]')];
-        expect(found.length).toBeGreaterThan(0);
-        return found;
-      });
-      fireEvent.click(items.find((it) => it.textContent?.includes("Edit"))!);
-    }
-
-    // Existing avatar renders full-bleed inside the square box.
-    const box = await screen.findByTestId("bot-avatar-box");
-    expect(box.className).toContain("aspect-square");
-    const initialImg = screen.getByTestId(
-      "bot-avatar-preview",
-    ) as HTMLImageElement;
-    expect(initialImg.getAttribute("src")).toBe(
-      `/api/files/${existingAvatarId}`,
-    );
-
-    // Upload a replacement image via file input.
-    const input = screen.getByTestId("bot-avatar-input") as HTMLInputElement;
-    const png = new File(["png-bytes"], "bot.png", { type: "image/png" });
-    fireEvent.change(input, { target: { files: [png] } });
-
-    await waitFor(() => expect(fake.uploaded).toHaveLength(1));
-    expect(fake.uploaded[0]).toEqual({
-      bucket: "chat-agent-avatars",
-      name: "bot.png",
-    });
-
-    // Drop another image to replace via drag-and-drop.
-    const dropped = new File(["jpg-bytes"], "bot2.jpg", {
-      type: "image/jpeg",
-    });
-    fireEvent.drop(box, { dataTransfer: { files: [dropped] } });
-    await waitFor(() => expect(fake.uploaded).toHaveLength(2));
-    expect(fake.uploaded[1]).toEqual({
-      bucket: "chat-agent-avatars",
-      name: "bot2.jpg",
-    });
-
-    // Remove the avatar and save -> submits `avatar: null`.
-    fireEvent.click(screen.getByTestId("bot-avatar-remove"));
-    expect(screen.queryByTestId("bot-avatar-preview")).toBeNull();
+    press("ArrowRight");
+    expect(checked()).toEqual(["kit"]);
+    press("ArrowUp");
+    expect(checked()).toEqual(["hop"]);
+    press("ArrowDown");
+    press("ArrowLeft");
+    expect(checked()).toEqual(["quack"]);
 
     fireEvent.click(screen.getByTestId("bot-save"));
     await waitFor(() => expect(fake.updated).toHaveLength(1));
-    expect((fake.updated[0] as Record<string, unknown>).avatar).toBeNull();
+    expect((fake.updated[0] as Record<string, unknown>).sprite).toBe("quack");
   });
 
   it("asks before deleting, saying past answers stay and the handle is freed", async ({
@@ -597,9 +548,9 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     fireEvent.click(items.find((it) => it.textContent === "Edit")!);
     const dialog = await screen.findByTestId("bot-dialog");
     await waitFor(() =>
-      expect(within(dialog).getByTestId("bot-builtin-icon")).toBeTruthy(),
+      expect(within(dialog).getByTestId("bot-builtin-sprite")).toBeTruthy(),
     );
-    expect(within(dialog).queryByTestId("bot-avatar-field")).toBeNull();
+    expect(within(dialog).queryByTestId("bot-sprite-field")).toBeNull();
     // A job bot's source is its prompts'.
     expect(within(dialog).queryByTestId("bot-source")).toBeNull();
     const handle = within(within(dialog).getByTestId("bot-handle")).getByRole(

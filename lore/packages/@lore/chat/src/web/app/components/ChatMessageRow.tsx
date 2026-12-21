@@ -224,7 +224,7 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
             <BotCard
               name={message.agentName ?? props.author}
               handle={props.botAgent?.handle ?? message.agent}
-              avatarId={message.agentAvatarId}
+              sprite={message.agentSprite}
               builtin={!message.agentId}
               agent={props.botAgent}
               iconOnly
@@ -233,8 +233,8 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
             >
               <BotAvatar
                 name={message.agentName ?? props.author}
-                avatarId={message.agentAvatarId}
-                builtin={!message.agentId}
+                sprite={message.agentSprite}
+                builtin={message.agentId ? undefined : message.agent}
               />
             </BotCard>
           ) : (
@@ -285,7 +285,7 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
               <BotCard
                 name={message.agentName ?? props.author}
                 handle={props.botAgent?.handle ?? message.agent}
-                avatarId={message.agentAvatarId}
+                sprite={message.agentSprite}
                 builtin={!message.agentId}
                 agent={props.botAgent}
                 triggerClassName="text-sm font-semibold hover:underline"

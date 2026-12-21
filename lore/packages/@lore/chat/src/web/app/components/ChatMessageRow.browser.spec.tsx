@@ -45,7 +45,7 @@ const answer = (
 
 /**
  * A project agent's answer in the room (#E170, #Q4198): its name, its
- * picture or its initials, and the agent badge, read from the agent's row,
+ * pixel sprite (#Q5811), and the agent badge, read from the agent's row,
  * so a renamed or deleted agent's past answers still show who it was.
  */
 describe("ChatMessageRow, an agent's answer", () => {
@@ -107,7 +107,7 @@ describe("ChatMessageRow, an agent's answer", () => {
     );
   };
 
-  it("shows the agent's name, its initials and the robot mark", async ({
+  it("shows the agent's name, its sprite and the robot mark", async ({
     expect,
   }) => {
     await mount(answer(), "Jarvis");
@@ -117,15 +117,16 @@ describe("ChatMessageRow, an agent's answer", () => {
     const mark = screen.getByRole("img", { name: "Bot" });
     expect(mark.getAttribute("title")).toBe("Bot");
     expect(screen.queryByText("agent")).toBeNull();
-    expect(screen.getByTestId("bot-initials").textContent).toBe("JA");
+    expect(screen.getByTestId("bot-sprite")).toBeTruthy();
+    expect(screen.getByTestId("bot-avatar").querySelector("img")).toBeNull();
   });
 
-  it("draws the agent's picture when it has one", async ({ expect }) => {
-    const avatar = crypto.randomUUID();
-    await mount(answer({ agentAvatarId: avatar }), "Jarvis");
+  it("draws the sprite the agent picked (#Q5811)", async ({ expect }) => {
+    await mount(answer({ agentSprite: "hoot" }), "Jarvis");
 
-    const image = screen.getByTestId("bot-avatar").querySelector("img");
-    expect(image?.getAttribute("src")).toContain(avatar);
+    expect(screen.getByTestId("bot-sprite").getAttribute("data-sprite")).toBe(
+      "hoot",
+    );
   });
 
   it("keeps a deleted agent's name and picture on its past answers", async ({
@@ -135,10 +136,10 @@ describe("ChatMessageRow, an agent's answer", () => {
     await mount(answer({ agentName: "Old Jarvis" }), "Old Jarvis");
 
     expect(screen.getByText("Old Jarvis")).toBeTruthy();
-    expect(screen.getByTestId("bot-initials").textContent).toBe("OJ");
+    expect(screen.getByTestId("bot-sprite")).toBeTruthy();
   });
 
-  it("draws the built-in agent with the default LoreLogo instead of canvas (#Q5621)", async ({
+  it("draws the built-in agent with its own sprite (#Q5811)", async ({
     expect,
   }) => {
     await mount(
@@ -147,15 +148,12 @@ describe("ChatMessageRow, an agent's answer", () => {
     );
 
     expect(screen.getByText("Lore")).toBeTruthy();
-    expect(screen.queryByTestId("bot-initials")).toBeNull();
     const avatar = screen.getByTestId("bot-avatar");
-    expect(avatar.hasAttribute("data-builtin")).toBe(true);
-    expect(avatar.querySelector("canvas")).toBeNull();
-    const imgs = Array.from(avatar.querySelectorAll("img"));
-    expect(imgs.map((img) => img.getAttribute("src"))).toEqual([
-      "/logo-512x512-light.png",
-      "/logo-512x512.png",
-    ]);
+    expect(avatar.getAttribute("data-builtin")).toBe("lore");
+    expect(avatar.querySelector("img")).toBeNull();
+    expect(screen.getByTestId("bot-sprite").getAttribute("data-sprite")).toBe(
+      "lore",
+    );
   });
 
   it("renders a mention of an agent as a mention chip", async ({ expect }) => {

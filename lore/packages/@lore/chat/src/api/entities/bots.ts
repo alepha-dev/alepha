@@ -8,8 +8,8 @@ import { $entity, db } from "alepha/orm";
  * answered by the same engine as `@lore`, with the mentioner's rights.
  *
  * ⚠️ Deleting one is a soft delete: `deletedAt` set and `handle` cleared, so
- * the handle is free again while the row and its avatar stay, and the
- * answers it gave still render with its name and avatar. Two deleted agents
+ * the handle is free again while the row stays, and the answers it gave
+ * still render with its name and sprite. Two deleted agents
  * of a project both have a null handle, and nulls are distinct in a unique
  * index on SQLite and Postgres alike: no partial index is needed.
  *
@@ -39,10 +39,12 @@ export const bots = $entity({
      */
     name: z.text({ minLength: 1, maxLength: 60 }),
     /**
-     * An image in the `chat-agent-avatars` bucket, or none: the page draws
-     * initials on a colour.
+     * The gallery sprite it is drawn with (#Q5811), a name of
+     * `BotSprites.GALLERY`. Set on create (picked, or hashed from the
+     * handle); a built-in's row leaves it unread, the registry names the
+     * built-in's own. Nullable with no default: plain `ADD COLUMN`.
      */
-    avatar: z.uuid().optional(),
+    sprite: z.text({ maxLength: 32 }).optional(),
     /**
      * The persona and its playbook, Markdown, appended after the base
      * system prompt of every run.

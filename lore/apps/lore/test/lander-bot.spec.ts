@@ -104,7 +104,7 @@ describe("@lander built-in bot", () => {
     expect(registry.get("lander")).toMatchObject({
       handle: "lander",
       name: "Lander",
-      icon: "git-merge",
+      sprite: "lander",
       mode: "job",
       needs: { capability: "prompts", repository: true },
     });

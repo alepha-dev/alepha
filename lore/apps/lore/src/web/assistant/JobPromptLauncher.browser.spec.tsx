@@ -338,7 +338,7 @@ describe("JobPromptLauncher (#Q5655)", () => {
         name: "Reviewer",
         builtin: "reviewer",
         mode: "job",
-        icon: "eye",
+        sprite: "review",
       },
     });
     await waitFor(() =>

@@ -1,0 +1,51 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "630c1e04-616a-4dcc-a1b7-8ba35ed0c752",
+  "prevIds": ["8ffe65bc-4986-49b4-acbe-eba8fcf9795f"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "bots", "sprite"],
+      "writes": [
+        "s|col|public.bots.sprite",
+        "n|col|public.bots.sprite",
+        "e|col|public.bots.sprite"
+      ],
+      "reads": ["n|tbl|public.bots", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "bots", "avatar"],
+      "writes": [
+        "s|col|public.bots.avatar",
+        "n|col|public.bots.avatar",
+        "e|col|public.bots.avatar"
+      ],
+      "reads": ["n|tbl|public.bots", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "bots",
+        "name": "sprite",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"bots\",\"avatar\"]"
+    }
+  ]
+}

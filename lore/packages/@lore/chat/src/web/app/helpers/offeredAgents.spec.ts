@@ -3,18 +3,18 @@ import { describe, it } from "vitest";
 import { offeredAgents } from "./offeredAgents.ts";
 
 const items = [
-  { id: "lore", handle: "lore", name: "Lore", builtin: true },
+  { id: "lore", handle: "lore", name: "Lore", builtin: true, sprite: "lore" },
   {
     id: crypto.randomUUID(),
     handle: "jarvis",
     name: "Jarvis",
     builtin: false,
-    avatarId: crypto.randomUUID(),
+    sprite: "hoot",
   },
 ];
 
 describe("offeredAgents", () => {
-  it("offers lore then the project's agents, with their pictures", ({
+  it("offers lore then the project's agents, with their sprites", ({
     expect,
   }) => {
     const offered = offeredAgents({ items, enabled: true });
@@ -24,7 +24,7 @@ describe("offeredAgents", () => {
     expect(offered[1]).toMatchObject({
       builtin: false,
       label: "Jarvis",
-      avatarId: items[1]!.avatarId,
+      sprite: "hoot",
     });
   });
 

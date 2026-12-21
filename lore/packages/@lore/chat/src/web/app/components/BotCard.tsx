@@ -27,9 +27,9 @@ export interface BotCardProps {
    */
   handle?: string;
   /**
-   * Uploaded avatar file id, when set.
+   * Its pixel sprite (#Q5811), when known without `agent`.
    */
-  avatarId?: string;
+  sprite?: string;
   /**
    * True for the built-in `@lore` bot.
    */
@@ -71,7 +71,7 @@ const BotCard = (props: BotCardProps) => {
   const name = agent?.name ?? props.name;
   const handle =
     agent?.handle ?? props.handle ?? (builtin ? "lore" : undefined);
-  const avatarId = agent?.avatarId ?? props.avatarId;
+  const sprite = agent?.sprite ?? props.sprite;
   const accountLabel = agent?.agentAccountName ?? agent?.agent;
   const sourceLabel =
     agent?.source === "read"
@@ -122,8 +122,8 @@ const BotCard = (props: BotCardProps) => {
         <div className="flex items-start gap-3 p-3.5">
           <BotAvatar
             name={name}
-            avatarId={avatarId}
-            builtin={builtin}
+            sprite={sprite}
+            builtin={builtin ? (handle ?? true) : undefined}
             className="size-11"
           />
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">

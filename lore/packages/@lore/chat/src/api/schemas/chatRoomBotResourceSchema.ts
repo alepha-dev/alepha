@@ -18,9 +18,9 @@ export const chatRoomBotResourceSchema = z.object({
    */
   name: z.text().optional(),
   /**
-   * A project agent's picture, a file of the `chat-agent-avatars` bucket.
+   * A project agent's sprite (#Q5811); the page draws `@lore`'s itself.
    */
-  avatarId: z.text().optional(),
+  sprite: z.text().optional(),
 });
 
 export type ChatRoomBotResource = Infer<typeof chatRoomBotResourceSchema>;

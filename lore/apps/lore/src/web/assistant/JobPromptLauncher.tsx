@@ -156,8 +156,6 @@ const JobPromptLauncher = (props: JobPromptLauncherProps) => {
             <BotAvatar
               name={botName}
               builtin={props.bot?.builtin ?? botHandle}
-              icon={props.bot?.icon}
-              tone={props.bot?.tone}
               className="size-12 rounded-xl"
             />
             <div className="space-y-1">

@@ -38,7 +38,7 @@ const BotDialogEditForm = (props: BotDialogEditFormProps) => {
       handle: props.agent.handle,
       name: props.agent.name,
       prePrompt: props.agent.prePrompt ?? "",
-      avatar: props.agent.avatarId ?? null,
+      ...(builtin ? {} : { sprite: props.agent.sprite }),
       host: props.agent.hostSlug ?? props.agent.hostId ?? null,
       agentAccount: initialAccountValue,
       model: props.agent.model ?? null,

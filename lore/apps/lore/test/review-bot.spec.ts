@@ -71,14 +71,14 @@ describe("@review built-in bot", () => {
       { user: w.owner },
     );
 
-  it("is registered by Plan as a job-mode bot with its icon and playbook, listed while Prompts is on", async ({
+  it("is registered by Plan as a job-mode bot with its sprite and playbook, listed while Prompts is on", async ({
     expect,
   }) => {
     const registry = w.alepha.inject(BuiltinBotRegistry);
     expect(registry.get("review")).toMatchObject({
       handle: "review",
       name: "Review",
-      icon: "search-check",
+      sprite: "review",
       mode: "job",
       needs: { capability: "prompts" },
     });
@@ -94,7 +94,7 @@ describe("@review built-in bot", () => {
       id: "review",
       builtin: true,
       mode: "job",
-      icon: "search-check",
+      sprite: "review",
       overridden: false,
     });
 

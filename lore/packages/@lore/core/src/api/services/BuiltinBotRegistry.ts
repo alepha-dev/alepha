@@ -92,14 +92,13 @@ export class BuiltinBotRegistry {
     this.register({
       handle: BuiltinBotRegistry.LORE,
       name: "Lore",
-      icon: "lore",
+      sprite: "lore",
       mode: "interactive",
     });
     this.register({
       handle: BuiltinBotRegistry.JOB,
       name: "Job",
-      icon: "square-terminal",
-      tone: "muted",
+      sprite: "job",
       mode: "job",
       needs: { capability: "prompts" },
     });

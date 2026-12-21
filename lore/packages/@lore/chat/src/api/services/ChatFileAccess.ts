@@ -3,7 +3,6 @@ import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 import { NotFoundError } from "alepha/server";
 
-import { bots } from "../entities/bots.ts";
 import { chatMessages } from "../entities/chatMessages.ts";
 import { ChatBuckets } from "./ChatBuckets.ts";
 import { ChatRoomService } from "./ChatRoomService.ts";
@@ -19,26 +18,8 @@ import { ChatRoomService } from "./ChatRoomService.ts";
 export class ChatFileAccess {
   protected readonly messages = $repository(chatMessages);
   protected readonly rooms = $inject(ChatRoomService);
-  protected readonly agents = $repository(bots);
 
   constructor() {
-    // A bot's picture (#E170): any member of the project, a deleted bot's
-    // too, since its past answers still show it. Bots are not Chat's
-    // (#Q5697), so it is `project:read`, not `chat:read`.
-    $inject(FileAccessRegistry).register(
-      ChatBuckets.AGENT_AVATAR_BUCKET,
-      async (fileId) => {
-        const agent = await this.agents.findOne(
-          {
-            where: { avatar: { eq: fileId } },
-          },
-          { force: true },
-        );
-        return agent
-          ? { projectId: agent.projectId, permission: "project:read" }
-          : undefined;
-      },
-    );
     $inject(FileAccessRegistry).register(
       ChatBuckets.ATTACHMENT_BUCKET,
       async (fileId, reader) => {

@@ -1,5 +1,6 @@
 import { BotRunner, ChatRoomController } from "@lore/chat/api";
 import { BotTools, ChatTools } from "@lore/chat/mcp";
+import { BotSprites } from "@lore/chat/schemas";
 import {
   AgentAccountService,
   HostJobService,
@@ -165,7 +166,8 @@ describe("chat tools", () => {
     expect(created).toMatchObject({
       handle: "jarvis",
       model: "claude-haiku-5-5",
-      avatar: false,
+      // None picked: the one its handle hashes to (#Q5811).
+      sprite: BotSprites.fromSeed("jarvis"),
       tools: ["quest_list", "quest_get"],
     });
     // A name the assistant does not have is refused, and the refusal names

@@ -145,11 +145,7 @@ export default {
   "chat.bots.form.handleHint":
     "What a message mentions: lowercase letters, digits and dashes.",
   "chat.bots.form.name": "Name",
-  "chat.bots.form.avatar": "Avatar",
-  "chat.bots.form.avatarUpload": "Upload avatar",
-  "chat.bots.form.avatarReplace": "Replace avatar",
-  "chat.bots.form.avatarRemove": "Remove avatar",
-  "chat.bots.form.avatarTooBig": "$1 exceeds $2",
+  "chat.bots.form.sprite": "Sprite",
   "chat.bots.form.host": "Agent host",
   "chat.bots.form.hostHint":
     "The Agent host that runs this bot's sessions. Empty uses the project default.",
@@ -180,7 +176,7 @@ export default {
   "chat.bots.saved": "Bot saved",
   "chat.bots.deleteTitle": "Delete @$1?",
   "chat.bots.deleteDescription":
-    "Its past answers keep showing with its name and avatar, and its handle is free for another bot.",
+    "Its past answers keep showing with its name and sprite, and its handle is free for another bot.",
   "chat.bots.deleteConfirm": "Delete bot",
   "chat.bots.deleted": "Bot deleted",
   "chat.bots.reset": "Reset to defaults",

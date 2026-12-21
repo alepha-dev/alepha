@@ -75,15 +75,14 @@ describe("built-in bots", () => {
     w.alepha.inject(BuiltinBotRegistry).register({
       handle: "reviewer",
       name: "Reviewer",
-      icon: "eye",
-      tone: "blue",
+      sprite: "review",
       mode: "job",
       needs: { capability: "prompts" },
     });
     w.alepha.inject(BuiltinBotRegistry).register({
       handle: "chat-only",
       name: "Chat only",
-      icon: "bot",
+      sprite: "job",
       mode: "job",
       needs: { capability: "chat", option: "no-such-option" },
     });
@@ -106,7 +105,7 @@ describe("built-in bots", () => {
 
   const bots = () => w.alepha.inject(BotController);
 
-  it("lists usable built-ins with their mode and icon, and reserves every registered handle", async ({
+  it("lists usable built-ins with their mode and sprite, and reserves every registered handle", async ({
     expect,
   }) => {
     const page = await bots().listBots.run(
@@ -122,13 +121,12 @@ describe("built-in bots", () => {
     expect(builtins.find((it) => it.handle === "reviewer")).toMatchObject({
       id: "reviewer",
       mode: "job",
-      icon: "eye",
-      tone: "blue",
+      sprite: "review",
       overridden: false,
     });
     expect(builtins.find((it) => it.handle === "job")).toMatchObject({
       mode: "job",
-      icon: "square-terminal",
+      sprite: "job",
     });
 
     for (const handle of ["reviewer", "chat-only", "job", "lore"]) {

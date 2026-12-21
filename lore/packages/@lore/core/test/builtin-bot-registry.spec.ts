@@ -44,8 +44,7 @@ describe("BuiltinBotRegistry", () => {
     expect(registry.get("lore")?.mode).toBe("interactive");
     expect(registry.get("job")).toMatchObject({
       mode: "job",
-      icon: "square-terminal",
-      tone: "muted",
+      sprite: "job",
       needs: { capability: "prompts" },
     });
     expect(registry.isJobBot("job")).toBe(true);
@@ -56,7 +55,7 @@ describe("BuiltinBotRegistry", () => {
     registry.register({
       handle: "reviewer",
       name: "Reviewer",
-      icon: "eye",
+      sprite: "review",
       mode: "job",
     });
     expect(registry.handles()).toContain("reviewer");
@@ -69,7 +68,7 @@ describe("BuiltinBotRegistry", () => {
       registry.register({
         handle: "reviewer",
         name: "Again",
-        icon: "eye",
+        sprite: "review",
         mode: "job",
       }),
     ).toThrow(/twice/);
@@ -77,7 +76,7 @@ describe("BuiltinBotRegistry", () => {
       registry.register({
         handle: "Not A Handle",
         name: "Bad",
-        icon: "bot",
+        sprite: "job",
         mode: "job",
       }),
     ).toThrow(/handle/);
@@ -89,7 +88,7 @@ describe("BuiltinBotRegistry", () => {
     registry.register({
       handle: "reviewer",
       name: "Reviewer",
-      icon: "eye",
+      sprite: "review",
       mode: "job",
     });
     expect(registry.jobBotOf("reviewer")).toBe("reviewer");
@@ -104,7 +103,7 @@ describe("BuiltinBotRegistry", () => {
     registry.register({
       handle: "reviewer",
       name: "Reviewer",
-      icon: "eye",
+      sprite: "review",
       mode: "job",
       defaultPlaybook: "Review carefully.",
       defaultTools: ["quest_get"],

@@ -21,7 +21,6 @@ import {
   currentProjectAtom,
   DiscussionAttachments,
   InlineTypedReferences,
-  LoreLogo,
   sidePanelAtom,
 } from "@lore/core/web";
 import {
@@ -463,14 +462,12 @@ const AssistantPanel = () => {
     <BotAvatar
       name={title}
       builtin={jobAgent?.builtin ?? effectiveAgentId ?? "job"}
-      icon={jobAgent?.icon}
-      tone={jobAgent?.tone}
       className="size-6 rounded-[6px]"
     />
   ) : agent ? (
     <BotAvatar
       name={agent.name}
-      avatarId={agent.avatarId}
+      sprite={agent.sprite}
       className="size-6 rounded-[6px]"
     />
   ) : (
@@ -479,7 +476,7 @@ const AssistantPanel = () => {
       className="inline-flex size-6 shrink-0 items-center justify-center"
       data-testid="assistant-portrait"
     >
-      <LoreLogo className="size-full object-contain" />
+      <BotAvatar name={title} builtin="lore" className="size-full" />
     </span>
   );
 
@@ -489,7 +486,7 @@ const AssistantPanel = () => {
       portrait={
         <BotAvatar
           name={agent.name}
-          avatarId={agent.avatarId}
+          sprite={agent.sprite}
           className="size-16 rounded-xl text-xl"
         />
       }
@@ -501,7 +498,11 @@ const AssistantPanel = () => {
       testId="assistant-lore-welcome"
       portrait={
         <span className="flex" data-testid="assistant-listening">
-          <LoreLogo size={64} className="size-16 object-contain" />
+          <BotAvatar
+            name={tr("assistant.title")}
+            builtin="lore"
+            className="size-16"
+          />
         </span>
       }
       name={tr("assistant.title")}
@@ -728,12 +729,12 @@ const AssistantPanel = () => {
   const expandedPortrait = agent ? (
     <BotAvatar
       name={agent.name}
-      avatarId={agent.avatarId}
+      sprite={agent.sprite}
       className="size-14 rounded-xl text-lg"
     />
   ) : (
     <span className="flex" data-testid="assistant-listening">
-      <LoreLogo size={56} className="size-14 object-contain" />
+      <BotAvatar name={title} builtin="lore" className="size-14" />
     </span>
   );
 

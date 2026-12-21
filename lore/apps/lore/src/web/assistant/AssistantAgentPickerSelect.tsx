@@ -75,7 +75,7 @@ const AssistantAgentPickerSelect = (props: AssistantAgentPickerSelectProps) => {
           icon: (
             <BotAvatar
               name={agent.name}
-              avatarId={agent.avatarId}
+              sprite={agent.sprite}
               className="size-5 shrink-0 rounded-[5px]"
             />
           ),
@@ -88,8 +88,6 @@ const AssistantAgentPickerSelect = (props: AssistantAgentPickerSelectProps) => {
         <BotAvatar
           name={agent.name}
           builtin={agent.builtin ?? agent.id}
-          icon={agent.icon}
-          tone={agent.tone}
           className="size-5 shrink-0 rounded-[5px]"
         />
       ),

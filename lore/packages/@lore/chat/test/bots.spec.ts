@@ -16,6 +16,7 @@ import {
   ChatMessageController,
   ChatRoomController,
 } from "../src/api/index.ts";
+import { BotSprites } from "../src/schemas/BotSprites.ts";
 import { ChatRows, ChatTestKit, RecordingChatLive } from "./chatTestKit.ts";
 
 /**
@@ -113,7 +114,13 @@ describe("bots", () => {
   const create = (
     agents: BotController,
     user: { id: string; roles: string[] },
-    body: { handle: string; name?: string; prePrompt?: string; model?: string },
+    body: {
+      handle: string;
+      name?: string;
+      prePrompt?: string;
+      model?: string;
+      sprite?: string;
+    },
   ) =>
     agents.createBot.fetch(
       {
@@ -237,6 +244,54 @@ describe("bots", () => {
     ).toContain("member");
   });
 
+  it("gives a bot the sprite its handle hashes to, or the one it picks, and refuses any other (#Q5811)", async ({
+    expect,
+  }) => {
+    const { agents } = await boot();
+    const hashed = await create(agents, kit.owner, { handle: "jarvis" });
+    expect(hashed.data.sprite).toBe(BotSprites.fromSeed("jarvis"));
+    expect(BotSprites.isGallery(hashed.data.sprite)).toBe(true);
+
+    const picked = await create(agents, kit.owner, {
+      handle: "friday",
+      sprite: "quack",
+    });
+    expect(picked.data.sprite).toBe("quack");
+
+    const refusal = async (call: Promise<unknown>) => {
+      const error = await call.catch((it) => it);
+      expect(error).toBeInstanceOf(ValidationError);
+      return (error as ValidationError).data.issues?.[0];
+    };
+    // A built-in's sprite is not a project bot's to take, nor a made-up one.
+    for (const sprite of ["lore", "dragon"]) {
+      const issue = await refusal(
+        create(agents, kit.owner, { handle: `bot-${sprite}`, sprite }),
+      );
+      expect(issue?.path).toBe("/sprite");
+      expect(issue?.message).toContain(BotSprites.NAMES.join(", "));
+    }
+
+    const updated = await agents.updateBot.fetch(
+      {
+        params: { projectId: kit.projectId, botId: picked.data.id },
+        body: { sprite: "pip" },
+      },
+      { user: kit.owner },
+    );
+    expect(updated.data.sprite).toBe("pip");
+    const issue = await refusal(
+      agents.updateBot.fetch(
+        {
+          params: { projectId: kit.projectId, botId: picked.data.id },
+          body: { sprite: "job" },
+        },
+        { user: kit.owner },
+      ),
+    );
+    expect(issue?.path).toBe("/sprite");
+  });
+
   it("frees a deleted agent's handle and keeps its row for its past answers", async ({
     expect,
   }) => {
@@ -340,7 +395,12 @@ describe("bots", () => {
       { user: kit.member },
     );
     expect(panel.data.agents).toEqual([
-      { handle: "jarvis", agentId: jarvis.id, name: "J.A.R.V.I.S." },
+      {
+        handle: "jarvis",
+        agentId: jarvis.id,
+        name: "J.A.R.V.I.S.",
+        sprite: BotSprites.fromSeed("jarvis"),
+      },
     ]);
 
     // Another project's agent is plain text here.

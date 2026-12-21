@@ -24,9 +24,10 @@ import {
 } from "lucide-react";
 
 import type { BotResource } from "../../../../api/schemas/botResourceSchema.ts";
+import { BotSprites } from "../../../../schemas/BotSprites.ts";
 import BotAvatar from "../BotAvatar.tsx";
-import BotAvatarUpload from "./BotAvatarUpload.tsx";
 import BotDialogPrePromptEditor from "./BotDialogPrePromptEditor.tsx";
+import BotSpritePicker from "./BotSpritePicker.tsx";
 
 export interface BotDialogAgentFormProps {
   projectId: number;
@@ -35,7 +36,7 @@ export interface BotDialogAgentFormProps {
   input: Record<
     | "handle"
     | "name"
-    | "avatar"
+    | "sprite"
     | "host"
     | "agentAccount"
     | "model"
@@ -54,11 +55,11 @@ export interface BotDialogAgentFormProps {
   title: string | undefined;
   /**
    * The built-in being edited (#E240): its handle and name are read-only,
-   * it shows its icon instead of an avatar upload, and a job-mode one
+   * it shows its own sprite instead of the sprite picker, and a job-mode one
    * offers every agent (not only chat-capable ones) and no source, which
    * its prompts choose.
    */
-  builtin?: Pick<BotResource, "handle" | "name" | "mode" | "icon" | "tone">;
+  builtin?: Pick<BotResource, "handle" | "name" | "mode" | "sprite">;
   onClose: () => void;
 }
 
@@ -199,24 +200,28 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
           {props.builtin ? (
             <div
               className="flex shrink-0 flex-col items-center justify-center"
-              data-testid="bot-builtin-icon"
+              data-testid="bot-builtin-sprite"
             >
               <BotAvatar
                 name={props.builtin.name}
+                sprite={props.builtin.sprite}
                 builtin={props.builtin.handle}
-                icon={props.builtin.icon}
-                tone={props.builtin.tone}
                 className="size-16 rounded-xl"
               />
             </div>
           ) : (
             <div
               className="flex shrink-0 flex-col"
-              data-testid="bot-avatar-field"
+              data-testid="bot-sprite-field"
             >
-              <BotAvatarUpload
-                input={props.input.avatar}
-                label={tr("chat.bots.form.avatar")}
+              <BotSpritePicker
+                input={props.input.sprite}
+                label={tr("chat.bots.form.sprite")}
+                fallback={
+                  typeof values.handle === "string" && values.handle.trim()
+                    ? BotSprites.fromSeed(values.handle.trim().toLowerCase())
+                    : undefined
+                }
               />
             </div>
           )}

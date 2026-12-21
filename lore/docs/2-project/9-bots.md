@@ -37,7 +37,7 @@ capability or runs a host-signed-in runner such as Antigravity. The old addresse
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Handle**               | What a message mentions, `jarvis` for `@jarvis`: 2 to 32 lowercase letters, digits and dashes. It cannot be a built-in bot's (`lore`, `job`, `review`, `triage`, `lander`...), another bot's, or a member's handle.            |
 | **Name**                 | How the room shows it: Jarvis.                                                                                                                                                                                                 |
-| **Avatar**               | An image of up to 2 MB. Without one, the bot's initials are drawn on a colour.                                                                                                                                                 |
+| **Sprite**               | The pixel creature it is drawn with, picked from a gallery of 15. Without a pick, one is chosen from its handle.                                                                                                               |
 | **Agent host**           | Which Agent host runs this bot's sessions. Empty uses the project's default Agent host.                                                                                                                                        |
 | **Agent account**        | Which session-capable account (Claude Code or GitHub Copilot CLI) it uses, or a host-signed-in runner (such as Antigravity, signed in on the host with no Lore account). Empty uses the project's default chat-capable runner. |
 | **Model**                | The model it runs on. Empty uses the CLI's default model.                                                                                                                                                                      |
@@ -60,20 +60,20 @@ nobody creates or deletes them; each shows only while the project can use it.
   lists the prompts it runs: every prompt you wrote, and the built-in prompts
   that name no other bot. A run is a session every member who can read the
   project's machines sees; you steer it while it runs and reply to resume it
-  once it ended. It is drawn as a terminal on a grey tile.
+  once it ended. It has its own pixel sprite.
 
 - **`@review`** reviews what another session wrote: it runs **Review Epic**,
   in **Agents** mode, when the project has **Prompts** on. Its playbook starts
   each review from a fresh context, judges the change against its quest or
   epic, reports each bug with the input that shows it, and never grades its
-  own work. It is drawn as a magnifier with a check on a violet tile.
+  own work. It has its own pixel sprite.
 - **`@triage`** triages and briefs: it runs **Triage feedback and errors**,
   **Weekly status** and **Daily brief**, in **Agents** mode, when the project
   has **Plan** and **Prompts** on. Its playbook reads the incoming feedback
   and open errors, searches the existing quests and epics before filing
   anything, and files well-scoped quests with an area, a priority, a size and
   their dependencies. In a project without Plan, those prompts run as `@job`.
-  It is drawn as an inbox on an amber tile.
+  It has its own pixel sprite.
 - **`@lander`** lands work: every landing job (**Land**, started by Lore's
   lander, by **Land now** or from the prompt) is a `@lander` session in
   **Agents** mode, shown when the project has **Prompts** on and a connected
@@ -81,9 +81,9 @@ nobody creates or deletes them; each shows only while the project can use it.
   branch, resolves conflicts with the whole batch in view, verifies once,
   never moves the default branch past a red check, and says what it dropped
   and why. You steer it while it runs and reply to resume it like any `@job`
-  session. It is drawn as a merge on a green tile.
+  session. It has its own pixel sprite.
 
-Other built-in bots work like `@job`, each with its own prompts and icon, and
+Other built-in bots work like `@job`, each with its own prompts and sprite, and
 appear when the project has what they need. A job bot never answers a
 mention in a room, and the floating assistant never offers it: the agent
 picker lists the bots you talk to first, then the job bots.
@@ -93,7 +93,7 @@ picker lists the bots you talk to first, then the job bots.
 The pencil on a built-in bot's row edits how it runs in this project: its
 **Agent host**, **Agent account**, **Model**, **Tools** and playbook (the
 **Persona and playbook** field, which starts from Lore's own when the bot has
-one). Its handle, name and icon stay. The first save keeps the project's
+one). Its handle, name and sprite stay. The first save keeps the project's
 settings; until then the bot follows the project's defaults and Lore's. A
 changed bot shows a **changed** badge.
 
@@ -168,8 +168,8 @@ on the prompt's **Settings** tab (or pass `--no-chat-skill` in the CLI).
 
 ## Talking to a bot
 
-Type `@` in a room: the bots come first, each with its avatar. Mention one
-and it answers in the room under its own name and avatar, streaming live text
+Type `@` in a room: the bots come first, each with its sprite. Mention one
+and it answers in the room under its own name and sprite, streaming live text
 and a collapsible tool trace. A destructive call (a delete, changing a table's
 columns, disconnecting the repository...) pauses on a confirmation card that
 only you, who asked, can approve. One bot answers a message: the first
@@ -221,9 +221,9 @@ rules and the room context.
 
 ## Editing and deleting
 
-The pencil on a bot's row edits it; a new name or avatar shows on its past
+The pencil on a bot's row edits it; a new name or sprite shows on its past
 answers too. The bin deletes it after asking: its past answers keep showing
-with its name and avatar, and its handle is free for another bot. A built-in
+with its name and sprite, and its handle is free for another bot. A built-in
 bot has **Reset to defaults** instead (see
 [Changing a built-in bot](#changing-a-built-in-bot)).
 
@@ -248,13 +248,15 @@ See [Members](/lore/docs/project-members).
 bot's handle (`lore bot update lore --model ...`) changes it for the project,
 and `reset` puts it back to its defaults. The playbook comes
 from `--pre-prompt`: inline, `@playbook.md` for a file, or `@-` for stdin;
-`--avatar <image>` uploads an avatar and `--no-avatar` removes it. `--host`,
+`--sprite <name>` picks its sprite from the gallery (`inky`, `hoot`, `whisk`,
+`pinch`, `spore`, `goo`, `hop`, `echo`, `prick`, `probe`, `quack`, `kit`,
+`drift`, `buzz`, `pip`). `--host`,
 `--agent-account`, `--model` and `--source read|none` choose where and how the
 bot runs. `--tool`, once per tool, sets the tools it uses: on an update it
 replaces the whole list, and `--tool '[]'` goes back to every allowed tool.
 
 ```bash
-lore bot create --handle jarvis --name Jarvis --source read --pre-prompt @jarvis.md --avatar jarvis.png
+lore bot create --handle jarvis --name Jarvis --source read --pre-prompt @jarvis.md --sprite hoot
 lore bot update jarvis --host my-machine --agent-account team-claude --tool quest_list --tool quest_get --tool folio_search
 ```
 
@@ -263,8 +265,7 @@ See the [CLI reference](/lore/docs/reference-cli).
 ## From an agent
 
 Over MCP, `bot_list`, `bot_get`, `bot_create`, `bot_update`, `bot_delete`
-and `bot_reset` do the same, the avatar aside,
-which only the command line uploads. `host`, `agent_account`, `model`, `source`
-and `tools` configure where the bot runs and which tools it uses. A message
+and `bot_reset` do the same. `sprite` picks a bot's sprite; `host`,
+`agent_account`, `model`, `source` and `tools` configure where the bot runs and which tools it uses. A message
 sent with `chat_message_send` that mentions a bot starts it, as from the
 page. See [MCP tools](/lore/docs/reference-mcp-tools).

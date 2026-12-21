@@ -18,6 +18,7 @@ import {
   NotFoundError,
 } from "alepha/server";
 
+import { BotSprites } from "../../schemas/BotSprites.ts";
 import { bots } from "../entities/bots.ts";
 import { chatMentions } from "../entities/chatMentions.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
@@ -771,7 +772,7 @@ export class ChatRoomService {
       ? await this.agents.findMany(
           {
             where: { id: { inArray: ids } },
-            columns: ["id", "name", "avatar"],
+            columns: ["id", "name", "handle", "sprite"],
           },
           { force: true },
         )
@@ -788,7 +789,7 @@ export class ChatRoomService {
         handle: row.agent!,
         ...(row.agentId ? { agentId: row.agentId } : {}),
         ...(agent ? { name: agent.name } : {}),
-        ...(agent?.avatar ? { avatarId: agent.avatar } : {}),
+        ...(agent ? { sprite: BotSprites.ofRow(agent) } : {}),
       });
     }
     return out.sort((a, b) =>

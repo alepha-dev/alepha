@@ -17,7 +17,6 @@ import {
   projects,
 } from "@lore/core/schemas";
 import { $inject, Alepha } from "alepha";
-import { FileService } from "alepha/api/files";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { McpServerProvider } from "alepha/mcp";
@@ -25,6 +24,7 @@ import { $repository, DbConflictError } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { NotFoundError, ValidationError } from "alepha/server";
 
+import { BotSprites } from "../../schemas/BotSprites.ts";
 import { type Bot, bots } from "../entities/bots.ts";
 import type {
   BotBody,
@@ -33,7 +33,6 @@ import type {
 } from "../schemas/botResourceSchema.ts";
 import { BotEngine } from "./BotEngine.ts";
 import { BotMemory } from "./BotMemory.ts";
-import { ChatBuckets } from "./ChatBuckets.ts";
 
 /**
  * A project's bots (#E170, #Q4196): create, read, edit and delete,
@@ -55,7 +54,7 @@ import { ChatBuckets } from "./ChatBuckets.ts";
  * first, gated by their `needs`, addressed by their handle. A project
  * customises one with a lazy override row (`bots.builtin`), created by its
  * first edit, as a built-in prompt's row is: its handle and name are the
- * registry's and never change, it has no avatar and is never deleted, and
+ * registry's and never change, as its sprite does, it is never deleted, and
  * {@link reset} hard-deletes it, back to the defaults.
  */
 export class BotService {
@@ -79,7 +78,6 @@ export class BotService {
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly agentAccounts = $inject(AgentAccountService);
   protected readonly roster = $inject(ProjectRoster);
-  protected readonly files = $inject(FileService);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly memory = $inject(BotMemory);
   protected readonly engine = $inject(BotEngine);
@@ -270,8 +268,7 @@ export class BotService {
       name: bot.name,
       builtin: true,
       mode: bot.mode,
-      icon: bot.icon,
-      ...(bot.tone ? { tone: bot.tone } : {}),
+      sprite: bot.sprite,
       ...(bot.needs ? { needs: bot.needs } : {}),
       overridden: !!row,
       ...(row?.hostId ? { hostId: row.hostId } : {}),
@@ -333,7 +330,10 @@ export class BotService {
   ): Promise<BotResource> {
     const handle = await this.assertHandle(projectId, body.handle);
     const tools = this.assertTools(body.tools ?? []);
-    if (body.avatar) await this.assertAvatar(body.avatar, user);
+    const sprite =
+      body.sprite === undefined
+        ? BotSprites.fromSeed(handle)
+        : this.assertSprite(body.sprite);
     const project = await this.projects.findOne({
       where: { id: { eq: projectId } },
     });
@@ -387,7 +387,7 @@ export class BotService {
       handle,
       name: body.name.trim(),
       prePrompt: body.prePrompt ?? "",
-      ...(body.avatar ? { avatar: body.avatar } : {}),
+      sprite,
       ...(host ? { hostId: host.id } : {}),
       ...(account ? { agentAccountId: account.id } : {}),
       ...(hostAgent ? { agent: hostAgent } : {}),
@@ -410,7 +410,7 @@ export class BotService {
   }
 
   /**
-   * Only the fields given change; `avatar`, `host`, `agentAccount` and
+   * Only the fields given change; `host`, `agentAccount` and
    * `model` set to `null` are cleared back to defaults, and an empty `tools`
    * goes back to every tool.
    */
@@ -608,22 +608,12 @@ export class BotService {
       const tools = this.assertTools(body.tools);
       patch.tools = tools.length ? tools : null;
     }
-    let replaced: string | undefined;
-    if (body.avatar !== undefined && body.avatar !== (agent.avatar ?? null)) {
-      if (body.avatar) await this.assertAvatar(body.avatar, user);
-      patch.avatar = body.avatar ?? null;
-      replaced = agent.avatar;
+    if (body.sprite !== undefined) {
+      patch.sprite = this.assertSprite(body.sprite);
     }
     const updated = Object.keys(patch).length
       ? await this.agents.updateById(agent.id, patch as never)
       : agent;
-    // The old picture is nobody's any more: no answer points at a file,
-    // they read the agent's current one.
-    if (replaced) {
-      await this.files.deleteFiles([replaced], {
-        bucket: ChatBuckets.AGENT_AVATAR_BUCKET,
-      });
-    }
     return this.get(projectId, updated.id);
   }
 
@@ -705,17 +695,17 @@ export class BotService {
     if (body.name !== undefined && body.name.trim() !== bot.name) {
       throw refuse("/name", `@${bot.handle} is built in: its name stays`);
     }
-    if (body.avatar) {
+    if (body.sprite !== undefined) {
       throw refuse(
-        "/avatar",
-        `@${bot.handle} is built in: it is drawn with its own icon`,
+        "/sprite",
+        `@${bot.handle} is built in: it is drawn with its own sprite`,
       );
     }
   }
 
   /**
-   * A soft delete: the handle is freed and the row and its avatar kept, so
-   * past answers still show the agent's name and picture. A built-in is
+   * A soft delete: the handle is freed and the row kept, so past answers
+   * still show the agent's name and sprite. A built-in is
    * never deleted (#E240): reset it to its defaults instead.
    */
   public async remove(projectId: number, agentId: string): Promise<void> {
@@ -759,9 +749,7 @@ export class BotService {
       handle: agent.handle ?? "",
       name: agent.name,
       builtin: false,
-      ...(agent.avatar
-        ? { avatarId: agent.avatar, avatarUrl: `/api/files/${agent.avatar}` }
-        : {}),
+      sprite: BotSprites.ofRow(agent),
       ...(agent.hostId ? { hostId: agent.hostId } : {}),
       ...(hostSlug ? { hostSlug } : {}),
       ...(agent.agentAccountId ? { agentAccountId: agent.agentAccountId } : {}),
@@ -1042,25 +1030,16 @@ export class BotService {
   }
 
   /**
-   * An avatar is an image its setter uploaded to the agent avatar bucket.
+   * A project bot's sprite is a name of the gallery (#Q5811): any other is
+   * refused with the list.
    */
-  protected async assertAvatar(
-    fileId: string,
-    user: UserAccountToken,
-  ): Promise<void> {
-    const found = await this.files.fileRepository.findOne({
-      where: {
-        id: { eq: fileId },
-        creator: { eq: user.id },
-        bucket: { eq: ChatBuckets.AGENT_AVATAR_BUCKET },
-      },
-    });
-    if (!found) {
-      const message = "Upload the avatar to chat-agent-avatars first";
-      throw new ValidationError(
-        { part: "body", issues: [{ path: "/avatar", message }] },
-        { message },
-      );
-    }
+  protected assertSprite(sprite: string): string {
+    const name = sprite.trim().toLowerCase();
+    if (BotSprites.isGallery(name)) return name;
+    const message = `No sprite is named '${sprite}': pick one of ${BotSprites.NAMES.join(", ")}`;
+    throw new ValidationError(
+      { part: "body", issues: [{ path: "/sprite", message }] },
+      { message },
+    );
   }
 }

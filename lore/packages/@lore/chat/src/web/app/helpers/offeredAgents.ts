@@ -18,6 +18,6 @@ export const offeredAgents = (
           label: agent.name,
           agent: true,
           builtin: agent.builtin,
-          ...(agent.avatarId ? { avatarId: agent.avatarId } : {}),
+          sprite: agent.sprite,
         }))
     : [];

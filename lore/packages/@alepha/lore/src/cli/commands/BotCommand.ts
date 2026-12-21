@@ -2,10 +2,8 @@ import type { BotController, BotResource } from "@lore/chat/api";
 import { $inject, AlephaError, z } from "alepha";
 import { $command } from "alepha/command";
 import { $client } from "alepha/server/links";
-import { FileSystemProvider } from "alepha/system";
 
 import { $projectFlag } from "../schemas/projectFlag.ts";
-import { AttachmentUploader } from "../services/AttachmentUploader.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
@@ -13,8 +11,7 @@ import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 /**
  * `lore bot` (#E170, #Q4200): a project's bots from a terminal or a script,
  * the pairs of the `bot_*` tools, `lore bot reset` for a built-in's
- * defaults (#E240) included. It also uploads a bot's avatar
- * (`--avatar`), which MCP cannot: MCP carries no file.
+ * defaults (#E240) included.
  */
 export class BotCommand {
   protected readonly client = $inject(LoreClientService);
@@ -26,8 +23,6 @@ export class BotCommand {
    * below it sees `undefined`.
    */
   protected readonly api = $client<BotController>(this.client.scope());
-  protected readonly uploader = $inject(AttachmentUploader);
-  protected readonly fs = $inject(FileSystemProvider);
 
   protected static readonly SOURCES = ["read", "none"] as const;
 
@@ -76,8 +71,11 @@ export class BotCommand {
         "A tool it uses, repeated for each: a run then sends those definitions alone. REPLACES the whole list; '[]' is every tool the member may be offered. lore bot list --output json names them.",
       )
       .optional(),
-    avatar: z
-      .text({ description: "An image to upload as its avatar, 2 MB at most." })
+    sprite: z
+      .text({
+        description:
+          "The gallery sprite it is drawn with: inky, hoot, whisk, pinch, spore, goo, hop, echo, prick, probe, quack, kit, drift, buzz or pip. Omitted on create, one is picked from the handle.",
+      })
       .optional(),
   };
 
@@ -152,7 +150,7 @@ export class BotCommand {
   public readonly create = $command({
     name: "create",
     description:
-      "Create a bot (needs bot:manage): its handle, name, playbook, model, tools and avatar",
+      "Create a bot (needs bot:manage): its handle, name, playbook, model, tools and sprite",
     use: [$projectFlag()],
     flags: z.object({
       handle: z.text({
@@ -163,11 +161,8 @@ export class BotCommand {
       name: z.text({ description: "The display name: Jarvis." }),
       ...LoreOutput.FLAGS,
     }),
-    handler: async ({ flags, print, root }) => {
+    handler: async ({ flags, print }) => {
       const { projectId } = await this.projects.named(flags.project);
-      const avatar = flags.avatar
-        ? await this.upload(projectId, root, flags.avatar)
-        : undefined;
       const bot = await this.api.createBot({
         params: { projectId },
         body: {
@@ -181,7 +176,7 @@ export class BotCommand {
           ...(flags.model ? { model: flags.model } : {}),
           ...(flags.source ? { source: flags.source } : {}),
           ...(flags.tool ? { tools: flags.tool } : {}),
-          ...(avatar ? { avatar } : {}),
+          ...(flags.sprite ? { sprite: flags.sprite } : {}),
         },
       });
       this.render.written(
@@ -201,22 +196,10 @@ export class BotCommand {
     flags: z.object({
       "new-handle": z.text({ description: "Its new handle." }).optional(),
       ...BotCommand.BOT_FLAGS,
-      "no-avatar": z
-        .boolean()
-        .describe("Remove its avatar: initials on a colour instead.")
-        .optional(),
       ...LoreOutput.FLAGS,
     }),
-    handler: async ({ args, flags, print, root }) => {
-      if (flags.avatar && flags["no-avatar"]) {
-        throw new AlephaError("Pass --avatar or --no-avatar, not both.");
-      }
+    handler: async ({ args, flags, print }) => {
       const { projectId, botId } = await this.resolveBot(args, flags.project);
-      const avatar = flags.avatar
-        ? await this.upload(projectId, root, flags.avatar)
-        : flags["no-avatar"]
-          ? null
-          : undefined;
       const bot = await this.api.updateBot({
         params: { projectId, botId },
         body: {
@@ -240,7 +223,7 @@ export class BotCommand {
             : {}),
           ...(flags.source !== undefined ? { source: flags.source } : {}),
           ...(flags.tool !== undefined ? { tools: flags.tool } : {}),
-          ...(avatar !== undefined ? { avatar } : {}),
+          ...(flags.sprite !== undefined ? { sprite: flags.sprite } : {}),
         },
       });
       this.render.written(
@@ -303,22 +286,10 @@ export class BotCommand {
       ...(bot.agentAccountName ? { agent_account: bot.agentAccountName } : {}),
       ...(bot.model ? { model: bot.model } : {}),
       ...(bot.source ? { source: bot.source } : {}),
-      avatar: !!bot.avatarId,
+      sprite: bot.sprite,
       ...(bot.tools?.length ? { tools: bot.tools } : {}),
       ...(bot.prePrompt !== undefined ? { pre_prompt: bot.prePrompt } : {}),
     };
-  }
-
-  protected async upload(
-    projectId: number,
-    root: string,
-    path: string,
-  ): Promise<string> {
-    const { fileId } = await this.uploader.pushBotAvatar({
-      projectId,
-      filePath: this.fs.resolve(root, path),
-    });
-    return fileId;
   }
 
   /**
