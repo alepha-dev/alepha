@@ -239,8 +239,10 @@ const RoomList = (props: RoomListProps) => {
         </>
       ) : (
         <>
+          {/* A gap under each header, so its + never touches the first row's
+              fill (#Q5911). */}
           <SidebarGroup>
-            <div className="flex h-7 items-center justify-between px-2">
+            <div className="mb-1 flex h-7 items-center justify-between px-2">
               <span className="text-muted-foreground text-xs font-medium">
                 {tr("chat.rooms.label")}
               </span>
@@ -260,7 +262,7 @@ const RoomList = (props: RoomListProps) => {
           </SidebarGroup>
           {showDirectGroup && (
             <SidebarGroup data-testid="chat-direct-group">
-              <div className="flex h-7 items-center justify-between px-2">
+              <div className="mb-1 flex h-7 items-center justify-between px-2">
                 <span className="text-muted-foreground text-xs font-medium">
                   {tr("chat.direct.label")}
                 </span>
