@@ -1,6 +1,7 @@
-import { AccountCreditService } from "@lore/core/api";
+import { AccountCreditService, JobKeyService } from "@lore/core/api";
 import { HOST_JOB_TERMINAL, projects } from "@lore/core/schemas";
-import { $inject } from "alepha";
+import { $inject, z } from "alepha";
+import { $job } from "alepha/api/jobs";
 import { users } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
@@ -20,6 +21,7 @@ import type { ChatSessionWakeResource } from "../schemas/chatSessionWakeResource
 import { ChatAgentEngine } from "./ChatAgentEngine.ts";
 import { ChatPersonalRoomService } from "./ChatPersonalRoomService.ts";
 import { ChatRoomService } from "./ChatRoomService.ts";
+import { JobSessionService } from "./JobSessionService.ts";
 
 /**
  * What a wake asks for, as the bot-facing tools give it.
@@ -37,6 +39,11 @@ export interface ChatSessionWakeRequest {
    * A timer's time, at least {@link ChatSessionWakes.MIN_DELAY_SECONDS} away.
    */
   wakeAt?: string;
+  /**
+   * A timer's delay from now, in place of `wakeAt` (#Q5805): measured from
+   * the same instant the guard reads, so a minute is never a second short.
+   */
+  delaySeconds?: number;
   event?: string;
   subjectKind?: string;
   subjectId?: string;
@@ -72,11 +79,18 @@ export type ChatSessionWakeOutcome =
  *   {@link MAX_CHAIN_HOURS} hours, with no member message between them;
  *   the member's next message starts a new chain.
  *
- * What fires a wake on time or on an event (a keyed `$job`, an event
- * listener) is the bot-facing tools' (`session_wake_in`, `session_wake_on`).
+ * A wake with a time (a timer, or any wake deferred) fires from a delayed
+ * `$job` keyed by the wake and its time ({@link timerJob}, #Q5805), and a
+ * sweep every minute ({@link sweepJob}) fires one whose job was lost; the
+ * atomic claim of {@link fire} makes the two fire it once. An event wake
+ * fires from its event listener (`session_wake_on`).
  */
 export class ChatSessionWakes {
   public static readonly MIN_DELAY_SECONDS = 60;
+  /**
+   * The longest timer `session_wake_in` sets: a day (#Q5805).
+   */
+  public static readonly MAX_TIMER_MINUTES = 1440;
   public static readonly MAX_CHAIN = 20;
   public static readonly MAX_CHAIN_HOURS = 24;
   /**
@@ -97,6 +111,163 @@ export class ChatSessionWakes {
   protected readonly engine = $inject(ChatAgentEngine);
   protected readonly credit = $inject(AccountCreditService);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly jobKeys = $inject(JobKeyService);
+  protected readonly jobSessions = $inject(JobSessionService);
+
+  /**
+   * Fires a wake at its time (#Q5805). Pushed once per wake and time, keyed
+   * by both ({@link timerKey}): a wake deferred to a later time is pushed
+   * again under its new key, and a replaced or cancelled one is cancelled by
+   * its key. A push the job missed is the sweep's.
+   */
+  public readonly timerJob = $job({
+    name: "chat.wake-session",
+    description: "Fires an Agents session's wake at its time.",
+    schema: z.object({ wakeId: z.uuid() }),
+    retention: { ok: { days: 2 }, error: { days: 14 } },
+    handler: async ({ payload }) => {
+      await this.fireAndArm(payload.wakeId);
+    },
+  });
+
+  /**
+   * The safety net (#Q5805): a pending wake whose time passed and whose
+   * delayed job was lost (a restart, a dropped timer) fires here, once.
+   */
+  public readonly sweepJob = $job({
+    name: "chat.sweep-wakes",
+    description:
+      "Fires the Agents session wakes whose time passed, every minute.",
+    cron: "* * * * *",
+    timeout: [50, "seconds"],
+    handler: async () => {
+      const fired = await this.sweep();
+      if (fired > 0)
+        this.log.info("Session wakes fired by the sweep", { fired });
+    },
+  });
+
+  /**
+   * Asks a timer wake of a session (#Q5805): `session_wake_in` and
+   * `lore session wake in`. The session is `roomId`, or the caller's own,
+   * read from its job key (a Lore or custom-bot session's room, a Job
+   * session's job). Answers the wake and how many chained wakes are left.
+   */
+  public async requestTimer(input: {
+    projectId: number;
+    user: UserAccountToken;
+    roomId?: string;
+    minutes: number;
+    note: string;
+  }): Promise<{ wake: ChatSessionWakeResource; wakesLeft: number }> {
+    const roomId = input.roomId ?? (await this.callerRoom(input.projectId));
+    if (!roomId) {
+      throw new BadRequestError(
+        "Name the session to wake by its room id: only a bot's own session is found from its key",
+      );
+    }
+    await this.personal.sessionRoom(input.projectId, roomId, input.user.id);
+    const wake = await this.request({
+      projectId: input.projectId,
+      roomId,
+      userId: input.user.id,
+      kind: "timer",
+      note: input.note,
+      delaySeconds: input.minutes * 60,
+    });
+    return {
+      wake: ChatSessionWakes.toResource(wake),
+      wakesLeft: Math.max(0, ChatSessionWakes.MAX_CHAIN - wake.chain),
+    };
+  }
+
+  /**
+   * The session the calling job key belongs to (#Q5805): a Lore or
+   * custom-bot session's room, else the Job session of the key's job.
+   * Undefined for a member's own session or API key.
+   */
+  public async callerRoom(projectId: number): Promise<string | undefined> {
+    const key = await this.jobKeys.current();
+    if (!key || key.projectId !== projectId) return undefined;
+    return key.chatRoomId ?? (await this.jobSessions.roomIdForJob(key.jobId));
+  }
+
+  /**
+   * Fires the pending wakes whose time passed (#Q5805). Answers how many
+   * fired.
+   */
+  public async sweep(): Promise<number> {
+    const due = await this.wakes.findMany({
+      where: {
+        pendingRoomId: { isNotNull: true },
+        wakeAt: { lte: this.dateTime.nowISOString() },
+      },
+      orderBy: [{ column: "wakeAt", direction: "asc" }],
+      limit: 100,
+    });
+    let fired = 0;
+    for (const wake of due) {
+      const done = await this.fireAndArm(wake.id);
+      if (done.outcome === "fired") fired++;
+    }
+    return fired;
+  }
+
+  /**
+   * {@link fire}, then a deferred wake's job pushed at its new time.
+   */
+  public async fireAndArm(wakeId: string): Promise<ChatSessionWakeOutcome> {
+    const done = await this.fire(wakeId);
+    if (done.outcome === "deferred") {
+      await this.arm(await this.wakes.getById(wakeId));
+    }
+    return done;
+  }
+
+  /**
+   * The delayed job's key: one per wake and time, since a key once used
+   * dedups every later push (the execution rows keep it).
+   */
+  public static timerKey(wake: Pick<ChatSessionWake, "id" | "wakeAt">): string {
+    return `wake:${wake.id}:${wake.wakeAt}`;
+  }
+
+  /**
+   * Pushes the delayed job of a pending wake with a time.
+   */
+  protected async arm(wake: ChatSessionWake): Promise<void> {
+    if (!wake.wakeAt || !wake.pendingRoomId) return;
+    await this.timerJob.push(
+      { wakeId: wake.id },
+      {
+        key: ChatSessionWakes.timerKey(wake),
+        scheduledAt: new Date(wake.wakeAt),
+      },
+    );
+  }
+
+  /**
+   * Cancels the delayed jobs of wakes that were just cancelled or replaced.
+   * Best effort: a job that still runs finds its wake gone.
+   */
+  protected async disarm(ids: ReadonlyArray<string | number>): Promise<void> {
+    if (ids.length === 0) return;
+    const rows = await this.wakes.findMany({
+      where: { id: { inArray: ids.map(String) } },
+      limit: ids.length,
+    });
+    for (const row of rows) {
+      if (!row.wakeAt) continue;
+      await this.timerJob
+        .cancelByKey(ChatSessionWakes.timerKey(row))
+        .catch((error) => {
+          this.log.warn("A session wake's job could not be cancelled", {
+            wakeId: row.id,
+            error,
+          });
+        });
+    }
+  }
 
   /**
    * Asks for a wake of the member's session, replacing its pending one.
@@ -111,9 +282,13 @@ export class ChatSessionWakes {
       throw new BadRequestError("A wake's note is at most 500 characters");
     }
     const now = this.dateTime.now();
+    const wakeAtISO =
+      input.delaySeconds !== undefined
+        ? now.add(input.delaySeconds, "second").toISOString()
+        : input.wakeAt;
     if (input.kind === "timer") {
-      if (!input.wakeAt) throw new BadRequestError("A timer needs its time");
-      const delay = this.dateTime.of(input.wakeAt).diff(now, "second");
+      if (!wakeAtISO) throw new BadRequestError("A timer needs its time");
+      const delay = this.dateTime.of(wakeAtISO).diff(now, "second");
       if (delay < ChatSessionWakes.MIN_DELAY_SECONDS) {
         throw new BadRequestError(
           `A wake is at least ${ChatSessionWakes.MIN_DELAY_SECONDS} seconds away: each one is a paid turn`,
@@ -135,7 +310,7 @@ export class ChatSessionWakes {
     }
 
     const chain = await this.nextChain(input.roomId);
-    const at = input.wakeAt ? this.dateTime.of(input.wakeAt) : now;
+    const at = wakeAtISO ? this.dateTime.of(wakeAtISO) : now;
     if (chain.chain > ChatSessionWakes.MAX_CHAIN) {
       throw new BadRequestError(
         `This session was woken ${ChatSessionWakes.MAX_CHAIN} times in a row with no message from its member: no more wakes until they write`,
@@ -151,16 +326,17 @@ export class ChatSessionWakes {
     }
 
     await this.cancelPending(input.roomId, "Replaced by a newer wake");
+    let created: ChatSessionWake;
     try {
-      return await this.wakes.create({
+      created = await this.wakes.create({
         projectId: input.projectId,
         roomId: input.roomId,
         pendingRoomId: input.roomId,
         userId: input.userId,
         kind: input.kind,
         note,
-        ...(input.wakeAt
-          ? { wakeAt: this.dateTime.of(input.wakeAt).toISOString() }
+        ...(wakeAtISO
+          ? { wakeAt: this.dateTime.of(wakeAtISO).toISOString() }
           : {}),
         ...(input.event ? { event: input.event } : {}),
         ...(input.subjectKind ? { subjectKind: input.subjectKind } : {}),
@@ -175,6 +351,8 @@ export class ChatSessionWakes {
         { cause: error },
       );
     }
+    await this.arm(created);
+    return created;
   }
 
   /**
@@ -242,6 +420,7 @@ export class ChatSessionWakes {
         cancelReason: reason.slice(0, 500),
       },
     );
+    await this.disarm(done);
     return done.length > 0;
   }
 
@@ -249,7 +428,7 @@ export class ChatSessionWakes {
    * Cancels a room's pending wake, if it has one.
    */
   public async cancelPending(roomId: string, reason: string): Promise<void> {
-    await this.wakes.updateMany(
+    const done = await this.wakes.updateMany(
       { pendingRoomId: { eq: roomId } },
       {
         pendingRoomId: null,
@@ -257,6 +436,7 @@ export class ChatSessionWakes {
         cancelReason: reason,
       },
     );
+    await this.disarm(done);
   }
 
   /**

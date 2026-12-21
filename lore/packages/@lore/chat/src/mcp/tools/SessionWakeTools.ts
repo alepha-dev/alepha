@@ -4,12 +4,12 @@ import { $tool } from "alepha/mcp";
 
 import { ChatAssistantController } from "../../api/controllers/ChatAssistantController.ts";
 import { chatSessionWakeResourceSchema } from "../../api/schemas/chatSessionWakeResourceSchema.ts";
+import { ChatSessionWakes } from "../../api/services/ChatSessionWakes.ts";
 
 /**
- * The wakes of an Agents session (#Q5803): the pending ones, and their
- * cancel. The twins of `lore session wake list` and `cancel`; the tools a
- * bot asks a wake with are the follow-ups' (`session_wake_in`,
- * `session_wake_on`).
+ * The wakes of an Agents session (#Q5803): the pending ones, their cancel,
+ * and a timer (`session_wake_in`, #Q5805). The twins of `lore session wake
+ * list`, `cancel` and `in`.
  */
 export class SessionWakeTools {
   protected readonly assistant = $inject(ChatAssistantController);
@@ -73,6 +73,56 @@ export class SessionWakeTools {
       );
       return this.assistant.cancelChatSessionWake({
         params: { projectId, wakeId: params.id },
+      });
+    },
+  });
+
+  session_wake_in = $tool({
+    title: "Wake this session in N minutes",
+    description:
+      "Sets a timer that wakes your Agents session in `minutes` (1 to 1440): Lore then starts a turn in it on the member's behalf, with your `note` as its message, so you can check again on what has no event (an outside CI run, a branch on a forge, 'look again in a while'). Replaces the session's pending wake: a session holds at most one. Each wake is a paid turn, and a session takes at most 20 in a row, or 24 hours, before its member writes again; the answer says how many are left. Nothing re-arms on its own: in the woken turn, call this again only if what you wait for has not happened yet, and stop once it has. When Lore has an event for it (a quest's status, a job's end), prefer session_wake_on. `room` names another session of yours; without it, the session is your own.",
+    annotations: { readOnlyHint: false, idempotentHint: false },
+    schema: {
+      params: z.object({
+        minutes: z
+          .integer()
+          .min(1)
+          .max(ChatSessionWakes.MAX_TIMER_MINUTES)
+          .describe("Minutes from now, 1 to 1440."),
+        note: z
+          .string()
+          .min(1)
+          .max(500)
+          .describe(
+            "What to do when woken: the woken turn reads it as its message.",
+          ),
+        room: z
+          .uuid()
+          .describe(
+            "The session's room id. Omitted, the session this call comes from.",
+          )
+          .optional(),
+        ...this.projectParams,
+      }),
+      result: z.object({
+        wake: chatSessionWakeResourceSchema,
+        wakesLeft: z
+          .integer()
+          .describe("Wakes left in a row before the member writes again."),
+      }),
+    },
+    handler: async ({ params }) => {
+      const projectId = await this.projectTools.resolveProjectId(
+        params.project,
+        params.project_name,
+      );
+      return this.assistant.wakeChatSessionIn({
+        params: { projectId },
+        body: {
+          minutes: params.minutes,
+          note: params.note,
+          ...(params.room ? { roomId: params.room } : {}),
+        },
       });
     },
   });

@@ -10,7 +10,7 @@ import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 
 /**
  * `lore session` (#Q5803): your Agents sessions' wakes, the twins of
- * `session_wake_list` and `session_wake_cancel`. A wake is a turn Lore
+ * `session_wake_list`, `session_wake_cancel` and `session_wake_in` (#Q5805). A wake is a turn Lore
  * starts in a session on your behalf, after a timer or on an event, as the
  * session's bot asked.
  */
@@ -86,10 +86,44 @@ export class SessionCommand {
     },
   });
 
+  public readonly in = $command({
+    name: "in",
+    description:
+      "Wake a session (its room id) in a number of minutes, replacing its pending wake: Lore starts a turn in it on your behalf, the note as its message",
+    args: z.text({
+      title: "room",
+      description: "The session's room id.",
+    }),
+    use: [$projectFlag()],
+    flags: z.object({
+      minutes: z
+        .integer()
+        .min(1)
+        .max(1440)
+        .describe("Minutes from now, 1 to 1440."),
+      note: z.text().describe("What the woken turn reads as its message."),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print }) => {
+      const { projectId } = await this.projects.named(flags.project);
+      const answer = await this.api.wakeChatSessionIn({
+        params: { projectId },
+        body: { roomId: args, minutes: flags.minutes, note: flags.note },
+      });
+      if (flags.output === "json") {
+        this.render.json(print, answer);
+        return;
+      }
+      print(
+        `Wakes at ${answer.wake.wakeAt ?? "?"} (${answer.wakesLeft} wakes left in a row)`,
+      );
+    },
+  });
+
   public readonly wake = $command({
     name: "wake",
-    description: "A session's pending wake: list, cancel",
-    children: [this.list, this.cancel],
+    description: "A session's pending wake: list, cancel, in",
+    children: [this.list, this.cancel, this.in],
     handler: async ({ help }) => {
       help();
     },
