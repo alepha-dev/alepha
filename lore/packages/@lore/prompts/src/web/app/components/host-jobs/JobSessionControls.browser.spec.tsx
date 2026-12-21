@@ -182,6 +182,43 @@ describe("JobSessionActions, JobSessionOperationalSection & ProjectJobRedirect (
     );
   });
 
+  it("draws Move to… as an icon-only minimal button with its label as a tooltip, and opens the same menu (#Q5813)", async ({
+    expect,
+  }) => {
+    currentJob = makeJob({
+      status: "queued",
+      startedAt: undefined,
+      endedAt: undefined,
+    });
+    const { alepha: app } = await boot();
+
+    render(
+      <AlephaContext.Provider value={app}>
+        <DialogProvider>
+          <JobSessionActions
+            job={currentJob}
+            projectId={7}
+            projectSlug="acme"
+          />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+
+    const trigger = await screen.findByTestId("job-move");
+    expect(trigger.getAttribute("aria-label")).toBe("Move to…");
+    expect(trigger.textContent?.trim()).toBe("");
+    expect(trigger.querySelector("svg")).toBeTruthy();
+
+    fireEvent.focus(trigger);
+    fireEvent.mouseEnter(trigger);
+    fireEvent.pointerEnter(trigger);
+    await waitFor(() => expect(screen.getAllByText("Move to…")).toBeTruthy());
+
+    fireEvent.click(trigger);
+    expect(await screen.findByTestId("job-move-menu")).toBeTruthy();
+    expect(await screen.findByTestId("job-move-none")).toBeTruthy();
+  });
+
   it("renders operational rail controls (AgentJobStepper, exit code) inside JobSessionOperationalSection", async ({
     expect,
   }) => {

@@ -6,6 +6,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   useToast,
 } from "@alepha/ui";
 import type {
@@ -21,7 +24,11 @@ import { laneOf, tiedToMachine } from "./jobLane.ts";
 
 export interface JobMoveMenuProps {
   job: HostJobResource;
-  /** The button's size: `lg` in the job page's toolbar, `sm` in the panel. */
+  /**
+   * The labelled button's size, `sm` in a card. Without it the trigger is
+   * an icon-only minimal button with a "Move to…" tooltip, as the job's
+   * top bar draws its controls (#Q5813).
+   */
   size?: "sm" | "lg";
   className?: string;
   /** Once moved: a refetch of the job. */
@@ -35,6 +42,9 @@ export interface JobMoveMenuProps {
  * its queue. Shown only while the job is queued, and never on a job tied to
  * its machine; the server refuses a target that cannot run it, with the
  * reason, and a job that started meanwhile.
+ *
+ * In the job's top bar the trigger is the ⇄ icon alone, named and
+ * tooltipped "Move to…" (#Q5813); a card that sizes it keeps the label.
  */
 const JobMoveMenu = (props: JobMoveMenuProps) => {
   const { tr } = useI18n();
@@ -91,23 +101,49 @@ const JobMoveMenu = (props: JobMoveMenuProps) => {
       : state;
   };
 
+  const label = tr("jobs.move");
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            type="button"
-            variant="outlined"
-            size={props.size ?? "lg"}
-            loading={move.loading}
-            className={props.className}
-            data-testid="job-move"
-          />
-        }
-      >
-        <ArrowRightLeft className="size-4" />
-        {tr("jobs.move")}
-      </DropdownMenuTrigger>
+      {props.size ? (
+        <DropdownMenuTrigger
+          render={
+            <Button
+              type="button"
+              variant="outlined"
+              size={props.size}
+              loading={move.loading}
+              className={props.className}
+              data-testid="job-move"
+            />
+          }
+        >
+          <ArrowRightLeft className="size-4" />
+          {label}
+        </DropdownMenuTrigger>
+      ) : (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="minimal"
+                    size="icon-sm"
+                    loading={move.loading}
+                    aria-label={label}
+                    className={props.className}
+                    data-testid="job-move"
+                  />
+                }
+              />
+            }
+          >
+            <ArrowRightLeft className="size-4" />
+          </TooltipTrigger>
+          <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+      )}
       <DropdownMenuContent align="end" data-testid="job-move-menu">
         <DropdownMenuGroup>
           <DropdownMenuLabel>{tr("jobs.move.label")}</DropdownMenuLabel>
