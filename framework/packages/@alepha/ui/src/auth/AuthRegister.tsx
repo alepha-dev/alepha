@@ -450,6 +450,7 @@ export const AuthRegister = (props: AuthRegisterProps) => {
                     message={props.message}
                     lockedEmail={props.lockedEmail}
                     loginHref={`${props.loginPath ?? "/auth/login"}${realmQuery}`}
+                    redirect={redirect}
                     onSignedIn={() => signedUp()}
                     onChallenge={setChallenge}
                   />

@@ -54,6 +54,11 @@ export interface AuthLoginCodeProps {
    */
   onProfileStep?: (shown: boolean) => void;
   /**
+   * Told when the step moves past its email field (the code is sent) or
+   * back to it, so a page can hide what belongs to the email field only.
+   */
+  onCodeSent?: (sent: boolean) => void;
+  /**
    * Called once the code has been accepted and the session exists.
    */
   onSignedIn: () => void | Promise<void>;
@@ -104,6 +109,11 @@ export const AuthLoginCode = (props: AuthLoginCodeProps) => {
   // more before creating one: the profile step.
   const [profile, setProfile] = useState<ProfileRequired>();
   const captchaRef = useRef<TurnstileWidgetHandle | null>(null);
+
+  const onCodeSent = props.onCodeSent;
+  useEffect(() => {
+    onCodeSent?.(sentTo !== undefined);
+  }, [sentTo, onCodeSent]);
 
   // One tick a second while a resend has to wait.
   useEffect(() => {

@@ -198,6 +198,37 @@ describe("AuthRegister - a realm with the email code", () => {
     expect(screen.queryByText("Add a passkey")).toBeNull();
   });
 
+  it("offers the realm's OAuth providers under the email, until the code is sent", async () => {
+    const config = realmConfig(["code"]);
+    config.authenticationMethods.push(
+      { type: "OIDC", name: "google" } as never,
+      { type: "OAUTH2", name: "github" } as never,
+    );
+    await mount(<AuthRegister realmConfig={config} />);
+
+    expect(screen.getByText("OR")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /Continue with Google/ }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /Continue with Github/ }),
+    ).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/^Email/), {
+      target: { value: "ada@example.test" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(codeField()).toBeTruthy());
+    expect(screen.queryByText("OR")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Continue with/ })).toBeNull();
+  });
+
+  it("shows no OR divider on a realm with no OAuth provider", async () => {
+    await mount(<AuthRegister realmConfig={realmConfig(["code"])} />);
+    expect(screen.queryByText("OR")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Continue with/ })).toBeNull();
+  });
+
   it("asks a required username after the code, with no Skip, and says a taken one", async () => {
     SignUpReactAuth.profile = {
       email: "ada@example.test",
