@@ -6,8 +6,14 @@ import { type ReactNode, useState } from "react";
 import { type DocProduct, trees } from "../../config/docs.ts";
 import IconAction from "../shared/IconAction.tsx";
 import DocsTree from "./DocsTree.tsx";
+import { SIDEBAR_DEFAULT, SIDEBAR_WIDTH_VAR } from "./sidebarWidth.ts";
 
 interface SidebarProps {
+  /**
+   * The width in pixels, once known. Until then the sidebar takes the width
+   * the head's boot script stored in a CSS variable, so the prerendered page
+   * already paints at the reader's width.
+   */
   width?: number;
   isMobileDrawer?: boolean;
   /** The pane's resize handle, a `PaneResizer` on its right edge. */
@@ -51,7 +57,9 @@ const DOC_PRODUCTS: Array<{
 ];
 
 const Sidebar = (props: SidebarProps) => {
-  const { width = 280, isMobileDrawer = false } = props;
+  const { isMobileDrawer = false } = props;
+  const width =
+    props.width ?? `var(${SIDEBAR_WIDTH_VAR}, ${SIDEBAR_DEFAULT}px)`;
   const router = useRouter();
   const state = useRouterState();
   const currentProduct = productOf(state.url?.pathname ?? "");

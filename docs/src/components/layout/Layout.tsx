@@ -16,31 +16,16 @@ import CommandPalette from "./CommandPalette.tsx";
 import EcosystemHeader from "./EcosystemHeader.tsx";
 import KeyboardShortcutsHelp from "./KeyboardShortcutsHelp.tsx";
 import Sidebar from "./Sidebar.tsx";
+import {
+  getInitialSidebarWidth,
+  SIDEBAR_DEFAULT,
+  SIDEBAR_MAX,
+  SIDEBAR_MIN,
+  SIDEBAR_WIDTH_KEY,
+} from "./sidebarWidth.ts";
 import StatusBar from "./StatusBar.tsx";
 
 import styles from "./Layout.module.css";
-
-// =============================================================================
-// SIDEBAR RESIZER
-// =============================================================================
-
-const SIDEBAR_MIN = 200;
-const SIDEBAR_MAX = 500;
-const SIDEBAR_DEFAULT = 280;
-const SIDEBAR_WIDTH_KEY = "alepha-docs-sidebar-width";
-
-const getInitialSidebarWidth = (): number => {
-  if (typeof window !== "undefined") {
-    const stored = localStorage.getItem(SIDEBAR_WIDTH_KEY);
-    if (stored) {
-      const width = Number.parseInt(stored, 10);
-      if (width >= SIDEBAR_MIN && width <= SIDEBAR_MAX) {
-        return width;
-      }
-    }
-  }
-  return SIDEBAR_DEFAULT;
-};
 
 // =============================================================================
 // LAYOUT
@@ -75,7 +60,9 @@ const LayoutContent = () => {
   const hasSidebar = layer?.route?.sidebar === true && !layer?.error;
   const [focusMode, setFocusMode] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
-  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT);
+  // `undefined` until mount: the sidebar is then drawn from the width the
+  // head's boot script put in a CSS variable (`sidebarWidth.ts`).
+  const [sidebarWidth, setSidebarWidth] = useState<number>();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const lastKeyRef = useRef<string>("");
@@ -299,7 +286,7 @@ const LayoutContent = () => {
               resizer={
                 <PaneResizer
                   label="Resize sidebar"
-                  width={sidebarWidth}
+                  width={sidebarWidth ?? SIDEBAR_DEFAULT}
                   minWidth={SIDEBAR_MIN}
                   maxWidth={SIDEBAR_MAX}
                   defaultWidth={SIDEBAR_DEFAULT}

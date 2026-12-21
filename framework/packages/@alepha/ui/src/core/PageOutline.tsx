@@ -64,11 +64,27 @@ const scrollToEntry = (target: HTMLElement, behavior?: ScrollBehavior) => {
   }
 };
 
+/**
+ * One entry of a {@link PageOutline} rail: the `id` it links to, its label,
+ * and its nesting level (1 to 3).
+ */
+export interface PageOutlineEntry {
+  id: string;
+  label: string;
+  level?: number;
+}
+
 interface OutlineItem {
   id: string;
   label: string;
   level: number;
 }
+
+const toItem = (entry: PageOutlineEntry): OutlineItem => ({
+  id: entry.id,
+  label: entry.label,
+  level: Math.min(3, Math.max(1, entry.level ?? 1)),
+});
 
 /** The indent of a nested entry, one step per level below the first. */
 const levelIndent: Record<number, string> = {
@@ -97,6 +113,21 @@ export interface PageOutlineProps {
    */
   contentClassName?: string;
 
+  /**
+   * The entries the page already knows it has, for its first render.
+   *
+   * The rail is otherwise read from the DOM after mount, so a server-rendered
+   * page paints without it and its content narrows once it appears: a layout
+   * shift on every load. A page whose sections are known up front (a Markdown
+   * page, whose headings are in its HTML) passes them here, and the rail is
+   * in the first paint. The DOM still has the last word once mounted.
+   *
+   * Read once, at mount: a later change to it is ignored, since the DOM is
+   * read from then on. A page that swaps its content in place gives the
+   * outline a `key` to start it again.
+   */
+  entries?: PageOutlineEntry[];
+
   className?: string;
 }
 
@@ -115,6 +146,8 @@ export interface PageOutlineProps {
  * renders conditionally (a credential that does not exist yet, a block the
  * reader has no rank for) appears and disappears from the rail on its own.
  * Fewer than two entries draw no rail: a single section needs no index.
+ * Since the DOM is only read once mounted, a server-rendered page passes the
+ * entries it knows of as `entries`, or its rail appears after the first paint.
  *
  * ## Deep links
  *
@@ -128,7 +161,9 @@ export interface PageOutlineProps {
  */
 export const PageOutline = (props: PageOutlineProps) => {
   const contentRef = useRef<HTMLDivElement>(null);
-  const [items, setItems] = useState<OutlineItem[]>([]);
+  const [items, setItems] = useState<OutlineItem[]>(() =>
+    (props.entries ?? []).map(toItem),
+  );
   const [activeId, setActiveId] = useState<string>();
   // While a click's smooth scroll runs, the spy would walk the highlight
   // through every section in between; hold it on the clicked entry instead.
@@ -295,18 +330,16 @@ export const PageOutline = (props: PageOutlineProps) => {
       className={cn("@container w-full", props.className)}
     >
       <div className="mx-auto flex w-full justify-center gap-8">
-        <div
-          ref={contentRef}
-          className={cn("min-w-0 flex-1", props.contentClassName)}
-        >
-          {props.children}
-        </div>
+        {/* The rail comes FIRST in the document and is drawn last (`order`).
+            A browser paints a long page before it has parsed all of it: a
+            rail written after the content arrived after the content's first
+            paint, and the content moved aside to make room for it. */}
         {showRail ? (
           <nav
             aria-label={
               typeof props.title === "string" ? props.title : "On this page"
             }
-            className="hidden w-48 shrink-0 @5xl:block"
+            className="order-last hidden w-48 shrink-0 @5xl:block"
           >
             <div className="sticky top-4 flex flex-col gap-2 py-4">
               <span className="text-muted-foreground text-xs">
@@ -339,6 +372,12 @@ export const PageOutline = (props: PageOutlineProps) => {
             </div>
           </nav>
         ) : null}
+        <div
+          ref={contentRef}
+          className={cn("min-w-0 flex-1", props.contentClassName)}
+        >
+          {props.children}
+        </div>
       </div>
     </div>
   );

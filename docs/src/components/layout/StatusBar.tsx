@@ -44,21 +44,23 @@ const StatusBar = () => {
         <span style={{ color: "var(--color-border)" }}>│</span>
 
         <span>{currentPage.startsWith("/bay/docs") ? "Go" : "TypeScript"}</span>
-      </div>
 
-      {/* Right side */}
-      <div className="ml-auto flex items-center gap-4">
-        <span>
-          <ClientOnly>
+        {/* Client-only text sits at the END of the left group, where growing
+            after hydration moves nothing: in the right-aligned group it pushed
+            every item before it to the left, a layout shift on each load. */}
+        <ClientOnly>
+          <span style={{ color: "var(--color-border)" }}>│</span>
+          <span>
             built{" "}
             {l(alepha.meta.build.date?.split("T")[0] || "", {
               date: "fromNow",
             })}
-          </ClientOnly>
-        </span>
+          </span>
+        </ClientOnly>
+      </div>
 
-        <span style={{ color: "var(--color-border)" }}>│</span>
-
+      {/* Right side */}
+      <div className="ml-auto flex items-center gap-4">
         <span>UTF-8</span>
 
         <span style={{ color: "var(--color-border)" }}>│</span>
@@ -79,7 +81,12 @@ const StatusBar = () => {
           │
         </span>
 
-        <span className="hidden-mobile">
+        {/* Room for `00:00:00` before the clock mounts, so the right-aligned
+            group does not move when it does. */}
+        <span
+          className="hidden-mobile"
+          style={{ display: "inline-block", minWidth: "8ch" }}
+        >
           <LiveClock />
         </span>
       </div>

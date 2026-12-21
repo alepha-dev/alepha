@@ -17,6 +17,7 @@ import EcosystemHome from "./components/ecosystem/EcosystemHome.tsx";
 import Home from "./components/Home.tsx";
 import { DOCS_THEME_BOOT_SCRIPT } from "./components/layout/docsTheme.ts";
 import Layout from "./components/layout/Layout.tsx";
+import { DOCS_SIDEBAR_BOOT_SCRIPT } from "./components/layout/sidebarWidth.ts";
 import BayHome from "./components/product/BayHome.tsx";
 import LoreHome from "./components/product/LoreHome.tsx";
 import type { DocProduct } from "./config/docs.ts";
@@ -123,7 +124,7 @@ export class AppRouter {
         card: "summary_large_image",
         title: ogTitle,
       },
-      script: [DOCS_THEME_BOOT_SCRIPT],
+      script: [DOCS_THEME_BOOT_SCRIPT, DOCS_SIDEBAR_BOOT_SCRIPT],
       link: [
         {
           rel: "manifest",

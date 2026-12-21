@@ -382,6 +382,7 @@ export {
 export {
   outlineEntry,
   PageOutline,
+  type PageOutlineEntry,
   type PageOutlineProps,
 } from "./PageOutline.tsx";
 export { PaneRail, type PaneRailProps } from "./PaneRail.tsx";

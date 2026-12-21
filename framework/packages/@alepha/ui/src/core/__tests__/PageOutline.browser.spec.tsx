@@ -3,6 +3,7 @@ import { Alepha } from "alepha";
 import { AlephaContext } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
 import { expectAccessible } from "alepha/testing/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { SettingsDangerSection } from "../../settings/SettingsDangerSection.tsx";
@@ -98,6 +99,51 @@ describe("PageOutline", () => {
     await waitFor(() =>
       expect(screen.getByRole("link", { name: "B" })).toBeTruthy(),
     );
+  });
+
+  it("draws the rail in the server render from the entries it is given", () => {
+    const page = (entries?: { id: string; label: string; level?: number }[]) =>
+      renderToString(
+        <PageOutline entries={entries}>
+          <div id="a" {...outlineEntry("A")} />
+          <div id="b" {...outlineEntry("B", { level: 2 })} />
+        </PageOutline>,
+      );
+
+    // Read from the DOM, the rail only exists once mounted: the server
+    // render has none, and the content narrows when it appears.
+    expect(page()).not.toContain("<nav");
+
+    const html = page([
+      { id: "a", label: "A" },
+      { id: "b", label: "B", level: 2 },
+    ]);
+    expect(html).toContain('aria-label="On this page"');
+    expect(html).toContain('href="#a"');
+    expect(html).toContain('href="#b"');
+    // Written before the content (and drawn after it), so a browser painting
+    // the page as it parses has the rail before it has the content.
+    expect(html.indexOf("<nav")).toBeLessThan(html.indexOf('id="a"'));
+  });
+
+  it("lets the DOM correct entries given for the first render", async () => {
+    render(
+      <PageOutline
+        entries={[
+          { id: "a", label: "Stale" },
+          { id: "gone", label: "Gone" },
+        ]}
+      >
+        <div id="a" {...outlineEntry("A")} />
+        <div id="b" {...outlineEntry("B")} />
+      </PageOutline>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: "B" })).toBeTruthy(),
+    );
+    expect(screen.getByRole("link", { name: "A" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Gone" })).toBeNull();
   });
 
   it("puts the entry in the hash on click and marks it current", async () => {
