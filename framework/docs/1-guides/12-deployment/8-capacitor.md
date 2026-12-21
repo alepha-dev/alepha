@@ -151,6 +151,13 @@ calls to `apiUrl` carry the token. MFA completes through the same transport.
   access token already issued stays valid until it expires (15 minutes by default), as on the web.
 - Sign-in through a browser redirect (Google, Apple) is not supported yet.
 
+### Live channels
+
+A `$channel` works in the shell as it does on the web. It connects to `apiUrl` instead of the page's own
+origin, signed in with the session's token, which is read again at every reconnect. The token is offered
+as a WebSocket subprotocol, so it never appears in a URL or an access log. A channel subscribed with a
+`url` of its own on another host is left as it is, without the token.
+
 ### Boot and the offline screen
 
 A phone often starts without a network. In the shell the router's first transition is bounded: when

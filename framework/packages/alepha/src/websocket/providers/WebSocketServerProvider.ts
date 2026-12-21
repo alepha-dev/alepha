@@ -19,6 +19,7 @@ import type {
   WebSocketPrimitiveOptions,
 } from "../interfaces/WebSocketInterfaces.ts";
 import type { TWSObject } from "../primitives/$channel.ts";
+import { WebSocketProtocol } from "../services/WebSocketProtocol.ts";
 
 /**
  * Abstract WebSocket server provider
@@ -31,6 +32,7 @@ export abstract class WebSocketServerProvider {
     "alepha.websocket.WebSocketServerProvider";
   protected readonly alepha = $inject(Alepha);
   protected readonly originPolicy = $inject(RequestOriginPolicy);
+  protected readonly protocol = $inject(WebSocketProtocol);
 
   /**
    * Register a WebSocket endpoint with its channel configuration
@@ -125,9 +127,10 @@ export abstract class WebSocketServerProvider {
   /**
    * Resolve the authenticated user id from a WebSocket handshake, using
    * alepha/security if it is registered. Browsers cannot set custom headers
-   * on a WebSocket handshake, so credentials arrive as cookies or as a query
-   * parameter (e.g. ?token= / ?api_key=) — both are carried through to the
-   * security resolvers via the url + headers passed here.
+   * on a WebSocket handshake, so credentials arrive as a cookie, as an
+   * offered subprotocol ({@link WebSocketProtocol}) or as a query parameter
+   * (e.g. ?token= / ?api_key=), and all are carried through to the security
+   * resolvers via the url + headers passed here.
    *
    * Public because platform entry points (e.g. the generated Cloudflare
    * worker entry) resolve this provider by string injection and call it
@@ -147,6 +150,7 @@ export abstract class WebSocketServerProvider {
       return undefined;
     }
 
+    this.convertProtocolToken(handshake);
     await this.convertSessionCookie(handshake);
 
     if (!security) {
@@ -159,6 +163,27 @@ export abstract class WebSocketServerProvider {
     });
 
     return user?.id;
+  }
+
+  /**
+   * Turn a token offered as a subprotocol into an `Authorization` header.
+   *
+   * Unlike the cookie, it needs no origin check: a browser never attaches it
+   * by itself, so only a page that already holds the token can send it. An
+   * `Authorization` the client did set wins.
+   */
+  protected convertProtocolToken(handshake: {
+    headers: Record<string, string | undefined>;
+  }): void {
+    if (handshake.headers.authorization) {
+      return;
+    }
+    const token = this.protocol.tokenOf(
+      handshake.headers["sec-websocket-protocol"],
+    );
+    if (token) {
+      handshake.headers.authorization = `Bearer ${token}`;
+    }
   }
 
   /**
@@ -261,6 +286,7 @@ export abstract class WebSocketServerProvider {
     handshake: WebSocketHandshake,
   ): Promise<WebSocketAdmissionResult> {
     if (endpoint?.authorize) {
+      this.convertProtocolToken(handshake);
       const admission = await endpoint.authorize(handshake);
       if (!admission) {
         return { accepted: false };
@@ -387,6 +413,7 @@ export abstract class WebSocketServerProvider {
     use: readonly Middleware[],
     handshake: WebSocketHandshake,
   ): Promise<WebSocketAdmissionResult> {
+    this.convertProtocolToken(handshake);
     await this.convertSessionCookie(handshake);
     const request: { url: string; headers: Record<string, any>; user?: any } = {
       url: handshake.url,

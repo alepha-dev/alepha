@@ -1003,6 +1003,8 @@ const pageEdgeFresh = async (cache, key, at) => {
               // browser's cookie upgrade was refused as cross-site.
               origin: request.headers.get("origin") || undefined,
               host: request.headers.get("host") || undefined,
+              "sec-websocket-protocol":
+                request.headers.get("sec-websocket-protocol") || undefined,
             },
             ip: request.headers.get("cf-connecting-ip") || undefined,
             signal: request.signal,

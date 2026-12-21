@@ -49,6 +49,7 @@ class FakeWs {
  */
 class TestWebSocketRoom extends WebSocketRoom {
   public lastServer?: FakeWs;
+  public lastProtocol?: string;
 
   protected createSocketPair() {
     const server = new FakeWs(null);
@@ -56,7 +57,8 @@ class TestWebSocketRoom extends WebSocketRoom {
     return { client: new FakeWs(null), server };
   }
 
-  protected upgradeResponse(): Response {
+  protected upgradeResponse(_client: unknown, protocol?: string): Response {
+    this.lastProtocol = protocol;
     return new Response(null, { status: 200 });
   }
 }
@@ -302,5 +304,17 @@ describe("WebSocketRoom trusts the worker's room header", () => {
     };
     expect(attachment.roomId).toBe("real");
     expect(attachment.userId).toBeUndefined();
+  });
+});
+
+describe("WebSocketRoom handshake", () => {
+  it("answers the offered protocol, never the token", async ({ expect }) => {
+    const room = await setup([]);
+    await room.fetch(
+      new Request(`https://do.internal${PLAIN_PATH}`, {
+        headers: { "sec-websocket-protocol": "alepha, alepha.bearer.secret" },
+      }),
+    );
+    expect(room.lastProtocol).toBe("alepha");
   });
 });

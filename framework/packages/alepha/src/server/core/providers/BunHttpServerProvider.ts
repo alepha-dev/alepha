@@ -19,7 +19,10 @@ import { ServerRouterProvider } from "./ServerRouterProvider.ts";
  * free of any dependency on the WebSocket module.
  */
 export interface BunWebSocketUpgradeServer {
-  upgrade(request: Request, options?: { data?: any }): boolean;
+  upgrade(
+    request: Request,
+    options: { data?: any; headers?: Record<string, string> },
+  ): boolean;
   requestIP?: (request: Request) => { address: string } | null;
 }
 

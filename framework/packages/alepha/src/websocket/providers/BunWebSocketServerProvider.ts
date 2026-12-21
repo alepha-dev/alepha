@@ -100,6 +100,7 @@ export class BunWebSocketServerProvider extends SocketWebSocketServerProvider {
       cookie: string | undefined;
       origin: string | undefined;
       host: string | undefined;
+      "sec-websocket-protocol": string | undefined;
     };
     ip?: string;
     signal: AbortSignal;
@@ -112,6 +113,8 @@ export class BunWebSocketServerProvider extends SocketWebSocketServerProvider {
         cookie: request.headers.get("cookie") ?? undefined,
         origin: request.headers.get("origin") ?? undefined,
         host: request.headers.get("host") ?? undefined,
+        "sec-websocket-protocol":
+          request.headers.get("sec-websocket-protocol") ?? undefined,
       },
       ...(ip ? { ip } : {}),
       signal: request.signal,
@@ -186,7 +189,14 @@ export class BunWebSocketServerProvider extends SocketWebSocketServerProvider {
       onPong: [],
     };
 
-    if (!server.upgrade(request, { data })) {
+    const protocol = this.protocol.answer(
+      request.headers.get("sec-websocket-protocol") ?? undefined,
+    );
+    const upgraded = server.upgrade(request, {
+      data,
+      ...(protocol ? { headers: { "sec-websocket-protocol": protocol } } : {}),
+    });
+    if (!upgraded) {
       return new Response("WebSocket upgrade failed", { status: 400 });
     }
 

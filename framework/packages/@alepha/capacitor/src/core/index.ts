@@ -1,6 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { $module } from "alepha";
 import { ReactAuthTransport } from "alepha/react/auth";
+import { WebSocketChannelConnection } from "alepha/websocket";
 
 import { AppStateProvider } from "./providers/AppStateProvider.ts";
 import { BackButtonProvider } from "./providers/BackButtonProvider.ts";
@@ -26,6 +27,7 @@ import { TokenStorageProvider } from "./providers/TokenStorageProvider.ts";
 import { WebContentProvider } from "./providers/WebContentProvider.ts";
 import { NativeChrome } from "./services/NativeChrome.ts";
 import { NativeSession } from "./services/NativeSession.ts";
+import { NativeWebSocketConnection } from "./services/NativeWebSocketConnection.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -70,6 +72,7 @@ export * from "./providers/WebContentProvider.ts";
 export * from "./schemas/capacitorPublicConfigSchema.ts";
 export * from "./services/NativeChrome.ts";
 export * from "./services/NativeSession.ts";
+export * from "./services/NativeWebSocketConnection.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -147,7 +150,9 @@ declare module "alepha" {
  * - natively, {@link NativeAuthTransport}: `ReactAuth` signs in against the
  *   API with a password and keeps the session in secure storage
  *   ({@link TokenStorageProvider}) as a Bearer token. Register this module
- *   before the one importing `AlephaReactAuth`.
+ *   before the one importing `AlephaReactAuth`;
+ * - natively, {@link NativeWebSocketConnection}: every `$channel` connects to
+ *   the API with that session.
  *
  * Each has a `Memory*` implementation for specs: substitute it before this
  * module is registered.
@@ -192,6 +197,10 @@ export const AlephaCapacitor = $module({
       // Token custody: register this module before AlephaReactAuth (the app's
       // web module), so ReactAuth is built with this transport.
       alepha.with({ provide: ReactAuthTransport, use: NativeAuthTransport });
+      alepha.with({
+        provide: WebSocketChannelConnection,
+        use: NativeWebSocketConnection,
+      });
     }
   },
   services: [

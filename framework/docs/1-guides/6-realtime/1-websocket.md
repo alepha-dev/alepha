@@ -302,6 +302,7 @@ Identity is resolved from the WebSocket handshake through `alepha/security`'s us
 
 - A session **cookie** is sent automatically by the browser and works out of the box.
 - An API key (with the realm's `apiKeys` feature on) can travel as the `?api_key=` query parameter, since it can't go in an `Authorization` header. There is no query parameter for a JWT: a non-browser client that can set headers sends `Authorization: Bearer ...` on the handshake instead.
+- A session **token** travels in the one header a page may fill, the list of subprotocols it offers. A client whose session is not a cookie of your server's origin offers `alepha` and `alepha.bearer.<token>`, which `WebSocketProtocol.offer(token)` builds; the server reads the token as `Authorization: Bearer` and answers `alepha` alone. A native app made with `@alepha/capacitor` does this by itself.
 
 The middlewares run on the upgrade request, before the socket exists. An unauthenticated handshake is refused with `401`, and a user without a role or permission `$secure` asks for (`use: [$secure({ roles: ["moderator"] })]`) with `403`. This works identically on the Node, Bun and Cloudflare providers.
 

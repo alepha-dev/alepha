@@ -212,7 +212,7 @@ export class NodeWebSocketServerProvider extends SocketWebSocketServerProvider {
 
   /**
    * The minimal shape of a Node upgrade request that admission reads: the
-   * absolute URL, the two headers a credential can arrive in, and the
+   * absolute URL, the headers a credential can arrive in, and the
    * `origin` and `host` the session cookie is checked against.
    */
   protected handshakeOf(request: IncomingMessage) {
@@ -228,6 +228,7 @@ export class NodeWebSocketServerProvider extends SocketWebSocketServerProvider {
         // every cookie upgrade was refused as cross-site.
         origin: request.headers.origin,
         host: request.headers.host,
+        "sec-websocket-protocol": request.headers["sec-websocket-protocol"],
       },
       ...(ip ? { ip } : {}),
     };
@@ -261,6 +262,10 @@ export class NodeWebSocketServerProvider extends SocketWebSocketServerProvider {
     this.wss = new WebSocketServer({
       noServer: true,
       maxPayload: this.wsOptions.maxPayload,
+      // `ws` would answer the first offered protocol, whatever it holds.
+      handleProtocols: (_offered, request) =>
+        this.protocol.answer(request.headers["sec-websocket-protocol"]) ??
+        false,
     });
   }
 

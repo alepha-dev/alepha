@@ -388,6 +388,78 @@ describe("BunWebSocketServerProvider", () => {
     await nextClose(c1);
   });
 
+  it("reads a token offered as a subprotocol and never answers it", async () => {
+    class TokenController {
+      channel = $channel({
+        path: "/ws/token",
+        schema: { in: msgSchema, out: msgSchema },
+      });
+
+      ws = $websocket({
+        channel: this.channel,
+        authorize: ({ headers }) =>
+          headers.authorization === "Bearer ok" ? { userId: "u1" } : undefined,
+        handler: async ({ userId, reply }) => {
+          await reply({ message: { content: `user:${userId}` } });
+        },
+      });
+    }
+
+    alepha = Alepha.create({ env: { NODE_ENV: "test" } }).with(TokenController);
+    await alepha.start();
+    const baseUrl = alepha.inject(ServerProvider).hostname;
+
+    expect(
+      await rawUpgradeStatus(baseUrl, "/ws/token", {
+        "sec-websocket-protocol": "alepha, alepha.bearer.no",
+      }),
+    ).toBe(401);
+
+    const ws = new WebSocket(wsUrlOf(alepha, "/ws/token"), [
+      "alepha",
+      "alepha.bearer.ok",
+    ]);
+    await new Promise((resolve, reject) => {
+      ws.addEventListener("open", resolve, { once: true });
+      ws.addEventListener("error", reject, { once: true });
+    });
+    expect(ws.protocol).toBe("alepha");
+    const answer = new Promise<string>((resolve) => {
+      ws.addEventListener("message", (event) => resolve(String(event.data)), {
+        once: true,
+      });
+    });
+    ws.send(JSON.stringify({ content: "ping" }));
+    expect(JSON.parse(await answer)).toMatchObject({ content: "user:u1" });
+    ws.close();
+
+    // What a browser checks: exactly one answer, holding no token.
+    const url = new URL(baseUrl);
+    const answered = await new Promise<string | string[] | undefined>(
+      (resolve, reject) => {
+        const req = request({
+          hostname: url.hostname,
+          port: url.port,
+          path: "/ws/token",
+          headers: {
+            connection: "Upgrade",
+            upgrade: "websocket",
+            "sec-websocket-version": "13",
+            "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+            "sec-websocket-protocol": "alepha, alepha.bearer.ok",
+          },
+        });
+        req.on("upgrade", (res, socket) => {
+          resolve(res.headers["sec-websocket-protocol"]);
+          socket.destroy();
+        });
+        req.on("error", reject);
+        req.end();
+      },
+    );
+    expect(answered).toBe("alepha");
+  });
+
   it("rejects invalid roomId with 1008 and canJoin denial with 403", async () => {
     class GuardedController {
       ch1 = $channel({

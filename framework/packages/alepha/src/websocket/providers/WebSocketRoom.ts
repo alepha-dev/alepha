@@ -13,6 +13,7 @@ import type {
 } from "../interfaces/RoomInterfaces.ts";
 import type { WebSocketPrimitiveOptions } from "../interfaces/WebSocketInterfaces.ts";
 import { WebSocketChannelConnection } from "../services/WebSocketClient.ts";
+import { WebSocketProtocol } from "../services/WebSocketProtocol.ts";
 import { RoomEngine } from "./RoomEngine.ts";
 import { WebSocketServerProvider } from "./WebSocketServerProvider.ts";
 
@@ -129,6 +130,7 @@ export class WebSocketRoom {
   protected readonly ctx: WebSocketRoomState;
   protected readonly env: Record<string, unknown>;
   protected readonly clock: RoomClock;
+  protected readonly protocol = new WebSocketProtocol();
 
   constructor(
     ctx: WebSocketRoomState,
@@ -153,6 +155,9 @@ export class WebSocketRoom {
     const connectionId =
       request.headers.get("x-alepha-ws-conn") ?? `ws-${crypto.randomUUID()}`;
     const query = Object.fromEntries(url.searchParams);
+    const protocol = this.protocol.answer(
+      request.headers.get("sec-websocket-protocol") ?? undefined,
+    );
 
     // Decided BEFORE accepting, so the new socket is not in its own tally.
     const refusal = await this.refuseUpgrade(channelPath, roomId, userId);
@@ -169,7 +174,7 @@ export class WebSocketRoom {
       // No attachment is ever serialized on this socket, so `webSocketClose`
       // sees a null attachment and leaves it alone.
       server.close(refusal.code, refusal.reason);
-      return this.upgradeResponse(client);
+      return this.upgradeResponse(client, protocol);
     }
 
     const attachment: WsAttachment = {
@@ -183,7 +188,7 @@ export class WebSocketRoom {
 
     await this.onSocketOpen(server, attachment);
 
-    return this.upgradeResponse(client);
+    return this.upgradeResponse(client, protocol);
   }
 
   /**
@@ -205,9 +210,13 @@ export class WebSocketRoom {
    * {@link createSocketPair}: Node's `Response` rejects a 101 status outright,
    * and `webSocket` is a Workers-only `ResponseInit` extension.
    */
-  protected upgradeResponse(client: any): Response {
-    // @ts-expect-error `webSocket` on ResponseInit is a Workers-only extension not present in lib.dom's Response type.
-    return new Response(null, { status: 101, webSocket: client });
+  protected upgradeResponse(client: any, protocol?: string): Response {
+    return new Response(null, {
+      status: 101,
+      // @ts-expect-error `webSocket` on ResponseInit is a Workers-only extension not present in lib.dom's Response type.
+      webSocket: client,
+      ...(protocol ? { headers: { "sec-websocket-protocol": protocol } } : {}),
+    });
   }
 
   /**

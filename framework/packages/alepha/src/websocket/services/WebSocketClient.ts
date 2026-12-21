@@ -8,6 +8,7 @@ import {
 } from "alepha";
 import { $logger } from "alepha/logger";
 
+import type { WebSocketTarget } from "../interfaces/WebSocketTarget.ts";
 import type { ChannelPrimitive, TWSObject } from "../primitives/$channel.ts";
 import { websocketClientEnvSchema } from "../schemas/websocketClientEnvSchema.ts";
 
@@ -53,6 +54,12 @@ export class WebSocketChannelConnection<
   protected reconnectAttempts = 0;
   protected reconnectTimer?: ReturnType<typeof setTimeout>;
   protected manuallyClosed = false;
+
+  /**
+   * Counts the connects and disconnects, so a connect that was waiting for
+   * its {@link target} knows another one replaced it.
+   */
+  protected attempt = 0;
   protected static readonly MAX_QUEUE_SIZE = 1000;
 
   /**
@@ -142,6 +149,16 @@ export class WebSocketChannelConnection<
     );
     this.log.debug("Using env WebSocket URL", { url, roomIds });
     return url;
+  }
+
+  /**
+   * Where to open the socket for `url`, and which subprotocols to offer.
+   *
+   * Asked again at every connect and reconnect, so a subclass that sends a
+   * token always sends a live one. The default opens the URL as it is.
+   */
+  protected target(url: string): WebSocketTarget | Promise<WebSocketTarget> {
+    return { url };
   }
 
   /**
@@ -268,9 +285,88 @@ export class WebSocketChannelConnection<
     const url = this.buildUrl();
     this.log.info("Connecting to WebSocket server", { url });
 
-    this.connectPromise = new Promise<void>((resolve, reject) => {
+    const attempt = ++this.attempt;
+    const connecting = this.openTarget(url, announced, attempt).finally(() => {
+      // Only its own: a connect replaced while it waited for its target
+      // settles after the one that replaced it began.
+      if (this.connectPromise === connecting) {
+        this.connectPromise = undefined;
+      }
+    });
+    this.connectPromise = connecting;
+
+    return this.connectPromise;
+  }
+
+  /**
+   * Resolve the {@link target}, then open it, unless a disconnect or another
+   * connect came first: the socket would belong to nobody.
+   */
+  protected openTarget(
+    url: string,
+    announced: Set<string> | undefined,
+    attempt: number,
+  ): Promise<void> {
+    const target = this.target(url);
+    return target instanceof Promise
+      ? this.openLater(target, announced, attempt)
+      : this.open(target, announced);
+  }
+
+  protected async openLater(
+    pending: Promise<WebSocketTarget>,
+    announced: Set<string> | undefined,
+    attempt: number,
+  ): Promise<void> {
+    let target: WebSocketTarget;
+    try {
+      target = await pending;
+    } catch (error) {
+      if (attempt !== this.attempt) {
+        return;
+      }
+      const failure = this.fail(error);
+      if (this.options.autoReconnect !== false) {
+        this.scheduleReconnect();
+      }
+      throw failure;
+    }
+    if (attempt === this.attempt) {
+      await this.open(target, announced);
+    }
+  }
+
+  /**
+   * Record a connection that could not be made, and tell the subscribers.
+   */
+  protected fail(cause: unknown): Error {
+    const error =
+      cause instanceof Error ? cause : new AlephaError("Connection failed");
+    this.isError = true;
+    this.error = error;
+    this.isConnecting = false;
+
+    this.log.error("Failed to create WebSocket", { error: error.message });
+
+    for (const callback of this.onErrorCallbacks) {
+      callback(error);
+    }
+    return error;
+  }
+
+  /**
+   * Open the socket and follow it until it closes. Resolves once it is open.
+   *
+   * `announced` are the rooms its URL names, or `undefined` when the caller's
+   * own URL names them.
+   */
+  protected open(
+    target: WebSocketTarget,
+    announced: Set<string> | undefined,
+  ): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
       try {
-        const ws = new WebSocket(url);
+        const ws = new WebSocket(target.url, target.protocols);
         this.ws = ws;
 
         ws.onopen = () => {
@@ -367,7 +463,7 @@ export class WebSocketChannelConnection<
           this.error = err;
           this.isConnecting = false;
 
-          this.log.error("WebSocket error", { url });
+          this.log.error("WebSocket error", { url: target.url });
 
           // Call all error callbacks
           for (const callback of this.onErrorCallbacks) {
@@ -377,26 +473,9 @@ export class WebSocketChannelConnection<
           reject(err);
         };
       } catch (err) {
-        const error =
-          err instanceof Error ? err : new AlephaError("Connection failed");
-        this.isError = true;
-        this.error = error;
-        this.isConnecting = false;
-
-        this.log.error("Failed to create WebSocket", { error: error.message });
-
-        // Call all error callbacks
-        for (const callback of this.onErrorCallbacks) {
-          callback(error);
-        }
-
-        reject(error);
+        reject(this.fail(err));
       }
-    }).finally(() => {
-      this.connectPromise = undefined;
     });
-
-    return this.connectPromise;
   }
 
   /**
@@ -560,6 +639,7 @@ export class WebSocketChannelConnection<
     });
 
     this.manuallyClosed = true;
+    this.attempt++;
 
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
