@@ -214,7 +214,9 @@ const AppSettingsProtect = () => {
           </SettingsRow>
         )}
         {instance.redeployError ? (
-          <div className="px-4 pb-3">
+          // As much room above as below, like a row's (#Q5860): it no
+          // longer touches the separator of the row above.
+          <div className="px-4 py-3">
             <div
               role="alert"
               data-testid="app-settings-redeploy-blocked"

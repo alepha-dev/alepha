@@ -172,6 +172,8 @@ describe("AppSettingsProtect", () => {
 
     const alert = await screen.findByTestId("app-settings-redeploy-blocked");
     expect(alert.getAttribute("role")).toBe("alert");
+    // Room above it as below, off the row above (#Q5860).
+    expect(alert.parentElement?.className).toContain("py-3");
     expect(alert.textContent).toContain("Lore could not redeploy this copy");
     expect(alert.textContent).toContain(
       "The persona snapshot is over its 64 KiB cap.",
