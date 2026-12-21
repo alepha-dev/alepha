@@ -1139,6 +1139,9 @@ export default {
   "dashboard.metric.note": "Note",
   "dashboard.metric.note.hint":
     "du markdown que vous écrivez, pour tous ceux qui lisent le tableau",
+  "dashboard.metric.card": "Carte de bot",
+  "dashboard.metric.card.hint":
+    "une carte qu'un bot tient à jour, ou épinglée depuis une discussion",
   "dashboard.filterField.markdown": "Note",
   "dashboard.filter.markdownPlaceholder":
     "Écrivez en markdown. Tous ceux qui lisent le tableau le verront.",

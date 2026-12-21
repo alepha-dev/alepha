@@ -24,7 +24,7 @@ const SIGIL = "01900000-0000-7000-8000-0000000000aa";
  * before any request.
  */
 describe("lore dashboard", () => {
-  const create = () => {
+  const create = (stored: object[] = []) => {
     const alepha = Alepha.create({
       env: {
         LOG_LEVEL: "error",
@@ -82,7 +82,7 @@ describe("lore dashboard", () => {
           }),
         ),
         listProjectDashboardCards: record("listProjectDashboardCards", () => ({
-          cards: [],
+          cards: stored,
         })),
         addProjectDashboardCard: record("addProjectDashboardCard", card),
         updateProjectDashboardCard: record("updateProjectDashboardCard", card),
@@ -127,6 +127,48 @@ describe("lore dashboard", () => {
     expect(out).toContain("uniqueVisitors");
     expect(out).toContain("needs ship.track");
     expect(out).toContain("computed board");
+  });
+
+  it("adds and updates a Bot card through --filters, and prints its title (#Q5928)", async ({
+    expect,
+  }) => {
+    const filters = {
+      card: {
+        v: 1,
+        title: "Weekly",
+        blocks: [{ type: "text", text: "Fine" }],
+      },
+    };
+    const { run, printed, sent, dashboard } = create([
+      {
+        id: 3,
+        metric: "card",
+        scope: { kind: "projects", projectIds: [7] },
+        filters,
+        size: 2,
+        height: 2,
+        position: 0,
+      },
+    ]);
+    const json = JSON.stringify(filters);
+    await run(dashboard.add, `card --filters ${json}`);
+    await run(dashboard.update, `3 --filters ${json}`);
+    await run(dashboard.cards, "");
+    expect(sent.slice(0, 2)).toEqual([
+      [
+        "addProjectDashboardCard",
+        {
+          params: { projectId: 7 },
+          query: {},
+          body: { metric: "card", scope: { kind: "projects" }, filters },
+        },
+      ],
+      [
+        "updateProjectDashboardCard",
+        { params: { projectId: 7, cardId: 3 }, body: { filters } },
+      ],
+    ]);
+    expect(printed.join("\n")).toContain('"Weekly"');
   });
 
   it("adds a card scoped to an app by its name, and one on the project by default", async ({

@@ -15,6 +15,7 @@ interface Card {
   id: number;
   metric: string;
   scope: { kind: string; sigilIds?: string[] };
+  filters?: Record<string, unknown>;
   size: number;
   height?: number;
   section?: string;
@@ -405,11 +406,22 @@ export class DashboardCommand {
       handle: String(card.id),
       title: card.metric,
       fields: [
+        this.cardTitle(card),
         this.describeScope(card.scope),
         `${card.size}x${card.height ?? 1}`,
         card.section ?? "",
       ].filter(Boolean),
     };
+  }
+
+  /**
+   * The title of the card a Bot card tile holds, which tells several apart.
+   */
+  protected cardTitle(card: Card): string {
+    const held = card.filters?.card;
+    if (card.metric !== "card" || !held || typeof held !== "object") return "";
+    const title = (held as { title?: unknown }).title;
+    return typeof title === "string" ? `"${title}"` : "";
   }
 
   protected describeScope(scope: Card["scope"]): string {

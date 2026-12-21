@@ -13,6 +13,7 @@ import type { Project } from "../entities/projects.ts";
 import type { DashboardCardResource } from "../schemas/dashboardCardResourceSchema.ts";
 import { DashboardMetricCatalog } from "../schemas/DashboardMetricCatalog.ts";
 import type { DashboardScope } from "../schemas/dashboardScopeSchema.ts";
+import { DashboardFilterRefusal } from "./DashboardFilterRefusal.ts";
 import { DashboardScopeService } from "./DashboardScopeService.ts";
 
 /**
@@ -278,8 +279,8 @@ export class DashboardCardService {
 
     try {
       return this.catalog.parseFilters(metric, filters ?? {});
-    } catch {
-      throw new BadRequestError(`Invalid filters for metric ${metric}`);
+    } catch (error) {
+      throw new BadRequestError(DashboardFilterRefusal.message(metric, error));
     }
   }
 
@@ -294,7 +295,7 @@ export class DashboardCardService {
   protected toResource(row: DashboardCard): DashboardCardResource {
     let filters: Record<string, unknown>;
     try {
-      filters = this.catalog.parseFilters(row.metric, row.filters);
+      filters = this.catalog.readFilters(row.metric, row.filters);
     } catch {
       filters = this.catalog.find(row.metric)
         ? this.catalog.defaultFilters(row.metric)

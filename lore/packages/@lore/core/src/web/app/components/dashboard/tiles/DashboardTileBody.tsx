@@ -20,10 +20,12 @@ import {
 import type { DashboardCardResource } from "../../../../../api/schemas/dashboardCardResourceSchema.ts";
 import type { DashboardCardValue as CardValue } from "../../../../../api/schemas/dashboardCardValueSchema.ts";
 import type { DashboardPresentation } from "../../../../../api/schemas/DashboardMetricCatalog.ts";
+import type { StoredCard } from "../../../../../schemas/cards/storedCardSchema.ts";
 import DashboardCardFooter from "../DashboardCardFooter.tsx";
 import DashboardCardValue from "../DashboardCardValue.tsx";
 import DashboardSegmentBar from "./DashboardSegmentBar.tsx";
 import DashboardSparkline from "./DashboardSparkline.tsx";
+import DashboardTileCard from "./DashboardTileCard.tsx";
 import DashboardTileChart from "./DashboardTileChart.tsx";
 import DashboardTileNote from "./DashboardTileNote.tsx";
 import DashboardTileRow from "./DashboardTileRow.tsx";
@@ -54,7 +56,7 @@ export interface DashboardTileBodyProps {
  *   nothing to show, `noAccess` aside, which only a curator sees;
  * - resolved: the renderer.
  *
- * A `note` needs no resolve: its body is the card's own filters.
+ * A `note` or a `card` needs no resolve: its body is the card's own filters.
  */
 const DashboardTileBody = (props: DashboardTileBodyProps) => {
   const { tr } = useI18n();
@@ -82,6 +84,11 @@ const DashboardTileBody = (props: DashboardTileBodyProps) => {
         />
       );
     }
+  }
+
+  // A Bot card is the tile's own content too (#Q5928).
+  if (presentation === "card" && props.card.filters.card) {
+    return <DashboardTileCard card={props.card.filters.card as StoredCard} />;
   }
 
   if (!value) {

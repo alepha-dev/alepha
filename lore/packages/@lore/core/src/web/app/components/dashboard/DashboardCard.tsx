@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import type { DashboardCardResource } from "../../../../api/schemas/dashboardCardResourceSchema.ts";
 import type { DashboardCardValue as CardValue } from "../../../../api/schemas/dashboardCardValueSchema.ts";
 import type { DashboardPresentation } from "../../../../api/schemas/DashboardMetricCatalog.ts";
+import type { StoredCard } from "../../../../schemas/cards/storedCardSchema.ts";
 import DashboardCardMenu from "./DashboardCardMenu.tsx";
 import {
   dashboardFilterChipKeys,
@@ -80,7 +81,10 @@ export interface DashboardCardProps {
   onDragOver: (event: DragEvent) => void;
   onDrop: (event: DragEvent) => void;
   onDragEnd: () => void;
-  onChangeScope: () => void;
+  /**
+   * Absent for a tile with no scope to choose (a Bot card, #Q5928).
+   */
+  onChangeScope?: () => void;
   /**
    * Set the tile's width (columns) and height (rows), from the card menu or
    * edge/corner drag-to-resize (#Q5640).
@@ -360,8 +364,16 @@ const DashboardCard = (props: DashboardCardProps) => {
     effectivePresentation === "feed" ||
     effectivePresentation === "status" ||
     effectivePresentation === "table";
+  // A Bot card is its own content (#Q5928): it draws, and scrolls, before
+  // any resolve.
+  const held =
+    effectivePresentation === "card"
+      ? (props.card.filters.card as StoredCard | undefined)
+      : undefined;
   const scrollableBody =
-    Boolean(props.value?.ok && !props.value.empty) && isScrollablePresentation;
+    !!held ||
+    (Boolean(props.value?.ok && !props.value.empty) &&
+      isScrollablePresentation);
   const tableCellsCount = Array.isArray(props.value?.detail?.cells)
     ? props.value.detail.cells.length
     : 0;
@@ -450,7 +462,8 @@ const DashboardCard = (props: DashboardCardProps) => {
       >
         <Icon className="text-muted-foreground size-3.5 shrink-0" />
         <span className="text-muted-foreground truncate text-[11.5px] font-medium tracking-[0.05em] uppercase">
-          {tr(props.labelKey)}
+          {/* Several Bot cards on one board would all read the same. */}
+          {held?.title || tr(props.labelKey)}
           {/* What one card of a metric shows when several sit on a board,
               by key: `Host usage · Disk %` (#Q4425). */}
           {typeof props.value?.detail?.subtitle === "string" &&

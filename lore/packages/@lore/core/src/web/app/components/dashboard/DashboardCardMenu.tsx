@@ -13,7 +13,11 @@ import { Check, Copy, Crosshair, MoreVertical, Trash2 } from "lucide-react";
 import { DASHBOARD_SIZE_PRESETS } from "./dashboardResize.ts";
 
 export interface DashboardCardMenuProps {
-  onChangeScope: () => void;
+  /**
+   * Absent for a tile with no scope to choose (a Bot card): the entry is not
+   * drawn.
+   */
+  onChangeScope?: () => void;
   /**
    * The tile's current width (columns) and height (rows).
    */
@@ -62,10 +66,12 @@ const DashboardCardMenu = (props: DashboardCardMenuProps) => {
         <MoreVertical className="size-3.5" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-46">
-        <DropdownMenuItem onClick={props.onChangeScope}>
-          <Crosshair className="text-muted-foreground size-3.5" />
-          {tr("dashboard.card.scope")}
-        </DropdownMenuItem>
+        {props.onChangeScope && (
+          <DropdownMenuItem onClick={props.onChangeScope}>
+            <Crosshair className="text-muted-foreground size-3.5" />
+            {tr("dashboard.card.scope")}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem disabled={props.busy} onClick={props.onDuplicate}>
           <Copy className="text-muted-foreground size-3.5" />
           {tr("dashboard.card.duplicate")}

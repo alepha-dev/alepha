@@ -142,7 +142,11 @@ const ProjectDashboard = (props: ProjectDashboardProps) => {
    */
   const hasOfferableMetric = useMemo(
     () =>
-      catalog.on("project").some((metric) => projectAnswers(metric, project)),
+      catalog
+        .on("project")
+        .some(
+          (metric) => !metric.notOffered && projectAnswers(metric, project),
+        ),
     [catalog, project],
   );
 

@@ -35,6 +35,8 @@ export type DashboardBoard = "home" | "project";
  * - `status` — one pill per row (an app copy and its state).
  * - `feed` — `rows` with a relative time.
  * - `note` — markdown, from the card's own filters.
+ * - `card` — a bot's card of display blocks, from the card's own filters
+ *   (#Q5928).
  * - `table` — a few columns of `rows`: `detail.columns` names them and
  *   `detail.cells[i]` holds row `i`'s texts (#E144, #Q3520).
  */
@@ -47,6 +49,7 @@ export type DashboardPresentation =
   | "status"
   | "feed"
   | "note"
+  | "card"
   | "table";
 
 /**
@@ -200,6 +203,19 @@ export interface DashboardMetricDescriptor {
    * This metric's own filter vocabulary.
    */
   filters: ZType;
+  /**
+   * How stored filters are read back, when {@link filters} is stricter than
+   * what may be in storage (#Q5928): a Bot card written by a newer version
+   * keeps the blocks this one knows, where the strict schema would fail and
+   * the tile fall back to its defaults, empty. Absent: `filters`.
+   */
+  storedFilters?: ZType;
+  /**
+   * Written by a bot or pinned, never made by hand (#Q5928): the Add-card
+   * panel does not offer it and its tile has no Change scope. The metric
+   * catalogue an agent reads still lists it.
+   */
+  notOffered?: boolean;
   /**
    * Where a filter field's options come from, when the schema cannot say.
    *
@@ -434,6 +450,17 @@ export class DashboardMetricCatalog {
       string,
       unknown
     >;
+  }
+
+  /**
+   * Filters already in storage, read as leniently as the metric allows (see
+   * {@link DashboardMetricDescriptor.storedFilters}).
+   */
+  readFilters(key: string, filters: unknown): Record<string, unknown> {
+    const metric = this.get(key);
+    return (metric.storedFilters ?? metric.filters).parse(
+      filters ?? {},
+    ) as Record<string, unknown>;
   }
 
   /**

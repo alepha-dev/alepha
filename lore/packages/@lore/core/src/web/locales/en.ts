@@ -1118,6 +1118,9 @@ export default {
   "dashboard.metric.note": "Note",
   "dashboard.metric.note.hint":
     "markdown you write, for everyone who reads the board",
+  "dashboard.metric.card": "Bot card",
+  "dashboard.metric.card.hint":
+    "a card a bot keeps up to date, or one pinned from a chat",
   "dashboard.filterField.markdown": "Note",
   "dashboard.filter.markdownPlaceholder":
     "Write in markdown. Everyone who reads the board sees it.",

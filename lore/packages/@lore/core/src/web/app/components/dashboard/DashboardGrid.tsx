@@ -217,7 +217,11 @@ const DashboardGrid = (props: DashboardGridProps) => {
                     setOver(undefined);
                     setArmed(undefined);
                   }}
-                  onChangeScope={() => props.onChangeScope(card)}
+                  onChangeScope={
+                    descriptor?.notOffered
+                      ? undefined
+                      : () => props.onChangeScope(card)
+                  }
                   onResize={
                     props.onResize
                       ? (size) => props.onResize?.(card, size)

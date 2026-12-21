@@ -9,6 +9,7 @@ import {
 import type { DashboardCardResource } from "../schemas/dashboardCardResourceSchema.ts";
 import { DashboardMetricCatalog } from "../schemas/DashboardMetricCatalog.ts";
 import type { DashboardScope } from "../schemas/dashboardScopeSchema.ts";
+import { DashboardFilterRefusal } from "./DashboardFilterRefusal.ts";
 import { DashboardMetricRegistry } from "./DashboardMetricRegistry.ts";
 import {
   type DashboardTarget,
@@ -135,14 +136,24 @@ export class ProjectDashboardCardService {
     const current = await this.own(projectId, cardId);
     const metric = input.metric ?? current.metric;
     const scope = input.scope ?? current.scope;
-    // A metric change invalidates the old filters by definition, so they are
-    // re-derived from the new metric's defaults unless the caller sent some.
-    const filters = this.validate(
-      metric,
-      scope,
-      input.filters ?? (input.metric ? undefined : current.filters),
-    );
-    await this.metrics.checkFilters(projectId, metric, filters);
+    // A write of the layout alone leaves the stored filters as they are,
+    // unchecked (#Q5928): a Bot card holding a block this version does not
+    // know could not be resized otherwise.
+    const configured =
+      input.metric !== undefined ||
+      input.scope !== undefined ||
+      input.filters !== undefined;
+    let filters = current.filters;
+    if (configured) {
+      // A metric change invalidates the old filters by definition, so they are
+      // re-derived from the new metric's defaults unless the caller sent some.
+      filters = this.validate(
+        metric,
+        scope,
+        input.filters ?? (input.metric ? undefined : current.filters),
+      );
+      await this.metrics.checkFilters(projectId, metric, filters);
+    }
 
     const row = await this.cards.updateOne(
       { id: { eq: current.id } },
@@ -339,8 +350,8 @@ export class ProjectDashboardCardService {
 
     try {
       return this.catalog.parseFilters(metric, filters ?? {});
-    } catch {
-      throw new BadRequestError(`Invalid filters for metric ${metric}`);
+    } catch (error) {
+      throw new BadRequestError(DashboardFilterRefusal.message(metric, error));
     }
   }
 
@@ -355,7 +366,7 @@ export class ProjectDashboardCardService {
   protected toResource(row: ProjectDashboardCard): DashboardCardResource {
     let filters: Record<string, unknown>;
     try {
-      filters = this.catalog.parseFilters(row.metric, row.filters);
+      filters = this.catalog.readFilters(row.metric, row.filters);
     } catch {
       filters = this.catalog.find(row.metric)
         ? this.catalog.defaultFilters(row.metric)

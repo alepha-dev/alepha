@@ -52,5 +52,25 @@ describe("DashboardCardMenu", () => {
     fireEvent.click(screen.getByLabelText("Card options"));
 
     expect(await screen.findAllByTestId("dashboard-card-size")).toHaveLength(6);
+    expect(screen.queryByText("Change scope")).not.toBeNull();
+  });
+
+  it("draws no Change scope for a tile with no scope to choose (#Q5928)", async ({
+    expect,
+  }) => {
+    alepha = Alepha.create().with(AlephaReactI18n);
+    alepha.inject(I18n);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <DashboardCardMenu onResize={noop} onDuplicate={noop} onRemove={noop} />
+      </AlephaContext.Provider>,
+    );
+    fireEvent.click(screen.getByLabelText("Card options"));
+
+    expect(await screen.findByText("Duplicate")).toBeTruthy();
+    expect(screen.queryByText("Change scope")).toBeNull();
   });
 });

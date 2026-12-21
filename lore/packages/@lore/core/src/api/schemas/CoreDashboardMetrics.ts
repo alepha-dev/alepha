@@ -1,6 +1,7 @@
 import { $inject } from "alepha";
 
 import { activityFeedFiltersSchema } from "./activityFeedFiltersSchema.ts";
+import { cardTileFiltersSchema } from "./cardTileFiltersSchema.ts";
 import { DashboardMetricCatalog } from "./DashboardMetricCatalog.ts";
 import { hostsCardFiltersSchema } from "./hostsCardFiltersSchema.ts";
 import { hostStatsCardFiltersSchema } from "./hostStatsCardFiltersSchema.ts";
@@ -8,6 +9,7 @@ import { hostUnitsCardFiltersSchema } from "./hostUnitsCardFiltersSchema.ts";
 import { momentumFiltersSchema } from "./momentumFiltersSchema.ts";
 import { needsYouFiltersSchema } from "./needsYouFiltersSchema.ts";
 import { noteFiltersSchema } from "./noteFiltersSchema.ts";
+import { storedCardTileFiltersSchema } from "./storedCardTileFiltersSchema.ts";
 
 /**
  * Core's own dashboard metrics (#E77): the ones whose rows come from every
@@ -97,6 +99,25 @@ export class CoreDashboardMetrics {
       scopeKinds: ["projects"],
       filters: noteFiltersSchema,
       // A note goes nowhere: it is the destination.
+      link: () => undefined,
+    });
+    // A card a bot wrote, or one pinned from a chat (#E252): a snapshot,
+    // where every other tile is computed on each load.
+    this.catalog.register({
+      key: "card",
+      order: 9,
+      boards: ["project"],
+      group: "core",
+      labelKey: "dashboard.metric.card",
+      hintKey: "dashboard.metric.card.hint",
+      icon: "bot",
+      presentation: "card",
+      scopeKinds: ["projects"],
+      filters: cardTileFiltersSchema,
+      storedFilters: storedCardTileFiltersSchema,
+      notOffered: true,
+      defaultSize: { size: 2, height: 2 },
+      // As a note: it is the destination.
       link: () => undefined,
     });
     // The machines (#Q3781), core's since #E166: a host is monitored with

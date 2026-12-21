@@ -116,6 +116,7 @@ import { AnthropicKeyProbe } from "./services/AnthropicKeyProbe.ts";
 import { BayReleaseTarget } from "./services/BayReleaseTarget.ts";
 import { BotSignatures } from "./services/BotSignatures.ts";
 import { BuiltinBotRegistry } from "./services/BuiltinBotRegistry.ts";
+import { CardTileMetric } from "./services/CardTileMetric.ts";
 import { ChannelRoomRegistry } from "./services/ChannelRoomRegistry.ts";
 import { ChatRoomPosts } from "./services/ChatRoomPosts.ts";
 import { ChatSkillDirectory } from "./services/ChatSkillDirectory.ts";
@@ -649,6 +650,7 @@ export const LoreCoreApi = $module({
     ActivityFeedMetric,
     MomentumMetric,
     NoteMetric,
+    CardTileMetric,
     CoreDashboard,
     ProjectMembershipService,
     ProjectActivityService,

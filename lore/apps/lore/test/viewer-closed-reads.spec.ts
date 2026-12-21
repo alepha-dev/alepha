@@ -624,11 +624,14 @@ describe("a member whose rank reads the project's memory only", () => {
       expect(await countsOf(ctx.ownerToken)).toMatchObject({ feedback: 1 });
     });
 
-    it("gives every metric but a note the permission its reader needs", ({
+    it("gives every metric but a note and a Bot card the permission its reader needs", ({
       expect,
     }) => {
+      // Both hold what somebody wrote on the board for all its readers,
+      // rather than rows read for each of them (#E252).
+      const written = new Set(["note", "card"]);
       for (const metric of ctx.alepha.inject(DashboardMetricCatalog).all()) {
-        if (metric.key === "note") continue;
+        if (written.has(metric.key)) continue;
         expect(metric.requires, metric.key).toBeTypeOf("string");
       }
     });

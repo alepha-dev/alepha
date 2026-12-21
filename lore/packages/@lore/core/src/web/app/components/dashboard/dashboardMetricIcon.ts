@@ -1,5 +1,6 @@
 import {
   Activity,
+  Bot,
   Bug,
   CircleDashed,
   CircleDollarSign,
@@ -36,6 +37,7 @@ import {
  */
 const ICONS: Record<string, LucideIcon> = {
   activity: Activity,
+  bot: Bot,
   bug: Bug,
   "circle-dollar-sign": CircleDollarSign,
   "circle-pause": CirclePause,

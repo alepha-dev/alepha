@@ -133,6 +133,7 @@ const DashboardCatalogue = (props: DashboardCatalogueProps) => {
     const wanted = query.trim().toLowerCase();
     const byGroup = new Map<string, DashboardMetricDescriptor[]>();
     for (const metric of catalog.on(props.board)) {
+      if (metric.notOffered) continue;
       if (wanted && !tr(metric.labelKey).toLowerCase().includes(wanted)) {
         continue;
       }

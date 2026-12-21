@@ -74,8 +74,9 @@ describe("dashboard drill-through links", () => {
           tag: params.tag,
         },
       );
-      // A note written on the board is the destination itself (#Q2659).
-      if (metric.key === "note") {
+      // A note written on the board is the destination itself (#Q2659), and
+      // so is a Bot card (#Q5928).
+      if (metric.key === "note" || metric.key === "card") {
         expect(link).toBeUndefined();
         continue;
       }
