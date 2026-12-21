@@ -109,66 +109,51 @@ describe("dashboard flow tiles", () => {
     )!;
   };
 
-  describe("agreement with Reports", () => {
-    it("counts this week's completions as the Overview KPI does, with a delta", async ({
-      expect,
-    }) => {
+  describe("the flow figures", () => {
+    it("counts this week's completions, with a delta", async ({ expect }) => {
       await completeDaysAgo(1, 3);
       await completeDaysAgo(9, 2);
 
       const value = await resolve("completedThisWeek");
-      const overview = {
-        data: await reports.overview(projectId, {}),
-      };
 
-      expect(value.value).toBe(overview.data.kpis.completedThisWeek);
-      expect(value.detail.lastWeek).toBe(overview.data.kpis.completedLastWeek);
+      expect(value.value).toBe(3);
+      expect(value.detail.lastWeek).toBe(2);
       expect(value.delta).toBe(50);
       expect(value.series).toHaveLength(14);
     });
 
-    it("draws the burn-up to the same completed total Reports reaches", async ({
+    it("draws the burn-up to what was created and completed", async ({
       expect,
     }) => {
       await quest();
       await completeDaysAgo(2, 2);
 
       const value = await resolve("burnup");
-      const overview = {
-        data: await reports.overview(projectId, {}),
-      };
-      const last = overview.data.burnup[overview.data.burnup.length - 1]!;
 
-      expect(value.value).toBe(last.completed);
-      expect(value.detail.created).toBe(last.created);
+      expect(value.value).toBe(2);
+      expect(value.detail.created).toBe(3);
     });
 
-    it("reads cycle time from the Overview KPI", async ({ expect }) => {
+    it("reads the median cycle time", async ({ expect }) => {
       await completeDaysAgo(1);
 
       const value = await resolve("cycleTime");
-      const overview = {
-        data: await reports.overview(projectId, {}),
-      };
 
       expect(value.value).toBe(
-        Math.round(overview.data.kpis.medianCycleTimeHours),
+        Math.round(await reports.medianCycleTimeHours(projectId, {})),
       );
     });
 
-    it("breaks quests down by area as the Quests tab does", async ({
-      expect,
-    }) => {
+    it("breaks quests down by area", async ({ expect }) => {
       await completeDaysAgo(1, 2);
       await quest({ area: "ui" });
 
       const value = await resolve("questBreakdown", { by: "area" });
-      const tab = {
-        data: await reports.questsReport(projectId, {}),
-      };
+      const rows = await reports.tileBreakdownByArea(projectId);
 
+      expect(rows).toHaveLength(2);
       expect(value.segments).toEqual(
-        tab.data.byArea.map((row) => ({
+        rows.map((row) => ({
           label: row.area,
           value: row.completed + row.remaining,
         })),

@@ -287,23 +287,6 @@ export {
   SpotlightSourceRegistry,
 } from "./app/registries/SpotlightSourceRegistry.ts";
 export {
-  type ReportsKpi,
-  default as ReportsKpiRow,
-} from "./app/components/project/reports/ReportsKpiRow.tsx";
-export { default as ReportsQuestList } from "./app/components/project/reports/ReportsQuestList.tsx";
-export { default as ReportsSection } from "./app/components/project/reports/ReportsSection.tsx";
-export { default as ReportsHeatmap } from "./app/components/project/reports/ReportsHeatmap.tsx";
-export {
-  default as ReportsHistogram,
-  type ReportsHistogramBucket,
-} from "./app/components/project/reports/ReportsHistogram.client.tsx";
-export {
-  default as ReportsScatterChart,
-  type ReportsScatterPoint,
-} from "./app/components/project/reports/ReportsScatterChart.client.tsx";
-export { default as ReportsStackedArea } from "./app/components/project/reports/ReportsStackedArea.client.tsx";
-export { useReportsDrillDown } from "./app/components/project/reports/useReportsDrillDown.ts";
-export {
   default as ReportsBarChart,
   type ReportsChartSeries,
 } from "./app/components/project/reports/kit/ReportsBarChart.client.tsx";
@@ -344,10 +327,6 @@ export { useReportsPick } from "./app/components/project/reports/kit/useReportsP
 export { useReportsValues } from "./app/components/project/reports/kit/useReportsValues.ts";
 export { useReportsFormat } from "./app/components/project/reports/kit/useReportsFormat.ts";
 export { ReportsCsv, type ReportsCsvRow } from "./app/services/ReportsCsv.ts";
-export {
-  ReportsDrillDown,
-  type ReportsSegment,
-} from "./app/services/ReportsDrillDown.ts";
 export { default as ProjectSettingsCapabilitySection } from "./app/components/project/settings/ProjectSettingsCapabilitySection.tsx";
 export { default as ProjectSettingsThreshold } from "./app/components/project/settings/ProjectSettingsThreshold.tsx";
 // Lore's one chat input (#Q5088): Request Feedback, the project rooms and

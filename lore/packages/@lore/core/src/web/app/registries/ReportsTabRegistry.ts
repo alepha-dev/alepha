@@ -15,12 +15,12 @@ import type { ReportsFilterKey } from "../services/ReportsUrlQuery.ts";
 
 /**
  * The tabs of the Reports page, as each module registers them (#E75,
- * #Q2611): Work's Overview, Quests and Members, Deploy's Quality.
+ * #Q2611): core's Overview and Quality, Plan's Flow, Releases and Feedback,
+ * Prompts' Agents, Ship's Delivery, Remember's Folios.
  *
  * Reports itself is CORE and its entry is unconditional, which is the whole
- * reason each tab declares its own gate: Quality is Ship baseline, so an
- * Ship-only project would lose its Quality tab along with the Reports entry
- * if the section belonged to Work. The pages are each module's, mounted
+ * reason each tab declares its own gate: a project without Plan keeps its
+ * other tabs. The pages are each module's, mounted
  * under core's `projectReports` with `parent:`.
  */
 export class ReportsTabRegistry {

@@ -25,6 +25,11 @@ export class ProjectAgentsReportService {
   protected readonly pages = $inject(ReportsPages);
   protected readonly periods = $inject(ReportsPeriods);
 
+  protected readonly queuedAt = (row: ReportJob): string => row.queuedAt;
+
+  protected readonly tokens = (rows: ReportJob[]): number =>
+    rows.reduce((sum, row) => sum + row.tokens, 0);
+
   /**
    * How many rows a ranking and the list carry.
    */
@@ -61,7 +66,7 @@ export class ProjectAgentsReportService {
           )
         : points;
     const figure = (fold?: (list: ReportJob[]) => number | undefined) => {
-      const it = this.periods.figure(period, rows, queuedAt, fold);
+      const it = this.periods.figure(period, rows, this.queuedAt, fold);
       return { ...it, series: trim(it.series ?? []) };
     };
     const lineOf = (result: ReportsJobResult) =>
@@ -69,7 +74,7 @@ export class ProjectAgentsReportService {
         this.periods.series(
           period,
           rows.filter((row) => row.result === result),
-          queuedAt,
+          this.queuedAt,
         ),
       );
     const minutes = now.flatMap((row) => row.minutes ?? []);
@@ -85,7 +90,7 @@ export class ProjectAgentsReportService {
         this.periods.median(list.flatMap((row) => row.minutes ?? [])),
       ),
       runMinutes: minutes.reduce((sum, value) => sum + value, 0),
-      tokens: figure(tokens),
+      tokens: figure(this.tokens),
       results: {
         succeeded: lineOf("succeeded"),
         failed: lineOf("failed"),
@@ -129,7 +134,7 @@ export class ProjectAgentsReportService {
         minutes: this.periods.median(
           group.rows.flatMap((row) => row.minutes ?? []),
         ),
-        tokens: tokens(group.rows),
+        tokens: this.tokens(group.rows),
       }));
   }
 
@@ -269,11 +274,6 @@ export class ProjectAgentsReportService {
     }
   }
 }
-
-const queuedAt = (row: ReportJob): string => row.queuedAt;
-
-const tokens = (rows: ReportJob[]): number =>
-  rows.reduce((sum, row) => sum + row.tokens, 0);
 
 interface ReportJob {
   id: string;

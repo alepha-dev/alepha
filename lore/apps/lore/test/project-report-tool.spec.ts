@@ -45,7 +45,12 @@ const setup = async () => {
     projectApi.createProject({
       body: {
         title: "Reported",
-        capabilities: [{ key: "plan" }, { key: "remember" }, { key: "ship" }],
+        capabilities: [
+          { key: "plan" },
+          { key: "remember" },
+          { key: "ship" },
+          { key: "prompts" },
+        ],
       },
     }),
   );
@@ -58,15 +63,14 @@ const setup = async () => {
 
 describe("project_report", () => {
   it.each([
-    ["summary", "lines"],
-    ["flow", "throughput"],
-    ["backlog", "open"],
-    ["planning", "epics"],
-    ["support", "intake"],
-    ["knowledge", "activity"],
-    ["delivery", "reliability"],
+    ["overview", "attention"],
+    ["flow", "completed"],
+    ["releases", "epics"],
+    ["feedback", "received"],
+    ["agents", "jobs"],
+    ["delivery", "deploys"],
     ["quality", "branches"],
-    ["team", "members"],
+    ["folios", "created"],
   ])("answers %s", async (section, key) => {
     const ctx = await setup();
 
@@ -80,14 +84,16 @@ describe("project_report", () => {
   it("names the sections when asked for one that does not exist", async () => {
     const ctx = await setup();
 
-    await expect(ctx.report("nope")).rejects.toThrow("delivery");
+    await expect(ctx.report("nope")).rejects.toThrow(
+      "agents, delivery, feedback, flow, folios, overview, quality, releases",
+    );
     await ctx.alepha.stop();
   });
 
   it("refuses somebody outside the project", async () => {
     const ctx = await setup();
 
-    await expect(ctx.report("summary", ctx.stranger.id)).rejects.toThrow();
+    await expect(ctx.report("overview", ctx.stranger.id)).rejects.toThrow();
     await ctx.alepha.stop();
   });
 });

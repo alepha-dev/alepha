@@ -26,13 +26,12 @@ branch and per day.
 
 Open **Reports ▸ Quality**, and pick the branch whose runs it shows.
 
-- **Coverage**: lines, statements, functions and branches of the latest run,
-  against the target when one is set.
-- **Tests**: total, passed, failed and the run's duration.
-- **Coverage over time** and **Tests over time**: one point per run.
-- **Test duration**: how long the suite takes, run after run.
-- **Coverage by release tag**: the coverage of the run whose commit each
+- **Line coverage**, **Branch coverage**, **Tests** and **Run time** of the
+  latest run, against the period before and the coverage target when one is set.
+- **Coverage** and **Tests**: one point per run.
+- **Coverage at each release**: the coverage of the run whose commit each
   release artifact was built from.
+- **Runs**: every run of the period.
 
 Until a run arrives, the report says how to push one.
 

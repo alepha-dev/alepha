@@ -468,7 +468,7 @@ export class ProjectTools {
    */
   project_report = $tool({
     description:
-      "How a project is going, aggregated: the same figures the Reports tabs show, for a period and a section. Read-only. Use it for a status update or a question like 'how did this week go'; `project_context` and the lists give items, not trends. Start with section `summary`, which compares the period with the one before it, then open the section that explains what moved. Needs the `stats:read` permission.",
+      "How a project is going, aggregated: the same figures the Reports tabs show, for a period and a section. Read-only. Use it for a status update or a question like 'how did this week go'; `project_context` and the lists give items, not trends. Start with section `overview`, then open the section that explains what moved. Needs the `stats:read` permission.",
     title: "Project report",
     annotations: { readOnlyHint: true, idempotentHint: true },
     schema: {

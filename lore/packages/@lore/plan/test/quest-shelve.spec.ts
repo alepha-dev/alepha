@@ -271,7 +271,7 @@ describe("QuestController — shelving", () => {
     expect(res.data.content.map((q) => q.id)).toEqual([shelf.id]);
   });
 
-  it("drops shelved quests out of the project stats denominator", async ({
+  it("drops shelved quests out of what the reports count", async ({
     expect,
   }) => {
     const user = await createUser(ctx);
@@ -279,14 +279,12 @@ describe("QuestController — shelving", () => {
     await createQuest(ctx, user, cid, "Counts");
     const shelf = await createQuest(ctx, user, cid, "Does not count");
 
-    const before = { data: await ctx.reports.overview(cid, {}) };
-    expect(before.data.kpis.totalQuests).toBe(2);
-    expect(before.data.attention.notStartedQuests).toBe(2);
+    const before = await ctx.reports.questAttention(cid, {});
+    expect(before.attention.notStartedQuests).toBe(2);
 
     await ctx.quests.shelveQuest.fetch({ params: { id: shelf.id } }, { user });
 
-    const after = { data: await ctx.reports.overview(cid, {}) };
-    expect(after.data.kpis.totalQuests).toBe(1);
-    expect(after.data.attention.notStartedQuests).toBe(1);
+    const after = await ctx.reports.questAttention(cid, {});
+    expect(after.attention.notStartedQuests).toBe(1);
   });
 });

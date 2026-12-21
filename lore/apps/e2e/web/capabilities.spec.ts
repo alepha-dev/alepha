@@ -244,17 +244,19 @@ test.describe("Project capabilities", () => {
       timeout: 15_000,
     });
 
-    // Reports is Core and its tabs declare their own capability: Team reads
-    // core's activity dataset and survives with no capability at all.
+    // Reports is Core and its tabs declare their own capability: Overview has
+    // none, and Delivery is Ship's.
     await page.goto(`/${slug}/reports`);
     await page.waitForLoadState("networkidle");
-    await expect(page.locator(`a[href="/${slug}/reports/team"]`)).toBeVisible({
+    await expect(
+      page.getByTestId("reports-tabs").getByRole("link", { name: "Delivery" }),
+    ).toBeVisible({
       timeout: 15_000,
     });
-    // Flow and Backlog belong to Work, which is off.
-    await expect(
-      page.locator(`a[href="/${slug}/reports/backlog"]`),
-    ).toHaveCount(0);
+    // Flow belongs to Plan, which is off.
+    await expect(page.locator(`a[href="/${slug}/reports/flow"]`)).toHaveCount(
+      0,
+    );
     // Quality is Reports' option since #Q4217, off by default: a Ship-only
     // project shows no Quality tab, not even its empty state.
     await expect(
@@ -296,7 +298,7 @@ test.describe("Project capabilities", () => {
     });
     await page.goto(`/${slug}/reports/quality`);
     await expect(page).toHaveURL(/\/reports\/quality/);
-    await expect(page.getByText("Coverage over time")).toBeVisible({
+    await expect(page.getByText("Coverage on main")).toBeVisible({
       timeout: 15_000,
     });
   });

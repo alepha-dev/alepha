@@ -21,6 +21,12 @@ import { type ReportsGrain, ReportStatistics } from "./ReportStatistics.ts";
 export class ReportsPeriods {
   protected readonly dt = $inject(DateTimeProvider);
   protected readonly stats = $inject(ReportStatistics);
+  protected readonly dayMs = 86_400_000;
+
+  protected readonly count = (rows: readonly unknown[]): number => rows.length;
+
+  protected readonly sum = (days: readonly ReportsDayCount[]): number =>
+    days.reduce((total, row) => total + Number(row.count), 0);
 
   /**
    * `earliest` is where "all time" starts: the first row the tab has. A period
@@ -33,7 +39,7 @@ export class ReportsPeriods {
     // A period is whole days: its first one is read, and compared, entire.
     const from = `${(asked <= to ? asked : to).slice(0, 10)}T00:00:00.000Z`;
     const days = Math.max(
-      Math.ceil((Date.parse(to) - Date.parse(from)) / DAY_MS),
+      Math.ceil((Date.parse(to) - Date.parse(from)) / this.dayMs),
       1,
     );
     const axis = this.stats.between(from, to);
@@ -47,7 +53,9 @@ export class ReportsPeriods {
       ...(query.compare && query.from
         ? {
             previous: {
-              from: new Date(Date.parse(from) - days * DAY_MS).toISOString(),
+              from: new Date(
+                Date.parse(from) - days * this.dayMs,
+              ).toISOString(),
               to: new Date(Date.parse(from) - 1).toISOString(),
             },
           }
@@ -96,7 +104,7 @@ export class ReportsPeriods {
     period: ReportsPeriod,
     rows: readonly T[],
     at: ReportsRowDate<T>,
-    fold: ReportsFold<T> = count,
+    fold: ReportsFold<T> = this.count,
   ): ReportsPoint[] {
     return this.line(period, rows, at, fold, 0);
   }
@@ -108,10 +116,10 @@ export class ReportsPeriods {
     period: ReportsPeriod,
     rows: readonly T[],
     at: ReportsRowDate<T>,
-    fold: ReportsFold<T> = count,
+    fold: ReportsFold<T> = this.count,
   ): ReportsPoint[] | undefined {
     return period.previous
-      ? this.line(period, rows, at, fold, period.days * DAY_MS)
+      ? this.line(period, rows, at, fold, period.days * this.dayMs)
       : undefined;
   }
 
@@ -123,7 +131,7 @@ export class ReportsPeriods {
     period: ReportsPeriod,
     rows: readonly T[],
     at: ReportsRowDate<T>,
-    fold: ReportsFold<T> = count,
+    fold: ReportsFold<T> = this.count,
   ): ReportsFigure {
     const value = fold(rows.filter((row) => this.isNow(period, at(row))));
     if (!period.previous) {
@@ -147,7 +155,7 @@ export class ReportsPeriods {
     period: ReportsPeriod,
     days: readonly ReportsDayCount[],
   ): ReportsPoint[] {
-    return this.series(period, days, (row) => this.dayAt(row.date), sum);
+    return this.series(period, days, (row) => this.dayAt(row.date), this.sum);
   }
 
   /**
@@ -161,7 +169,7 @@ export class ReportsPeriods {
   ): ReportsPoint[] {
     const start = period.from.slice(0, 10);
     const early = (days: readonly ReportsDayCount[]) =>
-      sum(days.filter((row) => row.date < start));
+      this.sum(days.filter((row) => row.date < start));
     const outOf = this.days(period, closed);
     let standing = early(opened) - early(closed);
     return this.days(period, opened).map((point, index) => {
@@ -276,13 +284,6 @@ export class ReportsPeriods {
     ) as ReportsFigure;
   }
 }
-
-const DAY_MS = 86_400_000;
-
-const count = (rows: readonly unknown[]): number => rows.length;
-
-const sum = (days: readonly ReportsDayCount[]): number =>
-  days.reduce((total, row) => total + Number(row.count), 0);
 
 /**
  * How many rows a UTC day holds, as `GROUP BY` answers it.

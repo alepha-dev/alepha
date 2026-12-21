@@ -492,7 +492,7 @@ export class WorkShell {
     this.reports.register({
       route: "reportsFeedback",
       labelKey: "project.reports.nav.feedback",
-      order: 9.5,
+      order: 9.7,
       needs: "plan",
       option: "feedback",
       requires: "feedback:read",

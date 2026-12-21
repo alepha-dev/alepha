@@ -44,7 +44,7 @@ const ReportsTile = (props: ReportsTileProps) => {
         "group/tile bg-card relative flex min-w-0 flex-col gap-2.5 rounded-xl py-3.5 shadow-[inset_0_0_0_1px_var(--border)] transition-shadow hover:shadow-[inset_0_0_0_1px_var(--border-hover)]",
         props.size === "half" && "row-span-2 @min-[641px]:col-span-2",
         props.size === "full" &&
-          "row-span-3 @min-[641px]:col-span-2 @min-[1101px]:col-span-4",
+          "row-span-3 @min-[641px]:col-span-2 @min-[900px]:col-span-4",
       )}
     >
       <div className="flex h-6 shrink-0 items-center gap-2 px-3.5">

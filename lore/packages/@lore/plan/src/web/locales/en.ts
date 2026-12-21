@@ -443,7 +443,6 @@ export default {
   "reports.filter.priority.all": "All priorities",
   "reports.filter.member.all": "All members",
   "reports.filter.size.all": "All sizes",
-  "reports.overview.kpi.cycleTimeHint": "p85 $1",
   "project.settings.kanban.tagColors.title": "Tags",
   "project.settings.kanban.tagColors.description":
     "Give each tag a colour so board cards and quest pages can be read at a glance. Tags with no colour stay neutral.",

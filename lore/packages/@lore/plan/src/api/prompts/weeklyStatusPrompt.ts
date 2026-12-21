@@ -12,8 +12,8 @@ The reports: {{projectUrl}}/reports
 
 ## Read
 
-1. \`project_report\` with project_name "{{project}}", days 7 and section "summary". It compares the week with the one before.
-2. For each figure that moved, the section that explains it: "flow", "backlog", "planning", "support", "knowledge", "delivery" or "team". Skip the sections of a capability the project does not have.
+1. \`project_report\` with project_name "{{project}}", days 7 and section "overview": the week at a glance, and what needs attention.
+2. For each figure that moved, the section that explains it: "flow", "releases", "feedback", "agents", "delivery", "quality" or "folios". Skip the sections of a capability the project does not have.
 3. \`project_activity\` for the week, to name what the figures only count: the releases published and the epics finished.
 4. \`quest_list\` with status "todo", paged through, for the quests that carry an \`assignee\`: assigned, not started. Each \`assignedAt\` says how long it has waited for its owner.
 

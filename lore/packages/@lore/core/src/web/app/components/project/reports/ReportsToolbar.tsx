@@ -129,7 +129,8 @@ const ReportsToolbar = (props: ReportsToolbarProps) => {
       className="[&_:is(input,[role=combobox],[data-slot=date-trigger])]:bg-background dark:[&_:is(input,[role=combobox],[data-slot=date-trigger])]:bg-background chrome flex shrink-0 flex-wrap items-end gap-2 border-b p-2"
     >
       <div className="flex min-w-[13.2rem] flex-1 flex-wrap items-end gap-2 self-stretch">
-        <div className="w-44 max-w-full">
+        {/* As tall as a filter beside it, whose box adds its border. */}
+        <div className="w-44 max-w-full [&_[role=combobox]]:h-8.5">
           <Control
             input={inputs.range!}
             label=""

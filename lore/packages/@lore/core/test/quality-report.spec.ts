@@ -88,7 +88,9 @@ describe("ProjectQualityReportService", () => {
     }
   });
 
-  it("compares the period with the last run before it", async ({ expect }) => {
+  it("compares the period with the last run before it, when asked", async ({
+    expect,
+  }) => {
     const ctx = await setup();
     try {
       await ctx.run("2026-05-01", "main", 50);
@@ -97,10 +99,16 @@ describe("ProjectQualityReportService", () => {
 
       const data = await report(ctx.alepha, ctx.project.id, {
         from: "2026-06-01T00:00:00.000Z",
+        compare: true,
       });
 
       expect(data.runs).toHaveLength(1);
       expect(data.previous?.coverageLines).toBe(60);
+
+      const alone = await report(ctx.alepha, ctx.project.id, {
+        from: "2026-06-01T00:00:00.000Z",
+      });
+      expect(alone.previous).toBeUndefined();
     } finally {
       await ctx.alepha.stop();
     }

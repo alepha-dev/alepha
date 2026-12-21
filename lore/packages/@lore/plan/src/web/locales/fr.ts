@@ -453,7 +453,6 @@ export default {
   "reports.filter.priority.all": "Toutes les priorités",
   "reports.filter.member.all": "Tous les membres",
   "reports.filter.size.all": "Toutes les tailles",
-  "reports.overview.kpi.cycleTimeHint": "p85 $1",
   "project.settings.kanban.tagColors.title": "Étiquettes",
   "project.settings.kanban.tagColors.description":
     "Donnez une couleur à chaque étiquette pour lire les cartes et les quêtes d'un coup d'œil. Les étiquettes sans couleur restent neutres.",

@@ -63,10 +63,6 @@ export const reportsQuerySchema = z.object({
    */
   staleDays: z.integer().min(1).optional(),
   /**
-   * How many values a breakdown keeps. Default 8.
-   */
-  top: z.integer().min(1).optional(),
-  /**
    * How many of the oldest open quests the aging list keeps. Default 10.
    */
   agingLimit: z.integer().min(1).optional(),

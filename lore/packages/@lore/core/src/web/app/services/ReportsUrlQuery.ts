@@ -36,6 +36,18 @@ export type ReportsFilterKey =
  * sees the filters it declares.
  */
 export class ReportsUrlQuery {
+  /**
+   * The filters whose value the server compares as it is.
+   */
+  protected readonly freeText = [
+    "prompt",
+    "machine",
+    "startedBy",
+    "result",
+    "page",
+    "type",
+  ] as const;
+
   protected readonly alepha = $inject(Alepha);
   protected readonly dt = $inject(DateTimeProvider);
 
@@ -126,7 +138,7 @@ export class ReportsUrlQuery {
     if (honours("size") && /^[1-5]$/.test(url.size ?? "")) {
       query.size = Number(url.size);
     }
-    for (const key of FREE_TEXT_FILTERS) {
+    for (const key of this.freeText) {
       if (honours(key) && url[key]) {
         query[key] = url[key];
       }
@@ -214,15 +226,3 @@ export class ReportsUrlQuery {
     return !!value && /^\d{4}-\d{2}-\d{2}$/.test(value);
   }
 }
-
-/**
- * The filters whose value the server compares as it is.
- */
-const FREE_TEXT_FILTERS = [
-  "prompt",
-  "machine",
-  "startedBy",
-  "result",
-  "page",
-  "type",
-] as const;

@@ -20,6 +20,13 @@ import ReportsToolbar from "./ReportsToolbar.tsx";
 /**
  * The bar of the Reports page (#Q5973).
  */
+/**
+ * The tabs of this spec are no page of the app.
+ */
+class StillRouter extends ReactRouter<object> {
+  public override async push(): Promise<void> {}
+}
+
 describe("ReportsToolbar", () => {
   const setup = async (route: string, url: ReportsUrl = {}) => {
     const alepha = Alepha.create()
@@ -27,6 +34,7 @@ describe("ReportsToolbar", () => {
       .with(AlephaDateTime)
       .with(AlephaReact)
       .with(AlephaReactForm)
+      .with({ provide: ReactRouter, use: StillRouter })
       .with(AlephaReactRouter)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
@@ -61,8 +69,6 @@ describe("ReportsToolbar", () => {
     });
     await alepha.start();
 
-    // The tabs of this spec are no page of the app.
-    vi.spyOn(alepha.inject(ReactRouter), "push").mockResolvedValue(undefined);
     const onWrite = vi.fn();
     const Bar = () => {
       const [shown, setShown] = useState(registry.shown(route) as string[]);

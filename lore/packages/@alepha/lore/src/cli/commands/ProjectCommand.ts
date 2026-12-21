@@ -370,11 +370,11 @@ export class ProjectCommand {
   public readonly report = $command({
     name: "report",
     description:
-      "Print a Reports section as JSON: summary, flow, backlog, planning, support, knowledge, delivery or team",
+      "Print a Reports section as JSON: overview, flow, releases, feedback, agents, delivery, quality or folios",
     args: z
       .text({
         title: "section",
-        description: "The section, summary by default",
+        description: "The section, overview by default",
       })
       .optional(),
     use: [$projectFlag()],
@@ -388,7 +388,7 @@ export class ProjectCommand {
       const { projectId } = await this.projects.named(flags.project);
       const now = this.dt.now();
       const report = await this.reportApi.getProjectReport({
-        params: { id: projectId, section: args ?? "summary" },
+        params: { id: projectId, section: args ?? "overview" },
         query: {
           from: now.subtract(flags.days ?? 30, "day").toISOString(),
           to: now.toISOString(),

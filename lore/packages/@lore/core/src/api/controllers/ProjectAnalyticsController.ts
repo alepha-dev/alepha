@@ -10,8 +10,7 @@ import { $action } from "alepha/server";
 import { $ownsProject } from "../security/$ownsProject.ts";
 
 /**
- * The Team tab's query explorer (#Q3014): the framework's analytics query
- * builder, narrowed to one project.
+ * The framework's analytics query builder, narrowed to one project (#Q3014).
  *
  * All of the narrowing is `AdminAnalyticsService`'s `pin`: it takes `project`
  * out of the published descriptors and refuses a body that names it, so the

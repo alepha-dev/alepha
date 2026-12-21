@@ -10,7 +10,6 @@ import { AssistantSuggestionRegistry } from "./registries/AssistantSuggestionReg
 import { ReportsTabRegistry } from "./registries/ReportsTabRegistry.ts";
 import { ProjectTrail } from "./services/ProjectTrail.ts";
 import { ReportsCsv } from "./services/ReportsCsv.ts";
-import { ReportsDrillDown } from "./services/ReportsDrillDown.ts";
 import { ReportsUrlQuery } from "./services/ReportsUrlQuery.ts";
 
 /**
@@ -24,7 +23,7 @@ import { ReportsUrlQuery } from "./services/ReportsUrlQuery.ts";
  * - the 401 redirect to the sign-in page, a browser-only hook;
  * - the global head, `robots.txt` and the web app manifest, which every page
  *   reads whichever router it belongs to;
- * - the summary tab of the reports shell;
+ * - the Overview tab of the reports shell;
  * - the reports services that components reach through `useInject`, which
  *   cannot construct a service once the container is locked.
  */
@@ -39,7 +38,6 @@ export class CoreWebBoot {
   protected readonly reportsUrl = $inject(ReportsUrlQuery);
   protected readonly reportsCsv = $inject(ReportsCsv);
   protected readonly reportsFormat = $inject(ReportsFormat);
-  protected readonly reportsDrillDown = $inject(ReportsDrillDown);
 
   constructor() {
     this.reportsTabs.register({

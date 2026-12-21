@@ -123,24 +123,25 @@ async function createTestQuest(
   return response.data;
 }
 
-/**
- * The figures the dashboard and Flow share, read off the service: no tab shows
- * them whole any more (#Q3016). Shaped like an action's answer so the specs read
- * the same.
- */
 let reports: ProjectReportsService;
-const overviewOf = async (
-  request: { params: { id: number }; query?: Partial<ReportsQuery> },
-  _options?: unknown,
-) => ({
-  data: await reports.overview(request.params.id, request.query ?? {}),
-});
-const questsOf = async (
-  request: { params: { id: number }; query?: Partial<ReportsQuery> },
-  _options?: unknown,
-) => ({
-  data: await reports.questsReport(request.params.id, request.query ?? {}),
-});
+
+/**
+ * How many quests a report counts, and how many of them are completed.
+ */
+const countOf = async (
+  ctx: TestContext,
+  projectId: number,
+  query: ReportsQuery = {},
+) => {
+  const scope = await reports.scopeOf(projectId, query);
+  return {
+    total: await ctx.repos.quests.count(scope),
+    completed: await ctx.repos.quests.count({
+      ...scope,
+      completedAt: { isNotNull: true },
+    }),
+  };
+};
 
 describe("ProjectReportsController", () => {
   let ctx: TestContext;
@@ -154,96 +155,13 @@ describe("ProjectReportsController", () => {
     await ctx.alepha.stop();
   });
 
-  describe("getReportsOverview", () => {
+  describe("the tile's breakdown by tag", () => {
     /**
-     * Builds a project with quests in mixed lifecycle states: one
-     * completed (accepted + completed), one accepted-only, one brand-new.
-     * Reports is unlocked by `createTestProject`.
-     */
-    const setupReportsProject = async () => {
-      const owner = await createTestUser(ctx);
-      const project = await createTestProject(ctx, owner);
-
-      // Completed quest — accepted then completed.
-      const done = await createTestQuest(ctx, owner, project.id, {
-        title: "Completed Quest",
-        area: "core",
-      });
-      await ctx.questController.acceptQuest.fetch(
-        { params: { id: done.id } },
-        { user: owner },
-      );
-      await ctx.questController.completeQuest.fetch(
-        { params: { id: done.id }, body: {} },
-        { user: owner },
-      );
-
-      // Accepted-only quest.
-      const accepted = await createTestQuest(ctx, owner, project.id, {
-        title: "Accepted Quest",
-        area: "core",
-      });
-      await ctx.questController.acceptQuest.fetch(
-        { params: { id: accepted.id } },
-        { user: owner },
-      );
-
-      // Brand-new quest.
-      await createTestQuest(ctx, owner, project.id, {
-        title: "New Quest",
-        area: "frontend",
-      });
-
-      return {
-        projectId: project.id,
-        owner,
-        controller: ctx.reportsController,
-      };
-    };
-
-    it("getReportsOverview returns KPIs, burn-up and attention counts", async ({
-      expect,
-    }) => {
-      const c = await setupReportsProject();
-      const res = await overviewOf(
-        { params: { id: c.projectId } },
-        { user: c.owner },
-      );
-      expect(res.data.kpis.totalQuests).toBeGreaterThanOrEqual(3);
-      expect(res.data.kpis.openQuests).toBeGreaterThanOrEqual(1);
-      expect(Array.isArray(res.data.burnup)).toBe(true);
-      expect(res.data.attention).toHaveProperty("staleQuests");
-    });
-
-    it("getReportsQuests returns the funnel, breakdowns and aging list", async ({
-      expect,
-    }) => {
-      const ctx = await setupReportsProject();
-      const res = await questsOf(
-        { params: { id: ctx.projectId } },
-        { user: ctx.owner },
-      );
-      expect(
-        res.data.funnel.todo +
-          res.data.funnel.inProgress +
-          res.data.funnel.completed,
-      ).toBeGreaterThanOrEqual(3);
-      expect(Array.isArray(res.data.byArea)).toBe(true);
-      expect(Array.isArray(res.data.aging)).toBe(true);
-    });
-
-    /**
-     * The tag breakdown (#Q2083), and the property that separates it from
-     * every other breakdown on the page.
-     *
      * ⚠️ A quest carries SEVERAL tags, so it is counted once per tag and the
-     * rows do not sum to the project's quest count. `byArea` and
-     * `byPriority` partition the project; this one deliberately does not,
-     * which is why the section says so under its heading.
+     * rows do not sum to the project's quest count, unlike the areas' and the
+     * priorities' (#Q2083).
      */
-    it("getReportsQuests counts a quest under each of its tags", async ({
-      expect,
-    }) => {
+    it("counts a quest under each of its tags", async ({ expect }) => {
       const owner = await createTestUser(ctx);
       const project = await createTestProject(ctx, owner);
 
@@ -274,14 +192,8 @@ describe("ProjectReportsController", () => {
         area: "core",
       });
 
-      const res = await questsOf(
-        { params: { id: project.id } },
-        { user: owner },
-      );
-
-      const byTag = Object.fromEntries(
-        res.data.byTag.map((row) => [row.tag, row]),
-      );
+      const rows = await reports.tileBreakdownByTag(project.id);
+      const byTag = Object.fromEntries(rows.map((row) => [row.tag, row]));
 
       // The completed quest is counted under BOTH of its tags.
       expect(byTag.bug).toEqual({ tag: "bug", completed: 1, remaining: 1 });
@@ -291,8 +203,8 @@ describe("ProjectReportsController", () => {
         remaining: 0,
       });
       // Three quests, four tag-counts: the overlap this axis is for.
-      expect(res.data.byTag).toHaveLength(2);
-      const counted = res.data.byTag.reduce(
+      expect(rows).toHaveLength(2);
+      const counted = rows.reduce(
         (sum, row) => sum + row.completed + row.remaining,
         0,
       );
@@ -325,35 +237,7 @@ describe("ProjectReportsController", () => {
       return quest;
     };
 
-    const overview = async (
-      owner: { id: string; roles: string[] },
-      projectId: number,
-    ) =>
-      (await overviewOf({ params: { id: projectId } }, { user: owner })).data;
-
-    it("active members are the ones who touched a quest, not the organization", async ({
-      expect,
-    }) => {
-      const owner = await createTestUser(ctx);
-      const project = await createTestProject(ctx, owner);
-      const row = await ctx.repos.projects.getOne({
-        where: { id: { eq: project.id } },
-      });
-      const idle = await createTestUser(ctx);
-      await ctx.repos.organizationMembers.create({
-        organizationId: row.organizationId!,
-        userId: idle.id,
-        rank: "member",
-      });
-
-      await createTestQuest(ctx, owner, project.id);
-
-      expect((await overview(owner, project.id)).kpis.activeMembers).toBe(1);
-    });
-
-    it("a held quest is neither in progress, stale nor aging", async ({
-      expect,
-    }) => {
+    it("a held quest is neither stale nor aging", async ({ expect }) => {
       const owner = await createTestUser(ctx);
       const project = await createTestProject(ctx, owner);
       const held = await createTestQuest(ctx, owner, project.id);
@@ -364,21 +248,9 @@ describe("ProjectReportsController", () => {
         heldBy: owner.id,
       });
 
-      const data = await overview(owner, project.id);
-      expect(data.kpis.openQuests).toBe(0);
-      expect(data.kpis.heldQuests).toBe(1);
+      const data = await reports.questAttention(project.id, {});
       expect(data.attention.staleQuests).toBe(0);
-
-      const quests = await questsOf(
-        { params: { id: project.id } },
-        { user: owner },
-      );
-      expect(quests.data.funnel).toMatchObject({
-        todo: 0,
-        inProgress: 0,
-        held: 1,
-      });
-      expect(quests.data.aging).toEqual([]);
+      expect(data.aging).toEqual([]);
     });
 
     it("a held to-do quest is not counted as not started", async ({
@@ -393,7 +265,7 @@ describe("ProjectReportsController", () => {
         heldBy: owner.id,
       });
 
-      const data = await overview(owner, project.id);
+      const data = await reports.questAttention(project.id, {});
       expect(data.attention.notStartedQuests).toBe(1);
     });
 
@@ -409,16 +281,15 @@ describe("ProjectReportsController", () => {
         { user: owner },
       );
 
-      const data = await overview(owner, project.id);
+      const data = await reports.questAttention(project.id, {});
       expect(data.attention).toMatchObject({
         notStartedQuests: 2,
         unassignedQuests: 1,
         assignedNotStartedQuests: 1,
       });
-      expect(data.kpis.openQuests).toBe(0);
     });
 
-    it("cycle time is a median with p85 beside it, one old quest moves only p85", async ({
+    it("cycle time is a median, which one old quest does not move", async ({
       expect,
     }) => {
       const owner = await createTestUser(ctx);
@@ -432,9 +303,9 @@ describe("ProjectReportsController", () => {
         });
       }
 
-      const { kpis } = await overview(owner, project.id);
-      expect(kpis.medianCycleTimeHours).toBeCloseTo(10);
-      expect(kpis.p85CycleTimeHours).toBeCloseTo(1000);
+      expect(await reports.medianCycleTimeHours(project.id, {})).toBeCloseTo(
+        10,
+      );
     });
 
     it("hold time is out of cycle time", async ({ expect }) => {
@@ -452,40 +323,12 @@ describe("ProjectReportsController", () => {
         ],
       });
 
-      const { kpis } = await overview(owner, project.id);
-      expect(kpis.medianCycleTimeHours).toBeCloseTo(40);
-    });
-
-    it("the burn-up is 90 calendar days, zero-filled, carrying older totals", async ({
-      expect,
-    }) => {
-      const owner = await createTestUser(ctx);
-      const project = await createTestProject(ctx, owner);
-      const quest = await finished(owner, project.id, "Long ago");
-      const at = new Date(ctx.now() - 200 * day).toISOString();
-      await ctx.repos.quests.updateById(quest.id, { completedAt: at });
-
-      const { burnup } = await overview(owner, project.id);
-      expect(burnup).toHaveLength(90);
-      expect(burnup[0]?.completed).toBe(1);
-      expect(burnup.at(-1)?.completed).toBe(1);
-      const dates = burnup.map((point) => Date.parse(point.date));
-      for (let index = 1; index < dates.length; index++) {
-        expect(dates[index]! - dates[index - 1]!).toBe(day);
-      }
-    });
-
-    it("draws nothing for a project with no quest", async ({ expect }) => {
-      const owner = await createTestUser(ctx);
-      const project = await createTestProject(ctx, owner);
-
-      expect((await overview(owner, project.id)).burnup).toEqual([]);
+      expect(await reports.medianCycleTimeHours(project.id, {})).toBeCloseTo(
+        40,
+      );
     });
   });
 
-  /**
-   * The Flow tab's report (#Q5974).
-   */
   describe("getReportsFlow", () => {
     const day = 86_400_000;
     const minute = 60_000;
@@ -1022,78 +865,21 @@ describe("ProjectReportsController", () => {
       return { owner, projectId: project.id, iso };
     };
 
-    it("narrows every period figure to the period", async ({ expect }) => {
-      const { owner, projectId, iso } = await seed();
+    it("narrows cycle time to the period", async ({ expect }) => {
+      const { projectId, iso } = await seed();
 
-      const res = await overviewOf(
-        { params: { id: projectId }, query: { from: iso(7), to: iso(0) } },
-        { user: owner },
-      );
-
-      expect(res.data.period.completed).toBe(2);
-      expect(res.data.period.medianCycleTimeHours).toBeCloseTo(15);
-      // A snapshot, not a period figure.
-      expect(res.data.kpis.completedQuests).toBe(4);
-      expect(res.data.previous).toBeUndefined();
-    });
-
-    it("compare returns the period of the same length before it", async ({
-      expect,
-    }) => {
-      const { owner, projectId, iso } = await seed();
-
-      const res = await overviewOf(
-        {
-          params: { id: projectId },
-          query: { from: iso(7), to: iso(0), compare: true },
-        },
-        { user: owner },
-      );
-
-      expect(res.data.previous?.completed).toBe(1);
-
-      const wider = await overviewOf(
-        {
-          params: { id: projectId },
-          query: { from: iso(10), to: iso(0), compare: true },
-        },
-        { user: owner },
-      );
-      expect(wider.data.previous?.completed).toBe(1);
-      expect(wider.data.previous?.medianCycleTimeHours).toBeCloseTo(100);
-
-      const quests = await questsOf(
-        {
-          params: { id: projectId },
-          query: { from: iso(10), to: iso(0), compare: true },
-        },
-        { user: owner },
-      );
-      expect(quests.data.previous?.completed).toBe(1);
-    });
-
-    it("has nothing to compare with when the period has no start", async ({
-      expect,
-    }) => {
-      const { owner, projectId } = await seed();
-
-      const res = await overviewOf(
-        { params: { id: projectId }, query: { compare: true } },
-        { user: owner },
-      );
-
-      expect(res.data.previous).toBeUndefined();
+      expect(
+        await reports.medianCycleTimeHours(projectId, {
+          from: iso(7),
+          to: iso(0),
+        }),
+      ).toBeCloseTo(15);
     });
 
     it("applies the Work filters, a tag included", async ({ expect }) => {
       const { owner, projectId } = await seed();
-      const fetch = async (query: Record<string, unknown>) =>
-        (
-          await overviewOf(
-            { params: { id: projectId }, query },
-            { user: owner },
-          )
-        ).data.kpis.completedQuests;
+      const fetch = async (query: ReportsQuery) =>
+        (await countOf(ctx, projectId, query)).completed;
 
       expect(await fetch({ area: "api" })).toBe(3);
       expect(await fetch({ tag: "bug" })).toBe(1);
@@ -1118,27 +904,9 @@ describe("ProjectReportsController", () => {
       });
       await ctx.alepha.inject(QuestDraftService).draftEpic(draft.id);
 
-      const res = await overviewOf(
-        { params: { id: projectId }, query: { memberId: owner.id } },
-        { user: owner },
-      );
-
-      expect(res.data.kpis.totalQuests).toBe(4);
-    });
-
-    it("draws the burn-up at the grain asked for", async ({ expect }) => {
-      const { owner, projectId, iso } = await seed();
-
-      const res = await overviewOf(
-        {
-          params: { id: projectId },
-          query: { from: iso(70), to: iso(0), grain: "week" },
-        },
-        { user: owner },
-      );
-
-      expect(res.data.burnup.length).toBeLessThanOrEqual(12);
-      expect(res.data.burnup.at(-1)?.completed).toBe(4);
+      expect(
+        (await countOf(ctx, projectId, { memberId: owner.id })).total,
+      ).toBe(4);
     });
 
     it("reads thresholds from the query", async ({ expect }) => {
@@ -1149,26 +917,20 @@ describe("ProjectReportsController", () => {
         acceptedBy: owner.id,
       });
 
-      const stale = async (staleDays?: number) =>
-        (
-          await overviewOf(
-            {
-              params: { id: projectId },
-              query: staleDays ? { staleDays } : {},
-            },
-            { user: owner },
-          )
-        ).data.attention.staleQuests;
+      const read = (query: ReportsQuery) =>
+        reports.questAttention(projectId, query);
 
-      expect(await stale()).toBe(0);
-      expect(await stale(3)).toBe(1);
+      expect((await read({})).attention.staleQuests).toBe(0);
+      expect((await read({ staleDays: 3 })).attention.staleQuests).toBe(1);
 
-      const report = await questsOf(
-        { params: { id: projectId }, query: { top: 1, agingLimit: 1 } },
-        { user: owner },
-      );
-      expect(report.data.byArea).toHaveLength(1);
-      expect(report.data.aging).toHaveLength(1);
+      const later = await createTestQuest(ctx, owner, projectId);
+      await ctx.repos.quests.updateById(later.id, {
+        acceptedAt: iso(4),
+        acceptedBy: owner.id,
+      });
+      expect((await read({ agingLimit: 1 })).aging).toMatchObject([
+        { shortId: open.shortId },
+      ]);
     });
   });
 
@@ -1216,20 +978,17 @@ describe("ProjectReportsController", () => {
       return { projectId: project.id, owner, unfiled, released };
     };
 
-    it("excludes draft-epic quests from the KPI totals without hiding unfiled ones", async ({
+    it("excludes draft-epic quests without hiding unfiled ones", async ({
       expect,
     }) => {
       const c = await setupEpicProject();
 
-      const res = await overviewOf(
-        { params: { id: c.projectId } },
-        { user: c.owner },
-      );
+      const counted = await countOf(ctx, c.projectId);
 
       // Three quests exist; exactly one sits in a draft epic, and it is the
       // one draft. The unfiled one was the gate's trap (`epic_id NOT IN (1)`
       // is SQL NULL for it): a column of the quest's own row has none.
-      expect(res.data.kpis.totalQuests).toBe(2);
+      expect(counted.total).toBe(2);
     });
 
     it("still counts a completed quest whose epic was parked back to draft", async ({
@@ -1272,31 +1031,17 @@ describe("ProjectReportsController", () => {
         await ctx.alepha.inject(QuestDraftService).draftEpic(parkedEpic.id),
       ).toEqual([]);
 
-      const overview = await overviewOf(
-        { params: { id: project.id } },
-        { user: owner },
-      );
-
-      expect(overview.data.kpis.completedQuests).toBe(1);
-      // The burn-up is cumulative, so the last point carries the total.
-      const last = overview.data.burnup[overview.data.burnup.length - 1];
-      expect(last?.completed).toBe(1);
+      expect((await countOf(ctx, project.id)).completed).toBe(1);
+      expect(await reports.completedByDay(project.id, {})).toMatchObject([
+        { count: 1 },
+      ]);
     });
 
-    it("keeps the funnel consistent with the KPI totals", async ({
-      expect,
-    }) => {
+    it("keeps a draft out of what waits to be started", async ({ expect }) => {
       const c = await setupEpicProject();
 
-      const res = await questsOf(
-        { params: { id: c.projectId } },
-        { user: c.owner },
-      );
-
-      // Same two quests, both `todo`: the draft is out of every bucket.
-      expect(res.data.funnel.todo).toBe(2);
-      expect(res.data.funnel.inProgress).toBe(0);
-      expect(res.data.funnel.completed).toBe(0);
+      const { attention } = await reports.questAttention(c.projectId, {});
+      expect(attention.notStartedQuests).toBe(2);
     });
   });
 

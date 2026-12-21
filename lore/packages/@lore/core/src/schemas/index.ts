@@ -185,11 +185,6 @@ export {
   type ReportsQuery,
   reportsQuerySchema,
 } from "../api/schemas/reportsQuerySchema.ts";
-export {
-  questOverviewSchema,
-  reportsPeriodFiguresSchema,
-  reportsQuestsSchema,
-} from "../api/schemas/reportsSchemas.ts";
 export { attachmentPushResultSchema } from "../mcp/schemas/attachmentPushResultSchema.ts";
 export { DIAGRAM_CAPABILITY } from "../mcp/schemas/diagramCapability.ts";
 export { diagramWarningsShape } from "../mcp/schemas/diagramWarningsSchema.ts";

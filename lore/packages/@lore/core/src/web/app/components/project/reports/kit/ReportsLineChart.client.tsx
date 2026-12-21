@@ -53,7 +53,7 @@ const ReportsLineChart = (props: ReportsLineChartProps) => {
             dataKey="x"
             tickLine={false}
             axisLine={false}
-            tickMargin={8}
+            tickMargin={4}
             height={22}
             interval="equidistantPreserveStart"
             minTickGap={14}

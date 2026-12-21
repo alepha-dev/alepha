@@ -45,7 +45,10 @@ export class ProjectQualityReportService {
     const inPeriod = onBranch.filter(
       (run) => (!from || run.day >= from) && (!to || run.day <= to),
     );
-    const previous = from ? onBranch.find((run) => run.day < from) : undefined;
+    const previous =
+      query.compare && from
+        ? onBranch.find((run) => run.day < from)
+        : undefined;
     const latest = inPeriod[0] ?? onBranch[0];
 
     return {

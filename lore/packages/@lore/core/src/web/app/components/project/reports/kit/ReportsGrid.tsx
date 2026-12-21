@@ -16,7 +16,7 @@ const ReportsGrid = (props: ReportsGridProps) => {
     <div className="@container">
       <div
         data-testid="reports-grid"
-        className="grid auto-rows-[168px] grid-cols-1 gap-3 @min-[641px]:grid-cols-2 @min-[1101px]:grid-cols-4"
+        className="grid auto-rows-[168px] grid-cols-1 gap-3 @min-[641px]:grid-cols-2 @min-[900px]:grid-cols-4"
       >
         {props.children}
       </div>

@@ -57,16 +57,6 @@ class CountingReports extends ProjectReportsService {
     return super.createdByDay(projectId, query);
   }
 
-  override async overview(projectId: number, query: ReportsQuery) {
-    this.count("overview");
-    return super.overview(projectId, query);
-  }
-
-  override async questsReport(projectId: number, query: ReportsQuery) {
-    this.count("questsReport");
-    return super.questsReport(projectId, query);
-  }
-
   protected override async questsByArea(
     ...args: Parameters<ProjectReportsService["questsByArea"]>
   ) {
@@ -219,7 +209,7 @@ describe("dashboard shared reads", () => {
   });
 
   describe("needs you", () => {
-    it("reads neither the Overview nor the Quests page, and agrees with both", async ({
+    it("counts what is stale, and one line for what is not started", async ({
       expect,
     }) => {
       const project = await repos.projects.getOne({
@@ -234,46 +224,26 @@ describe("dashboard shared reads", () => {
 
       const loaded = await load();
 
-      expect(reports.calls.get("overview")).toBeUndefined();
-      expect(reports.calls.get("questsReport")).toBeUndefined();
-
-      const overview = await reports.overview(projectId, {});
-      const page = await reports.questsReport(projectId, {});
-      const figures = await reports.questAttention(projectId, {});
-      expect(figures.attention).toEqual(overview.attention);
-      expect(figures.aging).toEqual(page.aging);
-      expect(overview.attention.staleQuests).toBe(2);
-      expect(loaded.values[0]!.value).toBe(
-        overview.attention.staleQuests +
-          Math.min(1, overview.attention.notStartedQuests),
-      );
+      const { attention, aging } = await reports.questAttention(projectId, {});
+      expect(attention).toMatchObject({ staleQuests: 2, notStartedQuests: 1 });
+      expect(aging).toHaveLength(2);
+      expect(loaded.values[0]!.value).toBe(3);
     });
   });
 
   describe("cycle time", () => {
-    it("reads neither the Overview nor the Quests page", async ({ expect }) => {
-      await complete(1);
-      await add("cycleTime");
-      await add("cycleTime", { priority: "high" });
-
-      await load();
-
-      expect(reports.calls.get("overview")).toBeUndefined();
-      expect(reports.calls.get("questsReport")).toBeUndefined();
-    });
-
-    it("agrees with the Quests page for one priority", async ({ expect }) => {
+    it("reads one priority's median", async ({ expect }) => {
       await complete(1, "high");
       await complete(4, "high");
       await complete(2, "low");
       await add("cycleTime", { priority: "high" });
 
       const loaded = await load();
-      const page = await reports.questsReport(projectId, {});
-
-      const expected = page.cycleTimeByPriority.find(
-        (row) => row.priority === "high",
-      )!.medianHours;
+      const expected = await reports.medianCycleTimeHours(
+        projectId,
+        {},
+        "high",
+      );
       expect(loaded.values[0]!.value).toBe(Math.round(expected));
       expect(expected).toBeGreaterThan(0);
     });
@@ -318,7 +288,7 @@ describe("dashboard shared reads", () => {
   });
 
   describe("quest breakdown (#Q5395)", () => {
-    it("reads only the requested dimension, shares per (projectId, by) via DashboardReadShare, and never calls questsReport", async ({
+    it("reads only the requested dimension, shares per (projectId, by) via DashboardReadShare", async ({
       expect,
     }) => {
       const project = await repos.projects.getOne({
@@ -348,14 +318,17 @@ describe("dashboard shared reads", () => {
       counter.reset();
       const loaded = await load();
 
-      expect(reports.calls.get("questsReport")).toBeUndefined();
       // Both `by: "tag"` tiles share one underlying read via DashboardReadShare.
       expect(reports.calls.get("questsByArea")).toBe(1);
       expect(reports.calls.get("questsByPriority")).toBe(1);
       expect(reports.calls.get("questsByTag")).toBe(1);
       expect(counter.of("quests")).toBe(2);
 
-      const report = await reports.questsReport(projectId, {});
+      const report = {
+        byArea: await reports.tileBreakdownByArea(projectId),
+        byPriority: await reports.tileBreakdownByPriority(projectId),
+        byTag: await reports.tileBreakdownByTag(projectId),
+      };
       const valueOf = (by: string) => {
         const card = loaded.cards.find(
           (it) =>
@@ -384,7 +357,7 @@ describe("dashboard shared reads", () => {
       );
     });
 
-    it("resolves QuestBreakdownMetric (area, priority, tag) and questsReport with >1000 quests and zero runtime violations", async ({
+    it("resolves QuestBreakdownMetric (area, priority, tag) with >1000 quests and zero runtime violations", async ({
       expect,
     }) => {
       const totalCompleted = 1050;
@@ -449,24 +422,11 @@ describe("dashboard shared reads", () => {
       );
       violations.expectNone();
 
-      const report = await rules.runUnit(
-        { kind: "request", route: "/api/projects/:projectId/reports/quests" },
-        () => reports.questsReport(projectId, {}),
-      );
-      violations.expectNone();
-
-      expect(report.funnel.completed).toBe(totalCompleted);
-      expect(report.funnel.todo).toBe(totalOpen);
-      expect(report.byTag).toEqual([
+      expect(await reports.tileBreakdownByTag(projectId)).toEqual([
         { tag: "perf", completed: 525, remaining: 10 },
         { tag: "bug", completed: 525, remaining: 0 },
         { tag: "feat", completed: 525, remaining: 0 },
       ]);
-      expect(report.cycleTimeByPriority).toHaveLength(3);
-      for (const row of report.cycleTimeByPriority) {
-        expect(row.medianHours).toBe(1);
-        expect(row.p85Hours).toBe(1);
-      }
       for (const value of loaded.values) {
         expect(value.ok).toBe(true);
       }

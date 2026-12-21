@@ -134,7 +134,7 @@ Restating the state a folio is already in is not a crossing and stays allowed, s
 
 What this package holds, with the notes that are not obvious from the code. Moved from `apps/lore/AGENTS.md` with the code (#E75); `yarn w lore inventory` prints the route table and the atoms from the live code.
 
-**Controllers (5)** - `Directory`, `Folio`, `FolioAttachment`, `FolioTable`, `KnowledgeReports`.
+**Controllers (5)** - `Directory`, `Folio`, `FolioAttachment`, `FolioTable`, `FoliosReports`.
 
 **Entities (8)** - `folioAttachments`, `folioColumns`, `folioDirectories`, `folioNames`, `folioRevisions`, `folioRows`, `folios`, `folioViews`.
 

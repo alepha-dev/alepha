@@ -12,7 +12,6 @@ import {
 
 import type { QualityReport } from "../../../../../api/schemas/qualityReportSchema.ts";
 import type { QualityRunResource } from "../../../../../api/schemas/qualityRunSchema.ts";
-import type { ReportsUrl } from "../../../../../api/schemas/reportsUrlSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import ReportsFigureTile from "./kit/ReportsFigureTile.tsx";
 import ReportsGrid from "./kit/ReportsGrid.tsx";
@@ -25,7 +24,6 @@ import ReportsQualityStaleness from "./ReportsQualityStaleness.tsx";
 
 export interface ReportsQualityProps {
   quality: QualityReport;
-  url: ReportsUrl;
 }
 
 /**
@@ -49,7 +47,7 @@ const ReportsQuality = (props: ReportsQualityProps) => {
     runs.toReversed().map((run) => ({ date: run.day, value: of(run) }));
   const figure = (of: (run: QualityRunResource) => number) => ({
     value: of(latest),
-    ...(props.url.compare && previous ? { previous: of(previous) } : {}),
+    ...(previous ? { previous: of(previous) } : {}),
     series: line(of),
   });
 

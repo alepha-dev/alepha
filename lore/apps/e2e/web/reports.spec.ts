@@ -17,179 +17,115 @@ import {
  */
 test.describe("Reports", () => {
   /**
-   * The tag breakdown (#Q2083), on Backlog since #Q3016, and the old Quests
-   * link landing there: both labels, since one quest produced both bars.
+   * Flow (#Q5974): its charts mount, a quest nobody finished is open, and a
+   * ranking's row narrows the page.
    */
-  test("Backlog breaks work down by tag, and an old Quests link lands on it", async ({
-    page,
-  }) => {
-    test.setTimeout(90_000);
-
-    const t = Date.now();
-    const projectTitle = `RQ${t}`.slice(0, 20);
-
-    await registerAndVerify(page, `reports${t}@example.com`, "ReportsTest123!");
-    const { id: projectId, slug: projectSlug } = await createProjectViaWizard(
-      page,
-      projectTitle,
-    );
-
-    await apiPost(page, "createQuest", {
-      projectId,
-      title: `Tagged${t}`,
-      description: "Seeded for the tag breakdown",
-      area: "core",
-      priority: "medium",
-      tags: ["bug", "regression"],
-      objectives: [],
-      attachments: [],
-    });
-
-    await page.goto(`/${projectSlug}/reports/quests`);
-
-    await expect(page).toHaveURL(new RegExp(`/${projectSlug}/reports/backlog`));
-    await expect(page.getByText("By tag", { exact: true })).toBeVisible({
-      timeout: 20_000,
-    });
-    await expect(page.getByText("bug", { exact: true })).toBeVisible();
-    await expect(page.getByText("regression", { exact: true })).toBeVisible();
-
-    await page.goto(`/${projectSlug}/reports/members`);
-    await expect(page).toHaveURL(new RegExp(`/${projectSlug}/reports/team`));
-  });
-
-  /**
-   * The Summary tab (#Q2999): the first tab, its lines the enabled
-   * capabilities' only, and a line linking to the tab that explains it while
-   * keeping the filters.
-   */
-  test("Summary is the first tab and shows the project's capabilities", async ({
-    page,
-  }) => {
-    test.setTimeout(90_000);
-
-    const t = Date.now();
-    await registerAndVerify(page, `reportssum${t}@example.com`, "ReportsS123!");
-    const { slug } = await createProjectViaWizard(page, `RS${t}`.slice(0, 20));
-
-    await page.goto(`/${slug}/reports?range=7d`);
-
-    await expect(
-      page.getByTestId("reports-tabs").getByRole("link").first(),
-    ).toHaveText("Summary", { timeout: 20_000 });
-    await expect(page.getByText("Quests completed")).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Copy as status update" }),
-    ).toBeVisible();
-  });
-
-  /**
-   * The Flow tab (#Q3000): the first page to draw the kit's charts, so this is
-   * what proves they mount.
-   */
-  test("Flow draws its charts from real quests", async ({ page }) => {
+  test("Flow draws its charts and narrows to an area", async ({ page }) => {
     test.setTimeout(90_000);
 
     const t = Date.now();
     await registerAndVerify(
       page,
       `reportsflow${t}@example.com`,
-      "ReportsF123!",
+      "ReportsT123!",
     );
     const { id: projectId, slug } = await createProjectViaWizard(
       page,
       `RF${t}`.slice(0, 20),
     );
-    await apiPost(page, "createQuest", {
-      projectId,
-      title: `Flow${t}`,
-      description: "Seeded for the flow tab",
-      area: "core",
-      priority: "medium",
-      objectives: [],
-      attachments: [],
-    });
+    for (const area of ["core", "ui"]) {
+      await apiPost(page, "createQuest", {
+        projectId,
+        title: `Flow ${area} ${t}`,
+        description: "Seeded for the flow tab",
+        area,
+        priority: "medium",
+        objectives: [],
+        attachments: [],
+      });
+    }
 
     await page.goto(`/${slug}/reports/flow?range=7d`);
 
-    await expect(page.getByText("Cumulative flow")).toBeVisible({
+    await expect(page.getByText("Completed and created")).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.getByText("Aging work in progress")).toBeVisible();
+    await expect(page.locator(".recharts-surface").first()).toBeVisible();
+    // Nobody accepted them: they are behind the list's own switch.
+    const toDo = page.getByText("To do", { exact: true });
+    await toDo.click();
+    await expect(page.getByText(`Flow ui ${t}`)).toBeVisible();
+
+    await page.goto(`/${slug}/reports/flow?range=7d&area=core`);
+    await toDo.click();
+    await expect(page.getByText(`Flow core ${t}`)).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByText(`Flow ui ${t}`)).toHaveCount(0);
     await expect(page.getByText("Something went wrong")).toHaveCount(0);
-    // The stacked area drew: a chart that throws takes the page with it, and
-    // one that silently renders nothing has no surface.
-    // Counted rather than `toBeVisible`: an empty band is a zero-height path.
-    // Five states: done, on hold, in progress, to do and draft (#Q4377).
-    await expect(page.locator(".recharts-area-area")).toHaveCount(5);
   });
 
   /**
-   * The Backlog tab (#Q3002).
+   * The addresses the tabs had before (#E255), and the period they carried.
    */
-  test("Backlog breaks down the open work and lists what needs a hand", async ({
+  test("old report links land on the tab that replaced them", async ({
     page,
   }) => {
     test.setTimeout(90_000);
 
     const t = Date.now();
-    await registerAndVerify(page, `reportsbl${t}@example.com`, "ReportsB123!");
-    const { id: projectId, slug } = await createProjectViaWizard(
+    await registerAndVerify(page, `reportsold${t}@example.com`, "ReportsT123!");
+    const { slug } = await createProjectViaWizard(page, `RO${t}`.slice(0, 20));
+
+    for (const [old, tab] of [
+      ["quests", "flow"],
+      ["backlog", "flow"],
+      ["planning", "releases"],
+    ]) {
+      await page.goto(`/${slug}/reports/${old}?range=7d`);
+      await expect(page).toHaveURL(
+        new RegExp(`/${slug}/reports/${tab}\\?range=7d`),
+        { timeout: 20_000 },
+      );
+    }
+  });
+
+  /**
+   * Overview (#Q5981): the first tab, with the tiles of the capabilities on.
+   */
+  test("Overview is the first tab, and a tile opens the tab behind it", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+
+    const t = Date.now();
+    await registerAndVerify(
       page,
-      `RL${t}`.slice(0, 20),
+      `reportsover${t}@example.com`,
+      "ReportsT123!",
     );
-    await apiPost(page, "createQuest", {
-      projectId,
-      title: `Bare${t}`,
-      description: "",
-      area: "core",
-      priority: "medium",
-      objectives: [],
-      attachments: [],
-    });
+    const { slug } = await createProjectViaWizard(page, `RS${t}`.slice(0, 20));
 
-    await page.goto(`/${slug}/reports/backlog`);
+    await page.goto(`/${slug}/reports?range=7d`);
 
-    await expect(page.getByText("Backlog age")).toBeVisible({
-      timeout: 20_000,
-    });
-    await expect(page.getByText("Something went wrong")).toHaveCount(0);
-    // A quest with no objectives lands on the hygiene list, as a link.
     await expect(
-      page.getByRole("link", { name: new RegExp(`Bare${t}`) }),
-    ).toBeVisible();
+      page.getByTestId("reports-tabs").getByRole("link").first(),
+    ).toHaveText("Overview", { timeout: 20_000 });
+    await expect(page.getByText("Nothing needs a look")).toBeVisible();
+    await expect(page.getByText("Deploys")).toHaveCount(0);
+
+    await page.getByRole("link", { name: /^Completed: / }).click();
+    await expect(page).toHaveURL(/\/reports\/flow\?.*range=7d/);
   });
 
   /**
-   * The Planning tab (#Q3003), on a project that has started nothing yet.
+   * Releases (#Q5975), on an open release with one quest to do.
    */
-  test("Planning says so when no epic has started", async ({ page }) => {
+  test("Releases reads the open release", async ({ page }) => {
     test.setTimeout(90_000);
 
     const t = Date.now();
-    await registerAndVerify(page, `reportspl${t}@example.com`, "ReportsP123!");
-    const { slug } = await createProjectViaWizard(page, `RP${t}`.slice(0, 20));
-
-    await page.goto(`/${slug}/reports/planning`);
-
-    await expect(page.getByText("Epic timeline")).toBeVisible({
-      timeout: 20_000,
-    });
-    await expect(page.getByText("Something went wrong")).toHaveCount(0);
-    await expect(
-      page.getByText("No epic has started in this period.").first(),
-    ).toBeVisible();
-  });
-
-  /**
-   * An open release (#Q3004): its burn-up is its own chart, fed by the flow
-   * history, so it has to be seen mounting.
-   */
-  test("Planning draws an open release's burn-up", async ({ page }) => {
-    test.setTimeout(90_000);
-
-    const t = Date.now();
-    await registerAndVerify(page, `reportsrl${t}@example.com`, "ReportsR123!");
+    await registerAndVerify(page, `reportsrel${t}@example.com`, "ReportsT123!");
     const { id: projectId, slug } = await createProjectViaWizard(
       page,
       `RR${t}`.slice(0, 20),
@@ -210,7 +146,7 @@ test.describe("Reports", () => {
     await apiPost(page, "createQuest", {
       projectId,
       title: `Rel${t}`,
-      description: "Seeded for the release burn-up",
+      description: "Seeded for the open release",
       area: "core",
       priority: "medium",
       releaseId: release.id,
@@ -218,123 +154,53 @@ test.describe("Reports", () => {
       attachments: [],
     });
 
-    await page.goto(`/${slug}/reports/planning`);
+    await page.goto(`/${slug}/reports/releases`);
 
-    await expect(page.getByText("Release 1.0.0")).toBeVisible({
+    await expect(page.getByText("Release 1.0.0").first()).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.getByText("0/1")).toBeVisible();
+    await expect(page.getByText("0 of 1 quests done")).toBeVisible();
     await expect(page.getByText("Something went wrong")).toHaveCount(0);
   });
 
   /**
-   * The Support tab (#Q3006), which only a project with Plan's Feedback option has.
+   * The tabs of the other capabilities, on a project with nothing in them.
    */
-  test("Support reports on feedback, on a project that has it", async ({
-    page,
-  }) => {
+  test("every capability brings its tab, empty or not", async ({ page }) => {
     test.setTimeout(90_000);
 
     const t = Date.now();
-    await registerAndVerify(page, `reportssp${t}@example.com`, "ReportsS123!");
+    await registerAndVerify(page, `reportsall${t}@example.com`, "ReportsT123!");
     const { id: projectId, slug } = await createProjectViaWizard(
       page,
-      `RU${t}`.slice(0, 20),
+      `RA${t}`.slice(0, 20),
     );
     await setCapability(page, projectId, "plan", {
       options: { feedback: true },
     });
+    for (const key of ["remember", "ship", "prompts"] as const) {
+      await setCapability(page, projectId, key);
+    }
 
-    await page.goto(`/${slug}/reports/support`);
-
-    await expect(page.getByText("Pending by age")).toBeVisible({
-      timeout: 20_000,
-    });
-    await expect(page.getByText("Something went wrong")).toHaveCount(0);
+    for (const [tab, title] of [
+      ["feedback", "From received to shipped"],
+      ["agents", "Failed jobs"],
+      ["delivery", "Errors opened and fixed"],
+      ["folios", "To tidy"],
+    ]) {
+      await page.goto(`/${slug}/reports/${tab}`);
+      await expect(page.getByText(title!, { exact: true })).toBeVisible({
+        timeout: 20_000,
+      });
+      await expect(page.getByText("Something went wrong")).toHaveCount(0);
+    }
   });
 
   /**
-   * The Knowledge tab (#Q3007).
-   */
-  test("Knowledge reports on the project's folios", async ({ page }) => {
-    test.setTimeout(90_000);
-
-    const t = Date.now();
-    await registerAndVerify(page, `reportskn${t}@example.com`, "ReportsK123!");
-    const { id: projectId, slug } = await createProjectViaWizard(
-      page,
-      `RK${t}`.slice(0, 20),
-    );
-    await setCapability(page, projectId, "remember");
-
-    await page.goto(`/${slug}/reports/knowledge`);
-
-    await expect(page.getByText("Most revised")).toBeVisible({
-      timeout: 20_000,
-    });
-    await expect(page.getByText("Something went wrong")).toHaveCount(0);
-  });
-
-  /**
-   * The Team tab (#Q3013): a row per member, sorted by name or load, and no
-   * rank anywhere.
-   */
-  test("Team lists the members and sorts them by load", async ({ page }) => {
-    test.setTimeout(90_000);
-
-    const t = Date.now();
-    await registerAndVerify(
-      page,
-      `reportsteam${t}@example.com`,
-      "ReportsT123!",
-    );
-    const { slug } = await createProjectViaWizard(page, `RT${t}`.slice(0, 20));
-
-    await page.goto(`/${slug}/reports/team`);
-
-    const table = page.getByTestId("reports-team");
-    await expect(table.getByRole("row")).toHaveCount(2, { timeout: 20_000 });
-    await expect(page.getByText("How work arrives")).toBeVisible();
-    await expect(page.getByTestId("reports-heatmap")).toBeVisible();
-    await expect(page.getByTestId("reports-team-explorer")).toHaveCount(0);
-
-    await page
-      .getByTestId("reports-team-sort")
-      .getByRole("button", { name: "By load" })
-      .click();
-    await expect(table.getByRole("row")).toHaveCount(2);
-    await expect(page.getByText("Something went wrong")).toHaveCount(0);
-  });
-
-  /**
-   * The Delivery tab (#Q3008).
-   */
-  test("Delivery reads DORA's keys on a project that has shipped nothing", async ({
-    page,
-  }) => {
-    test.setTimeout(90_000);
-
-    const t = Date.now();
-    await registerAndVerify(page, `reportsdl${t}@example.com`, "ReportsD123!");
-    const { id: projectId, slug } = await createProjectViaWizard(
-      page,
-      `RD${t}`.slice(0, 20),
-    );
-    await setCapability(page, projectId, "ship");
-
-    await page.goto(`/${slug}/reports/delivery`);
-
-    await expect(page.getByText("Change failure rate")).toBeVisible({
-      timeout: 20_000,
-    });
-    await expect(page.getByText("Something went wrong")).toHaveCount(0);
-  });
-
-  /**
-   * The filter bar (#Q2996). The state lives in the URL, so a link is
+   * The toolbar (#Q5973). The state lives in the URL, so a link is
    * shareable, a reload keeps it, and moving between tabs carries it.
    */
-  test("the filter bar round-trips through the URL and across tabs", async ({
+  test("the toolbar round-trips through the URL and across tabs", async ({
     page,
   }) => {
     test.setTimeout(90_000);
@@ -343,20 +209,21 @@ test.describe("Reports", () => {
     await registerAndVerify(page, `reportsbar${t}@example.com`, "ReportsB123!");
     const { slug } = await createProjectViaWizard(page, `RB${t}`.slice(0, 20));
 
-    await page.goto(`/${slug}/reports?range=7d&compare=true&priority=nope`);
-    const bar = page.getByTestId("reports-filter-bar");
+    await page.goto(`/${slug}/reports?range=7d&compare=false&priority=nope`);
+    const bar = page.getByTestId("reports-toolbar");
     await expect(bar).toBeVisible({ timeout: 20_000 });
     await expect(bar.getByText("Last 7 days")).toBeVisible();
 
     await page
       .getByTestId("reports-tabs")
-      .getByRole("link", { name: "Backlog" })
+      .getByRole("link", { name: "Flow" })
       .click();
-    await expect(page).toHaveURL(/\/reports\/backlog\?.*range=7d/);
-    await expect(page).toHaveURL(/compare=true/);
+    await expect(page).toHaveURL(/\/reports\/flow\?.*range=7d/);
+    await expect(page).toHaveURL(/compare=false/);
 
-    // Backlog does not declare a grain: the bar keeps it, disabled.
-    await expect(bar.getByLabel("Grain")).toBeDisabled();
+    await expect(
+      bar.getByRole("switch", { name: "Compare" }),
+    ).not.toBeChecked();
 
     await page.reload();
     await expect(bar.getByText("Last 7 days")).toBeVisible({ timeout: 20_000 });
@@ -366,7 +233,7 @@ test.describe("Reports", () => {
     await bar.getByRole("combobox", { name: "Period" }).click();
     await page.getByRole("option", { name: "Last 90 days" }).click();
     await expect(page).toHaveURL(/range=90d/);
-    await expect(page).toHaveURL(/compare=true/);
+    await expect(page).toHaveURL(/compare=false/);
     await expect(bar.getByText("Last 90 days")).toBeVisible();
   });
 });

@@ -21,12 +21,16 @@ export interface ReportsTileMetric {
   scope?: DashboardScope;
 }
 
+export interface ReportsTileAddToDashboardProps {
+  metric: ReportsTileMetric;
+}
+
 /**
  * "Add to dashboard" in a tile's menu (#Q5982): the matching metric, as a card
  * of the project's first dashboard. Absent for who may not edit the dashboard,
  * or may not read the metric.
  */
-const ReportsTileAddToDashboard = (props: { metric: ReportsTileMetric }) => {
+const ReportsTileAddToDashboard = (props: ReportsTileAddToDashboardProps) => {
   const { tr } = useI18n();
   const rank = useRank();
   const toaster = useToast();

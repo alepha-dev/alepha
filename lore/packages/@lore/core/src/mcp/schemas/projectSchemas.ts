@@ -333,9 +333,9 @@ export const projectContextResultSchema = z.object({
 export const projectReportParamsSchema = projectParamsSchema.extend({
   section: z
     .string()
-    .default("summary")
+    .default("overview")
     .describe(
-      "Which report: `summary` (every enabled capability against the previous period, the place to start), `flow` (throughput, cycle time, aging), `backlog`, `planning` (epics and releases), `support`, `knowledge`, `delivery` (the four DORA keys, reliability, quality) or `team` (load, contribution, channels, MCP use).",
+      "Which report: `overview` (every enabled capability, the place to start), `flow` (quests completed, cycle and lead time, open and slow work), `releases` (progress, epics), `feedback` (received, answered, shipped), `agents` (jobs, tokens, results), `delivery` (deploys, errors), `quality` (coverage, tests) or `folios` (written, revised, unlinked).",
     ),
   days: z
     .integer()

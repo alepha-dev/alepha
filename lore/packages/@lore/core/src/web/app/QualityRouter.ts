@@ -50,7 +50,7 @@ export class QualityRouter {
       this.reportsUrl.offer({
         branch: quality.branches.map((value) => ({ value, label: value })),
       });
-      return { url: query, quality };
+      return { quality };
     },
   });
 
