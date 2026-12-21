@@ -12,6 +12,7 @@ import {
 import { DateTimeProvider } from "alepha/datetime";
 import {
   useAction,
+  useAlepha,
   useClient,
   useInject,
   useQuery,
@@ -32,6 +33,7 @@ import type {
   ChatRoomResource,
   ChatServerFrame,
 } from "../../../schemas/index.ts";
+import { activeChatRoomAtom } from "../atoms/activeChatRoomAtom.ts";
 import { offeredAgents } from "../helpers/offeredAgents.ts";
 import { orderRooms } from "../helpers/roomOrder.ts";
 import { useChatInspector } from "../hooks/useChatInspector.ts";
@@ -144,6 +146,19 @@ const ChatPage = () => {
     onOpen: () => inspector.setOpen(true),
   });
   useEffect(() => unreadBadge.hold(), [unreadBadge]);
+
+  // The room on screen, by id, for the chime (#Q5651): a message in it is
+  // already being read. Cleared when no room is open or the page goes.
+  const alepha = useAlepha();
+  useEffect(() => {
+    alepha.store.set(
+      activeChatRoomAtom,
+      room?.id ? { projectId, roomId: room.id } : {},
+    );
+    return () => {
+      alepha.store.set(activeChatRoomAtom, {});
+    };
+  }, [projectId, room?.id]);
 
   // On desktop, landing on `/<project>/chat` with no `:room` replaces the URL
   // with the last opened unarchived room for this project, else the first room

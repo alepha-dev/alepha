@@ -335,6 +335,11 @@ you in every project.
   security mail your account depends on, such as sign-in codes and password
   resets.
 - **Inbox** has no switch: the inbox is always on.
+- **Notification sound** plays a short chime when a chat message mentions you
+  or a direct message arrives, unless you are reading that room or muted it.
+  It belongs to the browser rather than to your account: turn it off on one
+  computer and the others still chime. A browser plays no sound before you
+  have clicked or typed in the page once.
 - **Kinds of message** are switches that apply to both channels at once.
   Sign-in codes and password resets are not listed, and stay on whatever you
   mute here.

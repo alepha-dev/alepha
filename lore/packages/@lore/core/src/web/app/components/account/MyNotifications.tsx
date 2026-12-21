@@ -5,12 +5,14 @@ import {
   SettingsRow,
   SettingsSection,
 } from "@alepha/ui/settings";
+import { useNotificationChime } from "@alepha/ui/shell";
 import { useAction, useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
 import type { NotificationPreferenceController } from "../../../../api/controllers/NotificationPreferenceController.ts";
 import type { NotificationPreferenceResource } from "../../../../api/schemas/notificationPreferenceResourceSchema.ts";
+import { useNotificationSound } from "../../hooks/useNotificationSound.ts";
 
 /**
  * What this account still wants to be told about.
@@ -43,6 +45,8 @@ const MyNotifications = () => {
   const api = useClient<NotificationPreferenceController>();
 
   const [prefs, setPrefs] = useState<NotificationPreferenceResource>();
+  const [sound, setSound] = useNotificationSound();
+  const chime = useNotificationChime();
 
   // Local state seeded by the read, because a save patches it before the
   // server answers. A failed read toasts: the page renders nothing without it.
@@ -117,6 +121,25 @@ const MyNotifications = () => {
           label={tr("account.notifications.inbox")}
           description={tr("account.notifications.inbox.description")}
         />
+        {/* Per browser, not per account (#Q5651): a device decides whether
+            it may make noise. Switching it on is a gesture, which is what a
+            browser needs before it lets the page play a sound. */}
+        <SettingsRow
+          label={tr("account.notifications.sound")}
+          description={tr("account.notifications.sound.description")}
+        >
+          <Switch
+            checked={sound}
+            onCheckedChange={(value) => {
+              setSound(value);
+              if (value) {
+                chime.unlock();
+              }
+            }}
+            aria-label={tr("account.notifications.sound")}
+            data-testid="notification-sound"
+          />
+        </SettingsRow>
       </SettingsSection>
 
       <SettingsSection

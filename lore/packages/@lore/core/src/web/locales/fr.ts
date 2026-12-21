@@ -877,6 +877,9 @@ export default {
   "account.notifications.inbox": "Boîte de réception",
   "account.notifications.inbox.description":
     "Toujours actif. Les messages vous attendent dans la cloche, et un message invisible équivaut à un message jamais envoyé.",
+  "account.notifications.sound": "Son des notifications",
+  "account.notifications.sound.description":
+    "Joue un court carillon quand un message du chat vous mentionne ou qu'un message direct arrive. Ne concerne que ce navigateur.",
   "account.notifications.categories": "Types de message",
   "account.notifications.categories.description":
     "Ces réglages valent pour les deux canaux.",

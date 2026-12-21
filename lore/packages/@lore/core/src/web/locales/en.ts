@@ -863,6 +863,9 @@ export default {
   "account.notifications.inbox": "Inbox",
   "account.notifications.inbox.description":
     "Always on. Messages wait for you in the bell, and a message you cannot see is one that was never sent.",
+  "account.notifications.sound": "Notification sound",
+  "account.notifications.sound.description":
+    "Play a short chime when a chat message mentions you or a direct message arrives. Applies to this browser only.",
   "account.notifications.categories": "Kinds of message",
   "account.notifications.categories.description":
     "These apply to both channels.",

@@ -1,4 +1,5 @@
 import { AccountDialog, accountDialogOptionsAtom } from "@alepha/ui/account";
+import { NotificationChime } from "@alepha/ui/shell";
 import { $module } from "alepha";
 import { AlephaCrypto } from "alepha/crypto";
 import { AlephaReactAuth } from "alepha/react/auth";
@@ -37,6 +38,7 @@ import { UserCardActionRegistry } from "./app/registries/UserCardActionRegistry.
 import { BrowserDownload } from "./app/services/BrowserDownload.ts";
 import { I18n } from "./app/services/I18n.ts";
 import { MemberFeedHub } from "./app/services/MemberFeedHub.ts";
+import { NotificationSoundPreference } from "./app/services/NotificationSoundPreference.ts";
 import { StackTraceParser } from "./app/services/StackTraceParser.ts";
 import { ThemesProvider } from "./app/services/ThemesProvider.ts";
 import { MachineShell } from "./app/shell/MachineShell.ts";
@@ -91,6 +93,11 @@ export const LoreCoreWeb = $module({
       key: "member-feed",
       component: MemberFeedConnection,
     });
+    // The notification chime (#Q5651), shared by core's sound switch and
+    // chat's listener: `@alepha/ui` has no module, so it is registered
+    // here, before the container locks, with this browser's switch.
+    alepha.with(NotificationChime);
+    alepha.inject(NotificationSoundPreference);
     // Filled by every module's shell at boot, read by the app's assistant.
     alepha.inject(AssistantSuggestionRegistry);
     // Read by the quest rail on every quest page (#E154), whether or not a
@@ -168,6 +175,9 @@ export { QualityShell } from "./app/shell/QualityShell.ts";
 export { currentProjectAtom } from "./app/atoms/currentProjectAtom.ts";
 export { assistantAskAtom } from "./app/atoms/assistantAskAtom.ts";
 export { sidePanelAtom } from "./app/atoms/sidePanelAtom.ts";
+export { notificationSoundAtom } from "./app/atoms/notificationSoundAtom.ts";
+export { NotificationSoundPreference } from "./app/services/NotificationSoundPreference.ts";
+export { useNotificationSound } from "./app/hooks/useNotificationSound.ts";
 export {
   type InspectorReference,
   inspectorReferenceAtom,

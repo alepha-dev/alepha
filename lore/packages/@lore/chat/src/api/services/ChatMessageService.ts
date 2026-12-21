@@ -9,6 +9,7 @@ import { $inject, Alepha, z } from "alepha";
 import { FileService } from "alepha/api/files";
 import { BackgroundTaskProvider } from "alepha/background";
 import { DateTimeProvider } from "alepha/datetime";
+import { $logger } from "alepha/logger";
 import {
   $repository,
   DatabaseProvider,
@@ -32,6 +33,7 @@ import { chatReactions } from "../entities/chatReactions.ts";
 import { chatRoomMembers } from "../entities/chatRoomMembers.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
 import type { ChatMessageResource } from "../schemas/chatMessageResourceSchema.ts";
+import type { ChatServerFrame } from "../schemas/chatServerFrameSchema.ts";
 import { ChatAgentEngine } from "./ChatAgentEngine.ts";
 import { ChatAgentRunner } from "./ChatAgentRunner.ts";
 import { ChatAudience } from "./ChatAudience.ts";
@@ -78,6 +80,7 @@ export class ChatMessageService {
   protected readonly rooms = $inject(ChatRoomService);
   protected readonly audience = $inject(ChatAudience);
   protected readonly live = $inject(ChatLive);
+  protected readonly log = $logger();
   protected readonly parser = $inject(ChatMentionParser);
   protected readonly roster = $inject(ProjectRoster);
   protected readonly security = $inject(ProjectSecurityService);
@@ -265,6 +268,17 @@ export class ChatMessageService {
     // Own signal: the request's is aborted when the sender's tab closes,
     // and the room must hear of a message that was stored.
     const joined = !membership;
+    // Who was named and is away hears of it (#Q3931). In a direct message
+    // room every message is addressed to the other member (#Q5588). The
+    // same members get the chime (#Q5651), the author never.
+    const directRecipient = room.directKey
+      ?.split(":")
+      .find((id) => id !== userId);
+    const notifyRecipients =
+      directRecipient && allowedSet.has(directRecipient)
+        ? [...new Set([...parsed.userIds, directRecipient])]
+        : parsed.userIds;
+    const chimeCandidates = notifyRecipients.filter((id) => id !== userId);
     this.background.defer(() =>
       this.alepha.context.run(
         async () => {
@@ -275,12 +289,17 @@ export class ChatMessageService {
               roomId: room.id,
             });
           }
-          await this.live.send(audience, {
-            type: "message.created",
-            projectId,
-            roomId: room.id,
-            message: resource!,
-          });
+          await this.sendWithChime(
+            room.id,
+            audience,
+            {
+              type: "message.created",
+              projectId,
+              roomId: room.id,
+              message: resource!,
+            },
+            chimeCandidates,
+          );
           // Only a member's message starts a run: an agent's never reaches
           // `send`.
           if (user && parsed.agents.length > 0) {
@@ -300,19 +319,65 @@ export class ChatMessageService {
         { signal: AbortSignal.timeout(ChatMessageService.AFTER_SEND_MS) },
       ),
     );
-    // Who was named and is away hears of it (#Q3931). In a direct message
-    // room every message is addressed to the other member (#Q5588).
-    const directRecipient = room.directKey
-      ?.split(":")
-      .find((id) => id !== userId);
-    const notifyRecipients =
-      directRecipient && allowedSet.has(directRecipient)
-        ? [...new Set([...parsed.userIds, directRecipient])]
-        : parsed.userIds;
     this.alepha
       .inject(ChatMentionNotifier)
       .notify(room, message, userId, notifyRecipients);
     return { message: resource!, mentioned: parsed.userIds };
+  }
+
+  /**
+   * Send a message frame to the room's audience, with `chime: true` on the
+   * copy for each candidate in it whose membership of the room is not muted
+   * (#Q5651). A candidate with no membership row is not muted, as for the
+   * mention notifier. Nothing is read when there is no candidate, so a
+   * message that names nobody costs no query, and a member never learns
+   * another's mute setting: each copy says only whether its reader chimes.
+   */
+  protected async sendWithChime(
+    roomId: string,
+    audience: string[],
+    frame: ChatServerFrame & {
+      type: "message.created" | "message.updated";
+    },
+    candidates: string[],
+  ): Promise<void> {
+    const reachable = candidates.filter((id) => audience.includes(id));
+    if (reachable.length === 0) {
+      await this.live.send(audience, frame);
+      return;
+    }
+    let muted: Set<string>;
+    try {
+      muted = new Set(
+        (
+          await this.roomMembers.findMany({
+            where: {
+              roomId: { eq: roomId },
+              userId: { inArray: reachable },
+              notifyLevel: { eq: "muted" },
+            },
+            columns: ["userId"],
+          })
+        ).map((it) => it.userId),
+      );
+    } catch (error) {
+      // The chime is a nicety and the frame is not: a failed read sends the
+      // message to everyone, without a chime.
+      this.log.warn("Chat chime recipients unread; sent without a chime", {
+        roomId,
+        error,
+      });
+      await this.live.send(audience, frame);
+      return;
+    }
+    const chimed = new Set(reachable.filter((id) => !muted.has(id)));
+    const silent = audience.filter((id) => !chimed.has(id));
+    if (silent.length > 0) {
+      await this.live.send(silent, frame);
+    }
+    if (chimed.size > 0) {
+      await this.live.send([...chimed], { ...frame, chime: true });
+    }
   }
 
   /**
@@ -427,13 +492,22 @@ export class ChatMessageService {
     await this.writeMentions(updated, parsed.userIds);
 
     const [resource] = await this.decorate([updated]);
-    await this.live.send(await this.audience.of(room), {
-      type: "message.updated",
-      projectId,
-      roomId: room.id,
-      message: resource!,
-    });
     const added = parsed.userIds.filter((id) => !before.has(id));
+    // Chimes for the members named for the first time (#Q5651). A direct
+    // message's other member chimed when it was sent: an edit never chimes
+    // them again.
+    const partner = room.directKey?.split(":").find((id) => id !== userId);
+    await this.sendWithChime(
+      room.id,
+      await this.audience.of(room),
+      {
+        type: "message.updated",
+        projectId,
+        roomId: room.id,
+        message: resource!,
+      },
+      added.filter((id) => id !== userId && id !== partner),
+    );
     // An edit tells only the members it names for the first time.
     this.alepha
       .inject(ChatMentionNotifier)

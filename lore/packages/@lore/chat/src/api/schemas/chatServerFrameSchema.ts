@@ -15,12 +15,24 @@ export const chatServerFrameSchema = z.union([
     projectId: z.integer(),
     roomId: z.uuid(),
     message: chatMessageResourceSchema,
+    /**
+     * Set only on the copy sent to a member this message is for (a direct
+     * message's recipient, a member it names for the first time) whose room
+     * is not muted: their tabs play the notification chime.
+     */
+    chime: z.boolean().optional(),
   }),
   z.object({
     type: z.literal("message.updated"),
     projectId: z.integer(),
     roomId: z.uuid(),
     message: chatMessageResourceSchema,
+    /**
+     * Set only on the copy sent to a member this message is for (a direct
+     * message's recipient, a member it names for the first time) whose room
+     * is not muted: their tabs play the notification chime.
+     */
+    chime: z.boolean().optional(),
   }),
   z.object({
     type: z.literal("message.deleted"),
