@@ -64,15 +64,15 @@ prompt itself asks for (working a quest needs to update quests).
 | **Work on quest**              | a quest, to do or in progress        | read-write | one quest, one branch `q/<id>`, one commit                                      |
 | **Work on feedback**           | a feedback item, pending or accepted | read-write | accepts the report, files the quest, does the work, tells the reporter          |
 | **Triage feedback and errors** | nothing                              | read-only  | accepts, rejects or asks about every pending report, and files real defects     |
-| **Work on loose quests**       | nothing                              | read-write | up to 6 to-do quests in no epic, taken at the start, each on its own `q/<id>`   |
+| **Work on loose quests**       | nothing                              | read-write | up to 6 to-do quests in no epic, taken at the start, on one branch `b/<job>`    |
 | **Weekly status**              | a member (you, unless you pick one)  | none       | reads the week's report and answers with what shipped, moved and needs you      |
 | **Security check**             | nothing                              | read-only  | runs each package manager's audit, and files one quest per real vulnerability   |
-| **Dependency update**          | nothing                              | read-write | files a quest, updates what is a minor or a patch behind on its `q/<id>`        |
+| **Dependency update**          | nothing                              | read-write | files a quest, updates what is a minor or a patch behind on its `b/<job>`       |
 | **Land**                       | nothing                              | read-write | stacks the landing branches onto `lore/land`, verifies once, fast-forwards main |
 
 **Land** lands the project's landing branches: Lore starts it on the branch
-`lore/land` once a quest or an epic is landing. It stacks every `e/<n>` and
-`q/<id>` branch onto the latest default branch, verifies the batch once, and
+`lore/land` once a quest or an epic is landing. It stacks every landing
+branch (`e/<n>`, `q/<id>`, `b/<job>`) onto the latest default branch, verifies the batch once, and
 fast-forwards the default branch. A branch it cannot land is skipped, with a
 comment on its quests, and waits for its next push.
 
@@ -494,11 +494,16 @@ land, with no pull request (see
 [How work lands](/lore/docs/agents-jobs#how-work-lands)). Which branch depends
 on how the work was handed over:
 
-| Handed over as           | Branch                          |
-| ------------------------ | ------------------------------- |
-| **Work on epic**         | `e/<n>`, one for the whole epic |
-| **Work on loose quests** | `q/<id>`, one per quest         |
-| any other work prompt    | `q/<id>`, one per quest         |
+| Handed over as           | Branch                                      |
+| ------------------------ | ------------------------------------------- |
+| **Work on epic**         | `e/<n>`, one for the whole epic             |
+| **Work on quest**        | `q/<id>`, the quest's own                   |
+| **Work on loose quests** | `b/<job>`, one for the run, one commit each |
+| **Work on feedback**     | `b/<job>`, for the quest it files           |
+| **Dependency update**    | `b/<job>`, for the quest it files           |
+
+`b/<job>` is the first eight characters of the job's id (`b/28ae8ade`). Each
+quest the run accepts keeps the branch, so Lore knows where to land it from.
 
 A run of **Work on loose quests** takes its list once, when it starts: at most
 6 to-do quests in no epic, by priority, all accepted before the first one is

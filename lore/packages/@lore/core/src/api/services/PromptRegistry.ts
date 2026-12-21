@@ -180,6 +180,15 @@ export interface BuiltinPrompt {
    */
   timeoutSeconds?: number;
   /**
+   * The branch a write run on no single quest or epic works on (#Q5816,
+   * epic #E247): `batch`, one `b/<job>` branch for the whole run, one
+   * commit per quest, recorded on each quest it accepts so the Lander finds
+   * it. Absent, such a run starts on a local `scratch/job-*` branch it never
+   * pushes. Set by the built-ins that accept quests without being pinned to
+   * one: `work-loose-quests`, `work-feedback`, `dependency-update`.
+   */
+  branch?: "batch";
+  /**
    * What a second run of the same args does while one runs (#Q4354):
    * absent, `unique`. A built-in that reads a whole set each run (triage,
    * loose quests) says `queue`.

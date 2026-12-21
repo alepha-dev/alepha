@@ -1,6 +1,7 @@
 import { AlephaError } from "alepha";
 
 export {
+  batchBranchOf,
   parseQuestFlowBranch,
   type QuestFlowBranchTarget,
   questFlowBranchOf,

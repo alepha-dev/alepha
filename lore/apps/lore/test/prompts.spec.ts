@@ -501,7 +501,7 @@ describe("prompts", () => {
     // The review comes before pushing and landing.
     const loose = byName["work-loose-quests"]!.text;
     expect(loose).toContain(
-      "left with a comment, or tagged `needs-answer`, the run ends: read no new list. Review the run's branches (below)",
+      "left with a comment, or tagged `needs-answer`, the run ends: read no new list. Review the run's branch (below)",
     );
     expect(loose).not.toContain("If it is empty, mark the pull request ready");
     expect(byName["work-epic"]!.text).toContain(
@@ -863,7 +863,7 @@ describe("prompts", () => {
     expect(merged.find((it) => it.name === "work-quest")!.source).toBe("read");
   });
 
-  it("tells built-in write prompts to stay in a Bay-prepared job worktree, one quest per branch (#Q5426, #Q5776)", async ({
+  it("tells built-in write prompts to stay in a Bay-prepared job worktree, a batch on one b/<job> branch (#Q5426, #Q5776, #Q5816)", async ({
     expect,
   }) => {
     const quest = await createTestQuest(alepha, project, { title: "Fix bug" });
@@ -889,15 +889,33 @@ describe("prompts", () => {
     }
     expect(workQuest.text).toContain(`(on branch \`q/${quest.shortId}\``);
     expect(workEpic.text).toContain(`(on branch \`e/${epic.number}\`)`);
-    // A run on several quests, or on one it files, starts on a scratch
-    // branch and puts each quest on its own `q/<id>`.
+    // A run on several quests, or on one it files, works on its one
+    // `b/<job>` branch, one commit per quest (#Q5816).
+    const deps = byName["dependency-update"]!.text;
     for (const text of [loose.text, feedback]) {
       expect(text).toContain("Bay-prepared job worktree");
-      expect(text).toContain("`scratch/job-*` start branch");
+      expect(text).toContain("(on the run's branch `b/<job>`)");
+      expect(text).toContain("do not cut or rename the branch");
       expect(text).toContain("leave removal to Bay");
+      expect(text).not.toContain("scratch/job-");
       expect(text).not.toContain("lore/job-");
     }
-    expect(loose.text).toContain("**One quest, one branch**");
-    expect(feedback).toContain("git switch -c q/<questNumber> origin/main");
+    expect(loose.text).toContain("**One branch, one commit per quest**");
+    expect(loose.text).not.toContain("q/<id>");
+    // Its branch is its own until it ends: a fix is squashed into its
+    // quest's commit; a local run records its commits.
+    expect(loose.text).toContain("git rebase -i --autosquash origin/main");
+    expect(loose.text).toContain("pass each quest's commit sha");
+    expect(deps).toContain("pass the commit's sha");
+    expect(feedback).not.toContain("git switch -c q/<questNumber>");
+    expect(deps).toContain("Work on the branch the run is on (`b/<job>`");
+    expect(deps).not.toContain("q/<id>");
+    for (const name of [
+      "work-loose-quests",
+      "work-feedback",
+      "dependency-update",
+    ]) {
+      expect(byName[name]!.description).toContain("b/<job>");
+    }
   });
 });

@@ -70,6 +70,13 @@ export interface AgentJobRequest {
     resume?: boolean;
   };
   /**
+   * A write run on several quests, or on one it files, works on one branch
+   * `b/<job>` (#Q5816) instead of a local scratch branch: its prompt's
+   * `branch: "batch"`. Ignored when the request names a branch, an epic or
+   * one quest.
+   */
+  batchBranch?: boolean;
+  /**
    * What the job needs when the request names no source: `write` for a
    * quest's build, `read` for everything else. Falls back to `none` on a
    * project with no GitHub repository, where today's runs work from Lore.

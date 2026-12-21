@@ -807,6 +807,35 @@ describe("the agent job", () => {
       );
       expect(text.input.prompt).toContain("git push -u origin q/<id>");
 
+      // A prompt that works a batch of quests runs on one `b/<job>` (#Q5816),
+      // kept when a continued run names it.
+      const batch = await triage(w, {
+        feedbackNumber: undefined,
+        source: { mode: "write" },
+        workspace: undefined,
+        batchBranch: true,
+      });
+      expect(batch.input.source).toEqual({
+        mode: "write",
+        branch: `b/${batch.id.slice(0, 8)}`,
+      });
+      expect(batch.input.prompt).toContain(
+        `on \`b/${batch.id.slice(0, 8)}\`, this run's one branch`,
+      );
+      expect(batch.input.prompt).toContain("one commit per quest, naming it");
+      expect(batch.input.prompt).not.toContain("git push -u origin q/<id>");
+      const kept = await triage(w, {
+        feedbackNumber: undefined,
+        source: { mode: "write", branch: "b/28ae8ade", resume: true },
+        workspace: undefined,
+        batchBranch: true,
+      });
+      expect(kept.input.source).toEqual({
+        mode: "write",
+        branch: "b/28ae8ade",
+        resume: true,
+      });
+
       const atTag = await triage(w, { source: { mode: "read", ref: "v1.2" } });
       expect(atTag.input.source).toEqual({ mode: "read", ref: "v1.2" });
       expect(atTag.input.prompt).toContain("at `v1.2`** is in `./src`");

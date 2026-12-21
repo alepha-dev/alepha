@@ -4,8 +4,9 @@ import { landingRule } from "./landingRule.ts";
 
 /**
  * `dependency-update` (#E174): the dependencies a minor or a patch
- * behind, updated with the repository's own package manager on a loose
- * quest's branch `q/<id>` the run files first (#Q5776), safe to run
+ * behind, updated with the repository's own package manager on the run's
+ * branch `b/<job>`, under a loose quest the run files first (#Q5816: the
+ * quest records the run's branch when it is accepted), safe to run
  * unattended every day (#Q4345).
  *
  * ⚠️ English, never localized: its words name the tools it calls. No
@@ -35,7 +36,7 @@ Name it from the lockfile at the repository's root, and use that one only, for e
 
 ## The quest
 
-Before changing anything, file the run's quest: \`quest_create\` (project_name "{{project}}", no epic, no \`draft\`, \`accept: true\`), titled "Update dependencies", with an area from \`project_context\` and one objective, "Patch and minor updates applied, checks green". Then switch to its branch \`q/<id>\` (its number), cut from the latest default branch: \`git switch -c q/<id> origin/<default branch>\`. Every change of this run goes there, and only that branch is pushed. Lore's landing run lands \`q/<id>\` branches only.
+Before changing anything, file the run's quest: \`quest_create\` (project_name "{{project}}", no epic, no \`draft\`, \`accept: true\`), titled "Update dependencies", with an area from \`project_context\` and one objective, "Patch and minor updates applied, checks green". Work on the branch the run is on (\`b/<job>\`, made from the latest default branch): do not cut or rename one. Lore recorded it on the quest when it was accepted, and its landing run lands the quest from there. When running locally in a primary checkout instead, work in a git worktree of your own on a branch \`b/<name>\` cut from the latest default branch, never on the default branch, and pass the commit's sha in \`quest_complete\`'s \`commits\`: Lore records no branch for a run outside its jobs. Every change of this run goes there, as one commit.
 
 ## Choose
 
@@ -52,7 +53,7 @@ Before changing anything, file the run's quest: \`quest_create\` (project_name "
 
 ## Deliver
 
-- Only when the checks pass: commit as the repository asks, naming the quest (listing what changed from and to, and what was left behind and why), and push \`q/<id>\`. Do **not** open a pull request.
+- Only when the checks pass: commit as the repository asks, naming the quest (listing what changed from and to, and what was left behind and why), and push the branch. Do **not** open a pull request.
 - Once the checks are green, ${landingRule({ base: "the default branch", quests: "the quest", indent: "  ", codeProvider: context.codeProvider, hasCiPipelines: context.hasCiPipelines })}
 - Then \`quest_complete\` it with a short note: what was updated, what was left behind and why. It is \`landing\` until Lore's landing run fast-forwards the default branch.
 - When nothing could be updated with the checks passing, push nothing: complete the quest with its objective waived and the reason, and end with a one-line summary of why.`;

@@ -1,5 +1,6 @@
 import {
   AgentJobSteps,
+  GitBranchRegistry,
   HostJobService,
   MachineCommandTransport,
 } from "@lore/core/api";
@@ -10,9 +11,11 @@ import {
   jobKeys,
   type Machine,
   machines,
+  projects,
 } from "@lore/core/schemas";
 import { createTestProject, ReadCounter } from "@lore/core/testing";
 import { ConnectedMachineTransport } from "@lore/core/testing/machines";
+import { QuestLandingService } from "@lore/plan/api";
 import { QuestTools } from "@lore/plan/mcp";
 import { quests } from "@lore/plan/schemas";
 import { createTestEpic, createTestQuest } from "@lore/plan/testing";
@@ -32,6 +35,7 @@ import { TestEntityRepositories } from "./fixtures/entities.ts";
 class Repos {
   keys = $repository(jobKeys);
   machines = $repository(machines);
+  projects = $repository(projects);
   jobs = $repository(hostJobs);
   quests = $repository(quests);
 }
@@ -236,6 +240,47 @@ describe("an agent job's steps", () => {
       await accept(quest.shortId, next.apiKeyId);
       expect((await row()).branch).toBe(recorded);
     }
+  });
+
+  it("a 3-quest loose run on b/<job> takes its quests landing on that branch, listed once the job ended (#Q5816)", async ({
+    expect,
+  }) => {
+    await repos.projects.updateById(project.id, {
+      repositoryProvider: "lore",
+    });
+    // The run pushed its branch with one commit per quest.
+    const pushed = new Set<string>();
+    alepha
+      .inject(GitBranchRegistry)
+      .register(async (projectId, branch) =>
+        projectId === project.id ? pushed.has(branch) : false,
+      );
+    const landing = alepha.inject(QuestLandingService);
+    const run = await job("work-loose-quests", [], "b/28ae8ade");
+    const list = [
+      await createTestQuest(alepha, project, { title: "One" }),
+      await createTestQuest(alepha, project, { title: "Two" }),
+      await createTestQuest(alepha, project, { title: "Three" }),
+    ];
+    for (const quest of list) await accept(quest.shortId, run.apiKeyId);
+    pushed.add("b/28ae8ade");
+    for (const quest of list) {
+      await complete(quest.shortId, run.apiKeyId);
+      const row = await repos.quests.getOne({
+        where: { id: { eq: quest.id } },
+      });
+      expect(row.branch).toBe("b/28ae8ade");
+      expect(row.landingAt).toBeDefined();
+    }
+    // The run still works its branch: nothing lands yet.
+    expect(await landing.discoverLandingBranches(project.id)).toEqual([]);
+    await service.finish(run.id);
+    expect(await landing.discoverLandingBranches(project.id)).toEqual([
+      {
+        branch: "b/28ae8ade",
+        quests: list.map((it) => ({ shortId: it.shortId, title: it.title })),
+      },
+    ]);
   });
 
   it("keeps the job that accepted a quest, and a member's accept or complete never clears it", async ({

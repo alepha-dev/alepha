@@ -32,6 +32,7 @@ import {
   jobRepositoryOf,
   projects,
   questFlowBranchOf,
+  batchBranchOf,
   scratchBranchOf,
 } from "@lore/core/schemas";
 import { $inject, Alepha, AlephaError } from "alepha";
@@ -183,8 +184,10 @@ export class AgentJobService {
     }
     // Every write job works on a Quest Flow branch (#Q5776): `e/<n>` for an
     // epic, `q/<id>` for one quest, or the branch its caller names
-    // (`lore/land`). A job on several quests, or none yet, starts on a local
-    // scratch branch it never pushes, and puts each quest on its own `q/<id>`.
+    // (`lore/land`). A run of a prompt that works a batch of quests (#Q5816)
+    // works on one `b/<job>`, recorded on each quest it accepts; any other
+    // job on several quests, or none yet, starts on a local scratch branch
+    // it never pushes.
     const id = randomUUID();
     const jobName = `job-${id.slice(0, 8)}`;
     const projectForPreamble =
@@ -202,7 +205,9 @@ export class AgentJobService {
           ? questFlowBranchOf({ kind: "epic", number: request.epicNumber })
           : quest !== undefined
             ? questFlowBranchOf({ kind: "quest", shortId: quest })
-            : scratchBranchOf(jobName);
+            : request.batchBranch
+              ? batchBranchOf(id)
+              : scratchBranchOf(jobName);
     }
     // A job neither on one quest nor naming a workspace gets one of its own,
     // whatever its source (#Q4587): a shared default made two unrelated jobs

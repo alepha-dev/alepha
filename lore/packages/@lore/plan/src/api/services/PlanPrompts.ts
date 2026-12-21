@@ -147,7 +147,7 @@ export class PlanPrompts {
       name: "work-feedback",
       title: "Work on feedback",
       description:
-        "Turn a feedback item into a quest and work it onto its branch (q/<id>).",
+        "Turn a feedback item into a quest and work it onto the run's branch (b/<job>).",
       args: [
         {
           name: "feedback",
@@ -156,6 +156,8 @@ export class PlanPrompts {
         },
       ],
       source: "write",
+      // The quest is filed inside the run: one `b/<job>` (#Q5816).
+      branch: "batch",
       permission: "quest:update",
       pins: ["feedback-item"],
       needs: feedbackOption,
@@ -188,9 +190,11 @@ export class PlanPrompts {
       name: "work-loose-quests",
       title: "Work on loose quests",
       description:
-        "Work up to 6 quests under no epic, listed once at the start, on one branch for the run; while some are left, the next run starts at once.",
+        "Work up to 6 quests under no epic, listed once at the start, on one branch for the run (b/<job>); while some are left, the next run starts at once.",
       args: [],
       source: "write",
+      // One branch for the run, one commit per quest (#Q5816).
+      branch: "batch",
       permission: "quest:update",
       // 12 h, the most a job gets (#Q4328): a long backlog is worked in one run.
       timeoutSeconds: AGENT_JOB_LONG_TIMEOUT_SECONDS,
@@ -240,11 +244,13 @@ export class PlanPrompts {
       name: "dependency-update",
       title: "Dependency update",
       description:
-        "Update the dependencies a minor or a patch behind onto a branch.",
+        "Update the dependencies a minor or a patch behind onto the run's branch (b/<job>).",
       args: [],
       // A burst of events lands in one run, a minute after the first (#Q4501).
       settleSeconds: 60,
       source: "write",
+      // The quest is filed inside the run: one `b/<job>` (#Q5816).
+      branch: "batch",
       permission: "quest:update",
       text: dependencyUpdatePromptText,
       textFor: dependencyUpdatePromptTextFor,

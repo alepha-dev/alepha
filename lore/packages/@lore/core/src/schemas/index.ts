@@ -106,6 +106,8 @@ export {
   questFlowBranchOf,
   scratchBranchOf,
   isScratchBranch,
+  batchBranchOf,
+  isBatchBranch,
   isRecordableQuestBranch,
 } from "../api/schemas/questFlowBranch.ts";
 export {
