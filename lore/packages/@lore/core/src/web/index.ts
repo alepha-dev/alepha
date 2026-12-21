@@ -664,3 +664,13 @@ declare module "alepha/react/i18n" {
 
 // ---- hosts (#E166) ----
 export { useAgentRunDefaults } from "./app/hooks/useAgentRunDefaults.ts";
+
+declare module "alepha" {
+  interface Hooks {
+    /**
+     * Somebody is turning on notifications to their phone (#Q5949): the
+     * mobile app puts the phone's own question to them then.
+     */
+    "lore:push:wanted": {};
+  }
+}

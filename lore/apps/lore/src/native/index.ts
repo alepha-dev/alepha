@@ -5,6 +5,7 @@ import { $module } from "alepha";
 
 import { NativeI18n } from "./NativeI18n.ts";
 import { NativeKeyboard } from "./NativeKeyboard.ts";
+import { NativePush } from "./NativePush.ts";
 import { NativeShell } from "./NativeShell.ts";
 import { NativeStage } from "./NativeStage.ts";
 
@@ -28,5 +29,6 @@ export const LoreNative = $module({
     alepha.inject(NativeI18n);
     alepha.inject(NativeKeyboard);
     alepha.inject(NativeShell);
+    alepha.inject(NativePush);
   },
 });

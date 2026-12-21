@@ -8,7 +8,7 @@ import {
   DialogTitle,
 } from "@alepha/ui";
 import { Control, type SelectOption } from "@alepha/ui/form";
-import { useAction, useClient } from "alepha/react";
+import { useAction, useAlepha, useClient } from "alepha/react";
 import { useForm, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 
@@ -57,6 +57,7 @@ export interface NotificationAddDialogProps {
  */
 const NotificationAddDialog = (props: NotificationAddDialogProps) => {
   const { tr } = useI18n();
+  const alepha = useAlepha();
   const subscriptions = useClient<SubscriptionController>();
   const available = props.catalog.filter((it) => it.available);
 
@@ -87,6 +88,9 @@ const NotificationAddDialog = (props: NotificationAddDialogProps) => {
         const memberId = target.startsWith("member:")
           ? target.slice("member:".length)
           : undefined;
+        if (values.push && !channelId && !memberId) {
+          await alepha.events.emit("lore:push:wanted", {});
+        }
         await subscriptions.setSubscription({
           params: { projectId: props.projectId },
           body: {

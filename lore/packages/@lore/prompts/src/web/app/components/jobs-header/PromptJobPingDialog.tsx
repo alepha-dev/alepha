@@ -16,7 +16,13 @@ import {
   type SubscriptionBellPick,
   useRank,
 } from "@lore/core/web";
-import { useAction, useClient, useQuery, useStore } from "alepha/react";
+import {
+  useAction,
+  useAlepha,
+  useClient,
+  useQuery,
+  useStore,
+} from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
 import type { JobPingController } from "../../../../api/controllers/JobPingController.ts";
@@ -54,6 +60,7 @@ const CHANNEL_PREFIX = "channel:";
  */
 const PromptJobPingDialog = (props: PromptJobPingDialogProps) => {
   const { tr } = useI18n();
+  const alepha = useAlepha();
   const api = useClient<JobPingController>();
   const channelApi = useClient<ProjectChannelController>();
   const [project] = useStore(currentProjectAtom);
@@ -86,6 +93,9 @@ const PromptJobPingDialog = (props: PromptJobPingDialogProps) => {
   const save = useAction<[pick: SubscriptionBellPick], void>(
     {
       handler: async (_context, pick) => {
+        if (pick.channels.includes("push")) {
+          await alepha.events.emit("lore:push:wanted", {});
+        }
         await api.setJobPing({
           params: { projectId, jobId: props.job.id },
           body: {

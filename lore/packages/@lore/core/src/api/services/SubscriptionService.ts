@@ -61,6 +61,18 @@ export class SubscriptionService {
     return { items: rows.map((row) => this.resource(row)) };
   }
 
+  /**
+   * Whether a member has a live subscription to their phones, in any project.
+   */
+  public async wantsPush(memberId: string): Promise<boolean> {
+    const rows = await this.rows.findMany({
+      where: { memberId, mutedAt: { isNull: true } },
+      columns: ["channels"],
+      limit: 1000,
+    });
+    return rows.some((row) => row.channels.includes("push"));
+  }
+
   public async set(
     projectId: number,
     user: UserAccountToken,

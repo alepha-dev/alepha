@@ -1,10 +1,12 @@
 import { $inject } from "alepha";
+import { $secure } from "alepha/security";
 import { $action, okSchema } from "alepha/server";
 
 import { subscriptionMuteBodySchema } from "../schemas/subscriptionMuteBodySchema.ts";
 import { subscriptionPageSchema } from "../schemas/subscriptionPageSchema.ts";
 import { subscriptionParamsSchema } from "../schemas/subscriptionParamsSchema.ts";
 import { subscriptionProjectParamsSchema } from "../schemas/subscriptionProjectParamsSchema.ts";
+import { subscriptionPushSchema } from "../schemas/subscriptionPushSchema.ts";
 import { subscriptionResourceSchema } from "../schemas/subscriptionResourceSchema.ts";
 import { subscriptionSetBodySchema } from "../schemas/subscriptionSetBodySchema.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
@@ -29,6 +31,22 @@ export class SubscriptionController {
     },
     handler: ({ params, user }) =>
       this.subscriptions.list(params.projectId, user),
+  });
+
+  /**
+   * What the mobile app asks after a sign-in (#Q5949), to put the phone's
+   * question about notifications to somebody who already wants them.
+   */
+  getPushSubscription = $action({
+    use: [$secure()],
+    method: "GET",
+    path: "/subscriptions/push",
+    schema: {
+      response: subscriptionPushSchema,
+    },
+    handler: async ({ user }) => ({
+      wanted: await this.subscriptions.wantsPush(user.id),
+    }),
   });
 
   setSubscription = $action({

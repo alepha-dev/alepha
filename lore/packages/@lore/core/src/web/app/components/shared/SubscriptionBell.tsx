@@ -9,7 +9,13 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@alepha/ui";
-import { useAction, useClient, useQuery, useStore } from "alepha/react";
+import {
+  useAction,
+  useAlepha,
+  useClient,
+  useQuery,
+  useStore,
+} from "alepha/react";
 import { useAuth } from "alepha/react/auth";
 import { useI18n } from "alepha/react/i18n";
 import { Bell, BellRing } from "lucide-react";
@@ -72,6 +78,7 @@ const CHANNEL_PREFIX = "channel:";
  */
 export const SubscriptionBell = (props: SubscriptionBellProps) => {
   const { tr } = useI18n();
+  const alepha = useAlepha();
   const api = useClient<SubscriptionController>();
   const catalogApi = useClient<ProjectEventController>();
   const auth = useAuth();
@@ -160,6 +167,9 @@ export const SubscriptionBell = (props: SubscriptionBellProps) => {
           from: "all" as const,
         };
         const personal = CHANNELS.filter((it) => wanted.channels.includes(it));
+        if (on && personal.includes("push")) {
+          await alepha.events.emit("lore:push:wanted", {});
+        }
         const filter = props.filter ? { filter: props.filter } : {};
         for (const event of props.events) {
           const keep = on && wanted.events.includes(event);

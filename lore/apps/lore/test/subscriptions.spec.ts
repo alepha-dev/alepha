@@ -328,6 +328,19 @@ describe("Subscriptions", () => {
     expect(received?.href).toMatch(/^\/.+feedback/);
   });
 
+  it("tells the phone app whether a member asked for push anywhere (#Q5949)", async ({
+    expect,
+  }) => {
+    const wanted = async (user: UserAccountToken) =>
+      (await controller().getPushSubscription.fetch({}, { user })).data.wanted;
+    await subscribe(member, { event: "feedback.created", channels: ["inapp"] });
+    expect(await wanted(member)).toBe(false);
+
+    await subscribe(owner, { event: "feedback.created", channels: ["push"] });
+    expect(await wanted(owner)).toBe(true);
+    expect(await wanted(member)).toBe(false);
+  });
+
   it("leaves a lost dispatch pending for the job sweep", async ({ expect }) => {
     await subscribe(member, { event: "feedback.created", channels: ["inapp"] });
     queue.fail = true;
