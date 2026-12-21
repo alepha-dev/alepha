@@ -1,4 +1,4 @@
-import { useStore } from "alepha/react";
+import { useInject, useStore } from "alepha/react";
 import { useAuth } from "alepha/react/auth";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import type { HomeBoardResource } from "../../../../api/schemas/homeBoardSchema.ts";
 import { realmSettingsAtom } from "../../atoms/realmSettingsAtom.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
+import { SignedOutScreenSlot } from "../../registries/SignedOutScreenSlot.ts";
 import { useProjectCreateEntry } from "../shared/useProjectCreateEntry.ts";
 import HomeBoard from "./HomeBoard.tsx";
 import HomeWelcome from "./HomeWelcome.tsx";
@@ -25,6 +26,7 @@ const Home = (props: HomeProps) => {
   const [realmSettings] = useStore(realmSettingsAtom);
   const router = useRouter();
   const auth = useAuth();
+  const { Screen } = useInject(SignedOutScreenSlot);
 
   const projects = overview?.projects ?? [];
   const create = useProjectCreateEntry();
@@ -86,6 +88,10 @@ const Home = (props: HomeProps) => {
   // explains what this app is.
   if (hasProjects && props.board) {
     return <HomeBoard board={props.board} />;
+  }
+
+  if (Screen && !auth.user) {
+    return <Screen />;
   }
 
   return (

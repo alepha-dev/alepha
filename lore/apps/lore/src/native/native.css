@@ -1,0 +1,109 @@
+/* The mobile app only (#E253): imported by `native/index.ts`. */
+.lore-stage {
+  --night: #0a0e16;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  color: #eceff8;
+  color-scheme: dark;
+  background-color: var(--night);
+  background-image:
+    radial-gradient(
+      circle at 50% 38%,
+      rgb(148 170 215 / 13%),
+      rgb(10 14 22 / 0%) 46%
+    ),
+    radial-gradient(rgb(236 240 248 / 9%) 1.1px, transparent 1.3px);
+  background-size:
+    100% 100%,
+    30px 30px;
+  background-position:
+    0 0,
+    50% 0;
+}
+.lore-stage-sprite {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  width: min(94vw, 420px);
+  aspect-ratio: 1;
+  margin-left: calc(min(94vw, 420px) / -2);
+  margin-top: calc(min(94vw, 420px) / -2);
+  touch-action: none;
+}
+.lore-stage-slot {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  pointer-events: none;
+  padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  padding-bottom: var(
+    --safe-area-inset-bottom,
+    env(safe-area-inset-bottom, 0px)
+  );
+}
+.lore-stage-slot > * > * {
+  pointer-events: auto;
+}
+.lore-stage-welcome {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 36px;
+  padding: 0 24px 20px;
+}
+.lore-stage-welcome h1 {
+  max-width: 9ch;
+  font-size: clamp(44px, 13.5vw, 60px);
+  line-height: 0.98;
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+  animation: lore-stage-rise 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.lore-stage-actions {
+  display: grid;
+  gap: 16px;
+}
+.lore-stage-actions p {
+  color: rgb(236 239 248 / 78%);
+  font-size: 15px;
+}
+.lore-stage-button {
+  display: flex;
+  height: 56px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 28px;
+  background: #eceff8;
+  color: var(--night);
+  font-size: 17px;
+  font-weight: 600;
+  transition: transform 160ms ease-out;
+  animation: lore-stage-rise 900ms 90ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.lore-stage-button:active {
+  transform: scale(0.97);
+}
+.lore-stage-button:focus-visible {
+  outline: 2px solid #eceff8;
+  outline-offset: 3px;
+}
+.lore-stage-button:disabled {
+  opacity: 0.6;
+}
+@keyframes lore-stage-rise {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lore-stage * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

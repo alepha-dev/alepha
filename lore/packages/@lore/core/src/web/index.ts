@@ -34,6 +34,7 @@ import { PinnedPromptsSlot } from "./app/registries/PinnedPromptsSlot.ts";
 import { ProjectStatusBarRegistry } from "./app/registries/ProjectStatusBarRegistry.ts";
 import { ResourceRailRegistry } from "./app/registries/ResourceRailRegistry.ts";
 import { ShellExtensionRegistry } from "./app/registries/ShellExtensionRegistry.ts";
+import { SignedOutScreenSlot } from "./app/registries/SignedOutScreenSlot.ts";
 import { SpotlightSourceRegistry } from "./app/registries/SpotlightSourceRegistry.ts";
 import { UserCardActionRegistry } from "./app/registries/UserCardActionRegistry.ts";
 import { BrowserDownload } from "./app/services/BrowserDownload.ts";
@@ -114,6 +115,8 @@ export const LoreCoreWeb = $module({
     // Core's web slots for Prompts (#E175), read by Plan's and Ship's pages
     // and the spotlight whether or not `@lore/prompts` fills them.
     alepha.inject(PinnedPromptsSlot);
+    // Read by the home and sign-in pages, filled by the mobile app (#Q5947).
+    alepha.inject(SignedOutScreenSlot);
     alepha.inject(SpotlightSourceRegistry);
     // A machine alerts' Run on an Agent host (#Q5854).
     alepha.inject(AgentTextRunSlot);
@@ -175,6 +178,11 @@ export { MachineShell } from "./app/shell/MachineShell.ts";
 export { default as MachineModuleBadge } from "./app/components/machine/MachineModuleBadge.tsx";
 export { QualityRouter } from "./app/QualityRouter.ts";
 export { QualityShell } from "./app/shell/QualityShell.ts";
+export {
+  type SignedOutScreenProps,
+  SignedOutScreenSlot,
+} from "./app/registries/SignedOutScreenSlot.ts";
+export { LoreSpriteRenderer } from "./app/components/shared/LoreSpriteRenderer.ts";
 export { currentProjectAtom } from "./app/atoms/currentProjectAtom.ts";
 export { assistantAskAtom } from "./app/atoms/assistantAskAtom.ts";
 export { sidePanelAtom } from "./app/atoms/sidePanelAtom.ts";
