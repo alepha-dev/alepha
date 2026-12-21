@@ -325,6 +325,15 @@ export type { HostCommand } from "../api/entities/hostCommands.ts";
  */
 export { hosts } from "../api/entities/hosts.ts";
 export { hostJobs } from "../api/entities/hostJobs.ts";
+export { notificationChannels } from "../api/entities/notificationChannels.ts";
+export {
+  type ProjectEventNotification,
+  projectEventNotificationSchema,
+} from "../api/schemas/projectEventNotificationSchema.ts";
+export {
+  type SubscriptionChannel,
+  subscriptionChannelSchema,
+} from "../api/schemas/subscriptionChannelSchema.ts";
 // ---- prompts (#E174) ----
 export {
   PROMPT_ARG_FIELDS,

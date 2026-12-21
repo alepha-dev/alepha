@@ -341,7 +341,7 @@ export class ProjectEventDelivery {
    * Posts the event to a project's notification channel: a Discord channel
    * through its template, a webhook through the framework's outbox.
    */
-  protected async post(
+  public async post(
     channelId: string,
     project: { id: number; slug?: string | null; title: string },
     event: ProjectEvent,
@@ -416,7 +416,10 @@ export class ProjectEventDelivery {
     return true;
   }
 
-  protected variables(
+  /**
+   * What the event's templates render.
+   */
+  public variables(
     project: { id: number; slug?: string | null; title: string },
     event: ProjectEvent,
   ) {

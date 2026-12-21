@@ -611,6 +611,11 @@ export {
   SubscriptionBell,
   type SubscriptionBellProps,
 } from "./app/components/shared/SubscriptionBell.tsx";
+export {
+  default as SubscriptionBellForm,
+  type SubscriptionBellFormProps,
+  type SubscriptionBellPick,
+} from "./app/components/shared/SubscriptionBellForm.tsx";
 
 // ---- modules a route or a lazy boundary loads (#E75, #Q2611) ----
 //

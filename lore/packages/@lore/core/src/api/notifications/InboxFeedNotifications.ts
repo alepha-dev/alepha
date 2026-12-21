@@ -28,6 +28,18 @@ export class InboxFeedNotifications {
   protected readonly inbox = $repository(notificationInboxEntity);
   protected readonly log = $logger();
 
+  /**
+   * The templates whose messages ring in the reader's open tabs (#Q5897).
+   */
+  protected readonly chiming = new Set<string>();
+
+  /**
+   * Makes a template's messages ring when they are filed.
+   */
+  public chimeOn(template: string): void {
+    this.chiming.add(template);
+  }
+
   protected readonly onInboxChanged = $hook({
     on: "notification:inbox:changed",
     handler: async (event) => {
@@ -42,6 +54,11 @@ export class InboxFeedNotifications {
           ...(event.scope !== undefined ? { scope: event.scope } : {}),
           ...(event.template !== undefined ? { template: event.template } : {}),
           ...(event.href !== undefined ? { href: event.href } : {}),
+          ...(event.action === "created" &&
+          event.template !== undefined &&
+          this.chiming.has(event.template)
+            ? { chime: true }
+            : {}),
         };
         await this.feed.emit([event.userId], { kind: INBOX_CHANGED, data });
       } catch (error) {

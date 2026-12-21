@@ -1,4 +1,11 @@
-import { cn } from "@alepha/ui";
+import {
+  Button,
+  cn,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@alepha/ui";
 import type { HostJobResource } from "@lore/core/schemas";
 import {
   AgentJobStepper,
@@ -7,6 +14,7 @@ import {
 } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
+import { Bell, BellRing } from "lucide-react";
 
 import { JOB_STATUS_ICON } from "../host-jobs/jobStatusIcon.ts";
 import { JOB_HEADER_STATUS, jobArgsText, jobClock } from "./jobsHeaderText.ts";
@@ -46,6 +54,15 @@ export interface PromptJobsRowProps {
    * (#Q5846): listed under the row in place of its last line.
    */
   landing?: LandingBranch[];
+  /**
+   * Opens "Notify me when it's done" on the job (#Q5897): given for a job in
+   * flight only, an ended one has nothing left to tell.
+   */
+  onNotify?: () => void;
+  /**
+   * The member asked already.
+   */
+  notified?: boolean;
 }
 
 /**
@@ -58,6 +75,11 @@ export interface PromptJobsRowProps {
  * The `land` job lists the branches it lands instead of its last line
  * (#Q5846), each linked to its epic or quest: below the row's link, since a
  * link cannot hold links.
+ *
+ * A job in flight offers "Notify me when it's done" (#Q5897) on a right
+ * click (a long press on touch) and by the bell at its end, a control of its
+ * own beside the link, for a keyboard or a finger. The bell is lit once
+ * asked.
  */
 const PromptJobsRow = (props: PromptJobsRowProps) => {
   const { tr } = useI18n();
@@ -79,11 +101,16 @@ const PromptJobsRow = (props: PromptJobsRowProps) => {
           .filter(Boolean)
           .join(" · ");
 
-  return (
-    <li className="border-b last:border-b-0">
+  const notifyLabel = props.notified
+    ? tr("jobs.ping.on")
+    : tr("jobs.ping.label");
+  const NotifyIcon = props.notified ? BellRing : Bell;
+
+  const row = (
+    <div className="hover:bg-hover-weak flex w-full items-start">
       <Link
         href={props.href}
-        className="hover:bg-hover-weak flex w-full flex-col gap-1 px-3 py-2 text-left"
+        className="flex min-w-0 flex-1 flex-col gap-1 px-3 py-2 text-left"
         data-testid="jobs-header-row"
         data-status={job.status}
         onClick={props.onOpen}
@@ -132,6 +159,45 @@ const PromptJobsRow = (props: PromptJobsRowProps) => {
           </span>
         )}
       </Link>
+      {props.onNotify && (
+        <Button
+          type="button"
+          size="icon-xs"
+          variant="minimal"
+          className="me-2 mt-1.5 shrink-0"
+          aria-label={notifyLabel}
+          aria-pressed={!!props.notified}
+          title={notifyLabel}
+          onClick={props.onNotify}
+          data-testid="jobs-header-notify"
+        >
+          <NotifyIcon
+            className={cn("size-3.5", props.notified && "text-primary")}
+            aria-hidden
+          />
+        </Button>
+      )}
+    </div>
+  );
+
+  return (
+    <li className="border-b last:border-b-0">
+      {props.onNotify ? (
+        <ContextMenu>
+          <ContextMenuTrigger render={<div />}>{row}</ContextMenuTrigger>
+          <ContextMenuContent>
+            <ContextMenuItem
+              onClick={props.onNotify}
+              data-testid="jobs-header-notify-item"
+            >
+              <NotifyIcon className="size-4" aria-hidden />
+              {notifyLabel}
+            </ContextMenuItem>
+          </ContextMenuContent>
+        </ContextMenu>
+      ) : (
+        row
+      )}
       {props.landing && props.landing.length > 0 && (
         <div className="ps-9 pe-3 pb-1.5" data-testid="jobs-header-landing-job">
           <LandingBranchList

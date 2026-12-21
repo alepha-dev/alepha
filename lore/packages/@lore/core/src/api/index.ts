@@ -1156,6 +1156,7 @@ export { ProjectEventJobs } from "./jobs/ProjectEventJobs.ts";
 export { HourlyJobs } from "./jobs/HourlyJobs.ts";
 export { HourlyChecks, type HourlyCheck } from "./services/HourlyChecks.ts";
 export { ProjectEventDeliveryJobs } from "./jobs/ProjectEventDeliveryJobs.ts";
+export { InboxFeedNotifications } from "./notifications/InboxFeedNotifications.ts";
 export { ProjectEventDelivery } from "./services/ProjectEventDelivery.ts";
 export { ProjectEventNotifications } from "./notifications/ProjectEventNotifications.ts";
 export { ProjectRecipients } from "./services/ProjectRecipients.ts";

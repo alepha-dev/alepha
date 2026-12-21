@@ -1,4 +1,9 @@
-import { ButtonInbox, inboxUnreadAtom } from "@alepha/ui/shell";
+import {
+  ButtonInbox,
+  inboxUnreadAtom,
+  NotificationChime,
+  type NotificationChimePlayOptions,
+} from "@alepha/ui/shell";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
@@ -14,6 +19,7 @@ import { afterEach, beforeAll, beforeEach, describe, it } from "vitest";
 import { INBOX_CHANGED } from "../../../api/schemas/inboxFeedFrameSchema.ts";
 import { virtualClientFake } from "../../../testing/virtualClientFake.ts";
 import { MemberFeedHub } from "../services/MemberFeedHub.ts";
+import { NotificationSoundPreference } from "../services/NotificationSoundPreference.ts";
 import InboxUnreadFeed from "./InboxUnreadFeed.tsx";
 import MemberFeedConnection from "./MemberFeedConnection.tsx";
 
@@ -28,6 +34,20 @@ class FakeLinkProvider extends LinkProvider {
       },
       listInbox: async () => ({ items: [], unreadCount: server.unread }),
     });
+  }
+}
+
+/**
+ * The chime, recorded instead of played.
+ */
+class RecordingChime extends NotificationChime {
+  public plays: NotificationChimePlayOptions[] = [];
+
+  public override async play(
+    options: NotificationChimePlayOptions = {},
+  ): Promise<boolean> {
+    this.plays.push(options);
+    return true;
   }
 }
 
@@ -84,7 +104,9 @@ describe("InboxUnreadFeed", () => {
       .with({ provide: LinkProvider, use: FakeLinkProvider })
       .with(AlephaReact)
       .with(AlephaReactHead)
-      .with(MemberFeedHub);
+      .with(MemberFeedHub)
+      .with({ provide: NotificationChime, use: RecordingChime });
+    alepha.inject(NotificationSoundPreference);
     await alepha.start();
     configure?.(alepha);
     const app = alepha;
@@ -166,6 +188,37 @@ describe("InboxUnreadFeed", () => {
 
     act(() => hub.publish(frame(0)));
     expect(document.title).toBe("Lore");
+  });
+
+  it("rings for a frame marked chime, once per message across tabs, and never while this browser's sound is off (#Q5897)", async ({
+    expect,
+  }) => {
+    const { hub, alepha } = await mount(<InboxUnreadFeed />);
+    const chime = alepha.inject(NotificationChime) as RecordingChime;
+    const ping = {
+      kind: INBOX_CHANGED,
+      data: {
+        unreadCount: 4,
+        action: "created",
+        template: "lore:job-ping:inbox",
+        href: "/acme/jobs/1",
+        chime: true,
+      },
+    };
+
+    act(() => hub.publish(frame(4)));
+    expect(chime.plays).toEqual([]);
+
+    // The key is the message's, not the tab's: the chime plays once for it.
+    act(() => hub.publish(ping));
+    expect(chime.plays).toEqual([
+      { dedupeKey: "inbox:lore:job-ping:inbox:/acme/jobs/1" },
+    ]);
+
+    act(() => alepha.inject(NotificationSoundPreference).set(false));
+    act(() => hub.publish(ping));
+    expect(chime.plays).toHaveLength(1);
+    act(() => alepha.inject(NotificationSoundPreference).set(true));
   });
 
   it("reads the count again on reconnect, once visible", async ({ expect }) => {

@@ -1,4 +1,8 @@
-import { InboxTabBadge, inboxUnreadAtom } from "@alepha/ui/shell";
+import {
+  InboxTabBadge,
+  inboxUnreadAtom,
+  useNotificationChime,
+} from "@alepha/ui/shell";
 import type { NotificationInboxController } from "alepha/api/notifications";
 import { useClient, useInject, useQuery, useStore } from "alepha/react";
 import { useRef } from "react";
@@ -7,6 +11,7 @@ import {
   INBOX_CHANGED,
   type InboxFeedFrame,
 } from "../../../api/schemas/inboxFeedFrameSchema.ts";
+import { useNotificationSound } from "../hooks/useNotificationSound.ts";
 import { MemberFeedHub } from "../services/MemberFeedHub.ts";
 import { DOCK_UNREAD_KEY } from "./project/useDockUnread.ts";
 import { useMemberFeed } from "./shared/useMemberFeed.ts";
@@ -24,6 +29,10 @@ import { useMemberFeed } from "./shared/useMemberFeed.ts";
  *   reads the count once, through the same `["inbox-unread"]` query the bell
  *   uses, so the two share one request where both are mounted. A count a
  *   route loader already seeded is not read again.
+ * - A frame marked `chime` (#Q5897, a message somebody asked to be told of
+ *   once) plays the notification chime, once across the reader's tabs, and
+ *   not at all while this browser's sound is off. Every other message is
+ *   silent.
  * - A reconnection reads the count and the dock again: frames sent while
  *   the socket was down are never replayed.
  */
@@ -31,6 +40,8 @@ const InboxUnreadFeed = () => {
   const api = useClient<NotificationInboxController>();
   const hub = useInject(MemberFeedHub);
   const [unread, setUnread] = useStore(inboxUnreadAtom);
+  const chime = useNotificationChime();
+  const [sound] = useNotificationSound();
   const available = api.countInbox.can();
 
   const seeded = useRef(unread.count !== undefined);
@@ -66,6 +77,11 @@ const InboxUnreadFeed = () => {
       setUnread({ count: frame.unreadCount });
       hub.refresh([DOCK_UNREAD_KEY]);
       hub.refresh(["inbox"]);
+      if (frame.chime && sound) {
+        void chime.play({
+          dedupeKey: `inbox:${frame.template ?? ""}:${frame.href ?? ""}`,
+        });
+      }
     },
     () => {
       hub.refresh(["inbox-unread"]);

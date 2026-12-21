@@ -17,6 +17,11 @@ export const inboxFeedFrameSchema = z.object({
   scope: z.text().optional(),
   template: z.text().optional(),
   href: z.text().optional(),
+  /**
+   * The message rings (#Q5897): somebody asked to be told of this one thing.
+   * The rest of the inbox stays silent.
+   */
+  chime: z.boolean().optional(),
 });
 
 export type InboxFeedFrame = Infer<typeof inboxFeedFrameSchema>;

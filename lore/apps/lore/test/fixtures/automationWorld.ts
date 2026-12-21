@@ -27,6 +27,7 @@ import {
   machineCommands,
   machineInventories,
   machines,
+  notificationChannels,
   projectRepositories,
   projects,
 } from "@lore/core/schemas";
@@ -38,7 +39,7 @@ import {
 } from "@lore/core/testing/machines";
 import { FeedbackController } from "@lore/plan/api";
 import { feedback, quests } from "@lore/plan/schemas";
-import { PromptController, PromptTriggers } from "@lore/prompts/api";
+import { jobPings, PromptController, PromptTriggers } from "@lore/prompts/api";
 import { promptQueue, prompts } from "@lore/prompts/schemas";
 import { projectErrors, sigils } from "@lore/ship/schemas";
 import { Alepha, AlephaError, RuntimeViolationRecorder } from "alepha";
@@ -110,6 +111,8 @@ export class AutomationRepos {
   chatSessionWakes = $repository(chatSessionWakes);
   jobKeys = $repository(jobKeys);
   projects = $repository(projects);
+  jobPings = $repository(jobPings);
+  channels = $repository(notificationChannels);
   chatMessages = $repository(chatMessages);
   chatMentions = $repository(chatMentions);
   chatCardAnswers = $repository(chatCardAnswers);

@@ -1,0 +1,304 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "86dde80e-d436-486d-b47f-6ed789de177c",
+  "prevIds": ["6436723d-d5a3-4eb6-8932-f06c410d9353"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "job_pings"],
+      "writes": [
+        "s|tbl|public.job_pings",
+        "n|tbl|public.job_pings",
+        "e|tbl|public.job_pings",
+        "n|rel|public.job_pings",
+        "n|type|public.job_pings",
+        "n|rel|public.job_pings_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "job_pings",
+        "job_pings_job_id_member_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.job_pings_job_id_member_id_idx",
+        "n|idx|public.job_pings_job_id_member_id_idx",
+        "e|idx|public.job_pings_job_id_member_id_idx",
+        "n|rel|public.job_pings_job_id_member_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.job_pings",
+        "n|sch|public",
+        "n|col|public.job_pings.job_id",
+        "n|col|public.job_pings.member_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "job_pings",
+        "job_pings_member_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.job_pings_member_id_idx",
+        "n|idx|public.job_pings_member_id_idx",
+        "e|idx|public.job_pings_member_id_idx",
+        "n|rel|public.job_pings_member_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.job_pings",
+        "n|sch|public",
+        "n|col|public.job_pings.member_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "job_pings"],
+      "writes": [
+        "s|fk|public.job_pings.job_pings_job_id_host_jobs_id_fkey",
+        "n|fk|public.job_pings.job_pings_job_id_host_jobs_id_fkey",
+        "e|fk|public.job_pings.job_pings_job_id_host_jobs_id_fkey",
+        "n|con|public.job_pings.job_pings_job_id_host_jobs_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.job_pings",
+        "n|sch|public",
+        "n|tbl|public.host_jobs",
+        "n|sch|public",
+        "n|col|public.job_pings.job_id",
+        "n|col|public.host_jobs.id",
+        "e|uniqueness|public.host_jobs.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "job_pings"],
+      "writes": [
+        "s|fk|public.job_pings.job_pings_member_id_users_id_fkey",
+        "n|fk|public.job_pings.job_pings_member_id_users_id_fkey",
+        "e|fk|public.job_pings.job_pings_member_id_users_id_fkey",
+        "n|con|public.job_pings.job_pings_member_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.job_pings",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.job_pings.member_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "job_pings",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "job_pings",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "job_pings",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "job_pings",
+        "name": "job_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "job_pings",
+        "name": "member_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "job_pings",
+        "name": "channels",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "job_pings",
+        "name": "project_channel_ids",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "job_pings",
+        "name": "job_pings_job_id_member_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "job_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "member_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "job_pings",
+        "name": "job_pings_member_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "member_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "job_pings",
+        "name": "job_pings_job_id_host_jobs_id_fkey",
+        "nameExplicit": false,
+        "columns": ["job_id"],
+        "schemaTo": "public",
+        "tableTo": "host_jobs",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "job_pings",
+        "name": "job_pings_member_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": ["member_id"],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "job_pings",
+        "name": "job_pings_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

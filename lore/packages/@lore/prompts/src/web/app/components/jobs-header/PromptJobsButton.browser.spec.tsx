@@ -89,6 +89,9 @@ const world = {
   // The status bar's `landing` (#Q5846), and the Land now calls.
   landing: undefined as unknown,
   landNowCalls: 0,
+  // The member's pings (#Q5897), and what the dialog saved.
+  pings: [] as unknown[],
+  saved: [] as unknown[],
 };
 
 class FakeLinkProvider extends LinkProvider {
@@ -122,6 +125,17 @@ class FakeLinkProvider extends LinkProvider {
           cancelled,
         };
       },
+      listJobPings: async () => ({ items: world.pings }),
+      setJobPing: async (args: unknown) => {
+        world.saved.push(args);
+        return { items: world.pings };
+      },
+      listProjectChannels: async () => ({
+        items: [
+          { id: "inapp", kind: "inapp", name: "Inbox", builtIn: true },
+          { id: "chat-1", kind: "chat", name: "#builds", builtIn: false },
+        ],
+      }),
       listPrompts: async () => {
         world.wholePrompts += 1;
         return { items: [], pages: [] };
@@ -180,6 +194,8 @@ describe("PromptJobsButton", () => {
     world.wholePrompts = 0;
     world.landing = undefined;
     world.landNowCalls = 0;
+    world.pings = [];
+    world.saved = [];
   });
 
   const show = async (
@@ -363,6 +379,103 @@ describe("PromptJobsButton", () => {
     expect(screen.queryByTestId("job-panel")).toBeNull();
   });
 
+  it("offers Notify me when it's done on a job in flight only, by a right click and by a bell of its own (#Q5897)", async ({
+    expect,
+  }) => {
+    world.jobs = () => [
+      job(1, { status: "running", prompt: "triage", startedAt: ago(30) }),
+      job(2, { status: "queued", prompt: "triage" }),
+      job(3, {
+        status: "succeeded",
+        prompt: "triage",
+        queuedAt: ago(300),
+        endedAt: ago(60),
+      }),
+    ];
+    await show();
+    fireEvent.click(await screen.findByTestId("jobs-header-button"));
+    const popover = await screen.findByTestId("jobs-header-popover");
+    const rows = await within(popover).findAllByTestId("jobs-header-row");
+    expect(rows).toHaveLength(3);
+    // A button beside the link, never inside it: a keyboard and a finger
+    // reach it, and it opens no page.
+    const bells = within(popover).getAllByTestId("jobs-header-notify");
+    expect(bells).toHaveLength(2);
+    expect(bells[0]!.tagName).toBe("BUTTON");
+    expect(bells[0]!.closest("a")).toBeNull();
+    expect(bells[0]!.getAttribute("aria-label")).toBe(
+      "Notify me when it's done",
+    );
+
+    fireEvent.contextMenu(rows[2]!);
+    expect(screen.queryByTestId("jobs-header-notify-item")).toBeNull();
+
+    fireEvent.contextMenu(rows[0]!);
+    const item = await screen.findByTestId("jobs-header-notify-item");
+    expect(item.textContent).toBe("Notify me when it's done");
+    fireEvent.click(item);
+
+    // The dialog outlives the popover, Inbox picked first.
+    const dialog = await screen.findByTestId("job-ping-dialog");
+    await waitFor(() =>
+      expect(screen.queryByTestId("jobs-header-popover")).toBeNull(),
+    );
+    expect(dialog.textContent).toContain("Triage feedback");
+    expect(dialog.textContent).toContain("Inbox");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Notify me" }));
+    await waitFor(() =>
+      expect(world.saved).toEqual([
+        {
+          params: {
+            projectId: 1,
+            jobId: "00000000-0000-4000-8000-000000000001",
+          },
+          body: { channels: ["inapp"], projectChannelIds: [] },
+        },
+      ]),
+    );
+    await waitFor(() =>
+      expect(screen.queryByTestId("job-ping-dialog")).toBeNull(),
+    );
+  });
+
+  it("lights the bell of a job already asked about, and says so when it ends under the dialog (#Q5897)", async ({
+    expect,
+  }) => {
+    let status: HostJobResource["status"] = "running";
+    world.jobs = () => [
+      job(1, {
+        status,
+        prompt: "triage",
+        startedAt: ago(30),
+        ...(status === "running" ? {} : { endedAt: ago(0) }),
+      }),
+    ];
+    world.pings = [
+      {
+        jobId: "00000000-0000-4000-8000-000000000001",
+        channels: ["inapp"],
+        projectChannelIds: [],
+      },
+    ];
+    await show();
+    fireEvent.click(await screen.findByTestId("jobs-header-button"));
+    const bell = await screen.findByTestId("jobs-header-notify");
+    await waitFor(() => expect(bell.getAttribute("aria-pressed")).toBe("true"));
+    expect(bell.getAttribute("aria-label")).toBe(
+      "You are notified when it's done",
+    );
+    fireEvent.click(bell);
+    await screen.findByTestId("job-ping-dialog");
+
+    status = "succeeded";
+    alepha!.inject(QueryCache).invalidate(["host-jobs-header", 1]);
+    expect((await screen.findByTestId("job-ping-ended")).textContent).toContain(
+      "This job has ended",
+    );
+    expect(world.saved).toEqual([]);
+  });
+
   it("shows the branches waiting to land with their count and Land now, when no landing job is listed (#Q5846)", async ({
     expect,
   }) => {
@@ -472,7 +585,7 @@ describe("PromptJobsButton", () => {
     const landRow = rows.find((row) =>
       row.getAttribute("href")?.endsWith(landId),
     )!;
-    expect(landRow.parentElement!.contains(lands)).toBe(true);
+    expect(landRow.closest("li")!.contains(lands)).toBe(true);
     // The other running job still reads its last line; the land job does not.
     await waitFor(() =>
       expect(

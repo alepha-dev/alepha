@@ -2,12 +2,15 @@ import { LoreCoreApi } from "@lore/core/api";
 import { $module } from "alepha";
 
 import { AgentRunController } from "./controllers/AgentRunController.ts";
+import { JobPingController } from "./controllers/JobPingController.ts";
 import { PromptController } from "./controllers/PromptController.ts";
+import { JobPingNotifications } from "./notifications/JobPingNotifications.ts";
 import { AgentJobProjectEvents } from "./services/AgentJobProjectEvents.ts";
 import { AgentJobService } from "./services/AgentJobService.ts";
 import { AgentRunPreamble } from "./services/AgentRunPreamble.ts";
 import { AgentRunService } from "./services/AgentRunService.ts";
 import { ContextLimitContinuation } from "./services/ContextLimitContinuation.ts";
+import { JobPingService } from "./services/JobPingService.ts";
 import { PromptJobSessionBridge } from "./services/PromptJobSessionBridge.ts";
 import { PromptMachinePins } from "./services/PromptMachinePins.ts";
 import { PromptMerge } from "./services/PromptMerge.ts";
@@ -50,6 +53,10 @@ export const LorePromptsApi = $module({
     AgentRunController,
     // A job that ends tells its subscribers (#Q4276).
     AgentJobProjectEvents,
+    // One member told once of one job's end (#Q5897).
+    JobPingNotifications,
+    JobPingService,
+    JobPingController,
     // A machine a project lost unpins its prompts (#Q4652); nothing
     // injects it.
     PromptMachinePins,
@@ -75,6 +82,10 @@ export const LorePromptsApi = $module({
 export { AgentHostController, AgentHostService } from "@lore/core/api";
 export { AgentRunController } from "./controllers/AgentRunController.ts";
 export { PromptController } from "./controllers/PromptController.ts";
+export { JobPingController } from "./controllers/JobPingController.ts";
+export { type JobPing, jobPings } from "./entities/jobPings.ts";
+export { JobPingNotifications } from "./notifications/JobPingNotifications.ts";
+export { JobPingService } from "./services/JobPingService.ts";
 export { type PromptQueueEntry, promptQueue } from "./entities/promptQueue.ts";
 export { type Prompt, prompts } from "./entities/prompts.ts";
 export { AgentJobProjectEvents } from "./services/AgentJobProjectEvents.ts";

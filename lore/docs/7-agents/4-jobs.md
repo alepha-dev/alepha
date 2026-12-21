@@ -507,7 +507,10 @@ jobs in flight (`0 jobs` when idle), and in its upward popover the jobs queued,
 running or ended in the last 15 minutes, a running one with its time and the
 last line of its transcript. A row opens the job's page: its job session
 in **Agents** mode, or its run for a CI job. A middle or Ctrl/Cmd click opens it
-in a new tab. **Move to…** and **Cancel** are on that page.
+in a new tab. **Move to…** and **Cancel** are on that page. A right click on a
+queued or running job, or the bell at the end of its row, offers
+**[Notify me when it's done](/lore/docs/project-notifications)**: once, whatever
+the outcome.
 
 **Settings ▸ Prompts ▸ Jobs** lists every job of the project, newest first:
 its prompt and the items it was given, what started it (you, an event, the

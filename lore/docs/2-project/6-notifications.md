@@ -123,6 +123,19 @@ confirm with **Turn off**.
 A bell is a shortcut to the same subscriptions **Settings ▸ Notifications**
 lists: what you set with one shows on the other.
 
+### One job, once
+
+To be told of a single agent job rather than of every one, open **Jobs** in the
+footer status bar and right-click the job, or press the bell at the end of its
+row: **Notify me when it's done**. A dialog picks how, the inbox by default,
+email, and the project's channels if you may manage its notifications. You are
+told once, however the job ends, and nothing is left to turn off. A job Lore
+continues on its own tells you at the end of its last attempt. Press the bell
+again before the end to change your mind.
+
+This one rings: the inbox message plays the notification sound, once even with
+several tabs open. It is not listed under **Settings ▸ Notifications**.
+
 ## Settings ▸ Notifications
 
 The **Notifications** tab is a table of who is notified of what in the
@@ -337,7 +350,8 @@ you in every project.
   resets.
 - **Inbox** has no switch: the inbox is always on.
 - **Notification sound** plays a short chime when a chat message mentions you
-  or a direct message arrives, unless you are reading that room or muted it.
+  or a direct message arrives, unless you are reading that room or muted it,
+  and when a job you asked to be notified of is done.
   It belongs to the browser rather than to your account: turn it off on one
   computer and the others still chime. A browser plays no sound before you
   have clicked or typed in the page once.
