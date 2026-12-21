@@ -1,0 +1,62 @@
+import { cn } from "@alepha/ui";
+import { useI18n } from "alepha/react/i18n";
+import { ChevronDown, ChevronRight } from "lucide-react";
+
+import type { SessionGroupDot } from "./groupAgentSessions.ts";
+
+export interface AgentsGroupHeaderProps {
+  /**
+   * The group's key, as its test ids name it (`pinned`, `today`, ...).
+   */
+  groupKey: string;
+  label: string;
+  open: boolean;
+  onToggle: () => void;
+  /**
+   * A session of the group runs or waits: a dot while the group is closed.
+   */
+  dot?: SessionGroupDot;
+}
+
+/**
+ * The header of a group of the Agents sidebar (#Q5802), Pinned and every
+ * date group alike: a full-width rounded button with a hover fill and a
+ * focus ring, as a desktop agent app draws them, its label then its
+ * chevron, and the running or waiting dot of a closed group at its end.
+ */
+const AgentsGroupHeader = (props: AgentsGroupHeaderProps) => {
+  const { tr } = useI18n();
+  const Chevron = props.open ? ChevronDown : ChevronRight;
+  return (
+    <button
+      type="button"
+      aria-expanded={props.open}
+      data-testid={`agents-group-toggle-${props.groupKey}`}
+      onClick={props.onToggle}
+      className="text-foreground/70 hover:text-foreground hover:bg-hover focus-visible:ring-ring/50 flex h-7 w-full items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-2"
+    >
+      <span className="truncate">{props.label}</span>
+      <Chevron className="size-3 shrink-0" aria-hidden="true" />
+      <span className="flex-1" />
+      {!props.open && props.dot && (
+        <span
+          aria-label={tr(
+            props.dot === "waiting"
+              ? "assistant.group.dot.waiting"
+              : "assistant.group.dot.running",
+          )}
+          data-testid={`agents-group-dot-${props.groupKey}`}
+          data-dot={props.dot}
+          className={cn(
+            "inline-block size-2 shrink-0 rounded-full",
+            props.dot === "waiting"
+              ? "bg-warning-text"
+              : "bg-primary animate-pulse",
+          )}
+        />
+      )}
+    </button>
+  );
+};
+
+export default AgentsGroupHeader;

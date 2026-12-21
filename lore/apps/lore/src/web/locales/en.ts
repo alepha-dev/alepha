@@ -59,6 +59,8 @@ export default {
   "assistant.inspector.open": "Show session details",
   "assistant.inspector.close": "Close session details",
   "assistant.group.pinned": "Pinned",
+  "assistant.group.dot.waiting": "Waiting for confirmation",
+  "assistant.group.dot.running": "Running",
   "assistant.group.dropToPin": "Drop here",
   "assistant.group.today": "Today",
   "assistant.group.yesterday": "Yesterday",

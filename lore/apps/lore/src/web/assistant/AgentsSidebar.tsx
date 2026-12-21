@@ -28,15 +28,7 @@ import {
 } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
-import {
-  ChevronDown,
-  ChevronRight,
-  Ellipsis,
-  Pencil,
-  Pin,
-  PinOff,
-  Plus,
-} from "lucide-react";
+import { Ellipsis, Pencil, Pin, PinOff, Plus } from "lucide-react";
 import {
   type DragEvent,
   type KeyboardEvent,
@@ -46,6 +38,7 @@ import {
   useState,
 } from "react";
 
+import AgentsGroupHeader from "./AgentsGroupHeader.tsx";
 import AssistantAgentPicker from "./AssistantAgentPicker.tsx";
 import { useAssistantRuntime } from "./assistantRuntime.ts";
 import {
@@ -594,6 +587,11 @@ const AgentsSidebar = () => {
   );
 
   const pinnedGroup = groups.find((group) => group.kind === "pinned");
+  // An empty Pinned group (shown while a row is dragged) is its drop target,
+  // always open.
+  const pinnedOpen = pinnedGroup
+    ? pinnedGroup.items.length === 0 || isGroupOpen(pinnedGroup.key)
+    : false;
   const unpinnedGroups = groups.filter((group) => group.kind !== "pinned");
 
   const clearDragState = () => {
@@ -1025,61 +1023,27 @@ const AgentsSidebar = () => {
                 onDragOver={(event) => handleZoneDragOver(event, "pinned")}
                 onDragLeave={(event) => handleZoneDragLeave(event, "pinned")}
                 onDrop={(event) => handleZoneDrop(event, "pinned")}
+                data-open={pinnedOpen ? "true" : "false"}
                 className={cn(
-                  "relative flex w-full min-w-0 flex-col px-2 py-1 transition-colors",
+                  "relative flex w-full min-w-0 flex-col px-2 py-0.5 transition-colors",
+                  // An open group leaves room before the next header.
+                  pinnedOpen && "pb-3",
                   activeDropZone === "pinned" &&
                     pinnedGroup.items.length > 0 &&
                     "bg-hover-weak ring-primary/40 rounded-md ring-1 ring-inset",
                 )}
               >
-                <button
-                  type="button"
-                  aria-expanded={
-                    pinnedGroup.items.length === 0
-                      ? true
-                      : isGroupOpen(pinnedGroup.key)
-                  }
-                  data-testid="agents-group-toggle-pinned"
-                  onClick={() => toggleGroup(pinnedGroup.key)}
-                  className="text-muted-foreground hover:text-foreground flex h-7 w-full items-center gap-1 px-2 text-xs font-medium transition-colors"
-                >
-                  <span className="truncate">{labelForGroup(pinnedGroup)}</span>
-                  {pinnedGroup.items.length === 0 ||
-                  isGroupOpen(pinnedGroup.key) ? (
-                    <ChevronDown
-                      className="size-3 shrink-0"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <ChevronRight
-                      className="size-3 shrink-0"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span className="flex-1" />
-                  {pinnedGroup.items.length > 0 &&
-                    !isGroupOpen(pinnedGroup.key) &&
-                    pinnedGroup.dot && (
-                      <span
-                        aria-label={
-                          pinnedGroup.dot === "waiting"
-                            ? "Waiting for confirmation"
-                            : "Running"
-                        }
-                        data-testid="agents-group-dot-pinned"
-                        data-dot={pinnedGroup.dot}
-                        className={cn(
-                          "inline-block size-2 shrink-0 rounded-full",
-                          pinnedGroup.dot === "waiting"
-                            ? "bg-warning-text"
-                            : "bg-primary animate-pulse",
-                        )}
-                      />
-                    )}
-                </button>
+                <AgentsGroupHeader
+                  groupKey="pinned"
+                  label={labelForGroup(pinnedGroup)}
+                  open={pinnedOpen}
+                  onToggle={() => toggleGroup(pinnedGroup.key)}
+                  {...(pinnedGroup.items.length > 0 && pinnedGroup.dot
+                    ? { dot: pinnedGroup.dot }
+                    : {})}
+                />
 
-                {(pinnedGroup.items.length === 0 ||
-                  isGroupOpen(pinnedGroup.key)) && (
+                {pinnedOpen && (
                   <SidebarGroupContent>
                     {pinnedGroup.items.length === 0 ? (
                       <div
@@ -1130,46 +1094,19 @@ const AgentsSidebar = () => {
                   <div
                     key={group.key}
                     data-testid={`agents-group-${group.key}`}
-                    className="relative flex w-full min-w-0 flex-col px-2 py-1"
+                    data-open={open ? "true" : "false"}
+                    className={cn(
+                      "relative flex w-full min-w-0 flex-col px-2 py-0.5",
+                      open && "pb-3",
+                    )}
                   >
-                    <button
-                      type="button"
-                      aria-expanded={open}
-                      data-testid={`agents-group-toggle-${group.key}`}
-                      onClick={() => toggleGroup(group.key)}
-                      className="text-muted-foreground hover:text-foreground flex h-7 w-full items-center gap-1 px-2 text-xs font-medium transition-colors"
-                    >
-                      <span className="truncate">{label}</span>
-                      {open ? (
-                        <ChevronDown
-                          className="size-3 shrink-0"
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        <ChevronRight
-                          className="size-3 shrink-0"
-                          aria-hidden="true"
-                        />
-                      )}
-                      <span className="flex-1" />
-                      {!open && group.dot && (
-                        <span
-                          aria-label={
-                            group.dot === "waiting"
-                              ? "Waiting for confirmation"
-                              : "Running"
-                          }
-                          data-testid={`agents-group-dot-${group.key}`}
-                          data-dot={group.dot}
-                          className={cn(
-                            "inline-block size-2 shrink-0 rounded-full",
-                            group.dot === "waiting"
-                              ? "bg-warning-text"
-                              : "bg-primary animate-pulse",
-                          )}
-                        />
-                      )}
-                    </button>
+                    <AgentsGroupHeader
+                      groupKey={group.key}
+                      label={label}
+                      open={open}
+                      onToggle={() => toggleGroup(group.key)}
+                      {...(group.dot ? { dot: group.dot } : {})}
+                    />
 
                     {open && (
                       <SidebarGroupContent>

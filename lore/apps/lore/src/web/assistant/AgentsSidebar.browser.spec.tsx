@@ -250,6 +250,31 @@ describe("AgentsSidebar (#Q5590)", () => {
       view.container.querySelectorAll('[data-slot="separator"]').length,
     ).toBe(1);
     expect(screen.queryByText("Yesterday paused")).toBeNull();
+
+    // Every header is a full-width rounded button with a hover fill and a
+    // focus ring, Pinned and the date groups alike (#Q5802).
+    for (const key of ["pinned", "today", "yesterday", "older"]) {
+      const header = screen.getByTestId(`agents-group-toggle-${key}`);
+      expect(header.tagName).toBe("BUTTON");
+      expect(header.className).toContain("w-full");
+      expect(header.className).toContain("rounded-md");
+      expect(header.className).toContain("hover:bg-hover");
+      expect(header.className).toContain("focus-visible:ring-2");
+    }
+    // An open group leaves room before the next header; a closed one stays
+    // compact.
+    const spacing = (key: string) => {
+      const group = screen.getByTestId(`agents-group-${key}`);
+      return [
+        group.getAttribute("data-open"),
+        group.className.includes("pb-3"),
+      ];
+    };
+    expect(spacing("pinned")).toEqual(["true", true]);
+    expect(spacing("today")).toEqual(["true", true]);
+    expect(spacing("yesterday")).toEqual(["false", false]);
+    expect(spacing("older")).toEqual(["false", false]);
+
     const yDot = screen.getByTestId("agents-group-dot-yesterday");
     expect(yDot.getAttribute("data-dot")).toBe("waiting");
     expect(yDot.className).toContain("bg-warning-text");
@@ -258,6 +283,7 @@ describe("AgentsSidebar (#Q5590)", () => {
     fireEvent.click(screen.getByTestId("agents-group-toggle-yesterday"));
     expect(screen.getByText("Yesterday paused")).toBeTruthy();
     expect(screen.queryByTestId("agents-group-dot-yesterday")).toBeNull();
+    expect(spacing("yesterday")).toEqual(["true", true]);
 
     // Expand Older: fetches past the first 50 using `before` cursor.
     fireEvent.click(screen.getByTestId("agents-group-toggle-older"));
