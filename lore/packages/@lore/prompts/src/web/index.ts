@@ -37,6 +37,7 @@ export const LorePromptsWeb = $module({
 export { PromptsI18n } from "./app/services/PromptsI18n.ts";
 export { PromptsRouter } from "./app/PromptsRouter.ts";
 export { PromptsShell } from "./app/shell/PromptsShell.ts";
+export { jobsListAtom } from "./app/components/jobs-header/jobsHeaderAtoms.ts";
 export { promptPageAtom } from "./app/atoms/promptPageAtom.ts";
 export {
   default as JobSessionActions,

@@ -24,6 +24,7 @@ import { Mail, Plus, UserPlus } from "lucide-react";
 import { useState } from "react";
 
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
+import { projectCreateMenuAtom } from "../../atoms/projectCreateMenuAtom.ts";
 import { projectCreateOpenAtom } from "../../atoms/projectCreateOpenAtom.ts";
 import {
   type ProjectCreateItem,
@@ -35,6 +36,7 @@ const ProjectActionsCreateButton = () => {
   // The registered row whose dialog is open, if any. Shared with the
   // sidebar's hover "+" (`navRoute`), which opens these same dialogs.
   const [createOpen, setCreateOpen] = useStore(projectCreateOpenAtom);
+  const [menu, setMenu] = useStore(projectCreateMenuAtom);
   const openKey = createOpen.key;
   const setOpenKey = (key: string | undefined) => setCreateOpen({ key });
   const [showInvite, setShowInvite] = useState(false);
@@ -118,7 +120,7 @@ const ProjectActionsCreateButton = () => {
           #1682), so the header no longer has to shout. Icon-only, so it
           keeps an aria-label and a tooltip; the #1317 rule only drops
           tooltips that repeat a visible label. */}
-      <DropdownMenu>
+      <DropdownMenu open={menu.open} onOpenChange={(open) => setMenu({ open })}>
         <Tooltip>
           <TooltipTrigger
             render={

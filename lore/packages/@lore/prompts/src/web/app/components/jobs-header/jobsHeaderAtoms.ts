@@ -29,3 +29,18 @@ export const jobsAnnouncementAtom = $atom({
     .optional(),
   default: undefined,
 });
+
+/**
+ * The jobs item's list, opened from the status bar or from the mobile app's
+ * tab bar (#Q5948), and what that tab counts. `shown` is false where the
+ * project or the member has no jobs to see.
+ */
+export const jobsListAtom = $atom({
+  name: "lore.prompts.jobsList",
+  schema: z.object({
+    open: z.boolean(),
+    shown: z.boolean(),
+    inFlight: z.integer(),
+  }),
+  default: { open: false, shown: false, inFlight: 0 },
+});

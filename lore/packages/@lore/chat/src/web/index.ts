@@ -74,6 +74,7 @@ export {
   default as CardView,
   type CardViewProps,
 } from "./app/components/cards/CardView.tsx";
+export { chatUnreadAtom } from "./app/atoms/chatUnreadAtom.ts";
 export { ChatFeedHub } from "./app/services/ChatFeedHub.ts";
 export { ChatShell } from "./app/shell/ChatShell.ts";
 export { ToolTrace } from "./app/services/toolTrace.ts";

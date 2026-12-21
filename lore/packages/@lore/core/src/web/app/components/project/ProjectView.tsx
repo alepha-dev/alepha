@@ -24,6 +24,7 @@ import {
   ProjectShellRegistry,
   SETTINGS_MODE_KEY,
 } from "../../registries/ProjectShellRegistry.ts";
+import { ShellExtensionRegistry } from "../../registries/ShellExtensionRegistry.ts";
 import { ProjectTrail } from "../../services/ProjectTrail.ts";
 import HeaderActions from "../shared/header/HeaderActions.tsx";
 import HeaderRepositoryButton from "../shared/header/HeaderRepositoryButton.tsx";
@@ -73,6 +74,7 @@ const ProjectView = () => {
   const router = useRouter<any>();
   const alepha = useAlepha();
   const shell = useInject(ProjectShellRegistry);
+  const projectOverlays = useInject(ShellExtensionRegistry).projectOverlays();
   const trail = useInject(ProjectTrail);
   const { tr } = useI18n();
   // On the way to another project, the shell describes no page: the one still
@@ -509,6 +511,9 @@ const ProjectView = () => {
                   </div>
                 </div>
               </div>
+              {projectOverlays.map((entry) => (
+                <entry.component key={entry.key} />
+              ))}
             </AppShell>
           </div>
           <ProjectStatusBar />

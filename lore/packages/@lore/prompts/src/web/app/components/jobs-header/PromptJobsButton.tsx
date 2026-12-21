@@ -26,7 +26,13 @@ import {
   useRank,
 } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
-import { useClient, useInject, useQuery, useStore } from "alepha/react";
+import {
+  useAlepha,
+  useClient,
+  useInject,
+  useQuery,
+  useStore,
+} from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 import {
@@ -47,6 +53,7 @@ import { useJobsFreeze } from "../host-jobs/useJobsFreeze.ts";
 import { PROMPT_LIST_STALE_TIME } from "../promptQueryOptions.ts";
 import {
   jobsAnnouncementAtom,
+  jobsListAtom,
   jobsStartedHereAtom,
 } from "./jobsHeaderAtoms.ts";
 import { JOB_HEADER_STATUS, jobArgsText } from "./jobsHeaderText.ts";
@@ -89,7 +96,13 @@ const PromptJobsButton = () => {
   const [project] = useStore(currentProjectAtom);
   const [started, setStarted] = useStore(jobsStartedHereAtom);
   const [announcement, setAnnouncement] = useStore(jobsAnnouncementAtom);
-  const [open, setOpen] = useState(false);
+  const alepha = useAlepha();
+  const [{ open }] = useStore(jobsListAtom);
+  const setOpen = (value: boolean) =>
+    alepha.store.set(jobsListAtom, {
+      ...alepha.store.get(jobsListAtom),
+      open: value,
+    });
   // The job "Notify me when it's done" was asked on, as last listed.
   const [notifying, setNotifying] = useState<HostJobResource>();
   const [now, setNow] = useState(() => dateTime.nowMillis());
@@ -247,6 +260,22 @@ const PromptJobsButton = () => {
     );
     return () => globalThis.clearTimeout(timer);
   }, [announcement?.at]);
+
+  // What the mobile app's Jobs tab reads.
+  useEffect(() => {
+    alepha.store.set(jobsListAtom, {
+      ...alepha.store.get(jobsListAtom),
+      shown,
+      inFlight,
+    });
+  }, [alepha, shown, inFlight]);
+  // Closed with the page it hangs from.
+  useEffect(
+    () => () => {
+      alepha.store.set(jobsListAtom, jobsListAtom.options.default);
+    },
+    [alepha],
+  );
 
   if (!shown) return null;
 

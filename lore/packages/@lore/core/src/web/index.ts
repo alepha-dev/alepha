@@ -178,6 +178,7 @@ export { MachineShell } from "./app/shell/MachineShell.ts";
 export { default as MachineModuleBadge } from "./app/components/machine/MachineModuleBadge.tsx";
 export { QualityRouter } from "./app/QualityRouter.ts";
 export { QualityShell } from "./app/shell/QualityShell.ts";
+export { projectCreateMenuAtom } from "./app/atoms/projectCreateMenuAtom.ts";
 export {
   type SignedOutScreenProps,
   SignedOutScreenSlot,

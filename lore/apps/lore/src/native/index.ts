@@ -1,10 +1,11 @@
 import "./native.css";
 import { AlephaCapacitor } from "@alepha/capacitor";
-import { LoreCoreWeb, SignedOutScreenSlot } from "@lore/core/web";
+import { LoreCoreWeb } from "@lore/core/web";
 import { $module } from "alepha";
 
 import { NativeI18n } from "./NativeI18n.ts";
-import NativeSignedOut from "./NativeSignedOut.tsx";
+import { NativeKeyboard } from "./NativeKeyboard.ts";
+import { NativeShell } from "./NativeShell.ts";
 import { NativeStage } from "./NativeStage.ts";
 
 /**
@@ -25,6 +26,7 @@ export const LoreNative = $module({
     alepha.inject(NativeStage).launch();
     alepha.with(LoreCoreWeb);
     alepha.inject(NativeI18n);
-    alepha.inject(SignedOutScreenSlot).fill(NativeSignedOut);
+    alepha.inject(NativeKeyboard);
+    alepha.inject(NativeShell);
   },
 });

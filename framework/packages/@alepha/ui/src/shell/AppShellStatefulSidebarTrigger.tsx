@@ -17,6 +17,7 @@ export const AppShellStatefulSidebarTrigger = () => {
     <Button
       variant="minimal"
       size="icon"
+      data-slot="sidebar-trigger"
       onClick={toggleSidebar}
       aria-label={
         open
