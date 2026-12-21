@@ -300,6 +300,7 @@ export const useAssistantChat = (
         const projectId = projectIdRef.current;
         const requestRoomId = input.forcedRoomId;
         const requestAgentId = input.forcedAgentId;
+        const seq = openSeqRef.current;
         optimisticCounter.current += 1;
         const optimisticId = `local-${optimisticCounter.current}`;
 
@@ -345,6 +346,16 @@ export const useAssistantChat = (
           ) {
             return;
           }
+          // The user opened a new or another session while the message was
+          // being sent (#Q5895): list the room it went to, never reopen it.
+          if (openSeqRef.current !== seq) {
+            queries.invalidate([
+              "assistant-conversations",
+              projectId,
+              requestAgentId,
+            ]);
+            return;
+          }
 
           roomIdRef.current = res.roomId;
           setConversationId(res.roomId);
@@ -369,10 +380,12 @@ export const useAssistantChat = (
             queries.invalidate(["assistant-session", projectId, res.roomId]);
           }
         } catch (err) {
-          setOptimisticUser(undefined);
           const error =
             err instanceof Error ? err : new AlephaError(String(err));
-          setRequestError(error.message || "The assistant could not answer");
+          if (openSeqRef.current === seq) {
+            setOptimisticUser(undefined);
+            setRequestError(error.message || "The assistant could not answer");
+          }
           throw error;
         } finally {
           setSending(false);

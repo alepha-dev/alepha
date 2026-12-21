@@ -732,6 +732,10 @@ const AgentsSidebar = () => {
     }
   };
 
+  // Never disabled, not even while the open session answers or runs (#Q5895):
+  // it only leaves that session, whose turn or job goes on server-side, and a
+  // message still being sent is not reopened by its late answer
+  // (`useAssistantChat`'s `openSeqRef`).
   const handleNewSession = () => {
     setOpenMobile(false);
     setPendingOpen(undefined);
@@ -995,7 +999,6 @@ const AgentsSidebar = () => {
           type="button"
           variant="minimal"
           size="sm"
-          disabled={runtime?.chat.loading}
           data-testid="assistant-harness-new-session"
           data-active={newSessionActive ? "" : undefined}
           aria-current={newSessionActive ? "page" : undefined}

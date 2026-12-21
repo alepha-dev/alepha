@@ -1,0 +1,99 @@
+import { ChatFeedHub } from "@lore/chat/web";
+import { virtualClientFake } from "@lore/core/testing";
+import { I18n } from "@lore/core/web";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { Alepha } from "alepha";
+import { AlephaDateTime } from "alepha/datetime";
+import { AlephaLogger } from "alepha/logger";
+import { AlephaContext, AlephaReact } from "alepha/react";
+import { AlephaReactI18n } from "alepha/react/i18n";
+import { AlephaReactRouter } from "alepha/react/router";
+import { LinkProvider } from "alepha/server/links";
+import { setupJsdomMocks } from "alepha/testing/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeAll, describe, it } from "vitest";
+
+import { AppI18n } from "../AppI18n.ts";
+import { useAssistantChat } from "./useAssistantChat.ts";
+
+const ROOM = "00000000-0000-4000-8000-000000000001";
+
+describe("useAssistantChat", () => {
+  beforeAll(() => {
+    setupJsdomMocks();
+  });
+
+  let alepha: Alepha | undefined;
+
+  afterEach(async () => {
+    cleanup();
+    await alepha?.stop();
+    alepha = undefined;
+  });
+
+  const setup = async () => {
+    const answers: Array<() => void> = [];
+    class FakeLinkProvider extends LinkProvider {
+      override client(): any {
+        return virtualClientFake({
+          sendAssistantMessage: () =>
+            new Promise((resolve) => {
+              answers.push(() =>
+                resolve({
+                  roomId: ROOM,
+                  message: {
+                    id: "m1",
+                    roomId: ROOM,
+                    body: "Hello",
+                    attachments: [],
+                  },
+                }),
+              );
+            }),
+        });
+      }
+    }
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(ChatFeedHub);
+    alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    await alepha.start();
+    const hook = renderHook(() => useAssistantChat({ projectId: 1 }), {
+      wrapper: (props: { children: ReactNode }) => (
+        <AlephaContext.Provider value={alepha!}>
+          {props.children}
+        </AlephaContext.Provider>
+      ),
+    });
+    return { answers, hook };
+  };
+
+  it("opens the room its first message went to", async ({ expect }) => {
+    const { answers, hook } = await setup();
+    act(() => void hook.result.current.send("Hello"));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await act(async () => answers[0]!());
+    await waitFor(() => expect(hook.result.current.conversationId).toBe(ROOM));
+  });
+
+  it("does not reopen the room of a message still being sent when a new session was opened meanwhile (#Q5895)", async ({
+    expect,
+  }) => {
+    const { answers, hook } = await setup();
+    act(() => void hook.result.current.send("Hello"));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await act(async () => {
+      await hook.result.current.open();
+    });
+    await act(async () => answers[0]!());
+    await waitFor(() => expect(hook.result.current.loading).toBe(false));
+    expect(hook.result.current.conversationId).toBeUndefined();
+    expect(hook.result.current.messages).toEqual([]);
+  });
+});

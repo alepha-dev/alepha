@@ -15,7 +15,7 @@ import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact, QueryCache } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
-import { $page, AlephaReactRouter } from "alepha/react/router";
+import { $page, AlephaReactRouter, ReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
@@ -28,6 +28,7 @@ import {
   clearSessionGroupOpenState,
   groupAgentSessions,
 } from "./groupAgentSessions.ts";
+import { RUNNER_AGENT_ID } from "./useAssistantAgents.ts";
 
 const makeItem = (
   id: string,
@@ -515,6 +516,101 @@ describe("AgentsSidebar (#Q5590)", () => {
       newSession.compareDocumentPosition(spacer) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  it("keeps + Run prompt and + New session clickable while the open session is running (#Q5895)", async ({
+    expect,
+  }) => {
+    let opened = 0;
+
+    class FakeLinkProvider extends LinkProvider {
+      override client(): any {
+        return virtualClientFake({
+          listAssistantConversations: async () => ({
+            items: [],
+            hasMore: false,
+          }),
+        });
+      }
+    }
+
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(Routes);
+    alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({ capabilities: ["chat"] }),
+    );
+    const publish = (selected?: { id: string; name: string }) =>
+      publishAssistantRuntime({
+        project: { id: 1, slug: "acme", title: "Acme" },
+        available: true,
+        chatAllowed: true,
+        jobsAllowed: true,
+        agents: [],
+        jobAgents: [{ id: RUNNER_AGENT_ID, name: "Worker" }],
+        selectedAgent: selected,
+        selectAgent: () => {},
+        syncAgentForConversation: () => {},
+        // The open session is running.
+        chat: {
+          conversationId: "00000000-0000-4000-8000-000000000001",
+          loading: true,
+        } as never,
+        effectiveSource: "read",
+        restarting: false,
+        inspectorOpen: true,
+        setInspectorOpen: () => {},
+        toggleInspector: () => {},
+        focusStep: () => {},
+        panelKey: 0,
+        title: "Worker",
+        panelProps: {} as never,
+        expandedEmptyHero: null,
+        renderMessageActions: () => null,
+        onQuote: () => {},
+        onRestartWarmSession: () => {},
+        onNewSession: () => {
+          opened += 1;
+        },
+        onOpenConversation: () => {},
+      });
+    publish({ id: RUNNER_AGENT_ID, name: "Worker" });
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+    const router = alepha.inject(ReactRouter);
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <SidebarProvider>
+          <AgentsSidebar />
+        </SidebarProvider>
+      </AlephaContext.Provider>,
+    );
+
+    const button = () =>
+      screen.getByTestId("assistant-harness-new-session") as HTMLButtonElement;
+    expect(button().textContent).toContain("Run prompt");
+    expect(button().disabled).toBe(false);
+    fireEvent.click(button());
+    expect(opened).toBe(1);
+    await waitFor(() => {
+      expect(router.pathname).toBe("/acme/agents/new");
+    });
+
+    // The Lore chat's own button has no guard either.
+    act(() => publish());
+    expect(button().textContent).toContain("New session");
+    expect(button().disabled).toBe(false);
+    fireEvent.click(button());
+    expect(opened).toBe(2);
   });
 
   it("pins an unpinned session and unpins a pinned one on middle click, without opening either (#Q5760)", async ({
