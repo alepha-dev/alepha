@@ -28,6 +28,7 @@ import { type Epic, epics } from "../entities/epics.ts";
 import { type Quest, quests } from "../entities/quests.ts";
 import { QUEST_NEEDS_ANSWER_TAG } from "../schemas/questPresets.ts";
 import { EpicWorkflowService } from "./EpicWorkflowService.ts";
+import { QuestStatusEvents } from "./QuestStatusEvents.ts";
 
 /**
  * The `landing` status (#Q5099, epic #E211) in Quest Flow (#E246): a
@@ -67,6 +68,7 @@ export class QuestLandingService {
   protected readonly sqlx = $inject(SqlExpressionProvider);
   protected readonly quests = $repository(quests);
   protected readonly epics = $repository(epics);
+  protected readonly statusEvents = $inject(QuestStatusEvents);
 
   protected readonly onStart = $hook({
     on: "start",
@@ -391,7 +393,15 @@ export class QuestLandingService {
       { id: { eq: quest.id }, landingAt: { isNotNull: true } },
       { landingAt: null, history } as never,
     );
-    return ids.length > 0;
+    if (ids.length === 0) return false;
+    // Landed: `landing` to `completed` (#Q5804).
+    await this.statusEvents.changed(
+      quest,
+      "landing",
+      "completed",
+      actor ?? undefined,
+    );
+    return true;
   }
 
   // ---- Mark landed ------------------------------------------------------

@@ -192,6 +192,19 @@ export class WorkProjectEvents {
       }),
     });
     this.catalog.register({
+      name: "quest.status_changed",
+      label: "Quest status changed",
+      resource: "quests",
+      subject: "quest",
+      fields: { ...quest, from: "text", to: "text" },
+      needs: { capability: "plan" },
+      permission: "quest:read",
+      message: (it) => ({
+        title: `Quest #Q${this.text(it.shortId)} is ${this.text(it.to).replace("_", " ")}: ${this.text(it.title)}`,
+        text: `It was ${this.text(it.from).replace("_", " ")}.`,
+      }),
+    });
+    this.catalog.register({
       name: "quest.completed",
       label: "Quest completed",
       badge: { tone: "success", label: "Quest completed" },

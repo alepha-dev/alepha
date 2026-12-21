@@ -10,6 +10,8 @@ import {
 
 import { type Quest, quests } from "../entities/quests.ts";
 import { PlanCommentSubjects } from "./PlanCommentSubjects.ts";
+import { QuestResourceMapper } from "./QuestResourceMapper.ts";
+import { QuestStatusEvents } from "./QuestStatusEvents.ts";
 
 /**
  * Dated holds lift on their own (#Q4408). A check of the hourly job, on the
@@ -45,6 +47,8 @@ export class QuestHoldLifts {
   protected readonly sqlx = $inject(SqlExpressionProvider);
   protected readonly quests = $repository(quests);
   protected readonly comments = $inject(CommentService);
+  protected readonly statusEvents = $inject(QuestStatusEvents);
+  protected readonly mapper = $inject(QuestResourceMapper);
 
   constructor() {
     this.checks.register({
@@ -137,6 +141,17 @@ export class QuestHoldLifts {
     );
     // Another tick lifted it first, or somebody did by hand.
     if (!ids.length) return false;
+    const after = await this.quests.findOne({
+      where: { id: { eq: quest.id } },
+    });
+    if (after) {
+      await this.statusEvents.changed(
+        after,
+        "on_hold",
+        this.mapper.questStatus(after),
+        by ?? undefined,
+      );
+    }
     if (quest.heldBy) {
       await this.comments.add({
         type: PlanCommentSubjects.QUEST,

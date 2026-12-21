@@ -1,5 +1,5 @@
 import type { ChatAssistantController } from "@lore/chat/api";
-import { $inject, z } from "alepha";
+import { $inject, AlephaError, z } from "alepha";
 import { $command } from "alepha/command";
 import { $client } from "alepha/server/links";
 
@@ -10,7 +10,8 @@ import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 
 /**
  * `lore session` (#Q5803): your Agents sessions' wakes, the twins of
- * `session_wake_list`, `session_wake_cancel` and `session_wake_in` (#Q5805). A wake is a turn Lore
+ * `session_wake_list`, `session_wake_cancel`, `session_wake_in` (#Q5805)
+ * and `session_wake_on` (#Q5804). A wake is a turn Lore
  * starts in a session on your behalf, after a timer or on an event, as the
  * session's bot asked.
  */
@@ -120,10 +121,69 @@ export class SessionCommand {
     },
   });
 
+  public readonly on = $command({
+    name: "on",
+    description:
+      "Wake a session (its room id) when a quest changes status (--quest, --status) or a job ends (--job), replacing its pending wake",
+    args: z.text({
+      title: "room",
+      description: "The session's room id.",
+    }),
+    use: [$projectFlag()],
+    flags: z.object({
+      quest: z.text().describe("The quest to watch: 12 or #Q12.").optional(),
+      status: z
+        .enum([
+          "draft",
+          "todo",
+          "in_progress",
+          "on_hold",
+          "review",
+          "landing",
+          "completed",
+          "shelved",
+        ])
+        .describe("Only when the quest reaches this status.")
+        .optional(),
+      job: z.text().describe("The job to watch: its id.").optional(),
+      note: z.text().describe("What the woken turn reads as its message."),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print }) => {
+      const { projectId } = await this.projects.named(flags.project);
+      const quest =
+        flags.quest === undefined
+          ? undefined
+          : Number(flags.quest.trim().replace(/^#?q?/i, ""));
+      if (quest !== undefined && !(Number.isInteger(quest) && quest > 0)) {
+        throw new AlephaError(`Not a quest number: ${flags.quest}`);
+      }
+      const answer = await this.api.wakeChatSessionOn({
+        params: { projectId },
+        body: {
+          roomId: args,
+          note: flags.note,
+          ...(quest !== undefined ? { quest } : {}),
+          ...(flags.status ? { status: flags.status } : {}),
+          ...(flags.job ? { job: flags.job } : {}),
+        },
+      });
+      if (flags.output === "json") {
+        this.render.json(print, answer);
+        return;
+      }
+      print(
+        answer.reached
+          ? `Not asked: ${answer.reached}`
+          : `Wakes on ${answer.wake?.subjectKind ?? "?"} ${answer.wake?.subjectId ?? "?"} (${answer.wakesLeft ?? 0} wakes left in a row)`,
+      );
+    },
+  });
+
   public readonly wake = $command({
     name: "wake",
-    description: "A session's pending wake: list, cancel, in",
-    children: [this.list, this.cancel, this.in],
+    description: "A session's pending wake: list, cancel, in, on",
+    children: [this.list, this.cancel, this.in, this.on],
     handler: async ({ help }) => {
       help();
     },

@@ -17,10 +17,11 @@ import { ContextLimitContinuation } from "./ContextLimitContinuation.ts";
 import { PromptService } from "./PromptService.ts";
 
 /**
- * An agent job that ends (#E174, #Q4276): `agent.job.succeeded` and
- * `agent.job.failed` (failed or timed out), raised for every agent job,
- * started by a member, an event or the schedule. A job a member cancelled
- * raises neither.
+ * An agent job that ends (#E174, #Q4276): `agent.job.succeeded`,
+ * `agent.job.failed` (failed or timed out) and `agent.job.cancelled`
+ * (#Q5804, so what waits on a job's end hears a cancel too), raised for
+ * every agent job, started by a member, an event or the schedule. A cancel
+ * is never reported as an error.
  *
  * - **Nobody is told without a subscription**, not even the member who
  *   started the run (#Q4307, at the owner's request): a subscription to
@@ -69,6 +70,12 @@ export class AgentJobProjectEvents {
       outcome: "failed",
       badge: { tone: "error", label: "Job failed" },
     },
+    {
+      name: "agent.job.cancelled",
+      label: "Agent job cancelled",
+      outcome: "cancelled",
+      badge: { tone: "warning", label: "Job cancelled" },
+    },
   ] as const;
 
   protected readonly catalog = $inject(ProjectEventCatalog);
@@ -116,7 +123,7 @@ export class AgentJobProjectEvents {
    */
   protected message(
     fields: ProjectEventFields,
-    outcome: "succeeded" | "failed",
+    outcome: "succeeded" | "failed" | "cancelled",
   ): { title: string; text: string } {
     const text = (key: string) =>
       typeof fields[key] === "string" ? (fields[key] as string) : "";
@@ -127,14 +134,18 @@ export class AgentJobProjectEvents {
       title: `${text("title") || "Agent job"} ${
         outcome === "succeeded"
           ? "succeeded"
-          : timedOut
-            ? "timed out"
-            : "failed"
+          : outcome === "cancelled"
+            ? "was cancelled"
+            : timedOut
+              ? "timed out"
+              : "failed"
       } in ${AgentJobProjectEvents.duration(seconds)}`,
       text:
         outcome === "succeeded"
           ? text("reply") || "It ended with no reply."
-          : text("reason") || "Read the job's log for why.",
+          : outcome === "cancelled"
+            ? text("reason") || "It was cancelled."
+            : text("reason") || "Read the job's log for why.",
     };
   }
 
@@ -156,12 +167,16 @@ export class AgentJobProjectEvents {
       if (
         job.status !== "succeeded" &&
         job.status !== "failed" &&
-        job.status !== "timed_out"
+        job.status !== "timed_out" &&
+        job.status !== "cancelled"
       ) {
         return;
       }
-      // Reported whatever the capability: a failure is one either way.
-      if (job.status !== "succeeded") this.report(job);
+      // Reported whatever the capability: a failure is one either way. A
+      // cancel is somebody's choice, never an error.
+      if (job.status === "failed" || job.status === "timed_out") {
+        this.report(job);
+      }
       // A job still running when Prompts was turned off finishes; its end
       // tells nobody (#Q4314).
       if (!(await this.agents.isOn(job.projectId))) return;
@@ -212,7 +227,11 @@ export class AgentJobProjectEvents {
     await this.events.emit({
       projectId: job.projectId,
       name:
-        job.status === "succeeded" ? "agent.job.succeeded" : "agent.job.failed",
+        job.status === "succeeded"
+          ? "agent.job.succeeded"
+          : job.status === "cancelled"
+            ? "agent.job.cancelled"
+            : "agent.job.failed",
       subjectId: job.id,
       jobId: job.id,
       fields: {

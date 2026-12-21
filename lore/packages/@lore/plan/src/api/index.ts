@@ -86,6 +86,7 @@ import { QuestProjectDeletion } from "./services/QuestProjectDeletion.ts";
 import { QuestQueryService } from "./services/QuestQueryService.ts";
 import { QuestReminders } from "./services/QuestReminders.ts";
 import { QuestService } from "./services/QuestService.ts";
+import { QuestStatusEvents } from "./services/QuestStatusEvents.ts";
 import { QuestTagTallyService } from "./services/QuestTagTallyService.ts";
 import { QuestUpdateService } from "./services/QuestUpdateService.ts";
 import { QuestUsageService } from "./services/QuestUsageService.ts";
@@ -217,6 +218,9 @@ export const LorePlanApi = $module({
     EpicCsvFormatter,
     QuestService,
     QuestEventSources,
+    // `quest.status_changed`, and the quest status a session wake reads
+    // (#Q5804).
+    QuestStatusEvents,
     // Quest reminders, a check of core's hourly job (#Q3893), and the
     // notifications they send; listed because nothing injects them.
     QuestReminders,

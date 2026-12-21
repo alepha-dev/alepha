@@ -225,6 +225,7 @@ import { QualityProjectMerge } from "./services/QualityProjectMerge.ts";
 import { QualityReportsSummary } from "./services/QualityReportsSummary.ts";
 import { QualityService } from "./services/QualityService.ts";
 import { QualityTrendMetric } from "./services/QualityTrendMetric.ts";
+import { QuestStatusPort } from "./services/QuestStatusPort.ts";
 import { QuestTagRegistry } from "./services/QuestTagRegistry.ts";
 import { ReportsSummaryRegistry } from "./services/ReportsSummaryRegistry.ts";
 import { ReportStatistics } from "./services/ReportStatistics.ts";
@@ -559,6 +560,8 @@ export const LoreCoreApi = $module({
     AgentJobSteps,
     // The port chat agent memory reads/writes Remember folios through (#Q4897).
     AgentMemoryFolioPort,
+    // The port a session wake reads a quest's status through (#Q5804).
+    QuestStatusPort,
     ChatRoomPosts,
     ChatSkillDirectory,
     JobSessions,
@@ -994,6 +997,10 @@ export {
   AgentMemoryFolioPort,
   type AgentMemoryFolioStore,
 } from "./services/AgentMemoryFolioPort.ts";
+export {
+  QuestStatusPort,
+  type QuestStatusReader,
+} from "./services/QuestStatusPort.ts";
 export {
   type ChatRoomAgentOption,
   type ChatRoomPoster,
