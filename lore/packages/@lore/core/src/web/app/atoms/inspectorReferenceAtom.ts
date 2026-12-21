@@ -15,8 +15,8 @@ export type InspectorReference = Infer<typeof inspectorReferenceSchema>;
 /**
  * The `#Q`, `#F` or `#E` item currently open read-only inside the Chat or
  * Agents inspector pane (#Q5583). Coordinated with `sidePanelAtom`
- * (`panel: "reference"`): opening `JobSidePanel` or the floating agent closes
- * this view, and opening a reference here closes those panels.
+ * (`panel: "reference"`): opening the floating agent closes
+ * this view, and opening a reference here closes it.
  */
 export const inspectorReferenceAtom = $atom({
   name: "lore.shell.inspectorReference",

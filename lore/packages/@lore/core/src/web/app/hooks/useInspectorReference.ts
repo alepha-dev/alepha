@@ -99,7 +99,7 @@ export const useInspectorReference = (
       ? reference
       : undefined;
 
-  // Another right-side panel took over (e.g. JobSidePanel or the floating
+  // Another right-side panel took over (e.g. the floating
   // agent): clear the reference view so the two stay mutually exclusive.
   useEffect(() => {
     if (

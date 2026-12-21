@@ -266,9 +266,9 @@ counts the jobs in flight (`1 job`, `2 jobs`, or `0 jobs` when idle) with a
 live running dot, and announces the job's name again when it ends. Clicking it
 opens an upward list of the project's jobs in flight and those that ended in
 the last 15 minutes, each with its host, its time and, while it runs, the last
-line of its transcript; a row opens the job in a panel beside the page, its
-transcript live, and **Open job** opens its **`Job`** session in **Agents**
-mode, where you can watch live tool steps and inline child CI cards, steer a
+line of its transcript; a row opens its **`Job`** session in **Agents** mode
+(a CI job opens its run), in a new tab with a middle or Ctrl/Cmd click, where
+you can watch live tool steps and inline child CI cards, steer a
 running job with messages or files, or reply afterward to resume in the same
 workspace and branch. **Run again** in the session toolbar starts and opens the
 new **`Job`** session. See [Agent jobs](/lore/docs/agents-jobs).

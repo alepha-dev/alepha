@@ -15,7 +15,7 @@ import { AlephaDateTime, DateTimeProvider } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact, QueryCache } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
-import { $page, AlephaReactRouter } from "alepha/react/router";
+import { $page, AlephaReactRouter, ReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
@@ -135,6 +135,11 @@ class Routes {
   job = $page({
     name: "projectJob",
     path: "/:projectSlug/jobs/:jobId",
+    component: () => null,
+  });
+  session = $page({
+    name: "projectAgentConversation",
+    path: "/:projectSlug/agents/:conversationId",
     component: () => null,
   });
 }
@@ -299,6 +304,42 @@ describe("PromptJobsButton", () => {
         within(rows[1]!).getByTestId("jobs-header-last-line").textContent,
       ).toBe("Switching to the order total."),
     );
+  });
+
+  it("links each row to the job's page and closes the list as it opens it (#Q5814)", async ({
+    expect,
+  }) => {
+    const room = "00000000-0000-4000-8000-0000000000e1";
+    world.jobs = () => [
+      job(1, {
+        status: "running",
+        prompt: "work-quest",
+        startedAt: ago(30),
+        sessionRoomId: room,
+      }),
+      job(2, { status: "queued", prompt: "triage" }),
+    ];
+    await show();
+
+    fireEvent.click(await screen.findByTestId("jobs-header-button"));
+    const popover = await screen.findByTestId("jobs-header-popover");
+    const rows = await within(popover).findAllByTestId("jobs-header-row");
+    // Real links: a middle or Ctrl/Cmd click opens a new tab.
+    expect(rows.map((row) => row.tagName)).toEqual(["A", "A"]);
+    expect(rows.map((row) => row.getAttribute("href"))).toEqual([
+      `/acme/agents/${room}`,
+      "/acme/jobs/00000000-0000-4000-8000-000000000002",
+    ]);
+
+    fireEvent.click(rows[0]!);
+    const router = alepha!.inject(ReactRouter);
+    await waitFor(() =>
+      expect(router.state.url.pathname).toBe(`/acme/agents/${room}`),
+    );
+    await waitFor(() =>
+      expect(screen.queryByTestId("jobs-header-popover")).toBeNull(),
+    );
+    expect(screen.queryByTestId("job-panel")).toBeNull();
   });
 
   it("draws a running job's steps as the compact bar, and none for a job without steps (#Q4545)", async ({

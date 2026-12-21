@@ -2,13 +2,11 @@ import {
   PinnedPromptsSlot,
   ProjectShellRegistry,
   ProjectStatusBarRegistry,
-  ShellExtensionRegistry,
   SpotlightSourceRegistry,
 } from "@lore/core/web";
 import { $inject } from "alepha";
 import { SquareTerminal } from "lucide-react";
 
-import JobSidePanel from "../components/jobs-header/JobSidePanel.tsx";
 import PromptJobsButton from "../components/jobs-header/PromptJobsButton.tsx";
 import PromptPinsMenu from "../components/pins/PromptPinsMenu.tsx";
 import { usePromptPins } from "../components/pins/usePromptPins.tsx";
@@ -25,7 +23,6 @@ export class PromptsShell {
   protected readonly shell = $inject(ProjectShellRegistry);
   protected readonly pins = $inject(PinnedPromptsSlot);
   protected readonly spotlight = $inject(SpotlightSourceRegistry);
-  protected readonly extensions = $inject(ShellExtensionRegistry);
   protected readonly statusBar = $inject(ProjectStatusBarRegistry);
 
   constructor() {
@@ -69,11 +66,6 @@ export class PromptsShell {
       side: "left",
       order: 20,
       component: PromptJobsButton,
-    });
-    // The job a row of that list opens, watched from any page (#Q4515).
-    this.extensions.registerOverlay({
-      key: "job-panel",
-      component: JobSidePanel,
     });
   }
 }

@@ -2,6 +2,7 @@ import { cn } from "@alepha/ui";
 import type { HostJobResource } from "@lore/core/schemas";
 import { AgentJobStepper } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
+import { Link } from "alepha/react/router";
 
 import { JOB_STATUS_ICON } from "../host-jobs/jobStatusIcon.ts";
 import { JOB_HEADER_STATUS, jobArgsText, jobClock } from "./jobsHeaderText.ts";
@@ -27,14 +28,23 @@ export interface PromptJobsRowProps {
    * Defaults to true; `PromptJobsButton` caps this across many concurrent jobs.
    */
   tailPreview?: boolean;
-  onOpen: (job: HostJobResource) => void;
+  /**
+   * The job's own page (`jobHref`): its Agents session, its CI run, or the
+   * jobs page that redirects to one.
+   */
+  href: string;
+  /**
+   * The row was followed: the list closes.
+   */
+  onOpen: () => void;
 }
 
 /**
  * One job of the header's jobs list (#Q4514): its status glyph, the prompt
  * and its args, the host, and for a running job the elapsed time, its steps
  * as the compact bar when it has some (#Q4545), and the last line of its
- * transcript. Labels only, no sentence.
+ * transcript. Labels only, no sentence. The row is a link to the job's page
+ * (#Q5814), so a middle or Ctrl/Cmd click opens it in a new tab.
  */
 const PromptJobsRow = (props: PromptJobsRowProps) => {
   const { tr } = useI18n();
@@ -58,12 +68,12 @@ const PromptJobsRow = (props: PromptJobsRowProps) => {
 
   return (
     <li className="border-b last:border-b-0">
-      <button
-        type="button"
+      <Link
+        href={props.href}
         className="hover:bg-hover-weak flex w-full flex-col gap-1 px-3 py-2 text-left"
         data-testid="jobs-header-row"
         data-status={job.status}
-        onClick={() => props.onOpen(job)}
+        onClick={props.onOpen}
       >
         <span className="grid w-full grid-cols-[1rem_minmax(0,1fr)_auto] items-start gap-2">
           <Glyph className={cn("mt-0.5 size-4", status.className)} />
@@ -108,7 +118,7 @@ const PromptJobsRow = (props: PromptJobsRowProps) => {
             {last}
           </span>
         )}
-      </button>
+      </Link>
     </li>
   );
 };

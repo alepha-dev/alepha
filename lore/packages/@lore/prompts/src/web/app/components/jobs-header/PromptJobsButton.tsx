@@ -11,15 +11,12 @@ import {
   TooltipTrigger,
 } from "@alepha/ui";
 import type { HostJobController } from "@lore/core/api";
-import {
-  HOST_JOB_SAFETY_POLL_MS,
-  type HostJobResource,
-} from "@lore/core/schemas";
+import { HOST_JOB_SAFETY_POLL_MS } from "@lore/core/schemas";
 import {
   currentProjectAtom,
   hasCapability,
   ProjectStatusBarButton,
-  sidePanelAtom,
+  jobHref,
   useRank,
 } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
@@ -30,7 +27,6 @@ import { ArrowUpRight, Coffee, Snowflake, SquareTerminal } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
-import { jobPanelAtom } from "../../atoms/jobPanelAtom.ts";
 import { jobInFlight } from "../host-jobs/jobStatusIcon.ts";
 import { jobPromptName } from "../host-jobs/jobText.ts";
 import { useJobChanged } from "../host-jobs/useJobChanged.ts";
@@ -54,7 +50,7 @@ import PromptJobsRow from "./PromptJobsRow.tsx";
  *   the list stays reachable while Prompts is enabled).
  * - **Its popover**: opens upward from the footer (`side="top"`), showing the
  *   counts and one row per job in flight or ended in the last 15 minutes; a
- *   row opens `JobSidePanel` (#Q4515).
+ *   row is a link to the job's page, `jobHref` (#Q5814).
  * - **What it says**: for about three seconds, widens in place inside the
  *   26 px bar with the name of a job this tab started, once queued and once
  *   ended. No motion under reduced motion.
@@ -71,8 +67,6 @@ const PromptJobsButton = () => {
   const [project] = useStore(currentProjectAtom);
   const [started, setStarted] = useStore(jobsStartedHereAtom);
   const [announcement, setAnnouncement] = useStore(jobsAnnouncementAtom);
-  const [, setJobPanel] = useStore(jobPanelAtom);
-  const [, setSidePanel] = useStore(sidePanelAtom);
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => dateTime.nowMillis());
   const shown =
@@ -221,13 +215,6 @@ const PromptJobsButton = () => {
     .filter(Boolean)
     .join(" · ");
   const label = tr("jobs.header.open");
-  // A row opens the job in the side panel (#Q4515), which takes the right
-  // of the page from the assistant.
-  const openJob = (job: HostJobResource) => {
-    setOpen(false);
-    setSidePanel({ panel: "job" });
-    setJobPanel({ jobId: job.id });
-  };
 
   const jobsCountLabel = tr(
     inFlight === 1 ? "jobs.statusBar.one" : "jobs.statusBar.other",
@@ -390,7 +377,8 @@ const PromptJobsButton = () => {
                     now={now}
                     open={open}
                     tailPreview={tailPreview}
-                    onOpen={openJob}
+                    href={jobHref(slug, job)}
+                    onOpen={() => setOpen(false)}
                   />
                 );
               });

@@ -278,19 +278,16 @@ test.describe("Settings > Prompts", () => {
       await expect(
         statusBar.getByTestId("jobs-header-announcement"),
       ).toContainText("Security check", { timeout: 15_000 });
-      // Its popover opens upward from the footer and opens the job side panel.
+      // Its popover opens upward from the footer, and a row opens the job's
+      // page (#Q5814).
       await statusBar.getByTestId("jobs-header-button").click();
-      await page
+      const row = page
         .getByTestId("jobs-header-popover")
         .getByTestId("jobs-header-row")
-        .first()
-        .click();
-      const panel = page.getByTestId("job-panel");
-      await expect(panel).toBeVisible();
-      await expect(panel.getByTestId("job-panel-title")).toContainText(
-        "Security check",
-      );
-      await panel.getByTestId("job-panel-open").click();
+        .first();
+      await expect(row).toContainText("Security check");
+      await row.click();
+      await expect(page.getByTestId("jobs-header-popover")).toBeHidden();
       await page.waitForURL(new RegExp(`/${project.slug}/agents/[^/]+$`), {
         timeout: 20_000,
       });

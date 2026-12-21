@@ -460,7 +460,7 @@ describe("InspectorReferencePane (#Q5583)", () => {
     });
 
     act(() => {
-      app.store.set(sidePanelAtom, { panel: "job" });
+      app.store.set(sidePanelAtom, { panel: "assistant" });
     });
 
     await waitFor(() => {
