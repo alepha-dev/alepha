@@ -116,13 +116,13 @@ describe("AssistantAgentPicker", () => {
     expect,
   }) => {
     const picked = await mount(undefined, [
-      { id: "job", name: "Job", builtin: "job", mode: "job" },
+      { id: "runner", name: "Runner", builtin: "runner", mode: "job" },
       {
         id: "reviewer",
         name: "Reviewer",
         builtin: "reviewer",
         mode: "job",
-        sprite: "review",
+        sprite: "reviewer",
       },
     ]);
 
@@ -153,40 +153,40 @@ describe("AssistantAgentPicker", () => {
     expect,
   }) => {
     const picked = await mount(undefined, [
-      { id: "job", name: "Job", builtin: "job", mode: "job" },
+      { id: "runner", name: "Runner", builtin: "runner", mode: "job" },
       {
-        id: "review",
-        name: "Review",
-        builtin: "review",
+        id: "reviewer",
+        name: "Reviewer",
+        builtin: "reviewer",
         mode: "job",
-        sprite: "review",
+        sprite: "reviewer",
       },
       {
-        id: "triage",
-        name: "Triage",
-        builtin: "triage",
+        id: "triager",
+        name: "Triager",
+        builtin: "triager",
         mode: "job",
-        sprite: "triage",
+        sprite: "triager",
       },
     ]);
 
     const bots = screen.getAllByTestId("assistant-agent-job-bot");
-    const review = bots.find((it) => it.textContent?.includes("Review"))!;
+    const review = bots.find((it) => it.textContent?.includes("Reviewer"))!;
     const avatar = review.querySelector("[data-testid='bot-avatar']");
-    expect(avatar?.getAttribute("data-builtin")).toBe("review");
+    expect(avatar?.getAttribute("data-builtin")).toBe("reviewer");
     expect(
       avatar
         ?.querySelector("[data-testid='bot-sprite']")
         ?.getAttribute("data-sprite"),
-    ).toBe("review");
-    const triage = bots.find((it) => it.textContent?.includes("Triage"))!;
+    ).toBe("reviewer");
+    const triage = bots.find((it) => it.textContent?.includes("Triager"))!;
     expect(
       triage
         .querySelector("[data-testid='bot-sprite']")
         ?.getAttribute("data-sprite"),
-    ).toBe("triage");
+    ).toBe("triager");
     fireEvent.click(review);
-    expect(picked).toEqual(["review"]);
+    expect(picked).toEqual(["reviewer"]);
   });
 
   it("goes back to Lore with no agent id", async ({ expect }) => {

@@ -316,7 +316,7 @@ describe("prompts", () => {
       "dependency-update",
       "land",
       "investigate-error",
-      // Chat's, listed with Chat off since #Q5704: a @triage run.
+      // Chat's, listed with Chat off since #Q5704: a @triager run.
       "daily-brief",
     ]);
     const byName = Object.fromEntries(items.map((it) => [it.name, it]));

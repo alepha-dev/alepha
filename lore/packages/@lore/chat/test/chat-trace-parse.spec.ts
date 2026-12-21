@@ -335,7 +335,7 @@ describe("ChatHostSessions.parseTurnLines (#Q5416)", () => {
       });
       const answer = await rows.messages.create({
         roomId: room.id,
-        agent: "job",
+        agent: "runner",
         body: "",
         references: [],
         agentRun: {

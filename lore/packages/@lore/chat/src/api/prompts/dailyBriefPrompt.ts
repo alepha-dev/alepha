@@ -1,7 +1,7 @@
 /**
  * `daily-brief` (#E202, #Q4900): a daily summary, posted into a chat room
  * when the run names one (#Q5704: the room is optional, and the brief runs
- * as a `@triage` session with Chat off). Works across whatever capabilities
+ * as a `@triager` session with Chat off). Works across whatever capabilities
  * the project has enabled; changes nothing in the project.
  *
  * ⚠️ English, never localized: its words name the tools it calls. No

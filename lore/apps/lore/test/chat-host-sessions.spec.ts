@@ -311,7 +311,6 @@ describe("host-backed chat sessions (#Q4893)", () => {
       {
         params: { projectId: w.projectId },
         body: {
-          handle: "copi",
           name: "Copi",
           agentAccount: copilot.name,
         },

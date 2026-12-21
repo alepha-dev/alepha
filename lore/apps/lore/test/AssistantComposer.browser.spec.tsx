@@ -233,7 +233,7 @@ describe("AssistantComposer", () => {
   }) => {
     const sent: Array<{ message: string; files: string[] }> = [];
     const baseSession = {
-      agent: "job" as const,
+      agent: "runner" as const,
       model: "claude-sonnet-4-5",
       availableModels: [],
       source: "write" as const,
@@ -256,7 +256,7 @@ describe("AssistantComposer", () => {
 
     const { input } = await mount({
       busy: true,
-      agentId: "job",
+      agentId: "runner",
       session: { ...baseSession, runner: "claude" },
       onSendWithFiles: (message, files) =>
         sent.push({ message, files: files.map((it) => it.name) }),
@@ -284,7 +284,7 @@ describe("AssistantComposer", () => {
     document.body.innerHTML = "";
     await mount({
       busy: true,
-      agentId: "job",
+      agentId: "runner",
       session: { ...baseSession, runner: "copilot" },
     });
     const acpNotice = screen.getByTestId("assistant-steer-notice");
@@ -297,10 +297,10 @@ describe("AssistantComposer", () => {
   }) => {
     const { input } = await mount({
       busy: false,
-      agentId: "job",
+      agentId: "runner",
       onUpload: async () => undefined,
       session: {
-        agent: "job",
+        agent: "runner",
         runner: "claude",
         model: "claude-sonnet-4-5",
         availableModels: [],
@@ -336,9 +336,9 @@ describe("AssistantComposer", () => {
     await reset();
     const queuedView = await mount({
       busy: true,
-      agentId: "job",
+      agentId: "runner",
       session: {
-        agent: "job",
+        agent: "runner",
         runner: "claude",
         model: "claude-sonnet-4-5",
         availableModels: [],
@@ -368,9 +368,9 @@ describe("AssistantComposer", () => {
     await reset();
     const nonPokeableView = await mount({
       busy: true,
-      agentId: "job",
+      agentId: "runner",
       session: {
-        agent: "job",
+        agent: "runner",
         runner: "claude",
         model: "claude-sonnet-4-5",
         availableModels: [],
@@ -402,10 +402,10 @@ describe("AssistantComposer", () => {
     const resumed: string[] = [];
     const second = await mount({
       busy: false,
-      agentId: "job",
+      agentId: "runner",
       onSendWithFiles: (msg) => resumed.push(msg),
       session: {
-        agent: "job",
+        agent: "runner",
         runner: "claude",
         model: "claude-sonnet-4-5",
         availableModels: [],

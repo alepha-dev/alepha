@@ -168,7 +168,6 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
       {
         params: { projectId: w.projectId },
         body: {
-          handle: "jarvis",
           name: "Jarvis",
           prePrompt: "Always answer in concise bullet points.",
           source: "read",
@@ -233,7 +232,6 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
       {
         params: { projectId: w.projectId },
         body: {
-          handle: "helper",
           name: "Helper",
           prePrompt: "Be helpful.",
         },
@@ -419,7 +417,6 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
       {
         params: { projectId: w.projectId },
         body: {
-          handle: "sorter",
           name: "Sorter",
           prePrompt: "Triage quests only.",
           tools: ["quest_list", "folio_list"],

@@ -12,13 +12,13 @@ import {
 } from "./fixtures/automationWorld.ts";
 
 /**
- * `@triage` (#Q5704, #E240): Plan's built-in triage and briefing bot, a
+ * `@triager` (#Q5704, #E240): Plan's built-in triage and briefing bot, a
  * job-mode bot needing Plan (and Prompts, as every job-mode bot). `triage`,
  * `weekly-status` and Chat's `daily-brief` run as its sessions; a prompt
- * whose bot the project cannot use runs as `@job`; `daily-brief` runs with
+ * whose bot the project cannot use runs as `@runner`; `daily-brief` runs with
  * Chat off and no room, posting nothing.
  */
-describe("@triage built-in bot", () => {
+describe("@triager built-in bot", () => {
   let w: AutomationWorld;
 
   beforeEach(async () => {
@@ -60,36 +60,36 @@ describe("@triage built-in bot", () => {
     expect,
   }) => {
     const registry = w.alepha.inject(BuiltinBotRegistry);
-    expect(registry.get("triage")).toMatchObject({
-      handle: "triage",
-      name: "Triage",
-      sprite: "triage",
+    expect(registry.get("triager")).toMatchObject({
+      handle: "triager",
+      name: "Triager",
+      sprite: "triager",
       mode: "job",
       needs: { capability: "plan" },
     });
-    expect(registry.get("triage")?.defaultPlaybook).toContain("Search first");
-    expect(await listedBots()).toContain("triage");
+    expect(registry.get("triager")?.defaultPlaybook).toContain("Search first");
+    expect(await listedBots()).toContain("triager");
 
     await setCapability("plan", false);
-    expect(await registry.usableIn(w.projectId, "triage")).toBe(false);
-    expect(await listedBots()).not.toContain("triage");
+    expect(await registry.usableIn(w.projectId, "triager")).toBe(false);
+    expect(await listedBots()).not.toContain("triager");
 
     await setCapability("plan", true);
     await setCapability("prompts", false);
     // Plan on, Prompts off: a job-mode bot cannot run, so it is not listed.
-    expect(await registry.usableIn(w.projectId, "triage")).toBe(false);
-    expect(await registry.usableIn(w.projectId, "job")).toBe(false);
+    expect(await registry.usableIn(w.projectId, "triager")).toBe(false);
+    expect(await registry.usableIn(w.projectId, "runner")).toBe(false);
   });
 
-  it("routes triage, weekly-status and daily-brief to @triage, and leaves investigate-error to @job", async ({
+  it("routes triage, weekly-status and daily-brief to @triager, and leaves investigate-error to @runner", async ({
     expect,
   }) => {
     const bots = await botsOf();
-    expect(bots.get("triage")).toBe("triage");
-    expect(bots.get("weekly-status")).toBe("triage");
-    expect(bots.get("daily-brief")).toBe("triage");
+    expect(bots.get("triage")).toBe("triager");
+    expect(bots.get("weekly-status")).toBe("triager");
+    expect(bots.get("daily-brief")).toBe("triager");
     expect(bots.get("investigate-error")).toBeUndefined();
-    expect(bots.get("work-quest")).toBeUndefined();
+    expect(bots.get("work-quest")).toBe("worker");
 
     await w.file();
     const run = await prompts().runPrompt.run(
@@ -97,23 +97,23 @@ describe("@triage built-in bot", () => {
       { user: w.owner },
     );
     const job = await w.repos.jobs.getById(run.jobId!);
-    expect(job.bot).toBe("triage");
-    expect(job.input.prompt).toContain("You are @triage");
+    expect(job.bot).toBe("triager");
+    expect(job.input.prompt).toContain("You are @triager");
     // It still triages both the inbox and the errors.
     expect(job.input.prompt).toContain("Triage the whole feedback inbox");
     expect(job.input.prompt).toContain("## The errors");
     const room = await w.repos.chatRooms.getById(run.roomId!);
-    expect(room.agent).toBe("triage");
+    expect(room.agent).toBe("triager");
     const sessions = await w.alepha
       .inject(ChatAssistantController)
       .listAssistantConversations.run(
-        { params: { projectId: w.projectId }, query: { agentId: "triage" } },
+        { params: { projectId: w.projectId }, query: { agentId: "triager" } },
         { user: w.owner },
       );
     expect(sessions.items.map((it) => it.id)).toEqual([room.id]);
   });
 
-  it("runs weekly-status as @job when the project cannot use @triage", async ({
+  it("runs weekly-status as @runner when the project cannot use @triager", async ({
     expect,
   }) => {
     await setCapability("plan", false);
@@ -122,11 +122,11 @@ describe("@triage built-in bot", () => {
       { params: { projectId: w.projectId, name: "weekly-status" }, body: {} },
       { user: w.owner },
     );
-    expect((await w.repos.jobs.getById(run.jobId!)).bot).toBe("job");
-    expect((await w.repos.chatRooms.getById(run.roomId!)).agent).toBe("job");
+    expect((await w.repos.jobs.getById(run.jobId!)).bot).toBe("runner");
+    expect((await w.repos.chatRooms.getById(run.roomId!)).agent).toBe("runner");
   });
 
-  it("runs daily-brief with Chat off and no room, as @triage, and posts nothing", async ({
+  it("runs daily-brief with Chat off and no room, as @triager, and posts nothing", async ({
     expect,
   }) => {
     await setCapability("chat", false);
@@ -135,11 +135,13 @@ describe("@triage built-in bot", () => {
       { user: w.owner },
     );
     const job = await w.repos.jobs.getById(run.jobId!);
-    expect(job.bot).toBe("triage");
+    expect(job.bot).toBe("triager");
     expect(job.args ?? []).toEqual([]);
     expect(job.input.prompt).toContain("Write the daily brief");
     expect(job.input.prompt).not.toContain("{{room");
-    expect((await w.repos.chatRooms.getById(run.roomId!)).agent).toBe("triage");
+    expect((await w.repos.chatRooms.getById(run.roomId!)).agent).toBe(
+      "triager",
+    );
 
     await w.finish(run.jobId);
     const ended = await w.repos.jobs.getById(run.jobId!);
@@ -156,7 +158,7 @@ describe("@triage built-in bot", () => {
       { user: w.owner },
     );
     const storedJob = await w.repos.jobs.getById(stored.jobId!);
-    expect(storedJob.bot).toBe("triage");
+    expect(storedJob.bot).toBe("triager");
     expect(storedJob.args ?? []).toEqual([]);
   });
 });

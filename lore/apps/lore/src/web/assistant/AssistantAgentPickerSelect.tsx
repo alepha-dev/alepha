@@ -4,7 +4,7 @@ import { z } from "alepha";
 import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 
-import { type AssistantAgent, JOB_AGENT_ID } from "./useAssistantAgents.ts";
+import { type AssistantAgent, RUNNER_AGENT_ID } from "./useAssistantAgents.ts";
 
 export interface AssistantAgentPickerSelectProps {
   agents: AssistantAgent[];
@@ -33,7 +33,7 @@ const AssistantAgentPickerSelect = (props: AssistantAgentPickerSelectProps) => {
   const jobAgents = showJob ? (props.jobAgents ?? []) : [];
   const selectedValue =
     props.selected?.id ??
-    (showLore ? LORE_AGENT_VALUE : (jobAgents[0]?.id ?? JOB_AGENT_ID));
+    (showLore ? LORE_AGENT_VALUE : (jobAgents[0]?.id ?? RUNNER_AGENT_ID));
 
   const form = useForm(
     {

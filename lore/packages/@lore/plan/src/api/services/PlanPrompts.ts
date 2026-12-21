@@ -70,15 +70,22 @@ import { QuestResourceMapper } from "./QuestResourceMapper.ts";
 export class PlanPrompts {
   /**
    * The built-in bot that runs `review-epic` (#Q5700): a
-   * reviewer apart from `@job`, the author of what it reviews.
+   * reviewer apart from `@runner`, the author of what it reviews.
    */
-  public static readonly REVIEW_BOT = "review";
+  public static readonly REVIEW_BOT = "reviewer";
 
   /**
    * The built-in bot that runs `triage` and `weekly-status` (and Chat's
-   * `daily-brief`, #Q5704): inbox triage and briefings, apart from `@job`.
+   * `daily-brief`, #Q5704): inbox triage and briefings, apart from `@runner`.
    */
-  public static readonly TRIAGE_BOT = "triage";
+  public static readonly TRIAGE_BOT = "triager";
+
+  /**
+   * The built-in bot that runs the `work-*` prompts (#Q5857): `work-quest`,
+   * `work-epic`, `work-feedback` and `work-loose-quests`, the runs that
+   * write code, apart from `@runner`, which runs every other prompt.
+   */
+  public static readonly WORKER_BOT = "worker";
 
   protected readonly registry = $inject(PromptRegistry);
   protected readonly bots = $inject(BuiltinBotRegistry);
@@ -93,12 +100,12 @@ export class PlanPrompts {
   constructor() {
     const epicsOption = { capability: "plan", option: "epics" } as const;
     const feedbackOption = { capability: "plan", option: "feedback" } as const;
-    // `@review` (#Q5700): a job-mode bot, so it runs as a prompt job and
+    // `@reviewer` (#Q5700): a job-mode bot, so it runs as a prompt job and
     // needs Prompts on.
     this.bots.register({
       handle: PlanPrompts.REVIEW_BOT,
-      name: "Review",
-      sprite: "review",
+      name: "Reviewer",
+      sprite: "reviewer",
       mode: "job",
       needs: { capability: "prompts" },
       defaultPlaybook: reviewBotPlaybook,
@@ -113,12 +120,21 @@ export class PlanPrompts {
       needs: { capability: "prompts", repository: true },
       defaultPlaybook: landerBotPlaybook,
     });
-    // `@triage` (#Q5704): Plan's inbox; a job-mode bot also needs Prompts
+    // `@worker` (#Q5857): the `work-*` runs, which write code; a job-mode
+    // bot also needs Prompts.
+    this.bots.register({
+      handle: PlanPrompts.WORKER_BOT,
+      name: "Worker",
+      sprite: "worker",
+      mode: "job",
+      needs: { capability: "plan" },
+    });
+    // `@triager` (#Q5704): Plan's inbox; a job-mode bot also needs Prompts
     // (`BuiltinBotRegistry.usable`).
     this.bots.register({
       handle: PlanPrompts.TRIAGE_BOT,
-      name: "Triage",
-      sprite: "triage",
+      name: "Triager",
+      sprite: "triager",
       mode: "job",
       needs: { capability: "plan" },
       defaultPlaybook: triageBotPlaybook,
@@ -140,6 +156,7 @@ export class PlanPrompts {
     });
     this.registry.register({
       name: "work-epic",
+      bot: PlanPrompts.WORKER_BOT,
       title: "Work on epic",
       description:
         "Work an epic to completion, quest by quest, on one branch (e/<number>).",
@@ -174,6 +191,7 @@ export class PlanPrompts {
     });
     this.registry.register({
       name: "work-quest",
+      bot: PlanPrompts.WORKER_BOT,
       title: "Work on quest",
       description: "Work one quest onto its branch (q/<id>).",
       args: [
@@ -194,6 +212,7 @@ export class PlanPrompts {
     });
     this.registry.register({
       name: "work-feedback",
+      bot: PlanPrompts.WORKER_BOT,
       title: "Work on feedback",
       description:
         "Turn a feedback item into a quest and work it onto the run's branch (b/<job>).",
@@ -238,6 +257,7 @@ export class PlanPrompts {
     });
     this.registry.register({
       name: "work-loose-quests",
+      bot: PlanPrompts.WORKER_BOT,
       title: "Work on loose quests",
       description:
         "Work up to 6 quests under no epic, listed once at the start, on one branch for the run (b/<job>); while some are left, the next run starts at once.",

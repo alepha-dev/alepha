@@ -11,6 +11,8 @@ import {
 import type { AssistantSessionResource } from "@lore/chat/schemas";
 import { Check, ChevronDown, Cpu, FolderGit2 } from "lucide-react";
 
+import { RUNNER_AGENT_ID } from "./useAssistantAgents.ts";
+
 export interface AssistantSessionPillsProps {
   session?: AssistantSessionResource;
   draftOverrides?: {
@@ -33,9 +35,10 @@ export interface AssistantSessionPillsProps {
  */
 const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
   const session = props.session;
-  // Every job-mode bot's session (`@job`, `@lander`...) runs a prompt job,
+  // Every job-mode bot's session (`@runner`, `@lander`...) runs a prompt job,
   // which these pills do not narrow (#Q5703).
-  if (!session || session.agent === "job" || session.hostJob) return null;
+  if (!session || session.agent === RUNNER_AGENT_ID || session.hostJob)
+    return null;
 
   const activeModelOverride =
     !props.hasConversation && props.draftOverrides?.modelOverride !== undefined

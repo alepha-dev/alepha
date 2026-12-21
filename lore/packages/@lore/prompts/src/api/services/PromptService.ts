@@ -931,7 +931,7 @@ export class PromptService {
       this.builtinBots.usable(projectId, only),
     ]);
     // The built-in bots the project can use (#Q5704): a prompt naming one
-    // it cannot (`@triage` without Plan) runs as `job`.
+    // it cannot (`@triager` without Plan) runs as `job`.
     const bots = new Set(usableBots.map((bot) => bot.handle));
     const codeProvider = project?.repositoryProvider ?? undefined;
     if (codeProvider !== "lore") {

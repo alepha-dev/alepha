@@ -45,7 +45,7 @@ import { PromptService } from "./PromptService.ts";
  *   project's override of the bot that runs it (#E240), then to the
  *   project's only Agent host, the first agent CLI the host reports and the
  *   CLI's default model.
- * - **The bot** is the prompt's (`BuiltinPrompt.bot`), `job` when it names
+ * - **The bot** is the prompt's (`BuiltinPrompt.bot`), `runner` when it names
  *   none, and a continued job's own: stamped on the job and its key, it owns
  *   the job's session room, and its playbook and tools apply.
  * - **Permissions**: `machine:read`, and the built-in's own (`quest:update` for

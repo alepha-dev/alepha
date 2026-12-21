@@ -13,7 +13,7 @@ const messageWithTools = (
   id: "m1",
   roomId: "r1",
   createdAt: "2026-12-19T19:00:00Z",
-  agent: "job",
+  agent: "runner",
   body: "Working.",
   mentions: [],
   references: [],

@@ -59,8 +59,7 @@ test.describe("Bots", () => {
       ).toHaveCount(15);
       await expect(form.locator('input[type="file"]')).toHaveCount(0);
       await form.getByTestId("bot-sprite-option-hoot").click();
-      await form.getByTestId("bot-handle").locator("input").fill("lore");
-      await form.getByTestId("bot-name").locator("input").fill("Jarvis");
+      await form.getByTestId("bot-name").locator("input").fill("Lore");
       await form.getByTestId("bot-model").getByRole("combobox").click();
       await page
         .getByRole("option", { name: "claude-haiku", exact: true })
@@ -95,8 +94,8 @@ test.describe("Bots", () => {
 
       // `lore` is the built-in's, even with AI off: refused on its field.
       await form.getByTestId("bot-save").click();
-      await expect(form.getByTestId("bot-handle")).toContainText("built-in");
-      await form.getByTestId("bot-handle").locator("input").fill("jarvis");
+      await expect(form.getByTestId("bot-name")).toContainText("built-in");
+      await form.getByTestId("bot-name").locator("input").fill("Jarvis");
       const saved = page.waitForResponse(
         (r) => r.request().method() === "POST" && r.url().endsWith("/bots"),
       );
@@ -147,7 +146,7 @@ test.describe("Bots", () => {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
-          body: JSON.stringify({ handle: "friday", name: "Friday" }),
+          body: JSON.stringify({ name: "Friday" }),
         });
         return r.status;
       }, create);
@@ -159,10 +158,10 @@ test.describe("Bots", () => {
       await composer.click();
       await composer.pressSequentially("@ja");
       await expect(
-        member.page.locator('[role="option"][data-handle="jarvis"]'),
+        member.page.locator('[role="option"][data-handle="Jarvis"]'),
       ).toHaveCount(0);
 
-      // Deleting asks, then frees the handle.
+      // Deleting asks, then frees the name.
       await page.goto(`/${slug}/settings/members/bots`);
       await row.getByRole("button", { name: /row actions/i }).click();
       await page.getByRole("menuitem", { name: "Delete" }).click();
@@ -197,7 +196,6 @@ test.describe("Bot dialog", () => {
     await page.getByRole("button", { name: "New bot" }).click();
     const form = page.getByTestId("bot-form");
     await expect(form).toBeVisible();
-    await form.getByTestId("bot-handle").locator("input").fill("bruce");
     await form.getByTestId("bot-name").locator("input").fill("Bruce");
     // Inserted in one go: typing it key by key would take a minute, and
     // Enter would continue the list markup.

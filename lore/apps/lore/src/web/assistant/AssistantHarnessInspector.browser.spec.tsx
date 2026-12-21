@@ -125,7 +125,7 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
         <AssistantHarnessInspector
           projectSlug="alepha"
           session={{
-            agent: "job",
+            agent: "runner",
             model: "gemini-4-neon",
             availableModels: [],
             source: "write",
@@ -140,7 +140,7 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
               id: "m1",
               roomId: "r1",
               createdAt: "2026-12-19T19:00:00Z",
-              agent: "job",
+              agent: "runner",
               body: "Inspected files.",
               mentions: [],
               references: [],

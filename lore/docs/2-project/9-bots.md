@@ -33,19 +33,18 @@ capability or runs a host-signed-in runner such as Antigravity. The old addresse
 
 **New bot** asks for:
 
-| Field                    | What it is                                                                                                                                                                                                                     |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Handle**               | What a message mentions, `jarvis` for `@jarvis`: 2 to 32 lowercase letters, digits and dashes. It cannot be a built-in bot's (`lore`, `job`, `review`, `triage`, `lander`...), another bot's, or a member's handle.            |
-| **Name**                 | How the room shows it: Jarvis.                                                                                                                                                                                                 |
-| **Sprite**               | The pixel creature it is drawn with, picked from a gallery of 15. Without a pick, one is chosen from its handle.                                                                                                               |
-| **Agent host**           | Which Agent host runs this bot's sessions. Empty uses the project's default Agent host.                                                                                                                                        |
-| **Agent account**        | Which session-capable account (Claude Code or GitHub Copilot CLI) it uses, or a host-signed-in runner (such as Antigravity, signed in on the host with no Lore account). Empty uses the project's default chat-capable runner. |
-| **Model**                | The model it runs on. Empty uses the CLI's default model.                                                                                                                                                                      |
-| **Source**               | **Read-only** (default when the project has a repository) checks out the repository read-only at `./src`; **No repository** works from Lore MCP tools only.                                                                    |
-| **Tools**                | The MCP tools its playbook uses. Empty offers every allowed chat tool. See [Choosing its tools](#choosing-its-tools).                                                                                                          |
-| **Persona and playbook** | Markdown: who it is, what it does, how it answers.                                                                                                                                                                             |
+| Field                    | What it is                                                                                                                                                                                                                                                     |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Name**                 | What a message mentions it by, in any case: `Jarvis` answers `@Jarvis` and `@jarvis`. 2 to 32 letters, digits and dashes. It cannot be a built-in bot's (`Lore`, `Runner`, `Reviewer`, `Triager`, `Lander`, `Worker`...), another bot's, or a member's handle. |
+| **Sprite**               | The pixel creature it is drawn with, picked from a gallery of 15. Without a pick, one is chosen from its name.                                                                                                                                                 |
+| **Agent host**           | Which Agent host runs this bot's sessions. Empty uses the project's default Agent host.                                                                                                                                                                        |
+| **Agent account**        | Which session-capable account (Claude Code or GitHub Copilot CLI) it uses, or a host-signed-in runner (such as Antigravity, signed in on the host with no Lore account). Empty uses the project's default chat-capable runner.                                 |
+| **Model**                | The model it runs on. Empty uses the CLI's default model.                                                                                                                                                                                                      |
+| **Source**               | **Read-only** (default when the project has a repository) checks out the repository read-only at `./src`; **No repository** works from Lore MCP tools only.                                                                                                    |
+| **Tools**                | The MCP tools its playbook uses. Empty offers every allowed chat tool. See [Choosing its tools](#choosing-its-tools).                                                                                                                                          |
+| **Persona and playbook** | Markdown: who it is, what it does, how it answers.                                                                                                                                                                                                             |
 
-A member who later picks a bot's handle as their own loses to the bot,
+A member who later picks a bot's name as their handle loses to the bot,
 as with `@lore`.
 
 ## Built-in bots
@@ -55,35 +54,39 @@ nobody creates or deletes them; each shows only while the project can use it.
 
 - **`@lore`** answers whatever you ask, in the floating assistant, in
   **Agents** mode and when mentioned in a room. It is drawn as Lore's logo.
-- **`@job`** runs prompts as agent jobs, in **Agents** mode only, when the
+- **`@runner`** runs prompts as agent jobs, in **Agents** mode only, when the
   project has **Prompts** on. Pick it in the agent picker and its launcher
   lists the prompts it runs: every prompt you wrote, and the built-in prompts
   that name no other bot. A run is a session every member who can read the
   project's machines sees; you steer it while it runs and reply to resume it
   once it ended. It has its own pixel sprite.
 
-- **`@review`** reviews what another session wrote: it runs **Review Epic**,
+- **`@reviewer`** reviews what another session wrote: it runs **Review Epic**,
   in **Agents** mode, when the project has **Prompts** on. Its playbook starts
   each review from a fresh context, judges the change against its quest or
   epic, reports each bug with the input that shows it, and never grades its
   own work. It has its own pixel sprite.
-- **`@triage`** triages and briefs: it runs **Triage feedback and errors**,
+- **`@triager`** triages and briefs: it runs **Triage feedback and errors**,
   **Weekly status** and **Daily brief**, in **Agents** mode, when the project
   has **Plan** and **Prompts** on. Its playbook reads the incoming feedback
   and open errors, searches the existing quests and epics before filing
   anything, and files well-scoped quests with an area, a priority, a size and
-  their dependencies. In a project without Plan, those prompts run as `@job`.
+  their dependencies. In a project without Plan, those prompts run as `@runner`.
   It has its own pixel sprite.
+- **`@worker`** does the work: it runs **Work on quest**, **Work on epic**,
+  **Work on feedback** and **Work on loose quests**, in **Agents** mode, when
+  the project has **Plan** and **Prompts** on. In a project without Plan,
+  those prompts run as `@runner`. It has its own pixel sprite.
 - **`@lander`** lands work: every landing job (**Land**, started by Lore's
   lander, by **Land now** or from the prompt) is a `@lander` session in
   **Agents** mode, shown when the project has **Prompts** on and a connected
   repository. Its playbook stacks the landing branches on the latest default
   branch, resolves conflicts with the whole batch in view, verifies once,
   never moves the default branch past a red check, and says what it dropped
-  and why. You steer it while it runs and reply to resume it like any `@job`
+  and why. You steer it while it runs and reply to resume it like any `@runner`
   session. It has its own pixel sprite.
 
-Other built-in bots work like `@job`, each with its own prompts and sprite, and
+Other built-in bots work like `@runner`, each with its own prompts and sprite, and
 appear when the project has what they need. A job bot never answers a
 mention in a room, and the floating assistant never offers it: the agent
 picker lists the bots you talk to first, then the job bots.
@@ -93,7 +96,7 @@ picker lists the bots you talk to first, then the job bots.
 The pencil on a built-in bot's row edits how it runs in this project: its
 **Agent host**, **Agent account**, **Model**, **Tools** and playbook (the
 **Persona and playbook** field, which starts from Lore's own when the bot has
-one). Its handle, name and sprite stay. The first save keeps the project's
+one). Its name and sprite stay. The first save keeps the project's
 settings; until then the bot follows the project's defaults and Lore's. A
 changed bot shows a **changed** badge.
 

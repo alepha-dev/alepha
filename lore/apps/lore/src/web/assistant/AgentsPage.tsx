@@ -36,7 +36,7 @@ import AssistantReply from "./AssistantReply.tsx";
 import { useAssistantRuntime } from "./assistantRuntime.ts";
 import JobQueuedCard from "./cards/JobQueuedCard.tsx";
 import JobPromptLauncher from "./JobPromptLauncher.tsx";
-import { isJobAgentId, JOB_AGENT_ID } from "./useAssistantAgents.ts";
+import { isJobAgentId, RUNNER_AGENT_ID } from "./useAssistantAgents.ts";
 import { useJobChildCards } from "./useJobChildCards.tsx";
 
 export interface AgentsPageProps {
@@ -261,7 +261,7 @@ const AgentsPage = (props: AgentsPageProps) => {
   // by default.
   const launcherBot =
     jobAgents.find((agent) => agent.id === selectedAgentId) ??
-    jobAgents.find((agent) => agent.id === JOB_AGENT_ID);
+    jobAgents.find((agent) => agent.id === RUNNER_AGENT_ID);
   const primaryHostJobId =
     effectiveSession?.hostJob?.id ?? effectiveSession?.jobId ?? "";
   const chatMessages = runtime?.chat.messages;

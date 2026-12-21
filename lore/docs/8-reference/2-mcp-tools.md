@@ -233,7 +233,7 @@ and [Traceability](/lore/docs/plan-traceability).
 ## Chat
 
 A project's chat rooms. A private room you are not in does not exist for
-these tools. A sent `@lore`, or a bot's handle, starts that bot with your
+these tools. A sent `@lore`, or a bot's name, in any case, starts that bot with your
 rights, under the same limits as the app.
 
 | Tool                  | What it does                                                                            |
@@ -249,15 +249,15 @@ A project's bots: `@lore` and the personas the project made. Reading them is
 every member's; writing them needs `bot:manage`. See
 [Bots](/lore/docs/project-bots).
 
-| Tool            | What it does                                                                                                                                                                                                                           |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bot_list`      | The bots: the built-ins (`lore`, `job`...) with their `mode` and whether the project changed them, then the project's own, whether a chat-ready host resolves, and the tools a bot may declare.                                        |
-| `bot_get`       | One bot by its handle, its pre-prompt, host, `agent_account`, model and source included.                                                                                                                                               |
-| `bot_create`    | Create a bot: handle, name, pre-prompt, host, `agent_account`, model, source (`read` or `none`), the tools it uses and its `sprite` (a gallery name; omitted, one is picked from the handle).                                          |
-| `bot_update`    | Edit a bot by its handle: only the fields given change (`host`, `agent_account`, `model`, `source`, `tools`, `pre_prompt`, `name`, `new_handle`, `sprite`). On a built-in bot, its settings for the project; its handle and name stay. |
-| `bot_delete`    | Delete a bot: its past answers stay, its handle is freed. A built-in bot is never deleted.                                                                                                                                             |
-| `bot_reset`     | Reset a built-in bot to its defaults: the project's settings for its host, account, model, playbook and tools are deleted.                                                                                                             |
-| `memory_update` | Only under a bot's own session key (hidden from member tokens and `@lore`): rewrites the bot's memory folio (`<= 8,000` chars). Members edit it directly via `folio_update`.                                                           |
+| Tool            | What it does                                                                                                                                                                                                               |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bot_list`      | The bots: the built-ins (`Lore`, `Runner`...) with their `mode` and whether the project changed them, then the project's own, whether a chat-ready host resolves, and the tools a bot may declare.                         |
+| `bot_get`       | One bot by its name, in any case, its pre-prompt, host, `agent_account`, model and source included.                                                                                                                        |
+| `bot_create`    | Create a bot: name (what a message mentions, in any case), pre-prompt, host, `agent_account`, model, source (`read` or `none`), the tools it uses and its `sprite` (a gallery name; omitted, one is picked from the name). |
+| `bot_update`    | Edit a bot by its name: only the fields given change (`host`, `agent_account`, `model`, `source`, `tools`, `pre_prompt`, `new_name`, `sprite`). On a built-in bot, its settings for the project; its name stays.           |
+| `bot_delete`    | Delete a bot: its past answers stay, its name is freed. A built-in bot is never deleted.                                                                                                                                   |
+| `bot_reset`     | Reset a built-in bot to its defaults: the project's settings for its host, account, model, playbook and tools are deleted.                                                                                                 |
+| `memory_update` | Only under a bot's own session key (hidden from member tokens and `@lore`): rewrites the bot's memory folio (`<= 8,000` chars). Members edit it directly via `folio_update`.                                               |
 
 Lore can wake an Agents session later: it then starts a turn in the session
 on your behalf. A session holds at most one pending wake, and each wake is a

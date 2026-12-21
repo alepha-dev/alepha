@@ -457,7 +457,7 @@ A measure takes `--metric-kind` (`vital`, `availability`, `latency` or `api`),
 
 A project's chat rooms, for a script or a coding agent that reports into a
 room. A private room you are not in does not exist here, as in the app.
-`@name` in a message notifies that member; `@lore`, or a bot's handle, asks
+`@name` in a message notifies that member; `@lore`, or a bot's name, in any case, asks
 that bot, which answers in the room with your rights.
 
 | Command                                | What it does                                                          | Flags                                         |
@@ -474,14 +474,14 @@ playbooks. Every member reads them; creating, editing and deleting one needs
 the **Create, edit and delete the project's bots** permission (`bot:manage`).
 See [Bots](/lore/docs/project-bots).
 
-| Command                    | What it does                                                                               | Flags                                                                                                                                                                                                   |
-| -------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lore bot list`            | The bots: the built-ins (`lore`, `job`...) and the project's own.                          |                                                                                                                                                                                                         |
-| `lore bot get <handle>`    | One bot, its persona and playbook included.                                                |                                                                                                                                                                                                         |
-| `lore bot create`          | Create a bot.                                                                              | `--handle`, `--name`, `--pre-prompt` (text, `@file.md` or `@-` for stdin), `--host`, `--agent-account`, `--model`, `--source read\|none`, `--tool` (once per tool it uses), `--sprite <name>`           |
-| `lore bot update <handle>` | Edit a bot: only the flags given change.                                                   | `--new-handle`, `--name`, `--pre-prompt`, `--host`, `--agent-account`, `--model` (empty for the default), `--source read\|none`, `--tool` (replaces the list; `'[]'` for every tool), `--sprite <name>` |
-| `lore bot delete <handle>` | Delete a bot: its past answers stay, its handle is freed. A built-in bot is never deleted. |                                                                                                                                                                                                         |
-| `lore bot reset <handle>`  | Reset a built-in bot to its defaults: its host, account, model, playbook and tools.        |                                                                                                                                                                                                         |
+| Command                  | What it does                                                                             | Flags                                                                                                                                                                                       |
+| ------------------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lore bot list`          | The bots: the built-ins (`lore`, `runner`...) and the project's own.                     |                                                                                                                                                                                             |
+| `lore bot get <name>`    | One bot, its persona and playbook included.                                              |                                                                                                                                                                                             |
+| `lore bot create`        | Create a bot.                                                                            | `--name`, `--pre-prompt` (text, `@file.md` or `@-` for stdin), `--host`, `--agent-account`, `--model`, `--source read\|none`, `--tool` (once per tool it uses), `--sprite <name>`           |
+| `lore bot update <name>` | Edit a bot: only the flags given change.                                                 | `--new-name`, `--pre-prompt`, `--host`, `--agent-account`, `--model` (empty for the default), `--source read\|none`, `--tool` (replaces the list; `'[]'` for every tool), `--sprite <name>` |
+| `lore bot delete <name>` | Delete a bot: its past answers stay, its name is freed. A built-in bot is never deleted. |                                                                                                                                                                                             |
+| `lore bot reset <name>`  | Reset a built-in bot to its defaults: its host, account, model, playbook and tools.      |                                                                                                                                                                                             |
 
 | Command                         | What it does                                                                                                  |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------- |

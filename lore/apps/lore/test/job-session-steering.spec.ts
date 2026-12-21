@@ -396,7 +396,7 @@ describe("Job Session Live Steering & Resume (#E236, #Q5598)", () => {
       { user: w.owner },
     );
     expect(reply1.roomId).toBe(roomId);
-    expect(reply1.answer?.agent).toBe("job");
+    expect(reply1.answer?.agent).toBe("runner");
     const job2Id = reply1.answer!.agentRun!.jobId!;
     expect(job2Id).not.toBe(job1Id);
 
@@ -544,7 +544,7 @@ describe("Job Session Live Steering & Resume (#E236, #Q5598)", () => {
 
     // Both job answer messages carry indexed hostJobId.
     const jobMsgs = await w.repos.chatMessages.findMany({
-      where: { roomId: { eq: roomId! }, agent: { eq: "job" } },
+      where: { roomId: { eq: roomId! }, agent: { eq: "runner" } },
     });
     expect(new Set(jobMsgs.map((m) => m.hostJobId))).toEqual(
       new Set([job1Id, job2Id]),
@@ -560,7 +560,7 @@ describe("Job Session Live Steering & Resume (#E236, #Q5598)", () => {
     const unscannedJobId = crypto.randomUUID();
     await w.repos.chatMessages.create({
       roomId: roomId!,
-      agent: "job",
+      agent: "runner",
       body: "legacy",
       references: [],
       agentRun: {

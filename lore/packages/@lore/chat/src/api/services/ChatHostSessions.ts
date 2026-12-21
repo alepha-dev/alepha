@@ -1213,7 +1213,7 @@ export class ChatHostSessions {
           ? { allowedTools: resolved.tools }
           : {}),
       // `bot` names a built-in only: a project bot is `chatAgentId`, and its
-      // handle may be one a built-in reserved since (`review`), which must
+      // handle may be one a built-in reserved since (`reviewer`), which must
       // never earn that built-in's rights (#E240).
       ...(agent ? {} : { bot: BuiltinBotRegistry.LORE }),
       startedBy,

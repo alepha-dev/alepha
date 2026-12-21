@@ -34,7 +34,7 @@ import {
  * Built-in `Job` bot and session-backed prompt runs (#E236, #Q5597):
  * - Reserves `"job"` in `BotService.RESERVED`.
  * - Every `PromptRunService.run` and `AgentRunService.run` job creates a
- *   project-shared `Job` Agent Session room (`personalOf: null`, `agent: "job"`,
+ *   project-shared `Job` Agent Session room (`personalOf: null`, `agent: "runner"`,
  *   `hostJobId`) excluded from Chat room lists and unreads, isolated from `Lore`.
  * - Preserves `lane: "write" | "read"` and `ak_lorejob_*` pins without setting
  *   `chatSessionId` (zero `ChatToolPolicy` leakage).
@@ -85,7 +85,7 @@ describe("Job Agent Sessions (#E236, #Q5597)", () => {
     await w.alepha.stop();
   });
 
-  it("reserves the 'job' handle for the built-in Job bot", async ({
+  it("reserves the 'runner' handle for the built-in Runner bot", async ({
     expect,
   }) => {
     const agents = w.alepha.inject(BotController);
@@ -93,11 +93,11 @@ describe("Job Agent Sessions (#E236, #Q5597)", () => {
       agents.createBot.run(
         {
           params: { projectId: w.projectId },
-          body: { handle: "job", name: "My Job Bot", prePrompt: "Test" },
+          body: { name: "Runner", prePrompt: "Test" },
         },
         { user: w.owner },
       ),
-    ).rejects.toThrow(/reserved|job/i);
+    ).rejects.toThrow(/built-in/i);
   });
 
   it("backs PromptRunService.run and AgentRunService.run with isolated Job sessions, preserves ak_lorejob_* pins without ChatToolPolicy, streams stdout, and populates session metadata", async ({
@@ -154,11 +154,11 @@ describe("Job Agent Sessions (#E236, #Q5597)", () => {
     const jobId = runOut.jobId!;
     const roomId = runOut.roomId!;
 
-    // Verify `chat_rooms` row is project-shared (`personalOf` null, `agent: "job"`, `hostJobId`).
+    // Verify `chat_rooms` row is project-shared (`personalOf` null, `agent: "runner"`, `hostJobId`).
     const roomRow = await w.repos.chatRooms.findOne({
       where: { id: { eq: roomId } },
     });
-    expect(roomRow?.agent).toBe("job");
+    expect(roomRow?.agent).toBe("runner");
     expect(roomRow?.personalOf).toBeFalsy();
     expect(roomRow?.hostJobId).toBe(jobId);
 
@@ -176,12 +176,12 @@ describe("Job Agent Sessions (#E236, #Q5597)", () => {
     expect(loreConvs.items.some((c) => c.id === roomId)).toBe(false);
 
     const jobConvs = await assistant.listAssistantConversations.run(
-      { params: { projectId: w.projectId }, query: { agentId: "job" } },
+      { params: { projectId: w.projectId }, query: { agentId: "runner" } },
       { user: w.owner },
     );
     expect(jobConvs.items).toHaveLength(1);
     expect(jobConvs.items[0]?.id).toBe(roomId);
-    expect(jobConvs.items[0]?.agent).toBe("job");
+    expect(jobConvs.items[0]?.agent).toBe("runner");
     expect(jobConvs.items[0]?.hostJobId).toBe(jobId);
     expect(jobConvs.items[0]?.prompt).toBe("inspect-quest");
 
@@ -243,7 +243,7 @@ describe("Job Agent Sessions (#E236, #Q5597)", () => {
     expect(chrono).toHaveLength(2);
     expect(chrono[0]?.body).toContain(`#Q${quest.shortId}`);
     expect(chrono[0]?.references).toContain(`Q${quest.shortId}`);
-    expect(chrono[1]?.agent).toBe("job");
+    expect(chrono[1]?.agent).toBe("runner");
     expect(chrono[1]?.agentRun?.status).toBe("running");
     expect(chrono[1]?.agentRun?.jobId).toBe(jobId);
 
@@ -326,7 +326,7 @@ describe("Job Agent Sessions (#E236, #Q5597)", () => {
       { params: { projectId: w.projectId, roomId }, query: {} },
       { user: w.owner },
     );
-    const liveAnswer = midMsgs.items.find((m) => m.agent === "job");
+    const liveAnswer = midMsgs.items.find((m) => m.agent === "runner");
     expect(liveAnswer?.agentRun?.status).toBe("running");
     expect(liveAnswer?.agentRun?.tools?.[0]?.name).toBe("Read");
     expect(liveAnswer?.agentRun?.tools?.[0]?.state).toBe("done");
@@ -356,7 +356,7 @@ describe("Job Agent Sessions (#E236, #Q5597)", () => {
       { params: { projectId: w.projectId, roomId }, query: {} },
       { user: w.owner },
     );
-    const doneAnswer = finalMsgs.items.find((m) => m.agent === "job");
+    const doneAnswer = finalMsgs.items.find((m) => m.agent === "runner");
     expect(doneAnswer?.agentRun?.status).toBe("done");
     expect(doneAnswer?.body).toContain("everything looks good");
 
@@ -365,7 +365,7 @@ describe("Job Agent Sessions (#E236, #Q5597)", () => {
       { params: { projectId: w.projectId }, query: { roomId } },
       { user: w.owner },
     );
-    expect(session.agent).toBe("job");
+    expect(session.agent).toBe("runner");
     expect(session.jobId).toBe(jobId);
     expect(session.hostJob?.status).toBe("succeeded");
     expect(session.hostJob?.prompt).toBe("inspect-quest");
@@ -384,7 +384,7 @@ describe("Job Agent Sessions (#E236, #Q5597)", () => {
     );
     expect(freeRun.roomId).toBeDefined();
     const afterFree = await assistant.listAssistantConversations.run(
-      { params: { projectId: w.projectId }, query: { agentId: "job" } },
+      { params: { projectId: w.projectId }, query: { agentId: "runner" } },
       { user: w.owner },
     );
     expect(afterFree.items.some((c) => c.id === freeRun.roomId)).toBe(true);
@@ -491,7 +491,7 @@ describe("Job Agent Sessions (#E236, #Q5597)", () => {
     };
 
     const opsConvs = await assistant.listAssistantConversations.run(
-      { params: { projectId: w.projectId }, query: { agentId: "job" } },
+      { params: { projectId: w.projectId }, query: { agentId: "runner" } },
       { user: opsToken },
     );
     expect(opsConvs.items.some((c) => c.id === roomId)).toBe(true);
@@ -500,7 +500,7 @@ describe("Job Agent Sessions (#E236, #Q5597)", () => {
       { params: { projectId: w.projectId }, query: { roomId } },
       { user: opsToken },
     );
-    expect(opsSession.agent).toBe("job");
+    expect(opsSession.agent).toBe("runner");
 
     // Job session rename requires `machine:update`: ops-reader is refused,
     // owner succeeds and both list and session endpoints return the custom title (#Q5664).
@@ -524,7 +524,7 @@ describe("Job Agent Sessions (#E236, #Q5597)", () => {
     expect(renamedJob).toEqual({ id: roomId, title: "Deploy hotfix job" });
 
     const jobListRenamed = await assistant.listAssistantConversations.run(
-      { params: { projectId: w.projectId }, query: { agentId: "job" } },
+      { params: { projectId: w.projectId }, query: { agentId: "runner" } },
       { user: opsToken },
     );
     expect(jobListRenamed.items.find((c) => c.id === roomId)?.title).toBe(
@@ -559,7 +559,7 @@ describe("Job Agent Sessions (#E236, #Q5597)", () => {
 
     await expect(
       assistant.listAssistantConversations.run(
-        { params: { projectId: w.projectId }, query: { agentId: "job" } },
+        { params: { projectId: w.projectId }, query: { agentId: "runner" } },
         { user: viewerToken },
       ),
     ).rejects.toThrow(/machine:read/i);

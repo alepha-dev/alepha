@@ -327,7 +327,7 @@ describe("JobPromptLauncher (#Q5655)", () => {
     expect(asJob.queryByTestId("job-prompt-option-review-pr")).toBeNull();
     expect(
       asJob.getByTestId("job-prompt-launcher-bot").getAttribute("data-bot"),
-    ).toBe("job");
+    ).toBe("runner");
     cleanup();
     await alepha?.stop();
 
@@ -338,7 +338,7 @@ describe("JobPromptLauncher (#Q5655)", () => {
         name: "Reviewer",
         builtin: "reviewer",
         mode: "job",
-        sprite: "review",
+        sprite: "reviewer",
       },
     });
     await waitFor(() =>

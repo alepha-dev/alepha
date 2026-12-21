@@ -26,7 +26,7 @@ export default {
   "assistant.quote.remove": "Remove quote",
   "assistant.openInAgents": "Open in Agents",
   "assistant.newSession": "New session",
-  "assistant.job.title": "Job",
+  "assistant.job.title": "Runner",
   "assistant.job.newSession": "Run prompt",
   "assistant.job.launcherSubtitle":
     "Start an autonomous prompt run in a live Job session.",

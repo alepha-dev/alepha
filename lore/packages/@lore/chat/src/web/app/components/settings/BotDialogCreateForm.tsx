@@ -22,7 +22,6 @@ const BotDialogCreateForm = (props: BotDialogCreateFormProps) => {
     schema: botBodySchema,
     params: { projectId: props.projectId },
     initialValues: {
-      handle: "",
       name: "",
       prePrompt: "",
       host: null,

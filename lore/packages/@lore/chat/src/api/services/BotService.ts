@@ -58,16 +58,19 @@ import { BotMemory } from "./BotMemory.ts";
  * {@link reset} hard-deletes it, back to the defaults.
  */
 export class BotService {
-  public static readonly HANDLE = /^[a-z0-9-]{2,32}$/;
+  /**
+   * A bot's name (#Q5857): what a mention holds, in any case.
+   */
+  public static readonly NAME = /^[A-Za-z0-9-]{2,32}$/;
 
   /**
-   * Handles no project agent takes, whether or not AI is on: `lore` and `job`
+   * Handles no project agent takes, whether or not AI is on: `lore` and `runner`
    * are the built-in bots' handles even while they are not registered, so
    * switching AI or Prompts on never finds a project agent in their place
    * (#E236, #Q5597). Every handle on `BuiltinBotRegistry` is reserved too
    * ({@link reserved}, #E240).
    */
-  public static readonly RESERVED = ["lore", "job"];
+  public static readonly RESERVED = ["lore", "runner"];
 
   public static readonly UUID =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -85,7 +88,7 @@ export class BotService {
   protected readonly log = $logger();
 
   /**
-   * Every handle no project bot may take: `lore`, `job` and every
+   * Every handle no project bot may take: `lore`, `runner` and every
    * registered built-in's (#E240).
    */
   public reserved(): string[] {
@@ -209,8 +212,9 @@ export class BotService {
   ): Promise<{ bot: BuiltinBot; row?: Bot } | undefined> {
     let handle: string | undefined;
     let row: Bot | undefined;
-    if (this.builtinBots.has(idOrHandle)) {
-      handle = idOrHandle;
+    // A handle in any case (#Q5857): `/bots/Lander` is `@lander`.
+    if (this.builtinBots.has(idOrHandle.toLowerCase())) {
+      handle = idOrHandle.toLowerCase();
       row = await this.engine.builtinOverride(projectId, handle);
     } else if (BotService.UUID.test(idOrHandle)) {
       const found = await this.agents.findOne({
@@ -328,7 +332,7 @@ export class BotService {
     user: UserAccountToken,
     body: BotBody,
   ): Promise<BotResource> {
-    const handle = await this.assertHandle(projectId, body.handle);
+    const { name, handle } = await this.assertName(projectId, body.name);
     const tools = this.assertTools(body.tools ?? []);
     const sprite =
       body.sprite === undefined
@@ -385,7 +389,7 @@ export class BotService {
     const agent = await this.agents.create({
       projectId,
       handle,
-      name: body.name.trim(),
+      name,
       prePrompt: body.prePrompt ?? "",
       sprite,
       ...(host ? { hostId: host.id } : {}),
@@ -454,10 +458,19 @@ export class BotService {
       where: { id: { eq: projectId } },
     });
     const patch: Record<string, unknown> = {};
-    if (!builtin && body.handle !== undefined && body.handle !== agent.handle) {
-      patch.handle = await this.assertHandle(projectId, body.handle, agent.id);
+    if (
+      !builtin &&
+      body.name !== undefined &&
+      body.name.trim() !== agent.name
+    ) {
+      const { name, handle } = await this.assertName(
+        projectId,
+        body.name,
+        agent.id,
+      );
+      patch.name = name;
+      if (handle !== agent.handle) patch.handle = handle;
     }
-    if (body.name !== undefined && !builtin) patch.name = body.name.trim();
     if (body.prePrompt !== undefined) {
       // A built-in's playbook equal to the registry's keeps following it.
       patch.prePrompt =
@@ -677,8 +690,8 @@ export class BotService {
   }
 
   /**
-   * What a built-in's edit may not change (#E240): its handle, its name
-   * (both the registry's) and its picture (it draws its icon).
+   * What a built-in's edit may not change (#E240): its name (the
+   * registry's, which its handle is) and its picture (it draws its icon).
    */
   protected assertBuiltinPatch(bot: BuiltinBot, body: Partial<BotBody>): void {
     const refuse = (path: string, message: string) =>
@@ -686,12 +699,6 @@ export class BotService {
         { part: "body", issues: [{ path, message }] },
         { message },
       );
-    if (
-      body.handle !== undefined &&
-      body.handle.trim().toLowerCase() !== bot.handle
-    ) {
-      throw refuse("/handle", `@${bot.handle} is built in: its handle stays`);
-    }
     if (body.name !== undefined && body.name.trim() !== bot.name) {
       throw refuse("/name", `@${bot.handle} is built in: its name stays`);
     }
@@ -970,22 +977,26 @@ export class BotService {
   }
 
   /**
-   * The handle, normalised, or a refusal on the `handle` field saying why.
+   * The name, trimmed, and the handle it gives (#Q5857): a bot is mentioned
+   * by its name in any case, `@Jarvis` or `@jarvis`, so the name is what a
+   * mention can hold and its lowercase is the handle stored and matched.
+   * A refusal on the `name` field says why.
    */
-  protected async assertHandle(
+  protected async assertName(
     projectId: number,
     raw: string,
     selfId?: string,
-  ): Promise<string> {
-    const handle = raw.trim().toLowerCase();
+  ): Promise<{ name: string; handle: string }> {
+    const name = raw.trim();
+    const handle = name.toLowerCase();
     const refuse = (message: string) =>
       new ValidationError(
-        { part: "body", issues: [{ path: "/handle", message }] },
+        { part: "body", issues: [{ path: "/name", message }] },
         { message },
       );
-    if (!BotService.HANDLE.test(handle)) {
+    if (!BotService.NAME.test(name)) {
       throw refuse(
-        "A handle is 2 to 32 lowercase letters, digits or dashes, like jarvis",
+        "A bot's name is what a message mentions: 2 to 32 letters, digits or dashes, like Jarvis",
       );
     }
     if (this.reserved().includes(handle)) {
@@ -1004,7 +1015,7 @@ export class BotService {
     if (members.some((it) => it.name.toLowerCase() === handle)) {
       throw refuse(`A member of the project is already @${handle}`);
     }
-    return handle;
+    return { name, handle };
   }
 
   /**

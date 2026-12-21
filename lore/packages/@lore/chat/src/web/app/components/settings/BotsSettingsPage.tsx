@@ -89,7 +89,7 @@ const BotsSettingsPage = () => {
     {
       handler: async (_context, agent) => {
         const confirmed = await dialog.confirm({
-          title: tr("chat.bots.deleteTitle", { args: [agent.handle] }),
+          title: tr("chat.bots.deleteTitle", { args: [agent.name] }),
           description: tr("chat.bots.deleteDescription"),
           confirmLabel: tr("chat.bots.deleteConfirm"),
           destructive: true,
@@ -110,7 +110,7 @@ const BotsSettingsPage = () => {
     {
       handler: async (_context, agent) => {
         const confirmed = await dialog.confirm({
-          title: tr("chat.bots.resetTitle", { args: [agent.handle] }),
+          title: tr("chat.bots.resetTitle", { args: [agent.name] }),
           description: tr("chat.bots.resetDescription"),
           confirmLabel: tr("chat.bots.resetConfirm"),
         });
@@ -344,25 +344,20 @@ const BotsSettingsPage = () => {
                   sprite={agent.sprite}
                   builtin={agent.builtin ? agent.handle : undefined}
                 />
-                <div className="flex min-w-0 flex-col">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-sm font-medium">
-                      {agent.name}
-                    </span>
-                    {agent.builtin && (
-                      <Badge variant="tint" tone="violet">
-                        {tr("chat.bots.builtin")}
-                      </Badge>
-                    )}
-                    {agent.builtin && agent.overridden && (
-                      <Badge variant="outline" data-testid="bot-row-overridden">
-                        {tr("chat.bots.overridden")}
-                      </Badge>
-                    )}
-                  </div>
-                  <span className="text-muted-foreground truncate text-xs">
-                    @{agent.handle}
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate text-sm font-medium">
+                    {agent.name}
                   </span>
+                  {agent.builtin && (
+                    <Badge variant="tint" tone="violet">
+                      {tr("chat.bots.builtin")}
+                    </Badge>
+                  )}
+                  {agent.builtin && agent.overridden && (
+                    <Badge variant="outline" data-testid="bot-row-overridden">
+                      {tr("chat.bots.overridden")}
+                    </Badge>
+                  )}
                 </div>
               </div>
             ),

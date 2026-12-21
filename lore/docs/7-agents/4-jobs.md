@@ -483,7 +483,7 @@ On desktop, **Jobs** (the terminal button in the project footer status bar)
 follows the jobs you are waiting for from any page of the project: the count of
 jobs in flight (`0 jobs` when idle), and in its upward popover the jobs queued,
 running or ended in the last 15 minutes, a running one with its time and the
-last line of its transcript. A row opens the job's page: its **`Job`** session
+last line of its transcript. A row opens the job's page: its job session
 in **Agents** mode, or its run for a CI job. A middle or Ctrl/Cmd click opens it
 in a new tab. **Move to…** and **Cancel** are on that page.
 
@@ -566,12 +566,12 @@ The jobs list shows the same bar, short, under each job's status (**2/5**),
 and hovering a quest's agent icon shows it in the card, with the quest you
 came from marked.
 
-**Run again**, in the **`Job`** session toolbar, runs the same prompt on the
+**Run again**, in the job session toolbar, runs the same prompt on the
 same items. The **⋮** menu beside it holds the rest: **Download log** saves the
 whole raw log, stderr included, **Prompt** opens the rendered prompt the agent
 received, **Copy prompt** copies it (until the prompt is cleared, 14 days after
 the job ends), and **Cancel** stops a running job. Existing `/jobs/<jobId>`
-links redirect automatically to the **`Job`** session in **Agents** mode (or to
+links redirect automatically to the job session in **Agents** mode (or to
 the CI run page for CI jobs).
 
 ### Move a queued job
@@ -590,9 +590,9 @@ resuming a conversation and a job continuing the worktree its machine kept
 stay on their machine. Moving a job moves that job only: a prompt pinned to a
 machine keeps its pin. It takes the same rank as Cancel.
 
-### Live steering and resuming a `Job` session
+### Live steering and resuming a job session
 
-While a **`Job`** session runs on a message-capable runner (Claude Code, GitHub
+While a job session runs on a message-capable runner (Claude Code, GitHub
 Copilot CLI, or Antigravity), members holding both `machine:read` and the
 prompt's required permission can send messages or drop files directly in the
 session chatbox. Use it to share missing context, attach logs or screenshots,
@@ -603,12 +603,12 @@ running (or at once when Claude Code waits on a background task). **Copilot
 interrupts the running tool call** to read your message immediately before
 carrying on, and the composer shows a notice when that applies. Attached files are shared
 with the running job's scoped key only (even when the **Chat** capability is
-off). Every member holding `machine:read` can view **`Job`** sessions; members
+off). Every member holding `machine:read` can view job sessions; members
 without the prompt's permission see the composer in read-only mode.
 
-Once a **`Job`** session has ended (succeeded, failed, timed out, or
+Once a job session has ended (succeeded, failed, timed out, or
 cancelled), replying in the chatbox starts a continuation run in the same
-**`Job`** session thread on the same machine, workspace, and branch, minting a
+job session thread on the same machine, workspace, and branch, minting a
 fresh job key bounded by the replying member's rank. If the previous run failed
 because it hit the model's context-window limit, the reply automatically starts
 a fresh model conversation in that same workspace instead of overflowing again.

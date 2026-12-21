@@ -26,13 +26,12 @@ export class BotCommand {
 
   protected static readonly SOURCES = ["read", "none"] as const;
 
-  protected static readonly HANDLE_ARG = z.text({
-    title: "handle",
-    description: "The bot's handle: jarvis.",
+  protected static readonly NAME_ARG = z.text({
+    title: "name",
+    description: "The bot's name, in any case: Jarvis.",
   });
 
   protected static readonly BOT_FLAGS = {
-    name: z.text({ description: "The display name: Jarvis." }).optional(),
     "pre-prompt": z
       .text({
         size: "rich",
@@ -74,7 +73,7 @@ export class BotCommand {
     sprite: z
       .text({
         description:
-          "The gallery sprite it is drawn with: inky, hoot, whisk, pinch, spore, goo, hop, echo, prick, probe, quack, kit, drift, buzz or pip. Omitted on create, one is picked from the handle.",
+          "The gallery sprite it is drawn with: inky, hoot, whisk, pinch, spore, goo, hop, echo, prick, probe, quack, kit, drift, buzz or pip. Omitted on create, one is picked from the name.",
       })
       .optional(),
   };
@@ -82,7 +81,7 @@ export class BotCommand {
   public readonly list = $command({
     name: "list",
     description:
-      "The bots here: the built-ins (lore, job, ...) and the project's own",
+      "The bots here: the built-ins (Lore, Runner, ...) and the project's own",
     use: [$projectFlag()],
     flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ flags, print }) => {
@@ -105,7 +104,7 @@ export class BotCommand {
       this.render.list(
         print,
         rows.map((bot) => ({
-          handle: `@${bot.handle}`,
+          handle: `@${bot.name}`,
           title: bot.name,
           fields: [
             bot.builtin
@@ -122,7 +121,7 @@ export class BotCommand {
   public readonly get = $command({
     name: "get",
     description: "One bot, its persona and playbook included",
-    args: BotCommand.HANDLE_ARG,
+    args: BotCommand.NAME_ARG,
     use: [$projectFlag()],
     flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
@@ -134,7 +133,7 @@ export class BotCommand {
         this.render.json(print, bot);
         return;
       }
-      print(`@${bot.handle}  ${bot.name}`);
+      print(`@${bot.name}`);
       print(`host: ${bot.host ?? "project default"}`);
       print(`agent-account: ${bot.agent_account ?? "project default"}`);
       print(`model: ${bot.model ?? "bot default"}`);
@@ -150,15 +149,14 @@ export class BotCommand {
   public readonly create = $command({
     name: "create",
     description:
-      "Create a bot (needs bot:manage): its handle, name, playbook, model, tools and sprite",
+      "Create a bot (needs bot:manage): its name, playbook, model, tools and sprite",
     use: [$projectFlag()],
     flags: z.object({
-      handle: z.text({
+      name: z.text({
         description:
-          "What a message mentions: 2 to 32 lowercase letters, digits or dashes.",
+          "Its name, what a message mentions in any case: 2 to 32 letters, digits or dashes, like Jarvis.",
       }),
       ...BotCommand.BOT_FLAGS,
-      name: z.text({ description: "The display name: Jarvis." }),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
@@ -166,7 +164,6 @@ export class BotCommand {
       const bot = await this.api.createBot({
         params: { projectId },
         body: {
-          handle: flags.handle,
           name: flags.name,
           prePrompt: flags["pre-prompt"] ?? "",
           ...(flags.host ? { host: flags.host } : {}),
@@ -183,7 +180,7 @@ export class BotCommand {
         print,
         flags.output,
         this.toBot(bot),
-        `Created @${bot.handle}`,
+        `Created @${bot.name}`,
       );
     },
   });
@@ -191,10 +188,12 @@ export class BotCommand {
   public readonly update = $command({
     name: "update",
     description: "Edit a bot (needs bot:manage): only the flags given change",
-    args: BotCommand.HANDLE_ARG,
+    args: BotCommand.NAME_ARG,
     use: [$projectFlag()],
     flags: z.object({
-      "new-handle": z.text({ description: "Its new handle." }).optional(),
+      "new-name": z
+        .text({ description: "Its new name, what members then mention." })
+        .optional(),
       ...BotCommand.BOT_FLAGS,
       ...LoreOutput.FLAGS,
     }),
@@ -203,8 +202,7 @@ export class BotCommand {
       const bot = await this.api.updateBot({
         params: { projectId, botId },
         body: {
-          ...(flags["new-handle"] ? { handle: flags["new-handle"] } : {}),
-          ...(flags.name ? { name: flags.name } : {}),
+          ...(flags["new-name"] ? { name: flags["new-name"] } : {}),
           ...(flags["pre-prompt"] !== undefined
             ? { prePrompt: flags["pre-prompt"] }
             : {}),
@@ -230,7 +228,7 @@ export class BotCommand {
         print,
         flags.output,
         this.toBot(bot),
-        `Updated @${bot.handle}`,
+        `Updated @${bot.name}`,
       );
     },
   });
@@ -238,8 +236,8 @@ export class BotCommand {
   public readonly delete = $command({
     name: "delete",
     description:
-      "Delete a bot (needs bot:manage): its past answers stay, its handle is freed",
-    args: BotCommand.HANDLE_ARG,
+      "Delete a bot (needs bot:manage): its past answers stay, its name is freed",
+    args: BotCommand.NAME_ARG,
     use: [$projectFlag()],
     flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
@@ -257,8 +255,8 @@ export class BotCommand {
   public readonly reset = $command({
     name: "reset",
     description:
-      "Reset a built-in bot (lore, job, ...) to its defaults (needs bot:manage): its host, account, model, playbook and tools",
-    args: BotCommand.HANDLE_ARG,
+      "Reset a built-in bot (Lore, Runner, ...) to its defaults (needs bot:manage): its host, account, model, playbook and tools",
+    args: BotCommand.NAME_ARG,
     use: [$projectFlag()],
     flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
@@ -268,14 +266,13 @@ export class BotCommand {
         print,
         flags.output,
         this.toBot(bot),
-        `Reset @${bot.handle} to its defaults`,
+        `Reset @${bot.name} to its defaults`,
       );
     },
   });
 
   protected toBot(bot: BotResource) {
     return {
-      handle: bot.handle,
       name: bot.name,
       builtin: bot.builtin,
       ...(bot.mode ? { mode: bot.mode } : {}),
@@ -293,20 +290,20 @@ export class BotCommand {
   }
 
   /**
-   * A bot by its handle: a project's own, or a built-in the project lists
-   * (#E240).
+   * A bot by its name, in any case (#Q5857): a project's own, or a
+   * built-in the project lists (#E240).
    */
   protected async resolveBot(
-    handle: string,
+    name: string,
     project: string | undefined,
   ): Promise<{ projectId: number; botId: string }> {
     const { projectId } = await this.projects.named(project);
-    const wanted = handle.replace(/^@/, "").toLowerCase();
+    const wanted = name.replace(/^@/, "").toLowerCase();
     const page = await this.api.listBots({ params: { projectId } });
     const bot = page.items.find((it) => it.handle === wanted);
     if (!bot) {
       throw new AlephaError(
-        `No bot @${wanted} in this project: lore bot list gives their handles.`,
+        `No bot @${wanted} in this project: lore bot list gives their names.`,
       );
     }
     return { projectId, botId: bot.id };

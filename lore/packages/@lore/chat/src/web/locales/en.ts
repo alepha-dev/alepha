@@ -141,9 +141,8 @@ export default {
   "chat.bots.toolCount.other": "$1 tools",
   "chat.bots.form.createTitle": "New bot",
   "chat.bots.form.editTitle": "Edit @$1",
-  "chat.bots.form.handle": "Handle",
-  "chat.bots.form.handleHint":
-    "What a message mentions: lowercase letters, digits and dashes.",
+  "chat.bots.form.nameHint":
+    "What a message mentions, in any case: letters, digits and dashes.",
   "chat.bots.form.name": "Name",
   "chat.bots.form.sprite": "Sprite",
   "chat.bots.form.host": "Agent host",
@@ -176,7 +175,7 @@ export default {
   "chat.bots.saved": "Bot saved",
   "chat.bots.deleteTitle": "Delete @$1?",
   "chat.bots.deleteDescription":
-    "Its past answers keep showing with its name and sprite, and its handle is free for another bot.",
+    "Its past answers keep showing with its name and sprite, and its name is free for another bot.",
   "chat.bots.deleteConfirm": "Delete bot",
   "chat.bots.deleted": "Bot deleted",
   "chat.bots.reset": "Reset to defaults",
@@ -186,8 +185,8 @@ export default {
   "chat.bots.resetConfirm": "Reset",
   "chat.bots.resetDone": "Bot reset to its defaults",
   "chat.bots.overridden": "changed",
-  "chat.bots.form.builtinHandleHint":
-    "A built-in bot keeps its handle and name: change how it runs below.",
+  "chat.bots.form.builtinNameHint":
+    "A built-in bot keeps its name: change how it runs below.",
   "chat.bots.filter.search": "Search bots...",
   "chat.bots.filter.kind": "Type",
   "chat.bots.filter.kind.builtin": "Built-in",

@@ -834,7 +834,6 @@ test.describe("host-backed bot", () => {
       await page.getByRole("button", { name: "New bot" }).click();
       const form = page.getByTestId("bot-form");
       await expect(form).toBeVisible();
-      await form.getByTestId("bot-handle").locator("input").fill("ops");
       await form.getByTestId("bot-name").locator("input").fill("Ops");
       await form.getByTestId("bot-save").click();
       await expect(form).toBeHidden({ timeout: 15_000 });

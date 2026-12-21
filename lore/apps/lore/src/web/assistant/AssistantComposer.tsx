@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from "react";
 
 import AssistantSessionPills from "./AssistantSessionPills.tsx";
 import AssistantWakeBanner from "./AssistantWakeBanner.tsx";
-import { JOB_AGENT_ID } from "./useAssistantAgents.ts";
+import { RUNNER_AGENT_ID } from "./useAssistantAgents.ts";
 
 export interface AssistantComposerProps extends AiChatComposerProps {
   /**
@@ -44,7 +44,7 @@ export interface AssistantComposerProps extends AiChatComposerProps {
   agentId?: string;
   /**
    * Whether `agentId` is a job-mode bot's (#E240), whose sessions are
-   * agent jobs: `job` is recognised without it.
+   * agent jobs: `runner` is recognised without it.
    */
   jobAgent?: boolean;
   /**
@@ -108,8 +108,8 @@ const AssistantComposer = (props: AssistantComposerProps) => {
   const hostJob = props.session?.hostJob;
   const isJob =
     Boolean(props.jobAgent) ||
-    props.session?.agent === JOB_AGENT_ID ||
-    props.agentId === JOB_AGENT_ID ||
+    props.session?.agent === RUNNER_AGENT_ID ||
+    props.agentId === RUNNER_AGENT_ID ||
     Boolean(hostJob);
   const canSteerJob = !isJob || Boolean(hostJob?.canSteer);
   const jobQueued = isJob && hostJob?.status === "queued";

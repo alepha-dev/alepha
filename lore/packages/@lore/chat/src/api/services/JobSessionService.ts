@@ -389,7 +389,7 @@ export class JobSessionService implements JobSessionHandler {
   /**
    * The rooms whose latest answer waits on a question its job asked
    * (#Q5764), read in two statements per chunk of rooms whatever their
-   * number (#Q5796): each room's latest `agent = "job"` answer id, grouped by
+   * number (#Q5796): each room's latest job-mode bot answer id, grouped by
    * room, then those answers. Each room's own latest answer counts, so a
    * busy room's answers never hide another's question.
    */
@@ -407,7 +407,11 @@ export class JobSessionService implements JobSessionHandler {
             max: { expr: sql<string>`cast(${this.messages.table.id} as text)` },
           },
         },
-        where: { roomId: { inArray: chunk }, agent: { eq: "job" } },
+        where: {
+          roomId: { inArray: chunk },
+          // Any job-mode bot's answer (#Q5857): `@runner`, `@worker`...
+          agent: { inArray: this.builtinBots.jobHandles() },
+        },
         groupBy: ["roomId"],
       });
       const ids = latest
@@ -436,7 +440,7 @@ export class JobSessionService implements JobSessionHandler {
     const rooms = await this.rooms.findMany({
       where: {
         hostJobId: { inArray: [...new Set(jobIds)] },
-        agent: { eq: "job" },
+        agent: { inArray: this.builtinBots.jobHandles() },
       },
       columns: ["id", "hostJobId"],
     });

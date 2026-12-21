@@ -166,8 +166,7 @@ describe("host-signed-in chat runners including Antigravity (#Q5418)", () => {
       {
         params: { projectId: w.projectId },
         body: {
-          handle: "agybot",
-          name: "Agy Bot",
+          name: "agybot",
           agent: "antigravity",
           model: "gemini-4-neon",
           source: "none",

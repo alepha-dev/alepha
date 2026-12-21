@@ -102,7 +102,7 @@ describe("bots without chat", () => {
       expect(
         await status(
           agents.createBot.fetch(
-            { params, body: { handle: "jarvis", name: "Jarvis" } },
+            { params, body: { name: "Jarvis" } },
             { user: kit.member },
           ),
         ),
@@ -110,7 +110,7 @@ describe("bots without chat", () => {
       const { data: jarvis } = await agents.createBot.fetch(
         {
           params,
-          body: { handle: "jarvis", name: "Jarvis", prePrompt: "Check." },
+          body: { name: "Jarvis", prePrompt: "Check." },
         },
         { user: kit.owner },
       );

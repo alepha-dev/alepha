@@ -56,7 +56,11 @@ import AssistantQuotable from "./AssistantQuotable.tsx";
 import AssistantReply from "./AssistantReply.tsx";
 import { publishAssistantRuntime } from "./assistantRuntime.ts";
 import AssistantWelcome from "./AssistantWelcome.tsx";
-import { isJobAgentId, useAssistantAgents } from "./useAssistantAgents.ts";
+import {
+  isJobAgentId,
+  RUNNER_AGENT_ID,
+  useAssistantAgents,
+} from "./useAssistantAgents.ts";
 import { useAssistantChat } from "./useAssistantChat.ts";
 import { useAssistantInvalidates } from "./useAssistantInvalidates.ts";
 import { useAssistantStatus } from "./useAssistantStatus.ts";
@@ -461,7 +465,7 @@ const AssistantPanel = () => {
   const icon = isJobAgent ? (
     <BotAvatar
       name={title}
-      builtin={jobAgent?.builtin ?? effectiveAgentId ?? "job"}
+      builtin={jobAgent?.builtin ?? effectiveAgentId ?? RUNNER_AGENT_ID}
       className="size-6 rounded-[6px]"
     />
   ) : agent ? (

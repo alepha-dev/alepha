@@ -94,7 +94,7 @@ describe("a bot's memory", () => {
         await agents.createBot.fetch(
           {
             params: { projectId: w!.projectId },
-            body: { handle, name, prePrompt: "Answer as a butler." },
+            body: { name, prePrompt: "Answer as a butler." },
           },
           { user: w!.owner },
         )

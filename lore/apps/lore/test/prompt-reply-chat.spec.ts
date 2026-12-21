@@ -28,7 +28,7 @@ import {
  * A `room` arg posts a succeeded prompt run's final reply into a chat room as
  * `prompts.chatAgent` (else `@lore`), seeds `chat_sessions` with the job's
  * exact workspace for `--resume`, checks private-room access at post time, and
- * registers the built-in `daily-brief` prompt (#E202, #Q4900), a `@triage`
+ * registers the built-in `daily-brief` prompt (#E202, #Q4900), a `@triager`
  * run whose room is optional since #Q5704.
  */
 describe("a prompt run's reply in chat (#Q4900)", () => {
@@ -92,7 +92,7 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     });
   };
 
-  it("registers daily-brief as @triage's, Chat on or off (manual by default, schedule-ready, its room optional)", async ({
+  it("registers daily-brief as @triager's, Chat on or off (manual by default, schedule-ready, its room optional)", async ({
     expect,
   }) => {
     const prompts = w.alepha.inject(PromptController);
@@ -107,7 +107,7 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
       on: "manual",
       source: "none",
       args: [{ name: "room", type: "room", optional: true }],
-      bot: "triage",
+      bot: "triager",
     });
 
     // Supports schedule configuration with room=personal.
@@ -125,7 +125,7 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     expect(scheduled.argValues).toEqual({ room: "personal" });
 
     // Listed on a project with Chat off too (#Q5704): with Plan off as
-    // well, `@triage` cannot run there, so it runs as `@job`.
+    // well, `@triager` cannot run there, so it runs as `@runner`.
     const noChat = await createTestProject(w.alepha, {
       capabilities: [{ key: "prompts" }],
     });
@@ -150,8 +150,7 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
 
     const general = await rooms.ensureGeneral(w.projectId, w.owner.id);
     const ops = await agents.create(w.projectId, w.owner, {
-      handle: "ops",
-      name: "Ops Bot",
+      name: "ops",
       prePrompt: "Help with daily briefs.",
     });
 

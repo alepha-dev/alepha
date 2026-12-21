@@ -53,13 +53,13 @@ export type BuiltinBotOverrideReader = (
 ) => Promise<BuiltinBotOverride | undefined>;
 
 /**
- * The built-in bots (#E240): `@lore` (interactive) and `@job` (job-backed)
+ * The built-in bots (#E240): `@lore` (interactive) and `@runner` (job-backed)
  * are pre-registered; a module registers its own from its constructor, so
  * Chat, Prompts and the web read one list without importing each other.
  *
  * - Every registered handle is reserved in every project (`BotService`).
  * - A prompt names the job-mode bot that runs it (`BuiltinPrompt.bot`);
- *   {@link jobBotOf} answers `job` for a prompt that names none or names an
+ *   {@link jobBotOf} answers `runner` for a prompt that names none or names an
  *   unregistered or interactive one.
  * - A project's override (model, account, host, playbook, tools) is read
  *   through the reader `@lore/chat` registers ({@link registerOverrides}).
@@ -75,7 +75,7 @@ export class BuiltinBotRegistry {
    * bot runs as, and what every job session room was owned by before bots
    * other than it could own one.
    */
-  public static readonly JOB = "job";
+  public static readonly RUNNER = "runner";
 
   /**
    * The bot core's lander lands as (#Q5703): Plan registers it with
@@ -96,9 +96,9 @@ export class BuiltinBotRegistry {
       mode: "interactive",
     });
     this.register({
-      handle: BuiltinBotRegistry.JOB,
-      name: "Job",
-      sprite: "job",
+      handle: BuiltinBotRegistry.RUNNER,
+      name: "Runner",
+      sprite: "runner",
       mode: "job",
       needs: { capability: "prompts" },
     });
@@ -123,7 +123,7 @@ export class BuiltinBotRegistry {
   }
 
   /**
-   * The built-ins in registration order: `lore`, `job`, then the modules'.
+   * The built-ins in registration order: `lore`, `runner`, then the modules'.
    */
   public all(): BuiltinBot[] {
     return [...this.bots.values()];
@@ -137,6 +137,16 @@ export class BuiltinBotRegistry {
   }
 
   /**
+   * Every registered job-mode bot's handle: the bots that own job
+   * sessions, `runner` first (#Q5857).
+   */
+  public jobHandles(): string[] {
+    return this.all()
+      .filter((bot) => bot.mode === "job")
+      .map((bot) => bot.handle);
+  }
+
+  /**
    * Whether `handle` is a registered job-mode bot, one that can own a
    * project-shared job session.
    */
@@ -146,17 +156,17 @@ export class BuiltinBotRegistry {
 
   /**
    * The job-mode bot a run belongs to: `handle` when it is a registered
-   * job-mode bot, else `job`.
+   * job-mode bot, else `runner`.
    */
   public jobBotOf(handle: string | undefined | null): string {
-    return this.isJobBot(handle) ? handle! : BuiltinBotRegistry.JOB;
+    return this.isJobBot(handle) ? handle! : BuiltinBotRegistry.RUNNER;
   }
 
   /**
    * The built-ins a project can use: their `needs` capability (and option)
    * on. `@lore` has no `needs`: whether it answers is the engine's. A
    * job-mode bot runs as prompt jobs, so it also needs `prompts` (#Q5704),
-   * whatever else it names: `@triage` needs `plan` and `prompts`. A bot
+   * whatever else it names: `@triager` needs `plan` and `prompts`. A bot
    * whose `needs.repository` is set also needs a connected repository
    * (#Q5703, `@lander`), read once, and only when such a bot could
    * otherwise be used (it is a job-mode bot: Prompts on). `only` narrows

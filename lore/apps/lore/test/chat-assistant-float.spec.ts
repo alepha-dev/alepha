@@ -180,7 +180,7 @@ describe("assistant float personal rooms (#Q4898)", () => {
     const jarvis = await agents.createBot.run(
       {
         params: { projectId: w.projectId },
-        body: { handle: "jarvis", name: "Jarvis", prePrompt: "Be sharp." },
+        body: { name: "Jarvis", prePrompt: "Be sharp." },
       },
       { user: w.owner },
     );

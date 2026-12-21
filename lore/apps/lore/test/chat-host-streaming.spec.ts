@@ -377,7 +377,7 @@ describe("host-backed chat streaming (#Q4894)", () => {
     await w.alepha.inject(BotController).createBot.fetch(
       {
         params: { projectId: w.projectId },
-        body: { handle: "copi", name: "Copi", agentAccount: copilot.name },
+        body: { name: "Copi", agentAccount: copilot.name },
       },
       { user: w.owner },
     );

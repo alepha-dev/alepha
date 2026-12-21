@@ -183,19 +183,22 @@ its run waits for the next event or scheduled check.
 and "backlog gate" out of every built-in and the MCP server instructions.
 
 **Plan's built-in bots (#E240).** `PlanPrompts` registers the job-mode bot
-`@review` (#Q5700: `PlanPrompts.REVIEW_BOT`, icon `search-check`, needs
+`@reviewer` (#Q5700: `PlanPrompts.REVIEW_BOT`, icon `search-check`, needs
 `prompts`, playbook `prompts/reviewBotPlaybook.ts`) on core's
 `BuiltinBotRegistry`, and `review-epic` names it with `bot`, so a review is
-never `@job`'s, the author's. The pull request half #Q5700 first carried (bot
+never `@worker`'s, the author's. The pull request half #Q5700 first carried (bot
 columns on PR comments and reviews, the self-review bypass) went with #E246,
-which removed Lore pull requests. It registers `@triage` too (#Q5704:
+which removed Lore pull requests. It registers `@triager` too (#Q5704:
 `PlanPrompts.TRIAGE_BOT`, icon `inbox`, needs `plan`, and `prompts` as every
 job-mode bot, playbook `prompts/triageBotPlaybook.ts`), which `triage`,
 `weekly-status` and Chat's `daily-brief` name; in a project without Plan they
-run as `@job`. And `@lander` (#Q5703: `BuiltinBotRegistry.LANDER`, core's constant;
+run as `@runner`. And `@lander` (#Q5703: `BuiltinBotRegistry.LANDER`, core's constant;
 icon `git-merge`, needs `prompts` and a connected repository via
 `needs.repository`, playbook `prompts/landerBotPlaybook.ts`), which `land`
-names: every Quest Flow landing job is its session.
+names: every Quest Flow landing job is its session. And `@worker` (#Q5857: `PlanPrompts.WORKER_BOT`, sprite `worker`, needs
+`plan`, no playbook of its own), which `work-quest`, `work-epic`,
+`work-feedback` and `work-loose-quests` name; in a project without Plan they
+run as `@runner`.
 
 ⚠️ **`shelved` parks a whole plan (#E78, folio #1365).** `shelveEpic` /
 `unshelveEpic` (`epic_shelve` / `epic_unshelve`, Shelve / Unshelve on the

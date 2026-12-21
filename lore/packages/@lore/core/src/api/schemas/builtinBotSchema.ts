@@ -5,7 +5,7 @@ import { CAPABILITY_KEYS } from "./capabilityKeySchema.ts";
 /**
  * How a built-in bot works: `interactive` answers in a conversation (`@lore`,
  * a member's personal room, a Chat `@mention`); `job` runs as an agent job
- * behind a project-shared session in Agents mode (`@job`), started from the
+ * behind a project-shared session in Agents mode (`@runner`), started from the
  * prompt launcher and never mentioned in a room.
  */
 export const BUILTIN_BOT_MODES = ["interactive", "job"] as const;
@@ -18,7 +18,7 @@ export type BuiltinBotMode = (typeof BUILTIN_BOT_MODES)[number];
  *
  * - `handle` is what a message or a prompt names, reserved in every project.
  * - `sprite` names the pixel sprite it is drawn with (#Q5811), one of
- *   `BotSprites.BUILTIN` in `@lore/chat` (`lore`, `job`, `review`, ...).
+ *   `BotSprites.BUILTIN` in `@lore/chat` (`lore`, `runner`, `reviewer`, ...).
  * - `needs` gates it like a built-in prompt's: a project without the
  *   capability (and option) neither lists nor runs it. A `job`-mode bot
  *   needs `prompts` too, which it need not name. `repository` also asks

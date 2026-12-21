@@ -33,7 +33,7 @@ conversation:
   the **Project / Chat / Agents** mode switch, or click **Open in Agents** in
   the floating card. Agents mode is available whenever the project can run
   bots, Chat on or off, or **Prompts** is enabled (with **Prompts** on, Agents
-  mode also shows the built-in **`Job`** bot to members holding
+  mode also shows the built-in **`Runner`** bot to members holding
   `machine:read`). Each session
   has a shareable URL (`/<project>/agents/<conversationId>`, and
   `/<project>/agents/new` for a fresh one). Clicking **Float over project** (or
@@ -49,7 +49,7 @@ two panes beside the project sidebar:
 
 - **Agents sidebar**: its agent picker lists the bots you talk to first —
   **`Lore`** (for personal interactive chat) and the project's custom bots —
-  then the job bots — **`Job`** (for project-shared autonomous prompt runs)
+  then the job bots — **`Runner`** (for project-shared autonomous prompt runs)
   and any other [built-in job bot](/lore/docs/project-bots#built-in-bots) the
   project can use — with a **+ New session** button (which opens the
   **Run prompt** launcher, listing that job bot's prompts, when a job bot is
@@ -64,9 +64,9 @@ two panes beside the project sidebar:
   active session title, machine and model summary, warm indicator, and **Float
   over project** (on `Lore` and custom bots) or operational job actions (**Run
   again**, **Start fresh**, **Move to…**, **Download log**, **Prompt**, **Copy
-  prompt**, and **Cancel** on **`Job`** sessions).
+  prompt**, and **Cancel** on job sessions).
 - **Conversation column**: centered at a readable measure, with per-answer
-  **Copy** (raw Markdown) actions under every completed reply. On **`Job`**
+  **Copy** (raw Markdown) actions under every completed reply. On job
   sessions, child CI runs triggered during the run render as expandable inline
   step cards with pipeline status, duration, collapsible live step logs, and a
   link to the full CI run page.
@@ -74,7 +74,7 @@ two panes beside the project sidebar:
   browser; opens in a sheet on narrow screens):
   - **Touched**: every Lore entity (`#Q`, `#E`, `#F`) and `./src`
     file touched in the session; clicking a file scrolls to and opens the step
-    that produced it. On **`Job`** sessions, this pane also surfaces live step
+    that produced it. On job sessions, this pane also surfaces live step
     progress and usual runtime bars.
   - **Workspace**: the session's workspace directory, checked-out branch/ref,
     short commit SHA, source mode (`write`, `read`, or `none`), and session
@@ -129,15 +129,15 @@ browser offers speech recognition, types what you say.
   pill only narrows: when the agent's base source is `read`, you can switch it
   off (`none`) and back to `read`; when the agent's base source is `none`, it
   stays read-only. Both pills lock while a turn is running or paused.
-- **Queued follow-up & live `Job` steering**: on **`Lore`** and custom bots,
+- **Queued follow-up & live `Runner` steering**: on **`Lore`** and custom bots,
   while a turn is running (and not paused on a confirmation card), pressing
   **Enter** or clicking the queue button beside **Stop** holds one follow-up
   message (with any attached files) in a strip above the box with **Edit** and
   **Cancel**; it sends automatically when the turn finishes naturally. On a
-  running **`Job`** session, members holding both `machine:read` and the
+  running **`Runner`** session, members holding both `machine:read` and the
   prompt's required permission can send text or attached files live directly to
   the running agent (with a notice when the runner interrupts the active tool
-  call). After a **`Job`** session ends, replying in the same chatbox resumes
+  call). After a job session ends, replying in the same chatbox resumes
   the run on the same machine, workspace, and branch (starting a fresh model
   session automatically if the previous run hit a context-window cutoff).
 - **Wakes**: Lore can wake a session later, starting a turn on your behalf
@@ -183,7 +183,7 @@ resolves for the project, whether or not **Chat** is enabled. Home and your acco
 
 ## In a chat room
 
-In any room of [Chat](/lore/docs/project-chat), write `@lore` (or `@<handle>`
+In any room of [Chat](/lore/docs/project-chat), write `@lore` (or `@<name>`
 for a project agent) and your question: the agent answers there, for everyone
 in the room to read. In a room it reads recent messages as quoted context
 rather than the page you are on, and an error a member has not trusted yet

@@ -27,7 +27,7 @@ export class BotController {
   protected readonly botParams = z.object({
     projectId: z.integer(),
     /**
-     * A project bot's uuid, or a built-in's handle (`lore`, `job`, ...).
+     * A project bot's uuid, or a built-in's handle (`lore`, `runner`, ...).
      */
     botId: z.union([z.uuid(), z.text({ maxLength: 32 })]),
   });
@@ -98,7 +98,7 @@ export class BotController {
     path: "/projects/:projectId/bots",
     use: [this.ownsProject("bot:manage")],
     description:
-      "Create a bot: a `handle` a message mentions (2 to 32 lowercase letters, digits or dashes, not `lore`, not a member's), a `name`, a `prePrompt` (its persona and playbook), an optional `model`, optional `tools` (the names of the tools it uses, from `tools` in the bot list: a run then sends those definitions alone; none means every tool the member may be offered) and an optional `sprite`, the name of the gallery sprite it is drawn with (inky, hoot, whisk, pinch, spore, goo, hop, echo, prick, probe, quack, kit, drift, buzz or pip; omitted, one is picked from the handle).",
+      "Create a bot: a `name`, which a message mentions in any case (2 to 32 letters, digits or dashes: `Jarvis` is `@Jarvis` and `@jarvis`; not a built-in's, not a member's), a `prePrompt` (its persona and playbook), an optional `model`, optional `tools` (the names of the tools it uses, from `tools` in the bot list: a run then sends those definitions alone; none means every tool the member may be offered) and an optional `sprite`, the name of the gallery sprite it is drawn with (inky, hoot, whisk, pinch, spore, goo, hop, echo, prick, probe, quack, kit, drift, buzz or pip; omitted, one is picked from the name).",
     schema: {
       params: z.object({ projectId: z.integer() }),
       body: botBodySchema,
@@ -113,7 +113,7 @@ export class BotController {
     path: "/projects/:projectId/bots/:botId",
     use: [this.ownsProject("bot:manage")],
     description:
-      "Edit a bot: only the fields given change; `sprite` picks another gallery sprite, `model` set to null is removed, and an empty `tools` goes back to every tool the member may be offered. A built-in, named by its handle, keeps its handle, name and sprite: the first edit stores the project's override of its host, agent account, model, playbook and tools, which `resetBot` deletes.",
+      "Edit a bot: only the fields given change; `sprite` picks another gallery sprite, `model` set to null is removed, and an empty `tools` goes back to every tool the member may be offered. A built-in, named by its handle, keeps its name and sprite: the first edit stores the project's override of its host, agent account, model, playbook and tools, which `resetBot` deletes.",
     schema: {
       params: this.botParams,
       body: botBodySchema.partial(),
@@ -142,7 +142,7 @@ export class BotController {
     path: "/projects/:projectId/bots/:botId",
     use: [this.ownsProject("bot:manage")],
     description:
-      "Delete a bot: its handle is free again, and its past answers keep its name and sprite. A built-in is never deleted: reset it instead.",
+      "Delete a bot: its name is free again, and its past answers keep its name and sprite. A built-in is never deleted: reset it instead.",
     schema: {
       params: this.botParams,
       response: okSchema,

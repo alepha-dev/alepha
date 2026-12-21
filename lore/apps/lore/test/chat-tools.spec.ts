@@ -148,7 +148,6 @@ describe("chat tools", () => {
       as(ctx.member.id).run(() =>
         ctx.bots.bot_create.execute({
           project: ctx.project.id,
-          handle: "jarvis",
           name: "Jarvis",
         }),
       ),
@@ -156,7 +155,6 @@ describe("chat tools", () => {
     const created = await owner.run(() =>
       ctx.bots.bot_create.execute({
         project: ctx.project.id,
-        handle: "jarvis",
         name: "Jarvis",
         pre_prompt: playbook,
         model: "claude-haiku-5-5",
@@ -164,9 +162,9 @@ describe("chat tools", () => {
       }),
     );
     expect(created).toMatchObject({
-      handle: "jarvis",
+      name: "Jarvis",
       model: "claude-haiku-5-5",
-      // None picked: the one its handle hashes to (#Q5811).
+      // None picked: the one its lowercase name hashes to (#Q5811).
       sprite: BotSprites.fromSeed("jarvis"),
       tools: ["quest_list", "quest_get"],
     });
@@ -176,7 +174,7 @@ describe("chat tools", () => {
       owner.run(() =>
         ctx.bots.bot_update.execute({
           project: ctx.project.id,
-          handle: "jarvis",
+          name: "jarvis",
           tools: ["quest_lst"],
         }),
       ),
@@ -186,7 +184,8 @@ describe("chat tools", () => {
     const read = await as(ctx.member.id).run(() =>
       ctx.bots.bot_get.execute({
         project: ctx.project.id,
-        handle: "@jarvis",
+        // Any case names it (#Q5857).
+        name: "@JarVis",
       }),
     );
     expect(read.pre_prompt).toBe(playbook);
@@ -194,13 +193,13 @@ describe("chat tools", () => {
     const updated = await owner.run(() =>
       ctx.bots.bot_update.execute({
         project: ctx.project.id,
-        handle: "jarvis",
-        new_handle: "friday",
+        name: "Jarvis",
+        new_name: "Friday",
         model: "",
         tools: [],
       }),
     );
-    expect(updated.handle).toBe("friday");
+    expect(updated.name).toBe("Friday");
     expect(updated.model).toBeUndefined();
     // An empty list is every tool again.
     expect(updated.tools).toBeUndefined();
@@ -208,7 +207,7 @@ describe("chat tools", () => {
     await owner.run(() =>
       ctx.bots.bot_delete.execute({
         project: ctx.project.id,
-        handle: "friday",
+        name: "friday",
       }),
     );
     const listed = await owner.run(() =>
@@ -271,7 +270,6 @@ describe("chat tools", () => {
       await call(w.owner.id, () =>
         bots.bot_create.execute({
           project: w.projectId,
-          handle: "jarvis",
           name: "Jarvis",
           pre_prompt: "Answer as Jarvis.",
         }),

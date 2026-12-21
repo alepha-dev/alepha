@@ -37,6 +37,7 @@ import {
 import { Fragment, type ReactNode, useMemo, useState } from "react";
 
 import { collectTouchedFiles } from "./assistantTouchedFiles.ts";
+import { RUNNER_AGENT_ID } from "./useAssistantAgents.ts";
 
 export interface AssistantHarnessInspectorProps {
   /**
@@ -149,7 +150,7 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
 
   const session = props.session;
   const hostJob = session?.hostJob;
-  const isJobSession = session?.agent === "job" || Boolean(hostJob);
+  const isJobSession = session?.agent === RUNNER_AGENT_ID || Boolean(hostJob);
   const jobDurationMs =
     hostJob?.startedAt && hostJob?.endedAt
       ? Math.max(0, Date.parse(hostJob.endedAt) - Date.parse(hostJob.startedAt))

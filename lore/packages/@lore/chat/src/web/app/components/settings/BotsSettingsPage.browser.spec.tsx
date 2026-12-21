@@ -57,12 +57,12 @@ const LORE: BotResource = {
   source: "none",
 };
 const JOB: BotResource = {
-  id: "job",
-  handle: "job",
-  name: "Job",
+  id: "runner",
+  handle: "runner",
+  name: "Runner",
   builtin: true,
   mode: "job",
-  sprite: "job",
+  sprite: "runner",
   overridden: true,
   model: "claude-haiku-5-5",
   prePrompt: "Be terse.",
@@ -127,11 +127,11 @@ class FakeLinkProvider extends LinkProvider {
         this.updated.push(config.body);
         return { ...JARVIS, ...config.body };
       },
-      createBot: async (config: { body: { handle: string } }) => {
-        if (config.body.handle === "lore") {
+      createBot: async (config: { body: { name: string } }) => {
+        if (config.body.name.toLowerCase() === "lore") {
           const message = "@lore is the built-in agent";
           throw new ValidationError(
-            { part: "body", issues: [{ path: "/handle", message }] },
+            { part: "body", issues: [{ path: "/name", message }] },
             { message },
           );
         }
@@ -227,7 +227,7 @@ describe("Settings > Members > Bots (#Q5502)", () => {
 
     const loreRow = tableRowOf("lore");
     expect(loreRow.textContent).toContain("built-in");
-    expect(loreRow.textContent).toContain("@lore");
+    expect(loreRow.textContent).toContain("Lore");
     expect(loreRow.textContent).toContain("None");
     // A built-in is edited, never deleted (#E240); one never changed has
     // nothing to reset.
@@ -238,7 +238,7 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     });
 
     const jarvisRow = tableRowOf("jarvis");
-    expect(jarvisRow.textContent).toContain("@jarvis");
+    expect(jarvisRow.textContent).toContain("Jarvis");
     expect(jarvisRow.textContent).toContain("agent-1");
     expect(jarvisRow.textContent).toContain("claude-main");
     expect(jarvisRow.textContent).toContain("claude-haiku-5-5");
@@ -355,21 +355,18 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     ).toBeNull();
   });
 
-  it("shows a refused handle under its field", async ({ expect }) => {
+  it("shows a refused name under its field", async ({ expect }) => {
     const fake = await mount();
 
     fireEvent.click(screen.getByRole("button", { name: "New bot" }));
-    const handle = (await screen.findByTestId("bot-handle")).querySelector(
+    const name = (await screen.findByTestId("bot-name")).querySelector(
       "input",
     )!;
-    fireEvent.change(handle, { target: { value: "lore" } });
-    fireEvent.change(screen.getByTestId("bot-name").querySelector("input")!, {
-      target: { value: "Lore two" },
-    });
+    fireEvent.change(name, { target: { value: "Lore" } });
     fireEvent.click(screen.getByTestId("bot-save"));
 
     await waitFor(() =>
-      expect(screen.getByTestId("bot-handle").textContent).toContain(
+      expect(screen.getByTestId("bot-name").textContent).toContain(
         "@lore is the built-in agent",
       ),
     );
@@ -514,7 +511,7 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     expect((fake.updated[0] as Record<string, unknown>).sprite).toBe("quack");
   });
 
-  it("asks before deleting, saying past answers stay and the handle is freed", async ({
+  it("asks before deleting, saying past answers stay and the name is freed", async ({
     expect,
   }) => {
     const fake = await mount();
@@ -528,19 +525,19 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     await waitFor(() => expect(fake.deleted).toEqual([JARVIS.id]));
   });
 
-  it("edits a built-in with its handle read-only, and resets a changed one to its defaults (#E240)", async ({
+  it("edits a built-in with its name read-only, and resets a changed one to its defaults (#E240)", async ({
     expect,
   }) => {
     FakeLinkProvider.items = [LORE, JOB, JARVIS];
     const fake = await mount();
 
-    const jobRow = tableRowOf("job");
+    const jobRow = tableRowOf("runner");
     expect(within(jobRow).getByTestId("bot-row-overridden")).toBeTruthy();
     expect(
       within(jobRow).getByTestId("bot-avatar").getAttribute("data-builtin"),
-    ).toBe("job");
+    ).toBe("runner");
 
-    const items = await openRowMenu("job");
+    const items = await openRowMenu("runner");
     expect(items.map((it) => it.textContent)).toEqual([
       "Edit",
       "Reset to defaults",
@@ -553,20 +550,20 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     expect(within(dialog).queryByTestId("bot-sprite-field")).toBeNull();
     // A job bot's source is its prompts'.
     expect(within(dialog).queryByTestId("bot-source")).toBeNull();
-    const handle = within(within(dialog).getByTestId("bot-handle")).getByRole(
+    const name = within(within(dialog).getByTestId("bot-name")).getByRole(
       "textbox",
     ) as HTMLInputElement;
-    expect(handle.value).toBe("job");
-    expect(handle.disabled).toBe(true);
+    expect(name.value).toBe("Runner");
+    expect(name.disabled).toBe(true);
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
-    const again = await openRowMenu("job");
+    const again = await openRowMenu("runner");
     fireEvent.click(
       again.find((it) => it.textContent === "Reset to defaults")!,
     );
     await screen.findByText(/go back to the project's defaults/);
     fireEvent.click(screen.getByRole("button", { name: "Reset" }));
-    await waitFor(() => expect(fake.reset).toEqual(["job"]));
+    await waitFor(() => expect(fake.reset).toEqual(["runner"]));
     expect(fake.deleted).toEqual([]);
   });
 

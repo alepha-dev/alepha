@@ -16,12 +16,12 @@ import {
 } from "./fixtures/automationWorld.ts";
 
 /**
- * `@review` (#Q5700, #E240): Plan's built-in reviewer, a job-mode bot apart
- * from `@job`. It is listed while Prompts is on, `review-epic` runs as
+ * `@reviewer` (#Q5700, #E240): Plan's built-in reviewer, a job-mode bot apart
+ * from `@runner`. It is listed while Prompts is on, `review-epic` runs as
  * its sessions, and its project override (Settings >
  * Bots) applies to them.
  */
-describe("@review built-in bot", () => {
+describe("@reviewer built-in bot", () => {
   let w: AutomationWorld;
   const claudeModels = AGENT_MODELS.claude ?? [];
   const overrideModel = claudeModels[0]!.model;
@@ -75,14 +75,14 @@ describe("@review built-in bot", () => {
     expect,
   }) => {
     const registry = w.alepha.inject(BuiltinBotRegistry);
-    expect(registry.get("review")).toMatchObject({
-      handle: "review",
-      name: "Review",
-      sprite: "review",
+    expect(registry.get("reviewer")).toMatchObject({
+      handle: "reviewer",
+      name: "Reviewer",
+      sprite: "reviewer",
       mode: "job",
       needs: { capability: "prompts" },
     });
-    expect(registry.get("review")?.defaultPlaybook).toContain(
+    expect(registry.get("reviewer")?.defaultPlaybook).toContain(
       "Never review or grade work you wrote yourself",
     );
 
@@ -90,11 +90,11 @@ describe("@review built-in bot", () => {
       { params: { projectId: w.projectId } },
       { user: w.owner },
     );
-    expect(page.items.find((it) => it.handle === "review")).toMatchObject({
-      id: "review",
+    expect(page.items.find((it) => it.handle === "reviewer")).toMatchObject({
+      id: "reviewer",
       builtin: true,
       mode: "job",
-      sprite: "review",
+      sprite: "reviewer",
       overridden: false,
     });
 
@@ -103,17 +103,17 @@ describe("@review built-in bot", () => {
       bots().createBot.run(
         {
           params: { projectId: w.projectId },
-          body: { handle: "review", name: "Mine", prePrompt: "" },
+          body: { name: "Reviewer", prePrompt: "" },
         },
         { user: w.owner },
       ),
     ).rejects.toThrow(/built-in/);
 
     await setCapability("prompts", false);
-    expect(await registry.usableIn(w.projectId, "review")).toBe(false);
+    expect(await registry.usableIn(w.projectId, "reviewer")).toBe(false);
   });
 
-  it("routes review-epic to @review, whose session room is its own and whose playbook leads the job", async ({
+  it("routes review-epic to @reviewer, whose session room is its own and whose playbook leads the job", async ({
     expect,
   }) => {
     const listed = await prompts().listPrompts.run(
@@ -121,10 +121,10 @@ describe("@review built-in bot", () => {
       { user: w.owner },
     );
     const byName = new Map(listed.items.map((it) => [it.name, it]));
-    expect(byName.get("review-epic")?.bot).toBe("review");
-    // The author's prompts stay `@job`'s.
-    expect(byName.get("work-epic")?.bot ?? "job").toBe("job");
-    expect(byName.get("investigate-error")?.bot ?? "job").toBe("job");
+    expect(byName.get("review-epic")?.bot).toBe("reviewer");
+    // The author's prompts are `@worker`'s, the others `@runner`'s.
+    expect(byName.get("work-epic")?.bot).toBe("worker");
+    expect(byName.get("investigate-error")?.bot ?? "runner").toBe("runner");
 
     const epic = await createTestEpic(w.alepha, await project(), {
       status: "draft",
@@ -137,30 +137,30 @@ describe("@review built-in bot", () => {
       { user: w.owner },
     );
     const job = await w.repos.jobs.getById(run.jobId!);
-    expect(job.bot).toBe("review");
-    expect(job.input.prompt).toContain("You are @review");
+    expect(job.bot).toBe("reviewer");
+    expect(job.input.prompt).toContain("You are @reviewer");
     const room = await w.repos.chatRooms.getById(run.roomId!);
-    expect(room.agent).toBe("review");
+    expect(room.agent).toBe("reviewer");
 
     const assistant = w.alepha.inject(ChatAssistantController);
     const sessions = await assistant.listAssistantConversations.run(
-      { params: { projectId: w.projectId }, query: { agentId: "review" } },
+      { params: { projectId: w.projectId }, query: { agentId: "reviewer" } },
       { user: w.owner },
     );
     expect(sessions.items.map((it) => it.id)).toEqual([room.id]);
   });
 
-  it("applies the project's @review override to its runs", async ({
+  it("applies the project's @reviewer override to its runs", async ({
     expect,
   }) => {
     const edited = await bots().updateBot.run(
       {
-        params: { projectId: w.projectId, botId: "review" },
+        params: { projectId: w.projectId, botId: "reviewer" },
         body: { model: overrideModel, prePrompt: "Check the migrations." },
       },
       { user: w.owner },
     );
-    expect(edited).toMatchObject({ handle: "review", overridden: true });
+    expect(edited).toMatchObject({ handle: "reviewer", overridden: true });
 
     const epic = await createTestEpic(w.alepha, await project(), {
       status: "ready",
@@ -173,9 +173,9 @@ describe("@review built-in bot", () => {
       { user: w.owner },
     );
     const job = await w.repos.jobs.getById(run.jobId!);
-    expect(job.bot).toBe("review");
+    expect(job.bot).toBe("reviewer");
     expect(job.input.model).toBe(overrideModel);
     expect(job.input.prompt).toContain("Check the migrations.");
-    expect(job.input.prompt).not.toContain("You are @review");
+    expect(job.input.prompt).not.toContain("You are @reviewer");
   });
 });

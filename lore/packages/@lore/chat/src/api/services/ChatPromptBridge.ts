@@ -33,7 +33,7 @@ import { ChatRoomService } from "./ChatRoomService.ts";
  *
  * - Registers the `room` prompt arg type (visible project rooms + `"personal"`).
  * - Registers the built-in `daily-brief` prompt (off/manual by default), a
- *   `@triage` run whose `room` is optional (#Q5704).
+ *   `@triager` run whose `room` is optional (#Q5704).
  * - Posts succeeded prompt-run replies into the resolved room as `chatAgent`
  *   (else `@lore`), verifying room access at post time and seeding
  *   `chat_sessions` with the prompt job's exact `workspace` for `--resume`.
@@ -45,7 +45,7 @@ export class ChatPromptBridge implements ChatRoomPoster {
    * The built-in bot `daily-brief` runs as (#Q5704), registered by Plan:
    * named by handle, since Chat never imports Plan.
    */
-  public static readonly TRIAGE_BOT = "triage";
+  public static readonly TRIAGE_BOT = "triager";
 
   protected readonly registry = $inject(PromptRegistry);
   protected readonly posts = $inject(ChatRoomPosts);
@@ -85,7 +85,7 @@ export class ChatPromptBridge implements ChatRoomPoster {
       this.roomArgOptions(projectId, userId),
     );
 
-    // A `@triage` session (#Q5704), Chat on or off: the room is optional,
+    // A `@triager` session (#Q5704), Chat on or off: the room is optional,
     // and the reply is posted there only when one is given.
     this.registry.register({
       name: "daily-brief",

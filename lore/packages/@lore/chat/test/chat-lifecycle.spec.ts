@@ -85,7 +85,7 @@ describe("chat lifecycle", () => {
     await kit.alepha.inject(BotController).createBot.fetch(
       {
         params: { projectId: kit.projectId },
-        body: { handle: "jarvis", name: "Jarvis" },
+        body: { name: "Jarvis" },
       },
       { user: kit.owner },
     );
@@ -162,7 +162,7 @@ describe("chat lifecycle", () => {
     const beta = other.data.id;
     const create = (projectId: number, handle: string) =>
       agents.createBot.fetch(
-        { params: { projectId }, body: { handle, name: handle } },
+        { params: { projectId }, body: { name: handle } },
         { user: kit.owner },
       );
     await create(kit.projectId, "jarvis");

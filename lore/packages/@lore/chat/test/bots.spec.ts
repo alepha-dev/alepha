@@ -115,8 +115,7 @@ describe("bots", () => {
     agents: BotController,
     user: { id: string; roles: string[] },
     body: {
-      handle: string;
-      name?: string;
+      name: string;
       prePrompt?: string;
       model?: string;
       sprite?: string;
@@ -125,7 +124,7 @@ describe("bots", () => {
     agents.createBot.fetch(
       {
         params: { projectId: kit.projectId },
-        body: { name: "Jarvis", prePrompt: "Check things.", ...body },
+        body: { prePrompt: "Check things.", ...body },
       },
       { user },
     );
@@ -137,11 +136,11 @@ describe("bots", () => {
     const params = { projectId: kit.projectId };
 
     // A Member writes chat, and does not hold bot:manage.
-    expect(await status(create(agents, kit.member, { handle: "jarvis" }))).toBe(
+    expect(await status(create(agents, kit.member, { name: "Jarvis" }))).toBe(
       403,
     );
     const { data: jarvis } = await create(agents, kit.owner, {
-      handle: "Jarvis",
+      name: "Jarvis",
       model: "claude-haiku-5-5",
     });
     expect(jarvis).toMatchObject({
@@ -179,7 +178,7 @@ describe("bots", () => {
     expect(
       await status(
         agents.updateBot.fetch(
-          { params: { ...params, botId: jarvis.id }, body: { name: "J" } },
+          { params: { ...params, botId: jarvis.id }, body: { name: "Jay" } },
           { user: kit.member },
         ),
       ),
@@ -187,11 +186,12 @@ describe("bots", () => {
     const edited = await agents.updateBot.fetch(
       {
         params: { ...params, botId: jarvis.id },
-        body: { name: "J.A.R.V.I.S.", model: null },
+        body: { name: "Friday", model: null },
       },
       { user: kit.owner },
     );
-    expect(edited.data.name).toBe("J.A.R.V.I.S.");
+    // Its name is what a mention holds: renaming it renames its handle.
+    expect(edited.data).toMatchObject({ name: "Friday", handle: "friday" });
     expect(edited.data.model).toBeUndefined();
 
     expect(
@@ -218,27 +218,27 @@ describe("bots", () => {
     expect(LorePermissions.OWNER_TODAY).toContain("bot:manage");
   });
 
-  it("refuses a handle on its field: its shape, lore, a live agent's, a member's", async ({
+  it("refuses a name on its field: its shape, lore, a live agent's, a member's, in any case", async ({
     expect,
   }) => {
     const { agents } = await boot();
-    await create(agents, kit.owner, { handle: "jarvis" });
+    await create(agents, kit.owner, { name: "Jarvis" });
 
-    const refusal = async (handle: string) => {
-      const error = await create(agents, kit.owner, { handle }).catch(
-        (it) => it,
-      );
+    const refusal = async (name: string) => {
+      const error = await create(agents, kit.owner, { name }).catch((it) => it);
       expect(error).toBeInstanceOf(ValidationError);
       return (error as ValidationError).data.issues?.[0];
     };
 
-    expect((await refusal("J"))?.path).toBe("/handle");
-    expect((await refusal("no spaces"))?.path).toBe("/handle");
+    expect((await refusal("J_"))?.path).toBe("/name");
+    expect((await refusal("no spaces"))?.path).toBe("/name");
     await expect(
-      create(agents, kit.owner, { handle: "x".repeat(33) }),
+      create(agents, kit.owner, { name: "x".repeat(33) }),
     ).rejects.toThrow("32");
     expect((await refusal("lore"))?.message).toContain("built-in");
-    expect((await refusal("jarvis"))?.message).toContain("Another agent");
+    // A built-in or a taken name, written in another case, is the same name.
+    expect((await refusal("LoRe"))?.message).toContain("built-in");
+    expect((await refusal("JARVIS"))?.message).toContain("Another agent");
     expect(
       (await refusal(kit.member.username.toLowerCase()))?.message,
     ).toContain("member");
@@ -248,12 +248,12 @@ describe("bots", () => {
     expect,
   }) => {
     const { agents } = await boot();
-    const hashed = await create(agents, kit.owner, { handle: "jarvis" });
+    const hashed = await create(agents, kit.owner, { name: "Jarvis" });
     expect(hashed.data.sprite).toBe(BotSprites.fromSeed("jarvis"));
     expect(BotSprites.isGallery(hashed.data.sprite)).toBe(true);
 
     const picked = await create(agents, kit.owner, {
-      handle: "friday",
+      name: "Friday",
       sprite: "quack",
     });
     expect(picked.data.sprite).toBe("quack");
@@ -266,7 +266,7 @@ describe("bots", () => {
     // A built-in's sprite is not a project bot's to take, nor a made-up one.
     for (const sprite of ["lore", "dragon"]) {
       const issue = await refusal(
-        create(agents, kit.owner, { handle: `bot-${sprite}`, sprite }),
+        create(agents, kit.owner, { name: `bot-${sprite}`, sprite }),
       );
       expect(issue?.path).toBe("/sprite");
       expect(issue?.message).toContain(BotSprites.NAMES.join(", "));
@@ -284,7 +284,7 @@ describe("bots", () => {
       agents.updateBot.fetch(
         {
           params: { projectId: kit.projectId, botId: picked.data.id },
-          body: { sprite: "job" },
+          body: { sprite: "runner" },
         },
         { user: kit.owner },
       ),
@@ -298,7 +298,7 @@ describe("bots", () => {
     const { agents, rows } = await boot();
     const params = { projectId: kit.projectId };
     const { data: first } = await create(agents, kit.owner, {
-      handle: "jarvis",
+      name: "Jarvis",
     });
 
     await agents.deleteBot.fetch(
@@ -317,7 +317,7 @@ describe("bots", () => {
       ),
     ).toBe(404);
     const { data: second } = await create(agents, kit.owner, {
-      handle: "jarvis",
+      name: "Jarvis",
     });
     expect(second.id).not.toBe(first.id);
     const kept = (await rows.agents.findById(first.id, { force: true }))!;
@@ -331,7 +331,7 @@ describe("bots", () => {
   }) => {
     const { agents, messages, rooms, runner, rows, startedJobs } = await boot();
     const { data: jarvis } = await create(agents, kit.owner, {
-      handle: "jarvis",
+      name: "Jarvis",
     });
     const general = (
       await rooms.listChatRooms.fetch(
@@ -371,7 +371,7 @@ describe("bots", () => {
     await agents.updateBot.fetch(
       {
         params: { projectId: kit.projectId, botId: jarvis.id },
-        body: { name: "J.A.R.V.I.S." },
+        body: { name: "Edwin" },
       },
       { user: kit.owner },
     );
@@ -385,7 +385,7 @@ describe("bots", () => {
     );
     expect(page.data.items.find((it) => it.agent)).toMatchObject({
       agentId: jarvis.id,
-      agentName: "J.A.R.V.I.S.",
+      agentName: "Edwin",
     });
 
     // The room's members panel lists it beside the people, once, by the
@@ -398,7 +398,7 @@ describe("bots", () => {
       {
         handle: "jarvis",
         agentId: jarvis.id,
-        name: "J.A.R.V.I.S.",
+        name: "Edwin",
         sprite: BotSprites.fromSeed("jarvis"),
       },
     ]);
@@ -411,7 +411,7 @@ describe("bots", () => {
     await agents.createBot.fetch(
       {
         params: { projectId: elsewhere.data.id },
-        body: { handle: "friday", name: "Friday" },
+        body: { name: "Friday" },
       },
       { user: kit.owner },
     );
@@ -432,7 +432,7 @@ describe("bots", () => {
   }) => {
     const { agents } = await boot(false);
 
-    const error = await create(agents, kit.owner, { handle: "lore" }).catch(
+    const error = await create(agents, kit.owner, { name: "Lore" }).catch(
       (it) => it,
     );
     expect(error).toBeInstanceOf(ValidationError);
@@ -446,7 +446,7 @@ describe("bots", () => {
   }) => {
     const { agents, messages, rooms, runner, rows } = await boot(false);
     // Agents are still listed and edited without an engine.
-    await create(agents, kit.owner, { handle: "jarvis" });
+    await create(agents, kit.owner, { name: "Jarvis" });
     const listed = await agents.listBots.fetch(
       { params: { projectId: kit.projectId } },
       { user: kit.owner },

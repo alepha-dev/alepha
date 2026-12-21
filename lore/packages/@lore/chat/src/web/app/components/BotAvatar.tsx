@@ -25,7 +25,7 @@ export interface BotAvatarProps {
 
 /**
  * A bot's picture (#E170, #Q5811): its pixel sprite, for every bot, the
- * built-in `@lore` and `@job` included. A project bot draws the gallery
+ * built-in `@lore` and `@runner` included. A project bot draws the gallery
  * sprite it picked; a built-in its own. There is no uploaded picture.
  */
 const BotAvatar = (props: BotAvatarProps) => {

@@ -151,7 +151,6 @@ describe("memory_update MCP tool (#Q4897)", () => {
       {
         params: { projectId: w.projectId },
         body: {
-          handle: "jarvis",
           name: "Jarvis",
           prePrompt: "Be concise.",
           // Narrowed tools: `memory_update` stays available automatically.
@@ -163,7 +162,7 @@ describe("memory_update MCP tool (#Q4897)", () => {
     const friday = await w.alepha.inject(BotController).createBot.run(
       {
         params: { projectId: w.projectId },
-        body: { handle: "friday", name: "Friday", prePrompt: "Track bugs." },
+        body: { name: "Friday", prePrompt: "Track bugs." },
       },
       { user: w.owner },
     );

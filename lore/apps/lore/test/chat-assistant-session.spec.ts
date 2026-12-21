@@ -707,8 +707,7 @@ describe("assistant session metadata, overrides, and rich trace (#Q5417)", () =>
       {
         params: { projectId: w.projectId },
         body: {
-          name: "Triager",
-          handle: "triager",
+          name: "Concierge",
           prePrompt: "Triage incoming requests concisely.",
         },
       },
@@ -744,8 +743,8 @@ describe("assistant session metadata, overrides, and rich trace (#Q5417)", () =>
     );
 
     expect(sent.message.body).toBe("Summarize the open quests.");
-    expect(sent.answer?.agent).toBe("triager");
-    expect(sent.answer?.agentName).toBe("Triager");
+    expect(sent.answer?.agent).toBe("concierge");
+    expect(sent.answer?.agentName).toBe("Concierge");
     expect(sent.answer?.agentRun?.status).toBe("running");
     expect(sent.answer?.agentRun?.jobId).toBeTruthy();
     violations.expectNone();

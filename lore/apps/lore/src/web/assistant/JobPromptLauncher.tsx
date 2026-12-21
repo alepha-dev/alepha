@@ -10,7 +10,7 @@ import { Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import JobPromptLauncherCard from "./JobPromptLauncherCard.tsx";
-import { type AssistantAgent, JOB_AGENT_ID } from "./useAssistantAgents.ts";
+import { type AssistantAgent, RUNNER_AGENT_ID } from "./useAssistantAgents.ts";
 
 export interface JobPromptLauncherProps {
   projectId: number;
@@ -36,7 +36,7 @@ export interface JobPromptLauncherProps {
 const JobPromptLauncher = (props: JobPromptLauncherProps) => {
   const { tr } = useI18n();
   const { can } = useRank();
-  const botHandle = props.bot?.id ?? JOB_AGENT_ID;
+  const botHandle = props.bot?.id ?? RUNNER_AGENT_ID;
   const botName = props.bot?.name ?? tr("assistant.job.title");
   const api = useClient<PromptController>();
   const queries = useQueryClient();
@@ -115,7 +115,7 @@ const JobPromptLauncher = (props: JobPromptLauncherProps) => {
   const runnable = useMemo(
     () =>
       (promptsQuery.data?.items ?? []).filter(
-        (p) => can(p.permission) && (p.bot ?? JOB_AGENT_ID) === botHandle,
+        (p) => can(p.permission) && (p.bot ?? RUNNER_AGENT_ID) === botHandle,
       ),
     [promptsQuery.data?.items, can, botHandle],
   );

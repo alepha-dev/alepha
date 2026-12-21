@@ -174,8 +174,6 @@ describe("lore bot", () => {
     );
 
     const created = await lore.json("bot create", [
-      "--handle",
-      "jarvis",
       "--name",
       "Jarvis",
       "--pre-prompt",
@@ -186,7 +184,6 @@ describe("lore bot", () => {
       "hoot",
     ]);
     expect(created).toMatchObject({
-      handle: "jarvis",
       name: "Jarvis",
       model: "claude-haiku-5-5",
       sprite: "hoot",
@@ -194,21 +191,22 @@ describe("lore bot", () => {
     });
 
     const listed = await lore.json("bot list");
-    expect(listed.bots.map((it: { handle: string }) => it.handle)).toEqual([
-      "jarvis",
+    expect(listed.bots.map((it: { name: string }) => it.name)).toEqual([
+      "Jarvis",
     ]);
-    expect(await lore.run("bot get", ["jarvis"])).toContain("Checking means");
+    // A bot is named in any case (#Q5857).
+    expect(await lore.run("bot get", ["JARVIS"])).toContain("Checking means");
 
     const updated = await lore.json("bot update", [
       "jarvis",
-      "--new-handle",
-      "friday",
+      "--new-name",
+      "Friday",
       "--model",
       "",
       "--sprite",
       "pip",
     ]);
-    expect(updated).toMatchObject({ handle: "friday", sprite: "pip" });
+    expect(updated).toMatchObject({ name: "Friday", sprite: "pip" });
 
     // A sprite the gallery does not have is refused, with the list.
     const unknown = await lore.fail("bot update", [
@@ -220,12 +218,7 @@ describe("lore bot", () => {
     expect(unknown?.message).toContain("inky");
     expect(updated.model).toBeUndefined();
 
-    const refused = await lore.fail("bot create", [
-      "--handle",
-      "lore",
-      "--name",
-      "Two",
-    ]);
+    const refused = await lore.fail("bot create", ["--name", "Lore"]);
     // Reserved whether or not AI is on: this Lore has it off.
     expect(refused?.message).toContain("built-in");
 
@@ -249,12 +242,7 @@ describe("lore bot", () => {
     await createTestMemberByProjectId(ctx.alepha, project.id, member.id);
     const lore = await cliOf(member, project.slug);
 
-    const error = await lore.fail("bot create", [
-      "--handle",
-      "jarvis",
-      "--name",
-      "Jarvis",
-    ]);
+    const error = await lore.fail("bot create", ["--name", "Jarvis"]);
     expect(error).toBeDefined();
     expect((await lore.json("bot list")).bots).toEqual([]);
   });

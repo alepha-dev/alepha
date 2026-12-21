@@ -8,7 +8,7 @@ import {
 
 export interface BotSpriteProps {
   /**
-   * The sprite's name: a built-in's (`lore`, `job`, ...) or a gallery one's
+   * The sprite's name: a built-in's (`lore`, `runner`, ...) or a gallery one's
    * (`inky`). An unknown name draws the gallery's first.
    */
   sprite?: string;

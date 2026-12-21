@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 import { LoreCoreApi } from "../src/api/index.ts";
 
 /**
- * The built-in bot registry (#E240): `lore` and `job` pre-registered, the
+ * The built-in bot registry (#E240): `lore` and `runner` pre-registered, the
  * modules' own added at boot, every handle reserved, a prompt's bot resolved
  * to a job-mode bot, and a project's override read through the port Chat
  * fills.
@@ -37,17 +37,17 @@ describe("BuiltinBotRegistry", () => {
     await alepha.stop();
   });
 
-  it("pre-registers lore (interactive) and job (job-mode, needing prompts)", ({
+  it("pre-registers lore (interactive) and runner (job-mode, needing prompts)", ({
     expect,
   }) => {
-    expect(registry.handles()).toEqual(["lore", "job"]);
+    expect(registry.handles()).toEqual(["lore", "runner"]);
     expect(registry.get("lore")?.mode).toBe("interactive");
-    expect(registry.get("job")).toMatchObject({
+    expect(registry.get("runner")).toMatchObject({
       mode: "job",
-      sprite: "job",
+      sprite: "runner",
       needs: { capability: "prompts" },
     });
-    expect(registry.isJobBot("job")).toBe(true);
+    expect(registry.isJobBot("runner")).toBe(true);
     expect(registry.isJobBot("lore")).toBe(false);
   });
 
@@ -55,20 +55,20 @@ describe("BuiltinBotRegistry", () => {
     registry.register({
       handle: "reviewer",
       name: "Reviewer",
-      sprite: "review",
+      sprite: "reviewer",
       mode: "job",
     });
     expect(registry.handles()).toContain("reviewer");
     expect(registry.all().map((bot) => bot.handle)).toEqual([
       "lore",
-      "job",
+      "runner",
       "reviewer",
     ]);
     expect(() =>
       registry.register({
         handle: "reviewer",
         name: "Again",
-        sprite: "review",
+        sprite: "reviewer",
         mode: "job",
       }),
     ).toThrow(/twice/);
@@ -76,25 +76,25 @@ describe("BuiltinBotRegistry", () => {
       registry.register({
         handle: "Not A Handle",
         name: "Bad",
-        sprite: "job",
+        sprite: "runner",
         mode: "job",
       }),
     ).toThrow(/handle/);
   });
 
-  it("answers job for a prompt naming no bot, an unknown one or an interactive one", ({
+  it("answers runner for a prompt naming no bot, an unknown one or an interactive one", ({
     expect,
   }) => {
     registry.register({
       handle: "reviewer",
       name: "Reviewer",
-      sprite: "review",
+      sprite: "reviewer",
       mode: "job",
     });
     expect(registry.jobBotOf("reviewer")).toBe("reviewer");
-    expect(registry.jobBotOf(undefined)).toBe("job");
-    expect(registry.jobBotOf("nobody")).toBe("job");
-    expect(registry.jobBotOf("lore")).toBe("job");
+    expect(registry.jobBotOf(undefined)).toBe("runner");
+    expect(registry.jobBotOf("nobody")).toBe("runner");
+    expect(registry.jobBotOf("lore")).toBe("runner");
   });
 
   it("folds a project's override over the registry's playbook and tools", async ({
@@ -103,7 +103,7 @@ describe("BuiltinBotRegistry", () => {
     registry.register({
       handle: "reviewer",
       name: "Reviewer",
-      sprite: "review",
+      sprite: "reviewer",
       mode: "job",
       defaultPlaybook: "Review carefully.",
       defaultTools: ["quest_get"],

@@ -35,7 +35,6 @@ export class BotTools {
   };
 
   protected readonly botSchema = z.object({
-    handle: z.text(),
     name: z.text(),
     builtin: z.boolean(),
     mode: z.enum(BUILTIN_BOT_MODES).optional(),
@@ -59,7 +58,7 @@ export class BotTools {
 
   bot_list = $tool({
     description:
-      "List the project's bots: the built-ins (`lore` when AI is on; `job` and the other job-mode bots, which run prompts as agent jobs and are never mentioned, when the project has their capability; `overridden` when the project changed one) and the project's own, each with its handle, name, model (none means the instance default) and the tools it declares (none means every tool the member who mentions it may be offered). `enabled` is false when AI is off: no bot answers then. `tools` is every tool name a bot may declare.",
+      "List the project's bots: the built-ins (`Lore` when AI is on; `Runner` and the other job-mode bots, which run prompts as agent jobs and are never mentioned, when the project has their capability; `overridden` when the project changed one) and the project's own, each with its name (what a mention names, in any case), model (none means the instance default) and the tools it declares (none means every tool the member who mentions it may be offered). `enabled` is false when AI is off: no bot answers then. `tools` is every tool name a bot may declare.",
     title: "List bots",
     annotations: { readOnlyHint: true },
     schema: {
@@ -86,12 +85,12 @@ export class BotTools {
 
   bot_get = $tool({
     description:
-      "Read one of the project's bots by its handle, its pre-prompt (persona and playbook) included.",
+      "Read one of the project's bots by its name, in any case, its pre-prompt (persona and playbook) included.",
     title: "Read a bot",
     annotations: { readOnlyHint: true },
     schema: {
       params: z.object({
-        handle: z.string().describe("The bot's handle: `jarvis`."),
+        name: z.string().describe("The bot's name, in any case: `Jarvis`."),
         ...this.projectParams,
       }),
       result: this.botSchema,
@@ -105,13 +104,14 @@ export class BotTools {
   });
 
   bot_create = $tool({
-    description: `Create a bot in the project (needs bot:manage): a handle members mention (2 to 32 lowercase letters, digits or dashes, not \`lore\`, not a member's), a display name, its pre-prompt (Markdown: what it does and how it answers, added after Lore's own instructions; every chat reader can read it, so keep secrets out), optional host (Agent host slug or id; omit for the project default), optional agent_account (account name or id; omit for the project default), optional model id (omit for the agent's default), optional source (\`read\` for read-only repository access at ./src, or \`none\`; defaults to \`read\` when the project has a git repository, else \`none\`; never \`write\`), and optionally the tools it uses (\`tools\`; none means every tool the member may be offered). Optional sprite: the gallery sprite it is drawn with (${BotSprites.NAMES.join(", ")}); omit and one is picked from the handle.`,
+    description: `Create a bot in the project (needs bot:manage): its name, which members mention in any case (2 to 32 letters, digits or dashes: \`Jarvis\` is \`@Jarvis\` and \`@jarvis\`; not a built-in's, not a member's), its pre-prompt (Markdown: what it does and how it answers, added after Lore's own instructions; every chat reader can read it, so keep secrets out), optional host (Agent host slug or id; omit for the project default), optional agent_account (account name or id; omit for the project default), optional model id (omit for the agent's default), optional source (\`read\` for read-only repository access at ./src, or \`none\`; defaults to \`read\` when the project has a git repository, else \`none\`; never \`write\`), and optionally the tools it uses (\`tools\`; none means every tool the member may be offered). Optional sprite: the gallery sprite it is drawn with (${BotSprites.NAMES.join(", ")}); omit and one is picked from the name.`,
     title: "Create a bot",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: z.object({
-        handle: z.string().describe("What a message mentions: `jarvis`."),
-        name: z.string().describe("The display name: `Jarvis`."),
+        name: z
+          .string()
+          .describe("Its name, what a message mentions in any case: `Jarvis`."),
         pre_prompt: z
           .string()
           .describe("The persona and its playbook, in Markdown.")
@@ -141,7 +141,7 @@ export class BotTools {
         sprite: z
           .string()
           .describe(
-            "A gallery sprite's name; omit for one picked from the handle.",
+            "A gallery sprite's name; omit for one picked from the name.",
           )
           .optional(),
         ...this.projectParams,
@@ -157,7 +157,6 @@ export class BotTools {
         await this.controller.createBot({
           params: { projectId },
           body: {
-            handle: params.handle,
             name: params.name,
             prePrompt: params.pre_prompt ?? "",
             ...(params.host ? { host: params.host } : {}),
@@ -175,14 +174,18 @@ export class BotTools {
   });
 
   bot_update = $tool({
-    description: `Edit a bot by its handle (needs bot:manage): only the fields given change. A built-in (\`lore\`, \`job\`, ...) keeps its handle, name and sprite: editing it stores the project's override of its host, agent account, model, playbook (\`pre_prompt\`) and tools, which bot_reset deletes. \`new_handle\` renames what members mention; \`host\`, \`agent_account\`, or \`model\` set to an empty string goes back to the default; \`source\` is \`read\` or \`none\`; \`tools\` REPLACES the tools it declares, and an empty list goes back to every tool the member may be offered. \`sprite\` picks another gallery sprite (${BotSprites.NAMES.join(", ")}).`,
+    description: `Edit a bot by its name, in any case (needs bot:manage): only the fields given change. A built-in (\`Lore\`, \`Runner\`, ...) keeps its name and sprite: editing it stores the project's override of its host, agent account, model, playbook (\`pre_prompt\`) and tools, which bot_reset deletes. \`new_name\` renames it, and members then mention it by that name; \`host\`, \`agent_account\`, or \`model\` set to an empty string goes back to the default; \`source\` is \`read\` or \`none\`; \`tools\` REPLACES the tools it declares, and an empty list goes back to every tool the member may be offered. \`sprite\` picks another gallery sprite (${BotSprites.NAMES.join(", ")}).`,
     title: "Edit a bot",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: z.object({
-        handle: z.string().describe("The bot's current handle: `jarvis`."),
-        new_handle: z.string().describe("Its new handle.").optional(),
-        name: z.string().describe("Its new display name.").optional(),
+        name: z
+          .string()
+          .describe("The bot's current name, in any case: `Jarvis`."),
+        new_name: z
+          .string()
+          .describe("Its new name, what members then mention.")
+          .optional(),
         pre_prompt: z
           .string()
           .describe("Its new persona and playbook, in Markdown.")
@@ -225,8 +228,7 @@ export class BotTools {
         await this.controller.updateBot({
           params: { projectId, botId },
           body: {
-            ...(params.new_handle ? { handle: params.new_handle } : {}),
-            ...(params.name ? { name: params.name } : {}),
+            ...(params.new_name ? { name: params.new_name } : {}),
             ...(params.pre_prompt !== undefined
               ? { prePrompt: params.pre_prompt }
               : {}),
@@ -254,12 +256,12 @@ export class BotTools {
 
   bot_delete = $tool({
     description:
-      "Delete a bot by its handle (needs bot:manage). Its past answers keep showing with its name and sprite, and its handle is free for another bot. A built-in is never deleted: bot_reset puts it back to its defaults.",
+      "Delete a bot by its name, in any case (needs bot:manage). Its past answers keep showing with its name and sprite, and its name is free for another bot. A built-in is never deleted: bot_reset puts it back to its defaults.",
     title: "Delete a bot",
     annotations: { readOnlyHint: false, destructiveHint: true },
     schema: {
       params: z.object({
-        handle: z.string().describe("The bot's handle: `jarvis`."),
+        name: z.string().describe("The bot's name, in any case: `Jarvis`."),
         ...this.projectParams,
       }),
       result: z.object({ ok: z.boolean() }),
@@ -273,12 +275,12 @@ export class BotTools {
 
   bot_reset = $tool({
     description:
-      "Reset a built-in bot (`lore`, `job`, ...) to its defaults by its handle (needs bot:manage): the project's override of its host, agent account, model, playbook and tools is deleted. A project bot is refused.",
+      "Reset a built-in bot (`Lore`, `Runner`, ...) to its defaults by its name, in any case (needs bot:manage): the project's override of its host, agent account, model, playbook and tools is deleted. A project bot is refused.",
     title: "Reset a built-in bot",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: z.object({
-        handle: z.string().describe("The built-in's handle: `lore`."),
+        name: z.string().describe("The built-in's name, in any case: `Lore`."),
         ...this.projectParams,
       }),
       result: this.botSchema,
@@ -293,7 +295,6 @@ export class BotTools {
 
   protected toBot(bot: BotResource) {
     return {
-      handle: bot.handle,
       name: bot.name,
       builtin: bot.builtin,
       ...(bot.mode ? { mode: bot.mode } : {}),
@@ -311,11 +312,11 @@ export class BotTools {
   }
 
   /**
-   * A bot by its handle: a project's own, or a built-in the project lists
-   * (#E240), addressed by its handle.
+   * A bot by its name, in any case (#Q5857): a project's own, or a
+   * built-in the project lists (#E240).
    */
   protected async bot(params: {
-    handle: string;
+    name: string;
     project?: number;
     project_name?: string;
   }): Promise<{ projectId: number; botId: string }> {
@@ -323,12 +324,12 @@ export class BotTools {
       params.project,
       params.project_name,
     );
-    const wanted = params.handle.replace(/^@/, "").toLowerCase();
+    const wanted = params.name.replace(/^@/, "").toLowerCase();
     const page = await this.controller.listBots({ params: { projectId } });
     const bot = page.items.find((it) => it.handle === wanted);
     if (!bot) {
       throw new NotFoundError(
-        `No bot @${wanted} in this project: bot_list gives their handles.`,
+        `No bot @${wanted} in this project: bot_list gives their names.`,
       );
     }
     return { projectId, botId: bot.id };

@@ -158,7 +158,7 @@ describe("Job ask (#E245, #Q5764)", () => {
 
   const answerOf = async (roomId: string) => {
     const answers = await w.repos.chatMessages.findMany({
-      where: { roomId: { eq: roomId }, agent: { eq: "job" } },
+      where: { roomId: { eq: roomId }, agent: { eq: "runner" } },
       orderBy: [{ column: "id", direction: "asc" }],
     });
     return answers[0]!;
@@ -253,7 +253,7 @@ describe("Job ask (#E245, #Q5764)", () => {
     expect(reply?.body).toContain("Timestamp and commit");
     expect(reply?.authorId).toBe(w.owner.id);
     const resumed = messages.filter(
-      (it) => it.agent === "job" && it.agentRun?.jobId !== run.jobId,
+      (it) => it.agent === "runner" && it.agentRun?.jobId !== run.jobId,
     );
     expect(resumed.length).toBeGreaterThan(0);
 

@@ -15,7 +15,6 @@ import {
 import { useI18n } from "alepha/react/i18n";
 import {
   AtSign,
-  Bot,
   Cpu,
   FolderGit2,
   KeyRound,
@@ -34,7 +33,6 @@ export interface BotDialogAgentFormProps {
   hasRepo: boolean;
   form: { submit: () => Promise<unknown> } & Parameters<typeof useFormState>[0];
   input: Record<
-    | "handle"
     | "name"
     | "sprite"
     | "host"
@@ -50,11 +48,11 @@ export interface BotDialogAgentFormProps {
    */
   tools: string[];
   /**
-   * The handle being edited, none when creating.
+   * The name of the bot being edited, none when creating.
    */
   title: string | undefined;
   /**
-   * The built-in being edited (#E240): its handle and name are read-only,
+   * The built-in being edited (#E240): its name is read-only,
    * it shows its own sprite instead of the sprite picker, and a job-mode one
    * offers every agent (not only chat-capable ones) and no source, which
    * its prompts choose.
@@ -218,8 +216,8 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
                 input={props.input.sprite}
                 label={tr("chat.bots.form.sprite")}
                 fallback={
-                  typeof values.handle === "string" && values.handle.trim()
-                    ? BotSprites.fromSeed(values.handle.trim().toLowerCase())
+                  typeof values.name === "string" && values.name.trim()
+                    ? BotSprites.fromSeed(values.name.trim().toLowerCase())
                     : undefined
                 }
               />
@@ -229,24 +227,16 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
             className="flex min-w-0 flex-1 flex-col gap-4"
             data-testid="bot-identity-fields"
           >
-            <div data-testid="bot-handle">
-              <Control
-                input={props.input.handle}
-                label={tr("chat.bots.form.handle")}
-                description={
-                  props.builtin
-                    ? tr("chat.bots.form.builtinHandleHint")
-                    : tr("chat.bots.form.handleHint")
-                }
-                icon={AtSign}
-                disabled={!!props.builtin}
-              />
-            </div>
             <div data-testid="bot-name">
               <Control
                 input={props.input.name}
                 label={tr("chat.bots.form.name")}
-                icon={Bot}
+                description={
+                  props.builtin
+                    ? tr("chat.bots.form.builtinNameHint")
+                    : tr("chat.bots.form.nameHint")
+                }
+                icon={AtSign}
                 disabled={!!props.builtin}
               />
             </div>

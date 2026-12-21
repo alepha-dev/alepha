@@ -144,9 +144,8 @@ export default {
   "chat.bots.toolCount.other": "$1 outils",
   "chat.bots.form.createTitle": "Nouveau bot",
   "chat.bots.form.editTitle": "Modifier @$1",
-  "chat.bots.form.handle": "Identifiant",
-  "chat.bots.form.handleHint":
-    "Ce qu'un message mentionne : lettres minuscules, chiffres et tirets.",
+  "chat.bots.form.nameHint":
+    "Ce qu'un message mentionne, en majuscules ou minuscules : lettres, chiffres et tirets.",
   "chat.bots.form.name": "Nom",
   "chat.bots.form.sprite": "Sprite",
   "chat.bots.form.host": "Hôte d'agent",
@@ -180,7 +179,7 @@ export default {
   "chat.bots.saved": "Bot enregistré",
   "chat.bots.deleteTitle": "Supprimer @$1 ?",
   "chat.bots.deleteDescription":
-    "Ses réponses passées restent affichées avec son nom et son sprite, et son identifiant est libéré pour un autre bot.",
+    "Ses réponses passées restent affichées avec son nom et son sprite, et son nom est libéré pour un autre bot.",
   "chat.bots.deleteConfirm": "Supprimer le bot",
   "chat.bots.deleted": "Bot supprimé",
   "chat.bots.reset": "Rétablir les valeurs par défaut",
@@ -190,8 +189,8 @@ export default {
   "chat.bots.resetConfirm": "Rétablir",
   "chat.bots.resetDone": "Bot rétabli par défaut",
   "chat.bots.overridden": "modifié",
-  "chat.bots.form.builtinHandleHint":
-    "Un bot intégré garde son identifiant et son nom : changez plutôt comment il s'exécute ci-dessous.",
+  "chat.bots.form.builtinNameHint":
+    "Un bot intégré garde son nom : changez plutôt comment il s'exécute ci-dessous.",
   "chat.bots.filter.search": "Rechercher des bots...",
   "chat.bots.filter.kind": "Type",
   "chat.bots.filter.kind.builtin": "Intégré",

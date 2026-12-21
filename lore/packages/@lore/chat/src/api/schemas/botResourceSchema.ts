@@ -19,6 +19,9 @@ export const botResourceSchema = z.object({
    * The row's uuid, or the built-in's handle.
    */
   id: z.text(),
+  /**
+   * Its name in lowercase (#Q5857): what a mention matches, in any case.
+   */
   handle: z.text(),
   name: z.text(),
   builtin: z.boolean(),
@@ -100,11 +103,15 @@ export type BotResource = Infer<typeof botResourceSchema>;
  * What creates an agent, and (every field optional) edits one.
  */
 export const botBodySchema = z.object({
-  handle: z.text({ maxLength: 32 }),
-  name: z.text({ minLength: 1, maxLength: 60 }),
+  /**
+   * What a message mentions it by, in any case (#Q5857): `Jarvis` is
+   * `@Jarvis` and `@jarvis`. 2 to 32 letters, digits or dashes; its
+   * lowercase is the bot's `handle`, unique in the project.
+   */
+  name: z.text({ minLength: 2, maxLength: 32 }),
   /**
    * Its sprite, a name of the gallery (`BotSprites.NAMES`); omitted on
-   * create, one is picked from the handle. Any other name is refused.
+   * create, one is picked from the name. Any other name is refused.
    */
   sprite: z.text({ maxLength: 32 }).optional(),
   /**

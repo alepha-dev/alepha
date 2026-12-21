@@ -15,7 +15,7 @@ import { $entity, db } from "alepha/orm";
  *
  * **A row configuring a built-in** (`builtin` set, #E240), like a
  * `prompts` row configuring a built-in prompt: its handle is the
- * built-in's (`lore`, `job`, ...), created by the first edit of that
+ * built-in's (`lore`, `runner`, ...), created by the first edit of that
  * built-in and hard-deleted by "Reset to defaults". It holds only what the
  * project changed (host, account, model, source, playbook, tools); an empty
  * `prePrompt` or no `tools` keeps the registry's default. It is never a

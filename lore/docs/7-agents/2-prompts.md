@@ -4,7 +4,7 @@ A prompt is a ready-made instruction for a coding agent: "review this epic",
 "work on this quest", "triage the inbox". You can **copy** it, filled in for
 the item you picked, and paste it into your agent. When the project has an
 [Agent host](/lore/docs/agents-jobs), you can also **run** it there: Lore
-starts the agent on the host and streams its progress into a shared **`Job`**
+starts the agent on the host and streams its progress into a shared job
 session in **Agents** mode (`/<project>/agents/<sessionId>`).
 
 ## Turning Prompts on
@@ -71,13 +71,16 @@ prompt itself asks for (working a quest needs to update quests).
 | **Land**                       | nothing                              | read-write | stacks the landing branches onto `lore/land`, verifies once, fast-forwards main |
 
 **Review Epic** runs as the built-in
-[`@review` bot](/lore/docs/project-bots#built-in-bots), in its own sessions in
-**Agents** mode, so the work `@job` wrote is reviewed by another identity.
+[`@reviewer` bot](/lore/docs/project-bots#built-in-bots), in its own sessions in
+**Agents** mode, so the work `@worker` wrote is reviewed by another identity.
 **Triage feedback and errors**, **Weekly status** and **Daily brief** run as
-the built-in [`@triage` bot](/lore/docs/project-bots#built-in-bots) when the
-project has Plan on, and as `@job` otherwise. **Land** runs as the
+the built-in [`@triager` bot](/lore/docs/project-bots#built-in-bots) when the
+project has Plan on, and as `@runner` otherwise. **Land** runs as the
 built-in [`@lander` bot](/lore/docs/project-bots#built-in-bots) when the
-project has a connected repository. The others run as `@job`.
+project has a connected repository. **Work on quest**, **Work on epic**,
+**Work on feedback** and **Work on loose quests** run as the built-in
+[`@worker` bot](/lore/docs/project-bots#built-in-bots) when the project has
+Plan on. The others run as `@runner`.
 
 **Land** lands the project's landing branches: Lore starts it on the branch
 `lore/land` once a quest or an epic is landing. It stacks every landing
@@ -278,12 +281,12 @@ counts the jobs in flight (`1 job`, `2 jobs`, or `0 jobs` when idle) with a
 live running dot, and announces the job's name again when it ends. Clicking it
 opens an upward list of the project's jobs in flight and those that ended in
 the last 15 minutes, each with its host, its time and, while it runs, the last
-line of its transcript; a row opens its **`Job`** session in **Agents** mode
+line of its transcript; a row opens its job session in **Agents** mode
 (a CI job opens its run), in a new tab with a middle or Ctrl/Cmd click, where
 you can watch live tool steps and inline child CI cards, steer a
 running job with messages or files, or reply afterward to resume in the same
 workspace and branch. **Run again** in the session toolbar starts and opens the
-new **`Job`** session. See [Agent jobs](/lore/docs/agents-jobs).
+new job session. See [Agent jobs](/lore/docs/agents-jobs).
 
 A prompt that takes a **member** emails its final reply to that member when
 the run succeeds: **Weekly status** run every Monday lands in your mailbox.

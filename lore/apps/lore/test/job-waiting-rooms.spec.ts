@@ -17,7 +17,7 @@ const QUESTION = {
 
 /**
  * `JobSessionService.waitingRooms` (#Q5796): a room waits when its own
- * latest `agent = "job"` answer holds a question nobody decided, read in a
+ * latest job-mode bot answer holds a question nobody decided, read in a
  * fixed number of statements however many rooms are asked about.
  */
 describe("JobSessionService.waitingRooms (#Q5796)", () => {
@@ -53,7 +53,7 @@ describe("JobSessionService.waitingRooms (#Q5796)", () => {
   const answer = (
     roomId: string,
     pending?: { decided: boolean },
-    agent = "job",
+    agent = "runner",
   ) =>
     w.repos.chatMessages.create({
       id: nextId(),

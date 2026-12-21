@@ -112,7 +112,7 @@ describe("@lander built-in bot", () => {
       "Never fast-forward the default branch past a red check",
     );
 
-    // No repository: hidden, and the landing prompt runs as `@job`.
+    // No repository: hidden, and the landing prompt runs as `@runner`.
     expect(await listedBots()).not.toContain("lander");
     expect(await landingBot()).toBeUndefined();
 

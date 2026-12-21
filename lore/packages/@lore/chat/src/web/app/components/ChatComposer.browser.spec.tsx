@@ -93,7 +93,7 @@ describe("ChatComposer", () => {
 
     type(input, "hi @");
     expect(input.getAttribute("aria-expanded")).toBe("true");
-    expect(options()[0]).toBe("lore");
+    expect(options()[0]).toBe("Lore");
     expect(options()).toHaveLength(5);
 
     type(input, "hi @a");
@@ -104,13 +104,13 @@ describe("ChatComposer", () => {
     expect(options()).toEqual(["grace"]);
   });
 
-  it("lists a project's agent with its sprite and its name, and inserts its handle", async ({
+  it("lists a project's agent with its sprite and its name, and inserts its name (#Q5857)", async ({
     expect,
   }) => {
     const input = await mount();
 
     type(input, "@ja");
-    expect(options()).toEqual(["jarvis"]);
+    expect(options()).toEqual(["Jarvis"]);
     const option = screen.getByRole("option");
     expect(option.textContent).toContain("Jarvis");
     expect(option.querySelector("[data-testid='bot-sprite']")).toBeTruthy();
@@ -120,7 +120,7 @@ describe("ChatComposer", () => {
 
     type(input, "@ja");
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(input.value).toBe("@jarvis ");
+    expect(input.value).toBe("@Jarvis ");
   });
 
   it("moves with the arrows, inserts with Enter, and sends nothing while choosing", async ({

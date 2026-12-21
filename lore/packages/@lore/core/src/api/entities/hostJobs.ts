@@ -129,7 +129,7 @@ export const hostJobs = $entity({
      */
     promptHash: z.string().max(64).optional(),
     /**
-     * The built-in bot that ran it (#E240), by handle: `job`, or the
+     * The built-in bot that ran it (#E240), by handle: `runner`, or the
      * job-mode bot its prompt names (`BuiltinPrompt.bot`), or the
      * interactive bot a chat turn answers as. Null for a job no bot ran (a
      * check, a CI run) and every job before it existed.

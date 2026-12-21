@@ -17,6 +17,7 @@ import { ChevronsUpDown } from "lucide-react";
 
 import AssistantAgentPickerSelect from "./AssistantAgentPickerSelect.tsx";
 import type { AssistantAgent } from "./useAssistantAgents.ts";
+import { RUNNER_AGENT_ID } from "./useAssistantAgents.ts";
 
 export interface AssistantAgentPickerProps {
   agents: AssistantAgent[];
@@ -143,7 +144,7 @@ const AssistantAgentPicker = (props: AssistantAgentPickerProps) => {
                   key={agent.id}
                   value={agent.id}
                   data-testid={
-                    agent.id === "job"
+                    agent.id === RUNNER_AGENT_ID
                       ? "assistant-agent-job"
                       : "assistant-agent-job-bot"
                   }

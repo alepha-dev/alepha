@@ -14,13 +14,13 @@ import {
 } from "./assistantAgentChoice.ts";
 
 /**
- * Built-in `Job` bot id (#E236, #Q5597): the job-mode bot a prompt naming
+ * Built-in `Runner` bot id (#E236, #Q5597): the job-mode bot a prompt naming
  * none runs as, and the one offered while the bot list is not read yet.
  */
-export const JOB_AGENT_ID = "job";
+export const RUNNER_AGENT_ID = "runner";
 
 /**
- * A project bot (or a built-in job-mode bot, `Job` and the others the
+ * A project bot (or a built-in job-mode bot, `Runner` and the others the
  * server registers, #E240) the panel may talk to (#Q4827, #E236).
  */
 export interface AssistantAgent {
@@ -31,7 +31,7 @@ export interface AssistantAgent {
    */
   sprite?: string;
   /**
-   * A built-in's handle (`job`, ...), which `BotAvatar` draws by.
+   * A built-in's handle (`runner`, ...), which `BotAvatar` draws by.
    */
   builtin?: string;
   /**
@@ -42,14 +42,14 @@ export interface AssistantAgent {
 }
 
 /**
- * The built-in `Job` as offered before the bot list is read (#E240).
+ * The built-in `Runner` as offered before the bot list is read (#E240).
  */
-export const DEFAULT_JOB_AGENT: AssistantAgent = {
-  id: JOB_AGENT_ID,
-  name: "Job",
-  builtin: JOB_AGENT_ID,
+export const DEFAULT_RUNNER_AGENT: AssistantAgent = {
+  id: RUNNER_AGENT_ID,
+  name: "Runner",
+  builtin: RUNNER_AGENT_ID,
   mode: "job",
-  sprite: "job",
+  sprite: "runner",
 };
 
 export interface UseAssistantAgentsOptions {
@@ -153,7 +153,7 @@ export const useAssistantAgents = (
     ? []
     : listedJobAgents.length > 0
       ? listedJobAgents
-      : [DEFAULT_JOB_AGENT];
+      : [DEFAULT_RUNNER_AGENT];
   const pickedJobAgent = jobAgents.find((agent) => agent.id === rawPicked);
 
   let selected: AssistantAgent | undefined;
@@ -169,7 +169,7 @@ export const useAssistantAgents = (
     selected = agents.find((agent) => agent.id === rawPicked);
     effectiveAgentId =
       selected?.id ??
-      (loading && rawPicked !== JOB_AGENT_ID ? rawPicked : undefined);
+      (loading && rawPicked !== RUNNER_AGENT_ID ? rawPicked : undefined);
   }
 
   return {
@@ -193,4 +193,5 @@ export const isJobAgentId = (
   jobAgents: AssistantAgent[],
   id: string | undefined,
 ): boolean =>
-  !!id && (id === JOB_AGENT_ID || jobAgents.some((agent) => agent.id === id));
+  !!id &&
+  (id === RUNNER_AGENT_ID || jobAgents.some((agent) => agent.id === id));

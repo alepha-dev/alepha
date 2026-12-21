@@ -93,7 +93,7 @@ describe("bot engine (#Q4891)", () => {
     const { data: noRepoAgent } = await agents().createBot.fetch(
       {
         params: { projectId: w.projectId },
-        body: { handle: "norpo", name: "No Repo" },
+        body: { name: "norpo" },
       },
       { user: w.owner },
     );
@@ -106,7 +106,7 @@ describe("bot engine (#Q4891)", () => {
     const { data: withRepoAgent } = await agents().createBot.fetch(
       {
         params: { projectId: w.projectId },
-        body: { handle: "withrepo", name: "With Repo" },
+        body: { name: "withrepo" },
       },
       { user: w.owner },
     );
@@ -116,7 +116,7 @@ describe("bot engine (#Q4891)", () => {
     const { data: explicitNone } = await agents().createBot.fetch(
       {
         params: { projectId: w.projectId },
-        body: { handle: "loreonly", name: "Lore Only", source: "none" },
+        body: { name: "loreonly", source: "none" },
       },
       { user: w.owner },
     );
@@ -128,7 +128,6 @@ describe("bot engine (#Q4891)", () => {
         {
           params: { projectId: w.projectId },
           body: {
-            handle: "writer",
             name: "Writer",
             source: "write" as never,
           },
@@ -293,7 +292,6 @@ describe("bot engine (#Q4891)", () => {
       {
         params: { projectId: w.projectId },
         body: {
-          handle: "copi",
           name: "Copi",
           host: "agent-1",
           agentAccount: copilot.id,
@@ -367,7 +365,6 @@ describe("bot engine (#Q4891)", () => {
 
     const created = await w.mcp(token, "bot_create", {
       project: w.projectId,
-      handle: "sorter",
       name: "Sorter",
       host: "agent-1",
       agent_account: copilot.name,
@@ -377,7 +374,7 @@ describe("bot engine (#Q4891)", () => {
     const createdText = created.result?.content?.[0]?.text ?? "";
     const parsed = JSON.parse(createdText);
     expect(parsed).toMatchObject({
-      handle: "sorter",
+      name: "Sorter",
       host: "agent-1",
       host_id: w.hostId,
       agent_account: "copilot-main",
@@ -389,7 +386,7 @@ describe("bot engine (#Q4891)", () => {
     // Clear host, account and model back to defaults via empty strings.
     const updated = await w.mcp(token, "bot_update", {
       project: w.projectId,
-      handle: "sorter",
+      name: "sorter",
       host: "",
       agent_account: "",
       model: "",

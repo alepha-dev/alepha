@@ -69,12 +69,12 @@ export const chatRooms = $entity({
     /**
      * When the owner pinned this personal agent session in Agents mode
      * (#Q5590). Only ever set on personal rooms (`personalOf`) or `Job`
-     * session rooms (`agent: "job"`).
+     * session rooms (`agent: "runner"`).
      */
     pinnedAt: z.datetime().optional(),
     /**
      * Linked `host_jobs.id` for a project-shared `Job` Agent Session room
-     * (`personalOf: null`, `agent: "job"`, #E236, #Q5597). Soft reference
+     * (`personalOf: null`, `agent: "runner"`, #E236, #Q5597). Soft reference
      * (no foreign key), updated to the latest job when the session is resumed.
      */
     hostJobId: z.uuid().optional(),

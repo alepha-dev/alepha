@@ -22,7 +22,7 @@ import {
  * Inline child `kind: "ci"` step cards API & sidebar isolation (#E236, #Q5599):
  * - `CiRunController.listChildCiRuns` returns child CI runs (`parentJobId` set)
  *   enriched with jobs, ordered chronologically.
- * - `kind: "ci"` host jobs are excluded from `listAssistantConversations(agentId: "job")`.
+ * - `kind: "ci"` host jobs are excluded from `listAssistantConversations(agentId: "runner")`.
  */
 describe("Child CI runs for Job Agent Sessions (#E236, #Q5599)", () => {
   let w: AutomationWorld;
@@ -175,11 +175,11 @@ describe("Child CI runs for Job Agent Sessions (#E236, #Q5599)", () => {
       projectId: w.projectId,
       name: `job-${ciHostJob.id}`,
       private: true,
-      agent: "job",
+      agent: "runner",
       hostJobId: ciHostJob.id,
     });
     const jobConvs = await assistant.listAssistantConversations.run(
-      { params: { projectId: w.projectId }, query: { agentId: "job" } },
+      { params: { projectId: w.projectId }, query: { agentId: "runner" } },
       { user: w.owner },
     );
     expect(jobConvs.items.map((c) => c.hostJobId)).toEqual([parentJobId]);

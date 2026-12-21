@@ -35,7 +35,6 @@ const BotDialogEditForm = (props: BotDialogEditFormProps) => {
     schema: botBodySchema.partial(),
     params: { projectId: props.projectId, botId: props.agent.id },
     initialValues: {
-      handle: props.agent.handle,
       name: props.agent.name,
       prePrompt: props.agent.prePrompt ?? "",
       ...(builtin ? {} : { sprite: props.agent.sprite }),
@@ -55,7 +54,7 @@ const BotDialogEditForm = (props: BotDialogEditFormProps) => {
       hasRepo={hasRepo}
       form={form}
       input={form.input}
-      title={props.agent.handle}
+      title={props.agent.name}
       {...(builtin ? { builtin } : {})}
       tools={props.tools}
       onClose={props.onClose}

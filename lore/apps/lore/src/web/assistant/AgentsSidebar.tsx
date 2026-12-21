@@ -49,7 +49,11 @@ import {
   readSessionGroupOpenState,
   writeSessionGroupOpenState,
 } from "./groupAgentSessions.ts";
-import { DEFAULT_JOB_AGENT, isJobAgentId } from "./useAssistantAgents.ts";
+import {
+  DEFAULT_RUNNER_AGENT,
+  isJobAgentId,
+  RUNNER_AGENT_ID,
+} from "./useAssistantAgents.ts";
 
 interface AssistantConversationsPage {
   items: AgentSessionListItem[];
@@ -87,7 +91,7 @@ const AgentsSidebar = () => {
     ? []
     : runtime?.jobAgents?.length
       ? runtime.jobAgents
-      : [DEFAULT_JOB_AGENT];
+      : [DEFAULT_RUNNER_AGENT];
   const isJobSelected = isJobAgentId(jobAgents, selectedAgent?.id);
   const canRename = !isJobSelected || canInProject(project, "machine:update");
   const selectableBotCount =
@@ -921,7 +925,8 @@ const AgentsSidebar = () => {
                     conversation.status === "running"
                       ? "Running"
                       : conversation.status === "paused"
-                        ? conversation.agent === "job"
+                        ? conversation.jobStatus ||
+                          conversation.agent === RUNNER_AGENT_ID
                           ? "Waiting on a person"
                           : "Waiting for confirmation"
                         : isJobFailed

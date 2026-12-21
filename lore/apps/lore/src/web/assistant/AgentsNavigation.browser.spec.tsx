@@ -391,13 +391,13 @@ describe("AgentsNavigation (#Q5667)", () => {
             query?: { agentId?: string };
           }) => ({
             items:
-              args.query?.agentId === "job"
+              args.query?.agentId === "runner"
                 ? [
                     {
                       id: ROOM_JOB,
                       title: "Nightly Job",
                       updatedAt: now,
-                      agent: "job",
+                      agent: "runner",
                       status: "idle",
                       warm: false,
                       pinned: false,
@@ -442,9 +442,9 @@ describe("AgentsNavigation (#Q5667)", () => {
           }) => {
             if (
               args.query?.roomId === ROOM_JOB ||
-              args.query?.agentId === "job"
+              args.query?.agentId === "runner"
             ) {
-              return makeSession("Nightly Job", "job");
+              return makeSession("Nightly Job", "runner");
             }
             return makeSession("Session Alpha", "lore");
           },

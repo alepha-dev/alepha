@@ -28,9 +28,9 @@ import {
  * per-project overrides (created by the first edit, reset by deleting
  * them, never deleted), a prompt routed to the job-mode bot it names, the
  * bot stamped on its job and its key, and that bot owning the job's
- * project-shared session room, listed and unread-excluded like `job`'s.
+ * project-shared session room, listed and unread-excluded like `runner`'s.
  *
- * `reviewer` and its prompt are registered by the spec itself: the bots a
+ * `auditor` and its prompt are registered by the spec itself: the bots a
  * later module ships are not this quest's.
  */
 describe("built-in bots", () => {
@@ -73,28 +73,28 @@ describe("built-in bots", () => {
       w.owner,
     );
     w.alepha.inject(BuiltinBotRegistry).register({
-      handle: "reviewer",
-      name: "Reviewer",
-      sprite: "review",
+      handle: "auditor",
+      name: "Auditor",
+      sprite: "reviewer",
       mode: "job",
       needs: { capability: "prompts" },
     });
     w.alepha.inject(BuiltinBotRegistry).register({
       handle: "chat-only",
       name: "Chat only",
-      sprite: "job",
+      sprite: "runner",
       mode: "job",
       needs: { capability: "chat", option: "no-such-option" },
     });
     w.alepha.inject(PromptRegistry).register({
       name: "review-something",
       title: "Review something",
-      description: "A prompt the reviewer runs.",
+      description: "A prompt the auditor runs.",
       args: [],
       source: "none",
       permission: "machine:read",
       text: "Review what changed in {{project}}.",
-      bot: "reviewer",
+      bot: "auditor",
       oneShot: true,
     });
   });
@@ -114,27 +114,27 @@ describe("built-in bots", () => {
     );
     const builtins = page.items.filter((it) => it.builtin);
     expect(builtins.map((it) => it.handle)).toEqual(
-      expect.arrayContaining(["job", "reviewer"]),
+      expect.arrayContaining(["runner", "auditor"]),
     );
     // Its `needs` (an option the project lacks) keeps it out.
     expect(builtins.some((it) => it.handle === "chat-only")).toBe(false);
-    expect(builtins.find((it) => it.handle === "reviewer")).toMatchObject({
-      id: "reviewer",
+    expect(builtins.find((it) => it.handle === "auditor")).toMatchObject({
+      id: "auditor",
       mode: "job",
-      sprite: "review",
+      sprite: "reviewer",
       overridden: false,
     });
-    expect(builtins.find((it) => it.handle === "job")).toMatchObject({
+    expect(builtins.find((it) => it.handle === "runner")).toMatchObject({
       mode: "job",
-      sprite: "job",
+      sprite: "runner",
     });
 
-    for (const handle of ["reviewer", "chat-only", "job", "lore"]) {
+    for (const handle of ["auditor", "chat-only", "runner", "lore"]) {
       await expect(
         bots().createBot.run(
           {
             params: { projectId: w.projectId },
-            body: { handle, name: "Mine", prePrompt: "" },
+            body: { name: handle, prePrompt: "" },
           },
           { user: w.owner },
         ),
@@ -147,7 +147,7 @@ describe("built-in bots", () => {
   }) => {
     const edited = await bots().updateBot.run(
       {
-        params: { projectId: w.projectId, botId: "reviewer" },
+        params: { projectId: w.projectId, botId: "auditor" },
         body: {
           agentAccount: "Work Claude",
           model: overrideModel,
@@ -158,8 +158,8 @@ describe("built-in bots", () => {
       { user: w.owner },
     );
     expect(edited).toMatchObject({
-      id: "reviewer",
-      handle: "reviewer",
+      id: "auditor",
+      handle: "auditor",
       builtin: true,
       overridden: true,
       agentAccountName: "Work Claude",
@@ -168,31 +168,31 @@ describe("built-in bots", () => {
       tools: ["quest_get"],
     });
     const read = await bots().getBot.run(
-      { params: { projectId: w.projectId, botId: "reviewer" } },
+      { params: { projectId: w.projectId, botId: "auditor" } },
       { user: w.owner },
     );
     expect(read.prePrompt).toBe("Be terse.");
 
-    // The override row is no project bot: the list keeps one `reviewer`.
+    // The override row is no project bot: the list keeps one `auditor`.
     const page = await bots().listBots.run(
       { params: { projectId: w.projectId } },
       { user: w.owner },
     );
-    expect(page.items.filter((it) => it.handle === "reviewer")).toHaveLength(1);
+    expect(page.items.filter((it) => it.handle === "auditor")).toHaveLength(1);
 
     await expect(
       bots().updateBot.run(
         {
-          params: { projectId: w.projectId, botId: "reviewer" },
-          body: { handle: "critic" },
+          params: { projectId: w.projectId, botId: "auditor" },
+          body: { name: "Critic" },
         },
         { user: w.owner },
       ),
-    ).rejects.toThrow(/handle stays/);
+    ).rejects.toThrow(/name stays/);
     await expect(
       bots().updateBot.run(
         {
-          params: { projectId: w.projectId, botId: "reviewer" },
+          params: { projectId: w.projectId, botId: "auditor" },
           body: { name: "Critic" },
         },
         { user: w.owner },
@@ -200,13 +200,13 @@ describe("built-in bots", () => {
     ).rejects.toThrow(/name stays/);
     await expect(
       bots().deleteBot.run(
-        { params: { projectId: w.projectId, botId: "reviewer" } },
+        { params: { projectId: w.projectId, botId: "auditor" } },
         { user: w.owner },
       ),
     ).rejects.toThrow(/cannot be deleted/);
 
     const reset = await bots().resetBot.run(
-      { params: { projectId: w.projectId, botId: "reviewer" } },
+      { params: { projectId: w.projectId, botId: "auditor" } },
       { user: w.owner },
     );
     expect(reset.overridden).toBe(false);
@@ -215,7 +215,7 @@ describe("built-in bots", () => {
     expect(
       await w.alepha
         .inject(BuiltinBotRegistry)
-        .overrideOf(w.projectId, "reviewer"),
+        .overrideOf(w.projectId, "auditor"),
     ).toBeUndefined();
   });
 
@@ -223,7 +223,7 @@ describe("built-in bots", () => {
     const mine = await bots().createBot.run(
       {
         params: { projectId: w.projectId },
-        body: { handle: "jarvis", name: "Jarvis", prePrompt: "" },
+        body: { name: "Jarvis", prePrompt: "" },
       },
       { user: w.owner },
     );
@@ -241,14 +241,14 @@ describe("built-in bots", () => {
     await expect(
       bots().updateBot.run(
         {
-          params: { projectId: w.projectId, botId: "job" },
+          params: { projectId: w.projectId, botId: "runner" },
           body: { host: "no-such-host" },
         },
         { user: w.owner },
       ),
     ).rejects.toThrow();
     const job = await bots().getBot.run(
-      { params: { projectId: w.projectId, botId: "job" } },
+      { params: { projectId: w.projectId, botId: "runner" } },
       { user: w.owner },
     );
     expect(job.overridden).toBe(false);
@@ -276,7 +276,7 @@ describe("built-in bots", () => {
   }) => {
     await bots().updateBot.run(
       {
-        params: { projectId: w.projectId, botId: "reviewer" },
+        params: { projectId: w.projectId, botId: "auditor" },
         body: { model: overrideModel, prePrompt: "Check every file." },
       },
       { user: w.owner },
@@ -287,7 +287,7 @@ describe("built-in bots", () => {
       { user: w.owner },
     );
     expect(listed.items.find((it) => it.name === "review-something")?.bot).toBe(
-      "reviewer",
+      "auditor",
     );
 
     const run = await prompts.runPrompt.run(
@@ -298,7 +298,7 @@ describe("built-in bots", () => {
       { user: w.owner },
     );
     const job = await w.repos.jobs.getById(run.jobId!);
-    expect(job.bot).toBe("reviewer");
+    expect(job.bot).toBe("auditor");
     expect(job.input.model).toBe(overrideModel);
     expect(job.input.prompt).toContain(
       "<persona-and-playbook>\nCheck every file.\n</persona-and-playbook>",
@@ -309,21 +309,21 @@ describe("built-in bots", () => {
     const key = await w.alepha
       .inject(JobKeyService)
       ["rows"].findOne({ where: { jobId: { eq: job.id } } });
-    expect(key?.bot).toBe("reviewer");
+    expect(key?.bot).toBe("auditor");
 
     // The room is the bot's, listed under it alone, never as a Chat room.
     const room = await w.repos.chatRooms.getById(run.roomId!);
-    expect(room.agent).toBe("reviewer");
+    expect(room.agent).toBe("auditor");
     expect(room.personalOf).toBeFalsy();
     const assistant = w.alepha.inject(ChatAssistantController);
     const mine = await assistant.listAssistantConversations.run(
-      { params: { projectId: w.projectId }, query: { agentId: "reviewer" } },
+      { params: { projectId: w.projectId }, query: { agentId: "auditor" } },
       { user: w.owner },
     );
     expect(mine.items.map((it) => it.id)).toEqual([room.id]);
-    expect(mine.items[0]?.agent).toBe("reviewer");
+    expect(mine.items[0]?.agent).toBe("auditor");
     const jobs = await assistant.listAssistantConversations.run(
-      { params: { projectId: w.projectId }, query: { agentId: "job" } },
+      { params: { projectId: w.projectId }, query: { agentId: "runner" } },
       { user: w.owner },
     );
     expect(jobs.items.some((it) => it.id === room.id)).toBe(false);
@@ -331,12 +331,12 @@ describe("built-in bots", () => {
       { params: { projectId: w.projectId }, query: { roomId: room.id } },
       { user: w.owner },
     );
-    expect(session.agent).toBe("reviewer");
+    expect(session.agent).toBe("auditor");
     const fresh = await assistant.getAssistantSession.run(
-      { params: { projectId: w.projectId }, query: { agentId: "reviewer" } },
+      { params: { projectId: w.projectId }, query: { agentId: "auditor" } },
       { user: w.owner },
     );
-    expect(fresh.agent).toBe("reviewer");
+    expect(fresh.agent).toBe("auditor");
 
     const chatRooms = await w.alepha
       .inject(ChatRoomController)
@@ -364,7 +364,7 @@ describe("built-in bots", () => {
   }) => {
     await bots().updateBot.run(
       {
-        params: { projectId: w.projectId, botId: "reviewer" },
+        params: { projectId: w.projectId, botId: "auditor" },
         body: { model: overrideModel },
       },
       { user: w.owner },
@@ -378,10 +378,10 @@ describe("built-in bots", () => {
     );
     const job = await w.repos.jobs.getById(run.jobId!);
     expect(job.input.model).toBe(bodyModel);
-    expect(job.bot).toBe("reviewer");
+    expect(job.bot).toBe("auditor");
   });
 
-  it("runs a custom prompt and free text as job", async ({ expect }) => {
+  it("runs a custom prompt and free text as runner", async ({ expect }) => {
     const prompts = w.alepha.inject(PromptController);
     await prompts.createPrompt.run(
       {
@@ -401,12 +401,12 @@ describe("built-in bots", () => {
       { user: w.owner },
     );
     const job = await w.repos.jobs.getById(run.jobId!);
-    expect(job.bot).toBe("job");
-    expect((await w.repos.chatRooms.getById(run.roomId!)).agent).toBe("job");
+    expect(job.bot).toBe("runner");
+    expect((await w.repos.chatRooms.getById(run.roomId!)).agent).toBe("runner");
 
     const free = await w.alepha
       .inject(AgentRunService)
       .run(w.projectId, w.owner, { text: "Say hello." });
-    expect((await w.repos.jobs.getById(free.jobId)).bot).toBe("job");
+    expect((await w.repos.jobs.getById(free.jobId)).bot).toBe("runner");
   });
 });

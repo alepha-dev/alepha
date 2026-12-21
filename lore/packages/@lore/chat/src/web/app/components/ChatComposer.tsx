@@ -216,7 +216,9 @@ const ChatComposer = (props: ChatComposerProps) => {
         mentions={{
           label: tr("chat.composer.mentions"),
           candidates: props.candidates.map((candidate) => ({
-            handle: candidate.handle,
+            // A bot is written by its name (#Q5857), `@Lander`: a mention
+            // matches in any case.
+            handle: candidate.agent ? candidate.label : candidate.handle,
             label: candidate.label,
             first: !!candidate.agent,
             ...(candidate.agent
@@ -235,7 +237,9 @@ const ChatComposer = (props: ChatComposerProps) => {
           handles:
             props.mentionHandles ?? props.candidates.map((it) => it.handle),
           hint: (option) =>
-            props.candidates.find((it) => it.handle === option.handle)?.builtin
+            props.candidates.find(
+              (it) => it.handle === option.handle.toLowerCase(),
+            )?.builtin
               ? tr("chat.composer.agentHint")
               : undefined,
         }}

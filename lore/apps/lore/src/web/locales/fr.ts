@@ -26,7 +26,7 @@ export default {
   "assistant.quote.remove": "Retirer la citation",
   "assistant.openInAgents": "Ouvrir dans Agents",
   "assistant.newSession": "Nouvelle session",
-  "assistant.job.title": "Job",
+  "assistant.job.title": "Runner",
   "assistant.job.newSession": "Lancer un prompt",
   "assistant.job.launcherSubtitle":
     "Lancez un prompt autonome dans une session Job en direct.",

@@ -566,7 +566,7 @@ export const LoreCoreApi = $module({
     ChatRoomPosts,
     ChatSkillDirectory,
     JobSessions,
-    // The built-in bots (#E240): `lore`, `job` and the modules' own, and
+    // The built-in bots (#E240): `lore`, `runner` and the modules' own, and
     // the port their per-project overrides are read through.
     BuiltinBotRegistry,
     // Prompts (#E174): the built-ins Plan registers. The engine is
