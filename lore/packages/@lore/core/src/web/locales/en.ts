@@ -1764,8 +1764,6 @@ export default {
   "machine.metrics.load.15": "15 min",
   "machine.metrics.cpus": "$1 CPUs",
   "machine.metrics.used": "$1 of $2",
-  "machine.metrics.retention":
-    "Minute buckets are kept 48 hours, hourly 30 days, daily 400 days.",
   "machine.metrics.mean": "avg $1",
   "machine.chart.title.cpu": "CPU",
   "machine.chart.title.memory": "Memory",

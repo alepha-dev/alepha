@@ -101,9 +101,6 @@ const MachineMetrics = () => {
             });
           }}
         />
-        <span className="text-muted-foreground text-xs">
-          {tr("machine.metrics.retention")}
-        </span>
       </div>
       <AccountPage variant="form" className="max-w-6xl gap-4">
         <Card>
