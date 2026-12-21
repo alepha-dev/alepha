@@ -10,6 +10,9 @@ General ▸ Capabilities**, the project has a Lore Git repository (see
 machine is attached to the project with runners enabled (see
 [Machines](/lore/docs/project-hosts)).
 
+For the whole flow of a project on Lore (checks, builds, deploys and
+releases), start from [A project on Lore, end to end](/lore/docs/build-end-to-end).
+
 ## The project's checks: `lore.json`
 
 A project tells Lore how it installs and verifies its code in `lore.json`, at
