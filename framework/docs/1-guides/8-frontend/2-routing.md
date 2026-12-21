@@ -155,6 +155,29 @@ head: (props) => ({
 
 `useHead()` updates the head from a component. It takes the same fields, SEO fields included (`description`, `image`, `url`), and only adds or updates tags.
 
+#### Unread count on the tab
+
+`useTabBadge(count, options?)` shows a count on the browser tab while the component is mounted: the title reads `(3) Inbox` (`99+` past 99) and a dot is drawn over the favicon. It is applied in the browser only, when the head is written to the document, so it survives navigations, `afterPages` hooks and `useHead()` title changes, and never reaches the server-rendered HTML or `og:title`. A count of `0` or `undefined` shows nothing.
+
+```tsx
+import { useTabBadge } from "alepha/react/head";
+
+interface UnreadBadgeProps {
+  count: number;
+}
+
+const UnreadBadge = (props: UnreadBadgeProps) => {
+  useTabBadge(props.count, { faviconMode: "count" });
+  return null;
+};
+```
+
+- `faviconMode`: `"dot"` (the default), `"count"` to draw the number, or `"none"` for the title alone.
+- `color` sets the badge's colour, `formatTitle(title, count)` the badged title.
+- The favicon is drawn over the icon the browser would show: the first `<link rel="icon">` whose `media` matches (a dark or light icon), else one without `media`. It is redrawn when the colour scheme changes, and the original icons come back when the count returns to zero. Without a canvas, or when the icon cannot be loaded, the icons stay as they are and only the title changes.
+- Each component calling the hook is an owner of its own, and the most recent one is shown. `enabled: false` registers nothing, so a component that opts out never hides another's badge.
+- `BrowserHeadProvider.setTabBadge(count, owner?)` and `clearTabBadge(owner?)` do the same outside React.
+
 #### Canonical URLs
 
 Every page gets a `<link rel="canonical">`, plus `og:url` and `twitter:url`, without declaring anything. Set `PUBLIC_URL` and they are built from it and the page's matched route path:

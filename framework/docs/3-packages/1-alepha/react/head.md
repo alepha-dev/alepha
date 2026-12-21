@@ -27,6 +27,7 @@ HTML head element management.
 ### React Hooks
 
 - [`useHead`](/docs/reference-react-hooks-usehead) - Read and update the document head (title, meta, …) from a component.
+- [`useTabBadge`](/docs/reference-react-hooks-usetabbadge) - Show an unread count on the browser tab while the component is mounted.
 
 ### Providers
 
