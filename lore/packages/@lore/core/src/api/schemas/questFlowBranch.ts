@@ -44,7 +44,8 @@ export const questFlowBranchOf = (
 /**
  * The one branch of a run that works several quests, or one it files
  * (#Q5816): `b/<first 8 characters of the job id>`, for the prompts that
- * opt in (`work-loose-quests`, `work-feedback`, `dependency-update`). Each
+ * opt in (`work-loose-quests`, `work-feedback`, `dependency-update`,
+ * `write-use-case-spec`). Each
  * quest the run accepts records it, and the Lander lands them from there.
  */
 export const batchBranchOf = (jobId: string): string =>
@@ -56,7 +57,7 @@ export const isBatchBranch = (branch?: string): boolean =>
 
 /**
  * The local branch any other write job on no single quest or epic starts on
- * (#Q5776, e.g. `plan-requirements` before it switches to `u/<n>`). Bay
+ * (#Q5776). Bay
  * makes its worktree there, and it is never pushed.
  */
 export const scratchBranchOf = (jobName: string): string =>

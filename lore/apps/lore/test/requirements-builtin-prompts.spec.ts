@@ -285,9 +285,18 @@ describe("Requirements built-in prompts", () => {
     expect(text).toContain("number 1");
 
     const spec = await render("write-use-case-spec", { useCase: "1" });
-    expect(spec).toContain("Bay-prepared job worktree");
-    expect(spec).toContain("do not create a nested worktree");
-    expect(spec).toContain("switch to branch `u/1`");
+    // It files its quest and works on the run's b/<job>, a branch the
+    // Lander discovers, never a u/<n> nothing lands (#Q5789).
+    expect(spec).toContain("file the run's quest");
+    expect(spec).toContain("`accept: true`");
+    expect(spec).toContain("the branch the run is on (`b/<job>`");
+    expect(spec).toContain("`quest_complete` the quest");
+    expect(spec).not.toContain("u/1");
+    const specPrompt = await prompts.getPrompt.run(
+      { params: { projectId: ctx.projectId, name: "write-use-case-spec" } },
+      { user: { id: ctx.owner, roles: ["user"] } as never },
+    );
+    expect(specPrompt.branch).toBe("batch");
     expect(spec).toContain("tagged `@U1`");
     // It signs in with the fixture, never an account of its own (#Q4602).
     expect(spec).toContain(

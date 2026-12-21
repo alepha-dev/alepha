@@ -125,9 +125,12 @@ export class RequirementsPrompts {
       name: "write-use-case-spec",
       title: "Write the end-to-end spec",
       description:
-        "Write one end-to-end test per criterion of a use case into a pull request, and record the spec on it.",
+        "Write one end-to-end test per criterion of a use case onto the run's branch (b/<job>), and record the spec on it.",
       args: [{ name: "useCase", type: "useCase", accepts: playable }],
       source: "write",
+      // The spec's quest is filed inside the run: one `b/<job>` the
+      // Lander discovers, never `u/<n>` (#Q5789).
+      branch: "batch",
       permission: "usecase:write",
       needs,
       text: writeUseCaseSpecPromptText,
