@@ -3,7 +3,9 @@ import {
   MarkdownEditor as UiMarkdownEditor,
   type MarkdownEditorProps as UiMarkdownEditorProps,
 } from "@alepha/ui/markdown-editor";
-import { useMemo, useRef } from "react";
+import { startCompletion } from "@codemirror/autocomplete";
+import type { EditorView } from "@codemirror/view";
+import { useEffect, useMemo, useRef } from "react";
 
 import type { WikiLinkSuggestion } from "../element/wikiLinkSuggestion.ts";
 import { createMentionCompletion } from "./mentionCompletion.ts";
@@ -46,6 +48,22 @@ const LoreMarkdownEditor = (props: LoreMarkdownEditorProps) => {
       ? [...loreSources, ...(props.completionSources ?? [])]
       : props.completionSources;
 
+  // A query typed before its list arrived (`[[#Q` right after the focus that
+  // starts loading it, #Q4817) was matched against nothing, and CodeMirror
+  // asks again only on the next keystroke: once the lists change, ask now,
+  // so the picker opens over the query already there (#Q5833). Each kind's
+  // list arrives on its own, so a picker already open over the first one is
+  // asked again too. Only while the cursor sits in a query.
+  const viewRef = useRef<EditorView | null>(null);
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view?.hasFocus) return;
+    const head = view.state.selection.main.head;
+    const before = view.state.sliceDoc(Math.max(0, head - 200), head);
+    if (!/(\[\[#[^\]\n]+|@[\w.-]*)$/.test(before)) return;
+    startCompletion(view);
+  }, [props.wikiLinkSuggestions, props.mentionSuggestions]);
+
   const {
     wikiLinkSuggestions: _wikiLinkSuggestions,
     mentionSuggestions: _mentionSuggestions,
@@ -56,6 +74,10 @@ const LoreMarkdownEditor = (props: LoreMarkdownEditorProps) => {
     <UiMarkdownEditor
       {...rest}
       completionSources={completionSources}
+      onViewReady={(view) => {
+        viewRef.current = view;
+        props.onViewReady?.(view);
+      }}
       editClassName={cn("lore-md-edit", props.editClassName)}
       viewClassName={cn("lore-md-view", props.viewClassName)}
     />
