@@ -253,15 +253,28 @@ describe("AgentsSidebar (#Q5590)", () => {
     expect(screen.queryByText("Yesterday paused")).toBeNull();
 
     // Every header is a full-width rounded button with a hover fill and a
-    // focus ring, Pinned and the date groups alike (#Q5802).
+    // focus ring, Pinned and the date groups alike (#Q5802): `@alepha/ui`'s
+    // Button, with its press nudge (#Q5845).
     for (const key of ["pinned", "today", "yesterday", "older"]) {
       const header = screen.getByTestId(`agents-group-toggle-${key}`);
       expect(header.tagName).toBe("BUTTON");
+      expect(header.getAttribute("data-slot")).toBe("button");
       expect(header.className).toContain("w-full");
       expect(header.className).toContain("rounded-md");
       expect(header.className).toContain("hover:bg-hover");
-      expect(header.className).toContain("focus-visible:ring-2");
+      expect(header.className).toContain("focus-visible:ring-3");
+      expect(header.className).toContain(
+        "active:not-aria-[haspopup]:translate-y-px",
+      );
     }
+    // An open group's header keeps a gap above its first session (#Q5845).
+    const gap = (key: string) =>
+      screen
+        .getByTestId(`agents-group-toggle-${key}`)
+        .className.includes("mb-1");
+    expect(gap("pinned")).toBe(true);
+    expect(gap("today")).toBe(true);
+    expect(gap("yesterday")).toBe(false);
     // An open group leaves room before the next header; a closed one stays
     // compact.
     const spacing = (key: string) => {
