@@ -144,8 +144,15 @@ describe("ProjectStatusBarController", () => {
     ctx.lander.registerQuestFlowBranchDiscoverer(async (projectId) =>
       projectId === project.id
         ? [
-            { kind: "epic", number: 4, branch: "e/4", title: "Status bar" },
-            { kind: "quest", number: 12, branch: "q/12", title: "Fix links" },
+            {
+              branch: "e/4",
+              quests: [{ shortId: 40, title: "Bar" }],
+              epic: { number: 4, title: "Status bar" },
+            },
+            {
+              branch: "q/12",
+              quests: [{ shortId: 12, title: "Fix links" }],
+            },
           ]
         : [],
     );
@@ -162,8 +169,15 @@ describe("ProjectStatusBarController", () => {
     const withoutPrompts = await read();
     expect(withoutPrompts.landing).toEqual({
       branches: [
-        { kind: "epic", number: 4, branch: "e/4", title: "Status bar" },
-        { kind: "quest", number: 12, branch: "q/12", title: "Fix links" },
+        {
+          branch: "e/4",
+          quests: [{ shortId: 40, title: "Bar" }],
+          epic: { number: 4, title: "Status bar" },
+        },
+        {
+          branch: "q/12",
+          quests: [{ shortId: 12, title: "Fix links" }],
+        },
       ],
       canLand: false,
     });

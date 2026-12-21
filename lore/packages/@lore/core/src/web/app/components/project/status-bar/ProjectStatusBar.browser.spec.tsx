@@ -130,8 +130,22 @@ describe("ProjectStatusBar", () => {
     apiState.payload = {
       landing: {
         branches: [
-          { kind: "epic", number: 4, branch: "e/4", title: "Status bar" },
-          { kind: "quest", number: 12, branch: "q/12", title: "Fix links" },
+          {
+            branch: "e/4",
+            quests: [{ shortId: 40, title: "Bar" }],
+            epic: { number: 4, title: "Status bar" },
+          },
+          {
+            branch: "q/12",
+            quests: [{ shortId: 12, title: "Fix links" }],
+          },
+          {
+            branch: "b/28ae8ade",
+            quests: [
+              { shortId: 21, title: "First of the run" },
+              { shortId: 22, title: "Second of the run" },
+            ],
+          },
         ],
         canLand: true,
       },
@@ -191,7 +205,7 @@ describe("ProjectStatusBar", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("status-bar-landing").textContent).toContain(
-        "2 to land",
+        "3 to land",
       );
     });
     expect(screen.getByTestId("status-bar-quota").textContent).toContain("42%");
@@ -228,6 +242,14 @@ describe("ProjectStatusBar", () => {
         .querySelector("a")
         ?.getAttribute("href"),
     ).toBe("/acme/quests/12");
+    // A run's branch holding several quests links each of them (#Q5815).
+    expect(
+      [
+        ...screen
+          .getByTestId("status-bar-landing-b/28ae8ade")
+          .querySelectorAll("a"),
+      ].map((it) => it.getAttribute("href")),
+    ).toEqual(["/acme/quests/21", "/acme/quests/22"]);
     fireEvent.click(screen.getByTestId("status-bar-landing-now"));
     await waitFor(() => {
       expect(apiState.landNowCalls).toBe(1);
@@ -267,7 +289,7 @@ describe("ProjectStatusBar", () => {
     apiState.payload = {
       landing: {
         branches: [
-          { kind: "quest", number: 9, branch: "q/9", title: "Small fix" },
+          { branch: "q/9", quests: [{ shortId: 9, title: "Small fix" }] },
         ],
         job: {
           id: "00000000-0000-0000-0000-000000000009",
@@ -317,7 +339,7 @@ describe("ProjectStatusBar", () => {
     apiState.payload = {
       landing: {
         branches: [
-          { kind: "quest", number: 3, branch: "q/3", title: "Land me" },
+          { branch: "q/3", quests: [{ shortId: 3, title: "Land me" }] },
         ],
         canLand: false,
       },

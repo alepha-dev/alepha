@@ -8,6 +8,7 @@ import {
 } from "@lore/core/api";
 import {
   formatReference,
+  isRecordableQuestBranch,
   type Project,
   REVIEW_POLICY_DEFAULT,
 } from "@lore/core/schemas";
@@ -379,7 +380,14 @@ export class QuestLifecycleService {
     const stamp = await this.jobStamp.callerAgent();
     quest.agentJobId = stamp.jobId;
     quest.agentName = stamp.agent;
-    if (stamp.jobId) quest.workedByJobId = stamp.jobId;
+    if (stamp.jobId) {
+      quest.workedByJobId = stamp.jobId;
+      // Where its commits will be (#Q5815): the job's branch, or none when
+      // the job's branch is never a landing source.
+      quest.branch = isRecordableQuestBranch(stamp.branch)
+        ? stamp.branch
+        : undefined;
+    }
     if (quest.shelvedAt) {
       quest.shelvedAt = undefined;
       quest.shelvedBy = undefined;

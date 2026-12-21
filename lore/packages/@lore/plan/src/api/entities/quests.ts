@@ -325,6 +325,16 @@ export const quests = $entity({
      * which job did. No foreign key, as for `agentJobId`.
      */
     workedByJobId: z.uuid().optional(),
+    /**
+     * The branch the quest was worked on (#Q5815, epic #E247): the source
+     * branch of the agent job whose key last accepted it (`e/<n>`, `q/<id>`,
+     * a run's `b/<job>`), so the Lander groups landing quests by where their
+     * commits are rather than by a name it infers. A member's accept leaves
+     * it alone; a later job's accept overwrites it, and clears it when that
+     * job's branch is never a landing source (`scratch/*`, `lore/land`).
+     * Absent: the Lander falls back to the Quest Flow name.
+     */
+    branch: z.string().max(200).optional(),
     completedBy: db.ref(z.uuid().optional(), () => users.cols.id, {
       onDelete: "set null",
     }),

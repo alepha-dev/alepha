@@ -8,7 +8,8 @@ import { LANDING_ROUNDS, LANDING_WATCH_MINUTES } from "./landingRule.ts";
 /**
  * `land` (#Q5100, epic #E211; `land-pull-requests` until #Q5776; Quest Flow
  * only since #E246): one run lands one project's waiting branches. It stacks
- * the `e/<n>` and `q/<id>` branches onto the latest base on `lore/land`,
+ * the landing branches (`e/<n>`, `q/<id>`, or whatever branch a quest was
+ * recorded on, #Q5815) onto the latest base on `lore/land`,
  * skips the ones too hard to land, verifies the stack once and fast-forwards
  * the base branch. The completion of the quests is the server's push hook:
  * the run completes nothing.
@@ -32,7 +33,7 @@ export const landPromptTextFor = (context: {
       ? `- Push \`${QuestLandingService.LANDING_BRANCH}\` with \`--force-with-lease\` so remote GitHub Actions Verify runs on it, watch the run to completion (e.g. \`gh run list --branch ${QuestLandingService.LANDING_BRANCH} --limit 1\` and \`gh run watch <id>\`, or inspect failures with \`gh run view <id> --log-failed\`, at most ${LANDING_WATCH_MINUTES} minutes per round); if no remote CI workflow triggers, run \`alepha verify\` (or the verification command in AGENTS.md / CLAUDE.md).`
       : `- Run \`alepha verify\` when available (or the project's equivalent full verification suite named in AGENTS.md / CLAUDE.md) on \`${QuestLandingService.LANDING_BRANCH}\`.`;
   const baseCheck = `- Before fixing a red, check whether it is the base branch's by reproducing the failing step on the base branch. If the base fails the same check, the fault is the base's: file its fix as a quest that is ready to be taken (\`quest_create\`, no \`draft\`, priority high), naming this landing batch, its last objective "once the check is green on the base, comment on the held landing quests that the base is fixed so Lore runs the batch again". Then end the run without touching the base branch: the branches stay \`landing\`, and a later landing run takes them again once the base is fixed.`;
-  return `Land the \`landing\` branches of the Lore project "{{project}}" (Quest Flow, no pull request): stack the branches listed under "The batch" below (or all \`landing\` epics \`e/<n>\` and loose quests \`q/<id>\`) onto the latest base branch on \`${QuestLandingService.LANDING_BRANCH}\`, verify the stacked batch once, and fast-forward the base branch once green.
+  return `Land the \`landing\` branches of the Lore project "{{project}}" (Quest Flow, no pull request): stack the branches listed under "The batch" below (each a branch and the \`landing\` quests worked on it: an epic's \`e/<n>\`, a loose quest's \`q/<id>\`, or a run's branch holding several quests) onto the latest base branch on \`${QuestLandingService.LANDING_BRANCH}\`, verify the stacked batch once, and fast-forward the base branch once green.
 
 ## The branch
 
@@ -43,7 +44,7 @@ export const landPromptTextFor = (context: {
 
 ## Stacking the batch
 
-1. Take the sources in the order listed (epics \`e/<n>\` and loose quests \`q/<id>\`, or any batch branches provided below). For each, put its commits onto \`${QuestLandingService.LANDING_BRANCH}\` (\`git fetch origin <branch>\`, then cherry-pick its commits onto \`${QuestLandingService.LANDING_BRANCH}\`), keeping one commit per quest as the source had them.
+1. Take the sources in the order listed: each is a branch and the quests worked on it, whatever the branch's name. For each, put its commits onto \`${QuestLandingService.LANDING_BRANCH}\` (\`git fetch origin <branch>\`, then cherry-pick its commits onto \`${QuestLandingService.LANDING_BRANCH}\`), keeping one commit per quest as the source had them.
    A loose quest whose \`q/<id>\` the remote does not have was pushed to another branch: read the commits recorded on it with \`quest_get\`, fetch every branch (\`git fetch origin\`), and cherry-pick each recorded commit the base branch lacks. With no recorded commit the remote holds, skip it as below, naming the missing branch.
 2. Resolve a conflict with the whole batch in view: two sources touching the same lines are often the same fix twice, or one built on the other.
 3. Push \`${QuestLandingService.LANDING_BRANCH}\` with \`--force-with-lease\` if remote CI needs it, and verify the stacked batch once.
@@ -67,14 +68,14 @@ Then land the rest. If every source is skipped, do not touch the base branch and
 ## Merging and finishing
 
 1. Once \`${QuestLandingService.LANDING_BRANCH}\` is green, fast-forward the base branch to \`${QuestLandingService.LANDING_BRANCH}\` and push the base branch (never create a merge commit).
-2. Delete the landed source branches (\`e/<n>\`, \`q/<id>\`) on the remote and delete \`${QuestLandingService.LANDING_BRANCH}\`.
+2. Delete the landed source branches (\`e/<n>\`, \`q/<id>\`, or any other branch listed) on the remote and delete \`${QuestLandingService.LANDING_BRANCH}\`.
 3. Do not call \`quest_mark_landed\` (refused to agent jobs): pushing the base branch automatically records the commits and completes the landed quests and epics.
 4. If ${LANDING_ROUNDS} rounds leave a check red, do not push the base branch; say which check failed and what you tried.
 
 ## Then report in your reply
 
 - **Result**: whether the base branch was fast-forwarded and verified green, with the new HEAD SHA.
-- **Landed**, one line per source: its branch (\`e/<n>\` / \`q/<id>\`) and its quests.
+- **Landed**, one line per source: its branch and its quests.
 - **Skipped**, one line per source: its branch and why. Omit the line when none was.
 
 ${foundWorkRule}`;

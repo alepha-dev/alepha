@@ -906,11 +906,20 @@ export class PlanPrompts {
       "",
       "Sources, in order:",
       "",
-      ...branches.map((item, i) =>
-        item.kind === "epic"
-          ? `${i + 1}. ${formatReference("epic", item.number)} "${item.title}", branch \`${item.branch}\`.`
-          : `${i + 1}. ${formatReference("quest", item.shortId)} "${item.title}", branch \`${item.branch}\`.`,
-      ),
+      // Each source is its branch and its quests, whatever the branch's
+      // name (#Q5815): one commit per quest, in this order.
+      ...branches.map((item, i) => {
+        const epic = item.epic
+          ? `, epic ${formatReference("epic", item.epic.number)} "${item.epic.title}"`
+          : "";
+        const quests = item.quests
+          .map(
+            (quest) =>
+              `${formatReference("quest", quest.shortId)} "${quest.title}"`,
+          )
+          .join(", ");
+        return `${i + 1}. Branch \`${item.branch}\`${epic}: ${quests}.`;
+      }),
     ];
     return {
       prompt: [AgentJobs.PREAMBLE_MARKER, "", context.text, "", ...lines].join(

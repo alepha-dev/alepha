@@ -47,3 +47,11 @@ export const scratchBranchOf = (jobName: string): string =>
 /** Whether `branch` is a job's local start branch, never pushed. */
 export const isScratchBranch = (branch?: string): boolean =>
   !!branch?.startsWith("scratch/");
+
+/**
+ * Whether a job's branch may be recorded as the branch a quest was worked
+ * on (#Q5815): never a job's scratch start branch, which is never pushed,
+ * nor the landing job's `lore/land`, which is never a source.
+ */
+export const isRecordableQuestBranch = (branch?: string): branch is string =>
+  !!branch && !isScratchBranch(branch) && branch !== "lore/land";

@@ -106,14 +106,17 @@ export class QuestResourceMapper {
           total: objectives.length,
         },
         totalTimeSpent,
-        ...(quest.epicId == null
-          ? {
-              branch: questFlowBranchOf({
-                kind: "quest",
-                shortId: quest.shortId,
-              }),
-            }
-          : {}),
+        // The branch a job recorded (#Q5815), else a loose quest's own.
+        ...(quest.branch
+          ? { branch: quest.branch }
+          : quest.epicId == null
+            ? {
+                branch: questFlowBranchOf({
+                  kind: "quest",
+                  shortId: quest.shortId,
+                }),
+              }
+            : {}),
       },
     };
   }

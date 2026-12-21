@@ -433,11 +433,17 @@ Lore lands work by branch, with no pull request. An epic is worked on its
 branch `e/<n>`, one commit per quest; a loose quest on its branch `q/<id>`.
 Nobody merges by hand and no job pushes to the default branch.
 
+A quest a job accepts keeps the branch that job works on, shown under
+**Branch** on the quest: that is where Lore looks for its commits. A quest no
+job accepted is looked for on its epic's `e/<n>`, or its own `q/<id>`.
+
 1. **Completing** a quest whose branch holds commits the default branch lacks
    makes it **Landing** (see [Epics](/lore/docs/plan-epics#the-statuses)).
 2. **Waiting.** Lore waits **five minutes** after the last quest went landing,
    or the last write job ended, so the work of several jobs ending close
-   together lands in one run. Each new one starts the five minutes again.
+   together lands in one run. Each new one starts the five minutes again. A
+   branch a job is still working on waits for that job to end, so a run
+   pushing one quest after another is never landed half-way.
 3. **Landing.** Lore starts the built-in **Land** job. It stacks every landing
    branch onto the latest default branch on the branch `lore/land`, runs the
    project's checks once on the whole stack, fixes what goes red, and

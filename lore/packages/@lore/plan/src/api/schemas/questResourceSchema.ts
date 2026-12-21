@@ -58,8 +58,9 @@ const questMetadataSchema = z.object({
    */
   live: z.array(questLiveCopySchema).optional(),
   /**
-   * Canonical Quest Flow branch (`q/<shortId>` for a loose quest; absent on
-   * epic quests which share `e/<epicNumber>` on their epic).
+   * The quest's branch: the one a job recorded when it accepted it (#Q5815),
+   * else the canonical Quest Flow branch (`q/<shortId>` for a loose quest;
+   * absent on epic quests which share `e/<epicNumber>` on their epic).
    */
   branch: z.string().optional(),
 });

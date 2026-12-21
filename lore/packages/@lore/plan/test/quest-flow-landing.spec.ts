@@ -117,18 +117,15 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
     const discovered = await landing.discoverLandingBranches(project.id);
     expect(discovered).toEqual([
       {
-        kind: "epic",
-        id: epic.id,
-        number: epic.number,
         branch: `e/${epic.number}`,
-        title: "Landing Epic",
+        quests: [
+          { shortId: epicQuest.shortId, title: "Epic child landing quest" },
+        ],
+        epic: { number: epic.number, title: "Landing Epic" },
       },
       {
-        kind: "quest",
-        id: loose.id,
-        shortId: loose.shortId,
         branch: `q/${loose.shortId}`,
-        title: "Loose landing quest",
+        quests: [{ shortId: loose.shortId, title: "Loose landing quest" }],
       },
     ]);
 
@@ -453,6 +450,192 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
       "Never end your turn while a verification or a CI run is still running",
     );
   });
+  it("groups landing quests by their recorded branch, falls back to e/<n> and q/<id>, and waits for the job still working a branch (#Q5815)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha);
+    const owner = ownerToken(project);
+    const quests = alepha.inject(QuestController);
+    const epics = alepha.inject(EpicController);
+    const repos = alepha.inject(WorkTestEntities);
+    const landing = alepha.inject(QuestLandingService);
+    const gitBranches = alepha.inject(GitBranchRegistry);
+    const jobs = alepha.inject(LandingJobRows).jobs;
+    const prepare = alepha.inject(PromptRegistry).get("land")?.prepare;
+
+    const at = (minute: number) =>
+      new Date(Date.UTC(2026, 11, 21, 10, minute)).toISOString();
+    const landingQuest = async (
+      title: string,
+      minute: number,
+      fields: { branch?: string; epicId?: number } = {},
+    ) => {
+      const quest = await quests.createQuest(
+        {
+          body: {
+            projectId: project.id,
+            title,
+            area: "general",
+            priority: "medium",
+            ...(fields.epicId ? { epicId: fields.epicId } : {}),
+          },
+        },
+        { user: owner },
+      );
+      await repos.quests.updateById(quest.id, {
+        acceptedAt: at(minute),
+        completedAt: at(minute),
+        landingAt: at(minute),
+        ...(fields.branch ? { branch: fields.branch } : {}),
+      });
+      return quest;
+    };
+
+    const epic = await epics.createEpic(
+      { params: { projectId: project.id }, body: { title: "An epic" } },
+      { user: owner },
+    );
+    await epics.setEpicStatus(
+      { params: { id: epic.id }, body: { status: "ready" } },
+      { user: owner },
+    );
+    // One run's branch holds two quests, the second completed first; an
+    // epic's quest recorded its e/<n>; a loose quest recorded nothing.
+    const second = await landingQuest("Second of the run", 5, {
+      branch: "b/28ae8ade",
+    });
+    const first = await landingQuest("First of the run", 1, {
+      branch: "b/28ae8ade",
+    });
+    const epicQuest = await landingQuest("Of the epic", 2, {
+      branch: `e/${epic.number}`,
+      epicId: epic.id,
+    });
+    const bare = await landingQuest("Recorded nothing", 3);
+
+    // The epic is not landing yet: its quest waits for it.
+    expect(
+      (await landing.discoverLandingBranches(project.id)).map(
+        (it) => it.branch,
+      ),
+    ).toEqual(["b/28ae8ade", `q/${bare.shortId}`]);
+
+    await repos.epics.updateById(epic.id, { status: "landing" });
+    expect(await landing.discoverLandingBranches(project.id)).toEqual([
+      {
+        branch: `e/${epic.number}`,
+        quests: [{ shortId: epicQuest.shortId, title: "Of the epic" }],
+        epic: { number: epic.number, title: "An epic" },
+      },
+      {
+        branch: "b/28ae8ade",
+        // In the order they were completed, not created.
+        quests: [
+          { shortId: first.shortId, title: "First of the run" },
+          { shortId: second.shortId, title: "Second of the run" },
+        ],
+      },
+      {
+        branch: `q/${bare.shortId}`,
+        quests: [{ shortId: bare.shortId, title: "Recorded nothing" }],
+      },
+    ]);
+
+    // The land prompt lists each source as its branch and its quests.
+    const plan = await prepare!({
+      projectId: project.id,
+      startedBy: owner.id,
+      text: "Land the batch.",
+      items: [],
+      options: {},
+      source: { mode: "write" },
+    } as never);
+    expect(plan.prompt).toContain(
+      `Branch \`b/28ae8ade\`: #Q${first.shortId} "First of the run", #Q${second.shortId} "Second of the run".`,
+    );
+    expect(plan.prompt).toContain(
+      `Branch \`e/${epic.number}\`, epic #E${epic.number} "An epic": #Q${epicQuest.shortId} "Of the epic".`,
+    );
+
+    // A write job still working the run's branch holds it back until it
+    // ends; a read job on it, or the landing job, holds nothing.
+    const running = await jobs.create({
+      projectId: project.id,
+      kind: "agent",
+      status: "running",
+      prompt: "work-loose-quests",
+      input: {
+        agent: "claude",
+        timeoutSeconds: 600,
+        source: { mode: "write", branch: "b/28ae8ade" },
+      },
+      queuedAt: at(0),
+    });
+    await jobs.create({
+      projectId: project.id,
+      kind: "agent",
+      status: "running",
+      prompt: "land",
+      input: {
+        agent: "claude",
+        timeoutSeconds: 600,
+        source: { mode: "write", branch: "lore/land" },
+      },
+      queuedAt: at(0),
+    });
+    await jobs.create({
+      projectId: project.id,
+      kind: "agent",
+      status: "queued",
+      prompt: "review-epic",
+      input: {
+        agent: "claude",
+        timeoutSeconds: 600,
+        source: { mode: "read", branch: `e/${epic.number}` },
+      },
+      queuedAt: at(0),
+    });
+    expect(
+      (await landing.discoverLandingBranches(project.id)).map(
+        (it) => it.branch,
+      ),
+    ).toEqual([`e/${epic.number}`, `q/${bare.shortId}`]);
+    await jobs.updateById(running.id, { status: "succeeded" });
+    expect(
+      (await landing.discoverLandingBranches(project.id)).map(
+        (it) => it.branch,
+      ),
+    ).toEqual([`e/${epic.number}`, "b/28ae8ade", `q/${bare.shortId}`]);
+
+    // landsOnComplete asks the recorded branch first, then the name.
+    await repos.projects.updateById(project.id, { repositoryProvider: "lore" });
+    const asked: string[] = [];
+    gitBranches.register(async (_projectId, branch) => {
+      asked.push(branch);
+      return branch === "b/28ae8ade";
+    });
+    const row = await repos.quests.findById(first.id);
+    expect(await landing.landsOnComplete(row!, null, null)).toBe(true);
+    expect(asked).toEqual(["b/28ae8ade"]);
+    asked.length = 0;
+    const bareRow = await repos.quests.findById(bare.id);
+    expect(await landing.landsOnComplete(bareRow!, null, null)).toBe(false);
+    expect(asked).toEqual([`q/${bare.shortId}`]);
+
+    // Its commits reaching main land the run's branch like any other.
+    await alepha.inject(CommitReferenceRegistry).landed({
+      projectId: project.id,
+      commitSha: "e".repeat(40),
+      branch: "main",
+      numbers: [first.shortId, second.shortId],
+    });
+    expect(
+      (await landing.discoverLandingBranches(project.id)).map(
+        (it) => it.branch,
+      ),
+    ).toEqual([`e/${epic.number}`, `q/${bare.shortId}`]);
+  });
+
   it("tells each pushed branch's Verify and Landed from the landing state: waiting, verifying, failed, landed (#Q5792)", async ({
     expect,
   }) => {
