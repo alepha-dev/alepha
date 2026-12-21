@@ -76,6 +76,12 @@ export interface JobChildCardContext {
    */
   branch?: string;
   /**
+   * The session's workspace, when known: its Bay workspace name
+   * (`chat-<id>`) or an absolute root. A step's path under it is the same
+   * file as the path relative to it.
+   */
+  workspace?: string;
+  /**
    * The number of the quest the job works (its subject, or the quest its key
    * is pinned to), when it works one.
    */

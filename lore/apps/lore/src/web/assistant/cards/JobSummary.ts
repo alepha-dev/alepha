@@ -33,8 +33,25 @@ export interface JobSummaryProduced {
  * Counts what a job session produced (#E245, #Q5809), from the steps its
  * cards already read: files it edited, commits it made and the branches it
  * pushed, Lore items it changed, and its last test run. Nothing is fetched.
+ * The steps given are one job's ({@link JobSummary.stepsOfJob}).
  */
 export class JobSummary {
+  /**
+   * The steps of one job of the session (#Q5826): a resumed session holds
+   * every run's steps, and the card's stats are one job's. A step names its
+   * job by `jobId`; one that names none is kept only while the session has
+   * a single job, where it can belong to no other.
+   */
+  public static stepsOfJob(
+    steps: ReadonlyArray<JobChildCardStep>,
+    jobId: string,
+    jobCount: number,
+  ): JobChildCardStep[] {
+    return steps.filter((step) =>
+      step.jobId ? step.jobId === jobId : jobCount <= 1,
+    );
+  }
+
   public static produced(
     steps: ReadonlyArray<JobChildCardStep>,
     jobBranch?: string,
@@ -75,7 +92,17 @@ export class JobSummary {
         };
       }
     }
-    const lore = [...JobLoreItems.map(steps).keys()];
+    // One per item, not per call (#Q5826): five objectives ticked on one
+    // quest are one quest changed. An item with no number counts alone.
+    const loreItems = new Map<string, string>();
+    for (const [stepId, item] of JobLoreItems.map(steps)) {
+      const key =
+        item.card.number !== undefined
+          ? `${item.card.entity}:${item.card.number}`
+          : `step:${stepId}`;
+      if (!loreItems.has(key)) loreItems.set(key, stepId);
+    }
+    const lore = [...loreItems.values()];
     return {
       files: { count: files.size, ...(filesStep ? { stepId: filesStep } : {}) },
       commits: {

@@ -374,6 +374,9 @@ const AgentsPage = (props: AgentsPageProps) => {
     ...(effectiveSession?.hostJob?.branch
       ? { branch: effectiveSession.hostJob.branch }
       : {}),
+    ...(effectiveSession?.workspace
+      ? { workspace: effectiveSession.workspace }
+      : {}),
     ...(jobQuestNumber !== undefined ? { questNumber: jobQuestNumber } : {}),
     ...(currentConversationId ? { roomId: currentConversationId } : {}),
     canSteer: Boolean(effectiveSession?.hostJob?.canSteer),

@@ -26,9 +26,26 @@ export const useJobSummaryCards = (
     },
     [api, context.hostJobId],
   );
+  // The counts and the stats are the same job's (#Q5826): the latest one,
+  // whose outcome, duration and cost the card shows.
   const produced = useMemo(
-    () => JobSummary.produced(context.toolSteps, context.branch),
-    [context.toolSteps, context.branch],
+    () =>
+      JobSummary.produced(
+        JobSummary.stepsOfJob(
+          context.toolSteps,
+          context.hostJobId,
+          context.hostJobIds.length,
+        ),
+        context.branch,
+        context.workspace,
+      ),
+    [
+      context.toolSteps,
+      context.hostJobId,
+      context.hostJobIds.length,
+      context.branch,
+      context.workspace,
+    ],
   );
   const ended =
     !context.running &&

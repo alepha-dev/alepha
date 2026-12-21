@@ -76,7 +76,8 @@ const JobSummaryCard = (props: JobSummaryCardProps) => {
             border: "border-danger/60",
           };
 
-  const started = job.startedAt ?? job.queuedAt;
+  // A job cancelled while queued never ran: its wait is no run time.
+  const started = job.startedAt;
   const durationMs =
     job.endedAt && started
       ? Math.max(0, Date.parse(job.endedAt) - Date.parse(started))

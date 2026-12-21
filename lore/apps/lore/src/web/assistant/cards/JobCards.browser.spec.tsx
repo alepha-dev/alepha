@@ -1212,6 +1212,107 @@ describe("Job session cards (#E245)", () => {
       await alepha.stop();
     });
 
+    it("counts only the summarised job's steps in a resumed session, and Lore items per item (#Q5826)", async () => {
+      hostJob = {
+        id: "job-2",
+        projectId: 7,
+        kind: "agent",
+        status: "succeeded",
+        input: {},
+        queuedAt: "2026-12-20T11:00:00.000Z",
+        startedAt: "2026-12-20T11:00:00.000Z",
+        endedAt: "2026-12-20T11:01:00.000Z",
+      };
+      const objective = (id: string, objectiveId: number) =>
+        step(
+          id,
+          {
+            type: "lore",
+            tool: "quest_objective_set",
+            entity: "quest",
+            number: 7,
+            objective: { id: objectiveId, completed: true },
+          } as TraceStepCard,
+          { name: "quest_objective_set", kind: "mcp", jobId: "job-2" },
+        );
+      // The first run's steps, then the resumed run's: an edit of a file the
+      // first run edited too, named by its absolute path and by its relative
+      // one, and five objectives ticked on one quest then its completion.
+      const toolSteps = [
+        ...steps().map((it) => ({ ...it, jobId: "job-1" })),
+        step("r1", undefined, {
+          name: "Edit",
+          kind: "edit",
+          // Under a root that is no Bay job folder: only the session's
+          // workspace tells it is `src/pong.ts`.
+          detail: "/srv/runs/chat-s2/src/pong.ts",
+          jobId: "job-2",
+        }),
+        step("r2", undefined, {
+          name: "Edit",
+          kind: "edit",
+          detail: "src/pong.ts",
+          jobId: "job-2",
+        }),
+        objective("o1", 1),
+        objective("o2", 2),
+        objective("o3", 3),
+        objective("o4", 4),
+        objective("o5", 5),
+        step(
+          "c7",
+          {
+            type: "lore",
+            tool: "quest_complete",
+            entity: "quest",
+            number: 7,
+            status: "landing",
+          } as TraceStepCard,
+          { name: "quest_complete", kind: "mcp", jobId: "job-2" },
+        ),
+      ];
+      const alepha = await boot();
+      draw(
+        alepha,
+        useJobSummaryCards,
+        context(toolSteps, {
+          hostJobId: "job-2",
+          hostJobIds: ["job-1", "job-2"],
+          workspace: "chat-s2",
+        }),
+      );
+      await screen.findByTestId("job-summary-card");
+      expect(screen.getByTestId("job-summary-files").textContent).toBe(
+        "1 file edited",
+      );
+      expect(screen.getByTestId("job-summary-lore").textContent).toBe(
+        "1 Lore item changed",
+      );
+      // The first run's commit and tests are not this job's.
+      expect(screen.queryByTestId("job-summary-commits")).toBeNull();
+      expect(screen.queryByTestId("job-summary-tests")).toBeNull();
+      await alepha.stop();
+    });
+
+    it("draws no run time for a job cancelled while queued (#Q5826)", async () => {
+      hostJob = {
+        id: "job-1",
+        projectId: 7,
+        kind: "agent",
+        status: "cancelled",
+        input: {},
+        queuedAt: "2026-12-20T10:00:00.000Z",
+        endedAt: "2026-12-20T10:20:00.000Z",
+      };
+      const alepha = await boot();
+      draw(alepha, useJobSummaryCards, context([]));
+      await screen.findByTestId("job-summary-card");
+      expect(
+        screen.queryByTestId("job-summary-stats")?.textContent ?? "",
+      ).not.toContain("20m");
+      await alepha.stop();
+    });
+
     it("ends a failed job with its reason, and draws nothing while the job runs", async () => {
       hostJob = {
         id: "job-1",
