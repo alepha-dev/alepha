@@ -1,5 +1,5 @@
 import { DialogProvider } from "@alepha/ui";
-import { I18n, PublicUrl } from "@lore/core/web";
+import { I18n, MemberFeedHub, PublicUrl } from "@lore/core/web";
 import {
   act,
   fireEvent,
@@ -188,6 +188,8 @@ describe("FolioTree", () => {
     alepha.inject(Routes);
     alepha.inject(I18n);
     alepha.inject(RememberI18n);
+    // The shell injects it at boot in the app.
+    alepha.inject(MemberFeedHub);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
 
@@ -914,6 +916,8 @@ describe("FolioTree", () => {
       alepha.inject(Routes);
       alepha.inject(I18n);
       alepha.inject(RememberI18n);
+      // The shell injects it at boot in the app.
+      alepha.inject(MemberFeedHub);
       await alepha.start();
       await alepha.inject(I18nProvider).setLang("en");
       alepha.store.set(projectDirectoriesAtom, []);

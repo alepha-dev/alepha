@@ -19,6 +19,7 @@ import { folioRowSchema } from "../schemas/folioRowSchema.ts";
 import { folioSavedSchema } from "../schemas/folioSavedSchema.ts";
 import { folioTreeEntrySchema } from "../schemas/folioTreeEntrySchema.ts";
 import { FolioHistoryService } from "../services/FolioHistoryService.ts";
+import { FolioLive } from "../services/FolioLive.ts";
 import { FolioReadService } from "../services/FolioReadService.ts";
 import { FolioRecentlyDeleted } from "../services/FolioRecentlyDeleted.ts";
 import { FolioRevisionService } from "../services/FolioRevisionService.ts";
@@ -34,6 +35,7 @@ export class FolioController {
   protected readonly readService = $inject(FolioReadService);
   protected readonly writeService = $inject(FolioWriteService);
   protected readonly revisionService = $inject(FolioRevisionService);
+  protected readonly live = $inject(FolioLive);
   protected readonly owned = $inject(OwnedResourceProvider);
 
   protected ownsProject(requires: string | string[]) {
@@ -309,6 +311,11 @@ export class FolioController {
       const folio = this.owned.get<Folio>();
       await this.recentlyDeleted.delete(params.id);
       await this.writeService.logFolio("delete", folio, user);
+      await this.live.changed({
+        projectId: folio.projectId,
+        folioId: folio.id,
+        tree: true,
+      });
       return { ok: true };
     },
   });

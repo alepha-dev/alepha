@@ -15,6 +15,7 @@ import {
   FolioHistoryService,
   type RevisionPlan,
 } from "./FolioHistoryService.ts";
+import { FolioLive } from "./FolioLive.ts";
 import { FolioReadService } from "./FolioReadService.ts";
 import { FolioRevisionStatsService } from "./FolioRevisionStatsService.ts";
 import { FolioTableService } from "./FolioTableService.ts";
@@ -38,6 +39,7 @@ export class FolioRevisionService {
   protected readonly bestEffort = $inject(BestEffort);
   protected readonly readService = $inject(FolioReadService);
   protected readonly writeService = $inject(FolioWriteService);
+  protected readonly live = $inject(FolioLive);
 
   public async listProjectActivity(projectId: number, limit = 50) {
     const revisions = await this.revisionsWith.findMany({
@@ -218,7 +220,14 @@ export class FolioRevisionService {
     await this.writeService.logFolio("revert", updated, user, {
       revisionId,
     });
-    return (await this.readService.withEpics([updated]))[0];
+    const [stamped] = await this.readService.withEpics([updated]);
+    await this.live.changed({
+      projectId: updated.projectId,
+      folioId: updated.id,
+      updatedAt: updated.updatedAt,
+      tree: title !== folio.title,
+    });
+    return stamped;
   }
 
   /**
@@ -288,6 +297,13 @@ export class FolioRevisionService {
       this.historyService.recordRevision(updated, userId, revisionPlan),
     );
     await this.writeService.logFolio("revert", updated, user, { revisionId });
-    return (await this.readService.withEpics([updated]))[0];
+    const [stamped] = await this.readService.withEpics([updated]);
+    await this.live.changed({
+      projectId: updated.projectId,
+      folioId: updated.id,
+      updatedAt: updated.updatedAt,
+      tree: title !== folio.title,
+    });
+    return stamped;
   }
 }

@@ -8,6 +8,7 @@ import { NotFoundError } from "alepha/server";
 import { folioDirectories } from "../entities/folioDirectories.ts";
 import { type Folio, folios } from "../entities/folios.ts";
 import { FolioDeletion } from "./FolioDeletion.ts";
+import { FolioLive } from "./FolioLive.ts";
 import { FolioNameService } from "./FolioNameService.ts";
 
 /**
@@ -33,6 +34,7 @@ export class FolioRecentlyDeleted {
   protected readonly names = $inject(FolioNameService);
   protected readonly links = $inject(ResourceLinkService);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly live = $inject(FolioLive);
 
   /**
    * Soft-delete a folio: hidden everywhere, recoverable for 30 days.
@@ -108,6 +110,12 @@ export class FolioRecentlyDeleted {
         restored.content,
       );
     }
+    await this.live.changed({
+      projectId,
+      folioId: restored.id,
+      updatedAt: restored.updatedAt,
+      tree: true,
+    });
     return restored;
   }
 

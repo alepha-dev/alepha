@@ -12,6 +12,7 @@ import {
 import { useToast } from "../core/useToast.tsx";
 import { createMarkdownExtensions } from "./codeMirrorSetup.ts";
 import { imageMarkdown, insertAtCursor } from "./insertAtCursor.ts";
+import { minimalChange } from "./minimalChange.ts";
 
 import "./MarkdownEditor.css";
 
@@ -163,9 +164,7 @@ export const CodeMirrorEditor = (props: CodeMirrorEditorProps) => {
     if (!view) return;
     const current = view.state.doc.toString();
     if (current === props.value) return;
-    view.dispatch({
-      changes: { from: 0, to: current.length, insert: props.value },
-    });
+    view.dispatch({ changes: minimalChange(current, props.value) });
   }, [props.value]);
 
   const focusEnd = (event: ReactMouseEvent<HTMLDivElement>) => {

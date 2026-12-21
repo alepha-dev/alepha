@@ -1,5 +1,13 @@
-import { useAction, useClient, useQuery } from "alepha/react";
-import { useRef, useState } from "react";
+import { DateTimeProvider } from "alepha/datetime";
+import {
+  useAction,
+  useClient,
+  useInject,
+  useQuery,
+  useStore,
+} from "alepha/react";
+import { currentUserAtom } from "alepha/security";
+import { useEffect, useRef, useState } from "react";
 
 import type { FolioTableController } from "../../../../../../api/controllers/FolioTableController.ts";
 import type { FolioCellValue } from "../../../../../../api/schemas/folioCellValueSchema.ts";
@@ -7,6 +15,14 @@ import type { FolioColumnOperation } from "../../../../../../api/schemas/folioCo
 import type { FolioColumnResource } from "../../../../../../api/schemas/folioColumnResourceSchema.ts";
 import type { FolioRowResource } from "../../../../../../api/schemas/folioRowResourceSchema.ts";
 import type { FolioTableView } from "../../../../../../api/schemas/folioTableViewSchema.ts";
+import { useCoalescedRead } from "../../useCoalescedRead.ts";
+import { useFolioChanged } from "../../useFolioChanged.ts";
+
+/**
+ * How long after its own write a frame of the same member is taken for the
+ * echo of it, since a table's frame carries no version to compare.
+ */
+const ECHO_MS = 2000;
 
 /**
  * A cell whose write was refused because its row changed since it was read
@@ -67,18 +83,40 @@ export interface UseFolioTableResult {
  * whole table (2,000 rows at most), then every write answers what it wrote
  * and is merged in place, so the grid never re-reads after a write.
  */
-export const useFolioTable = (folioId: string): UseFolioTableResult => {
+export const useFolioTable = (
+  folioId: string,
+  projectId?: number,
+): UseFolioTableResult => {
   const api = useClient<FolioTableController>();
   const [columns, setColumnsState] = useState<FolioColumnResource[]>([]);
   const [rows, setRows] = useState<FolioRowResource[]>([]);
   const [conflicts, setConflicts] = useState<FolioCellConflict[]>([]);
   const [view, setViewState] = useState<FolioTableView>({ kind: "grid" });
 
+  const dateTime = useInject(DateTimeProvider);
+  const [me] = useStore(currentUserAtom);
+  const writes = useRef(0);
+  const wroteAt = useRef(0);
+  const noteWrite = () => {
+    writes.current += 1;
+    wroteAt.current = dateTime.nowMillis();
+  };
+
   const query = useQuery(
     {
       key: ["folio-table", folioId],
-      handler: async () =>
-        api.getFolioTable({ params: { id: folioId }, query: { limit: 2000 } }),
+      handler: async () => {
+        // A write that lands while the table is read would be undone on
+        // screen by the older answer: read once more.
+        const started = writes.current;
+        const read = () =>
+          api.getFolioTable({
+            params: { id: folioId },
+            query: { limit: 2000 },
+          });
+        const table = await read();
+        return writes.current === started ? table : read();
+      },
     },
     [api, folioId],
   );
@@ -141,6 +179,7 @@ export const useFolioTable = (folioId: string): UseFolioTableResult => {
   >(
     {
       handler: async (_ctx, base, columnId, value) => {
+        noteWrite();
         const row = latest(base);
         try {
           const answer = await api.updateFolioRow(
@@ -209,6 +248,7 @@ export const useFolioTable = (folioId: string): UseFolioTableResult => {
   >(
     {
       handler: async (_ctx, edits) => {
+        noteWrite();
         const written: FolioRowResource[] = [];
         for (const edit of edits) {
           const answer = await api.updateFolioRow(
@@ -241,6 +281,7 @@ export const useFolioTable = (folioId: string): UseFolioTableResult => {
   >(
     {
       handler: async (_ctx, input) => {
+        noteWrite();
         const answer = await api.addFolioRows({
           params: { id: folioId },
           body: { rows: input },
@@ -255,6 +296,7 @@ export const useFolioTable = (folioId: string): UseFolioTableResult => {
   const deleteRowsAction = useAction<[numbers: number[]], void>(
     {
       handler: async (_ctx, numbers) => {
+        noteWrite();
         const answer = await api.deleteFolioRows({
           params: { id: folioId },
           body: { numbers },
@@ -272,6 +314,7 @@ export const useFolioTable = (folioId: string): UseFolioTableResult => {
   >(
     {
       handler: async (_ctx, number, to) => {
+        noteWrite();
         const answer = await api.moveFolioRow({
           params: { id: folioId, number },
           body: to,
@@ -288,6 +331,7 @@ export const useFolioTable = (folioId: string): UseFolioTableResult => {
   >(
     {
       handler: async (_ctx, operations) => {
+        noteWrite();
         const answer = await api.setFolioColumns({
           params: { id: folioId },
           body: { operations },
@@ -331,6 +375,25 @@ export const useFolioTable = (folioId: string): UseFolioTableResult => {
     deleteRowsAction.loading ||
     moveRowAction.loading ||
     setColumnsAction.loading;
+
+  // Rows written elsewhere (#Q5959): read again once nothing of this tab's
+  // is in flight. A frame that answers this tab's own write is dropped.
+  const [behind, setBehind] = useState(false);
+  const readAgain = useCoalescedRead(() => {
+    setBehind(false);
+    void query.refetch();
+  });
+  useFolioChanged(projectId, (frame) => {
+    if (frame && (frame.folioId !== folioId || frame.updatedAt)) return;
+    const echo =
+      frame?.userId !== undefined &&
+      frame.userId === me?.id &&
+      dateTime.nowMillis() - wroteAt.current < ECHO_MS;
+    if (!echo) setBehind(true);
+  });
+  useEffect(() => {
+    if (behind && !writing) readAgain();
+  }, [behind, writing, readAgain]);
 
   return {
     loading: query.loading && !query.data,

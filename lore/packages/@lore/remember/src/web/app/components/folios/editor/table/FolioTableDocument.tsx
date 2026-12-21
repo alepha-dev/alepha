@@ -90,7 +90,7 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
   const toaster = useToast();
   const [project] = useStore(currentProjectAtom);
   const dateTime = useInject(DateTimeProvider);
-  const table = useFolioTable(props.folioId);
+  const table = useFolioTable(props.folioId, project?.id);
   const findRef = useRef<HTMLDivElement>(null);
   const element = useMemo<ElementRef>(
     () => ({

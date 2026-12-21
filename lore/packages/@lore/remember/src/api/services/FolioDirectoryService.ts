@@ -17,6 +17,7 @@ import {
 } from "../entities/folioDirectories.ts";
 import { folios } from "../entities/folios.ts";
 import { FolioAttachmentService } from "./FolioAttachmentService.ts";
+import { FolioLive } from "./FolioLive.ts";
 import { FolioNameService } from "./FolioNameService.ts";
 
 /**
@@ -45,6 +46,7 @@ export class FolioDirectoryService {
   protected readonly bestEffort = $inject(BestEffort);
   protected readonly linkService = $inject(ResourceLinkService);
   protected readonly attachmentService = $inject(FolioAttachmentService);
+  protected readonly live = $inject(FolioLive);
   protected readonly directoryShortId = $sequence();
 
   public async findById(id: string): Promise<FolioDirectory | undefined> {
@@ -102,7 +104,7 @@ export class FolioDirectoryService {
     const scope = this.scopeOf(input.projectId, input.parentId);
     const id = this.crypto.randomUUIDv7(this.dateTime.nowMillis());
 
-    return await this.database.transactional(async () => {
+    const created = await this.database.transactional(async () => {
       const name = await this.names.claim(input.name, "directory", id, scope);
       const shortId = await this.directoryShortId.next(String(input.projectId));
       return await this.directories.create({
@@ -113,6 +115,8 @@ export class FolioDirectoryService {
         name,
       });
     });
+    await this.live.changed({ projectId: input.projectId, tree: true });
+    return created;
   }
 
   /**
@@ -136,10 +140,12 @@ export class FolioDirectoryService {
     // Update the reservation and the directory row in one transaction (#Q5473)
     // so a failed directory update never leaves `folio_names` pointing at the
     // new name.
-    return await this.database.transactional(async () => {
+    const renamed = await this.database.transactional(async () => {
       const nextName = await this.names.rename(id, "directory", name, scope);
       return await this.directories.updateById(id, { name: nextName });
     });
+    await this.live.changed({ projectId: directory.projectId, tree: true });
+    return renamed;
   }
 
   public async move(
@@ -215,7 +221,7 @@ export class FolioDirectoryService {
         }
       : {};
     try {
-      return await this.directories.updateOne(
+      const moved = await this.directories.updateOne(
         { id: { eq: id }, ...guard },
         {
           // `newParentId ?? null`, NOT `newParentId` bare — moving to the
@@ -236,6 +242,8 @@ export class FolioDirectoryService {
             : null,
         },
       );
+      await this.live.changed({ projectId: directory.projectId, tree: true });
+      return moved;
     } catch (error) {
       if (!(error instanceof DbEntityNotFoundError)) throw error;
       // Refused by the guard: give the name back its old place.
@@ -326,6 +334,7 @@ export class FolioDirectoryService {
     await this.bestEffort.run("deleteDirectory: file cleanup failed", () =>
       this.attachmentService.deleteFiles(fileIds),
     );
+    await this.live.changed({ projectId: directory.projectId, tree: true });
   }
 
   /**

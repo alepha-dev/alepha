@@ -12,6 +12,7 @@ import type { FolioRowResource } from "../schemas/folioRowResourceSchema.ts";
 import type { FolioTableView } from "../schemas/folioTableViewSchema.ts";
 import { FolioCellCodec } from "./FolioCellCodec.ts";
 import { FolioHistoryService } from "./FolioHistoryService.ts";
+import { FolioLive } from "./FolioLive.ts";
 import {
   type FolioRowInput,
   type FolioRowQuery,
@@ -62,6 +63,7 @@ export class FolioTableService {
   protected readonly rowService = $inject(FolioTableRowService);
   protected readonly snapshotService = $inject(FolioTableSnapshotService);
   protected readonly queryService = $inject(FolioTableQueryService);
+  protected readonly live = $inject(FolioLive);
 
   public assertTable(folio: FolioTableTarget): void {
     this.cellService.assertTable(folio);
@@ -220,6 +222,7 @@ export class FolioTableService {
     if (!userId || folio.title === undefined) {
       const result = await write();
       await this.syncReferenceLinks(folio, links);
+      if (userId) await this.announce(folio);
       return result;
     }
     const plan = await this.history.prepareRevisionLazy(
@@ -229,7 +232,8 @@ export class FolioTableService {
       () => this.encodeSnapshot(folio.id),
     );
     const result = await write();
-    await Promise.all([
+    const [readers] = await Promise.all([
+      this.live.readersOf(folio.projectId),
       this.history.recordRevision(
         { id: folio.id, title: folio.title, summary: folio.summary ?? "" },
         userId,
@@ -237,7 +241,22 @@ export class FolioTableService {
       ),
       this.syncReferenceLinks(folio, links),
     ]);
+    await this.announce(folio, readers);
     return result;
+  }
+
+  /**
+   * Rows and columns are not the folio's own row, so the frame carries no
+   * `updatedAt`: the page tells its own writes by the member.
+   */
+  protected async announce(
+    folio: FolioTableTarget,
+    readers?: string[],
+  ): Promise<void> {
+    await this.live.changed(
+      { projectId: folio.projectId, folioId: folio.id },
+      readers,
+    );
   }
 
   public async syncReferenceLinks(
@@ -332,7 +351,9 @@ export class FolioTableService {
       titleColumnId?: string;
     },
   ): Promise<FolioTableView> {
-    return this.queryService.setView(folio, input);
+    const view = await this.queryService.setView(folio, input);
+    await this.announce(folio);
+    return view;
   }
 
   public bytesOf(cells: Record<string, unknown>): number {

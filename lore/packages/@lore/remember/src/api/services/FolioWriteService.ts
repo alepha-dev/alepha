@@ -19,6 +19,7 @@ import {
   FolioHistoryService,
   type RevisionPlan,
 } from "./FolioHistoryService.ts";
+import { FolioLive } from "./FolioLive.ts";
 import { FolioNameService } from "./FolioNameService.ts";
 import { FolioReadService } from "./FolioReadService.ts";
 import { FolioTableService } from "./FolioTableService.ts";
@@ -75,6 +76,7 @@ export class FolioWriteService {
   protected readonly tables = $inject(FolioTableService);
   protected readonly audits = $inject(RememberAudits);
   protected readonly readService = $inject(FolioReadService);
+  protected readonly live = $inject(FolioLive);
 
   /**
    * Per-project sequence for `folios.shortId`. Must keep exact sequence
@@ -225,7 +227,8 @@ export class FolioWriteService {
       return folio;
     });
     await this.database.afterCommit(async () => {
-      await Promise.all([
+      const [readers] = await Promise.all([
+        this.live.readersOf(created.projectId),
         isProtected
           ? undefined
           : this.bestEffort.run("createFolio: link sync failed", () =>
@@ -241,6 +244,15 @@ export class FolioWriteService {
         ),
         this.logFolio("create", created, user, { protected: isProtected }),
       ]);
+      await this.live.changed(
+        {
+          projectId: created.projectId,
+          folioId: created.id,
+          updatedAt: created.updatedAt,
+          tree: true,
+        },
+        readers,
+      );
     });
 
     return { ...created, epicId: undefined, revisionsChanged: true };
@@ -392,7 +404,7 @@ export class FolioWriteService {
     }
 
     const revisionPlan = plan;
-    const [, appended, , [stamped]] = await Promise.all([
+    const [, appended, , [stamped], readers] = await Promise.all([
       !isProtected && content !== existing.content
         ? this.bestEffort.run("updateFolio: link sync failed", () =>
             this.linkService.syncLinks(this.folioSource(updated), content),
@@ -407,7 +419,19 @@ export class FolioWriteService {
         change: plan?.action,
       }),
       this.readService.withEpics([updated]),
+      this.live.readersOf(updated.projectId),
     ]);
+    // After the revision, so a page that reads the history on this frame
+    // finds it.
+    await this.live.changed(
+      {
+        projectId: updated.projectId,
+        folioId: updated.id,
+        updatedAt: stamped.updatedAt,
+        tree: renamed || pinned !== existing.pinned || purged,
+      },
+      readers,
+    );
 
     return {
       ...stamped,
@@ -485,6 +509,9 @@ export class FolioWriteService {
         });
       }
       moved.folios.push({ id: existing.id, title, directoryId: parentId });
+    }
+    if (moved.folios.length > 0) {
+      await this.live.changed({ projectId: body.projectId, tree: true });
     }
     return moved;
   }

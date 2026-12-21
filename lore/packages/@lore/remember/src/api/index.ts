@@ -16,6 +16,7 @@ import { FolioDeletion } from "./services/FolioDeletion.ts";
 import { FolioDirectoryService } from "./services/FolioDirectoryService.ts";
 import { FolioHistoryService } from "./services/FolioHistoryService.ts";
 import { FolioLinkResolver } from "./services/FolioLinkResolver.ts";
+import { FolioLive } from "./services/FolioLive.ts";
 import { FolioNameService } from "./services/FolioNameService.ts";
 import { FolioReadService } from "./services/FolioReadService.ts";
 import { FolioRecentlyDeleted } from "./services/FolioRecentlyDeleted.ts";
@@ -58,6 +59,8 @@ export const LoreRememberApi = $module({
   // Core first: booting this module alone boots what it depends on.
   imports: [LoreCoreApi],
   services: [
+    // Folio changes to the open pages (#Q5959), told by every write.
+    FolioLive,
     // Every bucket of the package, at boot: an upload looks its bucket up
     // by name, and the controllers that use one stay pure (#Q3404).
     KnowledgeBuckets,
@@ -130,6 +133,7 @@ export {
   type AppendedRevision,
   FolioHistoryService,
 } from "./services/FolioHistoryService.ts";
+export { FolioLive } from "./services/FolioLive.ts";
 export { FolioNameService } from "./services/FolioNameService.ts";
 export { FolioLinkResolver } from "./services/FolioLinkResolver.ts";
 export { FolioReadService } from "./services/FolioReadService.ts";

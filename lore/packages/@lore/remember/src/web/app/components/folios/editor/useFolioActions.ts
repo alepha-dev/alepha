@@ -161,8 +161,16 @@ export const useFolioActions = (
     unlock,
     confirmEncrypt,
     removeProtection,
-    applyReverted,
   } = protection;
+
+  const applyReverted = async (
+    folio: Folio,
+    syncCache?: boolean,
+  ): Promise<void> => {
+    setIsPinned(!!folio.pinned);
+    setCurrentDirectoryId(folio.directoryId);
+    await protection.applyReverted(folio, syncCache);
+  };
 
   const { exportFolio } = useFolioExport({
     folio: input.folio,

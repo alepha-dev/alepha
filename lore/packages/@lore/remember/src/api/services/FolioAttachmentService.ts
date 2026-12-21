@@ -19,6 +19,7 @@ import { folios } from "../entities/folios.ts";
 import { FOLIO_ATTACHMENT_BUCKET } from "../schemas/folioAttachmentLimits.ts";
 import type { HydratedFolioAttachment } from "../schemas/hydratedFolioAttachmentSchema.ts";
 import { FolioHistoryService } from "./FolioHistoryService.ts";
+import { FolioLive } from "./FolioLive.ts";
 
 /**
  * Lore-side attachment operations on top of the framework `FileService`. The
@@ -47,6 +48,7 @@ export class FolioAttachmentService {
   protected readonly frameworkFiles = $repository(files);
   protected readonly fileService = $inject(FileService);
   protected readonly history = $inject(FolioHistoryService);
+  protected readonly live = $inject(FolioLive);
   protected readonly blobShortId = $sequence();
 
   public async findById(fileId: string): Promise<FolioAttachment | undefined> {
@@ -161,13 +163,18 @@ export class FolioAttachmentService {
 
     const name = await this.autoSuffix(input.name, input.folioId);
     const shortId = await this.blobShortId.next(String(input.projectId));
-    return this.attachments.create({
+    const attachment = await this.attachments.create({
       fileId: input.fileId,
       projectId: input.projectId,
       folioId: input.folioId,
       shortId,
       name,
     });
+    await this.live.changed({
+      projectId: input.projectId,
+      folioId: input.folioId,
+    });
+    return attachment;
   }
 
   public async rename(fileId: string, name: string): Promise<FolioAttachment> {
@@ -178,6 +185,10 @@ export class FolioAttachmentService {
       name: nextName,
     });
     await this.rewriteReferences(attachment.folioId, attachment.name, nextName);
+    await this.live.changed({
+      projectId: attachment.projectId,
+      folioId: attachment.folioId,
+    });
     return renamed;
   }
 
@@ -340,6 +351,10 @@ export class FolioAttachmentService {
     if (file) {
       await this.fileService.deleteFile(fileId);
     }
+    await this.live.changed({
+      projectId: attachment.projectId,
+      folioId: attachment.folioId,
+    });
   }
 
   /**

@@ -14,6 +14,8 @@ import { folioTreeCollapsedAtom } from "../../../../atoms/folioTreeCollapsedAtom
 import { folioTreeRefreshingAtom } from "../../../../atoms/folioTreeRefreshingAtom.ts";
 import { projectDirectoriesAtom } from "../../../../atoms/projectDirectoriesAtom.ts";
 import { userFoliosAtom } from "../../../../atoms/userFoliosAtom.ts";
+import { useCoalescedRead } from "../../useCoalescedRead.ts";
+import { useFolioChanged } from "../../useFolioChanged.ts";
 import {
   buildFolioTree,
   type FolioTreeNode,
@@ -161,6 +163,29 @@ export const useFolioTreeModel = (
       setRefreshing,
     ],
   );
+
+  // The tree is read again when anyone creates, renames, moves or deletes.
+  // Quietly: the refresh button's spinner is for a person who asked.
+  const treeRead = useAction<[], void>(
+    {
+      handler: async () => {
+        const [folioList, dirList] = await Promise.all([
+          folioApi.tree({ params: { projectId: input.projectId } }),
+          directoryApi.listAllDirectories({
+            params: { projectId: input.projectId },
+          }),
+        ]);
+        setFolios(folioList);
+        setDirectories(dirList);
+      },
+      onError: () => {},
+    },
+    [input.projectId, folioApi, directoryApi, setFolios, setDirectories],
+  );
+  const readTreeAgain = useCoalescedRead(() => void treeRead.run());
+  useFolioChanged(input.projectId, (frame) => {
+    if (!frame || frame.tree) readTreeAgain();
+  });
 
   const tree = useMemo(
     () =>

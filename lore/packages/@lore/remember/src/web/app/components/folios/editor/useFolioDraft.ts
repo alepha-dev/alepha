@@ -130,6 +130,11 @@ export interface FolioDraft {
    * genuinely in the fields right now — not a stale snapshot.
    */
   getLiveValues: () => FolioDraftValues;
+  /**
+   * {@link dirty} read off the live form, for a handler that awaited: a
+   * live refresh must not replace what was typed while it was reading.
+   */
+  isDirtyNow: () => boolean;
 }
 
 /**
@@ -294,5 +299,6 @@ export const useFolioDraft = (folio: Folio | undefined): FolioDraft => {
     touchSavedAt,
     adoptTitle,
     getLiveValues,
+    isDirtyNow: () => !sameValues(getLiveValues(), baseline.current),
   };
 };

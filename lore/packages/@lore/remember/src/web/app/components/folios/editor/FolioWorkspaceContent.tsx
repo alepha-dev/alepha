@@ -6,19 +6,11 @@ import {
   markdownCommands,
   type MarkdownEditorMode,
 } from "@lore/core/web";
-import {
-  QueryCache,
-  useAlepha,
-  useClient,
-  useQuery,
-  useStore,
-} from "alepha/react";
+import { QueryCache, useAlepha, useStore } from "alepha/react";
 import { type ReactElement, useRef, useState } from "react";
 
-import type { FolioController } from "../../../../../api/controllers/FolioController.ts";
 import type { FolioResource } from "../../../../../api/schemas/folioResourceSchema.ts";
 import { rewriteFolioAssetReferences } from "../../../../../schemas/folioAssetReference.ts";
-import { currentFolioAttachmentsAtom } from "../../../atoms/currentFolioAttachmentsAtom.ts";
 import { folioModeAtom } from "../../../atoms/folioModeAtom.ts";
 import FolioDocument from "./document/FolioDocument.tsx";
 import FolioFindBar from "./document/FolioFindBar.tsx";
@@ -30,7 +22,9 @@ import FolioInspector, {
 import FolioInspectorRail from "./inspector/FolioInspectorRail.tsx";
 import { useFolioActions } from "./useFolioActions.ts";
 import { useFolioAutoSave } from "./useFolioAutoSave.ts";
+import { useFolioChangeTint } from "./useFolioChangeTint.ts";
 import { useFolioDraft } from "./useFolioDraft.ts";
+import { useFolioLiveRefresh } from "./useFolioLiveRefresh.ts";
 
 export interface FolioWorkspaceContentProps {
   /**
@@ -116,7 +110,6 @@ const FolioWorkspaceContent = (
 ): ReactElement => {
   const [project] = useStore(currentProjectAtom);
   const alepha = useAlepha();
-  const folioApi = useClient<FolioController>();
 
   const draft = useFolioDraft(props.folio);
 
@@ -270,52 +263,18 @@ const FolioWorkspaceContent = (
     },
   });
 
-  // Background stale-while-revalidate when revisiting a cached folio (#Q4966).
-  // Within `staleTime` (30 s) no request fires; past it, one background read
-  // refreshes the buffer if the server has a newer `updatedAt`, never over
-  // unsaved local edits.
-  const latestFolio = useQuery(
-    {
-      key: ["folio", props.folio?.projectId, props.folio?.shortId],
-      enabled:
-        hasCachedFolio &&
-        Boolean(props.folio) &&
-        !draft.dirty &&
-        !actions.saving,
-      staleTime: [30, "seconds"],
-      initialData: props.folio,
-      handler: async () =>
-        (await folioApi.getByShortId({
-          params: {
-            projectId: props.folio!.projectId,
-            shortId: props.folio!.shortId,
-          },
-          query: {
-            withLinks: true,
-            withPath: true,
-            withAttachments: true,
-          },
-        })) as FolioResource,
-      onSuccess: (refreshed) => {
-        if (!props.folio || refreshed.id !== props.folio.id) return;
-        if (refreshed.metadata?.attachments) {
-          alepha.store.set(
-            currentFolioAttachmentsAtom,
-            refreshed.metadata.attachments,
-          );
-        }
-        if (refreshed.updatedAt !== draft.savedAt && !draft.dirty) {
-          void actions.applyReverted(refreshed, false);
-        }
-      },
-      onError: () => {},
+  const tintChanges = useFolioChangeTint(contentElement);
+  const activeFolio = useFolioLiveRefresh({
+    folio: props.folio,
+    cached: hasCachedFolio,
+    draft,
+    saving: actions.saving,
+    isProtected: actions.actionState.isProtected,
+    apply: (refreshed) => {
+      tintChanges();
+      void actions.applyReverted(refreshed, false);
     },
-    [folioApi, props.folio?.projectId, props.folio?.shortId],
-  ).data;
-  const activeFolio =
-    latestFolio && latestFolio.id === props.folio?.id && latestFolio.metadata
-      ? latestFolio
-      : props.folio;
+  });
 
   // Auto-save. Disabled in create mode (a folio should not spring into
   // existence on the first keystroke) and while a protected folio is
