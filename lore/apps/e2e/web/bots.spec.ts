@@ -13,9 +13,10 @@ import {
 
 /**
  * Bots, end to end (#E170, #Q4201, under Settings > Members > Bots since
- * #Q5262): the owner creates `@jarvis` on Settings > Members > Bots with a
- * playbook, a model and a sprite (#Q5811); a Member sees it and its playbook but
- * cannot create one, by the page or by the API.
+ * #Q5262): the owner creates `@jarvis` from a sprite and a name (#Q5811),
+ * then gives it a playbook, a model and tools on its own page (#Q5863); a
+ * Member sees it and its playbook but cannot create or change one, by the
+ * page or by the API.
  *
  * The e2e server runs with no Agent host attached here, so no agent answers in
  * this spec and the composer offers none: that is asserted too. Host-backed
@@ -50,16 +51,38 @@ test.describe("Bots", () => {
       await expect(page.getByTestId("bots-ai-off")).toBeVisible();
       await expect(page.getByTestId("bots-empty")).toBeVisible();
 
+      // Creating asks only a sprite and a name (#Q5863).
       await page.getByRole("button", { name: "New bot" }).click();
-      const form = page.getByTestId("bot-form");
-      await expect(form).toBeVisible();
+      const create = page.getByTestId("bot-create-form");
+      await expect(create).toBeVisible();
       // Fifteen sprites to pick from, no upload.
       await expect(
-        form.getByTestId("bot-sprite-picker").getByRole("radio"),
+        create.getByTestId("bot-sprite-picker").getByRole("radio"),
       ).toHaveCount(15);
-      await expect(form.locator('input[type="file"]')).toHaveCount(0);
-      await form.getByTestId("bot-sprite-option-hoot").click();
-      await form.getByTestId("bot-name").locator("input").fill("Lore");
+      await expect(create.locator('input[type="file"]')).toHaveCount(0);
+      await expect(create.getByTestId("bot-host")).toHaveCount(0);
+      await create.getByTestId("bot-sprite-option-hoot").click();
+      await create.getByTestId("bot-name").locator("input").fill("Lore");
+      // `lore` is the built-in's, even with AI off: refused on its field.
+      await create.getByTestId("bot-save").click();
+      await expect(create.getByTestId("bot-name")).toContainText("built-in");
+      await create.getByTestId("bot-name").locator("input").fill("Jarvis");
+      const created = page.waitForResponse(
+        (r) => r.request().method() === "POST" && r.url().endsWith("/bots"),
+      );
+      await create.getByTestId("bot-save").click();
+      expect((await created).ok()).toBe(true);
+      await expect(create).toBeHidden();
+
+      // Then its own page, where the rest is configured.
+      await expect(page).toHaveURL(
+        new RegExp(`/${slug}/settings/bots/[0-9a-f-]{36}$`),
+      );
+      const form = page.getByTestId("bot-page");
+      await expect(form).toBeVisible();
+      await expect(form.getByRole("heading", { level: 1 })).toHaveText(
+        "Jarvis",
+      );
       await form.getByTestId("bot-model").getByRole("combobox").click();
       await page
         .getByRole("option", { name: "claude-haiku", exact: true })
@@ -77,32 +100,28 @@ test.describe("Bots", () => {
         .click();
       await page.keyboard.press("Escape");
       await expect(page.getByRole("option")).toHaveCount(0);
-      await expect(form).toBeVisible();
       await expect(tools).toContainText("2 tools");
-      await page.screenshot({
-        path: test.info().outputPath("bot-dialog-light.png"),
-      });
-      await page.emulateMedia({ colorScheme: "dark" });
-      await page.screenshot({
-        path: test.info().outputPath("bot-dialog-dark.png"),
-      });
-      await page.emulateMedia({ colorScheme: "light" });
       await fillMarkdownEditor(
         page,
         "Checking means: the feedback, then the errors.",
       );
-
-      // `lore` is the built-in's, even with AI off: refused on its field.
-      await form.getByTestId("bot-save").click();
-      await expect(form.getByTestId("bot-name")).toContainText("built-in");
-      await form.getByTestId("bot-name").locator("input").fill("Jarvis");
+      await page.screenshot({
+        path: test.info().outputPath("bot-page-light.png"),
+      });
+      await page.emulateMedia({ colorScheme: "dark" });
+      await page.screenshot({
+        path: test.info().outputPath("bot-page-dark.png"),
+      });
+      await page.emulateMedia({ colorScheme: "light" });
       const saved = page.waitForResponse(
-        (r) => r.request().method() === "POST" && r.url().endsWith("/bots"),
+        (r) =>
+          r.request().method() === "PATCH" && /\/bots\/[^/]+$/.test(r.url()),
       );
       await form.getByTestId("bot-save").click();
       expect((await saved).ok()).toBe(true);
-      await expect(form).toBeHidden();
+      const botUrl = page.url();
 
+      await page.goto(`/${slug}/settings/bots`);
       const row = page.locator("tbody tr").filter({
         has: page.locator('[data-testid="bot-row"][data-handle="jarvis"]'),
       });
@@ -136,8 +155,12 @@ test.describe("Bots", () => {
       await expect(
         theirs.getByRole("button", { name: /row actions/i }),
       ).toHaveCount(0);
+      // Its page opens to them, read-only: nothing to save.
+      await member.page.goto(botUrl);
+      await expect(member.page.getByTestId("bot-page")).toBeVisible();
+      await expect(member.page.getByTestId("bot-save")).toHaveCount(0);
       // Nor through the API: bot:manage is the owner's and the Admin's.
-      const create = (await apiPath(member.page, "createBot")).replace(
+      const createUrl = (await apiPath(member.page, "createBot")).replace(
         ":projectId",
         String(projectId),
       );
@@ -149,7 +172,7 @@ test.describe("Bots", () => {
           body: JSON.stringify({ name: "Friday" }),
         });
         return r.status;
-      }, create);
+      }, createUrl);
       expect(status).toBe(403);
 
       // With AI off the composer offers no agent, the project's own included.
@@ -175,13 +198,11 @@ test.describe("Bots", () => {
 
 /**
  * A long playbook must not push Save out of reach (#Q4238): at the reporter's
- * 1920x929 the dialog stays inside the viewport, its body scrolls, and Save
- * is on screen and saves.
+ * 1920x929, on the bot's page (#Q5863), the save bar stays pinned to the
+ * bottom of the viewport, and saves.
  */
-test.describe("Bot dialog", () => {
-  test("a long playbook keeps the dialog inside the viewport and Save reachable", async ({
-    page,
-  }) => {
+test.describe("Bot page", () => {
+  test("a long playbook keeps Save on screen", async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 1920, height: 929 });
     await registerAndVerify(
@@ -192,11 +213,13 @@ test.describe("Bot dialog", () => {
     const { slug } = await createProjectViaWizard(page, "Long playbook", {
       capabilities: ["chat"],
     });
-    await page.goto(`/${slug}/settings/members/bots`);
+    await page.goto(`/${slug}/settings/bots`);
     await page.getByRole("button", { name: "New bot" }).click();
-    const form = page.getByTestId("bot-form");
+    const create = page.getByTestId("bot-create-form");
+    await create.getByTestId("bot-name").locator("input").fill("Bruce");
+    await create.getByTestId("bot-save").click();
+    const form = page.getByTestId("bot-page");
     await expect(form).toBeVisible();
-    await form.getByTestId("bot-name").locator("input").fill("Bruce");
     // Inserted in one go: typing it key by key would take a minute, and
     // Enter would continue the list markup.
     const playbook = Array.from(
@@ -209,20 +232,13 @@ test.describe("Bot dialog", () => {
     await page.keyboard.insertText(playbook);
     await expect(editor).toContainText("Step 120:");
 
-    const dialog = page.getByTestId("bot-dialog");
-    const box = await dialog.boundingBox();
-    expect(box).not.toBeNull();
-    expect(box!.y).toBeGreaterThanOrEqual(0);
-    expect(box!.y + box!.height).toBeLessThanOrEqual(929);
     const save = form.getByTestId("bot-save");
     await expect(save).toBeInViewport();
-
     const saved = page.waitForResponse(
-      (r) => r.request().method() === "POST" && r.url().endsWith("/bots"),
+      (r) => r.request().method() === "PATCH" && /\/bots\/[^/]+$/.test(r.url()),
     );
     await save.click();
     expect((await saved).ok()).toBe(true);
-    await expect(form).toBeHidden();
   });
 });
 

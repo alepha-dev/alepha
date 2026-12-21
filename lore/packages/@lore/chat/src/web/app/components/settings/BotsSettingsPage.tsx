@@ -28,14 +28,14 @@ import {
   useStore,
 } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { Link } from "alepha/react/router";
+import { Link, useRouter } from "alepha/react/router";
 import {
   Bot,
   Brain,
   FolderGit2,
   KeyRound,
-  Pencil,
   RotateCcw,
+  Settings2,
   Plus,
   Server,
   Trash2,
@@ -48,15 +48,18 @@ import {
   type BotResource,
 } from "../../../../api/schemas/botResourceSchema.ts";
 import BotAvatar from "../BotAvatar.tsx";
-import BotDialog from "./BotDialog.tsx";
+import BotCreateDialog from "./BotCreateDialog.tsx";
+import { botPageId } from "./botPageId.ts";
 
 /**
  * Settings > Members > Bots (#E170, #Q4199, #Q4935, #Q5262, #Q5502): the
  * project's bots in a full-width `DataTable`.
  *
  * Every rank that reads chat sees the list, the built-in `@lore` first when
- * AI is on; creating, editing and deleting are `bot:manage`'s, hidden
- * without it (the server checks again). With AI off the agents are still
+ * AI is on; a row opens the bot's own page (#Q5863), where it is
+ * configured. Creating, editing and deleting are `bot:manage`'s, hidden
+ * without it (the server checks again); creating asks only a sprite and a
+ * name, then opens the new bot's page. With AI off the agents are still
  * listed and edited, with one line saying none answers.
  */
 const BotsSettingsPage = () => {
@@ -69,9 +72,16 @@ const BotsSettingsPage = () => {
   const users = useProjectUsers();
   const projectId = project?.id ?? 0;
   const canWrite = !!project && canInProject(project, "bot:manage");
-  const [editing, setEditing] = useState<BotResource | "new" | undefined>(
-    undefined,
-  );
+  const [creating, setCreating] = useState(false);
+  // This package's own pages, named at runtime.
+  const router = useRouter<any>();
+  // A bot is configured on its own page (#Q5863).
+  const open = (agent: Pick<BotResource, "id" | "handle" | "builtin">) => {
+    if (!project) return;
+    void router.push("projectSettingsBot", {
+      params: { projectSlug: project.slug, botId: botPageId(agent) },
+    });
+  };
 
   const { data, loading } = useQuery(
     {
@@ -197,10 +207,10 @@ const BotsSettingsPage = () => {
     if (!canWrite) return [];
     const busy = () => remove.loading || reset.loading;
     const edit: RowActionEntry<BotResource> = {
-      icon: Pencil,
+      icon: Settings2,
       label: tr("chat.bots.edit"),
       disabled: busy,
-      onClick: () => setEditing(agent),
+      onClick: () => open(agent),
     };
     // A built-in is edited and reset, never deleted (#E240).
     if (agent.builtin) {
@@ -313,7 +323,7 @@ const BotsSettingsPage = () => {
                   icon: Plus,
                   label: tr("chat.bots.create"),
                   primary: true,
-                  onClick: () => setEditing("new"),
+                  onClick: () => setCreating(true),
                 },
               ]
             : []
@@ -328,6 +338,7 @@ const BotsSettingsPage = () => {
           ),
         }}
         rowActions={canWrite ? rowActions : undefined}
+        onRowClick={open}
         columns={{
           bot: {
             label: tr("chat.bots.table.bot"),
@@ -345,9 +356,27 @@ const BotsSettingsPage = () => {
                   builtin={agent.builtin ? agent.handle : undefined}
                 />
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate text-sm font-medium">
-                    {agent.name}
-                  </span>
+                  {project ? (
+                    // A real link, so the page opens in a new tab too; a
+                    // plain click is the link's, not the row's as well.
+                    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- only stops the row's click; the link inside is the control
+                    <span
+                      className="min-w-0 truncate"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <Link
+                        href={`/${project.slug}/settings/bots/${botPageId(agent)}`}
+                        className="text-sm font-medium hover:underline"
+                        data-testid="bot-row-link"
+                      >
+                        {agent.name}
+                      </Link>
+                    </span>
+                  ) : (
+                    <span className="truncate text-sm font-medium">
+                      {agent.name}
+                    </span>
+                  )}
                   {agent.builtin && (
                     <Badge variant="tint" tone="violet">
                       {tr("chat.bots.builtin")}
@@ -461,14 +490,18 @@ const BotsSettingsPage = () => {
             label: tr("chat.bots.table.memory"),
             cell: (agent) =>
               agent.memoryFolioShortId !== undefined && project ? (
-                <Link
-                  href={`/${project.slug}/folios/${agent.memoryFolioShortId}`}
-                  className="text-muted-foreground hover:text-foreground inline-flex shrink-0 items-center gap-1 text-xs"
-                  data-testid="bot-memory"
-                >
-                  <Brain className="size-3.5" aria-hidden="true" />
-                  {tr("chat.bots.memory")}
-                </Link>
+                // Its own link: the row's click opens the bot's page.
+                // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- only stops the row's click; the link inside is the control
+                <span onClick={(event) => event.stopPropagation()}>
+                  <Link
+                    href={`/${project.slug}/folios/${agent.memoryFolioShortId}`}
+                    className="text-muted-foreground hover:text-foreground inline-flex shrink-0 items-center gap-1 text-xs"
+                    data-testid="bot-memory"
+                  >
+                    <Brain className="size-3.5" aria-hidden="true" />
+                    {tr("chat.bots.memory")}
+                  </Link>
+                </span>
               ) : (
                 <span className="text-muted-foreground text-xs">—</span>
               ),
@@ -476,16 +509,14 @@ const BotsSettingsPage = () => {
         }}
       />
 
-      {editing && (
-        <BotDialog
+      {creating && (
+        <BotCreateDialog
           projectId={projectId}
-          agentId={editing === "new" ? undefined : editing.id}
-          tools={data?.tools ?? []}
-          onClose={() => setEditing(undefined)}
-          onSaved={() => {
-            setEditing(undefined);
+          onClose={() => setCreating(false)}
+          onCreated={(agent) => {
+            setCreating(false);
             refresh();
-            toaster.success(tr("chat.bots.saved"));
+            open(agent);
           }}
         />
       )}

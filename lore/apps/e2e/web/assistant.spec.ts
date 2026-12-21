@@ -832,14 +832,15 @@ test.describe("host-backed bot", () => {
       await page.waitForLoadState("networkidle");
       await expect(page.getByTestId("bots-ai-off")).toHaveCount(0);
       await page.getByRole("button", { name: "New bot" }).click();
-      const form = page.getByTestId("bot-form");
+      const form = page.getByTestId("bot-create-form");
       await expect(form).toBeVisible();
       await form.getByTestId("bot-name").locator("input").fill("Ops");
       await form.getByTestId("bot-save").click();
       await expect(form).toBeHidden({ timeout: 15_000 });
+      // Created, its page opens (#Q5863).
       await expect(
-        page.locator('[data-testid="bot-row"][data-handle="ops"]'),
-      ).toBeVisible();
+        page.getByTestId("bot-page").getByRole("heading", { level: 1 }),
+      ).toHaveText("Ops");
 
       // Mention `@ops` in #general and observe streamed text, trace and card.
       await page.goto(`/${project.slug}/chat/general`);

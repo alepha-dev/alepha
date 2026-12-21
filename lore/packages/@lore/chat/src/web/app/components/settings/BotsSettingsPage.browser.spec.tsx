@@ -18,7 +18,11 @@ import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
-import { AlephaReactRouter } from "alepha/react/router";
+import {
+  AlephaReactRouter,
+  ReactRouter,
+  type ReactRouterState,
+} from "alepha/react/router";
 import { ValidationError } from "alepha/server";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
@@ -26,9 +30,10 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 
 import type { BotResource } from "../../../../api/schemas/botResourceSchema.ts";
 import { ChatI18n } from "../../services/ChatI18n.ts";
+import BotPage from "./BotPage.tsx";
 import BotsSettingsPage from "./BotsSettingsPage.tsx";
 
-// The lazy editor chunk, loaded before any spec waits on the dialog.
+// The lazy editor chunk, loaded before any spec waits on the page.
 preloadMarkdownEditor();
 
 const CREATOR_ID = crypto.randomUUID();
@@ -120,9 +125,14 @@ class FakeLinkProvider extends LinkProvider {
           lastName: "Smith",
         },
       ],
-      getBot: async (config: { params: { botId: string } }) =>
-        FakeLinkProvider.items.find((it) => it.id === config.params.botId) ??
-        JARVIS,
+      getBot: async (config: { params: { botId: string } }) => {
+        const found = FakeLinkProvider.items.find(
+          (it) =>
+            it.id === config.params.botId || it.handle === config.params.botId,
+        );
+        if (!found) throw new Error("Bot not found");
+        return found;
+      },
       updateBot: async (config: { body: Record<string, unknown> }) => {
         this.updated.push(config.body);
         return { ...JARVIS, ...config.body };
@@ -150,8 +160,22 @@ class FakeLinkProvider extends LinkProvider {
   }
 }
 
-describe("Settings > Members > Bots (#Q5502)", () => {
+/**
+ * The router's state on a bot's page, `/acme/settings/bots/<botId>`.
+ */
+const botRoute = (botId: string): ReactRouterState =>
+  ({
+    name: "projectSettingsBot",
+    url: new URL(`https://example.app/acme/settings/bots/${botId}`),
+    params: { projectSlug: "acme", botId },
+    query: {},
+    meta: {},
+    layers: [],
+  }) as unknown as ReactRouterState;
+
+describe("Settings > Bots (#Q5502, #Q5863)", () => {
   let alepha: Alepha | undefined;
+  let pushed: Array<{ target: string; options?: unknown }> = [];
 
   beforeAll(() => {
     setupJsdomMocks();
@@ -161,11 +185,19 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     cleanup();
     await alepha?.stop();
     alepha = undefined;
+    pushed = [];
     FakeLinkProvider.enabled = true;
     FakeLinkProvider.items = [LORE, JARVIS];
   });
 
-  const mount = async (permissions: string[] = ["*"], waitRows = true) => {
+  /**
+   * The list, or (`botId`) one bot's page, with a router that records where
+   * it was sent.
+   */
+  const mount = async (
+    permissions: string[] = ["*"],
+    options: { waitRows?: boolean; botId?: string } = {},
+  ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -179,21 +211,37 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(
       currentProjectAtom,
-      projectFixture({ capabilities: ["chat"], permissions }),
+      projectFixture({ slug: "acme", capabilities: ["chat"], permissions }),
     );
+    if (options.botId) {
+      alepha.store.set("alepha.react.router.state", botRoute(options.botId));
+    }
+    const router = alepha.inject(ReactRouter);
+    router.push = (async (target: string, pushOptions?: unknown) => {
+      pushed.push({ target: String(target), options: pushOptions });
+    }) as typeof router.push;
     render(
       <AlephaContext.Provider value={alepha}>
         <TooltipProvider>
           <DialogProvider>
-            <BotsSettingsPage />
+            {options.botId ? <BotPage /> : <BotsSettingsPage />}
           </DialogProvider>
         </TooltipProvider>
       </AlephaContext.Provider>,
     );
-    if (waitRows) {
+    if (!options.botId && options.waitRows !== false) {
       await screen.findAllByTestId("bot-row");
     }
+    if (options.botId) {
+      await screen.findByTestId("bot-page");
+    }
     return alepha.inject(FakeLinkProvider);
+  };
+
+  const openPage = async (botId: string, permissions: string[] = ["*"]) => {
+    const fake = await mount(permissions, { botId });
+    await screen.findByTestId("bot-section-engine");
+    return fake;
   };
 
   const tableRowOf = (handle: string) => {
@@ -213,6 +261,11 @@ describe("Settings > Members > Bots (#Q5502)", () => {
       return found;
     });
   };
+
+  const pageOf = (botId: string) => ({
+    target: "projectSettingsBot",
+    options: { params: { projectSlug: "acme", botId } },
+  });
 
   it("renders rich columns in a DataTable for built-in and custom bots", async ({
     expect,
@@ -355,6 +408,59 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     ).toBeNull();
   });
 
+  it("opens a bot's own page from its row and from Edit, a built-in by its handle", async ({
+    expect,
+  }) => {
+    await mount();
+
+    // The name is a real link to the page, for a new tab.
+    expect(
+      within(tableRowOf("jarvis"))
+        .getByTestId("bot-row-link")
+        .getAttribute("href"),
+    ).toBe(`/acme/settings/bots/${JARVIS.id}`);
+    expect(
+      within(tableRowOf("lore"))
+        .getByTestId("bot-row-link")
+        .getAttribute("href"),
+    ).toBe("/acme/settings/bots/lore");
+    // The rest of the row opens it too.
+    fireEvent.click(within(tableRowOf("jarvis")).getByText("agent-1"));
+    expect(pushed).toContainEqual(pageOf(JARVIS.id));
+
+    const items = await openRowMenu("lore");
+    fireEvent.click(items.find((it) => it.textContent === "Edit")!);
+    expect(pushed).toContainEqual(pageOf("lore"));
+    // No dialog edits a bot any more.
+    expect(screen.queryByTestId("bot-form")).toBeNull();
+  });
+
+  it("creates a bot from a sprite and a name alone, then opens its page", async ({
+    expect,
+  }) => {
+    const fake = await mount();
+
+    fireEvent.click(screen.getByRole("button", { name: "New bot" }));
+    const dialog = await screen.findByTestId("bot-create-dialog");
+    // Only what it is known by: the engine, tools and persona are its page's.
+    expect(within(dialog).getByTestId("bot-sprite-picker")).toBeTruthy();
+    expect(within(dialog).queryByTestId("bot-host")).toBeNull();
+    expect(within(dialog).queryByTestId("bot-tools")).toBeNull();
+    expect(within(dialog).queryByTestId("bot-preprompt")).toBeNull();
+
+    const name = within(dialog).getByTestId("bot-name").querySelector("input")!;
+    fireEvent.change(name, { target: { value: "Alfred" } });
+    fireEvent.click(within(dialog).getByTestId("bot-sprite-option-quack"));
+    fireEvent.click(within(dialog).getByTestId("bot-save"));
+
+    await waitFor(() => expect(fake.created).toHaveLength(1));
+    expect(fake.created[0]).toMatchObject({ name: "Alfred", sprite: "quack" });
+    await waitFor(() => expect(pushed).toContainEqual(pageOf(JARVIS.id)));
+    await waitFor(() =>
+      expect(screen.queryByTestId("bot-create-dialog")).toBeNull(),
+    );
+  });
+
   it("shows a refused name under its field", async ({ expect }) => {
     const fake = await mount();
 
@@ -371,22 +477,53 @@ describe("Settings > Members > Bots (#Q5502)", () => {
       ),
     );
     expect(fake.created).toEqual([]);
+    expect(pushed).toEqual([]);
   });
 
-  it("shows the tools an agent declares on its row, and saves them with the form (#Q4430)", async ({
+  it("lays a bot's page out in sections, with host, account, model, source and the ai:chat read notice (#Q4891)", async ({
+    expect,
+  }) => {
+    await openPage(JARVIS.id);
+
+    const page = screen.getByTestId("bot-page");
+    expect(page.getAttribute("data-slot")).toBe("config-layout");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "Jarvis",
+    );
+    expect(page.textContent).toContain("@jarvis");
+    expect(
+      screen.getAllByRole("heading", { level: 2 }).map((it) => it.textContent),
+    ).toEqual(["Identity", "Engine", "Tools", "Persona and playbook"]);
+
+    expect(screen.getByTestId("bot-host").textContent).toContain("Agent host");
+    expect(screen.getByTestId("bot-account").textContent).toContain(
+      "Agent account",
+    );
+    expect(screen.getByTestId("bot-model").textContent).toContain("Model");
+    const source = screen.getByTestId("bot-source");
+    expect(source.textContent).toContain("Source");
+    expect(source.textContent).toContain("ai:chat");
+    // A custom bot is deleted, never reset.
+    expect(screen.getByTestId("bot-delete")).toBeTruthy();
+    expect(screen.queryByTestId("bot-reset")).toBeNull();
+
+    fireEvent.click(screen.getByRole("link", { name: "Bots" }));
+    expect(pushed).toContainEqual({
+      target: "projectSettingsBots",
+      options: { params: { projectSlug: "acme" } },
+    });
+  });
+
+  it("saves the tools a bot declares from its page (#Q4430)", async ({
     expect,
   }) => {
     FakeLinkProvider.items = [
       LORE,
       { ...JARVIS, tools: ["quest_list", "quest_get"] },
     ];
-    const fake = await mount();
+    const fake = await openPage(JARVIS.id);
 
-    expect(tableRowOf("jarvis").textContent).toContain("2 tools");
-    const items = await openRowMenu("jarvis");
-    fireEvent.click(items.find((it) => it.textContent?.includes("Edit"))!);
-    const field = await screen.findByTestId("bot-tools");
-    expect(field.textContent).toContain("Tools");
+    const field = screen.getByTestId("bot-tools");
     expect(field.textContent).toContain("2 tools");
     fireEvent.click(screen.getByTestId("bot-save"));
 
@@ -394,102 +531,54 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     expect(fake.updated[0]).toMatchObject({
       tools: ["quest_list", "quest_get"],
     });
+    // Saved, the page stays as it was: no skeleton, the form still there.
+    // The same form, never remounted.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByTestId("bot-page").hasAttribute("data-loading")).toBe(
+      false,
+    );
+    expect(screen.getByTestId("bot-tools")).toBe(field);
   });
 
-  it("shows host, account, model, source controls and the ai:chat read notice in the dialog (#Q4891)", async ({
+  it("clears host, agentAccount, and model to null (#Q5516)", async ({
     expect,
   }) => {
-    await mount();
-    fireEvent.click(screen.getByRole("button", { name: "New bot" }));
-    const hostField = await screen.findByTestId("bot-host");
-    const accountField = await screen.findByTestId("bot-account");
-    const modelField = await screen.findByTestId("bot-model");
-    const sourceField = await screen.findByTestId("bot-source");
-    expect(hostField.textContent).toContain("Agent host");
-    expect(accountField.textContent).toContain("Agent account");
-    expect(modelField.textContent).toContain("Model");
-    expect(sourceField.textContent).toContain("Source");
-    expect(sourceField.textContent).toContain("ai:chat");
-  });
+    const fake = await openPage(JARVIS.id);
 
-  it("clears host, agentAccount, and model to null when editing a bot (#Q5516)", async ({
-    expect,
-  }) => {
-    FakeLinkProvider.items = [
-      LORE,
-      {
-        ...JARVIS,
-        hostSlug: "agent-1",
-        agentAccountName: "claude-main",
-        model: "claude-haiku-5-5",
-      },
-    ];
-    const fake = await mount();
-
-    const editButton = screen.queryByTestId("bot-edit");
-    if (editButton) {
-      fireEvent.click(editButton);
-    } else {
-      const row = screen
-        .getAllByTestId("bot-row")
-        .find((it) => it.getAttribute("data-handle") === "jarvis")!
-        .closest("tr")!;
+    for (const id of ["bot-host", "bot-account", "bot-model"]) {
       fireEvent.click(
-        row.querySelector('button[aria-label="Open row actions"]')!,
+        screen
+          .getByTestId(id)
+          .querySelector('[data-slot="control-clear"]') as HTMLElement,
       );
-      const items = await waitFor(() => {
-        const found = [...document.querySelectorAll('[role="menuitem"]')];
-        expect(found.length).toBeGreaterThan(0);
-        return found;
-      });
-      fireEvent.click(items.find((it) => it.textContent?.includes("Edit"))!);
     }
-    const hostField = await screen.findByTestId("bot-host");
-    const accountField = screen.getByTestId("bot-account");
-    const modelField = screen.getByTestId("bot-model");
-
-    fireEvent.click(hostField.querySelector('[data-slot="control-clear"]')!);
-    fireEvent.click(accountField.querySelector('[data-slot="control-clear"]')!);
-    fireEvent.click(modelField.querySelector('[data-slot="control-clear"]')!);
-
     fireEvent.click(screen.getByTestId("bot-save"));
 
     await waitFor(() => expect(fake.updated).toHaveLength(1));
-    const body = fake.updated[0] as Record<string, unknown>;
-    expect(body.host).toBeNull();
-    expect(body.agentAccount).toBeNull();
-    expect(body.model).toBeNull();
-    expect(JSON.parse(JSON.stringify(body))).toMatchObject({
+    expect(JSON.parse(JSON.stringify(fake.updated[0]))).toMatchObject({
       host: null,
       agentAccount: null,
       model: null,
     });
   });
 
-  it("picks a bot's sprite from the 15-sprite grid in BotDialog (#Q5811)", async ({
+  it("picks a bot's sprite from the 15-sprite grid (#Q5811)", async ({
     expect,
   }) => {
-    const fake = await mount();
+    const fake = await openPage(JARVIS.id);
 
-    const items = await openRowMenu("jarvis");
-    fireEvent.click(items.find((it) => it.textContent?.includes("Edit"))!);
-
-    const picker = await screen.findByTestId("bot-sprite-picker");
+    const picker = screen.getByTestId("bot-sprite-picker");
     const options = within(picker).getAllByRole("radio");
     expect(options).toHaveLength(15);
-    // Its current sprite is the one picked.
     const checked = () =>
       options
         .filter((it) => it.getAttribute("aria-checked") === "true")
         .map((it) => it.getAttribute("aria-label"));
     expect(checked()).toEqual(["inky"]);
-    // No upload is offered any more.
     expect(screen.queryByTestId("bot-avatar-input")).toBeNull();
 
     fireEvent.click(screen.getByTestId("bot-sprite-option-quack"));
     expect(checked()).toEqual(["quack"]);
-    // One tab stop, the picked sprite; the arrows move the pick, a row at a
-    // time up and down.
     expect(
       options.filter((it) => it.tabIndex === 0).map((it) => it.ariaLabel),
     ).toEqual(["quack"]);
@@ -511,60 +600,115 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     expect((fake.updated[0] as Record<string, unknown>).sprite).toBe("quack");
   });
 
-  it("asks before deleting, saying past answers stay and the name is freed", async ({
+  it("asks before deleting, from the list or the page, then goes back to the list", async ({
     expect,
   }) => {
     const fake = await mount();
 
     const items = await openRowMenu("jarvis");
     fireEvent.click(items.find((it) => it.textContent?.includes("Delete"))!);
-    const confirm = await screen.findByText(/Its past answers keep showing/);
-    expect(confirm).toBeTruthy();
+    expect(
+      await screen.findByText(/Its past answers keep showing/),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Delete bot" }));
-
     await waitFor(() => expect(fake.deleted).toEqual([JARVIS.id]));
+
+    cleanup();
+    await alepha!.stop();
+    alepha = undefined;
+    pushed = [];
+    const page = await openPage(JARVIS.id);
+    fireEvent.click(screen.getByTestId("bot-delete"));
+    await screen.findByText(/Its past answers keep showing/);
+    fireEvent.click(screen.getByRole("button", { name: "Delete bot" }));
+    await waitFor(() => expect(page.deleted).toEqual([JARVIS.id]));
+    await waitFor(() =>
+      expect(pushed).toContainEqual({
+        target: "projectSettingsBots",
+        options: { params: { projectSlug: "acme" } },
+      }),
+    );
   });
 
-  it("edits a built-in with its name read-only, and resets a changed one to its defaults (#E240)", async ({
+  it("edits a built-in with its name read-only, and resets a changed one to its defaults, never deleting it (#E240)", async ({
     expect,
   }) => {
     FakeLinkProvider.items = [LORE, JOB, JARVIS];
-    const fake = await mount();
+    const list = await mount();
 
     const jobRow = tableRowOf("runner");
     expect(within(jobRow).getByTestId("bot-row-overridden")).toBeTruthy();
     expect(
       within(jobRow).getByTestId("bot-avatar").getAttribute("data-builtin"),
     ).toBe("runner");
-
     const items = await openRowMenu("runner");
     expect(items.map((it) => it.textContent)).toEqual([
       "Edit",
       "Reset to defaults",
     ]);
-    fireEvent.click(items.find((it) => it.textContent === "Edit")!);
-    const dialog = await screen.findByTestId("bot-dialog");
-    await waitFor(() =>
-      expect(within(dialog).getByTestId("bot-builtin-sprite")).toBeTruthy(),
-    );
-    expect(within(dialog).queryByTestId("bot-sprite-field")).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    });
+    expect(list.deleted).toEqual([]);
+
+    cleanup();
+    await alepha!.stop();
+    alepha = undefined;
+    const fake = await openPage("runner");
+    expect(screen.getByTestId("bot-builtin-sprite")).toBeTruthy();
+    expect(screen.queryByTestId("bot-sprite-field")).toBeNull();
     // A job bot's source is its prompts'.
-    expect(within(dialog).queryByTestId("bot-source")).toBeNull();
-    const name = within(within(dialog).getByTestId("bot-name")).getByRole(
+    expect(screen.queryByTestId("bot-source")).toBeNull();
+    const name = within(screen.getByTestId("bot-name")).getByRole(
       "textbox",
     ) as HTMLInputElement;
     expect(name.value).toBe("Runner");
     expect(name.disabled).toBe(true);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByTestId("bot-page-overridden")).toBeTruthy();
+    expect(screen.queryByTestId("bot-delete")).toBeNull();
 
-    const again = await openRowMenu("runner");
-    fireEvent.click(
-      again.find((it) => it.textContent === "Reset to defaults")!,
-    );
+    fireEvent.click(screen.getByTestId("bot-reset"));
     await screen.findByText(/go back to the project's defaults/);
     fireEvent.click(screen.getByRole("button", { name: "Reset" }));
     await waitFor(() => expect(fake.reset).toEqual(["runner"]));
     expect(fake.deleted).toEqual([]);
+  });
+
+  it("shows a built-in never changed with nothing to reset or delete", async ({
+    expect,
+  }) => {
+    await openPage("lore");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Lore");
+    expect(screen.queryByTestId("bot-reset")).toBeNull();
+    expect(screen.queryByTestId("bot-delete")).toBeNull();
+    expect(screen.getByTestId("bot-save")).toBeTruthy();
+  });
+
+  it("shows the page read-only without bot:manage: no save, no delete", async ({
+    expect,
+  }) => {
+    await openPage(JARVIS.id, ["project:read", "chat:read"]);
+    expect(screen.queryByTestId("bot-save")).toBeNull();
+    expect(screen.queryByTestId("bot-delete")).toBeNull();
+    const name = within(screen.getByTestId("bot-name")).getByRole(
+      "textbox",
+    ) as HTMLInputElement;
+    expect(name.disabled).toBe(true);
+    // The playbook is shown, never edited: no edit and view toggle.
+    const playbook = await screen.findByTestId("bot-preprompt");
+    expect(playbook.querySelector("button")).toBeNull();
+  });
+
+  it("says a bot that does not exist is not found, with the way back", async ({
+    expect,
+  }) => {
+    await mount(["*"], { botId: crypto.randomUUID() });
+    await screen.findByText("This bot does not exist, or no longer does.");
+    fireEvent.click(screen.getByRole("button", { name: "Bots" }));
+    expect(pushed).toContainEqual({
+      target: "projectSettingsBots",
+      options: { params: { projectSlug: "acme" } },
+    });
   });
 
   it("says so with AI off, and explains an empty list with a docs link", async ({
@@ -590,7 +734,7 @@ describe("Settings > Members > Bots (#Q5502)", () => {
     await alepha!.stop();
     alepha = undefined;
     FakeLinkProvider.items = [];
-    await mount(["*"], false);
+    await mount(["*"], { waitRows: false });
     const fullEmpty = await screen.findByTestId("bots-empty");
     expect(fullEmpty.querySelector("a")?.getAttribute("href")).toBe(
       "https://alepha.dev/lore/docs/project-bots",

@@ -142,8 +142,18 @@ export default {
   "chat.bots.memory": "Mémoire",
   "chat.bots.toolCount.one": "$1 outil",
   "chat.bots.toolCount.other": "$1 outils",
+  "chat.bots.create.next":
+    "Son persona, ses outils et son moteur se règlent sur sa page, qui s'ouvre ensuite.",
+  "chat.bots.create.submit": "Créer le bot",
+  "chat.bots.page.back": "Bots",
+  "chat.bots.page.notFound": "Ce bot n'existe pas, ou plus.",
+  "chat.bots.page.identity": "Identité",
+  "chat.bots.page.identityHint":
+    "Son apparence, et le nom par lequel un message le mentionne.",
+  "chat.bots.page.engine": "Moteur",
+  "chat.bots.page.engineHint":
+    "Où il s'exécute et avec quoi : un champ vide prend la valeur par défaut du projet.",
   "chat.bots.form.createTitle": "Nouveau bot",
-  "chat.bots.form.editTitle": "Modifier @$1",
   "chat.bots.form.nameHint":
     "Ce qu'un message mentionne, en majuscules ou minuscules : lettres, chiffres et tirets.",
   "chat.bots.form.name": "Nom",

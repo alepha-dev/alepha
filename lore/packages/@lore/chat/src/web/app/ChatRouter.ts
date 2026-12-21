@@ -62,6 +62,26 @@ export class ChatRouter {
   });
 
   /**
+   * One bot's own page (#Q5863): its persona, tools and engine, configured
+   * on a `ConfigLayout`. Built-ins by their handle (`/bots/lore`), the
+   * project's own by id. Open to every rank that reads the project, even
+   * while no machine can run a bot: a bot that exists stays configurable,
+   * and the list's availability check would 404 a client-side navigation
+   * to it. Saving, resetting and deleting are `bot:manage`'s, which the
+   * page and the server both check.
+   */
+  projectSettingsBot = $pageProjectSettings({
+    name: "projectSettingsBot",
+    path: "/bots/:botId",
+    schema: { params: z.object({ botId: z.text({ maxLength: 64 }) }) },
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › Bots`,
+    }),
+    lazy: () => import("./components/settings/BotPage.tsx"),
+    loader: async () => this.botsGate({ availability: false }),
+  });
+
+  /**
    * Legacy path under Members (#Q5262): kept for links people hold, landing
    * on Settings > Bots (#Q5612).
    */
@@ -96,9 +116,10 @@ export class ChatRouter {
   /**
    * What Settings > Bots requires, as its nav entry does (#Q5697): the
    * project, a member's `project:read`, and, once known, a project that can
-   * run bots. The `chat` capability plays no part.
+   * run bots (skipped by a bot's own page, `availability: false`). The
+   * `chat` capability plays no part.
    */
-  protected botsGate() {
+  protected botsGate({ availability = true } = {}) {
     const project = this.alepha.store.get(currentProjectAtom);
     if (!project) {
       throw new NotFoundError("Project not found");
@@ -107,7 +128,12 @@ export class ChatRouter {
       throw new NotFoundError("Your rank does not open the bots here");
     }
     const bots = this.alepha.store.get(botsAvailableAtom);
-    if (bots && bots.projectId === project.id && !bots.available) {
+    if (
+      availability &&
+      bots &&
+      bots.projectId === project.id &&
+      !bots.available
+    ) {
       throw new NotFoundError("This project cannot run bots");
     }
     return {};

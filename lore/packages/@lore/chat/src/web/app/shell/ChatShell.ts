@@ -56,6 +56,8 @@ export class ChatShell {
       tabs: [
         {
           route: "projectSettingsBots",
+          // A bot's own page (#Q5863) keeps the Bots entry lit.
+          alsoOn: ["projectSettingsBot"],
           labelKey: "project.settings.tab.bots",
           requires: "project:read",
           fullWidth: true,

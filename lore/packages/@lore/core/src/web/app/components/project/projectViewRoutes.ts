@@ -132,6 +132,7 @@ export const ROUTES_SETTINGS = new Set([
   // Chat's bots (#E170), own Settings section since #Q5612, plus legacy
   // redirects from Members (#Q5262) and Hosts (#Q4935).
   "projectSettingsBots",
+  "projectSettingsBot",
   "projectSettingsBotsUnderMembers",
   "projectSettingsBotsUnderHosts",
 ]);

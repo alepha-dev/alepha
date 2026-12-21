@@ -1,5 +1,5 @@
-import { Button, DialogFooter, DialogHeader, DialogTitle } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
+import { ConfigSection } from "@alepha/ui/shell";
 import {
   AGENT_MODELS,
   agentSpecOf,
@@ -25,10 +25,10 @@ import {
 import type { BotResource } from "../../../../api/schemas/botResourceSchema.ts";
 import { BotSprites } from "../../../../schemas/BotSprites.ts";
 import BotAvatar from "../BotAvatar.tsx";
-import BotDialogPrePromptEditor from "./BotDialogPrePromptEditor.tsx";
+import BotPrePromptEditor from "./BotPrePromptEditor.tsx";
 import BotSpritePicker from "./BotSpritePicker.tsx";
 
-export interface BotDialogAgentFormProps {
+export interface BotFormProps {
   projectId: number;
   hasRepo: boolean;
   form: { submit: () => Promise<unknown> } & Parameters<typeof useFormState>[0];
@@ -48,25 +48,24 @@ export interface BotDialogAgentFormProps {
    */
   tools: string[];
   /**
-   * The name of the bot being edited, none when creating.
-   */
-  title: string | undefined;
-  /**
    * The built-in being edited (#E240): its name is read-only,
    * it shows its own sprite instead of the sprite picker, and a job-mode one
    * offers every agent (not only chat-capable ones) and no source, which
    * its prompts choose.
    */
   builtin?: Pick<BotResource, "handle" | "name" | "mode" | "sprite">;
-  onClose: () => void;
+  /**
+   * Shown without `bot:manage`: every field disabled, nothing to save.
+   */
+  readOnly?: boolean;
 }
 
 /**
- * The fields both forms share, bound to whichever form holds them.
+ * A bot's settings (#Q5863), as the sections of its page's `ConfigLayout`:
+ * identity, engine, tools and persona, bound to the page's update form.
  */
-const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
+const BotForm = (props: BotFormProps) => {
   const { tr } = useI18n();
-  const { loading } = useFormState(props.form, ["loading"]);
   const values = useFormValues(props.form as never) as Record<string, unknown>;
   const defaults = useAgentRunDefaults(props.projectId, true);
   // A job-mode built-in runs agent jobs, not chat sessions (#E240).
@@ -175,74 +174,59 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
   ];
 
   return (
-    <form
-      className="flex min-h-0 flex-1 flex-col gap-4"
-      data-testid="bot-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void props.form.submit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>
-          {props.title
-            ? tr("chat.bots.form.editTitle", { args: [props.title] })
-            : tr("chat.bots.form.createTitle")}
-        </DialogTitle>
-      </DialogHeader>
-      <div
-        className="-mx-4 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4"
-        data-testid="bot-form-body"
+    <>
+      <ConfigSection
+        id="identity"
+        title={tr("chat.bots.page.identity")}
+        description={
+          props.builtin
+            ? tr("chat.bots.form.builtinNameHint")
+            : tr("chat.bots.page.identityHint")
+        }
+        data-testid="bot-section-identity"
       >
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-stretch">
-          {props.builtin ? (
-            <div
-              className="flex shrink-0 flex-col items-center justify-center"
-              data-testid="bot-builtin-sprite"
-            >
-              <BotAvatar
-                name={props.builtin.name}
-                sprite={props.builtin.sprite}
-                builtin={props.builtin.handle}
-                className="size-16 rounded-xl"
-              />
-            </div>
-          ) : (
-            <div
-              className="flex shrink-0 flex-col"
-              data-testid="bot-sprite-field"
-            >
-              <BotSpritePicker
-                input={props.input.sprite}
-                label={tr("chat.bots.form.sprite")}
-                fallback={
-                  typeof values.name === "string" && values.name.trim()
-                    ? BotSprites.fromSeed(values.name.trim().toLowerCase())
-                    : undefined
-                }
-              />
-            </div>
-          )}
-          <div
-            className="flex min-w-0 flex-1 flex-col gap-4"
-            data-testid="bot-identity-fields"
-          >
-            <div data-testid="bot-name">
-              <Control
-                input={props.input.name}
-                label={tr("chat.bots.form.name")}
-                description={
-                  props.builtin
-                    ? tr("chat.bots.form.builtinNameHint")
-                    : tr("chat.bots.form.nameHint")
-                }
-                icon={AtSign}
-                disabled={!!props.builtin}
-              />
-            </div>
+        {props.builtin ? (
+          <div data-testid="bot-builtin-sprite">
+            <BotAvatar
+              name={props.builtin.name}
+              sprite={props.builtin.sprite}
+              builtin={props.builtin.handle}
+              className="size-16 rounded-xl"
+            />
           </div>
+        ) : (
+          <div data-testid="bot-sprite-field">
+            <BotSpritePicker
+              input={props.input.sprite}
+              label={tr("chat.bots.form.sprite")}
+              disabled={props.readOnly}
+              fallback={
+                typeof values.name === "string" && values.name.trim()
+                  ? BotSprites.fromSeed(values.name.trim().toLowerCase())
+                  : undefined
+              }
+            />
+          </div>
+        )}
+        <div data-testid="bot-name">
+          <Control
+            input={props.input.name}
+            label={tr("chat.bots.form.name")}
+            description={
+              props.builtin ? undefined : tr("chat.bots.form.nameHint")
+            }
+            icon={AtSign}
+            disabled={!!props.builtin || props.readOnly}
+          />
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+      </ConfigSection>
+      <ConfigSection
+        id="engine"
+        title={tr("chat.bots.page.engine")}
+        description={tr("chat.bots.page.engineHint")}
+        data-testid="bot-section-engine"
+      >
+        <div className="grid gap-4 lg:grid-cols-2">
           <div data-testid="bot-host">
             <Control
               input={props.input.host}
@@ -259,6 +243,7 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
               }
               items={hostItems}
               icon={Server}
+              disabled={props.readOnly}
             />
           </div>
           <div data-testid="bot-account">
@@ -277,6 +262,7 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
               }
               items={accountItems}
               icon={KeyRound}
+              disabled={props.readOnly}
             />
           </div>
           <div data-testid="bot-model">
@@ -289,6 +275,7 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
               clearLabel={tr("chat.bots.form.modelPlaceholder")}
               items={modelItems}
               icon={Cpu}
+              disabled={props.readOnly}
             />
           </div>
           {!jobMode && (
@@ -299,6 +286,7 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
                 select
                 items={sourceItems}
                 icon={FolderGit2}
+                disabled={props.readOnly}
               />
               <p
                 className="text-muted-foreground text-xs"
@@ -311,40 +299,51 @@ const BotDialogAgentForm = (props: BotDialogAgentFormProps) => {
             </div>
           )}
         </div>
-        {/* The tools it uses (#Q4430): a multi-select over the assistant's
-            own names, empty meaning all of them. */}
+      </ConfigSection>
+      {/* The tools it uses (#Q4430): a multi-select over the assistant's
+          own names, empty meaning all of them. */}
+      <ConfigSection
+        id="tools"
+        title={tr("chat.bots.form.tools")}
+        description={tr("chat.bots.form.toolsHint")}
+        data-testid="bot-section-tools"
+      >
         <div data-testid="bot-tools">
           <Control
             input={props.input.tools}
             label={tr("chat.bots.form.tools")}
-            description={tr("chat.bots.form.toolsHint")}
             placeholder={tr("chat.bots.form.toolsPlaceholder")}
             countLabel={(count) =>
               tr("chat.bots.toolCount.other", { args: [String(count)] })
             }
             items={props.tools}
             icon={Wrench}
+            disabled={props.readOnly}
           />
         </div>
-        <Control
-          input={props.input.prePrompt}
-          label={tr("chat.bots.form.prePrompt")}
-          description={tr("chat.bots.form.prePromptHint")}
-          custom={BotDialogPrePromptEditor}
-        />
-      </div>
-      <DialogFooter className="mt-0">
-        <Button type="button" variant="outlined" onClick={props.onClose}>
-          {tr("chat.bots.form.cancel")}
-        </Button>
-        <Button type="submit" loading={loading} data-testid="bot-save">
-          {tr("chat.bots.form.save")}
-        </Button>
-      </DialogFooter>
-    </form>
+      </ConfigSection>
+      <ConfigSection
+        id="persona"
+        title={tr("chat.bots.form.prePrompt")}
+        description={tr("chat.bots.form.prePromptHint")}
+        data-testid="bot-section-persona"
+      >
+        {/* `Control` hands a custom field its value alone: read-only, the
+            editor is drawn here. */}
+        {props.readOnly ? (
+          <BotPrePromptEditor value={values.prePrompt} readOnly />
+        ) : (
+          <Control
+            input={props.input.prePrompt}
+            label={tr("chat.bots.form.prePrompt")}
+            custom={BotPrePromptEditor}
+          />
+        )}
+      </ConfigSection>
+    </>
   );
 };
 
 export const HOST_AGENT_PREFIX = "host:";
 
-export default BotDialogAgentForm;
+export default BotForm;

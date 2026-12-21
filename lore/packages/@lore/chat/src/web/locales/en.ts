@@ -139,8 +139,18 @@ export default {
   "chat.bots.memory": "Memory",
   "chat.bots.toolCount.one": "$1 tool",
   "chat.bots.toolCount.other": "$1 tools",
+  "chat.bots.create.next":
+    "Its persona, tools and engine are set on its page, which opens next.",
+  "chat.bots.create.submit": "Create bot",
+  "chat.bots.page.back": "Bots",
+  "chat.bots.page.notFound": "This bot does not exist, or no longer does.",
+  "chat.bots.page.identity": "Identity",
+  "chat.bots.page.identityHint":
+    "What it looks like, and the name a message mentions it by.",
+  "chat.bots.page.engine": "Engine",
+  "chat.bots.page.engineHint":
+    "Where it runs and with what: empty fields use the project's defaults.",
   "chat.bots.form.createTitle": "New bot",
-  "chat.bots.form.editTitle": "Edit @$1",
   "chat.bots.form.nameHint":
     "What a message mentions, in any case: letters, digits and dashes.",
   "chat.bots.form.name": "Name",
