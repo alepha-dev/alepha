@@ -89,6 +89,14 @@ export const prompts = $entity({
      */
     concurrency: z.enum(PROMPT_CONCURRENCIES).meta({ mode: "text" }).optional(),
     /**
+     * A custom prompt duplicated from a built-in that runs on one `b/<job>`
+     * branch (`branch: "batch"` on its registration, #Q5816): the duplicate
+     * keeps its words, which say so, and runs on that branch too (#Q5830).
+     * Copied by a duplicate of the duplicate; never set otherwise. A
+     * built-in's is the registry's, never stored.
+     */
+    branch: z.enum(["batch"]).meta({ mode: "text" }).optional(),
+    /**
      * How long a triggered run whose event fills no item waits after a
      * burst's first event, so the burst lands in one run (#Q4501). Seconds;
      * absent, the built-in's (triage 300) or 0, at once.

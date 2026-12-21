@@ -316,8 +316,9 @@ export class PromptRunService {
       // project with no repository, where its source falls back to none.
       lane: prompt.source === "write" ? "write" : "read",
       // A built-in that works a batch of quests runs on one `b/<job>`
-      // (#Q5816); a continued run keeps the branch it continues.
-      ...(builtin?.branch === "batch" ? { batchBranch: true } : {}),
+      // (#Q5816), and so does a duplicate of one (#Q5830); a continued run
+      // keeps the branch it continues.
+      ...(prompt.branch === "batch" ? { batchBranch: true } : {}),
       ...changes,
       prompt: finalPrompt,
       // A time the project set wins over the one a built-in plans (#Q4344).

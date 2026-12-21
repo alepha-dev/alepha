@@ -186,6 +186,49 @@ describe("lore prompt run, and prompt_run", () => {
     );
   });
 
+  it("runs a duplicate of work-loose-quests on the run's b/<job> branch, like the built-in (#Q5830)", async ({
+    expect,
+  }) => {
+    await w.repos.projects.updateById(w.projectId, {
+      repositoryUrl: "https://github.com/acme/web",
+    });
+    const copy = await w.prompts.duplicatePrompt.run(
+      {
+        params: { projectId: w.projectId, name: "work-loose-quests" },
+        body: { name: "my-loose-quests" },
+      },
+      { user: w.owner },
+    );
+    expect(copy.builtin).toBe(false);
+    expect(copy.branch).toBe("batch");
+    // A duplicate of the duplicate keeps it too.
+    const again = await w.prompts.duplicatePrompt.run(
+      {
+        params: { projectId: w.projectId, name: "my-loose-quests" },
+        body: { name: "my-loose-quests-2" },
+      },
+      { user: w.owner },
+    );
+    expect(again.branch).toBe("batch");
+
+    const out = await run(w, "my-loose-quests-2");
+    const job = await w.repos.jobs.getOne({ where: { id: { eq: out.jobId } } });
+    expect(job.input).toMatchObject({
+      source: { mode: "write", branch: `b/${job.id.slice(0, 8)}` },
+    });
+    expect(job.input.prompt).not.toContain("scratch/job-");
+
+    // A prompt duplicated from a built-in with no batch branch has none.
+    const plain = await w.prompts.duplicatePrompt.run(
+      {
+        params: { projectId: w.projectId, name: "security-check" },
+        body: { name: "my-security-check" },
+      },
+      { user: w.owner },
+    );
+    expect(plain.branch).toBeUndefined();
+  });
+
   it("runs a custom prompt under Lore's preamble, on the model asked", async ({
     expect,
   }) => {

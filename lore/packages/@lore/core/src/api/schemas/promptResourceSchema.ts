@@ -91,6 +91,12 @@ export const promptResourceSchema = z.object({
    * by default, false hides it from chat.
    */
   chatSkill: z.boolean().optional(),
+  /**
+   * `batch`: a run works on one `b/<job>` branch, one commit per quest
+   * (#Q5816): a built-in that says so, or a prompt duplicated from one
+   * (#Q5830).
+   */
+  branch: z.enum(["batch"]).optional(),
 });
 
 export type PromptResource = Infer<typeof promptResourceSchema>;

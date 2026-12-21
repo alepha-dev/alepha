@@ -295,6 +295,7 @@ export class PromptService {
     projectId: number,
     user: UserAccountToken,
     body: PromptCreate,
+    copied: { branch?: "batch" } = {},
   ): Promise<PromptResource> {
     if (this.registry.get(body.name)) {
       throw new ConflictError(
@@ -335,6 +336,7 @@ export class PromptService {
         ? { chatAgent: this.normalizeChatAgent(body.chatAgent) }
         : {}),
       ...(body.chatSkill === undefined ? {} : { chatSkill: body.chatSkill }),
+      ...(copied.branch ? { branch: copied.branch } : {}),
     });
     return this.toResource(undefined, row);
   }
@@ -447,7 +449,8 @@ export class PromptService {
   /**
    * A custom prompt from any prompt, under a new name: the same text, args
    * with their accepted statuses, source and run time. It no longer follows
-   * the built-in.
+   * the built-in, but keeps its `b/<job>` branch (#Q5830): the words it
+   * copies say the run stays on it.
    */
   public async duplicate(
     projectId: number,
@@ -456,20 +459,25 @@ export class PromptService {
     body: { name: string; title?: string },
   ): Promise<PromptResource> {
     const from = await this.get(projectId, name);
-    return this.create(projectId, user, {
-      name: body.name,
-      title: body.title ?? from.title,
-      ...(from.description ? { description: from.description } : {}),
-      text: from.text,
-      args: from.args,
-      source: from.source,
-      ...(from.ref ? { ref: from.ref } : {}),
-      timeoutSeconds: from.timeoutSeconds,
-      ...(from.idleSeconds ? { idleSeconds: from.idleSeconds } : {}),
-      ...(from.chatAgent ? { chatAgent: from.chatAgent } : {}),
-      ...(from.chatSkill === false ? { chatSkill: false } : {}),
-      concurrency: from.concurrency,
-    });
+    return this.create(
+      projectId,
+      user,
+      {
+        name: body.name,
+        title: body.title ?? from.title,
+        ...(from.description ? { description: from.description } : {}),
+        text: from.text,
+        args: from.args,
+        source: from.source,
+        ...(from.ref ? { ref: from.ref } : {}),
+        timeoutSeconds: from.timeoutSeconds,
+        ...(from.idleSeconds ? { idleSeconds: from.idleSeconds } : {}),
+        ...(from.chatAgent ? { chatAgent: from.chatAgent } : {}),
+        ...(from.chatSkill === false ? { chatSkill: false } : {}),
+        concurrency: from.concurrency,
+      },
+      from.branch ? { branch: from.branch } : {},
+    );
   }
 
   /**
@@ -964,6 +972,9 @@ export class PromptService {
       ...(builtin?.pinStatuses ? { pinStatuses: builtin.pinStatuses } : {}),
       ...(row?.chatAgent ? { chatAgent: row.chatAgent } : {}),
       chatSkill: row?.chatSkill ?? true,
+      ...((builtin?.branch ?? row?.branch)
+        ? { branch: builtin?.branch ?? row?.branch }
+        : {}),
     };
   }
 }
