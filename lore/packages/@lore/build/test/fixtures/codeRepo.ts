@@ -1,5 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -177,8 +183,13 @@ export class GitHistory {
   }
 
   public git(...args: string[]): string {
+    return this.run(args);
+  }
+
+  protected run(args: string[], input?: string): string {
     return execFileSync("git", args, {
       cwd: this.work,
+      input,
       encoding: "utf8",
       env: {
         PATH: process.env.PATH,
@@ -217,6 +228,49 @@ export class GitHistory {
     this.git("add", "-A");
     this.git("commit", "--quiet", "--allow-empty", "-m", message);
     return this.git("rev-parse", "HEAD");
+  }
+
+  /**
+   * As many {@link commit}s in a row on the current branch, in one `git
+   * fast-import`, and their shas in order. For a long history: `commit`
+   * starts three git processes, each waited for with the thread blocked, and
+   * under the whole suite's load a hundred of them alone passed the test's
+   * 10 seconds (#Q5893).
+   */
+  public commits(
+    list: Array<{ message: string; files: Record<string, string | null> }>,
+  ): string[] {
+    const ref = this.git("symbolic-ref", "HEAD");
+    const parent = this.git("for-each-ref", "--format=%(objectname)", ref);
+    const data = (text: string) => `data ${Buffer.byteLength(text)}\n${text}\n`;
+    const stream = list.map((it, i) => {
+      this.clock += 3600;
+      const who = `Ada Lore <ada@example.com> ${this.clock} +0000`;
+      return [
+        `commit ${ref}\nmark :${i + 1}\nauthor ${who}\ncommitter ${who}\n`,
+        // `git commit` ends a message with a newline: the same sha either way.
+        data(`${it.message}\n`),
+        i === 0 && parent ? `from ${parent}\n` : "",
+        ...Object.entries(it.files).map(([path, content]) =>
+          content === null
+            ? `D ${path}\n`
+            : `M 100644 inline ${path}\n${data(content)}`,
+        ),
+      ].join("");
+    });
+    const marks = join(this.work, ".git", "series-marks");
+    this.run(
+      ["fast-import", "--quiet", `--export-marks=${marks}`],
+      stream.join(""),
+    );
+    this.git("reset", "--quiet", "--hard");
+    const shas = new Map(
+      readFileSync(marks, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => line.split(" ") as [string, string]),
+    );
+    return list.map((_, i) => shas.get(`:${i + 1}`)!);
   }
 
   public merge(branch: string, message: string) {

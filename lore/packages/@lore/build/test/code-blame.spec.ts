@@ -95,13 +95,14 @@ describe("code blame", () => {
   }) => {
     ctx = await bootCodeRepo();
     const h = ctx.history;
-    let tip = "";
     const rows = Array.from({ length: 30 }, (_, i) => `line ${i}`);
-    tip = h.commit("start", { "f.txt": `${rows.join("\n")}\n` });
+    const file = () => ({ "f.txt": `${rows.join("\n")}\n` });
+    const list = [{ message: "start", files: file() }];
     for (let i = 0; i < 30; i++) {
       rows[i] = `edited ${i}`;
-      tip = h.commit(`edit ${i}`, { "f.txt": `${rows.join("\n")}\n` });
+      list.push({ message: `edit ${i}`, files: file() });
     }
+    const tip = h.commits(list).at(-1)!;
     h.push();
     await ctx.alepha.inject(CodeCommitIndex).walk(ctx.repository, [tip], 100);
 

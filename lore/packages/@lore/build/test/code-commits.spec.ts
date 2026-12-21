@@ -39,9 +39,13 @@ describe("code browser: commits", () => {
   }) => {
     ctx = await bootCodeRepo();
     const h = ctx.history;
-    const shas = [h.commit("first", { "a.txt": "1\n", "docs/x.md": "x\n" })];
-    for (let i = 2; i <= 33; i++)
-      shas.push(h.commit(`edit ${i}`, { "a.txt": `${i}\n` }));
+    const shas = h.commits([
+      { message: "first", files: { "a.txt": "1\n", "docs/x.md": "x\n" } },
+      ...Array.from({ length: 32 }, (_, i) => ({
+        message: `edit ${i + 2}`,
+        files: { "a.txt": `${i + 2}\n` },
+      })),
+    ]);
     const docs = h.commit("docs #Q7", { "docs/x.md": "y\n" });
     h.push();
     const asked: string[][] = [];

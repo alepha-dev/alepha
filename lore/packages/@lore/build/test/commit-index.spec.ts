@@ -245,10 +245,14 @@ describe("commit index", () => {
   }) => {
     ctx = await bootCodeRepo({ probes: [Tables] });
     const h = ctx.history;
-    let tip = h.commit("first", { "a.txt": "1\n" });
-    for (let i = 2; i <= 25; i++) {
-      tip = h.commit(`edit ${i}`, { "a.txt": `${i}\n` });
-    }
+    const tip = h
+      .commits(
+        Array.from({ length: 25 }, (_, i) => ({
+          message: `edit ${i + 1}`,
+          files: { "a.txt": `${i + 1}\n` },
+        })),
+      )
+      .at(-1)!;
     h.push();
     const index = ctx.alepha.inject(CodeCommitIndex);
 
