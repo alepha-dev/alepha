@@ -423,7 +423,7 @@ spends nothing: pending feedback, errors, loose quests or epics to work.
 A triggered run is its owner's, the member who set the trigger last, whoever
 caused the event. It skips, saying why in the **Last run** column, an item its
 arg does not accept, a quest tagged **`needs-human`**, and the events its own
-jobs raised: a run's work starts at most one more run, never a loop.
+jobs raised: an event a run's own work raises starts no run.
 
 ### A project that works on its own
 
@@ -446,7 +446,16 @@ These events let the built-ins hand work to each other:
   run either: the quest waits for the next one.
 
 Feedback then starts a triage, the quest that triage files starts one run on
-loose quests, and nothing that run does starts another. To keep a quest you
+loose quests, and no event that run raises starts another.
+
+When a run of **Work on loose quests** or **Work on epic** ends having
+completed at least one quest, and work is left, the next run starts at once,
+through the same trigger, with the same checks and ceilings. **Work on epic**
+stays on its epic. A backlog longer than one run is worked to the end without
+waiting for a new event. A run that completed nothing, failed, timed out or was
+cancelled starts none, and neither does a prompt whose trigger is **manual**.
+
+To keep a quest you
 file from being worked on its own, create it as a draft, tag it
 **`needs-human`** or file it under an epic when you create it: a run starts as
 soon as a loose quest is filed. A shelved quest is never taken either. A new project starts with every
@@ -458,8 +467,9 @@ A triggered prompt runs unattended, so it stops by itself:
 
 - **Ceilings**: 6 runs an hour and 48 a day by default, set on the trigger. A
   run past one is skipped, and the event **Prompt ceiling reached** says so
-  once. A burst a ceiling held back is kept, and runs as soon as the hour or
-  the day has room again.
+  once. A run started after the previous one counts toward them. A burst a
+  ceiling held back is kept, and runs as soon as the hour or the day has room
+  again.
 - **Three failed runs in a row** turn the trigger off, and the event **Prompt
   disabled** says why. A successful run resets the count. A trigger that is
   off says **off** in the **Trigger** column; **Enable trigger** in the row's
@@ -493,7 +503,7 @@ on how the work was handed over:
 A run of **Work on loose quests** takes its list once, when it starts: at most
 6 to-do quests in no epic, by priority, all accepted before the first one is
 worked, and never a draft. A quest filed while it runs waits for the next run,
-so a run always ends.
+which starts as soon as this one ends, so a run always ends.
 
 What an agent finds in passing and will not take in the same run (a bug next to
 the one it fixes, a follow-up its work revealed) is filed as a

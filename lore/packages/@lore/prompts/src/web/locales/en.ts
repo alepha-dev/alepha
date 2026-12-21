@@ -50,6 +50,8 @@ export default {
   "jobs.cause.schedule": "Schedule",
   "jobs.cause.continuation": "Auto-continued from $1",
   "jobs.cause.continuationBare": "Auto-continued",
+  "jobs.cause.chain": "After $1",
+  "jobs.cause.chainBare": "Started after the previous run",
   "prompts.jobs": "Jobs",
   "jobs.cancel": "Cancel",
   "jobs.tab.prompt": "Prompt",

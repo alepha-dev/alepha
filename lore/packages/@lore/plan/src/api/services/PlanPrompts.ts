@@ -115,6 +115,8 @@ export class PlanPrompts {
       // runnable from Prompts, Spotlight, MCP or a trigger.
       pinStatuses: { epic: ["ready", "in_progress"] },
       needs: epicsOption,
+      // Loop until done (#Q5818): on the same epic, while it has work.
+      chain: (context) => this.chainEpic(context),
       text: workEpicPromptText,
       textFor: workEpicPromptTextFor,
       copyNote: usageCopyNote,
@@ -186,7 +188,7 @@ export class PlanPrompts {
       name: "work-loose-quests",
       title: "Work on loose quests",
       description:
-        "Work up to 6 quests under no epic, listed once at the start, on one branch for the run.",
+        "Work up to 6 quests under no epic, listed once at the start, on one branch for the run; while some are left, the next run starts at once.",
       args: [],
       source: "write",
       permission: "quest:update",
@@ -202,6 +204,10 @@ export class PlanPrompts {
       copyNote: usageCopyNote,
       // A quest under an epic or held for a person plans no run (#Q4331).
       acceptsEvent: (event) => this.looseQuestEvent(event),
+      // Loop until done (#Q5818): 6 quests a run, the rest at once after.
+      chain: async (context) =>
+        (await this.completedAny(context.projectId, context.jobIds)) &&
+        (await this.looseQuests(context.projectId)),
       oneShot: true,
     });
     this.registry.register({
@@ -553,6 +559,73 @@ export class PlanPrompts {
       },
     });
     return Boolean(todo);
+  }
+
+  /**
+   * Whether a run completed at least one quest (#Q5818): a quest it or a
+   * run it continued worked (`workedByJobId`) reached `completed`,
+   * `landing` or, in a project that reviews completions, `review`. A run
+   * that left every quest with a question did not, and starts no next run.
+   */
+  protected async completedAny(
+    projectId: number,
+    jobIds: string[],
+  ): Promise<boolean> {
+    if (!jobIds.length) return false;
+    const done = await this.quests.findOne({
+      where: {
+        projectId: { eq: projectId },
+        workedByJobId: { inArray: jobIds },
+        or: [
+          { completedAt: { isNotNull: true } },
+          { reviewAt: { isNotNull: true } },
+        ],
+      },
+    });
+    return Boolean(done);
+  }
+
+  /**
+   * Whether a `work-epic` run chains (#Q5818): it completed a quest, and
+   * the epic of its arg is still ready or in progress, not blocked by its
+   * predecessor, with a quest to do that a run may take: assigned to
+   * nobody, not on hold, not tagged `needs-human` or `needs-answer`, and
+   * not outside text nobody confirmed. The project-wide `epics` check is not
+   * enough: it would chain a run on a finished epic.
+   */
+  protected async chainEpic(context: {
+    projectId: number;
+    jobIds: string[];
+    args: Record<string, string>;
+  }): Promise<boolean> {
+    const number = this.numberOf(context.args.epic ?? "");
+    if (!number) return false;
+    if (!(await this.completedAny(context.projectId, context.jobIds))) {
+      return false;
+    }
+    const epic = await this.epics.findOne({
+      where: { projectId: { eq: context.projectId }, number: { eq: number } },
+    });
+    if (!epic || !["ready", "in_progress"].includes(epic.status)) return false;
+    if (await this.epicDependencyBlocker(epic)) return false;
+    const todo = await this.quests.findMany({
+      where: {
+        projectId: { eq: context.projectId },
+        epicId: { eq: epic.id },
+        acceptedAt: { isNull: true },
+        acceptedBy: { isNull: true },
+        completedAt: { isNull: true },
+        shelvedAt: { isNull: true },
+        heldAt: { isNull: true },
+      },
+      limit: 200,
+    });
+    return todo.some(
+      (quest) =>
+        !(quest.tags ?? []).includes(PROMPT_NEEDS_HUMAN_TAG) &&
+        !(quest.tags ?? []).includes(QUEST_NEEDS_ANSWER_TAG) &&
+        !(quest.untrusted && !quest.untrustedConfirmedAt),
+    );
   }
 
   /**

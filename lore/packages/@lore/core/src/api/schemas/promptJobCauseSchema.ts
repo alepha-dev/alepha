@@ -8,10 +8,19 @@ import { type Infer, z } from "alepha";
  * `reason`, and the root run's `origin`), or the Lander (`landing`,
  * #Q5101, #E246: the landing job of the Quest Flow branches; `byHand` when a
  * member asked Land now, which lands even while the project's jobs are
- * frozen).
+ * frozen), or the run before it (`chain`, #Q5818: a `work-loose-quests` or
+ * `work-epic` run that ended with work left starts the next at once, naming
+ * its `parentJobId` and the root run's `origin`).
  */
 export const promptJobCauseSchema = z.object({
-  kind: z.enum(["hand", "event", "schedule", "continuation", "landing"]),
+  kind: z.enum([
+    "hand",
+    "event",
+    "schedule",
+    "continuation",
+    "landing",
+    "chain",
+  ]),
   event: z.string().max(64).optional(),
   parentJobId: z.uuid().optional(),
   attempt: z.integer().min(1).max(20).optional(),

@@ -50,6 +50,8 @@ export default {
   "jobs.cause.schedule": "Planification",
   "jobs.cause.continuation": "Reprise automatique de $1",
   "jobs.cause.continuationBare": "Reprise automatique",
+  "jobs.cause.chain": "Après $1",
+  "jobs.cause.chainBare": "Lancé après la tâche précédente",
   "prompts.jobs": "Tâches",
   "jobs.cancel": "Annuler",
   "jobs.tab.prompt": "Invite",

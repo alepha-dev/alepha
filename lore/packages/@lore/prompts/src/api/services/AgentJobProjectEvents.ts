@@ -224,8 +224,8 @@ export class AgentJobProjectEvents {
         cause:
           job.cause?.kind === "event"
             ? `event ${job.cause.event ?? ""}`.trim()
-            : job.cause?.kind === "continuation"
-              ? `continuation${job.cause.parentJobId ? ` ${job.cause.parentJobId.slice(0, 8)}` : ""}`
+            : job.cause?.kind === "continuation" || job.cause?.kind === "chain"
+              ? `${job.cause.kind}${job.cause.parentJobId ? ` ${job.cause.parentJobId.slice(0, 8)}` : ""}`
               : (job.cause?.kind ?? "hand"),
         host: job.machineId ?? "",
         duration_secs: Math.round(duration),
