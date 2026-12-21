@@ -21,6 +21,11 @@ export interface JobLoreCardProps {
  * a quest's status change, a quest created, a folio edited or created, an
  * objective ticked. Each `#Q` / `#F` reference is a link with the hover
  * card other references have (`InlineTypedReferences`).
+ *
+ * Every kind is one row in a light frame, closer to the step lines around
+ * it than to a boxed card (#Q5798): a status change reads `#Q12 · title ·
+ * from → to · objectives`, the title the part that truncates, its verb
+ * kept for screen readers while the pills say it.
  */
 const JobLoreCard = (props: JobLoreCardProps) => {
   const { tr } = useI18n();
@@ -43,7 +48,7 @@ const JobLoreCard = (props: JobLoreCardProps) => {
     <span
       data-testid={testId}
       className={cn(
-        "rounded border px-1.5 font-mono text-[10px]",
+        "shrink-0 rounded border px-1.5 font-mono text-[10px] leading-4",
         status === "completed" || status === "landing"
           ? "border-success/40 text-success-text"
           : status === "in_progress"
@@ -72,10 +77,10 @@ const JobLoreCard = (props: JobLoreCardProps) => {
     <div
       data-testid="job-lore-card"
       data-kind={props.item.kind}
-      className="bg-card border-border rounded-lg border px-2.5 py-1.5 text-xs"
+      className="border-border/60 flex min-w-0 items-center gap-2 rounded-md border px-2 py-1 text-xs"
     >
       {props.item.kind === "objective" ? (
-        <div className="flex items-center gap-2">
+        <>
           {card.objective?.completed ? (
             <SquareCheck
               aria-hidden="true"
@@ -102,62 +107,64 @@ const JobLoreCard = (props: JobLoreCardProps) => {
               })}
           </span>
           <span className="ms-auto shrink-0">{link}</span>
-        </div>
+        </>
       ) : (
         <>
-          <div className="flex items-center gap-2">
-            {props.item.kind === "created" &&
-              badge(tr("assistant.card.lore.new"), "new")}
-            {props.item.kind === "folio" &&
-              (card.created
-                ? badge(tr("assistant.card.lore.new"), "new")
-                : badge(tr("assistant.card.lore.edited"), "edited"))}
-            <span className="shrink-0">{link}</span>
-            {title && (
-              <span
-                data-testid="job-lore-title"
-                className="text-foreground min-w-0 truncate"
-              >
-                {title}
-              </span>
-            )}
-            {props.item.kind === "status" && (
-              <span
-                data-testid="job-lore-verb"
-                className="text-muted-foreground ms-auto shrink-0"
-              >
-                {card.tool === "quest_complete"
-                  ? tr("assistant.card.lore.completed")
-                  : card.tool === "quest_accept"
-                    ? tr("assistant.card.lore.accepted")
-                    : card.tool === "quest_hold"
-                      ? tr("assistant.card.lore.held")
-                      : card.tool === "quest_shelve"
-                        ? tr("assistant.card.lore.shelved")
-                        : tr("assistant.card.lore.readied")}
-              </span>
-            )}
-            {props.item.kind === "created" && card.tags?.length ? (
-              <span className="ms-auto flex shrink-0 items-center gap-1">
-                {card.tags.map((tag) => (
-                  <span
-                    key={tag}
-                    data-testid="job-lore-tag"
-                    className={cn(
-                      "rounded px-1.5 text-[10px]",
-                      tag === "needs-answer"
-                        ? "bg-warning/15 text-warning-text font-medium"
-                        : "text-muted-foreground",
-                    )}
-                  >
-                    {tag}
-                  </span>
-                ))}
-              </span>
-            ) : null}
-          </div>
+          {props.item.kind === "created" &&
+            badge(tr("assistant.card.lore.new"), "new")}
+          {props.item.kind === "folio" &&
+            (card.created
+              ? badge(tr("assistant.card.lore.new"), "new")
+              : badge(tr("assistant.card.lore.edited"), "edited"))}
+          <span className="shrink-0">{link}</span>
+          {title && (
+            <span
+              data-testid="job-lore-title"
+              className="text-foreground min-w-0 truncate"
+            >
+              {title}
+            </span>
+          )}
+          {props.item.kind === "status" && (
+            <span
+              data-testid="job-lore-verb"
+              className={
+                card.status
+                  ? "sr-only"
+                  : "text-muted-foreground ms-auto shrink-0"
+              }
+            >
+              {card.tool === "quest_complete"
+                ? tr("assistant.card.lore.completed")
+                : card.tool === "quest_accept"
+                  ? tr("assistant.card.lore.accepted")
+                  : card.tool === "quest_hold"
+                    ? tr("assistant.card.lore.held")
+                    : card.tool === "quest_shelve"
+                      ? tr("assistant.card.lore.shelved")
+                      : tr("assistant.card.lore.readied")}
+            </span>
+          )}
+          {props.item.kind === "created" && card.tags?.length ? (
+            <span className="ms-auto flex shrink-0 items-center gap-1">
+              {card.tags.map((tag) => (
+                <span
+                  key={tag}
+                  data-testid="job-lore-tag"
+                  className={cn(
+                    "rounded px-1.5 text-[10px]",
+                    tag === "needs-answer"
+                      ? "bg-warning/15 text-warning-text font-medium"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {tag}
+                </span>
+              ))}
+            </span>
+          ) : null}
           {props.item.kind === "status" && card.status && (
-            <div className="mt-1 flex items-center gap-1.5">
+            <span className="ms-auto flex shrink-0 items-center gap-1.5">
               {props.item.from && (
                 <>
                   {pill(props.item.from, "job-lore-from")}
@@ -171,7 +178,7 @@ const JobLoreCard = (props: JobLoreCardProps) => {
               {props.item.objectives && (
                 <span
                   data-testid="job-lore-objectives"
-                  className="text-muted-foreground ms-2 text-[11px]"
+                  className="text-muted-foreground ms-1 text-[11px]"
                 >
                   {tr("assistant.card.plan.objectives", {
                     args: [
@@ -181,7 +188,7 @@ const JobLoreCard = (props: JobLoreCardProps) => {
                   })}
                 </span>
               )}
-            </div>
+            </span>
           )}
         </>
       )}

@@ -902,6 +902,18 @@ describe("Job session cards (#E245)", () => {
       expect(
         done.querySelector("[data-testid='job-lore-objectives']")?.textContent,
       ).toBe("Objectives 2 of 2");
+      // One row (#Q5798): no second line under it, the pills at its end,
+      // the verb said to screen readers only.
+      const row = done.querySelector("[data-testid='job-lore-card']")!;
+      expect(row.querySelector(":scope > div")).toBeNull();
+      expect(row.className).toContain("items-center");
+      expect(
+        done.querySelector("[data-testid='job-lore-verb']")?.className,
+      ).toBe("sr-only");
+      expect(
+        done.querySelector("[data-testid='job-lore-to']")?.parentElement
+          ?.className,
+      ).toContain("ms-auto");
       // The first card has no earlier one: its new status only.
       const accepted = screen.getByTestId("step-a");
       expect(
