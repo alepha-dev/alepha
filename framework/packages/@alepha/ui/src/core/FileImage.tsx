@@ -1,3 +1,4 @@
+import { useFileSource } from "alepha/react";
 import { type ComponentProps, type ReactNode, useState } from "react";
 
 export interface FileImageProps extends Omit<
@@ -48,16 +49,21 @@ export const FileImage = (props: FileImageProps) => {
   // Track the id that failed so a later id change re-attempts the load.
   const [erroredId, setErroredId] = useState<string | null>(null);
 
+  const external = !!id && /^https?:\/\//i.test(id);
+  const src = useFileSource(
+    !id
+      ? undefined
+      : external
+        ? id
+        : isPublic
+          ? `/api/public/files/${id}`
+          : `/api/files/${id}`,
+  );
+
   if (!id || erroredId === id) {
     return <>{fallback}</>;
   }
 
-  const external = /^https?:\/\//i.test(id);
-  const src = external
-    ? id
-    : isPublic
-      ? `/api/public/files/${id}`
-      : `/api/files/${id}`;
   return (
     <img
       alt=""

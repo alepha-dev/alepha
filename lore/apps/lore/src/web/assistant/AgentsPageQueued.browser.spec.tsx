@@ -4,6 +4,7 @@ import { HOST_JOB_CHANGED } from "@lore/core/schemas";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import {
   AssistantSuggestionRegistry,
+  BrowserDownload,
   currentProjectAtom,
   ElementReferenceRegistry,
   I18n,
@@ -196,6 +197,7 @@ describe("AgentsPage, a queued Job session (#Q5827)", () => {
       .with(AlephaDateTime)
       .with({ provide: LinkProvider, use: FakeLinkProvider })
       .with(AlephaReact)
+      .with(BrowserDownload)
       .with(AlephaReactI18n)
       .with(AlephaReactRouter)
       .with(ChatFeedHub)

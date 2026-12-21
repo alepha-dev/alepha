@@ -37,7 +37,10 @@ the same app code runs on both, and app code never imports `@capacitor/*`.
 - natively, `NativeBrowserSignIn`: the website's own sign-in page in
   the phone's browser (`SystemBrowserProvider`), and back;
 - natively, `NativeWebSocketConnection`: every `$channel` connects to
-  the API with that session.
+  the API with that session;
+- natively, `NativeFileSources`: the API's files are loaded with that
+  session for `useFileSource`, and a link to one opens the share sheet
+  (`ShareProvider`).
 
 Each has a `Memory*` implementation for specs: substitute it before this
 module is registered.
@@ -68,6 +71,7 @@ The shell and its native projects are made by `@alepha/capacitor/cli`.
 - [`MemoryDeviceProvider`](https://alepha.dev/docs/reference-providers-memorydeviceprovider) - A device a spec describes.
 - [`MemoryHapticsProvider`](https://alepha.dev/docs/reference-providers-memoryhapticsprovider) - Records every haptic a spec triggered.
 - [`MemoryPushNotificationsProvider`](https://alepha.dev/docs/reference-providers-memorypushnotificationsprovider) - In-memory push notifications provider for specs.
+- [`MemoryShareProvider`](https://alepha.dev/docs/reference-providers-memoryshareprovider) - Records the files a spec's app offered.
 - [`MemorySplashScreenProvider`](https://alepha.dev/docs/reference-providers-memorysplashscreenprovider) - Counts the hides a spec caused.
 - [`MemoryStatusBarProvider`](https://alepha.dev/docs/reference-providers-memorystatusbarprovider) - Records what a spec asked of the status bar.
 - [`MemorySystemBrowserProvider`](https://alepha.dev/docs/reference-providers-memorysystembrowserprovider) - Records the pages a spec's app opened.
@@ -80,11 +84,13 @@ The shell and its native projects are made by `@alepha/capacitor/cli`.
 - [`NativeDeviceProvider`](https://alepha.dev/docs/reference-providers-nativedeviceprovider) - Device information from `@capacitor/device`.
 - [`NativeHapticsProvider`](https://alepha.dev/docs/reference-providers-nativehapticsprovider) - Haptics through `@capacitor/haptics`, loaded on first use so a web build
 - [`NativePushNotificationsProvider`](https://alepha.dev/docs/reference-providers-nativepushnotificationsprovider) - Push notifications over `@capacitor-firebase/messaging`.
+- [`NativeShareProvider`](https://alepha.dev/docs/reference-providers-nativeshareprovider) - The share sheet through `@capacitor/share`. The sheet takes a file on the
 - [`NativeSplashScreenProvider`](https://alepha.dev/docs/reference-providers-nativesplashscreenprovider) - The splash through `@capacitor/splash-screen`, loaded on first use so a web
 - [`NativeStatusBarProvider`](https://alepha.dev/docs/reference-providers-nativestatusbarprovider) - The status bar through Capacitor's own `SystemBars`.
 - [`NativeSystemBrowserProvider`](https://alepha.dev/docs/reference-providers-nativesystembrowserprovider) - The system browser through `@capacitor/browser`: `SFSafariViewController`
 - [`NativeTokenStorageProvider`](https://alepha.dev/docs/reference-providers-nativetokenstorageprovider) - Session tokens in the Keychain (iOS) or the Keystore (Android), through
 - [`PushNotificationsProvider`](https://alepha.dev/docs/reference-providers-pushnotificationsprovider) - Push notifications for a Capacitor native shell.
+- [`ShareProvider`](https://alepha.dev/docs/reference-providers-shareprovider) - The phone's share sheet, where a file is saved, printed or opened in another
 - [`SplashScreenProvider`](https://alepha.dev/docs/reference-providers-splashscreenprovider) - The native launch splash. A no-op on the web, which has none.
 - [`StatusBarProvider`](https://alepha.dev/docs/reference-providers-statusbarprovider) - The system bars of a native shell, over `SystemBars` from `@capacitor/core`
 - [`SystemBrowserProvider`](https://alepha.dev/docs/reference-providers-systembrowserprovider) - The phone's own browser, opened over the app: a real browser, with its

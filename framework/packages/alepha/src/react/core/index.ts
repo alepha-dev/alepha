@@ -2,6 +2,7 @@ import { $module } from "alepha";
 
 import { personalRenderedAtom } from "./atoms/personalRenderedAtom.ts";
 import { queryCacheAtom } from "./atoms/queryCacheAtom.ts";
+import { FileSources } from "./services/FileSources.ts";
 import { QueryCache } from "./services/QueryCache.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -22,6 +23,7 @@ export * from "./hooks/useAlepha.ts";
 export * from "./hooks/useClient.ts";
 export * from "./hooks/useComputed.ts";
 export * from "./hooks/useEvents.ts";
+export * from "./hooks/useFileSource.ts";
 export * from "./hooks/useInfiniteQuery.ts";
 export * from "./hooks/useInject.ts";
 export * from "./hooks/useQuery.ts";
@@ -29,6 +31,7 @@ export * from "./hooks/useQueryClient.ts";
 export * from "./hooks/useSelector.ts";
 export * from "./hooks/useStore.ts";
 export * from "./services/ActionErrorPolicy.ts";
+export * from "./services/FileSources.ts";
 export * from "./services/QueryCache.ts";
 export * from "./services/QueryWakeEvents.ts";
 export * from "./services/TrustedTypes.ts";
@@ -116,5 +119,5 @@ export const AlephaReact = $module({
   // server-renders a query has the atom present when `exportAtoms` builds the
   // hydration payload.
   atoms: [personalRenderedAtom, queryCacheAtom],
-  services: [QueryCache],
+  services: [FileSources, QueryCache],
 });

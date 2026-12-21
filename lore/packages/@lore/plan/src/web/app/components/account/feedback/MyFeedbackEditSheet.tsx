@@ -1,6 +1,7 @@
 import {
   Button,
   Input,
+  SessionImage,
   Sheet,
   SheetContent,
   SheetDescription,
@@ -197,7 +198,7 @@ const MyFeedbackEditSheet = (props: MyFeedbackEditSheetProps) => {
                           onClick={() => setZoomed(file.id)}
                           className="border-border hover:bg-hover flex cursor-zoom-in items-center rounded-md border p-1.5"
                         >
-                          <img
+                          <SessionImage
                             src={file.url}
                             alt={file.name}
                             className="size-16 rounded object-cover"

@@ -4,6 +4,7 @@ import {
   currentProjectAtom,
   currentProjectMemberAtom,
   I18n,
+  PublicUrl,
 } from "@lore/core/web";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Alepha } from "alepha";
@@ -130,6 +131,7 @@ describe("the instance Settings tab", () => {
       // too late.
       .with({ provide: LinkProvider, use: RecordingLinkProvider })
       .with(AlephaReact)
+      .with(PublicUrl)
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
       .with(I18n)

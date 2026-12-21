@@ -4,6 +4,7 @@ import {
   ContextMenuSeparator,
   useClipboard,
 } from "@alepha/ui";
+import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 import {
@@ -15,6 +16,7 @@ import {
 } from "lucide-react";
 
 import { USER_DOCK_CAP } from "../../../../api/schemas/userDockCap.ts";
+import { PublicUrl } from "../../services/PublicUrl.ts";
 
 export interface ProjectRailMenuProps {
   project: { id: number; slug: string };
@@ -56,6 +58,7 @@ export interface ProjectRailMenuProps {
  * dock, it is the temporary slot's, the rail's own rule.
  */
 export const ProjectRailMenu = (props: ProjectRailMenuProps) => {
+  const publicUrl = useInject(PublicUrl);
   const { tr } = useI18n();
   const router = useRouter();
   const { copy } = useClipboard({ copiedMessage: tr("dock.menu.copied") });
@@ -107,7 +110,7 @@ export const ProjectRailMenu = (props: ProjectRailMenuProps) => {
       <ContextMenuSeparator />
       <ContextMenuItem
         data-testid="project-rail-menu-new-tab"
-        onClick={() => window.open(path, "_blank", "noopener,noreferrer")}
+        onClick={() => publicUrl.open(path)}
       >
         <SquareArrowOutUpRight className="size-4" />
         {tr("dock.menu.open-new-tab")}
@@ -115,8 +118,7 @@ export const ProjectRailMenu = (props: ProjectRailMenuProps) => {
       <ContextMenuItem
         data-testid="project-rail-menu-copy"
         onClick={() => {
-          const url = new URL(path, window.location.origin).href;
-          void copy(url);
+          void copy(publicUrl.of(path));
         }}
       >
         <Link2 className="size-4" />

@@ -29,6 +29,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../core/Dialog.tsx";
+import { SessionImage } from "../core/SessionImage.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../core/Tooltip.tsx";
 import { useToast } from "../core/useToast.tsx";
 import { formatBytes } from "../core/utils.ts";
@@ -468,7 +469,7 @@ export const ControlUpload = (props: ControlUploadProps) => {
           </DialogHeader>
           <div className="p-4">
             {previewIsImage && previewItem?.previewUrl ? (
-              <img
+              <SessionImage
                 src={previewItem.previewUrl}
                 alt={previewItem.name ?? ""}
                 className="size-72 rounded object-contain"

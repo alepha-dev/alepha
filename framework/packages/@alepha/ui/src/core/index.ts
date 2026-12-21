@@ -301,6 +301,8 @@ export {
   type EmptyTitleProps,
 } from "./Empty.tsx";
 export { FileImage, type FileImageProps } from "./FileImage.tsx";
+export { SessionImage, type SessionImageProps } from "./SessionImage.tsx";
+export { SessionVideo, type SessionVideoProps } from "./SessionVideo.tsx";
 export { FilterSlot, type FilterSlotProps } from "./FilterSlot.tsx";
 export { Highlight, type HighlightProps } from "./Highlight.tsx";
 export { highlightRanges } from "./highlightRanges.ts";

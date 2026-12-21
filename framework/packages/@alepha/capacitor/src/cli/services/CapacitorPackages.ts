@@ -19,7 +19,9 @@ export class CapacitorPackages {
     "@capacitor/app": "9.0.2",
     "@capacitor/browser": "9.0.2",
     "@capacitor/device": "9.0.2",
+    "@capacitor/filesystem": "9.0.0",
     "@capacitor/haptics": "9.0.0",
+    "@capacitor/share": "9.0.2",
     "@capacitor/splash-screen": "9.0.2",
     "@aparajita/capacitor-secure-storage": "8.0.1",
   };

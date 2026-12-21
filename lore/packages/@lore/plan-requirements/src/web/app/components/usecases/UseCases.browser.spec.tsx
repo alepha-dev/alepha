@@ -1,6 +1,7 @@
 import { DialogProvider } from "@alepha/ui";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import {
+  BrowserDownload,
   currentProjectAtom,
   ElementReferenceRegistry,
   I18n,
@@ -132,6 +133,7 @@ describe("Use cases screens", () => {
       .with(AlephaDateTime)
       .with({ provide: LinkProvider, use: FakeLinkProvider })
       .with(AlephaReact)
+      .with(BrowserDownload)
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
       .with(I18n)

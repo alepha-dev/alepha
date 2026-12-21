@@ -27,6 +27,7 @@ import { userDockAtom } from "../../atoms/userDockAtom.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import { I18n } from "../../services/I18n.ts";
 import { MemberFeedHub } from "../../services/MemberFeedHub.ts";
+import { PublicUrl } from "../../services/PublicUrl.ts";
 import ProjectRail from "./ProjectRail.tsx";
 import { DOCK_STATUS_KEY } from "./useDockStatus.ts";
 import { DOCK_UNREAD_KEY } from "./useDockUnread.ts";
@@ -189,6 +190,7 @@ describe("ProjectRail", () => {
       .with(AlephaDateTime)
       .with({ provide: LinkProvider, use: FakeLinkProvider })
       .with(AlephaReact)
+      .with(PublicUrl)
       .with(AlephaReactI18n)
       .with(AlephaReactRouter)
       .with(MemberFeedHub);

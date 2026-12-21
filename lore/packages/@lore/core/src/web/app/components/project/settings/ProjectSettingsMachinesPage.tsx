@@ -62,6 +62,7 @@ import type { MachineResource } from "../../../../../api/schemas/machineResource
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { machineUpgradesAtom } from "../../../atoms/machineUpgradesAtom.ts";
 import { userProjectsAtom } from "../../../atoms/userProjectsAtom.ts";
+import { PublicUrl } from "../../../services/PublicUrl.ts";
 import { useUserProjects } from "../../account/useUserProjects.ts";
 import MachineAlertsBadge from "../../machine/MachineAlertsBadge.tsx";
 import {
@@ -122,6 +123,7 @@ const ProjectSettingsMachinesPage = () => {
   useUserProjects();
   const [overview] = useStore(userProjectsAtom);
   const dateTime = useInject(DateTimeProvider);
+  const publicUrl = useInject(PublicUrl);
 
   const activeUpgrades = useMemo(
     () =>
@@ -356,7 +358,7 @@ const ProjectSettingsMachinesPage = () => {
   );
 
   const line = (token: string) =>
-    `curl -sSL ${INSTALL_URL} | sudo LORE_URL=${window.location.origin} LORE_TOKEN=${token} sh`;
+    `curl -sSL ${INSTALL_URL} | sudo LORE_URL=${publicUrl.origin()} LORE_TOKEN=${token} sh`;
 
   const canCreate = can("machine:create");
   const canLend = can("machine:lend");

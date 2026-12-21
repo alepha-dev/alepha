@@ -5,6 +5,8 @@ void React;
 import { File as FileIcon } from "lucide-react";
 import { useState } from "react";
 
+import { SessionImage } from "../core/SessionImage.tsx";
+
 export interface ControlUploadItemThumbProps {
   url: string;
   alt: string;
@@ -20,7 +22,7 @@ export const ControlUploadItemThumb = (props: ControlUploadItemThumbProps) => {
     );
   }
   return (
-    <img
+    <SessionImage
       src={props.url}
       alt={props.alt}
       className="size-7 shrink-0 rounded object-cover"

@@ -2,7 +2,13 @@ import { Button, useClipboard, useDialog, useToast, cn } from "@alepha/ui";
 import { resizeImage } from "@alepha/ui/form";
 import { attachmentPreview } from "@alepha/ui/lightbox";
 import { formatAttachmentBytes } from "@lore/core/web";
-import { useAction, useClient, useStore } from "alepha/react";
+import {
+  FileSources,
+  useAction,
+  useClient,
+  useInject,
+  useStore,
+} from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import {
   Copy,
@@ -64,6 +70,7 @@ const FolioAttachmentsTab = (props: FolioAttachmentsTabProps): ReactElement => {
   const [dropping, setDropping] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const toaster = useToast();
+  const sources = useInject(FileSources);
 
   // The list stays: an attachment is content, and a reader needs to be able
   // to copy its reference. Upload, rename and delete are what close.
@@ -126,6 +133,7 @@ const FolioAttachmentsTab = (props: FolioAttachmentsTabProps): ReactElement => {
                 tr("folios.upload.failed", { args: [name, status] }),
             },
             original.name,
+            sources,
           );
           await attachmentApi.registerAttachment({
             params: { projectId },

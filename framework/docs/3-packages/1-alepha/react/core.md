@@ -36,6 +36,7 @@ forms are `alepha/react/form`.
 - [`useAlepha`](/docs/reference-react-hooks-usealepha) - Main Alepha hook.
 - [`useClient`](/docs/reference-react-hooks-useclient) - Hook to get a virtual client for the specified scope.
 - [`useEvents`](/docs/reference-react-hooks-useevents) - Allow subscribing to multiple Alepha events. See `Hooks` for available events.
+- [`useFileSource`](/docs/reference-react-hooks-usefilesource) - What an `<img>`, a `<video>` or an `<audio>` takes as `src` for a file the
 - [`useInfiniteQuery`](/docs/reference-react-hooks-useinfinitequery) - Hook for a list read page by page, every page loaded so far kept under one
 - [`useInject`](/docs/reference-react-hooks-useinject) - Hook to inject a service instance.
 - [`useQuery`](/docs/reference-react-hooks-usequery) - Hook for declarative data fetching with automatic execution and refetch.

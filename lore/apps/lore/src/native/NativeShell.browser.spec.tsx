@@ -1,15 +1,22 @@
 import {
   BackButtonProvider,
+  CapacitorConfigProvider,
   HapticsProvider,
   MemoryBackButtonProvider,
+  MemoryCapacitorConfigProvider,
   MemoryHapticsProvider,
 } from "@alepha/capacitor";
 import { SigilRoot } from "@alepha/lore/sigil";
-import { ShellExtensionRegistry, SignedOutScreenSlot } from "@lore/core/web";
+import {
+  PublicUrl,
+  ShellExtensionRegistry,
+  SignedOutScreenSlot,
+} from "@lore/core/web";
 import { Alepha } from "alepha";
 import { RootComponentsProvider } from "alepha/react/router";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { NativePublicUrl } from "./NativePublicUrl.ts";
 import { NativeShell } from "./NativeShell.ts";
 
 describe("NativeShell", () => {
@@ -86,5 +93,25 @@ describe("NativeShell", () => {
       "notification:success",
       "notification:error",
     ]);
+  });
+
+  it("copies a link to the public Lore, not to the phone", async () => {
+    alepha = Alepha.create({ env: { LOG_LEVEL: "silent" } })
+      .with({
+        provide: CapacitorConfigProvider,
+        use: MemoryCapacitorConfigProvider,
+      })
+      .with({ provide: PublicUrl, use: NativePublicUrl });
+    alepha.inject(MemoryCapacitorConfigProvider).config = {
+      appId: "app.alepha.lore",
+      variant: "production",
+      scheme: "app.alepha.lore",
+      mode: "bundled",
+      apiUrl: "https://lore.alepha.app",
+      env: {},
+    };
+    expect(alepha.inject(PublicUrl).of("/acme/quests/12")).toBe(
+      "https://lore.alepha.app/acme/quests/12",
+    );
   });
 });

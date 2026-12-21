@@ -8,7 +8,8 @@ import {
   SecretReveal,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import { useClient, useQueryClient } from "alepha/react";
+import { PublicUrl } from "@lore/core/web";
+import { useClient, useInject, useQueryClient } from "alepha/react";
 import {
   FormValidationError,
   useForm,
@@ -45,6 +46,7 @@ export interface MonitorFormDialogProps {
   onClose: () => void;
 }
 const MonitorFormDialog = (props: MonitorFormDialogProps) => {
+  const publicUrl = useInject(PublicUrl);
   const { tr } = useI18n();
   const api = useClient<MonitorController>();
   const queries = useQueryClient();
@@ -117,9 +119,7 @@ const MonitorFormDialog = (props: MonitorFormDialogProps) => {
         });
         queries.invalidate(["uptime-monitors", props.projectId]);
         if (created.token)
-          setToken(
-            `${globalThis.location?.origin ?? ""}/uptime/push/${created.token}`,
-          );
+          setToken(publicUrl.of(`/uptime/push/${created.token}`));
         else props.onClose();
       }
     },

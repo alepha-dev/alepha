@@ -16,7 +16,8 @@ import {
 } from "@alepha/ui";
 import type { HostJobController } from "@lore/core/api";
 import { HOST_JOB_TERMINAL, type HostJobResource } from "@lore/core/schemas";
-import { useAction, useClient, useQuery } from "alepha/react";
+import { BrowserDownload } from "@lore/core/web";
+import { useAction, useClient, useInject, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import {
   Copy,
@@ -55,6 +56,7 @@ const CONTINUABLE: ReadonlySet<HostJobResource["status"]> = new Set([
  * `Cancel` (when in flight).
  */
 const JobSessionActions = (props: JobSessionActionsProps) => {
+  const download = useInject(BrowserDownload);
   const { tr } = useI18n();
   const job = props.job;
   const hostJobApi = useClient<HostJobController>();
@@ -134,15 +136,10 @@ const JobSessionActions = (props: JobSessionActionsProps) => {
           [stdout, stderr ? `\n--- stderr ---\n${stderr}` : ""],
           { type: "text/plain" },
         );
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `job-${job.id}.log`;
-        a.click();
-        URL.revokeObjectURL(url);
+        download.save(blob, `job-${job.id}.log`);
       },
     },
-    [hostJobApi, job.id],
+    [hostJobApi, job.id, download],
   );
 
   const copyPrompt = useAction(

@@ -22,6 +22,7 @@ import { virtualClientFake } from "../../../../testing/virtualClientFake.ts";
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import { I18n } from "../../services/I18n.ts";
+import { PublicUrl } from "../../services/PublicUrl.ts";
 import MachineSettings from "./MachineSettings.tsx";
 
 const MACHINE = "00000000-0000-4000-8000-0000000000a1";
@@ -130,6 +131,7 @@ describe("MachineSettings", () => {
       .with(AlephaDateTime)
       .with({ provide: LinkProvider, use: FakeLinkProvider })
       .with(AlephaReact)
+      .with(PublicUrl)
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
       .with(I18n);

@@ -1,3 +1,7 @@
+import { $inject } from "alepha";
+
+import { BrowserDownload } from "./BrowserDownload.ts";
+
 export type ReportsCsvRow = Record<
   string,
   string | number | boolean | null | undefined
@@ -7,6 +11,8 @@ export type ReportsCsvRow = Record<
  * A report section's data as a CSV (#Q2997): the same rows the chart draws.
  */
 export class ReportsCsv {
+  protected readonly browser = $inject(BrowserDownload);
+
   /**
    * The columns are the union of the rows' keys, in first-seen order: a sparse
    * row must not shift the values of the ones after it.
@@ -22,14 +28,10 @@ export class ReportsCsv {
   }
 
   download(filename: string, rows: readonly ReportsCsvRow[]): void {
-    const url = URL.createObjectURL(
+    this.browser.save(
       new Blob([this.serialize(rows)], { type: "text/csv;charset=utf-8" }),
+      `${filename}.csv`,
     );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${filename}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
   }
 
   /**

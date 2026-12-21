@@ -27,6 +27,7 @@ import {
   AgentTextRunSlot,
 } from "../../../registries/AgentTextRunSlot.ts";
 import { I18n } from "../../../services/I18n.ts";
+import { PublicUrl } from "../../../services/PublicUrl.ts";
 import ProjectSettingsMachinesPage from "./ProjectSettingsMachinesPage.tsx";
 
 const machine = (over: Record<string, unknown>) => ({
@@ -512,6 +513,7 @@ describe("ProjectSettingsMachinesPage", () => {
       .with(AlephaDateTime)
       .with({ provide: LinkProvider, use: FakeLinkProvider })
       .with(AlephaReact)
+      .with(PublicUrl)
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
       .with(I18n);

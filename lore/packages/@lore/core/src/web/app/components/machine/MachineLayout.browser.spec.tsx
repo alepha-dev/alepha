@@ -24,6 +24,7 @@ import { machineUpgradesAtom } from "../../atoms/machineUpgradesAtom.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import { I18n } from "../../services/I18n.ts";
 import { MemberFeedHub } from "../../services/MemberFeedHub.ts";
+import { PublicUrl } from "../../services/PublicUrl.ts";
 import MachineApps from "./MachineApps.tsx";
 import MachineCommands from "./MachineCommands.tsx";
 import MachineLayout from "./MachineLayout.tsx";
@@ -252,6 +253,7 @@ describe("MachineLayout", () => {
       .with(AlephaDateTime)
       .with({ provide: LinkProvider, use: FakeLinkProvider })
       .with(AlephaReact)
+      .with(PublicUrl)
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
       .with(I18n)

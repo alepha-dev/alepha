@@ -49,7 +49,9 @@ export const ResultsTable = (props: ResultsTableProps) => {
     const link = document.createElement("a");
     link.href = url;
     link.download = `${props.dataset}-${result.window.from}-${result.window.to}.csv`;
+    document.body.appendChild(link);
     link.click();
+    link.remove();
     URL.revokeObjectURL(url);
   };
 

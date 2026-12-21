@@ -1,5 +1,6 @@
 import { formatAttachmentBytes } from "@lore/core/web";
 import { AlephaError } from "alepha";
+import { FileSources } from "alepha/react";
 import { HttpError } from "alepha/server";
 
 import {
@@ -39,12 +40,14 @@ export interface FolioUploadMessages {
  * file's id. A file over the bucket's cap is refused here, before any byte
  * leaves the machine; a 4xx is thrown as a {@link FolioUploadRefusal} in a
  * sentence (the server's own when it gave one), never a bare status;
- * a 5xx stays an error, reported as one.
+ * a 5xx stays an error, reported as one. `files` sends it with the session
+ * where the browser alone would not: a caller passes the app's.
  */
 export const uploadFolioFile = async (
   file: File,
   messages: FolioUploadMessages,
   name = file.name,
+  files = new FileSources(),
 ): Promise<{ id: string }> => {
   if (file.size > FOLIO_ATTACHMENT_MAX_BYTES) {
     throw refusal(
@@ -58,9 +61,9 @@ export const uploadFolioFile = async (
   }
   const form = new FormData();
   form.append("file", file);
-  const uploaded = await fetch(
+  const uploaded = await files.fetch(
     `/api/files?bucket=${encodeURIComponent(FOLIO_ATTACHMENT_BUCKET)}`,
-    { method: "POST", body: form, credentials: "include" },
+    { method: "POST", body: form },
   );
   if (uploaded.ok) {
     return (await uploaded.json()) as { id: string };

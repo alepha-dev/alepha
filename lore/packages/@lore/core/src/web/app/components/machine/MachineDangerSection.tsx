@@ -1,11 +1,12 @@
 import { Button, SecretReveal, useDialog, useToast } from "@alepha/ui";
 import { SettingsDangerSection, SettingsRow } from "@alepha/ui/settings";
-import { useAction, useQueryClient } from "alepha/react";
+import { useAction, useInject, useQueryClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 import { useState } from "react";
 
 import type { MachineDetail } from "../../../../api/schemas/machineResourceSchema.ts";
+import { PublicUrl } from "../../services/PublicUrl.ts";
 import { useRank } from "../shared/useRank.ts";
 import { useMachine } from "./useMachine.ts";
 
@@ -23,6 +24,7 @@ const INSTALL_URL = "https://alepha.dev/bay/install.sh";
  * Each asks the home project's rank, through the API's `can`.
  */
 const MachineDangerSection = (props: MachineDangerSectionProps) => {
+  const publicUrl = useInject(PublicUrl);
   const { tr } = useI18n();
   const { can } = useRank();
   const toaster = useToast();
@@ -126,7 +128,7 @@ const MachineDangerSection = (props: MachineDangerSectionProps) => {
           params: { projectId: project.id, machine: props.machine.id },
         });
         setInstall(
-          `curl -sSL ${INSTALL_URL} | sudo LORE_URL=${window.location.origin} LORE_TOKEN=${minted.enrolmentToken} sh`,
+          `curl -sSL ${INSTALL_URL} | sudo LORE_URL=${publicUrl.origin()} LORE_TOKEN=${minted.enrolmentToken} sh`,
         );
         await refetch();
       },

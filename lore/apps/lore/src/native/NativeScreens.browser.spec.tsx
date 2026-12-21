@@ -17,6 +17,7 @@ import { AlephaReactI18n } from "alepha/react/i18n";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { loreMobileClient } from "./loreMobileClient.ts";
+import NativeOffline from "./NativeOffline.tsx";
 import NativeSignedOut from "./NativeSignedOut.tsx";
 import { NativeStage } from "./NativeStage.ts";
 
@@ -102,5 +103,28 @@ describe("the app's own screens", () => {
     signIn.fails = true;
     fireEvent.click(screen.getByRole("button"));
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+  });
+
+  it("tries again when Lore is out of reach, one try at a time", async () => {
+    let tries = 0;
+    let done = () => {};
+    await show(
+      <NativeOffline
+        reason="network"
+        retry={() => {
+          tries++;
+          return new Promise((resolve) => {
+            done = resolve;
+          });
+        }}
+      />,
+    );
+    const button = screen.getByRole("button") as HTMLButtonElement;
+    fireEvent.click(button);
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(tries).toBe(1);
+    await act(async () => done());
+    expect(button.disabled).toBe(false);
   });
 });

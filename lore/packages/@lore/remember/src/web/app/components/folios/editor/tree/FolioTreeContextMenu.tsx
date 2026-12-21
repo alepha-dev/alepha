@@ -4,8 +4,8 @@ import {
   ContextMenuSeparator,
   useClipboard,
 } from "@alepha/ui";
-import { formatReference } from "@lore/core/web";
-import { useClient } from "alepha/react";
+import { formatReference, PublicUrl } from "@lore/core/web";
+import { useClient, useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { type RouterPath, useRouter } from "alepha/react/router";
 import {
@@ -106,6 +106,7 @@ const FolioTreeContextMenu = (
 ): ReactElement => {
   const { tr } = useI18n();
   const router = useRouter();
+  const publicUrl = useInject(PublicUrl);
   const node = props.node;
   const isDirectory = node.data.kind === "directory";
 
@@ -124,7 +125,7 @@ const FolioTreeContextMenu = (
   };
 
   const handleOpenNewTab = (): void => {
-    window.open(hrefFor(), "_blank", "noopener,noreferrer");
+    publicUrl.open(hrefFor());
   };
 
   const { copy: writeClipboard } = useClipboard();

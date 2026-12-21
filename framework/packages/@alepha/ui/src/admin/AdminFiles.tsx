@@ -10,7 +10,13 @@ import type {
   FileController,
   FileResource,
 } from "alepha/api/files";
-import { useAction, useClient, useQuery } from "alepha/react";
+import {
+  FileSources,
+  useAction,
+  useClient,
+  useInject,
+  useQuery,
+} from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Container, Download, Trash2, Upload } from "lucide-react";
 import {
@@ -27,6 +33,7 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from "../core/HoverCard.tsx";
+import { SessionImage } from "../core/SessionImage.tsx";
 import { textLinkUnderlineClassName } from "../core/TextLink.tsx";
 import { useToast } from "../core/useToast.tsx";
 import { formatBytes } from "../core/utils.ts";
@@ -77,9 +84,13 @@ export const AdminFiles = () => {
     [stats],
   );
 
-  const downloadFile = useCallback((f: FileResource) => {
-    window.open(`/api/files/${f.id}`, "_blank");
-  }, []);
+  const files = useInject(FileSources);
+  const downloadFile = useCallback(
+    (f: FileResource) => {
+      void files.open(`/api/files/${f.id}`, f.name);
+    },
+    [files],
+  );
 
   const upload = useAction<[ChangeEvent<HTMLInputElement>], void>(
     {
@@ -266,7 +277,7 @@ export const AdminFiles = () => {
                 <HoverCard>
                   <HoverCardTrigger render={trigger} />
                   <HoverCardContent className="w-auto p-1">
-                    <img
+                    <SessionImage
                       src={`/api/files/${f.id}`}
                       alt={f.name}
                       loading="lazy"

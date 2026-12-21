@@ -7,6 +7,7 @@ import { lazy, type ReactNode, Suspense } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import { SessionImage } from "../core/SessionImage.tsx";
 import { textLinkUnderlineClassName } from "../core/TextLink.tsx";
 import { DiagramErrorBoundary } from "./diagram/DiagramErrorBoundary.tsx";
 import { rehypeHighlight } from "./rehypeHighlight.ts";
@@ -312,7 +313,12 @@ export const MarkdownView = (props: MarkdownViewProps) => {
                 title,
               })
             ) : (
-              <img src={src} alt={alt} title={title} className="max-w-full" />
+              <SessionImage
+                src={src}
+                alt={alt}
+                title={title}
+                className="max-w-full"
+              />
             ),
           // In its own scroll box: a table wider than its column scrolls on
           // its own rather than overflowing the page around it (#Q4546).

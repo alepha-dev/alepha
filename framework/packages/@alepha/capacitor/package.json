@@ -111,10 +111,13 @@
     "@capacitor/browser": "9.0.2",
     "@capacitor/core": "9.2.0",
     "@capacitor/device": "^9.0.2",
+    "@capacitor/filesystem": "9.0.0",
     "@capacitor/haptics": "^9.0.0",
+    "@capacitor/share": "9.0.2",
     "@capacitor/splash-screen": "^9.0.2",
     "@capgo/capacitor-updater": "^9.1.5",
     "@capgo/cli": "^8.129.7",
+    "@testing-library/react": "^16.3.3",
     "@types/bun": "^1.5.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
@@ -135,7 +138,9 @@
     "@capacitor/browser": "^9.0.0",
     "@capacitor/core": "^9.0.0",
     "@capacitor/device": "^9.0.0",
+    "@capacitor/filesystem": "^9.0.0",
     "@capacitor/haptics": "^9.0.0",
+    "@capacitor/share": "^9.0.0",
     "@capacitor/splash-screen": "^9.0.0",
     "@capgo/capacitor-updater": "^9.1.2",
     "alepha": "^0.37.0",
@@ -160,7 +165,13 @@
     "@capacitor/device": {
       "optional": true
     },
+    "@capacitor/filesystem": {
+      "optional": true
+    },
     "@capacitor/haptics": {
+      "optional": true
+    },
+    "@capacitor/share": {
       "optional": true
     },
     "@capacitor/splash-screen": {

@@ -1,6 +1,12 @@
 import { useToast } from "@alepha/ui";
 import { AlephaError } from "alepha";
-import { useAction, useAlepha, useClient } from "alepha/react";
+import {
+  FileSources,
+  useAction,
+  useAlepha,
+  useClient,
+  useInject,
+} from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { ZipArchive } from "alepha/system";
 
@@ -30,6 +36,7 @@ export const useFolioExport = (input: UseFolioExportInput) => {
   const { tr } = useI18n();
   const alepha = useAlepha();
   const toaster = useToast();
+  const files = useInject(FileSources);
   const tableApi = useClient<FolioTableController>();
 
   const { folio, draft, isProtected, locked } = input;
@@ -43,9 +50,7 @@ export const useFolioExport = (input: UseFolioExportInput) => {
     try {
       const fetched = await Promise.all(
         attachments.map(async (attachment) => {
-          const response = await fetch(`/api/files/${attachment.id}`, {
-            credentials: "include",
-          });
+          const response = await files.fetch(`/api/files/${attachment.id}`);
           if (!response.ok) {
             throw new AlephaError(`${attachment.name} (${response.status})`);
           }

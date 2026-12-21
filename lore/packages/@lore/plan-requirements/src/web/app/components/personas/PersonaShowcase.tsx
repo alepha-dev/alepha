@@ -1,4 +1,4 @@
-import { Badge, Card, CardContent } from "@alepha/ui";
+import { Badge, Card, CardContent, SessionVideo } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 import { Clock } from "lucide-react";
 
@@ -51,8 +51,7 @@ const PersonaShowcase = (props: PersonaShowcaseProps) => {
                     ) : null}
                   </div>
                   {item.file ? (
-                    // oxlint-disable-next-line jsx-a11y/media-has-caption
-                    <video
+                    <SessionVideo
                       controls
                       preload="metadata"
                       className="w-full rounded-md border"

@@ -14,6 +14,7 @@ import {
   ResourceTabRegistry,
   type ResourceTabSubject,
   formatReference,
+  BrowserDownload,
 } from "@lore/core/web";
 import {
   useAction,
@@ -96,6 +97,7 @@ const ProjectRelease = () => {
   // Where the changelog can be saved, and the tabs other modules add here
   // (#E75, #Q2624).
   const documents = useInject(DocumentSinkRegistry);
+  const download = useInject(BrowserDownload);
   const registeredTabs = useInject(ResourceTabRegistry).tabs("release");
 
   const [tab, setTab] = useDetailTab<TabKey>("overview");
@@ -232,12 +234,7 @@ const ProjectRelease = () => {
     const blob = new Blob([changelog.markdown], {
       type: "text/markdown;charset=utf-8",
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `release-${release.tag ?? release.number}.md`;
-    link.click();
-    URL.revokeObjectURL(url);
+    download.save(blob, `release-${release.tag ?? release.number}.md`);
   };
 
   // A `useAction` (#E59, #Q2326). A refusal is the server's sentence, toasted

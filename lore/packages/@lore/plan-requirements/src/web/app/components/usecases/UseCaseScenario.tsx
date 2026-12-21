@@ -1,6 +1,10 @@
 import { Button, Card, CardContent, Segmented } from "@alepha/ui";
-import { currentProjectAtom, LoreViewer } from "@lore/core/web";
-import { useStore } from "alepha/react";
+import {
+  BrowserDownload,
+  currentProjectAtom,
+  LoreViewer,
+} from "@lore/core/web";
+import { useInject, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import {
   ChevronsDownUp,
@@ -134,14 +138,10 @@ const UseCaseScenario = (props: UseCaseScenarioProps) => {
     [useCase.projectId, projectSlug, isOpen, toggle],
   );
 
+  const download = useInject(BrowserDownload);
   const exportGherkin = () => {
     const blob = new Blob([gherkinOfUseCase(useCase)], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `U${useCase.number}.feature`;
-    link.click();
-    URL.revokeObjectURL(url);
+    download.save(blob, `U${useCase.number}.feature`);
   };
 
   return (

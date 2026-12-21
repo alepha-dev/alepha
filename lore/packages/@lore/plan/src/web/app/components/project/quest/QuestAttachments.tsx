@@ -1,7 +1,13 @@
 import { useToast } from "@alepha/ui";
 import { AttachmentLightbox, attachmentPreview } from "@alepha/ui/lightbox";
 import { DateTimeProvider } from "alepha/datetime";
-import { useAction, useClient, useInject, useQuery } from "alepha/react";
+import {
+  FileSources,
+  useAction,
+  useClient,
+  useInject,
+  useQuery,
+} from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Loader2, Plus } from "lucide-react";
 import { type ChangeEvent, useRef, useState } from "react";
@@ -46,6 +52,7 @@ const QuestAttachments = (props: QuestAttachmentsProps) => {
   const questApi = useClient<QuestAttachmentController>();
   const { tr } = useI18n();
   const dateTime = useInject(DateTimeProvider);
+  const files = useInject(FileSources);
   const toaster = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [attachments, setAttachments] = useState<string[]>(props.value ?? []);
@@ -238,7 +245,9 @@ const QuestAttachments = (props: QuestAttachmentsProps) => {
             isNew={newIds.includes(fileId)}
             disabled={props.disabled}
             onOpen={(id) =>
-              canPreview(id) ? setOpenId(id) : window.open(`/api/files/${id}`)
+              canPreview(id)
+                ? setOpenId(id)
+                : void files.open(`/api/files/${id}`, metaOf(id)?.name)
             }
             onRemove={(id) => commit(attachments.filter((it) => it !== id))}
           />

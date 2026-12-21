@@ -1,4 +1,5 @@
 import { Avatar as AvatarPrimitive } from "@base-ui/react/avatar";
+import { useFileSource } from "alepha/react";
 import * as React from "react";
 
 import { cn } from "./utils.ts";
@@ -30,10 +31,12 @@ const Avatar = (props: AvatarProps) => {
 export type AvatarImageProps = AvatarPrimitive.Image.Props;
 
 const AvatarImage = (props: AvatarImageProps) => {
-  const { className, ...rest } = props;
+  const { className, src, ...rest } = props;
+  const source = useFileSource(src);
   return (
     <AvatarPrimitive.Image
       data-slot="avatar-image"
+      src={source}
       className={cn(
         "aspect-square size-full rounded-full object-cover",
         className,

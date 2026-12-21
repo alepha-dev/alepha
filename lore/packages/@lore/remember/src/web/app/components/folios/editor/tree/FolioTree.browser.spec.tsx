@@ -1,5 +1,5 @@
 import { DialogProvider } from "@alepha/ui";
-import { I18n } from "@lore/core/web";
+import { I18n, PublicUrl } from "@lore/core/web";
 import {
   act,
   fireEvent,
@@ -182,6 +182,7 @@ describe("FolioTree", () => {
         use: readOnly ? ReadOnlyLinkProvider : FakeLinkProvider,
       })
       .with(AlephaReact)
+      .with(PublicUrl)
       .with(AlephaReactI18n)
       .with(AlephaReactRouter);
     alepha.inject(Routes);
@@ -907,6 +908,7 @@ describe("FolioTree", () => {
         .with(AlephaDateTime)
         .with({ provide: LinkProvider, use: FakeLinkProvider })
         .with(AlephaReact)
+        .with(PublicUrl)
         .with(AlephaReactI18n)
         .with(AlephaReactRouter);
       alepha.inject(Routes);

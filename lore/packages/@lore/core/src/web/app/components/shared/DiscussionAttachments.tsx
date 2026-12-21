@@ -1,4 +1,4 @@
-import { FileImage } from "@alepha/ui";
+import { FileImage, SessionVideo } from "@alepha/ui";
 import { AttachmentLightbox, attachmentPreview } from "@alepha/ui/lightbox";
 import { useI18n } from "alepha/react/i18n";
 import { FileText, Loader2, Play, X } from "lucide-react";
@@ -90,7 +90,7 @@ const DiscussionAttachments = (props: DiscussionAttachmentsProps) => {
                 // Its first frame as the thumbnail (`#t=0.1`, as `poster`
                 // needs an image), under a play badge; it plays in the viewer.
                 <span className="relative block size-full cursor-zoom-in bg-black">
-                  <video
+                  <SessionVideo
                     src={`${href(file)}#t=0.1`}
                     muted
                     playsInline

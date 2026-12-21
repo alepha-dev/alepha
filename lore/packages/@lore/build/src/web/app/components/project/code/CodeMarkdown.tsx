@@ -1,4 +1,4 @@
-import { cn, textLinkUnderlineClassName } from "@alepha/ui";
+import { cn, SessionImage, textLinkUnderlineClassName } from "@alepha/ui";
 import { MarkdownView } from "@alepha/ui/markdown";
 import { Link } from "alepha/react/router";
 
@@ -74,7 +74,7 @@ const CodeMarkdown = (props: CodeMarkdownProps) => {
       renderImage={({ src, alt, title }) => {
         const target = resolveCodeLink(base, src);
         return (
-          <img
+          <SessionImage
             src={
               target
                 ? codeRawHref(props.projectId, props.sha, target.path)

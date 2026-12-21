@@ -207,6 +207,30 @@ origin, signed in with the session's token, which is read again at every reconne
 as a WebSocket subprotocol, so it never appears in a URL or an access log. A channel subscribed with a
 `url` of its own on another host is left as it is, without the token.
 
+### Files behind the session
+
+An `<img src="/api/files/...">` cannot work in the shell: the path names nothing on the page's own
+origin, and an element sends no token. Read the `src` through `useFileSource`, which is the URL
+itself on the web and, in the shell, the file loaded with the session's token:
+
+```tsx
+import { useFileSource } from "alepha/react";
+
+const Photo = (props: { fileId: string }) => {
+  const src = useFileSource(`/api/files/${props.fileId}`);
+  return <img src={src} alt="" />;
+};
+```
+
+- `@alepha/ui` does it already in `FileImage`, `SessionImage`, `SessionVideo`, the avatars, the
+  upload field, the lightbox and Markdown.
+- A click on a link to a path under `/api/`, or on a download the page made itself, opens the phone's
+  share sheet (`ShareProvider`), where the file is saved or opened in another app. Give the link a
+  `download` or a `title`: it is the file's name there.
+- From code, inject `FileSources`: `fetch(url)` requests a file with the session, `open(url, name)`
+  offers it.
+- Only a path under `/api/` of the config's `apiUrl` gets the token, always in a header.
+
 ### Boot and the offline screen
 
 A phone often starts without a network. In the shell the router's first transition is bounded: when

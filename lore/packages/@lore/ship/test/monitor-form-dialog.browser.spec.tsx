@@ -1,4 +1,4 @@
-import { I18n } from "@lore/core/web";
+import { I18n, PublicUrl } from "@lore/core/web";
 import { ShipI18n } from "@lore/ship/web";
 import { cleanup, render } from "@testing-library/react";
 import { Alepha } from "alepha";
@@ -34,6 +34,7 @@ class FakeLinkProvider extends LinkProvider {
 const boot = async () => {
   const alepha = Alepha.create()
     .with(AlephaReact)
+    .with(PublicUrl)
     .with(AlephaReactI18n)
     .with(I18n)
     .with(ShipI18n)

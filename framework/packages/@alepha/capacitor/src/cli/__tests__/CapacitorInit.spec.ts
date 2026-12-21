@@ -105,7 +105,9 @@ const setup = async (opts: { host?: "darwin" | "linux" } = {}) => {
           "@capacitor/app": "9.0.2",
           "@capacitor/browser": "9.0.2",
           "@capacitor/device": "9.0.2",
+          "@capacitor/filesystem": "9.0.0",
           "@capacitor/haptics": "9.0.0",
+          "@capacitor/share": "9.0.2",
           "@capacitor/splash-screen": "9.0.2",
           "@aparajita/capacitor-secure-storage": "8.0.1",
         },
@@ -134,7 +136,7 @@ describe("alepha capacitor init", () => {
 
     expect(
       shell.wasCalled(
-        "yarn add @capacitor/core@9.2.0 @capacitor/ios@9.2.0 @capacitor/android@9.2.0 @capacitor/app@9.0.2 @capacitor/browser@9.0.2 @capacitor/device@9.0.2 @capacitor/haptics@9.0.0 @capacitor/splash-screen@9.0.2 @aparajita/capacitor-secure-storage@8.0.1",
+        "yarn add @capacitor/core@9.2.0 @capacitor/ios@9.2.0 @capacitor/android@9.2.0 @capacitor/app@9.0.2 @capacitor/browser@9.0.2 @capacitor/device@9.0.2 @capacitor/filesystem@9.0.0 @capacitor/haptics@9.0.0 @capacitor/share@9.0.2 @capacitor/splash-screen@9.0.2 @aparajita/capacitor-secure-storage@8.0.1",
       ),
     ).toBe(true);
     expect(shell.wasCalled("yarn add -D @capacitor/cli@9.2.0")).toBe(true);

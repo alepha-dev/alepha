@@ -1,5 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { $module } from "alepha";
+import { FileSources } from "alepha/react";
 import { ReactAuthTransport } from "alepha/react/auth";
 import { WebSocketChannelConnection } from "alepha/websocket";
 
@@ -17,11 +18,13 @@ import { NativeDeepLinkProvider } from "./providers/NativeDeepLinkProvider.ts";
 import { NativeDeviceProvider } from "./providers/NativeDeviceProvider.ts";
 import { NativeHapticsProvider } from "./providers/NativeHapticsProvider.ts";
 import { NativePushNotificationsProvider } from "./providers/NativePushNotificationsProvider.ts";
+import { NativeShareProvider } from "./providers/NativeShareProvider.ts";
 import { NativeSplashScreenProvider } from "./providers/NativeSplashScreenProvider.ts";
 import { NativeStatusBarProvider } from "./providers/NativeStatusBarProvider.ts";
 import { NativeSystemBrowserProvider } from "./providers/NativeSystemBrowserProvider.ts";
 import { NativeTokenStorageProvider } from "./providers/NativeTokenStorageProvider.ts";
 import { PushNotificationsProvider } from "./providers/PushNotificationsProvider.ts";
+import { ShareProvider } from "./providers/ShareProvider.ts";
 import { SplashScreenProvider } from "./providers/SplashScreenProvider.ts";
 import { StatusBarProvider } from "./providers/StatusBarProvider.ts";
 import { SystemBrowserProvider } from "./providers/SystemBrowserProvider.ts";
@@ -29,6 +32,7 @@ import { TokenStorageProvider } from "./providers/TokenStorageProvider.ts";
 import { WebContentProvider } from "./providers/WebContentProvider.ts";
 import { NativeBrowserSignIn } from "./services/NativeBrowserSignIn.ts";
 import { NativeChrome } from "./services/NativeChrome.ts";
+import { NativeFileSources } from "./services/NativeFileSources.ts";
 import { NativeSession } from "./services/NativeSession.ts";
 import { NativeWebSocketConnection } from "./services/NativeWebSocketConnection.ts";
 
@@ -55,6 +59,7 @@ export * from "./providers/MemoryHapticsProvider.ts";
 export * from "./providers/MemoryPushNotificationsProvider.ts";
 export * from "./providers/MemorySplashScreenProvider.ts";
 export * from "./providers/MemoryStatusBarProvider.ts";
+export * from "./providers/MemoryShareProvider.ts";
 export * from "./providers/MemorySystemBrowserProvider.ts";
 export * from "./providers/MemoryTokenStorageProvider.ts";
 export * from "./providers/MemoryWebContentProvider.ts";
@@ -67,17 +72,20 @@ export * from "./providers/NativeHapticsProvider.ts";
 export * from "./providers/NativePushNotificationsProvider.ts";
 export * from "./providers/NativeSplashScreenProvider.ts";
 export * from "./providers/NativeStatusBarProvider.ts";
+export * from "./providers/NativeShareProvider.ts";
 export * from "./providers/NativeSystemBrowserProvider.ts";
 export * from "./providers/NativeTokenStorageProvider.ts";
 export * from "./providers/PushNotificationsProvider.ts";
 export * from "./providers/SplashScreenProvider.ts";
 export * from "./providers/StatusBarProvider.ts";
+export * from "./providers/ShareProvider.ts";
 export * from "./providers/SystemBrowserProvider.ts";
 export * from "./providers/TokenStorageProvider.ts";
 export * from "./providers/WebContentProvider.ts";
 export * from "./schemas/capacitorPublicConfigSchema.ts";
 export * from "./services/NativeBrowserSignIn.ts";
 export * from "./services/NativeChrome.ts";
+export * from "./services/NativeFileSources.ts";
 export * from "./services/NativeSession.ts";
 export * from "./services/NativeWebSocketConnection.ts";
 
@@ -168,7 +176,10 @@ declare module "alepha" {
  * - natively, {@link NativeBrowserSignIn}: the website's own sign-in page in
  *   the phone's browser ({@link SystemBrowserProvider}), and back;
  * - natively, {@link NativeWebSocketConnection}: every `$channel` connects to
- *   the API with that session.
+ *   the API with that session;
+ * - natively, {@link NativeFileSources}: the API's files are loaded with that
+ *   session for `useFileSource`, and a link to one opens the share sheet
+ *   ({@link ShareProvider}).
  *
  * Each has a `Memory*` implementation for specs: substitute it before this
  * module is registered.
@@ -210,6 +221,8 @@ export const AlephaCapacitor = $module({
         provide: SystemBrowserProvider,
         use: NativeSystemBrowserProvider,
       });
+      alepha.with({ provide: ShareProvider, use: NativeShareProvider });
+      alepha.with({ provide: FileSources, use: NativeFileSources });
       alepha.with({
         provide: TokenStorageProvider,
         use: NativeTokenStorageProvider,
@@ -233,6 +246,7 @@ export const AlephaCapacitor = $module({
     StatusBarProvider,
     TokenStorageProvider,
     SystemBrowserProvider,
+    ShareProvider,
     NativeSession,
     NativeBrowserSignIn,
     DeepLinkProvider,

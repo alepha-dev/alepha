@@ -1,10 +1,13 @@
 import "./native.css";
 import { AlephaCapacitor } from "@alepha/capacitor";
-import { LoreCoreWeb } from "@lore/core/web";
+import { LoreCoreWeb, PublicUrl } from "@lore/core/web";
 import { $module } from "alepha";
+import { ReactBootHealth } from "alepha/react/router";
 
 import { NativeI18n } from "./NativeI18n.ts";
 import { NativeKeyboard } from "./NativeKeyboard.ts";
+import NativeOffline from "./NativeOffline.tsx";
+import { NativePublicUrl } from "./NativePublicUrl.ts";
 import { NativePush } from "./NativePush.ts";
 import { NativeShell } from "./NativeShell.ts";
 import { NativeStage } from "./NativeStage.ts";
@@ -25,6 +28,8 @@ export const LoreNative = $module({
     alepha.with(AlephaCapacitor);
     // The opening covers the rest of the boot.
     alepha.inject(NativeStage).launch();
+    alepha.inject(ReactBootHealth).offlineScreen = NativeOffline;
+    alepha.with({ provide: PublicUrl, use: NativePublicUrl });
     alepha.with(LoreCoreWeb);
     alepha.inject(NativeI18n);
     alepha.inject(NativeKeyboard);

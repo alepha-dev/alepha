@@ -1,6 +1,6 @@
 import { DialogProvider } from "@alepha/ui";
 import { projectFixture } from "@lore/core/testing";
-import { currentProjectAtom, I18n } from "@lore/core/web";
+import { currentProjectAtom, I18n, PublicUrl } from "@lore/core/web";
 import { ShipI18n } from "@lore/ship/web";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { Alepha } from "alepha";
@@ -97,6 +97,7 @@ const aMonitor = (
 const boot = async (uptime: boolean) => {
   const alepha = Alepha.create()
     .with(AlephaReact)
+    .with(PublicUrl)
     .with(AlephaReactI18n)
     .with(I18n)
     .with(ShipI18n)

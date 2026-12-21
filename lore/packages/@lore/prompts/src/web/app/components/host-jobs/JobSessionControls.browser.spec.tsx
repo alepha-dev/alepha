@@ -1,7 +1,7 @@
 import { DialogProvider } from "@alepha/ui";
 import type { HostJobResource } from "@lore/core/schemas";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
-import { currentProjectAtom, I18n } from "@lore/core/web";
+import { BrowserDownload, currentProjectAtom, I18n } from "@lore/core/web";
 import {
   cleanup,
   fireEvent,
@@ -134,6 +134,7 @@ describe("JobSessionActions, JobSessionOperationalSection & ProjectJobRedirect (
       .with(AlephaLogger)
       .with(AlephaDateTime)
       .with(AlephaReact)
+      .with(BrowserDownload)
       .with(AlephaReactI18n)
       .with(AlephaReactRouter)
       .with(StubRoutes);

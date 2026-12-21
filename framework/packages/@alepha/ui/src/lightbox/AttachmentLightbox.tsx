@@ -3,7 +3,7 @@ import * as React from "react";
 void React;
 
 import { AlephaError } from "alepha";
-import { useQuery } from "alepha/react";
+import { FileSources, useFileSource, useInject, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import {
   ChevronLeft,
@@ -120,6 +120,14 @@ export const AttachmentLightbox = (props: AttachmentLightboxProps) => {
     : undefined;
   const isTextual = preview.kind === "markdown" || preview.kind === "text";
 
+  const files = useInject(FileSources);
+  // Only a picture or a video is shown from its URL.
+  const mediaSrc = useFileSource(
+    props.openId && (preview.kind === "image" || preview.kind === "video")
+      ? fileUrl
+      : undefined,
+  );
+
   const previewQuery = useQuery<
     | { url: string; tooLarge: true }
     | { url: string; tooLarge: false; text: string }
@@ -128,7 +136,7 @@ export const AttachmentLightbox = (props: AttachmentLightboxProps) => {
       enabled: Boolean(props.openId && fileUrl && isTextual),
       handler: async ({ signal }) => {
         const url = fileUrl!;
-        const res = await fetch(url, { credentials: "include", signal });
+        const res = await files.fetch(url, { signal });
         if (!res.ok) {
           throw new AlephaError(`Failed to fetch attachment (${res.status})`);
         }
@@ -263,7 +271,7 @@ export const AttachmentLightbox = (props: AttachmentLightboxProps) => {
             // oxlint-disable-next-line jsx-a11y/media-has-caption -- user-uploaded attachment without caption tracks
             <video
               key={current.fileId}
-              src={fileUrl}
+              src={mediaSrc}
               controls
               playsInline
               preload="metadata"
@@ -277,7 +285,7 @@ export const AttachmentLightbox = (props: AttachmentLightboxProps) => {
 
           {preview.kind === "image" && (
             <img
-              src={fileUrl}
+              src={mediaSrc}
               alt=""
               className={cn(
                 "w-auto max-w-full rounded-md object-contain",

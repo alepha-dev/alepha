@@ -9,8 +9,19 @@ import {
   useDialog,
 } from "@alepha/ui";
 import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
-import { capabilityOption, currentProjectAtom, useRank } from "@lore/core/web";
-import { useAction, useClient, useQuery, useStore } from "alepha/react";
+import {
+  capabilityOption,
+  currentProjectAtom,
+  PublicUrl,
+  useRank,
+} from "@lore/core/web";
+import {
+  useAction,
+  useClient,
+  useInject,
+  useQuery,
+  useStore,
+} from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
@@ -32,6 +43,7 @@ import MonitorFormDialog from "../uptime/MonitorFormDialog.tsx";
  * `uptime` option is on.
  */
 const AppSettingsMonitor = () => {
+  const publicUrl = useInject(PublicUrl);
   const { tr, l } = useI18n();
   const { can } = useRank();
   const api = useClient<MonitorController>();
@@ -122,9 +134,7 @@ const AppSettingsMonitor = () => {
         const minted = await pushApi.rotateMonitorPushToken({
           params: { monitorId: monitor.id },
         });
-        setToken(
-          `${globalThis.location?.origin ?? ""}/uptime/push/${minted.token}`,
-        );
+        setToken(publicUrl.of(`/uptime/push/${minted.token}`));
       },
     },
     [pushApi, dialog, monitor, tr],
