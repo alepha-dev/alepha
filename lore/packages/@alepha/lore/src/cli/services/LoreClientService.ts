@@ -173,6 +173,11 @@ export class LoreClientService {
     if (this.configuredUrl) {
       return { url: this.configuredUrl, from: "alepha.config.ts" };
     }
+    // A `lore.json` that cannot be read refuses here, naming its file,
+    // rather than leaving the instance to whatever comes next (#Q5835).
+    if (this.link.error) {
+      throw this.link.error;
+    }
     const linked = normalizeLoreUrl(this.link.linkedUrl);
     if (linked) {
       return { url: linked, from: this.link.linkedFrom ?? "lore.json" };
@@ -393,8 +398,11 @@ export class LoreClientService {
   public resolveProject(flag?: string): string {
     // Third, the directory's own link (#Q2698): a compose project with no
     // package.json still knows which project it deploys to.
-    const project =
-      flag || String(this.env.LORE_PROJECT || "") || this.link.linked || "";
+    const named = flag || String(this.env.LORE_PROJECT || "");
+    if (!named && this.link.error) {
+      throw this.link.error;
+    }
+    const project = named || this.link.linked || "";
     if (!project) {
       throw new AlephaError(
         "No Lore project named. Pass --project <slug> (or -p), set LORE_PROJECT in the environment, or run `lore project link <slug>` here.",

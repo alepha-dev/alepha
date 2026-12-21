@@ -377,7 +377,7 @@ export class LoreArtifactPusher {
      */
     skipped?: string;
   }> {
-    const link = await this.link.find(root).catch(() => undefined);
+    const link = await this.link.findReadable(root);
     const bare = link?.bareQuestRefs === true;
     const whole = await this.history.walk({
       root,

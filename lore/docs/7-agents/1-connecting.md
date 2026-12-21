@@ -92,7 +92,9 @@ lore quest list
 ```
 
 `lore project link` writes `lore.json`, which every later command
-finds by walking up from the current directory.
+finds by walking up from the current directory. It names the project by its
+address, `{ "project": "https://lore.example.com/acme" }`, or by its slug
+beside a `url`.
 [The lore CLI](/lore/docs/reference-cli) lists every command.
 
 ## API keys

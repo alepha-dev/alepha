@@ -72,7 +72,7 @@ export class CommitsCommand {
         flags.defaultBranch
           ? Promise.resolve(flags.defaultBranch)
           : this.git.defaultBranch(root),
-        this.link.find(root).catch(() => undefined),
+        this.link.findReadable(root),
       ]);
       if (!git.commitSha) {
         this.log.warn("No commit to record: this is not a git repository");

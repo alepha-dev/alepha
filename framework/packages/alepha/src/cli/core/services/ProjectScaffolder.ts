@@ -1146,12 +1146,14 @@ export class ProjectScaffolder {
   /**
    * Link the directory to its Lore project and instance.
    *
-   * `lore.json` gets the instance first (`{ "url": ... }`), written
-   * here, so the project's own `lore` CLI, the one `@alepha/lore` just
-   * installed, knows which instance to ask; then that CLI adds the project
-   * with `lore project link`, so the framework imports nothing of Lore. When
-   * the link cannot be made (no login yet, no such project), the next steps
-   * are printed instead.
+   * `lore.json` gets the project's address first
+   * (`{ "project": "https://lore.example.com/acme" }`), written here, so the
+   * project's own `lore` CLI, the one `@alepha/lore` just installed, knows
+   * which instance to ask; then that CLI checks the project exists with
+   * `lore project link`, which keeps the address form, so the framework
+   * imports nothing of Lore. When the link cannot be made (no login yet, no
+   * such project), the next steps are printed instead, and the file still
+   * names the project.
    */
   protected async linkLoreProject(
     run: RunnerMethod,
@@ -1172,7 +1174,7 @@ export class ProjectScaffolder {
       if (!(await this.fs.exists(path))) {
         await this.fs.writeFile(
           path,
-          `${JSON.stringify({ url: lore.url }, null, 2)}\n`,
+          `${JSON.stringify({ project: `${lore.url.replace(/\/+$/, "")}/${encodeURIComponent(lore.project)}` }, null, 2)}\n`,
         );
       }
     }

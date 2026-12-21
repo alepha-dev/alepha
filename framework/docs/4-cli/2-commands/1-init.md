@@ -184,7 +184,7 @@ alepha init my-app --infra lore --lore-project my-app --lore-url https://lore.ex
 
 `--infra lore` writes an active `infra({ environments: { production: lore({ project, url }) } })` plugin, importing `lore` from `@alepha/lore/cli`, and adds `@alepha/lore` to `package.json`. It also mounts `AlephaSigil` from `@alepha/lore/sigil` in both entry points, for telemetry. `--lore-project` defaults to the target directory's name, and `--lore-url` to `LORE_URL`, else `https://lore.alepha.app`.
 
-After installing, `init` writes the instance to `lore.json` and runs the project's own `lore project link <project>`. When that cannot complete (no login yet, or no such project), it prints the `lore login` and `lore project link` steps to run instead. The same rule as Cloudflare holds for an existing `alepha.config.ts`: it is refused without `--force`, with the configuration to add by hand.
+After installing, `init` writes the project's address to `lore.json` (`{ "project": "https://lore.alepha.app/my-app" }`, the instance and the project in one URL; a `url` key beside a bare slug works too) and runs the project's own `lore project link <project>`, which checks the project exists and keeps that form. When that cannot complete (no login yet, or no such project), it prints the `lore login` and `lore project link` steps to run instead. The same rule as Cloudflare holds for an existing `alepha.config.ts`: it is refused without `--force`, with the configuration to add by hand.
 
 ## Empty Directory Check
 

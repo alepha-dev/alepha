@@ -9,6 +9,15 @@ import { FileSystemProvider } from "alepha/system";
  * `LORE_URL`, above the last `lore login`, so a repository that names one
  * here works for anyone who clones it, signed in to whatever else.
  *
+ * `project` may also be the project's own address, the URL its page has in
+ * the browser (#Q5835): `{ "project": "https://lore.example.com/acme" }`
+ * names the slug (the last path segment) and the instance (everything
+ * before it) at once, so an instance served under a path works too. A bare
+ * origin names only the instance. A `url` naming another instance than the
+ * URL `project` beside it, or a URL that cannot be read (a query, a
+ * fragment, an empty segment), refuses the link with a message naming the
+ * file, rather than being dropped.
+ *
  * One more key is read, by the artifact push only: `"bareQuestRefs": true`
  * makes a bare `#123` in a commit message count as `#Q123` when the push
  * records the quests a commit's history references (#E154). Off by default,
@@ -55,15 +64,109 @@ export class LoreProjectLink {
    */
   public linkedUrl?: string;
 
+  /**
+   * Why the nearest link could not be read (#Q5835), loaded at start. Kept
+   * rather than thrown there, so a command that needs no link (`lore login`,
+   * `--help`) still runs: `LoreClientService` throws it when it reads the
+   * link.
+   */
+  public error?: AlephaError;
+
   protected readonly load = $hook({
     on: "start",
     handler: async () => {
-      const found = await this.find(process.cwd());
-      this.linked = found?.project || undefined;
-      this.linkedFrom = found?.path;
-      this.linkedUrl = found?.url;
+      try {
+        const found = await this.find(process.cwd());
+        this.linked = found?.project || undefined;
+        this.linkedFrom = found?.path;
+        this.linkedUrl = found?.url;
+      } catch (error) {
+        if (!(error instanceof AlephaError)) throw error;
+        this.error = error;
+      }
     },
   });
+
+  /**
+   * A `project` that is a URL (#Q5835), split into its instance and its
+   * slug: the last path segment is the slug, everything before it, without
+   * a trailing slash, the instance. A bare origin names only the instance
+   * (`slug` empty). Undefined when `project` is not a URL; refused, naming
+   * `path`, when it is one that cannot be read.
+   */
+  public static parseProjectUrl(
+    project: string,
+    path: string,
+  ): { instance: string; slug: string } | undefined {
+    if (!/^https?:\/\//i.test(project)) {
+      return undefined;
+    }
+    const refuse = (why: string) =>
+      new AlephaError(
+        `${path}: "project" is not a project's address (${why}): write it as https://lore.example.com/<project>, or the project's slug.`,
+      );
+    let url: URL;
+    try {
+      url = new URL(project);
+    } catch {
+      throw refuse("it is not a URL");
+    }
+    if (url.search || project.includes("?")) {
+      throw refuse("it has a query");
+    }
+    if (url.hash || project.includes("#")) {
+      throw refuse("it has a fragment");
+    }
+    if (url.username || url.password) {
+      throw refuse("it carries credentials");
+    }
+    const segments = url.pathname.replace(/\/+$/, "").split("/").slice(1);
+    if (segments.length === 0) {
+      return { instance: url.origin, slug: "" };
+    }
+    if (segments.some((it) => !it)) {
+      throw refuse("it has an empty path segment");
+    }
+    let slug: string;
+    try {
+      slug = decodeURIComponent(segments.pop()!);
+    } catch {
+      throw refuse("its last segment is not a valid escape");
+    }
+    if (!slug || slug.includes("/")) {
+      throw refuse("its last segment is not a slug");
+    }
+    const instance = [url.origin, ...segments].join("/");
+    return { instance, slug };
+  }
+
+  /**
+   * An instance as written in `url`, the way a URL `project` names one:
+   * origin (default port dropped, host lowercased) and path, no trailing
+   * slash, so the two compare as the same instance. Left as written when it
+   * is not a URL.
+   */
+  public static instanceOf(raw: string): string {
+    try {
+      const url = new URL(raw);
+      return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+    } catch {
+      return raw.replace(/\/+$/, "");
+    }
+  }
+
+  /**
+   * {@link find}, with a file that cannot be read as none, but a link that
+   * is refused (a malformed address, two instances) still refused: a
+   * command reading the link for its extras (`apps`, `bareQuestRefs`) never
+   * drops a broken one silently (#Q5835).
+   */
+  public async findReadable(start: string): Promise<LoreLink | undefined> {
+    return this.find(start).catch((error: unknown) => {
+      if (error instanceof AlephaError) throw error;
+      return undefined;
+    });
+  }
 
   /**
    * The nearest `lore.json` from `start` upwards, or undefined.
@@ -92,11 +195,23 @@ export class LoreProjectLink {
         } catch {
           break;
         }
-        const project = typeof json.project === "string" ? json.project : "";
-        const named =
+        const raw = typeof json.project === "string" ? json.project.trim() : "";
+        const fromUrl = LoreProjectLink.parseProjectUrl(raw, path);
+        const project = fromUrl ? fromUrl.slug : raw;
+        const urlKey =
           typeof json.url === "string" && json.url.trim()
             ? json.url.trim().replace(/\/+$/, "")
             : undefined;
+        if (
+          fromUrl &&
+          urlKey &&
+          LoreProjectLink.instanceOf(urlKey) !== fromUrl.instance
+        ) {
+          throw new AlephaError(
+            `${path} names two instances: "url" is ${urlKey}, "project" is on ${fromUrl.instance}. Keep one.`,
+          );
+        }
+        const named = fromUrl?.instance ?? urlKey;
         if (project && !link?.project) {
           link = {
             project,
@@ -167,11 +282,17 @@ export class LoreProjectLink {
    * Writes the link in `dir`, answering its path. Refused when one already
    * names another project: moving a directory to another project is a
    * decision, said with `--force`.
+   *
+   * It keeps the form the file uses (#Q5835): on a file whose `project` is
+   * a URL, the new slug under that same instance; on a file naming a slug,
+   * or an instance with `url`, the slug. A new file gets the URL form when
+   * `instance` is given, the instance the project was checked on.
    */
   public async write(
     dir: string,
     project: string,
     force = false,
+    instance?: string,
   ): Promise<string> {
     const path = this.fs.join(this.fs.resolve(dir), LoreProjectLink.FILE);
     const current: Record<string, unknown> = (await this.fs.exists(path))
@@ -179,22 +300,38 @@ export class LoreProjectLink {
           .readJsonFile<Record<string, unknown>>(path)
           .catch(() => ({}))
       : {};
+    let raw = typeof current.project === "string" ? current.project.trim() : "";
+    let fromUrl: ReturnType<typeof LoreProjectLink.parseProjectUrl>;
+    try {
+      fromUrl = LoreProjectLink.parseProjectUrl(raw, path);
+    } catch (error) {
+      // A link that cannot be read is repaired by `--force`, written anew.
+      if (!force) throw error;
+      raw = "";
+      fromUrl = undefined;
+    }
+    const currentSlug = fromUrl ? fromUrl.slug : raw;
     if (!force) {
-      if (
-        typeof current.project === "string" &&
-        current.project &&
-        current.project !== project
-      ) {
+      if (currentSlug && currentSlug !== project) {
         throw new AlephaError(
-          `${path} already links this directory to "${current.project}". Pass --force to link it to "${project}" instead.`,
+          `${path} already links this directory to "${currentSlug}". Pass --force to link it to "${project}" instead.`,
         );
       }
     }
+    const base = fromUrl
+      ? fromUrl.instance
+      : !raw && current.url === undefined && instance
+        ? instance.replace(/\/+$/, "")
+        : undefined;
     // Every other key is kept (`bareQuestRefs`, `apps`): relinking a
     // directory is not a reason to forget how its commits are read.
-    await this.fs.writeJsonFile(path, { ...current, project });
+    await this.fs.writeJsonFile(path, {
+      ...current,
+      project: base ? `${base}/${encodeURIComponent(project)}` : project,
+    });
     this.linked = project;
     this.linkedFrom = path;
+    if (base) this.linkedUrl = base;
     return path;
   }
 }

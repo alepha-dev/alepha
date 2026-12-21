@@ -179,10 +179,10 @@ describe("init --infra", () => {
       );
       expect(browser).toContain("alepha.with(AlephaSigil);");
 
-      // The instance goes into the link first, so the project's `lore` CLI
-      // knows where to look the project up (#Q4777).
+      // The project's address goes into the link first, so the project's
+      // `lore` CLI knows where to look the project up (#Q4777, #Q5835).
       expect(JSON.parse(fs.getFileContent("/project/lore.json")!)).toEqual({
-        url,
+        project: `${url}/project`,
       });
       expect(
         shell.calls.some((call) =>

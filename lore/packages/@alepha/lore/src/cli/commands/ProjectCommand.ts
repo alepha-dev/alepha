@@ -73,6 +73,23 @@ export class ProjectCommand {
   protected readonly dt = $inject(DateTimeProvider);
 
   /**
+   * The instance a new `lore.json` names in its URL form (#Q5835): the one
+   * this command talked to, when something named it (`LORE_URL`, a link, a
+   * login). Lore's public default is no choice anyone made, so a link to it
+   * stays a bare slug.
+   */
+  protected knownInstance(): string | undefined {
+    try {
+      const instance = this.client.instance();
+      return instance.from === "the default" ? undefined : instance.url;
+    } catch {
+      // A `lore.json` that cannot be read names no instance: `--force`
+      // writes it anew.
+      return undefined;
+    }
+  }
+
+  /**
    * ⚠️ Declared after `client`: a field initializer reading a field declared
    * below it sees `undefined`.
    */
@@ -417,6 +434,8 @@ export class ProjectCommand {
         : await this.link.write(
             process.cwd(),
             created.slug ?? String(created.id),
+            false,
+            this.knownInstance(),
           );
       if (flags.output === "json") {
         this.render.json(print, {
@@ -454,6 +473,7 @@ export class ProjectCommand {
         process.cwd(),
         args,
         flags.force ?? false,
+        this.knownInstance(),
       );
       print(`Linked this directory to ${args}: ${path}`);
     },

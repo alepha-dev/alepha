@@ -100,6 +100,219 @@ describe("lore.json", () => {
     });
   });
 
+  it("reads a URL project as its slug and its instance, path-mounted ones included (#Q5835)", async ({
+    expect,
+  }) => {
+    const { fs, link } = await create();
+    await fs.writeJsonFile("/repo/lore.json", {
+      project: "https://lore.example.com/acme",
+    });
+    expect(await link.find("/repo")).toEqual({
+      project: "acme",
+      url: "https://lore.example.com",
+      path: "/repo/lore.json",
+      bareQuestRefs: false,
+      apps: {},
+    });
+
+    await fs.writeJsonFile("/repo/lore.json", {
+      project: "https://example.com/lore/acme/",
+    });
+    expect(await link.find("/repo")).toMatchObject({
+      project: "acme",
+      url: "https://example.com/lore",
+    });
+
+    // A bare origin names only the instance, like a file with only `url`.
+    await fs.writeJsonFile("/repo/lore.json", {
+      project: "https://lore.example.com/",
+    });
+    expect(await link.find("/repo")).toMatchObject({
+      project: "",
+      url: "https://lore.example.com",
+    });
+
+    // The same instance twice is fine.
+    await fs.writeJsonFile("/repo/lore.json", {
+      project: "https://lore.example.com/acme",
+      url: "https://lore.example.com/",
+    });
+    expect(await link.find("/repo")).toMatchObject({
+      project: "acme",
+      url: "https://lore.example.com",
+    });
+  });
+
+  it("takes the slug and the instance each from the nearest file naming it, a URL naming both (#Q5835)", async ({
+    expect,
+  }) => {
+    const { fs, link } = await create();
+    await fs.writeJsonFile("/repo/lore.json", {
+      project: "https://lore.example.com/outer",
+    });
+    await fs.writeJsonFile("/repo/app/lore.json", { project: "inner" });
+    await fs.writeJsonFile("/repo/tool/lore.json", {
+      project: "https://lore.acme.test/tool",
+    });
+    await fs.writeJsonFile("/repo/svc/lore.json", {
+      url: "https://lore.other.test",
+    });
+
+    expect(await link.find("/repo/app")).toMatchObject({
+      project: "inner",
+      url: "https://lore.example.com",
+      path: "/repo/app/lore.json",
+    });
+    expect(await link.find("/repo/tool")).toMatchObject({
+      project: "tool",
+      url: "https://lore.acme.test",
+    });
+    expect(await link.find("/repo/svc")).toMatchObject({
+      project: "outer",
+      url: "https://lore.other.test",
+      path: "/repo/lore.json",
+    });
+  });
+
+  it("refuses a url disagreeing with a URL project, and a malformed URL, naming the file (#Q5835)", async ({
+    expect,
+  }) => {
+    const { fs, link } = await create();
+    await fs.writeJsonFile("/repo/lore.json", {
+      project: "https://lore.example.com/acme",
+      url: "https://lore.other.test",
+    });
+    await expect(link.find("/repo")).rejects.toThrow(
+      "/repo/lore.json names two instances",
+    );
+
+    // The same instance, written another way, is not two.
+    await fs.writeJsonFile("/repo/lore.json", {
+      project: "https://Lore.Example.com/acme",
+      url: "https://lore.example.com:443/",
+    });
+    expect((await link.find("/repo"))?.project).toBe("acme");
+
+    for (const project of [
+      "https://lore.example.com/acme?tab=quests",
+      "https://lore.example.com/acme#top",
+      "https://lore.example.com//acme",
+      "https://lore.example.com/100%",
+      "https://lore.example.com/a%2Fb",
+      "https://",
+    ]) {
+      await fs.writeJsonFile("/repo/lore.json", { project });
+      await expect(link.find("/repo"), project).rejects.toThrow(
+        "/repo/lore.json",
+      );
+    }
+  });
+
+  it("keeps its overrides: LORE_PROJECT for the slug, LORE_URL for the instance, and refuses a broken link when read (#Q5835)", async ({
+    expect,
+  }) => {
+    const linked = async (env: Record<string, string> = {}) => {
+      const it = await create(env);
+      await it.fs.writeJsonFile(`${process.cwd()}/lore.json`, {
+        project: "https://lore.example.com/acme",
+      });
+      await it.alepha.start();
+      return it;
+    };
+
+    const plain = await linked();
+    expect(plain.client.resolveProject()).toBe("acme");
+    expect(plain.client.instance()).toMatchObject({
+      url: "https://lore.example.com",
+    });
+
+    const overridden = await linked({
+      LORE_PROJECT: "other",
+      LORE_URL: "https://lore.acme.test",
+    });
+    expect(overridden.client.resolveProject()).toBe("other");
+    expect(overridden.client.instance()).toEqual({
+      url: "https://lore.acme.test",
+      from: "LORE_URL",
+    });
+
+    // The instance from LORE_URL, the slug from the file.
+    const urlOnly = await linked({ LORE_URL: "https://lore.acme.test" });
+    expect(urlOnly.client.resolveProject()).toBe("acme");
+    expect(urlOnly.client.instance().url).toBe("https://lore.acme.test");
+
+    // `lore({ url })`, a deploy's instance, wins over the file's too.
+    const deploy = await linked();
+    deploy.client.forDeploy("https://lore.deploy.test");
+    expect(deploy.client.instance().url).toBe("https://lore.deploy.test");
+    expect(deploy.client.resolveProject()).toBe("acme");
+
+    const broken = await create();
+    await broken.fs.writeJsonFile(`${process.cwd()}/lore.json`, {
+      project: "https://lore.example.com/acme?x=1",
+    });
+    await broken.alepha.start();
+    expect(() => broken.client.resolveProject()).toThrow("lore.json");
+    expect(() => broken.client.instance()).toThrow("lore.json");
+    expect(broken.client.resolveProject("flagged")).toBe("flagged");
+    // A command reading the link for its extras refuses it too.
+    await expect(broken.link.findReadable(process.cwd())).rejects.toThrow(
+      "lore.json",
+    );
+    // `--force` writes a broken link anew.
+    await expect(broken.link.write(process.cwd(), "acme")).rejects.toThrow(
+      "lore.json",
+    );
+    await broken.link.write(process.cwd(), "acme", true);
+    expect(await broken.fs.readJsonFile(`${process.cwd()}/lore.json`)).toEqual({
+      project: "acme",
+    });
+  });
+
+  it("relinks in the form the file uses, and a new file names the instance it knows (#Q5835)", async ({
+    expect,
+  }) => {
+    const { fs, link } = await create();
+    await fs.writeJsonFile("/repo/lore.json", {
+      project: "https://example.com/lore/acme",
+      apps: { docs: ["docs"] },
+    });
+    await expect(link.write("/repo", "other")).rejects.toThrow(
+      'already links this directory to "acme"',
+    );
+    await link.write("/repo", "acme");
+    await link.write("/repo", "other", true);
+    expect(await fs.readJsonFile("/repo/lore.json")).toEqual({
+      project: "https://example.com/lore/other",
+      apps: { docs: ["docs"] },
+    });
+
+    // A slug file stays a slug file, and so does a file naming `url`.
+    await fs.writeJsonFile("/slug/lore.json", { project: "acme" });
+    await link.write("/slug", "acme", false, "https://lore.example.com");
+    expect(await fs.readJsonFile("/slug/lore.json")).toEqual({
+      project: "acme",
+    });
+    await fs.writeJsonFile("/url/lore.json", {
+      url: "https://lore.example.com",
+    });
+    await link.write("/url", "acme", false, "https://lore.example.com");
+    expect(await fs.readJsonFile("/url/lore.json")).toEqual({
+      url: "https://lore.example.com",
+      project: "acme",
+    });
+
+    // A new file with a known instance gets the URL form; without, the slug.
+    await link.write("/new", "acme", false, "https://lore.example.com/");
+    expect(await fs.readJsonFile("/new/lore.json")).toEqual({
+      project: "https://lore.example.com/acme",
+    });
+    await link.write("/bare", "acme");
+    expect(await fs.readJsonFile("/bare/lore.json")).toEqual({
+      project: "acme",
+    });
+  });
+
   it("reads bareQuestRefs only when it is true, and a relink keeps it (#E154)", async ({
     expect,
   }) => {

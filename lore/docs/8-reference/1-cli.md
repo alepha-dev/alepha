@@ -47,7 +47,8 @@ API key comes from, how long a login lasts and how to revoke one.
 Every command looks for the instance in this order:
 
 1. the `LORE_URL` environment variable;
-2. `url` in the nearest `lore.json`;
+2. the instance the nearest `lore.json` names: its `project`'s address, or
+   its `url`;
 3. the last `lore login <url>`;
 4. `https://lore.alepha.app`.
 
@@ -64,12 +65,27 @@ Every command that works inside a project looks for it in this order:
    directory.
 
 `lore.json` is written by `lore project link <slug>` and
-`lore project create <name>`. It names the project, and the instance when
-`alepha init` wrote one or you add it:
+`lore project create <name>`. It names the project by its address, the URL
+its page has in your browser, which names the instance too:
+
+```json
+{ "project": "https://lore.example.com/acme" }
+```
+
+An instance served under a path works the same way
+(`https://example.com/lore/acme`). The project can also be a bare slug, with
+the instance in `url` or left to the steps above:
 
 ```json
 { "project": "acme", "url": "https://lore.example.com" }
 ```
+
+`lore project link` keeps the form the file already uses, and writes the
+address form in a new file when you named the instance (`LORE_URL`, a parent
+`lore.json` or `lore login`). A `url` naming another instance than the
+`project` beside it, or an address with a query or a fragment, stops the
+command with a message naming the file. `LORE_PROJECT` still wins for the
+project, and `LORE_URL` for the instance.
 
 ## Conventions
 
