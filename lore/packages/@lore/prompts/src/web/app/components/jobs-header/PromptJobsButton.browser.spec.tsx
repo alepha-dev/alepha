@@ -299,6 +299,13 @@ describe("PromptJobsButton", () => {
       "2 jobs",
     );
     expect(screen.getByTestId("jobs-header-ring")).toBeTruthy();
+    // On a phone, the icon and the number (#Q5842): CSS picks one of two.
+    const compact = screen.getByTestId("jobs-header-count-compact");
+    expect(compact.textContent).toBe("2");
+    expect(compact.className).toContain("md:hidden");
+    expect(screen.getByTestId("jobs-header-count").className).toContain(
+      "max-md:hidden",
+    );
 
     fireEvent.click(screen.getByTestId("jobs-header-button"));
     const popover = await screen.findByTestId("jobs-header-popover");

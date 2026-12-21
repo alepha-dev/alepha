@@ -2,7 +2,8 @@ import { AlephaError } from "alepha";
 import type { ComponentType } from "react";
 
 /**
- * Status-bar contributions rendered in the desktop project footer (#Q5518).
+ * Status-bar contributions rendered in the project footer (#Q5518): the left
+ * ones on a phone too, the right ones on desktop only (#Q5842).
  *
  * Core owns the bar and its core segments (PRs, agent quota, machines,
  * coverage); feature modules (`@lore/plan` for active release, `@lore/ship`

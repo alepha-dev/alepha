@@ -114,7 +114,7 @@ export const LoreCoreWeb = $module({
     // and the spotlight whether or not `@lore/prompts` fills them.
     alepha.inject(PinnedPromptsSlot);
     alepha.inject(SpotlightSourceRegistry);
-    // Desktop project status bar segments contributed by feature modules
+    // Project status bar segments contributed by feature modules
     // (`@lore/plan` active release, `@lore/ship` app health, #Q5518).
     alepha.inject(ProjectStatusBarRegistry);
     // Inline child cards rendered inside `Job` Agent Sessions (e.g. `@lore/build`

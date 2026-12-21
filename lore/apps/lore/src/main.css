@@ -1518,21 +1518,23 @@ body::before {
 }
 
 /* ────────────────────────────────────────────────────────────────────────
- * Desktop-only project status bar (#Q5518).
+ * Project status bar (#Q5518).
  *
- * Hidden on mobile (`< 768px`) and auto-hidden on desktop whenever zero
- * segments render (`:has([data-status-bar-item])`), so sparse projects pay
- * zero vertical chrome.
+ * Auto-hidden whenever zero segments render (`:has([data-status-bar-item])`),
+ * so sparse projects pay zero vertical chrome. On a phone (`< 768px`,
+ * #Q5842) it shows its left part only (the component hides the right one)
+ * and sits above the bottom safe area: the inset is padding under the
+ * 26px strip, so the segments keep their height.
  * ──────────────────────────────────────────────────────────────────────── */
 
 .lore-project-status-bar {
   display: none;
+  box-sizing: content-box;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-@media (min-width: 768px) {
-  .lore-project-status-bar:has([data-status-bar-item]) {
-    display: flex;
-  }
+.lore-project-status-bar:has([data-status-bar-item]) {
+  display: flex;
 }
 
 .lore-project-status-bar-left > [data-status-bar-item] {

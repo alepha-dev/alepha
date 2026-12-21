@@ -281,7 +281,7 @@ const PromptJobsButton = () => {
         </span>
         {announcement ? (
           <span
-            className="max-w-72 truncate font-medium"
+            className="max-w-72 truncate font-medium max-md:max-w-40"
             data-testid="jobs-header-announcement"
           >
             {titleOf(announcement.prompt)}
@@ -295,7 +295,15 @@ const PromptJobsButton = () => {
             {tr(JOB_HEADER_STATUS[announcement.word])}
           </span>
         ) : (
-          <span data-testid="jobs-header-count">{jobsCountLabel}</span>
+          <>
+            <span data-testid="jobs-header-count" className="max-md:hidden">
+              {jobsCountLabel}
+            </span>
+            {/* Icon and number on a phone (#Q5842). */}
+            <span data-testid="jobs-header-count-compact" className="md:hidden">
+              {inFlight}
+            </span>
+          </>
         )}
       </PopoverTrigger>
       <PopoverContent
@@ -303,7 +311,7 @@ const PromptJobsButton = () => {
         align="start"
         sideOffset={8}
         arrow
-        className="w-96 p-0"
+        className="w-96 max-w-[calc(100vw-1rem)] p-0"
         data-testid="jobs-header-popover"
       >
         <div className="flex items-center gap-2 border-b px-3 py-2">

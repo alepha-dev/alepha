@@ -13,9 +13,10 @@ import StatusBarMachines from "./StatusBarMachines.tsx";
 import { useProjectStatusBar } from "./useProjectStatusBar.ts";
 
 /**
- * Desktop-only VS Code-style project status bar (#Q5518): full-bleed 26px
- * chrome strip pinned to the bottom of the project frame (spanning sidebar +
- * main canvas).
+ * VS Code-style project status bar (#Q5518): full-bleed 26px chrome strip
+ * pinned to the bottom of the project frame (spanning sidebar + main
+ * canvas). On a phone (#Q5842) it shows its left part only, each segment
+ * in its compact form, above the bottom safe area.
  *
  * Displays strictly non-duplicate project signals:
  * - Left: default agent quota, machines online/offline, plus any registered
@@ -24,10 +25,10 @@ import { useProjectStatusBar } from "./useProjectStatusBar.ts";
  * - Right: registered right segments (`@lore/plan` active release,
  *   `@lore/ship` apps health), and quality coverage.
  *
- * Never mounts or fetches on mobile (`useIsMobile()`), never blind-polls
- * (refreshes on `job.changed` frames and socket reconnects), and auto-hides
- * completely via `.lore-project-status-bar:has([data-status-bar-item])` when
- * zero segments are visible.
+ * Never blind-polls (refreshes on `job.changed` frames and socket
+ * reconnects), and auto-hides completely via
+ * `.lore-project-status-bar:has([data-status-bar-item])` when zero segments
+ * are visible.
  */
 const ProjectStatusBar = () => {
   const { tr } = useI18n();
@@ -37,7 +38,7 @@ const ProjectStatusBar = () => {
   const hub = useInject(MemberFeedHub);
 
   const projectId = project?.id;
-  const enabled = !isMobile && projectId !== undefined;
+  const enabled = projectId !== undefined;
 
   const status = useProjectStatusBar(projectId, enabled);
 
@@ -56,7 +57,7 @@ const ProjectStatusBar = () => {
     },
   );
 
-  if (isMobile || !project) {
+  if (!project) {
     return null;
   }
 
@@ -98,13 +99,19 @@ const ProjectStatusBar = () => {
       <div className="lore-project-status-bar-left no-scrollbar flex min-w-0 items-center overflow-x-auto">
         {leftSegments.map((segment) => segment.node)}
       </div>
-      <div className="lore-project-status-bar-right flex shrink-0 items-center">
-        {rightItems.map((entry) => {
-          const Item = entry.component;
-          return <Item key={entry.key} />;
-        })}
-        <StatusBarCoverage data={data?.coverage} />
-      </div>
+      {/* Desktop only (#Q5842): a phone keeps the left part, which fits.
+          Not mounted there, so its segments fetch nothing and cannot keep
+          an otherwise empty bar showing; hidden in CSS as well for the
+          first paint, before the viewport is known. */}
+      {!isMobile && (
+        <div className="lore-project-status-bar-right hidden shrink-0 items-center md:flex">
+          {rightItems.map((entry) => {
+            const Item = entry.component;
+            return <Item key={entry.key} />;
+          })}
+          <StatusBarCoverage data={data?.coverage} />
+        </div>
+      )}
     </footer>
   );
 };

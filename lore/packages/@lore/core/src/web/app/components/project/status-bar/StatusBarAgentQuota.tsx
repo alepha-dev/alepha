@@ -22,7 +22,8 @@ export interface StatusBarAgentQuotaProps {
 }
 
 /**
- * Default agent quota segment for the desktop project status bar (#Q5518):
+ * Default agent quota segment for the project status bar (#Q5518), on a
+ * phone too in its compact form (#Q5842):
  * shows the tightest active rate-limit window (or exhausted/limited state)
  * with a mini bar and opens a popover detailing every reported window and
  * reset countdown.
@@ -90,8 +91,10 @@ const StatusBarAgentQuota = (props: StatusBarAgentQuotaProps) => {
         ) : primary ? (
           <>
             <span>{primary.label}</span>
+            {/* The bar goes on a phone (#Q5842): the label and the
+                percentage say it. */}
             <span
-              className="bg-muted inline-flex h-1.5 w-7 overflow-hidden rounded-full"
+              className="bg-muted inline-flex h-1.5 w-7 overflow-hidden rounded-full max-md:hidden"
               aria-hidden="true"
             >
               <span
@@ -115,7 +118,7 @@ const StatusBarAgentQuota = (props: StatusBarAgentQuotaProps) => {
         align="start"
         sideOffset={8}
         arrow
-        className="w-80 p-0"
+        className="w-80 max-w-[calc(100vw-1rem)] p-0"
         data-testid="status-bar-quota-popover"
       >
         <div className="flex items-center justify-between gap-2 border-b px-3 py-2">

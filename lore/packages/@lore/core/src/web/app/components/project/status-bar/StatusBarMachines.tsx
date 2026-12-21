@@ -21,8 +21,8 @@ export interface StatusBarMachinesProps {
 }
 
 /**
- * Machines online vs offline segment for the desktop project status bar
- * (#Q5518). Clicking opens a popover listing every machine with live load,
+ * Machines online vs offline segment for the project status bar (#Q5518),
+ * on a phone too in its compact form (#Q5842). Clicking opens a popover listing every machine with live load,
  * running jobs, offline duration, and direct links to each machine console.
  */
 const StatusBarMachines = (props: StatusBarMachinesProps) => {
@@ -61,7 +61,8 @@ const StatusBarMachines = (props: StatusBarMachinesProps) => {
           )}
           aria-hidden="true"
         />
-        <Server className="size-3 shrink-0" />
+        {/* The dot and the count say it on a phone (#Q5842). */}
+        <Server className="size-3 shrink-0 max-md:hidden" />
         <span>
           {data.online}/{data.total}
         </span>
@@ -71,7 +72,7 @@ const StatusBarMachines = (props: StatusBarMachinesProps) => {
         align="start"
         sideOffset={8}
         arrow
-        className="w-80 p-0"
+        className="w-80 max-w-[calc(100vw-1rem)] p-0"
         data-testid="status-bar-machines-popover"
       >
         <div className="flex items-center justify-between gap-2 border-b px-3 py-2">

@@ -1,7 +1,7 @@
 import { type Infer, z } from "alepha";
 
 /**
- * Snapshot backing the desktop-only project status bar (#Q5518).
+ * Snapshot backing the project status bar (#Q5518).
  *
  * Each section is optional and omitted when the underlying feature is not
  * configured, has nothing to report, or the viewer lacks the permission it

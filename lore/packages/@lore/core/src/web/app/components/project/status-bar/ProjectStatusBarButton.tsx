@@ -8,7 +8,7 @@ export interface ProjectStatusBarButtonProps extends ButtonHTMLAttributes<HTMLBu
 }
 
 /**
- * Shared 26px segment trigger for every item in the desktop project status bar
+ * Shared 26px segment trigger for every item in the project status bar
  * (#Q5518). Sets `data-status-bar-item` so the bar auto-hides via `:has(...)`
  * whenever zero segments render.
  */

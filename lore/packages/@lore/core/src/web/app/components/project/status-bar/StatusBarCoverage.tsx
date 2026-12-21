@@ -14,7 +14,8 @@ export interface StatusBarCoverageProps {
 }
 
 /**
- * Latest CI test coverage segment for the desktop project status bar (#Q5518):
+ * Latest CI test coverage segment for the project status bar (#Q5518), on
+ * its right side, which a phone does not show (#Q5842):
  * shows lines coverage % (and delta when available) and opens a popover with
  * lines, statements, functions, branches, and test pass/fail totals.
  */

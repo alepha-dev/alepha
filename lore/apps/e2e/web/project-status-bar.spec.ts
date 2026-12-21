@@ -7,12 +7,12 @@ import {
 } from "./_helpers.ts";
 
 /**
- * Desktop-only project status bar (#Q5518): auto-hides when empty, renders
- * non-duplicate project signals with interactive popovers on desktop, and
- * stays completely hidden on mobile viewports.
+ * Project status bar (#Q5518): auto-hides when empty, renders non-duplicate
+ * project signals with interactive popovers on desktop, and keeps only its
+ * left part on a phone (#Q5842).
  */
 test.describe("Project status bar", () => {
-  test("auto-hides when empty, shows signals and popovers on desktop, and hides on mobile", async ({
+  test("auto-hides when empty, shows signals and popovers on desktop, and keeps its left part on mobile", async ({
     page,
     baseURL,
   }) => {
@@ -105,8 +105,12 @@ test.describe("Project status bar", () => {
       "120/120",
     );
 
-    // Mobile viewport: status bar must not render or take space.
+    // Mobile viewport: the bar stays, with its left part only (#Q5842).
+    await page.keyboard.press("Escape");
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(bar).not.toBeVisible();
+    await expect(bar).toBeVisible();
+    await expect(machinesBtn).toBeVisible();
+    await expect(releaseBtn).not.toBeVisible();
+    await expect(covBtn).not.toBeVisible();
   });
 });

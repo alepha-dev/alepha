@@ -239,7 +239,9 @@ describe("ProjectStatusBar", () => {
     ).toContain("200/200 tests passed");
   });
 
-  it("does not render at all on mobile viewports", async ({ expect }) => {
+  it("renders on mobile too, its right part hidden and its segments compact (#Q5842)", async ({
+    expect,
+  }) => {
     apiState.payload = {
       machines: {
         online: 1,
@@ -248,11 +250,40 @@ describe("ProjectStatusBar", () => {
         upgradable: 0,
         items: [],
       },
+      coverage: {
+        lines: 84.5,
+        statements: 82,
+        functions: 79,
+        branches: 73,
+        testsTotal: 10,
+        testsPassed: 10,
+        testsFailed: 0,
+        testsSkipped: 0,
+        branch: "main",
+        commitSha: "abcdef1234567",
+        day: "2026-12-17",
+      },
     };
 
     await mount({ mobile: true });
 
-    expect(screen.queryByTestId("project-status-bar")).toBeNull();
+    // Fetched and rendered on a phone: the left part shows.
+    await waitFor(() => {
+      expect(screen.getByTestId("status-bar-machines").textContent).toContain(
+        "1/1",
+      );
+    });
+    // The right part is desktop only: not mounted on a phone, so coverage
+    // alone cannot keep an empty bar showing.
+    expect(document.querySelector(".lore-project-status-bar-right")).toBeNull();
+    expect(screen.queryByTestId("status-bar-coverage")).toBeNull();
+    // The machines segment drops its server icon below md.
+    expect(
+      screen
+        .getByTestId("status-bar-machines")
+        .querySelector("svg")
+        ?.getAttribute("class"),
+    ).toContain("max-md:hidden");
   });
 
   it("interleaves registered left segments with core left segments by order (#Q5581)", async ({
