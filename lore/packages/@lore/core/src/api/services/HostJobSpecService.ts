@@ -3,6 +3,7 @@ import { $repository } from "alepha/orm";
 import { BadRequestError } from "alepha/server";
 
 import { type HostJob, hostJobs } from "../entities/hostJobs.ts";
+import { machines } from "../entities/machines.ts";
 import { projects } from "../entities/projects.ts";
 import {
   agentSpecOf,
@@ -57,21 +58,31 @@ export class HostJobSpecService {
    * builds, #Q5721).
    */
   public static supportsOtherForge(bayVersion: string | undefined): boolean {
-    if (!bayVersion) return false;
-    const cmp = BayUpgrade.compare(
+    return HostJobSpecService.bayAtLeast(
       bayVersion,
       HostJobSpecService.MIN_BAY_OTHER_FORGE_VERSION,
     );
+  }
+
+  /**
+   * Minimum Bay release that takes `source.disposable` (#Q5748). An older
+   * Bay refuses a source field it does not know, so Lore leaves it out.
+   */
+  public static readonly MIN_BAY_DISPOSABLE_SOURCE_VERSION = "1.4.0";
+
+  /**
+   * Whether a Bay machine reporting `bayVersion` is at least `min`: a
+   * release, a git-describe build after it, or a local `"dev"` build.
+   */
+  public static bayAtLeast(
+    bayVersion: string | undefined,
+    min: string,
+  ): boolean {
+    if (!bayVersion) return false;
+    const cmp = BayUpgrade.compare(bayVersion, min);
     if (cmp !== undefined) return cmp >= 0;
     const base = BayUpgrade.targetOf(bayVersion);
-    if (base) {
-      return (
-        (BayUpgrade.compare(
-          base,
-          HostJobSpecService.MIN_BAY_OTHER_FORGE_VERSION,
-        ) ?? -1) >= 0
-      );
-    }
+    if (base) return (BayUpgrade.compare(base, min) ?? -1) >= 0;
     return bayVersion === "dev";
   }
 
@@ -83,6 +94,7 @@ export class HostJobSpecService {
 
   protected readonly jobs = $repository(hostJobs);
   protected readonly projects = $repository(projects);
+  protected readonly machines = $repository(machines);
   protected readonly port = $inject(HostJobs);
   protected readonly credit = $inject(AccountCreditService);
   protected readonly bestEffort = $inject(BestEffort);
@@ -118,7 +130,14 @@ export class HostJobSpecService {
       this.agentAccountFor(job),
       this.projects.findOne({ where: { id: { eq: job.projectId } } }),
     ]);
-    const source = this.sourceSpecOf(job, project, origin);
+    const source = this.sourceSpecOf(
+      job,
+      project,
+      origin,
+      job.input.source?.disposable
+        ? await this.disposableSourceTaken(job)
+        : false,
+    );
     const [key, github] = await Promise.all([
       input.key
         ? this.port.mintKey(this.state.summary(job), input.key)
@@ -300,6 +319,7 @@ export class HostJobSpecService {
       | { repositoryUrl?: string | null; repositoryProvider?: string | null }
       | undefined,
     origin?: string,
+    disposable = false,
   ): Record<string, unknown> | undefined {
     const source = job.input.source;
     if (!source || source.mode === "none") return undefined;
@@ -317,7 +337,23 @@ export class HostJobSpecService {
       ...(source.ref ? { ref: source.ref } : {}),
       ...(source.branch ? { branch: source.branch } : {}),
       ...(source.resume ? { resume: true } : {}),
+      ...(disposable && source.disposable ? { disposable: true } : {}),
     };
+  }
+
+  /**
+   * Whether the machine a job runs on takes `source.disposable` (#Q5748):
+   * without it, the landing run is dispatched as before, resumed only.
+   */
+  protected async disposableSourceTaken(job: HostJob): Promise<boolean> {
+    if (!job.machineId) return false;
+    const machine = await this.machines.findOne({
+      where: { id: { eq: job.machineId } },
+    });
+    return HostJobSpecService.bayAtLeast(
+      machine?.version ?? undefined,
+      HostJobSpecService.MIN_BAY_DISPOSABLE_SOURCE_VERSION,
+    );
   }
 
   /**

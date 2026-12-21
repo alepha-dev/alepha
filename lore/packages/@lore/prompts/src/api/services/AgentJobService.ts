@@ -355,6 +355,11 @@ export class AgentJobService {
         request.source.branch
           ? { resume: true }
           : {}),
+        ...(request.source.disposable &&
+        request.source.mode === "write" &&
+        request.source.branch
+          ? { disposable: true }
+          : {}),
       };
     }
     if (!hasRepository) return { mode: "none" };

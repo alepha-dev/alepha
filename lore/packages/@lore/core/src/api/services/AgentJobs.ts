@@ -68,6 +68,11 @@ export interface AgentJobRequest {
      * A write job continuing an ended one in its kept worktree (#Q4340).
      */
     resume?: boolean;
+    /**
+     * The workspace's content is always rebuilt (the landing run, #Q5748):
+     * Bay may empty a kept worktree it cannot resume instead of refusing.
+     */
+    disposable?: boolean;
   };
   /**
    * A write run on several quests, or on one it files, works on one branch

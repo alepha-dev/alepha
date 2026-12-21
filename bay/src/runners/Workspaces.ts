@@ -480,7 +480,9 @@ export class Workspaces {
    * remote branch when there is one, or starts the branch from the source's
    * ref. A local branch an earlier worktree left is deleted first: what
    * counts is what was pushed. A source that resumes runs in the worktree a
-   * job kept on its branch, as that job left it.
+   * job kept on its branch, as that job left it. A disposable source's
+   * workspace is emptied instead of refused (#Q5748): its content is always
+   * rebuilt, so a kept worktree it cannot resume holds nothing to keep.
    */
   protected async prepareWrite(
     ctx: GitContext,
@@ -533,6 +535,9 @@ export class Workspaces {
             );
           return { dir, commit: start, release: finish };
         }
+      }
+      if (source.disposable) {
+        await this.discardOccupied(ctx, project, workspace, dir, log);
       }
       await this.refuseOccupied(project, workspace, dir);
       const base = await this.gitCli.prepareMirror(ctx, spec, log);
@@ -678,6 +683,41 @@ export class Workspaces {
     } catch {
       return undefined;
     }
+  }
+
+  /**
+   * Empty a disposable source's workspace (#Q5748): a worktree a job kept
+   * there, in a detached HEAD mid-rebase or on another branch, is removed
+   * from the mirror, and anything else in the directory goes with it.
+   * Only for a source that says so: every other write workspace is refused
+   * by {@link refuseOccupied} when something is in it.
+   */
+  protected async discardOccupied(
+    ctx: GitContext,
+    project: string,
+    workspace: string,
+    dir: string,
+    log: JobLog,
+  ): Promise<void> {
+    let entries: string[];
+    try {
+      entries = readdirSync(dir);
+    } catch {
+      return;
+    }
+    if (entries.length === 0) return;
+    const unlock = await this.locks.mutex(
+      GitCli.mirrorKey(project),
+      ctx.signal,
+    );
+    try {
+      await this.cleaner.removeTree(ctx, project, dir);
+    } finally {
+      unlock();
+    }
+    log.step(
+      `workspace ${project}/${workspace} emptied: its source is disposable, and what was kept there could not be resumed`,
+    );
   }
 
   /**

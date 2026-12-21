@@ -41,6 +41,14 @@ export const hostJobSourceSchema = z.object({
    * Bay before it refuses the field.
    */
   resume: z.boolean().optional(),
+  /**
+   * A write job whose workspace's content is always rebuilt (Lore's landing
+   * run, #Q5748): Bay empties a kept worktree it cannot resume, in a
+   * detached HEAD or on another branch, instead of refusing the job. Sent
+   * only to a Bay that takes it (`>= 1.4.0`), since an older one refuses
+   * the field.
+   */
+  disposable: z.boolean().optional(),
 });
 
 export type HostJobSource = Infer<typeof hostJobSourceSchema>;

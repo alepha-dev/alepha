@@ -1946,6 +1946,43 @@ describe("HostJobService", () => {
     ).not.toHaveProperty("idleSeconds");
   });
 
+  it("sends a disposable source only to a Bay that takes it, >= 1.4.0 (#Q5748)", async ({
+    expect,
+  }) => {
+    const job = await w.service.start({
+      projectId: w.projectId,
+      machineId: w.machineId,
+      kind: "agent",
+      input: {
+        ...input,
+        source: {
+          mode: "write",
+          branch: "lore/land",
+          resume: true,
+          disposable: true,
+        },
+      },
+    });
+    const row = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
+    const sourceOn = async (version: string) => {
+      await w.repos.machines.updateById(w.machineId, { version });
+      return (
+        (await w.service.spec(row, "https://lore.test")) as {
+          source?: Record<string, unknown>;
+        }
+      ).source;
+    };
+    // An older Bay refuses the field: the run goes out resumed only.
+    const old = await sourceOn("1.3.0-138-gfd7af051f");
+    expect(old).toMatchObject({ branch: "lore/land", resume: true });
+    expect(old).not.toHaveProperty("disposable");
+    expect(await sourceOn("1.4.0")).toMatchObject({ disposable: true });
+    expect(await sourceOn("1.4.0-3-gabcdef1")).toMatchObject({
+      disposable: true,
+    });
+    expect(await sourceOn("dev")).toMatchObject({ disposable: true });
+  });
+
   it("stamps when a running job's log last moved, at most every few seconds (#Q4718)", async ({
     expect,
   }) => {

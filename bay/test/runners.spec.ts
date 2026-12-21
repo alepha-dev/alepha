@@ -910,6 +910,61 @@ describe.skipIf(asRoot)("workspaces", () => {
     }
   });
 
+  it("empties a disposable landing workspace kept in a detached HEAD instead of refusing it, and still refuses any other (#Q5748)", async () => {
+    process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+    const ctx = await repo();
+    try {
+      const landing = (disposable: boolean) =>
+        ({
+          ...agent({ workspace: "land" }),
+          source: {
+            mode: "write",
+            repository: ctx.origin,
+            branch: "lore/land",
+            resume: true,
+            ...(disposable ? { disposable: true } : {}),
+          },
+        }) as JobSpec;
+      // A landing run killed mid-rebase: HEAD detached, a commit unpushed.
+      const first = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        landing(true),
+        ctx.log,
+      );
+      await writeFile(join(first.dir, "stacked.txt"), "stale\n");
+      git(first.dir, "add", ".");
+      git(first.dir, "commit", "--quiet", "-m", "stacked");
+      git(first.dir, "checkout", "--quiet", "--detach");
+      expect(await first.release()).toMatch(/^kept acme\/land/);
+
+      // Without the flag, the kept worktree cannot be resumed and is refused.
+      expect(
+        (
+          await failure(
+            ctx.workspaces.prepare({ user: ctx.user }, landing(false), ctx.log),
+          )
+        ).message,
+      ).toMatch(/kept with work not pushed/);
+
+      // With it, the workspace is emptied and the run starts from the base.
+      const second = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        landing(true),
+        ctx.log,
+      );
+      expect(git(second.dir, "symbolic-ref", "--short", "HEAD").trim()).toBe(
+        "lore/land",
+      );
+      expect(await Bun.file(join(second.dir, "stacked.txt")).exists()).toBe(
+        false,
+      );
+      expect(await second.release()).toBeUndefined();
+    } finally {
+      delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
+      await ctx.cleanup();
+    }
+  });
+
   it("removes finished one-shot job-* read workspaces and reaps unreferenced .trees snapshots (#Q5425)", async () => {
     process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
     const ctx = await repo();

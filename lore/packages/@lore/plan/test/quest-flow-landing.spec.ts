@@ -438,6 +438,7 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
       mode: "write",
       branch: QuestLandingService.LANDING_BRANCH,
       resume: true,
+      disposable: true,
     });
     expect(plan.prompt).toContain(`q/${loose.shortId}`);
     // The prompt discards what a kept worktree holds, and never ends a run

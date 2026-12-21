@@ -87,6 +87,12 @@ export interface JobSource {
   ref?: string;
   branch?: string;
   resume?: boolean;
+  /**
+   * The workspace's content is always rebuilt (Lore's landing run): a kept
+   * worktree that cannot be resumed, its HEAD detached or on another
+   * branch, is removed and made again instead of refusing the job.
+   */
+  disposable?: boolean;
 }
 
 export interface JobGitHub {
@@ -177,7 +183,14 @@ const CI_SPEC_KEYS = new Set([
 ]);
 const CI_STEP_KEYS = new Set(["name", "run", "cwd", "env", "timeoutSeconds"]);
 const CI_SERVICE_KEYS = new Set(["name", "image", "ports", "env"]);
-const SOURCE_KEYS = new Set(["mode", "repository", "ref", "branch", "resume"]);
+const SOURCE_KEYS = new Set([
+  "mode",
+  "repository",
+  "ref",
+  "branch",
+  "resume",
+  "disposable",
+]);
 const GITHUB_KEYS = new Set([
   "token",
   "expiresAt",
@@ -359,6 +372,7 @@ const parseSource = (raw: unknown): JobSource | undefined => {
     ref: str(s.ref, "source.ref"),
     branch: str(s.branch, "source.branch"),
     resume: s.resume === true,
+    disposable: s.disposable === true,
   };
 };
 
@@ -869,6 +883,9 @@ export const validateSource = (
   if (source.mode === "read" && branch) fail("a read source names no branch");
   if (source.resume && (source.mode !== "write" || !branch)) {
     fail("only a write source on a named branch resumes");
+  }
+  if (source.disposable && (source.mode !== "write" || !branch)) {
+    fail("only a write source on a named branch is disposable");
   }
   if (branch && (!validRefName(branch) || branch.startsWith("pull/"))) {
     fail(`"${branch}" is not a branch name this bay makes`);

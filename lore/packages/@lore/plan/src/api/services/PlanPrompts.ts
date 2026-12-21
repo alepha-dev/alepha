@@ -952,12 +952,16 @@ export class PlanPrompts {
    * wedged every later landing of the project until a person removed it by
    * hand. Resuming is safe here, and only here: the prompt resets `lore/land`
    * to the base every run, and the source branches still hold the work.
+   * Disposable too (#Q5748): a worktree a killed run left in a detached
+   * HEAD or on another branch cannot be resumed, and Bay empties it rather
+   * than refuse every later landing.
    */
   protected landingSource(): NonNullable<PromptRunPlan["source"]> {
     return {
       mode: "write",
       branch: QuestLandingService.LANDING_BRANCH,
       resume: true,
+      disposable: true,
     };
   }
 
