@@ -13,6 +13,7 @@ import { $repository } from "alepha/orm";
 import { type Quest, quests } from "../entities/quests.ts";
 import { PlanCommentSubjects } from "./PlanCommentSubjects.ts";
 import { QuestResourceMapper } from "./QuestResourceMapper.ts";
+import { QuestStatusEvents } from "./QuestStatusEvents.ts";
 
 /**
  * A job that ends unfinished says so on its quests (#Q4341): when an agent
@@ -40,6 +41,7 @@ export class UnfinishedJobQuests {
   protected readonly comments = $inject(CommentService);
   protected readonly mapper = $inject(QuestResourceMapper);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly statusEvents = $inject(QuestStatusEvents);
 
   protected readonly onJobEnded = $hook({
     on: "host:job:ended",
@@ -136,7 +138,8 @@ export class UnfinishedJobQuests {
    * when the quest was assigned to the job's account before the job
    * accepted it, it keeps its assignee and their reminder (a `stopped`
    * line, as `unassignQuest` with `keepAssignee` writes); when the job took
-   * an unassigned quest, it is unassigned (an `unassigned` line).
+   * an unassigned quest, it is unassigned (an `unassigned` line). Its status
+   * change records `quest.status_changed` (#Q5832).
    */
   protected async handBack(quest: Quest, job: HostJobSummary): Promise<void> {
     const at = this.dateTime.nowISOString();
@@ -145,27 +148,29 @@ export class UnfinishedJobQuests {
     const timerSessions = (quest.timerSessions ?? []).map((session) =>
       session.stoppedAt ? session : { ...session, stoppedAt: at },
     );
-    await this.quests.updateById(quest.id, {
-      acceptedAt: null,
-      ...(keep
-        ? {}
-        : { acceptedBy: null, reminderInterval: null, reminderNextAt: null }),
-      agentJobId: null,
-      agentName: null,
-      kanbanColumn: null,
-      timerSessions,
-      history: by
-        ? [
-            ...quest.history,
-            {
-              at,
-              by,
-              action: keep ? ("stopped" as const) : ("unassigned" as const),
-              jobId: job.id,
-            },
-          ]
-        : quest.history,
-    } as never);
+    await this.statusEvents.trackMany([quest], by, () =>
+      this.quests.updateById(quest.id, {
+        acceptedAt: null,
+        ...(keep
+          ? {}
+          : { acceptedBy: null, reminderInterval: null, reminderNextAt: null }),
+        agentJobId: null,
+        agentName: null,
+        kanbanColumn: null,
+        timerSessions,
+        history: by
+          ? [
+              ...quest.history,
+              {
+                at,
+                by,
+                action: keep ? ("stopped" as const) : ("unassigned" as const),
+                jobId: job.id,
+              },
+            ]
+          : quest.history,
+      } as never),
+    );
   }
 
   /**

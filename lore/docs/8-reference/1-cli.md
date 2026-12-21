@@ -450,12 +450,12 @@ handle, asks that agent, which answers in the room with your rights.
 | `lore chat agent update <handle>`      | Edit an agent: only the flags given change.                           | `--new-handle`, `--name`, `--pre-prompt`, `--host`, `--agent-account`, `--model` (empty for the default), `--source read\|none`, `--tool` (replaces the list; `'[]'` for every tool), `--avatar <image>`, `--no-avatar` |
 | `lore chat agent delete <handle>`      | Delete an agent: its past answers stay, its handle is freed.          |                                                                                                                                                                                                                         |
 
-| Command                         | What it does                                                                                         |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `lore session wake list [room]` | The pending wakes of your Agents sessions, or of one session: when each fires and the bot's note.    |
-| `lore session wake cancel <id>` | Cancel a pending wake: the session is not woken.                                                     |
-| `lore session wake in <room>`   | Wake a session in `--minutes` (1 to 1440), `--note` being what the woken turn reads.                 |
-| `lore session wake on <room>`   | Wake a session when `--quest` changes status (or reaches `--status`) or `--job` ends, with `--note`. |
+| Command                         | What it does                                                                                                  |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `lore session wake list [room]` | The pending wakes of your Agents sessions, or of one session: when each fires and the bot's note.             |
+| `lore session wake cancel <id>` | Cancel a pending wake: the session is not woken.                                                              |
+| `lore session wake in <room>`   | Wake a session in `--minutes` (1 to 1440), `--note` being what the woken turn reads.                          |
+| `lore session wake on <room>`   | Wake a session when `--quest` changes status (or reaches `--status`) or an agent `--job` ends, with `--note`. |
 
 ## Notifications
 

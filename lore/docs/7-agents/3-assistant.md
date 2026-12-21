@@ -146,8 +146,10 @@ browser offers speech recognition, types what you say.
   `session_wake_in` (check again in five minutes, then decide whether to wait
   five more), and each woken turn decides whether to set the next one. With
   `session_wake_on` it waits for an event instead: a quest changing status
-  (or reaching one, such as landing), or a job ending, cancelled included.
-  An event wake that hears nothing in 24 hours expires.
+  (or reaching one, such as landing), or an agent job ending, cancelled
+  included, while the project's Prompts is on. A status the quest is already
+  past, or a job that already ended, answers at once. An event wake that
+  hears nothing in 24 hours expires.
 
 ### Tool trace
 

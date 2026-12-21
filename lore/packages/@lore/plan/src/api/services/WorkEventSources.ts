@@ -92,10 +92,10 @@ export class WorkEventSources {
   ): Promise<Epic> {
     if (status !== "ready") {
       const updated = await this.epics.updateById(epic.id, { status });
-      if (status === "draft") await this.drafts.draftEpic(epic.id);
+      if (status === "draft") await this.drafts.draftEpic(epic.id, actorId);
       return updated;
     }
-    await this.drafts.releaseEpic(epic.id);
+    await this.drafts.releaseEpic(epic.id, actorId);
     const project = await this.projects.getById(epic.projectId);
     return this.epics.sourceUpdate(
       { id: epic.id, status: epic.status },

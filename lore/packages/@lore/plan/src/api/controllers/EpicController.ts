@@ -45,6 +45,7 @@ import { QuestDeletionService } from "../services/QuestDeletionService.ts";
 import { QuestDraftService } from "../services/QuestDraftService.ts";
 import { QuestLandingService } from "../services/QuestLandingService.ts";
 import { QuestShelvingService } from "../services/QuestShelvingService.ts";
+import { QuestStatusEvents } from "../services/QuestStatusEvents.ts";
 import { ReleaseAttachmentService } from "../services/ReleaseAttachmentService.ts";
 import { ReleaseCascadeService } from "../services/ReleaseCascadeService.ts";
 import { WorkEventSources } from "../services/WorkEventSources.ts";
@@ -103,6 +104,7 @@ export class EpicController {
   protected readonly owned = $inject(OwnedResourceProvider);
   protected readonly questDeletion = $inject(QuestDeletionService);
   protected readonly shelving = $inject(QuestShelvingService);
+  protected readonly statusEvents = $inject(QuestStatusEvents);
   protected readonly drafts = $inject(QuestDraftService);
   protected readonly reviews = $inject(EpicReviewService);
   protected readonly ranks = $inject(RankService);
@@ -653,10 +655,13 @@ export class EpicController {
       await this.assertMayMoveQuests(epic, project, user, open.length);
 
       const shelved = await this.workflow.shelve(epic, user);
-      for (const quest of open) {
-        this.shelving.release(quest, user);
-        await this.shelving.shelve(quest, user, { withEpic: true });
-      }
+      // Each quest shelved records its status change (#Q5832).
+      await this.statusEvents.trackMany(open, user.id, async () => {
+        for (const quest of open) {
+          this.shelving.release(quest, user);
+          await this.shelving.shelve(quest, user, { withEpic: true });
+        }
+      });
 
       return {
         ...(await this.buildEpicResource(shelved)),
@@ -720,10 +725,19 @@ export class EpicController {
       });
       await this.assertMayMoveQuests(epic, project, user, marked.length);
 
-      for (const quest of marked) {
-        await this.shelving.unshelve(quest, user, { withEpic: true });
-      }
-      const restored = await this.workflow.unshelve(epic, user);
+      // Each quest unshelved records one status change (#Q5832), where it
+      // ends: `shelved → draft` back in a draft epic, never a `todo` it
+      // only passed through, so the epic's drafting records none itself.
+      const restored = await this.statusEvents.trackMany(
+        marked,
+        user.id,
+        async () => {
+          for (const quest of marked) {
+            await this.shelving.unshelve(quest, user, { withEpic: true });
+          }
+          return await this.workflow.unshelve(epic, user, { tracked: true });
+        },
+      );
 
       return {
         ...(await this.buildEpicResource(restored)),
@@ -886,7 +900,7 @@ export class EpicController {
         await this.quests.updateById(quest.id, { epicId: epic.id });
         // The epic owns its quests' draft (#Q4373): into a draft epic the
         // quest becomes a draft, into a ready one a draft becomes to do.
-        await this.drafts.onAttach(quest, epic);
+        await this.drafts.onAttach(quest, epic, user.id);
 
         // A quest joining an epic that already has a release inherits it
         // (#Q2111). Without this the drift returns the first time somebody
@@ -928,7 +942,7 @@ export class EpicController {
         await this.quests.updateById(quest.id, { epicId: null });
         // Leaving a draft epic it stays a draft, now loose, unless it is
         // held (#E178 review, item 21).
-        await this.drafts.onDetach(quest);
+        await this.drafts.onDetach(quest, user.id);
         await this.logEpic("detach", epic, user, { quest: quest.shortId });
       }
 

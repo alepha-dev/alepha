@@ -737,7 +737,11 @@ export class EpicWorkflowService {
    * it completes on the spot when nothing is left open, as
    * {@link completeIfResolved} would have.
    */
-  async unshelve(epic: Epic, user: UserAccountToken): Promise<Epic> {
+  async unshelve(
+    epic: Epic,
+    user: UserAccountToken,
+    options: { tracked?: boolean } = {},
+  ): Promise<Epic> {
     const to = epic.startedAt ? "in_progress" : "draft";
 
     let updated: Epic;
@@ -759,7 +763,12 @@ export class EpicWorkflowService {
     // Back to `draft`, its quests are drafts again (#Q4373). After the epic,
     // as `setEpicStatus` drafts: a failure here leaves a draft epic with
     // to-do quests, which the sweep re-stamps.
-    if (to === "draft") await this.drafts.draftEpic(epic.id);
+    // `tracked`: the caller records its quests' status changes (#Q5832).
+    if (to === "draft") {
+      await this.drafts.draftEpic(epic.id, user.id, {
+        track: !options.tracked,
+      });
+    }
 
     const finished =
       to === "in_progress" ? await this.finish(updated) : undefined;

@@ -1,5 +1,6 @@
 import {
   AccountCreditService,
+  AgentJobs,
   HostJobs,
   JobKeyService,
   type ProjectEvent,
@@ -133,6 +134,7 @@ export class ChatSessionWakes {
   protected readonly projectSecurity = $inject(ProjectSecurityService);
   protected readonly questStatus = $inject(QuestStatusPort);
   protected readonly listeners = $inject(ProjectEventListeners);
+  protected readonly agentJobs = $inject(AgentJobs);
 
   /**
    * The statuses a quest wake may wait for (#Q5804): `QuestStatus`, which
@@ -148,6 +150,19 @@ export class ChatSessionWakes {
     "completed",
     "shelved",
   ] as const;
+
+  /**
+   * The steps a quest takes to `completed`, in order (#Q5832): a wake
+   * waiting for one of them on a quest already further along answers
+   * `reached` at once (`landing` asked of a completed quest, `review` of a
+   * landing one), since the quest does not come back through it.
+   */
+  public static readonly FORWARD: ReadonlyArray<string> = [
+    "in_progress",
+    "review",
+    "landing",
+    "completed",
+  ];
 
   /**
    * The event a wake on a quest waits for, and the ones that end a job
@@ -243,7 +258,9 @@ export class ChatSessionWakes {
    * `lore session wake on`. It fires when quest `quest` changes status (to
    * `status`, when given) or when job `job` ends, whatever its end. The
    * session is `roomId`, or the caller's own. The member needs to read the
-   * subject. A target already reached answers so and asks nothing.
+   * subject. A target already reached answers so and asks nothing, as does
+   * one the quest is already past (a later step of {@link FORWARD}). A job whose end raises no event (not an agent
+   * job, or the project's Prompts off) is refused: its wake could never fire.
    */
   public async requestEvent(input: {
     projectId: number;
@@ -291,6 +308,17 @@ export class ChatSessionWakes {
       if (input.status && quest.status === input.status) {
         return { reached: `${ref} is already ${input.status}` };
       }
+      const target = input.status
+        ? ChatSessionWakes.FORWARD.indexOf(input.status)
+        : -1;
+      if (
+        target >= 0 &&
+        ChatSessionWakes.FORWARD.indexOf(quest.status) > target
+      ) {
+        return {
+          reached: `${ref} is already ${quest.status}, past ${input.status}`,
+        };
+      }
       subject = {
         event: ChatSessionWakes.QUEST_EVENT,
         subjectKind: "quest",
@@ -314,6 +342,19 @@ export class ChatSessionWakes {
         return {
           reached: `Job ${jobId.slice(0, 8)} has already ended: ${job.status}`,
         };
+      }
+      // Only an agent job's end is raised, and only while Prompts is on
+      // (`AgentJobProjectEvents`): any other wake would wait a day for
+      // nothing (#Q5832).
+      if (job.kind !== "agent") {
+        throw new BadRequestError(
+          `Job ${jobId.slice(0, 8)} is a ${job.kind} job: only an agent job's end wakes a session. Set a timer instead (session_wake_in)`,
+        );
+      }
+      if (!(await this.agentJobs.isOn(input.projectId))) {
+        throw new BadRequestError(
+          "Prompts is off in this project, so no job's end is raised: set a timer instead (session_wake_in)",
+        );
       }
       subject = {
         event: ChatSessionWakes.JOB_EVENT,
@@ -695,7 +736,8 @@ export class ChatSessionWakes {
 
   /**
    * Fires a pending wake once, whichever replica calls it: see the class.
-   * `event` says what happened, for an event wake.
+   * `event` says what happened, for an event wake; a retry of a deferred
+   * one reads it back from the row (`firedEvent`, #Q5832).
    */
   public async fire(
     wakeId: string,
@@ -708,6 +750,7 @@ export class ChatSessionWakes {
     );
     if (claimed.length === 0) return { outcome: "gone" };
     const wake = await this.wakes.getById(wakeId);
+    event ??= wake.firedEvent;
 
     const refuse = async (reason: string): Promise<ChatSessionWakeOutcome> => {
       await this.wakes.updateById(wake.id, {
@@ -744,7 +787,7 @@ export class ChatSessionWakes {
       if (!user) return refuse("The member no longer exists");
 
       const state = await this.readiness(room, wake.userId);
-      if (state === "busy") return this.defer(wake);
+      if (state === "busy") return this.defer(wake, event);
       if (state) return refuse(state.reason);
       // The member cancelled it while it was being fired.
       if ((await this.wakes.getById(wake.id)).cancelledAt) {
@@ -774,7 +817,7 @@ export class ChatSessionWakes {
         error instanceof ConflictError &&
         error.message === ChatPersonalRoomService.TURN_BUSY
       ) {
-        return this.defer(wake);
+        return this.defer(wake, event);
       }
       return refuse(
         error instanceof Error ? error.message : "The wake could not start",
@@ -902,10 +945,13 @@ export class ChatSessionWakes {
    * Puts a claimed wake back, {@link DEFER_SECONDS} later. A wake asked
    * meanwhile replaced it, or the member cancelled it while it was being
    * fired: then it stays cancelled. A wake older than
-   * {@link MAX_CHAIN_HOURS} hours expires at its next fire.
+   * {@link MAX_CHAIN_HOURS} hours expires at its next fire. An event wake
+   * keeps what happened (`firedEvent`, #Q5832), which its retry, from the
+   * delayed job or the sweep, has no other way to know.
    */
   protected async defer(
     wake: ChatSessionWake,
+    event?: string,
   ): Promise<ChatSessionWakeOutcome> {
     const wakeAt = this.dateTime
       .now()
@@ -914,7 +960,12 @@ export class ChatSessionWakes {
     try {
       const back = await this.wakes.updateMany(
         { id: { eq: wake.id }, cancelledAt: { isNull: true } },
-        { pendingRoomId: wake.roomId, firedAt: null, wakeAt },
+        {
+          pendingRoomId: wake.roomId,
+          firedAt: null,
+          wakeAt,
+          ...(event ? { firedEvent: event.slice(0, 500) } : {}),
+        },
       );
       if (back.length === 0) {
         await this.wakes.updateById(wake.id, { firedAt: null });

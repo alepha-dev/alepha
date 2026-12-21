@@ -124,7 +124,7 @@ export class SessionCommand {
   public readonly on = $command({
     name: "on",
     description:
-      "Wake a session (its room id) when a quest changes status (--quest, --status) or a job ends (--job), replacing its pending wake",
+      "Wake a session (its room id) when a quest changes status (--quest, --status) or an agent job ends (--job; Prompts on), replacing its pending wake",
     args: z.text({
       title: "room",
       description: "The session's room id.",

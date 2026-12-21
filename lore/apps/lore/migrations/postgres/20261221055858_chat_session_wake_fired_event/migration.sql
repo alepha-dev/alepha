@@ -1,0 +1,1 @@
+ALTER TABLE "chat_session_wakes" ADD COLUMN "fired_event" text;

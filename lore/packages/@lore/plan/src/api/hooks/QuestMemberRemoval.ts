@@ -4,6 +4,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $repository, SqlExpressionProvider, sql } from "alepha/orm";
 
 import { quests } from "../entities/quests.ts";
+import { QuestStatusEvents } from "../services/QuestStatusEvents.ts";
 
 /**
  * A member who leaves a project, or is removed from it, hands back the quests
@@ -20,6 +21,9 @@ import { quests } from "../entities/quests.ts";
  * longer takes the old `assigned` line for the current one. Appended in
  * SQL, in the one write, so a line added meanwhile survives.
  *
+ * Each quest whose status moves (an `in_progress` one back to `todo`)
+ * records `quest.status_changed` (#Q5832).
+ *
  * Work's own subscriber to the organization event (#E75, #Q2623): core's
  * `OrganizationHooks` audits the departure and reads no quest.
  */
@@ -28,6 +32,7 @@ export class QuestMemberRemoval {
   protected readonly quests = $repository(quests);
   protected readonly sqlx = $inject(SqlExpressionProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly statusEvents = $inject(QuestStatusEvents);
 
   protected readonly onMemberRemoved = $hook({
     on: "organization:member:removed",
@@ -35,13 +40,14 @@ export class QuestMemberRemoval {
       const project = await this.projects.getOne({
         where: { organizationId: { eq: organizationId } },
       });
-      await this.quests.updateMany(
-        {
-          projectId: { eq: project.id },
-          acceptedBy: { eq: userId },
-          completedAt: { isNull: true },
-        },
-        {
+      const where = {
+        projectId: { eq: project.id },
+        acceptedBy: { eq: userId },
+        completedAt: { isNull: true },
+      } as const;
+      const before = await this.quests.findMany({ where });
+      await this.statusEvents.trackMany(before, actor.id, () =>
+        this.quests.updateMany(where, {
           acceptedAt: null,
           acceptedBy: null,
           agentJobId: null,
@@ -54,7 +60,7 @@ export class QuestMemberRemoval {
             by: actor.id,
             action: "unassigned",
           }),
-        } as never,
+        } as never),
       );
     },
   });

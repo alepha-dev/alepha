@@ -44,6 +44,11 @@ export const chatSessionWakes = $entity({
      */
     targetStatus: z.text({ maxLength: 20 }).optional(),
     /**
+     * What happened, kept when an event wake is deferred (#Q5832): its
+     * retry comes from the delayed job or the sweep, which carry no event.
+     */
+    firedEvent: z.text({ maxLength: 500 }).optional(),
+    /**
      * Wakes in a row with no member message between them, this one
      * included, and when the first of them was asked.
      */

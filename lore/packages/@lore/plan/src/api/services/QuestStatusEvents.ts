@@ -1,4 +1,8 @@
-import { ProjectEvents, QuestStatusPort } from "@lore/core/api";
+import {
+  type ProjectEventInput,
+  ProjectEvents,
+  QuestStatusPort,
+} from "@lore/core/api";
 import { type Project, projects } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
@@ -13,7 +17,9 @@ import { WorkProjectEvents } from "./WorkProjectEvents.ts";
  * `quest.status_changed` (#Q5804): one event per change of a quest's
  * status, `{from, to}`, whatever moved it (accept, review, approve, request
  * changes, complete, landing, landed, hold, unhold, a dated hold lifting,
- * shelve, unshelve, draft, ready, unassign). Its subject is the quest's
+ * shelve, unshelve, draft, ready, unassign), and the bulk writes through
+ * {@link trackMany} (#Q5832: a member's removal, an epic's draft or ready,
+ * attach and detach, an epic's shelve, a job's hand-back). Its subject is the quest's
  * number, so a listener waits on one quest (a bot's `session_wake_on`).
  *
  * Recorded after the write, best effort: an event that fails to record is
@@ -60,6 +66,49 @@ export class QuestStatusEvents {
   }
 
   /**
+   * Runs a bulk write and records the status change of each quest it moved
+   * (#Q5832): `before` holds the rows as they were, read with the write's own
+   * filter, and each is read again once the write ran. A row that left the
+   * filter meanwhile, or whose status did not move, records nothing. One
+   * `emitMany` for the batch, best effort like {@link changed}.
+   */
+  public async trackMany<T>(
+    before: ReadonlyArray<Quest>,
+    actorId: string | undefined,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    const from = new Map(
+      before.map((quest) => [quest.id, this.mapper.questStatus(quest)]),
+    );
+    const result = await run();
+    if (from.size === 0) return result;
+    try {
+      const after = await this.quests.findMany({
+        where: { id: { inArray: [...from.keys()] } },
+      });
+      const projectIds = [...new Set(after.map((quest) => quest.projectId))];
+      const known = await this.projects.findMany({
+        where: { id: { inArray: projectIds } },
+      });
+      const inputs: ProjectEventInput[] = [];
+      for (const quest of after) {
+        const was = from.get(quest.id);
+        const now = this.mapper.questStatus(quest);
+        const project = known.find((it) => it.id === quest.projectId);
+        if (!was || was === now || !project) continue;
+        inputs.push(this.input(quest, was, now, actorId, project));
+      }
+      await this.events.emitMany(inputs);
+    } catch (error) {
+      this.log.warn("quest.status_changed could not be recorded", {
+        quests: [...from.keys()],
+        error,
+      });
+    }
+    return result;
+  }
+
+  /**
    * Records `quest.status_changed` when `from` and `to` differ.
    */
   public async changed(
@@ -73,23 +122,7 @@ export class QuestStatusEvents {
     try {
       const project =
         knownProject ?? (await this.projects.getById(quest.projectId));
-      await this.events.emit({
-        projectId: quest.projectId,
-        name: "quest.status_changed",
-        subjectId: quest.shortId,
-        ...(actorId ? { actorId } : {}),
-        fields: {
-          project: project.title,
-          title: quest.title,
-          quest_id: quest.id,
-          shortId: quest.shortId,
-          area: quest.area ?? "",
-          from,
-          to,
-          actor_id: actorId ?? null,
-          url: `/${project.slug || `project-${project.id}`}/quests/${quest.shortId}`,
-        },
-      });
+      await this.events.emit(this.input(quest, from, to, actorId, project));
     } catch (error) {
       this.log.warn("quest.status_changed could not be recorded", {
         questId: quest.id,
@@ -98,5 +131,34 @@ export class QuestStatusEvents {
         error,
       });
     }
+  }
+
+  /**
+   * The event of one change: its subject is the quest's number.
+   */
+  protected input(
+    quest: Pick<Quest, "id" | "projectId" | "shortId" | "title" | "area">,
+    from: QuestStatus,
+    to: QuestStatus,
+    actorId: string | undefined,
+    project: Pick<Project, "id" | "slug" | "title">,
+  ): ProjectEventInput {
+    return {
+      projectId: quest.projectId,
+      name: "quest.status_changed",
+      subjectId: quest.shortId,
+      ...(actorId ? { actorId } : {}),
+      fields: {
+        project: project.title,
+        title: quest.title,
+        quest_id: quest.id,
+        shortId: quest.shortId,
+        area: quest.area ?? "",
+        from,
+        to,
+        actor_id: actorId ?? null,
+        url: `/${project.slug || `project-${project.id}`}/quests/${quest.shortId}`,
+      },
+    };
   }
 }

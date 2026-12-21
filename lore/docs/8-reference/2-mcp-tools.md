@@ -253,12 +253,12 @@ Lore can wake an Agents session later: it then starts a turn in the session
 on your behalf. A session holds at most one pending wake, and each wake is a
 paid turn.
 
-| Tool                  | What it does                                                                                        |
-| --------------------- | --------------------------------------------------------------------------------------------------- |
-| `session_wake_list`   | The pending wakes of your sessions, or of one session (`room`): when each fires and the bot's note. |
-| `session_wake_cancel` | Cancel a pending wake by its id: the session is not woken.                                          |
-| `session_wake_in`     | Wake your session (or `room`) in `minutes`, 1 to 1440, with a `note` for the woken turn.            |
-| `session_wake_on`     | Wake your session (or `room`) when a `quest` changes status (or reaches `status`) or a `job` ends.  |
+| Tool                  | What it does                                                                                              |
+| --------------------- | --------------------------------------------------------------------------------------------------------- |
+| `session_wake_list`   | The pending wakes of your sessions, or of one session (`room`): when each fires and the bot's note.       |
+| `session_wake_cancel` | Cancel a pending wake by its id: the session is not woken.                                                |
+| `session_wake_in`     | Wake your session (or `room`) in `minutes`, 1 to 1440, with a `note` for the woken turn.                  |
+| `session_wake_on`     | Wake your session (or `room`) when a `quest` changes status (or reaches `status`) or an agent `job` ends. |
 
 ## Notifications
 

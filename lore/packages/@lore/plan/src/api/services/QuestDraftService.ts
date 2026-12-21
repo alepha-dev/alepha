@@ -9,6 +9,7 @@ import { BadRequestError } from "alepha/server";
 import type { Epic } from "../entities/epics.ts";
 import { type Quest, quests } from "../entities/quests.ts";
 import { PlanAudits } from "./PlanAudits.ts";
+import { QuestStatusEvents } from "./QuestStatusEvents.ts";
 
 /**
  * The one writer of `quests.draftAt` and `quests.readyAt` (#E178, folio
@@ -34,6 +35,7 @@ export class QuestDraftService {
   protected readonly quests = $repository(quests);
   protected readonly dt = $inject(DateTimeProvider);
   protected readonly audits = $inject(PlanAudits);
+  protected readonly statusEvents = $inject(QuestStatusEvents);
 
   /**
    * The columns a new quest starts with: `draftAt` when it is born a draft,
@@ -163,12 +165,23 @@ export class QuestDraftService {
    * to do, in ONE statement, `readyAt` stamped (#Q4373). Only where
    * `draft_at IS NOT NULL` (#E178 review, item 4): a completed quest, or one
    * from before the backfill, never gets a `readyAt` it did not earn.
-   * Answers the ids written.
+   * Answers the ids written. Each quest moved records `quest.status_changed`
+   * (#Q5832).
    */
-  async releaseEpic(epicId: number): Promise<Array<number | string>> {
-    return await this.quests.updateMany(
-      { epicId: { eq: epicId }, draftAt: { isNotNull: true } },
-      { draftAt: null, readyAt: this.dt.nowISOString() },
+  async releaseEpic(
+    epicId: number,
+    actorId?: string,
+  ): Promise<Array<number | string>> {
+    const where = {
+      epicId: { eq: epicId },
+      draftAt: { isNotNull: true },
+    } as const;
+    const before = await this.quests.findMany({ where });
+    return await this.statusEvents.trackMany(before, actorId, () =>
+      this.quests.updateMany(where, {
+        draftAt: null,
+        readyAt: this.dt.nowISOString(),
+      }),
     );
   }
 
@@ -180,42 +193,56 @@ export class QuestDraftService {
    * item 3): they still read `shelved` or `on_hold`, and read `draft` again
    * once they come back. An assigned quest nobody started is one of them,
    * and keeps its assignee (#E196): a draft may carry one. Answers the ids
-   * written.
+   * written. Each quest moved records `quest.status_changed` (#Q5832).
    */
-  async draftEpic(epicId: number): Promise<Array<number | string>> {
-    return await this.quests.updateMany(
-      {
-        epicId: { eq: epicId },
-        acceptedAt: { isNull: true },
-        completedAt: { isNull: true },
-        draftAt: { isNull: true },
-      },
-      { draftAt: this.dt.nowISOString() },
-    );
+  async draftEpic(
+    epicId: number,
+    actorId?: string,
+    options: { track?: boolean } = {},
+  ): Promise<Array<number | string>> {
+    const where = {
+      epicId: { eq: epicId },
+      acceptedAt: { isNull: true },
+      completedAt: { isNull: true },
+      draftAt: { isNull: true },
+    } as const;
+    const write = () =>
+      this.quests.updateMany(where, { draftAt: this.dt.nowISOString() });
+    // A caller tracking the quests itself (an epic's unshelve) records
+    // where they end, once.
+    if (options.track === false) return await write();
+    const before = await this.quests.findMany({ where });
+    return await this.statusEvents.trackMany(before, actorId, write);
   }
 
   /**
    * A quest entered an epic (`EpicController.attachQuest`, the one choke
    * point): into a draft epic, a quest nobody took becomes a draft; into a
    * ready or in-progress one, a draft becomes to do. Written on the row the
-   * caller holds, by one guarded update. Answers whether it wrote.
+   * caller holds, by one guarded update. Answers whether it wrote; a write
+   * that moved its status records `quest.status_changed` (#Q5832).
    */
   async onAttach(
-    quest: Pick<Quest, "id" | "draftAt" | "acceptedAt" | "completedAt">,
+    quest: Quest,
     epic: Pick<Epic, "status">,
+    actorId?: string,
   ): Promise<boolean> {
     if (epic.status === "draft") {
       if (quest.draftAt || quest.acceptedAt || quest.completedAt) return false;
-      await this.quests.updateById(quest.id, {
-        draftAt: this.dt.nowISOString(),
-      });
+      await this.statusEvents.trackMany([quest], actorId, () =>
+        this.quests.updateById(quest.id, {
+          draftAt: this.dt.nowISOString(),
+        }),
+      );
       return true;
     }
     if (!quest.draftAt) return false;
-    await this.quests.updateById(quest.id, {
-      draftAt: null,
-      readyAt: this.dt.nowISOString(),
-    });
+    await this.statusEvents.trackMany([quest], actorId, () =>
+      this.quests.updateById(quest.id, {
+        draftAt: null,
+        readyAt: this.dt.nowISOString(),
+      }),
+    );
     return true;
   }
 
@@ -225,13 +252,14 @@ export class QuestDraftService {
    * held draft is left out of the default views and of the On hold filter,
    * and no epic filter reaches it any more, so it loses `draftAt` and comes
    * back to do when its hold lifts. A shelved draft keeps it, and is found
-   * under Shelved.
+   * under Shelved. A write that moved its status records
+   * `quest.status_changed` (#Q5832).
    */
-  async onDetach(
-    quest: Pick<Quest, "id" | "draftAt" | "heldAt">,
-  ): Promise<boolean> {
+  async onDetach(quest: Quest, actorId?: string): Promise<boolean> {
     if (!quest.draftAt || !quest.heldAt) return false;
-    await this.quests.updateById(quest.id, { draftAt: null });
+    await this.statusEvents.trackMany([quest], actorId, () =>
+      this.quests.updateById(quest.id, { draftAt: null }),
+    );
     return true;
   }
 

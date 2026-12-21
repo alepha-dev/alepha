@@ -1,0 +1,42 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "48c134d7-4db5-42ad-b5a2-772d9228bd4a",
+  "prevIds": ["d40cfa33-5874-49c8-bae1-8d03d39307cb"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "chat_session_wakes",
+        "fired_event"
+      ],
+      "writes": [
+        "s|col|public.chat_session_wakes.fired_event",
+        "n|col|public.chat_session_wakes.fired_event",
+        "e|col|public.chat_session_wakes.fired_event"
+      ],
+      "reads": ["n|tbl|public.chat_session_wakes", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_session_wakes",
+        "name": "fired_event",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
