@@ -92,8 +92,8 @@ describe("folioShortcutBindings", () => {
     expect(new Set(declared).size).toBe(declared.length);
   });
 
-  it("binds save to mod+s", () => {
-    expect(folioShortcutBindings().get("mod+s")).toBe("folio.save");
+  it("binds Keep this version to mod+s, since every edit saves itself", () => {
+    expect(folioShortcutBindings().get("mod+s")).toBe("folio.keep");
   });
 
   it("uses the normalized binding grammar", () => {

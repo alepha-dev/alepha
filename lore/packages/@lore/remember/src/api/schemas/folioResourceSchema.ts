@@ -1,6 +1,7 @@
 import { linkSourceKindSchema, linkTargetKindSchema } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
+import { folioLastWriteSchema } from "./folioLastWriteSchema.ts";
 import { folioRowSchema } from "./folioRowSchema.ts";
 import { hydratedFolioAttachmentSchema } from "./hydratedFolioAttachmentSchema.ts";
 
@@ -85,6 +86,10 @@ const folioMetadataSchema = z.object({
    * could only start once the folio's `id` was known.
    */
   attachments: z.array(hydratedFolioAttachmentSchema).optional(),
+  /**
+   * Who changed the folio last, opt-in via `withLastWrite=true` (#Q5960).
+   */
+  lastWrite: folioLastWriteSchema.optional(),
   /**
    * The epic that files the folio, named: opt-in via `withEpic=true`, for
    * `folio_get`, which reports it and would otherwise pay a round trip for

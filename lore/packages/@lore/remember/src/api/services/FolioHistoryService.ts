@@ -1,3 +1,4 @@
+import type { CommentSource } from "@lore/core/schemas";
 import { $inject, Alepha, AlephaError } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
@@ -10,6 +11,7 @@ import {
   folioRevisions,
 } from "../entities/folioRevisions.ts";
 import type { Folio } from "../entities/folios.ts";
+import { FolioWriteSource } from "./FolioWriteSource.ts";
 
 /**
  * Action label written on each revision. Computed from the diff between
@@ -50,6 +52,10 @@ export interface RevisionPlan {
    */
   open?: FolioRevision;
   /**
+   * What the write came from, absent for a person in the page.
+   */
+  source?: CommentSource;
+  /**
    * The folio's first revision, recorded as it is created: there is nothing
    * to fold into, no live row to fill and no cap to enforce, so
    * {@link FolioHistoryService.recordRevision} reads nothing (#Q2637).
@@ -84,6 +90,7 @@ export class FolioHistoryService {
   protected readonly alepha = $inject(Alepha);
   protected readonly log = $logger();
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly writeSource = $inject(FolioWriteSource);
 
   /**
    * How long a revision stays open to further edits by the same author.
@@ -117,7 +124,9 @@ export class FolioHistoryService {
   /**
    * The newest revision, if it is still open to being folded into.
    *
-   * `undefined` when there is none, when it belongs to someone else, when
+   * `undefined` when there is none, when it belongs to someone else, when it
+   * came from somewhere else (an agent's hour of edits never folds into its
+   * owner's own, nor the other way round, #Q5960), when
    * it is pinned or a revert, or when it has aged out of the window — in
    * every one of those cases the caller must insert a new row.
    */
@@ -137,10 +146,12 @@ export class FolioHistoryService {
   protected openRevision(
     head: FolioRevision | undefined,
     byUserId: string,
+    source: CommentSource | undefined,
   ): FolioRevision | undefined {
     if (
       !head ||
       head.byUserId !== byUserId ||
+      !this.writeSource.same(head.source, source) ||
       head.pinned ||
       head.action === "revert"
     )
@@ -153,8 +164,13 @@ export class FolioHistoryService {
   protected async findOpenRevision(
     folioId: string,
     byUserId: string,
+    source: Promise<CommentSource | undefined>,
   ): Promise<FolioRevision | undefined> {
-    return this.openRevision(await this.latestRevision(folioId), byUserId);
+    const [head, from] = await Promise.all([
+      this.latestRevision(folioId),
+      source,
+    ]);
+    return this.openRevision(head, byUserId, from);
   }
 
   /**
@@ -163,7 +179,8 @@ export class FolioHistoryService {
    *
    * ## Append, or fold into the one already open
    *
-   * If the newest revision is the same author's, is less than an hour old,
+   * If the newest revision is the same author's, from the same place (the
+   * page, one agent, the CLI), is less than an hour old,
    * and is not one of the two kinds that must stay untouched, this UPDATES
    * it in place instead of inserting: same row, new snapshot, refreshed
    * timestamp. One continuous writing session is therefore one history
@@ -237,15 +254,17 @@ export class FolioHistoryService {
     // happened at all.
     // The open revision and the live rows in one step (#Q2637): neither
     // read needs the other, only the fill below needs both.
-    const [open, live] = await Promise.all([
+    const from = this.writeSource.current();
+    const [open, live, source] = await Promise.all([
       action === "revert"
         ? undefined
-        : this.findOpenRevision(folioId, byUserId),
+        : this.findOpenRevision(folioId, byUserId, from),
       this.liveRevisionIds(folioId),
+      from,
     ]);
 
     await this.fillLive(live, previousContent, open?.id);
-    return { action, open };
+    return { action, open, source };
   }
 
   /**
@@ -262,16 +281,18 @@ export class FolioHistoryService {
     action: RevisionAction,
     previousContent: () => Promise<string>,
   ): Promise<RevisionPlan> {
-    const [open, live] = await Promise.all([
+    const from = this.writeSource.current();
+    const [open, live, source] = await Promise.all([
       action === "revert"
         ? undefined
-        : this.findOpenRevision(folioId, byUserId),
+        : this.findOpenRevision(folioId, byUserId, from),
       this.liveRevisionIds(folioId),
+      from,
     ]);
     if (live.some((row) => row.id !== open?.id)) {
       await this.fillLive(live, await previousContent(), open?.id);
     }
-    return { action, open };
+    return { action, open, source };
   }
 
   /**
@@ -305,6 +326,9 @@ export class FolioHistoryService {
       ...this.revisionData(folio),
       folioId: folio.id,
       byUserId,
+      source:
+        plan.source ??
+        (plan.first ? await this.writeSource.current() : undefined),
       action: plan.action,
       pinned: false,
     });
@@ -466,6 +490,17 @@ export class FolioHistoryService {
 
   public async setPinned(id: string, pinned: boolean): Promise<void> {
     await this.revisions.updateById(id, { pinned });
+  }
+
+  /**
+   * Keep the folio as it is now: its newest revision is pinned, so the trim
+   * leaves it and the next edit opens a new one.
+   */
+  public async keepLatest(folioId: string): Promise<boolean> {
+    const head = await this.latestRevision(folioId);
+    if (!head) return false;
+    if (!head.pinned) await this.setPinned(head.id, true);
+    return true;
   }
 }
 

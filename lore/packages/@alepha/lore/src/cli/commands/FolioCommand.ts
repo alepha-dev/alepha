@@ -519,7 +519,13 @@ export class FolioCommand {
         revisions.map((revision) => ({
           handle: revision.id,
           title: revision.titleSnapshot,
-          fields: [revision.action, revision.at.slice(0, 16)],
+          fields: [
+            revision.action,
+            revision.at.slice(0, 16),
+            ...(revision.source
+              ? [revision.source.client ?? revision.source.kind]
+              : []),
+          ],
         })),
         undefined,
         "This folio has no revisions.",

@@ -81,6 +81,7 @@ export class FolioController {
     withPath: z.boolean().optional(),
     withAttachments: z.boolean().optional(),
     withEpic: z.boolean().optional(),
+    withLastWrite: z.boolean().optional(),
   });
 
   list = $action({
@@ -444,6 +445,7 @@ export class FolioController {
           id: z.uuid(),
           at: z.string(),
           action: folioRevisions.schema.shape.action,
+          source: folioRevisions.schema.shape.source,
           pinned: z.boolean(),
           titleSnapshot: z.string(),
           summarySnapshot: z.string(),
@@ -483,6 +485,21 @@ export class FolioController {
         params.revisionId,
         user,
       ),
+  });
+
+  keepVersion = $action({
+    method: "POST",
+    use: [this.ownsFolioForKnowledge("folio:write")],
+    path: "/folios/:id/keep",
+    description:
+      "Keep the folio as it is now: its newest revision outlives the history's cap.",
+    schema: {
+      params: folioIdParamsSchema,
+      response: okSchema,
+    },
+    handler: async ({ params }) => ({
+      ok: await this.historyService.keepLatest(params.id),
+    }),
   });
 
   pinHistory = $action({

@@ -3,12 +3,15 @@ import {
   parseRefNumbers,
   ResourceLinkService,
 } from "@lore/core/api";
+import { displayName } from "@lore/core/schemas";
 import { $inject, type Infer } from "alepha";
 import { $repository } from "alepha/orm";
 import { NotFoundError } from "alepha/server";
 
 import { folioDirectories } from "../entities/folioDirectories.ts";
 import { type Folio, folios } from "../entities/folios.ts";
+import { knowledgeRelations } from "../relations/knowledgeRelations.ts";
+import type { FolioLastWrite } from "../schemas/folioLastWriteSchema.ts";
 import type { folioListQuerySchema } from "../schemas/folioListQuerySchema.ts";
 import type { FolioTreeEntry } from "../schemas/folioTreeEntrySchema.ts";
 import { FolioAttachmentService } from "./FolioAttachmentService.ts";
@@ -58,6 +61,10 @@ export class FolioReadService {
 
   protected readonly folios = $repository(folios);
   protected readonly directories = $repository(folioDirectories);
+  protected readonly revisions = $repository(
+    knowledgeRelations,
+    "folioRevisions",
+  );
   protected readonly linkService = $inject(ResourceLinkService);
   protected readonly attachmentService = $inject(FolioAttachmentService);
   protected readonly searchTerms = $inject(FolioSearchTerms);
@@ -213,6 +220,7 @@ export class FolioReadService {
       withPath?: boolean;
       withAttachments?: boolean;
       withEpic?: boolean;
+      withLastWrite?: boolean;
     },
   ) {
     const found = await this.folios.findOne({
@@ -236,41 +244,45 @@ export class FolioReadService {
       withPath?: boolean;
       withAttachments?: boolean;
       withEpic?: boolean;
+      withLastWrite?: boolean;
     },
   ) {
     const loadDirectories = this.directoryMapLoader(found.projectId);
-    const [[folio, epic], links, path, attachments] = await Promise.all([
-      this.withEpics([found]).then(
-        async ([row]) =>
-          [
-            row,
-            query.withEpic && row.epicId != null
-              ? (
-                  await this.linkService.describe("epic", row.projectId, [
-                    row.epicId,
-                  ])
-                )[0]
-              : undefined,
-          ] as const,
-      ),
-      query.withLinks
-        ? this.linkResolver.resolveLinks(
-            found.id,
-            found.projectId,
-            loadDirectories,
-          )
-        : undefined,
-      query.withPath
-        ? this.resolveDirectoryPath(found.directoryId, loadDirectories)
-        : undefined,
-      query.withAttachments
-        ? this.attachmentService.listHydratedByFolio(found.id)
-        : undefined,
-    ]);
+    const [[folio, epic], links, path, attachments, lastWrite] =
+      await Promise.all([
+        this.withEpics([found]).then(
+          async ([row]) =>
+            [
+              row,
+              query.withEpic && row.epicId != null
+                ? (
+                    await this.linkService.describe("epic", row.projectId, [
+                      row.epicId,
+                    ])
+                  )[0]
+                : undefined,
+            ] as const,
+        ),
+        query.withLinks
+          ? this.linkResolver.resolveLinks(
+              found.id,
+              found.projectId,
+              loadDirectories,
+            )
+          : undefined,
+        query.withPath
+          ? this.resolveDirectoryPath(found.directoryId, loadDirectories)
+          : undefined,
+        query.withAttachments
+          ? this.attachmentService.listHydratedByFolio(found.id)
+          : undefined,
+        query.withLastWrite ? this.lastWrite(found.id) : undefined,
+      ]);
     if (
       !query.withLinks &&
       !query.withPath &&
       !query.withAttachments &&
+      !query.withLastWrite &&
       !query.withEpic
     ) {
       return folio;
@@ -281,6 +293,7 @@ export class FolioReadService {
         links,
         path,
         attachments,
+        lastWrite,
         epic: epic
           ? {
               number: epic.shortId,
@@ -289,6 +302,33 @@ export class FolioReadService {
             }
           : undefined,
       },
+    };
+  }
+
+  /**
+   * Who changed the folio last, for the page to say so without reading the
+   * history.
+   */
+  public async lastWrite(folioId: string): Promise<FolioLastWrite | undefined> {
+    const [revision] = await this.revisions.findMany({
+      where: { folioId: { eq: folioId } },
+      orderBy: [
+        { column: "at", direction: "desc" },
+        { column: "id", direction: "desc" },
+      ],
+      limit: 1,
+      include: {
+        author: {
+          select: ["id", "username", "firstName", "lastName", "email"],
+        },
+      },
+    });
+    if (!revision) return undefined;
+    return {
+      at: revision.at,
+      userId: revision.byUserId ?? undefined,
+      name: revision.author ? displayName(revision.author) : undefined,
+      source: revision.source ?? undefined,
     };
   }
 

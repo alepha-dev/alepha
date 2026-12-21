@@ -30,4 +30,9 @@ export interface FolioChangedFrame {
    * Who wrote, when a person is behind the write.
    */
   userId?: string;
+  /**
+   * True when an agent or the CLI wrote it, not a page: the member's own
+   * page must not take the frame for its own echo.
+   */
+  machine?: boolean;
 }

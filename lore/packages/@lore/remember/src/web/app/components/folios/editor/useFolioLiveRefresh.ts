@@ -60,7 +60,12 @@ export const useFolioLiveRefresh = (
       handler: async () =>
         (await folioApi.getByShortId({
           params: { projectId: folio!.projectId, shortId: folio!.shortId },
-          query: { withLinks: true, withPath: true, withAttachments: true },
+          query: {
+            withLinks: true,
+            withPath: true,
+            withAttachments: true,
+            withLastWrite: true,
+          },
         })) as FolioResource,
       onSuccess: (refreshed) => {
         if (!folio || refreshed.id !== folio.id) return;

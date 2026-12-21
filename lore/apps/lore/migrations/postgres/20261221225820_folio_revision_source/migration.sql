@@ -1,0 +1,1 @@
+ALTER TABLE "folio_revisions" ADD COLUMN "source" jsonb;

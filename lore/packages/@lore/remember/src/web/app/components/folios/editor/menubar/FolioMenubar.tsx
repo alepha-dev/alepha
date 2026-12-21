@@ -50,6 +50,10 @@ export interface FolioMenubarProps {
    */
   mode?: MarkdownEditorMode;
   /**
+   * The save status, for a folio that exists.
+   */
+  status?: ReactElement;
+  /**
    * The folio being read, which the graph button highlights (#Q4262).
    */
   folioId?: string;
@@ -86,6 +90,9 @@ const FolioMenubar = (props: FolioMenubarProps): ReactElement => {
       return "folios.editor.action.export-csv";
     }
     if (!item.alternateLabelKey) return item.labelKey;
+    if (item.id === "folio.keep" && props.state.isNew) {
+      return item.alternateLabelKey;
+    }
     if (item.id === "folio.pin" && props.state.isPinned) {
       return item.alternateLabelKey;
     }
@@ -166,6 +173,7 @@ const FolioMenubar = (props: FolioMenubarProps): ReactElement => {
       </Menubar>
       <div className="flex-1" />
       {/* The project's folio graph (#Q4262), at the row's right end. */}
+      {props.status}
       <FolioGraphButton currentFolioId={props.folioId} />
       {/* Save survives in CREATE MODE ONLY, and the status line not at all.
           Editing a folio that exists is auto-saved (`useFolioAutoSave`: 1.5s

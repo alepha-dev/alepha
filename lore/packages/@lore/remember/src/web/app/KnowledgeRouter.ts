@@ -276,6 +276,7 @@ export class KnowledgeRouter {
             withLinks: true,
             withPath: true,
             withAttachments: true,
+            withLastWrite: true,
           },
         }),
         this.seedFolioTree(project.id),

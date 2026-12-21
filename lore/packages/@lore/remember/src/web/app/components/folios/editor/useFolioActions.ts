@@ -297,6 +297,24 @@ export const useFolioActions = (
     ],
   );
 
+  // What a member presses Save for once every edit saves itself: a version
+  // the history's cap never drops.
+  const keepAction = useAction(
+    {
+      handler: async () => {
+        const folio = input.folio;
+        if (!folio) return;
+        if (input.draft.isDirtyNow()) await saveAction.run();
+        // The save failed, and said so: there is nothing new to keep.
+        if (input.draft.isDirtyNow()) return;
+        await folioApi.keepVersion({ params: { id: folio.id } });
+        toaster.success(tr("folios.keep.done"));
+      },
+      invalidates: [["folio-history", input.folio?.id]],
+    },
+    [input.folio, input.draft, saveAction.run, folioApi, toaster, tr],
+  );
+
   const duplicateAction = useAction(
     {
       handler: async () => {
@@ -456,6 +474,10 @@ export const useFolioActions = (
     "folio.newDirectory": () => input.createDirectory(),
     "folio.save": () => {
       void saveAction.run();
+    },
+    // On the create page there is no version yet: it creates the folio.
+    "folio.keep": () => {
+      void (input.folio ? keepAction.run() : saveAction.run());
     },
     "folio.duplicate": () => {
       void duplicateAction.run();

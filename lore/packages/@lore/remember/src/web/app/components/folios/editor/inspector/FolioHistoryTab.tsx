@@ -27,6 +27,7 @@ import { type ReactElement, useRef, useState, lazy, Suspense } from "react";
 import type { FolioController } from "../../../../../../api/controllers/FolioController.ts";
 import type { FolioRevision } from "../../../../../../api/entities/folioRevisions.ts";
 import type { FolioResource as Folio } from "../../../../../../api/schemas/folioResourceSchema.ts";
+import { useFolioWriter } from "../../useFolioWriter.ts";
 import FolioHistoryActionLabel from "./FolioHistoryActionLabel.tsx";
 import FolioHistoryRevisionSummary from "./FolioHistoryRevisionSummary.tsx";
 
@@ -120,18 +121,15 @@ const actionIcon = (action: FolioRevision["action"]) => {
  * `[1fr]` collapse animation are all unchanged — only the surrounding
  * chrome is restyled for the inspector).
  *
- * One thing this restyle deliberately does NOT add: an "agent" vs. "web"
- * author badge. Nothing in `folio_revisions` (or anywhere else in the
- * data model) records how a revision was made — `byUserId` is the same
- * column whether the edit came from the browser or from an MCP tool call,
- * because both authenticate as the same underlying user. Rendering a
- * badge would mean guessing, and a confidently wrong "agent"/"web" label
- * is worse than not showing one — see the task report.
+ * A revision an agent wrote names the agent and who it worked for (#Q5960):
+ * both authenticate as the same member, so it is `source`, not `byUserId`,
+ * that tells them apart.
  */
 const FolioHistoryTab = (props: FolioHistoryTabProps): ReactElement => {
   const { tr } = useI18n();
   const dialog = useDialog();
   const folioApi = useClient<FolioController>();
+  const writer = useFolioWriter();
   const canWrite = folioApi.update.can();
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -280,6 +278,14 @@ const FolioHistoryTab = (props: FolioHistoryTabProps): ReactElement => {
                   <span className="text-muted-foreground folio-mono flex items-center gap-1 text-[11px] leading-tight">
                     <Clock className="size-3 shrink-0" />
                     <TimeAgo value={revision.at} />
+                    <span aria-hidden>·</span>
+                    <span className="truncate">
+                      {writer.describe({
+                        userId: revision.byUserId,
+                        name: revision.byUsername,
+                        source: revision.source,
+                      })}
+                    </span>
                     {revision.pinned && (
                       <>
                         <span aria-hidden>·</span>

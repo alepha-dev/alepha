@@ -8,6 +8,7 @@ export type FolioActionId =
   | "folio.new"
   | "folio.newDirectory"
   | "folio.save"
+  | "folio.keep"
   | "folio.duplicate"
   | "folio.move"
   | "folio.pin"
@@ -142,9 +143,11 @@ export const FOLIO_MENUS: FolioMenu[] = [
         availableWithoutFolio: true,
       },
       sep,
+      // Every edit saves itself, so ⌘S keeps the version instead (#Q5960).
       {
-        id: "folio.save",
-        labelKey: "folios.editor.action.save",
+        id: "folio.keep",
+        labelKey: "folios.editor.action.keep",
+        alternateLabelKey: "folios.editor.action.save",
         shortcut: "⌘S",
         binding: "mod+s",
       },
@@ -506,6 +509,7 @@ const NEEDS_WRITE = new Set<FolioActionId>([
   "folio.new",
   "folio.newDirectory",
   "folio.save",
+  "folio.keep",
   "folio.duplicate",
   "folio.move",
   "folio.pin",

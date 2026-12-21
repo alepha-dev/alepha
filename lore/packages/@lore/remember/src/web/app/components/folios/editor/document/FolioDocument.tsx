@@ -74,6 +74,10 @@ export interface FolioDocumentProps {
    */
   chromeSlot: HTMLElement | null;
   /**
+   * The save status, for a folio that exists.
+   */
+  status?: ReactElement;
+  /**
    * Which face the body shows. Owned by `FolioWorkspaceContent` because
    * `useFolioActions` needs a toggle for `view.mode` (⌘E) and that is where
    * the hook is called.
@@ -214,6 +218,7 @@ const FolioDocument = (props: FolioDocumentProps): ReactElement => {
             dirty={props.draft.dirty}
             mode={props.mode}
             folioId={props.folio?.id}
+            status={props.status}
           />,
           props.chromeSlot,
         )}

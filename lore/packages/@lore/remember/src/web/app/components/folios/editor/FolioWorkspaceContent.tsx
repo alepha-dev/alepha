@@ -16,6 +16,7 @@ import FolioDocument from "./document/FolioDocument.tsx";
 import FolioFindBar from "./document/FolioFindBar.tsx";
 import FolioModeToolbar from "./document/FolioModeToolbar.tsx";
 import { useFolioFind } from "./document/useFolioFind.ts";
+import FolioSaveStatus from "./FolioSaveStatus.tsx";
 import FolioInspector, {
   type FolioInspectorTab,
 } from "./inspector/FolioInspector.tsx";
@@ -332,6 +333,20 @@ const FolioWorkspaceContent = (
                 draft={draft}
                 actions={actions}
                 chromeSlot={props.chromeSlot}
+                status={
+                  activeFolio && (
+                    <FolioSaveStatus
+                      dirty={draft.dirty}
+                      saving={actions.saving}
+                      lastWrite={activeFolio.metadata?.lastWrite}
+                      savedHere={
+                        draft.savedAt !== undefined &&
+                        draft.savedAt > activeFolio.updatedAt
+                      }
+                      onOpenHistory={openHistory}
+                    />
+                  )
+                }
                 mode={mode}
                 element={element}
                 rendered={wikiLinks.rendered}

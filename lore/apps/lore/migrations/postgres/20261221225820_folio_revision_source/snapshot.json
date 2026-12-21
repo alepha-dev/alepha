@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "fffbd6c9-5634-4181-84f3-be2c896e0e8a",
+  "prevIds": ["61ad1c4f-3ab3-4514-80ed-5afba8e640be"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "folio_revisions", "source"],
+      "writes": [
+        "s|col|public.folio_revisions.source",
+        "n|col|public.folio_revisions.source",
+        "e|col|public.folio_revisions.source"
+      ],
+      "reads": ["n|tbl|public.folio_revisions", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "folio_revisions",
+        "name": "source",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

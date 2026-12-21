@@ -387,6 +387,7 @@ export const useFolioTable = (
     if (frame && (frame.folioId !== folioId || frame.updatedAt)) return;
     const echo =
       frame?.userId !== undefined &&
+      !frame.machine &&
       frame.userId === me?.id &&
       dateTime.nowMillis() - wroteAt.current < ECHO_MS;
     if (!echo) setBehind(true);

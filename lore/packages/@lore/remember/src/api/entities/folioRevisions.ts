@@ -1,3 +1,4 @@
+import { commentSourceSchema } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 import { users } from "alepha/api/users";
 import { $entity, db } from "alepha/orm";
@@ -45,6 +46,12 @@ export const folioRevisions = $entity({
     byUserId: db.ref(z.uuid().optional(), () => users.cols.id, {
       onDelete: "set null",
     }),
+    /**
+     * What wrote the revision when it was not typed in the page: an agent
+     * over MCP, or the CLI. Absent for a person in the page, and on every
+     * revision older than the column (#Q5960).
+     */
+    source: commentSourceSchema.optional(),
     /**
      * Validated on read: a stored value missing from this enum fails to
      * decode and takes the whole history query with it (the 2026-08-05

@@ -8,6 +8,7 @@ import {
   FOLIO_CHANGED,
   type FolioChangedFrame,
 } from "../schemas/folioChangedFrame.ts";
+import { FolioWriteSource } from "./FolioWriteSource.ts";
 
 /**
  * Tells the open pages that a folio changed (#Q5959), so a folio an agent
@@ -25,6 +26,7 @@ export class FolioLive {
   protected readonly database = $inject(DatabaseProvider);
   protected readonly feed = $inject(MemberFeed);
   protected readonly audience = $inject(ProjectAudience);
+  protected readonly source = $inject(FolioWriteSource);
   protected readonly log = $logger();
 
   /**
@@ -45,12 +47,13 @@ export class FolioLive {
   }
 
   public async changed(
-    change: Omit<FolioChangedFrame, "userId">,
+    change: Omit<FolioChangedFrame, "userId" | "machine">,
     readers?: string[],
   ): Promise<void> {
     const data: FolioChangedFrame = {
       ...change,
       userId: this.alepha.store.get(currentUserAtom)?.id,
+      ...(this.source.kind() ? { machine: true } : {}),
     };
     await this.database.afterCommit(async () => {
       await this.feed.emit(

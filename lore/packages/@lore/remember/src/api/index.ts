@@ -30,6 +30,7 @@ import { FolioTableRowService } from "./services/FolioTableRowService.ts";
 import { FolioTableService } from "./services/FolioTableService.ts";
 import { FolioTableSnapshotService } from "./services/FolioTableSnapshotService.ts";
 import { FolioWriteService } from "./services/FolioWriteService.ts";
+import { FolioWriteSource } from "./services/FolioWriteSource.ts";
 import { KnowledgeBuckets } from "./services/KnowledgeBuckets.ts";
 import { KnowledgeDashboard } from "./services/KnowledgeDashboard.ts";
 import { KnowledgeDashboardMetrics } from "./services/KnowledgeDashboardMetrics.ts";
@@ -89,6 +90,7 @@ export const LoreRememberApi = $module({
     FolioLinkResolver,
     FolioReadService,
     FolioWriteService,
+    FolioWriteSource,
     FolioRevisionService,
     // Folios in a project export (#E198).
     RememberExportSource,
@@ -139,6 +141,7 @@ export { FolioLinkResolver } from "./services/FolioLinkResolver.ts";
 export { FolioReadService } from "./services/FolioReadService.ts";
 export { FolioRevisionService } from "./services/FolioRevisionService.ts";
 export { FolioWriteService } from "./services/FolioWriteService.ts";
+export { FolioWriteSource } from "./services/FolioWriteSource.ts";
 export { FolioSearchTerms } from "./services/FolioSearchTerms.ts";
 export { FolioCellCodec } from "./services/FolioCellCodec.ts";
 export { FolioTableCellService } from "./services/FolioTableCellService.ts";
