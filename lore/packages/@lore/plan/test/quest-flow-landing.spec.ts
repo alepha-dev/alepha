@@ -908,4 +908,68 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
       await lander.branchStates(project.id, [`q/${waiting.shortId}`]),
     ).toEqual([{ branch: `q/${waiting.shortId}`, state: "waiting" }]);
   });
+
+  it("tells a run's b/<job> branch's state from the quests that recorded it (#Q5831)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha);
+    const owner = ownerToken(project);
+    const quests = alepha.inject(QuestController);
+    const repos = alepha.inject(WorkTestEntities);
+    const lander = alepha.inject(Lander);
+    const create = (title: string) =>
+      quests.createQuest(
+        {
+          body: {
+            projectId: project.id,
+            title,
+            area: "general",
+            priority: "medium",
+          },
+        },
+        { user: owner },
+      );
+    const at = "2026-12-20T10:00:00.000Z";
+    const done = { acceptedAt: at, completedAt: at };
+    const branch = "b/28ae8ade";
+    const first = await create("First");
+    const second = await create("Second");
+    await repos.quests.updateById(first.id, { ...done, branch });
+    await repos.quests.updateById(second.id, {
+      ...done,
+      branch,
+      landingAt: at,
+    });
+    // A branch nobody recorded, and one a quest still works on.
+    const working = await create("Working");
+    await repos.quests.updateById(working.id, {
+      acceptedAt: at,
+      branch: "b/0badc0de",
+    });
+    expect(
+      await lander.branchStates(project.id, [
+        branch,
+        "b/0badc0de",
+        "b/12345678",
+      ]),
+    ).toEqual([
+      { branch, state: "waiting" },
+      { branch: "b/0badc0de", state: "unknown" },
+      { branch: "b/12345678", state: "unknown" },
+    ]);
+
+    // Its one landing quest is held: the branch is.
+    await repos.quests.updateById(second.id, { tags: ["needs-answer"] });
+    const [held] = await lander.branchStates(project.id, [branch]);
+    expect(held.state).toBe("failed");
+
+    // Every quest of it landed; one the run handed back open keeps the
+    // branch recorded, and does not hide that.
+    await repos.quests.updateById(second.id, { landingAt: null, tags: [] });
+    const handedBack = await create("Handed back");
+    await repos.quests.updateById(handedBack.id, { branch });
+    expect(await lander.branchStates(project.id, [branch])).toEqual([
+      { branch, state: "landed" },
+    ]);
+  });
 });

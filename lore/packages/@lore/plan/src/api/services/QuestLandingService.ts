@@ -196,6 +196,14 @@ export class QuestLandingService {
    * landing run left it out (a quest tagged needs-answer, or an epic one of
    * whose landing quests is), `landed` once it completed with nothing left
    * to land, `other` otherwise.
+   *
+   * A run's `b/<job>` branch (#Q5831) is read from the quests that recorded
+   * it (#Q5815): `landing` while one of them lands and is not held, since
+   * the earliest; `held` when every one still landing is (the landing run
+   * drops a held quest's commit and lands the rest, #Q5817); `landed` once
+   * one of them completed and none is left to land, a quest the run handed
+   * back open keeping its recorded branch but nothing on it; `other`
+   * otherwise, or when no quest recorded it.
    */
   async branchStates(
     projectId: number,
@@ -207,7 +215,10 @@ export class QuestLandingService {
     const numbers = targets
       .filter((it) => it.kind === "epic")
       .map((it) => it.number);
-    const [looseQuests, landingEpics] = await Promise.all([
+    const batchBranches = targets
+      .filter((it) => it.kind === "batch")
+      .map((it) => it.branch);
+    const [looseQuests, landingEpics, batchQuests] = await Promise.all([
       shortIds.length
         ? this.quests.findMany({
             where: {
@@ -225,6 +236,15 @@ export class QuestLandingService {
               number: { inArray: numbers },
             },
             limit: numbers.length,
+          })
+        : [],
+      batchBranches.length
+        ? this.quests.findMany({
+            where: {
+              projectId: { eq: projectId },
+              branch: { inArray: batchBranches },
+            },
+            limit: 2000,
           })
         : [],
     ]);
@@ -274,6 +294,27 @@ export class QuestLandingService {
           : epic.status === "completed"
             ? { state: "landed" }
             : { state: "other" },
+      );
+    }
+    for (const branch of batchBranches) {
+      const recorded = batchQuests.filter((it) => it.branch === branch);
+      const landing = recorded.filter((it) => it.landingAt);
+      const moving = landing.filter(
+        (it) => !(it.tags ?? []).includes(QUEST_NEEDS_ANSWER_TAG),
+      );
+      const since = moving
+        .map((it) => it.landingAt!)
+        .sort()
+        .at(0);
+      out.set(
+        branch,
+        moving.length
+          ? { state: "landing", ...(since ? { since } : {}) }
+          : landing.length
+            ? { state: "held" }
+            : recorded.some((it) => it.completedAt)
+              ? { state: "landed" }
+              : { state: "other" },
       );
     }
     return out;
