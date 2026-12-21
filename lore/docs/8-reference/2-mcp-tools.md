@@ -307,7 +307,7 @@ clone with `lore clone`, which sets up the credentials.
 | `code_commit`      | One commit: message, parents, quests and changed files.                                                                                                |
 | `code_diff`        | Two revisions: the changed files, or one `path`'s unified diff.                                                                                        |
 | `code_blame`       | Each line's commit and quests, 200 lines a call; `pending` asks again.                                                                                 |
-| `code_status_set`  | Upsert a commit status (`sha`, `context`, `state`, optional `description` and `targetUrl`). Refused to agent job keys and bots.                        |
+| `code_status_set`  | Upsert a commit status (`sha`, `context`, `state`, optional `description` and `targetUrl`). Refused under an agent job's own key.                      |
 | `ci_pipeline_list` | List DB-defined Lore CI pipelines configured for the project's Lore Git repository.                                                                    |
 | `ci_run_list`      | List recent Lore CI runs with optional `pipeline`, `ref`, `event`, `status`, and `limit` filters.                                                      |
 | `ci_run_get`       | Read a Lore CI run by UUID or `#runNumber`, including its DAG jobs and per-step summaries.                                                             |
@@ -358,7 +358,7 @@ the rest needs `app:manage` and the **Monitor apps** option.
 
 See [Accounts](/lore/docs/project-accounts). No tool ever carries a secret:
 reading needs `account:read`, changing `account:manage`, lending
-`account:lend`. They are not offered to Chat and bots.
+`account:lend`.
 
 | Tool                               | What it does                                                                                           |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -378,7 +378,7 @@ would land in the transcript. Use the page, `lore account create` or
 
 The twins of `lore machine`, for [machines](/lore/docs/project-hosts). Reading
 takes `machine:read`; changing one takes `machine:create`, `machine:update`,
-`machine:delete` or `machine:lend`. A bot gets none of them.
+`machine:delete` or `machine:lend`.
 
 | Tool                                         | What it does                                                                                                                      |
 | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -431,10 +431,9 @@ prompts; changing one, its trigger and its pins needs `prompt:manage`; running
 one needs `machine:read` and the prompt's own permission, and running free text
 with `agent_run` needs `prompt:manage` and `machine:update` besides. Called with
 an agent job's own key, prompt writes, `prompt_run`, `agent_run`, `job_poke`,
-`job_move` and `job_landing_now` are refused (except `prompt_create`,
-`prompt_run`, `agent_run`, `job_move` and `job_landing_now` called by a bot, as
-the member who asked; a bot's cancel of a running job waits on the member's
-confirmation card). The `prompt_*` tools and `agent_run` need the
+`job_move`, `job_freeze`, `job_unfreeze` and `job_landing_now` are refused. A bot
+answering in a chat calls them as the member who asked; its deletes, and its
+cancel of a running job, wait on the member's confirmation card. The `prompt_*` tools and `agent_run` need the
 `prompts` capability, and are refused while the project has it off; `agent_hosts`
 and the `job_*` tools do not. Accounts are the [`account_*` tools](#accounts);
 making a signed-in host agent the default has no tool (`lore agent default`).

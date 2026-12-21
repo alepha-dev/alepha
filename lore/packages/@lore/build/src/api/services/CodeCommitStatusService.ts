@@ -275,7 +275,7 @@ export class CodeCommitStatusService {
     const key =
       (user ? await keys.scopeOf(user).catch(() => undefined) : undefined) ??
       (await keys.current().catch(() => undefined));
-    if (!key) return;
+    if (!key || keys.isChatCall(key)) return;
     throw new ForbiddenError(
       `An agent job cannot ${action}: only a member or Lore itself may do that`,
     );

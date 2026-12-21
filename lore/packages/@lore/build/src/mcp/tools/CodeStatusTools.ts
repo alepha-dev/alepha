@@ -18,7 +18,7 @@ export class CodeStatusTools {
   code_status_set = $tool({
     title: "Set a commit status",
     description:
-      "Upsert a commit check status (`pending`, `passing`, `failing`) on a 40-char commit sha. Refused under agent job keys and chat sessions. `lore code status <sha>`.",
+      "Upsert a commit check status (`pending`, `passing`, `failing`) on a 40-char commit sha. Refused under an agent job's own key. `lore code status <sha>`.",
     annotations: { readOnlyHint: false, idempotentHint: true },
     schema: { params: codeStatusSetParamsSchema, result: this.anything },
     handler: async ({ params }) => {

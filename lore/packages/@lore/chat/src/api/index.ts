@@ -16,6 +16,7 @@ import { ChatAudits } from "./services/ChatAudits.ts";
 import { ChatBuckets } from "./services/ChatBuckets.ts";
 import { ChatCardService } from "./services/ChatCardService.ts";
 import { ChatChannelRooms } from "./services/ChatChannelRooms.ts";
+import { ChatCredentials } from "./services/ChatCredentials.ts";
 import { ChatFileAccess } from "./services/ChatFileAccess.ts";
 import { ChatHostPreamble } from "./services/ChatHostPreamble.ts";
 import { ChatHostSessions } from "./services/ChatHostSessions.ts";
@@ -83,6 +84,8 @@ export const LoreChatApi = $module({
     // which a card's source names (#E249).
     ChatCardService,
     ChatTurnCalls,
+    // The credentials a tool answered a bot, hidden in its room (#Q5896).
+    ChatCredentials,
     // Wakes of an Agents session (#Q5803).
     ChatSessionWakes,
     ChatMessageController,
@@ -108,6 +111,12 @@ export {
   chatCardAnswers,
 } from "./entities/chatCardAnswers.ts";
 export { type ChatTurnCall, chatTurnCalls } from "./entities/chatTurnCalls.ts";
+export {
+  type ChatCredential,
+  chatCredentials,
+} from "./entities/chatCredentials.ts";
+export { ChatCredentials } from "./services/ChatCredentials.ts";
+export { CredentialMask } from "./services/CredentialMask.ts";
 export { type ChatMention, chatMentions } from "./entities/chatMentions.ts";
 export { type ChatMessage, chatMessages } from "./entities/chatMessages.ts";
 export {

@@ -120,6 +120,12 @@ export class CredentialSealService {
    */
   public static readonly CI_SECRETS_PURPOSE = "lore:ci-secrets:v1";
 
+  /**
+   * A credential a tool answered to a chat bot (`chat_credentials`, #Q5896):
+   * opened only to hide it in what its room stores, never for a read.
+   */
+  public static readonly CHAT_PURPOSE = "lore:chat-credentials:v1";
+
   public static readonly KEY_VERSION = 1;
 
   protected readonly crypto = $inject(CryptoProvider);

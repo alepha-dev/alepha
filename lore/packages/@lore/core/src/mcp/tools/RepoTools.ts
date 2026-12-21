@@ -6,6 +6,7 @@ import { codeConnectResultSchema } from "../../api/schemas/codeConnectResultSche
 import { codeProviderSchema } from "../../api/schemas/codeProviderSchema.ts";
 import { codeRepositorySchema } from "../../api/schemas/codeRepositorySchema.ts";
 import { projectGitHubStatusSchema } from "../../api/schemas/projectGitHubStatusSchema.ts";
+import { JobKeyService } from "../../api/services/JobKeyService.ts";
 import { projectParamsSchema } from "../schemas/projectParamsSchema.ts";
 import { ProjectTools } from "./ProjectTools.ts";
 
@@ -33,6 +34,7 @@ const PROVIDER = codeProviderSchema
 export class RepoTools {
   protected readonly code = $inject(CodeRepositoryController);
   protected readonly projects = $inject(ProjectTools);
+  protected readonly jobKeys = $inject(JobKeyService);
 
   repo_status = $tool({
     title: "Read the connected repository",
@@ -122,7 +124,7 @@ export class RepoTools {
         params.repo && /^\d+$/.test(params.repo)
           ? Number(params.repo)
           : undefined;
-      return await this.code.connectCodeRepository({
+      const connected = await this.code.connectCodeRepository({
         params: { projectId },
         body: {
           ...(params.account ? { account: params.account } : {}),
@@ -134,6 +136,8 @@ export class RepoTools {
               : {}),
         },
       });
+      await this.jobKeys.answersCredential(connected.webhook?.secret);
+      return connected;
     },
   });
 

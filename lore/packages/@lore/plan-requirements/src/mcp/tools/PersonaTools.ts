@@ -1,3 +1,4 @@
+import { JobKeyService } from "@lore/core/api";
 import { ProjectTools } from "@lore/core/mcp";
 import { $inject } from "alepha";
 import { $tool } from "alepha/mcp";
@@ -27,6 +28,7 @@ import {
 export class PersonaTools {
   protected readonly personas = $inject(PersonaController);
   protected readonly projectTools = $inject(ProjectTools);
+  protected readonly jobKeys = $inject(JobKeyService);
 
   protected async projectId(project?: number, name?: string): Promise<number> {
     return await this.projectTools.resolveProjectId(project, name);
@@ -146,7 +148,7 @@ export class PersonaTools {
         params.project,
         params.project_name,
       );
-      return await this.personas.signInAsPersona({
+      const signin = await this.personas.signInAsPersona({
         params: { projectId, number: params.number },
         body: {
           ...(params.app ? { app: params.app } : {}),
@@ -154,6 +156,10 @@ export class PersonaTools {
           ...(params.redirect ? { redirect: params.redirect } : {}),
         },
       });
+      // The ticket alone: the copy's address is no secret.
+      const [, ticket = ""] = signin.url.split("?ticket=");
+      await this.jobKeys.answersCredential(decodeURIComponent(ticket));
+      return signin;
     },
   });
 

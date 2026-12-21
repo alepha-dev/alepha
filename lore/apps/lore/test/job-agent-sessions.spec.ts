@@ -199,7 +199,7 @@ describe("Job Agent Sessions (#E236, #Q5597)", () => {
     expect(hostJobRow?.input.lane).toBe("read");
     expect(hostJobRow?.input.key?.chatSessionId).toBeUndefined();
 
-    // Mint the job key and confirm ChatToolPolicy.EXCLUDED is NOT applied.
+    // Mint the job key and confirm the chat tool policy is NOT applied.
     await jobKeys.mint(
       {
         id: jobId,

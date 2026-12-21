@@ -27,8 +27,9 @@ import {
 
 /**
  * A project's prompts over MCP (#E174, #Q4282), each tool the twin of a
- * `lore prompt` command and doing no more. A job key is refused on every
- * write and on a run: a job never starts a job.
+ * `lore prompt` command and doing no more. An agent job's key is
+ * refused on every write and on a run, since a job never starts a job; a
+ * chat bot's is not (#Q5896).
  */
 export class PromptTools {
   /**
@@ -46,16 +47,12 @@ export class PromptTools {
   }
 
   /**
-   * A job key may read prompts, never change or run one, except a chat
-   * agent's own call to `allowedTool` (`prompt_create`, `prompt_run`): a chat
-   * agent is trusted, under its member's rights (#Q4901, #Q5093).
+   * A job key may read prompts, never change or run one, except from a chat:
+   * a chat bot is trusted, under its member's rights (#Q4901, #Q5896).
    */
-  protected async refuseJobKey(allowedTool?: string): Promise<void> {
+  protected async refuseJobKey(): Promise<void> {
     const key = await this.keys.current();
-    if (!key) return;
-    if (allowedTool && this.keys.isChatCallTo(key, [allowedTool])) {
-      return;
-    }
+    if (!key || this.keys.isChatCall(key)) return;
     throw new ForbiddenError(
       "An agent job cannot manage or run prompts: a job never starts a job",
     );
@@ -122,7 +119,7 @@ export class PromptTools {
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: { params: promptCreateParamsSchema, result: promptResourceSchema },
     handler: async ({ params }) => {
-      await this.refuseJobKey("prompt_create");
+      await this.refuseJobKey();
       return this.controller.createPrompt({
         params: { projectId: await this.project(params) },
         body: {
@@ -247,11 +244,11 @@ export class PromptTools {
   });
 
   prompt_run = $tool({
-    description: `Run a prompt on the project's Agent host, its args filled: answers the job's id, which job_get follows. While a run of the same args is going, a prompt whose concurrency is queue answers queuedBehind (the running job, whose end starts this run) and no jobId; one whose concurrency is unique refuses. The source is the prompt's own (prompt_update sets it), never given to a run. Needs host:read and the prompt's permission. An agent job cannot run one. ${PromptTools.WHAT}`,
+    description: `Run a prompt on the project's Agent host, its args filled: answers the job's id, which job_get follows. While a run of the same args is going, a prompt whose concurrency is queue answers queuedBehind (the running job, whose end starts this run) and no jobId; one whose concurrency is unique refuses. The source is the prompt's own (prompt_update sets it), never given to a run. Needs host:read and the prompt's permission. An agent job cannot run one; a chat bot can, as its member. ${PromptTools.WHAT}`,
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: { params: promptRunParamsSchema, result: promptRunResultSchema },
     handler: async ({ params }) => {
-      await this.refuseJobKey("prompt_run");
+      await this.refuseJobKey();
       return this.controller.runPrompt({
         params: { projectId: await this.project(params), name: params.name },
         body: {

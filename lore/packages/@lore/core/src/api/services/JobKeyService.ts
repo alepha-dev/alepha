@@ -141,6 +141,12 @@ export class JobKeyService {
    */
   protected chatApprovalGate?: ChatToolApprovalGate;
 
+  /**
+   * Where a credential answered to a chat bot is handed over (#Q5896):
+   * `@lore/chat`'s `ChatCredentials`, which hides it in the room.
+   */
+  protected chatCredentialSink?: ChatCredentialSink;
+
   constructor() {
     this.port.registerKeyIssuer({
       mint: (job, scope) => this.mint(job, scope),
@@ -172,6 +178,30 @@ export class JobKeyService {
   }
 
   /**
+   * Registers `@lore/chat`'s keeper of the credentials its bots were
+   * answered (#Q5896).
+   */
+  public registerChatCredentialSink(sink: ChatCredentialSink): void {
+    this.chatCredentialSink = sink;
+  }
+
+  /**
+   * Called by every MCP tool whose answer carries a credential, before it
+   * answers (#Q5896): a chat bot reads the value, and the room it writes in
+   * never shows it, neither in its messages nor in its tool trace. Nothing
+   * happens for any other caller.
+   */
+  public async answersCredential(
+    ...values: (string | undefined)[]
+  ): Promise<void> {
+    const call = this.chatCall();
+    if (!call || !this.chatCredentialSink) return;
+    const given = values.filter((it): it is string => !!it);
+    if (given.length === 0) return;
+    await this.chatCredentialSink.hold(call.sessionId, given);
+  }
+
+  /**
    * The MCP tool call a chat job key is making now, past every check of
    * {@link onToolCall}, or `undefined` outside one (#Q5093). A bot is
    * trusted to start what a member could (a prompt run, a workflow, Land the
@@ -185,6 +215,20 @@ export class JobKeyService {
   }
 
   /**
+   * Whether the current MCP call is `key`'s own, made from a chat, whatever
+   * the tool (#Q5896): a chat bot may call every MCP tool its member's rank
+   * allows, so a guard that refuses a job key lets this one through. `key`
+   * is the caller's job key, as the reader resolved it.
+   */
+  public isChatCall(
+    key: Pick<JobKey, "chatSessionId" | "userId"> | undefined,
+  ): boolean {
+    const call = this.chatCall();
+    if (!call || !key?.chatSessionId) return false;
+    return call.sessionId === key.chatSessionId && call.userId === key.userId;
+  }
+
+  /**
    * Whether the current MCP call is a chat job key's call to one of `tools`
    * (#Q5093): `key` is the caller's job key, as the reader resolved it.
    */
@@ -192,13 +236,8 @@ export class JobKeyService {
     key: Pick<JobKey, "chatSessionId" | "userId"> | undefined,
     tools: Iterable<string>,
   ): boolean {
-    const call = this.chatCall();
-    if (!call || !key?.chatSessionId) return false;
-    return (
-      call.sessionId === key.chatSessionId &&
-      call.userId === key.userId &&
-      new Set(tools).has(call.tool)
-    );
+    const tool = this.chatCall()?.tool;
+    return !!tool && this.isChatCall(key) && new Set(tools).has(tool);
   }
 
   /**
@@ -441,6 +480,7 @@ export class JobKeyService {
           name,
           annotations,
           await this.jobStatusFor(name, args),
+          args,
         )
       ) {
         if (!this.chatApprovalGate) {
@@ -522,11 +562,6 @@ export class JobKeyService {
       throw new ForbiddenError("This job key is revoked");
     }
     if (key.chatSessionId) {
-      if (ChatToolPolicy.isExcluded(name)) {
-        throw new ForbiddenError(
-          `Tool '${name}' is not available in chat sessions`,
-        );
-      }
       if (name === ChatToolPolicy.MEMORY_TOOL && !key.chatAgentId) {
         throw new ForbiddenError(
           "memory_update is only available to a project bot",
@@ -799,4 +834,12 @@ export interface ChatToolApprovalGate {
     | { kind: "approved"; grant: ChatToolApprovalGrant }
     | { kind: "held"; message: string }
   >;
+}
+
+/**
+ * Port registered by `@lore/chat` (`ChatCredentials`): keeps the credentials
+ * a tool answered in a chat session, to hide them in its room (#Q5896).
+ */
+export interface ChatCredentialSink {
+  hold(sessionId: string, values: string[]): Promise<void>;
 }

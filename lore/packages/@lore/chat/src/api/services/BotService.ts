@@ -309,8 +309,9 @@ export class BotService {
 
   /**
    * Every tool name an agent may declare (#Q4895): derived directly from the
-   * MCP registry minus `ChatToolPolicy.EXCLUDED` (and `memory_update`, which
-   * is attached automatically to project agents).
+   * MCP registry, every tool of it (#Q5896) but the two a chat holds whatever
+   * is chosen: `memory_update`, attached to every project agent, and
+   * `card_show`.
    */
   public toolNames(): string[] {
     if (!this.alepha.has(McpServerProvider)) {
@@ -322,7 +323,6 @@ export class BotService {
       .map((tool) => tool.name)
       .filter(
         (name) =>
-          !ChatToolPolicy.isExcluded(name) &&
           name !== ChatToolPolicy.MEMORY_TOOL &&
           // Every chat's, never chosen (#E249).
           name !== ChatToolPolicy.CARD_TOOL,

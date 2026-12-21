@@ -13,6 +13,7 @@ import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 
 import type { ChatMessage } from "../entities/chatMessages.ts";
+import type { CredentialMask } from "./CredentialMask.ts";
 
 export interface TurnToolStep {
   id: string;
@@ -55,6 +56,10 @@ export interface TurnStreamState {
    */
   keepNarration?: boolean;
   tools: TurnToolStep[];
+  /**
+   * Hides the credentials tools answered in this room (#Q5896).
+   */
+  mask?: CredentialMask;
   lastTextFlushedAt: number;
   startedAt?: string;
   finishedAt?: string;

@@ -175,7 +175,7 @@ describe("Lore commit status MCP tool, guardrails & prompts (#Q5444)", () => {
     };
   }
 
-  it("sets commit statuses over MCP, refused under a job key and in chat (#Q5778)", async ({
+  it("sets commit statuses over MCP, refused under an agent job's key (#Q5778, #Q5896)", async ({
     expect,
   }) => {
     const ctx = await bootFixture();
@@ -186,7 +186,7 @@ describe("Lore commit status MCP tool, guardrails & prompts (#Q5444)", () => {
     expect(buildCap?.mcpTools.some((name) => name.startsWith("pr_"))).toBe(
       false,
     );
-    expect(ChatToolPolicy.isExcluded("code_status_set")).toBe(true);
+    expect(ChatToolPolicy.isAllowed("code_status_set")).toBe(true);
 
     const status = await ctx.asUser(ctx.owner, () =>
       ctx.tools.code_status_set.execute({

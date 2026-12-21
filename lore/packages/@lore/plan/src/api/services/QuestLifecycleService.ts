@@ -806,7 +806,7 @@ export class QuestLifecycleService {
     const key =
       (await keys.scopeOf(user).catch(() => undefined)) ??
       (await keys.current().catch(() => undefined));
-    if (key) {
+    if (key && !keys.isChatCall(key)) {
       throw new ForbiddenError(
         "An agent job cannot approve its own review: a project member approves it.",
       );

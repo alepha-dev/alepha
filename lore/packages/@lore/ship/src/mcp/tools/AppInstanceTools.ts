@@ -1,3 +1,4 @@
+import { JobKeyService } from "@lore/core/api";
 import { ProjectTools } from "@lore/core/mcp";
 import { $inject } from "alepha";
 import { $tool } from "alepha/mcp";
@@ -42,6 +43,7 @@ import {
 export class AppInstanceTools {
   protected readonly apps = $inject(AppController);
   protected readonly projects = $inject(ProjectTools);
+  protected readonly jobKeys = $inject(JobKeyService);
 
   app_instance_list = $tool({
     title: "List app instances",
@@ -83,6 +85,7 @@ export class AppInstanceTools {
       const gate = await this.apps.getAppProtection({
         params: { projectId, app: params.app, env: params.env },
       });
+      await this.jobKeys.answersCredential(gate.password);
       return gate.protected && gate.password
         ? {
             ...instance,
@@ -179,6 +182,7 @@ export class AppInstanceTools {
               : { password: params.siteGatePassword }),
           },
         });
+        await this.jobKeys.answersCredential(made.password);
         siteGateCredential = {
           username: made.username,
           password: made.password,

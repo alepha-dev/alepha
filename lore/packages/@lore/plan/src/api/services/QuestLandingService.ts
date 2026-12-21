@@ -495,7 +495,7 @@ export class QuestLandingService {
     const key =
       (await keys.scopeOf(user).catch(() => undefined)) ??
       (await keys.current().catch(() => undefined));
-    if (!key) return;
+    if (!key || keys.isChatCall(key)) return;
     throw new ForbiddenError(
       "An agent job cannot mark work landed: the landing job lands it, or a member marks it",
     );

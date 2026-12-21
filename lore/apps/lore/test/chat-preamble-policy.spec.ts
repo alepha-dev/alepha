@@ -21,6 +21,7 @@ import { AgentRunPreamble } from "@lore/prompts/api";
 import { FolioController } from "@lore/remember/api";
 import { ApiKeyController } from "alepha/api/keys";
 import { DateTimeProvider } from "alepha/datetime";
+import { McpServerProvider } from "alepha/mcp";
 import type { UserAccountToken } from "alepha/security";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -350,48 +351,27 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     expect(secondPrompt).toContain("Ship chat preamble");
   });
 
-  it("derives BotService.toolNames() from MCP tools minus ChatToolPolicy.EXCLUDED", ({
+  it("offers a bot every MCP tool, but the two a chat holds on its own (#Q5896)", ({
     expect,
   }) => {
     const names = w.alepha.inject(BotService).toolNames();
     expect(names).toContain("quest_list");
     expect(names).toContain("epic_list");
     expect(names).toContain("folio_list");
-    expect(names).not.toContain("account_list");
-    expect(names).not.toContain("sigil_list");
-    expect(names).not.toContain("persona_signin_url");
-    expect(names).not.toContain("chat_room_list");
-    expect(names).not.toContain("chat_message_send");
-    expect(names).not.toContain("bot_update");
-    expect(names).not.toContain("project_list");
-    expect(names).not.toContain(ChatToolPolicy.MEMORY_TOOL);
+    const registered = w.alepha
+      .inject(McpServerProvider)
+      .getTools()
+      .map((tool) => tool.name);
+    expect(registered.length).toBeGreaterThan(200);
+    expect(registered.filter((name) => !names.includes(name)).sort()).toEqual([
+      ChatToolPolicy.CARD_TOOL,
+      ChatToolPolicy.MEMORY_TOOL,
+    ]);
   });
 
-  it("lets a chat cancel and move a job and run free text on a host, the rest of a host's and a machine's tools still excluded (#Q5795)", ({
+  it("holds a delete, a running job's cancel and a removing verb, and nothing else (#Q5795, #Q5896)", ({
     expect,
   }) => {
-    const names = w.alepha.inject(BotService).toolNames();
-    for (const allowed of [
-      "job_cancel",
-      "job_move",
-      "agent_hosts",
-      "agent_run",
-    ]) {
-      expect(ChatToolPolicy.isExcluded(allowed)).toBe(false);
-      expect(ChatToolPolicy.isAllowed(allowed)).toBe(true);
-      expect(names).toContain(allowed);
-    }
-    for (const excluded of [
-      "job_poke",
-      "host_jobs",
-      "stack_logs",
-      "ci_run",
-      "machine_list",
-      "machine_restart",
-    ]) {
-      expect(ChatToolPolicy.isExcluded(excluded)).toBe(true);
-      expect(names).not.toContain(excluded);
-    }
     // Only a running job's cancel waits for the member's card.
     expect(ChatToolPolicy.needsConfirmation("job_cancel", {}, "running")).toBe(
       true,
@@ -407,9 +387,16 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
         destructiveHint: true,
       }),
     ).toBe(true);
+    const subscription = (verb?: string) =>
+      ChatToolPolicy.needsConfirmation("subscription_set", {}, undefined, {
+        verb,
+      });
+    expect(subscription("remove")).toBe(true);
+    expect(subscription("mute")).toBe(false);
+    expect(subscription()).toBe(false);
   });
 
-  it("enforces ChatToolPolicy.EXCLUDED and agent.tools server-side on tools/list and tools/call, and a room message cannot widen tools", async ({
+  it("enforces agent.tools server-side on tools/list and tools/call, and a room message cannot widen tools", async ({
     expect,
   }) => {
     // Create a project agent limited strictly to `quest_list` and `folio_list`.
@@ -465,8 +452,8 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     });
     expect(okFolio.result?.isError).not.toBe(true);
 
-    // Excluded tools are refused server-side.
-    for (const excludedTool of [
+    // What the room message asked for stays refused server-side.
+    for (const outside of [
       "sigil_list",
       "chat_room_list",
       "chat_message_send",
@@ -474,16 +461,15 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
       "project_list",
       "account_list",
     ]) {
-      const denied = await w.mcp(agentToken, excludedTool, {
+      const denied = await w.mcp(agentToken, outside, {
         project: w.projectId,
       });
-      expect(denied.result?.isError, excludedTool).toBe(true);
-      expect(denied.result?.content?.[0]?.text, excludedTool).toContain(
-        "not available in chat sessions",
+      expect(denied.result?.isError, outside).toBe(true);
+      expect(denied.result?.content?.[0]?.text, outside).toContain(
+        "not enabled for this bot",
       );
     }
 
-    // A non-excluded tool outside `agent.tools` (`folio_search`) is also refused.
     const outsideDeclared = await w.mcp(agentToken, "folio_search", {
       project: w.projectId,
       query: "test",
@@ -493,8 +479,8 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
       "not enabled for this bot",
     );
 
-    // Meanwhile, `@lore` (no `agent.tools` narrowing) sees allowed tools including
-    // `folio_list` and `folio_search`, still hides/refuses `EXCLUDED`.
+    // Meanwhile, `@lore` (no `agent.tools` narrowing) sees every tool but the
+    // memory one, which is a project bot's (#Q5896).
     await w.alepha.inject(ChatMessageController).sendChatMessage.run(
       {
         params: { projectId: w.projectId, roomId: generalRoomId },
@@ -514,18 +500,7 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     expect(loreListed).toContain("quest_list");
     expect(loreListed).toContain("folio_search");
     expect(loreListed).toContain("folio_list");
-    expect(loreListed).not.toContain("account_list");
-    expect(loreListed).not.toContain("sigil_list");
-    expect(loreListed).not.toContain("chat_room_list");
-    expect(loreListed).not.toContain("project_list");
-
-    const loreDenied = await w.mcp(loreToken, "sigil_list", {
-      project: w.projectId,
-    });
-    expect(loreDenied.result?.isError).toBe(true);
-    expect(loreDenied.result?.content?.[0]?.text).toContain(
-      "not available in chat sessions",
-    );
+    expect(loreListed).not.toContain(ChatToolPolicy.MEMORY_TOOL);
 
     // And a normal member's own API key is unaffected and still sees `project_list` & `chat_room_list`.
     const { token: memberKey } = await w.alepha
@@ -538,6 +513,10 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     expect(memberListed).toContain("project_list");
     expect(memberListed).toContain("chat_room_list");
     expect(memberListed).toContain("sigil_list");
+    // What the member is offered, `@lore` is.
+    expect(memberListed.filter((name) => !loreListed.includes(name))).toEqual(
+      [],
+    );
 
     // Verify SecurityProvider sanity isn't disturbed.
     expect(

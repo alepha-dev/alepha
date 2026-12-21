@@ -71,7 +71,7 @@ export class QuestUsageService {
     const key =
       (await keys.scopeOf(user).catch(() => undefined)) ??
       (await keys.current().catch(() => undefined));
-    if (!key) return;
+    if (!key || keys.isChatCall(key)) return;
     throw new ForbiddenError(
       "An agent job does not record its usage: Lore writes the job's own entry from its agent's totals when it ends, so a measured or self-reported entry from it would count the same work twice.",
     );

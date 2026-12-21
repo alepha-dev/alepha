@@ -33,6 +33,7 @@ import {
   type BotEngineResolved,
 } from "./BotEngine.ts";
 import { ChatAudience } from "./ChatAudience.ts";
+import { ChatCredentials } from "./ChatCredentials.ts";
 import { ChatHostPreamble, type ChatPageContext } from "./ChatHostPreamble.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
@@ -121,6 +122,7 @@ export class ChatHostSessions {
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly agentJobs = $inject(AgentJobs);
   protected readonly audience = $inject(ChatAudience);
+  protected readonly credentials = $inject(ChatCredentials);
   protected readonly preamble = $inject(ChatHostPreamble);
   protected readonly streamParser = $inject(ChatStreamParser);
   protected readonly live = $inject(ChatLive);
@@ -1268,13 +1270,19 @@ export class ChatHostSessions {
 
     const agentName = await this.agentNameOf(session);
     const state = this.turnStateOf(answer);
+    // Read after the log: a credential in it was kept before the tool
+    // answered the bot (#Q5896).
+    const mask = await this.credentials.maskOf(room.id);
+    state.mask = mask;
     const parsed = this.streamParser.parseTurnLines(
       session.agentCli,
-      lineEntries,
+      lineEntries.map((it) => ({ ...it, line: mask.text(it.line) })),
       state,
     );
+    // The streamed deltas cut a value across lines.
+    state.text = mask.text(state.text);
     const nextOffset = session.logOffset + parsed.consumedBytes;
-    const storedTools = this.streamParser.toStoredTools(state.tools);
+    const storedTools = this.storedToolsOf(state);
 
     if (parsed.finished) {
       this.turns.delete(answer.id);
@@ -1419,7 +1427,7 @@ export class ChatHostSessions {
       const isPaused = latestAnswer.agentRun?.status === "paused";
       const startedAt = latestAnswer.agentRun?.startedAt ?? state.startedAt;
       const stored = await this.messages.updateById(answer.id, {
-        body: state.text,
+        body: mask.partial(state.text),
         agentRun: {
           ...(latestAnswer.agentRun ?? {
             status: "running",
@@ -1434,6 +1442,23 @@ export class ChatHostSessions {
       });
       await this.publish(room, stored, "message.updated");
     }
+  }
+
+  /**
+   * A turn's steps as they are stored, no credential in them: a step's
+   * input may have been parsed before a tool answered the same value.
+   */
+  protected storedToolsOf(state: TurnStreamState) {
+    const tools = this.streamParser.toStoredTools(state.tools);
+    return state.mask?.value(tools) ?? tools;
+  }
+
+  /**
+   * The text of a turn cut before its end, which may stop in the middle of
+   * a credential.
+   */
+  protected cutTextOf(state: TurnStreamState): string {
+    return state.mask?.partial(state.text) ?? state.text;
   }
 
   protected turnStateOf(answer: ChatMessage): TurnStreamState {
@@ -1907,9 +1932,13 @@ export class ChatHostSessions {
           return;
         }
         const tools = state
-          ? this.streamParser.toStoredTools(state.tools)
+          ? this.storedToolsOf(state)
           : answer.agentRun?.tools;
-        const body = (state?.text ?? answer.body ?? "").trim();
+        const body = (
+          (state && this.cutTextOf(state)) ??
+          answer.body ??
+          ""
+        ).trim();
         const stored = await this.messages.updateById(answer.id, {
           body,
           agentRun: {
@@ -1944,12 +1973,9 @@ export class ChatHostSessions {
     const state = this.turns.get(answer.id);
     this.turns.delete(answer.id);
     const resolvedTools =
-      tools ??
-      (state
-        ? this.streamParser.toStoredTools(state.tools)
-        : answer.agentRun?.tools);
+      tools ?? (state ? this.storedToolsOf(state) : answer.agentRun?.tools);
     const line = `${agentName} could not finish: ${reason}`;
-    const existing = state?.text ?? answer.body ?? "";
+    const existing = (state && this.cutTextOf(state)) ?? answer.body ?? "";
     const body = existing.trim()
       ? `${existing.trimEnd()}\n\n_${line}_`
       : `_${line}_`;

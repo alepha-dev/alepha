@@ -1,5 +1,4 @@
 import { AlephaLoreCli } from "@alepha/lore/cli";
-import { ChatToolPolicy } from "@lore/core/schemas";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -302,14 +301,6 @@ describe("MCP and the CLI", () => {
     for (const [tool, reason] of Object.entries(JOB_KEY_ONLY)) {
       expect(tools).toContain(tool);
       expect(reason.length).toBeGreaterThan(20);
-    }
-  });
-
-  it("keeps every machine tool out of a chat (#Q4951)", ({ expect }) => {
-    const machine = toolNames().filter((name) => name.startsWith("machine_"));
-    expect(machine.length).toBeGreaterThanOrEqual(14);
-    for (const name of machine) {
-      expect(ChatToolPolicy.EXCLUDED, name).toHaveProperty(name);
     }
   });
 });

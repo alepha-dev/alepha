@@ -7,6 +7,7 @@ import {
   chatMentions,
   chatTurnCalls,
   chatMessages,
+  chatCredentials,
   chatPendingCalls,
   chatSessionWakes,
   chatRooms,
@@ -105,6 +106,7 @@ export class AutomationRepos {
   chatSessions = $repository(chatSessions);
   chatRooms = $repository(chatRooms);
   chatPendingCalls = $repository(chatPendingCalls);
+  chatCredentials = $repository(chatCredentials);
   chatSessionWakes = $repository(chatSessionWakes);
   jobKeys = $repository(jobKeys);
   projects = $repository(projects);

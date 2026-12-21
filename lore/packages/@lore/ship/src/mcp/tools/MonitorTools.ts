@@ -1,3 +1,4 @@
+import { JobKeyService } from "@lore/core/api";
 import { ProjectTools } from "@lore/core/mcp";
 import { $inject } from "alepha";
 import { $tool } from "alepha/mcp";
@@ -39,6 +40,7 @@ import {
 export class MonitorTools {
   protected readonly monitors = $inject(MonitorController);
   protected readonly projects = $inject(ProjectTools);
+  protected readonly jobKeys = $inject(JobKeyService);
   protected readonly apps = $inject(AppController);
 
   monitor_list = $tool({
@@ -130,7 +132,7 @@ export class MonitorTools {
           `Pass \`target\`: ${copy.app}/${copy.env} has no address to check`,
         );
       }
-      return this.monitors.createMonitor({
+      const created = await this.monitors.createMonitor({
         params: { projectId },
         body: {
           appInstanceId: copy.id,
@@ -146,6 +148,8 @@ export class MonitorTools {
           ...(params.grace_secs ? { graceSecs: params.grace_secs } : {}),
         } as MonitorCreateBody,
       });
+      await this.jobKeys.answersCredential(created.token);
+      return created;
     },
   });
 

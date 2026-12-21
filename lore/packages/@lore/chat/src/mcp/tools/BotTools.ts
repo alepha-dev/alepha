@@ -277,7 +277,7 @@ export class BotTools {
     description:
       "Reset a built-in bot (`Lore`, `Runner`, ...) to its defaults by its name, in any case (needs bot:manage): the project's override of its host, agent account, model, playbook and tools is deleted. A project bot is refused.",
     title: "Reset a built-in bot",
-    annotations: { readOnlyHint: false, destructiveHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: true },
     schema: {
       params: z.object({
         name: z.string().describe("The built-in's name, in any case: `Lore`."),

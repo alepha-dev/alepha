@@ -4,6 +4,7 @@ import { $tool } from "alepha/mcp";
 import { ForbiddenError } from "alepha/server";
 
 import { ChatCardService } from "../../api/services/ChatCardService.ts";
+import { ChatCredentials } from "../../api/services/ChatCredentials.ts";
 import { CardFormat } from "../../schemas/cards/CardFormat.ts";
 import { cardSchema } from "../../schemas/cards/cardSchema.ts";
 
@@ -17,6 +18,7 @@ import { cardSchema } from "../../schemas/cards/cardSchema.ts";
 export class ChatCardTools {
   protected readonly jobKeys = $inject(JobKeyService);
   protected readonly cards = $inject(ChatCardService);
+  protected readonly credentials = $inject(ChatCredentials);
 
   card_show = $tool({
     description: [
@@ -41,7 +43,12 @@ export class ChatCardTools {
           "card_show is only available in a chat session",
         );
       }
-      const shown = await this.cards.show(key.chatSessionId, params);
+      // No credential a tool answered goes on a card (#Q5896).
+      const mask = await this.credentials.maskOfCall();
+      const shown = await this.cards.show(
+        key.chatSessionId,
+        mask?.value(params) ?? params,
+      );
       return {
         shown: true,
         index: shown.index,

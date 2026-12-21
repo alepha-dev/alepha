@@ -1039,6 +1039,7 @@ export {
   type JobSessionStartInput,
 } from "./services/JobSessions.ts";
 export {
+  type ChatCredentialSink,
   type ChatToolApprovalGate,
   type ChatToolApprovalGrant,
   type ChatToolCall,

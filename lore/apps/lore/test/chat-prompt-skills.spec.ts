@@ -175,24 +175,14 @@ describe("prompts as chat skills and prompt_create from chat (#Q4901, #Q5093)", 
     );
   });
 
-  it("runs prompt_create from chat with no card, while refusing non-chat job keys and other prompt writes (#Q5093)", async ({
+  it("runs prompt_create from chat with no card, while refusing non-chat job keys (#Q5093)", async ({
     expect,
   }) => {
-    expect(ChatToolPolicy.isExcluded("prompt_create")).toBe(false);
     expect(
       ChatToolPolicy.needsConfirmation("prompt_create", {
         destructiveHint: false,
       }),
     ).toBe(false);
-    for (const excluded of [
-      "prompt_update",
-      "prompt_delete",
-      "prompt_duplicate",
-      "job_freeze",
-      "job_unfreeze",
-    ]) {
-      expect(ChatToolPolicy.isExcluded(excluded)).toBe(true);
-    }
 
     const rooms = w.alepha.inject(ChatRoomService);
     const messages = w.alepha.inject(ChatMessageController);

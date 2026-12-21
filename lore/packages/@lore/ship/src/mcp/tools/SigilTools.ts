@@ -1,3 +1,4 @@
+import { JobKeyService } from "@lore/core/api";
 import { ProjectTools } from "@lore/core/mcp";
 import { $inject } from "alepha";
 import { $tool } from "alepha/mcp";
@@ -38,6 +39,7 @@ export class SigilTools {
   protected readonly sigils = $inject(SigilController);
   protected readonly apps = $inject(AppController);
   protected readonly projects = $inject(ProjectTools);
+  protected readonly jobKeys = $inject(JobKeyService);
 
   sigil_list = $tool({
     title: "List sigils",
@@ -127,6 +129,7 @@ export class SigilTools {
         params: { projectId },
         body: { app, env },
       });
+      await this.jobKeys.answersCredential(minted.token);
       return { ...minted, app, env };
     },
   });
@@ -135,7 +138,7 @@ export class SigilTools {
     title: "Rotate a sigil's token",
     description:
       "Revoke a sigil's token and mint a replacement, keeping the sigil and everything it has ever reported. Needs `sigil:manage`. This is the right answer to a leaked token: the old one stops working the instant the hash changes, while views, vitals, unique visitors and the app's error budget all survive. Prefer it to `sigil_delete`, which throws that history away. ⚠️ The new `token` is shown once — the app must be updated with it or it stops reporting.",
-    annotations: { readOnlyHint: false, destructiveHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: true },
     schema: {
       params: sigilRotateParamsSchema,
       result: sigilRotateResultSchema,
@@ -152,6 +155,7 @@ export class SigilTools {
       // a mirror. Split rather than joined: `/` cannot appear in either half,
       // so the mirror's separator is unambiguous.
       const [app = rotated.name, env = ""] = rotated.name.split("/");
+      await this.jobKeys.answersCredential(rotated.token);
       return { ...rotated, app, env };
     },
   });

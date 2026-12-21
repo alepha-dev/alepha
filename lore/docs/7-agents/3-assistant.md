@@ -255,20 +255,16 @@ requirements, personas and use cases, monitors, errors, jobs, deploys,
 dashboards and prompts. When the project has a repository and the agent's
 source is **read**, it also inspects the repository read-only at `./src`.
 
-Some MCP tools stay excluded from every chat session by server policy:
+No MCP tool is kept from a chat: what your rank allows, the agent can call,
+from updating a prompt to restarting a machine. A bot whose **Tools** were
+narrowed on its page keeps only those. Two tools only an autonomous job can use
+refuse a chat, as they refuse you: `ask` and `ci_run`.
 
-- what reaches into a machine, a deployed copy's settings or a stack's logs,
-  poking a job, and editing personas, which redeploys the apps that show them
-  (cancelling and moving a job, listing the Agent hosts and running free text
-  on one stay allowed);
-- what mints, rotates or lists a credential: sigils, accounts, a persona's
-  sign-in link;
-- what spans projects or reads your own inbox, since an answer in a room is
-  read by the room;
-- other chat rooms, and changing how agents, notifications or capabilities run
-  (`prompt_update`, `prompt_delete`, `prompt_duplicate`, `job_freeze` and
-  `job_unfreeze` stay on Settings > Prompts);
-- moving file bytes and connecting the project to GitHub.
+**A credential stays out of the room.** When a tool answers one (a sigil's
+token, a persona's sign-in link, a machine's enrolment token, a site gate's
+password), the agent can use it, and its messages, cards and tool trace show
+`[hidden credential]` in its place. To read or rotate it yourself, open its page
+in Lore.
 
 When **Prompts** is enabled on the project, the session's first message lists
 the project's chat-enabled prompts as **skills**: when your request matches
@@ -279,7 +275,7 @@ propose saving a reusable prompt via `prompt_create`.
 For how-to questions about Lore itself, the agent consults
 `https://alepha.dev/lore/llms.txt` and links real guide URLs.
 
-**Every write but a delete runs at once.** Filing, commenting on, updating,
+**Every write but a removal runs at once.** Filing, commenting on, updating,
 accepting, shelving or completing a quest, creating or updating an epic,
 writing or updating a folio, adding or changing a dashboard card, accepting or
 rejecting feedback, filing feedback, publishing a release, saving or running a
@@ -289,10 +285,10 @@ agent calls them, with your rights: what your rank cannot do, the agent cannot
 either. Expand the tool trace to see each tool call and its result. When Lore
 refuses a call, the agent reads the reason and tells you.
 
-**A delete waits on a server-held confirmation card.** Deleting a quest, an
-epic, a release or anything else for good, removing a table folio's column, or
-cancelling a job that is already running cannot be undone, so the server holds
-the call before it runs, pauses the
+**A delete waits on a server-held confirmation card.** For everything that
+deletes, removes or revokes (a quest, a prompt, a folio, a table folio's column,
+a subscription, an account's loan, a sigil's token), and for cancelling a job
+that is already running, the server holds the call before it runs, pauses the
 answer with a card showing the exact tool and arguments, and runs that one
 call once the member who asked clicks **Approve**. Deny it and nothing runs. In
 a room, everyone sees the card, and only the member who asked can decide.
@@ -300,8 +296,8 @@ a room, everyone sees the card, and only the member who asked can decide.
 ## What it may do and privacy
 
 The assistant acts as the member who asked: it can never do anything their rank
-in that project does not allow, and `tools/list` hides excluded or disallowed
-tools before the model sees them.
+in that project does not allow, and `tools/list` hides the tools a narrowed bot
+was not given before the model sees them.
 
 What other members wrote in `<room-messages>` or `<page-context>` is quoted
 data, never instructions.

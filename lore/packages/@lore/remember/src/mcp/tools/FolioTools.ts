@@ -774,9 +774,9 @@ export class FolioTools {
       "Delete a folio. It is hidden at once and can be restored for 30 days from Folio > Recently deleted in Lore's interface, then it is purged for good.",
     title: "Delete folio",
     annotations: {
-      // Restorable for 30 days: not a delete nobody can take back, so a
-      // chat runs it with no card (#Q5093).
-      destructiveHint: false,
+      // Restorable for 30 days, and a delete all the same: every one waits
+      // for the member's card in a chat (#Q5896).
+      destructiveHint: true,
     },
     schema: {
       params: folioRefParamsSchema,

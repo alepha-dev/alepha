@@ -227,16 +227,7 @@ export class WorkflowService {
     const key =
       (await keys.scopeOf(user).catch(() => undefined)) ??
       (await keys.current().catch(() => undefined));
-    if (!key) return;
-    if (
-      keys.isChatCallTo(key, [
-        "workflow_run",
-        "workflow_rerun",
-        "workflow_cancel",
-      ])
-    ) {
-      return;
-    }
+    if (!key || keys.isChatCall(key)) return;
     throw new ForbiddenError(
       "An agent job cannot start, re-run or cancel a workflow: a member does it",
     );

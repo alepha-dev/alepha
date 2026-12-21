@@ -10,8 +10,10 @@ import {
   machineIngressSchema,
   machineResourceSchema,
   machineUpgradeAllSchema,
+  type MintedMachine,
   mintedMachineSchema,
 } from "../../api/schemas/machineResourceSchema.ts";
+import { JobKeyService } from "../../api/services/JobKeyService.ts";
 import { projectParamsSchema } from "../schemas/projectParamsSchema.ts";
 import { ProjectTools } from "./ProjectTools.ts";
 
@@ -29,15 +31,25 @@ const machineParams = projectParamsSchema.extend({
  * through the action the page calls, so it answers the same `machine:*`
  * refusals.
  *
- * ⚠️ Every one of them is in `ChatToolPolicy.EXCLUDED`: a bot never
- * enrols, upgrades, reconfigures or deletes a machine.
+ * A chat bot calls them under its member's rights like any other tool
+ * (#Q5896); a delete, an unlend and an enrolment wait for the member's card.
  */
 export class MachineTools {
   protected readonly machines = $inject(ProjectMachineController);
   protected readonly projects = $inject(ProjectTools);
+  protected readonly jobKeys = $inject(JobKeyService);
 
   protected project(params: { project?: number; project_name?: string }) {
     return this.projects.resolveProjectId(params.project, params.project_name);
+  }
+
+  /**
+   * Hands a one-time enrolment token over before it is answered, so a chat's
+   * room never shows it (#Q5896).
+   */
+  protected async minted(answer: MintedMachine): Promise<MintedMachine> {
+    await this.jobKeys.answersCredential(answer.enrolmentToken);
+    return answer;
   }
 
   machine_list = $tool({
@@ -83,13 +95,15 @@ export class MachineTools {
       result: mintedMachineSchema,
     },
     handler: async ({ params }) =>
-      this.machines.createMachine({
-        params: { projectId: await this.project(params) },
-        body: {
-          slug: params.slug,
-          ...(params.label ? { label: params.label } : {}),
-        },
-      }),
+      this.minted(
+        await this.machines.createMachine({
+          params: { projectId: await this.project(params) },
+          body: {
+            slug: params.slug,
+            ...(params.label ? { label: params.label } : {}),
+          },
+        }),
+      ),
   });
 
   machine_enrol = $tool({
@@ -99,12 +113,14 @@ export class MachineTools {
     annotations: { readOnlyHint: false, destructiveHint: true },
     schema: { params: machineParams, result: mintedMachineSchema },
     handler: async ({ params }) =>
-      this.machines.reenrolMachine({
-        params: {
-          projectId: await this.project(params),
-          machine: params.machine,
-        },
-      }),
+      this.minted(
+        await this.machines.reenrolMachine({
+          params: {
+            projectId: await this.project(params),
+            machine: params.machine,
+          },
+        }),
+      ),
   });
 
   machine_update = $tool({
@@ -342,7 +358,7 @@ export class MachineTools {
     title: "Take a machine back or detach it",
     description:
       "Take a machine's loan back from a borrowing project, or detach a lent machine from its borrower (pass the borrower's own id as from). Needs machine:lend.",
-    annotations: { readOnlyHint: false, destructiveHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: true },
     schema: {
       params: machineParams.extend({
         from: z.integer().describe("The borrowing project, by id."),

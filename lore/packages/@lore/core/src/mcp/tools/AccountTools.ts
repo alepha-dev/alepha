@@ -171,7 +171,7 @@ export class AccountTools {
     title: "End an account's loan",
     description:
       "End a loan of an account, from its home project or from the borrower. Needs account:lend in either one.",
-    annotations: { readOnlyHint: false, destructiveHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: true },
     schema: {
       params: accountOtherProjectParamsSchema,
       result: accountOkSchema,

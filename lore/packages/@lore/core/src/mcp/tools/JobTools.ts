@@ -148,10 +148,11 @@ export class JobTools {
   job_poke = $tool({
     title: "Poke a running host job",
     description:
-      "Sends a message to a running agent job. Claude Code reads it after the tool call it is running, or at once when it sits waiting on a background task; Copilot CLI stops the tool call it is running, a hanging command included, and reads it at once. On Claude Code it does not unblock a command that hangs: job_cancel does. Claude Code and Copilot CLI jobs, on a host whose Bay reads messages for that agent. Without `message`, the Wake up preset. Refused under a job's own key: a job never drives a job.",
+      "Sends a message to a running agent job. Claude Code reads it after the tool call it is running, or at once when it sits waiting on a background task; Copilot CLI stops the tool call it is running, a hanging command included, and reads it at once. On Claude Code it does not unblock a command that hangs: job_cancel does. Claude Code and Copilot CLI jobs, on a host whose Bay reads messages for that agent. Without `message`, the Wake up preset. Refused under an agent job's own key: a job never drives a job.",
     schema: { params: jobPokeParamsSchema, result: jobGetResultSchema },
     handler: async ({ params }) => {
-      if (await this.keys.current()) {
+      const key = await this.keys.current();
+      if (key && !this.keys.isChatCall(key)) {
         throw new ForbiddenError(
           "An agent job cannot poke a job: a job never drives a job",
         );
@@ -193,7 +194,7 @@ export class JobTools {
   job_freeze = $tool({
     title: "Freeze a project's jobs",
     description:
-      "Freezes the project's jobs, to release or upgrade a host in peace: every queued job is cancelled (answers how many), and until job_unfreeze nothing starts a job but a member's own run (Run on a prompt, prompt_run, agent_run, a chat turn, Land now). Refused: every prompt trigger, the Lander's own landing runs, a job's chain. A running job finishes; quests are untouched. Needs prompt:manage. Refused under a job's own key.",
+      "Freezes the project's jobs, to release or upgrade a host in peace: every queued job is cancelled (answers how many), and until job_unfreeze nothing starts a job but a member's own run (Run on a prompt, prompt_run, agent_run, a chat turn, Land now). Refused: every prompt trigger, the Lander's own landing runs, a job's chain. A running job finishes; quests are untouched. Needs prompt:manage. Refused under an agent job's own key.",
     annotations: { readOnlyHint: false, idempotentHint: true },
     schema: { params: jobProjectParamsSchema, result: jobFreezeResultSchema },
     handler: async ({ params }) => this.setFrozen(params, true),
@@ -202,7 +203,7 @@ export class JobTools {
   job_unfreeze = $tool({
     title: "Unfreeze a project's jobs",
     description:
-      "Unfreezes the project's jobs: triggers and follow-ups start jobs again. Nothing cancelled by the freeze is replayed. Needs prompt:manage. Refused under a job's own key.",
+      "Unfreezes the project's jobs: triggers and follow-ups start jobs again. Nothing cancelled by the freeze is replayed. Needs prompt:manage. Refused under an agent job's own key.",
     annotations: { readOnlyHint: false, idempotentHint: true },
     schema: { params: jobProjectParamsSchema, result: jobFreezeResultSchema },
     handler: async ({ params }) => this.setFrozen(params, false),
@@ -212,7 +213,8 @@ export class JobTools {
     params: { project?: number; project_name?: string },
     frozen: boolean,
   ) {
-    if (await this.keys.current()) {
+    const key = await this.keys.current();
+    if (key && !this.keys.isChatCall(key)) {
       throw new ForbiddenError(
         "An agent job cannot freeze jobs: a job never drives a job",
       );

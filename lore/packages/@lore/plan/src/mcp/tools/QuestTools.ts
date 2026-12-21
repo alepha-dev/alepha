@@ -973,7 +973,8 @@ export class QuestTools {
     title: "Complete quest",
     annotations: {
       // Not a delete: destructiveHint is what holds a chat's call on a
-      // card, and only a delete nobody can take back carries it (#Q5093).
+      // card, and only a tool that deletes, removes or revokes carries it
+      // (#Q5896).
       destructiveHint: false,
       idempotentHint: true,
     },

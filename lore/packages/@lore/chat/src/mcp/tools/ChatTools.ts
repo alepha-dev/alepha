@@ -6,6 +6,7 @@ import { BadRequestError, NotFoundError } from "alepha/server";
 
 import { ChatMessageController } from "../../api/controllers/ChatMessageController.ts";
 import { ChatRoomController } from "../../api/controllers/ChatRoomController.ts";
+import { ChatCredentials } from "../../api/services/ChatCredentials.ts";
 
 /**
  * Chat from an agent (#E161, #Q3933): the rooms, a room's messages and a
@@ -18,6 +19,7 @@ import { ChatRoomController } from "../../api/controllers/ChatRoomController.ts"
  */
 export class ChatTools {
   protected readonly rooms = $inject(ChatRoomController);
+  protected readonly credentials = $inject(ChatCredentials);
   protected readonly messages = $inject(ChatMessageController);
   protected readonly projectTools = $inject(ProjectTools);
   protected readonly roster = $inject(ProjectRoster);
@@ -216,9 +218,11 @@ export class ChatTools {
     handler: async ({ params }) => {
       const target = await this.roomOrDirect(params, true);
       const { projectId, roomId } = target!;
+      // A bot never posts a credential a tool answered it (#Q5896).
+      const mask = await this.credentials.maskOfCall();
       const sent = await this.messages.sendChatMessage({
         params: { projectId, roomId },
-        body: { body: params.body },
+        body: { body: mask?.text(params.body) ?? params.body },
       });
       return { id: sent.id };
     },

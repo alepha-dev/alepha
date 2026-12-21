@@ -21,6 +21,7 @@ import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
 import { chatSessions } from "../entities/chatSessions.ts";
 import { ChatAudience } from "./ChatAudience.ts";
 import { ChatAudits } from "./ChatAudits.ts";
+import { ChatCredentials } from "./ChatCredentials.ts";
 import { ChatHostSessions } from "./ChatHostSessions.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
@@ -54,6 +55,7 @@ export class ChatPendingCallService implements ChatToolApprovalGate {
   protected readonly keys = $inject(JobKeyService);
   protected readonly audits = $inject(ChatAudits);
   protected readonly audience = $inject(ChatAudience);
+  protected readonly credentials = $inject(ChatCredentials);
   protected readonly live = $inject(ChatLive);
   protected readonly roster = $inject(ProjectRoster);
   protected readonly security = $inject(SecurityProvider);
@@ -174,6 +176,7 @@ export class ChatPendingCallService implements ChatToolApprovalGate {
       expiresAt,
     });
 
+    const mask = await this.credentials.maskOf(session.roomId);
     const updated = await this.messages.updateById(answer.id, {
       agentRun: {
         ...(answer.agentRun ?? {
@@ -185,7 +188,7 @@ export class ChatPendingCallService implements ChatToolApprovalGate {
         jobId: input.key.jobId,
         callId: pending.id,
         tool: input.tool,
-        input: input.args,
+        input: mask.value(input.args),
       },
     });
     await this.publish(room, updated);

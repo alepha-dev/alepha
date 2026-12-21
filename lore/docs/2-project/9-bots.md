@@ -148,8 +148,8 @@ of it.
 ## Choosing its tools
 
 **Tools** narrows which Lore MCP tools the bot is offered. Pick only the
-tools its playbook needs, or leave it empty to offer every tool permitted in
-chat (see [What it can do](/lore/docs/agents-assistant#what-it-can-do)).
+tools its playbook needs, or leave it empty to offer every tool
+(see [What it can do](/lore/docs/agents-assistant#what-it-can-do)).
 
 - The server enforces the list on both `tools/list` and `tools/call`: a tool
   outside the list is hidden from the model and refused if called.
