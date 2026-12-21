@@ -46,25 +46,25 @@ describe("alepha lint", () => {
     };
   };
 
-  it("should run oxlint first, then oxfmt, both with -c and --disable-nested-config", async () => {
+  it("should run oxlint first, then oxfmt, both with -c relative to the root and --disable-nested-config", async () => {
     const { fs, shell, cli, cmd } = createTestEnv();
 
     await cli.run(cmd.lint, { root: "/project" });
 
     const [lint, format] = shell.calls;
     const lintMatch = lint.command.match(
-      /oxlint.*-c "(\/project\/\.alepha-oxlint\.[^"]+\.json)".*--disable-nested-config/,
+      /oxlint.*-c "\.\/(\.alepha-oxlint\.[^"]+\.json)".*--disable-nested-config/,
     );
     const fmtMatch = format.command.match(
-      /oxfmt.*-c "(\/project\/\.alepha-oxfmt\.[^"]+\.json)".*--disable-nested-config/,
+      /oxfmt.*-c "\.\/(\.alepha-oxfmt\.[^"]+\.json)".*--disable-nested-config/,
     );
     expect(lintMatch).not.toBeNull();
     expect(fmtMatch).not.toBeNull();
 
     // Temp config files are cleaned up after running, and no project oxc files
     // are scaffolded.
-    expect(await fs.exists(lintMatch![1])).toBe(false);
-    expect(await fs.exists(fmtMatch![1])).toBe(false);
+    expect(await fs.exists(`/project/${lintMatch![1]}`)).toBe(false);
+    expect(await fs.exists(`/project/${fmtMatch![1]}`)).toBe(false);
     expect(fs.wasWritten("/project/.oxlintrc.json")).toBe(false);
     expect(fs.wasWritten("/project/.oxfmtrc.json")).toBe(false);
   });
@@ -108,7 +108,7 @@ describe("alepha lint", () => {
     const cmd = alepha.inject(LintCommand);
     const oxlint = alepha.inject(AlephaCliUtils).resolveBin("oxlint");
     shell.errors.set(
-      `node "${oxlint}" -c "/project/.alepha-oxlint.test.json" --disable-nested-config --fix --ignore-pattern node_modules`,
+      `node "${oxlint}" -c "./.alepha-oxlint.test.json" --disable-nested-config --fix --ignore-pattern node_modules`,
       "one unfixable finding",
     );
 
@@ -314,6 +314,55 @@ describe("alepha lint", () => {
         await expect(cli.run(cmd.lint, { root })).resolves.toBeUndefined();
       } finally {
         rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    /**
+     * macOS's `tmpdir()` is under `/var`, a symlink to `/private/var` (#Q5822):
+     * a root reached through a symlink still ignores `dist`. Reproduced on
+     * any OS with a symlink of our own.
+     */
+    it("ignores dist when the root is reached through a symlink", async () => {
+      const {
+        mkdirSync,
+        mkdtempSync,
+        readFileSync,
+        rmSync,
+        symlinkSync,
+        writeFileSync,
+      } = await import("node:fs");
+      const { tmpdir } = await import("node:os");
+      const { join } = await import("node:path");
+
+      const base = mkdtempSync(join(tmpdir(), "alepha-lint-link-"));
+      try {
+        const real = join(base, "real");
+        mkdirSync(join(real, "src"), { recursive: true });
+        mkdirSync(join(real, "dist"), { recursive: true });
+        writeFileSync(join(real, "tsconfig.json"), "{}");
+        writeFileSync(join(real, "src", "app.ts"), "export const a = 'x'\n");
+        writeFileSync(
+          join(real, "dist", "ignored.ts"),
+          "debugger;\nconst   x=1\n",
+        );
+        const root = join(base, "link");
+        symlinkSync(real, root, "dir");
+
+        const alepha = Alepha.create({ env: { LOG_LEVEL: "silent" } })
+          .with({ provide: FileSystemProvider, use: NodeFileSystemProvider })
+          .with({ provide: ShellProvider, use: NodeShellProvider });
+        const cli = alepha.inject(CliProvider);
+        const cmd = alepha.inject(LintCommand);
+
+        await expect(cli.run(cmd.lint, { root })).resolves.toBeUndefined();
+        expect(readFileSync(join(real, "src", "app.ts"), "utf8")).toBe(
+          'export const a = "x";\n',
+        );
+        expect(readFileSync(join(real, "dist", "ignored.ts"), "utf8")).toBe(
+          "debugger;\nconst   x=1\n",
+        );
+      } finally {
+        rmSync(base, { recursive: true, force: true });
       }
     });
   });

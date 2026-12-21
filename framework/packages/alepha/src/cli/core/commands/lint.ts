@@ -1,3 +1,5 @@
+import { basename } from "node:path";
+
 import { $inject } from "alepha";
 import { $command } from "alepha/command";
 import { $logger } from "alepha/logger";
@@ -55,11 +57,18 @@ export class LintCommand {
       // (`--with-node-modules`), while oxlint has no built-in exclusion at all
       // and honours only the ignore files it finds. With no `.gitignore` on
       // disk, `oxlint --fix` walks into the dependencies and *rewrites* them.
+      //
+      // The config is named relative to `root`, the commands' working
+      // directory (#Q5822): both tools anchor `ignorePatterns` to the config
+      // file's directory, and given an absolute path through a symlink
+      // (macOS's `/var` is `/private/var`) they compare it with the resolved
+      // paths of the files they walk, match nothing, and lint and format
+      // `dist`.
       let unfixed: unknown;
       try {
         await this.oxcConfig.withLintConfig(root, async (configPath) => {
           await run(
-            `node "${oxlint}" -c "${configPath}" --disable-nested-config --fix --ignore-pattern node_modules`,
+            `node "${oxlint}" -c "./${basename(configPath)}" --disable-nested-config --fix --ignore-pattern node_modules`,
             { root },
           );
         });
@@ -69,7 +78,7 @@ export class LintCommand {
 
       await this.oxcConfig.withFmtConfig(root, async (configPath) => {
         await run(
-          `node "${oxfmt}" -c "${configPath}" --disable-nested-config`,
+          `node "${oxfmt}" -c "./${basename(configPath)}" --disable-nested-config`,
           { root },
         );
       });
