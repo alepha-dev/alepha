@@ -24,6 +24,7 @@ import { $repository } from "alepha/orm";
 import { SecurityProvider, type UserAccountToken } from "alepha/security";
 
 import { prompts } from "../entities/prompts.ts";
+import { AgentJobProjectEvents } from "./AgentJobProjectEvents.ts";
 import { PromptRunService } from "./PromptRunService.ts";
 import { PromptService } from "./PromptService.ts";
 import { PromptTriggers } from "./PromptTriggers.ts";
@@ -61,6 +62,11 @@ import { PromptTriggers } from "./PromptTriggers.ts";
  * one.
  */
 export class ContextLimitContinuation {
+  /**
+   * The skip of a continuation pushed twice for one job.
+   */
+  protected static readonly ALREADY_STARTED = "Continuation already started";
+
   /**
    * Hard cap on automatic context-limit restarts per continuation chain.
    */
@@ -478,6 +484,23 @@ export class ContextLimitContinuation {
     }
     const key = PromptRunService.keyOf(previous.args);
     const outcome = await this.attemptContinue(previous, key);
+    // Queued and not started: the job is its chain's last attempt, and
+    // tells of its end now, as `AgentJobProjectEvents` held it (#Q5866).
+    // A duplicate push, its continuation already started, tells nothing.
+    if (
+      !outcome.jobId &&
+      outcome.skipped !== ContextLimitContinuation.ALREADY_STARTED
+    ) {
+      await this.alepha
+        .inject(AgentJobProjectEvents)
+        .chainEnded(this.alepha.inject(HostJobService).summary(previous))
+        .catch((error) =>
+          this.log.warn("A job's end could not be told", {
+            jobId: previous.id,
+            error,
+          }),
+        );
+    }
     if (!outcome.jobId && outcome.releaseQueue) {
       const triggers = this.alepha.inject(PromptTriggers);
       await triggers.dequeue.push(
@@ -560,7 +583,7 @@ export class ContextLimitContinuation {
           it.cause.parentJobId === previous.id,
       )
     ) {
-      return { skipped: "Continuation already started" };
+      return { skipped: ContextLimitContinuation.ALREADY_STARTED };
     }
     if (await this.runs.activeJob(previous.projectId, name, key)) {
       return {

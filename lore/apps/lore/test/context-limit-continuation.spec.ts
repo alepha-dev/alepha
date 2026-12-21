@@ -684,6 +684,84 @@ describe("a job that exits 0 unfinished", () => {
       ),
     ).toBe(true);
   });
+
+  const failedEvents = () =>
+    w.repos.events.findMany({
+      where: {
+        projectId: { eq: w.projectId },
+        name: { eq: "agent.job.failed" },
+      },
+    });
+
+  const startLoose = async () =>
+    jobOf(
+      (
+        await prompts.runPrompt.run(
+          {
+            params: { projectId: w.projectId, name: "work-loose-quests" },
+            body: {},
+          },
+          { user: w.owner },
+        )
+      ).jobId,
+    );
+
+  it("tells no failure while a continuation follows, and the chain's last attempt tells once (#Q5866)", async ({
+    expect,
+  }) => {
+    const project = await w.entities.projects.getOne({
+      where: { id: { eq: w.projectId } },
+    });
+    const quest = await createTestQuest(w.alepha, project);
+    let current = await startLoose();
+    for (
+      let attempt = 1;
+      attempt <= ContextLimitContinuation.MAX_UNFINISHED_ATTEMPTS;
+      attempt++
+    ) {
+      await sessionStarted(current.id);
+      await holds(quest.id, current.id);
+      expect((await exitZero(current.id)).status).toBe("failed");
+      await w.drain(["prompts.context-continue", "prompts.dequeue"]);
+      // Continued: not over, nothing said.
+      expect(await failedEvents()).toHaveLength(0);
+      current = (await continuationOf(current.id))!;
+      expect(current).toBeDefined();
+    }
+
+    // Past the cap: the last attempt tells, once.
+    await sessionStarted(current.id);
+    await holds(quest.id, current.id);
+    expect((await exitZero(current.id)).status).toBe("failed");
+    await w.drain(["prompts.context-continue", "prompts.dequeue"]);
+    const events = await failedEvents();
+    expect(events).toHaveLength(1);
+    expect(events[0]?.fields.job_id).toBe(current.id);
+    expect(String(events[0]?.fields.reason)).toMatch(/^unfinished:/);
+  });
+
+  it("tells the failure when its queued continuation does not start (#Q5866)", async ({
+    expect,
+  }) => {
+    const project = await w.entities.projects.getOne({
+      where: { id: { eq: w.projectId } },
+    });
+    const quest = await createTestQuest(w.alepha, project);
+    const first = await startLoose();
+    await sessionStarted(first.id);
+    await holds(quest.id, first.id);
+    expect((await exitZero(first.id)).status).toBe("failed");
+    expect(await failedEvents()).toHaveLength(0);
+    // Frozen before the continuation runs: it is skipped, the chain ends.
+    await w.entities.projects.updateById(w.projectId, {
+      jobsFrozenAt: "2026-12-21T12:00:00.000Z",
+    });
+    await w.drain(["prompts.context-continue", "prompts.dequeue"]);
+    expect(await continuationOf(first.id)).toBeUndefined();
+    const events = await failedEvents();
+    expect(events).toHaveLength(1);
+    expect(events[0]?.fields.job_id).toBe(first.id);
+  });
 });
 
 describe("a run its machine lost (#Q5216)", () => {

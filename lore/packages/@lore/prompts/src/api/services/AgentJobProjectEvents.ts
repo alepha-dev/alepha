@@ -85,6 +85,7 @@ export class AgentJobProjectEvents {
   protected readonly events = $inject(ProjectEvents);
   protected readonly registry = $inject(PromptRegistry);
   protected readonly agents = $inject(AgentJobs);
+  protected readonly continuations = $inject(ContextLimitContinuation);
   protected readonly projects = $repository(projects);
   protected readonly prompts = $repository(prompts);
   protected readonly log = $logger();
@@ -172,17 +173,32 @@ export class AgentJobProjectEvents {
       ) {
         return;
       }
-      // Reported whatever the capability: a failure is one either way. A
-      // cancel is somebody's choice, never an error.
-      if (job.status === "failed" || job.status === "timed_out") {
-        this.report(job);
-      }
-      // A job still running when Prompts was turned off finishes; its end
-      // tells nobody (#Q4314).
-      if (!(await this.agents.isOn(job.projectId))) return;
-      await this.raise(job);
+      // A run continued automatically is not over (#Q5866): its chain's
+      // last attempt tells, or `chainEnded` when the continuation does not
+      // start after all.
+      if (this.continuations.shouldSchedule(job)) return;
+      await this.chainEnded(job);
     },
   });
+
+  /**
+   * Tells of a job's end: its error, then its project event. Called for
+   * every agent job that ends with no automatic continuation queued, and by
+   * `ContextLimitContinuation` for one whose continuation was queued and
+   * then not started (a host offline, the cap, jobs frozen): that job is
+   * its chain's last attempt (#Q5866).
+   */
+  public async chainEnded(job: HostJobSummary): Promise<void> {
+    // Reported whatever the capability: a failure is one either way. A
+    // cancel is somebody's choice, never an error.
+    if (job.status === "failed" || job.status === "timed_out") {
+      this.report(job);
+    }
+    // A job still running when Prompts was turned off finishes; its end
+    // tells nobody (#Q4314).
+    if (!(await this.agents.isOn(job.projectId))) return;
+    await this.raise(job);
+  }
 
   /**
    * The error Errors shows for a failed or timed-out agent job (#Q4329).
