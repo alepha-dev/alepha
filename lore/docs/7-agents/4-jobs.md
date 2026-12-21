@@ -451,13 +451,16 @@ job accepted is looked for on its epic's `e/<n>`, or its own `q/<id>`.
    branch onto the latest default branch on the branch `lore/land`, runs the
    project's checks once on the whole stack, fixes what goes red, and
    fast-forwards the default branch once it is green. It deletes the branches
-   it landed.
+   whose quests all landed.
 4. **Landed.** The push to the default branch records each commit on the
    quest it names, and completes the landing quests and their epics.
 
-A branch too hard to land with the others (a conflict, or a red check whose
-fix is not plain) is **skipped**: the job leaves it out, comments on its
-quests and tags them `needs-answer`. It lands with a later run once it moves.
+Lore lands quest by quest. A quest whose commit is too hard to land with the
+others (a conflict, or a red check whose fix is not plain) is **dropped**, with
+the later commits of its branch that need it: the job comments on it and tags
+it `needs-answer`, and lands the rest of the branch. The branch is kept as it
+is until all of its quests landed, and the dropped quest lands with a later
+run once it is fixed. An epic stays **Landing** until its last quest lands.
 If the default branch itself fails the same check, the job files the fix as a
 quest and lands nothing: the branches stay landing until the next run.
 

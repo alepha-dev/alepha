@@ -261,7 +261,7 @@ export class PlanPrompts {
       name: "land",
       title: "Land",
       description:
-        "Land the project's batch of landing branches: stack them onto lore/land, skip the ones too hard to land, verify once, and fast-forward the base branch.",
+        "Land the project's batch of landing branches: stack their quests' commits onto lore/land, drop a quest too hard to land and land the rest of its branch, verify once, and fast-forward the base branch.",
       args: [],
       source: "write",
       permission: "quest:update",
