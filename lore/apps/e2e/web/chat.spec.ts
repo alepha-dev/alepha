@@ -550,7 +550,7 @@ test.describe("Chat", () => {
     const modeSwitch = page.getByTestId("project-mode-switch");
     const projectTab = modeSwitch.getByRole("link", { name: /^Project/ });
     const chatTab = modeSwitch.getByRole("link", { name: /^Chat/ });
-    const agentsTab = modeSwitch.getByRole("link", { name: /^Agents/ });
+    const agentsTab = modeSwitch.getByRole("link", { name: /^Bots/ });
     await expect(agentsTab).toBeVisible({ timeout: 15_000 });
 
     // Enter Chat: desktop `/chat` redirects into `/chat/general`.

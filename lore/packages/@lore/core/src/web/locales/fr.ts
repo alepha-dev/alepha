@@ -554,7 +554,7 @@ export default {
   "project.mode.switch": "Mode de la barre latérale",
   "project.mode.project": "Projet",
   "project.mode.chat": "Chat",
-  "project.mode.agents": "Agents",
+  "project.mode.agents": "Bots",
   "project.card.open": "$1, ouvrir la fiche du projet",
   "project.card.repository": "Dépôt",
   "project.card.members": "Membres",

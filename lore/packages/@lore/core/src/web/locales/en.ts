@@ -544,7 +544,7 @@ export default {
   "project.mode.switch": "Sidebar mode",
   "project.mode.project": "Project",
   "project.mode.chat": "Chat",
-  "project.mode.agents": "Agents",
+  "project.mode.agents": "Bots",
   "project.card.open": "$1, open the project card",
   "project.card.repository": "Repository",
   "project.card.members": "Members",

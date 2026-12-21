@@ -334,7 +334,7 @@ describe("the leaf crumb of a detail page", () => {
     );
   });
 
-  it("emits inert Chat and Agents section crumbs while keeping the project root linked (#Q5637)", async ({
+  it("emits inert Chat and Bots section crumbs while keeping the project root linked (#Q5637)", async ({
     expect,
   }) => {
     const { alepha } = await setup();
@@ -356,7 +356,7 @@ describe("the leaf crumb of a detail page", () => {
     });
     expect(trail.crumbs("projectAgentNew", {})).toEqual([
       { label: "Acme", href: "/project" },
-      { label: "Agents", href: undefined },
+      { label: "Bots", href: undefined },
       { label: "Lore" },
     ]);
 
@@ -370,7 +370,7 @@ describe("the leaf crumb of a detail page", () => {
       }),
     ).toEqual([
       { label: "Acme", href: "/project" },
-      { label: "Agents", href: undefined },
+      { label: "Bots", href: undefined },
       { label: "Check CI" },
     ]);
   });

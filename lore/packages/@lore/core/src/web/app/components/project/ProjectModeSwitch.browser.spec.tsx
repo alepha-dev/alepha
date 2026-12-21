@@ -352,14 +352,14 @@ describe("Project sidebar modes (#Q5577)", () => {
     expect(seg.getAttribute("data-tone")).toBe("neutral");
     expect(seg.getAttribute("data-variant")).toBe("ghost");
 
-    // French label for Project ("Projet"), Chat count in primary colour, Agents waiting dot.
+    // French label for Project ("Projet"), Chat count in primary colour, Bots waiting dot.
     const radios = Array.from(
       seg.querySelectorAll<HTMLElement>('[data-slot="segmented-item"]'),
     );
     expect(radios.map((r) => r.textContent)).toEqual([
       "Projet",
       "Chat@12",
-      "Agents",
+      "Bots",
     ]);
     const countEl = seg.querySelector('[data-slot="segmented-count"]');
     expect(countEl?.className).toContain("text-primary");
@@ -526,7 +526,7 @@ describe("Project sidebar modes (#Q5577)", () => {
       expect.arrayContaining([
         { label: "Dashboard", href: "/acme/dashboard", kind: "page" },
         { label: "Chat", href: "/acme/chat", kind: "page" },
-        { label: "Agents", href: "/acme/agents", kind: "page" },
+        { label: "Bots", href: "/acme/agents", kind: "page" },
       ]),
     );
   });
