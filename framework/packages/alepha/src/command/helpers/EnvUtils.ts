@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
 import { FileSystemProvider } from "alepha/system";
@@ -69,6 +71,60 @@ export class EnvUtils {
       "Created .env from .env.example. It is gitignored: put your local values there.",
     );
     return true;
+  }
+
+  /**
+   * Create the dev server's own environment, `node_modules/.alepha/.env`,
+   * when it is missing: a generated `APP_SECRET`, so a dev server never signs
+   * with the public built-in default. Returns whether it created the file.
+   *
+   * It lives with the dev server's other data (its SQLite database, its
+   * mails, its log), not in the project's `.env`: a generated development
+   * secret in a file that looks like the deployed one is the confusion
+   * `alepha init` avoids. Deleting `node_modules/.alepha` (or this file)
+   * gives the next `alepha dev` a new secret, so every session signed with
+   * the old one ends.
+   */
+  public async ensureDevEnvFile(root: string): Promise<boolean> {
+    const dir = this.fs.join(root, "node_modules", ".alepha");
+    const target = this.fs.join(dir, ".env");
+    if (await this.fs.exists(target)) {
+      return false;
+    }
+    await this.fs.mkdir(dir, { recursive: true });
+    await this.fs.writeFile(
+      target,
+      [
+        "# Written by `alepha dev`: this dev server's own values, used where",
+        "# neither the shell nor the project's .env sets one. Delete it to",
+        "# get a new APP_SECRET, which signs out every session.",
+        `APP_SECRET=${randomBytes(32).toString("hex")}`,
+        "",
+      ].join("\n"),
+      { mode: 0o600 },
+    );
+    this.log.info(
+      "Generated an APP_SECRET for this dev server in node_modules/.alepha/.env.",
+    );
+    return true;
+  }
+
+  /**
+   * Load `node_modules/.alepha/.env` into process.env, last: a variable the
+   * shell or the project's `.env` sets wins, and one they leave empty
+   * (`APP_SECRET=` from `.env.example`) counts as unset, as `SecretProvider`
+   * reads it.
+   */
+  public async loadDevEnv(root: string): Promise<void> {
+    const vars = await this.parseEnv(
+      this.fs.join(root, "node_modules", ".alepha"),
+      [".env"],
+    );
+    for (const [key, value] of Object.entries(vars)) {
+      if (!process.env[key]) {
+        process.env[key] = value;
+      }
+    }
   }
 
   /**

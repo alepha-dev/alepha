@@ -186,6 +186,7 @@ export class ViteDevServerProvider {
     // never reached and a fresh clone's first `alepha dev` hung with its port
     // unbound.
     await this.envUtils.ensureEnvFile(this.options.root);
+    await this.envUtils.ensureDevEnvFile(this.options.root);
 
     await this.createServer();
 
@@ -1055,6 +1056,8 @@ createHotContext("/@alepha/reload").on("alepha:reload", async () => {
     for (const [key, value] of Object.entries(env)) {
       process.env[key] ??= value;
     }
+    // The dev server's generated values (`APP_SECRET`) come last.
+    await this.envUtils.loadDevEnv(this.options.root);
 
     const port = this.server.config.server.port ?? 3000;
 
