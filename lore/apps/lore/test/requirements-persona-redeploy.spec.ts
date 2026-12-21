@@ -12,6 +12,7 @@ import {
   AppSecretService,
 } from "@lore/ship/api";
 import { appInstances, artifacts, deployments } from "@lore/ship/schemas";
+import { jobExecutionEntity } from "alepha/api/jobs";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 import { CronProvider } from "alepha/scheduler";
@@ -30,6 +31,7 @@ class Rows {
   public readonly loans = $repository(machineProjects);
   public readonly accounts = $repository(accounts);
   public readonly accountLoans = $repository(accountProjects);
+  public readonly executions = $repository(jobExecutionEntity);
 }
 
 /**
@@ -254,6 +256,14 @@ describe("redeploy on edit", () => {
     expect(redeploys.map((it) => it.log[0]?.text)).toEqual([
       "protection changed",
     ]);
+    // Its run is pushed, as a deploy from the Deploy tab is: nothing else
+    // picks a queued Cloudflare deployment up (#Q5865).
+    const runs = await rows().executions.findMany({
+      where: { jobName: { eq: "deploys.run" } },
+    });
+    expect(
+      runs.filter((it) => it.payload?.deploymentId === redeploys[0]?.id),
+    ).toHaveLength(1);
     // Its secret set carries the new credential when the run opens it.
     expect(
       (await ctx.alepha.inject(AppSecretService).open(copy.id))

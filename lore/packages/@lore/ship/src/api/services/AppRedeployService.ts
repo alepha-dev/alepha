@@ -4,7 +4,8 @@ import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 
 import { type AppInstance, appInstances } from "../entities/appInstances.ts";
-import { deployments } from "../entities/deployments.ts";
+import { type Deployment, deployments } from "../entities/deployments.ts";
+import { DeployJobs } from "../jobs/DeployJobs.ts";
 import { DeployService } from "./DeployService.ts";
 
 /**
@@ -112,12 +113,13 @@ export class AppRedeployService {
       return false;
     }
     try {
-      await this.redeployer().redeploy({
+      const row = await this.redeployer().redeploy({
         projectId: instance.projectId,
         instanceId: instance.id,
         reason: instance.redeployReason || "environment changed",
       });
       await this.settle(instance);
+      await this.dispatch(row);
       return true;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -150,7 +152,33 @@ export class AppRedeployService {
       createdBy,
     });
     await this.settle(instance);
+    await this.dispatch(row);
     return row;
+  }
+
+  /**
+   * Push the run of a deployment Lore itself runs (#Q5865): a Cloudflare
+   * deploy, as `DeployController.startDeploy` pushes it. A deploy to a Bay
+   * machine rides on its command (`commandId`) and needs none; without this
+   * push a Cloudflare redeploy sat `queued` until the sweep failed it.
+   */
+  protected async dispatch(row: Deployment): Promise<void> {
+    if (row.commandId || row.status !== "queued") return;
+    try {
+      await this.alepha
+        .inject(DeployJobs)
+        .runDeploy.push(
+          { deploymentId: row.id, stage: "deploy" },
+          { key: DeployJobs.key(row.id) },
+        );
+    } catch (error) {
+      // Queued all the same: the copy is not blocked, and the sweep fails
+      // the row if no run ever takes it.
+      this.log.warn("A redeploy's run could not be pushed", {
+        deploymentId: row.id,
+        error,
+      });
+    }
   }
 
   /**
