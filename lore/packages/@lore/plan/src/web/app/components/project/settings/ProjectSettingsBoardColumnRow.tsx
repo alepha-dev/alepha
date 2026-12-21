@@ -70,7 +70,7 @@ const ProjectSettingsBoardColumnRow = (
       data-column-name={props.name}
       style={{ ...item.style, opacity: isDragging ? 0.5 : undefined }}
       className={cn(
-        "border-border bg-muted/30 flex items-center gap-2 rounded-md border px-2 py-1.5",
+        "border-border bg-muted/30 flex items-center gap-2 rounded-md border px-2 py-1.5 max-sm:flex-wrap",
         (isOver || props.picked) && "border-primary",
       )}
     >
@@ -119,53 +119,57 @@ const ProjectSettingsBoardColumnRow = (
           }
         }}
         placeholder={tr("project.settings.kanban.columns.placeholder")}
-        className="h-8 flex-1 text-sm"
+        className="h-8 min-w-0 flex-1 text-sm"
       />
-      <Control
-        input={statusForm.input.status}
-        label=""
-        disabled={props.disabled}
-        inputProps={{
-          "data-testid": "kanban-column-status",
-          "aria-label": tr("project.settings.kanban.columns.status"),
-        }}
-        triggerClassName="h-8 text-xs"
-        items={[
-          {
-            value: "draft",
-            label: tr("project.settings.kanban.columns.status.draft"),
-          },
-          {
-            value: "todo",
-            label: tr("project.settings.kanban.columns.status.todo"),
-          },
-          {
-            value: "in_progress",
-            label: tr("project.settings.kanban.columns.status.inProgress"),
-          },
-          {
-            value: "completed",
-            label: tr("project.settings.kanban.columns.status.completed"),
-          },
-        ]}
-      />
-      <Input
-        type="number"
-        min={1}
-        max={999}
-        value={props.wipLimit ?? ""}
-        disabled={props.disabled}
-        data-testid="kanban-column-wip"
-        aria-label={tr("project.settings.kanban.columns.wip")}
-        placeholder={tr("project.settings.kanban.columns.wip.none")}
-        className="h-8 w-20 text-xs"
-        onChange={(e) => {
-          const raw = Number(e.currentTarget.value);
-          props.onSettings({
-            wipLimit: Number.isFinite(raw) && raw > 0 ? raw : undefined,
-          });
-        }}
-      />
+      {/* On a phone the name keeps the first line, with the delete button; the
+          status and the limit take the second (#Q5903). */}
+      <div className="flex shrink-0 items-center gap-2 max-sm:order-last max-sm:w-full">
+        <Control
+          input={statusForm.input.status}
+          label=""
+          disabled={props.disabled}
+          inputProps={{
+            "data-testid": "kanban-column-status",
+            "aria-label": tr("project.settings.kanban.columns.status"),
+          }}
+          triggerClassName="h-8 text-xs"
+          items={[
+            {
+              value: "draft",
+              label: tr("project.settings.kanban.columns.status.draft"),
+            },
+            {
+              value: "todo",
+              label: tr("project.settings.kanban.columns.status.todo"),
+            },
+            {
+              value: "in_progress",
+              label: tr("project.settings.kanban.columns.status.inProgress"),
+            },
+            {
+              value: "completed",
+              label: tr("project.settings.kanban.columns.status.completed"),
+            },
+          ]}
+        />
+        <Input
+          type="number"
+          min={1}
+          max={999}
+          value={props.wipLimit ?? ""}
+          disabled={props.disabled}
+          data-testid="kanban-column-wip"
+          aria-label={tr("project.settings.kanban.columns.wip")}
+          placeholder={tr("project.settings.kanban.columns.wip.none")}
+          className="h-8 w-32 text-xs max-sm:w-auto max-sm:min-w-0 max-sm:flex-1"
+          onChange={(e) => {
+            const raw = Number(e.currentTarget.value);
+            props.onSettings({
+              wipLimit: Number.isFinite(raw) && raw > 0 ? raw : undefined,
+            });
+          }}
+        />
+      </div>
       <Button
         variant="minimal"
         size="sm"
