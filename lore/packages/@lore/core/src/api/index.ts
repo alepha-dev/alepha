@@ -135,7 +135,7 @@ import { DashboardCardService } from "./services/DashboardCardService.ts";
 import { DashboardMetricRegistry } from "./services/DashboardMetricRegistry.ts";
 import { DashboardScopeService } from "./services/DashboardScopeService.ts";
 import { DashboardSlotRegistry } from "./services/DashboardSlotRegistry.ts";
-import { DeliveryChangeRegistry } from "./services/DeliveryChangeRegistry.ts";
+import { ErrorForwardRegistry } from "./services/ErrorForwardRegistry.ts";
 import { ExportSourceRegistry } from "./services/ExportSourceRegistry.ts";
 import { ForgeGitBranchChecker } from "./services/ForgeGitBranchChecker.ts";
 import { ForgePushWebhookService } from "./services/ForgePushWebhookService.ts";
@@ -228,6 +228,7 @@ import { QualityService } from "./services/QualityService.ts";
 import { QualityTrendMetric } from "./services/QualityTrendMetric.ts";
 import { QuestStatusPort } from "./services/QuestStatusPort.ts";
 import { QuestTagRegistry } from "./services/QuestTagRegistry.ts";
+import { ReportsPages } from "./services/ReportsPages.ts";
 import { ReportsPeriods } from "./services/ReportsPeriods.ts";
 import { ReportsSummaryRegistry } from "./services/ReportsSummaryRegistry.ts";
 import { ReportStatistics } from "./services/ReportStatistics.ts";
@@ -411,7 +412,7 @@ export const LoreCoreApi = $module({
     LoreNotificationPreferences,
     NotificationPreferenceController,
     ActivityChannel,
-    DeliveryChangeRegistry,
+    ErrorForwardRegistry,
     // Which deployed copy runs a quest's commits (#E154): Plan registers the
     // recorded commits, Ship the reads.
     LiveQuestRegistry,
@@ -614,6 +615,7 @@ export const LoreCoreApi = $module({
     QualityController,
     QualityReportsController,
     ProjectReportRegistry,
+    ReportsPages,
     ReportsPeriods,
     ReportStatistics,
     ReportsSummaryController,
@@ -937,9 +939,8 @@ export {
 } from "./services/ActivityChannel.ts";
 export {
   type ProjectErrorForward,
-  type DeliveryChange,
-  DeliveryChangeRegistry,
-} from "./services/DeliveryChangeRegistry.ts";
+  ErrorForwardRegistry,
+} from "./services/ErrorForwardRegistry.ts";
 export {
   type ChannelRoom,
   type ChannelRoomProvider,
@@ -1078,6 +1079,7 @@ export {
   type ReportsGrain,
   ReportStatistics,
 } from "./services/ReportStatistics.ts";
+export { ReportsPages } from "./services/ReportsPages.ts";
 export {
   type ReportsDayCount,
   type ReportsFold,

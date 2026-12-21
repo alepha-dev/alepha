@@ -1,112 +1,80 @@
 import { type Infer, z } from "alepha";
 
+import {
+  reportsFigureSchema,
+  reportsPeriodSchema,
+  reportsPointSchema,
+} from "./reportsFigureSchema.ts";
+
 /**
- * The Reports Delivery tab (#Q3008): DORA's four keys, then what ran.
+ * ⚠️ `name` and `message` come from whoever sent the error: plain text, always.
+ */
+const error = z.object({
+  id: z.integer(),
+  name: z.string(),
+  message: z.string(),
+  count: z.number(),
+  /**
+   * `quest` has one still at work on it, `fixed` one that is done. `resolved`
+   * was closed by a member, with no quest.
+   */
+  state: z.enum(["open", "quest", "fixed", "resolved"]),
+});
+
+/**
+ * The Reports Delivery tab (#Q5978): what was deployed, and what broke.
  */
 export const reportsDeliverySchema = z.object({
+  period: reportsPeriodSchema,
   /**
-   * Deploys per week over the period, succeeded ones.
+   * The deploys that ended, either way.
    */
-  deploysPerWeek: z.number(),
-  /**
-   * From a quest's completion to the first successful deploy carrying it.
-   * `unmatched` quests name no release tag or commit a deploy ran.
-   */
-  lead: z.object({
-    measured: z.integer(),
-    unmatched: z.integer(),
-    medianHours: z.number(),
-    p85Hours: z.number(),
-  }),
-  /**
-   * Failed deploys and rollbacks, over all finished deploys, as a percentage.
-   */
-  changeFailureRate: z.number(),
+  deploys: reportsFigureSchema,
   failed: z.integer(),
-  rollbacks: z.integer(),
-  /**
-   * Incident start to incident end, over the incidents closed in the period.
-   */
-  restore: z.object({
-    incidents: z.integer(),
-    medianMinutes: z.number(),
-    p85Minutes: z.number(),
+  results: z.object({
+    succeeded: z.array(reportsPointSchema),
+    failed: z.array(reportsPointSchema),
   }),
   /**
-   * Per app and environment, busiest first.
+   * The errors seen for the first time.
    */
+  opened: reportsFigureSchema,
+  /**
+   * The errors whose quest was completed, on that day.
+   */
+  fixed: reportsFigureSchema,
+  /**
+   * Minutes from an error's first report to its quest's completion, the
+   * median.
+   */
+  toFix: reportsFigureSchema,
+  /**
+   * The open errors as they stand, whatever the period.
+   */
+  open: z.object({
+    count: z.integer(),
+    since: z.string().optional(),
+  }),
   apps: z.array(
     z.object({
-      app: z.string(),
-      env: z.string(),
-      succeeded: z.integer(),
+      app: z.text(),
+      deploys: z.integer(),
       failed: z.integer(),
-      rollbacks: z.integer(),
-      medianDurationMinutes: z.number(),
+      /**
+       * Minutes from start to end, the median.
+       */
+      minutes: z.number().optional(),
     }),
   ),
-  /**
-   * Per grain: deploys, how many succeeded, and how long they took.
-   */
-  timeline: z.array(
-    z.object({
-      date: z.string(),
-      succeeded: z.integer(),
-      failed: z.integer(),
-      successRate: z.number(),
-      medianDurationMinutes: z.number(),
-    }),
-  ),
-  /**
-   * Errors, error occurrences and uptime (#Q3009).
-   */
-  reliability: z.object({
+  errors: z.object({
     /**
-     * Per grain: new errors, resolved ones, and how many stood open at its
-     * end. A resolved error sits on the day it was last seen: nothing records
-     * when it was resolved.
+     * The open ones, most reported first.
      */
-    projectErrors: z.array(
-      z.object({
-        date: z.string(),
-        opened: z.integer(),
-        resolved: z.integer(),
-        open: z.integer(),
-      }),
-    ),
-    topErrors: z.array(
-      z.object({
-        name: z.string(),
-        origin: z.string(),
-        count: z.integer(),
-        status: z.string(),
-      }),
-    ),
+    open: z.array(error),
     /**
-     * Errors forwarded to a quest, and from first seen to that quest done.
+     * The ones reported in the period, whatever became of them.
      */
-    forwarded: z.object({
-      total: z.integer(),
-      fixed: z.integer(),
-      medianFixHours: z.number(),
-      p85FixHours: z.number(),
-    }),
-    errors: z.array(z.object({ date: z.string(), count: z.number() })),
-    /**
-     * The grains holding a successful deploy.
-     */
-    deployMarkers: z.array(z.string()),
-    monitors: z.array(
-      z.object({
-        name: z.string(),
-        /**
-         * Absent with no probe in the period.
-         */
-        uptime: z.number().optional(),
-        incidents: z.integer(),
-        mttrMinutes: z.number(),
-      }),
-    ),
+    seen: z.array(error),
   }),
 });
 

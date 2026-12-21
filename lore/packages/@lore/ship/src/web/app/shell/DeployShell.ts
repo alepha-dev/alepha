@@ -27,6 +27,7 @@ import { useDashboardApps } from "../components/project/apps/useDashboardApps.ts
 import { useReleaseArtifacts } from "../components/project/artifacts/useReleaseArtifacts.ts";
 import { useQuestErrorsRow } from "../components/project/quests/useQuestErrorsRow.tsx";
 import { useQuestLiveRow } from "../components/project/quests/useQuestLiveRow.tsx";
+import { useReportErrorTypeOptions } from "../components/project/reports/useReportErrorTypeOptions.ts";
 
 /**
  * Deploy's part of the project shell, registered on core's
@@ -319,7 +320,17 @@ export class DeployShell {
       labelKey: "project.reports.nav.delivery",
       order: 9.8,
       needs: "ship",
-      filters: ["period", "grain"],
+      requires: "error:read",
+      filters: ["period", "compare", "type"],
+      shown: ["type"],
+    });
+    this.reports.registerFilter({
+      key: "type",
+      labelKey: "reports.filter.type",
+      emptyKey: "reports.filter.type.all",
+      icon: Bug,
+      needs: "ship",
+      useOptions: useReportErrorTypeOptions,
     });
   }
 }

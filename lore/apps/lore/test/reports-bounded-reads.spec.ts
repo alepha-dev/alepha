@@ -5,7 +5,7 @@ import { epics, quests, releases } from "@lore/plan/schemas";
 import { KnowledgeReportsController } from "@lore/remember/api";
 import { folioRevisions, folios } from "@lore/remember/schemas";
 import { DeliveryReportsController } from "@lore/ship/api";
-import { appInstances, artifacts, deployments } from "@lore/ship/schemas";
+import { appInstances, deployments } from "@lore/ship/schemas";
 import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { AlephaApiUsers, users } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -25,7 +25,6 @@ class Repos {
   revisions = $repository(folioRevisions);
   links = $repository(folioLinks);
   instances = $repository(appInstances);
-  artifacts = $repository(artifacts);
   deployments = $repository(deployments);
 }
 
@@ -33,7 +32,7 @@ class Repos {
  * Regression guard for #Q5489: Backlog, Flow, Planning, Knowledge, and
  * Delivery reports must stay under `db.unbounded-read` (1,000 rows per
  * statement) even when a project holds >1,000 quests, links, revisions,
- * artifacts, and deployments.
+ * and deployments.
  */
 describe("reports bounded reads (>1,000 rows, #Q5489)", () => {
   const ROWS = 1050;
@@ -140,26 +139,11 @@ describe("reports bounded reads (>1,000 rows, #Q5489)", () => {
     );
     await insertInChunks(questRows, (batch) => repos.quests.createMany(batch));
 
-    const artifactRows = Array.from({ length: ROWS }, (_, i) => ({
-      projectId,
-      app: "web",
-      tag: `v-${i}`,
-      runtime: "bun",
-      format: "archive",
-      sha256: String(i).padStart(64, "0"),
-      commitSha: String(i).padStart(40, "a"),
-    }));
-    await insertInChunks(artifactRows, (batch) =>
-      repos.artifacts.createMany(batch),
-    );
-
     const deploymentRows = Array.from({ length: ROWS }, (_, i) => ({
       projectId,
       instanceId: instance.id,
       app: "web",
-      // Deploy v0 -> v1 -> v0 on the first three runs so rollback detection
-      // across paged rows is exercised too.
-      tag: i === 2 ? "v-0" : `v-${i}`,
+      tag: `v-${i}`,
       sha256: String(i).padStart(64, "0"),
       status: "succeeded" as const,
       createdAt: `2026-06-${String(1 + Math.floor(i / 60)).padStart(2, "0")}T00:${String(i % 60).padStart(2, "0")}:00.000Z`,
@@ -216,9 +200,8 @@ describe("reports bounded reads (>1,000 rows, #Q5489)", () => {
         { user: owner },
       )
     ).data;
-    expect(delivery.apps[0]?.succeeded).toBe(ROWS);
-    expect(delivery.rollbacks).toBeGreaterThanOrEqual(1);
-    expect(delivery.lead.unmatched).toBe(ROWS);
+    expect(delivery.deploys.value).toBe(ROWS);
+    expect(delivery.apps[0]?.deploys).toBe(ROWS);
     violations.expectNone("db.unbounded-read");
   }, 60_000);
 

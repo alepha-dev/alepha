@@ -88,7 +88,6 @@ import { ProjectDeliveryReportService } from "./services/ProjectDeliveryReportSe
 import { ProjectErrorQuestHandBack } from "./services/ProjectErrorQuestHandBack.ts";
 import { ProjectErrorRuleService } from "./services/ProjectErrorRuleService.ts";
 import { ProjectErrorThread } from "./services/ProjectErrorThread.ts";
-import { ProjectReliabilityReportService } from "./services/ProjectReliabilityReportService.ts";
 import { RecentDeploymentsMetric } from "./services/RecentDeploymentsMetric.ts";
 import { RegistryCredentialService } from "./services/RegistryCredentialService.ts";
 import { RollbackService } from "./services/RollbackService.ts";
@@ -286,7 +285,6 @@ export const LoreShipApi = $module({
     // `HostJobService`).
     DeliveryReportsController,
     ProjectDeliveryReportService,
-    ProjectReliabilityReportService,
     ArtifactController,
     AppController,
     AppSecretController,

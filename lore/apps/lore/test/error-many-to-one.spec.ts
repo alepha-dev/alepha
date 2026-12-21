@@ -1,5 +1,5 @@
 import {
-  DeliveryChangeRegistry,
+  ErrorForwardRegistry,
   ProjectController,
   ResourceRegistry,
 } from "@lore/core/api";
@@ -82,7 +82,7 @@ const setup = async () => {
     thread: alepha.inject(ProjectErrorThreadController),
     quests: alepha.inject(QuestController),
     resources: alepha.inject(ResourceRegistry),
-    delivery: alepha.inject(DeliveryChangeRegistry),
+    delivery: alepha.inject(ErrorForwardRegistry),
     fileError,
   };
 };

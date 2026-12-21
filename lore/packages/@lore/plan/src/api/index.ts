@@ -66,7 +66,6 @@ import { ProjectFeedbackReportService } from "./services/ProjectFeedbackReportSe
 import { ProjectFlowReportService } from "./services/ProjectFlowReportService.ts";
 import { ProjectReleasesReportService } from "./services/ProjectReleasesReportService.ts";
 import { ProjectReportsService } from "./services/ProjectReportsService.ts";
-import { ProjectTeamReportService } from "./services/ProjectTeamReportService.ts";
 import { QuestAgentService } from "./services/QuestAgentService.ts";
 import { QuestAttachmentService } from "./services/QuestAttachmentService.ts";
 import { QuestBreakdownMetric } from "./services/QuestBreakdownMetric.ts";
@@ -107,7 +106,7 @@ import { WorkAttentionSources } from "./services/WorkAttentionSources.ts";
 import { WorkBuckets } from "./services/WorkBuckets.ts";
 import { WorkDashboard } from "./services/WorkDashboard.ts";
 import { WorkDashboardMetrics } from "./services/WorkDashboardMetrics.ts";
-import { WorkDeliveryChanges } from "./services/WorkDeliveryChanges.ts";
+import { WorkErrorForwards } from "./services/WorkErrorForwards.ts";
 import { WorkFileAccess } from "./services/WorkFileAccess.ts";
 import { WorkFlowDashboardMetrics } from "./services/WorkFlowDashboardMetrics.ts";
 import { WorkPlanDashboardMetrics } from "./services/WorkPlanDashboardMetrics.ts";
@@ -303,11 +302,10 @@ export const LorePlanApi = $module({
     FeedbackPageName,
     ProjectReleasesReportService,
     ProjectFeedbackReportService,
-    ProjectTeamReportService,
     QuestFlowHistory,
     QuestFlowService,
     QuestHoldTime,
-    WorkDeliveryChanges,
+    WorkErrorForwards,
     // The commits recorded on each quest, for live quests (#E154).
     PlanLiveQuestCommits,
     PlanLiveQuests,

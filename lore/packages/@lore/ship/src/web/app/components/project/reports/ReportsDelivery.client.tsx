@@ -1,224 +1,213 @@
+import type {
+  ReportsDelivery as ReportsDeliveryData,
+  ReportsUrl,
+} from "@lore/core/schemas";
 import {
-  type ChartConfig,
-  ChartContainer,
-  ChartLegend,
-  ChartLegendContent,
-  ChartTooltip,
-  ChartTooltipContent,
-} from "@alepha/ui/chart";
-import type { ReportsDelivery as ReportsDeliveryData } from "@lore/core/schemas";
-import { ReportsKpiRow, ReportsSection } from "@lore/core/web";
+  ReportsFigureTile,
+  ReportsGrid,
+  ReportsRanking,
+  ReportsRows,
+  ReportsSeriesTile,
+  ReportsSwitch,
+  ReportsTile,
+  useReportsFormat,
+} from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Line,
-  LineChart,
-  XAxis,
-  YAxis,
-} from "recharts";
-
-import ReportsReliability from "./ReportsReliability.client.tsx";
+  Bug,
+  ChartColumn,
+  CircleDot,
+  PanelTop,
+  Rocket,
+  Wrench,
+} from "lucide-react";
+import { useState } from "react";
 
 export interface ReportsDeliveryProps {
   delivery: ReportsDeliveryData;
+  url: ReportsUrl;
 }
 
 /**
- * Reports "Delivery" tab (#Q3008): DORA's four keys, then what ran.
+ * Reports "Delivery" tab (#Q5978): what was deployed, what broke, and how long
+ * it stayed broken.
+ *
+ * ⚠️ An error's name and message come from whoever sent it: plain text, always.
  */
 const ReportsDelivery = (props: ReportsDeliveryProps) => {
   const { tr } = useI18n();
-  const { delivery } = props;
+  const format = useReportsFormat();
+  const [shown, setShown] =
+    useState<keyof ReportsDeliveryData["errors"]>("open");
+  const { delivery: report } = props;
 
-  const hours = (value: number) =>
-    value >= 48 ? `${Math.round(value / 24)}d` : `${Math.round(value)}h`;
-  const minutes = (value: number) =>
-    value >= 120 ? `${Math.round(value / 60)}h` : `${Math.round(value)}m`;
-
-  const deployConfig = {
-    succeeded: {
-      label: tr("reports.delivery.series.succeeded"),
-      color: "var(--chart-1)",
-    },
-    failed: {
-      label: tr("reports.delivery.series.failed"),
-      color: "var(--danger)",
-    },
-  } satisfies ChartConfig;
-  const durationConfig = {
-    medianDurationMinutes: {
-      label: tr("reports.delivery.series.duration"),
-      color: "var(--chart-2)",
-    },
-  } satisfies ChartConfig;
+  const count = (value?: number) => format.count(value);
+  const errors = report.errors[shown];
 
   return (
-    <>
-      <ReportsKpiRow
-        kpis={[
+    <ReportsGrid>
+      <ReportsFigureTile
+        icon={Rocket}
+        title={tr("reports.delivery.deploys")}
+        figure={report.deploys}
+        format={count}
+        footer={
+          report.failed
+            ? tr("reports.delivery.failedCount", {
+                args: [count(report.failed)],
+              })
+            : tr("reports.delivery.failedCount.none")
+        }
+      />
+      <ReportsFigureTile
+        icon={Bug}
+        title={tr("reports.delivery.opened")}
+        figure={report.opened}
+        format={count}
+        footer={format.countFooter(report.opened, report.period.days)}
+      />
+      <ReportsFigureTile
+        icon={Wrench}
+        title={tr("reports.delivery.toFix")}
+        figure={report.toFix}
+        format={(value) => format.duration(value)}
+        footer={tr("reports.delivery.toFix.footer", {
+          args: [count(report.fixed.value)],
+        })}
+      />
+      <ReportsFigureTile
+        icon={CircleDot}
+        title={tr("reports.delivery.open")}
+        figure={{ value: report.open.count }}
+        format={count}
+        footer={
+          report.open.since
+            ? tr("reports.delivery.open.since", {
+                args: [format.date(report.open.since)],
+              })
+            : undefined
+        }
+      />
+      <ReportsSeriesTile
+        icon={ChartColumn}
+        title={tr("reports.delivery.deploys")}
+        period={report.period}
+        kind="stacked"
+        series={[
           {
-            label: tr("reports.delivery.kpi.frequency"),
-            definition: tr("reports.delivery.kpi.frequency.definition"),
-            value: Math.round(delivery.deploysPerWeek * 10) / 10,
+            key: "succeeded",
+            label: tr("reports.delivery.succeeded"),
+            color: "first",
+            points: report.results.succeeded,
           },
           {
-            label: tr("reports.delivery.kpi.lead"),
-            definition: tr("reports.delivery.kpi.lead.definition"),
-            value: delivery.lead.measured
-              ? hours(delivery.lead.medianHours)
-              : "-",
-            hint: tr("reports.delivery.kpi.leadHint", {
-              args: [
-                hours(delivery.lead.p85Hours),
-                String(delivery.lead.unmatched),
-              ],
-            }),
-          },
-          {
-            label: tr("reports.delivery.kpi.failure"),
-            definition: tr("reports.delivery.kpi.failure.definition"),
-            value: `${Math.round(delivery.changeFailureRate)}%`,
-            hint: tr("reports.delivery.kpi.failureHint", {
-              args: [String(delivery.failed), String(delivery.rollbacks)],
-            }),
-          },
-          {
-            label: tr("reports.delivery.kpi.restore"),
-            definition: tr("reports.delivery.kpi.restore.definition"),
-            value: delivery.restore.incidents
-              ? minutes(delivery.restore.medianMinutes)
-              : "-",
-            hint: tr("reports.delivery.kpi.restoreHint", {
-              args: [
-                minutes(delivery.restore.p85Minutes),
-                String(delivery.restore.incidents),
-              ],
-            }),
+            key: "failed",
+            label: tr("reports.delivery.failed"),
+            color: "danger",
+            points: report.results.failed,
           },
         ]}
       />
-
-      <ReportsSection
-        title={tr("reports.delivery.deploys.title")}
-        definition={tr("reports.delivery.deploys.definition")}
-        csv={{ filename: "deploys", rows: delivery.timeline }}
+      <ReportsSeriesTile
+        icon={ChartColumn}
+        title={tr("reports.delivery.openedAndFixed")}
+        period={report.period}
+        series={[
+          {
+            key: "opened",
+            label: tr("reports.delivery.series.opened"),
+            color: "first",
+            points: report.opened.series ?? [],
+          },
+          {
+            key: "fixed",
+            label: tr("reports.delivery.series.fixed"),
+            color: "second",
+            points: report.fixed.series ?? [],
+          },
+        ]}
+        before={report.opened.before}
+      />
+      <ReportsTile
+        icon={PanelTop}
+        title={tr("reports.delivery.byApp")}
+        size="half"
+        csv={report.apps.map((row) => ({
+          app: row.app,
+          deploys: row.deploys,
+          failed: row.failed,
+          medianSeconds:
+            row.minutes === undefined ? "" : Math.round(row.minutes * 60),
+        }))}
       >
-        <ChartContainer
-          config={deployConfig}
-          className="aspect-auto h-[220px] w-full"
-        >
-          <BarChart data={delivery.timeline}>
-            <CartesianGrid vertical={false} />
-            <XAxis
-              dataKey="date"
-              tickLine={false}
-              axisLine={false}
-              tickMargin={8}
-            />
-            <YAxis
-              tickLine={false}
-              axisLine={false}
-              width={32}
-              allowDecimals={false}
-            />
-            <ChartTooltip content={<ChartTooltipContent />} />
-            <ChartLegend content={<ChartLegendContent />} />
-            <Bar
-              dataKey="succeeded"
-              stackId="run"
-              fill="var(--color-succeeded)"
-            />
-            <Bar dataKey="failed" stackId="run" fill="var(--color-failed)" />
-          </BarChart>
-        </ChartContainer>
-      </ReportsSection>
-
-      <ReportsSection
-        title={tr("reports.delivery.duration.title")}
-        definition={tr("reports.delivery.duration.definition")}
+        <ReportsRanking
+          columns={[
+            { label: tr("reports.delivery.deploys") },
+            { label: tr("reports.delivery.failed") },
+            { label: tr("reports.column.median") },
+          ]}
+          rows={report.apps.map((row) => ({
+            key: row.app,
+            label: row.app,
+            weight: row.deploys,
+            values: [
+              count(row.deploys),
+              row.failed ? count(row.failed) : format.none,
+              format.seconds(row.minutes),
+            ],
+            link: { route: "projectApps" },
+          }))}
+        />
+      </ReportsTile>
+      <ReportsTile
+        icon={Bug}
+        title={tr("reports.delivery.errors")}
+        size="half"
+        csv={errors.map((row) => ({
+          error: row.id,
+          name: row.name,
+          message: row.message,
+          times: row.count,
+          state: row.state,
+        }))}
+        control={
+          <ReportsSwitch
+            label={tr("reports.delivery.errors")}
+            value={shown}
+            onChange={setShown}
+            options={[
+              { value: "open", label: tr("reports.delivery.errors.open") },
+              { value: "seen", label: tr("reports.delivery.errors.seen") },
+            ]}
+          />
+        }
       >
-        <ChartContainer
-          config={durationConfig}
-          className="aspect-auto h-[180px] w-full"
-        >
-          <LineChart data={delivery.timeline}>
-            <CartesianGrid vertical={false} />
-            <XAxis
-              dataKey="date"
-              tickLine={false}
-              axisLine={false}
-              tickMargin={8}
-            />
-            <YAxis tickLine={false} axisLine={false} width={32} />
-            <ChartTooltip content={<ChartTooltipContent />} />
-            <Line
-              dataKey="medianDurationMinutes"
-              stroke="var(--color-medianDurationMinutes)"
-              strokeWidth={2}
-              dot={false}
-            />
-          </LineChart>
-        </ChartContainer>
-      </ReportsSection>
-
-      <ReportsSection
-        title={tr("reports.delivery.apps.title")}
-        definition={tr("reports.delivery.apps.definition")}
-        csv={{ filename: "deploys-by-app", rows: delivery.apps }}
-      >
-        {delivery.apps.length === 0 ? (
-          <p className="text-muted-foreground py-2 text-sm">
-            {tr("reports.delivery.apps.empty")}
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-muted-foreground text-left text-xs">
-                <tr>
-                  <th className="py-1 pr-3 font-medium">
-                    {tr("reports.delivery.apps.app")}
-                  </th>
-                  <th className="py-1 pr-3 font-medium">
-                    {tr("reports.delivery.series.succeeded")}
-                  </th>
-                  <th className="py-1 pr-3 font-medium">
-                    {tr("reports.delivery.series.failed")}
-                  </th>
-                  <th className="py-1 pr-3 font-medium">
-                    {tr("reports.delivery.apps.rollbacks")}
-                  </th>
-                  <th className="py-1 font-medium">
-                    {tr("reports.delivery.series.duration")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="tabular-nums">
-                {delivery.apps.map((row) => (
-                  <tr
-                    key={`${row.app}/${row.env}`}
-                    className="border-border border-t"
-                  >
-                    <td className="py-1 pr-3">
-                      {row.app}/{row.env}
-                    </td>
-                    <td className="py-1 pr-3">{row.succeeded}</td>
-                    <td className="py-1 pr-3">{row.failed}</td>
-                    <td className="py-1 pr-3">{row.rollbacks}</td>
-                    <td className="py-1">
-                      {minutes(row.medianDurationMinutes)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </ReportsSection>
-
-      <ReportsReliability reliability={delivery.reliability} />
-    </>
+        <ReportsRows
+          rows={errors.map((row) => ({
+            key: row.id,
+            reference: `B${row.id}`,
+            title: row.message ? `${row.name}: ${row.message}` : row.name,
+            badge: tr(`reports.delivery.state.${row.state}`),
+            state:
+              row.state === "open"
+                ? "bad"
+                : row.state === "quest"
+                  ? "accent"
+                  : "ok",
+            meta:
+              row.count === 1
+                ? tr("reports.delivery.times.one")
+                : tr("reports.delivery.times", { args: [count(row.count)] }),
+            link: {
+              route: "projectError",
+              params: { errorId: String(row.id) },
+            },
+          }))}
+          empty={tr("reports.delivery.errors.none")}
+          all={{ route: "projectErrors" }}
+        />
+      </ReportsTile>
+    </ReportsGrid>
   );
 };
 

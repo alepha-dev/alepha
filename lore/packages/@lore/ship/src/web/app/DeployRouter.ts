@@ -812,8 +812,7 @@ export class DeployRouter {
   }
 
   /**
-   * DORA metrics, errors, errors and uptime (#Q3008). Quality is its own tab,
-   * Build's `reportsQuality` (#Q3070, #E162).
+   * Reports > Delivery (#Q5978): what was deployed, and what broke.
    */
   reportsDelivery = $page({
     parent: this.core.projectReports,
@@ -824,15 +823,17 @@ export class DeployRouter {
     lazy: () =>
       import("./components/project/reports/ReportsDelivery.client.tsx"),
     loader: async ({ query }) => ({
-      delivery: await this.deliveryApi.getReportsDelivery({
-        params: {
-          id: this.alepha.store.get(currentProjectAtom)?.id ?? -1,
+      url: query,
+      delivery: await this.deliveryApi.getReportsDelivery(
+        {
+          params: { id: this.alepha.store.get(currentProjectAtom)?.id ?? -1 },
+          query: this.reportsUrl.toQuery(
+            query,
+            this.reportsTabs.honours("reportsDelivery"),
+          ),
         },
-        query: this.reportsUrl.toQuery(
-          query,
-          this.reportsTabs.honours("reportsDelivery"),
-        ),
-      }),
+        this.reportsUrl.options,
+      ),
     }),
   });
 }

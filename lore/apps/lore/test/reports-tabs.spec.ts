@@ -1,6 +1,7 @@
 import { projectFixture } from "@lore/core/testing";
 import { QualityShell, ReportsTabRegistry } from "@lore/core/web";
 import { WorkShell } from "@lore/plan/web";
+import { PromptsShell } from "@lore/prompts/web";
 import { DeployShell } from "@lore/ship/web";
 import { Alepha } from "alepha";
 import { describe, expect, it } from "vitest";
@@ -14,6 +15,7 @@ const registry = (() => {
   alepha.inject(WorkShell);
   alepha.inject(QualityShell);
   alepha.inject(DeployShell);
+  alepha.inject(PromptsShell);
   const tabs = alepha.inject(ReportsTabRegistry);
   // Core's own tab, which `CoreRouter` registers.
   tabs.register({
@@ -46,7 +48,7 @@ describe("reportsTabs", () => {
   });
 
   const names = (
-    capabilities: Array<"plan" | "remember" | "ship" | "reports">,
+    capabilities: Array<"plan" | "prompts" | "ship" | "reports">,
     quality = false,
   ) =>
     registry
@@ -58,14 +60,13 @@ describe("reportsTabs", () => {
       )
       .map((tab) => tab.route);
 
-  it("gives a Plan project its tabs, plus Team", () => {
+  it("gives a Plan project its tabs", () => {
     // The fixture turns every option on, `feedback` included.
     expect(names(["plan"])).toEqual([
       "reportsSummary",
       "reportsFlow",
       "reportsReleases",
       "reportsFeedback",
-      "reportsTeam",
     ]);
   });
 
@@ -82,22 +83,28 @@ describe("reportsTabs", () => {
     expect(tabs).not.toContain("reportsFeedback");
   });
 
-  it("leaves Team standing on a project with no capability at all", () => {
-    // Team reads core's activity dataset, so it is the one tab that survives
-    // everything being turned off - which is what makes Reports worth keeping
-    // as a Core entry.
-    expect(names([])).toEqual(["reportsSummary", "reportsTeam"]);
+  it("shows Agents while Prompts is on, to who may read the jobs", () => {
+    expect(names(["prompts"])).toEqual(["reportsSummary", "reportsAgents"]);
+    expect(names(["plan"])).not.toContain("reportsAgents");
+    const seen = (permissions: string[]) =>
+      registry
+        .tabs({
+          ...projectFixture({ capabilities: ["prompts", "ship"] }),
+          permissions,
+        })
+        .map((tab) => tab.route);
+    expect(seen(["stats:read"])).toEqual(["reportsSummary"]);
+    expect(seen(["stats:read", "error:read"])).toEqual([
+      "reportsSummary",
+      "reportsDelivery",
+    ]);
   });
 
   it("keeps Delivery for a Ship-only project, and no Quality while its option is off", () => {
     // The case that decided Reports is Core rather than Work: this project
     // has no quests at all and still needs to reach its deploys. Quality is
     // an option: not even its empty state shows here.
-    expect(names(["ship"])).toEqual([
-      "reportsSummary",
-      "reportsDelivery",
-      "reportsTeam",
-    ]);
+    expect(names(["ship"])).toEqual(["reportsSummary", "reportsDelivery"]);
   });
 
   it("gives a project with Quality on its Quality tab, with no pillar at all (#Q4217)", () => {
@@ -105,7 +112,6 @@ describe("reportsTabs", () => {
     expect(names(["reports"], true)).toEqual([
       "reportsSummary",
       "reportsQuality",
-      "reportsTeam",
     ]);
   });
 

@@ -7,16 +7,18 @@ import { $etag } from "alepha/server/etag";
 import { ProjectDeliveryReportService } from "../services/ProjectDeliveryReportService.ts";
 
 /**
- * The Reports Delivery tab (#Q3008). Quality is its own tab
- * (`QualityReportsController`, #Q3070).
+ * The Reports Delivery tab (#Q5978). It quotes errors, so it asks for their
+ * read beside `stats:read`.
  */
 export class DeliveryReportsController {
   protected readonly reports = $inject(ProjectDeliveryReportService);
   protected readonly sections = $inject(ProjectReportRegistry);
 
   constructor() {
-    this.sections.register("delivery", (id, query) =>
-      this.reports.report(id, query),
+    this.sections.register(
+      "delivery",
+      (id, query) => this.reports.report(id, query),
+      "error:read",
     );
   }
 
@@ -28,6 +30,7 @@ export class DeliveryReportsController {
         control: { private: true, maxAge: 60, staleWhileRevalidate: 300 },
       }),
       $ownsProject({ requires: "stats:read", param: "id" }),
+      $ownsProject({ requires: "error:read", param: "id" }),
     ],
     schema: {
       params: z.object({ id: z.integer() }),

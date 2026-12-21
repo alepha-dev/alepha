@@ -4,7 +4,7 @@ import { AlephaError } from "alepha";
  * Which deployed copy runs a quest's commits (#E154, folio #F1516).
  *
  * Quests are Plan's and deployments Ship's, and neither module may import the
- * other, so both register here, on {@link DeliveryChangeRegistry}'s pattern:
+ * other, so both register here, on {@link ErrorForwardRegistry}'s pattern:
  *
  * - **Plan registers the recorded commits** (`quest.commits`): Ship needs them
  *   to complete a pushed commit's quest set (a quest whose recorded sha the
