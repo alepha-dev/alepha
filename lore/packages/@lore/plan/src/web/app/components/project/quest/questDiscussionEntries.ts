@@ -1,3 +1,5 @@
+import type { SignedBot } from "@lore/core/schemas";
+
 import type { QuestCommentResource } from "../../../../../api/schemas/questCommentResourceSchema.ts";
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
 
@@ -18,6 +20,10 @@ export type QuestDiscussionEntry =
       key: string;
       at: string;
       by?: string;
+      /**
+       * The bot that did it with the rights of `by` (#E251).
+       */
+      bot?: SignedBot;
       action: QuestEventAction;
       /**
        * The objective's title, for `objective_completed`.
@@ -129,6 +135,7 @@ export const buildQuestDiscussionEntries = (
       key: "created",
       at: quest.createdAt,
       by: quest.createdBy,
+      bot: quest.createdByBot,
       action: "created",
       feedbackId: quest.feedbackId ?? undefined,
     },
@@ -147,6 +154,7 @@ export const buildQuestDiscussionEntries = (
       key: `history-${index}`,
       at: event.at,
       by: event.by,
+      bot: event.bot,
       // An `unassigned` or `stopped` the hand back wrote names its job
       // (#Q4350, #E196). An assign that started nothing, or that handed a
       // started quest to somebody else, names who it went to, rather than
@@ -173,6 +181,7 @@ export const buildQuestDiscussionEntries = (
       key: "completed",
       at: quest.completedAt,
       by: quest.completedBy,
+      bot: quest.completedByBot,
       action: "completed",
       // The completion summary rides on this event rather than standing as
       // its own section. It is dated, authored and about the quest ending,

@@ -1,4 +1,4 @@
-import { ProjectLimits } from "@lore/core/api";
+import { BotSignatures, ProjectLimits } from "@lore/core/api";
 import { projects } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $repository, $sequence } from "alepha/orm";
@@ -110,6 +110,7 @@ export interface CreateQuestInput {
 export class QuestService {
   protected readonly audits = $inject(PlanAudits);
   protected readonly questEvents = $inject(QuestEventSources);
+  protected readonly signatures = $inject(BotSignatures);
 
   protected readonly quests = $repository(quests);
   protected readonly feedbackRows = $repository(feedback);
@@ -268,6 +269,7 @@ export class QuestService {
       releaseId: input.releaseId,
       source: input.source,
       createdBy: input.createdBy,
+      createdByBot: await this.signatures.current(),
       history: [],
       ...this.drafts.atCreation(input.draft),
     };

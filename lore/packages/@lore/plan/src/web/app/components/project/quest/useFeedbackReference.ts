@@ -16,9 +16,8 @@ import type { FeedbackController } from "../../../../../api/controllers/Feedback
  * ⚠️ Resolved in the browser rather than added to the quest response, and
  * that is the decision worth not re-litigating. A `feedbackShortId` on
  * `questResourceSchema` would have to be populated by every read that builds
- * a quest - `mapQuestToResource` has 36 call sites and is pure and
- * synchronous - and the ones that matter are not only the loaders: `QuestView`
- * replaces its quest with the response of every update it makes, so a field
+ * a quest, at the cost of one more lookup on each, and the ones that matter
+ * are not only the loaders: `QuestView` replaces its quest with the response of every update it makes, so a field
  * that only the single-quest read resolved would be present when the page
  * opened and silently gone after the first edit.
  *

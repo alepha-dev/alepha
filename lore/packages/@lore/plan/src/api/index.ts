@@ -75,6 +75,7 @@ import { QuestEditAccess } from "./services/QuestEditAccess.ts";
 import { QuestEventSources } from "./services/QuestEventSources.ts";
 import { QuestFlowHistory } from "./services/QuestFlowHistory.ts";
 import { QuestFlowService } from "./services/QuestFlowService.ts";
+import { QuestHistoryEntries } from "./services/QuestHistoryEntries.ts";
 import { QuestHoldLifts } from "./services/QuestHoldLifts.ts";
 import { QuestHoldTime } from "./services/QuestHoldTime.ts";
 import { QuestJobSteps } from "./services/QuestJobSteps.ts";
@@ -304,6 +305,7 @@ export const LorePlanApi = $module({
     ProjectFeedbackReportService,
     QuestFlowHistory,
     QuestFlowService,
+    QuestHistoryEntries,
     QuestHoldTime,
     WorkErrorForwards,
     // The commits recorded on each quest, for live quests (#E154).

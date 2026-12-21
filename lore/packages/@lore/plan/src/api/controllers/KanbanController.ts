@@ -145,8 +145,9 @@ export class KanbanController {
           // `_batch` as the project read pays for this once.
           await this.security.capabilityRowsOf(params.projectId),
         ),
-        quests: this.orderForBoard(allQuests).map((quest) =>
-          this.questMapper.mapQuestToResource(quest),
+        quests: await this.questMapper.mapQuestsToResources(
+          this.orderForBoard(allQuests),
+          user,
         ),
       };
     },
@@ -227,7 +228,7 @@ export class KanbanController {
       const moved = await this.quests.updateById(quest.id, {
         boardRank: this.rank.between(before, after),
       });
-      return this.questMapper.mapQuestToResource(moved);
+      return this.questMapper.mapQuestToResource(moved, user);
     },
   });
 

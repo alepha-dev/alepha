@@ -1,5 +1,6 @@
 import {
   BestEffort,
+  BotSignatures,
   CommentService,
   HostJobs,
   JobKeyService,
@@ -32,6 +33,7 @@ import { PlanCommentSubjects } from "./PlanCommentSubjects.ts";
 import { QuestAttachmentService } from "./QuestAttachmentService.ts";
 import { QuestDraftService } from "./QuestDraftService.ts";
 import { QuestEventSources } from "./QuestEventSources.ts";
+import { QuestHistoryEntries } from "./QuestHistoryEntries.ts";
 import { QuestJobStamp } from "./QuestJobStamp.ts";
 import { QuestLandingService } from "./QuestLandingService.ts";
 import { QuestResourceMapper } from "./QuestResourceMapper.ts";
@@ -58,6 +60,7 @@ export class QuestLifecycleService {
   protected readonly users = $repository(users);
   protected readonly defaults = $inject(DefaultReleaseService);
   protected readonly comments = $inject(CommentService);
+  protected readonly signatures = $inject(BotSignatures);
   protected readonly landing = $inject(QuestLandingService);
   protected readonly jobStamp = $inject(QuestJobStamp);
   protected readonly mentions = $inject(MentionNotifier);
@@ -76,6 +79,7 @@ export class QuestLifecycleService {
   protected readonly attachments = $inject(QuestAttachmentService);
   protected readonly updates = $inject(QuestUpdateService);
   protected readonly statusEvents = $inject(QuestStatusEvents);
+  protected readonly entries = $inject(QuestHistoryEntries);
 
   /**
    * The transitions that record `quest.status_changed` (#Q5804). Each takes
@@ -159,30 +163,36 @@ export class QuestLifecycleService {
       quest.acceptedAt = undefined;
       quest.agentJobId = undefined;
       quest.agentName = undefined;
+      quest.agentBot = undefined;
       quest.kanbanColumn = undefined;
       const running = quest.timerSessions?.[quest.timerSessions.length - 1];
       if (running && !running.stoppedAt) running.stoppedAt = at;
-      quest.history.push({ at, by: user.id, action: "stopped" });
+      quest.history.push(
+        await this.entries.signed({ at, by: user.id, action: "stopped" }),
+      );
 
       await this.quests.save(quest);
       await this.updates.logQuest("unassign", quest, user, {
         keepAssignee: true,
       });
-      return this.questMapper.mapQuestToResource(quest);
+      return this.questMapper.mapQuestToResource(quest, user);
     }
 
     quest.acceptedAt = undefined;
     quest.acceptedBy = undefined;
     quest.agentJobId = undefined;
     quest.agentName = undefined;
+    quest.agentBot = undefined;
     quest.kanbanColumn = undefined;
     quest.reminderInterval = undefined;
     quest.reminderNextAt = undefined;
-    quest.history.push({ at, by: user.id, action: "unassigned" });
+    quest.history.push(
+      await this.entries.signed({ at, by: user.id, action: "unassigned" }),
+    );
 
     await this.quests.save(quest);
     await this.updates.logQuest("unassign", quest, user);
-    return this.questMapper.mapQuestToResource(quest);
+    return this.questMapper.mapQuestToResource(quest, user);
   }
 
   /**
@@ -202,13 +212,13 @@ export class QuestLifecycleService {
 
     if (quest.shelvedAt) {
       await this.epicWorkflow.completeIfResolved(quest, user);
-      return this.questMapper.mapQuestToResource(quest);
+      return this.questMapper.mapQuestToResource(quest, user);
     }
 
-    this.shelving.release(quest, user);
+    await this.shelving.release(quest, user);
     await this.shelving.shelve(quest, user);
     await this.epicWorkflow.completeIfResolved(quest, user);
-    return this.questMapper.mapQuestToResource(quest);
+    return this.questMapper.mapQuestToResource(quest, user);
   }
 
   /**
@@ -222,7 +232,7 @@ export class QuestLifecycleService {
     await this.epicWorkflow.assertQuestWorkable(quest, "unshelve");
 
     await this.shelving.unshelve(quest, user);
-    return this.questMapper.mapQuestToResource(quest);
+    return this.questMapper.mapQuestToResource(quest, user);
   }
 
   /**
@@ -266,11 +276,13 @@ export class QuestLifecycleService {
     quest.heldAt = at;
     quest.heldBy = user.id;
     quest.heldUntil = body.until;
-    quest.history.push({
-      at,
-      by: user.id,
-      action: "held",
-    });
+    quest.history.push(
+      await this.entries.signed({
+        at,
+        by: user.id,
+        action: "held",
+      }),
+    );
 
     await this.database.transactional(async () => {
       await this.questEvents.held(quest, project, user.id);
@@ -291,7 +303,7 @@ export class QuestLifecycleService {
     });
 
     await this.updates.logQuest("hold", quest, user);
-    return this.questMapper.mapQuestToResource(quest);
+    return this.questMapper.mapQuestToResource(quest, user);
   }
 
   /**
@@ -307,15 +319,17 @@ export class QuestLifecycleService {
     quest.heldAt = undefined;
     quest.heldBy = undefined;
     quest.heldUntil = undefined;
-    quest.history.push({
-      at: this.dt.nowISOString(),
-      by: user.id,
-      action: "unheld",
-    });
+    quest.history.push(
+      await this.entries.signed({
+        at: this.dt.nowISOString(),
+        by: user.id,
+        action: "unheld",
+      }),
+    );
 
     await this.quests.save(quest);
     await this.updates.logQuest("unhold", quest, user);
-    return this.questMapper.mapQuestToResource(quest);
+    return this.questMapper.mapQuestToResource(quest, user);
   }
 
   /**
@@ -329,6 +343,7 @@ export class QuestLifecycleService {
     await this.updates.logQuest("landed", quest, user);
     return this.questMapper.mapQuestToResource(
       await this.quests.getById(quest.id),
+      user,
     );
   }
 
@@ -345,7 +360,8 @@ export class QuestLifecycleService {
       "draft",
     );
     const status = this.questMapper.questStatus(quest);
-    if (status === "draft") return this.questMapper.mapQuestToResource(quest);
+    if (status === "draft")
+      return this.questMapper.mapQuestToResource(quest, user);
     if (status !== "todo") {
       throw new BadRequestError(
         `Cannot mark quest ${formatReference("quest", quest.shortId)} draft: it is "${status}". Only a to-do quest nobody has taken can go back to draft.`,
@@ -353,7 +369,7 @@ export class QuestLifecycleService {
     }
 
     await this.drafts.draft(quest, user);
-    return this.questMapper.mapQuestToResource(quest);
+    return this.questMapper.mapQuestToResource(quest, user);
   }
 
   /**
@@ -371,7 +387,7 @@ export class QuestLifecycleService {
     const status = this.questMapper.questStatus(quest);
     if (status !== "draft") {
       if (status === "todo" && !quest.draftAt) {
-        return this.questMapper.mapQuestToResource(quest);
+        return this.questMapper.mapQuestToResource(quest, user);
       }
       throw new BadRequestError(
         quest.draftAt
@@ -381,7 +397,7 @@ export class QuestLifecycleService {
     }
 
     await this.drafts.ready(quest, user);
-    return this.questMapper.mapQuestToResource(quest);
+    return this.questMapper.mapQuestToResource(quest, user);
   }
 
   /**
@@ -443,6 +459,7 @@ export class QuestLifecycleService {
     const stamp = await this.jobStamp.callerAgent();
     quest.agentJobId = stamp.jobId;
     quest.agentName = stamp.agent;
+    quest.agentBot = stamp.bot;
     if (stamp.jobId) {
       quest.workedByJobId = stamp.jobId;
       // Where its commits will be (#Q5815): the job's branch, or none when
@@ -456,18 +473,22 @@ export class QuestLifecycleService {
     if (quest.shelvedAt) {
       quest.shelvedAt = undefined;
       quest.shelvedBy = undefined;
-      quest.history.push({
-        at: this.dt.nowISOString(),
-        by: user.id,
-        action: "unshelved",
-      });
+      quest.history.push(
+        await this.entries.signed({
+          at: this.dt.nowISOString(),
+          by: user.id,
+          action: "unshelved",
+        }),
+      );
     }
     quest.kanbanColumn = project.kanbanColumns?.[0];
-    quest.history.push({
-      at: this.dt.nowISOString(),
-      by: user.id,
-      action: "assigned",
-    });
+    quest.history.push(
+      await this.entries.signed({
+        at: this.dt.nowISOString(),
+        by: user.id,
+        action: "assigned",
+      }),
+    );
 
     await this.questEvents.assigned(quest, project, user.id);
     const [, cascade] = await Promise.all([
@@ -476,6 +497,7 @@ export class QuestLifecycleService {
     ]);
     return this.questMapper.mapQuestToResource(
       await this.afterCascade(quest, cascade),
+      user,
     );
   }
 
@@ -519,7 +541,7 @@ export class QuestLifecycleService {
       }
     }
     if (previous === targetUserId && !quest.shelvedAt) {
-      return this.questMapper.mapQuestToResource(quest);
+      return this.questMapper.mapQuestToResource(quest, user);
     }
 
     const at = this.dt.nowISOString();
@@ -538,31 +560,37 @@ export class QuestLifecycleService {
       const stamp = await this.jobStamp.callerAgent();
       quest.agentJobId = stamp.jobId;
       quest.agentName = stamp.agent;
+      quest.agentBot = stamp.bot;
       if (stamp.jobId) quest.workedByJobId = stamp.jobId;
     } else {
       quest.agentJobId = undefined;
       quest.agentName = undefined;
+      quest.agentBot = undefined;
     }
     if (quest.shelvedAt) {
       quest.shelvedAt = undefined;
       quest.shelvedBy = undefined;
       quest.shelvedWithEpic = undefined;
-      quest.history.push({ at, by: user.id, action: "unshelved" });
+      quest.history.push(
+        await this.entries.signed({ at, by: user.id, action: "unshelved" }),
+      );
     }
 
-    quest.history.push({
-      at,
-      by: user.id,
-      action: "assigned",
-      targetUserId,
-      ...(started ? {} : { started: false }),
-    });
+    quest.history.push(
+      await this.entries.signed({
+        at,
+        by: user.id,
+        action: "assigned",
+        targetUserId,
+        ...(started ? {} : { started: false }),
+      }),
+    );
 
     await this.questEvents.assigned(quest, project, user.id);
     await this.updates.logQuest("assign", quest, user, {
       assigneeId: targetUserId,
     });
-    return this.questMapper.mapQuestToResource(quest);
+    return this.questMapper.mapQuestToResource(quest, user);
   }
 
   /**
@@ -625,12 +653,14 @@ export class QuestLifecycleService {
       target.waivedReason = reason;
       target.waivedBy = user.id;
       target.waivedAt = now;
-      waivedEvents.push({
-        at: now,
-        by: user.id,
-        action: "objective_waived",
-        objectiveId: target.id,
-      });
+      waivedEvents.push(
+        await this.entries.signed({
+          at: now,
+          by: user.id,
+          action: "objective_waived",
+          objectiveId: target.id,
+        }),
+      );
     }
 
     const blocking = objectives.filter(
@@ -671,16 +701,23 @@ export class QuestLifecycleService {
       quest.reviewAt = now;
       quest.agentJobId = undefined;
       quest.agentName = undefined;
+      quest.agentBot = undefined;
       quest.kanbanColumn = undefined;
       const msg = body?.message?.trim();
       if (msg) {
         quest.completionMessage = msg;
         quest.completionMessageUpdatedAt = now;
       }
-      quest.history.push({ at: now, by: user.id, action: "review_requested" });
+      quest.history.push(
+        await this.entries.signed({
+          at: now,
+          by: user.id,
+          action: "review_requested",
+        }),
+      );
       await this.quests.save(quest);
       await this.updates.logQuest("review_requested", quest, user);
-      return this.questMapper.mapQuestToResource(quest);
+      return this.questMapper.mapQuestToResource(quest, user);
     }
 
     if (willLand) {
@@ -689,8 +726,10 @@ export class QuestLifecycleService {
     quest.reviewAt = undefined;
     quest.completedAt = now;
     quest.completedBy = user.id;
+    quest.completedByBot = await this.signatures.current();
     quest.agentJobId = undefined;
     quest.agentName = undefined;
+    quest.agentBot = undefined;
     quest.kanbanColumn = undefined;
     quest.reminderInterval = undefined;
     quest.reminderNextAt = undefined;
@@ -739,7 +778,7 @@ export class QuestLifecycleService {
       await this.landing.armQuestFlow(project.id);
     }
 
-    return this.questMapper.mapQuestToResource(quest);
+    return this.questMapper.mapQuestToResource(quest, user);
   }
 
   /**
@@ -789,8 +828,15 @@ export class QuestLifecycleService {
     quest.reviewAt = now;
     quest.agentJobId = undefined;
     quest.agentName = undefined;
+    quest.agentBot = undefined;
     quest.kanbanColumn = undefined;
-    quest.history.push({ at: now, by: user.id, action: "review_requested" });
+    quest.history.push(
+      await this.entries.signed({
+        at: now,
+        by: user.id,
+        action: "review_requested",
+      }),
+    );
     await this.quests.save(quest);
     const note = body?.message?.trim();
     if (note) {
@@ -803,7 +849,7 @@ export class QuestLifecycleService {
       });
     }
     await this.updates.logQuest("review_requested", quest, user);
-    return this.questMapper.mapQuestToResource(quest);
+    return this.questMapper.mapQuestToResource(quest, user);
   }
 
   /**
@@ -840,6 +886,7 @@ export class QuestLifecycleService {
     }
     quest.agentJobId = undefined;
     quest.agentName = undefined;
+    quest.agentBot = undefined;
     quest.kanbanColumn = undefined;
     quest.reminderInterval = undefined;
     quest.reminderNextAt = undefined;
@@ -848,7 +895,9 @@ export class QuestLifecycleService {
       quest.completionMessage = msg;
       quest.completionMessageUpdatedAt = now;
     }
-    quest.history.push({ at: now, by: user.id, action: "approved" });
+    quest.history.push(
+      await this.entries.signed({ at: now, by: user.id, action: "approved" }),
+    );
 
     await this.eventSources.completeQuest(quest, project);
     await Promise.all([
@@ -866,7 +915,7 @@ export class QuestLifecycleService {
     if (willLand) {
       await this.landing.armQuestFlow(project.id);
     }
-    return this.questMapper.mapQuestToResource(quest);
+    return this.questMapper.mapQuestToResource(quest, user);
   }
 
   /**
@@ -886,7 +935,13 @@ export class QuestLifecycleService {
     }
     const now = this.dt.nowISOString();
     quest.reviewAt = undefined;
-    quest.history.push({ at: now, by: user.id, action: "changes_requested" });
+    quest.history.push(
+      await this.entries.signed({
+        at: now,
+        by: user.id,
+        action: "changes_requested",
+      }),
+    );
     await this.quests.save(quest);
     await this.comments.add({
       type: PlanCommentSubjects.QUEST,
@@ -896,7 +951,7 @@ export class QuestLifecycleService {
       body: reason,
     });
     await this.updates.logQuest("changes_requested", quest, user);
-    return this.questMapper.mapQuestToResource(quest);
+    return this.questMapper.mapQuestToResource(quest, user);
   }
 
   protected questMentionSubject(quest: Quest, project: Project) {
@@ -954,7 +1009,7 @@ export class QuestLifecycleService {
     quest.releaseId = fallback.id;
     quest.history = [
       ...quest.history,
-      {
+      await this.entries.signed({
         at: now,
         by: userId,
         action: "updated",
@@ -964,7 +1019,7 @@ export class QuestLifecycleService {
             to: fallback.tag ?? String(fallback.number),
           },
         ],
-      },
+      }),
     ];
   }
 }

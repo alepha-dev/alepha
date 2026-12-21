@@ -3,6 +3,7 @@ import {
   currentProjectAtom,
   displayName,
   LoreViewer,
+  ProjectAuthor,
   type ProjectUser,
 } from "@lore/core/web";
 import { useStore } from "alepha/react";
@@ -79,7 +80,13 @@ const QuestDiscussionEvent = (props: QuestDiscussionEventProps) => {
             misaligned the moment the glyph beside it is round. */}
         <div className="flex min-h-7 items-center gap-2 text-sm">
           <span className="min-w-0 truncate">
-            <span className="font-medium">{actor}</span>{" "}
+            <ProjectAuthor
+              name={String(actor)}
+              bot={entry.bot}
+              className={
+                entry.bot ? "font-medium hover:underline" : "font-medium"
+              }
+            />{" "}
             <span className="text-muted-foreground">
               {entry.action === "assigned_to"
                 ? tr("quest.event.assignedTo", {

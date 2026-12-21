@@ -1,0 +1,89 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c67ee897-3a98-4f33-942c-f17f8d94336d",
+  "prevIds": ["ec011156-bc1f-4669-ba1f-31a6fa94fcc3"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "quests", "created_by_bot"],
+      "writes": [
+        "s|col|public.quests.created_by_bot",
+        "n|col|public.quests.created_by_bot",
+        "e|col|public.quests.created_by_bot"
+      ],
+      "reads": ["n|tbl|public.quests", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "quests", "agent_bot"],
+      "writes": [
+        "s|col|public.quests.agent_bot",
+        "n|col|public.quests.agent_bot",
+        "e|col|public.quests.agent_bot"
+      ],
+      "reads": ["n|tbl|public.quests", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "quests", "completed_by_bot"],
+      "writes": [
+        "s|col|public.quests.completed_by_bot",
+        "n|col|public.quests.completed_by_bot",
+        "e|col|public.quests.completed_by_bot"
+      ],
+      "reads": ["n|tbl|public.quests", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "quests",
+        "name": "created_by_bot",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "quests",
+        "name": "agent_bot",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "quests",
+        "name": "completed_by_bot",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

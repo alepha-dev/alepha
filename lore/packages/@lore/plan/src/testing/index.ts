@@ -13,6 +13,7 @@ export {
 // Core's helpers, for a Work spec that needs a project or a member.
 export {
   createTestBot,
+  type TestBot,
   createTestMember,
   createTestMemberByProjectId,
   createTestProject,

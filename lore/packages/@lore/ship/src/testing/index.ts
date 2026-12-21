@@ -26,6 +26,7 @@ export { default as ProjectArtifacts } from "../web/app/components/project/artif
 // Core's helpers, for a Deploy spec that needs a project or a member.
 export {
   createTestBot,
+  type TestBot,
   createTestMemberByProjectId,
   createTestProject,
 } from "@lore/core/testing";

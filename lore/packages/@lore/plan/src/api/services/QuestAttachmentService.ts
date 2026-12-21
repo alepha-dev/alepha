@@ -57,7 +57,7 @@ export class QuestAttachmentService {
     ]);
 
     if (quest.attachments.includes(fileId)) {
-      return this.questMapper.mapQuestToResource(quest);
+      return this.questMapper.mapQuestToResource(quest, user);
     }
 
     const [owned] = await this.ownUploads([fileId], user);
@@ -73,7 +73,7 @@ export class QuestAttachmentService {
       auditResource("quest", updated, user, { added: fileId }),
     );
 
-    return this.questMapper.mapQuestToResource(updated);
+    return this.questMapper.mapQuestToResource(updated, user);
   }
 
   /**
@@ -181,7 +181,7 @@ export class QuestAttachmentService {
       auditResource("quest", updated, user, { removed: fileId }),
     );
 
-    return this.questMapper.mapQuestToResource(updated);
+    return this.questMapper.mapQuestToResource(updated, user);
   }
 
   /**

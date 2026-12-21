@@ -42,6 +42,14 @@ export class BotSignatures {
   protected readonly builtins = $inject(BuiltinBotRegistry);
   protected readonly projectBots = $inject(ProjectBotDirectory);
   protected readonly jobs = $repository(hostJobs);
+  /**
+   * The key of each caller, read once: one request writes several rows, and
+   * a key never changes hands.
+   */
+  protected readonly read = new WeakMap<
+    UserAccountToken,
+    Promise<BotSignature | undefined>
+  >();
 
   /**
    * The signature of the current request, or nothing: a member's session or
@@ -52,21 +60,33 @@ export class BotSignatures {
     const request = this.alepha.store.get("alepha.http.request") as
       | { user?: UserAccountToken }
       | undefined;
-    if (!request?.user) return undefined;
+    const user = request?.user;
+    if (!user) return undefined;
+    let signature = this.read.get(user);
+    if (!signature) {
+      signature = this.signatureOf(user);
+      this.read.set(user, signature);
+    }
     try {
-      // Resolved where it is used: the key service reaches the MCP scope,
-      // which most writes never load.
-      const key = await this.alepha.inject(JobKeyService).scopeOf(request.user);
-      if (!key) return undefined;
-      if (key.chatAgentId) return { botId: key.chatAgentId, jobId: key.jobId };
-      if (key.bot) return { handle: key.bot, jobId: key.jobId };
-      return undefined;
+      return await signature;
     } catch (error) {
+      this.read.delete(user);
       this.log.warn("A write's bot could not be read: it is not signed", {
         error,
       });
       return undefined;
     }
+  }
+
+  protected async signatureOf(
+    user: UserAccountToken,
+  ): Promise<BotSignature | undefined> {
+    // Resolved where it is used: the key service reaches the MCP scope,
+    // which most writes never load.
+    const key = await this.alepha.inject(JobKeyService).scopeOf(user);
+    if (key?.chatAgentId) return { botId: key.chatAgentId, jobId: key.jobId };
+    if (key?.bot) return { handle: key.bot, jobId: key.jobId };
+    return undefined;
   }
 
   /**

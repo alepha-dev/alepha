@@ -1038,6 +1038,25 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
       expect(pair.children).toHaveLength(2);
     });
 
+    it("draws the bot the job runs as, its card naming the agent CLI (#Q5917)", async () => {
+      const { view } = await mount([
+        {
+          ...building("claude"),
+          agentBot: { handle: "worker", name: "Worker", sprite: "worker" },
+        } as QuestResource,
+      ]);
+      const link = await view.findByTestId("quest-agent-job");
+      expect(link.getAttribute("aria-label")).toMatch(/^Worker, job 0b3c6a2e/);
+      expect(within(link).queryByTestId("agent-avatar")).toBeNull();
+      expect(within(link).getByTestId("bot-avatar")).toBeTruthy();
+      fireEvent.mouseEnter(link);
+      fireEvent.pointerEnter(link);
+      fireEvent.focus(link);
+      const card = await screen.findByTestId("quest-agent-card");
+      expect(card.textContent).toContain("Worker");
+      expect(card.textContent).toContain("Claude Code, Job 0b3c6a2e");
+    });
+
     it("opens a hover card naming the agent, the job and its state, with a notice and a grey avatar once the job ended (#Q4410)", async () => {
       // Ended for the whole case: the card reads the job again when it
       // opens (#Q4434).

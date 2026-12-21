@@ -17,7 +17,6 @@ import {
   questPresetsSchema,
 } from "../schemas/questPresets.ts";
 import {
-  type QuestResource,
   questResourceSchema,
   questStatusSchema,
 } from "../schemas/questResourceSchema.ts";
@@ -87,13 +86,6 @@ export class QuestController {
       param: "id",
       capability: "plan",
     });
-  }
-
-  /**
-   * Enrich a quest entity with computed metadata.
-   */
-  mapQuestToResource(quest: Quest): QuestResource {
-    return this.questMapper.mapQuestToResource(quest);
   }
 
   /**
@@ -195,7 +187,7 @@ export class QuestController {
       response: z.array(questResourceSchema),
     },
     handler: async ({ params, user }) =>
-      this.query.getMyActiveQuests(params.projectId, user.id),
+      this.query.getMyActiveQuests(params.projectId, user),
   });
 
   getQuestPresets = $action({
@@ -273,8 +265,8 @@ export class QuestController {
         quests: z.array(questResourceSchema),
       }),
     },
-    handler: async ({ params }) =>
-      this.query.getQuestline(params.projectId, params.shortId),
+    handler: async ({ params, user }) =>
+      this.query.getQuestline(params.projectId, params.shortId, user),
   });
 
   getQuestLine = $action({
@@ -659,7 +651,8 @@ export class QuestController {
       }),
       response: questResourceSchema,
     },
-    handler: async () => this.mapQuestToResource(this.owned.get<Quest>()),
+    handler: async ({ user }) =>
+      this.questMapper.mapQuestToResource(this.owned.get<Quest>(), user),
   });
 
   getQuestByShortId = $action({
@@ -673,8 +666,8 @@ export class QuestController {
       }),
       response: questResourceSchema,
     },
-    handler: async ({ params }) =>
-      this.query.getQuestByShortId(params.projectId, params.shortId),
+    handler: async ({ params, user }) =>
+      this.query.getQuestByShortId(params.projectId, params.shortId, user),
   });
 
   updateQuestById = $action({
@@ -805,7 +798,8 @@ export class QuestController {
       }),
       response: questResourceSchema,
     },
-    handler: async () => this.updates.startTimer(this.owned.get<Quest>()),
+    handler: async ({ user }) =>
+      this.updates.startTimer(this.owned.get<Quest>(), user),
   });
 
   stopTimer = $action({
@@ -818,6 +812,7 @@ export class QuestController {
       }),
       response: questResourceSchema,
     },
-    handler: async () => this.updates.stopTimer(this.owned.get<Quest>()),
+    handler: async ({ user }) =>
+      this.updates.stopTimer(this.owned.get<Quest>(), user),
   });
 }

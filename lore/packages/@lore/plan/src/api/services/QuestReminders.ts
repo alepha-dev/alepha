@@ -20,6 +20,7 @@ import {
   REMINDER_INTERVAL_MS,
 } from "../entities/quests.ts";
 import { QuestReminderNotifications } from "../notifications/QuestReminderNotifications.ts";
+import { QuestHistoryEntries } from "./QuestHistoryEntries.ts";
 import { WorkProjectEvents } from "./WorkProjectEvents.ts";
 
 /**
@@ -61,6 +62,7 @@ export class QuestReminders {
   protected readonly database = $inject(DatabaseProvider);
   protected readonly events = $inject(ProjectEvents);
   protected readonly definitions = $inject(WorkProjectEvents);
+  protected readonly entries = $inject(QuestHistoryEntries);
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly sqlx = $inject(SqlExpressionProvider);
   protected readonly notifications = $inject(QuestReminderNotifications);
@@ -133,11 +135,14 @@ export class QuestReminders {
         },
         {
           reminderNextAt: next,
-          history: this.sqlx.jsonArrayAppend(sql`history`, {
-            at: now,
-            by: assignee,
-            action: "reminder_sent",
-          }) as never,
+          history: this.sqlx.jsonArrayAppend(
+            sql`history`,
+            this.entries.own({
+              at: now,
+              by: assignee,
+              action: "reminder_sent",
+            }),
+          ) as never,
         },
         { touch: false },
       );

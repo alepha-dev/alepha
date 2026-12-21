@@ -4,6 +4,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $repository, SqlExpressionProvider, sql } from "alepha/orm";
 
 import { quests } from "../entities/quests.ts";
+import { QuestHistoryEntries } from "../services/QuestHistoryEntries.ts";
 import { QuestStatusEvents } from "../services/QuestStatusEvents.ts";
 
 /**
@@ -33,6 +34,7 @@ export class QuestMemberRemoval {
   protected readonly sqlx = $inject(SqlExpressionProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly statusEvents = $inject(QuestStatusEvents);
+  protected readonly entries = $inject(QuestHistoryEntries);
 
   protected readonly onMemberRemoved = $hook({
     on: "organization:member:removed",
@@ -46,20 +48,22 @@ export class QuestMemberRemoval {
         completedAt: { isNull: true },
       } as const;
       const before = await this.quests.findMany({ where });
+      const unassigned = await this.entries.signed({
+        at: this.dateTime.nowISOString(),
+        by: actor.id,
+        action: "unassigned",
+      });
       await this.statusEvents.trackMany(before, actor.id, () =>
         this.quests.updateMany(where, {
           acceptedAt: null,
           acceptedBy: null,
           agentJobId: null,
           agentName: null,
+          agentBot: null,
           kanbanColumn: null,
           reminderInterval: null,
           reminderNextAt: null,
-          history: this.sqlx.jsonArrayAppend(sql`history`, {
-            at: this.dateTime.nowISOString(),
-            by: actor.id,
-            action: "unassigned",
-          }),
+          history: this.sqlx.jsonArrayAppend(sql`history`, unassigned),
         } as never),
       );
     },

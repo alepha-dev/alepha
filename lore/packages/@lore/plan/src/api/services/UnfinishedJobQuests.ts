@@ -12,6 +12,7 @@ import { $repository } from "alepha/orm";
 
 import { type Quest, quests } from "../entities/quests.ts";
 import { PlanCommentSubjects } from "./PlanCommentSubjects.ts";
+import { QuestHistoryEntries } from "./QuestHistoryEntries.ts";
 import { QuestResourceMapper } from "./QuestResourceMapper.ts";
 import { QuestStatusEvents } from "./QuestStatusEvents.ts";
 
@@ -40,6 +41,7 @@ export class UnfinishedJobQuests {
   protected readonly quests = $repository(quests);
   protected readonly comments = $inject(CommentService);
   protected readonly mapper = $inject(QuestResourceMapper);
+  protected readonly entries = $inject(QuestHistoryEntries);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly statusEvents = $inject(QuestStatusEvents);
 
@@ -108,6 +110,7 @@ export class UnfinishedJobQuests {
           await this.quests.updateById(quest.id, {
             agentJobId: null,
             agentName: null,
+            agentBot: null,
           } as never);
         }
         continue;
@@ -157,17 +160,18 @@ export class UnfinishedJobQuests {
           : { acceptedBy: null, reminderInterval: null, reminderNextAt: null }),
         agentJobId: null,
         agentName: null,
+        agentBot: null,
         kanbanColumn: null,
         timerSessions,
         history: by
           ? [
               ...quest.history,
-              {
+              this.entries.own({
                 at,
                 by,
-                action: keep ? ("stopped" as const) : ("unassigned" as const),
+                action: keep ? "stopped" : "unassigned",
                 jobId: job.id,
-              },
+              }),
             ]
           : quest.history,
       } as never),

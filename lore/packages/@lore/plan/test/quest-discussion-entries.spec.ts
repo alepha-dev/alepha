@@ -56,6 +56,39 @@ const comment = (
   }) as QuestCommentResource;
 
 describe("buildQuestDiscussionEntries", () => {
+  it("carries the bot of the creation, of each event and of the completion (#Q5917)", ({
+    expect,
+  }) => {
+    const triager = { handle: "triager", name: "Triager", sprite: "triager" };
+    const worker = { handle: "worker", name: "Worker", sprite: "worker" };
+    const entries = buildQuestDiscussionEntries(
+      quest({
+        createdByBot: triager,
+        history: [
+          {
+            at: "2026-08-02T10:00:00.000Z",
+            by: ALICE,
+            action: "assigned",
+            bot: worker,
+          },
+          { at: "2026-08-03T10:00:00.000Z", by: BOB, action: "updated" },
+        ],
+        completedAt: "2026-08-04T10:00:00.000Z",
+        completedBy: ALICE,
+        completedByBot: worker,
+      }),
+      [],
+    );
+    expect(
+      entries.map((it) => it.kind === "event" && [it.action, it.bot?.name]),
+    ).toEqual([
+      ["created", "Triager"],
+      ["assigned", "Worker"],
+      ["updated", undefined],
+      ["completed", "Worker"],
+    ]);
+  });
+
   it("always opens with the creation, attributed to the creator", ({
     expect,
   }) => {

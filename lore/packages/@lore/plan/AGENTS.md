@@ -300,6 +300,23 @@ rows. `quests.history` keeps its action names (`assigned`, `held`), which are
 events, not statuses. Labels go through `QUEST_STATUS_LABEL_KEYS`
 (`questChips.ts`), never a key built from the status string.
 
+**A quest says which bot worked it (#E251).** Three nullable columns sit
+beside the account that did the act: `createdByBot`, `agentBot` (the assignee's,
+set and cleared with `agentName`) and `completedByBot`; each history entry has
+its own `bot`. The account columns, and every right, count and filter read from
+them, do not change.
+
+- **An entry of `quests.history` is built by `QuestHistoryEntries` only**, for a
+  push on a loaded row, a spread and an SQL append alike: `signed(entry)` for
+  what somebody did, `own(entry)` for what Lore did by itself (a reminder, a
+  dated hold lifted, an ended job's hand back), which may run inside a bot's
+  request. `test/quest-bot-signatures.spec.ts` scans the sources for an entry
+  built anywhere else.
+- **`QuestResourceMapper` needs the reader**, since a job's id is answered only
+  to somebody who may open that job. `mapQuestToResource` resolves the whole
+  feed of one quest; `mapQuestsToResources` resolves the assignee's bot of a
+  page of rows in one batch, and leaves the others out.
+
 ## Assigned is not started (#E196)
 
 **A quest's assignee and its start are two facts.** `acceptedBy` is the
@@ -388,7 +405,7 @@ What this package holds, with the notes that are not obvious from the code. Move
 
 **Entities (3)** - `feedback`, `releases`, `quests`. A quest's discussion and a feedback item's thread are rows of core's `comments` since #E185, under the `quest` and `feedback` subjects (`PlanCommentSubjects` registers both; `QuestCommentController` and `FeedbackCommentController` keep their routes, their gates and their resource schemas, and every delete of a quest or of a feedback item removes its thread by hand through `CommentService.deleteForSubjects`). The feedback subject's `load` is not the membership gate: a thread is open to its reporter, and that rule stays in the controller. The old `quest_comments` and `feedback_comments` tables are gone: their rows were copied by `20261126215003_quest_comments_to_comments` and `20261126215004_feedback_comments_to_comments`, and once the counts matched on production (2026-12-10 backup) one migration dropped them with `requirements_comments` (#Q4928).
 
-**Services (6)** - `FeedbackRateLimiter`, `QuestCsvFormatter`, `QuestDeletionService` (the one quest delete, shared by `deleteQuest` and `deleteEpic`), `QuestResourceMapper`, `QuestService`, `QuestShelvingService` (the quest shelve and unshelve writes, shared with the epic shelve).
+**Services (7)** - `FeedbackRateLimiter`, `QuestCsvFormatter`, `QuestDeletionService` (the one quest delete, shared by `deleteQuest` and `deleteEpic`), `QuestHistoryEntries` (the one maker of history entries), `QuestResourceMapper`, `QuestService`, `QuestShelvingService` (the quest shelve and unshelve writes, shared with the epic shelve).
 
 **MCP tools (4)** - `EpicTools` (`epic_review_create` / `_answer` and the `review` block on `epic_get` since #E121; `epic_pull_request_add` removed in #E246), `FeedbackTools` (`feedback_comment_add`, plus the thread inlined on `feedback_get`), `ReleaseTools` (`release_list` / `_get` / `_create` / `_update` / `_publish` / `_reopen` / `_attach` / `_detach` / `_changelog` / `_delete`, every one naming the release by its TAG), `QuestTools` (`quest_comment_add`, `quest_objective_set`, `quest_unassign`, `quest_attachment_get` / `_add`, `quest_commit_add`, `quest_pull_request_add` (#Q3707: a quest in an epic with none of its own gets the epic's as `epicPullRequests` on `quest_get`, from the same `getEpicRefs` read), and the discussion inlined on `quest_get`).
 

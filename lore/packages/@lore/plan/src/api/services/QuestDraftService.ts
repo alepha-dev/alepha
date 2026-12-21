@@ -9,6 +9,7 @@ import { BadRequestError } from "alepha/server";
 import type { Epic } from "../entities/epics.ts";
 import { type Quest, quests } from "../entities/quests.ts";
 import { PlanAudits } from "./PlanAudits.ts";
+import { QuestHistoryEntries } from "./QuestHistoryEntries.ts";
 import { QuestStatusEvents } from "./QuestStatusEvents.ts";
 
 /**
@@ -36,6 +37,7 @@ export class QuestDraftService {
   protected readonly dt = $inject(DateTimeProvider);
   protected readonly audits = $inject(PlanAudits);
   protected readonly statusEvents = $inject(QuestStatusEvents);
+  protected readonly entries = $inject(QuestHistoryEntries);
 
   /**
    * The columns a new quest starts with: `draftAt` when it is born a draft,
@@ -66,7 +68,9 @@ export class QuestDraftService {
   async draft(quest: Quest, user: UserAccountToken): Promise<void> {
     const at = this.dt.nowISOString();
     quest.draftAt = at;
-    quest.history.push({ at, by: user.id, action: "drafted" });
+    quest.history.push(
+      await this.entries.signed({ at, by: user.id, action: "drafted" }),
+    );
 
     await this.quests.save(quest);
     await this.log("draft", quest, user);
@@ -80,7 +84,9 @@ export class QuestDraftService {
     const at = this.dt.nowISOString();
     quest.draftAt = undefined;
     quest.readyAt = at;
-    quest.history.push({ at, by: user.id, action: "readied" });
+    quest.history.push(
+      await this.entries.signed({ at, by: user.id, action: "readied" }),
+    );
 
     await this.quests.save(quest);
     await this.log("ready", quest, user);

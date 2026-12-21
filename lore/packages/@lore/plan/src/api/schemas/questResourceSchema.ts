@@ -1,3 +1,4 @@
+import { signedBotSchema } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
 import { quests } from "../entities/quests.ts";
@@ -66,11 +67,31 @@ const questMetadataSchema = z.object({
 });
 
 /**
- * Quest entity + server-computed metadata.
+ * Quest entity + server-computed metadata. The four bot signatures the row
+ * stores are answered resolved for the reader (#E251), never as stored: they
+ * carry a job id. A list resolves `agentBot` alone.
  */
-export const questResourceSchema = quests.schema.extend({
-  metadata: questMetadataSchema,
-});
+export const questResourceSchema = quests.schema
+  .omit({
+    createdByBot: true,
+    completedByBot: true,
+    agentBot: true,
+    history: true,
+  })
+  .extend({
+    createdByBot: signedBotSchema.optional(),
+    completedByBot: signedBotSchema.optional(),
+    agentBot: signedBotSchema.optional(),
+    history: z
+      .array(
+        quests.schema.shape.history
+          .unwrap()
+          .element.omit({ bot: true })
+          .extend({ bot: signedBotSchema.optional() }),
+      )
+      .default([]),
+    metadata: questMetadataSchema,
+  });
 
 export type QuestResource = Infer<typeof questResourceSchema>;
 

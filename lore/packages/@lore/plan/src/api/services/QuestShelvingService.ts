@@ -6,6 +6,7 @@ import type { UserAccountToken } from "alepha/security";
 
 import { type Quest, quests } from "../entities/quests.ts";
 import { PlanAudits } from "./PlanAudits.ts";
+import { QuestHistoryEntries } from "./QuestHistoryEntries.ts";
 
 /**
  * The quest writes of shelving and unshelving, shared by
@@ -24,6 +25,7 @@ export class QuestShelvingService {
   protected readonly quests = $repository(quests);
   protected readonly dt = $inject(DateTimeProvider);
   protected readonly audits = $inject(PlanAudits);
+  protected readonly entries = $inject(QuestHistoryEntries);
 
   /**
    * Shelve a `todo` quest.
@@ -40,7 +42,9 @@ export class QuestShelvingService {
     quest.shelvedAt = at;
     quest.shelvedBy = user.id;
     if (options.withEpic) quest.shelvedWithEpic = true;
-    quest.history.push({ at, by: user.id, action: "shelved" });
+    quest.history.push(
+      await this.entries.signed({ at, by: user.id, action: "shelved" }),
+    );
 
     await this.quests.save(quest);
     await this.log("shelve", quest, user, options.withEpic);
@@ -57,11 +61,13 @@ export class QuestShelvingService {
     quest.shelvedAt = undefined;
     quest.shelvedBy = undefined;
     quest.shelvedWithEpic = undefined;
-    quest.history.push({
-      at: this.dt.nowISOString(),
-      by: user.id,
-      action: "unshelved",
-    });
+    quest.history.push(
+      await this.entries.signed({
+        at: this.dt.nowISOString(),
+        by: user.id,
+        action: "unshelved",
+      }),
+    );
 
     await this.quests.save(quest);
     await this.log("unshelve", quest, user, options.withEpic);
@@ -79,13 +85,15 @@ export class QuestShelvingService {
    * an accepted or held row (folio #1365). The history keeps who held it.
    * Not saved here: `shelve` saves the row once, with all three events.
    */
-  release(quest: Quest, user: UserAccountToken): void {
+  async release(quest: Quest, user: UserAccountToken): Promise<void> {
     const at = this.dt.nowISOString();
     if (quest.heldAt) {
       quest.heldAt = undefined;
       quest.heldBy = undefined;
       quest.heldUntil = undefined;
-      quest.history.push({ at, by: user.id, action: "unheld" });
+      quest.history.push(
+        await this.entries.signed({ at, by: user.id, action: "unheld" }),
+      );
     }
     // Shelving clears the assignee whatever the start (#E196): a quest out
     // of scope has no owner, and an assigned `todo` quest has `acceptedBy`
@@ -95,11 +103,14 @@ export class QuestShelvingService {
       quest.acceptedBy = undefined;
       quest.agentJobId = undefined;
       quest.agentName = undefined;
+      quest.agentBot = undefined;
       quest.kanbanColumn = undefined;
       // Reminders are tied to the assignee, as in `unassignQuest`.
       quest.reminderInterval = undefined;
       quest.reminderNextAt = undefined;
-      quest.history.push({ at, by: user.id, action: "unassigned" });
+      quest.history.push(
+        await this.entries.signed({ at, by: user.id, action: "unassigned" }),
+      );
     }
     const running = quest.timerSessions?.[quest.timerSessions.length - 1];
     if (running && !running.stoppedAt) {

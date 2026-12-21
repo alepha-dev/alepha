@@ -1,4 +1,4 @@
-import { projects } from "@lore/core/schemas";
+import { botSignatureSchema, projects } from "@lore/core/schemas";
 import { prioritySchema } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 import { users } from "alepha/api/users";
@@ -291,6 +291,17 @@ export const quests = $entity({
       onDelete: "cascade",
     }),
     /**
+     * The bot that created it with that account's rights (#E251), from the
+     * request's key and never from the request. Absent for a member's own
+     * quest, and on every one from before it. Never answered as stored:
+     * `QuestResourceMapper` resolves it for its reader, as it does the two
+     * others (`agentBot`, `completedByBot`) and each `history` entry's `bot`.
+     *
+     * ⚠️ Optional with NO `db.default(...)`: a plain `ADD COLUMN`, for the
+     * reason `heldAt` gives.
+     */
+    createdByBot: botSignatureSchema.optional(),
+    /**
      * The quest's assignee, whoever owns it, whatever its status (#E196).
      * Named `acceptedBy` for history (no rename, no migration): until #E196
      * it was only written together with `acceptedAt`, the start. Now
@@ -317,6 +328,11 @@ export const quests = $entity({
      */
     agentName: z.string().max(32).optional(),
     /**
+     * The bot that job runs as (#E251), so a list draws its sprite. Set and
+     * cleared with `agentJobId`; absent when the job is no bot's.
+     */
+    agentBot: botSignatureSchema.optional(),
+    /**
      * The last agent job that accepted the quest (#Q4433, epic #E181): set
      * with `agentJobId`, only when a job's key accepts or assigns it, and
      * never cleared, not by a member's accept or assign, a complete, an
@@ -338,6 +354,11 @@ export const quests = $entity({
     completedBy: db.ref(z.uuid().optional(), () => users.cols.id, {
       onDelete: "set null",
     }),
+    /**
+     * The bot that completed it with that account's rights (#E251). Absent
+     * when a member completed or approved it.
+     */
+    completedByBot: botSignatureSchema.optional(),
     history: z
       .array(
         z.object({
@@ -443,6 +464,11 @@ export const quests = $entity({
            * key here, so older rows decode and older code ignores it.
            */
           jobId: z.string().optional(),
+          /**
+           * The bot that did it with the rights of `by` (#E251), set by
+           * `QuestHistoryEntries` alone. Optional, like every key here.
+           */
+          bot: botSignatureSchema.optional(),
           /**
            * For `updated` entries — which fields moved, so the feed can say
            * what happened instead of "updated the quest" for every edit

@@ -10,6 +10,7 @@ import {
 
 import { type Quest, quests } from "../entities/quests.ts";
 import { PlanCommentSubjects } from "./PlanCommentSubjects.ts";
+import { QuestHistoryEntries } from "./QuestHistoryEntries.ts";
 import { QuestResourceMapper } from "./QuestResourceMapper.ts";
 import { QuestStatusEvents } from "./QuestStatusEvents.ts";
 
@@ -49,6 +50,7 @@ export class QuestHoldLifts {
   protected readonly comments = $inject(CommentService);
   protected readonly statusEvents = $inject(QuestStatusEvents);
   protected readonly mapper = $inject(QuestResourceMapper);
+  protected readonly entries = $inject(QuestHistoryEntries);
 
   constructor() {
     this.checks.register({
@@ -98,17 +100,15 @@ export class QuestHoldLifts {
     // between the read and this write survives.
     let history: SqlLike = sql`history`;
     if (by) {
-      history = this.sqlx.jsonArrayAppend(history, {
-        at: now,
-        by,
-        action: "unheld",
-      });
+      history = this.sqlx.jsonArrayAppend(
+        history,
+        this.entries.own({ at: now, by, action: "unheld" }),
+      );
       if (quest.acceptedAt) {
-        history = this.sqlx.jsonArrayAppend(history, {
-          at: now,
-          by,
-          action: "stopped",
-        });
+        history = this.sqlx.jsonArrayAppend(
+          history,
+          this.entries.own({ at: now, by, action: "stopped" }),
+        );
       }
     }
     const running = (quest.timerSessions ?? []).some((it) => !it.stoppedAt);
@@ -126,6 +126,7 @@ export class QuestHoldLifts {
         acceptedAt: null,
         agentJobId: null,
         agentName: null,
+        agentBot: null,
         kanbanColumn: null,
         // Only a running timer is stopped; otherwise the sessions are left
         // as they are.

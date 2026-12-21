@@ -10,6 +10,7 @@ import { HOST_JOB_TERMINAL } from "@lore/core/schemas";
 import {
   AgentAvatar,
   AgentJobStepper,
+  BotAvatar,
   currentProjectAtom,
 } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
@@ -21,7 +22,10 @@ import { type ReactNode, useState } from "react";
 import type { QuestResource } from "../../../../api/schemas/questResourceSchema.ts";
 
 export interface QuestAssigneeProps {
-  quest: Pick<QuestResource, "acceptedBy" | "agentJobId" | "agentName"> & {
+  quest: Pick<
+    QuestResource,
+    "acceptedBy" | "agentJobId" | "agentName" | "agentBot"
+  > & {
     /**
      * The quest the card is opened from, marked among the job's steps.
      */
@@ -51,7 +55,8 @@ export interface QuestAssigneeProps {
  * Who holds a quest (#Q4353), the one way every surface draws it: the
  * member who took it and, while an agent job works it for them, the job's
  * agent overlapped in front, the way a forge draws a commit's co-authors.
- * The agent is its CLI's icon (the robot when unknown) and links to the job.
+ * The agent is the bot the job runs as, its sprite and its name (#E251), else
+ * its CLI's icon (the robot when unknown), and links to the job.
  *
  * Since #Q4410 it does not pulse: hovering it opens a card naming the agent,
  * the job, the member it works for and the job's state, read from the job
@@ -91,24 +96,29 @@ const QuestAssignee = (props: QuestAssigneeProps) => {
   if (!jobId || !project) return <>{props.member ?? null}</>;
   const slug = project.slug ?? String(project.id);
   const name = props.quest.agentName;
-  const agent = name
+  const bot = props.quest.agentBot;
+  const cli = name
     ? tr(`quest.agent.cli.${name}`, { default: name })
-    : tr("quest.agent.unknown");
+    : undefined;
+  const agent = bot?.name ?? cli ?? tr("quest.agent.unknown");
   const memberName = props.memberName ?? tr("quest.agent.member.none");
   const label = tr("quest.agent.label", {
     args: [agent, jobId.slice(0, 8), memberName],
   });
   const status = jobQuery.data?.status;
   const ended = !!status && HOST_JOB_TERMINAL.includes(status);
-  const avatar = (
-    <AgentAvatar
-      {...(name ? { agent: name } : {})}
-      className={cn(
-        props.size ?? "size-6",
-        "ring-card ring-2",
-        ended && "grayscale",
-      )}
-    />
+  const picture = (className: string) =>
+    bot ? (
+      <BotAvatar name={bot.name} sprite={bot.sprite} className={className} />
+    ) : (
+      <AgentAvatar {...(name ? { agent: name } : {})} className={className} />
+    );
+  const avatar = picture(
+    cn(
+      props.size ?? "size-6",
+      bot ? "bg-card rounded-[6px]" : "ring-card ring-2",
+      ended && "grayscale",
+    ),
   );
   const triggerClass = "relative z-10 inline-flex rounded-[9px]";
   // `isolate` keeps that `z-10` inside this pair (#Q4535): it orders the
@@ -156,10 +166,7 @@ const QuestAssignee = (props: QuestAssigneeProps) => {
           data-testid="quest-agent-card"
         >
           <div className="flex items-center gap-3">
-            <AgentAvatar
-              {...(name ? { agent: name } : {})}
-              className={cn("size-10", ended && "grayscale")}
-            />
+            {picture(cn("size-10", ended && "grayscale"))}
             <div className="flex min-w-0 flex-col">
               <span className="flex min-w-0 items-center gap-1.5">
                 <span className="truncate font-semibold">{agent}</span>
@@ -179,6 +186,7 @@ const QuestAssignee = (props: QuestAssigneeProps) => {
                 )}
               </span>
               <span className="text-muted-foreground truncate text-xs">
+                {bot && cli ? `${cli}, ` : ""}
                 {tr("quest.agent.card.job", { args: [jobId.slice(0, 8)] })}
               </span>
               <span className="text-muted-foreground truncate text-xs">

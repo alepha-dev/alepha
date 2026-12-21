@@ -36,6 +36,7 @@ import { QuestCommitTrail } from "./QuestCommitTrail.ts";
 import { QuestDeletionService } from "./QuestDeletionService.ts";
 import { QuestDraftService } from "./QuestDraftService.ts";
 import { QuestEditAccess } from "./QuestEditAccess.ts";
+import { QuestHistoryEntries } from "./QuestHistoryEntries.ts";
 import { QuestResourceMapper } from "./QuestResourceMapper.ts";
 import { QuestService } from "./QuestService.ts";
 import { ReleaseAttachmentService } from "./ReleaseAttachmentService.ts";
@@ -73,6 +74,7 @@ export class QuestUpdateService {
   protected readonly database = $inject(DatabaseProvider);
   protected readonly questMapper = $inject(QuestResourceMapper);
   protected readonly questService = $inject(QuestService);
+  protected readonly entries = $inject(QuestHistoryEntries);
   protected readonly deletion = $inject(QuestDeletionService);
   protected readonly drafts = $inject(QuestDraftService);
   protected readonly areaService = $inject(AreaService);
@@ -147,7 +149,7 @@ export class QuestUpdateService {
     });
     await this.logQuest("commit", updated, user, { sha: body.sha });
 
-    return this.questMapper.mapQuestToResource(updated);
+    return this.questMapper.mapQuestToResource(updated, user);
   }
 
   /**
@@ -269,10 +271,10 @@ export class QuestUpdateService {
 
       if (body.epicId != null) {
         const refreshed = await this.quests.getById(quest.id);
-        return this.questMapper.mapQuestToResource(refreshed);
+        return this.questMapper.mapQuestToResource(refreshed, user);
       }
 
-      return this.questMapper.mapQuestToResource(quest);
+      return this.questMapper.mapQuestToResource(quest, user);
     });
   }
 
@@ -452,12 +454,12 @@ export class QuestUpdateService {
     if (!quest.completedAt || changes.length > 0) {
       patch.history = [
         ...quest.history,
-        {
+        await this.entries.signed({
           at: this.dt.nowISOString(),
           by: user.id,
           action: "updated",
           changes,
-        },
+        }),
       ];
     }
 
@@ -483,7 +485,7 @@ export class QuestUpdateService {
       }),
     ]);
 
-    return this.questMapper.mapQuestToResource(updated);
+    return this.questMapper.mapQuestToResource(updated, user);
   }
 
   /**
@@ -508,12 +510,12 @@ export class QuestUpdateService {
     const history = target.completed
       ? [
           ...quest.history,
-          {
+          await this.entries.signed({
             at: this.dt.nowISOString(),
             by: user.id,
-            action: "objective_completed" as const,
+            action: "objective_completed",
             objectiveId: target.id,
-          },
+          }),
         ]
       : quest.history.filter(
           (h) =>
@@ -532,7 +534,7 @@ export class QuestUpdateService {
       completed: target.completed,
     });
 
-    return this.questMapper.mapQuestToResource(updated);
+    return this.questMapper.mapQuestToResource(updated, user);
   }
 
   /**
@@ -565,12 +567,12 @@ export class QuestUpdateService {
       objectives: this.questService.ensureObjectiveIds(objectives),
       history: [
         ...quest.history,
-        {
+        await this.entries.signed({
           at: this.dt.nowISOString(),
           by: user.id,
           action: "updated",
           changes: [{ field: "objectives" }],
-        },
+        }),
       ],
     });
     await this.logQuest("update", updated, user, {
@@ -578,7 +580,7 @@ export class QuestUpdateService {
       edited: true,
     });
 
-    return this.questMapper.mapQuestToResource(updated);
+    return this.questMapper.mapQuestToResource(updated, user);
   }
 
   /**
@@ -619,15 +621,17 @@ export class QuestUpdateService {
     const moved = quest.kanbanColumn !== kanbanColumn;
     quest.kanbanColumn = kanbanColumn;
     if (moved) {
-      quest.history.push({
-        at: this.dt.nowISOString(),
-        by: user.id,
-        action: "moved",
-        column: kanbanColumn,
-      });
+      quest.history.push(
+        await this.entries.signed({
+          at: this.dt.nowISOString(),
+          by: user.id,
+          action: "moved",
+          column: kanbanColumn,
+        }),
+      );
     }
     await this.quests.save(quest);
-    return this.questMapper.mapQuestToResource(quest);
+    return this.questMapper.mapQuestToResource(quest, user);
   }
 
   /**
@@ -671,13 +675,16 @@ export class QuestUpdateService {
       ).toISOString();
     }
     await this.quests.save(quest);
-    return this.questMapper.mapQuestToResource(quest);
+    return this.questMapper.mapQuestToResource(quest, user);
   }
 
   /**
    * Start the timer on a gate-loaded in-progress quest.
    */
-  public async startTimer(quest: Quest): Promise<QuestResource> {
+  public async startTimer(
+    quest: Quest,
+    user: UserAccountToken,
+  ): Promise<QuestResource> {
     this.questMapper.assertTransition(quest, "start a timer on", [
       "in_progress",
     ]);
@@ -696,13 +703,16 @@ export class QuestUpdateService {
       timerSessions: sessions,
     });
 
-    return this.questMapper.mapQuestToResource(updated);
+    return this.questMapper.mapQuestToResource(updated, user);
   }
 
   /**
    * Stop a running timer on a gate-loaded in-progress or held quest.
    */
-  public async stopTimer(quest: Quest): Promise<QuestResource> {
+  public async stopTimer(
+    quest: Quest,
+    user: UserAccountToken,
+  ): Promise<QuestResource> {
     this.questMapper.assertTransition(quest, "stop a timer on", [
       "in_progress",
       "on_hold",
@@ -720,7 +730,7 @@ export class QuestUpdateService {
       timerSessions: sessions,
     });
 
-    return this.questMapper.mapQuestToResource(updated);
+    return this.questMapper.mapQuestToResource(updated, user);
   }
 
   protected async diffQuest(

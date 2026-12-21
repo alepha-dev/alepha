@@ -135,18 +135,19 @@ export class QuestQueryService {
     const live = withLive
       ? await this.liveQuests.liveByNumber(projectId)
       : undefined;
+    const resources = await this.questMapper.mapQuestsToResources(
+      result.content,
+      user,
+    );
     return {
       ...result,
-      content: result.content.map((quest) => {
-        const resource = this.questMapper.mapQuestToResource(quest);
-        return {
-          ...resource,
-          metadata: {
-            ...resource.metadata,
-            ...(live ? { live: live.get(quest.shortId) ?? [] } : {}),
-          },
-        };
-      }),
+      content: resources.map((resource) => ({
+        ...resource,
+        metadata: {
+          ...resource.metadata,
+          ...(live ? { live: live.get(resource.shortId) ?? [] } : {}),
+        },
+      })),
     };
   }
 
@@ -155,16 +156,16 @@ export class QuestQueryService {
    */
   public async getMyActiveQuests(
     projectId: number,
-    userId: string,
+    user: UserAccountToken,
   ): Promise<QuestResource[]> {
     const mine = await this.quests.findMany({
       where: {
         projectId: { eq: projectId },
         completedAt: { isNull: true },
-        acceptedBy: { eq: userId },
+        acceptedBy: { eq: user.id },
       },
     });
-    return mine.map((quest) => this.questMapper.mapQuestToResource(quest));
+    return await this.questMapper.mapQuestsToResources(mine, user);
   }
 
   /**
@@ -300,7 +301,11 @@ export class QuestQueryService {
    * Questline page payload: either the owning epic or the connected
    * `dependsOn` component containing the quest.
    */
-  public async getQuestline(projectId: number, shortId: number) {
+  public async getQuestline(
+    projectId: number,
+    shortId: number,
+    reader: UserAccountToken | undefined,
+  ) {
     const focus = await this.quests.getOne({
       where: {
         projectId: { eq: projectId },
@@ -332,7 +337,7 @@ export class QuestQueryService {
     });
 
     return {
-      quests: rows.map((row) => this.questMapper.mapQuestToResource(row)),
+      quests: await this.questMapper.mapQuestsToResources(rows, reader),
     };
   }
 
@@ -395,6 +400,7 @@ export class QuestQueryService {
   public async getQuestByShortId(
     projectId: number,
     shortId: number,
+    reader: UserAccountToken | undefined,
   ): Promise<QuestResource> {
     const quest = await this.quests.getOne({
       where: {
@@ -402,7 +408,7 @@ export class QuestQueryService {
         shortId: { eq: shortId },
       },
     });
-    return this.questMapper.mapQuestToResource(quest);
+    return this.questMapper.mapQuestToResource(quest, reader);
   }
 
   protected parseList(value: string | undefined): string[] {

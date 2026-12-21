@@ -1,4 +1,7 @@
+import { BotSignatures, type SignedBotLookup } from "@lore/core/api";
 import { formatReference, questFlowBranchOf } from "@lore/core/schemas";
+import { $inject } from "alepha";
+import type { UserAccountToken } from "alepha/security";
 import { BadRequestError } from "alepha/server";
 
 import type { Quest } from "../entities/quests.ts";
@@ -11,6 +14,8 @@ import type {
  * Maps a quest entity to a quest resource with computed metadata.
  */
 export class QuestResourceMapper {
+  protected readonly signatures = $inject(BotSignatures);
+
   /**
    * Derive the lifecycle status from the timestamp columns.
    *
@@ -75,7 +80,47 @@ export class QuestResourceMapper {
                 : "todo";
   }
 
-  mapQuestToResource(quest: Quest): QuestResource {
+  /**
+   * One quest as `reader` sees it, with every bot its feed names (#E251).
+   */
+  public async mapQuestToResource(
+    quest: Quest,
+    reader: UserAccountToken | undefined,
+  ): Promise<QuestResource> {
+    const botOf = await this.signatures.resolve(quest.projectId, reader, [
+      quest.createdByBot,
+      quest.completedByBot,
+      quest.agentBot,
+      ...quest.history.map((entry) => entry.bot),
+    ]);
+    return this.resourceOf(quest, botOf, true);
+  }
+
+  /**
+   * A list or a board of one project's quests: only the bot working each is
+   * resolved, in one read for all of them.
+   */
+  public async mapQuestsToResources(
+    rows: readonly Quest[],
+    reader: UserAccountToken | undefined,
+  ): Promise<QuestResource[]> {
+    const projectId = rows[0]?.projectId;
+    if (projectId === undefined) return [];
+    const botOf = await this.signatures.resolve(
+      projectId,
+      reader,
+      rows.map((quest) => quest.agentBot),
+    );
+    return rows.map((quest) => this.resourceOf(quest, botOf, false));
+  }
+
+  protected resourceOf(
+    row: Quest,
+    botOf: SignedBotLookup,
+    feed: boolean,
+  ): QuestResource {
+    // The stored signatures stay here: each carries a job id.
+    const { createdByBot, completedByBot, agentBot, history, ...quest } = row;
     const objectives = quest.objectives;
 
     const completedObjectives = objectives.filter((o) => o.completed).length;
@@ -97,9 +142,16 @@ export class QuestResourceMapper {
 
     return {
       ...quest,
+      createdByBot: feed ? botOf(createdByBot) : undefined,
+      completedByBot: feed ? botOf(completedByBot) : undefined,
+      agentBot: botOf(agentBot),
+      history: history.map(({ bot, ...entry }) => {
+        const signed = feed ? botOf(bot) : undefined;
+        return signed ? { ...entry, bot: signed } : entry;
+      }),
       objectives,
       metadata: {
-        status: this.questStatus(quest),
+        status: this.questStatus(row),
         objectivesProgress: {
           completed: completedObjectives,
           waived: waivedObjectives,

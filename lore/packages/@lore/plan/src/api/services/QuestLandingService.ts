@@ -28,6 +28,7 @@ import { type Epic, epics } from "../entities/epics.ts";
 import { type Quest, quests } from "../entities/quests.ts";
 import { QUEST_NEEDS_ANSWER_TAG } from "../schemas/questPresets.ts";
 import { EpicWorkflowService } from "./EpicWorkflowService.ts";
+import { QuestHistoryEntries } from "./QuestHistoryEntries.ts";
 import { QuestStatusEvents } from "./QuestStatusEvents.ts";
 
 /**
@@ -69,6 +70,7 @@ export class QuestLandingService {
   protected readonly quests = $repository(quests);
   protected readonly epics = $repository(epics);
   protected readonly statusEvents = $inject(QuestStatusEvents);
+  protected readonly entries = $inject(QuestHistoryEntries);
 
   protected readonly onStart = $hook({
     on: "start",
@@ -424,11 +426,10 @@ export class QuestLandingService {
     const actor = by ?? quest.completedBy ?? quest.acceptedBy;
     let history: SqlLike = sql`history`;
     if (actor) {
-      history = this.sqlx.jsonArrayAppend(history, {
-        at: now,
-        by: actor,
-        action: "landed",
-      });
+      history = this.sqlx.jsonArrayAppend(
+        history,
+        this.entries.own({ at: now, by: actor, action: "landed" }),
+      );
     }
     const ids = await this.quests.updateMany(
       { id: { eq: quest.id }, landingAt: { isNotNull: true } },

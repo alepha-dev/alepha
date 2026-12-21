@@ -31,6 +31,7 @@ import { QUEST_NEEDS_ANSWER_TAG } from "../schemas/questPresets.ts";
 import { PlanAudits } from "../services/PlanAudits.ts";
 import { PlanCommentSubjects } from "../services/PlanCommentSubjects.ts";
 import { QuestCommentService } from "../services/QuestCommentService.ts";
+import { QuestHistoryEntries } from "../services/QuestHistoryEntries.ts";
 
 /**
  * The Discussion half of a quest: human comments, which the quest page
@@ -60,6 +61,7 @@ export class QuestCommentController {
   protected readonly comments = $repository(comments);
   protected readonly commentService = $inject(CommentService);
   protected readonly questComments = $inject(QuestCommentService);
+  protected readonly entries = $inject(QuestHistoryEntries);
   protected readonly quests = $repository(quests);
   protected readonly dt = $inject(DateTimeProvider);
   protected readonly audits = $inject(PlanAudits);
@@ -263,12 +265,12 @@ export class QuestCommentController {
           tags: quest.tags.filter((tag) => tag !== QUEST_NEEDS_ANSWER_TAG),
           history: [
             ...quest.history,
-            {
+            await this.entries.signed({
               at: this.dt.nowISOString(),
               by: user.id,
               action: "updated",
               changes: [{ field: "tags", from: QUEST_NEEDS_ANSWER_TAG }],
-            },
+            }),
           ],
         });
       }

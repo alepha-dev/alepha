@@ -678,7 +678,7 @@ export class EpicController {
       // Each quest shelved records its status change (#Q5832).
       await this.statusEvents.trackMany(open, user.id, async () => {
         for (const quest of open) {
-          this.shelving.release(quest, user);
+          await this.shelving.release(quest, user);
           await this.shelving.shelve(quest, user, { withEpic: true });
         }
       });

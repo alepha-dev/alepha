@@ -141,6 +141,10 @@ class FakeLinkProvider extends LinkProvider {
       // Nobody's unless a spec says so: a generated id would read as a
       // quest assigned to somebody else (#E196).
       acceptedBy: undefined,
+      // Nor any bot's (#E251): a generated one would sign it.
+      agentBot: undefined,
+      createdByBot: undefined,
+      completedByBot: undefined,
       completedAt: undefined,
       shelvedAt: undefined,
       heldAt: undefined,
