@@ -13,6 +13,7 @@ import {
   OrganizationPolicyProvider,
 } from "alepha/api/organizations";
 import { AlephaApiWebhooks } from "alepha/api/webhooks";
+import { AlephaLock } from "alepha/lock";
 import { AlephaRateLimit } from "alepha/rate-limit";
 import { AlephaWebSocket } from "alepha/websocket";
 
@@ -201,6 +202,7 @@ import { ProjectAudience } from "./services/ProjectAudience.ts";
 import { ProjectBotDirectory } from "./services/ProjectBotDirectory.ts";
 import { ProjectCacheSync } from "./services/ProjectCacheSync.ts";
 import { ProjectChannelService } from "./services/ProjectChannelService.ts";
+import { ProjectDashboardBoardService } from "./services/ProjectDashboardBoardService.ts";
 import { ProjectDashboardCardService } from "./services/ProjectDashboardCardService.ts";
 import { ProjectDashboardPresets } from "./services/ProjectDashboardPresets.ts";
 import { ProjectDashboardService } from "./services/ProjectDashboardService.ts";
@@ -272,6 +274,9 @@ export const LoreCoreApi = $module({
     // The hosts and member-feed websockets (epic #20, #Q4759), core's since
     // #E166. Runs over Redis pub/sub across replicas, or in-process on SQLite.
     AlephaWebSocket,
+    // `$lock` on the copy of a computed board (`ProjectDashboardBoardService`):
+    // Redis across replicas, in-process on SQLite.
+    AlephaLock,
     // `$rateLimit` on `HostController.refreshHost` and chat typing.
     AlephaRateLimit,
     AlephaApiAnalyticsRollup,
@@ -636,6 +641,7 @@ export const LoreCoreApi = $module({
     // The project board's own storage. A second table rather than a branch
     // inside the one above: the configuration belongs to the project, so
     // every query here names a project and none of them names a user.
+    ProjectDashboardBoardService,
     ProjectDashboardCardService,
     ProjectDashboardPresets,
     ProjectDashboardService,
@@ -869,6 +875,7 @@ export {
   type MentionEventInput,
 } from "./services/MentionEvents.ts";
 export { DashboardCardService } from "./services/DashboardCardService.ts";
+export { ProjectDashboardBoardService } from "./services/ProjectDashboardBoardService.ts";
 export { ProjectDashboardCardService } from "./services/ProjectDashboardCardService.ts";
 export { ProjectDashboardPresets } from "./services/ProjectDashboardPresets.ts";
 export { ProjectDashboardService } from "./services/ProjectDashboardService.ts";

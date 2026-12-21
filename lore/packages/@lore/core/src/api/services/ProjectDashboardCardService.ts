@@ -28,6 +28,18 @@ export interface DashboardCardProvenance {
 }
 
 /**
+ * A card to store, as the caller asked for it.
+ */
+export interface DashboardCardInput {
+  metric: string;
+  scope: DashboardScope;
+  filters?: Record<string, unknown>;
+  size?: number;
+  height?: number;
+  section?: string;
+}
+
+/**
  * Storage and layout of one project's dashboard cards.
  *
  * The project-board twin of `DashboardCardService`, and deliberately not a
@@ -93,24 +105,45 @@ export class ProjectDashboardCardService {
   }
 
   /**
+   * Whether the dashboard holds no stored card.
+   */
+  async isEmpty(target: DashboardTarget): Promise<boolean> {
+    const rows = await this.cards.findMany({
+      where: this.on(target),
+      columns: ["id"],
+      limit: 1,
+    });
+    return rows.length === 0;
+  }
+
+  /**
+   * Refuse a card {@link add} would refuse, writing nothing, and answer its
+   * filters parsed.
+   */
+  async check(
+    projectId: number,
+    input: DashboardCardInput,
+  ): Promise<Record<string, unknown>> {
+    const filters = this.validate(input.metric, input.scope, input.filters);
+    await this.metrics.checkFilters(projectId, input.metric, filters);
+    return filters;
+  }
+
+  /**
    * Add a card at the end of the dashboard's grid. `provenance` is Lore's own
    * pin's, never a caller's.
+   *
+   * ⚠️ A caller adding what a person asked for goes through
+   * `ProjectDashboardBoardService.add`: the first card stored on a computed
+   * board replaces every tile it shows.
    */
   async add(
     projectId: number,
     dashboardId: number | undefined,
-    input: {
-      metric: string;
-      scope: DashboardScope;
-      filters?: Record<string, unknown>;
-      size?: number;
-      height?: number;
-      section?: string;
-    },
+    input: DashboardCardInput,
     provenance?: DashboardCardProvenance,
   ): Promise<DashboardCardResource> {
-    const filters = this.validate(input.metric, input.scope, input.filters);
-    await this.metrics.checkFilters(projectId, input.metric, filters);
+    const filters = await this.check(projectId, input);
     const target = await this.dashboards.targetForWrite(projectId, dashboardId);
 
     const last = await this.cards.findMany({
@@ -234,12 +267,7 @@ export class ProjectDashboardCardService {
     }>,
   ): Promise<DashboardCardResource[]> {
     const target = await this.dashboards.targetForWrite(projectId, dashboardId);
-    const existing = await this.cards.findMany({
-      where: this.on(target),
-      columns: ["id"],
-      limit: 1,
-    });
-    if (existing.length > 0) {
+    if (!(await this.isEmpty(target))) {
       throw new BadRequestError("This board is already customized");
     }
     if (cards.length === 0) {

@@ -1,4 +1,8 @@
-import { ProjectController, ProjectDashboardController } from "@lore/core/api";
+import {
+  ProjectController,
+  ProjectDashboardCardService,
+  ProjectDashboardController,
+} from "@lore/core/api";
 import type { DashboardStreamEvent } from "@lore/core/schemas";
 import { createPresetRanks } from "@lore/core/testing";
 import { Alepha } from "alepha";
@@ -115,17 +119,13 @@ describe("project dashboard stream route", () => {
       )
     ).data;
 
+  // Stored directly: the add action would keep the computed board's tiles
+  // beside it (#Q5930), and these read a board of their own cards alone.
   const addCard = (metric: string) =>
-    board.addProjectDashboardCard.fetch(
-      {
-        params: { projectId },
-        body: {
-          metric,
-          scope: { kind: "projects", projectIds: [projectId] },
-        },
-      },
-      { user: owner },
-    );
+    alepha.inject(ProjectDashboardCardService).add(projectId, undefined, {
+      metric,
+      scope: { kind: "projects", projectIds: [projectId] },
+    });
 
   describe("the layout", () => {
     it("answers a computed board with no card and no value", async ({

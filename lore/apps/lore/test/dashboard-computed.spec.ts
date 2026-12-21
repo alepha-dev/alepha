@@ -1,4 +1,7 @@
-import { ProjectDashboardController } from "@lore/core/api";
+import {
+  ProjectDashboardCardService,
+  ProjectDashboardController,
+} from "@lore/core/api";
 import {
   type Project,
   projectCapabilities,
@@ -209,16 +212,12 @@ describe("the computed project board", () => {
     it("lets stored cards win over the computed board", async ({ expect }) => {
       const { project, user } = await projectOf();
       await createTestQuest(alepha, project);
-      await controller.addProjectDashboardCard.fetch(
-        {
-          params: { projectId: project.id },
-          body: {
-            metric: "heldQuests",
-            scope: { kind: "projects", projectIds: [project.id] },
-          },
-        },
-        { user },
-      );
+      await alepha
+        .inject(ProjectDashboardCardService)
+        .add(project.id, undefined, {
+          metric: "heldQuests",
+          scope: { kind: "projects", projectIds: [project.id] },
+        });
 
       const board = await load(project, user);
 

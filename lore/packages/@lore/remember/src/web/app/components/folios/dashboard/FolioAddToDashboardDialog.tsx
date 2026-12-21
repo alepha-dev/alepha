@@ -22,8 +22,8 @@ export interface FolioAddToDashboardDialogProps {
 /**
  * `…` ▸ Add to dashboard… (#E144, #Q3520): pick one of the project's
  * dashboards and the folio lands there as a Folio card, showing what fits
- * it. The computed default board has no cards of its own to add to, so it
- * is customized first, as the dashboard itself does, and the toast says so.
+ * it. On the computed default board the server stores its tiles first, and
+ * the toast says so.
  */
 const FolioAddToDashboardDialog = (
   props: FolioAddToDashboardDialogProps,
@@ -63,12 +63,6 @@ const FolioAddToDashboardDialog = (
         });
         const query =
           dashboard.id !== undefined ? { dashboardId: dashboard.id } : {};
-        if (board.computed) {
-          await boardApi.customizeProjectDashboard({
-            params: { projectId },
-            query,
-          });
-        }
         await boardApi.addProjectDashboardCard({
           params: { projectId },
           query,

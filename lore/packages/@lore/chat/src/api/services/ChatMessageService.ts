@@ -424,6 +424,49 @@ export class ChatMessageService {
   }
 
   /**
+   * The room, when `userId` may read its messages: `chat:read` with Chat on
+   * for a team room, `project:read` for their own bot conversation, Chat on
+   * or off, and `machine:read` for a `Job` session. What
+   * {@link ChatRoomService.visibleRoom} alone does not check.
+   */
+  public async readableRoom(
+    projectId: number,
+    roomId: string,
+    userId: string,
+  ): Promise<ChatRoom> {
+    const rawRoom = await this.rooms.roomById(roomId);
+    if (!rawRoom || rawRoom.projectId !== projectId) {
+      throw new NotFoundError("Room not found");
+    }
+    if (ChatRoomService.isJobRoom(rawRoom)) {
+      await this.security.assertCapability(projectId, "prompts");
+      if (!(await this.security.holds(projectId, userId, "machine:read"))) {
+        throw new ForbiddenError(
+          "Reading Job sessions requires the machine:read permission",
+        );
+      }
+      return rawRoom;
+    } else if (rawRoom.personalOf) {
+      // A personal bot room is the bot's, not Chat's (#Q5697): a member reads
+      // their own with `project:read`, whether or not Chat is on.
+      if (!(await this.security.holds(projectId, userId, "project:read"))) {
+        throw new ForbiddenError(
+          "Reading a bot conversation requires the project:read permission",
+        );
+      }
+      return await this.rooms.visibleRoom(projectId, roomId, userId);
+    } else {
+      await this.security.assertCapability(projectId, "chat");
+      if (!(await this.security.holds(projectId, userId, "chat:read"))) {
+        throw new ForbiddenError(
+          "Reading chat messages requires the chat:read permission",
+        );
+      }
+      return await this.rooms.visibleRoom(projectId, roomId, userId);
+    }
+  }
+
+  /**
    * One page, newest first, older than `before` when given. Keyset on the
    * `(room_id, id)` index: a UUIDv7 is ordered by time.
    */
@@ -433,37 +476,7 @@ export class ChatMessageService {
     userId: string,
     options: { before?: string; limit?: number } = {},
   ): Promise<{ items: ChatMessageResource[]; hasMore: boolean }> {
-    const rawRoom = await this.rooms.roomById(roomId);
-    if (!rawRoom || rawRoom.projectId !== projectId) {
-      throw new NotFoundError("Room not found");
-    }
-    let room: ChatRoom;
-    if (ChatRoomService.isJobRoom(rawRoom)) {
-      await this.security.assertCapability(projectId, "prompts");
-      if (!(await this.security.holds(projectId, userId, "machine:read"))) {
-        throw new ForbiddenError(
-          "Reading Job sessions requires the machine:read permission",
-        );
-      }
-      room = rawRoom;
-    } else if (rawRoom.personalOf) {
-      // A personal bot room is the bot's, not Chat's (#Q5697): a member reads
-      // their own with `project:read`, whether or not Chat is on.
-      if (!(await this.security.holds(projectId, userId, "project:read"))) {
-        throw new ForbiddenError(
-          "Reading a bot conversation requires the project:read permission",
-        );
-      }
-      room = await this.rooms.visibleRoom(projectId, roomId, userId);
-    } else {
-      await this.security.assertCapability(projectId, "chat");
-      if (!(await this.security.holds(projectId, userId, "chat:read"))) {
-        throw new ForbiddenError(
-          "Reading chat messages requires the chat:read permission",
-        );
-      }
-      room = await this.rooms.visibleRoom(projectId, roomId, userId);
-    }
+    const room = await this.readableRoom(projectId, roomId, userId);
     const limit = options.limit ?? ChatMessageService.PAGE;
     const rows = await this.messages.findMany({
       where: {

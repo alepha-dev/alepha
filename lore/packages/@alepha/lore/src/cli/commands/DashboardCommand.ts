@@ -174,7 +174,7 @@ export class DashboardCommand {
         print,
         cards.map((card) => this.row(card)),
         undefined,
-        "No stored card: the first dashboard shows the computed board until one is added.",
+        "No stored card. The first dashboard shows a computed board, whose tiles are stored with the first card added.",
       );
     },
   });

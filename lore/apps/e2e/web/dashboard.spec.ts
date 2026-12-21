@@ -701,4 +701,81 @@ test.describe("Project dashboard", () => {
       await expect(card).toContainText("50", { timeout: 15_000 });
     });
   });
+
+  test("a Bot card joins the tiles of a computed board and says its age", async ({
+    page,
+  }) => {
+    const t = Date.now();
+    await registerAndVerify(page, `botcard${t}@example.com`, "GoodPassw0rd");
+    const { id: projectId, slug } = await createProjectViaWizard(
+      page,
+      `BC${t}`.slice(0, 20),
+    );
+    await apiPost(page, "createQuest", {
+      projectId,
+      title: `Open${t}`,
+      description: "seeded",
+      area: "Main",
+      priority: "medium",
+      objectives: [],
+      attachments: [],
+    });
+
+    await page.goto(`/${slug}`);
+    await expect(page.getByTestId("dashboard-header")).toHaveAttribute(
+      "data-computed",
+      "true",
+      { timeout: 15_000 },
+    );
+    const tiles = page.getByTestId("dashboard-card");
+    await expect(tiles.first()).toBeVisible({ timeout: 15_000 });
+
+    // Written the way an agent or the CLI writes one (#Q5928).
+    const path = (await apiPath(page, "addProjectDashboardCard")).replace(
+      ":projectId",
+      String(projectId),
+    );
+    const status = await page.evaluate(async (url) => {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          metric: "card",
+          scope: { kind: "projects" },
+          filters: {
+            card: {
+              v: 1,
+              title: "CI this week",
+              blocks: [
+                {
+                  type: "stat",
+                  label: "Median run",
+                  value: 14,
+                  source: { tool: "ci_run_list" },
+                },
+              ],
+            },
+          },
+        }),
+      });
+      return response.status;
+    }, path);
+    expect(status).toBe(200);
+
+    await page.reload();
+    await expect(page.getByTestId("dashboard-header")).not.toHaveAttribute(
+      "data-computed",
+      "true",
+      { timeout: 15_000 },
+    );
+    const card = page.locator('[data-metric="card"]');
+    await expect(card).toContainText("CI this week", { timeout: 15_000 });
+    await expect(card).toContainText("Median run");
+    await expect(card.getByTestId("tile-card-age")).toContainText(
+      "Not verified by Lore",
+    );
+    // The board's own tiles were kept (#Q5930).
+    expect(await tiles.count()).toBeGreaterThan(1);
+  });
 });

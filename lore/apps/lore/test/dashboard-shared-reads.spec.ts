@@ -2,6 +2,7 @@ import {
   ProjectCapabilityController,
   ProjectController,
   ProjectDashboardController,
+  ProjectDashboardCardService,
 } from "@lore/core/api";
 import { type DashboardScope, type ReportsQuery } from "@lore/core/schemas";
 import { createPresetRanks, ReadCounter } from "@lore/core/testing";
@@ -148,12 +149,13 @@ describe("dashboard shared reads", () => {
     });
   };
 
+  // Stored directly: the add action would keep the computed board's tiles
+  // beside it (#Q5930), and these read a board of their own cards alone.
   const add = async (metric: string, filters: Record<string, unknown> = {}) => {
     const scope: DashboardScope = { kind: "projects", projectIds: [projectId] };
-    await board.addProjectDashboardCard.fetch(
-      { params: { projectId }, body: { metric, scope, filters } },
-      { user: owner },
-    );
+    await alepha
+      .inject(ProjectDashboardCardService)
+      .add(projectId, undefined, { metric, scope, filters });
   };
 
   const load = async () => {

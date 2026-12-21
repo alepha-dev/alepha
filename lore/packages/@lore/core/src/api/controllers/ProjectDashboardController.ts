@@ -2,13 +2,7 @@ import { $inject, z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
-import {
-  $action,
-  $sse,
-  BadRequestError,
-  NotFoundError,
-  okSchema,
-} from "alepha/server";
+import { $action, $sse, NotFoundError, okSchema } from "alepha/server";
 
 import { type Project, projects } from "../entities/projects.ts";
 import { dashboardCardResourceSchema } from "../schemas/dashboardCardResourceSchema.ts";
@@ -26,10 +20,10 @@ import { $ownsProject } from "../security/$ownsProject.ts";
 import { DashboardMetricRegistry } from "../services/DashboardMetricRegistry.ts";
 import { DashboardScopeService } from "../services/DashboardScopeService.ts";
 import { DashboardSlotRegistry } from "../services/DashboardSlotRegistry.ts";
+import { ProjectDashboardBoardService } from "../services/ProjectDashboardBoardService.ts";
 import { ProjectDashboardCardService } from "../services/ProjectDashboardCardService.ts";
 import { ProjectDashboardPresets } from "../services/ProjectDashboardPresets.ts";
 import { ProjectDashboardService } from "../services/ProjectDashboardService.ts";
-import { ProjectRecencyService } from "../services/ProjectRecencyService.ts";
 
 /**
  * One project's board: read it, and curate it.
@@ -94,18 +88,13 @@ import { ProjectRecencyService } from "../services/ProjectRecencyService.ts";
  */
 export class ProjectDashboardController {
   protected readonly cards = $inject(ProjectDashboardCardService);
+  protected readonly board = $inject(ProjectDashboardBoardService);
   protected readonly layouts = $inject(ProjectDashboardPresets);
   protected readonly dashboards = $inject(ProjectDashboardService);
   protected readonly scopes = $inject(DashboardScopeService);
   protected readonly registry = $inject(DashboardMetricRegistry);
   protected readonly catalog = $inject(DashboardMetricCatalog);
   protected readonly slots = $inject(DashboardSlotRegistry);
-  protected readonly recency = $inject(ProjectRecencyService);
-
-  /**
-   * How long without a recorded write before a project is dormant (#Q2662).
-   */
-  protected static readonly DORMANT_AFTER_DAYS = 90;
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly projects = $repository(projects);
 
@@ -268,6 +257,10 @@ export class ProjectDashboardController {
     }),
   });
 
+  /**
+   * Add a card at the end of a dashboard. On a computed board its tiles are
+   * stored first, so the card joins them (#Q5930).
+   */
   addProjectDashboardCard = $action({
     use: [this.ownsProject("project:update")],
     method: "POST",
@@ -286,14 +279,19 @@ export class ProjectDashboardController {
       response: dashboardCardResourceSchema,
     },
     handler: async ({ params, query, body, user }) =>
-      this.cards.add(params.projectId, query.dashboardId, {
-        metric: body.metric,
-        scope: await this.proveScope(params.projectId, body.scope, user),
-        filters: body.filters,
-        size: body.size,
-        height: body.height,
-        section: body.section,
-      }),
+      this.board.add(
+        params.projectId,
+        query.dashboardId,
+        {
+          metric: body.metric,
+          scope: await this.proveScope(params.projectId, body.scope, user),
+          filters: body.filters,
+          size: body.size,
+          height: body.height,
+          section: body.section,
+        },
+        user,
+      ),
   });
 
   updateProjectDashboardCard = $action({
@@ -428,33 +426,13 @@ export class ProjectDashboardController {
       query: ProjectDashboardController.onDashboard,
       response: z.object({ cards: z.array(dashboardCardResourceSchema) }),
     },
-    handler: async ({ params, query, user }) => {
-      const target = await this.dashboards.target(
+    handler: async ({ params, query, user }) => ({
+      cards: await this.board.customize(
         params.projectId,
         query.dashboardId,
-      );
-      if (!target.first) {
-        throw new BadRequestError(
-          "Only the first dashboard has a computed board to customize",
-        );
-      }
-      const project = await this.projectOf(params.projectId);
-      const computed = await this.slots.compute(project, user);
-      return {
-        cards: await this.cards.copy(
-          params.projectId,
-          target.row?.id,
-          computed.cards.map((card) => ({
-            metric: card.metric,
-            scope: card.scope,
-            filters: card.filters,
-            size: card.size,
-            height: card.height,
-            section: card.section,
-          })),
-        ),
-      };
-    },
+        user,
+      ),
+    }),
   });
 
   /**
@@ -667,7 +645,7 @@ export class ProjectDashboardController {
    *
    * ⚠️ **Stored cards win.** Only the FIRST dashboard with none is computed
    * (any other answers no card), and only a computed board can be dormant:
-   * no recorded write in {@link DORMANT_AFTER_DAYS} days (#Q2662).
+   * no recorded write for a while (#Q2662, `ProjectDashboardBoardService`).
    */
   protected async readBoard(
     projectId: number,
@@ -684,19 +662,9 @@ export class ProjectDashboardController {
         : await this.dashboards.summaries(projectId);
     const computed = stored.length === 0 && target.first;
 
-    let dormantSince: string | undefined;
-    if (computed) {
-      const [last] = await this.recency.lastActivity([
-        { id: project.id, updatedAt: project.updatedAt },
-      ]);
-      const quietFor = this.dateTime.nowMillis() - Date.parse(last!.at);
-      if (
-        quietFor >
-        ProjectDashboardController.DORMANT_AFTER_DAYS * 86_400_000
-      ) {
-        dormantSince = last!.at;
-      }
-    }
+    const dormantSince = computed
+      ? await this.board.dormantSince(project)
+      : undefined;
 
     return { project, dashboard, dashboards, stored, computed, dormantSince };
   }

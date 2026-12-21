@@ -96,6 +96,10 @@ export {
   dashboardEmptyReasonSchema,
 } from "../api/schemas/dashboardEmptyReasonSchema.ts";
 export { type DashboardTileState } from "../api/schemas/dashboardTileStateSchema.ts";
+export {
+  type DashboardCardResource,
+  dashboardCardResourceSchema,
+} from "../api/schemas/dashboardCardResourceSchema.ts";
 export { type DashboardScope } from "../api/schemas/dashboardScopeSchema.ts";
 export { type KanbanColumnSettings } from "../api/schemas/kanbanColumnSchema.ts";
 export {

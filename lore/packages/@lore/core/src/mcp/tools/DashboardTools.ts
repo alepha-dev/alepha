@@ -36,7 +36,7 @@ export class DashboardTools {
   dashboard_list = $tool({
     title: "List dashboards",
     description:
-      "A project's named dashboards, in order: id, name, slug, and which is the first. The first one with no stored card shows the computed board; dashboard_card_list then answers no card, and adding one replaces the computed board with what is stored.",
+      "A project's named dashboards, in order: id, name, slug, and which is the first. The first one with no stored card shows the computed board; dashboard_card_list then answers no card, and adding one first stores the tiles the board shows, so the card joins them.",
     annotations: { readOnlyHint: true, idempotentHint: true },
     schema: {
       params: projectParamsSchema.strict(),
@@ -82,7 +82,7 @@ export class DashboardTools {
   dashboard_card_add = $tool({
     title: "Add a dashboard card",
     description:
-      "Add a card at the end of a project dashboard. Needs project:update. The metric must accept the scope's kind (dashboard_metric_catalog), and an app, epic or release in the scope must belong to the project.",
+      "Add a card at the end of a project dashboard, which keeps the tiles it shows: on a first dashboard still showing the computed board they are stored first, as cards. Needs project:update. The metric must accept the scope's kind (dashboard_metric_catalog), and an app, epic or release in the scope must belong to the project.",
     annotations: { readOnlyHint: false, idempotentHint: false },
     schema: {
       params: dashboardCardAddParamsSchema.strict(),

@@ -11,6 +11,7 @@ import type { ChatMessageResource } from "../../../schemas/index.ts";
 import { BotUiRegistry } from "../services/BotUiRegistry.ts";
 import AssistantWriteCard from "./AssistantWriteCard.tsx";
 import BotTrace from "./BotTrace.tsx";
+import CardPin from "./cards/CardPin.tsx";
 import CardView from "./cards/CardView.tsx";
 
 export interface BotAnswerProps {
@@ -36,6 +37,10 @@ export interface BotAnswerProps {
    */
   renderMarkdown?: (markdown: string) => ReactNode;
   projectSlug?: string;
+  /**
+   * The project whose items the cards' references read, and whose
+   * dashboards a card can be pinned to.
+   */
   projectId?: number;
   /**
    * Takes a plain click on a card's reference, as on the answer's.
@@ -105,6 +110,17 @@ const BotAnswer = (props: BotAnswerProps) => {
               projectSlug={props.projectSlug}
               projectId={props.projectId}
               onReferenceClick={props.onReferenceClick}
+              action={
+                props.projectId !== undefined && (
+                  <CardPin
+                    projectId={props.projectId}
+                    roomId={props.message.roomId}
+                    messageId={props.message.id}
+                    cardIndex={index}
+                    card={card}
+                  />
+                )
+              }
             />
           ))}
         </div>

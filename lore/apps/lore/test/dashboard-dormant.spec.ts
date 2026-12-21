@@ -1,4 +1,7 @@
-import { ProjectDashboardController } from "@lore/core/api";
+import {
+  ProjectDashboardCardService,
+  ProjectDashboardController,
+} from "@lore/core/api";
 import type { Project } from "@lore/core/schemas";
 import { ReadCounter } from "@lore/core/testing";
 import { Alepha } from "alepha";
@@ -98,17 +101,38 @@ describe("dashboard dormant state", () => {
     expect(loaded.values[0]?.value).toBe(3);
   });
 
-  it("leaves a customized board alone", async ({ expect }) => {
+  it("keeps the tile a dormant board shows when a card is added (#Q5930)", async ({
+    expect,
+  }) => {
+    await dateTime.travel(120, "days");
+    const before = await load();
+    expect(before.cards.map((card) => card.metric)).toEqual([
+      "recentlyShipped",
+    ]);
+
     await board.addProjectDashboardCard.run(
       {
         params: { projectId: project.id },
-        body: {
-          metric: "activeQuests",
-          scope: { kind: "projects", projectIds: [project.id] },
-        },
+        body: { metric: "note", scope: { kind: "projects" } },
       },
       { user },
     );
+
+    const after = await load();
+    expect(after.computed).toBe(false);
+    expect(after.cards.map((card) => card.metric)).toEqual([
+      "recentlyShipped",
+      "note",
+    ]);
+  });
+
+  it("leaves a customized board alone", async ({ expect }) => {
+    await alepha
+      .inject(ProjectDashboardCardService)
+      .add(project.id, undefined, {
+        metric: "activeQuests",
+        scope: { kind: "projects", projectIds: [project.id] },
+      });
     await dateTime.travel(120, "days");
 
     const loaded = await load();

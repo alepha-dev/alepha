@@ -41,6 +41,11 @@ export default {
   "chat.card.answeredBy": "Answered by $1: $2",
   "chat.card.asks": "$1 asks:",
   "chat.card.send": "Send",
+  "chat.card.pin": "Pin to dashboard",
+  "chat.card.pin.description":
+    "Everyone who can read the project's dashboard will see these figures.",
+  "chat.card.pin.default": "Dashboard",
+  "chat.card.pin.done": "Pinned to $1.",
   "chat.bot.tag": "Bot",
   "chat.bot.trace.sentence": "$1",
   "chat.bot.trace.edited": "edited $1",

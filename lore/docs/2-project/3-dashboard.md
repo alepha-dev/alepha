@@ -59,8 +59,10 @@ saying since when it has been quiet, and what it shipped last.
 
 To change the default dashboard, click **Edit** or **Add card**, as on any
 other: Lore copies the cards you see into the dashboard on the first click, and
-from then on it is yours. **Reset to default**, in the dashboard's menu, goes
-back to the built one.
+from then on it is yours. A card added from elsewhere (a folio, an answer
+pinned from a chat, the CLI or an agent) does the same: the cards on screen are
+copied first, and the new one joins them. **Reset to default**, in the
+dashboard's menu, goes back to the built one.
 
 **Only the first dashboard has a default.** Any other dashboard opens empty,
 and you fill it with **Add card**.
@@ -245,7 +247,7 @@ from the project's (search by title or directory), then what to **Show**:
 
 You can also start from the folio: **Add to dashboard…**, in its `…` menu, asks which of
 the project's dashboards, and adds the card there. On the default dashboard,
-which has no cards of its own, it customizes the dashboard first.
+the cards it shows are kept.
 
 The card is read with the reader's own permissions: someone who cannot read
 folios sees it collapsed. An encrypted folio cannot go on a card, and a card

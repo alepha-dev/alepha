@@ -1,4 +1,4 @@
-import { CardInputPanel, CardView } from "@lore/chat/web";
+import { CardInputPanel, CardPin, CardView } from "@lore/chat/web";
 import { CardFormat } from "@lore/core/schemas";
 
 import AssistantReply from "../AssistantReply.tsx";
@@ -35,6 +35,15 @@ const AssistantCardStep = (props: AssistantCardStepProps) => {
       <div data-testid="assistant-card-step">
         <CardView
           card={card}
+          action={
+            <CardPin
+              projectId={props.projectId}
+              roomId={roomId}
+              messageId={messageId}
+              cardIndex={index}
+              card={card}
+            />
+          }
           projectId={props.projectId}
           projectSlug={props.projectSlug}
           onReferenceClick={props.onReferenceClick}

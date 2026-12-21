@@ -84,6 +84,8 @@ The browser side follows the same rule: core's web code (`ProjectView`, the edit
 
 **On a dashboard** it is the metric `card`, labelled **Bot card** (#E252): `filters.card`, checked by `cardTileFiltersSchema` then `CardTileMetric.checkFilters` (display blocks only), read back loosely through the descriptor's `storedFilters`, and never offered in the Add card panel (`notOffered`). It is a snapshot where every other tile is computed on load, so `ProjectDashboardCardService` keeps two facts of its own, out of `filters`, which the caller writes: `contentAt`, moved by any write of `filters` or `metric`, the same figures included, and by nothing else; and the provenance (`pinnedMessageId`, `pinnedCardIndex`), set by Lore's own pin alone and cleared by new content. ⚠️ `verified` is that provenance as a boolean: never let a caller set it, and never answer the message or the room it came from.
 
+**A card a person adds goes through `ProjectDashboardBoardService`** (#Q5930): Customize, the add action (the web, MCP, the CLI) and chat's pin. A computed board is copied into storage first, as the caller sees it (a dormant project's dormant board included) and under a per-project `$lock`, or the first card stored would replace every tile on screen and two at once would store the board twice; the card is checked before that copy, so a refused one leaves the board computed. `ProjectDashboardCardService.add` alone is storage.
+
 ## Comments: one table for every thread (#E185, folio #F1561)
 
 `comments` (`api/entities/comments.ts`) holds every thread: a row names its project (`projectId`, cascade), its subject (`subjectType` and `subjectId`, the subject row's **global** id, no foreign key) and its author. `CommentService` is the only writer.

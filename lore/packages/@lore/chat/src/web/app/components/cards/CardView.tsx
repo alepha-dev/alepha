@@ -22,6 +22,10 @@ export interface CardViewProps {
    * pane beside the conversation.
    */
   onReferenceClick?: (href: string) => boolean;
+  /**
+   * What can be done with the card, at its top right: `CardPin`.
+   */
+  action?: ReactNode;
 }
 
 /**
@@ -46,12 +50,22 @@ const CardView = (props: CardViewProps) => {
     <section
       className={
         bare
-          ? "flex max-w-xl min-w-0 flex-col gap-1.5"
-          : "bg-card border-border flex max-w-xl min-w-0 flex-col gap-3 rounded-lg border p-3"
+          ? "relative flex max-w-xl min-w-0 flex-col gap-1.5 has-[[data-card-action]>*]:pr-8"
+          : "bg-card border-border relative flex max-w-xl min-w-0 flex-col gap-3 rounded-lg border p-3 has-[[data-card-action]>*]:pr-11"
       }
       data-testid="bot-answer-card"
       aria-label={card.title}
     >
+      {props.action && (
+        // Its own column, whatever block comes first; none when it draws
+        // nothing, as for a member who may not pin.
+        <div
+          data-card-action=""
+          className={bare ? "absolute top-0 right-0" : "absolute top-2 right-2"}
+        >
+          {props.action}
+        </div>
+      )}
       {card.title && (
         <h4 className="text-foreground text-sm font-medium">{card.title}</h4>
       )}

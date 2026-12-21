@@ -43,6 +43,11 @@ export default {
   "chat.card.answeredBy": "Réponse de $1 : $2",
   "chat.card.asks": "$1 demande :",
   "chat.card.send": "Envoyer",
+  "chat.card.pin": "Épingler au tableau de bord",
+  "chat.card.pin.description":
+    "Toute personne qui peut lire le tableau de bord du projet verra ces chiffres.",
+  "chat.card.pin.default": "Tableau de bord",
+  "chat.card.pin.done": "Épinglée à $1.",
   "chat.bot.tag": "Bot",
   "chat.bot.trace.sentence": "a $1",
   "chat.bot.trace.edited": "modifié $1",

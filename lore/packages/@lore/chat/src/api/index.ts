@@ -14,6 +14,7 @@ import { BotService } from "./services/BotService.ts";
 import { ChatAudience } from "./services/ChatAudience.ts";
 import { ChatAudits } from "./services/ChatAudits.ts";
 import { ChatBuckets } from "./services/ChatBuckets.ts";
+import { ChatCardPinService } from "./services/ChatCardPinService.ts";
 import { ChatCardService } from "./services/ChatCardService.ts";
 import { ChatChannelRooms } from "./services/ChatChannelRooms.ts";
 import { ChatCredentials } from "./services/ChatCredentials.ts";
@@ -82,6 +83,7 @@ export const LoreChatApi = $module({
     ChatPersonalRoomService,
     // Bot answers' cards and their answers, and the calls a turn made,
     // which a card's source names (#E249).
+    ChatCardPinService,
     ChatCardService,
     ChatTurnCalls,
     // The credentials a tool answered a bot, hidden in its room (#Q5896).
@@ -174,6 +176,7 @@ export {
   botResourceSchema,
 } from "./schemas/botResourceSchema.ts";
 export { ChatAudience } from "./services/ChatAudience.ts";
+export { ChatCardPinService } from "./services/ChatCardPinService.ts";
 export { ChatCardService } from "./services/ChatCardService.ts";
 export { ChatTurnCalls } from "./services/ChatTurnCalls.ts";
 export { ChatLifecycle } from "./services/ChatLifecycle.ts";

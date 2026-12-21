@@ -1,4 +1,5 @@
 import { $ownsProject } from "@lore/core/api";
+import { dashboardCardResourceSchema } from "@lore/core/schemas";
 import { $inject, Alepha, z } from "alepha";
 import { $action, okSchema } from "alepha/server";
 
@@ -9,6 +10,7 @@ import { chatRoomFileResourceSchema } from "../schemas/chatRoomFileResourceSchem
 import { chatRoomLinkResourceSchema } from "../schemas/chatRoomLinkResourceSchema.ts";
 import { BotRunner } from "../services/BotRunner.ts";
 import { ChatBuckets } from "../services/ChatBuckets.ts";
+import { ChatCardPinService } from "../services/ChatCardPinService.ts";
 import { ChatCardService } from "../services/ChatCardService.ts";
 import { ChatMessageService } from "../services/ChatMessageService.ts";
 import { ChatRoomInspectorService } from "../services/ChatRoomInspectorService.ts";
@@ -226,6 +228,35 @@ export class ChatMessageController {
         );
       return { ok: true };
     },
+  });
+
+  pinChatCard = $action({
+    method: "POST",
+    path: "/projects/:projectId/chat/rooms/:roomId/messages/:messageId/cards/:index/pin",
+    // The dashboard's right here, the room's in the service, as for its
+    // messages: a personal conversation needs no Chat.
+    use: [$ownsProject({ requires: "project:update", param: "projectId" })],
+    description:
+      "Pin a card a bot showed to a project dashboard, the first unless `dashboardId` names another. Lore copies the card it stored, so everyone who can read the project's dashboard sees it. A card that asks for an answer is refused.",
+    schema: {
+      params: this.roomParams.extend({
+        messageId: z.uuid(),
+        index: z.integer().min(0).max(3),
+      }),
+      body: z.object({ dashboardId: z.integer().optional() }),
+      response: dashboardCardResourceSchema,
+    },
+    handler: async ({ params, body, user }) =>
+      this.alepha
+        .inject(ChatCardPinService)
+        .pin(
+          params.projectId,
+          params.roomId,
+          params.messageId,
+          params.index,
+          user!,
+          body.dashboardId,
+        ),
   });
 
   answerChatCard = $action({

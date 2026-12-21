@@ -281,13 +281,12 @@ describe("project dashboards", () => {
       )
     ).data;
     expect(deleted.deletedCards).toBe(2);
-    expect(
-      (
-        await repos.boardCards.findMany({
-          where: { projectId: { eq: projectId } },
-        })
-      ).map((it) => it.id),
-    ).toEqual([kept.data.id]);
+    // The first's own, which kept its computed tiles (#Q5930).
+    const left = await repos.boardCards.findMany({
+      where: { projectId: { eq: projectId } },
+    });
+    expect(left.map((it) => it.id)).toContain(kept.data.id);
+    expect(left.some((it) => it.dashboardId === apps.id)).toBe(false);
     expect((await list()).length).toBe(1);
 
     // Now the first is the last.

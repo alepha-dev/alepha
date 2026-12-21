@@ -63,6 +63,10 @@ export {
   type CardInputPanelProps,
 } from "./app/components/cards/CardInputPanel.tsx";
 export {
+  default as CardPin,
+  type CardPinProps,
+} from "./app/components/cards/CardPin.tsx";
+export {
   default as CardView,
   type CardViewProps,
 } from "./app/components/cards/CardView.tsx";
