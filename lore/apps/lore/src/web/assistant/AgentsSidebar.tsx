@@ -964,40 +964,33 @@ const AgentsSidebar = () => {
       className="flex min-h-0 flex-1 flex-col group-data-[collapsible=icon]:hidden"
     >
       <div className="flex flex-col gap-1.5 px-2 pt-2 pb-1.5">
-        <div
-          data-slot="agents-sidebar-card"
-          data-testid="agents-sidebar-card"
-          className="border-sidebar-border/80 bg-card/65 flex flex-col rounded-lg border p-1 dark:bg-white/[0.03]"
-        >
-          {selectableBotCount > 1 ? (
-            <AssistantAgentPicker
-              variant="button"
-              agents={agents}
-              jobAgents={jobAgents}
-              selected={selectedAgent}
-              showLore={chatAllowed}
-              showJob={jobsAllowed}
-              onSelect={handleSelectAgent}
+        {/* The bot selector alone, no card around it (#Q5868). */}
+        {selectableBotCount > 1 ? (
+          <AssistantAgentPicker
+            variant="button"
+            agents={agents}
+            jobAgents={jobAgents}
+            selected={selectedAgent}
+            showLore={chatAllowed}
+            showJob={jobsAllowed}
+            onSelect={handleSelectAgent}
+          />
+        ) : (
+          <div
+            data-testid="assistant-agent-static"
+            className="flex h-8 items-center gap-2 px-2"
+          >
+            <BotAvatar
+              name={agentName}
+              sprite={selectedAgent?.sprite}
+              builtin={
+                selectedAgent?.builtin ?? (!selectedAgent ? "lore" : undefined)
+              }
+              className="size-5 rounded-[5px]"
             />
-          ) : (
-            <div
-              data-testid="assistant-agent-static"
-              className="flex h-8 items-center gap-2 px-2"
-            >
-              <BotAvatar
-                name={agentName}
-                sprite={selectedAgent?.sprite}
-                builtin={
-                  selectedAgent?.builtin ??
-                  (!selectedAgent ? "lore" : undefined)
-                }
-                className="size-5 rounded-[5px]"
-              />
-              <span className="truncate text-sm font-medium">{agentName}</span>
-            </div>
-          )}
-        </div>
-
+            <span className="truncate text-sm font-medium">{agentName}</span>
+          </div>
+        )}
         <Button
           type="button"
           variant="minimal"

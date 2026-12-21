@@ -397,7 +397,7 @@ describe("AgentsSidebar (#Q5590)", () => {
     expect(screen.queryByTestId("agents-sidebar-skeleton")).toBeNull();
   });
 
-  it("renders framed card with minimal Control select bot picker, New session button, and blank space below it (#Q5610, #Q5794)", async ({
+  it("renders the minimal Control select bot picker alone, without a card (#Q5868), New session button, and blank space below it (#Q5610, #Q5794)", async ({
     expect,
   }) => {
     const selectedAgents: Array<string | undefined> = [];
@@ -464,14 +464,21 @@ describe("AgentsSidebar (#Q5590)", () => {
       </AlephaContext.Provider>,
     );
 
-    // Framed card wrapping only the bot selector (#Q5663).
-    const card = screen.getByTestId("agents-sidebar-card");
-    expect(card.className).toContain("border");
-    expect(card.className).toContain("rounded-lg");
+    // The bot selector stands alone, no card around it (#Q5868).
+    expect(screen.queryByTestId("agents-sidebar-card")).toBeNull();
 
     // Full-width minimal <Control> select carrying avatar + name and no default icon.
     const picker = screen.getByTestId("assistant-agent-picker");
-    expect(card.contains(picker)).toBe(true);
+    const column = screen.getByTestId("assistant-harness-rail")
+      .firstElementChild as HTMLElement;
+    expect(column.contains(picker)).toBe(true);
+    for (
+      let node = picker.parentElement;
+      node && node !== column;
+      node = node.parentElement
+    ) {
+      expect(node.className).not.toMatch(/\bborder\b|\brounded-lg\b/);
+    }
     expect(picker.className).toContain("w-full");
     expect(picker.getAttribute("data-minimal")).toBe("");
     expect(picker.textContent).toContain("Lore");
@@ -488,11 +495,11 @@ describe("AgentsSidebar (#Q5590)", () => {
     expect(selectedAgents).toEqual(["agent-1"]);
 
     // Minimal (borderless) full-width + New session button sits directly below
-    // the bot selector card, outside it, and above the session groups (#Q5663).
+    // the bot selector, and above the session groups (#Q5663).
     const newSession = screen.getByTestId("assistant-harness-new-session");
-    expect(card.contains(newSession)).toBe(false);
+    expect(picker.contains(newSession)).toBe(false);
     expect(
-      card.compareDocumentPosition(newSession) &
+      picker.compareDocumentPosition(newSession) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(newSession.className).toContain("w-full");
