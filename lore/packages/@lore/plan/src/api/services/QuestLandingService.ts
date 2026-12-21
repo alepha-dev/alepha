@@ -3,6 +3,7 @@ import {
   GitBranchRegistry,
   JobKeyService,
   Lander,
+  type QuestFlowLandingBranch,
 } from "@lore/core/api";
 import {
   formatReference,
@@ -31,9 +32,9 @@ import { EpicWorkflowService } from "./EpicWorkflowService.ts";
  * completed quest or epic whose branch is not on the default branch yet.
  *
  * - **On complete** ({@link landsOnComplete}): `completeQuest` sets
- *   `landingAt` beside `completedAt` when the quest's branch (`e/<n>` for an
- *   epic's quest, `q/<id>` for a loose one) has commits the default branch
- *   lacks, or when a commit recorded on the quest is off it (#Q5793).
+ *   `landingAt` beside `completedAt` when the quest's branch (the one a job
+ *   recorded on it, #Q5815, else `e/<n>` for an epic's quest, `q/<id>` for
+ *   a loose one) has commits the default branch lacks, or when a commit recorded on the quest is off it (#Q5793).
  * - **Landing**: the Lander's `land` job stacks the branches
  *   {@link discoverLandingBranches} lists on `lore/land` and fast-forwards
  *   the default branch.
@@ -68,13 +69,8 @@ export class QuestLandingService {
   protected readonly onStart = $hook({
     on: "start",
     handler: () => {
-      this.lander.registerQuestFlowBranchDiscoverer(async (projectId) =>
-        (await this.discoverLandingBranches(projectId)).map((it) => ({
-          kind: it.kind,
-          number: it.kind === "epic" ? it.number : it.shortId,
-          branch: it.branch,
-          title: it.title,
-        })),
+      this.lander.registerQuestFlowBranchDiscoverer((projectId) =>
+        this.discoverLandingBranches(projectId),
       );
       this.commitRefs.registerLanding(async (landing) => {
         await this.onCommitsLanded(landing.projectId, landing.numbers).catch(
@@ -103,31 +99,27 @@ export class QuestLandingService {
   }
 
   /**
-   * Discover all Quest Flow branches (`e/<n>` for landing epics, `q/<id>` for
-   * landing loose quests) ready to be stacked onto `lore/land` (#E241, #Q5714).
-   * A branch a landing run left out waits on its fix (#Q5102, #E246): a quest
-   * tagged needs-answer, or an epic one of whose landing quests is, is not
-   * listed until the fix removes the tag.
+   * Discover the branches ready to be stacked onto `lore/land` (#E241,
+   * #Q5714), grouped by the branch each landing quest recorded (#Q5815):
+   * `quest.branch`, set when a job accepted it, or else its Quest Flow name
+   * (its epic's `e/<n>`, its own `q/<id>`). A quest with neither on the
+   * remote is landed from its recorded commits (#Q5793, the land prompt).
+   *
+   * An epic's quests wait for their epic to be `landing`. A quest tagged
+   * needs-answer is left out: a landing run dropped it and it waits on its
+   * fix (#Q5102, #E246), while the other quests of its branch land without
+   * it (#Q5817). A source is not listed while a write job of the project
+   * still works on its branch (queued or running): a run pushing one quest
+   * after another onto one branch is landed once it ends, never half-way.
+   *
+   * Epics' branches come first, by epic number, then the others by their
+   * first quest; a source's quests are in the order they were completed,
+   * the order of their commits.
    */
-  async discoverLandingBranches(projectId: number): Promise<
-    Array<
-      | {
-          kind: "epic";
-          id: number;
-          number: number;
-          branch: string;
-          title: string;
-        }
-      | {
-          kind: "quest";
-          id: number;
-          shortId: number;
-          branch: string;
-          title: string;
-        }
-    >
-  > {
-    const [landingEpics, landingQuests] = await Promise.all([
+  async discoverLandingBranches(
+    projectId: number,
+  ): Promise<QuestFlowLandingBranch[]> {
+    const [landingEpics, landingQuests, worked] = await Promise.all([
       this.epics.findMany({
         where: { projectId: { eq: projectId }, status: { eq: "landing" } },
         orderBy: [{ column: "number", direction: "asc" }],
@@ -136,48 +128,53 @@ export class QuestLandingService {
       this.quests.findMany({
         where: {
           projectId: { eq: projectId },
-          epicId: { isNull: true },
           landingAt: { isNotNull: true },
         },
-        orderBy: [{ column: "shortId", direction: "asc" }],
-        limit: 200,
+        orderBy: [
+          { column: "completedAt", direction: "asc" },
+          { column: "shortId", direction: "asc" },
+        ],
+        limit: 2000,
       }),
+      this.lander.workedBranches(projectId),
     ]);
-    const epicIds = landingEpics.map((it) => it.id);
-    const waiting = epicIds.length
-      ? await this.quests.findMany({
-          where: {
-            epicId: { inArray: epicIds },
-            landingAt: { isNotNull: true },
-          },
-          limit: 2000,
-        })
-      : [];
-    const held = new Set(
-      waiting
-        .filter((it) => (it.tags ?? []).includes(QUEST_NEEDS_ANSWER_TAG))
-        .map((it) => it.epicId),
-    );
-    return [
-      ...landingEpics
-        .filter((epic) => !held.has(epic.id))
-        .map((epic) => ({
-          kind: "epic" as const,
-          id: epic.id,
-          number: epic.number,
-          branch: questFlowBranchOf({ kind: "epic", number: epic.number }),
-          title: epic.title,
+    const epicById = new Map(landingEpics.map((it) => [it.id, it]));
+    const sources = new Map<string, { quests: Quest[]; epic?: Epic }>();
+    for (const quest of landingQuests) {
+      const epic =
+        quest.epicId == null ? undefined : epicById.get(quest.epicId);
+      // An epic's quest lands with its epic, once the epic is landing.
+      if (quest.epicId != null && !epic) continue;
+      const branch =
+        quest.branch ??
+        (epic
+          ? questFlowBranchOf({ kind: "epic", number: epic.number })
+          : questFlowBranchOf({ kind: "quest", shortId: quest.shortId }));
+      if ((quest.tags ?? []).includes(QUEST_NEEDS_ANSWER_TAG)) continue;
+      const source = sources.get(branch) ?? { quests: [] };
+      source.quests.push(quest);
+      if (epic && !source.epic) source.epic = epic;
+      sources.set(branch, source);
+    }
+    return [...sources.entries()]
+      .filter(([branch]) => !worked.has(branch))
+      .sort(
+        ([, a], [, b]) =>
+          (a.epic ? 0 : 1) - (b.epic ? 0 : 1) ||
+          (a.epic?.number ?? 0) - (b.epic?.number ?? 0) ||
+          Math.min(...a.quests.map((it) => it.shortId)) -
+            Math.min(...b.quests.map((it) => it.shortId)),
+      )
+      .map(([branch, source]) => ({
+        branch,
+        quests: source.quests.map((it) => ({
+          shortId: it.shortId,
+          title: it.title,
         })),
-      ...landingQuests
-        .filter((quest) => !(quest.tags ?? []).includes(QUEST_NEEDS_ANSWER_TAG))
-        .map((quest) => ({
-          kind: "quest" as const,
-          id: quest.id,
-          shortId: quest.shortId,
-          branch: questFlowBranchOf({ kind: "quest", shortId: quest.shortId }),
-          title: quest.title,
-        })),
-    ];
+        ...(source.epic
+          ? { epic: { number: source.epic.number, title: source.epic.title } }
+          : {}),
+      }));
   }
 
   /**
@@ -222,9 +219,9 @@ export class QuestLandingService {
 
   /**
    * Whether completing this quest now makes it `landing` (#E243, #Q5739):
-   * its project has a repository, and either its Quest Flow branch (`e/<n>`
-   * for an epic's quest, `q/<id>` for a loose one) has commits the default
-   * branch lacks, or a commit recorded on the quest is in the repository
+   * its project has a repository, and either the branch it was recorded on
+   * (#Q5815) or its Quest Flow branch (`e/<n>` for an epic's quest, `q/<id>`
+   * for a loose one) has commits the default branch lacks, or a commit recorded on the quest is in the repository
    * and not on the default branch (#Q5793). The second catches work pushed
    * to a branch the Lander never discovers (a `lore/job-*` branch, say):
    * the quest then shows `landing` rather than a `completed` nothing landed.
@@ -235,6 +232,7 @@ export class QuestLandingService {
    */
   async landsOnComplete(
     quest: Pick<Quest, "shortId" | "projectId"> & {
+      branch?: Quest["branch"];
       commits?: Quest["commits"];
       history?: Quest["history"];
     },
@@ -245,11 +243,15 @@ export class QuestLandingService {
     if (project && !project.repositoryProvider && !project.repositoryUrl) {
       return false;
     }
-    const branch = epic
+    // The branch it was recorded on first (#Q5815), then its Quest Flow
+    // name, then its recorded commits.
+    const named = epic
       ? questFlowBranchOf({ kind: "epic", number: epic.number })
       : questFlowBranchOf({ kind: "quest", shortId: quest.shortId });
-    if (await this.gitBranches.hasUnmergedBranch(quest.projectId, branch)) {
-      return true;
+    for (const branch of new Set([quest.branch ?? named, named])) {
+      if (await this.gitBranches.hasUnmergedBranch(quest.projectId, branch)) {
+        return true;
+      }
     }
     const landedAt = [
       ...(quest.commits ?? []).filter((it) => it.source).map((it) => it.at),

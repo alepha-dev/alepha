@@ -1329,6 +1329,7 @@ export class QuestTools {
         acceptedAt: quest.acceptedAt,
         agentJobId: quest.agentJobId,
         agentName: quest.agentName,
+        branch: quest.branch,
         completedAt: quest.completedAt,
         shelvedAt: quest.shelvedAt,
         heldAt: quest.heldAt,

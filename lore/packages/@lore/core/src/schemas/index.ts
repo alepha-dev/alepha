@@ -106,6 +106,7 @@ export {
   questFlowBranchOf,
   scratchBranchOf,
   isScratchBranch,
+  isRecordableQuestBranch,
 } from "../api/schemas/questFlowBranch.ts";
 export {
   type LinkSourceKind,

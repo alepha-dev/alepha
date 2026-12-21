@@ -252,6 +252,12 @@ export const questGetResultSchema = z.object({
       "The agent CLI the job in `agentJobId` runs (`claude`, #Q4353), drawn as its icon over the assignee's avatar in Lore. Present only beside `agentJobId`, and absent there when the job named no agent and its host chose its only one.",
     )
     .optional(),
+  branch: z
+    .string()
+    .describe(
+      "The branch the quest was worked on (#Q5815): the source branch of the agent job that last accepted it (`e/<n>`, `q/<id>`, a run's `b/<job>`). Lore's landing run lands its commits from there. Absent: no job recorded one, and Lore looks for its epic's `e/<n>` or its own `q/<id>`.",
+    )
+    .optional(),
   completedAt: z.datetime().optional(),
   shelvedAt: z.datetime().optional(),
   heldAt: z.datetime().optional(),

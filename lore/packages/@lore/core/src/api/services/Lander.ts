@@ -29,19 +29,21 @@ export interface LandNowOutcome {
 }
 
 /**
- * A branch waiting to land in Quest Flow (#Q5777): an epic's `e/<n>` or a
- * loose quest's `q/<id>`, with the number and title the status bar links.
+ * A branch waiting to land in Quest Flow (#Q5777, #Q5815): the branch its
+ * quests were recorded on (an epic's `e/<n>`, a loose quest's `q/<id>`, a
+ * run's `b/<job>`, any name), its landing quests in the order they were
+ * completed, and its epic when the quests are an epic's.
  */
 export interface QuestFlowLandingBranch {
-  kind: "epic" | "quest";
-  number: number;
   branch: string;
-  title: string;
+  quests: Array<{ shortId: number; title: string }>;
+  epic?: { number: number; title: string };
 }
 
 /**
- * The Quest Flow lander (#E246): lands the project's `e/<n>` and `q/<id>`
- * branches by running the built-in `land` job, which stacks them on
+ * The Quest Flow lander (#E246): lands the project's landing branches
+ * (`e/<n>`, `q/<id>`, a run's `b/<job>`: whatever branch a quest recorded,
+ * #Q5815) by running the built-in `land` job, which stacks them on
  * {@link Lander.LANDING_BRANCH} and fast-forwards the default branch.
  *
  * Plan says which branches wait ({@link registerQuestFlowBranchDiscoverer}):
@@ -136,8 +138,8 @@ export class Lander {
   }
 
   /**
-   * The project's branches waiting to land (#Q5777): `e/<n>` of its landing
-   * epics and `q/<id>` of its landing loose quests, as Plan finds them.
+   * The project's branches waiting to land (#Q5777, #Q5815): each landing
+   * quest's recorded branch, or its `e/<n>` / `q/<id>`, as Plan finds them.
    */
   public async landingBranches(
     projectId: number,
@@ -165,6 +167,31 @@ export class Lander {
       id: job.id,
       status: job.status === "running" ? "running" : "queued",
     };
+  }
+
+  /**
+   * The branches a write job of the project is still working on (#Q5815):
+   * the source branch of every queued or running write job, the landing
+   * job's aside. A branch here is not a landing source until its job ends,
+   * so a run that pushes one quest after another onto one branch is never
+   * landed half-way; its end re-arms the wait ({@link onJobEnd}).
+   */
+  public async workedBranches(projectId: number): Promise<Set<string>> {
+    const active = await this.jobs.findMany({
+      where: {
+        projectId: { eq: projectId },
+        status: { inArray: ["queued", "running"] },
+      },
+      limit: 200,
+    });
+    const branches = new Set<string>();
+    for (const job of active) {
+      const source = job.input.source;
+      if (source?.mode !== "write" || !source.branch) continue;
+      if (source.branch === Lander.LANDING_BRANCH) continue;
+      branches.add(source.branch);
+    }
+    return branches;
   }
 
   /**
@@ -314,7 +341,7 @@ export class Lander {
     });
     if (done.outcome === "nothing") {
       throw new BadRequestError(
-        "Nothing waits to land: no landing epic or loose quest has a branch",
+        "Nothing waits to land: no landing quest waits on a branch",
       );
     }
     return { outcome: "landing", ...(done.jobId ? { jobId: done.jobId } : {}) };

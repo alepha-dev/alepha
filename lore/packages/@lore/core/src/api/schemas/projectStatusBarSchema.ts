@@ -16,15 +16,20 @@ export const projectStatusBarSchema = z.object({
    */
   landing: z
     .object({
+      /**
+       * One entry per branch waiting (#Q5815): the branch its quests were
+       * recorded on, whatever its name, its landing quests, and its epic
+       * when they are an epic's.
+       */
       branches: z.array(
         z.object({
-          kind: z.enum(["epic", "quest"]),
-          /**
-           * The epic's number or the quest's per-project id.
-           */
-          number: z.integer().min(1),
           branch: z.string(),
-          title: z.string(),
+          quests: z.array(
+            z.object({ shortId: z.integer().min(1), title: z.string() }),
+          ),
+          epic: z
+            .object({ number: z.integer().min(1), title: z.string() })
+            .optional(),
         }),
       ),
       /**

@@ -122,10 +122,12 @@ export class ProjectStatusBarService {
 
     return {
       branches: branches.map((it) => ({
-        kind: it.kind,
-        number: it.number,
         branch: it.branch,
-        title: it.title,
+        quests: it.quests.map((quest) => ({
+          shortId: quest.shortId,
+          title: quest.title,
+        })),
+        ...(it.epic ? { epic: it.epic } : {}),
       })),
       ...(job
         ? {

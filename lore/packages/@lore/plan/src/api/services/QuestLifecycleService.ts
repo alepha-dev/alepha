@@ -8,6 +8,7 @@ import {
 } from "@lore/core/api";
 import {
   formatReference,
+  isRecordableQuestBranch,
   type Project,
   REVIEW_POLICY_DEFAULT,
 } from "@lore/core/schemas";
@@ -106,6 +107,9 @@ export class QuestLifecycleService {
       quest.acceptedAt = undefined;
       quest.agentJobId = undefined;
       quest.agentName = undefined;
+      // Its work starts over: the branch it was recorded on is not its own
+      // any more (#Q5815).
+      quest.branch = undefined;
       quest.kanbanColumn = undefined;
       const running = quest.timerSessions?.[quest.timerSessions.length - 1];
       if (running && !running.stoppedAt) running.stoppedAt = at;
@@ -122,6 +126,7 @@ export class QuestLifecycleService {
     quest.acceptedBy = undefined;
     quest.agentJobId = undefined;
     quest.agentName = undefined;
+    quest.branch = undefined;
     quest.kanbanColumn = undefined;
     quest.reminderInterval = undefined;
     quest.reminderNextAt = undefined;
@@ -379,7 +384,14 @@ export class QuestLifecycleService {
     const stamp = await this.jobStamp.callerAgent();
     quest.agentJobId = stamp.jobId;
     quest.agentName = stamp.agent;
-    if (stamp.jobId) quest.workedByJobId = stamp.jobId;
+    if (stamp.jobId) {
+      quest.workedByJobId = stamp.jobId;
+      // Where its commits will be (#Q5815): the job's branch, or none when
+      // the job's branch is never a landing source.
+      quest.branch = isRecordableQuestBranch(stamp.branch)
+        ? stamp.branch
+        : undefined;
+    }
     if (quest.shelvedAt) {
       quest.shelvedAt = undefined;
       quest.shelvedBy = undefined;
@@ -465,7 +477,12 @@ export class QuestLifecycleService {
       const stamp = await this.jobStamp.callerAgent();
       quest.agentJobId = stamp.jobId;
       quest.agentName = stamp.agent;
-      if (stamp.jobId) quest.workedByJobId = stamp.jobId;
+      if (stamp.jobId) {
+        quest.workedByJobId = stamp.jobId;
+        quest.branch = isRecordableQuestBranch(stamp.branch)
+          ? stamp.branch
+          : undefined;
+      }
     } else {
       quest.agentJobId = undefined;
       quest.agentName = undefined;

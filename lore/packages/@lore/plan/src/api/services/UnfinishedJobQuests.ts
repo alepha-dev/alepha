@@ -152,6 +152,8 @@ export class UnfinishedJobQuests {
         : { acceptedBy: null, reminderInterval: null, reminderNextAt: null }),
       agentJobId: null,
       agentName: null,
+      // Its work starts over: not on that job's branch any more (#Q5815).
+      branch: null,
       kanbanColumn: null,
       timerSessions,
       history: by

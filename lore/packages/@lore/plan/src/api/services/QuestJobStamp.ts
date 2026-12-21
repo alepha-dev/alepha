@@ -28,17 +28,26 @@ export class QuestJobStamp {
   }
 
   /**
-   * The caller's job and the agent CLI it runs (#Q4353), what a quest's
-   * stamp carries: both undefined for a member's own request, and `agent`
-   * undefined when the job named none.
+   * The caller's job, the agent CLI it runs (#Q4353) and the branch it works
+   * on (#Q5815), what a quest's stamp carries: all undefined for a member's
+   * own request, `agent` undefined when the job named none, `branch` when it
+   * has no source branch.
    */
-  public async callerAgent(): Promise<{ jobId?: string; agent?: string }> {
+  public async callerAgent(): Promise<{
+    jobId?: string;
+    agent?: string;
+    branch?: string;
+  }> {
     const jobId = await this.callerJob();
     if (!jobId) return {};
     const job = await this.alepha
       .inject(HostJobs)
       .get(jobId)
       .catch(() => undefined);
-    return { jobId, agent: job?.input.agent };
+    return {
+      jobId,
+      agent: job?.input.agent,
+      branch: job?.input.source?.branch,
+    };
   }
 }

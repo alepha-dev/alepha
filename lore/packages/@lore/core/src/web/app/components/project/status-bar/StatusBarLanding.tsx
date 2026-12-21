@@ -23,8 +23,8 @@ export interface StatusBarLandingProps {
 
 /**
  * Quest Flow landing segment of the desktop project status bar (#Q5777):
- * the `e/<n>` and `q/<id>` branches waiting to land, each linked to its epic
- * or quest, the landing job while one runs, and **Land now**, which starts
+ * the branches waiting to land (`e/<n>`, `q/<id>`, a run's `b/<job>`,
+ * #Q5815), each linked to its epic or quest, or to each of its quests, the landing job while one runs, and **Land now**, which starts
  * `land` without waiting.
  */
 const StatusBarLanding = (props: StatusBarLandingProps) => {
@@ -142,16 +142,61 @@ const StatusBarLanding = (props: StatusBarLandingProps) => {
         {count > 0 && (
           <ul className="divide-border/50 max-h-80 divide-y overflow-y-auto">
             {data.branches.map((it) => {
+              // One link per source: its epic, or its quest when it holds
+              // one; a run's branch holding several quests links each.
+              const single = it.epic
+                ? {
+                    href: `epics/${it.epic.number}`,
+                    title: it.epic.title,
+                  }
+                : it.quests.length === 1
+                  ? {
+                      href: `quests/${it.quests[0].shortId}`,
+                      title: it.quests[0].title,
+                    }
+                  : undefined;
+              const branchLabel = (
+                <span className="text-muted-foreground inline-flex shrink-0 items-center gap-1 font-mono text-[11px]">
+                  <GitBranch className="size-2.5 shrink-0" />
+                  {it.branch}
+                </span>
+              );
+              if (!single) {
+                return (
+                  <li
+                    key={it.branch}
+                    data-testid={`status-bar-landing-${it.branch}`}
+                    className="flex flex-col gap-1 px-3 py-2 text-xs font-medium"
+                  >
+                    {branchLabel}
+                    <ul className="flex flex-col gap-0.5 pl-3.5">
+                      {it.quests.map((quest) => (
+                        <li key={quest.shortId} className="min-w-0 truncate">
+                          {projectSlug ? (
+                            <Link
+                              href={`/${projectSlug}/quests/${quest.shortId}`}
+                              onClick={() => setOpen(false)}
+                              title={quest.title}
+                              className="hover:text-primary transition-colors"
+                            >
+                              {quest.title}
+                            </Link>
+                          ) : (
+                            quest.title
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                );
+              }
               const href = projectSlug
-                ? `/${projectSlug}/${it.kind === "epic" ? "epics" : "quests"}/${it.number}`
+                ? `/${projectSlug}/${single.href}`
                 : undefined;
               const body = (
                 <>
-                  <span className="text-muted-foreground inline-flex shrink-0 items-center gap-1 font-mono text-[11px]">
-                    <GitBranch className="size-2.5 shrink-0" />
-                    {it.branch}
-                  </span>
-                  <span className="min-w-0 truncate">{it.title}</span>
+                  {branchLabel}
+                  <span className="min-w-0 truncate">{single.title}</span>
                 </>
               );
               return (
@@ -163,7 +208,7 @@ const StatusBarLanding = (props: StatusBarLandingProps) => {
                     <Link
                       href={href}
                       onClick={() => setOpen(false)}
-                      title={it.title}
+                      title={single.title}
                       className="hover:bg-hover-weak hover:text-primary flex min-w-0 items-center gap-2 px-3 py-2 text-xs font-medium transition-colors"
                     >
                       {body}

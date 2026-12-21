@@ -89,8 +89,9 @@ it is completed or shelved. Shelving a quest records that the work was planned
 and declined, the way skipping an objective does on a quest. A quest somebody
 accepted and will not finish is shelved too: shelving unassigns it.
 
-**Landing.** A quest completed while its branch (`e/<n>` for a quest of epic
-`n`, `q/<id>` for a loose one) holds commits the default branch lacks is
+**Landing.** A quest completed while its branch (the one the job that worked
+it was on, else `e/<n>` for a quest of epic `n` and `q/<id>` for a loose one)
+holds commits the default branch lacks is
 **Landing**: its work is done and not on the default branch yet. An epic whose
 last open quest is resolved while one of its quests is landing is **Landing**
 too, and completes once its last landing quest is cleared:

@@ -104,6 +104,7 @@ describe("an agent job's steps", () => {
   const job = async (
     prompt: string,
     args: Array<{ name: string; type: "epic"; value: string }> = [],
+    branch?: string,
   ) => {
     const id = crypto.randomUUID();
     const apiKeyId = crypto.randomUUID();
@@ -114,7 +115,11 @@ describe("an agent job's steps", () => {
       machineId: machine.id,
       kind: "agent",
       status: "running",
-      input: { agent: "claude", timeoutSeconds: 600 },
+      input: {
+        agent: "claude",
+        timeoutSeconds: 600,
+        ...(branch ? { source: { mode: "write" as const, branch } } : {}),
+      },
       prompt,
       args,
       queuedAt: startedAt,
@@ -185,6 +190,53 @@ describe("an agent job's steps", () => {
     { id: 0, title: "one", completed: false },
     { id: 1, title: "two", completed: false },
   ];
+
+  it("records the branch of the job that accepted a quest, never a scratch nor the landing branch, and forgets it when the quest is handed back (#Q5815)", async ({
+    expect,
+  }) => {
+    const quest = await createTestQuest(alepha, project);
+    const row = () => repos.quests.getOne({ where: { id: { eq: quest.id } } });
+
+    // A run's branch is recorded, and shown by quest_get.
+    const run = await job("work-loose-quests", [], "b/28ae8ade");
+    await accept(quest.shortId, run.apiKeyId);
+    expect((await row()).branch).toBe("b/28ae8ade");
+    const read = (await as(run.apiKeyId, () =>
+      tools.quest_get.execute({ project: project.id, shortId: quest.shortId }),
+    )) as { branch?: string };
+    expect(read.branch).toBe("b/28ae8ade");
+
+    // Handed back, its work starts over: the branch goes, and a member's
+    // accept records none.
+    await as(undefined, () =>
+      tools.quest_unassign.execute({
+        project: project.id,
+        shortId: quest.shortId,
+      }),
+    );
+    expect((await row()).branch).toBeUndefined();
+    await accept(quest.shortId);
+    expect((await row()).branch).toBeUndefined();
+
+    // A later job's accept overwrites it, and a scratch or landing branch
+    // clears it, so the Lander falls back to the quest's own name.
+    for (const [branch, recorded] of [
+      ["q/" + quest.shortId, "q/" + quest.shortId],
+      ["scratch/job-1a2b3c4d", undefined],
+      ["e/7", "e/7"],
+      ["lore/land", undefined],
+    ] as const) {
+      await as(undefined, () =>
+        tools.quest_unassign.execute({
+          project: project.id,
+          shortId: quest.shortId,
+        }),
+      );
+      const next = await job("work-loose-quests", [], branch);
+      await accept(quest.shortId, next.apiKeyId);
+      expect((await row()).branch).toBe(recorded);
+    }
+  });
 
   it("keeps the job that accepted a quest, and a member's accept or complete never clears it", async ({
     expect,

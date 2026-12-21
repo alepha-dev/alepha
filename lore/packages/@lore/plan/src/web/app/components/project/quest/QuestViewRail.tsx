@@ -168,14 +168,18 @@ const QuestViewRail = (props: QuestViewRailProps) => {
   // is a draft while its epic is, and the epic is where that changes, so
   // its page offers neither verb and says where to go instead.
   const loose = quest.epicId == null;
+  // The branch a job recorded on it first (#Q5815), then the Quest Flow
+  // name of its epic or its own.
   const questFlowBranch =
     project?.repositoryProvider === "lore" || project?.repositoryUrl
-      ? epic
-        ? questFlowBranchOf({ kind: "epic", number: epic.number })
-        : loose
-          ? (quest.metadata.branch ??
-            questFlowBranchOf({ kind: "quest", shortId: quest.shortId }))
-          : undefined
+      ? quest.branch
+        ? quest.branch
+        : epic
+          ? questFlowBranchOf({ kind: "epic", number: epic.number })
+          : loose
+            ? (quest.metadata.branch ??
+              questFlowBranchOf({ kind: "quest", shortId: quest.shortId }))
+            : undefined
       : undefined;
   const questFlowExternalHref =
     questFlowBranch &&
