@@ -998,18 +998,17 @@ const AgentsSidebar = () => {
             <span className="truncate text-sm font-medium">{agentName}</span>
           </div>
         )}
-        <Button
+        {/* A session row's button: its height, padding and selected style
+            (#Q5883). */}
+        <SidebarMenuButton
           type="button"
-          variant="minimal"
-          size="sm"
+          isActive={newSessionActive}
           data-testid="assistant-harness-new-session"
-          data-active={newSessionActive ? "" : undefined}
           aria-current={newSessionActive ? "page" : undefined}
           onClick={handleNewSession}
           className={cn(
-            "w-full justify-start gap-2 px-3",
-            newSessionActive &&
-              "bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+            "h-8 w-full gap-2 px-2 text-left",
+            !newSessionActive && "hover:bg-hover-weak",
           )}
         >
           <span className="flex size-5 shrink-0 items-center justify-center">
@@ -1020,7 +1019,7 @@ const AgentsSidebar = () => {
               ? tr("assistant.job.newSession")
               : tr("assistant.newSession")}
           </span>
-        </Button>
+        </SidebarMenuButton>
       </div>
 
       {/* Blank space, not a line, between New session and the groups (#Q5794). */}

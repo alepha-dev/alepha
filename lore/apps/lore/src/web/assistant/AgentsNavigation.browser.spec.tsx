@@ -75,6 +75,13 @@ const makeSession = (title: string, agent = "lore") => ({
 });
 
 /**
+ * A sidebar button's classes, without the end padding a session row keeps for
+ * its age or menu.
+ */
+const classesOf = (element: HTMLElement) =>
+  [...element.classList].filter((it) => !/^pe-\d+$/.test(it)).sort();
+
+/**
  * Agents mode session switching regression tests (#Q5667): verifies that when
  * `listChatMessages` resolves faster than `AssistantRouter`'s route loader,
  * clicking session B from session A transitions cleanly A -> B with no bounce
@@ -293,7 +300,7 @@ describe("AgentsNavigation (#Q5667)", () => {
     const newSession = ui.getByTestId("assistant-harness-new-session");
     expect(newSession.getAttribute("aria-current")).toBe("page");
     expect(newSession.hasAttribute("data-active")).toBe(true);
-    expect(newSession.className).toContain("bg-sidebar-accent");
+    const newSessionActiveClasses = classesOf(newSession);
     expect(
       view.container.querySelectorAll(
         '[data-testid="assistant-rail-conversation"][aria-current="page"]',
@@ -330,6 +337,11 @@ describe("AgentsNavigation (#Q5667)", () => {
     // Opening a session moves the active state to its row (#Q5855).
     expect(newSession.getAttribute("aria-current")).toBeNull();
     expect(newSession.hasAttribute("data-active")).toBe(false);
+    // Selected or not, it is drawn as a session row is (#Q5883).
+    expect(btnB.hasAttribute("data-active")).toBe(true);
+    expect(newSessionActiveClasses).toEqual(classesOf(btnB));
+    expect(classesOf(newSession)).toEqual(classesOf(btnA));
+    expect(newSessionActiveClasses).toContain("h-8");
 
     // Critical check: no bounce back to A while URL is still /agents/:ROOM_A.
     await act(async () => {
