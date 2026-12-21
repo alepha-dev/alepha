@@ -1,3 +1,4 @@
+import { BuildI18n, BuildShell } from "@lore/build/web";
 import { ChatI18n } from "@lore/chat/web";
 import { ChatShell } from "@lore/chat/web";
 import { projectFixture } from "@lore/core/testing";
@@ -8,6 +9,7 @@ import {
   ProjectShellRegistry,
   ProjectTrail,
   MachineShell,
+  QualityShell,
   SECTION_HREF_ROUTES,
 } from "@lore/core/web";
 import { PlanRequirementsI18n } from "@lore/plan-requirements/web";
@@ -96,6 +98,10 @@ describe("the leaf crumb of a detail page", () => {
     alepha.inject(DeployShell);
     alepha.inject(MachineShell);
     alepha.inject(ChatShell);
+    // Settings > Pipelines, and the Reports tab of Settings > General.
+    alepha.inject(BuildI18n);
+    alepha.inject(BuildShell);
+    alepha.inject(QualityShell);
     // The prompts' settings section, whose Jobs tab is also on a job's
     // page: it must add no crumb of its own there (#Q4582).
     alepha.inject(PromptsShell);
@@ -226,23 +232,107 @@ describe("the leaf crumb of a detail page", () => {
     );
   });
 
-  it("prompts and their jobs read Project › Prompts › Jobs › Name, with no Settings crumb (#Q4582)", async ({
+  it("every settings page reads Project › Settings › Section, and a tab other than the first adds its name (#Q5902)", async ({
+    expect,
+  }) => {
+    const { alepha } = await setup();
+    const trail = alepha.inject(ProjectTrail);
+    const titles = {
+      projectSettingsBanner: "General",
+      projectSettingsCapabilities: "General › Capabilities",
+      projectSettingsQuality: "General › Reports",
+      projectSettingsPipelines: "Pipelines",
+      projectSettingsPipelineRuns: "Pipelines › Runs",
+      projectSettingsPipelineRun: "Pipelines › Runs",
+      projectSettingsPipelineOptions: "Pipelines › Options",
+      projectSettingsMembers: "Members",
+      projectSettingsRanks: "Members › Ranks",
+      projectSettingsNotifications: "Notifications",
+      projectSettingsNotificationChannels: "Notifications › Channels",
+      projectSettingsWork: "Quests",
+      projectSettingsRequirements: "Quests › Requirements",
+      projectSettingsPrompts: "Prompts",
+      projectSettingsPromptJobs: "Prompts › Jobs",
+      projectSettingsMachines: "Machines",
+      projectSettingsAccounts: "Accounts",
+      projectSettingsBots: "Bots",
+    };
+
+    for (const [route, title] of Object.entries(titles)) {
+      expect(trail.title(route, {}), route).toBe(`Acme › Settings › ${title}`);
+    }
+    // No tab of a registered section is left out of the list above.
+    const tabs = alepha
+      .inject(ProjectShellRegistry)
+      .settingsSections()
+      .flatMap((section) => section.tabs.map((tab) => tab.route));
+    expect(tabs.filter((route) => !(route in titles))).toEqual([]);
+  });
+
+  it("a settings crumb links to its page, except on that page (#Q5902)", async ({
+    expect,
+  }) => {
+    const { alepha } = await setup();
+    const trail = alepha.inject(ProjectTrail);
+    const settings = [
+      { label: "Acme", href: "/project" },
+      { label: "Settings" },
+    ];
+    const pipelines = { label: "Pipelines", href: "/projectSettingsPipelines" };
+
+    expect(trail.crumbs("projectSettingsPrompts", {})).toEqual([
+      ...settings,
+      { label: "Prompts" },
+    ]);
+    expect(trail.crumbs("projectSettingsPromptJobs", {})).toEqual([
+      ...settings,
+      { label: "Prompts", href: "/projectSettingsPrompts" },
+      { label: "Jobs" },
+    ]);
+    expect(trail.crumbs("projectSettingsPipelineOptions", {})).toEqual([
+      ...settings,
+      pipelines,
+      { label: "Options" },
+    ]);
+    // A run's page is under the Runs tab, so both climb back.
+    expect(trail.crumbs("projectSettingsPipelineRun", {})).toEqual([
+      ...settings,
+      pipelines,
+      { label: "Runs", href: "/projectSettingsPipelineRuns" },
+    ]);
+  });
+
+  it("a crumb to a tab the reader's rank does not open is plain text (#Q5902)", async ({
+    expect,
+  }) => {
+    const { alepha } = await setup();
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({
+        id: 7,
+        title: "Acme",
+        slug: "acme",
+        permissions: ["project:read", "rank:manage"],
+      }),
+    );
+
+    expect(
+      alepha.inject(ProjectTrail).crumbs("projectSettingsRanks", {}),
+    ).toEqual([
+      { label: "Acme", href: "/project" },
+      { label: "Settings" },
+      { label: "Members" },
+      { label: "Ranks" },
+    ]);
+  });
+
+  it("a prompt's and a job's page, outside Settings, read Project › Prompts › Jobs › Name (#Q4582)", async ({
     expect,
   }) => {
     const { alepha } = await setup();
     const trail = alepha.inject(ProjectTrail);
     const prompts = { label: "Prompts", href: "/projectSettingsPrompts" };
     const jobs = { label: "Jobs", href: "/projectSettingsPromptJobs" };
-
-    expect(trail.crumbs("projectSettingsPrompts", {})).toEqual([
-      { label: "Acme", href: "/project" },
-      { label: "Prompts" },
-    ]);
-    expect(trail.crumbs("projectSettingsPromptJobs", {})).toEqual([
-      { label: "Acme", href: "/project" },
-      prompts,
-      { label: "Jobs" },
-    ]);
 
     alepha.store.set(pageCrumbAtom, {
       routeName: "projectPrompt",
@@ -268,7 +358,6 @@ describe("the leaf crumb of a detail page", () => {
     expect(trail.title("projectJob", { jobId: "j1" })).toBe(
       "Acme › Prompts › Jobs › Triage feedback and errors",
     );
-    expect(trail.title("projectSettingsPrompts", {})).toBe("Acme › Prompts");
   });
 
   it("the title is the trail the breadcrumb draws, joined", async ({

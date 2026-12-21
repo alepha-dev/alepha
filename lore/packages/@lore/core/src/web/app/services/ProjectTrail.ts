@@ -2,6 +2,7 @@ import { $inject, Alepha } from "alepha";
 import { I18nProvider } from "alepha/react/i18n";
 import { ReactRouter } from "alepha/react/router";
 
+import type { ProjectResource } from "../../../api/schemas/projectResourceSchema.ts";
 import { currentProjectAtom } from "../atoms/currentProjectAtom.ts";
 import { pageCrumbAtom } from "../atoms/pageCrumbAtom.ts";
 import {
@@ -9,6 +10,11 @@ import {
   SECTION_LABEL_KEYS,
   SECTION_TRAILS,
 } from "../components/project/projectViewRoutes.ts";
+import type { SettingsTab } from "../components/project/settings/projectSettingsSections.ts";
+import {
+  canInProject,
+  type ProjectRankSource,
+} from "../helpers/projectRank.ts";
 import { ProjectShellRegistry } from "../registries/ProjectShellRegistry.ts";
 
 /**
@@ -22,8 +28,9 @@ export interface ProjectTrailCrumb {
 
 /**
  * A project page's trail (#Q3408): the project, its section, a settings
- * page's section (or the crumbs `SECTION_TRAILS` spells out, #Q4582), then the leaves the modules contribute (a host, `#12`,
- * a release tag, an area's name).
+ * page's section and tab (or the crumbs `SECTION_TRAILS` spells out, #Q4582),
+ * then the leaves the modules contribute (a host, `#12`, a release tag, an
+ * area's name).
  *
  * The ONE place it is computed. `ProjectView` draws it as the breadcrumb, and
  * `ProjectRouter`'s `$head({ afterPages })` joins the same labels into the
@@ -86,16 +93,7 @@ export class ProjectTrail {
             : undefined,
         });
       }
-      // A settings page adds its section, "Project › Settings › Plan", since
-      // the sidebar group is the only other thing naming it (#Q2565).
-      const activeSettings = this.shell.findSettingsTab(routeName);
-      // A page whose own crumb already names its section gets no second one.
-      if (
-        activeSettings &&
-        crumbs.at(-1)?.label !== tr(activeSettings.section.labelKey)
-      ) {
-        crumbs.push({ label: tr(activeSettings.section.labelKey) });
-      }
+      this.pushSettings(crumbs, routeName, project);
     }
     // A detail page's own leaf, each contributed by the module that owns
     // the page.
@@ -125,6 +123,40 @@ export class ProjectTrail {
       crumbs.push({ label: leaf.label });
     }
     return crumbs;
+  }
+
+  /**
+   * A settings page's section, "Project › Settings › Members", then its tab
+   * unless it is the section's first, which stops at the section: "Settings ›
+   * Members › Ranks" (#Q5902). Each links to its own page, except when that
+   * is the page already open, so a page under a list ("Bots › Alfred") climbs
+   * back to it (#Q5900).
+   */
+  protected pushSettings(
+    crumbs: ProjectTrailCrumb[],
+    routeName: string,
+    project: ProjectResource & ProjectRankSource,
+  ): void {
+    const active = this.shell.findSettingsTab(routeName);
+    if (!active) return;
+    // No link either to a tab the reader's rank does not open.
+    const href = (tab: SettingsTab) =>
+      tab.route !== routeName &&
+      (!tab.requires || canInProject(project, tab.requires))
+        ? this.router.path(tab.route, { params: { projectSlug: project.slug } })
+        : undefined;
+    const [first] = active.section.tabs;
+    const section = this.i18n.tr(active.section.labelKey as any);
+    // A page whose own crumb already names its section gets no second one.
+    if (first && crumbs.at(-1)?.label !== section) {
+      crumbs.push({ label: section, href: href(first) });
+    }
+    if (active.tab !== first) {
+      crumbs.push({
+        label: this.i18n.tr(active.tab.labelKey as any),
+        href: href(active.tab),
+      });
+    }
   }
 
   /**

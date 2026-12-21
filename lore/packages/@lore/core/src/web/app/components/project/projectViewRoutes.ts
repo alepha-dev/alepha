@@ -431,48 +431,20 @@ export interface SectionTrailStep {
 /**
  * Pages whose section is more than one crumb, written out in full (#Q4582):
  * for these the trail is the project, these crumbs, then the page's own
- * leaf, with no section from {@link SECTION_LABEL_KEYS} and no Settings
- * section, which would read "Settings" or put Jobs before Prompts. Prompts
- * and their jobs read as one section, Prompts, whose Jobs is a part:
- * "Acme › Prompts", "Acme › Prompts › Work on loose quests", "Acme ›
- * Prompts › Jobs" and "Acme › Prompts › Jobs › Triage feedback and errors".
+ * leaf, with no section from {@link SECTION_LABEL_KEYS}.
+ *
+ * Only a prompt's page and a job's: they are not under `/settings` and open
+ * no Settings sidebar, so they read "Acme › Prompts › Work on loose quests"
+ * and "Acme › Prompts › Jobs › Triage feedback and errors". A settings page
+ * needs no entry: `ProjectTrail` spells "Settings › Section › Tab" from the
+ * registered sections (#Q5902).
  */
 export const SECTION_TRAILS: Record<string, SectionTrailStep[]> = {
-  projectSettingsPrompts: [{ labelKey: "prompts.title" }],
   projectPrompt: [
     { labelKey: "prompts.title", route: "projectSettingsPrompts" },
-  ],
-  projectSettingsPromptJobs: [
-    { labelKey: "prompts.title", route: "projectSettingsPrompts" },
-    { labelKey: "jobs.title" },
   ],
   projectJob: [
     { labelKey: "prompts.title", route: "projectSettingsPrompts" },
     { labelKey: "jobs.title", route: "projectSettingsPromptJobs" },
-  ],
-  projectSettingsPipelines: [{ labelKey: "project.settings.nav.pipelines" }],
-  projectSettingsPipelineRuns: [
-    {
-      labelKey: "project.settings.nav.pipelines",
-      route: "projectSettingsPipelines",
-    },
-    { labelKey: "project.settings.tab.pipelineRuns" },
-  ],
-  projectSettingsPipelineRun: [
-    {
-      labelKey: "project.settings.nav.pipelines",
-      route: "projectSettingsPipelines",
-    },
-    {
-      labelKey: "project.settings.tab.pipelineRuns",
-      route: "projectSettingsPipelineRuns",
-    },
-  ],
-  projectSettingsPipelineOptions: [
-    {
-      labelKey: "project.settings.nav.pipelines",
-      route: "projectSettingsPipelines",
-    },
-    { labelKey: "project.settings.tab.pipelineOptions" },
   ],
 };
