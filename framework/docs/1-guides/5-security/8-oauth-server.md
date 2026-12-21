@@ -64,6 +64,29 @@ A registration naming no `scope` is given `mcp`, when the application declares i
 
 Registration is deduplicated: the same name, redirect URIs (as a set), scopes (as a set) and `application_type`, with no secret, answers the client already registered. Any difference in what the client is entitled to registers another client, so a client never receives an id holding fewer or more scopes than it asked for.
 
+## Your Own Clients
+
+`oauthOptions.firstPartyClients` declares the clients that are the application itself, such as its mobile app. They need no registration and have no row in `oauth_clients`:
+
+```typescript
+alepha.set(oauthOptions, {
+  ...alepha.get(oauthOptions),
+  firstPartyClients: [
+    {
+      clientId: "notes-mobile",
+      clientName: "Notes for iPhone and Android",
+      redirectUris: ["com.example.notes://auth/callback"],
+    },
+  ],
+});
+```
+
+- **A session, not a grant.** Its authorization code is exchanged for the ordinary session a sign-in on the website opens: no scope narrows it, it is refreshed at `/_auth/refresh` and listed with the account's sessions, not in Connected apps. Declare only applications you ship yourself.
+- **Consent every time.** The client is public, so its id proves nothing. The consent screen names the app, says it signs in as you, and shows the scheme or the host the code goes to.
+- **PKCE and an exact redirect**, as for every client. Another app on a phone can claim the same private-use scheme and receive the code; without the verifier it cannot redeem it.
+- **Authorization code only.** The device grant refuses it.
+- **With a Content Security Policy**, Chrome applies `form-action` to the redirect that follows the consent form: add the scheme there (`com.example.notes:`).
+
 ## Codes and Their Lifetimes
 
 - **Authorization codes** live 60 seconds and are single use. The redemption is counted in the application's cache, so it holds across every instance that shares one (Redis, or the database cache, which is the default on Workers with a database). With the in-memory cache of a single Node process it holds for that process, and Cloudflare KV has no atomic counter: there a code could be redeemed once per instance within its 60 seconds, by a caller that also holds the PKCE verifier.

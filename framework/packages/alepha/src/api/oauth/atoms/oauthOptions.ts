@@ -1,5 +1,6 @@
 import { $atom, z } from "alepha";
 
+import { oauthFirstPartyClientSchema } from "../schemas/oauthFirstPartyClientSchema.ts";
 import { oauthScopeSchema } from "../schemas/oauthScopeSchema.ts";
 
 /**
@@ -75,6 +76,16 @@ export const oauthOptions = $atom({
      * DCR is already open to anyone; `false` turns it off.
      */
     clientIdMetadataDocuments: z.boolean().optional(),
+    /**
+     * The application's own clients, such as its mobile app: declared here,
+     * never registered, so each deployment knows them from the start.
+     *
+     * One of them signs its user in: its authorization code is exchanged for
+     * an ordinary session, the one the website itself would open, rather than
+     * a connected app's narrowed grant. The user still answers the consent
+     * screen every time, because a public client's id is no secret.
+     */
+    firstPartyClients: z.array(oauthFirstPartyClientSchema).optional(),
   }),
   default: {
     realm: "users",

@@ -44,6 +44,7 @@ __metadata:
     "@alepha/ui": "workspace:*"
     "@aparajita/capacitor-secure-storage": "npm:8.0.1"
     "@capacitor/app": "npm:9.0.2"
+    "@capacitor/browser": "npm:9.0.2"
     "@capacitor/core": "npm:9.2.0"
     "@capacitor/device": "npm:^9.0.2"
     "@capacitor/haptics": "npm:^9.0.0"
@@ -67,6 +68,7 @@ __metadata:
     "@alepha/ui": ^0.37.0
     "@aparajita/capacitor-secure-storage": ^8.0.0
     "@capacitor/app": ^9.0.0
+    "@capacitor/browser": ^9.0.0
     "@capacitor/core": ^9.0.0
     "@capacitor/device": ^9.0.0
     "@capacitor/haptics": ^9.0.0
@@ -80,6 +82,8 @@ __metadata:
     "@aparajita/capacitor-secure-storage":
       optional: true
     "@capacitor/app":
+      optional: true
+    "@capacitor/browser":
       optional: true
     "@capacitor/core":
       optional: true
@@ -554,6 +558,15 @@ __metadata:
   peerDependencies:
     "@capacitor/core": ">=9.0.0"
   checksum: 10c0/06f918e9e12da95f9cf618f159023b7cf2203c1aa07ebd3526d59976bef6e0b014db514cc647d717e2cf99d32e2201b1154940d2f6463a8379488527e9e6a1f4
+  languageName: node
+  linkType: hard
+
+"@capacitor/browser@npm:9.0.2":
+  version: 9.0.2
+  resolution: "@capacitor/browser@npm:9.0.2"
+  peerDependencies:
+    "@capacitor/core": ">=9.0.0"
+  checksum: 10c0/10f1c382e0ee98b7b9629c55791c673a089c72766ac33a50ec7cdc2a8ef7a0607f055cb8041622956e5b9f554431a79c8b1944e497edeaca90ce996f89363793
   languageName: node
   linkType: hard
 
@@ -8809,6 +8822,7 @@ __metadata:
     "@aparajita/capacitor-secure-storage": "npm:8.0.1"
     "@capacitor/android": "npm:9.2.0"
     "@capacitor/app": "npm:9.0.2"
+    "@capacitor/browser": "npm:9.0.2"
     "@capacitor/cli": "npm:9.2.0"
     "@capacitor/core": "npm:9.2.0"
     "@capacitor/device": "npm:^9.0.2"

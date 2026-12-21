@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { $inject, Alepha, AlephaError } from "alepha";
+import { $hook, $inject, $store, Alepha, AlephaError } from "alepha";
 import { $cache } from "alepha/cache";
 import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
@@ -12,6 +12,7 @@ import {
   type UserAccount,
 } from "alepha/security";
 
+import { oauthOptions } from "../atoms/oauthOptions.ts";
 import {
   type OAuthClientEntity,
   oauthClientEntity,
@@ -82,6 +83,22 @@ export class OAuthClientService {
   protected readonly repo = $repository(oauthClientEntity);
   protected readonly jwt = $inject(JwtProvider);
   protected readonly crypto = $inject(CryptoProvider);
+  protected readonly options = $store(oauthOptions);
+
+  /**
+   * A first-party client whose redirect this server would refuse from anybody
+   * else is a mistake in the options: said at boot, not at a user's sign-in.
+   */
+  protected readonly checkFirstPartyClients = $hook({
+    on: "start",
+    handler: () => {
+      for (const client of this.options.firstPartyClients ?? []) {
+        for (const uri of client.redirectUris) {
+          this.assertValidRedirectUri(uri, "native");
+        }
+      }
+    },
+  });
 
   /**
    * Authorization codes already redeemed, one counter per code `jti`: the
@@ -207,6 +224,33 @@ export class OAuthClientService {
       access_token: tokens.access_token,
       expires_in: tokens.expires_in,
       refresh_token: tokens.refresh_token,
+    };
+  }
+
+  /**
+   * Open an ordinary session for a first-party client's consumed grant: no
+   * client, no scope and no resource on it, so it refreshes, reads and signs
+   * out as one opened on the website does.
+   */
+  public async issueSession(
+    realm: string,
+    userId: string,
+  ): Promise<{
+    access_token: string;
+    expires_in?: number;
+    refresh_token?: string;
+    refresh_token_expires_in?: number;
+  }> {
+    const entry = this.issuers.get(realm);
+    if (!entry) {
+      throw new AlephaError(`No issuer registered for realm '${realm}'`);
+    }
+    const tokens = await entry.issuer.createToken(await entry.loadUser(userId));
+    return {
+      access_token: tokens.access_token,
+      expires_in: tokens.expires_in,
+      refresh_token: tokens.refresh_token,
+      refresh_token_expires_in: tokens.refresh_token_expires_in,
     };
   }
 
@@ -379,7 +423,7 @@ export class OAuthClientService {
       return;
     }
     try {
-      const client = await this.findByClientId(clientId);
+      const client = await this.findRegistered(clientId);
       if (!client) {
         return;
       }
@@ -505,7 +549,7 @@ export class OAuthClientService {
     for (const uri of redirectUris) {
       this.assertValidRedirectUri(uri);
     }
-    const client = await this.findByClientId(clientId);
+    const client = await this.findRegistered(clientId);
     if (!client) {
       return;
     }
@@ -990,9 +1034,57 @@ export class OAuthClientService {
   }
 
   /**
-   * Look up a client by its public `clientId`. Returns null if unknown.
+   * Whether the application declared this client as its own, in
+   * `oauthOptions.firstPartyClients`.
+   */
+  public isFirstParty(clientId: string): boolean {
+    return this.firstPartyClient(clientId) !== undefined;
+  }
+
+  /**
+   * Look up a client by its public `clientId`. Returns null if unknown. One
+   * the application declares wins over any row of the same id.
    */
   public async findByClientId(
+    clientId: string,
+  ): Promise<OAuthClientEntity | null> {
+    return (
+      this.firstPartyClient(clientId) ?? (await this.findRegistered(clientId))
+    );
+  }
+
+  /**
+   * A first-party client in the shape of a registered one. It holds no scope:
+   * its grant is the user's own session, which nothing narrows.
+   */
+  protected firstPartyClient(clientId: string): OAuthClientEntity | undefined {
+    const declared = this.options.firstPartyClients?.find(
+      (client) => client.clientId === clientId,
+    );
+    if (!declared) {
+      return undefined;
+    }
+    const now = this.dateTime.nowISOString();
+    return {
+      id: "00000000-0000-0000-0000-000000000000",
+      createdAt: now,
+      updatedAt: now,
+      clientId: declared.clientId,
+      clientName: declared.clientName,
+      redirectUris: declared.redirectUris,
+      scopes: [],
+      realm: this.options.realm,
+      type: "public",
+      trusted: false,
+      source: "options",
+      applicationType: "native",
+    };
+  }
+
+  /**
+   * The row of a registered client, never a declared one.
+   */
+  protected async findRegistered(
     clientId: string,
   ): Promise<OAuthClientEntity | null> {
     return (

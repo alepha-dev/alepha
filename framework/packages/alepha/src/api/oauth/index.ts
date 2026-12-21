@@ -19,6 +19,7 @@ export type { RegisterClientOptions } from "./services/OAuthClientService.ts";
 export { OAuthClientService } from "./services/OAuthClientService.ts";
 export { OAuthChallengeService } from "./services/OAuthChallengeService.ts";
 export { OAuthScopeResolver } from "./services/OAuthScopeResolver.ts";
+export type { OAuthFirstPartyClient } from "./schemas/oauthFirstPartyClientSchema.ts";
 export type { OAuthScope } from "./schemas/oauthScopeSchema.ts";
 export { OAuthJobs } from "./jobs/OAuthJobs.ts";
 

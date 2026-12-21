@@ -19,12 +19,15 @@ import { NativeHapticsProvider } from "./providers/NativeHapticsProvider.ts";
 import { NativePushNotificationsProvider } from "./providers/NativePushNotificationsProvider.ts";
 import { NativeSplashScreenProvider } from "./providers/NativeSplashScreenProvider.ts";
 import { NativeStatusBarProvider } from "./providers/NativeStatusBarProvider.ts";
+import { NativeSystemBrowserProvider } from "./providers/NativeSystemBrowserProvider.ts";
 import { NativeTokenStorageProvider } from "./providers/NativeTokenStorageProvider.ts";
 import { PushNotificationsProvider } from "./providers/PushNotificationsProvider.ts";
 import { SplashScreenProvider } from "./providers/SplashScreenProvider.ts";
 import { StatusBarProvider } from "./providers/StatusBarProvider.ts";
+import { SystemBrowserProvider } from "./providers/SystemBrowserProvider.ts";
 import { TokenStorageProvider } from "./providers/TokenStorageProvider.ts";
 import { WebContentProvider } from "./providers/WebContentProvider.ts";
+import { NativeBrowserSignIn } from "./services/NativeBrowserSignIn.ts";
 import { NativeChrome } from "./services/NativeChrome.ts";
 import { NativeSession } from "./services/NativeSession.ts";
 import { NativeWebSocketConnection } from "./services/NativeWebSocketConnection.ts";
@@ -52,6 +55,7 @@ export * from "./providers/MemoryHapticsProvider.ts";
 export * from "./providers/MemoryPushNotificationsProvider.ts";
 export * from "./providers/MemorySplashScreenProvider.ts";
 export * from "./providers/MemoryStatusBarProvider.ts";
+export * from "./providers/MemorySystemBrowserProvider.ts";
 export * from "./providers/MemoryTokenStorageProvider.ts";
 export * from "./providers/MemoryWebContentProvider.ts";
 export * from "./providers/NativeAppStateProvider.ts";
@@ -63,13 +67,16 @@ export * from "./providers/NativeHapticsProvider.ts";
 export * from "./providers/NativePushNotificationsProvider.ts";
 export * from "./providers/NativeSplashScreenProvider.ts";
 export * from "./providers/NativeStatusBarProvider.ts";
+export * from "./providers/NativeSystemBrowserProvider.ts";
 export * from "./providers/NativeTokenStorageProvider.ts";
 export * from "./providers/PushNotificationsProvider.ts";
 export * from "./providers/SplashScreenProvider.ts";
 export * from "./providers/StatusBarProvider.ts";
+export * from "./providers/SystemBrowserProvider.ts";
 export * from "./providers/TokenStorageProvider.ts";
 export * from "./providers/WebContentProvider.ts";
 export * from "./schemas/capacitorPublicConfigSchema.ts";
+export * from "./services/NativeBrowserSignIn.ts";
 export * from "./services/NativeChrome.ts";
 export * from "./services/NativeSession.ts";
 export * from "./services/NativeWebSocketConnection.ts";
@@ -91,6 +98,13 @@ declare module "alepha" {
      */
     "capacitor:auth:signedOut": {
       revoked: boolean;
+    };
+    /**
+     * A sign-in that went through the system browser came back: a session was
+     * opened, the user refused, or it could not be finished.
+     */
+    "capacitor:auth:browserReturned": {
+      outcome: "signedIn" | "cancelled" | "failed";
     };
     /**
      * The native push token was issued or rotated.
@@ -151,6 +165,8 @@ declare module "alepha" {
  *   API with a password and keeps the session in secure storage
  *   ({@link TokenStorageProvider}) as a Bearer token. Register this module
  *   before the one importing `AlephaReactAuth`;
+ * - natively, {@link NativeBrowserSignIn}: the website's own sign-in page in
+ *   the phone's browser ({@link SystemBrowserProvider}), and back;
  * - natively, {@link NativeWebSocketConnection}: every `$channel` connects to
  *   the API with that session.
  *
@@ -191,6 +207,10 @@ export const AlephaCapacitor = $module({
       });
       alepha.with(NativeChrome);
       alepha.with({
+        provide: SystemBrowserProvider,
+        use: NativeSystemBrowserProvider,
+      });
+      alepha.with({
         provide: TokenStorageProvider,
         use: NativeTokenStorageProvider,
       });
@@ -212,7 +232,9 @@ export const AlephaCapacitor = $module({
     DeviceProvider,
     StatusBarProvider,
     TokenStorageProvider,
+    SystemBrowserProvider,
     NativeSession,
+    NativeBrowserSignIn,
     DeepLinkProvider,
     SplashScreenProvider,
     BackButtonProvider,

@@ -234,6 +234,16 @@ export class OAuthController {
   }
 
   /**
+   * What the consent screen says a first-party client gets: everything, since
+   * its grant is the user's own session.
+   */
+  protected readonly firstPartySession: ConsentScope = {
+    id: "session",
+    label: "Sign in as you",
+    description: "Do everything you can do when you sign in on the website.",
+  };
+
+  /**
    * Host of the client's redirect URI, for the consent screen.
    *
    * The one part of a client's identity this server can vouch for. A
@@ -242,12 +252,20 @@ export class OAuthController {
    * authorization code is actually delivered, and it was validated against
    * the registration before this page is rendered.
    *
+   * A private-use scheme names an app on the device rather than a host, and
+   * the scheme is what identifies it: `com.example.notes://auth/callback`
+   * reads `com.example.notes`, not `auth`.
+   *
    * Returns `undefined` rather than the raw string if it will not parse, so
    * a malformed value is omitted instead of printed as identity.
    */
   protected redirectHost(redirectUri: string): string | undefined {
     try {
-      return new URL(redirectUri).host || undefined;
+      const { protocol, host } = new URL(redirectUri);
+      if (protocol !== "https:" && protocol !== "http:") {
+        return protocol.slice(0, -1);
+      }
+      return host || undefined;
     } catch {
       return undefined;
     }
@@ -628,20 +646,25 @@ export class OAuthController {
         return;
       }
 
+      const firstParty = this.clients.isFirstParty(client.clientId);
       reply.headers["content-type"] = "text/html; charset=utf-8";
       reply.body = renderConsentPage({
         clientName: client.clientName,
         userName: user.name ?? user.email ?? "your account",
         // Show the user the scopes they will actually grant, not the raw
         // (possibly over-broad) request.
-        scopes: this.describeScopes(granted),
+        scopes: firstParty
+          ? [this.firstPartySession]
+          : this.describeScopes(granted),
         productName: this.options.productName,
         redirectHost: this.redirectHost(query.redirect_uri),
         clientHost:
           client.source === "cimd"
             ? this.redirectHost(client.clientId)
             : undefined,
-        connectionsUrl: this.connectionsUrl(),
+        // A first-party client's grant is a session, listed with the
+        // account's sessions and not with its connected apps.
+        connectionsUrl: firstParty ? undefined : this.connectionsUrl(),
         hidden: {
           response_type: query.response_type,
           client_id: query.client_id,
@@ -1020,6 +1043,14 @@ export class OAuthController {
               codeVerifier: body.code_verifier ?? "",
             },
           );
+          if (this.clients.isFirstParty(client.clientId)) {
+            const session = await this.clients.issueSession(
+              this.options.realm,
+              grant.userId,
+            );
+            reply.body = JSON.stringify({ ...session, token_type: "Bearer" });
+            return;
+          }
           // The code carries the resource its authorization was bound to; a
           // code minted before binding existed carries none and is bound to
           // the declared resource now.

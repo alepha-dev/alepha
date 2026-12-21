@@ -149,7 +149,56 @@ calls to `apiUrl` carry the token. MFA completes through the same transport.
   for a day is still signed in.
 - Signing out revokes the session on the server, so its refresh token is refused from then on. An
   access token already issued stays valid until it expires (15 minutes by default), as on the web.
-- Sign-in through a browser redirect (Google, Apple) is not supported yet.
+
+### Sign-in through the phone's browser
+
+A captcha, Google or a passkey does not work inside a WebView. `NativeBrowserSignIn` opens the website's
+own sign-in page in the phone's browser instead (`SFSafariViewController` on iOS, a Custom Tab on
+Android), and comes back to the app signed in.
+
+The server declares the app as one of its own clients. It needs the realm's
+[`oauth` feature](/docs/guides-security-oauth-server):
+
+```typescript
+// src/main.server.ts
+import { oauthOptions } from "alepha/api/oauth";
+
+alepha.set(oauthOptions, {
+  ...alepha.get(oauthOptions),
+  firstPartyClients: [
+    {
+      clientId: "notes-mobile",
+      clientName: "Notes for iPhone and Android",
+      redirectUris: ["notes://auth/callback"],
+    },
+  ],
+});
+```
+
+The app starts it from a button:
+
+```typescript
+import { NativeBrowserSignIn } from "@alepha/capacitor";
+
+class SignIn {
+  protected readonly browserSignIn = $inject(NativeBrowserSignIn);
+
+  public start() {
+    return this.browserSignIn.signIn({
+      clientId: "notes-mobile",
+      redirect: "/notes",
+    });
+  }
+}
+```
+
+- The redirect is always `<scheme>://auth/callback`, with the scheme of the shell's config.
+- `signIn` resolves once the browser is open. The `capacitor:auth:browserReturned` event says how it
+  ended: `signedIn`, `cancelled` or `failed`.
+- A callback the app did not ask for, one with another state, or one that comes more than 30 minutes
+  later is refused.
+- It works even when Android ends the app while the browser is in front.
+- The session is an ordinary one: it refreshes and signs out as described above.
 
 ### Live channels
 
@@ -242,7 +291,7 @@ export class OverlayBackHandler {
 `notes://app/notes/42` opens `/notes/42`: the path after `app/` is a route, with its query and hash.
 A link that launches the app becomes its first screen; one opened while it runs is pushed onto the
 router; the same link reported twice is handled once; another app's scheme is ignored, and so is a
-path with a `..` segment. `notes://auth/...` is reserved for a future browser sign-in. Universal
+path with a `..` segment. `notes://auth/callback` is where a sign-in through the phone's browser returns. Universal
 links and app links are not supported yet.
 
 ## Develop on a device
@@ -547,5 +596,5 @@ intended use, not a promise of approval.
 
 ## Not yet
 
-Push notifications, sign-in through a browser redirect, universal links and app links are future
+Push notifications, universal links and app links are future
 work, and so are delta live updates and a hosted update service.

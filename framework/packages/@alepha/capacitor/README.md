@@ -33,7 +33,11 @@ the same app code runs on both, and app code never imports `@capacitor/*`.
 - natively, `NativeAuthTransport`: `ReactAuth` signs in against the
   API with a password and keeps the session in secure storage
   (`TokenStorageProvider`) as a Bearer token. Register this module
-  before the one importing `AlephaReactAuth`.
+  before the one importing `AlephaReactAuth`;
+- natively, `NativeBrowserSignIn`: the website's own sign-in page in
+  the phone's browser (`SystemBrowserProvider`), and back;
+- natively, `NativeWebSocketConnection`: every `$channel` connects to
+  the API with that session.
 
 Each has a `Memory*` implementation for specs: substitute it before this
 module is registered.
@@ -66,6 +70,7 @@ The shell and its native projects are made by `@alepha/capacitor/cli`.
 - [`MemoryPushNotificationsProvider`](https://alepha.dev/docs/reference-providers-memorypushnotificationsprovider) - In-memory push notifications provider for specs.
 - [`MemorySplashScreenProvider`](https://alepha.dev/docs/reference-providers-memorysplashscreenprovider) - Counts the hides a spec caused.
 - [`MemoryStatusBarProvider`](https://alepha.dev/docs/reference-providers-memorystatusbarprovider) - Records what a spec asked of the status bar.
+- [`MemorySystemBrowserProvider`](https://alepha.dev/docs/reference-providers-memorysystembrowserprovider) - Records the pages a spec's app opened.
 - [`MemoryTokenStorageProvider`](https://alepha.dev/docs/reference-providers-memorytokenstorageprovider) - Session tokens in a map, for specs.
 - [`MemoryWebContentProvider`](https://alepha.dev/docs/reference-providers-memorywebcontentprovider) - Web content set by hand, every mode included, for specs.
 - [`NativeAppStateProvider`](https://alepha.dev/docs/reference-providers-nativeappstateprovider) - Foreground and background from `@capacitor/app`, which a WebView's own
@@ -77,9 +82,11 @@ The shell and its native projects are made by `@alepha/capacitor/cli`.
 - [`NativePushNotificationsProvider`](https://alepha.dev/docs/reference-providers-nativepushnotificationsprovider) - Push notifications over `@capacitor-firebase/messaging`.
 - [`NativeSplashScreenProvider`](https://alepha.dev/docs/reference-providers-nativesplashscreenprovider) - The splash through `@capacitor/splash-screen`, loaded on first use so a web
 - [`NativeStatusBarProvider`](https://alepha.dev/docs/reference-providers-nativestatusbarprovider) - The status bar through Capacitor's own `SystemBars`.
+- [`NativeSystemBrowserProvider`](https://alepha.dev/docs/reference-providers-nativesystembrowserprovider) - The system browser through `@capacitor/browser`: `SFSafariViewController`
 - [`NativeTokenStorageProvider`](https://alepha.dev/docs/reference-providers-nativetokenstorageprovider) - Session tokens in the Keychain (iOS) or the Keystore (Android), through
 - [`PushNotificationsProvider`](https://alepha.dev/docs/reference-providers-pushnotificationsprovider) - Push notifications for a Capacitor native shell.
 - [`SplashScreenProvider`](https://alepha.dev/docs/reference-providers-splashscreenprovider) - The native launch splash. A no-op on the web, which has none.
 - [`StatusBarProvider`](https://alepha.dev/docs/reference-providers-statusbarprovider) - The system bars of a native shell, over `SystemBars` from `@capacitor/core`
+- [`SystemBrowserProvider`](https://alepha.dev/docs/reference-providers-systembrowserprovider) - The phone's own browser, opened over the app: a real browser, with its
 - [`TokenStorageProvider`](https://alepha.dev/docs/reference-providers-tokenstorageprovider) - Where a native app keeps its session tokens.
 - [`WebContentProvider`](https://alepha.dev/docs/reference-providers-webcontentprovider) - Read-only: where the running web layer came from.

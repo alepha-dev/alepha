@@ -17,6 +17,7 @@ export class CapacitorPackages {
     "@capacitor/ios": "9.2.0",
     "@capacitor/android": "9.2.0",
     "@capacitor/app": "9.0.2",
+    "@capacitor/browser": "9.0.2",
     "@capacitor/device": "9.0.2",
     "@capacitor/haptics": "9.0.0",
     "@capacitor/splash-screen": "9.0.2",

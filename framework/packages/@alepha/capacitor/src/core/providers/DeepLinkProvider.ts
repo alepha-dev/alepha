@@ -35,10 +35,11 @@ export class DeepLinkProvider {
   protected readonly config = $inject(CapacitorConfigProvider);
 
   /**
-   * Completes a sign-in that returned on `<scheme>://auth/callback`. None in
-   * v1: password sign-in happens inside the app.
+   * Completes a sign-in that returned on `<scheme>://auth/callback`, and
+   * answers the path to show next, if any. `NativeBrowserSignIn` installs it
+   * in a shell.
    */
-  public authCallback?: (url: URL) => Promise<void>;
+  public authCallback?: (url: URL) => Promise<string | void>;
 
   /**
    * How long the same link counts as already handled.
@@ -181,15 +182,20 @@ export class DeepLinkProvider {
     if (this.isDuplicate(url)) {
       return;
     }
+    const kind = this.parse(url)?.kind;
     // Only a route needs the router; a sign-in callback does not wait.
-    if (!this.routed && this.parse(url)?.kind === "route") {
+    if (!this.routed && kind === "route") {
       this.early = url;
       return;
     }
     this.remember(url);
     const path = await this.toPath(url);
     if (path) {
-      await this.alepha.inject(ReactBrowserProvider).push(path);
+      // Somebody just signed in: every loader ran for nobody, the layouts'
+      // included, so all of them run again.
+      await this.alepha
+        .inject(ReactBrowserProvider)
+        .push(path, kind === "auth" ? { force: true } : {});
     }
   }
 
@@ -207,8 +213,7 @@ export class DeepLinkProvider {
           "A sign-in returned to this app, which has no browser sign-in installed. Sign in with a password.",
         );
       }
-      await this.authCallback(link.url);
-      return undefined;
+      return (await this.authCallback(link.url)) ?? undefined;
     }
     return link.path;
   }

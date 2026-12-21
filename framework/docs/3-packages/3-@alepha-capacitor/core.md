@@ -31,7 +31,11 @@ the same app code runs on both, and app code never imports `@capacitor/*`.
 - natively, `NativeAuthTransport`: `ReactAuth` signs in against the
   API with a password and keeps the session in secure storage
   (`TokenStorageProvider`) as a Bearer token. Register this module
-  before the one importing `AlephaReactAuth`.
+  before the one importing `AlephaReactAuth`;
+- natively, `NativeBrowserSignIn`: the website's own sign-in page in
+  the phone's browser (`SystemBrowserProvider`), and back;
+- natively, `NativeWebSocketConnection`: every `$channel` connects to
+  the API with that session.
 
 Each has a `Memory*` implementation for specs: substitute it before this
 module is registered.
@@ -64,6 +68,7 @@ The shell and its native projects are made by `@alepha/capacitor/cli`.
 - [`MemoryPushNotificationsProvider`](/docs/reference-providers-memorypushnotificationsprovider) - In-memory push notifications provider for specs.
 - [`MemorySplashScreenProvider`](/docs/reference-providers-memorysplashscreenprovider) - Counts the hides a spec caused.
 - [`MemoryStatusBarProvider`](/docs/reference-providers-memorystatusbarprovider) - Records what a spec asked of the status bar.
+- [`MemorySystemBrowserProvider`](/docs/reference-providers-memorysystembrowserprovider) - Records the pages a spec's app opened.
 - [`MemoryTokenStorageProvider`](/docs/reference-providers-memorytokenstorageprovider) - Session tokens in a map, for specs.
 - [`MemoryWebContentProvider`](/docs/reference-providers-memorywebcontentprovider) - Web content set by hand, every mode included, for specs.
 - [`NativeAppStateProvider`](/docs/reference-providers-nativeappstateprovider) - Foreground and background from `@capacitor/app`, which a WebView's own
@@ -75,9 +80,11 @@ The shell and its native projects are made by `@alepha/capacitor/cli`.
 - [`NativePushNotificationsProvider`](/docs/reference-providers-nativepushnotificationsprovider) - Push notifications over `@capacitor-firebase/messaging`.
 - [`NativeSplashScreenProvider`](/docs/reference-providers-nativesplashscreenprovider) - The splash through `@capacitor/splash-screen`, loaded on first use so a web
 - [`NativeStatusBarProvider`](/docs/reference-providers-nativestatusbarprovider) - The status bar through Capacitor's own `SystemBars`.
+- [`NativeSystemBrowserProvider`](/docs/reference-providers-nativesystembrowserprovider) - The system browser through `@capacitor/browser`: `SFSafariViewController`
 - [`NativeTokenStorageProvider`](/docs/reference-providers-nativetokenstorageprovider) - Session tokens in the Keychain (iOS) or the Keystore (Android), through
 - [`PushNotificationsProvider`](/docs/reference-providers-pushnotificationsprovider) - Push notifications for a Capacitor native shell.
 - [`SplashScreenProvider`](/docs/reference-providers-splashscreenprovider) - The native launch splash. A no-op on the web, which has none.
 - [`StatusBarProvider`](/docs/reference-providers-statusbarprovider) - The system bars of a native shell, over `SystemBars` from `@capacitor/core`
+- [`SystemBrowserProvider`](/docs/reference-providers-systembrowserprovider) - The phone's own browser, opened over the app: a real browser, with its
 - [`TokenStorageProvider`](/docs/reference-providers-tokenstorageprovider) - Where a native app keeps its session tokens.
 - [`WebContentProvider`](/docs/reference-providers-webcontentprovider) - Read-only: where the running web layer came from.
