@@ -45,6 +45,24 @@ describe("TreeCommand slug", () => {
     });
   });
 
+  describe("calculateReadingTime", () => {
+    it("should count the prose after a code sample holding a stray <", () => {
+      const tree = boot();
+      const prose = "word ".repeat(500);
+      const page = [
+        "Intro.",
+        "```ts",
+        "if (a < b) run();",
+        "```",
+        prose,
+        "<br />",
+      ].join("\n");
+
+      // 501 words: the sample and the tag count for none.
+      expect(tree.calculateReadingTime(page)).toBe(3);
+    });
+  });
+
   describe("pretty", () => {
     it("should keep interior digits in the display name", () => {
       const tree = boot();

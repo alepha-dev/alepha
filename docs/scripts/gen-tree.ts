@@ -440,7 +440,9 @@ export class TreeCommand {
    * Average reading speed: 200 words per minute.
    */
   calculateReadingTime(content: string): number {
-    const text = content.replace(/<[^>]*>/g, "").replace(/```[\s\S]*?```/g, "");
+    // Code fences first: a stray `<` in a sample would match up to the next
+    // `>`, and take the closing fence and the prose after it away.
+    const text = content.replace(/```[\s\S]*?```/g, "").replace(/<[^>]*>/g, "");
     const words = text.split(/\s+/).filter((word) => word.length > 0).length;
     const minutes = Math.ceil(words / 200);
     this.log.trace(`Reading time: ${minutes} min (${words} words)`);
