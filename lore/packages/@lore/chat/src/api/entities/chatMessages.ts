@@ -1,5 +1,6 @@
 import {
   agentRunPendingSchema,
+  storedCardSchema,
   TRACE_STEP_KINDS,
   traceStepCardSchema,
 } from "@lore/core/schemas";
@@ -7,7 +8,6 @@ import { type Infer, z } from "alepha";
 import { users } from "alepha/api/users";
 import { $entity, db } from "alepha/orm";
 
-import { storedCardSchema } from "../../schemas/cards/storedCardSchema.ts";
 import { chatMessageWakeSchema } from "../schemas/chatMessageWakeSchema.ts";
 import { chatRooms } from "./chatRooms.ts";
 

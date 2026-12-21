@@ -1,14 +1,15 @@
 import { Button } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
+import type {
+  CardAnswerInput,
+  CardChoiceBlock,
+  CardFieldBlock,
+  CardFormBlock,
+} from "@lore/core/schemas";
 import { z } from "alepha";
 import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { useMemo } from "react";
-
-import type { CardChoiceBlock } from "../../../../schemas/cards/cardChoiceBlockSchema.ts";
-import type { CardFieldBlock } from "../../../../schemas/cards/cardFieldBlockSchema.ts";
-import type { CardAnswerInput } from "../../../../schemas/cards/CardFormat.ts";
-import type { CardFormBlock } from "../../../../schemas/cards/cardFormBlockSchema.ts";
 
 export interface CardInputFormProps {
   /**

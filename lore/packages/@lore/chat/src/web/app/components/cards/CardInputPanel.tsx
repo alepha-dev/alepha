@@ -1,11 +1,13 @@
 import { Button } from "@alepha/ui";
+import {
+  type CardAnswerInput,
+  type CardBlock,
+  CardText,
+} from "@lore/core/schemas";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
 import type { ChatMessageController } from "../../../../api/controllers/ChatMessageController.ts";
-import type { CardBlock } from "../../../../schemas/cards/cardBlockSchema.ts";
-import type { CardAnswerInput } from "../../../../schemas/cards/CardFormat.ts";
-import { CardText } from "../../../../schemas/cards/CardText.ts";
 import CardInputForm from "./CardInputForm.tsx";
 
 export interface CardInputPanelProps {

@@ -1,6 +1,6 @@
+import { CardFormat } from "@lore/core/schemas";
 import { useMemo } from "react";
 
-import { CardFormat } from "../../../../schemas/cards/CardFormat.ts";
 import type { ChatMessageResource } from "../../../../schemas/index.ts";
 import CardInputPanel from "./CardInputPanel.tsx";
 

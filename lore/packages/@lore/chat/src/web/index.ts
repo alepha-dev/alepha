@@ -57,14 +57,7 @@ export {
 export { ChatI18n } from "./app/services/ChatI18n.ts";
 export { ChatRouter } from "./app/ChatRouter.ts";
 export { useChatToolSummary } from "./app/hooks/useChatToolSummary.ts";
-export {
-  BotUiRegistry,
-  type CardBlockRendererProps,
-} from "./app/services/BotUiRegistry.ts";
-export {
-  default as CardBlockView,
-  type CardBlockViewProps,
-} from "./app/components/cards/CardBlockView.tsx";
+export { BotUiRegistry } from "./app/services/BotUiRegistry.ts";
 export {
   default as CardInputPanel,
   type CardInputPanelProps,

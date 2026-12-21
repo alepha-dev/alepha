@@ -735,6 +735,9 @@ export {
   projectStatusBarSchema,
 } from "../api/schemas/projectStatusBarSchema.ts";
 
+// The card format (#E249): a bot's answer in chat, a tile on a dashboard.
+export * from "./cards/index.ts";
+
 // Isomorphic text/reference helpers shared between api, mcp and web (#Q5460).
 export { type BotSprite, BotSprites } from "./BotSprites.ts";
 export {

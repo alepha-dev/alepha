@@ -1,12 +1,11 @@
 import { JobKeyService } from "@lore/core/api";
+import { CardFormat, cardSchema } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { $tool } from "alepha/mcp";
 import { ForbiddenError } from "alepha/server";
 
 import { ChatCardService } from "../../api/services/ChatCardService.ts";
 import { ChatCredentials } from "../../api/services/ChatCredentials.ts";
-import { CardFormat } from "../../schemas/cards/CardFormat.ts";
-import { cardSchema } from "../../schemas/cards/cardSchema.ts";
 
 /**
  * `card_show` (#E249): a bot shows a card under the answer it is writing,

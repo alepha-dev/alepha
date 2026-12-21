@@ -4,8 +4,7 @@ import { cardAnswerSchema } from "./cardAnswerSchema.ts";
 
 /**
  * A card as `chat_messages.cards` keeps it (#E249). Its blocks are loose
- * records: the ORM refuses a union in a column (see `dashboardScopeSchema`
- * in `@lore/core`), so the strict union is `card_show`'s input, checked on
+ * records: the ORM refuses a union in a column (see `dashboardScopeSchema`), so the strict union is `card_show`'s input, checked on
  * write, and a reader narrows each block with `CardFormat.narrow`, keeping
  * one it does not know as `{ type: "unknown" }`.
  */

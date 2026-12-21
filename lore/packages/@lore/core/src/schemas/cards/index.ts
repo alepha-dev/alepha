@@ -30,7 +30,9 @@ export {
   cardFormBlockSchema,
 } from "./cardFormBlockSchema.ts";
 export {
+  type CardAnswerInput,
   CardFormat,
+  type CheckedCardAnswer,
   type NarrowCard,
   type UnknownCardBlock,
 } from "./CardFormat.ts";

@@ -30,6 +30,7 @@ import { AccountProviderUiRegistry } from "./app/registries/AccountProviderUiReg
 import { AgentTextRunSlot } from "./app/registries/AgentTextRunSlot.ts";
 import { AssistantSuggestionRegistry } from "./app/registries/AssistantSuggestionRegistry.ts";
 import { CapabilityRowRegistry } from "./app/registries/CapabilityRowRegistry.ts";
+import { CardBlockViewRegistry } from "./app/registries/CardBlockViewRegistry.ts";
 import { JobChildCardRegistry } from "./app/registries/JobChildCardRegistry.ts";
 import { PinnedPromptsSlot } from "./app/registries/PinnedPromptsSlot.ts";
 import { ProjectStatusBarRegistry } from "./app/registries/ProjectStatusBarRegistry.ts";
@@ -119,6 +120,8 @@ export const LoreCoreWeb = $module({
     // Read by General > Capabilities (#Q4184), whether or not a module
     // registers a row on it.
     alepha.inject(CapabilityRowRegistry);
+    // Read by every card block (#Q5927), whether or not the app draws one.
+    alepha.inject(CardBlockViewRegistry);
     alepha.inject(AccountProviderUiRegistry);
     // Core's web slots for Prompts (#E175), read by Plan's and Ship's pages
     // and the spotlight whether or not `@lore/prompts` fills them.
@@ -609,6 +612,14 @@ export {
   type CapabilityRowProps,
   CapabilityRowRegistry,
 } from "./app/registries/CapabilityRowRegistry.ts";
+export {
+  type CardBlockRendererProps,
+  CardBlockViewRegistry,
+} from "./app/registries/CardBlockViewRegistry.ts";
+export {
+  default as CardBlockView,
+  type CardBlockViewProps,
+} from "./app/components/cards/CardBlockView.tsx";
 export {
   type ResourceRailEntry,
   ResourceRailRegistry,

@@ -1,4 +1,4 @@
-import { CardFormat, type StoredCard } from "@lore/chat/schemas";
+import { CardFormat, type StoredCard } from "@lore/core/schemas";
 
 /**
  * What `deriveView` hangs on a `card_show` step (#E249): the card it showed,

@@ -1,5 +1,5 @@
-import { CardFormat } from "@lore/chat/schemas";
 import { CardInputPanel, CardView } from "@lore/chat/web";
+import { CardFormat } from "@lore/core/schemas";
 
 import AssistantReply from "../AssistantReply.tsx";
 import type { AssistantCardStepPayload } from "./AssistantCards.ts";

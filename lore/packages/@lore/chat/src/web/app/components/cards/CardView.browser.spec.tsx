@@ -1,4 +1,10 @@
-import { ElementReferenceRegistry, I18n } from "@lore/core/web";
+import type { StoredCard } from "@lore/core/schemas";
+import {
+  type CardBlockRendererProps,
+  CardBlockViewRegistry,
+  ElementReferenceRegistry,
+  I18n,
+} from "@lore/core/web";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
@@ -7,11 +13,6 @@ import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { afterEach, describe, it } from "vitest";
 
-import type { StoredCard } from "../../../../schemas/cards/storedCardSchema.ts";
-import {
-  BotUiRegistry,
-  type CardBlockRendererProps,
-} from "../../services/BotUiRegistry.ts";
 import { ChatI18n } from "../../services/ChatI18n.ts";
 import CardView from "./CardView.tsx";
 
@@ -43,7 +44,7 @@ describe("CardView", () => {
       .with(AlephaReactI18n);
     alepha.inject(I18n);
     alepha.inject(ChatI18n);
-    alepha.inject(BotUiRegistry).register(blocks ? { blocks } : {});
+    alepha.inject(CardBlockViewRegistry).register(blocks ?? {});
     alepha.inject(ElementReferenceRegistry).register({
       kind: "quest",
       order: 1,

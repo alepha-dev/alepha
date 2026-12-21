@@ -9,7 +9,7 @@ import {
   type UnknownCardBlock,
 } from "../../../../schemas/cards/CardFormat.ts";
 import { CardText } from "../../../../schemas/cards/CardText.ts";
-import { BotUiRegistry } from "../../services/BotUiRegistry.ts";
+import { CardBlockViewRegistry } from "../../registries/CardBlockViewRegistry.ts";
 import CardProgressBlock from "./CardProgressBlock.tsx";
 import CardStatBlock from "./CardStatBlock.tsx";
 import CardTableBlock from "./CardTableBlock.tsx";
@@ -22,12 +22,12 @@ export interface CardBlockViewProps {
 
 /**
  * One block of a card (#E249). A view the app registered for its type on
- * `BotUiRegistry` wins (a diff drawn by the job diff card); else the plain
+ * `CardBlockViewRegistry` wins (a diff drawn by the job diff card); else the plain
  * view here. A block this version cannot draw reads as its text.
  */
 const CardBlockView = (props: CardBlockViewProps) => {
   const { tr } = useI18n();
-  const registry = useInject(BotUiRegistry);
+  const registry = useInject(CardBlockViewRegistry);
   const block = props.block;
   if (block.type === "unknown") {
     return (
@@ -35,11 +35,11 @@ const CardBlockView = (props: CardBlockViewProps) => {
         className="text-muted-foreground text-xs italic"
         data-testid="card-unknown"
       >
-        {tr("chat.card.unknown")}
+        {tr("card.unknown")}
       </p>
     );
   }
-  const Registered = registry.block(block.type);
+  const Registered = registry.get(block.type);
   if (Registered) {
     return <Registered {...props} block={block} />;
   }

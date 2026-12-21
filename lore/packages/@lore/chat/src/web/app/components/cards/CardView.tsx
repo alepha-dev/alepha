@@ -1,13 +1,12 @@
-import { ReferenceRows } from "@lore/core/web";
+import {
+  type CardBlock,
+  CardFormat,
+  type StoredCard,
+  type UnknownCardBlock,
+} from "@lore/core/schemas";
+import { CardBlockView, ReferenceRows } from "@lore/core/web";
 import type { ReactNode } from "react";
 
-import type { CardBlock } from "../../../../schemas/cards/cardBlockSchema.ts";
-import {
-  CardFormat,
-  type UnknownCardBlock,
-} from "../../../../schemas/cards/CardFormat.ts";
-import type { StoredCard } from "../../../../schemas/cards/storedCardSchema.ts";
-import CardBlockView from "./CardBlockView.tsx";
 import CardInputNote from "./CardInputNote.tsx";
 
 export interface CardViewProps {

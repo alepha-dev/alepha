@@ -1,6 +1,7 @@
 import { BotUiRegistry } from "@lore/chat/web";
 import {
   canInProject,
+  CardBlockViewRegistry,
   hasCapability,
   JobChildCardRegistry,
   ProjectShellRegistry,
@@ -38,6 +39,7 @@ export class LoreAssistantShell {
   protected readonly shell = $inject(ShellExtensionRegistry);
   protected readonly projectShell = $inject(ProjectShellRegistry);
   protected readonly bots = $inject(BotUiRegistry);
+  protected readonly cardBlocks = $inject(CardBlockViewRegistry);
   protected readonly jobChildCards = $inject(JobChildCardRegistry);
 
   constructor() {
@@ -77,12 +79,12 @@ export class LoreAssistantShell {
     });
     // `@lore` in a chat room shows the dock's own tool labels and write
     // cards (#Q3956): drawn once, in the app, and lent to chat.
-    // A card's diff block is drawn by the job diff card (#E249).
     this.bots.register({
       card: assistantConfirmCard,
       useToolLabel: useAssistantToolLabel,
-      blocks: { diff: CardDiffBlockView },
     });
+    // A card's diff block is drawn by the job diff card (#E249).
+    this.cardBlocks.register({ diff: CardDiffBlockView });
     // A job session's tool calls drawn as cards under their step (#E245).
     this.jobChildCards.register({
       key: "ask",

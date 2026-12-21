@@ -74,8 +74,13 @@ The browser side follows the same rule: core's web code (`ProjectView`, the edit
 | `AccountDeletionRegistry`  | the lines the account deletion dialog warns with                                                                                                                             |
 | `SettingsEntriesRegistry`  | the Feedback and Errors sections of Settings > Quests: Plan's trusted reporters, Ship's error trust, auto-resolve, Ignore rules and alert threshold (#Q5174, #Q5574, #Q5612) |
 | `UserCardActionRegistry`   | footer actions inside `ProjectUserCard` (e.g. Chat's Direct Message button, registered by `ChatShell`, #Q5616)                                                               |
+| `CardBlockViewRegistry`    | a view per card block type, for one another package draws best: the app's diff (#E249, #Q5927)                                                                               |
 
 ⚠️ An entry that carries a HOOK (`useReferences`, `useCollection`, `useOptions`, `useLine`...) is called once per entry, in a loop. That is legal only because these registries freeze the first time they are read: register from a shell's constructor, at boot, never later. A badge, a predicate or a breadcrumb reads module state through `ProjectShellContext.get`, never a hook, and declares the atoms it reads in `reads`. A module's account page is its own `$pageAccount` class (`WorkAccountRouter`, `DeployAccountRouter`), and filing across modules goes through core's `ResourceFilingController`. Browser-loadable runtime values (`CapabilityRegistry`, `DashboardMetricCatalog`, `KanbanColumnConfig`, `ProjectSlugService`, constants) live in `api/schemas/`, never in `api/entities` or `api/services`.
+
+## Cards: the format of a bot's card (#E249, #Q5927)
+
+`{ v: 1, title?, blocks }`, shared by a chat answer (`@lore/chat`) and a dashboard tile. The schemas, `CardFormat` (the rules a schema cannot say, and `narrow`) and `CardText` (the text fallback) are in `src/schemas/cards/`, exported by `./schemas`; they import `alepha` only. A write is checked with the strict `cardSchema`, then `CardFormat.refusalOf`; a stored card is the loose `storedCardSchema`, narrowed block by block. The display views are `src/web/app/components/cards/`: `CardBlockView` draws one block and takes `renderMarkdown` from its caller. ⚠️ `CardChartBlock.client` is loaded with the first chart only: never export it from a barrel nor import it statically, or recharts lands on every page. Input blocks are drawn by chat alone.
 
 ## Comments: one table for every thread (#E185, folio #F1561)
 

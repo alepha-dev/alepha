@@ -67,5 +67,3 @@ export {
   type ChatMessageWake,
   chatMessageWakeSchema,
 } from "../api/schemas/chatMessageWakeSchema.ts";
-// The card format of bot answers (#E249).
-export * from "./cards/index.ts";

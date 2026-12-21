@@ -1,6 +1,6 @@
-import { BotUiRegistry, ChatI18n } from "@lore/chat/web";
+import { ChatI18n } from "@lore/chat/web";
 import { virtualClientFake } from "@lore/core/testing";
-import { I18n } from "@lore/core/web";
+import { CardBlockViewRegistry, I18n } from "@lore/core/web";
 import {
   cleanup,
   fireEvent,
@@ -85,7 +85,7 @@ describe("AssistantCardStep (#Q5879)", () => {
       .with(StubRoutes);
     alepha.inject(I18n);
     alepha.inject(ChatI18n);
-    alepha.inject(BotUiRegistry);
+    alepha.inject(CardBlockViewRegistry);
     alepha.inject(AppI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");

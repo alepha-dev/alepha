@@ -3,7 +3,12 @@ import {
   ProjectRoster,
   ProjectSecurityService,
 } from "@lore/core/api";
-import { jobRepositoryOf, type Project, projects } from "@lore/core/schemas";
+import {
+  CardText,
+  jobRepositoryOf,
+  type Project,
+  projects,
+} from "@lore/core/schemas";
 import { $inject, Alepha } from "alepha";
 import { FileService } from "alepha/api/files";
 import {
@@ -14,7 +19,6 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 
-import { CardText } from "../../schemas/cards/CardText.ts";
 import { type Bot, bots } from "../entities/bots.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
 import type { ChatRoom } from "../entities/chatRooms.ts";

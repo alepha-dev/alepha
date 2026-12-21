@@ -1,9 +1,6 @@
+import { type CardAnswer, type CardBlock, CardText } from "@lore/core/schemas";
 import { useI18n } from "alepha/react/i18n";
 import { CircleCheck, MessageCircleQuestion } from "lucide-react";
-
-import type { CardAnswer } from "../../../../schemas/cards/cardAnswerSchema.ts";
-import type { CardBlock } from "../../../../schemas/cards/cardBlockSchema.ts";
-import { CardText } from "../../../../schemas/cards/CardText.ts";
 
 export interface CardInputNoteProps {
   block: CardBlock;

@@ -1,4 +1,10 @@
 import { ProjectRoster, ProjectSecurityService } from "@lore/core/api";
+import {
+  type Card,
+  type CardAnswerInput,
+  CardFormat,
+  type StoredCard,
+} from "@lore/core/schemas";
 import { $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
@@ -11,12 +17,6 @@ import {
   NotFoundError,
 } from "alepha/server";
 
-import {
-  type CardAnswerInput,
-  CardFormat,
-} from "../../schemas/cards/CardFormat.ts";
-import type { Card } from "../../schemas/cards/cardSchema.ts";
-import type { StoredCard } from "../../schemas/cards/storedCardSchema.ts";
 import { bots } from "../entities/bots.ts";
 import { chatCardAnswers } from "../entities/chatCardAnswers.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";

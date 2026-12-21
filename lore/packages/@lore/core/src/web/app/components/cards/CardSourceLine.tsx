@@ -21,7 +21,7 @@ const CardSourceLine = (props: CardSourceLineProps) => {
         className="text-muted-foreground mt-1 text-[11px]"
         data-testid="card-source"
       >
-        {tr("chat.card.source.tool", { args: [source.tool] })}
+        {tr("card.source.tool", { args: [source.tool] })}
       </p>
     );
   }
@@ -31,7 +31,7 @@ const CardSourceLine = (props: CardSourceLineProps) => {
       data-testid="card-source-unverified"
     >
       <ShieldAlert className="size-3 shrink-0" aria-hidden="true" />
-      {tr("chat.card.source.unverified", { args: [source.unverified] })}
+      {tr("card.source.unverified", { args: [source.unverified] })}
     </p>
   );
 };
