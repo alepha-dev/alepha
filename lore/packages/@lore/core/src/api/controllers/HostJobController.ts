@@ -28,6 +28,7 @@ import {
   type HostMachineJob,
   hostMachineJobSchema,
 } from "../schemas/hostMachineJobSchema.ts";
+import { JobStepReader, jobStepFullSchema } from "../schemas/JobStepReader.ts";
 import { landNowResponseSchema } from "../schemas/landNowResponseSchema.ts";
 import { questFlowBranchStateSchema } from "../schemas/questFlowBranchStateSchema.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
@@ -232,6 +233,36 @@ export class HostJobController {
               maxBytes: HostJobService.READ_LOG_MAX_BYTES,
             });
       return { ...log, live: !HOST_JOB_TERMINAL.includes(job.status) };
+    },
+  });
+
+  /**
+   * Tool steps of an agent job read back whole from its log (#Q5878): what
+   * a job session's Diff, Tests or Command card cut. `ids` are the steps'
+   * `tool_use` ids, comma-separated. A step the log no longer holds (an
+   * expired log, a harness other than Claude Code) is absent.
+   */
+  getJobSteps = $action({
+    use: [this.ownsJob("machine:read")],
+    method: "GET",
+    path: "/jobs/:jobId/steps",
+    schema: {
+      params: z.object({ jobId: z.uuid() }),
+      query: z.object({ ids: z.text({ maxLength: 10_000 }) }),
+      response: z.object({ steps: z.array(jobStepFullSchema) }),
+    },
+    handler: async ({ params, query, user }) => {
+      const job = this.owned.get<HostJob>();
+      if (!(await this.jobsPort.canReadJob(job, user?.id))) {
+        throw new NotFoundError("No such job");
+      }
+      const log = await this.service.text(params.jobId, "stdout");
+      return {
+        steps: JobStepReader.read(
+          log,
+          query.ids.split(",").map((id) => id.trim()),
+        ),
+      };
     },
   });
 

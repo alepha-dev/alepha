@@ -37,8 +37,8 @@ export const useJobTestsCards = (
         <JobTestsCard
           step={step}
           card={card}
-          {...(canReadJobs && jobId
-            ? { jobHref: JobCardFormat.jobHref(context.projectSlug, jobId) }
+          {...(canReadJobs && jobId && step.id && step.state !== "running"
+            ? { full: { jobId, stepIds: [step.id] } }
             : {})}
           {...(canReadCode && branch
             ? {

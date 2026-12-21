@@ -2,22 +2,23 @@ import { cn } from "@alepha/ui";
 import type { TraceShellFields } from "@lore/core/schemas";
 import type { JobChildCardStep } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
-import { Link } from "alepha/react/router";
 import { Check, ChevronDown, ChevronRight, Copy } from "lucide-react";
 import { useState } from "react";
 
 import { JobCardFormat } from "./JobCardFormat.ts";
+import JobCardFullOutput from "./JobCardFullOutput.tsx";
 import JobCardOutputLine from "./JobCardOutputLine.tsx";
 import { useElapsed } from "./useElapsed.ts";
+import { type JobStepsSource, useJobStepsFull } from "./useJobStepsFull.ts";
 
 export interface JobCommandCardProps {
   step: JobChildCardStep;
   card: TraceShellFields;
   /**
-   * The job page holding the step's full output, when the viewer may read
-   * it (`machine:read`).
+   * Where the step's full output is read, when the viewer may read it
+   * (`machine:read`, #Q5878).
    */
-  jobHref?: string;
+  full?: JobStepsSource;
 }
 
 /**
@@ -34,6 +35,8 @@ const JobCommandCard = (props: JobCommandCardProps) => {
     (props.card.exitCode !== undefined && props.card.exitCode !== 0);
   const [open, setOpen] = useState<boolean | undefined>(undefined);
   const [copied, setCopied] = useState(false);
+  const whole = useJobStepsFull(props.full);
+  const shownWhole = whole.asked && !whole.loading && whole.steps !== undefined;
   const elapsed = useElapsed(props.step.startedAt, running);
   const expanded = open ?? failed;
   const hasOutput = props.card.outputTail.length > 0;
@@ -144,36 +147,45 @@ const JobCommandCard = (props: JobCommandCardProps) => {
       </div>
       {expanded && hasOutput && (
         <div className="border-border border-t">
-          <div
-            data-testid="job-command-output"
-            className="text-foreground/90 max-h-64 overflow-auto px-3 py-2 font-mono text-[11px] leading-relaxed"
-          >
-            {props.card.outputTail.map((line, index) => (
-              // Lines of a tail have no identity but their place.
-              <JobCardOutputLine key={index} line={line} />
-            ))}
-          </div>
-          {props.card.outputLines > props.card.outputTail.length && (
-            <div className="border-border text-muted-foreground flex items-center gap-2 border-t px-3 py-1 text-[11px]">
-              <span data-testid="job-command-footer">
-                {tr("assistant.card.command.lastLines", {
-                  args: [
-                    String(props.card.outputTail.length),
-                    String(props.card.outputLines),
-                  ],
-                })}
-              </span>
-              {props.jobHref && (
-                <Link
-                  href={props.jobHref}
-                  data-testid="job-command-show-all"
-                  className="hover:text-foreground ms-auto hover:underline"
-                >
-                  {tr("assistant.card.command.showAll")}
-                </Link>
-              )}
+          {shownWhole ? (
+            <JobCardFullOutput step={whole.steps?.[0]} />
+          ) : (
+            <div
+              data-testid="job-command-output"
+              className="text-foreground/90 max-h-64 overflow-auto px-3 py-2 font-mono text-[11px] leading-relaxed"
+            >
+              {props.card.outputTail.map((line, index) => (
+                // Lines of a tail have no identity but their place.
+                <JobCardOutputLine key={index} line={line} />
+              ))}
             </div>
           )}
+          {!shownWhole &&
+            props.card.outputLines > props.card.outputTail.length && (
+              <div className="border-border text-muted-foreground flex items-center gap-2 border-t px-3 py-1 text-[11px]">
+                <span data-testid="job-command-footer">
+                  {tr("assistant.card.command.lastLines", {
+                    args: [
+                      String(props.card.outputTail.length),
+                      String(props.card.outputLines),
+                    ],
+                  })}
+                </span>
+                {props.full && (
+                  <button
+                    type="button"
+                    data-testid="job-command-show-all"
+                    disabled={whole.loading}
+                    onClick={whole.ask}
+                    className="hover:text-foreground ms-auto hover:underline"
+                  >
+                    {whole.loading
+                      ? tr("assistant.card.full.loading")
+                      : tr("assistant.card.command.showAll")}
+                  </button>
+                )}
+              </div>
+            )}
         </div>
       )}
     </div>
