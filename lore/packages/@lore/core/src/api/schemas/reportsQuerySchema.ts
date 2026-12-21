@@ -40,6 +40,25 @@ export const reportsQuerySchema = z.object({
    */
   branch: z.text().optional(),
   /**
+   * A quest's size, 1 to 5.
+   */
+  size: z.integer().min(1).max(5).optional(),
+  /**
+   * What an agent job ran, where, for whom, and how it ended.
+   */
+  prompt: z.text().optional(),
+  machine: z.text().optional(),
+  startedBy: z.text().optional(),
+  result: z.text().optional(),
+  /**
+   * The page a feedback was sent from.
+   */
+  page: z.text().optional(),
+  /**
+   * What an error is: a crash, or a runtime rule it broke.
+   */
+  type: z.text().optional(),
+  /**
    * Days in progress after which a quest reads as stale. Default 14.
    */
   staleDays: z.integer().min(1).optional(),

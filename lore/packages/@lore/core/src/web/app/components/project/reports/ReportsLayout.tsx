@@ -2,14 +2,15 @@ import { PlateLayout, type PlateTab } from "@alepha/ui/shell";
 import { useInject, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { NestedView, useRouter, useRouterState } from "alepha/react/router";
+import { useState } from "react";
 
 import type { ReportsUrl } from "../../../../../api/schemas/reportsUrlSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { ReportsTabRegistry } from "../../../registries/ReportsTabRegistry.ts";
-import ReportsFilterBar from "./ReportsFilterBar.tsx";
+import ReportsToolbar from "./ReportsToolbar.tsx";
 
 /**
- * Reports shell: a tab strip, the filter bar every tab shares (#Q2996) and a
+ * Reports shell: a tab strip, the toolbar every tab shares (#Q5973) and a
  * `<NestedView />` rendering the active child page. No plate - see the note at the `PlateLayout` call below.
  *
  * On `PlateLayout` since #1693, which is the Release view's shape lifted into
@@ -30,6 +31,15 @@ export interface ReportsLayoutProps {
   query: ReportsUrl;
 }
 
+/**
+ * One spelling per query, whatever order its params came in.
+ */
+const searchOf = (query: ReportsUrl): string => {
+  const params = new URLSearchParams(query as Record<string, string>);
+  params.sort();
+  return params.toString();
+};
+
 const ReportsLayout = (props: ReportsLayoutProps) => {
   const { tr } = useI18n();
   const router = useRouter();
@@ -38,10 +48,27 @@ const ReportsLayout = (props: ReportsLayoutProps) => {
   const registry = useInject(ReportsTabRegistry);
 
   const registered = registry.tabs(project);
-  const active = registered.find((tab) => tab.route === routerState.name);
-  const search = new URLSearchParams(
-    props.query as Record<string, string>,
-  ).toString();
+  const route = routerState.name ?? "";
+
+  // The filters the reader put on each tab's bar. Here rather than in the bar,
+  // which is remounted with the tab.
+  const [shown, setShown] = useState<Record<string, string[]>>({});
+
+  // The bar seeds its form from the query once. A query it did not write
+  // itself (back and forward, a click on a ranking's row) seeds it again; its
+  // own must not, or picking a value would close the menu being picked from.
+  const search = searchOf(props.query);
+  const [seed, setSeed] = useState<{
+    search: string;
+    version: number;
+    written?: string;
+  }>({ search, version: 0 });
+  if (seed.search !== search) {
+    setSeed({
+      search,
+      version: seed.written === search ? seed.version : seed.version + 1,
+    });
+  }
 
   const tabs: PlateTab[] = registered.map((tab) => ({
     key: tab.route,
@@ -60,7 +87,7 @@ const ReportsLayout = (props: ReportsLayoutProps) => {
     <PlateLayout
       tabsTestId="reports-tabs"
       tabs={tabs}
-      active={routerState.name ?? ""}
+      active={route}
       // No plate, deliberately (feedback #2095). It printed "Reports" beside
       // the project's title, directly under a breadcrumb already reading
       // "Alepha > Reports": both words twice, a few pixels apart. Same
@@ -77,18 +104,26 @@ const ReportsLayout = (props: ReportsLayoutProps) => {
       // report down rather than covering its first chart.
       scroll={false}
     >
-      <ReportsFilterBar key={search} url={props.query} />
+      {registered.some((tab) => tab.route === route) ? (
+        <ReportsToolbar
+          key={`${route}:${seed.version}`}
+          route={route}
+          url={props.query}
+          shown={shown[route] ?? registry.shown(route)}
+          onShownChange={(keys) =>
+            setShown((all) => ({ ...all, [route]: keys }))
+          }
+          onWrite={(query) =>
+            setSeed((it) => ({ ...it, written: searchOf(query) }))
+          }
+        />
+      ) : null}
       <div
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll region must take focus for the keyboard to scroll it (WCAG 2.1.1), as PlateLayout's own does
         tabIndex={0}
         className="focus-visible:ring-ring/50 min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-[3px] focus-visible:ring-inset"
       >
-        <div className="flex flex-col gap-8 p-4">
-          {active?.descriptionKey ? (
-            <p className="text-muted-foreground text-sm">
-              {tr(active.descriptionKey)}
-            </p>
-          ) : null}
+        <div className="flex flex-col gap-8 p-3">
           <NestedView />
         </div>
       </div>

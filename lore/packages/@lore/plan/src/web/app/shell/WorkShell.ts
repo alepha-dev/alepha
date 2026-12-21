@@ -20,6 +20,11 @@ import {
   Grid3x2,
   Inbox,
   Layers,
+  User,
+  Tag,
+  Ruler,
+  Signal,
+  MapPin,
   MessageSquarePlus,
   ScrollText,
 } from "lucide-react";
@@ -49,6 +54,7 @@ import {
   useReportMemberOptions,
   useReportPriorityOptions,
   useReportReleaseOptions,
+  useReportSizeOptions,
   useReportTagOptions,
 } from "../components/project/reports/useReportFilterOptions.ts";
 
@@ -536,18 +542,57 @@ export class WorkShell {
    * names none of them.
    */
   protected registerReportFilters(): void {
-    const filter = (
-      key: ReportsFilter["key"],
-      labelKey: string,
-      useOptions: ReportsFilter["useOptions"],
-    ) =>
-      this.reports.registerFilter({ key, labelKey, needs: "plan", useOptions });
-    filter("area", "reports.filter.area", useReportAreaOptions);
-    filter("epicId", "reports.filter.epic", useReportEpicOptions);
-    filter("releaseId", "reports.filter.release", useReportReleaseOptions);
-    filter("tag", "reports.filter.tag", useReportTagOptions);
-    filter("priority", "reports.filter.priority", useReportPriorityOptions);
-    filter("memberId", "reports.filter.member", useReportMemberOptions);
+    const filter = (filter: Omit<ReportsFilter, "needs">) =>
+      this.reports.registerFilter({ ...filter, needs: "plan" });
+    filter({
+      key: "area",
+      labelKey: "reports.filter.area",
+      emptyKey: "reports.filter.area.all",
+      icon: MapPin,
+      useOptions: useReportAreaOptions,
+    });
+    filter({
+      key: "releaseId",
+      labelKey: "reports.filter.release",
+      emptyKey: "reports.filter.release.all",
+      icon: Flag,
+      useOptions: useReportReleaseOptions,
+    });
+    filter({
+      key: "priority",
+      labelKey: "reports.filter.priority",
+      emptyKey: "reports.filter.priority.all",
+      icon: Signal,
+      useOptions: useReportPriorityOptions,
+    });
+    filter({
+      key: "size",
+      labelKey: "reports.filter.size",
+      emptyKey: "reports.filter.size.all",
+      icon: Ruler,
+      useOptions: useReportSizeOptions,
+    });
+    filter({
+      key: "tag",
+      labelKey: "reports.filter.tag",
+      emptyKey: "reports.filter.tag.all",
+      icon: Tag,
+      useOptions: useReportTagOptions,
+    });
+    filter({
+      key: "epicId",
+      labelKey: "reports.filter.epic",
+      emptyKey: "reports.filter.epic.all",
+      icon: Layers,
+      useOptions: useReportEpicOptions,
+    });
+    filter({
+      key: "memberId",
+      labelKey: "reports.filter.member",
+      emptyKey: "reports.filter.member.all",
+      icon: User,
+      useOptions: useReportMemberOptions,
+    });
   }
 
   /**

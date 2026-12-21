@@ -18,7 +18,14 @@ export type ReportsFilterKey =
   | "tag"
   | "priority"
   | "memberId"
-  | "branch";
+  | "branch"
+  | "size"
+  | "prompt"
+  | "machine"
+  | "startedBy"
+  | "result"
+  | "page"
+  | "type";
 
 /**
  * Turns the bar's page query into the query of a report action (#Q2996).
@@ -38,6 +45,31 @@ export class ReportsUrlQuery {
   readonly presets = ["7d", "30d", "90d", "6m", "1y", "all"] as const;
 
   /**
+   * Set while the bar's Refresh reloads the page: the report is then asked of
+   * the server, not of the browser's cache, which holds an answer a minute.
+   */
+  protected refreshing = false;
+
+  /**
+   * The options of a report's call.
+   */
+  get options(): { request?: RequestInit } {
+    return this.refreshing ? { request: { cache: "no-cache" } } : {};
+  }
+
+  /**
+   * Run `reload` with every report read past the browser's cache.
+   */
+  async refresh(reload: () => Promise<unknown>): Promise<void> {
+    this.refreshing = true;
+    try {
+      await reload();
+    } finally {
+      this.refreshing = false;
+    }
+  }
+
+  /**
    * The query a tab honouring `filters` reads for this URL.
    */
   toQuery(url: ReportsUrl, filters: readonly ReportsFilterKey[]): ReportsQuery {
@@ -50,7 +82,8 @@ export class ReportsUrlQuery {
     if (honours("grain") && this.isGrain(url.grain)) {
       query.grain = url.grain;
     }
-    if (honours("compare") && url.compare === "true") {
+    // On unless switched off, and never over all time, which nothing precedes.
+    if (honours("compare") && url.compare !== "false" && query.from) {
       query.compare = true;
     }
     if (honours("area") && url.area) {
@@ -77,6 +110,14 @@ export class ReportsUrlQuery {
     if (honours("branch") && url.branch) {
       query.branch = url.branch;
     }
+    if (honours("size") && /^[1-5]$/.test(url.size ?? "")) {
+      query.size = Number(url.size);
+    }
+    for (const key of FREE_TEXT_FILTERS) {
+      if (honours(key) && url[key]) {
+        query[key] = url[key];
+      }
+    }
     return query;
   }
 
@@ -85,6 +126,7 @@ export class ReportsUrlQuery {
    * dropped, and an emptied param removed rather than left as `?area=`.
    *
    * Picking a preset forgets a custom range; picking a custom range says so.
+   * The comparison is on by default, so only switching it off is written.
    */
   patch(
     url: ReportsUrl,
@@ -101,9 +143,10 @@ export class ReportsUrlQuery {
       next.range = typeof value === "string" ? value : undefined;
       next.from = undefined;
       next.to = undefined;
+    } else if (key === "compare") {
+      next.compare = value ? undefined : "false";
     } else {
-      next[key] =
-        value === true ? "true" : typeof value === "string" ? value : undefined;
+      next[key] = typeof value === "string" ? value : undefined;
     }
     return Object.fromEntries(
       Object.entries(next).filter(
@@ -114,6 +157,10 @@ export class ReportsUrlQuery {
 
   /**
    * The bounds of the URL's period. A preset has no `to`: it runs up to now.
+   *
+   * It starts at a day's start, so "7 days" is today and the six before it:
+   * seven whole points rather than eight of which two are cut. The address
+   * then holds still all day too, which is what lets a browser keep an answer.
    */
   protected period(url: ReportsUrl): Pick<ReportsQuery, "from" | "to"> {
     if (url.range === "custom" && this.isDay(url.from) && this.isDay(url.to)) {
@@ -133,7 +180,11 @@ export class ReportsUrlQuery {
       : preset.endsWith("y")
         ? "year"
         : "day";
-    return { from: this.dt.now().subtract(amount, unit).toISOString() };
+    const from = this.dt
+      .now()
+      .subtract(unit === "day" ? amount - 1 : amount, unit)
+      .toISOString();
+    return { from: `${from.slice(0, 10)}T00:00:00.000Z` };
   }
 
   protected isGrain(
@@ -150,3 +201,15 @@ export class ReportsUrlQuery {
     return !!value && /^\d{4}-\d{2}-\d{2}$/.test(value);
   }
 }
+
+/**
+ * The filters whose value the server compares as it is.
+ */
+const FREE_TEXT_FILTERS = [
+  "prompt",
+  "machine",
+  "startedBy",
+  "result",
+  "page",
+  "type",
+] as const;

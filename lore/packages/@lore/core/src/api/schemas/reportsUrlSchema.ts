@@ -18,6 +18,9 @@ export const reportsUrlSchema = z.object({
   from: z.text().optional(),
   to: z.text().optional(),
   grain: z.text().optional(),
+  /**
+   * `false` switches the comparison off; it is on otherwise.
+   */
   compare: z.text().optional(),
   area: z.text().optional(),
   epicId: z.text().optional(),
@@ -26,6 +29,13 @@ export const reportsUrlSchema = z.object({
   priority: z.text().optional(),
   memberId: z.text().optional(),
   branch: z.text().optional(),
+  size: z.text().optional(),
+  prompt: z.text().optional(),
+  machine: z.text().optional(),
+  startedBy: z.text().optional(),
+  result: z.text().optional(),
+  page: z.text().optional(),
+  type: z.text().optional(),
 });
 
 export type ReportsUrl = Infer<typeof reportsUrlSchema>;

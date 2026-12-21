@@ -20,6 +20,8 @@ bar it can hold a collapsible summary (`DataTableSummary`): stat cards
 node beside them. A `help` node sits behind a `?` at the end of the
 toolbar's icons. A page with views of one table is a `PlateLayout`, whose
 folder tabs sit above it.
+`DataTableFilterBar` is that filter bar alone, over a form of your own, for a
+page of charts filtered as a table is.
 `DataTableFilterMenu`, `DataTableFilterDialog` and `DataTableBulkMenu`
 are its parts, and `useTableSelection` its selection state.
 `readPersisted` and `writePersisted` are where a table keeps what it

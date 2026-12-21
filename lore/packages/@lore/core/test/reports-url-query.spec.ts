@@ -37,8 +37,10 @@ describe("ReportsUrlQuery", () => {
     const query = url.toQuery({}, every);
 
     expect(query.to).toBeUndefined();
+    // Thirty whole days, today's included.
+    expect(query.from).toMatch(/T00:00:00\.000Z$/);
     expect(
-      Math.round((now.nowMillis() - Date.parse(query.from!)) / 86_400_000),
+      Math.ceil((now.nowMillis() - Date.parse(query.from!)) / 86_400_000),
     ).toBe(30);
   });
 
@@ -60,6 +62,7 @@ describe("ReportsUrlQuery", () => {
     ).toEqual({
       from: "2026-01-01T00:00:00.000Z",
       to: "2026-01-31T23:59:59.999Z",
+      compare: true,
     });
   });
 
@@ -74,8 +77,9 @@ describe("ReportsUrlQuery", () => {
           compare: "yes",
           epicId: "abc",
           priority: "urgent",
+          size: "9",
         },
-        every,
+        [...every, "size"],
       ),
     ).toEqual({});
   });
@@ -109,6 +113,29 @@ describe("ReportsUrlQuery", () => {
       from: "2026-01-01",
       to: "2026-01-31",
     });
-    expect(url.patch({}, "compare", true)).toEqual({ compare: "true" });
+  });
+
+  it("compares unless switched off, and never over all time", ({ expect }) => {
+    const { url } = setup();
+
+    expect(url.toQuery({}, every).compare).toBe(true);
+    expect(url.toQuery({ compare: "false" }, every).compare).toBeUndefined();
+    expect(url.toQuery({ range: "all" }, every).compare).toBeUndefined();
+    expect(url.patch({}, "compare", false)).toEqual({ compare: "false" });
+    expect(url.patch({ compare: "false" }, "compare", true)).toEqual({});
+  });
+
+  it("asks the server past the browser's cache only while refreshing", async ({
+    expect,
+  }) => {
+    const { url } = setup();
+    let during: unknown;
+
+    await url.refresh(async () => {
+      during = url.options;
+    });
+
+    expect(during).toEqual({ request: { cache: "no-cache" } });
+    expect(url.options).toEqual({});
   });
 });

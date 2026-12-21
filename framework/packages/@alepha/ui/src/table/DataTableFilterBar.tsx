@@ -76,8 +76,9 @@ export interface DataTableFilterBarProps {
  * all. See `DataTableFilterOperator` for why it is one switch rather than an
  * EQUAL toggle beside an OR/AND one.
  *
- * Internal to the table: a table given `fields` and no `filters.render`
- * mounts it, in the toolbar and in the phone dialog.
+ * A table given `fields` and no `filters.render` mounts it, in the toolbar and
+ * in the phone dialog. A page with no table (a report) mounts it over its own
+ * form, in a wrapping flex row and under a `TooltipProvider`, and holds `shown`.
  *
  * Built and settled on the `apps/ui` showcase (`/blocks/data-table/basic`) in #Q2308.
  */

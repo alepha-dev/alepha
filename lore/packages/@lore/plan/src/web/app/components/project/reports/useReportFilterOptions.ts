@@ -58,6 +58,9 @@ export const useReportPriorityOptions = (): ReportFilterOption[] => {
   }));
 };
 
+export const useReportSizeOptions = (): ReportFilterOption[] =>
+  ["1", "2", "3", "4", "5"].map((value) => ({ value, label: value }));
+
 export const useReportMemberOptions = (): ReportFilterOption[] =>
   useProjectUsers().map((user) => ({
     value: user.id,

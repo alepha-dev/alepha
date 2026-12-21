@@ -40,6 +40,22 @@ export class ReportsTabRegistry {
   }
 
   /**
+   * The module filters `route` honours, in the order it names them.
+   */
+  public filtersOf(route: string): ReportsFilter[] {
+    return this.honours(route).flatMap((key) =>
+      this.filterEntries.filter((filter) => filter.key === key),
+    );
+  }
+
+  /**
+   * The filters on `route`'s bar from the start.
+   */
+  public shown(route: string): readonly ReportsFilterKey[] {
+    return this.entries.find((it) => it.route === route)?.shown ?? [];
+  }
+
+  /**
    * The filters `route` declares. A tab with none honours none, and the report
    * behind it is read with the empty query.
    */
@@ -77,10 +93,6 @@ export interface ReportsTab {
    */
   route: string;
   labelKey: string;
-  /**
-   * What the tab answers, in a line under the bar.
-   */
-  descriptionKey?: string;
   icon?: LucideIcon;
   order: number;
   /**
@@ -94,18 +106,28 @@ export interface ReportsTab {
   option?: string;
   /**
    * The filters this tab honours: its loader reads only these, and the bar
-   * shows the others disabled (#Q2996).
+   * offers no other (#Q5973).
    */
   filters?: readonly ReportsFilterKey[];
+  /**
+   * Those of {@link filters} on the bar from the start; the others are behind
+   * its "+". The period and the comparison are always there.
+   */
+  shown?: readonly ReportsFilterKey[];
 }
 
 export interface ReportsFilter {
   key: Exclude<ReportsFilterKey, "period" | "grain" | "compare" | "branch">;
   labelKey: string;
+  /**
+   * What the filter reads while it narrows nothing: "All areas".
+   */
+  emptyKey: string;
+  icon: LucideIcon;
   needs?: CapabilityKey;
   /**
-   * The filter's values. A hook, called once by the component drawing this
-   * filter.
+   * The filter's values. A hook, called by the bar of a tab honouring it. A
+   * filter with none is not offered.
    */
   useOptions: () => Array<{ value: string; label: string }>;
 }

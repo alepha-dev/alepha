@@ -183,7 +183,7 @@ describe("MachineMetrics", () => {
     expect(strip).toContain("3 d 4 h");
     expect(strip).toContain("1.3.0");
     // Top filter bar sits outside the scrolling AccountPage as a full-bleed
-    // chrome bar matching ReportsFilterBar (#Q5523).
+    // chrome bar matching ReportsToolbar (#Q5523).
     const bar = screen.getByTestId("machine-stats-range");
     expect(bar.className).toContain("chrome");
     expect(bar.className).toContain("border-b");

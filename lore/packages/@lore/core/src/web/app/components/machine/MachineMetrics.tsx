@@ -84,7 +84,7 @@ const MachineMetrics = () => {
   return (
     <>
       <div
-        // Full-bleed chrome filter bar matching `ReportsFilterBar` (#Q5523):
+        // Full-bleed chrome filter bar matching `ReportsToolbar` (#Q5523):
         // pinned directly beneath `MachineLayout`'s folder tabs while the
         // metrics cards scroll inside `AccountPage` below.
         className="border-border chrome flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4 py-2"
