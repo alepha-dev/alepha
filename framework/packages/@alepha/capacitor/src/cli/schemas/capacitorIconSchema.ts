@@ -19,6 +19,13 @@ export const capacitorIconSchema = z.object({
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/, "background is a #RRGGBB colour")
     .optional(),
+
+  /**
+   * What the splash shows: the icon on the background (`icon`, the default),
+   * or the background alone (`plain`), for an app that draws its own opening
+   * and starts it on the same colour.
+   */
+  splash: z.enum(["icon", "plain"]).optional(),
 });
 
 /**

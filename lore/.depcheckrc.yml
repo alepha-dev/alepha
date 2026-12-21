@@ -34,6 +34,21 @@ ignores:
   - "@codemirror/language-data"
   - "@codemirror/search"
   - "@lezer/highlight"
+  # What the mobile app installs: the iOS and Android projects load them
+  # (through Swift Package Manager and Gradle), and `@alepha/capacitor` reaches
+  # the plugins, so no JavaScript of the app imports them by name.
+  - "@aparajita/capacitor-secure-storage"
+  - "@capacitor-firebase/messaging"
+  - "@capacitor/android"
+  - "@capacitor/app"
+  - "@capacitor/browser"
+  - "@capacitor/core"
+  - "@capacitor/device"
+  - "@capacitor/filesystem"
+  - "@capacitor/haptics"
+  - "@capacitor/ios"
+  - "@capacitor/share"
+  - "@capacitor/splash-screen"
 
 ignore-patterns:
   - "dist"

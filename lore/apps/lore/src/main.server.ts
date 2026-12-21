@@ -49,6 +49,8 @@ import { loreAdminOptions } from "@/web/admin/adminChrome.tsx";
 import { LoreWebAdmin } from "@/web/admin/index.ts";
 import { LoreAssistantWeb } from "@/web/assistant/index.ts";
 
+import { LoreMobileApi } from "./native/LoreMobileApi.ts";
+import { loreMobileClient } from "./native/loreMobileClient.ts";
 import { LoreSigilSinkProvider } from "./providers/LoreSigilSinkProvider.ts";
 
 const alepha = Alepha.create({
@@ -127,7 +129,12 @@ alepha.set(oauthOptions, {
   // group for `mcp` and `cli`, nothing under `admin:*`, nothing for `openid`.
   // The policy and its reasons are on the class.
   scopes: LoreOAuthScopes.SCOPES,
+  // Lore's own mobile app signs in through the phone's browser (#E253) and
+  // gets the session the website would open, not a connected app's grant.
+  firstPartyClients: [loreMobileClient],
 });
+
+alepha.with(LoreMobileApi);
 
 // Lore's admin chrome (the back-arrow brand + hidden name columns on the
 // users table) is set here AND in main.browser.ts — server-only would leave

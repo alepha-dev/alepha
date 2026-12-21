@@ -1,0 +1,87 @@
+# The mobile app
+
+Lore has an app for iOS and Android. It is the same Lore, page for page, with
+what a phone adds: a bar of tabs within a thumb's reach, notifications on the
+lock screen, the back button and the phone's own browser to sign in.
+
+The app is not on the App Store or Google Play yet: this page also says how to
+[build it](#build-it-yourself), for your own instance or for ours.
+
+## Signing in
+
+**Sign in** opens Lore's own sign-in page in your phone's browser, so your
+password manager, a passkey or your provider's account work as they do
+everywhere else. Lore then asks whether the app may sign in as you; **Allow**
+brings you back to the app, signed in.
+
+The app never sees your password. It holds the session in the phone's secure
+storage, and signing out ends it.
+
+## Getting around
+
+Inside a project, the bar at the bottom holds:
+
+- **Quests** and **Chat**, with its unread count, when the project has them;
+- **+**, the same menu as the header's on the website;
+- **Jobs**, with how many are running, when you can see them;
+- **Menu**, the sidebar, with everything else.
+
+The bar leaves while you type and comes back after. On Android, the back button
+closes what is open on top of the page first, then goes back, then leaves the
+app.
+
+A file opens the phone's share sheet, where you save it or open it in another
+app. A link you copy is the public one, for anybody with a browser.
+
+## Notifications
+
+Choose **On your phone** on a subscription, as described in
+[Notifications](/lore/docs/project-notifications). The app asks for your
+permission the first time you do, not when you install it. A tap on a
+notification opens what it is about.
+
+## Build it yourself
+
+The app lives in Lore's repository, in `lore/apps/lore`: `ios` and `android`
+are the two native projects, and the pages inside are the website's own build.
+You need the repository's own setup, Xcode for iOS and Android Studio for
+Android.
+
+```bash
+cd lore/apps/lore
+LORE_MOBILE_API_URL=https://lore.example.app yarn alepha capacitor sync
+```
+
+`LORE_MOBILE_API_URL` is the instance the app talks to; without it, it is
+`https://lore.alepha.app`. The command builds the pages and puts them in both
+projects. Then open the project, and run the app from there on a simulator or
+on a phone plugged in:
+
+```bash
+yarn alepha capacitor open ios
+yarn alepha capacitor open android
+```
+
+An instance answers the app from the release this page came with: there is
+nothing to turn on. It must be served over **https**, with a certificate the
+phone trusts.
+
+### Notifications on your own build
+
+Push notifications go through Firebase Cloud Messaging, with a Firebase project
+of your own. Without one the app works, and offers no notification.
+
+1. In the Firebase console, add an iOS and an Android app with the app's
+   identifier, `app.alepha.lore` or your own.
+2. Put `google-services.json` in `android/app` and `GoogleService-Info.plist`
+   in `ios/App/App`. Git ignores both.
+3. For iOS, give Firebase an APNs key from your Apple developer account.
+4. On the instance, set `FCM_SERVICE_ACCOUNT_JSON` to the JSON of a service
+   account of that Firebase project.
+5. Run `yarn alepha capacitor sync` again.
+
+## Next
+
+- [Notifications](/lore/docs/project-notifications): choose what reaches your
+  phone.
+- [Self-hosting](/lore/docs/start-self-hosting): run your own instance.

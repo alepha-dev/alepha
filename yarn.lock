@@ -543,6 +543,19 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@capacitor-firebase/messaging@npm:9.0.0":
+  version: 9.0.0
+  resolution: "@capacitor-firebase/messaging@npm:9.0.0"
+  peerDependencies:
+    "@capacitor/core": ">=9.0.0"
+    firebase: ^13.4.0
+  peerDependenciesMeta:
+    firebase:
+      optional: true
+  checksum: 10c0/0aa4dd2b6ab560b462583b72893104cc06e5416bdecc4eebe82306f24a23b4b959a14604a873d60fab98e665db7d4fedb5dd8402cbcde402ecf481fb05b2c082
+  languageName: node
+  linkType: hard
+
 "@capacitor/android@npm:9.2.0":
   version: 9.2.0
   resolution: "@capacitor/android@npm:9.2.0"
@@ -609,7 +622,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capacitor/device@npm:^9.0.2":
+"@capacitor/device@npm:9.0.2, @capacitor/device@npm:^9.0.2":
   version: 9.0.2
   resolution: "@capacitor/device@npm:9.0.2"
   peerDependencies:
@@ -618,7 +631,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capacitor/haptics@npm:^9.0.0":
+"@capacitor/filesystem@npm:9.0.0":
+  version: 9.0.0
+  resolution: "@capacitor/filesystem@npm:9.0.0"
+  dependencies:
+    "@capacitor/synapse": "npm:^1.0.4"
+  peerDependencies:
+    "@capacitor/core": ">=9.0.0"
+  checksum: 10c0/c12f42a997069b4a3db2864e6e2957746db1035bf0d3f211589514ac04aeb8082e174c3b011ab77d4764cf68cbbbf30c6306946d1c46afd0c04ed882be4ad312
+  languageName: node
+  linkType: hard
+
+"@capacitor/haptics@npm:9.0.0, @capacitor/haptics@npm:^9.0.0":
   version: 9.0.0
   resolution: "@capacitor/haptics@npm:9.0.0"
   peerDependencies:
@@ -645,12 +669,28 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capacitor/splash-screen@npm:^9.0.2":
+"@capacitor/share@npm:9.0.2":
+  version: 9.0.2
+  resolution: "@capacitor/share@npm:9.0.2"
+  peerDependencies:
+    "@capacitor/core": ">=9.0.0"
+  checksum: 10c0/004227f3835178e60885037d53fe5eab45918880265acad804d443cdc7337b6a99b507897dac95f545b3b586542d50f54f1b5637cf33f6710d79509a52a85e30
+  languageName: node
+  linkType: hard
+
+"@capacitor/splash-screen@npm:9.0.2, @capacitor/splash-screen@npm:^9.0.2":
   version: 9.0.2
   resolution: "@capacitor/splash-screen@npm:9.0.2"
   peerDependencies:
     "@capacitor/core": ">=9.0.0"
   checksum: 10c0/1c6b9a67151cb956008f355be37e886ccd47f4fcd1ff55b4b06e1236fc6cfec380067bfe0a1c0aa31d004607f31fdaa1b5c96b71314ac2766df90dcb6cfa905d
+  languageName: node
+  linkType: hard
+
+"@capacitor/synapse@npm:^1.0.4":
+  version: 1.0.4
+  resolution: "@capacitor/synapse@npm:1.0.4"
+  checksum: 10c0/83f37d06ebdb4234596f123417043aae8b0fd3b5905d399fe8bb7f1d7c3352c8449bef093793b01a0b3c4a59208ac27aec5b1ed7cf5e399c5c3004cc0ca74646
   languageName: node
   linkType: hard
 
@@ -7905,9 +7945,23 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "lore@workspace:lore/apps/lore"
   dependencies:
+    "@alepha/capacitor": "workspace:*"
     "@alepha/discord": "workspace:*"
     "@alepha/lore": "workspace:*"
     "@alepha/ui": "workspace:*"
+    "@aparajita/capacitor-secure-storage": "npm:8.0.1"
+    "@capacitor-firebase/messaging": "npm:9.0.0"
+    "@capacitor/android": "npm:9.2.0"
+    "@capacitor/app": "npm:9.0.2"
+    "@capacitor/browser": "npm:9.0.2"
+    "@capacitor/cli": "npm:9.2.0"
+    "@capacitor/core": "npm:9.2.0"
+    "@capacitor/device": "npm:9.0.2"
+    "@capacitor/filesystem": "npm:9.0.0"
+    "@capacitor/haptics": "npm:9.0.0"
+    "@capacitor/ios": "npm:9.2.0"
+    "@capacitor/share": "npm:9.0.2"
+    "@capacitor/splash-screen": "npm:9.0.2"
     "@lore/build": "workspace:*"
     "@lore/chat": "workspace:*"
     "@lore/core": "workspace:*"

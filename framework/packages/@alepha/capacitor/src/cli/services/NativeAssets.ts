@@ -100,7 +100,7 @@ export class NativeAssets {
     // Every file is rendered before the first write: a failure halfway
     // through rendering leaves the projects as they were.
     const files: Array<{ path: string; content: Buffer | string }> = [];
-    for (const item of this.plan(platforms)) {
+    for (const item of this.plan(platforms, icon.splash)) {
       files.push({
         path: item.path,
         content: await item.render(source, background),
@@ -185,7 +185,10 @@ export class NativeAssets {
   /**
    * The files, each with how to render it.
    */
-  protected plan(platforms: CapacitorPlatform[]): Array<{
+  protected plan(
+    platforms: CapacitorPlatform[],
+    splash: CapacitorIcon["splash"] = "icon",
+  ): Array<{
     path: string;
     render: (source: Buffer, background: string) => Promise<Buffer | string>;
   }> {
@@ -193,6 +196,8 @@ export class NativeAssets {
       path: string;
       render: (source: Buffer, background: string) => Promise<Buffer | string>;
     }> = [];
+    const centred = (source: Buffer) =>
+      splash === "plain" ? undefined : source;
 
     if (platforms.includes("ios")) {
       files.push({
@@ -214,7 +219,7 @@ export class NativeAssets {
         files.push({
           path: `${this.iosSplashDir}/${name}`,
           render: (source, background) =>
-            this.splash(source, 2732, 2732, background),
+            this.splash(centred(source), 2732, 2732, background),
         });
       }
       files.push({
@@ -246,18 +251,18 @@ export class NativeAssets {
         files.push({
           path: `${res}/drawable-port-${density}/splash.png`,
           render: (source, background) =>
-            this.splash(source, width, height, background),
+            this.splash(centred(source), width, height, background),
         });
         files.push({
           path: `${res}/drawable-land-${density}/splash.png`,
           render: (source, background) =>
-            this.splash(source, height, width, background),
+            this.splash(centred(source), height, width, background),
         });
       }
       files.push({
         path: `${res}/drawable/splash.png`,
         render: (source, background) =>
-          this.splash(source, 480, 320, background),
+          this.splash(centred(source), 480, 320, background),
       });
       for (const name of ["ic_launcher", "ic_launcher_round"]) {
         files.push({
@@ -339,20 +344,25 @@ export class NativeAssets {
   }
 
   /**
-   * The background colour with the icon centred, at 30 % of the shorter side.
+   * The background colour, with the icon centred at 30 % of the shorter side
+   * when there is one.
    */
   protected async splash(
-    source: Buffer,
+    source: Buffer | undefined,
     width: number,
     height: number,
     background: string,
   ): Promise<Buffer> {
     const sharp = await this.sharp();
+    const canvas = sharp({
+      create: { width, height, channels: 3, background },
+    });
+    if (!source) {
+      return canvas.png().toBuffer();
+    }
     const size = Math.round(Math.min(width, height) * 0.3);
     const icon = await sharp(source).resize(size, size).png().toBuffer();
-    return sharp({
-      create: { width, height, channels: 3, background },
-    })
+    return canvas
       .composite([{ input: icon, gravity: "center" }])
       .png()
       .toBuffer();

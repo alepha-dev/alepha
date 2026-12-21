@@ -23,9 +23,22 @@
     "start": "yarn build && LOG_LEVEL=trace LOG_FORMAT=pretty DATABASE_URL=:memory: bun dist"
   },
   "dependencies": {
+    "@alepha/capacitor": "workspace:*",
     "@alepha/discord": "workspace:*",
     "@alepha/lore": "workspace:*",
     "@alepha/ui": "workspace:*",
+    "@aparajita/capacitor-secure-storage": "8.0.1",
+    "@capacitor-firebase/messaging": "9.0.0",
+    "@capacitor/android": "9.2.0",
+    "@capacitor/app": "9.0.2",
+    "@capacitor/browser": "9.0.2",
+    "@capacitor/core": "9.2.0",
+    "@capacitor/device": "9.0.2",
+    "@capacitor/filesystem": "9.0.0",
+    "@capacitor/haptics": "9.0.0",
+    "@capacitor/ios": "9.2.0",
+    "@capacitor/share": "9.0.2",
+    "@capacitor/splash-screen": "9.0.2",
     "@lore/build": "workspace:*",
     "@lore/chat": "workspace:*",
     "@lore/core": "workspace:*",
@@ -42,6 +55,7 @@
     "recharts": "^3.11.3"
   },
   "devDependencies": {
+    "@capacitor/cli": "9.2.0",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",

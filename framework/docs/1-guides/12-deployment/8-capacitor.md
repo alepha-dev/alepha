@@ -220,6 +220,8 @@ The splash hides as soon as the first screen settles, healthy (a page, or the of
 failed; it never hides on a timer. As a backstop for a WebView whose JavaScript never got that far,
 the generated config sets `launchAutoHide` after 8000 ms (the deadline plus 3000); an app that
 raises `reactBootOptions.deadline` raises `plugins.SplashScreen.launchShowDuration` in `config` too.
+The splash shows the icon on its background; with `icon.splash: "plain"` it is the background alone,
+for an app that draws its own opening and starts it on the same colour.
 When the app fails to start on a blank page, a plain message with a reload button is written into
 the page.
 

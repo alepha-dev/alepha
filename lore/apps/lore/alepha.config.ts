@@ -1,3 +1,4 @@
+import { capacitor } from "@alepha/capacitor/cli";
 import { defineConfig } from "alepha/cli/config";
 import { i18n } from "alepha/cli/i18n";
 
@@ -96,6 +97,28 @@ export default defineConfig({
     sbom: true,
   },
   plugins: [
+    // The iOS and Android apps (#E253): this same web app in a native shell,
+    // on lore.alepha.app unless `LORE_MOBILE_API_URL` names another instance.
+    // Its Firebase files are not in the repository (see .gitignore).
+    capacitor({
+      appId: "app.alepha.lore",
+      appName: "Lore",
+      // Reverse-DNS, as a sign-in's redirect should be (RFC 8252, 7.1): no
+      // other app has a reason to claim it.
+      scheme: "app.alepha.lore",
+      apiUrl: process.env.LORE_MOBILE_API_URL ?? "https://lore.alepha.app",
+      icon: {
+        source: "resources/icon-1024.png",
+        background: "#0A0E16",
+        // The opening draws the companion itself, on the same night.
+        splash: "plain",
+      },
+      config: {
+        backgroundColor: "#0a0e16",
+        plugins: { SplashScreen: { backgroundColor: "#0a0e16" } },
+      },
+      push: {},
+    }),
     i18n({
       // `@alepha/ui` lives at ../../../framework/packages/@alepha/ui. The i18n
       // scanner needs to see both app source and the shared UI block strings

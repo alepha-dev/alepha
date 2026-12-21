@@ -104,6 +104,30 @@ describe("NativeAssets", () => {
     expect([splash.width, splash.height]).toEqual([2732, 2732]);
   });
 
+  it("leaves the icon out of a plain splash", async ({ expect }) => {
+    const { fs, assets } = await setup();
+    await fs.writeFile(`${ROOT}/icon.png`, await png(1024, "#e11d48"));
+
+    await assets.generate(
+      ROOT,
+      { source: "icon.png", background: "#0f172a", splash: "plain" },
+      ["ios", "android"],
+    );
+
+    for (const path of [
+      `${IOS}/Splash.imageset/splash-2732x2732.png`,
+      `${RES}/drawable-port-hdpi/splash.png`,
+      `${RES}/drawable/splash.png`,
+    ]) {
+      const { channels } = await sharp(await fs.readFile(path)).stats();
+      expect(channels.map((it) => [it.min, it.max])).toEqual([
+        [0x0f, 0x0f],
+        [0x17, 0x17],
+        [0x2a, 0x2a],
+      ]);
+    }
+  });
+
   it("makes the Android adaptive, legacy and round icons and every splash", async ({
     expect,
   }) => {
