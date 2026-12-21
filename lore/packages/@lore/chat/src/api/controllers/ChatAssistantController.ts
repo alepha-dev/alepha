@@ -396,4 +396,43 @@ export class ChatAssistantController {
         ...(body.roomId ? { roomId: body.roomId } : {}),
       }),
   });
+
+  /**
+   * Asks an event wake of a session (#Q5804): Lore starts a turn in it when
+   * quest `quest` changes status (to `status`, when given) or job `job`
+   * ends. The session is `roomId`, or the calling bot's own. `reached`
+   * answers a target already reached, and nothing is asked.
+   */
+  public readonly wakeChatSessionOn = $action({
+    method: "POST",
+    path: "/projects/:projectId/chat/assistant/wakes/event",
+    use: [this.ownsChatOrPrompts()],
+    description:
+      "Wake an Agents session when a quest changes status or a job ends, replacing its pending wake.",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      body: z.object({
+        roomId: z.uuid().optional(),
+        quest: z.integer().min(1).optional(),
+        status: z.enum(ChatSessionWakes.QUEST_STATUSES).optional(),
+        job: z.uuid().optional(),
+        note: z.text({ maxLength: 500 }),
+      }),
+      response: z.object({
+        wake: chatSessionWakeResourceSchema.optional(),
+        wakesLeft: z.integer().optional(),
+        reached: z.text().optional(),
+      }),
+    },
+    handler: async ({ params, body, user }) =>
+      this.wakes.requestEvent({
+        projectId: params.projectId,
+        user: user!,
+        note: body.note,
+        ...(body.roomId ? { roomId: body.roomId } : {}),
+        ...(body.quest !== undefined ? { quest: body.quest } : {}),
+        ...(body.status ? { status: body.status } : {}),
+        ...(body.job ? { job: body.job } : {}),
+      }),
+  });
 }

@@ -17,6 +17,10 @@ export const chatSessionWakeResourceSchema = z.object({
   subjectKind: z.text().optional(),
   subjectId: z.text().optional(),
   /**
+   * A wake on a quest: the status it waits for. Absent, any change.
+   */
+  targetStatus: z.text().optional(),
+  /**
    * How many wakes in a row this one is, with no member message between.
    */
   chain: z.integer(),

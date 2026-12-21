@@ -1,5 +1,17 @@
-import { AccountCreditService, JobKeyService } from "@lore/core/api";
-import { HOST_JOB_TERMINAL, projects } from "@lore/core/schemas";
+import {
+  AccountCreditService,
+  HostJobs,
+  JobKeyService,
+  type ProjectEvent,
+  ProjectEventListeners,
+  ProjectSecurityService,
+  QuestStatusPort,
+} from "@lore/core/api";
+import {
+  formatReference,
+  HOST_JOB_TERMINAL,
+  projects,
+} from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { $job } from "alepha/api/jobs";
 import { users } from "alepha/api/users";
@@ -47,6 +59,10 @@ export interface ChatSessionWakeRequest {
   event?: string;
   subjectKind?: string;
   subjectId?: string;
+  /**
+   * An event wake on a quest: the status it waits for (#Q5804).
+   */
+  targetStatus?: string;
 }
 
 /**
@@ -113,6 +129,47 @@ export class ChatSessionWakes {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly jobKeys = $inject(JobKeyService);
   protected readonly jobSessions = $inject(JobSessionService);
+  protected readonly hostJobs = $inject(HostJobs);
+  protected readonly projectSecurity = $inject(ProjectSecurityService);
+  protected readonly questStatus = $inject(QuestStatusPort);
+  protected readonly listeners = $inject(ProjectEventListeners);
+
+  /**
+   * The statuses a quest wake may wait for (#Q5804): `QuestStatus`, which
+   * Plan owns.
+   */
+  public static readonly QUEST_STATUSES = [
+    "draft",
+    "todo",
+    "in_progress",
+    "on_hold",
+    "review",
+    "landing",
+    "completed",
+    "shelved",
+  ] as const;
+
+  /**
+   * The event a wake on a quest waits for, and the ones that end a job
+   * (#Q5804). A job wake records `agent.job.ended`, the three's family.
+   */
+  public static readonly QUEST_EVENT = "quest.status_changed";
+  public static readonly JOB_EVENT = "agent.job.ended";
+  public static readonly JOB_END_EVENTS: ReadonlyArray<string> = [
+    "agent.job.succeeded",
+    "agent.job.failed",
+    "agent.job.cancelled",
+  ];
+
+  constructor() {
+    // Fires the event wakes (#Q5804): heard only while one is pending, so
+    // an event nobody waits on costs no delivery job.
+    this.listeners.register({
+      name: "chat-wakes",
+      listens: (projectId, event) => this.listensTo(projectId, event),
+      receive: (event) => this.receive(event),
+    });
+  }
 
   /**
    * Fires a wake at its time (#Q5805). Pushed once per wake and time, keyed
@@ -182,6 +239,177 @@ export class ChatSessionWakes {
   }
 
   /**
+   * Asks an event wake of a session (#Q5804): `session_wake_on` and
+   * `lore session wake on`. It fires when quest `quest` changes status (to
+   * `status`, when given) or when job `job` ends, whatever its end. The
+   * session is `roomId`, or the caller's own. The member needs to read the
+   * subject. A target already reached answers so and asks nothing.
+   */
+  public async requestEvent(input: {
+    projectId: number;
+    user: UserAccountToken;
+    roomId?: string;
+    quest?: number;
+    status?: string;
+    job?: string;
+    note: string;
+  }): Promise<{
+    wake?: ChatSessionWakeResource;
+    wakesLeft?: number;
+    reached?: string;
+  }> {
+    if ((input.quest === undefined) === (input.job === undefined)) {
+      throw new BadRequestError("Name one quest or one job to wake on");
+    }
+    if (input.status && input.quest === undefined) {
+      throw new BadRequestError("A status is a quest's: name the quest");
+    }
+    const roomId = input.roomId ?? (await this.callerRoom(input.projectId));
+    if (!roomId) {
+      throw new BadRequestError(
+        "Name the session to wake by its room id: only a bot's own session is found from its key",
+      );
+    }
+    await this.personal.sessionRoom(input.projectId, roomId, input.user.id);
+
+    let subject: {
+      event: string;
+      subjectKind: string;
+      subjectId: string;
+      targetStatus?: string;
+    };
+    if (input.quest !== undefined) {
+      const ref = formatReference("quest", input.quest);
+      const quest = (await this.projectSecurity.holds(
+        input.projectId,
+        input.user.id,
+        "quest:read",
+      ))
+        ? await this.questStatus.read(input.projectId, input.quest)
+        : undefined;
+      if (!quest) throw new NotFoundError(`No quest ${ref} in this project`);
+      if (input.status && quest.status === input.status) {
+        return { reached: `${ref} is already ${input.status}` };
+      }
+      subject = {
+        event: ChatSessionWakes.QUEST_EVENT,
+        subjectKind: "quest",
+        subjectId: String(input.quest),
+        ...(input.status ? { targetStatus: input.status } : {}),
+      };
+    } else {
+      const jobId = input.job!;
+      const job = await this.hostJobs.get(jobId);
+      const readable =
+        job &&
+        job.projectId === input.projectId &&
+        (await this.projectSecurity.holds(
+          input.projectId,
+          input.user.id,
+          "machine:read",
+        )) &&
+        (await this.hostJobs.canReadJob(job, input.user.id));
+      if (!job || !readable) throw new NotFoundError("No such job");
+      if (HOST_JOB_TERMINAL.includes(job.status)) {
+        return {
+          reached: `Job ${jobId.slice(0, 8)} has already ended: ${job.status}`,
+        };
+      }
+      subject = {
+        event: ChatSessionWakes.JOB_EVENT,
+        subjectKind: "job",
+        subjectId: jobId,
+      };
+    }
+    const wake = await this.request({
+      projectId: input.projectId,
+      roomId,
+      userId: input.user.id,
+      kind: "event",
+      note: input.note,
+      ...subject,
+    });
+    return {
+      wake: ChatSessionWakes.toResource(wake),
+      wakesLeft: Math.max(0, ChatSessionWakes.MAX_CHAIN - wake.chain),
+    };
+  }
+
+  /**
+   * Whether a pending event wake of the project waits on this event.
+   */
+  protected async listensTo(
+    projectId: number,
+    event: string,
+  ): Promise<boolean> {
+    const subjectKind = ChatSessionWakes.subjectKindOf(event);
+    if (!subjectKind) return false;
+    const pending = await this.wakes.findOne({
+      where: {
+        projectId: { eq: projectId },
+        pendingRoomId: { isNotNull: true },
+        kind: { eq: "event" },
+        subjectKind: { eq: subjectKind },
+      },
+    });
+    return !!pending;
+  }
+
+  /**
+   * Fires the pending event wakes this event matches: its project, its
+   * subject, and a quest wake's target status.
+   */
+  protected async receive(event: ProjectEvent): Promise<void> {
+    const subjectKind = ChatSessionWakes.subjectKindOf(event.name);
+    if (!subjectKind || event.subjectId === undefined) return;
+    const pending = await this.wakes.findMany({
+      where: {
+        projectId: { eq: event.projectId },
+        pendingRoomId: { isNotNull: true },
+        kind: { eq: "event" },
+        subjectKind: { eq: subjectKind },
+        subjectId: { eq: String(event.subjectId) },
+      },
+      limit: 100,
+    });
+    const fields = (event.fields ?? {}) as Record<string, unknown>;
+    for (const wake of pending) {
+      if (
+        subjectKind === "quest" &&
+        wake.targetStatus &&
+        fields.to !== wake.targetStatus
+      ) {
+        continue;
+      }
+      await this.fireAndArm(wake.id, ChatSessionWakes.eventText(event));
+    }
+  }
+
+  /**
+   * The subject an event wake on `event` names, or undefined when no wake
+   * waits on that event.
+   */
+  protected static subjectKindOf(event: string): "quest" | "job" | undefined {
+    if (event === ChatSessionWakes.QUEST_EVENT) return "quest";
+    if (ChatSessionWakes.JOB_END_EVENTS.includes(event)) return "job";
+    return undefined;
+  }
+
+  /**
+   * What happened, as the woken turn reads it: `#Q5793: in_progress →
+   * landing`, `job 28ae8ade ended: cancelled`.
+   */
+  public static eventText(
+    event: Pick<ProjectEvent, "name" | "subjectId" | "fields">,
+  ): string {
+    const fields = (event.fields ?? {}) as Record<string, unknown>;
+    if (event.name === ChatSessionWakes.QUEST_EVENT) {
+      return `${formatReference("quest", Number(event.subjectId))}: ${String(fields.from)} → ${String(fields.to)}`;
+    }
+    return `job ${String(event.subjectId).slice(0, 8)} ended: ${event.name.replace("agent.job.", "")}`;
+  }
+
+  /**
    * The session the calling job key belongs to (#Q5805): a Lore or
    * custom-bot session's room, else the Job session of the key's job.
    * Undefined for a member's own session or API key.
@@ -210,14 +438,39 @@ export class ChatSessionWakes {
       const done = await this.fireAndArm(wake.id);
       if (done.outcome === "fired") fired++;
     }
+    // An event wake that heard nothing in a day expires (#Q5804): it never
+    // reaches `fire`, which expires the rest.
+    const expired = await this.wakes.findMany({
+      where: {
+        pendingRoomId: { isNotNull: true },
+        kind: { eq: "event" },
+        wakeAt: { isNull: true },
+        createdAt: {
+          lte: this.dateTime
+            .now()
+            .subtract(ChatSessionWakes.MAX_CHAIN_HOURS, "hour")
+            .toISOString(),
+        },
+      },
+      limit: 100,
+    });
+    for (const wake of expired) {
+      await this.cancel(
+        wake.id,
+        `Expired: the event did not happen within ${ChatSessionWakes.MAX_CHAIN_HOURS} hours`,
+      );
+    }
     return fired;
   }
 
   /**
    * {@link fire}, then a deferred wake's job pushed at its new time.
    */
-  public async fireAndArm(wakeId: string): Promise<ChatSessionWakeOutcome> {
-    const done = await this.fire(wakeId);
+  public async fireAndArm(
+    wakeId: string,
+    event?: string,
+  ): Promise<ChatSessionWakeOutcome> {
+    const done = await this.fire(wakeId, event);
     if (done.outcome === "deferred") {
       await this.arm(await this.wakes.getById(wakeId));
     }
@@ -341,6 +594,7 @@ export class ChatSessionWakes {
         ...(input.event ? { event: input.event } : {}),
         ...(input.subjectKind ? { subjectKind: input.subjectKind } : {}),
         ...(input.subjectId ? { subjectId: input.subjectId } : {}),
+        ...(input.targetStatus ? { targetStatus: input.targetStatus } : {}),
         chain: chain.chain,
         chainStartedAt: chain.chainStartedAt,
       });
@@ -559,6 +813,7 @@ export class ChatSessionWakes {
       ...(row.event ? { event: row.event } : {}),
       ...(row.subjectKind ? { subjectKind: row.subjectKind } : {}),
       ...(row.subjectId ? { subjectId: row.subjectId } : {}),
+      ...(row.targetStatus ? { targetStatus: row.targetStatus } : {}),
       chain: row.chain,
       createdAt: row.createdAt,
     };

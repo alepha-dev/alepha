@@ -194,7 +194,9 @@ describe.skipIf(onPostgres)("MCP write tools: sequential D1 trips", () => {
     // Ten since #Q5332: `SourceRepository` writes the source row and
     // `project_events` via standard repositories in a transaction instead of
     // one raw-SQL `atomicBatch`.
-    expect(accepted.trips).toBe(10);
+    // Twelve since #Q5804: the accept records `quest.status_changed` too,
+    // its row and whether anyone is subscribed or a wake listens.
+    expect(accepted.trips).toBe(12);
     expect(
       accepted.chain.flat().filter((t: string) => t === "epics"),
     ).toHaveLength(1);
@@ -218,7 +220,9 @@ describe.skipIf(onPostgres)("MCP write tools: sequential D1 trips", () => {
     // directly inside the transaction instead of a scalar `jsonSet` subquery.
     // Fifteen since #Q5473: `ResourceLinkService.syncLinks` wraps its
     // delete-then-insert in a transaction after token resolution.
-    expect(completed.trips).toBe(15);
+    // Seventeen since #Q5804: the completion records `quest.status_changed`
+    // too, its row and whether anyone is subscribed or a wake listens.
+    expect(completed.trips).toBe(17);
     expect(
       completed.chain.flat().filter((t: string) => t === "epics"),
     ).toHaveLength(1);

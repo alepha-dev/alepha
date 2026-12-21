@@ -36,6 +36,7 @@ import { QuestLandingService } from "./QuestLandingService.ts";
 import { QuestResourceMapper } from "./QuestResourceMapper.ts";
 import { QuestService } from "./QuestService.ts";
 import { QuestShelvingService } from "./QuestShelvingService.ts";
+import { QuestStatusEvents } from "./QuestStatusEvents.ts";
 import { QuestUpdateService } from "./QuestUpdateService.ts";
 import { QuestUsageService } from "./QuestUsageService.ts";
 import { WorkEventSources } from "./WorkEventSources.ts";
@@ -73,6 +74,56 @@ export class QuestLifecycleService {
   protected readonly usage = $inject(QuestUsageService);
   protected readonly attachments = $inject(QuestAttachmentService);
   protected readonly updates = $inject(QuestUpdateService);
+  protected readonly statusEvents = $inject(QuestStatusEvents);
+
+  /**
+   * The transitions that record `quest.status_changed` (#Q5804). Each takes
+   * the gate-loaded quest first and the acting member last. Mark landed is
+   * not here: `QuestLandingService.land` records it, the Lander's own path
+   * included.
+   */
+  protected static readonly TRACKED = [
+    "unassignQuest",
+    "shelveQuest",
+    "unshelveQuest",
+    "holdQuest",
+    "unholdQuest",
+    "draftQuest",
+    "readyQuest",
+    "acceptQuest",
+    "assignQuest",
+    "completeQuest",
+    "requestReview",
+    "approveQuest",
+    "requestChanges",
+  ] as const;
+
+  constructor() {
+    for (const name of QuestLifecycleService.TRACKED) {
+      const transition = this[name].bind(this) as (
+        ...args: unknown[]
+      ) => Promise<QuestResource>;
+      Object.defineProperty(this, name, {
+        value: async (...args: unknown[]) => {
+          const quest = args[0] as Quest;
+          const user = args[args.length - 1] as UserAccountToken | undefined;
+          // The gate-loaded project, for the methods that take one second.
+          const project =
+            args[1] && typeof args[1] === "object" && "slug" in args[1]
+              ? (args[1] as Project)
+              : undefined;
+          let resource!: QuestResource;
+          await this.statusEvents.track(
+            quest,
+            user?.id,
+            async () => (resource = await transition(...args)),
+            project,
+          );
+          return resource;
+        },
+      });
+    }
+  }
 
   /**
    * Hand a gate-loaded quest back to the backlog as "todo" (or stop while

@@ -144,7 +144,10 @@ browser offers speech recognition, types what you say.
   minute away, and after 20 wakes in a row, or 24 hours, without a message of
   yours, no more are taken until you write. A bot sets a timer with
   `session_wake_in` (check again in five minutes, then decide whether to wait
-  five more), and each woken turn decides whether to set the next one.
+  five more), and each woken turn decides whether to set the next one. With
+  `session_wake_on` it waits for an event instead: a quest changing status
+  (or reaching one, such as landing), or a job ending, cancelled included.
+  An event wake that hears nothing in 24 hours expires.
 
 ### Tool trace
 

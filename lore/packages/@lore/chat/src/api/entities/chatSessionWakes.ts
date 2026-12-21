@@ -39,6 +39,11 @@ export const chatSessionWakes = $entity({
     subjectKind: z.text({ maxLength: 40 }).optional(),
     subjectId: z.text({ maxLength: 100 }).optional(),
     /**
+     * An event wake on a quest: the status it waits for (#Q5804). Absent,
+     * any change of the quest's status fires it.
+     */
+    targetStatus: z.text({ maxLength: 20 }).optional(),
+    /**
      * Wakes in a row with no member message between them, this one
      * included, and when the first of them was asked.
      */
