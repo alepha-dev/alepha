@@ -26,7 +26,7 @@ import {
   useStore,
 } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { useRouter } from "alepha/react/router";
+import { useRouter, useRouterState } from "alepha/react/router";
 import { Ellipsis, Pencil, Pin, PinOff, Plus } from "lucide-react";
 import {
   type DragEvent,
@@ -114,6 +114,11 @@ const AgentsSidebar = () => {
       ? pendingOpen.id
       : undefined;
   const activeConversationId = pendingOpenId ?? currentConversationId;
+  // On /agents/new with no session open, + New session is where the user is
+  // (#Q5855): it is drawn active, and no session row is.
+  const routerState = useRouterState();
+  const newSessionActive =
+    routerState.name === "projectAgentNew" && !activeConversationId;
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingValue, setEditingValue] = useState("");
@@ -999,8 +1004,14 @@ const AgentsSidebar = () => {
           size="sm"
           disabled={runtime?.chat.loading}
           data-testid="assistant-harness-new-session"
+          data-active={newSessionActive ? "" : undefined}
+          aria-current={newSessionActive ? "page" : undefined}
           onClick={handleNewSession}
-          className="w-full justify-start gap-2 px-3"
+          className={cn(
+            "w-full justify-start gap-2 px-3",
+            newSessionActive &&
+              "bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+          )}
         >
           <span className="flex size-5 shrink-0 items-center justify-center">
             <Plus className="size-3.5" aria-hidden="true" />

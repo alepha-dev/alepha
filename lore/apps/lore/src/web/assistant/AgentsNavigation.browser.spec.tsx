@@ -289,6 +289,17 @@ describe("AgentsNavigation (#Q5667)", () => {
     const statusCallsBeforeClicks = statusCalls;
     expect(alepha.store.get(assistantStatusAtom)?.projectId).toBe(1);
 
+    // On /agents/new, + New session is the active item and no row is (#Q5855).
+    const newSession = ui.getByTestId("assistant-harness-new-session");
+    expect(newSession.getAttribute("aria-current")).toBe("page");
+    expect(newSession.hasAttribute("data-active")).toBe(true);
+    expect(newSession.className).toContain("bg-sidebar-accent");
+    expect(
+      view.container.querySelectorAll(
+        '[data-testid="assistant-rail-conversation"][aria-current="page"]',
+      ).length,
+    ).toBe(0);
+
     // 1. From /agents/new, click session A while its route loader is slow.
     fireEvent.click(rowA);
 
@@ -316,6 +327,9 @@ describe("AgentsNavigation (#Q5667)", () => {
     const btnA = rowA.closest("button")!;
     expect(btnB.getAttribute("aria-current")).toBe("page");
     expect(btnA.getAttribute("aria-current")).toBeNull();
+    // Opening a session moves the active state to its row (#Q5855).
+    expect(newSession.getAttribute("aria-current")).toBeNull();
+    expect(newSession.hasAttribute("data-active")).toBe(false);
 
     // Critical check: no bounce back to A while URL is still /agents/:ROOM_A.
     await act(async () => {
@@ -343,6 +357,14 @@ describe("AgentsNavigation (#Q5667)", () => {
       expect(router.pathname).toBe("/acme/agents/new");
     });
     expect(listMessageCalls).toEqual([ROOM_A, ROOM_B]);
+    await waitFor(() => {
+      expect(
+        ui
+          .getByTestId("assistant-harness-new-session")
+          .getAttribute("aria-current"),
+      ).toBe("page");
+    });
+    expect(btnB.getAttribute("aria-current")).toBeNull();
   });
 
   it("syncs selected agent when navigating by URL across agents while messages are in flight", async ({
