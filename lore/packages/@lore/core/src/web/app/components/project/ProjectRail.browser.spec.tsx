@@ -28,6 +28,7 @@ import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import { I18n } from "../../services/I18n.ts";
 import { MemberFeedHub } from "../../services/MemberFeedHub.ts";
 import ProjectRail from "./ProjectRail.tsx";
+import { DOCK_STATUS_KEY } from "./useDockStatus.ts";
 import { DOCK_UNREAD_KEY } from "./useDockUnread.ts";
 
 /**
@@ -814,6 +815,53 @@ describe("ProjectRail", () => {
             .getAttribute("data-state"),
         ).toBe("running"),
       );
+    });
+
+    it("keeps the same running dot across a dock status refresh, as opening a chat room does (#Q5806)", async ({
+      expect,
+    }) => {
+      dockApi.statusByProject = { 1: { runningJobs: 1 } };
+      const loreWithPrompts: ReturnType<typeof row> = {
+        ...row(1, "Lore", "2026-01-01"),
+        capabilities: [
+          {
+            key: "prompts",
+            enabledAt: "2026-01-01T00:00:00.000Z",
+            options: {},
+          },
+        ],
+      };
+      const app = await mount([loreWithPrompts], 1, [1]);
+      const dot = await screen.findByTestId("project-rail-status-dot");
+      expect(dot.getAttribute("data-state")).toBe("running");
+
+      // Every insertion of a dot, so one dropped and drawn again between two
+      // reads is caught too: a new node restarts the pulse.
+      const added: Node[] = [];
+      const observer = new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (
+              node instanceof Element &&
+              node.matches('[data-testid="project-rail-status-dot"]')
+            ) {
+              added.push(node);
+            }
+          }
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+
+      // What a chat room does when it opens and marks itself read (the
+      // Project ↔ Chat switch): the dock status is invalidated and read again.
+      await act(async () => {
+        app.inject(QueryCache).invalidate([DOCK_STATUS_KEY]);
+      });
+      await waitFor(() => expect(dockApi.statusCalls).toHaveLength(2));
+      observer.disconnect();
+
+      expect(added).toEqual([]);
+      expect(screen.getByTestId("project-rail-status-dot")).toBe(dot);
     });
 
     it("closes the hover card on project click and keeps it closed until the pointer leaves (#Q5504)", async ({

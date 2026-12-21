@@ -34,6 +34,11 @@ export const useDockStatus = (
       key: [DOCK_STATUS_KEY, idKey],
       enabled: ids.length > 0,
       refetchOnFocus: true,
+      // An invalidation drops the entry, and without this the hook reads
+      // nothing until the refetch answers: every dot unmounts and comes back,
+      // and a running dot's pulse restarts. Opening a chat room marks it read
+      // and invalidates this key, so each Project ↔ Chat switch did (#Q5806).
+      keepPreviousData: true,
       handler: async () => {
         const answer = await dockApi.getDockStatus({
           body: { projectIds: ids },
