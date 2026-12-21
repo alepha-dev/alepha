@@ -34,6 +34,12 @@ export interface TurnToolStep {
    * The step's typed card payload (#E245, #Q5774): Claude Code only.
    */
   card?: TraceStepCard;
+  /**
+   * Where the step falls in the turn's text: the length of the text written
+   * before the call, its trailing blank space left out. A Job session draws
+   * the text and the steps in the order they came from it.
+   */
+  at?: number;
 }
 
 export interface TurnStreamState {
@@ -42,6 +48,12 @@ export interface TurnStreamState {
   assistantFallback: string;
   sawStreamDelta: boolean;
   needsParagraphBreak?: boolean;
+  /**
+   * Keeps what the agent wrote between its calls once the turn ends (a Job
+   * session's, read as it was written): the final reply joins that text
+   * instead of replacing it. A chat's answer is its final reply alone.
+   */
+  keepNarration?: boolean;
   tools: TurnToolStep[];
   lastTextFlushedAt: number;
   startedAt?: string;
@@ -100,10 +112,15 @@ export class ChatStreamParser {
   /**
    * The steps as `agentRun.tools` keeps them. Only a Job session keeps the
    * cards (`withCards`, #Q5774): the job view draws them, a chat does not.
+   *
+   * `textShift` keeps each step's place in the text (`at`), less the blank
+   * space the stored body lost at its start: given only when the body stored
+   * is the parsed text, since a place in any other body means nothing.
    */
   public toStoredTools(
     tools: TurnToolStep[],
     withCards = false,
+    textShift?: number,
   ): NonNullable<NonNullable<ChatMessage["agentRun"]>["tools"]> {
     const mapped = tools.map((tool) => {
       const id = tool.id?.trim().slice(0, ChatStreamParser.TOOL_ID_MAX);
@@ -129,6 +146,9 @@ export class ChatStreamParser {
         ...(preview !== undefined ? { preview } : {}),
         ...(tool.previewTruncated ? { previewTruncated: true } : {}),
         ...(withCards && tool.card ? { card: tool.card } : {}),
+        ...(textShift !== undefined && tool.at !== undefined
+          ? { at: Math.max(0, tool.at - textShift) }
+          : {}),
       };
     });
     return TraceStepCards.applyBudget(applyTracePreviewBudget(mapped));
@@ -283,6 +303,7 @@ export class ChatStreamParser {
           ...(input ? { input } : {}),
           ...(summary ? { summary } : {}),
           ...(card ? { card } : {}),
+          at: state.text.trimEnd().length,
         };
         state.tools.push(step);
       }
@@ -473,6 +494,16 @@ export class ChatStreamParser {
                 : Array.isArray(rec.errors) && rec.errors.length
                   ? rec.errors.map(String).join("; ")
                   : "the agent returned an error";
+          } else if (
+            state.keepNarration &&
+            typeof rec.result === "string" &&
+            state.text.trim()
+          ) {
+            // The final reply is most often the last text already written.
+            const reply = rec.result.trim();
+            if (reply && !state.text.trimEnd().endsWith(reply)) {
+              state.text = `${state.text.trimEnd()}\n\n${reply}`;
+            }
           } else if (typeof rec.result === "string" && rec.result.length > 0) {
             state.text = state.baseText.trim()
               ? `${state.baseText.trimEnd()}\n\n${rec.result}`

@@ -9,6 +9,9 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   useClipboard,
 } from "@alepha/ui";
 import type { HostJobController } from "@lore/core/api";
@@ -20,8 +23,8 @@ import {
   Download,
   FileText,
   MoreVertical,
-  Play,
   RotateCcw,
+  RotateCw,
   Square,
 } from "lucide-react";
 import { useState } from "react";
@@ -172,17 +175,25 @@ const JobSessionActions = (props: JobSessionActionsProps) => {
               {tr("jobs.startFresh")}
             </Button>
           )}
-          <Button
-            type="button"
-            size="sm"
-            disabled={run.loading}
-            loading={run.loading && continuing === unfinished}
-            onClick={() => void runAgain(unfinished)}
-            data-testid="job-run-again"
-          >
-            <Play className="size-3.5" />
-            {tr("jobs.runAgain")}
-          </Button>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="minimal"
+                  size="icon-sm"
+                  aria-label={tr("jobs.runAgain")}
+                  disabled={run.loading}
+                  loading={run.loading && continuing === unfinished}
+                  onClick={() => void runAgain(unfinished)}
+                  data-testid="job-run-again"
+                />
+              }
+            >
+              <RotateCw className="size-4" />
+            </TooltipTrigger>
+            <TooltipContent>{tr("jobs.runAgain")}</TooltipContent>
+          </Tooltip>
         </>
       )}
 

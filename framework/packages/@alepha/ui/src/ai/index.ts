@@ -19,6 +19,7 @@ export * from "./AiChatHeaderButton.tsx";
 export * from "./AiChatHistory.tsx";
 export * from "./AiChatLauncher.tsx";
 export * from "./AiChatMessage.tsx";
+export * from "./AiChatMessageActions.tsx";
 export * from "./AiChatPanel.tsx";
 export * from "./AiChatToolTrace.tsx";
 export * from "./aiChatMessageFormSchema.ts";

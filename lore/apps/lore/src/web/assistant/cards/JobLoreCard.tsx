@@ -77,7 +77,7 @@ const JobLoreCard = (props: JobLoreCardProps) => {
     <div
       data-testid="job-lore-card"
       data-kind={props.item.kind}
-      className="border-border/60 flex min-w-0 items-center gap-2 rounded-md border px-2 py-1 text-xs"
+      className="border-border flex min-w-0 items-center gap-2 rounded-md border px-2 py-1 text-xs"
     >
       {props.item.kind === "objective" ? (
         <>

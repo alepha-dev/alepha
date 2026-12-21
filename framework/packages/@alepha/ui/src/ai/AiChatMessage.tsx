@@ -8,10 +8,12 @@ import {
   type MarkdownLinkRenderer,
   MarkdownView,
 } from "../markdown/MarkdownView.tsx";
+import { AiChatMessageActions } from "./AiChatMessageActions.tsx";
 import type {
   AiChatContentRenderer,
   AiChatFilesRenderer,
 } from "./AiChatPanel.tsx";
+import { AiChatUserText } from "./AiChatUserText.tsx";
 import type { AiChatItem } from "./useAiChat.ts";
 
 export interface AiChatMessageProps {
@@ -49,6 +51,12 @@ export interface AiChatMessageProps {
    * (e.g. Copy, View job; #Q5420).
    */
   renderActions?: (item: AiChatItem) => ReactNode;
+  /**
+   * The answer's actions are drawn by the panel after what closes it (a
+   * job's last card), not under its text: this message only marks itself,
+   * so hovering it still shows them.
+   */
+  actionsAtEnd?: boolean;
 }
 
 /**
@@ -146,19 +154,28 @@ export const AiChatMessage = (props: AiChatMessageProps) => {
             )}
           </div>
         ) : null}
-        {item.content
-          ? props.renderUserContent
-            ? props.renderUserContent(item.content)
-            : item.content
-          : null}
+        {item.content ? (
+          <AiChatUserText>
+            {props.renderUserContent
+              ? props.renderUserContent(item.content)
+              : item.content}
+          </AiChatUserText>
+        ) : null}
       </div>
     );
   }
 
+  // No row at all when the host draws no actions for this message: an empty
+  // one still took its top margin, below a Job session's text pieces.
+  const actions = item.content ? props.renderActions?.(item) : null;
   return (
     <div
       data-testid="ai-chat-assistant"
-      className="group/message me-4 max-w-[calc(100%-1rem)] min-w-0 self-start text-sm leading-relaxed break-words"
+      data-answer-end={props.actionsAtEnd ? "" : undefined}
+      // The thread's own gap spaces the rows: a paragraph's margin at the
+      // edge of a message would add to it, so text sits farther from a
+      // fold or a card than they sit from each other.
+      className={`group/message me-4 max-w-[calc(100%-1rem)] min-w-0 self-start text-sm leading-relaxed break-words [&_[data-slot=markdown-view]>:first-child]:mt-0 [&_[data-slot=markdown-view]>:last-child]:mb-0`}
     >
       {item.content ? (
         props.renderContent ? (
@@ -192,13 +209,8 @@ export const AiChatMessage = (props: AiChatMessageProps) => {
           ) : null}
         </div>
       ) : null}
-      {item.content && props.renderActions ? (
-        <div
-          data-testid="ai-chat-message-actions"
-          className="pointer-events-none mt-1.5 flex items-center gap-1 opacity-0 transition-opacity group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100 group-hover/message:pointer-events-auto group-hover/message:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100"
-        >
-          {props.renderActions(item)}
-        </div>
+      {!props.actionsAtEnd && actions != null && actions !== false ? (
+        <AiChatMessageActions>{actions}</AiChatMessageActions>
       ) : null}
     </div>
   );

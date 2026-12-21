@@ -41,6 +41,7 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "ai.chat.close": "Close",
   "ai.chat.confirmTitle": "Run $1?",
   "ai.chat.continue": "Continue",
+  "ai.chat.showWholeMessage": "Show the whole message",
   "ai.chat.continueMessage": "Continue",
   "ai.chat.cut":
     "This answer was cut short: it reached the length limit. Ask a narrower question, or continue.",

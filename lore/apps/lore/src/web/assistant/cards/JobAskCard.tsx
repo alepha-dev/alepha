@@ -85,10 +85,7 @@ const JobAskCard = (props: JobAskCardProps) => {
     <div
       data-testid="job-ask-card"
       data-state={decided ? "answered" : "waiting"}
-      className={cn(
-        "bg-card overflow-hidden rounded-lg border text-xs",
-        decided ? "border-border" : "border-primary/60",
-      )}
+      className="bg-card border-border overflow-hidden rounded-lg border text-xs"
     >
       {questions.map((question, index) => (
         <div

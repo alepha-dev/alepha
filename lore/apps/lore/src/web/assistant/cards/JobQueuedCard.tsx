@@ -161,7 +161,7 @@ const JobQueuedCard = (props: JobQueuedCardProps) => {
   return (
     <div
       data-testid="job-queued-card"
-      className="bg-card border-border me-4 max-w-md self-start overflow-hidden rounded-lg border text-xs"
+      className="bg-card border-border overflow-hidden rounded-lg border text-xs"
     >
       <div className="flex items-center gap-2 px-2.5 pt-2">
         <Hourglass

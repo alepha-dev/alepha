@@ -235,10 +235,10 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
             data-testid="inspector-panel-touched"
             className="flex flex-col gap-3"
           >
-            <InspectorSection title="Lore items">
+            <InspectorSection title="Items">
               {touched.refs.length === 0 ? (
                 <p className="text-muted-foreground flex min-h-[30px] items-center text-[13px]">
-                  No Lore items referenced yet.
+                  No items referenced yet.
                 </p>
               ) : (
                 <div

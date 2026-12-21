@@ -33,6 +33,7 @@ import { AiChatEmpty, type AiChatSuggestion } from "./AiChatEmpty.tsx";
 import { AiChatHeaderButton } from "./AiChatHeaderButton.tsx";
 import { AiChatHistory } from "./AiChatHistory.tsx";
 import { AiChatMessage, type AiChatToolLabel } from "./AiChatMessage.tsx";
+import { AiChatMessageActions } from "./AiChatMessageActions.tsx";
 import { AiChatThreadSkeleton } from "./AiChatThreadSkeleton.tsx";
 import {
   type AiChatToolExtraContext,
@@ -164,6 +165,13 @@ export interface AiChatViewProps {
     step: AiChatToolStep,
     context: AiChatToolExtraContext,
   ) => ReactNode;
+  /**
+   * A tool step that matters, drawn as a card of its own in the thread
+   * instead of a line in its run: a step this returns a node for becomes
+   * its own row, in its place in the thread, and ends the run of calls
+   * before it. Every other step stays a plain line of its folded run.
+   */
+  renderToolCard?: (step: AiChatToolStep) => ReactNode;
   /**
    * Optional domain-specific nodes rendered after the thread's rows (for
    * example timestamp-ordered fallback cards not anchored to a tool step).
@@ -304,11 +312,30 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
     chat.items,
     chat.activity,
     chat.conversationId ?? "new",
+    props.renderToolCard,
   );
+  const lastRow = rows[rows.length - 1];
+  // The answer the after-items close (a job's last card): its last text,
+  // once the turn is over. Its actions (Copy) are drawn after those cards,
+  // so they end the whole answer, even when steps follow its text.
+  const lastUser = rows.findLastIndex(
+    (row) => row.kind === "message" && row.item.role === "user",
+  );
+  const answerEnd =
+    props.renderAfterItems && !chat.streaming && !busy
+      ? rows.findLast(
+          (row, index): row is Extract<AiChatRow, { kind: "message" }> =>
+            index > lastUser &&
+            row.kind === "message" &&
+            row.item.role === "assistant",
+        )
+      : undefined;
+  const answerEndActions = answerEnd
+    ? props.renderMessageActions?.(answerEnd.item)
+    : undefined;
   // The turn's trace, when the thread ends on one: it carries the turn's
   // spinner and "Thinking…" between calls, in its own row, so the thread
   // never adds and removes a row as each call starts and ends (#Q5215).
-  const lastRow = rows[rows.length - 1];
   const turnTrace =
     busy && !props.busyIndicator && !chat.streaming && lastRow?.kind === "tools"
       ? lastRow
@@ -427,7 +454,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
           // thread fill the space above the composer when short (preserving
           // `emptyCentered`) while never compressing overflowing content.
           className={cn(
-            "flex w-full shrink-0 grow flex-col gap-3 px-4 pt-4 *:shrink-0",
+            "group/thread flex w-full shrink-0 grow flex-col gap-4 px-4 pt-4 *:shrink-0",
             empty ? "pb-4" : "pb-10",
             props.maximized && "mx-auto max-w-3xl",
           )}
@@ -444,7 +471,15 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
             <>
               {opening && <AiChatThreadSkeleton />}
               {rows.map((row) =>
-                row.kind === "tools" ? (
+                row.kind === "card" ? (
+                  <div
+                    key={row.key}
+                    data-testid="ai-chat-tool-card"
+                    className="me-4 flex max-w-[calc(100%-1rem)] min-w-0 flex-col"
+                  >
+                    {row.node}
+                  </div>
+                ) : row.kind === "tools" ? (
                   <AiChatToolTrace
                     key={row.key}
                     tools={row.tools}
@@ -468,6 +503,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                     renderFiles={props.renderFiles}
                     toolLabel={props.toolLabel}
                     renderActions={props.renderMessageActions}
+                    actionsAtEnd={row === answerEnd}
                     // Only where continuing still means "this answer": the
                     // last line, with no turn running and no card waiting.
                     onContinue={
@@ -486,7 +522,18 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                   />
                 ),
               )}
-              {props.renderAfterItems}
+              {props.renderAfterItems ? (
+                <div className="group/message me-4 flex max-w-[calc(100%-1rem)] min-w-0 flex-col">
+                  <div className="flex flex-col gap-4">
+                    {props.renderAfterItems}
+                  </div>
+                  {answerEndActions != null && answerEndActions !== false ? (
+                    <AiChatMessageActions>
+                      {answerEndActions}
+                    </AiChatMessageActions>
+                  ) : null}
+                </div>
+              ) : null}
               {chat.streaming && (
                 <div
                   data-testid="ai-chat-streaming"
@@ -586,6 +633,7 @@ const AI_CHAT_PIN_THRESHOLD_PX = 48;
  */
 type AiChatRow =
   | { kind: "message"; item: AiChatItem }
+  | { kind: "card"; key: string; node: ReactNode }
   | {
       kind: "tools";
       key: string;
@@ -603,6 +651,7 @@ const groupToolRuns = (
   items: AiChatItem[],
   activity: string | undefined,
   conversation: string,
+  renderToolCard?: (step: AiChatToolStep) => ReactNode,
 ): AiChatRow[] => {
   const rows: AiChatRow[] = [];
   // A run is keyed by its conversation and its place in the thread, which
@@ -632,35 +681,44 @@ const groupToolRuns = (
   };
   for (const item of items) {
     if (item.role === "tool") {
-      add(
-        {
-          ...(item.stepId ? { id: item.stepId } : {}),
-          name: item.name ?? "",
-          state: item.running
-            ? "running"
-            : item.denied
-              ? "denied"
-              : item.isError
-                ? "failed"
-                : "done",
-          ...(item.kind ? { kind: item.kind } : {}),
-          ...(item.detail ? { detail: item.detail } : {}),
-          ...(item.result !== undefined ? { result: item.result } : {}),
-          ...(item.startedAt ? { startedAt: item.startedAt } : {}),
-          ...(item.durationMs !== undefined
-            ? { durationMs: item.durationMs }
-            : {}),
-          ...(item.previewTruncated ? { previewTruncated: true } : {}),
-          ...(item.jobUrl ? { jobUrl: item.jobUrl } : {}),
-          ...(item.summary ? { summary: item.summary } : {}),
-          ...(item.card !== undefined ? { card: item.card } : {}),
-        },
-        {
-          startedAt: item.turnStartedAt,
-          finishedAt: item.turnFinishedAt,
-          jobUrl: item.jobUrl,
-        },
-      );
+      const step: AiChatToolStep = {
+        ...(item.stepId ? { id: item.stepId } : {}),
+        name: item.name ?? "",
+        state: item.running
+          ? "running"
+          : item.denied
+            ? "denied"
+            : item.isError
+              ? "failed"
+              : "done",
+        ...(item.kind ? { kind: item.kind } : {}),
+        ...(item.detail ? { detail: item.detail } : {}),
+        ...(item.result !== undefined ? { result: item.result } : {}),
+        ...(item.startedAt ? { startedAt: item.startedAt } : {}),
+        ...(item.durationMs !== undefined
+          ? { durationMs: item.durationMs }
+          : {}),
+        ...(item.previewTruncated ? { previewTruncated: true } : {}),
+        ...(item.jobUrl ? { jobUrl: item.jobUrl } : {}),
+        ...(item.summary ? { summary: item.summary } : {}),
+        ...(item.card !== undefined ? { card: item.card } : {}),
+      };
+      // A step that matters is a card of its own, where it came: the run
+      // before it ends there, and the next call starts another.
+      const card = renderToolCard?.(step);
+      if (card !== null && card !== undefined && card !== false) {
+        rows.push({
+          kind: "card",
+          key: `${conversation}-card-${item.id}`,
+          node: card,
+        });
+        continue;
+      }
+      add(step, {
+        startedAt: item.turnStartedAt,
+        finishedAt: item.turnFinishedAt,
+        jobUrl: item.jobUrl,
+      });
     } else {
       rows.push({ kind: "message", item });
     }

@@ -554,7 +554,7 @@ const AgentsPage = (props: AgentsPageProps) => {
             hideHeader
             focusedStepId={runtime.focusedStepId}
             renderMessageActions={runtime.renderMessageActions}
-            renderToolExtra={jobChildCards.renderToolExtra}
+            renderToolCard={jobChildCards.renderToolCard}
             renderAfterItems={jobChildCards.renderAfterItems}
             busyIndicator={
               queuedJob ? (

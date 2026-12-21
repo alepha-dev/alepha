@@ -63,10 +63,7 @@ const JobCommandCard = (props: JobCommandCardProps) => {
     <div
       data-testid="job-command-card"
       data-state={running ? "running" : failed ? "failed" : "passed"}
-      className={cn(
-        "bg-card overflow-hidden rounded-lg border text-xs",
-        failed ? "border-danger/60" : "border-border",
-      )}
+      className="bg-card border-border overflow-hidden rounded-lg border text-xs"
     >
       <div
         className={cn(

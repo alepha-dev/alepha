@@ -233,6 +233,7 @@ export class JobSessionService implements JobSessionHandler {
             baseText: "",
             assistantFallback: "",
             sawStreamDelta: false,
+            keepNarration: true,
             tools: [],
             lastTextFlushedAt: 0,
             startedAt: now,
@@ -624,6 +625,7 @@ export class JobSessionService implements JobSessionHandler {
         baseText: "",
         assistantFallback: "",
         sawStreamDelta: false,
+        keepNarration: true,
         tools: [],
         lastTextFlushedAt: 0,
         startedAt: answer.agentRun?.startedAt,
@@ -713,11 +715,15 @@ export class JobSessionService implements JobSessionHandler {
       return;
     }
 
+    const text = tracker.state.text;
+    const body = text || tracker.state.assistantFallback;
+    // Each step keeps its place in the text while it streams, so the page
+    // draws them in the order they came.
     const storedTools = this.streamParser.toStoredTools(
       tracker.state.tools,
       true,
+      text ? 0 : undefined,
     );
-    const body = tracker.state.text || tracker.state.assistantFallback;
     const refs = this.parser.parse(body, [], []).references;
     const updated = await this.messages.updateById(answer.id, {
       body,
@@ -767,18 +773,22 @@ export class JobSessionService implements JobSessionHandler {
         tool.state = succeeded ? "done" : "failed";
       }
     }
-    const storedTools = this.streamParser.toStoredTools(
-      tracker.state.tools,
-      true,
-    );
-    const streamed = (
-      tracker.state.text || tracker.state.assistantFallback
-    ).trim();
+    const text = tracker.state.text;
+    const streamed = (text || tracker.state.assistantFallback).trim();
     const fallbackResult = job.result?.trim() ?? "";
     const failureNote = !succeeded
       ? `_${job.reason?.trim() || `Job ${job.status}`}_`
       : "";
     const body = streamed || fallbackResult || failureNote;
+    // A step's place in the text holds only when the body is that text:
+    // less the blank space trimmed off its start.
+    const storedTools = this.streamParser.toStoredTools(
+      tracker.state.tools,
+      true,
+      text.trim() && body === streamed
+        ? text.length - text.trimStart().length
+        : undefined,
+    );
     const refs = this.parser.parse(body, [], []).references;
 
     const updated = await this.messages.updateById(answer.id, {

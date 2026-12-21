@@ -657,11 +657,16 @@ const AssistantPanel = () => {
       }
     : undefined;
 
+  // One action row per message, under its last piece of text: a Job
+  // session's answer is cut into pieces between its steps (`-text-<n>`
+  // items, no message of their own), and Copy takes the whole message.
   const renderMessageActions = (item: AiChatItem) => {
     if (!project) return null;
+    const message = chat.messages.find((m) => m.id === item.id);
+    if (!message && /-text-\d+$/.test(item.id)) return null;
     return (
       <AssistantMessageActions
-        content={item.content}
+        content={message?.body.trim() || item.content}
         createdAt={item.createdAt}
       />
     );

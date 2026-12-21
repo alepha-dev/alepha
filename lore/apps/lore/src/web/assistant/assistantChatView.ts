@@ -14,6 +14,26 @@ export interface OptimisticUserMessage {
 }
 
 /**
+ * A step's own start and end, for a run of steps drawn between two pieces
+ * of text: its line times that run, not the whole turn.
+ */
+const stepTimes = (step: {
+  startedAt?: string;
+  durationMs?: number;
+}): { turnStartedAt?: string; turnFinishedAt?: string } => {
+  if (!step.startedAt) return {};
+  const started = Date.parse(step.startedAt);
+  return {
+    turnStartedAt: step.startedAt,
+    ...(step.durationMs !== undefined && Number.isFinite(started)
+      ? {
+          turnFinishedAt: new Date(started + step.durationMs).toISOString(),
+        }
+      : {}),
+  };
+};
+
+/**
  * Projects personal chat room messages onto `<AiChatPanel>`'s `UseAiChat` view
  * state: finished messages & tool traces go into `items`, an active running or
  * paused turn surfaces `streaming`, `activity`, and `pending`.
@@ -83,10 +103,48 @@ export const deriveView = (
         ...(step.previewTruncated ? { previewTruncated: true } : {}),
         ...(step.summary ? { summary: step.summary } : {}),
         ...(step.card ? { card: step.card } : {}),
-        ...(run?.startedAt ? { turnStartedAt: run.startedAt } : {}),
-        ...(run?.finishedAt ? { turnFinishedAt: run.finishedAt } : {}),
+        ...(flowing
+          ? stepTimes(step)
+          : {
+              ...(run?.startedAt ? { turnStartedAt: run.startedAt } : {}),
+              ...(run?.finishedAt ? { turnFinishedAt: run.finishedAt } : {}),
+            }),
       });
     };
+
+    // A Job session's steps know where they fall in the text: the answer
+    // reads as it was written, text and runs of steps in turn, each new
+    // piece below the last. Without it (a chat's answer, an older job's),
+    // the steps come first and the text after them.
+    const flowing = tools.length > 0 && tools.every((t) => t.at !== undefined);
+    let cursor = 0;
+    let piece = 0;
+    let lastPiece = -1;
+    const pushText = (end: number) => {
+      const text = msg.body.slice(cursor, end).trim();
+      cursor = Math.max(cursor, end);
+      if (!text) return;
+      items.push({
+        id: `${msg.id}-text-${piece}`,
+        role: "assistant",
+        content: text,
+        createdAt: msg.createdAt,
+      });
+      lastPiece = items.length - 1;
+      piece += 1;
+    };
+    const pushSteps = () => {
+      for (let t = 0; t < tools.length; t += 1) {
+        const step = tools[t];
+        if (flowing) pushText(Math.min(step.at ?? 0, msg.body.length));
+        if (step.state === "running" && run?.status === "running") {
+          activity = step.name;
+        }
+        pushToolStep(step, t);
+      }
+    };
+    // What is left of the text once its steps are placed.
+    const rest = () => (flowing ? msg.body.slice(cursor).trim() : msg.body);
 
     // A Job session paused on its job's question (#Q5764) is no turn in
     // flight: the run ended, and the Ask card holds the question.
@@ -97,14 +155,12 @@ export const deriveView = (
       hasActiveRun = true;
       activeAnswerId = msg.id;
       for (let t = 0; t < tools.length; t += 1) {
-        const step = tools[t];
-        if (step.state === "running") {
-          activity = step.name;
-        }
-        pushToolStep(step, t);
+        if (tools[t].state === "running") activity = tools[t].name;
       }
-      if (msg.body) {
-        streaming = msg.body;
+      pushSteps();
+      const live = rest();
+      if (live) {
+        streaming = live;
       }
       if (run.status === "paused" && run.tool) {
         pending = {
@@ -117,19 +173,22 @@ export const deriveView = (
       continue;
     }
 
-    for (let t = 0; t < tools.length; t += 1) {
-      pushToolStep(tools[t], t);
-    }
+    pushSteps();
 
-    if (run?.status === "failed" && isLast && msg.body) {
-      latestFailure = msg.body.replace(/^_+|_+$/g, "");
-    } else if (msg.body) {
+    const last = rest();
+    if (run?.status === "failed" && isLast && last) {
+      latestFailure = last.replace(/^_+|_+$/g, "");
+    } else if (last) {
       items.push({
         id: msg.id,
         role: "assistant",
-        content: msg.body,
+        content: last,
         createdAt: msg.createdAt,
       });
+    } else if (lastPiece >= 0) {
+      // An answer that ends on its steps: its last piece of text carries the
+      // message's id, the one item the message's actions go under.
+      items[lastPiece] = { ...items[lastPiece], id: msg.id };
     }
   }
 

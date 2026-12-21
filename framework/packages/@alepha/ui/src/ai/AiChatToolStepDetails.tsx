@@ -61,6 +61,23 @@ export const AiChatToolStepDetails = (props: AiChatToolStepDetailsProps) => {
     ? STEP_KIND_ICONS[props.step.kind]
     : undefined;
   const resolvedJobUrl = props.step.jobUrl ?? props.jobUrl;
+  // The done line repeats nothing the line already shows: a shell step's
+  // summary is often its command, which is the line's detail too.
+  // Either side may be cut short ("…" or "..."): one that starts the
+  // other says the same thing.
+  const plain = (text: string | undefined) =>
+    (text ?? "")
+      .replace(/[`*_]/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/(…|\.\.\.)$/, "")
+      .trim();
+  const shown = plain(props.step.detail ?? props.label);
+  const said = plain(props.step.summary);
+  const summary =
+    said && !shown.startsWith(said) && !said.startsWith(shown)
+      ? props.step.summary
+      : undefined;
 
   useEffect(() => {
     if (props.defaultOpen && detailsRef.current) {
@@ -75,7 +92,7 @@ export const AiChatToolStepDetails = (props: AiChatToolStepDetailsProps) => {
       className="min-w-0 flex-1"
       data-testid="ai-chat-tool-details"
     >
-      <summary className="flex cursor-pointer items-center gap-1.5">
+      <summary className="flex min-w-0 cursor-pointer items-center gap-1.5">
         {KindIcon && (
           <KindIcon
             className="text-muted-foreground size-3 shrink-0"
@@ -89,15 +106,15 @@ export const AiChatToolStepDetails = (props: AiChatToolStepDetailsProps) => {
         <span className="min-w-0 flex-1 truncate">
           {props.step.detail ?? props.label}
         </span>
-        {props.step.state === "done" && props.step.summary && (
+        {props.step.state === "done" && summary && (
           <div
             data-testid="ai-chat-tool-done-line"
-            className="min-w-0 shrink-0 leading-normal [&_*]:text-xs! [&_p]:m-0"
+            className="max-w-1/2 min-w-0 shrink truncate leading-normal [&_*]:truncate [&_*]:text-xs! [&_p]:m-0"
           >
             {props.renderContent ? (
-              props.renderContent(props.step.summary)
+              props.renderContent(summary)
             ) : (
-              <MarkdownView content={props.step.summary} />
+              <MarkdownView content={summary} />
             )}
           </div>
         )}

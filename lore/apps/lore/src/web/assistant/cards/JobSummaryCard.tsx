@@ -40,14 +40,12 @@ const JobSummaryCard = (props: JobSummaryCardProps) => {
     label: string;
     Icon: LucideIcon;
     tone: string;
-    border: string;
   } = job.waiting
     ? {
         key: "waiting",
         label: tr("assistant.card.summary.waiting"),
         Icon: CircleHelp,
         tone: "text-warning-text",
-        border: "border-warning/60",
       }
     : job.status === "succeeded"
       ? {
@@ -55,7 +53,6 @@ const JobSummaryCard = (props: JobSummaryCardProps) => {
           label: tr("assistant.card.summary.done"),
           Icon: CircleCheck,
           tone: "text-success-text",
-          border: "border-border",
         }
       : job.status === "cancelled"
         ? {
@@ -63,7 +60,6 @@ const JobSummaryCard = (props: JobSummaryCardProps) => {
             label: tr("assistant.card.summary.cancelled"),
             Icon: Ban,
             tone: "text-muted-foreground",
-            border: "border-border",
           }
         : {
             key: "failed",
@@ -73,7 +69,6 @@ const JobSummaryCard = (props: JobSummaryCardProps) => {
                 : tr("assistant.card.summary.failed"),
             Icon: CircleX,
             tone: "text-danger-text",
-            border: "border-danger/60",
           };
 
   // A job cancelled while queued never ran: its wait is no run time.
@@ -181,8 +176,7 @@ const JobSummaryCard = (props: JobSummaryCardProps) => {
       data-testid="job-summary-card"
       data-outcome={outcome.key}
       className={cn(
-        "bg-card me-4 max-w-md self-start overflow-hidden rounded-lg border text-xs",
-        outcome.border,
+        "bg-card border-border overflow-hidden rounded-lg border text-xs",
       )}
     >
       <div className="flex items-center gap-2 px-2.5 pt-2">

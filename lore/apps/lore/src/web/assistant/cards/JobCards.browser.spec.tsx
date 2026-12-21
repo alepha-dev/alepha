@@ -375,7 +375,7 @@ describe("Job session cards (#E245)", () => {
       await alepha.stop();
     });
 
-    it("keeps a running command's live card while folded", async () => {
+    it("draws no card for a running command, a line of its run", async () => {
       const alepha = await boot();
       draw(
         alepha,
@@ -395,10 +395,7 @@ describe("Job session cards (#E245)", () => {
         ]),
         true,
       );
-      const cards = screen.getAllByTestId("job-command-card");
-      expect(cards.map((card) => card.getAttribute("data-state"))).toEqual([
-        "running",
-      ]);
+      expect(screen.queryAllByTestId("job-command-card")).toHaveLength(0);
       await alepha.stop();
     });
 

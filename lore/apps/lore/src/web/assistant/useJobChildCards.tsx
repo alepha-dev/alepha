@@ -1,4 +1,4 @@
-import type { AiChatToolExtraContext, AiChatToolStep } from "@alepha/ui/ai";
+import type { AiChatToolStep } from "@alepha/ui/ai";
 import {
   type JobChildCardContext,
   JobChildCardRegistry,
@@ -9,8 +9,12 @@ import { Fragment, type ReactNode } from "react";
 
 /**
  * Evaluates every provider registered on `JobChildCardRegistry` (e.g.
- * `@lore/build`'s child CI cards) and merges their step-anchored extras and
- * fallback cards for `AiChatPanel` (#E236, #Q5599).
+ * `@lore/build`'s child CI cards) and merges their step cards and fallback
+ * cards for `AiChatPanel` (#E236, #Q5599).
+ *
+ * A step a provider draws a card for is a card of its own in the thread, in
+ * its place: the session reads as text, folded runs of plain calls, and
+ * cards, each new one below the last. A card is never drawn inside a run.
  *
  * The registry freezes at boot, so iterating `entries()` runs a fixed sequence
  * of hooks on every render.
@@ -18,9 +22,7 @@ import { Fragment, type ReactNode } from "react";
 export const useJobChildCards = (
   context: JobChildCardContext,
 ): {
-  renderToolExtra:
-    | ((step: AiChatToolStep, context: AiChatToolExtraContext) => ReactNode)
-    | undefined;
+  renderToolCard: ((step: AiChatToolStep) => ReactNode) | undefined;
   renderAfterItems: ReactNode;
 } => {
   const registry = useInject(JobChildCardRegistry);
@@ -31,7 +33,7 @@ export const useJobChildCards = (
   }));
 
   if (renderers.length === 0 || context.hostJobIds.length === 0) {
-    return { renderToolExtra: undefined, renderAfterItems: null };
+    return { renderToolCard: undefined, renderAfterItems: null };
   }
 
   // The trace hands back its own step, which knows no card: renderers get
@@ -42,10 +44,7 @@ export const useJobChildCards = (
     if (step.id) stepsById.set(step.id, step);
   }
 
-  const renderToolExtra = (
-    traceStep: AiChatToolStep,
-    placement: AiChatToolExtraContext,
-  ): ReactNode => {
+  const renderToolCard = (traceStep: AiChatToolStep): ReactNode => {
     // The trace's own `card` is untyped: a step the session does not know
     // goes to the renderers without one.
     const { card: _untyped, ...bare } = traceStep;
@@ -53,7 +52,8 @@ export const useJobChildCards = (
       (traceStep.id ? stepsById.get(traceStep.id) : undefined) ?? bare;
     const parts: ReactNode[] = [];
     for (const item of renderers) {
-      const node = item.renderer.renderForStep(step, placement);
+      // Folded: only a step that matters to the reader draws a card.
+      const node = item.renderer.renderForStep(step, { folded: true });
       if (node !== null && node !== undefined) {
         parts.push(<Fragment key={item.key}>{node}</Fragment>);
       }
@@ -70,7 +70,7 @@ export const useJobChildCards = (
   }
 
   return {
-    renderToolExtra,
+    renderToolCard,
     renderAfterItems: fallbackParts.length > 0 ? <>{fallbackParts}</> : null,
   };
 };

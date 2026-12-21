@@ -16,10 +16,11 @@ import JobCommandCard from "./JobCommandCard.tsx";
  * Commit card's, #Q5770). `BashOutput` / `KillShell` carry no card and keep
  * their trace line.
  *
- * Under a folded trace only a command that failed, or one still running,
- * keeps its card: a run of
- * thirty `grep`s that succeeded is the trace's one line, "Ran 30 commands",
- * and each card shows beside its step once the trace is opened (#Q5800).
+ * Only a command that failed is a card, in its place in the session: a run
+ * of thirty `grep`s that succeeded is one folded line, "Ran 30 commands",
+ * whose open list is plain lines (#Q5800). A command still running is a
+ * line of its run too, so it never jumps out of a card into a run once it
+ * ends.
  */
 export const useJobCommandCards = (
   context: JobChildCardContext,
@@ -39,9 +40,8 @@ export const useJobCommandCards = (
         step.state === "failed" ||
         (card.exitCode !== undefined && card.exitCode !== 0);
       if (card.type === "git" && !failed) return null;
-      // A command still running keeps its live card; one that ended well
-      // is the folded line's count.
-      if (folded && !failed && step.state !== "running") return null;
+      // One that ended well, or still runs, is a line of its run.
+      if (folded && !failed) return null;
       const jobId = step.jobId ?? context.hostJobId;
       return (
         <JobCommandCard

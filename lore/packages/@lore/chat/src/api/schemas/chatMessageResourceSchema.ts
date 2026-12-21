@@ -95,6 +95,12 @@ export const chatMessageResourceSchema = z.object({
              * The step's typed card payload (#E245, #Q5774).
              */
             card: traceStepCardSchema.optional(),
+            /**
+             * Where the step falls in the answer's text, in characters
+             * (a Job session's, so the page draws text and steps in the
+             * order they came). Absent on a chat's and an older answer's.
+             */
+            at: z.integer().min(0).optional(),
           }),
         )
         .optional(),

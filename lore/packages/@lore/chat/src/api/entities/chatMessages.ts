@@ -127,6 +127,12 @@ export const chatMessages = $entity({
                * own 64 KB budget per message (`TraceStepCards`).
                */
               card: traceStepCardSchema.optional(),
+              /**
+               * Where the step falls in the answer's text, in characters
+               * (a Job session's, so the page draws text and steps in the
+               * order they came). Absent on a chat's and an older answer's.
+               */
+              at: z.integer().min(0).optional(),
             }),
           )
           .optional(),

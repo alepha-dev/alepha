@@ -60,7 +60,7 @@ const ProjectSettingsButton = (props: ProjectSettingsButtonProps) => {
               }
             }}
             className={cn(
-              "focus-visible:ring-ring/50 inline-flex shrink-0 items-center justify-center rounded-md transition-colors outline-none focus-visible:ring-2",
+              "group/settings focus-visible:ring-ring/50 inline-flex shrink-0 items-center justify-center rounded-md transition-colors outline-none focus-visible:ring-2",
               props.collapsed ? "size-8" : "size-7",
               props.active
                 ? "bg-muted text-foreground ring-foreground/8 shadow-sm ring-1 ring-inset"
@@ -69,7 +69,9 @@ const ProjectSettingsButton = (props: ProjectSettingsButtonProps) => {
           />
         }
       >
-        <Cog className="size-4" />
+        {/* A small turn of the gear on hover or focus, none when motion is
+            reduced. */}
+        <Cog className="size-4 transition-transform duration-300 ease-out group-hover/settings:rotate-45 group-focus-visible/settings:rotate-45 motion-reduce:transition-none motion-reduce:group-hover/settings:rotate-0" />
       </TooltipTrigger>
       <TooltipContent side={props.collapsed ? "right" : "bottom"}>
         {label}

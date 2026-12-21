@@ -24,6 +24,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { seedJobs } from "./seed-dev-jobs.ts";
+
 const APP = resolve(import.meta.dirname, "..");
 const CLI = resolve(APP, "../../packages/@alepha/lore/src/bin/index.ts");
 const MAIL = join(APP, "node_modules/.alepha/emails");
@@ -219,16 +221,22 @@ const existing = await http(
   api.getProjectBySlug.path.replace(":slug", slug),
 );
 
+let projectId = 0;
 if (existing.ok) {
   console.log(`project ${slug} already exists, left as it is`);
 } else {
-  await json(
+  ({ id: projectId } = await json<{ id: number }>(
     await http("POST", api.createProject.path, {
       title: "Acme",
-      capabilities: [{ key: "plan" }, { key: "remember" }],
+      capabilities: [
+        { key: "plan" },
+        { key: "remember" },
+        { key: "chat" },
+        { key: "prompts" },
+      ],
     }),
     "create project",
-  );
+  ));
   console.log("created project acme");
 }
 
@@ -335,6 +343,9 @@ if (!existing.ok) {
     "--pinned",
   );
   console.log(`seeded epic, ${quests.length} quests and a folio`);
+
+  const jobs = await seedJobs({ url, projectId, http, lore, quests: numbers });
+  console.log(`seeded ${jobs} finished agent jobs`);
 }
 
 console.log(`

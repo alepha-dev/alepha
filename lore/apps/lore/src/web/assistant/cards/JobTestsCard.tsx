@@ -61,10 +61,7 @@ const JobTestsCard = (props: JobTestsCardProps) => {
     <div
       data-testid="job-tests-card"
       data-state={failed ? "failed" : "passed"}
-      className={cn(
-        "bg-card overflow-hidden rounded-lg border text-xs",
-        failed ? "border-danger/60" : "border-border",
-      )}
+      className="bg-card border-border overflow-hidden rounded-lg border text-xs"
     >
       <div className="flex items-center gap-2 px-2.5 pt-2">
         <FlaskConical
