@@ -20,7 +20,8 @@ which request was being served.
 Attributed to the work in flight when the timer fired late: the router's
 requests, the job runs and websocket messages (`RuntimeRulesProvider`), and
 those that ended since the timer's last run, since the work that blocked
-is often already done: with one,
+is often already done. A batch request counts as its local entries, each
+a unit of its own with its action's route. With one,
 the violation names its route; with several, it names none and lists them
 as suspects. It carries no stack:
 the blocking code has returned by the time the probe runs, and any stack

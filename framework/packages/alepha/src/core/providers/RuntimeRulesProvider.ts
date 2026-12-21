@@ -356,7 +356,7 @@ export class RuntimeRulesProvider {
     fn: () => Promise<R> | R,
   ): Promise<R> {
     const unit = this.createUnit(init);
-    this.running.add(unit);
+    this.startRun(unit);
     try {
       return await this.alepha.context.overlay(
         RuntimeRulesProvider.UNIT_KEY,
@@ -364,24 +364,43 @@ export class RuntimeRulesProvider {
         fn,
       );
     } finally {
-      this.running.delete(unit);
-      if (this.endedRuns.length < 100) {
-        this.endedRuns.push(unit);
-      }
+      this.endRun(unit);
       this.endUnit(unit);
     }
   }
 
   /**
-   * The job runs and websocket messages running now.
+   * Count `unit` among the units running now ({@link runningUnits}), for a
+   * unit whose owner runs it itself rather than through {@link runUnit}: a
+   * local entry of a batch request. Pair it with {@link endRun}.
+   */
+  public startRun(unit: RuntimeUnit): void {
+    this.running.add(unit);
+  }
+
+  /**
+   * `unit` stopped running: it leaves {@link runningUnits} and is kept for
+   * the next {@link takeEndedRuns} (at most a hundred are kept).
+   */
+  public endRun(unit: RuntimeUnit): void {
+    if (!this.running.delete(unit)) {
+      return;
+    }
+    if (this.endedRuns.length < 100) {
+      this.endedRuns.push(unit);
+    }
+  }
+
+  /**
+   * The job runs, websocket messages and local batch entries running now.
    */
   public runningUnits(): ReadonlySet<RuntimeUnit> {
     return this.running;
   }
 
   /**
-   * The job runs and websocket messages that ended since the last call (at
-   * most a hundred), and forget them.
+   * The job runs, websocket messages and local batch entries that ended
+   * since the last call (at most a hundred), and forget them.
    */
   public takeEndedRuns(): RuntimeUnit[] {
     const ended = this.endedRuns;

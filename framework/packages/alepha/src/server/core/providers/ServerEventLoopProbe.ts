@@ -23,7 +23,8 @@ import { ServerRouterProvider } from "./ServerRouterProvider.ts";
  * Attributed to the work in flight when the timer fired late: the router's
  * requests, the job runs and websocket messages (`RuntimeRulesProvider`), and
  * those that ended since the timer's last run, since the work that blocked
- * is often already done: with one,
+ * is often already done. A batch request counts as its local entries, each
+ * a unit of its own with its action's route. With one,
  * the violation names its route; with several, it names none and lists them
  * as suspects. It carries no stack:
  * the blocking code has returned by the time the probe runs, and any stack
@@ -135,14 +136,23 @@ export class ServerEventLoopProbe {
   }
 
   protected judge(blockedMs: number): void {
-    const inFlight = [
-      ...new Set([
-        ...this.router.inFlightRequests(),
-        ...this.endedSinceTick,
-        ...this.runtimeRules.runningUnits(),
-        ...this.runtimeRules.takeEndedRuns(),
-      ]),
-    ];
+    const units = new Set([
+      ...this.router.inFlightRequests(),
+      ...this.endedSinceTick,
+      ...this.runtimeRules.runningUnits(),
+      ...this.runtimeRules.takeEndedRuns(),
+    ]);
+    // A batch request whose local entries are among them is judged through
+    // its entries (#Q5841): the batch itself only parsed and joined them, and
+    // naming `POST /api/_batch` says nothing about which action held the
+    // loop. A batch with no entry among them (its own work) stays, and so
+    // does one with a remote entry, whose work runs in the batch's unit.
+    for (const unit of units) {
+      if (unit.parent && unit.parent.state.batchRemote !== true) {
+        units.delete(unit.parent);
+      }
+    }
+    const inFlight = [...units];
     const options = this.rules["loop.blocked"];
     if (inFlight.length === 1) {
       this.runtimeRules.judge({

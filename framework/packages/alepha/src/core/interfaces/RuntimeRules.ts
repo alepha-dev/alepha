@@ -153,6 +153,12 @@ export interface RuntimeUnit {
   silent?: boolean;
 
   /**
+   * The unit this one runs inside: a local entry's batch request.
+   * The event loop probe blames the entry rather than its batch.
+   */
+  parent?: RuntimeUnit;
+
+  /**
    * Whether this is a cold start (see {@link RuntimeViolation.coldStart}).
    */
   coldStart: boolean;

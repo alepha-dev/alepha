@@ -5,6 +5,7 @@ import {
   ServerProvider,
   serverRulesOptions,
 } from "alepha/server";
+import { ServerLinksProvider } from "alepha/server/links";
 import { describe, it } from "vitest";
 
 // #Q5309: `loop.blocked`, synchronous work that held the event loop.
@@ -30,10 +31,31 @@ class Api {
       return "ok";
     },
   });
+
+  light = $action({
+    method: "GET",
+    path: "/light",
+    handler: () => "ok",
+  });
+
+  allowed = $action({
+    method: "GET",
+    path: "/allowed",
+    rules: {
+      "loop.blocked": { enabled: false, reason: "a spec's blocking action" },
+    },
+    handler: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      block(150);
+      return "ok";
+    },
+  });
 }
 
 const boot = async () => {
-  const alepha = Alepha.create({ env: { SERVER_PORT: 0 } }).with(Api);
+  const alepha = Alepha.create({ env: { SERVER_PORT: 0 } })
+    .with(Api)
+    .with(ServerLinksProvider);
   const violations = alepha.inject(RuntimeViolationRecorder);
   alepha.inject(RuntimeRulesProvider).options.coldStart = false;
   alepha.store.mut(serverRulesOptions, (current) => ({
@@ -92,6 +114,73 @@ describe("loop.blocked", () => {
       expect(first.route).toBeUndefined();
       expect(first.context.suspects).toBe("GET /api/heavy");
     }
+    probe.stop();
+    await alepha.stop();
+  });
+
+  const batch = (hostname: string, actions: string[]) =>
+    fetch(`${hostname}/api/_batch`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(actions.map((action) => ({ action }))),
+    });
+
+  it("names the batched action that blocked, not POST /api/_batch (#Q5841)", async ({
+    expect,
+  }) => {
+    const { alepha, probe, hostname, violations } = await boot();
+    probe.start();
+    const res = await batch(hostname, ["heavy"]);
+    expect(res.status).toBe(200);
+    // The 150 ms block, not a late tick a busy machine may add.
+    const held = () =>
+      violations.of("loop.blocked").filter((it) => it.measured >= 100);
+    await expect.poll(() => held().length).toBe(1);
+    expect(held()[0]).toMatchObject({
+      route: "/api/heavy",
+      method: "GET",
+      context: { inFlight: 1, kind: "request", stack: "none" },
+    });
+    probe.stop();
+    await alepha.stop();
+  });
+
+  it("lists a batch's entries, never the batch, as suspects (#Q5841)", async ({
+    expect,
+  }) => {
+    const { alepha, probe, hostname, violations } = await boot();
+    probe.start();
+    await batch(hostname, ["light", "heavy"]);
+    const held = () =>
+      violations.of("loop.blocked").filter((it) => it.measured >= 100);
+    await expect.poll(() => held().length).toBeGreaterThan(0);
+    const [first] = held();
+    expect(first.route).not.toBe("/api/_batch");
+    expect(String(first.context.suspects ?? "")).not.toContain("_batch");
+    if (first.context.inFlight === 2) {
+      expect(first.route).toBeUndefined();
+      expect(first.context.suspects).toBe("GET /api/light, GET /api/heavy");
+    } else {
+      // The light entry ended before the probe's last tick: the heavy one is
+      // alone.
+      expect(first.route).toBe("/api/heavy");
+    }
+    probe.stop();
+    await alepha.stop();
+  });
+
+  it("applies a batched action's own rules overrides (#Q5841)", async ({
+    expect,
+  }) => {
+    const { alepha, probe, hostname, violations } = await boot();
+    probe.start();
+    const res = await batch(hostname, ["allowed"]);
+    expect(res.status).toBe(200);
+    // A few ticks after the block: a violation would have been judged.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(
+      violations.of("loop.blocked").filter((it) => it.measured >= 100),
+    ).toEqual([]);
     probe.stop();
     await alepha.stop();
   });

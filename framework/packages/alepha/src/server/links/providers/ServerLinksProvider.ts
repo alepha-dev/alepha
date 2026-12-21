@@ -703,6 +703,12 @@ export class ServerLinksProvider {
       .find((it) => it.name === action);
     const responseSizeOptions = this.serverRules["response.too-large"];
     if (!link || link.host) {
+      // A remote entry runs in the batch's unit: the event loop probe keeps
+      // blaming the batch while one runs (#Q5841).
+      const batchUnit = this.runtimeRules.currentUnit();
+      if (batchUnit) {
+        batchUnit.state.batchRemote = true;
+      }
       const value = await fn();
       return {
         value,
@@ -724,6 +730,15 @@ export class ServerLinksProvider {
       overrides: link.rules,
       silent: link.silent,
     });
+    // Seen by the event loop probe while it runs and once it has ended
+    // (#Q5841): `loop.blocked` names the entry, not `POST /api/_batch`. The
+    // batch's own unit is its parent, so the probe knows which one it
+    // replaces.
+    const batchUnit = this.runtimeRules.currentUnit();
+    if (batchUnit) {
+      unit.parent = batchUnit;
+    }
+    this.runtimeRules.startRun(unit);
     const entryMetrics: RequestMetrics = {};
     const outerMetrics = this.alepha.store.getUntracked(
       "alepha.request.metrics",
@@ -789,6 +804,7 @@ export class ServerLinksProvider {
         };
       }
 
+      this.runtimeRules.endRun(unit);
       this.runtimeRules.endUnit(unit);
     }
 
