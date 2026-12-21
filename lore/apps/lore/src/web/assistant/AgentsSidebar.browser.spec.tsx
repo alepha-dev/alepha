@@ -1120,6 +1120,102 @@ describe("AgentsSidebar (#Q5590)", () => {
     expect(screen.queryByText("No conversation yet")).toBeNull();
   });
 
+  it("keeps a session pinned when a list read sent before the pin answers after it (#Q5892)", async ({
+    expect,
+  }) => {
+    const now = new Date();
+    const id = "00000000-0000-4000-8000-000000000041";
+    let pinnedAt: string | undefined;
+    let listCalls = 0;
+    let answerLateRead!: () => void;
+
+    class FakeLinkProvider extends LinkProvider {
+      override client(): any {
+        return virtualClientFake({
+          listAssistantConversations: async () => {
+            listCalls += 1;
+            const page = {
+              items: [
+                makeItem(id, now, {
+                  title: "Raced session",
+                  pinned: Boolean(pinnedAt),
+                  pinnedAt,
+                }),
+              ],
+              hasMore: false,
+            };
+            // The second read has its answer, but it is slow to arrive.
+            if (listCalls === 2) {
+              await new Promise<void>((resolve) => {
+                answerLateRead = resolve;
+              });
+            }
+            return page;
+          },
+          setAssistantConversationPinned: async () => {
+            pinnedAt = new Date(now.getTime() + 5000).toISOString();
+            return { id, pinned: true, pinnedAt };
+          },
+        });
+      }
+    }
+
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(Routes);
+    alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({ capabilities: ["chat"] }),
+    );
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <SidebarProvider>
+          <AgentsSidebar />
+        </SidebarProvider>
+      </AlephaContext.Provider>,
+    );
+    await screen.findByText("Raced session");
+
+    act(() => {
+      alepha!.inject(QueryCache).invalidate(["assistant-conversations"]);
+    });
+    await waitFor(() => expect(listCalls).toBe(2));
+
+    const row = screen.getByTestId("assistant-rail-conversation");
+    fireEvent(row, new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+    await waitFor(() => expect(pinnedAt).toBeDefined());
+    await waitFor(() =>
+      expect(
+        screen
+          .getByTestId("assistant-rail-conversation")
+          .closest("li")
+          ?.getAttribute("draggable"),
+      ).toBe("true"),
+    );
+
+    await act(async () => {
+      answerLateRead();
+    });
+    // The late answer is dropped, and the list is read once more instead.
+    await waitFor(() => expect(listCalls).toBe(3));
+    await act(async () => {});
+    expect(
+      within(screen.getByTestId("agents-group-pinned")).getByText(
+        "Raced session",
+      ),
+    ).toBeTruthy();
+  });
+
   it("retains sessions across same-scope invalidation without leaking across agent switches (#Q5641)", async ({
     expect,
   }) => {

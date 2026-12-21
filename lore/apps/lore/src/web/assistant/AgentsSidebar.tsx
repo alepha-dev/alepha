@@ -414,6 +414,19 @@ const AgentsSidebar = () => {
     const targetScope = scopeKey;
     const targetProjectId = projectId;
     const needsReconcileRefetch = !targetPinned && effectiveHasMore;
+    // A list read already in flight answers with what the server held before
+    // this pin, and would put the session back in its old group for good
+    // (#Q5892). Invalidating drops that answer and has the read ask again;
+    // writing the page in the same tick means nothing blanks and, with no
+    // read in flight, nothing is fetched.
+    const writePage = (page: AssistantConversationsPage | undefined) => {
+      queries.invalidate(targetKey);
+      if (!page) return;
+      queries.setData(targetKey, page);
+      if (lastPageRef.current?.scope === targetScope) {
+        lastPageRef.current = { scope: targetScope, data: page };
+      }
+    };
 
     pinningRef.current = true;
     setPinning(true);
@@ -448,10 +461,7 @@ const AgentsSidebar = () => {
               ...prevPage,
               items: nextItems,
             };
-            queries.setData(targetKey, nextPage);
-            if (lastPageRef.current?.scope === targetScope) {
-              lastPageRef.current = { scope: targetScope, data: nextPage };
-            }
+            writePage(nextPage);
           }
 
           setOlderState((prev) => {
@@ -475,10 +485,7 @@ const AgentsSidebar = () => {
 
           return () => {
             if (prevPage !== undefined) {
-              queries.setData(targetKey, prevPage);
-              if (lastPageRef.current?.scope === targetScope) {
-                lastPageRef.current = { scope: targetScope, data: prevPage };
-              }
+              writePage(prevPage);
             }
             setOlderState((curr) =>
               curr.scope === targetScope ? prevOlder : curr,
@@ -490,11 +497,11 @@ const AgentsSidebar = () => {
             params: { projectId: targetProjectId, roomId: session.id },
             body: { pinned: targetPinned },
           });
-          // Reconcile the server-assigned `pinnedAt` directly into the cache
-          // without calling `queries.invalidate(...)`.
+          // Reconcile the server-assigned `pinnedAt` directly into the cache:
+          // the list is not fetched again for it.
           const current = queries.get<AssistantConversationsPage>(targetKey);
-          if (current) {
-            const reconciled: AssistantConversationsPage = {
+          writePage(
+            current && {
               ...current,
               items: current.items.map((it) =>
                 it.id === session.id
@@ -505,12 +512,8 @@ const AgentsSidebar = () => {
                     }
                   : it,
               ),
-            };
-            queries.setData(targetKey, reconciled);
-            if (lastPageRef.current?.scope === targetScope) {
-              lastPageRef.current = { scope: targetScope, data: reconciled };
-            }
-          }
+            },
+          );
         },
         onCommitted: () => {
           if (!needsReconcileRefetch || scopeKeyRef.current !== targetScope) {
