@@ -13,15 +13,8 @@ import { gzip, tar } from "../src/testing/artifactTarball.ts";
 
 class CountingManifest extends CloudflareAssetManifest {
   hashes = 0;
-  timerFired = false;
-  hashesAtTimer = 0;
   override async digest(bytes: Uint8Array): Promise<string> {
-    if (++this.hashes === 1) {
-      setTimeout(() => {
-        this.timerFired = true;
-        this.hashesAtTimer = this.hashes;
-      }, 0);
-    }
+    this.hashes++;
     return await super.digest(bytes);
   }
 }
@@ -241,37 +234,8 @@ describe("deploy asset cache", () => {
     expect(result.manifest["/index.html"].size).toBe(4);
   });
 
-  it("services a real timer before a large batch finishes hashing", async ({
-    expect,
-  }) => {
-    class BufferedReader extends ArtifactTarReader {
-      override async extract(
-        ...args: Parameters<ArtifactTarReader["extract"]>
-      ) {
-        const [, , root, options] = args;
-        for (let i = 0; i < 200; i++) {
-          await options?.onSkipped?.(
-            `${root}/public/${i}.html`,
-            new Uint8Array([1]),
-          );
-        }
-        return { files: 200, skipped: 200, bytes: 0 };
-      }
-    }
-    const ctx = boot(BufferedReader);
-    const files = Object.fromEntries(
-      Array.from({ length: 200 }, (_, i) => [`public/${i}.html`, "page"]),
-    );
-    await ctx.cache.prepare(
-      "artifacts",
-      digest,
-      await gzip(tar(files)),
-      ctx.fs(),
-      "/deploy",
-    );
-    expect(ctx.hashes.timerFired).toBe(true);
-    expect(ctx.hashes.hashesAtTimer).toBeLessThan(200);
-  });
+  // The walk's own timer yield, on this pass and the cached one, is the
+  // reader's since #Q5890: `artifact-tar-yield.spec.ts`.
 
   it("removes a sidecar without requiring a metadata row", async ({
     expect,
