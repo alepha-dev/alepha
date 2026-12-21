@@ -34,12 +34,20 @@ export interface TcpForward {
  * `sync` opens exactly the ports asked for and closes the others; a port
  * whose target or names changed is reopened. Connections already open stay
  * until either side closes them.
+ *
+ * `stop` ends them too: a long-lived client (an MQTT device) never closes
+ * its side, and an open socket keeps the process alive, so a Bay handing
+ * over to its successor would never exit. The client reconnects to the Bay
+ * that took over.
  */
 export class TcpForwarder {
   protected readonly open = new Map<
     number,
     { server: Server; signature: string; forward: TcpForward }
   >();
+
+  /** Every socket a forwarded connection holds, both ends, on every port. */
+  protected readonly sockets = new Set<Socket>();
 
   /** The address public ports bind; a spec binds loopback. */
   public hostname = "0.0.0.0";
@@ -78,11 +86,17 @@ export class TcpForwarder {
   public stop(): void {
     for (const entry of this.open.values()) entry.server.close();
     this.open.clear();
+    for (const socket of this.sockets) socket.destroy();
+    this.sockets.clear();
   }
 
   protected async listen(port: number, forward: TcpForward): Promise<Server> {
     const pipe = (client: Socket) => {
       const upstream = connect({ host: "127.0.0.1", port: forward.target });
+      for (const socket of [client, upstream]) {
+        this.sockets.add(socket);
+        socket.once("close", () => this.sockets.delete(socket));
+      }
       client.on("error", () => upstream.destroy());
       upstream.on("error", () => client.destroy());
       client.pipe(upstream).pipe(client);

@@ -436,6 +436,37 @@ describe("TCP forwarding", () => {
     }
   });
 
+  it("ends the connections it forwards on stop, so a long-lived client does not keep the Bay alive", async () => {
+    const upstream = await echo();
+    const forwarder = new TcpForwarder();
+    forwarder.hostname = "127.0.0.1";
+    const port = await freePort();
+    try {
+      await forwarder.sync(
+        new Map([
+          [port, { target: (upstream.address() as { port: number }).port }],
+        ]),
+      );
+      const client = await new Promise<ReturnType<typeof connectTcp>>(
+        (resolve, reject) => {
+          const s = connectTcp(port, "127.0.0.1", () => s.write("ping"));
+          s.once("data", () => resolve(s));
+          s.on("error", reject);
+        },
+      );
+      const closed = new Promise<void>((r) => client.once("close", () => r()));
+      forwarder.stop();
+      const outcome = await Promise.race([
+        closed.then(() => "closed"),
+        Bun.sleep(2000).then(() => "still open"),
+      ]);
+      expect(outcome).toBe("closed");
+    } finally {
+      forwarder.stop();
+      upstream.close();
+    }
+  });
+
   it.skipIf(!hasOpenssl)(
     "terminates TLS with Caddy's certificate for the name asked, and serves a renewal with no reopen",
     async () => {
