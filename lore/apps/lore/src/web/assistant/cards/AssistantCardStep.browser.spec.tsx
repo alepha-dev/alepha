@@ -19,7 +19,10 @@ import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { AppI18n } from "../../AppI18n.ts";
-import type { AssistantCardStepPayload } from "./AssistantCards.ts";
+import {
+  AssistantCards,
+  type AssistantCardStepPayload,
+} from "./AssistantCards.ts";
 import AssistantCardStep from "./AssistantCardStep.tsx";
 
 let answers: Array<{ params: unknown; body: unknown }> = [];
@@ -140,6 +143,8 @@ describe("AssistantCardStep (#Q5879)", () => {
     );
     // The question once, on the panel that takes the answer (#Q5914).
     expect(screen.getAllByText(/Create the epic\?/)).toHaveLength(1);
+    // No note of it either, nor a card around the note (#Q5988).
+    expect(screen.queryByTestId("card-input-asked")).toBeNull();
     expect(screen.queryByTestId("bot-answer-card")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Create it" }));
     await waitFor(() => expect(answers).toHaveLength(1));
@@ -152,6 +157,36 @@ describe("AssistantCardStep (#Q5879)", () => {
       },
       body: { posts: "Create the epic" },
     });
+  });
+
+  it("draws the other blocks of a card that asks, without its question (#Q5988)", async ({
+    expect,
+  }) => {
+    const card = AssistantCards.shown(
+      {
+        v: 1,
+        title: "Two ways to do it",
+        blocks: [
+          {
+            type: "stat",
+            label: "Open quests",
+            value: 6,
+            source: { tool: "quest_list" },
+          },
+          {
+            type: "actions",
+            buttons: [{ label: "Create it", posts: "Create the epic" }],
+          },
+        ],
+      },
+      true,
+    );
+    await mount(payload(card!));
+    expect(screen.getByTestId("bot-answer-card").textContent).toContain(
+      "Open quests",
+    );
+    expect(screen.queryByTestId("card-input-asked")).toBeNull();
+    expect(screen.queryByTestId("card-input-panel")).toBeNull();
   });
 
   it("shows the answer taken, and no input, once answered", async () => {
