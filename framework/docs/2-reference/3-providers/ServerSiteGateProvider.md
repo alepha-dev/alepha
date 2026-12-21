@@ -22,8 +22,9 @@ and redeploying, with no rebuild.
 
 ## What it does
 
-- Registers one check on every route (`/*`), SSR pages and `$serve` static
-  files included.
+- Checks every request before any route or authentication reads it, SSR
+  pages and `$serve` static files included, and answers a refusal itself
+  (401 and its challenge).
 - Accepts `Authorization: Basic`, or `x-site-gate: <username>:<password>` for
   a script whose `Authorization` carries a bearer token. Either is removed
   from the request once checked, so the app's own authentication never sees

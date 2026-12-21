@@ -1,16 +1,8 @@
-import {
-  $env,
-  $hook,
-  $inject,
-  Alepha,
-  AlephaError,
-  type Middleware,
-} from "alepha";
+import { $env, $hook, $inject, Alepha, AlephaError } from "alepha";
 import { CryptoProvider, SecretProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
-import { UnauthorizedError } from "../errors/UnauthorizedError.ts";
 import type { ServerReply } from "../helpers/ServerReply.ts";
 import type { ServerRequest } from "../interfaces/ServerRequest.ts";
 import { siteGateEnvSchema } from "../schemas/siteGateEnvSchema.ts";
@@ -19,7 +11,6 @@ import {
   ServerBasicAuth,
 } from "../services/ServerBasicAuth.ts";
 import { ServerHealthProvider } from "./ServerHealthProvider.ts";
-import { ServerRouterProvider } from "./ServerRouterProvider.ts";
 
 /**
  * The site gate: the whole site behind HTTP basic auth, turned on by the
@@ -36,8 +27,9 @@ import { ServerRouterProvider } from "./ServerRouterProvider.ts";
  *
  * ## What it does
  *
- * - Registers one check on every route (`/*`), SSR pages and `$serve` static
- *   files included.
+ * - Checks every request before any route or authentication reads it, SSR
+ *   pages and `$serve` static files included, and answers a refusal itself
+ *   (401 and its challenge).
  * - Accepts `Authorization: Basic`, or `x-site-gate: <username>:<password>` for
  *   a script whose `Authorization` carries a bearer token. Either is removed
  *   from the request once checked, so the app's own authentication never sees
@@ -75,7 +67,6 @@ export class ServerSiteGateProvider {
   protected readonly crypto = $inject(CryptoProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly basic = $inject(ServerBasicAuth);
-  protected readonly router = $inject(ServerRouterProvider);
 
   /**
    * Path prefixes the gate lets through, declared by modules.
@@ -194,7 +185,6 @@ export class ServerSiteGateProvider {
       // with no gate must not start requiring one because this provider
       // exists in every server.
       this.secrets = this.alepha.inject(SecretProvider);
-      this.router.pushMiddleware("/*", [this.middleware()]);
       this.log.info("Site gate on: every route asks for the site credential");
     },
   });
@@ -234,69 +224,58 @@ export class ServerSiteGateProvider {
   }
 
   /**
-   * A browser that answered the prompt sends the gate's credential as
-   * `Authorization: Basic` on every request, and the app's authentication
-   * turns a session cookie into a bearer token only when `Authorization` is
-   * empty. So before it reads the request, the gate's own credential (never
-   * an app's `$basicAuth` one) moves to `x-site-gate`, where the check below
+   * The check, on every request while the gate is on, before anything else
    * reads it.
+   *
+   * It runs here rather than as a route middleware for three reasons:
+   *
+   * - The credential is gone before the app's authentication looks: a
+   *   browser that answered the prompt sends it as `Authorization: Basic`
+   *   on every request, which would otherwise hide its session cookie.
+   * - A refusal is written to the reply, so the route never runs and no
+   *   page's error handler turns the 401 into a redirect to a sign-in page
+   *   that is itself behind the gate (a loop the browser never leaves).
+   * - It runs once per HTTP request: an action a page's loader calls
+   *   within it is not checked again, after the credential was stripped and
+   *   before the cookie reached the browser.
+   *
+   * Preflight requests (`OPTIONS`) carry no credential and are left to CORS.
    */
   protected readonly onRequest = $hook({
     on: "server:request:before",
-    handler: ({ request }) => {
+    priority: "first",
+    handler: async ({ request }) => {
       const expected = this.credential();
-      if (!expected || !request.headers.authorization?.startsWith("Basic ")) {
+      if (
+        !expected ||
+        request.method === "OPTIONS" ||
+        this.isOpen(request.url.pathname)
+      ) {
         return;
       }
-      const read = this.basic.read(request.headers);
-      if (
-        read?.source === "authorization" &&
-        this.basic.matches(read.credential, expected)
-      ) {
-        request.headers[ServerBasicAuth.HEADER] =
-          `${read.credential.username}:${read.credential.password}`;
-        delete request.headers.authorization;
+
+      const outcome = this.basic.verify(request.headers, expected);
+      if (outcome === "valid") {
+        if (!(await this.hasPassed(request))) {
+          await this.pass(request.reply);
+        }
+        return;
       }
+      // A browser that passed the gate may still send a Basic credential
+      // that is not the gate's: one of the app's own (`$basicAuth` on a
+      // route, an API taking Basic). The cookie lets it through, and the
+      // header goes on, untouched, to whoever asked for it.
+      if (await this.hasPassed(request)) {
+        return;
+      }
+
+      this.basic.challenge(request.reply, "Site");
+      request.reply.status = 401;
+      request.reply.headers["content-type"] = "text/plain; charset=utf-8";
+      request.reply.body =
+        outcome === "missing"
+          ? "Authentication required"
+          : "Invalid credentials";
     },
   });
-
-  /**
-   * The check every route runs while the gate is on.
-   */
-  protected middleware(): Middleware {
-    return (<T extends (...args: any[]) => any>(next: T): T =>
-      (async (...args: any[]) => {
-        const request = this.alepha.store.get("alepha.http.request");
-        const expected = this.credential();
-        if (
-          !request?.headers ||
-          !expected ||
-          this.isOpen(request.url.pathname)
-        ) {
-          return next(...args);
-        }
-
-        const outcome = this.basic.verify(request.headers, expected);
-        if (outcome === "valid") {
-          if (request.reply && !(await this.hasPassed(request))) {
-            await this.pass(request.reply);
-          }
-          return next(...args);
-        }
-        // A browser that passed the gate may still send a Basic credential
-        // that is not the gate's: one of the app's own (`$basicAuth` on a
-        // route, an API taking Basic). The cookie lets it through, and the
-        // header goes on, untouched, to whoever asked for it.
-        if (await this.hasPassed(request)) {
-          return next(...args);
-        }
-
-        this.basic.challenge(request.reply, "Site");
-        throw new UnauthorizedError(
-          outcome === "missing"
-            ? "Authentication required"
-            : "Invalid credentials",
-        );
-      }) as unknown as T) as Middleware;
-  }
 }

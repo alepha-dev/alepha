@@ -2,10 +2,32 @@ import { $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { describe, it } from "vitest";
 
-import { $route, ServerProvider, ServerSiteGateProvider } from "../index.ts";
+import {
+  $action,
+  $route,
+  ServerProvider,
+  ServerSiteGateProvider,
+} from "../index.ts";
 
 class App {
   seen: Array<string | undefined> = [];
+  ran = 0;
+
+  inner = $action({
+    method: "GET",
+    path: "/inner",
+    handler: () => "inner",
+  });
+
+  // As a server-rendered page whose loader calls an action in the same
+  // request, after the gate stripped the credential.
+  outer = $route({
+    path: "/outer",
+    handler: async () => {
+      this.ran += 1;
+      return `outer+${await this.inner.run()}`;
+    },
+  });
 
   home = $route({
     path: "/",
@@ -103,6 +125,24 @@ describe("ServerSiteGateProvider", () => {
     });
     expect(ok.status).toBe(200);
     expect(await ok.text()).toBe("home");
+    await alepha.stop();
+  });
+
+  it("refuses before the route runs, and lets a call made inside a passed request through", async ({
+    expect,
+  }) => {
+    const { alepha, app, get } = await boot();
+
+    const refused = await get("/outer", { accept: "text/html" });
+    expect(refused.status).toBe(401);
+    expect(refused.headers.get("location")).toBeNull();
+    expect(app.ran).toBe(0);
+
+    const ok = await get("/outer", {
+      authorization: basic("acme", "correct-horse-battery"),
+    });
+    expect(ok.status).toBe(200);
+    expect(await ok.text()).toBe("outer+inner");
     await alepha.stop();
   });
 
