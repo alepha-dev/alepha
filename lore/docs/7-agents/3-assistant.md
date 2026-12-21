@@ -195,6 +195,55 @@ whose room is optional) post their reply into that room as the prompt's configur
 by default). Replying to that agent in the room resumes the prompt run's
 session in its original workspace.
 
+## Cards
+
+A bot shows some answers as a **card** under its words, drawn by Lore itself:
+a choice to make, figures, live references. Prose stays prose; a card is for
+what text does badly. Cards appear in rooms, in the floating assistant and in
+Agents mode, and every card also reads as plain text in `lore chat` and over
+MCP.
+
+A card is a short list of blocks from a fixed set. It never carries HTML or
+script, and it gives the bot no right it did not have.
+
+**Blocks that show.** One short example each, as a bot sends them:
+
+- `text`, Markdown: `{ "type": "text", "text": "Six quests are open." }`
+- `stat`, one figure: `{ "type": "stat", "label": "Open quests", "value": 6, "source": { "tool": "quest_list" } }`
+- `table`: `{ "type": "table", "columns": ["Quest", "Status"], "rows": [["#Q3", "todo"]], "source": { "tool": "quest_list" } }`
+- `chart`, a line, bar or pie chart: `{ "type": "chart", "kind": "bar", "labels": ["todo", "done"], "series": [{ "name": "Quests", "values": [6, 11] }], "source": { "tool": "quest_list" } }`
+- `progress`: `{ "type": "progress", "label": "Checkout v2", "value": 3, "max": 7 }`
+- `ref`, a Lore item shown live: `{ "type": "ref", "kind": "quest", "id": "12" }` (`quest`, `epic`, `folio` or `job`)
+- `diff`, a unified diff: `{ "type": "diff", "path": "src/cart.ts", "patch": "@@ -1 +1 @@\n-a\n+b" }`
+- `code`: `{ "type": "code", "language": "ts", "code": "const a = 1;" }`
+
+**Where figures come from.** A `stat`, `table` or `chart` always names its
+`source`: `{ "tool": "quest_list" }` is a Lore tool the bot called in the same
+answer, which Lore checks, and `{ "unverified": "gh run list" }` labels data
+from outside Lore, drawn marked **not verified by Lore**.
+
+**Blocks that ask.** A card may carry one question:
+
+- `actions`, buttons: `{ "type": "actions", "buttons": [{ "label": "Create it", "posts": "Create the epic" }] }`
+- `choice`, one option or several: `{ "type": "choice", "label": "Which release?", "options": [{ "label": "0.40" }, { "label": "0.41" }] }`
+- `field`, one input: `{ "type": "field", "name": "title", "label": "Title" }`
+- `form`, up to ten fields sent together: `{ "type": "form", "fields": [{ "name": "tag", "label": "Release tag", "required": true }] }`
+
+The question waits above the message box, for the member who asked the bot
+only; the bot's message keeps a line of what it asked. Clicking a button or
+sending the form posts your answer as your next message to the bot (a button
+posts its `posts` text), which then acts with its own tools and your rights.
+A card is answered once, and keeps the answer taken. You can also answer by
+typing: your next message to the bot answers its open card, by a button's
+number or text, or in your own words. This is how `lore chat` answers a card.
+
+A bot shows at most four cards in one answer, one of them asking.
+
+**In a bot's playbook.** `@lore` already knows when a card helps. For a bot
+you write in [Bots](/lore/docs/project-bots), say it in its pre-prompt, for
+instance: "End a proposal with an `actions` card whose buttons say what to
+create, instead of asking whether to go ahead."
+
 ## What it can do
 
 The assistant connects to Lore's [MCP server](/lore/docs/agents-connecting)

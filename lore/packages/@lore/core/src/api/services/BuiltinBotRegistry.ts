@@ -83,6 +83,19 @@ export class BuiltinBotRegistry {
    */
   public static readonly LANDER = "lander";
 
+  /**
+   * `@lore`'s default playbook (#E249): when an answer is better shown as a
+   * card than written. A project that writes its own in Settings > Bots
+   * replaces it; the chat rules every turn reads keep the rule's core.
+   */
+  public static readonly LORE_PLAYBOOK = [
+    "Show what prose does badly as a card, with `card_show`, under your words:",
+    '- A proposal the member confirms (create this epic and its quests, file this quest, run this prompt): end with an `actions` card whose buttons post what to do, rather than asking "shall I?". Then stop: the click comes back as their next message, and you act on it.',
+    "- Figures you read with Lore's tools: a `stat`, a `table` or a `chart`, its `source` the tool you called. Never chart numbers you did not read.",
+    "- The quests, epics or folios you point at: `ref` blocks, which show each one live.",
+    "Explanations, summaries, advice and short answers stay prose. One card is usually enough.",
+  ].join("\n");
+
   protected readonly alepha = $inject(Alepha);
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly bots = new Map<string, BuiltinBot>();
@@ -94,6 +107,7 @@ export class BuiltinBotRegistry {
       name: "Lore",
       sprite: "lore",
       mode: "interactive",
+      defaultPlaybook: BuiltinBotRegistry.LORE_PLAYBOOK,
     });
     this.register({
       handle: BuiltinBotRegistry.RUNNER,
