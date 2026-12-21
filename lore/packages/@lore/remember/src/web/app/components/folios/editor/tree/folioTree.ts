@@ -133,6 +133,24 @@ export const flattenFolioTree = (
   collapsed: ReadonlySet<string>,
 ): FolioTreeRow[] => flattenTree(nodes, collapsed) as FolioTreeRow[];
 
+/**
+ * The tree reduced to what `query` finds: a folio or a directory whose name
+ * holds it, under its ancestors. A directory that matches keeps all it holds.
+ */
+export const filterFolioTree = (
+  nodes: FolioTreeNode[],
+  query: string,
+): FolioTreeNode[] => {
+  const wanted = query.trim().toLowerCase();
+  if (!wanted) return nodes;
+  const keep = (node: FolioTreeNode): FolioTreeNode[] => {
+    if (node.name.toLowerCase().includes(wanted)) return [node];
+    const children = (node.children ?? []).flatMap(keep);
+    return children.length > 0 ? [{ ...node, children }] : [];
+  };
+  return nodes.flatMap(keep);
+};
+
 export const findFolioNode = (
   nodes: FolioTreeNode[],
   id: string,

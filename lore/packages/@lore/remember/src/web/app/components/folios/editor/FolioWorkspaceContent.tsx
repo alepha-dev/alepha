@@ -7,21 +7,25 @@ import {
   type MarkdownEditorMode,
 } from "@lore/core/web";
 import { QueryCache, useAlepha, useStore } from "alepha/react";
+import { useI18n } from "alepha/react/i18n";
 import { type ReactElement, useRef, useState } from "react";
 
 import type { FolioResource } from "../../../../../api/schemas/folioResourceSchema.ts";
 import { isRowsFolio } from "../../../../../api/schemas/folioTypeSchema.ts";
 import { rewriteFolioAssetReferences } from "../../../../../schemas/folioAssetReference.ts";
 import { folioModeAtom } from "../../../atoms/folioModeAtom.ts";
+import { projectDirectoriesAtom } from "../../../atoms/projectDirectoriesAtom.ts";
 import FolioDocument from "./document/FolioDocument.tsx";
 import FolioFindBar from "./document/FolioFindBar.tsx";
 import FolioModeToolbar from "./document/FolioModeToolbar.tsx";
 import { useFolioFind } from "./document/useFolioFind.ts";
 import FolioSaveStatus from "./FolioSaveStatus.tsx";
+import FolioHeader from "./header/FolioHeader.tsx";
+import { directoryTrail } from "./header/folioPath.ts";
+import FolioPathButton from "./header/FolioPathButton.tsx";
 import FolioInspector, {
   type FolioInspectorTab,
 } from "./inspector/FolioInspector.tsx";
-import FolioInspectorRail from "./inspector/FolioInspectorRail.tsx";
 import { useFolioActions } from "./useFolioActions.ts";
 import { useFolioAutoSave } from "./useFolioAutoSave.ts";
 import { useFolioChangeTint } from "./useFolioChangeTint.ts";
@@ -38,17 +42,6 @@ export interface FolioWorkspaceContentProps {
    * Create-mode only: the directory the new folio lands in.
    */
   directoryId?: string;
-  /**
-   * The DOM node above the pane row that the MENUBAR portals into. Owned
-   * by `FolioWorkspaceShell` because the design puts that row above the tree
-   * as well as the document; see that file's comment for why a portal, and
-   * not a plain move, is what gets it there.
-   *
-   * There is no second slot anymore: the formatting toolbar it used to
-   * share this with was deleted with the editor realm that made those
-   * commands possible.
-   */
-  chromeSlot: HTMLElement | null;
   /**
    * The inspector's open/closed state and active tab, from
    * `FolioWorkspaceShell`, in the `/folios` layout ABOVE the page that
@@ -98,10 +91,9 @@ export interface FolioWorkspaceContentProps {
  * to reset all of it.
  *
  * Save, pin, duplicate, export, encrypt/remove-protection and delete are
- * all owned by `useFolioActions` now — this component renders the document
- * + inspector regions. The status line and Save button live in
- * `FolioMenubar`. The folio TREE pane (Task 9) is NOT one of these regions
- * it mounts in `FolioWorkspaceShell.tsx`, in the `/folios` layout, because
+ * all owned by `useFolioActions` now; this component renders the document
+ * column (its header, then the body) and the inspector. The folio TREE pane
+ * is NOT one of these regions: it mounts in `FolioWorkspaceShell.tsx`, in the `/folios` layout, because
  * its state must survive a folio-to-folio navigation and everything in this
  * component is deliberately torn down by one. Both `treeOpen` and
  * `inspectorOpen` come from the shell for that same reason; see
@@ -110,7 +102,9 @@ export interface FolioWorkspaceContentProps {
 const FolioWorkspaceContent = (
   props: FolioWorkspaceContentProps,
 ): ReactElement => {
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
+  const [directories] = useStore(projectDirectoriesAtom);
   const alepha = useAlepha();
 
   const draft = useFolioDraft(props.folio);
@@ -186,7 +180,7 @@ const FolioWorkspaceContent = (
   // than living in `FolioDocument` because `useFolioFind` below has to key
   // on `rendered`, not on the raw draft — see there.
   // The live CodeMirror view, handed up by `CodeMirrorEditor` on mount and
-  // nulled on unmount. The menubar's formatting actions and the selection
+  // nulled on unmount. The menu's formatting actions and the selection
   // popup both dispatch into it.
   const editorViewRef = useRef<EditorView | null>(null);
   // A table folio's grid registers its commands here (#E144).
@@ -258,8 +252,7 @@ const FolioWorkspaceContent = (
     format: {
       run: (id) => {
         const view = editorViewRef.current;
-        // Inert with no view — the menubar already disables these in View
-        // mode, so this is the belt to that braces.
+        // Inert with no view: the menu does not list these in View mode.
         if (!view) return;
         markdownCommands[id as MarkdownCommandId]?.(view);
       },
@@ -290,6 +283,9 @@ const FolioWorkspaceContent = (
     save: () => actions.handlers["folio.save"](),
   });
 
+  const directoryId = actions.directoryId ?? props.directoryId;
+  const trail = directoryTrail(directories, directoryId);
+
   return (
     <div className="bg-background flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       {/* `relative` is the containing block for the inspector's drawer
@@ -302,6 +298,45 @@ const FolioWorkspaceContent = (
             of it: an `absolute` element inside a scrolling box scrolls away
             with the text it is searching. */}
         <div className="relative flex min-w-0 flex-1 flex-col">
+          <FolioHeader
+            handlers={actions.handlers}
+            state={actions.actionState}
+            mode={mode}
+            saving={actions.saving}
+            dirty={draft.dirty}
+            treeOpen={props.treeOpen}
+            onToggleTree={props.onToggleTree}
+            inspectorOpen={props.inspectorOpen}
+            onToggleInspector={props.onToggleInspector}
+            actions={
+              activeFolio && (
+                <FolioSaveStatus
+                  dirty={draft.dirty}
+                  saving={actions.saving}
+                  lastWrite={activeFolio.metadata?.lastWrite}
+                  savedHere={
+                    draft.savedAt !== undefined &&
+                    draft.savedAt > activeFolio.updatedAt
+                  }
+                  onOpenHistory={openHistory}
+                />
+              )
+            }
+          >
+            <FolioPathButton
+              projectSlug={project?.slug ?? ""}
+              directories={
+                trail.length > 0 || !directoryId
+                  ? trail
+                  : (activeFolio?.metadata?.path ?? [])
+              }
+              title={
+                draft.values.title.trim() ||
+                tr("folios.editor.tree.untitled-folio")
+              }
+              shortId={props.folio?.shortId}
+            />
+          </FolioHeader>
           {/* The mode lives in a toolbar row above the document (#Q3653),
               where a lone pencil used to float over its corner. Outside the
               scroll container, so it stays put while the text scrolls. A
@@ -338,21 +373,6 @@ const FolioWorkspaceContent = (
                 directoryId={props.directoryId}
                 draft={draft}
                 actions={actions}
-                chromeSlot={props.chromeSlot}
-                status={
-                  activeFolio && (
-                    <FolioSaveStatus
-                      dirty={draft.dirty}
-                      saving={actions.saving}
-                      lastWrite={activeFolio.metadata?.lastWrite}
-                      savedHere={
-                        draft.savedAt !== undefined &&
-                        draft.savedAt > activeFolio.updatedAt
-                      }
-                      onOpenHistory={openHistory}
-                    />
-                  )
-                }
                 mode={mode}
                 element={element}
                 rendered={wikiLinks.rendered}
@@ -369,9 +389,6 @@ const FolioWorkspaceContent = (
 
           <FolioFindBar find={find} />
         </div>
-        {!props.inspectorOpen && (
-          <FolioInspectorRail onExpand={props.onToggleInspector} />
-        )}
         {props.inspectorOpen && (
           // Below 1280px the inspector floats over the document instead of
           // taking a third column — at that width three columns leave the

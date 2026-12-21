@@ -68,7 +68,7 @@ export interface FolioTableDocumentProps {
    */
   calendar?: boolean;
   /**
-   * Receives the commands the menubar's Insert ▸ Row, Insert ▸ Column and
+   * Receives the commands the menu's Insert ▸ Row, Insert ▸ Column and
    * Edit ▸ Find in folio run, `null` on unmount.
    */
   onCommands?: (commands: FolioTableCommands | null) => void;

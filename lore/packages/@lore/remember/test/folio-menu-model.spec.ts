@@ -14,13 +14,13 @@ const enDictionary = { ...coreEn, ...rememberEn };
 const frDictionary = { ...coreFr, ...rememberFr };
 
 describe("FOLIO_MENUS", () => {
-  it("declares the five menus in the designed order", () => {
+  it("declares its sections in the designed order", () => {
     expect(FOLIO_MENUS.map((m) => m.id)).toEqual([
       "folio",
       "edit",
       "insert",
       "view",
-      "history",
+      "manage",
     ]);
   });
 
@@ -29,19 +29,6 @@ describe("FOLIO_MENUS", () => {
       expect("separator" in menu.entries[0]).toBe(false);
       expect("separator" in menu.entries[menu.entries.length - 1]).toBe(false);
     }
-  });
-
-  it("offers nothing under History but Revisions", () => {
-    // Compare / Restore / Keep this version used to sit here, rendered
-    // enabled and bound to a no-op: three menu entries that opened and did
-    // nothing. Each acts on a SPECIFIC revision, a concept that exists only
-    // inside the History tab's own per-row UI, so there is no "the current
-    // one" a top-level entry could mean. They come back with that UI, not
-    // before - an enabled no-op is worse than an absence.
-    const history = FOLIO_MENUS.find((m) => m.id === "history");
-    expect(history?.entries.map((e) => ("id" in e ? e.id : "-"))).toEqual([
-      "history.revisions",
-    ]);
   });
 
   it("gives every item a unique action id", () => {
@@ -54,6 +41,7 @@ describe("i18n coverage", () => {
   it("has an EN string for every menu and item label key", () => {
     const en = enDictionary as Record<string, unknown>;
     for (const menu of FOLIO_MENUS) {
+      if (!menu.labelKey) continue;
       expect(en[menu.labelKey], menu.labelKey).toBeTruthy();
     }
     for (const item of folioMenuItems()) {
@@ -67,6 +55,7 @@ describe("i18n coverage", () => {
   it("has a FR string for every key EN has", () => {
     const fr = frDictionary as Record<string, unknown>;
     for (const menu of FOLIO_MENUS) {
+      if (!menu.labelKey) continue;
       expect(fr[menu.labelKey], menu.labelKey).toBeTruthy();
     }
     for (const item of folioMenuItems()) {
@@ -278,8 +267,9 @@ describe("comprehensive menu coverage", () => {
     expect(new Set(menuIds).size).toBe(menuIds.length);
   });
 
-  it("each menu has a labelKey that starts with folios.editor.menu", () => {
+  it("each submenu has a labelKey that starts with folios.editor.menu", () => {
     for (const menu of FOLIO_MENUS) {
+      if (!menu.labelKey) continue;
       expect(menu.labelKey).toMatch(/^folios\.editor\.menu\./);
     }
   });
@@ -375,7 +365,7 @@ describe("comprehensive menu coverage", () => {
   });
 });
 
-describe("folioMenubarModel - the diagram starter (#1261)", () => {
+describe("folioMenuModel - the diagram starter (#1261)", () => {
   const saved = {
     locked: false,
     isNew: false,

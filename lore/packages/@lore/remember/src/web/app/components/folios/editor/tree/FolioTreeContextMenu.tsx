@@ -5,11 +5,12 @@ import {
   useClipboard,
 } from "@alepha/ui";
 import { formatReference, PublicUrl } from "@lore/core/web";
-import { useClient, useInject } from "alepha/react";
+import { useClient, useInject, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { type RouterPath, useRouter } from "alepha/react/router";
 import {
   Copy,
+  CopyPlus,
   ExternalLink,
   FilePlus,
   FolderPlus,
@@ -28,6 +29,8 @@ import {
 import type { ReactElement } from "react";
 
 import type { FolioController } from "../../../../../../api/controllers/FolioController.ts";
+import { projectDirectoriesAtom } from "../../../../atoms/projectDirectoriesAtom.ts";
+import { directoryTrail, folioPath } from "../header/folioPath.ts";
 import type { FolioTreeNode } from "./folioTree.ts";
 import FolioTreeRefreshMenuItem from "./FolioTreeRefreshMenuItem.tsx";
 import type { FolioTreeCommands } from "./useFolioTreeModel.ts";
@@ -103,7 +106,7 @@ export interface FolioTreeContextMenuProps {
  * reintroduces exactly the frozen-prop reasoning that file exists to
  * prevent, in the most security-critical file in the app. Withholding the
  * item costs nothing, because the folio is open: its own Folio menu
- * (`folioMenubarModel`) carries Encrypt, so the affordance is on screen
+ * (`folioMenuModel`) carries Encrypt, so the affordance is on screen
  * already.
  */
 const FolioTreeContextMenu = (
@@ -142,6 +145,24 @@ const FolioTreeContextMenu = (
     void writeClipboard(`[[${formatReference("folio", node.data.shortId)}]]`);
   };
 
+  const [directories] = useStore(projectDirectoriesAtom);
+  const handleCopyPath = (): void => {
+    const trail = directoryTrail(
+      directories,
+      isDirectory ? node.id : node.parentId,
+    );
+    const path = folioPath(
+      props.projectSlug,
+      trail,
+      isDirectory ? undefined : node.name,
+    );
+    void writeClipboard(
+      isDirectory
+        ? path
+        : `${path} (${formatReference("folio", node.data.shortId)})`,
+    );
+  };
+
   const canWrite = useClient<FolioController>().create.can();
 
   return (
@@ -159,6 +180,10 @@ const FolioTreeContextMenu = (
           refreshing a directory IS refreshing the tree: no per-directory
           fetch exists, nor needs to. */}
       {isDirectory && <FolioTreeRefreshMenuItem commands={props.commands} />}
+      <ContextMenuItem onClick={handleCopyPath}>
+        <Copy className="size-4" />
+        {tr("folios.path.copy")}
+      </ContextMenuItem>
       {/* ⚠️ Every item below this line writes. A rank without `folio:write`
           gets the two read items and nothing else - a menu of affordances that
           all fail is worse than a short menu. Off the ACTION, so no permission
@@ -212,7 +237,7 @@ const FolioTreeContextMenu = (
           </ContextMenuItem>
           {!node.data.file && (
             <ContextMenuItem onClick={() => props.commands.duplicate(node)}>
-              <Copy className="size-4" />
+              <CopyPlus className="size-4" />
               {tr("folio.action.duplicate")}
             </ContextMenuItem>
           )}

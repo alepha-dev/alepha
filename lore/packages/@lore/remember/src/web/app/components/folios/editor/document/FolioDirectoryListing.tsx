@@ -1,4 +1,4 @@
-import { Button } from "@alepha/ui";
+import { Button, CopyButton } from "@alepha/ui";
 import { DateTimeProvider } from "alepha/datetime";
 import { useInject, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -12,12 +12,13 @@ import {
   FolderPlus,
   Pin,
 } from "lucide-react";
-import { type ReactElement, useMemo, useState } from "react";
+import { type ReactElement, type ReactNode, useMemo, useState } from "react";
 
 import { projectDirectoriesAtom } from "../../../../atoms/projectDirectoriesAtom.ts";
 import { userFoliosAtom } from "../../../../atoms/userFoliosAtom.ts";
 import FolioIcon from "../../FolioIcon.tsx";
 import { folioIconKind } from "../../folioIconKind.ts";
+import { directoryTrail, folioPath } from "../header/folioPath.ts";
 import FolioTreeDirectoryIcon from "../tree/FolioTreeDirectoryIcon.tsx";
 
 export interface FolioDirectoryListingProps {
@@ -27,6 +28,10 @@ export interface FolioDirectoryListingProps {
    * longer exists, lists the project root.
    */
   directoryShortId?: number;
+  /**
+   * The workspace's header, around the breadcrumb and the listing's actions.
+   */
+  header: (children: ReactNode, actions: ReactNode) => ReactNode;
   /**
    * Absent when the reader cannot create. Called with the listed directory's
    * id, `undefined` at the root.
@@ -66,20 +71,10 @@ const FolioDirectoryListing = (
   const current = directories.find((d) => d.shortId === props.directoryShortId);
   const currentId = current?.id;
 
-  // Root first, current last. The `seen` guard stops a parent cycle, which
-  // the tree breaks the same way, from looping here.
-  const trail = useMemo(() => {
-    const byId = new Map(directories.map((d) => [d.id, d]));
-    const out: typeof directories = [];
-    const seen = new Set<string>();
-    let at = current;
-    while (at && !seen.has(at.id)) {
-      seen.add(at.id);
-      out.unshift(at);
-      at = at.parentId ? byId.get(at.parentId) : undefined;
-    }
-    return out;
-  }, [directories, current]);
+  const trail = useMemo(
+    () => directoryTrail(directories, currentId),
+    [directories, currentId],
+  );
 
   const childDirectories = useMemo(
     () =>
@@ -128,6 +123,7 @@ const FolioDirectoryListing = (
     );
 
   const SortIcon = sort.desc ? ArrowDown : ArrowUp;
+  const path = folioPath(props.projectSlug, trail);
   const parent = trail.length > 1 ? trail[trail.length - 2] : undefined;
   const empty = childDirectories.length === 0 && childFolios.length === 0;
   const rowClass =
@@ -138,64 +134,77 @@ const FolioDirectoryListing = (
       data-slot="folio-directory-listing"
       className="flex h-full min-h-0 flex-col"
     >
-      <div className="flex flex-none flex-wrap items-center justify-between gap-2 px-4 py-3">
-        <nav
-          aria-label={tr("folios.editor.listing.path")}
-          className="flex min-w-0 items-center gap-1 text-sm"
-        >
-          {current ? (
-            <Link
-              href={directoryHref()}
-              className="text-muted-foreground hover:text-foreground shrink-0"
-            >
-              {tr("folios.editor.tree.title")}
-            </Link>
-          ) : (
-            <span className="font-medium">
-              {tr("folios.editor.tree.title")}
-            </span>
-          )}
-          {trail.map((d, i) => (
-            <span key={d.id} className="flex min-w-0 items-center gap-1">
-              <ChevronRight className="text-muted-foreground size-3.5 shrink-0" />
-              {i === trail.length - 1 ? (
-                <span className="truncate font-medium" aria-current="page">
-                  {d.name}
-                </span>
-              ) : (
-                <Link
-                  href={directoryHref(d.shortId)}
-                  className="text-muted-foreground hover:text-foreground truncate"
-                >
-                  {d.name}
-                </Link>
-              )}
-            </span>
-          ))}
-        </nav>
-        <div className="flex flex-none gap-2">
+      {props.header(
+        <>
+          <nav
+            aria-label={tr("folios.editor.listing.path")}
+            className="flex min-w-0 items-center gap-1 px-1.5 text-[13px]"
+          >
+            {current ? (
+              <Link
+                href={directoryHref()}
+                className="text-muted-foreground hover:text-foreground shrink-0"
+              >
+                {tr("folios.editor.tree.title")}
+              </Link>
+            ) : (
+              <span className="font-medium">
+                {tr("folios.editor.tree.title")}
+              </span>
+            )}
+            {trail.map((d, i) => (
+              <span key={d.id} className="flex min-w-0 items-center gap-1">
+                <ChevronRight className="text-muted-foreground size-3.5 shrink-0" />
+                {i === trail.length - 1 ? (
+                  <span className="truncate font-medium" aria-current="page">
+                    {d.name}
+                  </span>
+                ) : (
+                  <Link
+                    href={directoryHref(d.shortId)}
+                    className="text-muted-foreground hover:text-foreground truncate"
+                  >
+                    {d.name}
+                  </Link>
+                )}
+              </span>
+            ))}
+          </nav>
+          <CopyButton
+            value={path}
+            aria-label={tr("folios.path.copy")}
+            title={tr("folios.path.copy")}
+          />
+        </>,
+        <>
           {props.onCreateDirectory && (
             <Button
-              variant="outlined"
+              variant="minimal"
               size="sm"
+              aria-label={tr("folios.editor.tree.new-directory")}
               onClick={() => props.onCreateDirectory?.(currentId)}
             >
               <FolderPlus className="size-4" />
-              {tr("folios.editor.tree.new-directory")}
+              <span className="hidden sm:inline">
+                {tr("folios.editor.tree.new-directory")}
+              </span>
             </Button>
           )}
           {props.onCreateFolio && (
             <Button
-              variant="outlined"
+              variant="minimal"
               size="sm"
+              aria-label={tr("folios.editor.tree.new-folio")}
               onClick={() => props.onCreateFolio?.(currentId)}
             >
               <FilePlus className="size-4" />
-              {tr("folios.editor.tree.new-folio")}
+              <span className="hidden sm:inline">
+                {tr("folios.editor.tree.new-folio")}
+              </span>
             </Button>
           )}
-        </div>
-      </div>
+        </>,
+      )}
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div

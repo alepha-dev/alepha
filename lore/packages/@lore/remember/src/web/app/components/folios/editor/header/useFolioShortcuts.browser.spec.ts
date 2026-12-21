@@ -6,7 +6,7 @@ import {
   type FolioActionId,
   type FolioActionState,
   folioMenuItems,
-} from "./folioMenubarModel.ts";
+} from "./folioMenuModel.ts";
 import { useFolioShortcuts } from "./useFolioShortcuts.ts";
 
 /**

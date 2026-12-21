@@ -29,7 +29,7 @@ export interface FolioWorkspaceProps {
  * `FolioCreatePage`.
  *
  * Everything that must outlive a folio switch (the tree, the pane state,
- * the inspector's active tab, the menubar slot) is NOT here: it is
+ * the inspector's active tab) is NOT here: it is
  * `FolioWorkspaceShell`, mounted by `FoliosLayout`, and this component
  * reads it through `FolioWorkspaceShellContext`. See the shell's doc.
  *
@@ -53,7 +53,6 @@ const FolioWorkspace = (props: FolioWorkspaceProps): ReactElement => {
     <FolioWorkspaceContent
       folio={props.folio}
       directoryId={props.directoryId}
-      chromeSlot={shell.chromeSlot}
       inspectorOpen={shell.panes.inspectorOpen}
       inspectorDrawer={shell.panes.inspectorDrawer}
       onToggleInspector={shell.panes.toggleInspector}

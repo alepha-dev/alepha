@@ -16,7 +16,6 @@ import {
 } from "./FolioWorkspaceShellContext.ts";
 import type { FolioInspectorTab } from "./inspector/FolioInspector.tsx";
 import FolioTree, { type FolioTreeActions } from "./tree/FolioTree.tsx";
-import FolioTreeRail from "./tree/FolioTreeRail.tsx";
 import {
   TREE_DEFAULT_WIDTH,
   TREE_MAX_WIDTH,
@@ -37,8 +36,7 @@ export interface FolioWorkspaceShellProps {
 }
 
 /**
- * The folio workspace's frame: the menubar row, the folio tree and its rail,
- * and the pane state the document side reads (tree and inspector open,
+ * The folio workspace's frame: the folio tree and the pane state the document side reads (tree and inspector open,
  * focus mode, the inspector's active tab).
  *
  * ## ⚠️ It lives in the `/folios` LAYOUT, and that is the whole design
@@ -52,8 +50,7 @@ export interface FolioWorkspaceShellProps {
  *   seed (collapse also survives leaving `/folios`, through
  *   `folioTreeCollapsedAtom`);
  * - the inspector's active tab, and focus mode, which is a plain `useState`
- *   in `useFolioPanes`;
- * - the menubar slot the document portals into.
+ *   in `useFolioPanes`.
  *
  * Before #Q2349 this state sat in the page and survived only because the
  * router did not remount on a param change, while `/folios` to a folio and
@@ -78,7 +75,6 @@ const FolioWorkspaceShell = (props: FolioWorkspaceShellProps): ReactElement => {
   const panes = useFolioPanes();
   const [inspectorTab, setInspectorTab] =
     useState<FolioInspectorTab>("outline");
-  const [chromeSlot, setChromeSlot] = useState<HTMLElement | null>(null);
   // Published by `FolioTree` once its model exists. `undefined` for the one
   // frame before that effect runs, and whenever the project has not loaded.
   const [treeActions, setTreeActions] = useState<FolioTreeActions>();
@@ -90,7 +86,7 @@ const FolioWorkspaceShell = (props: FolioWorkspaceShellProps): ReactElement => {
   // already holds the directory list the shortId resolves against, so a
   // loader round-trip would buy nothing, and this way the parameter also
   // works on a navigation that does not re-run the loader.
-  useRouterState();
+  const routerState = useRouterState();
   const dirParam = Number.parseInt(String(router.query.dir ?? ""), 10);
   const revealDirectoryShortId = Number.isFinite(dirParam)
     ? dirParam
@@ -104,8 +100,8 @@ const FolioWorkspaceShell = (props: FolioWorkspaceShellProps): ReactElement => {
   }, []);
 
   const shell = useMemo<FolioWorkspaceShellValue>(
-    () => ({ chromeSlot, panes, inspectorTab, setInspectorTab, treeActions }),
-    [chromeSlot, panes, inspectorTab, treeActions],
+    () => ({ panes, inspectorTab, setInspectorTab, treeActions }),
+    [panes, inspectorTab, treeActions],
   );
 
   // Three states, not two: hidden, a column (a `relative` wrapper, so the
@@ -128,22 +124,7 @@ const FolioWorkspaceShell = (props: FolioWorkspaceShellProps): ReactElement => {
           viewport. `min-w-0` then lets it shrink below its content's
           intrinsic width instead of overflowing. */}
       <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-        {/* The MENUBAR row lands HERE, portalled up from the document side,
-            because the design puts it above all three panes while the
-            component that owns its state lives in the document column.
-
-            A callback ref (via `useState`) rather than `useRef` so the
-            document re-renders once the node exists and the portal has a
-            target on the first paint after mount. */}
-        <div ref={setChromeSlot} className="flex flex-none flex-col" />
         <div className="relative flex min-h-0 flex-1">
-          {/* ⚠️ Only where the tree would otherwise be a COLUMN. Below
-              `TREE_DRAWER_BELOW` the pane is an overlay that defaults closed,
-              so a rail there would put a permanent strip on every narrow
-              viewport for a pane nobody collapsed. */}
-          {!panes.treeOpen && !panes.treeDrawer && (
-            <FolioTreeRail onExpand={panes.toggleTree} />
-          )}
           {project && (
             <div className={treeClassName}>
               <FolioTree
@@ -151,6 +132,10 @@ const FolioWorkspaceShell = (props: FolioWorkspaceShellProps): ReactElement => {
                 projectSlug={project.slug}
                 currentFolioId={props.currentFolioId}
                 revealDirectoryShortId={revealDirectoryShortId}
+                atHome={
+                  routerState.name === "projectFolios" &&
+                  revealDirectoryShortId === undefined
+                }
                 width={panes.treeWidth}
                 onCollapse={panes.toggleTree}
                 onActions={setTreeActions}

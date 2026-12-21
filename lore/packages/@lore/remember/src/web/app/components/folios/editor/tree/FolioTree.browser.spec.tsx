@@ -274,11 +274,12 @@ describe("FolioTree", () => {
     });
 
     await waitFor(() =>
-      expect(view.container.querySelector("input")).not.toBeNull(),
+      expect(view.container.querySelector("[role=tree] input")).not.toBeNull(),
     );
     // And it is focused with its text selected, which is what the a11y fix
     // that removed `autoFocus` had to put back by hand.
-    const input = view.container.querySelector("input")!;
+    const input =
+      view.container.querySelector<HTMLInputElement>("[role=tree] input")!;
     expect(document.activeElement).toBe(input);
     expect(input.selectionStart).toBe(0);
     expect(input.selectionEnd).toBe(input.value.length);
@@ -498,26 +499,112 @@ describe("FolioTree", () => {
     invariant cannot be overridden by the person using it, which is the bug.
   */
   /**
-   * The header strip holds only the actions, centred (#Q3656): the FOLIOS
-   * label pushed them to the right. The tree keeps its accessible name.
+   * The header (#Q5963): hide, filter, one New. No title (#Q3656); the tree
+   * keeps its accessible name.
    */
-  it("draws no title in the header, puts collapse first and the actions last, and keeps the tree's label", async () => {
+  it("holds hide, the filter and one New menu", async () => {
     await mount();
 
-    const refresh = screen.getByLabelText("Refresh the tree");
-    const strip = refresh.parentElement!;
-    // Collapse at the left edge, the rest after a spacer (#Q3693).
-    const labels = [...strip.querySelectorAll("button")].map((button) =>
-      button.getAttribute("aria-label"),
-    );
-    expect(labels[0]).toBe("Collapse the tree");
-    expect(labels.slice(1)).toEqual([
-      "Refresh the tree",
-      "New folio",
-      "New directory",
-    ]);
-    expect(strip.textContent).not.toContain("Folios");
+    const strip = screen.getByLabelText("Collapse the tree").parentElement!;
+    expect(
+      [...strip.querySelectorAll("button, input")].map((el) =>
+        el.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Collapse the tree", "Filter", "New"]);
     expect(screen.getByRole("tree", { name: "Folios" })).not.toBeNull();
+
+    await click(screen.getByLabelText("New"));
+    await screen.findByRole("menuitem", { name: "Text" });
+    expect(
+      screen.getAllByRole("menuitem").map((item) => item.textContent),
+    ).toEqual([
+      "Text",
+      "Table",
+      "Calendar",
+      "Upload files",
+      "Import CSV…",
+      "Directory",
+    ]);
+  });
+
+  it("leads with the graph, selected on /folios itself", async () => {
+    await mount({ atHome: true });
+    const graph = screen.getByRole("link", { name: "Graph" });
+    expect(graph.getAttribute("href")).toBe("/alepha/folios");
+    expect(graph.getAttribute("aria-current")).toBe("page");
+  });
+
+  describe("the filter", () => {
+    const type = async (value: string) => {
+      await act(async () => {
+        fireEvent.change(screen.getByLabelText("Filter"), {
+          target: { value },
+        });
+      });
+    };
+
+    it("keeps what matches under its directory, and gives the tree back", async () => {
+      await mount();
+
+      await type("inside");
+      expect(screen.getByText("Inside A")).not.toBeNull();
+      expect(screen.getByText("Framework")).not.toBeNull();
+      expect(screen.queryByText("Lore")).toBeNull();
+      expect(screen.queryByText("At the root")).toBeNull();
+
+      await type("");
+      expect(screen.queryByText("Inside A")).toBeNull();
+      expect(screen.getByText("At the root")).not.toBeNull();
+    });
+
+    it("keeps all a matching directory holds", async () => {
+      await mount();
+      await type("FRAMEW");
+      expect(screen.getByText("Inside A")).not.toBeNull();
+    });
+
+    it("says so when nothing matches", async () => {
+      await mount();
+      await type("nothing like it");
+      expect(screen.getByText("No folio matches.")).not.toBeNull();
+    });
+
+    it("clears for what is created, which it would hide", async () => {
+      await mount();
+      await type("inside");
+      await click(screen.getByLabelText("New"));
+      await click(await screen.findByRole("menuitem", { name: "Text" }));
+      expect((screen.getByLabelText("Filter") as HTMLInputElement).value).toBe(
+        "",
+      );
+    });
+  });
+
+  describe("copying a path", () => {
+    const copyFrom = async (name: string): Promise<string> => {
+      const written: string[] = [];
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: async (text: string) => void written.push(text) },
+      });
+      await act(async () => {
+        fireEvent.contextMenu(rowFor(name));
+      });
+      await click(await screen.findByText("Copy the path for an agent"));
+      return written[0];
+    };
+
+    it("copies a directory's", async () => {
+      await mount();
+      expect(await copyFrom("Framework")).toBe("alepha/Framework");
+    });
+
+    it("copies a folio's, with its number", async () => {
+      await mount({ currentFolioId: "33333333-3333-4333-8333-333333333333" });
+      expect(await copyFrom("Inside A")).toBe(
+        "alepha/Framework/Inside A (#F3)",
+      );
+    });
   });
 
   /**
@@ -628,42 +715,10 @@ describe("FolioTree", () => {
     });
   });
 
-  describe("the refresh button", () => {
-    const INSIDE_A = "33333333-3333-4333-8333-333333333333";
-
-    it("is offered to a reader who may not write", async () => {
-      await mount({}, true);
-
-      expect(screen.getByLabelText("Refresh the tree")).not.toBeNull();
-      expect(screen.queryByLabelText("New folio")).toBeNull();
-    });
-
-    it("refetches the tree, keeping the open directory and the selection", async () => {
-      await mount({ currentFolioId: INSIDE_A });
-      replies.tree = [
-        folioOf(INSIDE_A, "Inside A", DIR_A),
-        folioOf("66666666-6666-4666-8666-666666666666", "Filed by an agent"),
-      ];
-      replies.listAllDirectories = [
-        { id: DIR_A, shortId: 1, name: "Framework" },
-        { id: DIR_B, shortId: 2, name: "Lore" },
-      ];
-
-      await click(screen.getByLabelText("Refresh the tree"));
-
-      await screen.findByText("Filed by an agent");
-      expect(calls.map((c) => c.name)).toEqual(
-        expect.arrayContaining(["tree", "listAllDirectories"]),
-      );
-      // Framework stays open, and the open folio's row stays selected.
-      expect(rowFor("Inside A").getAttribute("aria-selected")).toBe("true");
-    });
-  });
-
   /**
-   * #Q3120: the header's refresh is easy to miss with the pointer on a
-   * directory deep in the list, so both context menus carry it too. The tree
-   * is one request, so the item refreshes the whole tree from either menu.
+   * The tree reads itself again when a folio changes (#Q5959); the item is
+   * for a reader who doubts it. The tree is one request, so it refreshes the
+   * whole tree from either menu.
    */
   describe("Refresh in the context menus", () => {
     const AGENT_FOLIO = "66666666-6666-4666-8666-666666666666";
@@ -714,7 +769,7 @@ describe("FolioTree", () => {
     });
 
     it("is offered on a directory to a reader who may not write", async () => {
-      // A read, like the header's button: it sits above the write line.
+      // A read: it sits above the write line.
       await mount({}, true);
 
       await act(async () => {
@@ -738,16 +793,15 @@ describe("FolioTree", () => {
 
     it("is disabled while a refresh is in flight", async () => {
       await mount();
-      // Never settles, so the refresh the header starts stays in flight.
+      // Never settles, so the first refresh stays in flight.
       replies.tree = new Promise(() => {});
 
-      await click(screen.getByLabelText("Refresh the tree"));
-      // The header's own button says the refresh is in flight.
+      await act(async () => {
+        fireEvent.contextMenu(rowFor("Framework"));
+      });
+      await click(await screen.findByText("Refresh the tree"));
       await waitFor(() =>
-        expect(
-          (screen.getByLabelText("Refresh the tree") as HTMLButtonElement)
-            .disabled,
-        ).toBe(true),
+        expect(screen.queryByText("Refresh the tree")).toBeNull(),
       );
       await act(async () => {
         fireEvent.contextMenu(rowFor("Framework"));

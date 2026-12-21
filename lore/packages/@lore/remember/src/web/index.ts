@@ -65,7 +65,7 @@ export {
   folioMenuItems,
   folioShortcutBindings,
   isFolioActionEnabled,
-} from "./app/components/folios/editor/menubar/folioMenubarModel.ts";
+} from "./app/components/folios/editor/header/folioMenuModel.ts";
 export {
   buildFolioTree,
   findFolioNode,

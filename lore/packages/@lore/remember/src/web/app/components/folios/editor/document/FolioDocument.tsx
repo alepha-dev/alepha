@@ -9,15 +9,13 @@ import {
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { lazy, type ReactElement, Suspense, useMemo } from "react";
-import { createPortal } from "react-dom";
 
 import type { FolioResource as Folio } from "../../../../../../api/schemas/folioResourceSchema.ts";
 import { isRowsFolio } from "../../../../../../api/schemas/folioTypeSchema.ts";
 import { currentFolioAttachmentsAtom } from "../../../../atoms/currentFolioAttachmentsAtom.ts";
 import { folioTextSizeAtom } from "../../../../atoms/folioTextSizeAtom.ts";
 import FolioPassphraseDialog from "../../FolioPassphraseDialog.tsx";
-import FolioMenubar from "../menubar/FolioMenubar.tsx";
-import { useFolioShortcuts } from "../menubar/useFolioShortcuts.ts";
+import { useFolioShortcuts } from "../header/useFolioShortcuts.ts";
 import type { UseFolioActionsResult } from "../useFolioActions.ts";
 import type { FolioDraft } from "../useFolioDraft.ts";
 import FolioFileDocument from "./FolioFileDocument.tsx";
@@ -62,23 +60,6 @@ export interface FolioDocumentProps {
   directoryId?: string;
   draft: FolioDraft;
   actions: UseFolioActionsResult;
-  /**
-   * Where the menubar row renders: a slot above all three panes, owned by
-   * `FolioWorkspaceShell`.
-   *
-   * It is a portal target purely for LAYOUT now. It used to be a necessity:
-   * the menubar had to be created inside MDXEditor's realm, the only place
-   * its formatting commands could be published from, so it was rendered
-   * through `renderToolbar` and portalled back up to where the design
-   * wanted it. With the formatting commands gone there is no realm and no
-   * second `toolbarSlot` — the row is plain React that happens to render
-   * somewhere else in the DOM.
-   */
-  chromeSlot: HTMLElement | null;
-  /**
-   * The save status, for a folio that exists.
-   */
-  status?: ReactElement;
   /**
    * Which face the body shows. Owned by `FolioWorkspaceContent` because
    * `useFolioActions` needs a toggle for `view.mode` (⌘E) and that is where
@@ -125,33 +106,16 @@ export interface FolioDocumentProps {
  * `MarkdownEditor` (rendered or raw, per `props.mode`) or, for a
  * protected-and-still-locked folio, `FolioLockedPanel` in its place.
  *
- * There is no chrome row above the body anymore. `FolioMetaBar` — the
- * directory chip, the tag chips, and `#id · N words · N revisions` — was
- * deleted with the tag feature (feedback #62): the directory is already
- * shown by the tree, and the three counters were reporting numbers nobody
- * acts on. Moving a folio survives that deletion because `folio.move` is a
- * menubar action, which is where it was always reachable from anyway. The
- * one control the row did carry, the view/edit toggle, now floats over the
- * top-right of the pane — mounted in `FolioWorkspaceContent` so it does not
- * scroll away with the document.
+ * `useFolioShortcuts` is called HERE and not by the header: this component
+ * never unmounts while a folio is open, so every `availableWhenLocked`
+ * action keeps its key on a locked folio.
  *
- * Also owns the menubar chrome and the keyboard shortcuts that drive it.
- * `useFolioShortcuts` is called HERE, not inside `FolioMenubar`,
- * deliberately: this component never unmounts while a folio is open (only
- * the `MarkdownEditor`/`FolioLockedPanel` ternary below swaps), so binding
- * shortcuts here — once — keeps every `availableWhenLocked` action (the
- * pane toggles, ⌘\, ⌘F, …) reachable by keyboard the whole time, including
- * while `FolioMenubar` itself isn't mounted (locked).
- *
- * The mode is threaded into `useFolioShortcuts` AND into `FolioMenubar`,
- * because two bindings belong to the editor while it holds the caret.
- * ⌘F means the same thing either way and only changes implementation —
- * this hook claims it for the find bar in View mode and stands aside for
- * `@codemirror/search` in Edit, since a walk of the rendered pane's text
- * nodes cannot see CodeMirror's virtualized viewport. ⌘D means two
- * different things: duplicate-folio here, duplicate-line in the editor,
- * which is why the menubar also stops showing its glyph in Edit mode.
- * See `EDITOR_OWNED_BINDINGS` in `folioMenubarModel.ts`.
+ * The mode is threaded into it because two bindings belong to the editor
+ * while it holds the caret. ⌘F means the same thing either way and only
+ * changes implementation: the find bar walks the rendered pane's text nodes,
+ * `@codemirror/search` sees past the editor's virtualized viewport. ⌘D
+ * duplicates the folio here and the line there. See
+ * `EDITOR_OWNED_BINDINGS` in `folioMenuModel.ts`.
  */
 const FolioDocument = (props: FolioDocumentProps): ReactElement => {
   const { tr } = useI18n();
@@ -194,8 +158,7 @@ const FolioDocument = (props: FolioDocumentProps): ReactElement => {
     // `data-text-size` is the reading size, and it goes HERE rather than on
     // either face: `main.css` resolves it to `--folio-text-size`, which the
     // one rule under this slot applies to the rendered body and the editor
-    // together. The menubar writes the same atom without either component
-    // knowing about the other.
+    // together. The header's menu writes the same atom.
     <div
       data-slot="folio-document"
       data-text-size={textSize.level}
@@ -205,26 +168,6 @@ const FolioDocument = (props: FolioDocumentProps): ReactElement => {
           : "flex flex-col gap-0"
       }
     >
-      {/* A LAYOUT portal, nothing more. The menubar used to be created
-          inside MDXEditor's realm and portalled up here, which forced a
-          `loadingChrome` stand-in for the second before the editor chunk
-          landed — the row was simply absent until then, and popped in. It
-          is plain React now, so it renders on the first paint like
-          everything else. */}
-      {props.chromeSlot &&
-        createPortal(
-          <FolioMenubar
-            handlers={props.actions.handlers}
-            state={props.actions.actionState}
-            saving={props.actions.saving}
-            dirty={props.draft.dirty}
-            mode={props.mode}
-            folioId={props.folio?.id}
-            status={props.status}
-          />,
-          props.chromeSlot,
-        )}
-
       {/* BODY — the only part still held to the 812px prose measure. This
           wrapper used to live in `FolioWorkspaceContent` and enclose the
           header and the rule as well, which is what kept all three the same
@@ -280,7 +223,7 @@ const FolioDocument = (props: FolioDocumentProps): ReactElement => {
                 onChange={(v) => props.draft.form.input.content.set(v)}
                 placeholder={tr("folios.content-placeholder")}
                 imageUpload={props.imageUpload}
-                // CONTROLLED: the menubar and ⌘E own the mode here, so the
+                // CONTROLLED: the toolbar and ⌘E own the mode here, so the
                 // editor must not render its own toggle or hold its own state.
                 mode={props.mode}
                 onViewReady={props.onEditorViewReady}

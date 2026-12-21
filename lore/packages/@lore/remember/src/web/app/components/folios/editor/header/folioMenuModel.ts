@@ -1,5 +1,5 @@
 /**
- * Every action the folio workspace menubar, toolbar and keyboard can
+ * Every action the folio workspace's header, menu and keyboard can
  * trigger. One flat union so a handler map is exhaustive-checkable.
  */
 import type { MarkdownEditorMode } from "@lore/core/web";
@@ -77,15 +77,16 @@ export interface FolioMenuItem {
    */
   availableWhenLocked?: boolean;
   /**
-   * Stays usable at `/folios` with no folio open at all. Only creating
-   * something and moving the panes around qualify — there is no document,
-   * so there is nothing to save, format, export or version.
-   *
-   * The menubar still renders every other item, disabled: the menus must
-   * keep their shape between the empty and open states, or the surface
-   * appears to change identity when you open a folio.
+   * Stays usable at `/folios` with no folio open at all: creating
+   * something, moving the panes around, the deleted folios.
    */
   availableWithoutFolio?: boolean;
+  /**
+   * Has a control of its own on screen (the tree's header, the folio's, the
+   * save status), so the menu does not list it again. Its shortcut stays
+   * bound.
+   */
+  button?: boolean;
 }
 
 /**
@@ -114,35 +115,39 @@ export type FolioMenuEntry =
 
 export interface FolioMenu {
   id: string;
-  labelKey: string;
+  /**
+   * Set for a submenu; a section without one is drawn in the menu itself.
+   */
+  labelKey?: string;
   entries: FolioMenuEntry[];
 }
 
-const sep = { separator: true } as const;
+const sep: FolioMenuEntry = { separator: true };
 
 /**
- * The five menus, in the order the design lays them out. This is the
- * single source of truth: `FolioMenubar` renders it, `useFolioShortcuts`
- * binds from it, so a label and its shortcut cannot drift apart.
+ * The header's one menu (#Q5963), section by section: what the menubar's
+ * Folio, Edit, Insert, View and History held. This is the single source of
+ * truth: `FolioMoreMenu` renders it and `useFolioShortcuts` binds from it,
+ * so a label and its shortcut cannot drift apart.
  */
 export const FOLIO_MENUS: FolioMenu[] = [
   {
     id: "folio",
-    labelKey: "folios.editor.menu.folio",
     entries: [
       {
         id: "folio.new",
         labelKey: "folios.editor.action.new",
         availableWhenLocked: true,
         availableWithoutFolio: true,
+        button: true,
       },
       {
         id: "folio.newDirectory",
         labelKey: "folios.editor.action.new-directory",
         availableWhenLocked: true,
         availableWithoutFolio: true,
+        button: true,
       },
-      sep,
       // Every edit saves itself, so ⌘S keeps the version instead (#Q5960).
       {
         id: "folio.keep",
@@ -150,6 +155,12 @@ export const FOLIO_MENUS: FolioMenu[] = [
         alternateLabelKey: "folios.editor.action.save",
         shortcut: "⌘S",
         binding: "mod+s",
+      },
+      {
+        id: "folio.pin",
+        labelKey: "folios.editor.action.pin",
+        alternateLabelKey: "folios.editor.action.unpin",
+        availableWhenLocked: true,
       },
       {
         id: "folio.duplicate",
@@ -162,13 +173,6 @@ export const FOLIO_MENUS: FolioMenu[] = [
         labelKey: "folios.editor.action.move",
         availableWhenLocked: true,
       },
-      {
-        id: "folio.pin",
-        labelKey: "folios.editor.action.pin",
-        alternateLabelKey: "folios.editor.action.unpin",
-        availableWhenLocked: true,
-      },
-      sep,
       // The summary agents read (#Q3704), in every project.
       {
         id: "folio.editSummary",
@@ -184,25 +188,11 @@ export const FOLIO_MENUS: FolioMenu[] = [
         labelKey: "folios.editor.action.add-to-dashboard",
       },
       {
-        id: "folio.encrypt",
-        labelKey: "folios.editor.action.encrypt",
-        alternateLabelKey: "folios.editor.action.remove-protection",
-      },
-      sep,
-      // The project's deleted folios, restorable for 30 days (#Q3698), where
-      // the Trash directory used to be. A read: any reader opens it, and the
-      // dialog offers Restore and Delete permanently to a writer only.
-      {
-        id: "folio.recentlyDeleted",
-        labelKey: "folios.editor.action.recently-deleted",
-        availableWhenLocked: true,
-        availableWithoutFolio: true,
-      },
-      {
-        id: "folio.delete",
-        labelKey: "folios.editor.action.delete",
-        danger: true,
-        availableWhenLocked: true,
+        id: "history.revisions",
+        labelKey: "folios.editor.action.revisions",
+        shortcut: "⌘Y",
+        binding: "mod+y",
+        button: true,
       },
     ],
   },
@@ -232,22 +222,14 @@ export const FOLIO_MENUS: FolioMenu[] = [
         labelKey: "folios.editor.action.spoiler",
         syntaxHint: "||",
       },
-      sep,
-      {
-        id: "edit.find",
-        labelKey: "folios.editor.action.find",
-        shortcut: "\u2318F",
-        binding: "mod+f",
-        availableWhenLocked: true,
-      },
     ],
   },
   {
     id: "insert",
     labelKey: "folios.editor.menu.insert",
     entries: [
-      // A table folio's own (#E144): disabled on a text folio, as the
-      // Markdown entries below are on a table.
+      // A table folio's own (#E144): not listed on a text folio, as the
+      // Markdown entries below are not on a table.
       { id: "insert.row", labelKey: "folios.editor.action.row" },
       { id: "insert.column", labelKey: "folios.editor.action.column" },
       sep,
@@ -303,15 +285,20 @@ export const FOLIO_MENUS: FolioMenu[] = [
   },
   {
     id: "view",
-    labelKey: "folios.editor.menu.view",
     entries: [
+      {
+        id: "edit.find",
+        labelKey: "folios.editor.action.find",
+        shortcut: "\u2318F",
+        binding: "mod+f",
+        availableWhenLocked: true,
+      },
       {
         id: "view.mode",
         labelKey: "folios.editor.action.toggle-mode",
         shortcut: "\u2318E",
         binding: "mod+e",
       },
-      sep,
       {
         id: "view.tree",
         labelKey: "folios.editor.action.toggle-tree",
@@ -319,6 +306,7 @@ export const FOLIO_MENUS: FolioMenu[] = [
         binding: "mod+\\",
         availableWhenLocked: true,
         availableWithoutFolio: true,
+        button: true,
       },
       {
         id: "view.inspector",
@@ -326,15 +314,11 @@ export const FOLIO_MENUS: FolioMenu[] = [
         shortcut: "⇧⌘\\",
         binding: "mod+shift+\\",
         availableWhenLocked: true,
-        // Deliberately NOT `availableWithoutFolio`, unlike its two
-        // neighbours. The tree and focus mode both change what the empty
-        // `/folios` looks like; the inspector does not exist there at all -
-        // it mounts inside `FolioWorkspaceContent`, which the empty state
-        // skips entirely. Enabled, this toggle flipped a persisted
-        // preference with no visible effect, and the user only discovered
-        // what they had done on opening the next folio.
+        button: true,
+        // NOT `availableWithoutFolio`, unlike its two neighbours: `/folios`
+        // has no inspector, so the toggle would flip a stored preference
+        // with nothing to show for it.
       },
-      sep,
       {
         id: "view.focus",
         labelKey: "folios.editor.action.focus-mode",
@@ -343,7 +327,6 @@ export const FOLIO_MENUS: FolioMenu[] = [
         availableWhenLocked: true,
         availableWithoutFolio: true,
       },
-      sep,
       // The reading size, three steps, resolved to `--folio-text-size` in
       // `main.css`. Last in the menu because it is the only entry here that
       // is a setting rather than a command: everything above it does
@@ -366,20 +349,27 @@ export const FOLIO_MENUS: FolioMenu[] = [
     ],
   },
   {
-    id: "history",
-    labelKey: "folios.editor.menu.history",
+    id: "manage",
     entries: [
-      // Compare / Restore / Keep this version used to sit here, enabled and
-      // bound to a no-op. Each acts on a SPECIFIC revision, which is a
-      // concept that only exists inside the History tab's own per-row UI -
-      // there is no "the current one" a top-level menu entry could mean. An
-      // entry that opens and does nothing is worse than one that is not
-      // there, so they are gone until that UI is designed.
       {
-        id: "history.revisions",
-        labelKey: "folios.editor.action.revisions",
-        shortcut: "⌘Y",
-        binding: "mod+y",
+        id: "folio.encrypt",
+        labelKey: "folios.editor.action.encrypt",
+        alternateLabelKey: "folios.editor.action.remove-protection",
+      },
+      // The project's deleted folios, restorable for 30 days (#Q3698), where
+      // the Trash directory used to be. A read: any reader opens it, and the
+      // dialog offers Restore and Delete permanently to a writer only.
+      {
+        id: "folio.recentlyDeleted",
+        labelKey: "folios.editor.action.recently-deleted",
+        availableWhenLocked: true,
+        availableWithoutFolio: true,
+      },
+      {
+        id: "folio.delete",
+        labelKey: "folios.editor.action.delete",
+        danger: true,
+        availableWhenLocked: true,
       },
     ],
   },
@@ -457,7 +447,7 @@ const EDIT_MODE_HIDDEN_SHORTCUTS = new Set<FolioActionId>(["folio.duplicate"]);
 /**
  * The glyph to render right-aligned in the menu, or `undefined` for none.
  *
- * `mode` is optional because the empty `/folios` state renders the menubar
+ * `mode` is optional because the empty `/folios` state renders the menu
  * with no document and so no editor to own anything.
  */
 export const folioShortcutGlyph = (
@@ -490,10 +480,6 @@ const NEEDS_SAVED_FOLIO = new Set<FolioActionId>([
   "history.revisions",
 ]);
 
-/**
- * Actions that edit the document text, so they need CodeMirror mounted —
- * i.e. Edit mode. In View mode there is nothing to apply them to.
- */
 /**
  * Actions that WRITE, and are therefore refused outright to a rank that does
  * not hold `folio:write`.
@@ -563,6 +549,10 @@ const ONLY_FOR_TABLE = new Set<FolioActionId>([
  */
 const MARKDOWN_ONLY = new Set<FolioActionId>(["view.mode"]);
 
+/**
+ * Actions that edit the document text, so they need the editor mounted: in
+ * View mode there is nothing to apply them to.
+ */
 const NEEDS_EDIT_MODE = new Set<FolioActionId>([
   "edit.bold",
   "edit.italic",
@@ -661,16 +651,60 @@ export const isFolioActionEnabled = (
 };
 
 /**
+ * Whether the menu lists an action for this folio at all. An action its kind
+ * never takes, or its reader's rank never grants, is left out; one that only
+ * waits (a new folio not saved yet, a locked body) is listed and disabled.
+ */
+export const isFolioActionListed = (
+  item: FolioMenuItem,
+  state: FolioActionState,
+): boolean => {
+  if (item.button) return false;
+  if (state.readOnly && NEEDS_WRITE.has(item.id)) return false;
+  if (state.noFolio) return item.availableWithoutFolio === true;
+  if (ONLY_FOR_TABLE.has(item.id)) {
+    return state.isTable === true && !state.readOnly;
+  }
+  if (state.isFile && NOT_FOR_FILE.has(item.id)) return false;
+  if (MARKDOWN_ONLY.has(item.id)) return !state.isTable && !state.isFile;
+  if (NEEDS_EDIT_MODE.has(item.id)) {
+    return !state.isTable && !state.isFile && state.editing === true;
+  }
+  return true;
+};
+
+/**
  * Whether the reading-size group can be used.
  *
  * Not routed through `isFolioActionEnabled`: that one keys on a
  * `FolioActionId`, which this group deliberately has none of.
  *
- * The rule is "there is prose on screen to resize". `noFolio` is `/folios`
- * with nothing open, and `locked` is a protected folio showing
- * `FolioLockedPanel` instead of its body - in both the control would move a
- * stored preference with nothing visibly happening, which is the exact trap
- * `view.inspector` documents one entry above and was disabled for.
+ * The rule is "there is prose on screen to resize": not `/folios` with
+ * nothing open, a locked folio, a table or a file.
  */
 export const isFolioTextSizeEnabled = (state: FolioActionState): boolean =>
-  !state.noFolio && !state.locked;
+  !state.noFolio && !state.locked && !state.isTable && !state.isFile;
+
+/**
+ * The menu as this folio shows it: only what applies to it, without the
+ * separators and sections that would be left with nothing between them.
+ */
+export const folioMenuSections = (state: FolioActionState): FolioMenu[] =>
+  FOLIO_MENUS.map((menu) => {
+    const entries: FolioMenuEntry[] = [];
+    for (const entry of menu.entries) {
+      if ("separator" in entry) {
+        const last = entries.at(-1);
+        if (last && !("separator" in last)) entries.push(entry);
+        continue;
+      }
+      const listed =
+        "radio" in entry
+          ? isFolioTextSizeEnabled(state)
+          : isFolioActionListed(entry, state);
+      if (listed) entries.push(entry);
+    }
+    const last = entries.at(-1);
+    if (last && "separator" in last) entries.pop();
+    return { ...menu, entries };
+  }).filter((menu) => menu.entries.length > 0);

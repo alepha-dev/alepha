@@ -1,25 +1,7 @@
-import {
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  cn,
-} from "@alepha/ui";
+import { Button, cn, Input } from "@alepha/ui";
 import { TREE_ROOT_ID, TreeView } from "@alepha/ui/tree";
 import { useI18n } from "alepha/react/i18n";
-import {
-  FilePlus,
-  FileText,
-  FileUp,
-  Table2,
-  CalendarDays,
-  FolderPlus,
-  PanelLeftClose,
-  Pin,
-  RefreshCw,
-  Upload,
-} from "lucide-react";
+import { PanelLeftClose, Pin } from "lucide-react";
 import {
   lazy,
   type ReactElement,
@@ -36,6 +18,8 @@ import { classifyDroppedFolioFiles } from "./folioDropFiles.ts";
 import { asFolioNode, type FolioTreeData } from "./folioTree.ts";
 import FolioTreeContextMenu from "./FolioTreeContextMenu.tsx";
 import FolioTreeDirectoryIcon from "./FolioTreeDirectoryIcon.tsx";
+import FolioTreeGraphRow from "./FolioTreeGraphRow.tsx";
+import FolioTreeNewMenu from "./FolioTreeNewMenu.tsx";
 import FolioTreeRootContextMenu from "./FolioTreeRootContextMenu.tsx";
 
 /**
@@ -70,7 +54,7 @@ export interface FolioTreeProps {
   width: number;
   /**
    * Hands the tree's two creation actions up to the workspace, so the
-   * menubar can drive them on the empty `/folios` state where there is no
+   * header's menu can drive them on the empty `/folios` state where there is no
    * `useFolioActions` to route them through.
    *
    * A callback rather than hoisting `useFolioTreeModel` into the workspace:
@@ -85,6 +69,10 @@ export interface FolioTreeProps {
    * `UseFolioTreeModelInput.revealDirectoryShortId`.
    */
   revealDirectoryShortId?: number;
+  /**
+   * `/folios` itself is open: the Graph row is the selected one.
+   */
+  atHome?: boolean;
 }
 
 export interface FolioTreeActions {
@@ -111,11 +99,8 @@ export interface FolioTreeActions {
  * everything this file passes it: the directory emblems, the pin badge, the
  * context menu's verbs, and the model behind them.
  *
- * It no longer carries a search of its own. Searching only folios, only
- * inside this pane, was the narrower half of a job the ⌘K palette now does
- * across quests and folios at once from anywhere in the app — two search
- * boxes for overlapping sets is a choice the reader should not have to
- * make. See `shared/spotlight/Spotlight.tsx`.
+ * Its field narrows the tree by name (#Q5963); ⌘K is what searches the text
+ * of folios, and quests with them.
  *
  * Mounted from `FolioWorkspaceShell.tsx`, in the `/folios` layout, NOT from
  * the page that remounts per folio: see `useFolioTreeModel`'s file doc for why that
@@ -241,15 +226,10 @@ const FolioTree = (props: FolioTreeProps): ReactElement => {
         dropFiles(undefined, [...event.dataTransfer.files]);
       }}
     >
-      {/* No visible title (#Q3656): the pane is the folio tree wherever it
-          opens, so the strip holds only its actions: collapse at the left,
-          the rest at the right (#Q3693). The tree
-          keeps its accessible name, `TreeView`'s `label` below. */}
+      {/* No visible title (#Q3656). The pane control sits at the pane's
+          outer edge, the inspector's mirror (#Q3693), and outside `canWrite`:
+          a Viewer is as entitled to put the tree away. */}
       <div className="border-border flex h-11 flex-none items-center gap-1 border-b px-2">
-        {/* First in the row (#Q3693), the pane control at the pane's outer
-            edge, the inspector's mirror; the tree's actions sit at the
-            other end. Outside `canWrite`: a Viewer reads the tree and is
-            just as entitled to put it away. */}
         <Button
           type="button"
           size="icon-sm"
@@ -260,88 +240,27 @@ const FolioTree = (props: FolioTreeProps): ReactElement => {
         >
           <PanelLeftClose className="size-3.5" />
         </Button>
-        <div className="flex-1" />
-        {/* Both doors to a write, and the same permission behind them - the
-            one `FolioTreeContextMenu` already asks for its own items. The
-            tree itself stays: reading the project's folios is a Viewer's
-            whole point. */}
-        {/* ⚠️ `title` AS WELL AS `aria-label`, from the same key so the two
-            cannot drift. An `aria-label` names the button for a screen
-            reader and for nobody else: a pointer user saw two unlabelled
-            14px glyphs, and file-plus against folder-plus is exactly the
-            pair worth telling apart before clicking, since one of them
-            makes a directory (feedback #P2135).
-
-            Same reasoning `MarkdownModeToggle` writes down for its own
-            icon-only variant. Not a `Tooltip`, because these sit in a 40px
-            header strip where the native one costs nothing and a portalled
-            popup would need a provider this pane does not have. */}
-        {/* First, and outside `canWrite`: a Viewer reads the tree, and a
-            folio an agent filed over MCP is as invisible to them until it
-            reloads (#Q2935). */}
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="minimal"
-          onClick={() => commands.refresh()}
-          disabled={tree.refreshing}
-          aria-label={tr("folios.editor.tree.refresh")}
-          title={tr("folios.editor.tree.refresh")}
-        >
-          <RefreshCw className="size-3.5" />
-        </Button>
+        <Input
+          value={tree.filter}
+          onChange={(event) => tree.setFilter(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") tree.setFilter("");
+            if (event.key !== "Enter" || !tree.filter.trim()) return;
+            const first = tree.rows.find(
+              (row) => row.node.data.kind !== "directory",
+            );
+            if (first) commands.select(first.node);
+          }}
+          placeholder={tr("folios.editor.tree.filter")}
+          aria-label={tr("folios.editor.tree.filter")}
+          className="h-7 min-w-0 flex-1 px-2 text-[13px]"
+        />
         {canWrite && (
-          <>
-            {/* New folio offers a doc, a table and a calendar (#E144,
-                #Q3717). */}
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="minimal"
-                    aria-label={tr("folios.editor.tree.new-folio")}
-                    title={tr("folios.editor.tree.new-folio")}
-                  />
-                }
-              >
-                <FilePlus className="size-3.5" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => commands.createFolio()}>
-                  <FileText className="size-4" />
-                  {tr("folios.editor.tree.new-text")}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => commands.createTable()}>
-                  <Table2 className="size-4" />
-                  {tr("folios.editor.tree.new-table")}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => commands.createCalendar()}>
-                  <CalendarDays className="size-4" />
-                  {tr("folios.editor.tree.new-calendar")}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => upload()}>
-                  <Upload className="size-4" />
-                  {tr("folios.editor.tree.upload")}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setImporting({})}>
-                  <FileUp className="size-4" />
-                  {tr("folios.editor.tree.import-csv")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="minimal"
-              onClick={() => commands.createDirectory()}
-              aria-label={tr("folios.editor.tree.new-directory")}
-              title={tr("folios.editor.tree.new-directory")}
-            >
-              <FolderPlus className="size-3.5" />
-            </Button>
-          </>
+          <FolioTreeNewMenu
+            commands={commands}
+            onUpload={() => upload()}
+            onImportCsv={() => setImporting({})}
+          />
         )}
       </div>
 
@@ -370,9 +289,15 @@ const FolioTree = (props: FolioTreeProps): ReactElement => {
           void commands.onDrop(TREE_ROOT_ID);
         }}
       >
+        <FolioTreeGraphRow
+          projectSlug={props.projectSlug}
+          selected={props.atHome === true}
+        />
         {!tree.loading && tree.rows.length === 0 && (
           <p className="text-muted-foreground px-3 py-4 text-center text-xs italic">
-            {tr("folios.editor.tree.empty")}
+            {tree.filter.trim()
+              ? tr("folios.editor.tree.no-match")
+              : tr("folios.editor.tree.empty")}
           </p>
         )}
         <TreeView<FolioTreeData>

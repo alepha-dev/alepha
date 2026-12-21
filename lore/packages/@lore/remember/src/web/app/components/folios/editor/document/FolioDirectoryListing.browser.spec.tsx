@@ -95,7 +95,16 @@ describe("FolioDirectoryListing", () => {
 
     return render(
       <AlephaContext.Provider value={alepha}>
-        <FolioDirectoryListing projectSlug="club" {...props} />
+        <FolioDirectoryListing
+          projectSlug="club"
+          header={(children, actions) => (
+            <header>
+              {children}
+              {actions}
+            </header>
+          )}
+          {...props}
+        />
       </AlephaContext.Provider>,
     );
   };

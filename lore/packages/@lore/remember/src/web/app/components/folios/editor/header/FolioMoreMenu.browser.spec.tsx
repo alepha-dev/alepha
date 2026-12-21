@@ -10,8 +10,8 @@ import { describe, it } from "vitest";
 import { folioTextSizeAtom } from "../../../../atoms/folioTextSizeAtom.ts";
 import { RememberI18n } from "../../../../services/RememberI18n.ts";
 import type { FolioActionHandlers } from "../useFolioActions.ts";
-import FolioMenubar from "./FolioMenubar.tsx";
-import type { FolioActionState } from "./folioMenubarModel.ts";
+import type { FolioActionState } from "./folioMenuModel.ts";
+import FolioMoreMenu from "./FolioMoreMenu.tsx";
 
 /**
  * Every action is a no-op here: what this file tests is the reading-size
@@ -30,7 +30,7 @@ const anOpenFolio: FolioActionState = {
   editing: false,
 };
 
-describe("the folio menubar's reading size", () => {
+describe("the folio menu's reading size", () => {
   const mount = async (state: FolioActionState = anOpenFolio) => {
     const alepha = Alepha.create()
       .with(AlephaLogger)
@@ -43,20 +43,25 @@ describe("the folio menubar's reading size", () => {
 
     render(
       <AlephaContext.Provider value={alepha}>
-        <FolioMenubar handlers={noHandlers} state={state} mode="view" />
+        <FolioMoreMenu handlers={noHandlers} state={state} mode="view" />
       </AlephaContext.Provider>,
     );
 
-    // Base UI opens a menu from its trigger on a key as well as a press;
-    // the key path is the one jsdom drives reliably.
-    const view = await screen.findByRole("menuitem", { name: "View" });
-    fireEvent.keyDown(view, { key: "ArrowDown" });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "More actions" }),
+    );
+    await screen.findByRole("menuitem", { name: /Focus mode/ });
 
     return alepha;
   };
 
+  const openTextSize = async () => {
+    fireEvent.click(screen.getByRole("menuitem", { name: "Text size" }));
+  };
+
   it("offers three levels and marks the stored one", async ({ expect }) => {
     const alepha = await mount();
+    await openTextSize();
 
     const levels = await screen.findAllByRole("menuitemradio");
     expect(levels.map((item) => item.textContent)).toEqual([
@@ -72,6 +77,7 @@ describe("the folio menubar's reading size", () => {
 
   it("stores the level the reader picks", async ({ expect }) => {
     const alepha = await mount();
+    await openTextSize();
 
     fireEvent.click(
       await screen.findByRole("menuitemradio", { name: "Small" }),
@@ -80,22 +86,16 @@ describe("the folio menubar's reading size", () => {
     expect(alepha.store.get(folioTextSizeAtom).level).toBe(1);
   });
 
-  it("is inert with no folio open", async ({ expect }) => {
-    // The lesson `view.inspector` writes down one entry above: a preference
-    // control with no visible effect is worse than an absent one. At
-    // `/folios` there is no document to resize.
+  it("is absent with no folio open, where there is no text to resize", async ({
+    expect,
+  }) => {
     await mount({ ...anOpenFolio, noFolio: true });
 
-    const levels = await screen.findAllByRole("menuitemradio");
-    expect(levels.map((item) => item.getAttribute("aria-disabled"))).toEqual([
-      "true",
-      "true",
-      "true",
-    ]);
+    expect(screen.queryByRole("menuitem", { name: "Text size" })).toBeNull();
   });
 });
 
-describe("the folio menubar on a table", () => {
+describe("the folio menu on a table", () => {
   it("names the export for what a table leaves as", async ({ expect }) => {
     const alepha = Alepha.create()
       .with(AlephaLogger)
@@ -107,15 +107,16 @@ describe("the folio menubar on a table", () => {
     await alepha.start();
     render(
       <AlephaContext.Provider value={alepha}>
-        <FolioMenubar
+        <FolioMoreMenu
           handlers={noHandlers}
           state={{ ...anOpenFolio, isTable: true }}
           mode="view"
         />
       </AlephaContext.Provider>,
     );
-    const folio = await screen.findByRole("menuitem", { name: "Folio" });
-    fireEvent.keyDown(folio, { key: "ArrowDown" });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "More actions" }),
+    );
     expect(
       await screen.findByRole("menuitem", { name: "Export as .csv" }),
     ).toBeTruthy();

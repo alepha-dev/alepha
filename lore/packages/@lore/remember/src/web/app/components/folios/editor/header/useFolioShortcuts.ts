@@ -7,7 +7,7 @@ import {
   editorOwnsBinding,
   folioShortcutBindings,
   isFolioActionEnabled,
-} from "./folioMenubarModel.ts";
+} from "./folioMenuModel.ts";
 
 /**
  * Normalizes a `KeyboardEvent` into the model's binding grammar: lowercase,
@@ -25,7 +25,7 @@ const normalize = (event: KeyboardEvent): string => {
 };
 
 /**
- * Binds every OTHER `folioMenubarModel` keyboard shortcut on `window`, in
+ * Binds every OTHER `folioMenuModel` keyboard shortcut on `window`, in
  * the CAPTURE phase — so e.g. ⌘S beats the browser's native Save-page
  * dialog, which only a capture-phase listener fires ahead of.
  *
@@ -47,21 +47,11 @@ const normalize = (event: KeyboardEvent): string => {
  * locked) is skipped entirely: no `preventDefault()`, no handler call, so
  * the browser's own behavior for that key combination still applies.
  *
- * Called from `FolioDocument` — a component that stays mounted for the
- * folio's whole session regardless of lock state, unlike `FolioMenubar`,
- * which only exists while unlocked. Binding here rather than inside the
- * menubar is what keeps the pane toggles (⌘\\, ⌘.) working on a locked
- * folio, where the menubar is not mounted at all.
- *
- * And from `FolioWorkspaceEmpty`, for the empty `/folios`, where there is no
- * document, so no `FolioDocument` to bind them. That state still renders a
- * full `FolioMenubar` advertising ⌘\\ and ⌘. as enabled, and without this
- * second call the glyphs were a promise nothing kept. The two call sites
- * are mutually exclusive by construction (`FoliosLayout` renders either the
- * empty state or the page holding the document, never both), so exactly one
- * listener is bound at a time: two would both `preventDefault()` and
- * dispatch the same action twice. `enabled` stays for a caller that cannot
- * make that guarantee by mounting alone.
+ * Called from `FolioDocument`, which stays mounted for the folio's whole
+ * session, locked or not, and from `FolioWorkspaceEmpty` for `/folios`,
+ * which has no document. `FoliosLayout` renders one or the other, so one
+ * listener is bound at a time: two would dispatch the same action twice.
+ * `enabled` is for a caller that cannot make that guarantee by mounting.
  */
 export const useFolioShortcuts = (
   handlers: FolioActionHandlers,

@@ -25,7 +25,7 @@ import {
 import type {
   FolioActionId,
   FolioActionState,
-} from "./menubar/folioMenubarModel.ts";
+} from "./header/folioMenuModel.ts";
 import { type FolioDraft, sameValues } from "./useFolioDraft.ts";
 import { useFolioExport } from "./useFolioExport.ts";
 import { useFolioProtection } from "./useFolioProtection.ts";

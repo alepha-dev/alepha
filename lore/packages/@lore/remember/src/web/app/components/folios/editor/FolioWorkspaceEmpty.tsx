@@ -5,20 +5,26 @@ import { useRouter, useRouterState } from "alepha/react/router";
 import {
   lazy,
   type ReactElement,
+  type ReactNode,
   Suspense,
   use,
   useCallback,
   useMemo,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
 
 import type { FolioController } from "../../../../../api/controllers/FolioController.ts";
 import { projectDirectoriesAtom } from "../../../atoms/projectDirectoriesAtom.ts";
 import FolioDirectoryListing from "./document/FolioDirectoryListing.tsx";
 import FolioRootPrompt from "./document/FolioRootPrompt.tsx";
 import { FolioWorkspaceShellContext } from "./FolioWorkspaceShellContext.ts";
-import FolioMenubar from "./menubar/FolioMenubar.tsx";
+import FolioHeader from "./header/FolioHeader.tsx";
+import {
+  type FolioActionState,
+  folioMenuItems,
+} from "./header/folioMenuModel.ts";
+import { useFolioShortcuts } from "./header/useFolioShortcuts.ts";
+import type { FolioActionHandlers } from "./useFolioActions.ts";
 
 /**
  * Folio ▸ Recently deleted… (#Q3698), loaded when it opens: on the empty
@@ -27,13 +33,6 @@ import FolioMenubar from "./menubar/FolioMenubar.tsx";
 const FolioRecentlyDeletedDialog = lazy(
   () => import("./document/FolioRecentlyDeletedDialog.tsx"),
 );
-import {
-  type FolioActionState,
-  folioMenuItems,
-} from "./menubar/folioMenubarModel.ts";
-import { useFolioShortcuts } from "./menubar/useFolioShortcuts.ts";
-import type { FolioActionHandlers } from "./useFolioActions.ts";
-
 export interface FolioWorkspaceEmptyProps {}
 
 /**
@@ -107,7 +106,7 @@ const FolioWorkspaceEmpty = (): ReactElement => {
     for (const item of folioMenuItems()) {
       map[item.id] = noop;
     }
-    // The menubar creates through the tree, inline, in the listed
+    // The menu creates through the tree, inline, in the listed
     // directory. Before the tree publishes, fall back to the create route,
     // the same destination `useFolioActions` uses.
     map["folio.new"] = () =>
@@ -128,22 +127,23 @@ const FolioWorkspaceEmpty = (): ReactElement => {
     readOnly: !folioApi.update.can(),
   };
 
-  // The keyboard half. `FolioDocument` binds the shortcuts on every other
-  // state and is not mounted here, so the menubar below advertised ⌘\ and ⌘.
-  // while nothing listened for them.
+  // `FolioDocument` binds the shortcuts everywhere else.
   useFolioShortcuts(handlers, state, "view");
 
+  const header = (children?: ReactNode, actions?: ReactNode) => (
+    <FolioHeader
+      handlers={handlers}
+      state={state}
+      treeOpen={panes.treeOpen}
+      onToggleTree={panes.toggleTree}
+      actions={actions}
+    >
+      {children}
+    </FolioHeader>
+  );
+
   return (
-    <div className="bg-background min-w-0 flex-1">
-      {/* The menubar is portalled into the shell's chrome slot from inside
-          the document on every other state, so this state renders it
-          directly. `noFolio` keeps every menu's item list identical to the
-          open state and only flips enablement. */}
-      {shell.chromeSlot &&
-        createPortal(
-          <FolioMenubar handlers={handlers} state={state} />,
-          shell.chromeSlot,
-        )}
+    <div className="bg-background flex min-w-0 flex-1 flex-col">
       {recentlyDeletedOpen && (
         <Suspense fallback={null}>
           <FolioRecentlyDeletedDialog
@@ -154,15 +154,19 @@ const FolioWorkspaceEmpty = (): ReactElement => {
         </Suspense>
       )}
       {directoryShortId === undefined ? (
-        <FolioRootPrompt
-          onCreateFolio={
-            folioApi.create.can() ? () => openCreatePage() : undefined
-          }
-        />
+        <>
+          {header()}
+          <FolioRootPrompt
+            onCreateFolio={
+              folioApi.create.can() ? () => openCreatePage() : undefined
+            }
+          />
+        </>
       ) : (
         <FolioDirectoryListing
           projectSlug={project?.slug ?? ""}
           directoryShortId={directoryShortId}
+          header={header}
           onCreateFolio={folioApi.create.can() ? openCreatePage : undefined}
           onCreateDirectory={
             folioApi.create.can() && treeActions

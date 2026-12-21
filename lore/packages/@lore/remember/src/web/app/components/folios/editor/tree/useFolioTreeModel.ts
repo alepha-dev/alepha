@@ -20,6 +20,7 @@ import {
   buildFolioTree,
   type FolioTreeNode,
   type FolioTreeRow,
+  filterFolioTree,
   flattenFolioTree,
 } from "./folioTree.ts";
 import { useFolioTreeEncrypt } from "./useFolioTreeEncrypt.ts";
@@ -34,6 +35,7 @@ export interface UseFolioTreeModelInput {
 }
 
 export interface FolioTreeVerbs {
+  toggle: (id: string) => void;
   select: (node: FolioTreeNode, options?: TreeSelectOptions) => void;
   createFolio: (parentId?: string) => Promise<void>;
   createTable: (parentId?: string) => Promise<void>;
@@ -52,8 +54,16 @@ export interface FolioTreeVerbs {
 
 export interface FolioTreeCommands extends TreeStateCommands, FolioTreeVerbs {}
 
+const NOTHING_COLLAPSED: ReadonlySet<string> = new Set();
+
 export interface FolioTreeState {
   rows: FolioTreeRow[];
+  /**
+   * What the header's field narrows the tree to. While it is set every
+   * directory shown is open, and the ones the reader closed stay stored.
+   */
+  filter: string;
+  setFilter: (filter: string) => void;
   loading: boolean;
   collapsed: ReadonlySet<string>;
   selectedId?: string;
@@ -206,9 +216,12 @@ export const useFolioTreeModel = (
     [directories, folios],
   );
 
+  const [filter, setFilter] = useState("");
+  const filtering = filter.trim() !== "";
+  const shownCollapsed = filtering ? NOTHING_COLLAPSED : collapsed;
   const rows = useMemo(
-    () => flattenFolioTree(tree, collapsed),
-    [tree, collapsed],
+    () => flattenFolioTree(filterFolioTree(tree, filter), shownCollapsed),
+    [tree, filter, shownCollapsed],
   );
 
   const nodeById = useMemo(() => {
@@ -311,7 +324,7 @@ export const useFolioTreeModel = (
     }
     setRange({ anchorId: node.id, ids: new Set() });
     if (node.data.kind === "directory") {
-      toggle(node.id);
+      if (!filtering) toggle(node.id);
       return;
     }
     void router.push(
@@ -365,15 +378,26 @@ export const useFolioTreeModel = (
       setFolios,
     });
 
+  // What is created has to show, and the filter would hide it.
+  const unfiltered =
+    <T extends unknown[]>(create: (...args: T) => Promise<void>) =>
+    (...args: T): Promise<void> => {
+      setFilter("");
+      return create(...args);
+    };
+
   const implRef = useRef<FolioTreeVerbs>(undefined as never);
   implRef.current = {
+    toggle: (id) => {
+      if (!filtering) toggle(id);
+    },
     select,
-    createFolio,
-    createTable,
-    createCalendar,
-    importTextFiles,
-    uploadFiles,
-    createDirectory,
+    createFolio: unfiltered(createFolio),
+    createTable: unfiltered(createTable),
+    createCalendar: unfiltered(createCalendar),
+    importTextFiles: unfiltered(importTextFiles),
+    uploadFiles: unfiltered(uploadFiles),
+    createDirectory: unfiltered(createDirectory),
     remove,
     duplicate,
     togglePin,
@@ -386,6 +410,7 @@ export const useFolioTreeModel = (
   const commands = useMemo<FolioTreeCommands>(
     () => ({
       ...state.commands,
+      toggle: (id) => implRef.current.toggle(id),
       select: (node, options) => implRef.current.select(node, options),
       createFolio: (parentId) => implRef.current.createFolio(parentId),
       createTable: (parentId) => implRef.current.createTable(parentId),
@@ -409,8 +434,10 @@ export const useFolioTreeModel = (
 
   return {
     rows,
+    filter,
+    setFilter,
     loading: fetching,
-    collapsed,
+    collapsed: shownCollapsed,
     selectedId: input.currentFolioId ?? revealedDirectoryId,
     selectedIds: range.ids.size > 0 ? range.ids : undefined,
     renamingId,

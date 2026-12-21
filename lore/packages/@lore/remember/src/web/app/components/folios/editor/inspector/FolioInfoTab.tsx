@@ -6,6 +6,7 @@ import { useI18n } from "alepha/react/i18n";
 import type { ReactElement, ReactNode } from "react";
 
 import type { FolioResource } from "../../../../../../api/schemas/folioResourceSchema.ts";
+import { folioPath } from "../header/folioPath.ts";
 
 export interface FolioInfoTabProps {
   folio: FolioResource;
@@ -31,13 +32,11 @@ const FolioInfoTab = (props: FolioInfoTabProps): ReactElement | null => {
       : by.userId === auth.user?.id
         ? tr("folios.writer.you")
         : by.name;
-  const path = [
-    project?.slug,
-    ...(folio.metadata?.path ?? []).map((segment) => segment.name),
+  const path = folioPath(
+    project?.slug ?? "",
+    folio.metadata?.path ?? [],
     folio.title,
-  ]
-    .filter(Boolean)
-    .join("/");
+  );
 
   const rows: { label: string; value: ReactNode }[] = [
     { label: tr("folios.file.type"), value: file.mimeType },

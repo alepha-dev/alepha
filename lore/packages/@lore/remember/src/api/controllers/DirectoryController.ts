@@ -187,7 +187,7 @@ export class DirectoryController {
    */
   /**
    * The project's folios and the wiki links between them (#Q4262), for the
-   * graph the folio menubar opens. Titles only: a protected folio shows its
+   * graph `/folios` opens on. Titles only: a protected folio shows its
    * title in the tree too, and its links were read from the plaintext it
    * was saved with.
    */
