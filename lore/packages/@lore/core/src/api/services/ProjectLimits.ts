@@ -65,7 +65,7 @@ export class ProjectLimits {
       // Every member counts against one cap. An override
       // already stored in `parameters` wins over these.
       maxMembersPerProject: 5_000,
-      maxQuestsPerProject: 50_000,
+      maxQuestsPerProject: 100_000,
       maxReleasesPerProject: 200,
       maxQualityRunsPerProject: 500,
       maxCommandsPerHost: 200,
