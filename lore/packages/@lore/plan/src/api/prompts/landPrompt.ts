@@ -9,9 +9,10 @@ import { LANDING_ROUNDS, LANDING_WATCH_MINUTES } from "./landingRule.ts";
  * `land` (#Q5100, epic #E211; `land-pull-requests` until #Q5776; Quest Flow
  * only since #E246): one run lands one project's waiting branches. It stacks
  * the landing branches (`e/<n>`, `q/<id>`, or whatever branch a quest was
- * recorded on, #Q5815) onto the latest base on `lore/land`,
- * skips the ones too hard to land, verifies the stack once and fast-forwards
- * the base branch. The completion of the quests is the server's push hook:
+ * recorded on, #Q5815) onto the latest base on `lore/land`, one commit per
+ * quest the batch lists, drops a quest's commit too hard to land along with
+ * the later commits that need it while landing the rest of its branch
+ * (#Q5817), verifies the stack once and fast-forwards the base branch. The completion of the quests is the server's push hook:
  * the run completes nothing.
  *
  * Never started by a trigger of its own: the Lander starts it. The branches
@@ -44,9 +45,9 @@ export const landPromptTextFor = (context: {
 
 ## Stacking the batch
 
-1. Take the sources in the order listed: each is a branch and the quests worked on it, whatever the branch's name. For each, put its commits onto \`${QuestLandingService.LANDING_BRANCH}\` (\`git fetch origin <branch>\`, then cherry-pick its commits onto \`${QuestLandingService.LANDING_BRANCH}\`), keeping one commit per quest as the source had them.
-   A loose quest whose \`q/<id>\` the remote does not have was pushed to another branch: read the commits recorded on it with \`quest_get\`, fetch every branch (\`git fetch origin\`), and cherry-pick each recorded commit the base branch lacks. With no recorded commit the remote holds, skip it as below, naming the missing branch.
-2. Resolve a conflict with the whole batch in view: two sources touching the same lines are often the same fix twice, or one built on the other.
+1. Take the sources in the order listed: each is a branch and the quests worked on it, whatever the branch's name. For each, \`git fetch origin <branch>\` and cherry-pick onto \`${QuestLandingService.LANDING_BRANCH}\`, in the branch's order, **only the commits of the quests listed for it**, one commit per quest as the source had them. A commit naming a quest that is not listed (one an earlier batch already landed, or one the run has not finished) is not stacked: the branch is kept as it is, so it may still hold them.
+   A loose quest whose \`q/<id>\` the remote does not have was pushed to another branch: read the commits recorded on it with \`quest_get\`, fetch every branch (\`git fetch origin\`), and cherry-pick each recorded commit the base branch lacks. With no recorded commit the remote holds, drop it as below, naming the missing branch.
+2. Resolve a conflict with the whole batch in view: two sources touching the same lines are often the same fix twice, or one built on the other. A quest's commit whose conflict is beyond a plain resolution is dropped (below), and the rest of its branch is stacked without it.
 3. Push \`${QuestLandingService.LANDING_BRANCH}\` with \`--force-with-lease\` if remote CI needs it, and verify the stacked batch once.
 
 ## Turning it green
@@ -56,27 +57,29 @@ ${verifyBatch}
 - A red check is fixed in the commit it belongs to, pushed with \`--force-with-lease\` if remote, and verified again. At most ${LANDING_ROUNDS} rounds.
 ${baseCheck}
 
-## Skipping a source
+## Dropping a quest
 
-A source too hard to land in this run (a non-trivial conflict, or a red whose fix is not plain from its log) is skipped, never forced:
+Work quest by quest, never source by source: one quest too hard to land never holds back the others of its branch. A quest's commit too hard to land in this run (a conflict beyond a plain resolution, or a red whose fix is not plain from its log) is dropped, never forced:
 
-1. Drop its commits from \`${QuestLandingService.LANDING_BRANCH}\`.
-2. Write one comment on each of its quests with \`quest_comment_add\`: which branch, why it was skipped, and what it would take. Add the tag \`${QUEST_NEEDS_ANSWER_TAG}\` to them with \`quest_update\`, keeping their other tags.
+1. Drop its commit from \`${QuestLandingService.LANDING_BRANCH}\`, and with it the later commits of the same branch that need it: a cherry-pick that no longer applies without it, or a red the missing commit causes. Keep every other commit of the branch.
+2. Write one comment on each dropped quest with \`quest_comment_add\`: which branch and commit, why it was dropped (or which dropped quest it needs), and what it would take. Add the tag \`${QUEST_NEEDS_ANSWER_TAG}\` to it with \`quest_update\`, keeping its other tags.
+3. Never rewrite, rebase or push the source branch: it stays on the remote as it is, so a later fix finds the dropped commits there. An epic stays \`landing\` while any of its quests is.
 
-Then land the rest. If every source is skipped, do not touch the base branch and say so in your reply.
+Then land the rest. If every quest is dropped, do not touch the base branch and say so in your reply.
 
 ## Merging and finishing
 
 1. Once \`${QuestLandingService.LANDING_BRANCH}\` is green, fast-forward the base branch to \`${QuestLandingService.LANDING_BRANCH}\` and push the base branch (never create a merge commit).
-2. Delete the landed source branches (\`e/<n>\`, \`q/<id>\`, or any other branch listed) on the remote and delete \`${QuestLandingService.LANDING_BRANCH}\`.
+2. Delete on the remote each source branch whose quests all landed (every quest listed for it, and no commit of a quest left out of this batch on it), and delete \`${QuestLandingService.LANDING_BRANCH}\`. A branch with a dropped quest, or with commits of quests not in this batch, is kept.
 3. Do not call \`quest_mark_landed\` (refused to agent jobs): pushing the base branch automatically records the commits and completes the landed quests and epics.
 4. If ${LANDING_ROUNDS} rounds leave a check red, do not push the base branch; say which check failed and what you tried.
 
 ## Then report in your reply
 
 - **Result**: whether the base branch was fast-forwarded and verified green, with the new HEAD SHA.
-- **Landed**, one line per source: its branch and its quests.
-- **Skipped**, one line per source: its branch and why. Omit the line when none was.
+- **Landed**, one line per quest: the quest and its branch.
+- **Dropped**, one line per quest: the quest, its branch and why (or the dropped quest it needs). Omit the line when none was.
+- **Branches deleted** and **branches kept**, each with why it was kept.
 
 ${foundWorkRule}`;
 };

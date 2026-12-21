@@ -73,8 +73,8 @@ prompt itself asks for (working a quest needs to update quests).
 **Land** lands the project's landing branches: Lore starts it on the branch
 `lore/land` once a quest or an epic is landing. It stacks every landing
 branch (`e/<n>`, `q/<id>`, `b/<job>`) onto the latest default branch, verifies the batch once, and
-fast-forwards the default branch. A branch it cannot land is skipped, with a
-comment on its quests, and waits for its next push.
+fast-forwards the default branch. A quest it cannot land is dropped, with a
+comment on it, and the rest of its branch lands; the quest waits for its fix.
 
 With **Ship** on, one more:
 

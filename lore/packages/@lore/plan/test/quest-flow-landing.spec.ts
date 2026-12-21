@@ -635,6 +635,102 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
       ),
     ).toEqual([`e/${epic.number}`, `q/${bare.shortId}`]);
   });
+  it("lands a branch quest by quest: a dropped quest keeps its epic landing until it lands too, and the land prompt stacks only the listed quests' commits (#Q5817)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha);
+    const owner = ownerToken(project);
+    const quests = alepha.inject(QuestController);
+    const epics = alepha.inject(EpicController);
+    const repos = alepha.inject(WorkTestEntities);
+    const landing = alepha.inject(QuestLandingService);
+    const commitRefs = alepha.inject(CommitReferenceRegistry);
+
+    const epic = await epics.createEpic(
+      { params: { projectId: project.id }, body: { title: "Six quests" } },
+      { user: owner },
+    );
+    await epics.setEpicStatus(
+      { params: { id: epic.id }, body: { status: "ready" } },
+      { user: owner },
+    );
+    const now = new Date().toISOString();
+    const made = [];
+    for (const title of ["Lands", "Dropped", "Lands too"]) {
+      const quest = await quests.createQuest(
+        {
+          body: {
+            projectId: project.id,
+            title,
+            area: "general",
+            priority: "medium",
+            epicId: epic.id,
+          },
+        },
+        { user: owner },
+      );
+      await repos.quests.updateById(quest.id, {
+        acceptedAt: now,
+        completedAt: now,
+        landingAt: now,
+        branch: `e/${epic.number}`,
+      });
+      made.push(quest);
+    }
+    const [first, dropped, third] = made as [
+      (typeof made)[number],
+      (typeof made)[number],
+      (typeof made)[number],
+    ];
+    await repos.epics.updateById(epic.id, { status: "landing" });
+
+    // The landing run drops one quest and tags it; the other two reach main.
+    await repos.quests.updateById(dropped.id, { tags: ["needs-answer"] });
+    await commitRefs.landed({
+      projectId: project.id,
+      commitSha: "f".repeat(40),
+      branch: "main",
+      numbers: [first.shortId, third.shortId],
+    });
+    const status = async () =>
+      (
+        await epics.getEpicByNumber(
+          { params: { projectId: project.id, number: epic.number } },
+          { user: owner },
+        )
+      ).status;
+    expect(await status()).toBe("landing");
+    // Held on its fix, then listed alone once the fix removes the tag.
+    expect(await landing.discoverLandingBranches(project.id)).toEqual([]);
+    await repos.quests.updateById(dropped.id, { tags: [] });
+    expect(await landing.discoverLandingBranches(project.id)).toEqual([
+      {
+        branch: `e/${epic.number}`,
+        quests: [{ shortId: dropped.shortId, title: "Dropped" }],
+        epic: { number: epic.number, title: "Six quests" },
+      },
+    ]);
+    await commitRefs.landed({
+      projectId: project.id,
+      commitSha: "1".repeat(40),
+      branch: "main",
+      numbers: [dropped.shortId],
+    });
+    expect(await status()).toBe("completed");
+
+    expect(landPromptText).toContain(
+      "**only the commits of the quests listed for it**",
+    );
+    expect(landPromptText).toContain("## Dropping a quest");
+    expect(landPromptText).toContain(
+      "Never rewrite, rebase or push the source branch",
+    );
+    expect(landPromptText).toContain(
+      "Delete on the remote each source branch whose quests all landed",
+    );
+    expect(landPromptText).toContain("- **Dropped**, one line per quest");
+    expect(landPromptText).not.toContain("Skipping a source");
+  });
 
   it("tells each pushed branch's Verify and Landed from the landing state: waiting, verifying, failed, landed (#Q5792)", async ({
     expect,
