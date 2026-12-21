@@ -2,6 +2,7 @@ import { $inject } from "alepha";
 import { type OrganizationMember, RankService } from "alepha/api/organizations";
 import {
   EffectivePermissionsProvider,
+  SecurityProvider,
   type UserAccountToken,
 } from "alepha/security";
 
@@ -41,10 +42,37 @@ import { ProjectSecurityService } from "../services/ProjectSecurityService.ts";
  * and the capability, expressed as two narrowing factors.
  */
 export class ProjectPermissions {
+  protected readonly security = $inject(SecurityProvider);
   protected readonly effective = $inject(EffectivePermissionsProvider);
   protected readonly projectSecurity = $inject(ProjectSecurityService);
   protected readonly capabilities = $inject(CapabilityRegistry);
   protected readonly ranks = $inject(RankService);
+
+  /**
+   * Whether this caller holds one permission here, for a handler that answers
+   * less rather than refusing. The three questions `$ownsProject({ requires })`
+   * asks: the role, the credential's scope and the rank.
+   */
+  public async can(
+    projectId: number,
+    user: UserAccountToken,
+    permission: string,
+  ): Promise<boolean> {
+    if (this.projectSecurity.bypassesMembership(user)) {
+      return this.security.isInPermissionScope(
+        permission,
+        user.permissionScope,
+      );
+    }
+    return (
+      this.security.checkUserPermission(user, permission).isAuthorized &&
+      (await this.ranks.can(
+        await this.projectSecurity.organizationIdOf(projectId),
+        permission,
+        this.projectSecurity.asProjectCaller(user),
+      ))
+    );
+  }
 
   /**
    * What this caller may do in this project, as `group:name` strings.

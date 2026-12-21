@@ -12,7 +12,7 @@ import type { InvitationController } from "../../api/controllers/InvitationContr
 import type { LegalController } from "../../api/controllers/LegalController.ts";
 import type { ProjectController } from "../../api/controllers/ProjectController.ts";
 import type { ProjectGitHubController } from "../../api/controllers/ProjectGitHubController.ts";
-import type { ReportsSummaryController } from "../../api/controllers/ReportsSummaryController.ts";
+import type { ReportsOverviewController } from "../../api/controllers/ReportsOverviewController.ts";
 import type { HomeBoardResource } from "../../api/schemas/homeBoardSchema.ts";
 import type { LegalPageKey } from "../../api/schemas/legalPageSchema.ts";
 import { reportsUrlSchema } from "../../api/schemas/reportsUrlSchema.ts";
@@ -54,7 +54,7 @@ export class CoreRouter {
 
   reportsTabs = $inject(ReportsTabRegistry);
   reportsUrl = $inject(ReportsUrlQuery);
-  reportsSummaryApi = $client<ReportsSummaryController>();
+  reportsOverviewApi = $client<ReportsOverviewController>();
   protected pendingHomeBoard?: {
     promise: Promise<HomeBoardResource | undefined>;
     at: number;
@@ -656,32 +656,28 @@ export class CoreRouter {
   }
 
   /**
-   * The first tab (#Q2999): every enabled capability's period, against the
-   * previous one, so it always compares.
+   * The first tab (#Q5981): a figure of every module, and what needs a look.
    */
-  reportsSummary = $page({
+  reportsOverview = $page({
     parent: this.projectReports,
-    name: "reportsSummary",
+    name: "reportsOverview",
     prefetch: true,
     path: "/",
     schema: { query: reportsUrlSchema },
     lazy: () =>
-      import("./components/project/reports/ReportsSummary.client.tsx"),
-    loader: async ({ query }) => {
-      const project = this.alepha.store.get(currentProjectAtom);
-      const projectId = project?.id ?? -1;
-      return {
-        url: query,
-        tabs: this.reportsTabs.tabs(project).map((tab) => tab.route),
-        summary: await this.reportsSummaryApi.getReportsSummary({
-          params: { id: projectId },
+      import("./components/project/reports/ReportsOverview.client.tsx"),
+    loader: async ({ query }) => ({
+      overview: await this.reportsOverviewApi.getReportsOverview(
+        {
+          params: { id: this.alepha.store.get(currentProjectAtom)?.id ?? -1 },
           query: this.reportsUrl.toQuery(
             query,
-            this.reportsTabs.honours("reportsSummary"),
+            this.reportsTabs.honours("reportsOverview"),
           ),
-        }),
-      };
-    },
+        },
+        this.reportsUrl.options,
+      ),
+    }),
   });
 
   // -------------------------------------------------------------------------------------------------------------------

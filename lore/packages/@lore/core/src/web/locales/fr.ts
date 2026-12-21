@@ -669,68 +669,6 @@ export default {
   "reports.quality.passed.definition": "Tests réussis au dernier passage.",
   "reports.quality.failed.definition": "Tests échoués au dernier passage.",
   "reports.quality.duration.definition": "Durée réelle du dernier passage.",
-  "project.reports.nav.summary": "Résumé",
-  "reports.summary.copy": "Copier comme point d’avancement",
-  "reports.summary.copied": "Point d’avancement copié",
-  "reports.summary.empty": "Aucune capacité à présenter.",
-  "reports.summary.period": "Face à la période précédente",
-  "reports.summary.group.work": "Travail",
-  "reports.summary.group.work.definition":
-    "Le travail terminé sur la période : quêtes, leur durée, epics et versions.",
-  "reports.summary.group.feedback": "Retours",
-  "reports.summary.group.feedback.definition":
-    "Les retours reçus et triés sur la période, et ceux qui attendent un tri.",
-  "reports.summary.group.operations": "Exploitation",
-  "reports.summary.group.operations.definition":
-    "Les applications en production : déploiements, leur réussite, disponibilité et erreurs ouvertes.",
-  "reports.summary.group.knowledge": "Connaissance",
-  "reports.summary.group.knowledge.definition":
-    "Ce que le projet a consigné sur la période : folios créés et révisés.",
-  "reports.summary.group.quality": "Qualité",
-  "reports.summary.group.quality.definition":
-    "La couverture de tests du code, au dernier passage.",
-  "reports.summary.definition":
-    "Chaque chiffre sur la période, face à la période de même durée qui la précède.",
-  "reports.summary.line.throughput": "Quêtes terminées",
-  "reports.summary.line.throughput.definition":
-    "Quêtes terminées sur la période.",
-  "reports.summary.line.cycleTime": "Temps de cycle médian",
-  "reports.summary.line.cycleTime.definition":
-    "Temps médian entre acceptation et fin, attente exclue.",
-  "reports.summary.line.wip": "En cours",
-  "reports.summary.line.wip.definition":
-    "Quêtes acceptées et non terminées, hors quêtes en attente.",
-  "reports.summary.line.epicsShipped": "Épopées livrées",
-  "reports.summary.line.epicsShipped.definition":
-    "Épopées terminées sur la période.",
-  "reports.summary.line.releasesShipped": "Versions publiées",
-  "reports.summary.line.releasesShipped.definition":
-    "Versions publiées sur la période.",
-  "reports.summary.line.feedbackIn": "Retours reçus",
-  "reports.summary.line.feedbackIn.definition": "Retours reçus sur la période.",
-  "reports.summary.line.feedbackPending": "En attente de tri",
-  "reports.summary.line.feedbackPending.definition":
-    "Retours à trier aujourd’hui.",
-  "reports.summary.line.foliosCreated": "Folios créés",
-  "reports.summary.line.foliosCreated.definition":
-    "Folios créés sur la période.",
-  "reports.summary.line.foliosRevised": "Révisions de folios",
-  "reports.summary.line.foliosRevised.definition":
-    "Révisions enregistrées sur la période, tous folios confondus.",
-  "reports.summary.line.deploys": "Déploiements",
-  "reports.summary.line.deploys.definition":
-    "Déploiements terminés sur la période, échecs compris.",
-  "reports.summary.line.deploySuccess": "Réussite des déploiements",
-  "reports.summary.line.deploySuccess.definition":
-    "Déploiements réussis sur déploiements terminés, hors annulés.",
-  "reports.summary.line.openErrors": "Erreurs ouvertes",
-  "reports.summary.line.openErrors.definition": "Erreurs ouvertes aujourd’hui.",
-  "reports.summary.line.uptime": "Disponibilité",
-  "reports.summary.line.uptime.definition":
-    "Temps de surveillance hors incident, sur la période.",
-  "reports.summary.line.coverage": "Couverture",
-  "reports.summary.line.coverage.definition":
-    "Couverture de lignes du dernier passage qualité de la période.",
   "reports.flow.bucket.under1h": "< 1 h",
   "reports.flow.bucket.under4h": "< 4 h",
   "reports.flow.bucket.under1d": "< 1 j",
@@ -746,9 +684,6 @@ export default {
   "reports.backlog.age.under6m": "< 6 mois",
   "reports.backlog.age.under1y": "< 1 an",
   "reports.backlog.age.over1y": "1 an et plus",
-  "reports.summary.line.feedbackTriaged": "Triés",
-  "reports.summary.line.feedbackTriaged.definition":
-    "Retours acceptés ou rejetés sur la période.",
   "project.reports.nav.quality": "Qualité",
   "project.settings.coverageTarget": "Cible de couverture (%)",
   "project.settings.coverageTarget.hint":
@@ -765,6 +700,37 @@ export default {
   "reports.delta.times": "$1 fois",
   "reports.empty.period": "Rien sur cette période",
   "reports.empty.list": "Rien ici",
+  "project.reports.nav.overview": "Vue d'ensemble",
+  "reports.overview.empty": "Aucune capacité à suivre",
+  "reports.overview.completed": "Terminées",
+  "reports.overview.created": "Créées",
+  "reports.overview.completedAndCreated": "Terminées et créées",
+  "reports.overview.open": "$1 ouvertes",
+  "reports.overview.cycle": "De l'acceptation à la fin",
+  "reports.overview.feedback": "Retours",
+  "reports.overview.answered": "Réponse en $1",
+  "reports.overview.release": "Release $1",
+  "reports.overview.questsDone": "$1 quêtes terminées sur $2",
+  "reports.overview.jobs": "Tâches d'agent",
+  "reports.overview.succeeded": "$1 réussies",
+  "reports.overview.since": "$1, depuis le $2",
+  "reports.overview.deploys": "Déploiements",
+  "reports.overview.failed": "$1 en échec",
+  "reports.overview.errors": "Erreurs ouvertes",
+  "reports.overview.openedFixed": "$1 ouvertes, $2 corrigées",
+  "reports.overview.coverage": "Couverture",
+  "reports.overview.testsFailing": "$1 tests, $2 en échec",
+  "reports.overview.testsPassing": "$1 tests, aucun en échec",
+  "reports.overview.folios": "Folios",
+  "reports.overview.foliosCreated": "$1 créés",
+  "reports.overview.attention": "À regarder",
+  "reports.overview.attention.none": "Rien à regarder",
+  "reports.overview.blocks": "en bloque $1",
+  "reports.overview.errorOpen": "ouverte",
+  "reports.overview.times.one": "1 fois",
+  "reports.overview.times": "$1 fois",
+  "reports.overview.jobFailed": "en échec",
+  "reports.overview.inProgress": "en cours",
   "reports.legend.before": "Avant",
   "reports.footer.before.one": "$1 la veille",
   "reports.footer.before": "$1 les $2 jours précédents",

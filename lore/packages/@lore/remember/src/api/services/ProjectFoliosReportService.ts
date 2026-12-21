@@ -5,6 +5,7 @@ import {
 } from "@lore/core/api";
 import {
   folioLinks,
+  type ReportsFigure,
   type ReportsFolios,
   type ReportsQuery,
 } from "@lore/core/schemas";
@@ -101,6 +102,31 @@ export class ProjectFoliosReportService {
           .map((row) => ({ ...ref(row), days: days(row.updatedAt) })),
         unlinked: unlinked.slice(0, this.top).map(ref),
       },
+    };
+  }
+
+  /**
+   * How many folios there are, and those the period wrote.
+   */
+  async written(
+    projectId: number,
+    query: ReportsQuery,
+  ): Promise<{ total: number; created: ReportsFigure }> {
+    const rows = await this.pages.allByUuid((after) =>
+      this.folios.findMany({
+        where: { projectId: { eq: projectId }, ...after },
+        columns: ["id", "createdAt"],
+        orderBy: { column: "id", direction: "asc" },
+        limit: this.pages.size,
+      }),
+    );
+    const period = this.periods.resolve(
+      query,
+      rows.map((row) => row.createdAt).toSorted()[0],
+    );
+    return {
+      total: rows.length,
+      created: this.periods.figure(period, rows, (row) => row.createdAt),
     };
   }
 

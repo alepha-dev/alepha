@@ -179,7 +179,7 @@ export const ROUTES_FULL_WIDTH = new Set([
   // ever reads the active leaf: a set that names four of the five is a trap
   // for whoever adds the sixth.
   "projectReports",
-  "reportsSummary",
+  "reportsOverview",
   "reportsFlow",
   "reportsReleases",
   "reportsFeedback",
@@ -376,7 +376,7 @@ export const SECTION_LABEL_KEYS: Record<string, string> = {
   projectUseCase: "project.menu.useCases",
   projectRequirementsTestBook: "project.menu.requirements",
   projectReports: "project.menu.reports",
-  reportsSummary: "project.menu.reports",
+  reportsOverview: "project.menu.reports",
   reportsFlow: "project.menu.reports",
   reportsReleases: "project.menu.reports",
   reportsFeedback: "project.menu.reports",

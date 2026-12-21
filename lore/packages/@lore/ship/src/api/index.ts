@@ -68,7 +68,7 @@ import { DeployProjectCounts } from "./services/DeployProjectCounts.ts";
 import { DeployProjectDeletion } from "./services/DeployProjectDeletion.ts";
 import { DeployProjectMerge } from "./services/DeployProjectMerge.ts";
 import { DeployRegistry } from "./services/DeployRegistry.ts";
-import { DeployReportsSummary } from "./services/DeployReportsSummary.ts";
+import { DeployReportsOverview } from "./services/DeployReportsOverview.ts";
 import { DeployRunner } from "./services/DeployRunner.ts";
 import { DeployService } from "./services/DeployService.ts";
 import { ErrorThreshold } from "./services/ErrorThreshold.ts";
@@ -146,7 +146,7 @@ export const LoreShipApi = $module({
     // Every bucket of the package, at boot: an upload looks its bucket up
     // by name, and the controllers that use one stay pure (#Q3404).
     DeployBuckets,
-    DeployReportsSummary,
+    DeployReportsOverview,
     DeployDashboardMetrics,
     ProjectErrorQuestHandBack,
     // Registers the `error` subject on core's comments, and holds the event

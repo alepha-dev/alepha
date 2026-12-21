@@ -37,7 +37,7 @@ import { KnowledgeDashboard } from "./services/KnowledgeDashboard.ts";
 import { KnowledgeDashboardMetrics } from "./services/KnowledgeDashboardMetrics.ts";
 import { KnowledgeFileAccess } from "./services/KnowledgeFileAccess.ts";
 import { KnowledgeProjectMerge } from "./services/KnowledgeProjectMerge.ts";
-import { KnowledgeReportsSummary } from "./services/KnowledgeReportsSummary.ts";
+import { KnowledgeReportsOverview } from "./services/KnowledgeReportsOverview.ts";
 import { PinnedFolioMetric } from "./services/PinnedFolioMetric.ts";
 import { ProjectFoliosReportService } from "./services/ProjectFoliosReportService.ts";
 import { RecentFoliosMetric } from "./services/RecentFoliosMetric.ts";
@@ -69,7 +69,7 @@ export const LoreRememberApi = $module({
     RememberAudits,
     FoliosReportsController,
     ProjectFoliosReportService,
-    KnowledgeReportsSummary,
+    KnowledgeReportsOverview,
     FolioNameService,
     FolioDirectoryService,
     FolioAttachmentService,

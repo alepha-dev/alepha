@@ -344,7 +344,6 @@ export { useReportsPick } from "./app/components/project/reports/kit/useReportsP
 export { useReportsValues } from "./app/components/project/reports/kit/useReportsValues.ts";
 export { useReportsFormat } from "./app/components/project/reports/kit/useReportsFormat.ts";
 export { ReportsCsv, type ReportsCsvRow } from "./app/services/ReportsCsv.ts";
-export { ReportsSummaryMarkdown } from "./app/services/ReportsSummaryMarkdown.ts";
 export {
   ReportsDrillDown,
   type ReportsSegment,

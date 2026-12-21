@@ -19,8 +19,8 @@ const registry = (() => {
   const tabs = alepha.inject(ReportsTabRegistry);
   // Core's own tab, which `CoreRouter` registers.
   tabs.register({
-    route: "reportsSummary",
-    labelKey: "project.reports.nav.summary",
+    route: "reportsOverview",
+    labelKey: "project.reports.nav.overview",
     order: 5,
   });
   return tabs;
@@ -63,7 +63,7 @@ describe("reportsTabs", () => {
   it("gives a Plan project its tabs", () => {
     // The fixture turns every option on, `feedback` included.
     expect(names(["plan"])).toEqual([
-      "reportsSummary",
+      "reportsOverview",
       "reportsFlow",
       "reportsReleases",
       "reportsFeedback",
@@ -84,7 +84,7 @@ describe("reportsTabs", () => {
   });
 
   it("shows Agents while Prompts is on, to who may read the jobs", () => {
-    expect(names(["prompts"])).toEqual(["reportsSummary", "reportsAgents"]);
+    expect(names(["prompts"])).toEqual(["reportsOverview", "reportsAgents"]);
     expect(names(["plan"])).not.toContain("reportsAgents");
     const seen = (permissions: string[]) =>
       registry
@@ -93,9 +93,9 @@ describe("reportsTabs", () => {
           permissions,
         })
         .map((tab) => tab.route);
-    expect(seen(["stats:read"])).toEqual(["reportsSummary"]);
+    expect(seen(["stats:read"])).toEqual(["reportsOverview"]);
     expect(seen(["stats:read", "error:read"])).toEqual([
-      "reportsSummary",
+      "reportsOverview",
       "reportsDelivery",
     ]);
   });
@@ -104,13 +104,13 @@ describe("reportsTabs", () => {
     // The case that decided Reports is Core rather than Work: this project
     // has no quests at all and still needs to reach its deploys. Quality is
     // an option: not even its empty state shows here.
-    expect(names(["ship"])).toEqual(["reportsSummary", "reportsDelivery"]);
+    expect(names(["ship"])).toEqual(["reportsOverview", "reportsDelivery"]);
   });
 
   it("gives a project with Quality on its Quality tab, with no pillar at all (#Q4217)", () => {
     // What CI pushed is reached with no quest and no app.
     expect(names(["reports"], true)).toEqual([
-      "reportsSummary",
+      "reportsOverview",
       "reportsQuality",
     ]);
   });

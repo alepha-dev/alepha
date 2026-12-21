@@ -10,6 +10,7 @@ import { AgentJobProjectEvents } from "./services/AgentJobProjectEvents.ts";
 import { AgentJobService } from "./services/AgentJobService.ts";
 import { AgentRunPreamble } from "./services/AgentRunPreamble.ts";
 import { AgentRunService } from "./services/AgentRunService.ts";
+import { AgentsReportsOverview } from "./services/AgentsReportsOverview.ts";
 import { ContextLimitContinuation } from "./services/ContextLimitContinuation.ts";
 import { JobPingService } from "./services/JobPingService.ts";
 import { ProjectAgentsReportService } from "./services/ProjectAgentsReportService.ts";
@@ -79,6 +80,7 @@ export const LorePromptsApi = $module({
     // Reports > Agents (#Q5977).
     ProjectAgentsReportService,
     AgentsReportsController,
+    AgentsReportsOverview,
     // Steering permission & reply-to-resume bridge for `Job` sessions (#E236, #Q5598).
     PromptJobSessionBridge,
   ],

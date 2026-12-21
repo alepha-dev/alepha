@@ -164,10 +164,11 @@ export {
   reportsJobResultSchema,
 } from "../api/schemas/reportsAgentsSchema.ts";
 export {
-  type ReportsSummaryLine,
-  reportsSummaryLineSchema,
-  reportsSummarySchema,
-} from "../api/schemas/reportsSummarySchema.ts";
+  type ReportsAttention,
+  reportsAttentionSchema,
+  type ReportsOverview,
+  reportsOverviewSchema,
+} from "../api/schemas/reportsOverviewSchema.ts";
 export {
   type ReportsUrl,
   reportsUrlSchema,
@@ -185,7 +186,7 @@ export {
   reportsQuerySchema,
 } from "../api/schemas/reportsQuerySchema.ts";
 export {
-  reportsOverviewSchema,
+  questOverviewSchema,
   reportsPeriodFiguresSchema,
   reportsQuestsSchema,
 } from "../api/schemas/reportsSchemas.ts";

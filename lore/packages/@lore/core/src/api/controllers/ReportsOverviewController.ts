@@ -2,19 +2,20 @@ import { $inject, z } from "alepha";
 import { $action } from "alepha/server";
 import { $etag } from "alepha/server/etag";
 
+import { reportsOverviewSchema } from "../schemas/reportsOverviewSchema.ts";
 import { reportsQuerySchema } from "../schemas/reportsQuerySchema.ts";
-import { reportsSummarySchema } from "../schemas/reportsSummarySchema.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
-import { ReportsSummaryRegistry } from "../services/ReportsSummaryRegistry.ts";
+import { ReportsOverviewRegistry } from "../services/ReportsOverviewRegistry.ts";
 
 /**
- * The Reports Summary tab: every enabled capability's period at a glance.
+ * The Reports Overview tab (#Q5981): every module's period at a glance, and
+ * what needs a look.
  */
-export class ReportsSummaryController {
-  protected readonly summary = $inject(ReportsSummaryRegistry);
+export class ReportsOverviewController {
+  protected readonly overview = $inject(ReportsOverviewRegistry);
 
-  getReportsSummary = $action({
-    path: "/getReportsSummary/:id",
+  getReportsOverview = $action({
+    path: "/getReportsOverview/:id",
     method: "GET",
     use: [
       $etag({
@@ -25,10 +26,9 @@ export class ReportsSummaryController {
     schema: {
       params: z.object({ id: z.integer() }),
       query: reportsQuerySchema,
-      response: reportsSummarySchema,
+      response: reportsOverviewSchema,
     },
-    handler: async ({ params, query }) => ({
-      lines: await this.summary.lines(params.id, query),
-    }),
+    handler: ({ params, query, user }) =>
+      this.overview.read(params.id, query, user),
   });
 }

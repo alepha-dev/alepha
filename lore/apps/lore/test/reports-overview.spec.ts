@@ -1,0 +1,169 @@
+import { ReportsOverviewRegistry } from "@lore/core/api";
+import { type CapabilityKey, hostJobs } from "@lore/core/schemas";
+import { CoreTestEntities, createTestProject } from "@lore/core/testing";
+import { createTestQuest, WorkTestEntities } from "@lore/plan/testing";
+import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
+import { AlephaApiUsers } from "alepha/api/users";
+import { AlephaEmail } from "alepha/email";
+import { $repository, AlephaOrm } from "alepha/orm";
+import { AlephaSecurity, type UserAccountToken } from "alepha/security";
+import { AlephaServer } from "alepha/server";
+import { afterEach, beforeEach, describe, it } from "vitest";
+
+import { bootLore } from "./fixtures/bootLore.ts";
+
+class JobRows {
+  public readonly rows = $repository(hostJobs);
+}
+
+/**
+ * The Overview tab (#Q5981): each module's part, gated by its capability and
+ * by the read its rows ask for.
+ */
+describe("ReportsOverviewRegistry", () => {
+  let alepha: Alepha;
+
+  beforeEach(async () => {
+    alepha = Alepha.create({
+      env: { SERVER_PORT: 0, DATABASE_URL: ":memory:" },
+    });
+    alepha.with(AlephaOrm);
+    alepha.with(AlephaServer);
+    alepha.with(AlephaSecurity);
+    alepha.with(AlephaEmail);
+    alepha.with(AlephaApiUsers);
+    bootLore(alepha);
+    alepha.inject(CoreTestEntities);
+    alepha.inject(WorkTestEntities);
+    alepha.inject(JobRows);
+    alepha.inject(RuntimeViolationRecorder);
+    await alepha.start();
+  });
+
+  afterEach(async () => {
+    await alepha.stop();
+  });
+
+  const ago = (hours: number) =>
+    new Date(Date.now() - hours * 3_600_000).toISOString();
+
+  const setup = async (
+    capabilities?: Array<{
+      key: CapabilityKey;
+      options?: Record<string, boolean>;
+    }>,
+  ) => {
+    const project = await createTestProject(
+      alepha,
+      capabilities ? { capabilities } : {},
+    );
+    const read = (patch: Partial<UserAccountToken> = {}) =>
+      alepha
+        .inject(ReportsOverviewRegistry)
+        .read(project.id, { from: ago(48), compare: true }, {
+          id: project.createdBy,
+          roles: ["user"],
+          ...patch,
+        } as UserAccountToken);
+    return { project, read };
+  };
+
+  it("holds a part of every module the project has", async ({ expect }) => {
+    const { read } = await setup();
+
+    expect(Object.keys(await read()).toSorted()).toEqual([
+      "attention",
+      "delivery",
+      "feedback",
+      "flow",
+      "folios",
+      "jobs",
+    ]);
+  });
+
+  it("asks nothing of a capability, or an option, that is off", async ({
+    expect,
+  }) => {
+    const { read } = await setup([
+      { key: "plan", options: { feedback: false } },
+    ]);
+
+    expect(Object.keys(await read()).toSorted()).toEqual(["attention", "flow"]);
+  });
+
+  it("leaves out the rows the reader may not read", async ({ expect }) => {
+    const { read } = await setup();
+
+    const overview = await read({ permissionScope: ["stats:read"] });
+
+    expect(Object.keys(overview).toSorted()).toEqual(["attention", "flow"]);
+  });
+
+  it("compares the period, and lists what needs a look, blockers first", async ({
+    expect,
+  }) => {
+    const { project, read } = await setup();
+    const blocker = await createTestQuest(alepha, project, {
+      title: "Blocker",
+      acceptedAt: ago(5),
+    });
+    await createTestQuest(alepha, project, { dependsOn: blocker.id });
+    await createTestQuest(alepha, project, { dependsOn: blocker.id });
+    await createTestQuest(alepha, project, {
+      createdAt: ago(40),
+      acceptedAt: ago(30),
+      completedAt: ago(20),
+    });
+    await createTestQuest(alepha, project, {
+      // The period starts with its first day: 72 hours ago at most.
+      createdAt: ago(90),
+      acceptedAt: ago(85),
+      completedAt: ago(80),
+    });
+    await alepha.inject(JobRows).rows.create({
+      projectId: project.id,
+      kind: "agent",
+      status: "failed",
+      prompt: "quest",
+      reason: "Out of memory\nat line 1",
+      input: { prompt: "work", timeoutSeconds: 60 },
+      queuedAt: ago(1),
+    });
+
+    const overview = await read();
+
+    expect(overview.flow).toMatchObject({
+      completed: { value: 1, previous: 1 },
+      cycle: { value: 600, previous: 300 },
+      open: 3,
+    });
+    expect(overview.jobs).toMatchObject({ jobs: { value: 1 }, succeeded: 0 });
+    expect(overview.attention).toMatchObject([
+      { kind: "blocker", id: String(blocker.shortId), count: 2 },
+      { kind: "job", title: "quest: Out of memory" },
+      { kind: "quest", id: String(blocker.shortId), title: "Blocker" },
+    ]);
+  });
+
+  // #Q5342: the Summary before it went past the 60 statements of a request.
+  it("stays inside a request's rules with every module on", async ({
+    expect,
+  }) => {
+    const { project, read } = await setup();
+    await createTestQuest(alepha, project, {
+      acceptedAt: ago(30),
+      completedAt: ago(20),
+    });
+    const violations = alepha.inject(RuntimeViolationRecorder);
+    violations.clear();
+
+    const overview = await alepha
+      .inject(RuntimeRulesProvider)
+      .runUnit({ kind: "request", route: "/api/getReportsOverview/:id" }, () =>
+        read(),
+      );
+
+    expect(overview.flow?.completed.value).toBe(1);
+    violations.expectNone();
+  });
+});

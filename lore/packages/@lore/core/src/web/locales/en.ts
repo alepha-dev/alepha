@@ -659,69 +659,6 @@ export default {
   "reports.quality.passed.definition": "Tests that passed in the latest run.",
   "reports.quality.failed.definition": "Tests that failed in the latest run.",
   "reports.quality.duration.definition": "Wall-clock time of the latest run.",
-  "project.reports.nav.summary": "Summary",
-  "reports.summary.copy": "Copy as status update",
-  "reports.summary.copied": "Status update copied",
-  "reports.summary.empty": "No capability to report on.",
-  "reports.summary.period": "Against the previous period",
-  "reports.summary.group.work": "Work",
-  "reports.summary.group.work.definition":
-    "The work finished over the period: quests, how long they took, epics and releases.",
-  "reports.summary.group.feedback": "Feedback",
-  "reports.summary.group.feedback.definition":
-    "Feedback received and triaged over the period, and what waits for triage now.",
-  "reports.summary.group.operations": "Operations",
-  "reports.summary.group.operations.definition":
-    "The apps in production: deploys, their success, uptime and open errors.",
-  "reports.summary.group.knowledge": "Knowledge",
-  "reports.summary.group.knowledge.definition":
-    "What the project wrote down over the period: folios created and revised.",
-  "reports.summary.group.quality": "Quality",
-  "reports.summary.group.quality.definition":
-    "The code's test coverage, from the latest run.",
-  "reports.summary.definition":
-    "Each figure over the period, against the period of the same length before it.",
-  "reports.summary.line.throughput": "Quests completed",
-  "reports.summary.line.throughput.definition":
-    "Quests completed in the period.",
-  "reports.summary.line.cycleTime": "Median cycle time",
-  "reports.summary.line.cycleTime.definition":
-    "Median time from accepted to completed, hold time excluded.",
-  "reports.summary.line.wip": "In progress",
-  "reports.summary.line.wip.definition":
-    "Quests accepted and not completed now. Held quests are left out.",
-  "reports.summary.line.epicsShipped": "Epics shipped",
-  "reports.summary.line.epicsShipped.definition":
-    "Epics completed in the period.",
-  "reports.summary.line.releasesShipped": "Releases shipped",
-  "reports.summary.line.releasesShipped.definition":
-    "Releases published in the period.",
-  "reports.summary.line.feedbackIn": "Feedback in",
-  "reports.summary.line.feedbackIn.definition":
-    "Reports received in the period.",
-  "reports.summary.line.feedbackPending": "Pending",
-  "reports.summary.line.feedbackPending.definition":
-    "Reports waiting for triage now.",
-  "reports.summary.line.foliosCreated": "Folios created",
-  "reports.summary.line.foliosCreated.definition":
-    "Folios created in the period.",
-  "reports.summary.line.foliosRevised": "Folio revisions",
-  "reports.summary.line.foliosRevised.definition":
-    "Revisions recorded in the period, on every folio.",
-  "reports.summary.line.deploys": "Deploys",
-  "reports.summary.line.deploys.definition":
-    "Deployments that finished in the period, failed ones included.",
-  "reports.summary.line.deploySuccess": "Deploy success",
-  "reports.summary.line.deploySuccess.definition":
-    "Succeeded deployments over finished ones. Cancelled ones are left out.",
-  "reports.summary.line.openErrors": "Open errors",
-  "reports.summary.line.openErrors.definition": "Errors open now.",
-  "reports.summary.line.uptime": "Uptime",
-  "reports.summary.line.uptime.definition":
-    "Monitor time outside an incident, over the period.",
-  "reports.summary.line.coverage": "Coverage",
-  "reports.summary.line.coverage.definition":
-    "Line coverage of the latest quality run in the period.",
   "reports.flow.bucket.under1h": "< 1h",
   "reports.flow.bucket.under4h": "< 4h",
   "reports.flow.bucket.under1d": "< 1d",
@@ -737,9 +674,6 @@ export default {
   "reports.backlog.age.under6m": "< 6 months",
   "reports.backlog.age.under1y": "< 1 year",
   "reports.backlog.age.over1y": "1 year +",
-  "reports.summary.line.feedbackTriaged": "Triaged",
-  "reports.summary.line.feedbackTriaged.definition":
-    "Reports accepted or rejected in the period.",
   "project.reports.nav.quality": "Quality",
   "project.settings.coverageTarget": "Coverage target (%)",
   "project.settings.coverageTarget.hint":
@@ -756,6 +690,37 @@ export default {
   "reports.delta.times": "$1 times",
   "reports.empty.period": "Nothing in this period",
   "reports.empty.list": "Nothing here",
+  "project.reports.nav.overview": "Overview",
+  "reports.overview.empty": "No capability to report on",
+  "reports.overview.completed": "Completed",
+  "reports.overview.created": "Created",
+  "reports.overview.completedAndCreated": "Completed and created",
+  "reports.overview.open": "$1 open",
+  "reports.overview.cycle": "Accepted to done",
+  "reports.overview.feedback": "Feedback",
+  "reports.overview.answered": "Answered in $1",
+  "reports.overview.release": "Release $1",
+  "reports.overview.questsDone": "$1 of $2 quests done",
+  "reports.overview.jobs": "Agent jobs",
+  "reports.overview.succeeded": "$1 succeeded",
+  "reports.overview.since": "$1, since $2",
+  "reports.overview.deploys": "Deploys",
+  "reports.overview.failed": "$1 failed",
+  "reports.overview.errors": "Open errors",
+  "reports.overview.openedFixed": "$1 opened, $2 fixed",
+  "reports.overview.coverage": "Coverage",
+  "reports.overview.testsFailing": "$1 tests, $2 failing",
+  "reports.overview.testsPassing": "$1 tests, none failing",
+  "reports.overview.folios": "Folios",
+  "reports.overview.foliosCreated": "$1 created",
+  "reports.overview.attention": "Needs a look",
+  "reports.overview.attention.none": "Nothing needs a look",
+  "reports.overview.blocks": "blocks $1",
+  "reports.overview.errorOpen": "open",
+  "reports.overview.times.one": "1 time",
+  "reports.overview.times": "$1 times",
+  "reports.overview.jobFailed": "failed",
+  "reports.overview.inProgress": "in progress",
   "reports.legend.before": "Before",
   "reports.footer.before.one": "$1 the day before",
   "reports.footer.before": "$1 the $2 days before",

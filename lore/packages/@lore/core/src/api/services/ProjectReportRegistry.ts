@@ -1,8 +1,9 @@
 import { $inject, AlephaError } from "alepha";
+import type { UserAccountToken } from "alepha/security";
 import { NotFoundError } from "alepha/server";
 
 import type { ReportsQuery } from "../schemas/reportsQuerySchema.ts";
-import { ReportsSummaryRegistry } from "./ReportsSummaryRegistry.ts";
+import { ReportsOverviewRegistry } from "./ReportsOverviewRegistry.ts";
 
 /**
  * The Reports tabs as data, for a caller with no browser (#Q3015): each module
@@ -13,14 +14,14 @@ import { ReportsSummaryRegistry } from "./ReportsSummaryRegistry.ts";
  * other read: disabling hides, it never deletes.
  */
 export class ProjectReportRegistry {
-  protected readonly summary = $inject(ReportsSummaryRegistry);
+  protected readonly overview = $inject(ReportsOverviewRegistry);
   protected readonly sections = new Map<string, ProjectReportSection>();
   protected readonly gates = new Map<string, string>();
 
   constructor() {
-    this.register("summary", async (projectId, query) => ({
-      lines: await this.summary.lines(projectId, query),
-    }));
+    this.register("overview", (projectId, query, user) =>
+      this.overview.read(projectId, query, user),
+    );
   }
 
   /**
@@ -53,6 +54,7 @@ export class ProjectReportRegistry {
     section: string,
     projectId: number,
     query: ReportsQuery,
+    user: UserAccountToken,
   ): Promise<Record<string, unknown>> {
     const read = this.sections.get(section);
     if (!read) {
@@ -60,11 +62,12 @@ export class ProjectReportRegistry {
         `No report section '${section}'. Sections: ${this.names().join(", ")}.`,
       );
     }
-    return await read(projectId, query);
+    return await read(projectId, query, user);
   }
 }
 
 export type ProjectReportSection = (
   projectId: number,
   query: ReportsQuery,
+  user: UserAccountToken,
 ) => Promise<Record<string, unknown>>;

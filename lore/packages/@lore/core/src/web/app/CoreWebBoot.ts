@@ -11,7 +11,6 @@ import { ReportsTabRegistry } from "./registries/ReportsTabRegistry.ts";
 import { ProjectTrail } from "./services/ProjectTrail.ts";
 import { ReportsCsv } from "./services/ReportsCsv.ts";
 import { ReportsDrillDown } from "./services/ReportsDrillDown.ts";
-import { ReportsSummaryMarkdown } from "./services/ReportsSummaryMarkdown.ts";
 import { ReportsUrlQuery } from "./services/ReportsUrlQuery.ts";
 
 /**
@@ -41,14 +40,13 @@ export class CoreWebBoot {
   protected readonly reportsCsv = $inject(ReportsCsv);
   protected readonly reportsFormat = $inject(ReportsFormat);
   protected readonly reportsDrillDown = $inject(ReportsDrillDown);
-  protected readonly reportsMarkdown = $inject(ReportsSummaryMarkdown);
 
   constructor() {
     this.reportsTabs.register({
-      route: "reportsSummary",
-      labelKey: "project.reports.nav.summary",
+      route: "reportsOverview",
+      labelKey: "project.reports.nav.overview",
       order: 5,
-      filters: ["period"],
+      filters: ["period", "compare"],
     });
     // Reports' own prompts for the assistant (#Q3585): every tab of it.
     this.suggestions.register({

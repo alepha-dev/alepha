@@ -71,7 +71,14 @@ const setup = async () => {
       member,
     );
 
-  return { of };
+  const can = (permission: string, user: Partial<UserAccountToken> = {}) =>
+    permissions.can(
+      project.id,
+      { id: owner.id, roles: ["user"], ...user } as UserAccountToken,
+      permission,
+    );
+
+  return { of, can };
 };
 
 /**
@@ -111,6 +118,28 @@ describe("ProjectPermissions.of under a permission scope", () => {
       permissionScope: ["quest:create"],
     });
     expect(scoped.permissions).toEqual(["quest:create"]);
+  });
+});
+
+describe("ProjectPermissions.can", () => {
+  it("asks the rank and the credential's scope, and a stranger holds nothing", async ({
+    expect,
+  }) => {
+    const { can } = await setup();
+
+    expect(await can("machine:read")).toBe(true);
+    expect(await can("machine:read", { permissionScope: ["stats:read"] })).toBe(
+      false,
+    );
+    expect(
+      await can("machine:read", {
+        id: "00000000-0000-4000-8000-000000000001",
+      }),
+    ).toBe(false);
+    expect(await can("machine:read", { ownership: false })).toBe(true);
+    expect(
+      await can("machine:read", { ownership: false, permissionScope: [] }),
+    ).toBe(false);
   });
 });
 

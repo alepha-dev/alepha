@@ -113,7 +113,7 @@ import { WorkPlanDashboardMetrics } from "./services/WorkPlanDashboardMetrics.ts
 import { WorkProjectCounts } from "./services/WorkProjectCounts.ts";
 import { WorkProjectEvents } from "./services/WorkProjectEvents.ts";
 import { WorkProjectMerge } from "./services/WorkProjectMerge.ts";
-import { WorkReportsSummary } from "./services/WorkReportsSummary.ts";
+import { WorkReportsOverview } from "./services/WorkReportsOverview.ts";
 import { WorkYourDashboardMetrics } from "./services/WorkYourDashboardMetrics.ts";
 import { YourQuestsMetric } from "./services/YourQuestsMetric.ts";
 
@@ -314,7 +314,7 @@ export const LorePlanApi = $module({
     PlanGitPushGuard,
     // A job's waiting question tags its quest (#Q5764).
     PlanQuestTags,
-    WorkReportsSummary,
+    WorkReportsOverview,
     KanbanController,
     FeedbackController,
   ],

@@ -174,6 +174,33 @@ export class ProjectReleasesReportService {
   }
 
   /**
+   * The release the work goes to now, and how far it is: the default one, or
+   * the first still open.
+   */
+  async next(
+    projectId: number,
+  ): Promise<{ name: string; done: number; total: number } | undefined> {
+    const [release] = await this.releases.findMany({
+      where: { projectId: { eq: projectId }, releasedAt: { isNull: true } },
+      columns: ["id", "tag", "title"],
+      orderBy: [
+        { column: "defaultSince", direction: "asc" },
+        { column: "id", direction: "asc" },
+      ],
+      limit: 1,
+    });
+    if (!release) {
+      return undefined;
+    }
+    const tally = (await this.tallies(projectId, release.id)).get(release.id);
+    return {
+      name: release.tag ?? release.title,
+      done: tally?.done ?? 0,
+      total: tally?.total ?? 0,
+    };
+  }
+
+  /**
    * How many of a release's quests were done at the end of each point, from
    * its first to its last.
    */
@@ -299,7 +326,7 @@ export class ProjectReleasesReportService {
   /**
    * What each release holds, and how much of it is done.
    */
-  protected async tallies(projectId: number) {
+  protected async tallies(projectId: number, releaseId?: number) {
     const rows = await this.quests.aggregate({
       select: {
         releaseId: true,
@@ -308,7 +335,8 @@ export class ProjectReleasesReportService {
       },
       where: {
         projectId: { eq: projectId },
-        releaseId: { isNotNull: true },
+        releaseId:
+          releaseId === undefined ? { isNotNull: true } : { eq: releaseId },
         shelvedAt: { isNull: true },
       },
       groupBy: ["releaseId"],

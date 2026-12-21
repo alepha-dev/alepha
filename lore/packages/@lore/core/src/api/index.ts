@@ -53,7 +53,7 @@ import { ProjectStatusBarController } from "./controllers/ProjectStatusBarContro
 import { ProjectThresholdController } from "./controllers/ProjectThresholdController.ts";
 import { QualityController } from "./controllers/QualityController.ts";
 import { QualityReportsController } from "./controllers/QualityReportsController.ts";
-import { ReportsSummaryController } from "./controllers/ReportsSummaryController.ts";
+import { ReportsOverviewController } from "./controllers/ReportsOverviewController.ts";
 import { ResourceFilingController } from "./controllers/ResourceFilingController.ts";
 import { SearchController } from "./controllers/SearchController.ts";
 import { SubscriptionController } from "./controllers/SubscriptionController.ts";
@@ -223,14 +223,14 @@ import { PromptRegistry } from "./services/PromptRegistry.ts";
 import { QualityNumericMetrics } from "./services/QualityNumericMetrics.ts";
 import { QualityProjectEvents } from "./services/QualityProjectEvents.ts";
 import { QualityProjectMerge } from "./services/QualityProjectMerge.ts";
-import { QualityReportsSummary } from "./services/QualityReportsSummary.ts";
+import { QualityReportsOverview } from "./services/QualityReportsOverview.ts";
 import { QualityService } from "./services/QualityService.ts";
 import { QualityTrendMetric } from "./services/QualityTrendMetric.ts";
 import { QuestStatusPort } from "./services/QuestStatusPort.ts";
 import { QuestTagRegistry } from "./services/QuestTagRegistry.ts";
+import { ReportsOverviewRegistry } from "./services/ReportsOverviewRegistry.ts";
 import { ReportsPages } from "./services/ReportsPages.ts";
 import { ReportsPeriods } from "./services/ReportsPeriods.ts";
-import { ReportsSummaryRegistry } from "./services/ReportsSummaryRegistry.ts";
 import { ReportStatistics } from "./services/ReportStatistics.ts";
 import { ResourceLinkService } from "./services/ResourceLinkService.ts";
 import { RetiredHostTable } from "./services/RetiredHostTable.ts";
@@ -602,7 +602,7 @@ export const LoreCoreApi = $module({
     // The event, summary and merge step register themselves; nothing
     // injects them.
     QualityProjectEvents,
-    QualityReportsSummary,
+    QualityReportsOverview,
     QualityProjectMerge,
     QualityDashboardMetrics,
     QualityTrendMetric,
@@ -618,8 +618,8 @@ export const LoreCoreApi = $module({
     ReportsPages,
     ReportsPeriods,
     ReportStatistics,
-    ReportsSummaryController,
-    ReportsSummaryRegistry,
+    ReportsOverviewController,
+    ReportsOverviewRegistry,
     // The dashboard: the membership gate every card scope goes through, and
     // card storage. The declarative registry (`DashboardMetricCatalog`) is
     // browser-safe and constructed by whatever injects it; each module
@@ -1087,12 +1087,12 @@ export {
   ReportsPeriods,
   type ReportsRowDate,
 } from "./services/ReportsPeriods.ts";
-export { ReportsSummaryController } from "./controllers/ReportsSummaryController.ts";
+export { ReportsOverviewController } from "./controllers/ReportsOverviewController.ts";
 export {
-  ReportsSummaryRegistry,
-  type ReportsSummarySource,
-  type ReportsSummarySourceLine,
-} from "./services/ReportsSummaryRegistry.ts";
+  ReportsOverviewRegistry,
+  type ReportsOverviewSource,
+  type ReportsOverviewPart,
+} from "./services/ReportsOverviewRegistry.ts";
 export { ProjectMergeController } from "./controllers/ProjectMergeController.ts";
 export {
   ProjectMergeNumbers,

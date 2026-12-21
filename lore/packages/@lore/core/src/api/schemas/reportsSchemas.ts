@@ -17,7 +17,7 @@ export const reportsPeriodFiguresSchema = z.object({
   activeMembers: z.integer(),
 });
 
-export const reportsOverviewSchema = z.object({
+export const questOverviewSchema = z.object({
   kpis: z.object({
     totalQuests: z.integer(),
     completedQuests: z.integer(),

@@ -124,6 +124,33 @@ export class ProjectFlowReportService {
     };
   }
 
+  /**
+   * The open quests that hold up the most others.
+   */
+  async blockers(
+    projectId: number,
+    limit: number,
+  ): Promise<Array<{ shortId: number; title: string; blocks: number }>> {
+    const open = await this.reads.open(
+      await this.reports.scopeOf(projectId, {}),
+    );
+    return this.periods
+      .groups(open, (row) => row.dependsOn)
+      .flatMap((group) => {
+        const quest = open.find((row) => row.id === group.key);
+        return quest
+          ? [
+              {
+                shortId: quest.shortId,
+                title: quest.title,
+                blocks: group.rows.length,
+              },
+            ]
+          : [];
+      })
+      .slice(0, limit);
+  }
+
   protected shares(
     rows: ReportCompletedQuest[],
     keysOf: (row: ReportCompletedQuest) => string | string[],
