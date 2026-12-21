@@ -75,6 +75,11 @@ export class HostJobLogService {
    */
   protected static readonly YIELD_BUDGET_BYTES = 256 * 1024;
 
+  /**
+   * How much of a log's start is searched for the model it ran on (#Q5901).
+   */
+  protected static readonly MODEL_HEAD_CHARS = 256 * 1024;
+
   protected static readonly ENCODER = new TextEncoder();
   protected static readonly DECODER = new TextDecoder();
 
@@ -173,6 +178,11 @@ export class HostJobLogService {
    * The model a job ran on (#Q4304): the one its input named, or, for an
    * agent job that ended without naming one, the one its agent CLI reported
    * at its start.
+   *
+   * The second is recorded on the job as it ends ({@link archive}). A job
+   * that ended before the column existed has its log read once here, and the
+   * answer kept, "none" included (#Q5901): a stored log is one JSON document
+   * of several MB, and parsing it on every read blocked the event loop.
    */
   public async modelOf(job: HostJob): Promise<string | undefined> {
     const input = job.input as { model?: string; agent?: string } | undefined;
@@ -180,8 +190,34 @@ export class HostJobLogService {
     if (job.kind !== "agent" || !HOST_JOB_TERMINAL.includes(job.status)) {
       return undefined;
     }
-    const log = await this.readLog(job.id);
-    return AgentTranscript.sessionModel(log.stdout, input?.agent);
+    if (typeof job.model === "string") return job.model || undefined;
+    let stdout: string;
+    if (job.logFileId) {
+      try {
+        stdout = (await this.readStored(job)).stdout;
+      } catch {
+        // The bucket did not answer, or the log expired: nothing was read,
+        // so nothing is recorded.
+        return undefined;
+      }
+    } else {
+      stdout = (await this.readLog(job.id)).stdout;
+    }
+    const model = this.sessionModel(job, stdout) ?? "";
+    await this.jobs.updateMany({ id: { eq: job.id } }, { model });
+    return model || undefined;
+  }
+
+  /**
+   * The model an agent job's stdout names, read from its start only: the CLI
+   * names it before its first turn.
+   */
+  protected sessionModel(job: HostJob, stdout: string): string | undefined {
+    const agent = (job.input as { agent?: string } | undefined)?.agent;
+    return AgentTranscript.sessionModel(
+      stdout.slice(0, HostJobLogService.MODEL_HEAD_CHARS),
+      agent,
+    )?.slice(0, 200);
   }
 
   /**
@@ -589,6 +625,12 @@ export class HostJobLogService {
       yield: true,
     });
     await this.reportTranscript(job, out.text);
+    if (job.kind === "agent" && !(job.input as { model?: string }).model) {
+      await this.jobs.updateMany(
+        { id: { eq: jobId } },
+        { model: this.sessionModel(job, out.text) ?? "" },
+      );
+    }
     try {
       const bytes = await this.gzipArchive({
         stdout: out.text,
@@ -646,17 +688,26 @@ export class HostJobLogService {
     job: HostJob,
   ): Promise<{ stdout: string; stderr: string }> {
     try {
-      const file = await this.files.streamFile(job.logFileId as string, {
-        bucket: CoreBuckets.JOB_LOG_BUCKET,
-      });
-      const parsed = JSON.parse(await this.unzip(await file.arrayBuffer())) as {
-        stdout?: string;
-        stderr?: string;
-      };
-      return { stdout: parsed.stdout ?? "", stderr: parsed.stderr ?? "" };
+      return await this.readStored(job);
     } catch {
       return { stdout: "", stderr: "" };
     }
+  }
+
+  /**
+   * A job's log from the bucket, whole; throws when it cannot be read.
+   */
+  protected async readStored(
+    job: HostJob,
+  ): Promise<{ stdout: string; stderr: string }> {
+    const file = await this.files.streamFile(job.logFileId as string, {
+      bucket: CoreBuckets.JOB_LOG_BUCKET,
+    });
+    const parsed = JSON.parse(await this.unzip(await file.arrayBuffer())) as {
+      stdout?: string;
+      stderr?: string;
+    };
+    return { stdout: parsed.stdout ?? "", stderr: parsed.stderr ?? "" };
   }
 
   /**

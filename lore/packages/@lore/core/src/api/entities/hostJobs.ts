@@ -166,6 +166,13 @@ export const hostJobs = $entity({
     cacheWriteTokens: z.integer().optional(),
     costUsd: z.number().optional(),
     /**
+     * The model an ended agent job's log says it ran on (#Q5901), for a job
+     * whose input named none: recorded once, at its end or, for a job that
+     * ended before this column, at its first read. Empty when the log names
+     * none, so nothing looks for it again; null when nobody looked yet.
+     */
+    model: z.string().max(200).optional(),
+    /**
      * The steps the job ended with (#Q4433, epic #E181), written once by
      * `HostJobService.end` and read in place of the live count from then
      * on: another job taking over a quest this one handed back no longer

@@ -39,6 +39,7 @@ import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { FileService } from "alepha/api/files";
 import { AlephaApiUsers } from "alepha/api/users";
 import { BackgroundTaskProvider } from "alepha/background";
+import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
@@ -114,6 +115,16 @@ class CountingHostJobSpecService extends HostJobSpecService {
  */
 class CountingHostJobLogService extends HostJobLogService {
   public frames = 0;
+  /**
+   * How many times a log was read from the bucket (#Q5901).
+   */
+  public storedReads = 0;
+  protected override async readStored(
+    ...args: Parameters<HostJobLogService["readStored"]>
+  ): Promise<{ stdout: string; stderr: string }> {
+    this.storedReads += 1;
+    return super.readStored(...args);
+  }
   public override async keepFrame(
     ...args: Parameters<HostJobLogService["keepFrame"]>
   ): Promise<boolean> {
@@ -1435,6 +1446,109 @@ describe("HostJobService", () => {
         input: { ...(ended.input as object), model: "m-named" },
       } as typeof ended),
     ).toBe("m-named");
+  });
+
+  it("records an ended job's model as it ends, and reads no log to name it (#Q5901)", async ({
+    expect,
+  }) => {
+    const job = await start(w);
+    const command = await commandOf(w, job.id);
+    await w.service.appendLog(w.machine, {
+      type: "log",
+      id: command.id,
+      stream: "stdout",
+      offset: 0,
+      data: `${JSON.stringify({ type: "system", subtype: "init", model: "m-default" })}\n`,
+    });
+    await ack(w, { id: command.id, status: "done" });
+    const ended = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
+    expect(ended.model).toBe("m-default");
+    expect(ended.logFileId).toBeDefined();
+
+    const logs = w.alepha.inject(
+      HostJobLogService,
+    ) as CountingHostJobLogService;
+    const controller = w.alepha.inject(HostJobController);
+    const read = await controller.getJob.fetch(
+      { params: { jobId: job.id } },
+      { user: w.owner },
+    );
+    expect(read.data.model).toBe("m-default");
+    expect(logs.storedReads).toBe(0);
+  });
+
+  it("reads an older job's large log once for its model, and keeps the answer, none included (#Q5901)", async ({
+    expect,
+  }) => {
+    const logs = w.alepha.inject(
+      HostJobLogService,
+    ) as CountingHostJobLogService;
+    const controller = w.alepha.inject(HostJobController);
+    const getModel = async (jobId: string) => {
+      const read = await controller.getJob.fetch(
+        { params: { jobId } },
+        { user: w.owner },
+      );
+      return read.data.model;
+    };
+    const turn = `${JSON.stringify({
+      type: "assistant",
+      message: { content: [{ type: "text", text: "y".repeat(4000) }] },
+    })}\n`;
+    // A job that ended before the column: a stored log of several MB, and no
+    // model recorded.
+    const older = async (firstLine: string) => {
+      const job = await start(w);
+      const command = await commandOf(w, job.id);
+      await ack(w, { id: command.id, status: "done" });
+      const stdout = `${firstLine}\n${turn.repeat(800)}`;
+      expect(stdout.length).toBeGreaterThan(3 * 1024 * 1024);
+      const file = await w.alepha
+        .inject(FileService)
+        .uploadFile(
+          new File(
+            [JSON.stringify({ stdout, stderr: "" })],
+            `job-${job.id}.json`,
+            { type: "application/json" },
+          ),
+          { bucket: CoreBuckets.JOB_LOG_BUCKET },
+        );
+      await w.repos.jobs.updateMany(
+        { id: { eq: job.id } },
+        { logFileId: file.id, model: null },
+      );
+      return job.id;
+    };
+
+    const named = await older(
+      JSON.stringify({ type: "system", subtype: "init", model: "m-old" }),
+    );
+    expect(await getModel(named)).toBe("m-old");
+    expect(logs.storedReads).toBe(1);
+    expect(await getModel(named)).toBe("m-old");
+    expect(logs.storedReads).toBe(1);
+
+    const unnamed = await older(JSON.stringify({ type: "system" }));
+    expect(await getModel(unnamed)).toBeUndefined();
+    expect(logs.storedReads).toBe(2);
+    expect(await getModel(unnamed)).toBeUndefined();
+    expect(logs.storedReads).toBe(2);
+  });
+
+  it("does not take an unreadable log for one that names no model (#Q5901)", async ({
+    expect,
+  }) => {
+    const job = await start(w);
+    const command = await commandOf(w, job.id);
+    await ack(w, { id: command.id, status: "done" });
+    await w.repos.jobs.updateMany(
+      { id: { eq: job.id } },
+      { logFileId: w.alepha.inject(CryptoProvider).randomUUID(), model: null },
+    );
+    const row = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
+    expect(await w.service.modelOf(row)).toBeUndefined();
+    const after = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
+    expect(after.model).toBeUndefined();
   });
 
   it("stores what a run cost from its outcome, a failed run's too, and nothing without one (#Q4293)", async ({
