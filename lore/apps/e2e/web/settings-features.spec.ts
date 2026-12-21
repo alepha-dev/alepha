@@ -263,4 +263,56 @@ test.describe("Project settings — capabilities", () => {
       .click();
     await page.waitForURL(`**/${slug}/settings/members`, { timeout: 15_000 });
   });
+
+  test("Phone: a mode tap swaps the sheet's nav and keeps the sheet open (#Q5824)", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+
+    const ts = Date.now();
+    await registerAndVerify(page, `phmode${ts}@example.com`, "GoodPassw0rd");
+    const { slug } = await createProjectViaWizard(
+      page,
+      `Phm${ts}`.slice(0, 20),
+      { capabilities: ["plan", "remember", "chat"] },
+    );
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(`/${slug}/quests`);
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: /Expand sidebar/ }).click();
+    const sheet = page.locator('[data-slot="sidebar"][data-mobile="true"]');
+    await expect(sheet).toBeVisible();
+
+    const modes = sheet.getByTestId("project-mode-switch");
+    await modes.getByRole("link", { name: /^Chat/ }).click();
+    await page.waitForURL(`**/${slug}/chat**`, { timeout: 15_000 });
+    await expect(sheet).toBeVisible();
+    await expect(modes.getByRole("link", { name: /^Chat/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    // The sheet now shows Chat's nav: Project's entries left it.
+    await expect(
+      sheet.getByRole("link", { name: "Folios", exact: true }),
+    ).toHaveCount(0);
+
+    await modes.getByRole("link", { name: /^Project/ }).click();
+    await page.waitForURL((url) => !url.pathname.startsWith(`/${slug}/chat`), {
+      timeout: 15_000,
+    });
+    await expect(sheet).toBeVisible();
+    await expect(modes.getByRole("link", { name: /^Project/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(
+      sheet.getByRole("link", { name: "Folios", exact: true }),
+    ).toBeVisible();
+
+    // A nav entry still closes the sheet: only the mode links keep it.
+    await sheet.getByRole("link", { name: "Folios", exact: true }).click();
+    await page.waitForURL(`**/${slug}/folios`, { timeout: 15_000 });
+    await expect(sheet).toBeHidden();
+  });
 });

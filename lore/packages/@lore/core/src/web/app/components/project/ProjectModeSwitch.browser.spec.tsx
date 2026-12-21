@@ -450,6 +450,17 @@ describe("Project sidebar modes (#Q5577)", () => {
       false,
     );
     expect(selected.map((m) => m.key)).toEqual(["agents", "chat"]);
+
+    // On a phone a mode swaps the sheet's nav: every mode link, segment and
+    // rail icon, sits inside the sheet's keep-open marker (#Q5824).
+    for (const link of [
+      ...segments,
+      ...(["project", "chat", "agents"] as const).map((key) =>
+        screen.getByTestId(`project-mode-icon-${key}`),
+      ),
+    ]) {
+      expect(link.closest("[data-sidebar-keep-open]")).not.toBeNull();
+    }
   });
 
   it("hides the switch when only Project mode is offered", async ({

@@ -86,7 +86,7 @@ Reaching the same end state from a session reused per worker took 2665ms against
 - `quest-comments.spec.ts` — the Discussion: post / list / edit / delete and the membership gate
 - `feedback.spec.ts` — feedback submit → accept → link quests → status progression (renamed from `petition.spec.ts`)
 - `register.spec.ts` — registration form + email verification
-- `settings-features.spec.ts` - the capability switches in General ▸ Capabilities and on the section pages
+- `settings-features.spec.ts` - the capability switches in General ▸ Capabilities and on the section pages, the sidebar's Settings mode, and on a phone the mode links, which swap the sheet's nav and keep it open
 - `capabilities.spec.ts` - a Remember-only project, a Ship-only one, a project with everything turned off and Plan turned back on, and Feedback as an option of Plan
 - `theme-flicker.spec.ts` — theme no-flash boot
 - `link-prefetch.spec.ts` - `prefetch` on the sidebar, a quest row and Home's rows, asserted on the network; a failed chunk under a hover reloads nothing, and `saveData` fetches nothing

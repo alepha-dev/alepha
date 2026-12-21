@@ -139,10 +139,22 @@ describe("SidebarNavAutoClose", () => {
         <a href="/acme/settings" data-sidebar-keep-open="" data-testid="keep">
           Settings
         </a>
+        {/* A mode switch whose segments are links: marked once, around them. */}
+        <div data-sidebar-keep-open="">
+          <a href="/acme/chat" data-testid="keep-inside">
+            Chat
+          </a>
+        </div>
       </>,
     );
 
-    for (const id of ["switcher", "locked", "external", "keep"]) {
+    for (const id of [
+      "switcher",
+      "locked",
+      "external",
+      "keep",
+      "keep-inside",
+    ]) {
       openSheet();
       fireEvent.click(screen.getByTestId(id));
       expect(

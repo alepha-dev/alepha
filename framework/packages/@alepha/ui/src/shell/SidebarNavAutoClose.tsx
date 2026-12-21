@@ -32,8 +32,9 @@ export interface SidebarNavAutoCloseProps {
  * and closing it under them would break the control rather than fix it.
  *
  * An anchor that changes what the sheet itself shows (a mode or settings
- * switch in the brand slot) opts out with `data-sidebar-keep-open`: it
- * navigates, and the sheet stays up showing its new nav.
+ * switch in the brand slot) opts out with `data-sidebar-keep-open`, on itself
+ * or on an element around it (a segmented control whose segments are links):
+ * it navigates, and the sheet stays up showing its new nav.
  */
 export const SidebarNavAutoClose = (props: SidebarNavAutoCloseProps) => {
   const { isMobile, setOpenMobile } = useSidebar();
@@ -61,7 +62,7 @@ export const SidebarNavAutoClose = (props: SidebarNavAutoCloseProps) => {
         const href = anchor.getAttribute("href");
         if (!href || href === "#" || href.startsWith("#")) return;
         if (anchor.hasAttribute("download")) return;
-        if (anchor.hasAttribute("data-sidebar-keep-open")) return;
+        if (anchor.closest("[data-sidebar-keep-open]")) return;
         if (anchor.target && anchor.target !== "_self") return;
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
           return;

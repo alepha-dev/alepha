@@ -77,8 +77,11 @@ const ProjectModeSwitch = (props: ProjectModeSwitchProps) => {
     if (target) props.onSelect(target);
   };
 
+  // On a phone the sidebar is a sheet, and a mode swaps the nav that sheet
+  // shows: following a mode link must not close it (#Q5824), as the
+  // Settings cog's does not.
   return (
-    <>
+    <div data-sidebar-keep-open="" className="contents">
       <div className="group-data-[collapsible=icon]:hidden">
         <Segmented
           fullWidth
@@ -164,7 +167,7 @@ const ProjectModeSwitch = (props: ProjectModeSwitchProps) => {
           );
         })}
       </div>
-    </>
+    </div>
   );
 };
 
