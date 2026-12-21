@@ -13,13 +13,16 @@ describe("openSigilFeedback", () => {
     window.open = originalOpen;
   });
 
-  const open = (text?: string) => {
+  const open = (text?: string, title?: () => string | undefined) => {
     const urls: string[] = [];
     window.open = ((url: string) => {
       urls.push(url);
       return { postMessage: () => {} } as unknown as Window;
     }) as typeof window.open;
-    openSigilFeedback("https://lore.example.test/acme/request", { text });
+    openSigilFeedback("https://lore.example.test/acme/request", {
+      text,
+      title,
+    });
     return new URL(urls[0]!);
   };
 
@@ -36,5 +39,17 @@ describe("openSigilFeedback", () => {
 
   it("sends no text key without one", () => {
     expect(open().searchParams.has("text")).toBe(false);
+  });
+
+  it("carries the page's own title when the host reads it", () => {
+    document.title = "(3) Quests";
+    try {
+      expect(open(undefined, () => "Quests").searchParams.get("title")).toBe(
+        "Quests",
+      );
+      expect(open().searchParams.get("title")).toBe("(3) Quests");
+    } finally {
+      document.title = "";
+    }
   });
 });

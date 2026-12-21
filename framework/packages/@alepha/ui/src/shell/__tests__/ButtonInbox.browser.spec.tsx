@@ -40,6 +40,7 @@ class Links extends LinkProvider {
   public available = true;
   public unread = 3;
   public readCalls: string[] = [];
+  public onMarkRead?: () => void;
   public countCalls = 0;
   public markAllCalls = 0;
   public markAllError?: Error;
@@ -57,6 +58,7 @@ class Links extends LinkProvider {
       }),
       markInboxRead: async (input: any) => {
         this.readCalls.push(input.params.id);
+        this.onMarkRead?.();
         return { ok: true };
       },
       markAllInboxRead: async () => {
@@ -227,6 +229,33 @@ describe("ButtonInbox", () => {
 
     await waitFor(() => expect(opened).toEqual(["/alepha/quests/402"]));
     expect(links.readCalls).toEqual(["m-1"]);
+  });
+
+  /**
+   * A live frame landing while the read runs (here: the read's own frame,
+   * and a new message on top) carries the true total: the bell reads the
+   * count back instead of decrementing the one shown at the click.
+   */
+  it("never overwrites a newer live count when a row is marked read", async () => {
+    const { view, links, alepha } = await mount({ onOpen: () => {} });
+    await waitFor(() =>
+      expect(view.getByTestId("inbox-badge").textContent).toBe("3"),
+    );
+    links.onMarkRead = () => {
+      links.unread = 7;
+      alepha.store.set(inboxUnreadAtom, { count: 7 });
+    };
+
+    fireEvent.click(view.container.querySelector("button")!);
+    await waitFor(() =>
+      expect(view.getByText("Fabrice mentioned you in #Q402")).toBeTruthy(),
+    );
+    fireEvent.click(view.getByText("Fabrice mentioned you in #Q402"));
+
+    await waitFor(() => expect(links.readCalls).toEqual(["m-1"]));
+    // Let the action settle: whatever it writes after the read lands now.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(alepha.store.get(inboxUnreadAtom).count).toBe(7);
   });
 
   /**

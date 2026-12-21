@@ -5,6 +5,7 @@ import {
   openSigilFeedback,
 } from "./components/SigilFeedbackButton.tsx";
 import { SigilBrowserProvider } from "./SigilBrowserProvider.ts";
+import { sigilPageTitle } from "./sigilPageTitle.ts";
 import { useFeedbackUrl } from "./useFeedbackUrl.ts";
 
 /**
@@ -39,5 +40,6 @@ export const useOpenFeedback = ():
     openSigilFeedback(feedbackUrl, {
       text: options.text,
       trail: sigil ? () => sigil.trail.snapshot() : undefined,
+      title: sigilPageTitle(alepha),
     });
 };

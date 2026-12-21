@@ -90,6 +90,13 @@ export class BrowserHeadProvider {
   protected badgedIconHref?: string;
 
   /**
+   * The `href` of the icon the latest favicon render draws from, set as the
+   * render starts: before the first swap (the image is still loading) it is
+   * how a head pass tells that the selected icon changed under the drawing.
+   */
+  protected drawingIconHref?: string;
+
+  /**
    * Bumped by every favicon render and restore, so an image that loads
    * after a newer render (or a restore) is dropped.
    */
@@ -320,6 +327,7 @@ export class BrowserHeadProvider {
     if (!source || !href) {
       return;
     }
+    this.drawingIconHref = href;
 
     const mode = badge.faviconMode ?? "dot";
     const color = badge.color ?? "#e5484d";
@@ -450,6 +458,7 @@ export class BrowserHeadProvider {
     const sources = this.iconSources;
     this.iconSources = undefined;
     this.badgedIconHref = undefined;
+    this.drawingIconHref = undefined;
     if (!sources) {
       return;
     }
@@ -691,6 +700,31 @@ export class BrowserHeadProvider {
 
     if (rendered) {
       this.reconcile(document, rendered);
+    }
+
+    if (!swapped) {
+      this.redrawPendingFavicon(document);
+    }
+  }
+
+  /**
+   * Before the badged favicon is first swapped in (its icon still loading,
+   * or no icon to draw from yet), a head pass that changes the icons would
+   * otherwise leave the badge drawn from the previous page's icon, or never
+   * drawn: start the drawing again from the icon now selected.
+   */
+  protected redrawPendingFavicon(document: Document): void {
+    if (!this.alepha.isBrowser()) {
+      return;
+    }
+    const badge = this.getTabBadge();
+    if (!badge || (badge.faviconMode ?? "dot") === "none") {
+      return;
+    }
+    const href = this.selectIcon(this.readIconSources(document))?.attributes
+      .href;
+    if (href && href !== this.drawingIconHref) {
+      this.renderFavicon();
     }
   }
 

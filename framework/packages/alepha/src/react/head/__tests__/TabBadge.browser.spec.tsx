@@ -342,6 +342,44 @@ describe("tab badge", () => {
       expect(icons().map((it) => it.href)).toEqual(["/c.png"]);
     });
 
+    it("redraws from the new icon when a navigation changes it before the first swap", async () => {
+      const navigate = (href: string) =>
+        provider.fillAndRenderHead({
+          head: {},
+          layers: [
+            {
+              path: "/",
+              route: { head: { title: "T", link: [{ rel: "icon", href }] } },
+            },
+          ],
+        });
+      navigate("/a.png");
+      provider.setTabBadge(2);
+      // The image of /a.png is still loading.
+      navigate("/b.png");
+      await flush();
+
+      expect(badgeSource()).toBe("/b.png");
+      expect(icons()).toEqual([expect.objectContaining({ badge: true })]);
+
+      provider.setTabBadge(0);
+      expect(icons().map((it) => it.href)).toEqual(["/b.png"]);
+    });
+
+    it("draws the badge over an icon that appears after the badge", async () => {
+      provider.setTabBadge(1);
+      await flush();
+      expect(badgeSource()).toBeUndefined();
+
+      provider.renderHead(document, {
+        link: [{ rel: "icon", href: "/late.png" }],
+      });
+      await flush();
+
+      expect(badgeSource()).toBe("/late.png");
+      expect(icons()).toEqual([expect.objectContaining({ badge: true })]);
+    });
+
     it("restores an unmanaged server-rendered icon as unmanaged", async () => {
       addIcon({ rel: "icon", href: "/favicon.ico", type: "image/x-icon" });
       provider.setTabBadge(1);

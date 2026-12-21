@@ -195,13 +195,23 @@ export const ButtonInbox = (props: ButtonInboxProps) => {
           { params: { id: row.id } },
           { request: { signal } },
         );
-        setUnread({ count: Math.max(0, (unread.count ?? 0) - 1) });
         props.onRead?.();
+        // Read the count back rather than decrement the one shown at the
+        // click: a live feed may have written a newer total while the
+        // request ran (the read's own change frame among them), and a local
+        // `count - 1` would overwrite it. Not awaited: opening the message
+        // waits on the read, never on the badge.
+        void api.countInbox({ query: {} }).then(
+          (result) => setUnread({ count: result.unread }),
+          () => {
+            // The next live frame or focus refresh corrects the badge.
+          },
+        );
       },
       // Opening the message matters more than recording that it was read.
       onError: () => {},
     },
-    [api, unread.count, props.onRead],
+    [api, props.onRead],
   );
 
   const open = async (row: InboxRow) => {

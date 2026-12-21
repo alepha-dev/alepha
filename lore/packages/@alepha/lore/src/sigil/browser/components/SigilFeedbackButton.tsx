@@ -64,6 +64,11 @@ export interface SigilFeedbackButtonProps {
    */
   trail?: () => SigilFeedbackTrail;
   /**
+   * The page's own title, read when the form opens. Absent, the report
+   * carries `document.title`, a tab badge's `(3) ` prefix included.
+   */
+  title?: () => string | undefined;
+  /**
    * Hold duration in milliseconds before a press enters drag mode.
    * Defaults to {@link SIGIL_FEEDBACK_DRAG_HOLD_MS} (1500 ms).
    */
@@ -334,7 +339,7 @@ export const SigilFeedbackButton = (props: SigilFeedbackButtonProps) => {
       event.stopPropagation();
       return;
     }
-    openSigilFeedback(feedbackUrl, { trail: props.trail });
+    openSigilFeedback(feedbackUrl, { trail: props.trail, title: props.title });
   };
 
   const buttonStyle: CSSProperties | undefined = customPos
@@ -545,6 +550,10 @@ export interface OpenSigilFeedbackOptions {
    * The feedback trail, handed to the popup when it asks for it.
    */
   trail?: () => SigilFeedbackTrail;
+  /**
+   * The page's own title. Defaults to `document.title`.
+   */
+  title?: () => string | undefined;
 }
 
 /**
@@ -578,7 +587,7 @@ export const openSigilFeedback = (
   // Carry the host page's context to the feedback form via the popup URL.
   // The Lore feedback page (`@alepha/lore`) reads this same
   // whitelist back off the query string.
-  const context = collectPageContext(options.text);
+  const context = collectPageContext(options.text, options.title);
   const separator = feedbackUrl.includes("?") ? "&" : "?";
   const target = context ? `${feedbackUrl}${separator}${context}` : feedbackUrl;
   const popup = window.open(target, "lore-feedback", features);
@@ -613,7 +622,10 @@ export const openSigilFeedback = (
  *   of the highest-entropy identifiers a browser hands out; the browser family,
  *   its major version and the OS are what a bug report is read for.
  */
-const collectPageContext = (text?: string): string => {
+const collectPageContext = (
+  text?: string,
+  title?: () => string | undefined,
+): string => {
   const params = new URLSearchParams();
   const put = (
     key: SigilFeedbackContextParam,
@@ -624,7 +636,7 @@ const collectPageContext = (text?: string): string => {
   try {
     put("url", sigilScrubUrl(window.location.href));
     put("path", window.location.pathname);
-    put("title", document.title);
+    put("title", title ? title() : document.title);
     put("ref", document.referrer);
     put("ua", sigilUserAgent(navigator.userAgent));
     put("lang", navigator.language);

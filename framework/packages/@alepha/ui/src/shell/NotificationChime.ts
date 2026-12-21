@@ -88,10 +88,11 @@ export interface NotificationChimeClaim {
  *   then {@link play} does nothing, silently.
  * - **Bursts**: a chime within `cooldownMs` (2.5 s) of the previous one, in
  *   any tab, is skipped.
- * - **Tabs**: every tab receives the same live frame. A visible tab claims
- *   and plays at once; a hidden one waits 50 to 150 ms, so the first claim,
- *   broadcast over `BroadcastChannel` (and `localStorage` where there is
- *   none), silences the others. A `dedupeKey` (a message id) is remembered
+ * - **Tabs**: every tab receives the same live frame. The focused tab
+ *   claims and plays at once; every other one (hidden, or visible in a
+ *   window beside it) waits 50 to 150 ms, so the first claim, broadcast over
+ *   `BroadcastChannel` (and `localStorage` where there is none), silences the
+ *   others. A `dedupeKey` (a message id) is remembered
  *   for a minute, so the same event never chimes twice.
  *
  * The default sound is synthesized with the Web Audio API: no asset, no
@@ -133,7 +134,7 @@ export class NotificationChime {
   protected channel?: BroadcastChannel;
 
   /**
-   * Hidden-tab waits still running, each with the resolver of its `play`.
+   * Waits of tabs without the focus still running, each with the resolver of its `play`.
    */
   protected readonly pending = new Map<Timeout, () => void>();
 
@@ -228,9 +229,11 @@ export class NotificationChime {
       return false;
     }
 
-    if (this.isHidden()) {
-      // Every tab got the same frame within a millisecond: a hidden one
-      // gives a visible sibling (or the fastest hidden one) time to claim.
+    if (!this.isFocused()) {
+      // Every tab got the same frame within a millisecond: a tab without the
+      // focus gives the focused sibling (or the fastest waiting one) time to
+      // claim. Two windows side by side are both visible, and only one of
+      // them has the focus.
       await this.waitForSiblings();
       if (!this.unlocked || !this.mayClaim(options)) {
         return false;
@@ -330,8 +333,23 @@ export class NotificationChime {
     return typeof document !== "undefined" && document.hidden === true;
   }
 
+  protected hasFocus(): boolean {
+    return (
+      typeof document === "undefined" ||
+      typeof document.hasFocus !== "function" ||
+      document.hasFocus()
+    );
+  }
+
   /**
-   * The hidden-tab wait, 50 to 150 ms.
+   * The tab that plays without waiting: visible, and holding the focus.
+   */
+  protected isFocused(): boolean {
+    return !this.isHidden() && this.hasFocus();
+  }
+
+  /**
+   * The wait of a tab without the focus, 50 to 150 ms.
    */
   protected coordinationDelay(): number {
     return 50 + Math.floor(Math.random() * 100);

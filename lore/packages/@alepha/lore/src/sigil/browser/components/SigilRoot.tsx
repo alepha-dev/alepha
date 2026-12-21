@@ -9,6 +9,7 @@ import { sigilFeedbackShapeOf } from "../../shared/sigilFeedbackShape.ts";
 import { sigilFeedbackThemeOf } from "../../shared/sigilFeedbackTheme.ts";
 import { sigilAnyGlobMatch } from "../../shared/sigilGlobMatch.ts";
 import { SigilBrowserProvider } from "../SigilBrowserProvider.ts";
+import { sigilPageTitle } from "../sigilPageTitle.ts";
 import { useCurrentPath } from "../useCurrentPath.ts";
 import { useFeedbackUrl } from "../useFeedbackUrl.ts";
 import { SigilFeedbackButton } from "./SigilFeedbackButton.tsx";
@@ -61,6 +62,7 @@ export const SigilRoot = () => {
       shape={sigilFeedbackShapeOf(config.feedbackButtonShape)}
       theme={sigilFeedbackThemeOf(config.feedbackButtonTheme)}
       trail={sigil ? () => sigil.trail.snapshot() : undefined}
+      title={sigilPageTitle(alepha)}
     />
   );
 };

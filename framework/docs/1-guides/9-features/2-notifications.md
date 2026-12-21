@@ -906,9 +906,9 @@ chime.play({ dedupeKey: message.id });
   and it never rejects.
 - **Bursts.** A chime within 2.5 s of the previous one is skipped
   (`cooldownMs`).
-- **Tabs.** Every open tab receives the same live event. A visible tab plays
-  at once; a hidden one waits 50 to 150 ms, and the first tab to play tells
-  the others over `BroadcastChannel` (or `localStorage` where there is none),
+- **Tabs.** Every open tab receives the same live event. The focused tab
+  plays at once; any other (hidden, or a visible window beside it) waits 50
+  to 150 ms, and the first tab to play tells the others over `BroadcastChannel` (or `localStorage` where there is none),
   so the chime sounds once. A `dedupeKey` is remembered for a minute.
 - `chime.dismiss(key)` takes an event without a sound: a tab already showing
   what it is about calls it, so its hidden siblings stay quiet too.

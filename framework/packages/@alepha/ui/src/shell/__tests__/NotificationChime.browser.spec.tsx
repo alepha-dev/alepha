@@ -16,11 +16,14 @@ import {
 /**
  * jsdom has no Web Audio and no media playback: the chime is a subclass
  * that records what it would have played. Two containers share one jsdom
- * window, so "another tab" is a second container, hidden by its own flag.
+ * window, so "another tab" is a second container, hidden (or without the
+ * focus) by its own flag.
  */
 class TestChime extends NotificationChime {
   public played: Array<{ volume: number; url?: string }> = [];
   public hidden = false;
+  public focused = true;
+  public delay = 100;
   public audioFails = false;
   public useStorage = true;
   public useChannel = true;
@@ -30,8 +33,12 @@ class TestChime extends NotificationChime {
     return this.hidden;
   }
 
+  protected override hasFocus(): boolean {
+    return this.focused;
+  }
+
   protected override coordinationDelay(): number {
-    return 100;
+    return this.delay;
   }
 
   protected override createAudioContext(): AudioContext | undefined {
@@ -230,6 +237,46 @@ describe("NotificationChime", () => {
       expect(b).toBe(true);
       expect(a).toBe(false);
       expect(hidden.chime.played).toHaveLength(0);
+    });
+
+    it("lets the focused window play and silences a visible one beside it", async () => {
+      const focused = await tab((it) => (it.useStorage = false));
+      const beside = await tab((it) => {
+        it.useStorage = false;
+        it.focused = false;
+      });
+      focused.chime.unlock();
+      beside.chime.unlock();
+
+      const [a, b] = await Promise.all([
+        play(beside.chime, { dedupeKey: "m-1" }),
+        play(focused.chime, { dedupeKey: "m-1" }),
+      ]);
+
+      expect(b).toBe(true);
+      expect(a).toBe(false);
+      expect(beside.chime.played).toHaveLength(0);
+    });
+
+    it("chimes once when two visible windows both lack the focus", async () => {
+      const make = (delay: number) =>
+        tab((it) => {
+          it.useStorage = false;
+          it.focused = false;
+          it.delay = delay;
+        });
+      const first = await make(60);
+      const second = await make(120);
+      first.chime.unlock();
+      second.chime.unlock();
+
+      const results = await Promise.all([
+        play(first.chime, { dedupeKey: "m-1" }),
+        play(second.chime, { dedupeKey: "m-1" }),
+      ]);
+
+      expect(results).toEqual([true, false]);
+      expect(first.chime.played.length + second.chime.played.length).toBe(1);
     });
 
     it("silences a sibling through the stored claim without a channel", async () => {
