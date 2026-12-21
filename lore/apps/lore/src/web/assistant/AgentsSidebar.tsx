@@ -500,20 +500,24 @@ const AgentsSidebar = () => {
           // Reconcile the server-assigned `pinnedAt` directly into the cache:
           // the list is not fetched again for it.
           const current = queries.get<AssistantConversationsPage>(targetKey);
-          writePage(
-            current && {
-              ...current,
-              items: current.items.map((it) =>
-                it.id === session.id
-                  ? {
-                      ...it,
-                      pinned: updated.pinned,
-                      pinnedAt: updated.pinned ? updated.pinnedAt : undefined,
-                    }
-                  : it,
-              ),
-            },
-          );
+          if (!current) return;
+          const reconcile = (it: AgentSessionListItem) => ({
+            ...it,
+            pinned: updated.pinned,
+            pinnedAt: updated.pinned ? updated.pinnedAt : undefined,
+          });
+          // A session pinned from the Older pages left them already: a list
+          // read before the pin was written does not hold it.
+          const listed = current.items.some((it) => it.id === session.id);
+          writePage({
+            ...current,
+            items:
+              updated.pinned && !listed
+                ? [reconcile(session), ...current.items]
+                : current.items.map((it) =>
+                    it.id === session.id ? reconcile(it) : it,
+                  ),
+          });
         },
         onCommitted: () => {
           if (!needsReconcileRefetch || scopeKeyRef.current !== targetScope) {

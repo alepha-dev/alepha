@@ -6,6 +6,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  Skeleton,
 } from "@alepha/ui";
 import type { ProjectChannelController } from "@lore/core/api";
 import type { HostJobResource } from "@lore/core/schemas";
@@ -34,6 +35,10 @@ export interface PromptJobPingDialogProps {
    * The member's ping on it, when they asked already.
    */
   ping?: JobPingResource;
+  /**
+   * Whether `ping` is still being read: absent does not mean none yet.
+   */
+  loading?: boolean;
   onClose: () => void;
 }
 
@@ -73,6 +78,10 @@ const PromptJobPingDialog = (props: PromptJobPingDialogProps) => {
   const routable = manage
     ? (channels.data?.items ?? []).filter((it) => !it.builtIn)
     : [];
+  // The form reads what it starts from once: drawn before both reads ended,
+  // it lost a pick, or offered Inbox over the channels saved.
+  const loading =
+    props.loading || (!!project && manage && !channels.data && !channels.error);
 
   const save = useAction<[pick: SubscriptionBellPick], void>(
     {
@@ -118,11 +127,10 @@ const PromptJobPingDialog = (props: PromptJobPingDialogProps) => {
               </Button>
             </DialogFooter>
           </>
+        ) : loading ? (
+          <Skeleton className="h-24 w-full" data-testid="job-ping-loading" />
         ) : (
           <SubscriptionBellForm
-            // Remounted once the project's channels arrive, so the select
-            // offers them and reads the picked ones back.
-            key={routable.map((it) => it.id).join(",")}
             initial={{
               channels: props.ping
                 ? [

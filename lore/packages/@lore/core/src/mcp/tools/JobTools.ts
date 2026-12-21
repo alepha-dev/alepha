@@ -1,9 +1,11 @@
-import { $inject } from "alepha";
+import { $inject, Alepha } from "alepha";
 import { $tool } from "alepha/mcp";
+import { currentUserAtom } from "alepha/security";
 import { ForbiddenError } from "alepha/server";
 
 import { HostJobController } from "../../api/controllers/HostJobController.ts";
 import { ProjectMachineController } from "../../api/controllers/ProjectMachineController.ts";
+import { HostJobs } from "../../api/services/HostJobs.ts";
 import { HostJobService } from "../../api/services/HostJobService.ts";
 import { JobKeyService } from "../../api/services/JobKeyService.ts";
 import {
@@ -31,7 +33,9 @@ import { ProjectTools } from "./ProjectTools.ts";
  */
 export class JobTools {
   protected readonly jobs = $inject(HostJobController);
+  protected readonly alepha = $inject(Alepha);
   protected readonly jobService = $inject(HostJobService);
+  protected readonly jobsPort = $inject(HostJobs);
   protected readonly machines = $inject(ProjectMachineController);
   protected readonly projects = $inject(ProjectTools);
   protected readonly keys = $inject(JobKeyService);
@@ -88,6 +92,15 @@ export class JobTools {
         (params.after_stdout !== undefined ||
           params.after_stderr !== undefined);
       if (!wantLog) return job;
+      const me = this.alepha.store.get(currentUserAtom);
+      if (
+        !(await this.jobsPort.canReadJobLog(
+          await this.jobService.getRow(params.id),
+          me?.id,
+        ))
+      ) {
+        throw new ForbiddenError(HostJobs.LOG_REFUSED);
+      }
       // Access is already verified by `this.jobs.getJob` above (`ownsJob` +
       // `canReadJob`). Reading in-process through `HostJobService.readLog`
       // avoids repeating `host_jobs` lookups and re-decompressing archived

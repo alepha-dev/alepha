@@ -32,6 +32,7 @@ import {
 } from "../entities/chatSessionWakes.ts";
 import type { ChatSessionWakeResource } from "../schemas/chatSessionWakeResourceSchema.ts";
 import { BotEngine } from "./BotEngine.ts";
+import { ChatCredentials } from "./ChatCredentials.ts";
 import { ChatPersonalRoomService } from "./ChatPersonalRoomService.ts";
 import { ChatRoomService } from "./ChatRoomService.ts";
 import { JobSessionService } from "./JobSessionService.ts";
@@ -135,6 +136,7 @@ export class ChatSessionWakes {
   protected readonly questStatus = $inject(QuestStatusPort);
   protected readonly listeners = $inject(ProjectEventListeners);
   protected readonly agentJobs = $inject(AgentJobs);
+  protected readonly credentials = $inject(ChatCredentials);
 
   /**
    * The statuses a quest wake may wait for (#Q5804): `QuestStatus`, which
@@ -570,11 +572,15 @@ export class ChatSessionWakes {
   public async request(
     input: ChatSessionWakeRequest,
   ): Promise<ChatSessionWake> {
-    const note = input.note.trim();
-    if (!note) throw new BadRequestError("A wake needs a note");
-    if (note.length > 500) {
+    const asked = input.note.trim();
+    if (!asked) throw new BadRequestError("A wake needs a note");
+    if (asked.length > 500) {
       throw new BadRequestError("A wake's note is at most 500 characters");
     }
+    // The note is posted in the room: no credential a tool answered (#Q5896).
+    const note = (await this.credentials.maskOf(input.roomId))
+      .text(asked)
+      .slice(0, 500);
     const now = this.dateTime.now();
     const wakeAtISO =
       input.delaySeconds !== undefined

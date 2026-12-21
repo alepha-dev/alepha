@@ -181,6 +181,7 @@ export class ChatHostSessions {
   constructor() {
     this.hostJobs.registerVisibilityGuard({
       canRead: (job, userId) => this.canReadChatJob(job, userId),
+      canReadLog: (job, userId) => this.canReadChatLog(job, userId),
       canReadMany: (jobs, userId) => this.canReadChatJobs(jobs, userId),
       canReadForUsers: (job, userIds) =>
         this.canReadChatJobForUsers(job, userIds),
@@ -228,6 +229,30 @@ export class ChatHostSessions {
     if (job.kind !== "agent" || job.input.lane !== "chat") return true;
     const allowed = await this.canReadChatJobs([job], userId);
     return allowed.has(job.id);
+  }
+
+  /**
+   * The raw log of a room's turn holds what its tools answered, which the
+   * room itself hides (#Q5896): once one of them answered a credential, only
+   * a personal room's own member reads it.
+   */
+  protected async canReadChatLog(
+    job: HostJobVisibilityRef,
+    userId: string,
+  ): Promise<boolean> {
+    const session =
+      (await this.sessions.findOne({ where: { jobId: { eq: job.id } } })) ??
+      (job.subjectType === "chat_session" && job.subjectId
+        ? await this.sessions.findOne({
+            where: { sessionId: { eq: job.subjectId } },
+          })
+        : undefined);
+    if (!session) return false;
+    const room = await this.rooms.findOne({
+      where: { id: { eq: session.roomId } },
+    });
+    if (room?.personalOf === userId) return true;
+    return !(await this.credentials.heldIn(session.roomId));
   }
 
   /**

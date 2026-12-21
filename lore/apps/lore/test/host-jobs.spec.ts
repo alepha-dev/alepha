@@ -1477,6 +1477,20 @@ describe("HostJobService", () => {
     expect(logs.storedReads).toBe(0);
   });
 
+  it("never writes over a model recorded while the log was read", async ({
+    expect,
+  }) => {
+    const job = await start(w);
+    const command = await commandOf(w, job.id);
+    await ack(w, { id: command.id, status: "done" });
+    const ended = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
+    await w.repos.jobs.updateById(job.id, { model: "m-recorded" });
+    // The row as it was read before the archive recorded its model.
+    await w.service.modelOf({ ...ended, model: undefined });
+    const after = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
+    expect(after.model).toBe("m-recorded");
+  });
+
   it("reads an older job's large log once for its model, and keeps the answer, none included (#Q5901)", async ({
     expect,
   }) => {

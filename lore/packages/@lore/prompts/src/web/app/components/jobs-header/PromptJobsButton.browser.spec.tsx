@@ -3,6 +3,7 @@ import type { HostJobResource } from "@lore/core/schemas";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import { I18n, currentProjectAtom, MemberFeedHub } from "@lore/core/web";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -92,6 +93,9 @@ const world = {
   // The member's pings (#Q5897), and what the dialog saved.
   pings: [] as unknown[],
   saved: [] as unknown[],
+  // What the reads of the pings and of the channels wait for.
+  pingsReady: undefined as Promise<void> | undefined,
+  channelsReady: undefined as Promise<void> | undefined,
 };
 
 class FakeLinkProvider extends LinkProvider {
@@ -125,17 +129,23 @@ class FakeLinkProvider extends LinkProvider {
           cancelled,
         };
       },
-      listJobPings: async () => ({ items: world.pings }),
+      listJobPings: async () => {
+        await world.pingsReady;
+        return { items: world.pings };
+      },
       setJobPing: async (args: unknown) => {
         world.saved.push(args);
         return { items: world.pings };
       },
-      listProjectChannels: async () => ({
-        items: [
-          { id: "inapp", kind: "inapp", name: "Inbox", builtIn: true },
-          { id: "chat-1", kind: "chat", name: "#builds", builtIn: false },
-        ],
-      }),
+      listProjectChannels: async () => {
+        await world.channelsReady;
+        return {
+          items: [
+            { id: "inapp", kind: "inapp", name: "Inbox", builtIn: true },
+            { id: "chat-1", kind: "chat", name: "#builds", builtIn: false },
+          ],
+        };
+      },
       listPrompts: async () => {
         world.wholePrompts += 1;
         return { items: [], pages: [] };
@@ -196,6 +206,8 @@ describe("PromptJobsButton", () => {
     world.landNowCalls = 0;
     world.pings = [];
     world.saved = [];
+    world.pingsReady = undefined;
+    world.channelsReady = undefined;
   });
 
   const show = async (
@@ -437,6 +449,40 @@ describe("PromptJobsButton", () => {
     await waitFor(() =>
       expect(screen.queryByTestId("job-ping-dialog")).toBeNull(),
     );
+  });
+
+  it("draws the ping's form only once the ping saved and the channels are read", async ({
+    expect,
+  }) => {
+    let pingsRead!: () => void;
+    let channelsRead!: () => void;
+    world.pingsReady = new Promise((resolve) => (pingsRead = resolve));
+    world.channelsReady = new Promise((resolve) => (channelsRead = resolve));
+    world.jobs = () => [
+      job(1, { status: "running", prompt: "triage", startedAt: ago(30) }),
+    ];
+    world.pings = [
+      {
+        jobId: "00000000-0000-4000-8000-000000000001",
+        channels: [],
+        projectChannelIds: ["chat-1"],
+      },
+    ];
+    // Only a member who manages the notifications is offered the channels.
+    await show(undefined, undefined, ["machine:read", "subscription:manage"]);
+    fireEvent.click(await screen.findByTestId("jobs-header-button"));
+    fireEvent.click(await screen.findByTestId("jobs-header-notify"));
+    const dialog = await screen.findByTestId("job-ping-dialog");
+    expect(within(dialog).getByTestId("job-ping-loading")).toBeTruthy();
+    await act(async () => pingsRead());
+    expect(within(dialog).getByTestId("job-ping-loading")).toBeTruthy();
+    await act(async () => channelsRead());
+    await waitFor(() =>
+      expect(within(dialog).queryByTestId("job-ping-loading")).toBeNull(),
+    );
+    // The channel saved is what it starts from, not Inbox.
+    expect(dialog.textContent).toContain("#builds");
+    expect(dialog.textContent).not.toContain("Inbox");
   });
 
   it("lights the bell of a job already asked about, and says so when it ends under the dialog (#Q5897)", async ({

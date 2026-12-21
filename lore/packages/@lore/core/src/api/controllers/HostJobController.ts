@@ -3,7 +3,7 @@ import { users } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 import { OwnedResourceProvider, type UserAccountToken } from "alepha/security";
-import { $action, NotFoundError } from "alepha/server";
+import { $action, ForbiddenError, NotFoundError } from "alepha/server";
 
 import { type HostJob, hostJobs } from "../entities/hostJobs.ts";
 import { type Machine, machines } from "../entities/machines.ts";
@@ -222,6 +222,9 @@ export class HostJobController {
       const job = await this.service.getRow(params.jobId);
       if (!(await this.jobsPort.canReadJob(job, user?.id))) {
         throw new NotFoundError("No such job");
+      }
+      if (!(await this.jobsPort.canReadJobLog(job, user?.id))) {
+        throw new ForbiddenError(HostJobs.LOG_REFUSED);
       }
       const log =
         query.tail !== undefined

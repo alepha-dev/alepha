@@ -266,8 +266,13 @@ refuse a chat, as they refuse you: `ask` and `ci_run`.
 **A credential stays out of the room.** When a tool answers one (a sigil's
 token, a persona's sign-in link, a machine's enrolment token, a site gate's
 password), the agent can use it, and its messages, cards and tool trace show
-`[hidden credential]` in its place. To read or rotate it yourself, open its page
-in Lore.
+`[hidden credential]` in its place. The raw log of the job behind the turn still
+holds it, so from then on nobody opens the logs of that room's agents; in your
+own session, you still do. To read or rotate it yourself, open its page in Lore.
+
+**Its inbox and its projects are this project's.** Asked what is new, the agent
+reads your inbox messages of the session's project only, and lists no other
+project of yours.
 
 When **Prompts** is enabled on the project, the session's first message lists
 the project's chat-enabled prompts as **skills**: when your request matches

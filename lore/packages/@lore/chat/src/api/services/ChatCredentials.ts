@@ -43,8 +43,12 @@ export class ChatCredentials implements ChatCredentialSink {
 
   public async hold(sessionId: string, values: string[]): Promise<void> {
     const roomId = await this.roomOf(sessionId);
-    if (!roomId) return;
-    for (const value of values) {
+    if (!roomId || values.length === 0) return;
+    // The same one is answered again and again: an instance's password, on
+    // each read of it.
+    const held = await this.maskOf(roomId);
+    for (const value of new Set(values)) {
+      if (held.text(value) !== value) continue;
       let sealed: string;
       try {
         sealed = await this.seal.seal(
@@ -80,6 +84,14 @@ export class ChatCredentials implements ChatCredentialSink {
       }
     }
     return new CredentialMask(values);
+  }
+
+  /**
+   * Whether a tool ever answered a credential in the room.
+   */
+  public async heldIn(roomId: string): Promise<boolean> {
+    if (this.unsealed.has(roomId)) return true;
+    return (await this.rows.count({ roomId: { eq: roomId } })) > 0;
   }
 
   /**

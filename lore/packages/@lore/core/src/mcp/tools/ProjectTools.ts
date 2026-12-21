@@ -226,7 +226,12 @@ export class ProjectTools {
       result: projectListResultSchema,
     },
     handler: async () => {
-      const projects = await this.myProjects();
+      // A session pinned to a project reads that one only: a bot's answer is
+      // read by its whole room.
+      const pinned = this.pinnedProject();
+      const projects = (await this.myProjects()).filter(
+        (it) => pinned === undefined || it.id === pinned,
+      );
       const me = this.alepha.store.get(currentUserAtom);
 
       // ⚠️ `isOwner` is gone, and it was wrong twice over. It was derived

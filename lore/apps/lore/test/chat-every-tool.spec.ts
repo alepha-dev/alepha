@@ -1,5 +1,6 @@
 import {
   BotRunner,
+  ChatCredentials,
   ChatHostSessions,
   ChatMessageController,
   ChatRoomController,
@@ -7,10 +8,14 @@ import {
 import {
   AgentAccountService,
   AgentJobs,
+  HostJobController,
   HostJobService,
   ProjectCapabilityController,
 } from "@lore/core/api";
-import { createTestMemberByProjectId } from "@lore/core/testing";
+import {
+  createTestMemberByProjectId,
+  createTestProject,
+} from "@lore/core/testing";
 import { ackMachineCommand, setTestRunners } from "@lore/core/testing/machines";
 import { PromptController } from "@lore/prompts/api";
 import { DateTimeProvider } from "alepha/datetime";
@@ -384,5 +389,55 @@ describe("a chat bot calls every MCP tool (#Q5896)", () => {
     });
     expect(kept).toHaveLength(1);
     expect(kept[0]?.sealed).not.toContain(secret);
+
+    // The same one answered again is kept once.
+    const credentials = w.alepha.inject(ChatCredentials);
+    await credentials.hold(session.sessionId, [secret, secret]);
+    expect(
+      await w.repos.chatCredentials.count({ roomId: { eq: generalRoomId } }),
+    ).toBe(1);
+
+    // The job's raw log holds it, so the room's members do not read it.
+    const readLog = () =>
+      w.alepha
+        .inject(HostJobController)
+        .getJobLog.fetch(
+          { params: { jobId: job.id }, query: {} },
+          { user: w.owner },
+        );
+    await expect(readLog()).rejects.toMatchObject({ status: 403 });
+    const own = await w.mcp(token, "job_get", { id: job.id, log: true });
+    expect(textOf(own)).not.toContain(secret);
+    // A member's own session is theirs alone, and so is its log.
+    await w.repos.chatRooms.updateById(generalRoomId, {
+      personalOf: w.owner.id,
+    });
+    expect((await readLog()).data.stdout).toContain(secret);
+  });
+
+  it("answers for the project the session is pinned to, not the member's others", async ({
+    expect,
+  }) => {
+    const other = await createTestProject(w.alepha, {
+      createdBy: w.owner.id,
+      title: "Elsewhere",
+    });
+    const { token } = await startLiveChatJob("@lore what is new");
+    for (const id of [w.projectId, other.id]) {
+      await w.repos.inbox.create({
+        userId: w.owner.id,
+        scope: `project:${id}`,
+        title: `News of project ${id}.`,
+        href: "/acme",
+        template: "lore:project-event:inbox",
+      });
+    }
+    const listed = await w.mcp(token, "inbox_list", {});
+    expect(textOf(listed)).toContain(`News of project ${w.projectId}.`);
+    expect(textOf(listed)).not.toContain(`News of project ${other.id}.`);
+
+    const projects = await w.mcp(token, "project_list", {});
+    expect(projects.result?.isError, textOf(projects)).not.toBe(true);
+    expect(textOf(projects)).not.toContain("Elsewhere");
   });
 });

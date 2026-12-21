@@ -305,6 +305,35 @@ describe("AssistantComposer (#Q5422)", () => {
     expect(screen.getByTestId("assistant-queued-strip")).toBeTruthy();
   });
 
+  it("drops a message queued in a chat with no id yet when another new session starts", ({
+    expect,
+  }) => {
+    const alepha = Alepha.create();
+    const tree = (draftSeq: number) => (
+      <AlephaContext.Provider value={alepha}>
+        <TooltipProvider>
+          <AssistantComposer
+            busy
+            waiting={false}
+            onSend={() => {}}
+            onStop={() => {}}
+            onClear={() => {}}
+            session={SESSION_READ}
+            conversationId={undefined}
+            draftSeq={draftSeq}
+          />
+        </TooltipProvider>
+      </AlephaContext.Provider>
+    );
+    const view = render(tree(0));
+    const input = screen.getByTestId("assistant-composer-input");
+    fireEvent.change(input, { target: { value: "For the first chat" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByTestId("assistant-queued-strip")).toBeTruthy();
+    view.rerender(tree(1));
+    expect(screen.queryByTestId("assistant-queued-strip")).toBeNull();
+  });
+
   it("warns when steering interrupts the running tool call, and says nothing when the message waits for it (#Q5884)", () => {
     const running = (runner: string): AssistantSessionResource => ({
       ...SESSION_READ,

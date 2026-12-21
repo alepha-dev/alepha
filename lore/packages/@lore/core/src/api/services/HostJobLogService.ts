@@ -202,9 +202,16 @@ export class HostJobLogService {
       }
     } else {
       stdout = (await this.readLog(job.id)).stdout;
+      // Nothing written, or the log being archived this very moment: its
+      // rows are gone and its file is not known yet.
+      if (!stdout) return undefined;
     }
     const model = this.sessionModel(job, stdout) ?? "";
-    await this.jobs.updateMany({ id: { eq: job.id } }, { model });
+    // Never over what `archive` recorded meanwhile.
+    await this.jobs.updateMany(
+      { id: { eq: job.id }, model: { isNull: true } },
+      { model },
+    );
     return model || undefined;
   }
 

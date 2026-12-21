@@ -1,4 +1,5 @@
 import {
+  ChatCredentials,
   ChatAssistantController,
   ChatMessageController,
   ChatPersonalRoomService,
@@ -136,6 +137,26 @@ describe("Agents session wakes (#Q5803)", () => {
     const stored = await w.repos.chatSessionWakes.getById(wake.id);
     expect(stored.firedAt).toBeDefined();
     expect(stored.pendingRoomId).toBeUndefined();
+  });
+
+  it("hides a credential the bot was answered in the note it leaves", async ({
+    expect,
+  }) => {
+    const roomId = await loreSession();
+    const [session] = await w.repos.chatSessions.findMany({
+      where: { roomId: { eq: roomId } },
+    });
+    const value = "sg_a-credential-a-tool-answered-0123456789";
+    await w.alepha.inject(ChatCredentials).hold(session!.sessionId, [value]);
+    const wake = await wakes.request({
+      projectId: w.projectId,
+      roomId,
+      userId: w.owner.id,
+      kind: "timer",
+      note: `Deploy with ${value}`,
+      wakeAt: inMinutes(5),
+    });
+    expect(wake.note).toBe("Deploy with [hidden credential]");
   });
 
   it("keeps one pending wake per room: a new one replaces it, a cancelled one never fires, and the API lists and cancels it", async ({

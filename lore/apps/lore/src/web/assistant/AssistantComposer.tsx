@@ -75,6 +75,11 @@ export interface AssistantComposerProps extends AiChatComposerProps {
    */
   draftFill?: { id: number; text: string };
   /**
+   * Counts the new sessions started. A new one drops a message queued for a
+   * chat that has no id yet, whose `conversationId` stays `undefined`.
+   */
+  draftSeq?: number;
+  /**
    * A passage of a reply quoted with the selection popup (#Q5755): shown as
    * a chip above the box, sent as a markdown blockquote before the next
    * message, then cleared with `onClearQuote`.
@@ -134,21 +139,25 @@ const AssistantComposer = (props: AssistantComposerProps) => {
   const [prevScope, setPrevScope] = useState({
     conversationId: props.conversationId,
     agentId: props.agentId,
+    draftSeq: props.draftSeq,
   });
   if (
     prevScope.agentId !== props.agentId ||
+    prevScope.draftSeq !== props.draftSeq ||
     (prevScope.conversationId !== undefined &&
       prevScope.conversationId !== props.conversationId)
   ) {
     setPrevScope({
       conversationId: props.conversationId,
       agentId: props.agentId,
+      draftSeq: props.draftSeq,
     });
     if (queued) setQueued(undefined);
   } else if (prevScope.conversationId !== props.conversationId) {
     setPrevScope({
       conversationId: props.conversationId,
       agentId: props.agentId,
+      draftSeq: props.draftSeq,
     });
   }
 

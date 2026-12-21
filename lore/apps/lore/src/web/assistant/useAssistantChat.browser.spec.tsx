@@ -36,6 +36,8 @@ describe("useAssistantChat", () => {
     class FakeLinkProvider extends LinkProvider {
       override client(): any {
         return virtualClientFake({
+          // Never answers: a session still opening.
+          listChatMessages: () => new Promise(() => {}),
           sendAssistantMessage: () =>
             new Promise((resolve) => {
               answers.push(() =>
@@ -95,5 +97,18 @@ describe("useAssistantChat", () => {
     await waitFor(() => expect(hook.result.current.loading).toBe(false));
     expect(hook.result.current.conversationId).toBeUndefined();
     expect(hook.result.current.messages).toEqual([]);
+  });
+
+  it("stops opening when a new session replaces one that has not answered yet", async ({
+    expect,
+  }) => {
+    const { hook } = await setup();
+    act(() => void hook.result.current.open(ROOM));
+    await waitFor(() => expect(hook.result.current.loading).toBe(true));
+    await act(async () => {
+      await hook.result.current.open();
+    });
+    expect(hook.result.current.conversationId).toBeUndefined();
+    expect(hook.result.current.loading).toBe(false);
   });
 });

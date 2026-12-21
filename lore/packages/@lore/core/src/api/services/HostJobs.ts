@@ -432,6 +432,12 @@ export interface HostJobVisibilityRef {
 export interface HostJobVisibilityGuard {
   canRead(job: HostJobVisibilityRef, userId: string): Promise<boolean>;
   /**
+   * Whether a viewer who may read the job may also read its raw log: what
+   * the agent and its tools wrote, credentials included. Optional; the log
+   * follows the job when omitted.
+   */
+  canReadLog?(job: HostJobVisibilityRef, userId: string): Promise<boolean>;
+  /**
    * Batched visibility check for a list of jobs (#Q5493): returns the subset
    * of `job.id` values `userId` may read. Optional; `HostJobs.canReadJobs`
    * falls back to `canRead` when omitted.
@@ -470,6 +476,12 @@ export type HostJobSpecBuilder = (
  * The key issuer is core's own (#Q3995), registered beside it.
  */
 export class HostJobs {
+  /**
+   * What a viewer refused a job's raw log reads ({@link canReadJobLog}).
+   */
+  public static readonly LOG_REFUSED =
+    "This log holds a credential a bot was answered in its room: it is not shown. The room shows the turn, the credential hidden.";
+
   protected queue?: HostJobQueue;
   protected issuer?: HostJobKeyIssuer;
   protected agents?: AgentHostDirectory;
@@ -596,6 +608,24 @@ export class HostJobs {
     }
     for (const guard of this.visibilityGuards) {
       if (!(await guard.canRead(job, userId))) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Whether a viewer {@link canReadJob} lets in may also read the chat job's raw
+   * log; any other job's log follows the job.
+   */
+  public async canReadJobLog(
+    job: HostJobVisibilityRef,
+    userId: string | undefined,
+  ): Promise<boolean> {
+    if (job.kind !== "agent" || job.input.lane !== "chat") return true;
+    if (!userId) return false;
+    for (const guard of this.visibilityGuards) {
+      if (guard.canReadLog && !(await guard.canReadLog(job, userId))) {
+        return false;
+      }
     }
     return true;
   }

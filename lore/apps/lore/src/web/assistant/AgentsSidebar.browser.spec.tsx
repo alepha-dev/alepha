@@ -1216,6 +1216,93 @@ describe("AgentsSidebar (#Q5590)", () => {
     ).toBeTruthy();
   });
 
+  it("keeps a session of the Older pages pinned when a list read before the pin was written lands first", async ({
+    expect,
+  }) => {
+    const now = new Date();
+    const id = "00000000-0000-4000-8000-000000000041";
+    let listCalls = 0;
+
+    const first = "00000000-0000-4000-8000-000000000042";
+    let writePin!: () => void;
+    const old = new Date(now.getTime() - 40 * 86_400_000);
+    class FakeLinkProvider extends LinkProvider {
+      override client(): any {
+        return virtualClientFake({
+          listAssistantConversations: async (args: {
+            query?: { before?: string };
+          }) => {
+            if (args.query?.before) {
+              return {
+                items: [makeItem(id, old, { title: "Raced session" })],
+                hasMore: false,
+              };
+            }
+            listCalls += 1;
+            return {
+              items: [makeItem(first, now, { title: "Recent session" })],
+              hasMore: true,
+              nextCursor: old.toISOString(),
+            };
+          },
+          setAssistantConversationPinned: async () => {
+            await new Promise<void>((resolve) => {
+              writePin = resolve;
+            });
+            return { id, pinned: true, pinnedAt: now.toISOString() };
+          },
+        });
+      }
+    }
+
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(Routes);
+    alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({ capabilities: ["chat"] }),
+    );
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <SidebarProvider>
+          <AgentsSidebar />
+        </SidebarProvider>
+      </AlephaContext.Provider>,
+    );
+    await screen.findByText("Recent session");
+    fireEvent.click(screen.getByTestId("agents-group-toggle-older"));
+    const row = await screen.findByText("Raced session");
+
+    fireEvent(
+      row.closest('[data-testid="assistant-rail-conversation"]')!,
+      new MouseEvent("auxclick", { bubbles: true, button: 1 }),
+    );
+    await waitFor(() => expect(writePin).toBeDefined());
+    // The list is read again before the server wrote the pin.
+    await act(async () => {
+      alepha!.inject(QueryCache).invalidate(["assistant-conversations"]);
+    });
+    await waitFor(() => expect(listCalls).toBeGreaterThan(1));
+    await act(async () => writePin());
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId("agents-group-pinned")).getByText(
+          "Raced session",
+        ),
+      ).toBeTruthy(),
+    );
+  });
+
   it("retains sessions across same-scope invalidation without leaking across agent switches (#Q5641)", async ({
     expect,
   }) => {

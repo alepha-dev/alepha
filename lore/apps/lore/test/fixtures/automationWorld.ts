@@ -101,10 +101,10 @@ export class AutomationRepos {
   feedback = $repository(feedback);
   quests = $repository(quests);
   comments = $repository(comments);
-  inbox = $repository(notificationInboxEntity);
   subscriptions = $repository(eventSubscriptions);
   audits = $repository(audits);
   chatSessions = $repository(chatSessions);
+  inbox = $repository(notificationInboxEntity);
   chatRooms = $repository(chatRooms);
   chatPendingCalls = $repository(chatPendingCalls);
   chatCredentials = $repository(chatCredentials);

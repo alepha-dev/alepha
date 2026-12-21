@@ -515,6 +515,7 @@ const PromptJobsButton = () => {
           job={jobs.find((it) => it.id === notifying.id) ?? notifying}
           title={titleOf(notifying.prompt) || notifying.kind}
           ping={pingOf(notifying.id)}
+          loading={!pings.data && !pings.error}
           onClose={() => setNotifying(undefined)}
         />
       )}

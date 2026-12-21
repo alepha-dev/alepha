@@ -444,6 +444,8 @@ export const useAssistantChat = (
       setConversationId(undefined);
       setMessages([]);
       setRequestError(undefined);
+      // A read this supersedes no longer says it ended.
+      setOpening(false);
       return sendToRoom(message, undefined, agentIdRef.current);
     },
     [sendToRoom],
@@ -460,6 +462,7 @@ export const useAssistantChat = (
           roomIdRef.current = undefined;
           setConversationId(undefined);
           setMessages([]);
+          setOpening(false);
           return;
         }
         const projectId = projectIdRef.current;

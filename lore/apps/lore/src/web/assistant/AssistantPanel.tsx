@@ -184,6 +184,9 @@ const AssistantPanel = () => {
   const [quote, setQuote] = useState<string | undefined>();
   const [closing, setClosing] = useState(false);
   const [panelKey, setPanelKey] = useState(0);
+  // Counts the new sessions started: from a chat with no room yet to another,
+  // the conversation's id says nothing.
+  const [draftSeq, setDraftSeq] = useState(0);
   const syncingAgentRef = useRef(false);
   const lastOpenedConversationRef = useRef<string | undefined>(undefined);
 
@@ -640,6 +643,7 @@ const AssistantPanel = () => {
             session={sessionQuery.data}
             draftOverrides={draftOverrides}
             draftFill={draftFill}
+            draftSeq={draftSeq}
             quote={quote}
             onClearQuote={() => setQuote(undefined)}
             sessionUpdating={updateSessionAction.loading}
@@ -648,6 +652,7 @@ const AssistantPanel = () => {
             onSearchReferences={searchReferences}
             onClear={() => {
               setDraftOverrides({});
+              setDraftSeq((seq) => seq + 1);
               void chat.open();
             }}
             {...((
@@ -818,6 +823,7 @@ const AssistantPanel = () => {
         setQuote(undefined);
         setFocusedStepId(undefined);
         setDraftOverrides({});
+        setDraftSeq((seq) => seq + 1);
         void chat.open();
       },
       onOpenConversation: (id) => {
