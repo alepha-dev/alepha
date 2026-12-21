@@ -1,7 +1,6 @@
 import { $inject } from "alepha";
 import { FileStorageProvider } from "alepha/bucket";
 import { CloudflareAssetManifest } from "alepha/cli/infra-lib";
-import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import type { MemoryFileSystemProvider } from "alepha/system";
 
@@ -37,10 +36,7 @@ export class DeployAssetCache {
   protected readonly storage = $inject(FileStorageProvider);
   protected readonly reader = $inject(ArtifactTarReader);
   protected readonly hashes = $inject(CloudflareAssetManifest);
-  protected readonly clock = $inject(DateTimeProvider);
   protected static readonly MAX_CACHE_BYTES = 4 * 1024 * 1024;
-  protected static readonly YIELD_EVERY = 32;
-  protected static readonly YIELD_AFTER_MS = 25;
 
   /**
    * Where the list of an archive lives, beside it in the artifacts bucket.
@@ -136,8 +132,8 @@ export class DeployAssetCache {
     // not an error: every asset simply stops being skipped, gets extracted
     // into the isolate, and a 49 MB site kills the deploy on memory.
     const assets = `${root}/public/`;
-    let count = 0;
-    let yieldedAt = this.clock.nowMillis();
+    // The walk yields to the loop on its own (`ArtifactTarReader.extract`,
+    // #Q5890), on this pass and on the cached one alike.
     const unpacked = await this.reader.extract(source, fs, root, {
       // ⚠️ `leaveOut` is the caller's: a slice this deploy never runs is
       // walked past like an asset, and never written (#Q3383).
@@ -157,16 +153,6 @@ export class DeployAssetCache {
                 size: body.length,
                 digest,
               };
-            }
-            if (
-              ++count % DeployAssetCache.YIELD_EVERY === 0 ||
-              this.clock.nowMillis() - yieldedAt >=
-                DeployAssetCache.YIELD_AFTER_MS
-            ) {
-              // A resolved promise only yields a microtask. A timer gives pending
-              // I/O and D1 responses a turn, including after one large asset.
-              await new Promise<void>((resolve) => setTimeout(resolve, 0));
-              yieldedAt = this.clock.nowMillis();
             }
           },
     });

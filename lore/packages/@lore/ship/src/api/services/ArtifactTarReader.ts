@@ -106,6 +106,20 @@ export class ArtifactTarReader {
   protected static readonly MAX_ENTRIES = 20_000;
 
   /**
+   * How long {@link extract} may run between two timer yields (#Q5890),
+   * whatever its caller does with each entry: well under the 200 ms
+   * `loop.blocked` rule, and rare enough that a site of thousands of
+   * entries pays a few milliseconds for it.
+   */
+  protected static readonly YIELD_AFTER_MS = 25;
+
+  /**
+   * Entries {@link extract} walks between two timer yields at most, for a
+   * clock that reads coarse.
+   */
+  protected static readonly YIELD_EVERY = 500;
+
+  /**
    * The manifest of an `alepha pack` tarball, validated.
    *
    * Every failure here is a 400 rather than a 500: an artifact that is not an
@@ -178,8 +192,25 @@ export class ArtifactTarReader {
     let files = 0;
     let written = 0;
     let skipped = 0;
+    // A timer, not a resolved promise: a microtask lets no I/O in. Every
+    // caller gets it, the deploy's cached-manifest walk and its upload pass
+    // included, whose callbacks never yield on their own (#Q5890).
+    let yieldedAt = performance.now();
+    let sinceYield = 0;
+    const breathe = async () => {
+      if (
+        ++sinceYield < ArtifactTarReader.YIELD_EVERY &&
+        performance.now() - yieldedAt < ArtifactTarReader.YIELD_AFTER_MS
+      ) {
+        return;
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      yieldedAt = performance.now();
+      sinceYield = 0;
+    };
 
     for await (const entry of this.entries(source)) {
+      await breathe();
       if (++files > MAX_ENTRIES) {
         throw new BadRequestError(
           `This artifact holds more than ${MAX_ENTRIES} entries, which is more than a deploy will unpack.`,
