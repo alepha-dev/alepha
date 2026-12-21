@@ -67,6 +67,7 @@ const NotificationAddDialog = (props: NotificationAddDialogProps) => {
         target?: string;
         filter?: string;
         inapp?: boolean;
+        push?: boolean;
         email?: boolean;
       },
     ],
@@ -98,6 +99,7 @@ const NotificationAddDialog = (props: NotificationAddDialogProps) => {
               : {
                   channels: [
                     ...(values.inapp !== false ? (["inapp"] as const) : []),
+                    ...(values.push ? (["push"] as const) : []),
                     ...(values.email ? (["email"] as const) : []),
                   ],
                 }),
@@ -119,6 +121,7 @@ const NotificationAddDialog = (props: NotificationAddDialogProps) => {
         event: available[0]?.name ?? "",
         target: props.me,
         inapp: true,
+        push: false,
         email: false,
       },
       handler: async (values) => {
@@ -213,6 +216,12 @@ const NotificationAddDialog = (props: NotificationAddDialogProps) => {
                 input={form.input.inapp}
                 switch
                 label={tr("notifications.channel.inapp")}
+                disabled={busy}
+              />
+              <Control
+                input={form.input.push}
+                switch
+                label={tr("notifications.channel.push")}
                 disabled={busy}
               />
               <Control

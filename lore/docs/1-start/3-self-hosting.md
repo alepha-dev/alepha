@@ -205,6 +205,16 @@ quests all live under `/data`, which is where the backup already is.
 ⚠️ Set **both**. The site key alone turns the requirement on and shows the
 widget. Without the secret key every submission is refused.
 
+### Push notifications
+
+| Variable                   | Description                                                          |
+| -------------------------- | -------------------------------------------------------------------- |
+| `FCM_SERVICE_ACCOUNT_JSON` | The Firebase service account key, as one line of JSON. It is secret. |
+
+Pushes to iOS and Android travel through Firebase Cloud Messaging, from the
+Firebase project the mobile app was built with. Without the variable the
+**On your phone** channel can be chosen and reaches no phone.
+
 ### Overrides
 
 | Variable               | Default                   | Description                                                                                                                                                                                                           |

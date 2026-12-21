@@ -3,7 +3,7 @@
 Lore tells you about what happens in a project only because a subscription
 asks it to: yours, which you choose, or one a manager chose for you, on
 **Settings ▸ Notifications**. Nothing reaches you outside a subscription, and
-nothing is emailed to you unless a subscription says so. The only exceptions
+nothing is emailed to you or sent to your phone unless a subscription says so. The only exceptions
 are the messages your account itself needs (sign-in codes, password resets,
 address checks), project invitations, a [quest reminder](#quest-reminders)
 you set yourself, and a prompt's reply, mailed to the member its run names
@@ -113,7 +113,7 @@ The quickest way to subscribe is the bell on the page concerned: a monitor,
 the Apps list, the Releases list, the Feedback inbox. One click
 subscribes you, in the app, to every event the bell covers, and the bell then
 reads **You are notified**. Clicked again, it opens a dialog that chooses how
-(in the app, by email, or both) and, for a bell over several events, which
+(in the app, on your phone, by email, or several) and, for a bell over several events, which
 ones; it then reads **You are notified of part of it** when you kept only some.
 The same dialog stops it: clear every channel (or untick every event) and
 confirm with **Turn off**.
@@ -128,7 +128,7 @@ lists: what you set with one shows on the other.
 To be told of a single agent job rather than of every one, open **Jobs** in the
 footer status bar and right-click the job, or press the bell at the end of its
 row: **Notify me when it's done**. A dialog picks how, the inbox by default,
-email, and the project's channels if you may manage its notifications. You are
+your phone, email, and the project's channels if you may manage its notifications. You are
 told once, however the job ends, and nothing is left to turn off. A job Lore
 continues on its own tells you at the end of its last attempt. Press the bell
 again before the end to change your mind.
@@ -153,7 +153,7 @@ status.
 - **When**: the event, and its filter where it has one. An event the project
   cannot emit is listed as **Unavailable**, with the switch that turns it on.
 - **Notify**: **Me**, another member, or one of the project's channels.
-- For a member, **Inbox** and **By email**, one or both.
+- For a member, **Inbox**, **On your phone** and **By email**, one or several.
 
 From the command line or an agent, a member's subscription can also skip the
 events that member caused, such as a report they filed themselves:
@@ -192,11 +192,15 @@ The **Channels** tab, next to **Notifications**, lists where messages can go.
 | ------- | --------------------------------------------------------------- |
 | Inbox   | The recipient's inbox in Lore. Built in.                        |
 | Email   | The recipient's address. Built in.                              |
+| Phone   | The phones the recipient signed in on. Built in.                |
 | Discord | A Discord channel, through a Discord webhook URL.               |
 | Webhook | A URL of yours, which Lore calls with the event.                |
 | Room    | An open room of the project's chat, where Lore posts the event. |
 
-Inbox and Email belong to each member and need no setup. Discord and webhook
+Inbox and Email belong to each member and need no setup. **Phone** is a push
+notification from the Lore app for iOS and Android: it reaches every phone you
+are signed in on, a tap opens what it is about, and signing out of a phone
+stops it there. With no phone signed in, nothing is sent and nothing fails. Discord and webhook
 channels belong to the project: whoever may manage the project's channels adds
 them with **Add a channel**, which opens a dialog, and subscribing one sends
 every matching event there, whoever reads it. Lore checks a Discord URL with a
@@ -355,7 +359,7 @@ you in every project.
   It belongs to the browser rather than to your account: turn it off on one
   computer and the others still chime. A browser plays no sound before you
   have clicked or typed in the page once.
-- **Kinds of message** are switches that apply to both channels at once.
+- **Kinds of message** are switches that apply to every channel at once.
   Sign-in codes and password resets are not listed, and stay on whatever you
   mute here.
 

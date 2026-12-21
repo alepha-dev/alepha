@@ -1,5 +1,6 @@
 import { z } from "alepha";
 
+import { subscriptionChannelSchema } from "../../api/schemas/subscriptionChannelSchema.ts";
 import { projectParamsSchema } from "./projectParamsSchema.ts";
 
 /**
@@ -42,9 +43,11 @@ export const subscriptionSetParamsSchema = projectParamsSchema.extend({
     )
     .optional(),
   channels: z
-    .array(z.enum(["inapp", "email"]))
-    .max(2)
-    .describe("For set with a member: in the app, by email, or both (inapp).")
+    .array(subscriptionChannelSchema)
+    .max(3)
+    .describe(
+      "For set with a member: in the app, by email, by a push on their phones, or several (inapp).",
+    )
     .optional(),
   not_mine: z
     .boolean()

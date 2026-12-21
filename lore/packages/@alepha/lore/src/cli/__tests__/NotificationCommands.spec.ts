@@ -156,7 +156,7 @@ describe("lore event and lore subscription", () => {
     const { run, sent, subscriptions } = create();
     await run(
       subscriptions.set,
-      "--event host.offline --filter h1 --member 01900000-0000-7000-8000-000000000004 --channels inapp,email",
+      "--event host.offline --filter h1 --member 01900000-0000-7000-8000-000000000004 --channels inapp,email,push",
     );
     await run(subscriptions.set, "--event deploy.failed --channel webhook-1");
     await run(subscriptions.set, `${SUB} --verb mute`);
@@ -170,7 +170,7 @@ describe("lore event and lore subscription", () => {
             event: "host.offline",
             filter: "h1",
             memberId: "01900000-0000-7000-8000-000000000004",
-            channels: ["inapp", "email"],
+            channels: ["inapp", "email", "push"],
           },
         },
       ],

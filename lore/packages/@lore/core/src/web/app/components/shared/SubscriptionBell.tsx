@@ -52,7 +52,7 @@ export interface SubscriptionBellProps {
   testId?: string;
 }
 
-const CHANNELS: SubscriptionChannel[] = ["inapp", "email"];
+const CHANNELS: SubscriptionChannel[] = ["inapp", "push", "email"];
 
 /**
  * A project channel in the Channels select: `channel:<id>`.

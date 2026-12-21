@@ -265,6 +265,13 @@ export class JobPingService {
         variables,
       });
     }
+    if (account && ping.channels.includes("push")) {
+      await this.notifications.push.push({
+        contact: `lore-user:${account.id}`,
+        lang,
+        variables,
+      });
+    }
     if (account?.email && ping.channels.includes("email")) {
       await this.notifications.email.push({
         contact: account.email,

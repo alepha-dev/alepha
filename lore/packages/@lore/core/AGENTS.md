@@ -660,7 +660,7 @@ transaction:
 
 - `event_subscriptions`, unique on `(projectId, key)`: `key` is
   `event|filter|member:<id>` or `event|filter|channel:<id>`. A row names a
-  member with channels (`inapp`, `email`) or one project channel, and can be
+  member with channels (`inapp`, `email`, `push`) or one project channel, and can be
   muted.
 - Permissions: `subscription:read` sees every row, `subscription:manage`
   subscribes another member and manages channels. Without them a member sees

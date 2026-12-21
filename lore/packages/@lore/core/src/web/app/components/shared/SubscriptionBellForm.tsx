@@ -13,7 +13,7 @@ export type SubscriptionBellFrom = "all" | "notMine" | "notMembers";
 
 export interface SubscriptionBellPick {
   /**
-   * `inapp`, `email`, and `channel:<id>` for a project channel.
+   * `inapp`, `push`, `email`, and `channel:<id>` for a project channel.
    */
   channels: string[];
   events: string[];
@@ -23,7 +23,7 @@ export interface SubscriptionBellPick {
 export interface SubscriptionBellFormProps {
   initial: SubscriptionBellPick;
   /**
-   * What Channels offers: In-app and Email, then the project's channels for
+   * What Channels offers: In-app, Phone and Email, then the project's channels for
    * a member who manages notifications.
    */
   channels: Array<{ value: string; label: string }>;

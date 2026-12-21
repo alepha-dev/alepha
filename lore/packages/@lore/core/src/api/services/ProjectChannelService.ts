@@ -53,7 +53,7 @@ export class ProjectChannelService {
   protected readonly roomChannels = $inject(ChannelRoomRegistry);
 
   /**
-   * Inbox and Email, then every configured channel: never a URL.
+   * Inbox, Email and Phone, then every configured channel: never a URL.
    */
   public async list(
     projectId: number,
@@ -71,6 +71,7 @@ export class ProjectChannelService {
     return [
       { id: "inbox", kind: "inbox", name: "Inbox", builtIn: true },
       { id: "email", kind: "email", name: "Email", builtIn: true },
+      { id: "push", kind: "push", name: "Phone", builtIn: true },
       ...resources,
     ];
   }

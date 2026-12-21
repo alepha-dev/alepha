@@ -353,7 +353,7 @@ const ProjectSettingsNotificationsPage = () => {
       schema: z.array(z.string()),
       label: tr("notifications.filter.how"),
       icon: Send,
-      items: ["inapp", "email", "channel"].map((value) => ({
+      items: ["inapp", "push", "email", "channel"].map((value) => ({
         value,
         label: howLabel(value),
       })),

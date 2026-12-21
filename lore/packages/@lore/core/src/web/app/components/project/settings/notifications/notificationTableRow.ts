@@ -6,8 +6,8 @@ import type { SubscriptionResource } from "../../../../../../api/schemas/subscri
  * matching, sorting and grouping read plain fields.
  *
  * `recipient` is `member:<id>` or `channel:<id>`, the value the Who filter
- * and the add dialog's Notify picker both use. `how` holds `inapp` and
- * `email` for a member, `channel` for a channel row.
+ * and the add dialog's Notify picker both use. `how` holds `inapp`,
+ * `push` and `email` for a member, `channel` for a channel row.
  */
 export interface NotificationTableRow {
   id: string;

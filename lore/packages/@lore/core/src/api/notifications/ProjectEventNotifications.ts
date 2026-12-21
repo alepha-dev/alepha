@@ -53,6 +53,22 @@ export class ProjectEventNotifications {
   });
 
   /**
+   * The same line as a push, on each phone the member signed in on. A member
+   * with none receives nothing, and nothing fails.
+   */
+  public readonly push = $notification({
+    name: "lore:project-event:push",
+    category: "notifications",
+    description: "A project event you are notified of.",
+    schema: projectEventNotificationSchema,
+    push: {
+      title: (it) => `${it.projectTitle}: ${it.title}`,
+      body: (it) => it.text,
+      href: (it) => it.href,
+    },
+  });
+
+  /**
    * A project's Discord channel (#Q3891): compact, bold title, the text, the
    * link. The destination is the channel the subscription names, unsealed
    * at send time by `LoreDiscordNotificationChannel`; mentions are off.

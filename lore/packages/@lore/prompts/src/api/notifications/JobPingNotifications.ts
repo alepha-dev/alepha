@@ -11,7 +11,8 @@ import { JobPingEmail } from "./email/JobPingEmail.tsx";
 
 /**
  * What a member who asked to be told of one job's end receives (#Q5897):
- * the event's own message, in the inbox with a chime, by email, or both.
+ * the event's own message, in the inbox with a chime, by email, on their
+ * phones, or several.
  * Templates of their own, since these say why they came (somebody asked,
  * once) and, alone among inbox messages, they ring.
  */
@@ -43,6 +44,18 @@ export class JobPingNotifications {
       href: (it) => it.href,
       scope: (it) => it.scope,
       scopeLabel: (it) => it.projectTitle,
+    },
+  });
+
+  public readonly push = $notification({
+    name: "lore:job-ping:push",
+    category: "notifications",
+    description: "The end of a job you asked to be notified of.",
+    schema: projectEventNotificationSchema,
+    push: {
+      title: (it) => `${it.projectTitle}: ${it.title}`,
+      body: (it) => it.text,
+      href: (it) => it.href,
     },
   });
 

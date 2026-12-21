@@ -89,7 +89,7 @@ const PromptJobPingDialog = (props: PromptJobPingDialogProps) => {
         await api.setJobPing({
           params: { projectId, jobId: props.job.id },
           body: {
-            channels: (["inapp", "email"] as const).filter((it) =>
+            channels: (["inapp", "push", "email"] as const).filter((it) =>
               pick.channels.includes(it),
             ),
             projectChannelIds: pick.channels
@@ -145,6 +145,7 @@ const PromptJobPingDialog = (props: PromptJobPingDialogProps) => {
             }}
             channels={[
               { value: "inapp", label: tr("notifications.channel.inapp") },
+              { value: "push", label: tr("notifications.channel.push") },
               { value: "email", label: tr("notifications.channel.email") },
               ...routable.map((it) => ({
                 value: `${CHANNEL_PREFIX}${it.id}`,

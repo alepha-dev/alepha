@@ -16,6 +16,7 @@ import {
   Mail,
   MessagesSquare,
   Pencil,
+  Smartphone,
   Plus,
   Shapes,
   Trash2,
@@ -181,6 +182,7 @@ const NotificationChannelsTab = (props: NotificationChannelsTabProps) => {
     const className = "text-muted-foreground size-4 shrink-0";
     if (channel.kind === "webhook") return <Webhook className={className} />;
     if (channel.kind === "email") return <Mail className={className} />;
+    if (channel.kind === "push") return <Smartphone className={className} />;
     if (channel.kind === "inbox") return <Bell className={className} />;
     if (channel.kind === "chat")
       return <MessagesSquare className={className} />;

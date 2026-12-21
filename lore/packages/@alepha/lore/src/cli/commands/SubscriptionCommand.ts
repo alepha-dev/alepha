@@ -111,7 +111,10 @@ export class SubscriptionCommand {
         .text({ description: "A project channel notified instead, by id." })
         .optional(),
       channels: z
-        .text({ description: "inapp, email, or inapp,email (default inapp)." })
+        .text({
+          description:
+            "inapp, email, push, or several: inapp,push (default inapp).",
+        })
         .optional(),
       "not-mine": z
         .boolean()
@@ -152,7 +155,8 @@ export class SubscriptionCommand {
         .split(",")
         .map((it) => it.trim())
         .filter(
-          (it): it is "inapp" | "email" => it === "inapp" || it === "email",
+          (it): it is "inapp" | "email" | "push" =>
+            it === "inapp" || it === "email" || it === "push",
         );
       const row = await this.api.setSubscription({
         params: { projectId },

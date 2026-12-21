@@ -10,5 +10,6 @@ export const notificationFormSchema = z.object({
   target: z.string().max(128).optional(),
   filter: z.string().max(255).optional(),
   inapp: z.boolean().optional(),
+  push: z.boolean().optional(),
   email: z.boolean().optional(),
 });

@@ -297,9 +297,10 @@ export class ProjectEventDelivery {
       const account = await this.users.findById(row.memberId);
       if (!account) continue;
       for (const channel of row.channels) {
-        // The inbox files by account, whatever the address's spelling.
+        // The inbox and the phones belong to the account, whatever the
+        // address's spelling.
         const contact =
-          channel === "inapp" ? `lore-user:${account.id}` : account.email;
+          channel === "email" ? account.email : `lore-user:${account.id}`;
         if (!contact) continue;
         if (
           await step(`deliver.${row.id}.${channel}`, () =>
@@ -452,9 +453,16 @@ export class ProjectEventDelivery {
   ): Promise<boolean> {
     const lang = this.notifications.lang;
     const variables = this.variables(project, event);
-    const template =
-      channel === "email" ? this.notifications.email : this.notifications.inbox;
-    await template.push({ contact, lang, variables });
+    switch (channel) {
+      case "email":
+        await this.notifications.email.push({ contact, lang, variables });
+        break;
+      case "push":
+        await this.notifications.push.push({ contact, lang, variables });
+        break;
+      default:
+        await this.notifications.inbox.push({ contact, lang, variables });
+    }
     return true;
   }
 }

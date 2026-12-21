@@ -1,5 +1,6 @@
 import { ProjectController, UserDeletionHook } from "@lore/core/api";
 import { Alepha, z } from "alepha";
+import { NotificationDeviceService } from "alepha/api/notifications";
 import {
   AdminUserController,
   AlephaApiUsers,
@@ -148,6 +149,26 @@ describe("UserDeletionHook", () => {
     await deleteAccount(ctx, user);
 
     expect(await accountExists(ctx, user.id)).toBe(false);
+  });
+
+  it("takes the account's phones with it, and keeps those of an account it refuses (#Q5944)", async ({
+    expect,
+  }) => {
+    const devices = ctx.alepha.inject(NotificationDeviceService);
+    const gone = await createTestUser(ctx);
+    const kept = await createTestUser(ctx);
+    await devices.register(gone.id, { token: "gone", platform: "ios" });
+    await devices.register(kept.id, { token: "kept", platform: "android" });
+    await ctx.projectController.createProject.fetch(
+      { body: { title: "Still owned" } },
+      { user: kept },
+    );
+
+    await deleteAccount(ctx, gone);
+    await expectConflict(deleteAccount(ctx, kept));
+
+    expect(await devices.listForUser(gone.id)).toEqual([]);
+    expect(await devices.listForUser(kept.id)).toHaveLength(1);
   });
 
   it("refuses while the account still owns a project", async () => {

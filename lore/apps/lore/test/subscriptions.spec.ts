@@ -18,6 +18,8 @@ import {
   jobExecutionEntity,
 } from "alepha/api/jobs";
 import {
+  MemoryPushProvider,
+  NotificationDeviceService,
   NotificationInboxRecipientProvider,
   notificationInboxEntity,
 } from "alepha/api/notifications";
@@ -74,7 +76,7 @@ describe("Subscriptions", () => {
       event: string;
       filter?: string;
       memberId?: string;
-      channels: ("inapp" | "email")[];
+      channels: ("inapp" | "email" | "push")[];
       notMine?: boolean;
       notMembers?: boolean;
     },
@@ -286,6 +288,44 @@ describe("Subscriptions", () => {
     expect(received.title).toMatch(/^New feedback #P\d+: Broken$/);
     expect(received.body).toBe("Steps");
     expect(await inboxOf(owner.id)).toHaveLength(0);
+  });
+
+  it("pushes the event to every phone of a member who chose it, with the path a tap opens (#Q5944)", async ({
+    expect,
+  }) => {
+    const push = alepha.inject(MemoryPushProvider);
+    const devices = alepha.inject(NotificationDeviceService);
+    await subscribe(member, {
+      event: "feedback.created",
+      channels: ["inapp", "push"],
+    });
+    // No phone yet: the inbox is told, and nothing fails.
+    await submit();
+    await drain();
+    expect(push.records).toEqual([]);
+    expect(await inboxOf(member.id)).toHaveLength(1);
+    expect(
+      (await rows.jobs.findMany({})).filter((it) => it.status === "error"),
+    ).toEqual([]);
+
+    await devices.register(member.id, { token: "phone-1", platform: "ios" });
+    await devices.register(member.id, {
+      token: "phone-2",
+      platform: "android",
+    });
+    await devices.register(owner.id, { token: "other", platform: "ios" });
+    await submit();
+    await drain();
+    expect(push.records.map((it) => it.token).sort()).toEqual([
+      "phone-1",
+      "phone-2",
+    ]);
+    const [received] = push.records;
+    expect(received?.title).toMatch(
+      new RegExp(`^${project.title}: New feedback #P\\d+: Broken$`),
+    );
+    expect(received?.body).toBe("Steps");
+    expect(received?.href).toMatch(/^\/.+feedback/);
   });
 
   it("leaves a lost dispatch pending for the job sweep", async ({ expect }) => {

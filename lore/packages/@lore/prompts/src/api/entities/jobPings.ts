@@ -21,9 +21,9 @@ export const jobPings = $entity({
     jobId: db.ref(z.uuid(), () => hostJobs.cols.id, { onDelete: "cascade" }),
     memberId: db.ref(z.uuid(), () => users.cols.id, { onDelete: "cascade" }),
     /**
-     * Where the member themselves is told: `inapp`, `email`.
+     * Where the member themselves is told: `inapp`, `email`, `push`.
      */
-    channels: z.array(subscriptionChannelSchema).max(2),
+    channels: z.array(subscriptionChannelSchema).max(3),
     /**
      * The project's notification channels told too, by id. A soft reference:
      * a channel deleted since is told nothing.

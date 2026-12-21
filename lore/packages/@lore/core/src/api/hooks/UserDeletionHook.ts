@@ -1,5 +1,8 @@
 import { $hook, $inject } from "alepha";
-import { NotificationInboxService } from "alepha/api/notifications";
+import {
+  NotificationDeviceService,
+  NotificationInboxService,
+} from "alepha/api/notifications";
 
 /**
  * Refuses to delete an account that still owns projects.
@@ -44,6 +47,7 @@ import { NotificationInboxService } from "alepha/api/notifications";
  */
 export class UserDeletionHook {
   protected readonly inbox = $inject(NotificationInboxService);
+  protected readonly devices = $inject(NotificationDeviceService);
 
   /**
    * Emitted without `{ log: true }` by `MyAccountController`, so the error
@@ -52,7 +56,7 @@ export class UserDeletionHook {
    *
    * ### The inbox cleanup rides here, and the order is the point
    *
-   * `notification_inbox.userId` is a bare uuid with no foreign key, on
+   * `notification_inbox.userId`, like `notification_devices.userId`, is a bare uuid with no foreign key, on
    * purpose: `alepha/api/notifications` imports nothing from
    * `alepha/api/users` and has no table to point at. So nothing cascades and
    * the app has to ask.
@@ -70,6 +74,8 @@ export class UserDeletionHook {
       // this application hook, so reaching this handler means deletion will
       // proceed and inbox cleanup cannot run for a refused account.
       await this.inbox.deleteForUser(userId);
+      // The phones that asked for a push: the same bare uuid, the same reason.
+      await this.devices.deleteForUser(userId);
     },
   });
 }

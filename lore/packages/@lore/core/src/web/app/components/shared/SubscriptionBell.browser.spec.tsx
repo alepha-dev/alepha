@@ -222,7 +222,7 @@ describe("SubscriptionBell", () => {
     await waitFor(() => expect(confirm.hasAttribute("disabled")).toBe(true));
   });
 
-  it("offers a plain member In-app and Email only, and never asks for the project's channels (#Q4290)", async ({
+  it("offers a plain member In-app, Phone and Email only, and never asks for the project's channels (#Q4290)", async ({
     expect,
   }) => {
     const server = await show(
@@ -242,7 +242,7 @@ describe("SubscriptionBell", () => {
     const options = (await screen.findAllByRole("option")).map(
       (it) => it.textContent,
     );
-    expect(options).toEqual(["Inbox", "By email"]);
+    expect(options).toEqual(["Inbox", "On your phone", "By email"]);
     expect(server.calls).not.toContain("listProjectChannels");
   });
 

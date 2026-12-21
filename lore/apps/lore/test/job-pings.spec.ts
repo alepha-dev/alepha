@@ -7,6 +7,10 @@ import {
   JobPingNotifications,
   PromptController,
 } from "@lore/prompts/api";
+import {
+  MemoryPushProvider,
+  NotificationDeviceService,
+} from "alepha/api/notifications";
 import { MemoryEmailProvider } from "alepha/email";
 import { RepositoryProvider } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
@@ -52,7 +56,7 @@ describe("job pings", () => {
   const ask = (
     jobId: string,
     body: {
-      channels: Array<"inapp" | "email">;
+      channels: Array<"inapp" | "email" | "push">;
       projectChannelIds?: string[];
     } = { channels: ["inapp"] },
     user: UserAccountToken = w.owner,
@@ -164,6 +168,20 @@ describe("job pings", () => {
       .records.filter((it) => it.to === "owner@acme.test");
     expect(sent).toHaveLength(1);
     expect(sent[0]?.body).toContain("You asked to be notified");
+  });
+
+  it("tells the member's phone when asked (#Q5944)", async ({ expect }) => {
+    await w.alepha
+      .inject(NotificationDeviceService)
+      .register(w.owner.id, { token: "phone", platform: "ios" });
+    const jobId = await run();
+    await ask(jobId, { channels: ["push"] });
+    await end(jobId, { status: "done", exitCode: 0 });
+    await deliver();
+    expect(await inbox()).toHaveLength(0);
+    const { records } = w.alepha.inject(MemoryPushProvider);
+    expect(records.map((it) => it.token)).toEqual(["phone"]);
+    expect(await w.repos.jobPings.count()).toBe(0);
   });
 
   it("follows a job continued automatically, and pings at the end of its chain only", async ({

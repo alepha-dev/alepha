@@ -47,7 +47,7 @@ export const eventSubscriptions = $entity({
       () => notificationChannels.cols.id,
       { onDelete: "cascade" },
     ),
-    channels: z.array(subscriptionChannelSchema).max(2),
+    channels: z.array(subscriptionChannelSchema).max(3),
     /**
      * A member's row skips the events their own action caused (#Q3916): a
      * report they filed themselves. Meaningless on a channel's row.
