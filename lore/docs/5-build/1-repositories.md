@@ -17,13 +17,34 @@ Its clone URL is:
 https://<instance>/<project>.git
 ```
 
-## Connecting a Lore repository to a project
+## The project's repository
 
-In **Settings ▸ General ▸ Repository** (or with `lore repo connect --provider lore`),
-a project can connect its Lore-hosted repository with no external account.
-Connected projects link commit shas and the header repository button directly
-into the in-app code browser, and agent jobs clone and push using short-lived,
-job-scoped git tokens that stop working the moment the job ends.
+With Build on, the Lore repository **is** the project's repository: there is
+nothing to connect. Commit shas and the header's repository button open the
+in-app code browser, and agent jobs clone and push with short-lived,
+job-scoped git tokens that stop working the moment the job ends. **Settings ▸
+General ▸ Repository** shows it, and it has no **Disconnect** while Build is
+on. `lore repo connect --provider lore` is no longer needed: it says the
+repository is already connected and changes nothing.
+
+GitHub stays for a project whose code lives there: a project connected to
+GitHub or GitLab keeps that connection when Build is turned on (see
+[GitHub](/lore/docs/project-github)).
+
+### Moving to Lore
+
+A project connected to GitHub or GitLab moves its code to Lore in two steps:
+
+1. Import the code from an up-to-date checkout, with `lore code import`
+   ([below](#moving-a-repository-in)).
+2. Click **Move to Lore** in **Settings ▸ General ▸ Repository**, or run
+   `lore repo move-to-lore`.
+
+Lore refuses the move while an agent job of the project is queued or running,
+and while its repository does not hold the default branch's latest commit on
+GitHub or GitLab yet: run `lore code import` again, then move. Once moved, the
+external connection ends as a disconnect does (on GitLab, Lore removes its
+webhook).
 
 ## Cloning and pushing
 
@@ -160,6 +181,7 @@ on first read or push. See [Self-hosting](/lore/docs/start-self-hosting).
 | `lore clone <project> [dir]`         | Clone the project repository, with the credential helper          |
 | `lore code remote`                   | Print the clone URL; `--add` adds it as a remote of this checkout |
 | `lore code import`                   | Push this checkout into the project's repository                  |
+| `lore repo move-to-lore`             | Switch a GitHub or GitLab project to its Lore repository          |
 | `lore code tree [path]`              | A folder at a branch, tag or commit                               |
 | `lore code cat <path>`               | A file, numbered, 200 lines at a time                             |
 | `lore code log [path]`               | The history, of one file or folder if given                       |

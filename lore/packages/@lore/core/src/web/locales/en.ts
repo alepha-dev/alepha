@@ -420,6 +420,11 @@ export default {
     "High-risk quests (migrations, security, auth, billing, compliance) pause in Review; routine work goes straight to Landing.",
   "project.github.landNow": "Land now",
   "project.github.disconnect.confirm": "Disconnect $1?",
+  "project.repository.moveToLore": "Move to Lore",
+  "project.repository.moveToLore.confirm":
+    "Move this project from $1 to its Lore repository? Lore refuses until its repository holds $1's default branch: run lore code import from a checkout first.",
+  "project.repository.onLore":
+    "Build is on: this is the project's own repository.",
   "project.github.defaultBranch": "Default branch $1",
   "project.github.connectedBy": "connected by $1",
   "project.github.unavailable": "GitHub is not set up on this Lore instance",

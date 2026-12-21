@@ -99,6 +99,22 @@ export class CodeRepositoryController {
       }),
   });
 
+  moveCodeRepositoryToLore = $action({
+    use: [$ownsProject({ param: "projectId", requires: "project:update" })],
+    method: "POST",
+    path: "/projects/:projectId/code/move-to-lore",
+    description:
+      "Switch a project connected to GitHub or GitLab to its own Lore repository, once that repository holds the external default branch's tip",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      response: codeConnectResultSchema,
+    },
+    handler: async ({ params, user, url }) =>
+      await this.code.moveToLore(params.projectId, user!, {
+        baseUrl: url.origin,
+      }),
+  });
+
   /**
    * No body schema on purpose: the token is checked before the body is
    * read as anything but bytes.

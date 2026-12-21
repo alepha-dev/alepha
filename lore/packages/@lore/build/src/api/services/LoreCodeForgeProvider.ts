@@ -48,6 +48,23 @@ export class LoreCodeForgeProvider implements CodeForgeProvider {
     return this.ciPipelines.hasEnabledPullRequestPipeline(repo.id);
   }
 
+  /**
+   * Whether the project's Lore repository holds `sha` on its default branch
+   * (#Q5850): Move to Lore refuses until it does.
+   */
+  public async holdsCommit(projectId: number, sha: string): Promise<boolean> {
+    if (!/^[0-9a-f]{40}$/i.test(sha)) return false;
+    const repo = await this.repositories.findByProject(projectId);
+    if (!repo) return false;
+    const tip = await this.backend.resolve(repo.backendRef, repo.defaultBranch);
+    if (!tip) return false;
+    if (tip === sha) return true;
+    const found = await this.backend.resolve(repo.backendRef, sha);
+    if (!found) return false;
+    const ancestor = await this.backend.isAncestor(repo.backendRef, sha, tip);
+    return ancestor.kind === "ok" && ancestor.value;
+  }
+
   public async listRepositories(): Promise<CodeForgeRepository[]> {
     throw new BadRequestError(
       "Lore Git repositories belong to the project and require no external code account.",

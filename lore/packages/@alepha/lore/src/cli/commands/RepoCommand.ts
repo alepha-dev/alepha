@@ -114,7 +114,7 @@ export class RepoCommand {
   public readonly connect = $command({
     name: "connect",
     description:
-      "Connect a repository through a GitHub or GitLab code account, or the project's Lore Git repository with --provider lore (project:update)",
+      "Connect a repository through a GitHub or GitLab code account (project:update). Build connects the project's Lore repository on its own: --provider lore says so",
     use: [$projectFlag()],
     flags: z.object({
       ...RepoCommand.ACCOUNT_FLAG,
@@ -144,6 +144,12 @@ export class RepoCommand {
       });
       if (flags.output === "json") {
         this.render.json(print, result);
+        return;
+      }
+      if (result.alreadyConnected) {
+        print(
+          `Already connected: ${result.connection.fullPath} is the project's Lore repository, which Build connects on its own`,
+        );
         return;
       }
       print(`Connected ${result.connection.fullPath}`);
@@ -179,11 +185,40 @@ export class RepoCommand {
     },
   });
 
+  public readonly moveToLore = $command({
+    name: "move-to-lore",
+    description:
+      "Switch a project connected to GitHub or GitLab to its own Lore repository, once lore code import put the default branch there (project:update)",
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
+    handler: async ({ flags, print }) => {
+      const { projectId } = await this.projects.named(flags.project);
+      const result = await this.api.moveCodeRepositoryToLore({
+        params: { projectId },
+      });
+      if (flags.output === "json") {
+        this.render.json(print, result);
+        return;
+      }
+      print(
+        result.alreadyConnected
+          ? `Already on Lore: ${result.connection.fullPath}`
+          : `Moved to Lore: ${result.connection.fullPath}`,
+      );
+    },
+  });
+
   public readonly repo = $command({
     name: "repo",
     description:
-      "The repository a project connects through a GitHub or GitLab code account",
-    children: [this.status, this.repositories, this.connect, this.disconnect],
+      "The project's repository: its Lore repository with Build on, or one on GitHub or GitLab through a code account",
+    children: [
+      this.status,
+      this.repositories,
+      this.connect,
+      this.disconnect,
+      this.moveToLore,
+    ],
     handler: async ({ help }) => {
       help();
     },

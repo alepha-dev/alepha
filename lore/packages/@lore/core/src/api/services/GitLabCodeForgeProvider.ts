@@ -62,6 +62,7 @@ export class GitLabCodeForgeProvider {
       verifyWebhook: (input) => this.verifyWebhook(input),
       compareCommits: () => this.unsupported(),
       deleteBranch: () => this.unsupported(),
+      branchHead: (row, branch) => this.branchHead(row, branch),
     });
   }
 
@@ -198,6 +199,22 @@ export class GitLabCodeForgeProvider {
    * The code account a connection names, while its project may still use
    * it, or the refusal saying why not.
    */
+  /**
+   * The sha a branch of the connected project points at (#Q5850).
+   */
+  public async branchHead(
+    row: ProjectRepository,
+    branch: string,
+  ): Promise<string | undefined> {
+    const account = await this.accountOf(row);
+    return await this.client.branchHead(
+      row.baseUrl,
+      await this.tokenOf(account),
+      row.repositoryId,
+      branch,
+    );
+  }
+
   public async accountOf(row: ProjectRepository): Promise<Account> {
     if (!row.codeAccountId) {
       throw new BadRequestError(

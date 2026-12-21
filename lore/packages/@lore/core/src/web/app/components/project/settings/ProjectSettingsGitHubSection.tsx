@@ -6,6 +6,7 @@ import { ExternalLink, GitPullRequest } from "lucide-react";
 import { useState } from "react";
 
 import type { AdminGitHubController } from "../../../../../api/controllers/AdminGitHubController.ts";
+import type { CodeRepositoryController } from "../../../../../api/controllers/CodeRepositoryController.ts";
 import type { ProjectGitHubController } from "../../../../../api/controllers/ProjectGitHubController.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { loreDocsUrl } from "../../../helpers/docsUrl.ts";
@@ -31,6 +32,7 @@ const ProjectSettingsGitHubSection = () => {
   const [project] = useStore(currentProjectAtom);
   const api = useClient<ProjectGitHubController>();
   const admin = useClient<AdminGitHubController>();
+  const code = useClient<CodeRepositoryController>();
   const dialog = useDialog();
   const projectId = project?.id;
   const canEdit = canInProject(project, "project:update");
@@ -65,6 +67,24 @@ const ProjectSettingsGitHubSection = () => {
     [api, projectId, status, dialog, tr],
   );
 
+  const moveToLore = useAction<[], void>(
+    {
+      handler: async () => {
+        const name = status.data?.connection?.fullPath ?? "";
+        const sure = await dialog.confirm({
+          title: tr("project.repository.moveToLore.confirm", { args: [name] }),
+          confirmLabel: tr("project.repository.moveToLore"),
+        });
+        if (!sure) return;
+        await code.moveCodeRepositoryToLore({
+          params: { projectId: projectId! },
+        });
+        await status.refetch();
+      },
+    },
+    [code, projectId, status, dialog, tr],
+  );
+
   const reasonOf = (reason: string, name: string): string => {
     const args = { args: [name] };
     if (reason === "uninstalled") {
@@ -79,7 +99,10 @@ const ProjectSettingsGitHubSection = () => {
 
   if (!project || !status.data) return null;
   const { available, loreAvailable, connection } = status.data;
-  const busy = disconnect.loading;
+  const busy = disconnect.loading || moveToLore.loading;
+  // The Lore repository is the project's own while Build is on (#Q5850):
+  // never disconnected by hand, and an external one moves to it.
+  const ownRepository = connection?.codeProvider === "lore" && loreAvailable;
   const onGitHub = connection?.codeProvider === "github";
   const onLore = connection?.codeProvider === "lore";
   const throughAccount = canEdit && (
@@ -142,8 +165,28 @@ const ProjectSettingsGitHubSection = () => {
                     })}`
                   : ""}
               </span>
+              {ownRepository && (
+                <span
+                  className="text-muted-foreground"
+                  data-testid="project-settings-repository-own"
+                >
+                  {tr("project.repository.onLore")}
+                </span>
+              )}
             </div>
-            {canEdit && (
+            {canEdit && !onLore && loreAvailable && (
+              <Button
+                type="button"
+                variant="outlined"
+                loading={moveToLore.loading}
+                disabled={busy}
+                onClick={() => moveToLore.run()}
+                data-testid="project-settings-repository-move-to-lore"
+              >
+                {tr("project.repository.moveToLore")}
+              </Button>
+            )}
+            {canEdit && !ownRepository && (
               <Button
                 type="button"
                 variant="outlined"

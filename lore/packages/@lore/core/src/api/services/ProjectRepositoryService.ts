@@ -331,15 +331,27 @@ export class ProjectRepositoryService {
    * Lore Git, #Q5378): writes `project_repositories` with no `codeAccountId`
    * and updates `projects.repositoryUrl` and `projects.repositoryProvider`.
    */
-  async connectAccountless(input: {
-    projectId: number;
-    user: UserAccountToken;
-    provider: CodeProvider;
-    baseUrl: string;
-    repository: CodeForgeRepository;
-    cloneUrl: string;
-  }): Promise<ProjectGitHubConnection> {
-    await this.requireEditor(input.projectId, input.user.id);
+  async connectAccountless(
+    input: {
+      projectId: number;
+      user?: UserAccountToken;
+      provider: CodeProvider;
+      baseUrl: string;
+      repository: CodeForgeRepository;
+      cloneUrl: string;
+    },
+    options: { system?: { userId?: string } } = {},
+  ): Promise<ProjectGitHubConnection> {
+    // Lore's own write (#Q5850: Build on connects the project's Lore
+    // repository, and the backfill) carries no member to check: the
+    // capability switch was the member's act, gated where it was made.
+    if (!options.system) {
+      if (!input.user) {
+        throw new ForbiddenError("Connecting a repository needs a member");
+      }
+      await this.requireEditor(input.projectId, input.user.id);
+    }
+    const connectedBy = input.user?.id ?? options.system?.userId;
     const key: RepositoryKey = {
       codeProvider: input.provider,
       baseUrl: input.baseUrl,
@@ -368,7 +380,7 @@ export class ProjectRepositoryService {
           name: input.repository.name,
           fullPath: input.repository.fullPath,
           defaultBranch: input.repository.defaultBranch,
-          connectedBy: input.user.id,
+          ...(connectedBy ? { connectedBy } : {}),
           connectedAt: this.dateTime.nowISOString(),
         });
       } catch {
@@ -406,6 +418,16 @@ export class ProjectRepositoryService {
     const row = await this.connectionOf(projectId);
     if (!row)
       throw new NotFoundError("This project is not connected to a repository");
+    // The project's own Lore repository is its repository while Build is on
+    // (#Q5850): only an external forge is disconnected by hand.
+    if (
+      row.codeProvider === "lore" &&
+      "build" in (await this.security.capabilitiesOf(projectId))
+    ) {
+      throw new BadRequestError(
+        "The project's Lore repository stays connected while Build is on: only a GitHub or GitLab connection is disconnected",
+      );
+    }
     await this.rows.updateById(row.id, {
       disconnectedAt: this.dateTime.nowISOString(),
       disconnectReason: "member",

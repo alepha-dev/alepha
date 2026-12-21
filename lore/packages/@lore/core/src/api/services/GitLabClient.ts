@@ -209,6 +209,31 @@ export class GitLabClient {
     return this.project(data);
   }
 
+  /**
+   * The sha `branch` of a project points at (#Q5850), or undefined when it
+   * has no such branch.
+   */
+  async branchHead(
+    baseUrl: string,
+    token: string,
+    projectId: number,
+    branch: string,
+  ): Promise<string | undefined> {
+    try {
+      const { data } = await this.request(
+        baseUrl,
+        token,
+        "GET",
+        `/projects/${projectId}/repository/branches/${encodeURIComponent(branch)}`,
+      );
+      const sha = (data as { commit?: { id?: unknown } })?.commit?.id;
+      return typeof sha === "string" ? sha : undefined;
+    } catch (error) {
+      if (error instanceof NotFoundError) return undefined;
+      throw error;
+    }
+  }
+
   async getMergeRequest(
     baseUrl: string,
     token: string,

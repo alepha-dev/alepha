@@ -39,6 +39,7 @@ import { GitRepositoryService } from "./services/GitRepositoryService.ts";
 import { GitTreeDiff } from "./services/GitTreeDiff.ts";
 import { LoreCodeForgeProvider } from "./services/LoreCodeForgeProvider.ts";
 import { LoreGitTokenService } from "./services/LoreGitTokenService.ts";
+import { LoreRepoConnection } from "./services/LoreRepoConnection.ts";
 
 /**
  * The server half of `@lore/build`, Lore's fourth pillar (#E162, restored in
@@ -84,6 +85,7 @@ export const LoreBuildApi = $module({
     CiSecretController,
     LoreGitTokenService,
     LoreCodeForgeProvider,
+    LoreRepoConnection,
     GitReceivePack,
     GitAccessService,
     CodePushRecorder,
@@ -316,6 +318,7 @@ export {
 } from "./services/GitTreeDiff.ts";
 export { type LineDiffOp, LineDiff } from "./services/LineDiff.ts";
 export { LoreCodeForgeProvider } from "./services/LoreCodeForgeProvider.ts";
+export { LoreRepoConnection } from "./services/LoreRepoConnection.ts";
 export {
   type LoreGitTokenPayload,
   LoreGitTokenService,

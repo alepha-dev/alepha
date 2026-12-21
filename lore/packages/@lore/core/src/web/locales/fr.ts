@@ -428,6 +428,11 @@ export default {
     "Les quêtes à risque (migration, sécurité, auth, facturation, conformité) passent en revue ; le reste passe directement en fusion.",
   "project.github.landNow": "Fusionner maintenant",
   "project.github.disconnect.confirm": "Déconnecter $1 ?",
+  "project.repository.moveToLore": "Passer sur Lore",
+  "project.repository.moveToLore.confirm":
+    "Passer ce projet de $1 à son dépôt Lore ? Lore refuse tant que son dépôt ne contient pas la branche par défaut de $1 : lancez d'abord lore code import depuis une copie locale.",
+  "project.repository.onLore":
+    "Build est activé : c'est le dépôt du projet lui-même.",
   "project.github.defaultBranch": "Branche par défaut $1",
   "project.github.connectedBy": "connecté par $1",
   "project.github.unavailable":

@@ -71,6 +71,8 @@ const ALIASES: Record<string, string> = {
   ci_run_list: "ci runs",
   ci_run_get: "ci run",
   ci_job_logs: "ci logs",
+  // One hyphenated verb, `lore repo move-to-lore` (#Q5850).
+  repo_move_to_lore: "repo move-to-lore",
 };
 
 const GAPS: string[] = [];

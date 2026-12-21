@@ -6,6 +6,11 @@ people or start a prompt, agent jobs push with a token of their own, and Lore
 lands the work by branch (see
 [How work lands](/lore/docs/agents-jobs#how-work-lands)).
 
+GitHub is for a project whose code lives there. A project with **Build** on
+has its repository on Lore already, connected with no step of its own (see
+[Repository](/lore/docs/build-repositories)), and a GitHub project can move
+there with **Move to Lore**.
+
 Lore talks to GitHub through one **GitHub App** per Lore instance. On
 lore.alepha.app it is set up already; on a Lore you host yourself, an instance
 admin creates it once (see [Setting up the GitHub App](#setting-up-the-github-app)).

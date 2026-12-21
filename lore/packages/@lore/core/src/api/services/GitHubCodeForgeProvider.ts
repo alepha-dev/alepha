@@ -88,6 +88,7 @@ export class GitHubCodeForgeProvider {
       verifyWebhook: (input) => this.verifyWebhook(input),
       compareCommits: (row, base, head) => this.compareCommits(row, base, head),
       deleteBranch: (row, branch) => this.deleteBranch(row, branch),
+      branchHead: (row, branch) => this.branchHead(row, branch),
     });
   }
 
@@ -178,6 +179,21 @@ export class GitHubCodeForgeProvider {
       { owner: row.owner, name: row.name },
       base,
       head,
+    );
+  }
+
+  /**
+   * The sha a branch points at, or undefined when it does not exist.
+   */
+  public async branchHead(
+    row: ProjectRepository,
+    branch: string,
+  ): Promise<string | undefined> {
+    const token = await this.repositories.readToken(row);
+    return await this.client.branchHead(
+      token,
+      { owner: row.owner, name: row.name },
+      branch,
     );
   }
 

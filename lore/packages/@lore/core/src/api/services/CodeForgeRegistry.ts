@@ -129,6 +129,21 @@ export interface CodeForgeProvider {
    * Lore CI pipeline (#Q5505, #Q5509), used by built-in prompt rendering.
    */
   hasCiPipelines?: (row: ProjectRepository) => Promise<boolean>;
+  /**
+   * The commit sha a branch of the connected repository points at, or
+   * undefined when the branch does not exist (#Q5850: Move to Lore reads
+   * the external default branch's tip).
+   */
+  branchHead?: (
+    row: ProjectRepository,
+    branch: string,
+  ) => Promise<string | undefined>;
+  /**
+   * Whether the project's own repository on this forge holds `sha` on its
+   * default branch (#Q5850): an account-less forge, which answers for a
+   * project with no connection yet.
+   */
+  holdsCommit?: (projectId: number, sha: string) => Promise<boolean>;
 }
 
 export interface CodeForgeRepository {

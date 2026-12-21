@@ -529,6 +529,31 @@ export class GitHubClient {
   }
 
   /**
+   * The sha `branch` points at (#Q5850), or undefined when GitHub has no
+   * such branch.
+   */
+  async branchHead(
+    token: string,
+    repo: { owner: string; name: string },
+    branch: string,
+  ): Promise<string | undefined> {
+    const ref = branch.split("/").map(encodeURIComponent).join("/");
+    try {
+      const data = (
+        await this.request("GET", `/repos/${this.slug(repo)}/branches/${ref}`, {
+          auth: { as: "token", token },
+        })
+      ).data as { commit?: { sha?: unknown } };
+      return typeof data?.commit?.sha === "string"
+        ? data.commit.sha
+        : undefined;
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 404) return undefined;
+      throw error;
+    }
+  }
+
+  /**
    * Deletes a job's branch (#Q5106): a `lore/*` branch only, never another,
    * and never `lore/land` (the landing job's, which the caller keeps while a
    * batch is open). A branch already gone is not an error.

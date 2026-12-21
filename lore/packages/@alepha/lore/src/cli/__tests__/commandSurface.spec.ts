@@ -282,7 +282,7 @@ describe("the Lore CLI command surface", () => {
         "status",
       ],
       github: ["status", "disconnect", "app", "rotate"],
-      repo: ["status", "repositories", "connect", "disconnect"],
+      repo: ["status", "repositories", "connect", "disconnect", "move-to-lore"],
       workflow: ["list", "run", "rerun", "cancel"],
       persona: [
         "list",

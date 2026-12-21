@@ -93,7 +93,7 @@ export class RepoTools {
   repo_connect = $tool({
     title: "Connect a repository",
     description:
-      'Connect the project to a repository through a GitHub or GitLab code account it holds, or through `provider: "lore"` for the project\'s Lore-hosted git repository (needs project:update). Name the repository by its full path or numeric id (optional for `provider: "lore"`). On GitLab Lore writes its webhook there; when the token may not, `webhook.secret` is shown this once, to add by hand. A repository belongs to at most one project.',
+      'Connect the project to a repository through a GitHub or GitLab code account it holds (needs project:update). A project with Build on is connected to its Lore repository already: `provider: "lore"` then changes nothing and answers `alreadyConnected`, and a project on GitHub or GitLab moves with repo_move_to_lore. Name the repository by its full path or numeric id (optional for `provider: "lore"`). On GitLab Lore writes its webhook there; when the token may not, `webhook.secret` is shown this once, to add by hand. A repository belongs to at most one project.',
     annotations: { readOnlyHint: false, idempotentHint: true },
     schema: {
       params: projectParamsSchema
@@ -140,7 +140,7 @@ export class RepoTools {
   repo_disconnect = $tool({
     title: "Disconnect the repository",
     description:
-      "Disconnect the project's repository, on GitHub or GitLab (needs project:update). Its links keep working; events and agent job tokens stop, and on GitLab Lore removes its webhook.",
+      "Disconnect the project's repository, on GitHub or GitLab (needs project:update); the Lore repository of a project with Build on is never disconnected. Its links keep working; events and agent job tokens stop, and on GitLab Lore removes its webhook.",
     annotations: { readOnlyHint: false, destructiveHint: true },
     schema: {
       params: projectParamsSchema.strict(),
@@ -152,6 +152,26 @@ export class RepoTools {
         params.project_name,
       );
       return await this.code.disconnectCodeRepository({
+        params: { projectId },
+      });
+    },
+  });
+
+  repo_move_to_lore = $tool({
+    title: "Move the repository to Lore",
+    description:
+      "Switch a project connected to GitHub or GitLab to its own Lore repository (needs project:update, and Build on). Refused while an agent job of the project is queued or running, and while the Lore repository does not hold the external default branch's tip yet: import it first from a checkout with `lore code import`. The external connection ends as a disconnect does (GitLab's webhook is removed).",
+    annotations: { readOnlyHint: false, idempotentHint: true },
+    schema: {
+      params: projectParamsSchema.strict(),
+      result: codeConnectResultSchema,
+    },
+    handler: async ({ params }) => {
+      const projectId = await this.projects.resolveProjectId(
+        params.project,
+        params.project_name,
+      );
+      return await this.code.moveCodeRepositoryToLore({
         params: { projectId },
       });
     },
