@@ -1,6 +1,9 @@
+import { CommentService } from "@lore/core/api";
 import { type Comment, comments } from "@lore/core/schemas";
+import { $inject } from "alepha";
 import { files } from "alepha/api/files";
 import { $repository } from "alepha/orm";
+import type { UserAccountToken } from "alepha/security";
 import { BadRequestError } from "alepha/server";
 
 import { PlanCommentSubjects } from "./PlanCommentSubjects.ts";
@@ -14,13 +17,20 @@ import { WorkFileAccess } from "./WorkFileAccess.ts";
 export class QuestCommentService {
   protected readonly comments = $repository(comments);
   protected readonly fileRepo = $repository(files);
+  protected readonly threads = $inject(CommentService);
 
   /**
-   * A row of core's table as the quest thread has always answered it:
-   * `questId` for the subject.
+   * Rows of core's table, one project's, as the quest thread answers them to
+   * `reader`: `questId` for the subject, and the bot that wrote one (#E251).
    */
-  public toResource<T extends Comment>(comment: T) {
-    return { ...comment, questId: comment.subjectId };
+  public async toResources(
+    rows: Comment[],
+    reader: UserAccountToken | undefined,
+  ) {
+    const projectId = rows[0]?.projectId;
+    if (projectId === undefined) return [];
+    const signed = await this.threads.withBots(projectId, reader, rows);
+    return signed.map((row) => ({ ...row, questId: row.subjectId }));
   }
 
   /**
@@ -59,9 +69,13 @@ export class QuestCommentService {
   }
 
   /**
-   * The most recent `limit` comments of a quest, oldest first.
+   * The most recent `limit` comments of a quest, oldest first, for `reader`.
    */
-  public async latestCommentsOf(questId: number, limit: number) {
+  public async latestCommentsOf(
+    questId: number,
+    limit: number,
+    reader: UserAccountToken | undefined,
+  ) {
     const rows = await this.comments.findMany({
       where: {
         subjectType: { eq: PlanCommentSubjects.QUEST },
@@ -74,7 +88,7 @@ export class QuestCommentService {
       limit,
     });
 
-    return rows.toReversed().map((row) => this.toResource(row));
+    return await this.toResources(rows.toReversed(), reader);
   }
 
   /**

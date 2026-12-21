@@ -1,11 +1,16 @@
 import { $inject, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
+import type { UserAccountToken } from "alepha/security";
 import { NotFoundError } from "alepha/server";
 
 import { chunkList } from "../chunkList.ts";
 import { type Comment, comments } from "../entities/comments.ts";
+import type { BotSignature } from "../schemas/botSignatureSchema.ts";
 import type { CommentSource } from "../schemas/commentSourceSchema.ts";
+import type { SignedBot } from "../schemas/signedBotSchema.ts";
+import type { StoredCommentSource } from "../schemas/storedCommentSourceSchema.ts";
+import { BotSignatures } from "./BotSignatures.ts";
 
 /**
  * The threads of core's `comments` table (#E185): one service for every
@@ -20,10 +25,14 @@ import type { CommentSource } from "../schemas/commentSourceSchema.ts";
  *   and core has no comment route.
  * - **Nothing cascades from a subject**: its delete calls
  *   `deleteForSubjects` in the same code path.
+ * - **A bot's comment is signed here** (#E251), for every subject at once,
+ *   from the request's key and never from the caller's `source`. A row is
+ *   answered through {@link withBots}, never with its `source` as stored.
  */
 export class CommentService {
   protected readonly comments = $repository(comments);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly signatures = $inject(BotSignatures);
   protected readonly subjects = new Map<string, CommentSubject>();
 
   public registerSubject(subject: CommentSubject): void {
@@ -99,8 +108,17 @@ export class CommentService {
     body: string;
     attachments?: string[];
     source?: CommentSource;
+    /**
+     * Lore writes this line itself, whoever's request it runs in: it carries
+     * no bot's signature.
+     */
+    unsigned?: boolean;
   }): Promise<Comment> {
     await this.load(options.type, options.projectId, options.subjectId);
+    const source = this.sourceOf(
+      options.source,
+      options.unsigned ? undefined : await this.signatures.current(),
+    );
     return await this.comments.create({
       projectId: options.projectId,
       subjectType: options.type,
@@ -110,13 +128,14 @@ export class CommentService {
       ...(options.attachments?.length
         ? { attachments: options.attachments }
         : {}),
-      ...(options.source ? { source: options.source } : {}),
+      ...(source ? { source } : {}),
     });
   }
 
   /**
    * Write several comments on subjects already verified by the caller (e.g.
-   * system comments emitted after a batched job transition, #Q5543).
+   * system comments emitted after a batched job transition, #Q5543). Signed
+   * as {@link add} signs.
    */
   public async addMany(
     type: string,
@@ -131,34 +150,70 @@ export class CommentService {
   ): Promise<void> {
     this.subject(type);
     if (entries.length === 0) return;
+    const bot = await this.signatures.current();
     for (const batch of chunkList(entries, 500)) {
       await this.comments.createMany(
-        batch.map((entry) => ({
-          projectId: entry.projectId,
-          subjectType: type,
-          subjectId: entry.subjectId,
-          ...(entry.authorId ? { authorId: entry.authorId } : {}),
-          body: entry.body,
-          ...(entry.attachments?.length
-            ? { attachments: entry.attachments }
-            : {}),
-          ...(entry.source ? { source: entry.source } : {}),
-        })),
+        batch.map((entry) => {
+          const source = this.sourceOf(entry.source, bot);
+          return {
+            projectId: entry.projectId,
+            subjectType: type,
+            subjectId: entry.subjectId,
+            ...(entry.authorId ? { authorId: entry.authorId } : {}),
+            body: entry.body,
+            ...(entry.attachments?.length
+              ? { attachments: entry.attachments }
+              : {}),
+            ...(source ? { source } : {}),
+          };
+        }),
       );
     }
   }
 
   /**
-   * Rewrite a comment, and say it was edited.
+   * Rewrite a comment, and say it was edited. A bot's signature goes unless
+   * that same bot is editing: nobody puts words in a bot's mouth.
    */
   public async edit(
     id: number,
     changes: { body: string; attachments?: string[] },
   ): Promise<Comment> {
+    const { source } = await this.comments.getById(id);
+    const dropped =
+      source?.bot &&
+      !BotSignatures.same(source.bot, await this.signatures.current());
     return await this.comments.updateById(id, {
       body: changes.body,
       ...(changes.attachments ? { attachments: changes.attachments } : {}),
+      ...(dropped ? { source: this.sourceOf(source) } : {}),
       editedAt: this.dateTime.nowISOString(),
+    });
+  }
+
+  /**
+   * The comments of one project as `reader` may see them: the stored
+   * signature out of `source`, and the bot it names beside it. Every route
+   * that answers a comment answers it through this.
+   */
+  public async withBots<T extends { source?: StoredCommentSource }>(
+    projectId: number,
+    reader: UserAccountToken | undefined,
+    rows: readonly T[],
+  ): Promise<WithSignedBot<T>[]> {
+    const botOf = await this.signatures.resolve(
+      projectId,
+      reader,
+      rows.map((row) => row.source?.bot),
+    );
+    return rows.map(({ source, ...row }) => {
+      const stated = this.sourceOf(source);
+      const bot = botOf(source?.bot);
+      return {
+        ...row,
+        ...(stated ? { source: stated } : {}),
+        ...(bot ? { bot } : {}),
+      };
     });
   }
 
@@ -183,6 +238,25 @@ export class CommentService {
     });
   }
 
+  /**
+   * What is stored for a caller's `source`: rebuilt key by key, so a
+   * signature it carries is never kept, with the request's own beside it. A
+   * signed comment is a machine's, whether or not its caller said so, and a
+   * `system` one is Lore's, so never a bot's.
+   */
+  protected sourceOf(
+    source: CommentSource | null | undefined,
+    bot?: BotSignature,
+  ): StoredCommentSource | undefined {
+    const signature = source?.kind === "system" ? undefined : bot;
+    if (!source && !signature) return undefined;
+    return {
+      kind: source?.kind ?? "mcp",
+      ...(source?.client ? { client: source.client } : {}),
+      ...(signature ? { bot: signature } : {}),
+    };
+  }
+
   protected subject(type: string): CommentSubject {
     const subject = this.subjects.get(type);
     if (!subject) {
@@ -191,6 +265,14 @@ export class CommentService {
     return subject;
   }
 }
+
+/**
+ * A row as {@link CommentService.withBots} answers it.
+ */
+export type WithSignedBot<T> = Omit<T, "source"> & {
+  source?: CommentSource;
+  bot?: SignedBot;
+};
 
 /**
  * What a package registers to give its rows a thread.

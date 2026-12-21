@@ -95,7 +95,9 @@ export class FeedbackCommentController {
    * A row of core's table as the feedback thread has always answered it:
    * `feedbackId` for the subject, and `attachments` always an array.
    */
-  protected toResource<T extends Comment>(comment: T) {
+  protected toResource<T extends { subjectId: number; attachments?: string[] }>(
+    comment: T,
+  ) {
     return {
       ...comment,
       feedbackId: comment.subjectId,
@@ -114,6 +116,19 @@ export class FeedbackCommentController {
       throw new NotFoundError("Comment not found");
     }
     return comment;
+  }
+
+  /**
+   * Rows of one item's thread as `reader` may see them: the bot that wrote
+   * one (#E251), its author's name and its files.
+   */
+  protected async answer(
+    projectId: number,
+    rows: Comment[],
+    reader: UserAccountToken,
+  ) {
+    const signed = await this.commentService.withBots(projectId, reader, rows);
+    return await this.withAuthors(signed.map((row) => this.toResource(row)));
   }
 
   /**
@@ -215,7 +230,7 @@ export class FeedbackCommentController {
       response: z.array(feedbackCommentResourceSchema),
     },
     handler: async ({ params, query, user }) => {
-      await this.loadReadable(params.id, user);
+      const item = await this.loadReadable(params.id, user);
 
       const rows = await this.comments.findMany({
         where: {
@@ -233,9 +248,7 @@ export class FeedbackCommentController {
         limit: query?.limit ?? this.cap,
       });
 
-      return await this.withAuthors(
-        rows.toReversed().map((comment) => this.toResource(comment)),
-      );
+      return await this.answer(item.projectId, rows.toReversed(), user);
     },
   });
 
@@ -290,17 +303,15 @@ export class FeedbackCommentController {
         await this.assertAttachmentsBelongToUser(attachments, user.id);
       }
 
-      const created = this.toResource(
-        await this.commentService.add({
-          type: PlanCommentSubjects.FEEDBACK,
-          projectId: row.projectId,
-          subjectId: row.id,
-          authorId: user.id,
-          body: body.body,
-          attachments,
-          source: body.source,
-        }),
-      );
+      const created = await this.commentService.add({
+        type: PlanCommentSubjects.FEEDBACK,
+        projectId: row.projectId,
+        subjectId: row.id,
+        authorId: user.id,
+        body: body.body,
+        attachments,
+        source: body.source,
+      });
       // Filed under `feedback` rather than a comment type of its own, for the
       // reason a quest comment is filed under `quest`: the reader filtering by
       // resource is asking what happened to the feedback.
@@ -350,8 +361,8 @@ export class FeedbackCommentController {
         });
       }
 
-      const [resource] = await this.withAuthors([created]);
-      return resource;
+      const [resource] = await this.answer(row.projectId, [created], user);
+      return resource!;
     },
   });
 
@@ -414,7 +425,7 @@ export class FeedbackCommentController {
     },
     handler: async ({ params, body, user }) => {
       const comment = await this.feedbackComment(params.id);
-      await this.loadReadable(comment.subjectId, user);
+      const row = await this.loadReadable(comment.subjectId, user);
 
       // Editing is the author's alone, not the owner's. An owner rewriting
       // what a reporter said, under their name, is a different feature from
@@ -423,11 +434,11 @@ export class FeedbackCommentController {
         throw new ForbiddenError("Only the author can edit this comment");
       }
 
-      const updated = this.toResource(
-        await this.commentService.edit(params.id, { body: body.body }),
-      );
-      const [resource] = await this.withAuthors([updated]);
-      return resource;
+      const updated = await this.commentService.edit(params.id, {
+        body: body.body,
+      });
+      const [resource] = await this.answer(row.projectId, [updated], user);
+      return resource!;
     },
   });
 

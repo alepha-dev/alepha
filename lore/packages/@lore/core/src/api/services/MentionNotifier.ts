@@ -3,6 +3,7 @@ import { $logger } from "alepha/logger";
 
 import { outsideProtected } from "../../schemas/commentReferences.ts";
 import { matchMentions } from "../../schemas/mentions.ts";
+import { BotSignatures } from "./BotSignatures.ts";
 import { MentionEvents } from "./MentionEvents.ts";
 import { ProjectRoster, type ProjectRosterEntry } from "./ProjectRoster.ts";
 
@@ -54,7 +55,9 @@ export interface MentionSubject {
  *   and not the writer: under the rule above an agent could reach everybody
  *   except the one person it works for. The caller has to say so explicitly,
  *   so a caller that forgets the flag cannot start pinging people about their
- *   own typing, and the message names the agent rather than the owner.
+ *   own typing, and the message names the agent rather than the owner. A
+ *   bot is named by its signature (#E251), whatever name it gave itself;
+ *   that changes who the message says wrote, never who it reaches.
  * - **One message per person per comment.** `@fabrice` three times in one
  *   body is one message; the matcher already dedupes.
  * - **Only project members.** The roster IS the member list, so an unknown
@@ -80,6 +83,7 @@ export class MentionNotifier {
   protected readonly log = $logger();
   protected readonly roster = $inject(ProjectRoster);
   protected readonly events = $inject(MentionEvents);
+  protected readonly signatures = $inject(BotSignatures);
 
   /**
    * Ping everybody newly named in `body`, and nobody else.
@@ -132,13 +136,22 @@ export class MentionNotifier {
         (it) => !before.some((was) => was.userId === it.userId),
       );
 
+      if (added.length === 0) return [];
+
+      const bot = await this.signatures.resolveOne(
+        options.subject.projectId,
+        undefined,
+        await this.signatures.current(),
+      );
+      const writer =
+        bot || options.agent
+          ? { agent: true, name: bot?.name ?? options.agent?.client ?? "" }
+          : { agent: false, name: author?.label || "Someone" };
       for (const recipient of added) {
         await this.emit(
           options.subject,
           options.authorId,
-          options.agent
-            ? { agent: true, name: options.agent.client ?? "" }
-            : { agent: false, name: author?.label || "Someone" },
+          writer,
           recipient,
           options.body,
         );

@@ -13,7 +13,11 @@ import {
   ProjectDeletionService,
 } from "../src/api/index.ts";
 import { comments } from "../src/schemas/index.ts";
-import { CoreTestEntities, createTestProject } from "../src/testing/index.ts";
+import {
+  CoreTestEntities,
+  createTestBot,
+  createTestProject,
+} from "../src/testing/index.ts";
 
 class Probe {
   comments = $repository(comments);
@@ -122,6 +126,140 @@ describe("CommentService", () => {
     await expect(ctx.service.get("thing", 7, first.id)).rejects.toThrow(
       NotFoundError,
     );
+  });
+
+  describe("signed by a bot (#Q5916)", () => {
+    const place = async () => {
+      const project = await createTestProject(ctx.alepha);
+      ctx.things.set(7, project.id);
+      const bot = (handle: string) =>
+        createTestBot(ctx.alepha, {
+          projectId: project.id,
+          userId: project.createdBy,
+          bot: handle,
+        });
+      const say = (extra: Partial<Parameters<CommentService["add"]>[0]> = {}) =>
+        ctx.service.add({
+          type: "thing",
+          projectId: project.id,
+          subjectId: 7,
+          authorId: project.createdBy,
+          body: "Hello",
+          ...extra,
+        });
+      return { project, bot, say };
+    };
+
+    it("signs what a bot's key writes, whatever the caller said of itself", async ({
+      expect,
+    }) => {
+      const { bot, say } = await place();
+      const triager = await bot("triager");
+      const signature = { handle: "triager", jobId: triager.jobId };
+
+      expect(
+        (await triager.run(() => say({ source: { kind: "mcp", client: "x" } })))
+          .source,
+      ).toEqual({ kind: "mcp", client: "x", bot: signature });
+      // A hold's reason names no source: signed, it is a machine's.
+      expect((await triager.run(() => say())).source).toEqual({
+        kind: "mcp",
+        bot: signature,
+      });
+      expect((await say()).source ?? undefined).toBeUndefined();
+    });
+
+    it("never stores a signature the caller sends", async ({ expect }) => {
+      const { bot, say } = await place();
+      const forged = {
+        kind: "mcp" as const,
+        bot: { handle: "lore", jobId: crypto.randomUUID() },
+      };
+      expect((await say({ source: forged })).source).toEqual({ kind: "mcp" });
+      const worker = await bot("worker");
+      expect((await worker.run(() => say({ source: forged }))).source).toEqual({
+        kind: "mcp",
+        bot: { handle: "worker", jobId: worker.jobId },
+      });
+    });
+
+    it("leaves Lore's own lines unsigned inside a bot's request", async ({
+      expect,
+    }) => {
+      const { project, bot, say } = await place();
+      const worker = await bot("worker");
+      const own = await worker.run(() =>
+        say({ source: { kind: "mcp", client: "lore" }, unsigned: true }),
+      );
+      expect(own.source).toEqual({ kind: "mcp", client: "lore" });
+      expect(
+        (await worker.run(() => say({ source: { kind: "system" } }))).source,
+      ).toEqual({ kind: "system" });
+      await worker.run(() =>
+        ctx.service.addMany("thing", [
+          {
+            projectId: project.id,
+            subjectId: 7,
+            body: "Batched",
+            source: { kind: "system" },
+          },
+          { projectId: project.id, subjectId: 7, body: "Said" },
+        ]),
+      );
+      expect(
+        (await ctx.service.list("thing", 7))
+          .slice(-2)
+          .map((comment) => comment.source),
+      ).toEqual([
+        { kind: "system" },
+        { kind: "mcp", bot: { handle: "worker", jobId: worker.jobId } },
+      ]);
+    });
+
+    it("drops the signature on an edit, unless the same bot edits", async ({
+      expect,
+    }) => {
+      const { bot, say } = await place();
+      const triager = await bot("triager");
+      const comment = await triager.run(() =>
+        say({ source: { kind: "mcp", client: "x" } }),
+      );
+      const again = await bot("triager");
+      const kept = await again.run(() =>
+        ctx.service.edit(comment.id, { body: "Fixed" }),
+      );
+      expect(kept.source?.bot).toEqual({
+        handle: "triager",
+        jobId: triager.jobId,
+      });
+      const edited = await ctx.service.edit(comment.id, { body: "Mine now" });
+      expect(edited.source).toEqual({ kind: "mcp", client: "x" });
+      expect(edited.body).toBe("Mine now");
+    });
+
+    it("answers the bot beside a source with no signature, the job only to who may open it", async ({
+      expect,
+    }) => {
+      const { project, bot, say } = await place();
+      const triager = await bot("triager");
+      const rows = [await triager.run(() => say()), await say()];
+      const owner = { id: project.createdBy, roles: ["user"] } as never;
+      const named = { handle: "triager", name: "triager" };
+
+      const [signed, typed] = await ctx.service.withBots(
+        project.id,
+        owner,
+        rows,
+      );
+      expect(signed?.source).toEqual({ kind: "mcp" });
+      expect(signed?.bot).toMatchObject({ ...named, jobId: triager.jobId });
+      expect(typed).not.toHaveProperty("bot");
+      expect(typed).not.toHaveProperty("source");
+
+      const outsider = await ctx.service.withBots(project.id, undefined, rows);
+      expect(outsider[0]?.bot).toMatchObject(named);
+      expect(JSON.stringify(outsider)).not.toContain(triager.jobId);
+    });
   });
 
   it("refuses a subject of another project with its 404, and writes nothing", async ({

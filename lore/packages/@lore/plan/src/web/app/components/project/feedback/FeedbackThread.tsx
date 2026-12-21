@@ -226,6 +226,7 @@ const FeedbackThread = (props: FeedbackThreadProps) => {
               // owner's, so without this the reporter reads an agent's
               // triage note as the owner's own words.
               agent={comment.source ? {} : undefined}
+              bot={comment.bot}
               at={comment.createdAt}
               edited={!!comment.editedAt}
               actions={

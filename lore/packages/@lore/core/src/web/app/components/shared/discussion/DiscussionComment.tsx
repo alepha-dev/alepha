@@ -3,7 +3,9 @@ import { useI18n } from "alepha/react/i18n";
 import { Bot, MessageSquare } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { ProjectUserCard } from "../ProjectUserCard.tsx";
+import type { SignedBot } from "../../../../../api/schemas/signedBotSchema.ts";
+import BotAvatar from "../BotAvatar.tsx";
+import { ProjectAuthor } from "../ProjectAuthor.tsx";
 import type { ProjectUser } from "../useProjectUsers.ts";
 
 export interface DiscussionCommentProps {
@@ -22,6 +24,11 @@ export interface DiscussionCommentProps {
    * on hover.
    */
   agent?: { title?: string };
+  /**
+   * The bot that wrote it with the author's rights (#E251): its sprite stands
+   * in the gutter and its name in the author's place, over `agent`.
+   */
+  bot?: SignedBot;
   at: string | Date;
   edited?: boolean;
   /**
@@ -62,29 +69,38 @@ const DiscussionComment = (props: DiscussionCommentProps) => {
           A comment is an entry in the feed like any other, so the gutter
           keeps one shape: an avatar there made comments the only rows with
           a face, at a size that broke the column's rhythm. Who wrote it is
-          already the first thing on the line beside it. */}
-      <span className="border-border text-muted-foreground flex size-7 shrink-0 items-center justify-center rounded-full border">
-        {props.agent ? (
-          <Bot className="size-3.5" />
-        ) : (
-          <MessageSquare className="size-3.5" />
-        )}
-      </span>
+          already the first thing on the line beside it. A bot is the one
+          exception: its sprite says which bot at a glance. */}
+      {props.bot ? (
+        <BotAvatar
+          name={props.bot.name}
+          sprite={props.bot.sprite}
+          className="size-7 shrink-0"
+        />
+      ) : (
+        <span className="border-border text-muted-foreground flex size-7 shrink-0 items-center justify-center rounded-full border">
+          {props.agent ? (
+            <Bot className="size-3.5" />
+          ) : (
+            <MessageSquare className="size-3.5" />
+          )}
+        </span>
+      )}
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         {/* `min-h-7` matches the circle so the header line is centred on it
             rather than sitting on its text baseline. */}
         <div className="flex min-h-7 items-center gap-2 text-sm">
           <span className="min-w-0 truncate">
-            {props.user ? (
-              <ProjectUserCard
-                user={props.user}
-                triggerClassName="font-medium hover:underline"
-              >
-                {props.author}
-              </ProjectUserCard>
-            ) : (
-              <span className="font-medium">{props.author}</span>
-            )}{" "}
+            <ProjectAuthor
+              name={props.author}
+              user={props.user}
+              bot={props.bot}
+              className={
+                props.user || props.bot
+                  ? "font-medium hover:underline"
+                  : "font-medium"
+              }
+            />{" "}
             <span className="text-muted-foreground">
               {tr("quest.discussion.commented")}
             </span>
@@ -92,8 +108,17 @@ const DiscussionComment = (props: DiscussionCommentProps) => {
           {/* Next to the name, not in place of it: the account really did
               post this, and saying otherwise would hide who to ask about
               it. The badge answers the different question of whether a
-              person chose those words. */}
-          {props.agent && (
+              person chose those words. A bot has its own name on the line,
+              and its card names the account. */}
+          {props.bot && (
+            <Badge
+              variant="secondary"
+              className="text-muted-foreground shrink-0"
+            >
+              {tr("bot.author.tag")}
+            </Badge>
+          )}
+          {props.agent && !props.bot && (
             <Badge
               variant="secondary"
               className="text-muted-foreground shrink-0"

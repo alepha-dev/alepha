@@ -1,4 +1,8 @@
-import { comments } from "@lore/core/schemas";
+import {
+  comments,
+  commentSourceSchema,
+  signedBotSchema,
+} from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
 /**
@@ -15,9 +19,19 @@ import { type Infer, z } from "alepha";
 export const feedbackCommentResourceSchema = comments.schema
   // What core's row says in general terms, the feedback thread says as
   // `feedbackId` (#E185), the shape it has always answered.
-  .omit({ projectId: true, subjectType: true, subjectId: true })
+  .omit({ projectId: true, subjectType: true, subjectId: true, source: true })
   .extend({
     feedbackId: z.integer(),
+    /**
+     * What the writer said of itself: never the stored `source`, which
+     * carries a job id the reporter must not read.
+     */
+    source: commentSourceSchema.optional(),
+    /**
+     * The bot that wrote it, for this reader (#E251): a reporter outside the
+     * project gets its name and sprite, never its job.
+     */
+    bot: signedBotSchema.optional(),
     /**
      * Always an array on the wire, as it was while the column defaulted to
      * `[]`: core's column is optional, and absent reads as no file.

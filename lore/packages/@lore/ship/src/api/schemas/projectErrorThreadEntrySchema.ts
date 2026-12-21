@@ -1,4 +1,4 @@
-import { commentSourceSchema } from "@lore/core/schemas";
+import { commentSourceSchema, signedBotSchema } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
 import { projectErrorEventKindSchema } from "./projectErrorEventKindSchema.ts";
@@ -25,6 +25,11 @@ export const projectErrorThreadEntrySchema = z.object({
    */
   userId: z.uuid().optional(),
   userName: z.string().optional(),
+  /**
+   * The bot that wrote or did it with that member's rights, for this reader
+   * (#E251).
+   */
+  bot: signedBotSchema.optional(),
   /**
    * A comment: its markdown, attached files, when it was last edited, and the
    * machine mark when an agent wrote it.

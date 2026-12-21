@@ -16,7 +16,7 @@ import { $inject, z } from "alepha";
 import { RankService } from "alepha/api/organizations";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
-import { OwnedResourceProvider } from "alepha/security";
+import { OwnedResourceProvider, type UserAccountToken } from "alepha/security";
 import {
   $action,
   BadRequestError,
@@ -131,10 +131,13 @@ export class QuestCommentController {
   }
 
   /**
-   * A row of core's table as the quest thread has always answered it.
+   * One row of core's table as the quest thread answers it to `reader`.
    */
-  protected toResource<T extends Comment>(comment: T) {
-    return this.questComments.toResource(comment);
+  protected async answer(comment: Comment, reader: UserAccountToken) {
+    const [resolved] = await this.withAttachments(
+      await this.questComments.toResources([comment], reader),
+    );
+    return resolved!;
   }
 
   /**
@@ -157,11 +160,12 @@ export class QuestCommentController {
       }),
       response: z.array(questCommentResourceSchema),
     },
-    handler: async ({ params, query }) =>
+    handler: async ({ params, query, user }) =>
       this.questComments.withAttachments(
         await this.questComments.latestCommentsOf(
           params.id,
           query?.limit ?? 200,
+          user,
         ),
       ),
   });
@@ -183,8 +187,12 @@ export class QuestCommentController {
   /**
    * The most recent `limit` comments of a quest, oldest first.
    */
-  async latestCommentsOf(questId: number, limit: number) {
-    return this.questComments.latestCommentsOf(questId, limit);
+  async latestCommentsOf(
+    questId: number,
+    limit: number,
+    reader: UserAccountToken | undefined,
+  ) {
+    return this.questComments.latestCommentsOf(questId, limit, reader);
   }
 
   createQuestComment = $action({
@@ -237,17 +245,15 @@ export class QuestCommentController {
         await this.assertAttachmentsBelongToUser(attachments, user.id);
       }
 
-      const comment = this.toResource(
-        await this.commentService.add({
-          type: PlanCommentSubjects.QUEST,
-          projectId: quest.projectId,
-          subjectId: quest.id,
-          authorId: user.id,
-          body: body.body,
-          source: body.source,
-          attachments,
-        }),
-      );
+      const comment = await this.commentService.add({
+        type: PlanCommentSubjects.QUEST,
+        projectId: quest.projectId,
+        subjectId: quest.id,
+        authorId: user.id,
+        body: body.body,
+        source: body.source,
+        attachments,
+      });
 
       if (body.answer && quest.tags?.includes(QUEST_NEEDS_ANSWER_TAG)) {
         // After the comment, so a refused comment never clears the tag. The
@@ -301,8 +307,7 @@ export class QuestCommentController {
             : undefined,
       });
 
-      const [resolved] = await this.withAttachments([comment]);
-      return resolved;
+      return await this.answer(comment, user);
     },
   });
 
@@ -349,9 +354,9 @@ export class QuestCommentController {
         throw new ForbiddenError("Only the author can edit this comment");
       }
 
-      const updated = this.toResource(
-        await this.commentService.edit(params.id, { body: body.body }),
-      );
+      const updated = await this.commentService.edit(params.id, {
+        body: body.body,
+      });
 
       // Only the handles that were not there before. Fixing a typo elsewhere
       // in the body must not re-ping everyone, which is why the edit path
@@ -375,8 +380,7 @@ export class QuestCommentController {
         }
       }
 
-      const [resolved] = await this.withAttachments([updated]);
-      return resolved;
+      return await this.answer(updated, user);
     },
   });
 

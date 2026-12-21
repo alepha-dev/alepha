@@ -121,6 +121,7 @@ export class UnfinishedJobQuests {
           authorId: job.startedBy,
           body: this.bodyOf(job, how, handBack),
           source: { kind: "mcp", client: UnfinishedJobQuests.CLIENT },
+          unsigned: true,
         });
         commented.push(shortId);
       }

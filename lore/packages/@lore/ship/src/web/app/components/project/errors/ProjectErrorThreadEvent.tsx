@@ -1,5 +1,5 @@
 import { cn, textLinkUnderlineClassName, TimeAgo } from "@alepha/ui";
-import { formatReference } from "@lore/core/web";
+import { formatReference, ProjectAuthor } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 import {
@@ -89,7 +89,17 @@ const ProjectErrorThreadEvent = (props: ProjectErrorThreadEventProps) => {
       </span>
       <div className="flex min-h-7 min-w-0 flex-1 items-center gap-2 text-sm">
         <span className="min-w-0">
-          {who && <span className="font-medium">{who} </span>}
+          {who && (
+            <>
+              <ProjectAuthor
+                name={who}
+                bot={entry?.bot}
+                className={
+                  entry?.bot ? "font-medium hover:underline" : "font-medium"
+                }
+              />{" "}
+            </>
+          )}
           <span className="text-muted-foreground">
             {tr(`errors.thread.event.${kind}`)}
           </span>

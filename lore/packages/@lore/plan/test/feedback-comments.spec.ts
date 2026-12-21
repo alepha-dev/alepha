@@ -16,6 +16,7 @@ import {
 import { LorePlanApi } from "../src/api/index.ts";
 import { FeedbackTools } from "../src/mcp/index.ts";
 import { LorePlanMcp } from "../src/mcp/index.ts";
+import { createTestBot, WorkTestEntities } from "../src/testing/index.ts";
 
 /**
  * Feedback threads, whose whole point is the gate: the reporter is usually
@@ -43,6 +44,7 @@ const setup = async () => {
   const commentApi = alepha.inject(FeedbackCommentController);
   const projectApi = alepha.inject(ProjectController);
   const users = alepha.inject(UserService);
+  alepha.inject(WorkTestEntities);
   await alepha.start();
 
   // A name on the owner and none on the reporter: the thread shows the
@@ -86,6 +88,7 @@ const setup = async () => {
     );
 
   return {
+    alepha,
     fileAccess: alepha.inject(FileAccessRegistry),
     feedbackTools,
     feedbackApi,
@@ -132,6 +135,41 @@ describe("Lore feedback comments", () => {
       "Ada Lovelace",
       "reporter",
     ]);
+  });
+
+  it("shows a bot by its name to the reporter, with no job id in the answer (#Q5916)", async () => {
+    const { alepha, commentApi, feedbackTools, project, asUser, report, ...w } =
+      await setup();
+    const item = await report("It crashes");
+    const triager = await createTestBot(alepha, {
+      projectId: project.id,
+      userId: w.OWNER,
+      bot: "triager",
+    });
+    await triager.run(() =>
+      feedbackTools.feedback_comment_add.execute({
+        project: project.id,
+        id: item.id,
+        body: "Reproduced on Safari 18.",
+        as: "somebody else",
+      }),
+    );
+
+    const list = (userId: string) =>
+      asUser(userId, () =>
+        commentApi.listFeedbackComments.run({
+          params: { id: item.id },
+          query: {},
+        }),
+      );
+    const [seen] = await list(w.REPORTER);
+    expect(seen?.bot).toMatchObject({ handle: "triager" });
+    expect(seen?.authorName).toBe("Ada Lovelace");
+    expect(JSON.stringify(seen)).not.toContain(triager.jobId);
+
+    const [owned] = await list(w.OWNER);
+    expect(owned?.bot?.jobId).toBe(triager.jobId);
+    expect(owned?.source).toEqual({ kind: "mcp", client: "somebody else" });
   });
 
   it("refuses a stranger, as a 404 rather than a 403", async () => {

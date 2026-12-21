@@ -26,6 +26,7 @@ import {
   sigils,
 } from "../src/schemas/index.ts";
 import {
+  createTestBot,
   createTestMemberByProjectId,
   createTestProject,
   DeployTestEntities,
@@ -423,6 +424,44 @@ describe("an error's thread", () => {
       ["untrusted", w.owner.id],
       ["resolved", w.owner.id],
     ]);
+  });
+
+  it("signs a bot's comment and its verbs, and no change Lore makes (#Q5916)", async ({
+    expect,
+  }) => {
+    await report(w, "Signed");
+    const error = await group(w, "Signed");
+    const bot = await createTestBot(w.alepha, {
+      projectId: w.projectId,
+      userId: w.owner.id,
+      bot: "triager",
+    });
+    const { params } = at(w, error.id);
+    await bot.run(async () => {
+      await w.thread.createProjectErrorComment({
+        params,
+        body: { body: "A null cart.", source: { kind: "mcp" } },
+      });
+      await w.errors.resolveProjectError({ params });
+    });
+    await report(w, "Signed");
+    await say(w, error.id, "Seen.");
+
+    const entries = await read(w, error.id);
+    const comment = entries.find((it) => it.body === "A null cart.");
+    expect(comment?.bot).toMatchObject({
+      handle: "triager",
+      jobId: bot.jobId,
+    });
+    expect(comment?.source).toEqual({ kind: "mcp" });
+    expect(
+      entries
+        .filter((it) => it.type === "event")
+        .map((it) => [it.kind, it.bot?.handle]),
+    ).toContainEqual(["resolved", "triager"]);
+    expect(
+      entries.filter((it) => it.kind !== "resolved" && it !== comment),
+    ).toSatisfy((rest: typeof entries) => rest.every((it) => !it.bot));
   });
 
   it("writes no event for a server error trusted on arrival, nor on any later report", async ({

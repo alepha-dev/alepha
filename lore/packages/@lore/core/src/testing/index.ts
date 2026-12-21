@@ -32,6 +32,7 @@ export {
   createTestProject,
 } from "./entities.ts";
 
+export { createTestBot, type TestBot } from "./createTestBot.ts";
 export { createPresetRanks, LEGACY_CONTRIBUTOR } from "./presetRanks.ts";
 export {
   MemoryGitHubTransport,

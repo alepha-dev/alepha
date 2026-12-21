@@ -166,7 +166,11 @@ export class QuestTools {
     discussionTruncated: boolean;
   }> {
     const [rows, users] = await Promise.all([
-      this.questComments.latestCommentsOf(questId, this.discussionCap + 1),
+      this.questComments.latestCommentsOf(
+        questId,
+        this.discussionCap + 1,
+        undefined,
+      ),
       this.membership.membersOf(projectId),
     ]);
     if (rows.length === 0) {

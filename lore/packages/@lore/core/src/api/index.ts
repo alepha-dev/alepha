@@ -856,6 +856,7 @@ export { chunkList, collectKeysetPages } from "./chunkList.ts";
 export {
   CommentService,
   type CommentSubject,
+  type WithSignedBot,
 } from "./services/CommentService.ts";
 export {
   MentionNotifier,

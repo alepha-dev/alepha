@@ -49,6 +49,7 @@ const QuestDiscussionComment = (props: QuestDiscussionCommentProps) => {
           ? { title: entry.comment.source.client ?? undefined }
           : undefined
       }
+      bot={entry.comment.bot}
       at={entry.at}
       edited={!!entry.comment.editedAt}
       footer={

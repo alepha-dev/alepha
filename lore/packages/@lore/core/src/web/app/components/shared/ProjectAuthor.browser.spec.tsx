@@ -12,6 +12,7 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 import { projectFixture } from "../../../../testing/projectFixture.ts";
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
 import { I18n } from "../../services/I18n.ts";
+import DiscussionComment from "./discussion/DiscussionComment.tsx";
 import { ProjectAuthor } from "./ProjectAuthor.tsx";
 
 const ADA = {
@@ -70,6 +71,41 @@ describe("ProjectAuthor", () => {
     expect(card.textContent).toContain("@ada");
     expect(screen.getByText("Former member").closest("button")).toBeNull();
     expect(screen.queryByTestId("bot-author-trigger")).toBeNull();
+  });
+
+  it("heads a comment with the bot, its sprite and its badge, and an agent with the account", async ({
+    expect,
+  }) => {
+    const at = "2026-12-21T10:00:00.000Z";
+    await show(
+      <ul>
+        <DiscussionComment
+          testId="signed"
+          author="Ada Lovelace"
+          user={ADA}
+          agent={{ title: "x" }}
+          bot={TRIAGER}
+          at={at}
+        />
+        <DiscussionComment
+          testId="agent"
+          author="Ada Lovelace"
+          user={ADA}
+          agent={{}}
+          at={at}
+        />
+      </ul>,
+    );
+    const signed = screen.getByTestId("signed");
+    expect(signed.textContent).toContain("Triager");
+    expect(signed.textContent).toContain("bot");
+    expect(signed.textContent).not.toContain("agent");
+    expect(signed.textContent).not.toContain("Ada");
+    expect(signed.querySelector("[data-testid=bot-avatar]")).not.toBeNull();
+    const agent = screen.getByTestId("agent");
+    expect(agent.textContent).toContain("Ada Lovelace");
+    expect(agent.textContent).toContain("agent");
+    expect(agent.querySelector("[data-testid=bot-avatar]")).toBeNull();
   });
 
   it("draws a bot in the person's place, its card naming whom it worked for and linking its session", async ({

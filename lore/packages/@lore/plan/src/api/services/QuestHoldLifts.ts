@@ -160,6 +160,7 @@ export class QuestHoldLifts {
         authorId: quest.heldBy,
         body: this.bodyOf(),
         source: { kind: "mcp", client: QuestHoldLifts.CLIENT },
+        unsigned: true,
       });
     }
     return true;

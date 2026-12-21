@@ -286,6 +286,10 @@ export {
   type CommentSource,
   commentSourceSchema,
 } from "../api/schemas/commentSourceSchema.ts";
+export {
+  type StoredCommentSource,
+  storedCommentSourceSchema,
+} from "../api/schemas/storedCommentSourceSchema.ts";
 
 // ---- project export (#E198) ----
 export {

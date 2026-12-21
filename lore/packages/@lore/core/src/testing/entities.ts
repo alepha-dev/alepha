@@ -10,6 +10,8 @@ import { $repository } from "alepha/orm";
 
 import { comments } from "../api/entities/comments.ts";
 import { folioLinks } from "../api/entities/folioLinks.ts";
+import { hostJobs } from "../api/entities/hostJobs.ts";
+import { jobKeys } from "../api/entities/jobKeys.ts";
 import { projectCapabilities } from "../api/entities/projectCapabilities.ts";
 import { type Project, projects } from "../api/entities/projects.ts";
 import type { CapabilityKey } from "../api/schemas/capabilityKeySchema.ts";
@@ -65,6 +67,9 @@ export class CoreTestEntities {
   // Every thread of every subject (#E185): a spec reads a quest's, an
   // error's or a feedback item's comments here, by `subjectType`.
   comments = $repository(comments);
+  // A bot's job and its key, for a write it signs (#E251): `createTestBot`.
+  hostJobs = $repository(hostJobs);
+  jobKeys = $repository(jobKeys);
 
   constructor() {
     CoreTestEntities.registered.set(this.alepha, this);

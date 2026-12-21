@@ -1,4 +1,4 @@
-import { users } from "@lore/core/schemas";
+import { botSignatureSchema, users } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 import { $entity, db } from "alepha/orm";
 
@@ -44,6 +44,14 @@ export const projectErrorEvents = $entity({
     actorId: db.ref(z.uuid().optional(), () => users.cols.id, {
       onDelete: "set null",
     }),
+    /**
+     * The bot that did it with that member's rights (#E251), from the
+     * request's key and never from the request. Absent for a member's own
+     * act, and on every event from before it.
+     *
+     * ⚠️ Optional with NO `db.default(...)`: a plain `ADD COLUMN`.
+     */
+    bot: botSignatureSchema.optional(),
     /**
      * The quest of a `forwarded`, a `linked` or a `handed_back`, by its
      * global id. A plain value, never a foreign key: Ship references no

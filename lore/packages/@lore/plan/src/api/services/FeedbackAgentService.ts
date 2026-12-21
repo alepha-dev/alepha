@@ -295,6 +295,7 @@ export class FeedbackAgentService {
       subjectId: item.id,
       authorId: author,
       body,
+      unsigned: true,
     });
   }
 }

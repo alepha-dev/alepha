@@ -1,7 +1,7 @@
 import { type Infer, z } from "alepha";
 import { $entity, db } from "alepha/orm";
 
-import { commentSourceSchema } from "../schemas/commentSourceSchema.ts";
+import { storedCommentSourceSchema } from "../schemas/storedCommentSourceSchema.ts";
 import { projects } from "./projects.ts";
 import { users } from "./users.ts";
 
@@ -78,9 +78,11 @@ export const comments = $entity({
      */
     attachments: z.array(z.uuid()).optional(),
     /**
-     * Set only when a machine wrote the comment. See `commentSourceSchema`.
+     * Set only when a machine wrote the comment. See `commentSourceSchema`,
+     * and `storedCommentSourceSchema` for the bot's signature, which no
+     * route answers as it is stored.
      */
-    source: commentSourceSchema.optional(),
+    source: storedCommentSourceSchema.optional(),
   }),
   indexes: [
     // One thread, oldest first.

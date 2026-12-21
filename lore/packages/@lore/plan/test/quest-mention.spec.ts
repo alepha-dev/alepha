@@ -25,7 +25,11 @@ import { QuestCommentController, QuestController } from "../src/api/index.ts";
 import { LorePlanApi } from "../src/api/index.ts";
 import { QuestTools } from "../src/mcp/index.ts";
 import { LorePlanMcp } from "../src/mcp/index.ts";
-import { createTestMemberByProjectId } from "../src/testing/index.ts";
+import {
+  createTestBot,
+  createTestMemberByProjectId,
+  WorkTestEntities,
+} from "../src/testing/index.ts";
 
 /**
  * The inbox is read directly rather than through the controller: the point
@@ -76,6 +80,7 @@ const setup = async () => {
   alepha.with(LorePlanMcp);
 
   const probe = alepha.inject(Probe);
+  alepha.inject(WorkTestEntities);
   await alepha.start();
 
   return {
@@ -268,6 +273,50 @@ describe("a mention in a quest comment", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].userId).toBe(author.id);
     expect(rows[0].title).toBe(`claude-code mentioned you in #Q${questId}`);
+
+    await ctx.alepha.stop();
+  });
+
+  it("names a bot by its signature, whatever it calls itself, and reaches the same people (#Q5916)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { author, mentioned, projectId, questId, questRowId } =
+      await seed(ctx);
+    const bot = await createTestBot(ctx.alepha, {
+      projectId,
+      userId: author.id,
+      bot: "triager",
+    });
+
+    await bot.run(() =>
+      ctx.comments.createQuestComment({
+        params: { id: questRowId },
+        body: {
+          body: "@fabrice @nfo a decision, please",
+          source: { kind: "mcp", client: "claude-code" },
+        },
+      }),
+    );
+
+    await settle(ctx);
+    const rows = await ctx.probe.inbox.findMany({});
+    expect(rows.map((row) => row.userId).sort()).toEqual(
+      [author.id, mentioned.id].sort(),
+    );
+    for (const row of rows) {
+      expect(row.title).toBe(`Triager mentioned you in #Q${questId}`);
+    }
+
+    // With no source the author stays out, as before: only the name changes.
+    await bot.run(() =>
+      ctx.comments.createQuestComment({
+        params: { id: questRowId },
+        body: { body: "@fabrice noted" },
+      }),
+    );
+    await settle(ctx);
+    expect(await ctx.probe.inbox.count()).toBe(2);
 
     await ctx.alepha.stop();
   });

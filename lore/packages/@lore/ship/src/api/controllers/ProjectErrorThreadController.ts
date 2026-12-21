@@ -76,7 +76,7 @@ export class ProjectErrorThreadController {
         user,
       );
       const [entries, jobs] = await Promise.all([
-        this.thread.list(error, { quests }),
+        this.thread.list(error, { quests, reader: user }),
         this.thread.jobs(error),
       ]);
       return { entries, jobs };
@@ -172,7 +172,7 @@ export class ProjectErrorThreadController {
               : undefined,
         });
       }
-      return await this.thread.entryOf(comment);
+      return await this.thread.entryOf(comment, user);
     },
   });
 
@@ -216,7 +216,7 @@ export class ProjectErrorThreadController {
           previousBody: comment.body,
         });
       }
-      return await this.thread.entryOf(updated);
+      return await this.thread.entryOf(updated, user);
     },
   });
 

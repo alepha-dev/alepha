@@ -76,6 +76,7 @@ const ProjectErrorThreadComment = (props: ProjectErrorThreadCommentProps) => {
           ? { title: entry.source.client ?? undefined }
           : undefined
       }
+      bot={entry.bot}
       at={entry.at}
       edited={!!entry.editedAt}
       actions={

@@ -1,0 +1,1 @@
+ALTER TABLE "project_error_events" ADD COLUMN "bot" jsonb;

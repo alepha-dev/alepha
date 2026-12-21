@@ -9,10 +9,11 @@ import { AlephaServer } from "alepha/server";
 import { AlephaFake } from "alepha/testing/faker";
 import { describe, expect, it } from "vitest";
 
-import { QuestCommentController } from "../src/api/index.ts";
+import { QuestCommentController, QuestController } from "../src/api/index.ts";
 import { LorePlanApi } from "../src/api/index.ts";
 import { QuestTools } from "../src/mcp/index.ts";
 import { LorePlanMcp } from "../src/mcp/index.ts";
+import { createTestBot, WorkTestEntities } from "../src/testing/index.ts";
 
 /**
  * Over MCP the session user IS the owner's account, so an agent's comment is
@@ -38,6 +39,7 @@ const setup = async () => {
   const commentApi = alepha.inject(QuestCommentController);
   const projectApi = alepha.inject(ProjectController);
   const users = alepha.inject(UserService);
+  alepha.inject(WorkTestEntities);
   await alepha.start();
 
   const owner = await users.createUser({ username: "owner" });
@@ -65,7 +67,16 @@ const setup = async () => {
     priority: "medium",
   });
 
-  return { questTools, commentApi, project, quest, call, asUser, OWNER };
+  return {
+    alepha,
+    questTools,
+    commentApi,
+    project,
+    quest,
+    call,
+    asUser,
+    OWNER,
+  };
 };
 
 describe("Lore MCP: agent-authored comments", () => {
@@ -115,6 +126,62 @@ describe("Lore MCP: agent-authored comments", () => {
     const res = await call(questTools.quest_get, { id: quest.id });
 
     expect(res.discussion[0].authorKind).toBe("agent");
+  });
+
+  it("signs a bot's comment, hold, review request and request for changes (#Q5916)", async () => {
+    const { alepha, questTools, commentApi, project, quest, asUser, OWNER } =
+      await setup();
+    const quests = alepha.inject(QuestController);
+    const worker = await createTestBot(alepha, {
+      projectId: project.id,
+      userId: OWNER,
+      bot: "worker",
+    });
+    const params = { id: quest.id };
+    await worker.run(async () => {
+      await questTools.quest_comment_add.execute({
+        id: quest.id,
+        body: "Started.",
+        as: "claude-code",
+      });
+      await quests.holdQuest({ params, body: { reason: "Waiting." } });
+      await quests.unholdQuest({ params });
+      await quests.acceptQuest({ params });
+      await quests.requestQuestReview({
+        params,
+        body: { message: "Please look." },
+      });
+      await quests.requestQuestChanges({
+        params,
+        body: { reason: "One more." },
+      });
+    });
+    const forged = { handle: "lore", jobId: crypto.randomUUID() };
+    await asUser(OWNER, () =>
+      commentApi.createQuestComment({
+        params,
+        body: { body: "Mine.", source: { kind: "cli", bot: forged } as never },
+      }),
+    );
+
+    const rows = await asUser(OWNER, () =>
+      commentApi.listQuestComments({ params, query: {} }),
+    );
+    expect(rows.map((row) => [row.body, row.bot?.handle])).toEqual([
+      ["Started.", "worker"],
+      ["Waiting.", "worker"],
+      ["Please look.", "worker"],
+      ["One more.", "worker"],
+      ["Mine.", undefined],
+    ]);
+    expect(rows[0]?.bot?.jobId).toBe(worker.jobId);
+    expect(rows.map((row) => row.source)).toEqual([
+      { kind: "mcp", client: "claude-code" },
+      { kind: "mcp" },
+      { kind: "mcp" },
+      { kind: "mcp" },
+      { kind: "cli" },
+    ]);
   });
 
   it("leaves a comment written through the web path unmarked", async () => {

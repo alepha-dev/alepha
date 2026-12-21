@@ -1,9 +1,12 @@
 import {
   BestEffort,
+  BotSignatures,
   chunkList,
   CommentService,
   HostJobs,
   ResourceRegistry,
+  type SignedBotLookup,
+  type WithSignedBot,
 } from "@lore/core/api";
 import type { Comment } from "@lore/core/schemas";
 import { displayName } from "@lore/core/schemas";
@@ -42,6 +45,7 @@ export class ProjectErrorThread {
 
   protected readonly database = $inject(DatabaseProvider);
   protected readonly comments = $inject(CommentService);
+  protected readonly signatures = $inject(BotSignatures);
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly access = $inject(ProjectErrorAccess);
   protected readonly bestEffort = $inject(BestEffort);
@@ -69,12 +73,17 @@ export class ProjectErrorThread {
    * open transaction and discard the event on rollback. Outside a transaction,
    * `afterCommit` runs immediately. The failure is logged at error level, so
    * it still reaches the errors inbox.
+   *
+   * An event with an actor is signed by the bot whose request this is
+   * (#E251), read before the write is deferred: what runs after a commit may
+   * run in no request.
    */
   public async record(
     errorId: number,
     kind: ProjectErrorEventKind,
     details: { actorId?: string; questId?: number } = {},
   ): Promise<void> {
+    const bot = details.actorId ? await this.signatures.current() : undefined;
     await this.database.afterCommit(async () => {
       await this.bestEffort.run(
         `Recording the '${kind}' event of an error`,
@@ -83,6 +92,7 @@ export class ProjectErrorThread {
             projectErrorId: errorId,
             kind,
             ...(details.actorId ? { actorId: details.actorId } : {}),
+            ...(bot ? { bot } : {}),
             ...(details.questId !== undefined
               ? { questId: details.questId }
               : {}),
@@ -104,6 +114,9 @@ export class ProjectErrorThread {
     }>,
   ): Promise<void> {
     if (entries.length === 0) return;
+    const bot = entries.some((entry) => entry.actorId)
+      ? await this.signatures.current()
+      : undefined;
     await this.database.afterCommit(async () => {
       await this.bestEffort.run(
         `Recording ${entries.length} error lifecycle event(s)`,
@@ -114,6 +127,7 @@ export class ProjectErrorThread {
                 projectErrorId: entry.errorId,
                 kind: entry.kind,
                 ...(entry.actorId ? { actorId: entry.actorId } : {}),
+                ...(entry.actorId && bot ? { bot } : {}),
                 ...(entry.questId !== undefined
                   ? { questId: entry.questId }
                   : {}),
@@ -232,6 +246,10 @@ export class ProjectErrorThread {
        * (`ProjectErrorAccess.questsReadable`).
        */
       quests: boolean;
+      /**
+       * Who reads it: what decides whether a bot's entry links to its job.
+       */
+      reader: UserAccountToken;
     },
   ): Promise<ProjectErrorThreadEntry[]> {
     const [comments, events] = await Promise.all([
@@ -244,7 +262,7 @@ export class ProjectErrorThread {
         ],
       }),
     ]);
-    const [names, quests, attachmentMap] = await Promise.all([
+    const [names, quests, attachmentMap, signed, botOf] = await Promise.all([
       this.names([
         ...comments.map((comment) => comment.authorId),
         ...events.map((event) => event.actorId),
@@ -256,10 +274,16 @@ export class ProjectErrorThread {
           )
         : new Map<number, { shortId: number; title: string }>(),
       this.attachmentsOf(comments),
+      this.comments.withBots(error.projectId, options.reader, comments),
+      this.signatures.resolve(
+        error.projectId,
+        options.reader,
+        events.map((event) => event.bot),
+      ),
     ]);
     return [
-      ...events.map((event) => this.eventEntry(event, names, quests)),
-      ...comments.map((comment) =>
+      ...events.map((event) => this.eventEntry(event, names, quests, botOf)),
+      ...signed.map((comment) =>
         this.commentEntry(comment, names, attachmentMap),
       ),
     ].sort(
@@ -306,14 +330,18 @@ export class ProjectErrorThread {
   }
 
   /**
-   * One comment as the thread shows it.
+   * One comment as the thread shows it to `reader`.
    */
-  public async entryOf(comment: Comment): Promise<ProjectErrorThreadEntry> {
-    const [names, attachmentMap] = await Promise.all([
+  public async entryOf(
+    comment: Comment,
+    reader: UserAccountToken,
+  ): Promise<ProjectErrorThreadEntry> {
+    const [names, attachmentMap, [signed]] = await Promise.all([
       this.names([comment.authorId]),
       this.attachmentsOf([comment]),
+      this.comments.withBots(comment.projectId, reader, [comment]),
     ]);
-    return this.commentEntry(comment, names, attachmentMap);
+    return this.commentEntry(signed!, names, attachmentMap);
   }
 
   /**
@@ -332,7 +360,7 @@ export class ProjectErrorThread {
   }
 
   protected commentEntry(
-    comment: Comment,
+    comment: WithSignedBot<Comment>,
     names: Map<string, string>,
     attachmentMap: Map<
       string,
@@ -349,6 +377,7 @@ export class ProjectErrorThread {
       id: comment.id,
       at: comment.createdAt,
       ...this.who(comment.authorId, names),
+      ...(comment.bot ? { bot: comment.bot } : {}),
       body: comment.body,
       ...(attachments.length > 0 ? { attachments, attachmentUrls } : {}),
       ...(comment.editedAt ? { editedAt: comment.editedAt } : {}),
@@ -393,12 +422,15 @@ export class ProjectErrorThread {
     event: ProjectErrorEvent,
     names: Map<string, string>,
     quests: Map<number, { shortId: number; title: string }>,
+    botOf: SignedBotLookup,
   ): ProjectErrorThreadEntry {
+    const bot = botOf(event.bot);
     return {
       type: "event",
       id: event.id,
       at: event.createdAt,
       ...this.who(event.actorId, names),
+      ...(bot ? { bot } : {}),
       kind: event.kind,
       ...(event.questId != null
         ? { quest: { id: event.questId, ...quests.get(event.questId) } }
