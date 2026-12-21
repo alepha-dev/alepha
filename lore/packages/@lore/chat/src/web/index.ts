@@ -67,6 +67,10 @@ export {
   type CardBlockViewProps,
 } from "./app/components/cards/CardBlockView.tsx";
 export {
+  default as CardInputPanel,
+  type CardInputPanelProps,
+} from "./app/components/cards/CardInputPanel.tsx";
+export {
   default as CardView,
   type CardViewProps,
 } from "./app/components/cards/CardView.tsx";

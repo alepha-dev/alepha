@@ -1,0 +1,175 @@
+import { BotUiRegistry, ChatI18n } from "@lore/chat/web";
+import { virtualClientFake } from "@lore/core/testing";
+import { I18n } from "@lore/core/web";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { Alepha } from "alepha";
+import { AlephaDateTime } from "alepha/datetime";
+import { AlephaLogger } from "alepha/logger";
+import { AlephaContext, AlephaReact } from "alepha/react";
+import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
+import { $page, AlephaReactRouter } from "alepha/react/router";
+import { LinkProvider } from "alepha/server/links";
+import { setupJsdomMocks } from "alepha/testing/react";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+
+import { AppI18n } from "../../AppI18n.ts";
+import type { AssistantCardStepPayload } from "./AssistantCards.ts";
+import AssistantCardStep from "./AssistantCardStep.tsx";
+
+let answers: Array<{ params: unknown; body: unknown }> = [];
+
+class FakeLinkProvider extends LinkProvider {
+  override client(): any {
+    return virtualClientFake({
+      answerChatCard: async (request: { params: unknown; body: unknown }) => {
+        answers.push(request);
+        return {};
+      },
+    });
+  }
+}
+
+class StubRoutes {
+  home = $page({ path: "/", component: () => null });
+}
+
+const payload = (
+  card: AssistantCardStepPayload["loreCard"]["card"],
+): AssistantCardStepPayload => ({
+  loreCard: {
+    messageId: "0193f000-0000-7000-8000-000000000002",
+    roomId: "0193f000-0000-7000-8000-0000000000aa",
+    index: 1,
+    card,
+  },
+});
+
+/**
+ * A bot's card in the floating assistant and an Agents session (#E249,
+ * #Q5879): drawn under its `card_show` step, with its input right under it,
+ * answered through the room's endpoint.
+ */
+describe("AssistantCardStep (#Q5879)", () => {
+  let alepha: Alepha | undefined;
+
+  beforeAll(() => {
+    setupJsdomMocks();
+  });
+
+  afterEach(async () => {
+    answers = [];
+    cleanup();
+    await alepha?.stop();
+    alepha = undefined;
+  });
+
+  const mount = async (step: AssistantCardStepPayload) => {
+    alepha = Alepha.create()
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter)
+      .with(StubRoutes);
+    alepha.inject(I18n);
+    alepha.inject(ChatI18n);
+    alepha.inject(BotUiRegistry);
+    alepha.inject(AppI18n);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <AssistantCardStep
+          payload={step}
+          projectId={7}
+          projectSlug="acme"
+          botName="Lore"
+        />
+      </AlephaContext.Provider>,
+    );
+  };
+
+  it("draws a display card under its step, with no input", async () => {
+    await mount(
+      payload({
+        v: 1,
+        title: "Where Acme stands",
+        blocks: [
+          {
+            type: "stat",
+            label: "Open quests",
+            value: 6,
+            source: { tool: "quest_list" },
+          },
+        ],
+      }),
+    );
+    expect(screen.getByTestId("bot-answer-card").textContent).toContain(
+      "Open quests",
+    );
+    expect(screen.queryByTestId("card-input-panel")).toBeNull();
+  });
+
+  it("answers an input card by click through the room's endpoint", async () => {
+    await mount(
+      payload({
+        v: 1,
+        title: "Create the epic?",
+        blocks: [
+          {
+            type: "actions",
+            buttons: [
+              { label: "Create it", posts: "Create the epic" },
+              { label: "Not now", posts: "Not now" },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(screen.getByTestId("card-input-asked").textContent).toContain(
+      "Create the epic?",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Create it" }));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    expect(answers[0]).toMatchObject({
+      params: {
+        projectId: 7,
+        roomId: "0193f000-0000-7000-8000-0000000000aa",
+        messageId: "0193f000-0000-7000-8000-000000000002",
+        index: 1,
+      },
+      body: { posts: "Create the epic" },
+    });
+  });
+
+  it("shows the answer taken, and no input, once answered", async () => {
+    await mount(
+      payload({
+        v: 1,
+        blocks: [
+          {
+            type: "actions",
+            buttons: [{ label: "Create it", posts: "Create the epic" }],
+          },
+        ],
+        answer: {
+          at: "2026-12-21T10:00:00.000Z",
+          by: "0193f000-0000-7000-8000-0000000000bb",
+          byName: "Ada",
+          value: { posts: "Create the epic" },
+        },
+      }),
+    );
+    expect(screen.getByTestId("card-input-answered").textContent).toBe(
+      "Answered by Ada: Create the epic",
+    );
+    expect(screen.queryByTestId("card-input-panel")).toBeNull();
+  });
+});

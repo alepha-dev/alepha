@@ -1,6 +1,11 @@
 import type { AiChatFile, AiChatItem, UseAiChat } from "@alepha/ui/ai";
 import type { ChatMessageResource } from "@lore/chat/schemas";
 
+import {
+  type AssistantCardStepPayload,
+  AssistantCards,
+} from "./cards/AssistantCards.ts";
+
 /**
  * The member's message drawn while its send is in flight: `idempotencyKey`
  * is sent with it and stored on the message the server writes, which is how
@@ -78,7 +83,30 @@ export const deriveView = (
     }
     const isLast = index === messages.length - 1;
     const tools = run?.tools ?? [];
+    // The cards the answer showed (#E249), one per `card_show` call that
+    // went through, in order: each is drawn under its step.
+    let cardsShown = 0;
 
+    const loreCardOf = (step: { name: string; state: string }) => {
+      if (!AssistantCards.isCardTool(step.name) || step.state !== "done") {
+        return {};
+      }
+      const at = cardsShown;
+      cardsShown += 1;
+      const card = msg.cards?.[at];
+      return card
+        ? {
+            card: {
+              loreCard: {
+                messageId: msg.id,
+                roomId: msg.roomId,
+                index: at,
+                card,
+              },
+            } satisfies AssistantCardStepPayload,
+          }
+        : {};
+    };
     const pushToolStep = (
       step: NonNullable<
         NonNullable<ChatMessageResource["agentRun"]>["tools"]
@@ -103,6 +131,7 @@ export const deriveView = (
         ...(step.previewTruncated ? { previewTruncated: true } : {}),
         ...(step.summary ? { summary: step.summary } : {}),
         ...(step.card ? { card: step.card } : {}),
+        ...loreCardOf(step),
         ...(flowing
           ? stepTimes(step)
           : {

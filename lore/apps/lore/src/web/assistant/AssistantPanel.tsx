@@ -6,6 +6,7 @@ import {
   type AiChatItem,
   AiChatPanel,
   type AiChatSuggestion,
+  type AiChatToolStep,
   useAiChatFloatDrag,
 } from "@alepha/ui/ai";
 import type {
@@ -56,6 +57,8 @@ import AssistantQuotable from "./AssistantQuotable.tsx";
 import AssistantReply from "./AssistantReply.tsx";
 import { publishAssistantRuntime } from "./assistantRuntime.ts";
 import AssistantWelcome from "./AssistantWelcome.tsx";
+import { AssistantCards } from "./cards/AssistantCards.ts";
+import AssistantCardStep from "./cards/AssistantCardStep.tsx";
 import {
   isJobAgentId,
   RUNNER_AGENT_ID,
@@ -608,6 +611,18 @@ const AssistantPanel = () => {
             projectSlug={project.slug}
           />
         ),
+        // A card the bot showed, under its `card_show` step (#E249).
+        renderToolCard: (step: AiChatToolStep) => {
+          const payload = AssistantCards.payloadOf(step.card);
+          return payload ? (
+            <AssistantCardStep
+              payload={payload}
+              projectId={project.id}
+              projectSlug={project.slug}
+              botName={title}
+            />
+          ) : undefined;
+        },
         onClose: () => setOpen(false),
         onMaximize: openInAgents,
         maximizeLabel: tr("assistant.openInAgents"),

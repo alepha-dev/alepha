@@ -88,3 +88,42 @@ describe("deriveView, a woken session (#Q5803)", () => {
     });
   });
 });
+
+describe("deriveView, a bot's cards (#E249, #Q5879)", () => {
+  it("hangs each card on the card_show step that showed it, skipping a refused call", ({
+    expect,
+  }) => {
+    const card = { v: 1, blocks: [{ type: "text", text: "A plan" }] };
+    const view = deriveView([
+      stored({
+        id: "0193f000-0000-7000-8000-000000000002",
+        authorId: undefined,
+        agent: "lore",
+        body: "Here.",
+        cards: [card],
+        agentRun: {
+          status: "done",
+          mentionerId: "u1",
+          tools: [
+            { name: "mcp__lore__card_show", state: "failed" },
+            { name: "quest_list", state: "done" },
+            { name: "mcp__lore__card_show", state: "done" },
+          ],
+        },
+      }),
+    ]);
+    const steps = view.items.filter((it) => it.role === "tool");
+    expect(steps.map((it) => it.card)).toEqual([
+      undefined,
+      undefined,
+      {
+        loreCard: {
+          messageId: "0193f000-0000-7000-8000-000000000002",
+          roomId: "r1",
+          index: 0,
+          card,
+        },
+      },
+    ]);
+  });
+});

@@ -1,4 +1,4 @@
-import { AiChatPanel } from "@alepha/ui/ai";
+import { AiChatPanel, type AiChatToolStep } from "@alepha/ui/ai";
 import type { ChatAssistantController } from "@lore/chat/api";
 import type { AssistantSessionResource } from "@lore/chat/schemas";
 import type { HostJobController } from "@lore/core/api";
@@ -34,6 +34,8 @@ import { assistantOpenAtom } from "./assistantOpenAtom.ts";
 import AssistantQuotable from "./AssistantQuotable.tsx";
 import AssistantReply from "./AssistantReply.tsx";
 import { useAssistantRuntime } from "./assistantRuntime.ts";
+import { AssistantCards } from "./cards/AssistantCards.ts";
+import AssistantCardStep from "./cards/AssistantCardStep.tsx";
 import JobQueuedCard from "./cards/JobQueuedCard.tsx";
 import JobPromptLauncher from "./JobPromptLauncher.tsx";
 import { isJobAgentId, RUNNER_AGENT_ID } from "./useAssistantAgents.ts";
@@ -554,7 +556,20 @@ const AgentsPage = (props: AgentsPageProps) => {
             hideHeader
             focusedStepId={runtime.focusedStepId}
             renderMessageActions={runtime.renderMessageActions}
-            renderToolCard={jobChildCards.renderToolCard}
+            renderToolCard={(step: AiChatToolStep) => {
+              // A card the bot showed (#E249), else a job's step card.
+              const payload = AssistantCards.payloadOf(step.card);
+              return payload ? (
+                <AssistantCardStep
+                  payload={payload}
+                  projectId={projectId}
+                  projectSlug={projectSlug}
+                  botName={runtime.title}
+                />
+              ) : (
+                jobChildCards.renderToolCard?.(step)
+              );
+            }}
             renderAfterItems={jobChildCards.renderAfterItems}
             busyIndicator={
               queuedJob ? (

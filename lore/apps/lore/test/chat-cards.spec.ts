@@ -1,6 +1,7 @@
 import {
   BotController,
   BotRunner,
+  ChatAssistantController,
   ChatMessageController,
 } from "@lore/chat/api";
 import { AgentJobs } from "@lore/core/api";
@@ -586,5 +587,90 @@ describe("card sources (#Q5875)", () => {
     );
     expect(shown.result?.isError).toBe(true);
     expect(text(shown)).toContain("you did not call quest_list in this turn");
+  });
+});
+
+/**
+ * Cards in a personal conversation, the floating assistant's and the Agents
+ * page's (#E249, #Q5879): the same card_show, and an input answered through
+ * the same endpoint posts the member's plain next message to the bot.
+ */
+describe("cards in the assistant (#Q5879)", () => {
+  let w: CardWorld;
+
+  beforeEach(async () => {
+    w = await cardWorld();
+  });
+
+  afterEach(async () => {
+    await w.stop();
+  });
+
+  it("shows a card in a personal conversation and posts its answer as the member's next message", async ({
+    expect,
+  }) => {
+    const sent = await w.alepha
+      .inject(ChatAssistantController)
+      .sendAssistantMessage.run(
+        { params: { projectId: w.projectId }, body: { body: "plan it" } },
+        { user: w.owner },
+      );
+    const roomId = sent.roomId;
+    const [job] = await w.repos.jobs.findMany({
+      where: { projectId: { eq: w.projectId } },
+      orderBy: [{ column: "createdAt", direction: "desc" }],
+    });
+    const token = await w.keyOf(job!.id);
+    const shown = await w.mcp(token, "card_show", {
+      v: 1,
+      blocks: [
+        {
+          type: "actions",
+          buttons: [{ label: "Create it", posts: "Create the epic" }],
+        },
+      ],
+    });
+    expect(shown.result?.isError).not.toBe(true);
+
+    const answerId = sent.answer!.id;
+    const row = await w.repos.chatMessages.getById(answerId);
+    expect(row.cards).toHaveLength(1);
+    await w.repos.chatMessages.updateById(answerId, {
+      agentRun: { ...row.agentRun!, status: "done" },
+    });
+    const [session] = await w.repos.chatSessions.findMany({
+      where: { roomId: { eq: roomId } },
+    });
+    await w.repos.chatSessions.updateById(session!.id, {
+      activeAnswerId: null as never,
+    });
+
+    const answered = await w.alepha
+      .inject(ChatMessageController)
+      .answerChatCard.run(
+        {
+          params: {
+            projectId: w.projectId,
+            roomId,
+            messageId: answerId,
+            index: 0,
+          },
+          body: { posts: "Create the epic" },
+        },
+        { user: w.owner },
+      );
+    expect(answered.cards?.[0]?.answer?.value).toEqual({
+      posts: "Create the epic",
+    });
+    const messages = await w.repos.chatMessages.findMany({
+      where: { roomId: { eq: roomId } },
+      orderBy: [{ column: "id", direction: "asc" }],
+    });
+    expect(
+      messages.some(
+        (it) => it.authorId === w.owner.id && it.body === "Create the epic",
+      ),
+    ).toBe(true);
+    expect(messages.at(-1)?.agentRun?.status).toBe("running");
   });
 });
