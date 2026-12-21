@@ -16,43 +16,44 @@ export interface AssistantCardStepProps {
 
 /**
  * A card a bot showed in the floating assistant or an Agents session
- * (#E249, #Q5879), drawn under its `card_show` step through `AiChatPanel`'s
- * `renderToolCard`: the room's `CardView`, and, while it waits, its input
- * right under it (a personal conversation has one member, who asked), which
- * answers through the same endpoint as a room's tray. Once answered, the
- * card's note says what was taken, after a reload too.
+ * (#E249, #Q5879), drawn through `AiChatPanel`'s `renderToolCard`: the
+ * room's `CardView` where its `card_show` step fell, or, for the entry
+ * `deriveView` puts at the end of an answer whose card waits (#Q5914), its
+ * input (a personal conversation has one member, who asked), which answers
+ * through the same endpoint as a room's tray. Once answered, the card's
+ * note says what was taken, after a reload too.
  */
 const AssistantCardStep = (props: AssistantCardStepProps) => {
-  const { messageId, roomId, index, card } = props.payload.loreCard;
-  const input = card.answer
-    ? undefined
-    : CardFormat.inputOf(CardFormat.narrow(card));
-  return (
-    <div className="flex flex-col gap-2" data-testid="assistant-card-step">
-      <CardView
-        card={card}
-        projectSlug={props.projectSlug}
-        renderMarkdown={(markdown) => (
-          <AssistantReply
-            content={markdown}
-            projectId={props.projectId}
-            projectSlug={props.projectSlug}
-          />
-        )}
-      />
-      {input && (
-        <CardInputPanel
-          projectId={props.projectId}
-          roomId={roomId}
-          messageId={messageId}
-          cardIndex={index}
-          title={card.title}
-          block={input.block}
-          botName={props.botName}
+  const { messageId, roomId, index, card, input } = props.payload.loreCard;
+  if (!input) {
+    return (
+      <div data-testid="assistant-card-step">
+        <CardView
+          card={card}
+          projectSlug={props.projectSlug}
+          renderMarkdown={(markdown) => (
+            <AssistantReply
+              content={markdown}
+              projectId={props.projectId}
+              projectSlug={props.projectSlug}
+            />
+          )}
         />
-      )}
-    </div>
-  );
+      </div>
+    );
+  }
+  const asked = CardFormat.inputOf(CardFormat.narrow(card));
+  return asked ? (
+    <CardInputPanel
+      projectId={props.projectId}
+      roomId={roomId}
+      messageId={messageId}
+      cardIndex={index}
+      title={card.title}
+      block={asked.block}
+      botName={props.botName}
+    />
+  ) : null;
 };
 
 export default AssistantCardStep;

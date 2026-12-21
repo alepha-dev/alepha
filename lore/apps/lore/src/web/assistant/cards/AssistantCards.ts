@@ -1,4 +1,4 @@
-import type { StoredCard } from "@lore/chat/schemas";
+import { CardFormat, type StoredCard } from "@lore/chat/schemas";
 
 /**
  * What `deriveView` hangs on a `card_show` step (#E249): the card it showed,
@@ -10,6 +10,11 @@ export interface AssistantCardStepPayload {
     roomId: string;
     index: number;
     card: StoredCard;
+    /**
+     * This entry is the waiting card's input, drawn at the end of the
+     * answer, rather than the card itself (#Q5914).
+     */
+    input?: boolean;
   };
 }
 
@@ -24,6 +29,60 @@ export class AssistantCards {
    */
   public static isCardTool(name: string): boolean {
     return name === "card_show" || name.endsWith("__card_show");
+  }
+
+  /**
+   * The card of each step, by the step's place: the one its call says it
+   * stored, else, for a step that names none (an older answer's), the next
+   * card no step claims, in order.
+   */
+  public static byStep(
+    steps: ReadonlyArray<{ name: string; state: string; cardIndex?: number }>,
+    cards: ReadonlyArray<StoredCard>,
+  ): Map<number, number> {
+    const claimed = new Set(steps.map((step) => step.cardIndex));
+    const free = cards
+      .map((_, index) => index)
+      .filter((it) => !claimed.has(it));
+    const out = new Map<number, number>();
+    for (const [at, step] of steps.entries()) {
+      if (!AssistantCards.isCardTool(step.name) || step.state !== "done") {
+        continue;
+      }
+      const index = step.cardIndex ?? free.shift();
+      if (index !== undefined && cards[index]) out.set(at, index);
+    }
+    return out;
+  }
+
+  /**
+   * Whether a card still waits for the member's input.
+   */
+  public static waits(card: StoredCard): boolean {
+    return !card.answer && !!CardFormat.inputOf(CardFormat.narrow(card));
+  }
+
+  /**
+   * What is drawn of a card where the bot showed it (#Q5914): the whole of
+   * it, unless it waits, when its question is said once. While the turn
+   * runs that is the card's title, or the note when it has none; once
+   * `asking`, it is the input panel at the end of the answer, and the card
+   * keeps its other blocks alone, or nothing at all.
+   */
+  public static shown(
+    card: StoredCard,
+    asking: boolean,
+  ): StoredCard | undefined {
+    if (!AssistantCards.waits(card)) return card;
+    if (!asking && !card.title) return card;
+    const { title: _title, ...rest } = card;
+    const blocks = card.blocks.filter(
+      (block) =>
+        typeof block.type !== "string" ||
+        !CardFormat.INPUT_TYPES.has(block.type),
+    );
+    if (!asking) return { ...card, blocks };
+    return blocks.length ? { ...rest, blocks } : undefined;
   }
 
   /**

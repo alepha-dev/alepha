@@ -1,6 +1,7 @@
 import {
   AgentTranscript,
   applyTracePreviewBudget,
+  ChatToolPolicy,
   normalizeTraceStep,
   stripMcpLorePrefix,
   summarizeChatToolCall,
@@ -37,10 +38,16 @@ export interface TurnToolStep {
   card?: TraceStepCard;
   /**
    * Where the step falls in the turn's text: the length of the text written
-   * before the call, its trailing blank space left out. A Job session draws
-   * the text and the steps in the order they came from it.
+   * before the call, its trailing blank space left out. A Job session and a
+   * personal conversation draw the text and the steps in the order they came
+   * from it.
    */
   at?: number;
+  /**
+   * The place among the answer's cards of the one this `card_show` call
+   * stored, as its result says it (#Q5914).
+   */
+  cardIndex?: number;
 }
 
 export interface TurnStreamState {
@@ -51,10 +58,18 @@ export interface TurnStreamState {
   needsParagraphBreak?: boolean;
   /**
    * Keeps what the agent wrote between its calls once the turn ends (a Job
-   * session's, read as it was written): the final reply joins that text
-   * instead of replacing it. A chat's answer is its final reply alone.
+   * session's and a personal conversation's, read as it was written): the
+   * final reply joins that text instead of replacing it. A room's answer is
+   * its final reply alone.
    */
   keepNarration?: boolean;
+  /**
+   * The state was read back from the stored answer in the middle of a turn
+   * (another replica, a restart): the last text not flushed yet is missing
+   * from it, so the final reply takes the place of what follows the last
+   * step instead of joining it (#Q5914).
+   */
+  restored?: boolean;
   tools: TurnToolStep[];
   /**
    * Hides the credentials tools answered in this room (#Q5896).
@@ -102,6 +117,40 @@ export class ChatStreamParser {
   public static readonly FALLBACK_TOOL_NAME = "tool";
 
   protected readonly dateTime = $inject(DateTimeProvider);
+
+  /**
+   * The card a `card_show` call stored, read from its result: calls made
+   * together may end in another order than they were written (#Q5914).
+   */
+  protected cardIndexOf(name: string, result: unknown): number | undefined {
+    if (stripMcpLorePrefix(name) !== ChatToolPolicy.CARD_TOOL) return undefined;
+    // An ACP harness may wrap the result's JSON in a string of its own.
+    const found = /\\*"index\\*"\s*:\s*(\d+)/.exec(traceContentText(result));
+    return found ? Number(found[1]) : undefined;
+  }
+
+  /**
+   * The final reply joined to a turn whose narration is kept: most often it
+   * is the last text already written. The reply comes with its credentials
+   * hidden and the streamed text not yet, so they are compared hidden.
+   */
+  protected joinReply(state: TurnStreamState, reply: string): void {
+    const written = state.text.trimEnd();
+    const hidden = state.mask?.text(written) ?? written;
+    if (!reply || hidden.endsWith(reply)) return;
+    const kept = state.restored
+      ? written
+          .slice(
+            0,
+            Math.max(
+              state.baseText.trimEnd().length,
+              ...state.tools.map((tool) => tool.at ?? 0),
+            ),
+          )
+          .trimEnd()
+      : written;
+    state.text = kept ? `${kept}\n\n${reply}` : reply;
+  }
 
   protected normalizeToolName(raw: string): string {
     const firstLine =
@@ -154,6 +203,7 @@ export class ChatStreamParser {
         ...(textShift !== undefined && tool.at !== undefined
           ? { at: Math.max(0, tool.at - textShift) }
           : {}),
+        ...(tool.cardIndex !== undefined ? { cardIndex: tool.cardIndex } : {}),
       };
     });
     return TraceStepCards.applyBudget(applyTracePreviewBudget(mapped));
@@ -225,6 +275,10 @@ export class ChatStreamParser {
         if (extra?.title) existing.title = extra.title;
         existing.state = nextState;
         if (input) existing.input = input;
+        if (nextState === "done") {
+          const cardIndex = this.cardIndexOf(existing.name, resultContent);
+          if (cardIndex !== undefined) existing.cardIndex = cardIndex;
+        }
         if (nextState !== "running") finishStepTiming(existing);
         const normalized = normalizeTraceStep({
           format,
@@ -310,6 +364,10 @@ export class ChatStreamParser {
           ...(card ? { card } : {}),
           at: state.text.trimEnd().length,
         };
+        if (nextState === "done") {
+          const cardIndex = this.cardIndexOf(cleanName, resultContent);
+          if (cardIndex !== undefined) step.cardIndex = cardIndex;
+        }
         state.tools.push(step);
       }
       toolChanged = true;
@@ -449,6 +507,8 @@ export class ChatStreamParser {
               });
               if (card) target.card = card;
               if (!isErr) {
+                const cardIndex = this.cardIndexOf(target.name, block.content);
+                if (cardIndex !== undefined) target.cardIndex = cardIndex;
                 const contentText = traceContentText(block.content);
                 const summary = summarizeChatToolCall({
                   name: target.name,
@@ -504,11 +564,7 @@ export class ChatStreamParser {
             typeof rec.result === "string" &&
             state.text.trim()
           ) {
-            // The final reply is most often the last text already written.
-            const reply = rec.result.trim();
-            if (reply && !state.text.trimEnd().endsWith(reply)) {
-              state.text = `${state.text.trimEnd()}\n\n${reply}`;
-            }
+            this.joinReply(state, rec.result.trim());
           } else if (typeof rec.result === "string" && rec.result.length > 0) {
             state.text = state.baseText.trim()
               ? `${state.baseText.trimEnd()}\n\n${rec.result}`

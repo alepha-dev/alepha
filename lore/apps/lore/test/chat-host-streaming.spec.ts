@@ -1,6 +1,8 @@
 import {
   BotController,
   BotRunner,
+  ChatAssistantController,
+  ChatCredentials,
   ChatHostSessions,
   ChatLive,
   ChatMessageController,
@@ -453,5 +455,269 @@ describe("host-backed chat streaming (#Q4894)", () => {
       jobId,
       tools: [{ name: "quest_create", state: "done", summary: "#Q77" }],
     });
+  });
+
+  /**
+   * A turn that writes, calls, writes, calls, writes, as Claude Code
+   * streams it: its `result` is the last text alone.
+   */
+  const narratedTurn = () => {
+    const text = (value: string) => ({
+      type: "assistant",
+      message: { role: "assistant", content: [{ type: "text", text: value }] },
+    });
+    const call = (id: string) => ({
+      type: "assistant",
+      message: {
+        role: "assistant",
+        content: [
+          { type: "tool_use", id, name: "mcp__lore__card_show", input: {} },
+        ],
+      },
+    });
+    const done = (id: string, index: number) => ({
+      type: "user",
+      message: {
+        role: "user",
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: id,
+            content: JSON.stringify({ shown: true, index, message: "Shown." }),
+          },
+        ],
+      },
+    });
+    const lines = (events: object[]) =>
+      `${events.map((it) => JSON.stringify(it)).join("\n")}\n`;
+    return {
+      first: lines([text("First."), call("c1"), done("c1", 0), text("Then.")]),
+      last: lines([
+        call("c2"),
+        done("c2", 1),
+        text("Done."),
+        { type: "result", subtype: "success", result: "Done." },
+      ]),
+    };
+  };
+
+  it("keeps a personal conversation's narration and each step's place in it, live and once done, restarted midway or not (#Q5914)", async ({
+    expect,
+  }) => {
+    await addAccount("claude-main", "subscription");
+    for (const restart of [false, true]) {
+      const sent = await w.alepha
+        .inject(ChatAssistantController)
+        .sendAssistantMessage.run(
+          { params: { projectId: w.projectId }, body: { body: "plan it" } },
+          { user: w.owner },
+        );
+      const [session] = await w.repos.chatSessions.findMany({
+        where: { roomId: { eq: sent.roomId } },
+      });
+      const turn = narratedTurn();
+      const offset = await pushRaw(session!.jobId!, turn.first, 0);
+      const live = await w.repos.chatMessages.getById(sent.answer!.id);
+      expect(live.body).toBe("First.\n\nThen.");
+      expect(live.agentRun?.tools).toMatchObject([
+        { name: "card_show", state: "done", at: 6, cardIndex: 0 },
+      ]);
+
+      if (restart) {
+        // Another replica takes the rest: nothing in its memory.
+        (
+          w.alepha.inject(ChatHostSessions) as unknown as {
+            turns: Map<string, unknown>;
+          }
+        ).turns.clear();
+      }
+      await pushRaw(session!.jobId!, turn.last, offset);
+      const done = await w.repos.chatMessages.getById(sent.answer!.id);
+      expect(done.agentRun?.status).toBe("done");
+      expect(done.body).toBe("First.\n\nThen.\n\nDone.");
+      expect(done.agentRun?.tools?.map((it) => [it.at, it.cardIndex])).toEqual([
+        [6, 0],
+        [13, 1],
+      ]);
+    }
+  });
+
+  it("hides a credential the deltas cut without repeating the reply or moving a step (#Q5914)", async ({
+    expect,
+  }) => {
+    await addAccount("claude-main", "subscription");
+    const sent = await w.alepha
+      .inject(ChatAssistantController)
+      .sendAssistantMessage.run(
+        { params: { projectId: w.projectId }, body: { body: "mint a key" } },
+        { user: w.owner },
+      );
+    const [session] = await w.repos.chatSessions.findMany({
+      where: { roomId: { eq: sent.roomId } },
+    });
+    const secret = "sg_a-credential-long-enough-to-move-a-step-0123456789";
+    await w.alepha.inject(ChatCredentials).hold(session!.sessionId!, [secret]);
+    const delta = (text: string) => ({
+      type: "stream_event",
+      event: {
+        type: "content_block_delta",
+        delta: { type: "text_delta", text },
+      },
+    });
+    const events = [
+      delta(`Key: ${secret.slice(0, 20)}`),
+      delta(`${secret.slice(20)}.`),
+      {
+        type: "assistant",
+        message: {
+          content: [
+            { type: "tool_use", id: "c1", name: "quest_list", input: {} },
+          ],
+        },
+      },
+      {
+        type: "user",
+        message: {
+          content: [{ type: "tool_result", tool_use_id: "c1", content: "ok" }],
+        },
+      },
+      delta(`Keep ${secret.slice(0, 20)}`),
+      delta(`${secret.slice(20)}.`),
+      { type: "result", subtype: "success", result: `Keep ${secret}.` },
+    ];
+    await pushRaw(
+      session!.jobId!,
+      `${events.map((it) => JSON.stringify(it)).join("\n")}\n`,
+      0,
+    );
+    const done = await w.repos.chatMessages.getById(sent.answer!.id);
+    const first = "Key: [hidden credential].";
+    expect(done.body).toBe(`${first}\n\nKeep [hidden credential].`);
+    expect(done.agentRun?.tools?.map((it) => it.at)).toEqual([first.length]);
+  });
+
+  /**
+   * A personal conversation's running turn, and what pushes Claude events
+   * into it.
+   */
+  const personalTurn = async () => {
+    await addAccount("claude-main", "subscription");
+    const sent = await w.alepha
+      .inject(ChatAssistantController)
+      .sendAssistantMessage.run(
+        { params: { projectId: w.projectId }, body: { body: "look" } },
+        { user: w.owner },
+      );
+    const session = (
+      await w.repos.chatSessions.findMany({
+        where: { roomId: { eq: sent.roomId } },
+      })
+    )[0]!;
+    let offset = 0;
+    return {
+      session,
+      answer: () => w.repos.chatMessages.getById(sent.answer!.id),
+      push: async (...events: object[]) => {
+        offset = await pushRaw(
+          session.jobId!,
+          `${events.map((it) => JSON.stringify(it)).join("\n")}\n`,
+          offset,
+        );
+      },
+    };
+  };
+
+  const delta = (text: string) => ({
+    type: "stream_event",
+    event: {
+      type: "content_block_delta",
+      delta: { type: "text_delta", text },
+    },
+  });
+
+  const calling = (id: string) => ({
+    type: "assistant",
+    message: {
+      content: [{ type: "tool_use", id, name: "quest_list", input: {} }],
+    },
+  });
+
+  it("never puts a step inside a failed turn's note (#Q5914)", async ({
+    expect,
+  }) => {
+    const turn = await personalTurn();
+    await turn.push(delta("Looking"));
+    await turn.push(delta(" into it now."), calling("c1"), {
+      type: "result",
+      subtype: "error_during_execution",
+      is_error: true,
+      result: "boom",
+    });
+    const failed = await turn.answer();
+    expect(failed.agentRun?.status).toBe("failed");
+    const [written] = failed.body!.split("\n\n_");
+    expect(failed.agentRun?.tools?.[0]?.at).toBe(written!.length);
+  });
+
+  it("starts a paragraph after a member's decision, on a replica that did not take it (#Q5914)", async ({
+    expect,
+  }) => {
+    const turn = await personalTurn();
+    const sessions = w.alepha.inject(ChatHostSessions) as unknown as {
+      turns: Map<string, unknown>;
+      deliverDecisionUnlocked: (...args: unknown[]) => Promise<void>;
+    };
+    await turn.push(delta("Let me."), calling("c1"), delta("Approve it."));
+    const room = await w.repos.chatRooms.getById(turn.session.roomId);
+    await sessions.deliverDecisionUnlocked(
+      await w.repos.chatSessions.getById(turn.session.id),
+      await turn.answer(),
+      room,
+      w.owner.id,
+      "Denied.",
+    );
+    sessions.turns.clear();
+    await turn.push(delta("Kept it."), {
+      type: "result",
+      subtype: "success",
+      result: "Kept it.",
+    });
+    expect((await turn.answer()).body).toBe(
+      "Let me.\n\nApprove it.\n\nKept it.",
+    );
+  });
+
+  it("puts a step after the mark of a credential begun before it, and counts no leading blank (#Q5914)", async ({
+    expect,
+  }) => {
+    const turn = await personalTurn();
+    await w.alepha
+      .inject(ChatCredentials)
+      .hold(turn.session.sessionId!, ["sg_abcdefghijklmnopqrstuvwxyz"]);
+    await turn.push(
+      delta("\n\n\n\nKeys start with sg_abcdefghijkl"),
+      calling("c1"),
+    );
+    const live = await turn.answer();
+    expect(live.body).toBe("Keys start with [hidden credential]");
+    expect(live.agentRun?.tools?.[0]?.at).toBe(live.body!.length);
+  });
+
+  it("keeps a room's answer its final reply alone, its steps without a place (#Q5914)", async ({
+    expect,
+  }) => {
+    await addAccount("claude-main", "subscription");
+    await sendMessage("@lore plan it");
+    const [session] = await w.repos.chatSessions.findMany({
+      where: { roomId: { eq: generalRoomId } },
+    });
+    const turn = narratedTurn();
+    await pushRaw(session!.jobId!, turn.first + turn.last, 0);
+    const done = await w.repos.chatMessages.getById(session!.activeAnswerId!);
+    expect(done.body).toBe("Done.");
+    expect(done.agentRun?.tools?.map((it) => it.at)).toEqual([
+      undefined,
+      undefined,
+    ]);
   });
 });

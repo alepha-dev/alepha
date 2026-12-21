@@ -95,6 +95,11 @@ export const chatMessages = $entity({
         startedAt: z.datetime().optional(),
         finishedAt: z.datetime().optional(),
         /**
+         * How much of the body, in characters, a personal conversation's
+         * turn had written when the member's decision resumed it (#Q5914).
+         */
+        resumedAt: z.integer().min(0).optional(),
+        /**
          * What the answer waits on a person for (#E245, #Q5764): a job's
          * question through the `ask` tool, kept once answered.
          */
@@ -130,10 +135,16 @@ export const chatMessages = $entity({
               card: traceStepCardSchema.optional(),
               /**
                * Where the step falls in the answer's text, in characters
-               * (a Job session's, so the page draws text and steps in the
-               * order they came). Absent on a chat's and an older answer's.
+               * (a Job session's and a personal conversation's, so the page
+               * draws text and steps in the order they came). Absent on a
+               * room's answer and on an older one.
                */
               at: z.integer().min(0).optional(),
+              /**
+               * The place in `cards` of the card this `card_show` call stored
+               * (#Q5914). Absent on an older answer's.
+               */
+              cardIndex: z.integer().min(0).optional(),
             }),
           )
           .optional(),

@@ -83,18 +83,19 @@ export const deriveView = (
     }
     const isLast = index === messages.length - 1;
     const tools = run?.tools ?? [];
-    // The cards the answer showed (#E249), one per `card_show` call that
-    // went through, in order: each is drawn under its step.
-    let cardsShown = 0;
+    // The cards the answer showed (#E249), each drawn under the `card_show`
+    // step that stored it.
+    const cards = msg.cards ?? [];
+    const cardByStep = AssistantCards.byStep(tools, cards);
+    // The member's answer is the bot's next turn, so a waiting card asks
+    // once this one is over.
+    const asking = run?.status !== "running" && run?.status !== "paused";
 
-    const loreCardOf = (step: { name: string; state: string }) => {
-      if (!AssistantCards.isCardTool(step.name) || step.state !== "done") {
-        return {};
-      }
-      const at = cardsShown;
-      cardsShown += 1;
-      const card = msg.cards?.[at];
-      return card
+    const loreCardOf = (t: number) => {
+      const at = cardByStep.get(t);
+      const card =
+        at !== undefined ? AssistantCards.shown(cards[at], asking) : undefined;
+      return at !== undefined && card
         ? {
             card: {
               loreCard: {
@@ -106,6 +107,27 @@ export const deriveView = (
             } satisfies AssistantCardStepPayload,
           }
         : {};
+    };
+    // The waiting card's input closes the answer, after any closing text.
+    const pushCardInputs = () => {
+      for (const [at, card] of cards.entries()) {
+        if (!AssistantCards.waits(card)) continue;
+        items.push({
+          id: `${msg.id}-card-input-${at}`,
+          role: "tool",
+          content: "",
+          name: "card_show",
+          card: {
+            loreCard: {
+              messageId: msg.id,
+              roomId: msg.roomId,
+              index: at,
+              card,
+              input: true,
+            },
+          } satisfies AssistantCardStepPayload,
+        });
+      }
     };
     const pushToolStep = (
       step: NonNullable<
@@ -131,7 +153,7 @@ export const deriveView = (
         ...(step.previewTruncated ? { previewTruncated: true } : {}),
         ...(step.summary ? { summary: step.summary } : {}),
         ...(step.card ? { card: step.card } : {}),
-        ...loreCardOf(step),
+        ...loreCardOf(t),
         ...(flowing
           ? stepTimes(step)
           : {
@@ -141,10 +163,10 @@ export const deriveView = (
       });
     };
 
-    // A Job session's steps know where they fall in the text: the answer
-    // reads as it was written, text and runs of steps in turn, each new
-    // piece below the last. Without it (a chat's answer, an older job's),
-    // the steps come first and the text after them.
+    // A Job session's and a personal conversation's steps know where they
+    // fall in the text: the answer reads as it was written, text and runs of
+    // steps in turn, each new piece below the last. Without it (an older
+    // answer), the steps come first and the text after them.
     const flowing = tools.length > 0 && tools.every((t) => t.at !== undefined);
     let cursor = 0;
     let piece = 0;
@@ -219,6 +241,7 @@ export const deriveView = (
       // message's id, the one item the message's actions go under.
       items[lastPiece] = { ...items[lastPiece], id: msg.id };
     }
+    if (asking) pushCardInputs();
   }
 
   // The stored copy of the message just sent reaches `messages` by the live

@@ -232,8 +232,10 @@ from outside Lore, drawn marked **not verified by Lore**.
 - `field`, one input: `{ "type": "field", "name": "title", "label": "Title" }`
 - `form`, up to ten fields sent together: `{ "type": "form", "fields": [{ "name": "tag", "label": "Release tag", "required": true }] }`
 
-The question waits above the message box, for the member who asked the bot
-only; the bot's message keeps a line of what it asked. Clicking a button or
+In a room, the question waits above the message box, for the member who asked
+the bot only, and the bot's message keeps a line of what it asked. In the
+floating assistant and in Agents mode, where text and cards read in the order
+the bot wrote them, it waits at the end of the answer. Clicking a button or
 sending the form posts your answer as your next message to the bot (a button
 posts its `posts` text), which then acts with its own tools and your rights.
 A card is answered once, and keeps the answer taken. You can also answer by

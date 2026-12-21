@@ -98,10 +98,16 @@ export const chatMessageResourceSchema = z.object({
             card: traceStepCardSchema.optional(),
             /**
              * Where the step falls in the answer's text, in characters
-             * (a Job session's, so the page draws text and steps in the
-             * order they came). Absent on a chat's and an older answer's.
+             * (a Job session's and a personal conversation's, so the page
+             * draws text and steps in the order they came). Absent on a
+             * room's answer and on an older one.
              */
             at: z.integer().min(0).optional(),
+            /**
+             * The place in `cards` of the card this `card_show` call stored
+             * (#Q5914). Absent on an older answer's.
+             */
+            cardIndex: z.integer().min(0).optional(),
           }),
         )
         .optional(),

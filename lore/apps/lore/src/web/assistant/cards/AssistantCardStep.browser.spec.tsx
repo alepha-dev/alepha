@@ -41,19 +41,21 @@ class StubRoutes {
 
 const payload = (
   card: AssistantCardStepPayload["loreCard"]["card"],
+  input?: boolean,
 ): AssistantCardStepPayload => ({
   loreCard: {
     messageId: "0193f000-0000-7000-8000-000000000002",
     roomId: "0193f000-0000-7000-8000-0000000000aa",
     index: 1,
     card,
+    ...(input ? { input } : {}),
   },
 });
 
 /**
  * A bot's card in the floating assistant and an Agents session (#E249,
- * #Q5879): drawn under its `card_show` step, with its input right under it,
- * answered through the room's endpoint.
+ * #Q5879): drawn under its `card_show` step, its input as an entry of its own
+ * at the end of the answer (#Q5914), answered through the room's endpoint.
  */
 describe("AssistantCardStep (#Q5879)", () => {
   let alepha: Alepha | undefined;
@@ -119,23 +121,26 @@ describe("AssistantCardStep (#Q5879)", () => {
 
   it("answers an input card by click through the room's endpoint", async () => {
     await mount(
-      payload({
-        v: 1,
-        title: "Create the epic?",
-        blocks: [
-          {
-            type: "actions",
-            buttons: [
-              { label: "Create it", posts: "Create the epic" },
-              { label: "Not now", posts: "Not now" },
-            ],
-          },
-        ],
-      }),
+      payload(
+        {
+          v: 1,
+          title: "Create the epic?",
+          blocks: [
+            {
+              type: "actions",
+              buttons: [
+                { label: "Create it", posts: "Create the epic" },
+                { label: "Not now", posts: "Not now" },
+              ],
+            },
+          ],
+        },
+        true,
+      ),
     );
-    expect(screen.getByTestId("card-input-asked").textContent).toContain(
-      "Create the epic?",
-    );
+    // The question once, on the panel that takes the answer (#Q5914).
+    expect(screen.getAllByText(/Create the epic\?/)).toHaveLength(1);
+    expect(screen.queryByTestId("bot-answer-card")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Create it" }));
     await waitFor(() => expect(answers).toHaveLength(1));
     expect(answers[0]).toMatchObject({

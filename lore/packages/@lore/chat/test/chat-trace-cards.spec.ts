@@ -472,6 +472,70 @@ describe("TraceStepCards (#Q5774)", () => {
     expect(parser.toStoredTools(state.tools, true)[0]!.card).toBeDefined();
   });
 
+  it("reads which card each card_show call stored from its result, whatever order they end in (#Q5914)", () => {
+    const shown = (index: number) =>
+      JSON.stringify({ shown: true, index, message: "Card shown." });
+    const { stored } = parse([
+      call("tu_1", "mcp__lore__card_show", { v: 1 }),
+      call("tu_2", "mcp__lore__card_show", { v: 1 }),
+      call("tu_3", "mcp__lore__quest_get", { shortId: 6 }),
+      call("tu_4", "mcp__lore__card_show", { v: 1 }),
+      result("tu_2", [{ type: "text", text: shown(0) }]),
+      result("tu_1", [{ type: "text", text: shown(1) }]),
+      result("tu_3", '{"index":7}'),
+      result("tu_4", "blocks: refused", true),
+    ]);
+    expect(stored.map((step) => step.cardIndex)).toEqual([
+      1,
+      0,
+      undefined,
+      undefined,
+    ]);
+
+    const acp = parse(
+      [
+        {
+          method: "session/update",
+          params: {
+            update: {
+              sessionUpdate: "tool_call",
+              toolCallId: "c1",
+              title: "card_show",
+              status: "completed",
+              rawOutput: { content: [{ type: "text", text: shown(2) }] },
+            },
+          },
+        },
+      ],
+      "copilot",
+    );
+    expect(acp.stored[0]!.cardIndex).toBe(2);
+  });
+
+  it("replaces a half-read last text by the final reply after a restart, and keeps the narration before it (#Q5914)", () => {
+    const parser = Alepha.create().inject(ChatStreamParser);
+    const state: TurnStreamState = {
+      ...emptyState(),
+      keepNarration: true,
+      restored: true,
+      sawStreamDelta: true,
+      text: "Looking.\n\nAll goo",
+      tools: [{ id: "tu_1", name: "quest_get", state: "done", at: 8 }],
+    };
+    parser.parseTurnLines(
+      "claude",
+      toEntries([
+        {
+          type: "assistant",
+          message: { content: [{ type: "text", text: "All good here." }] },
+        },
+        { type: "result", subtype: "success", result: "All good here." },
+      ]),
+      state,
+    );
+    expect(state.text).toBe("Looking.\n\nAll good here.");
+  });
+
   it("gives no card to an ACP harness's steps", () => {
     const parser = Alepha.create().inject(ChatStreamParser);
     const state = emptyState();

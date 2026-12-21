@@ -42,6 +42,7 @@ import {
   type TurnStreamState,
   type TurnToolStep,
 } from "./ChatStreamParser.ts";
+import { CredentialMask } from "./CredentialMask.ts";
 
 export type { TurnStreamState, TurnToolStep };
 
@@ -845,10 +846,13 @@ export class ChatHostSessions {
       assistantFallback: "",
       sawStreamDelta: false,
       needsParagraphBreak: Boolean(answer.body?.trim()),
+      ...(room.personalOf ? { keepNarration: true } : {}),
       tools: (answer.agentRun?.tools ?? []).map((tool, index) => ({
         id: `restored-${index}`,
         name: stripMcpLorePrefix(tool.name),
         state: tool.state,
+        ...(tool.at !== undefined ? { at: tool.at } : {}),
+        ...(tool.cardIndex !== undefined ? { cardIndex: tool.cardIndex } : {}),
         ...(tool.summary ? { summary: tool.summary } : {}),
         ...(tool.card ? { card: tool.card as TraceStepCard } : {}),
       })),
@@ -861,6 +865,9 @@ export class ChatHostSessions {
       ...(answer.agentRun?.jobId ? { jobId: answer.agentRun.jobId } : {}),
       ...(answer.agentRun?.tools?.length
         ? { tools: answer.agentRun.tools }
+        : {}),
+      ...(room.personalOf && answer.body?.trim()
+        ? { resumedAt: answer.body.trimEnd().length }
         : {}),
     };
     const resumedAnswer = await this.messages.updateById(answer.id, {
@@ -1294,7 +1301,7 @@ export class ChatHostSessions {
     if (!room) return;
 
     const agentName = await this.agentNameOf(session);
-    const state = this.turnStateOf(answer);
+    const state = this.turnStateOf(answer, room);
     // Read after the log: a credential in it was kept before the tool
     // answered the bot (#Q5896).
     const mask = await this.credentials.maskOf(room.id);
@@ -1304,10 +1311,13 @@ export class ChatHostSessions {
       lineEntries.map((it) => ({ ...it, line: mask.text(it.line) })),
       state,
     );
-    // The streamed deltas cut a value across lines.
-    state.text = mask.text(state.text);
+    this.hideCredentials(state, mask);
     const nextOffset = session.logOffset + parsed.consumedBytes;
-    const storedTools = this.storedToolsOf(state);
+    const { body, tools: storedTools } = this.storedTurnOf(
+      room,
+      state,
+      state.text,
+    );
 
     if (parsed.finished) {
       this.turns.delete(answer.id);
@@ -1341,7 +1351,7 @@ export class ChatHostSessions {
         // persist Turn 1's output, advance logOffset, and immediately dispatch
         // the queued decision note as Turn 2 on the same answer.
         const stored = await this.messages.updateById(answer.id, {
-          body: state.text,
+          body,
           agentRun: {
             status: "running",
             mentionerId: session.userId,
@@ -1367,7 +1377,7 @@ export class ChatHostSessions {
         return;
       } else if (latestAnswer.agentRun?.status === "paused") {
         const stored = await this.messages.updateById(answer.id, {
-          body: state.text,
+          body,
           agentRun: {
             ...latestAnswer.agentRun,
             jobId,
@@ -1393,7 +1403,7 @@ export class ChatHostSessions {
         );
       } else {
         const stored = await this.messages.updateById(answer.id, {
-          body: state.text,
+          body,
           agentRun: {
             ...(latestAnswer.agentRun ?? {
               status: "done",
@@ -1451,8 +1461,9 @@ export class ChatHostSessions {
         answer;
       const isPaused = latestAnswer.agentRun?.status === "paused";
       const startedAt = latestAnswer.agentRun?.startedAt ?? state.startedAt;
+      const live = this.storedTurnOf(room, state, this.cutTextOf(state));
       const stored = await this.messages.updateById(answer.id, {
-        body: mask.partial(state.text),
+        body: live.body,
         agentRun: {
           ...(latestAnswer.agentRun ?? {
             status: "running",
@@ -1462,7 +1473,7 @@ export class ChatHostSessions {
           mentionerId: session.userId,
           jobId,
           ...(startedAt ? { startedAt } : {}),
-          ...(storedTools.length ? { tools: storedTools } : {}),
+          ...(live.tools.length ? { tools: live.tools } : {}),
         },
       });
       await this.publish(room, stored, "message.updated");
@@ -1470,12 +1481,62 @@ export class ChatHostSessions {
   }
 
   /**
-   * A turn's steps as they are stored, no credential in them: a step's
-   * input may have been parsed before a tool answered the same value.
+   * A turn as its answer stores it: `text` (the turn's, or what
+   * {@link cutTextOf} shows of it) with no blank space around it, as the
+   * column trims it, and the steps with no credential in them, since a
+   * step's input may have been parsed before a tool answered the same value.
+   * A personal conversation reads in the order it was written (#Q5914), so
+   * its steps keep their place in that body; a room draws its answer as the
+   * final reply, its steps folded.
    */
-  protected storedToolsOf(state: TurnStreamState) {
-    const tools = this.streamParser.toStoredTools(state.tools);
-    return state.mask?.value(tools) ?? tools;
+  protected storedTurnOf(
+    room: ChatRoom,
+    state: TurnStreamState,
+    text: string,
+  ): {
+    body: string;
+    tools: NonNullable<NonNullable<ChatMessage["agentRun"]>["tools"]>;
+  } {
+    const parsed = this.streamParser.toStoredTools(
+      state.tools,
+      false,
+      room.personalOf ? 0 : undefined,
+    );
+    const tools = state.mask?.value(parsed) ?? parsed;
+    const body = text.trim();
+    const shift = text.length - text.trimStart().length;
+    // Where a credential begun at the end of a cut text was hidden: a step
+    // past it comes after the marker, never inside.
+    const hiddenFrom =
+      text === state.text
+        ? text.length
+        : text.length - CredentialMask.HIDDEN.length;
+    return {
+      body,
+      tools: tools.map((tool) => {
+        if (tool.at === undefined) return tool;
+        const at = tool.at > hiddenFrom ? body.length : tool.at - shift;
+        return { ...tool, at: Math.min(Math.max(0, at), body.length) };
+      }),
+    };
+  }
+
+  /**
+   * Hides the credentials the streamed deltas cut across lines in the turn's
+   * text, and moves each step's place by what that took before it.
+   */
+  protected hideCredentials(
+    state: TurnStreamState,
+    mask: CredentialMask,
+  ): void {
+    const text = mask.text(state.text);
+    if (text === state.text) return;
+    for (const tool of state.tools) {
+      if (tool.at !== undefined) {
+        tool.at = mask.text(state.text.slice(0, tool.at)).length;
+      }
+    }
+    state.text = text;
   }
 
   /**
@@ -1486,17 +1547,36 @@ export class ChatHostSessions {
     return state.mask?.partial(state.text) ?? state.text;
   }
 
-  protected turnStateOf(answer: ChatMessage): TurnStreamState {
+  protected turnStateOf(answer: ChatMessage, room: ChatRoom): TurnStreamState {
     let state = this.turns.get(answer.id);
     if (!state) {
+      const text = answer.body ?? "";
+      const stored = answer.agentRun?.tools ?? [];
+      // Read back in the middle of a turn whose narration is kept (another
+      // replica, a restart): its text came as deltas, so the whole message
+      // that repeats them is not appended after them.
+      const restored =
+        !!room.personalOf && (text.trim().length > 0 || stored.length > 0);
+      // Text written before the member's decision ends a paragraph.
+      const resumedAt = answer.agentRun?.resumedAt;
+      const written = text.trimEnd().length;
       state = {
-        text: answer.body ?? "",
-        baseText: "",
+        text,
+        baseText: restored && resumedAt ? text.slice(0, resumedAt) : "",
         assistantFallback: "",
-        sawStreamDelta: false,
+        sawStreamDelta: restored,
+        ...(room.personalOf ? { keepNarration: true } : {}),
+        ...(restored
+          ? {
+              restored: true,
+              needsParagraphBreak:
+                written > 0 &&
+                (stored.at(-1)?.at === written || resumedAt === written),
+            }
+          : {}),
         startedAt: answer.agentRun?.startedAt,
         finishedAt: answer.agentRun?.finishedAt,
-        tools: (answer.agentRun?.tools ?? []).map((tool, index) => ({
+        tools: stored.map((tool, index) => ({
           id: tool.id ?? `restored-${index}`,
           name: stripMcpLorePrefix(tool.name),
           state: tool.state,
@@ -1515,6 +1595,10 @@ export class ChatHostSessions {
           ...(tool.preview !== undefined ? { preview: tool.preview } : {}),
           ...(tool.previewTruncated ? { previewTruncated: true } : {}),
           ...(tool.card ? { card: tool.card as TraceStepCard } : {}),
+          ...(tool.at !== undefined ? { at: tool.at } : {}),
+          ...(tool.cardIndex !== undefined
+            ? { cardIndex: tool.cardIndex }
+            : {}),
         })),
         lastTextFlushedAt: 0,
       };
@@ -1956,14 +2040,12 @@ export class ChatHostSessions {
         ) {
           return;
         }
-        const tools = state
-          ? this.storedToolsOf(state)
-          : answer.agentRun?.tools;
-        const body = (
-          (state && this.cutTextOf(state)) ??
-          answer.body ??
-          ""
-        ).trim();
+        const { body, tools } = state
+          ? this.storedTurnOf(room, state, this.cutTextOf(state))
+          : {
+              body: (answer.body ?? "").trim(),
+              tools: answer.agentRun?.tools,
+            };
         const stored = await this.messages.updateById(answer.id, {
           body,
           agentRun: {
@@ -1997,10 +2079,18 @@ export class ChatHostSessions {
   ): Promise<ChatMessage> {
     const state = this.turns.get(answer.id);
     this.turns.delete(answer.id);
-    const resolvedTools =
-      tools ?? (state ? this.storedToolsOf(state) : answer.agentRun?.tools);
+    const cut = state && this.storedTurnOf(room, state, this.cutTextOf(state));
     const line = `${agentName} could not finish: ${reason}`;
-    const existing = (state && this.cutTextOf(state)) ?? answer.body ?? "";
+    const existing = cut?.body ?? answer.body ?? "";
+    // The body may be the last one flushed, behind the steps: none falls
+    // inside the note.
+    const written = existing.trim() ? existing.trimEnd().length : 0;
+    const resolvedTools = (tools ?? cut?.tools ?? answer.agentRun?.tools)?.map(
+      (tool) =>
+        tool.at === undefined
+          ? tool
+          : { ...tool, at: Math.min(tool.at, written) },
+    );
     const body = existing.trim()
       ? `${existing.trimEnd()}\n\n_${line}_`
       : `_${line}_`;
