@@ -81,7 +81,8 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
         if (!project) return undefined;
         return api.listProjectJobs({
           params: { projectId: project.id },
-          query: { limit: 200 },
+          // Brief (#Q5889): the table draws neither the prompt nor the reply.
+          query: { limit: 200, brief: true },
         });
       },
     },

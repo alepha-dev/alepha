@@ -128,7 +128,8 @@ const ProjectSettingsPromptsPage = () => {
       handler: () =>
         jobsApi.listProjectJobs({
           params: { projectId: projectId as number },
-          query: { limit: 200 },
+          // Brief (#Q5889): the table draws neither the prompt nor the reply.
+          query: { limit: 200, brief: true },
         }),
       onError: () => {},
     },

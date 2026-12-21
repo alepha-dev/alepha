@@ -21,6 +21,7 @@ import type { HostJobUsual } from "../schemas/hostJobUsualSchema.ts";
 import {
   HOST_JOB_CHANGED,
   type HostJobKind,
+  type HostJobStatus,
 } from "../schemas/hostJobValues.ts";
 import { AgentJobSteps, type AgentJobStepsJob } from "./AgentJobSteps.ts";
 import { BestEffort } from "./BestEffort.ts";
@@ -177,7 +178,11 @@ export class HostJobStateService {
     limit = 100,
     kind?: HostJobKind,
     endedSince?: string,
-    options?: { excludeChat?: boolean; machineId?: string },
+    options?: {
+      excludeChat?: boolean;
+      machineId?: string;
+      status?: HostJobStatus;
+    },
   ): Promise<HostJob[]> {
     const excludeChat = options?.excludeChat === true;
     const conditions: PgQueryWhere<typeof hostJobs.schema>[] = [
@@ -188,6 +193,9 @@ export class HostJobStateService {
     }
     if (kind) {
       conditions.push({ kind: { eq: kind } });
+    }
+    if (options?.status) {
+      conditions.push({ status: { eq: options.status } });
     }
     if (endedSince) {
       conditions.push({

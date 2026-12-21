@@ -39,7 +39,7 @@ export class JobTools {
   job_list = $tool({
     title: "List host jobs",
     description:
-      "The project's host jobs, newest first: agent jobs (an agent CLI on an Agent host) and capability checks, each with its status (queued, running, succeeded, failed, cancelled, timed_out), its host, who started it and what it is about. Readable by members whose rank grants host:read.",
+      "The project's host jobs, newest first: agent jobs (an agent CLI on an Agent host) and capability checks, each with its status (queued, running, succeeded, failed, cancelled, timed_out), its host, who started it and what it is about. Neither the prompt nor the agent's reply is listed: job_get reads one job whole. Readable by members whose rank grants host:read.",
     annotations: { readOnlyHint: true },
     schema: { params: jobListParamsSchema, result: jobListResultSchema },
     handler: async ({ params }) => {
@@ -47,17 +47,19 @@ export class JobTools {
         params.project,
         params.project_name,
       );
+      // The brief list, filtered on status in the query (#Q5889): the
+      // whole rows carried every prompt and reply, up to 128 KB each, and a
+      // status filter read 500 of them to keep a few.
       const { items, frozenAt } = await this.jobs.listProjectJobs({
         params: { projectId },
-        query: { limit: params.status ? 500 : (params.limit ?? 50) },
+        query: {
+          limit: params.limit ?? 50,
+          brief: true,
+          ...(params.status ? { status: params.status } : {}),
+        },
       });
-      const kept = params.status
-        ? items.filter((item) => item.status === params.status)
-        : items;
       return {
-        jobs: kept
-          .slice(0, params.limit ?? 50)
-          .map(({ input: _input, ...rest }) => rest),
+        jobs: items.map(({ input: _input, result: _result, ...rest }) => rest),
         ...(frozenAt ? { frozenAt } : {}),
       };
     },

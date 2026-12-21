@@ -22,7 +22,8 @@ export const jobListParamsSchema = projectParamsSchema.extend({
 });
 
 export const jobListResultSchema = z.object({
-  jobs: z.array(hostJobResourceSchema.omit({ input: true })),
+  // Neither the prompt nor the reply (#Q5889): job_get reads them.
+  jobs: z.array(hostJobResourceSchema.omit({ input: true, result: true })),
   frozenAt: z
     .string()
     .optional()
