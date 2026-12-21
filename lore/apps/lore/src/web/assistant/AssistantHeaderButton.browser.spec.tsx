@@ -112,7 +112,9 @@ describe("AssistantHeaderButton (#Q5580)", () => {
 
     const button = await screen.findByTestId("assistant-button");
     expect(button.getAttribute("data-activity")).toBe("running");
-    expect(screen.getByTestId("assistant-button-ring")).toBeTruthy();
+    // No spinning ring (#Q5819): the rail's Agents dot says it runs.
+    expect(screen.queryByTestId("assistant-button-ring")).toBeNull();
+    expect(screen.queryByTestId("assistant-button-dot")).toBeNull();
 
     fireEvent.click(button);
     expect(a.store.get(assistantOpenAtom)).toBe(true);

@@ -38,6 +38,10 @@ const ACTIVITY_LABEL = {
  * page with no project (#Q4793). Inside a project it is OFF, with a tooltip
  * saying why, for a reader who may not chat (#Q4783).
  *
+ * A running agent draws nothing here (#Q5819): the Agents mode's dot in the
+ * project rail says it already. Only what asks for something does: an
+ * unread answer, a question waiting.
+ *
  * On Project and Chat pages it toggles the floating card. On an Agents route
  * it floats the current conversation and returns to the last Project page
  * (falling back to the dashboard), suppressing the unread dot while the
@@ -144,25 +148,6 @@ const AssistantHeaderButton = () => {
           >
             <span className="relative grid size-4 place-items-center">
               <BotMessageSquare className="size-4" />
-              {shown === "running" && (
-                <svg
-                  className="text-primary pointer-events-none absolute -inset-1.5 size-7 motion-safe:animate-spin"
-                  viewBox="0 0 36 36"
-                  aria-hidden="true"
-                  data-testid="assistant-button-ring"
-                >
-                  <circle
-                    cx="18"
-                    cy="18"
-                    r="16"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeDasharray="28 100"
-                  />
-                </svg>
-              )}
             </span>
             {(shown === "unread" || shown === "waiting") && (
               <span

@@ -309,12 +309,12 @@ test.describe("the assistant", () => {
     await composer.press("Enter");
 
     // Closed mid-turn: the card fades away, no pill is left, and the
-    // header's button turns its ring while Lore answers.
+    // header's button knows Lore answers, drawing no ring (#Q5819).
     await header.getByRole("button", { name: "Close" }).click();
     await expect(card).toHaveCount(0);
     await expect(page.getByTestId("ai-chat-launcher")).toHaveCount(0);
     await expect(button).toHaveAttribute("data-activity", "running");
-    await expect(page.getByTestId("assistant-button-ring")).toBeVisible();
+    await expect(page.getByTestId("assistant-button-ring")).toHaveCount(0);
 
     // The answer lands while closed: a dot says it waits to be read.
     release();
