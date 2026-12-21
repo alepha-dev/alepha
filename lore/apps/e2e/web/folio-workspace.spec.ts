@@ -160,7 +160,7 @@ test.describe("Folio workspace", () => {
   test("02 — inspector Outline lists the folio's headings", async () => {
     await page.goto(folioUrl);
     await inspector()
-      .getByRole("tab", { name: /outline|plan/i })
+      .getByRole("radio", { name: /outline|plan/i })
       .click();
 
     await expect(
@@ -178,7 +178,7 @@ test.describe("Folio workspace", () => {
   test("03 — inspector History lists a revision", async () => {
     await page.goto(folioUrl);
     await inspector()
-      .getByRole("tab", { name: /history|historique/i })
+      .getByRole("radio", { name: /history|historique/i })
       .click();
 
     // Test 01 saved once on top of the create, so there is at least one
@@ -198,7 +198,7 @@ test.describe("Folio workspace", () => {
 
     await page.goto(folioUrl);
     await inspector()
-      .getByRole("tab", { name: /links|liens/i })
+      .getByRole("radio", { name: /links|liens/i })
       .click();
 
     // Scoped to the inspector on purpose: the tree pane lists every folio
@@ -1348,7 +1348,7 @@ test.describe("Folio workspace", () => {
     });
 
     // The inspector's fourth tab owns attachments now.
-    await page.getByRole("tab", { name: /^files$/i }).click();
+    await page.getByRole("radio", { name: /^files$/i }).click();
     // Empty, the tab is one drop zone that is also the picker.
     await expect(page.getByText(/drop files here/i)).toBeVisible();
 
@@ -1793,15 +1793,15 @@ test.describe("Folio workspace", () => {
     await expect(kept).toHaveCount(1);
 
     const historyTab = () =>
-      inspector().getByRole("tab", { name: /history|historique/i });
+      inspector().getByRole("radio", { name: /history|historique/i });
     await historyTab().click();
-    await expect(historyTab()).toHaveAttribute("aria-selected", "true");
+    await expect(historyTab()).toHaveAttribute("aria-checked", "true");
 
     // Folio to folio: the page remounts, the tab does not reset to Outline.
     await tree.getByText(keepB, { exact: true }).click();
     await page.waitForURL(urlOf(urlB), { timeout: 15_000 });
     await expect(inspector()).toBeVisible({ timeout: 15_000 });
-    await expect(historyTab()).toHaveAttribute("aria-selected", "true");
+    await expect(historyTab()).toHaveAttribute("aria-checked", "true");
     await expect(kept).toHaveCount(1);
 
     // Focus mode survives the way back.

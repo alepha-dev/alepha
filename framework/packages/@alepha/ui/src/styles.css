@@ -1014,6 +1014,31 @@
   }
 }
 
+/* ── Inspector pane switch (PaneTabsPanel): the sidebar body's slide ───── */
+[data-slot="pane-tabs-panel"][data-pane-transition="forward"] {
+  animation: alepha-sidebar-slide-in-end 180ms cubic-bezier(0.22, 1, 0.36, 1)
+    both;
+}
+
+[data-slot="pane-tabs-panel"][data-pane-transition="backward"] {
+  animation: alepha-sidebar-slide-in-start 180ms cubic-bezier(0.22, 1, 0.36, 1)
+    both;
+}
+
+[dir="rtl"] [data-slot="pane-tabs-panel"][data-pane-transition="forward"] {
+  animation-name: alepha-sidebar-slide-in-start;
+}
+
+[dir="rtl"] [data-slot="pane-tabs-panel"][data-pane-transition="backward"] {
+  animation-name: alepha-sidebar-slide-in-end;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="pane-tabs-panel"][data-pane-transition] {
+    animation: none;
+  }
+}
+
 [data-slot="sidebar-nav-tile"][data-tone="primary"] {
   --tile-tone: var(--nav-tone-primary);
 }

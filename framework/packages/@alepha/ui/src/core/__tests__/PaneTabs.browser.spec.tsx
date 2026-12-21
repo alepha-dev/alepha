@@ -1,9 +1,10 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { expectAccessible } from "alepha/testing/react";
+import { expectAccessible, setupJsdomMocks } from "alepha/testing/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { type PaneTab, PaneTabs } from "../PaneTabs.tsx";
+import { PaneTabsPanel } from "../PaneTabsPanel.tsx";
 
 const TABS: PaneTab[] = [
   { id: "outline", label: "Outline" },
@@ -14,22 +15,32 @@ const TABS: PaneTab[] = [
 const Harness = (props: { initial?: string; trailing?: React.ReactNode }) => {
   const [value, setValue] = useState(props.initial ?? "outline");
   return (
-    <PaneTabs
-      aria-label="Inspector"
-      tabs={TABS}
-      value={value}
-      onChange={setValue}
-      trailing={props.trailing}
-    />
+    <>
+      <PaneTabs
+        aria-label="Inspector"
+        tabs={TABS}
+        value={value}
+        onChange={setValue}
+        trailing={props.trailing}
+      />
+      <PaneTabsPanel tabs={TABS} value={value} data-testid="panel">
+        <p>{value}</p>
+      </PaneTabsPanel>
+    </>
   );
 };
 
 describe("PaneTabs", () => {
+  beforeAll(() => {
+    // The Segmented control measures itself.
+    setupJsdomMocks();
+  });
+
   afterEach(() => {
     cleanup();
   });
 
-  it("renders a 44px tab row with 9px start inset, active pill state, and trailing slot", async () => {
+  it("renders a 44px row holding a small neutral Segmented control and the trailing slot", async () => {
     render(
       <Harness
         trailing={
@@ -44,87 +55,54 @@ describe("PaneTabs", () => {
       '[data-slot="pane-tabs"]',
     ) as HTMLElement;
     expect(container.className).toContain("h-11");
-    expect(container.className).toContain("ps-2.25");
-    expect(container.className).toContain("pe-2");
+    expect(container.className).toContain("px-2");
 
-    const tablist = screen.getByRole("tablist", { name: "Inspector" });
-    expect(tablist).toBeTruthy();
+    const group = screen.getByRole("radiogroup", { name: "Inspector" });
+    expect(group.getAttribute("data-slot")).toBe("segmented");
+    expect(group.getAttribute("data-tone")).toBe("neutral");
+    expect(group.className).toContain("h-7");
 
-    const tabs = screen.getAllByRole("tab");
-    expect(tabs).toHaveLength(3);
-    expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
-    expect(tabs[0]?.className).toContain("bg-hover");
-    expect(tabs[0]?.className).toContain("text-foreground");
-    expect(tabs[1]?.getAttribute("aria-selected")).toBe("false");
-    expect(tabs[1]?.className).toContain("text-muted-foreground");
+    const segments = screen.getAllByRole("radio");
+    expect(segments).toHaveLength(3);
+    expect(segments[0]?.getAttribute("aria-checked")).toBe("true");
+    expect(segments[1]?.getAttribute("aria-checked")).toBe("false");
 
     const collapseBtn = screen.getByTestId("collapse-btn");
     expect(container.contains(collapseBtn)).toBe(true);
-    expect(tablist.contains(collapseBtn)).toBe(false);
+    expect(group.contains(collapseBtn)).toBe(false);
 
     await expectAccessible();
   });
 
-  it("switches tabs on click", () => {
+  it("switches panes on click and with the arrow keys", () => {
     render(<Harness />);
 
-    fireEvent.click(screen.getByRole("tab", { name: "Links" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Links" }));
     expect(
-      screen.getByRole("tab", { name: "Links" }).getAttribute("aria-selected"),
+      screen.getByRole("radio", { name: "Links" }).getAttribute("aria-checked"),
     ).toBe("true");
+    expect(screen.getByTestId("panel").textContent).toBe("links");
+
+    fireEvent.keyDown(screen.getByRole("radio", { name: "Links" }), {
+      key: "Home",
+    });
     expect(
       screen
-        .getByRole("tab", { name: "Outline" })
-        .getAttribute("aria-selected"),
-    ).toBe("false");
+        .getByRole("radio", { name: "Outline" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
   });
 
-  it("supports arrow-key, Home, and End navigation with roving tabIndex", () => {
-    render(<Harness />);
+  it("slides the panel in the direction of the pane picked, never on first render", () => {
+    render(<Harness initial="history" />);
+    const panel = () => screen.getByTestId("panel");
+    expect(panel().getAttribute("data-slot")).toBe("pane-tabs-panel");
+    expect(panel().hasAttribute("data-pane-transition")).toBe(false);
 
-    const tabs = () => screen.getAllByRole("tab");
-    expect(tabs().map((t) => t.getAttribute("tabindex"))).toEqual([
-      "0",
-      "-1",
-      "-1",
-    ]);
+    fireEvent.click(screen.getByRole("radio", { name: "Links" }));
+    expect(panel().getAttribute("data-pane-transition")).toBe("forward");
 
-    fireEvent.keyDown(tabs()[0]!, { key: "ArrowRight" });
-    expect(tabs()[1]?.getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement).toBe(tabs()[1]);
-    expect(tabs().map((t) => t.getAttribute("tabindex"))).toEqual([
-      "-1",
-      "0",
-      "-1",
-    ]);
-
-    fireEvent.keyDown(tabs()[1]!, { key: "End" });
-    expect(tabs()[2]?.getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement).toBe(tabs()[2]);
-
-    fireEvent.keyDown(tabs()[2]!, { key: "ArrowRight" });
-    expect(tabs()[0]?.getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement).toBe(tabs()[0]);
-
-    fireEvent.keyDown(tabs()[0]!, { key: "ArrowLeft" });
-    expect(tabs()[2]?.getAttribute("aria-selected")).toBe("true");
-
-    fireEvent.keyDown(tabs()[2]!, { key: "Home" });
-    expect(tabs()[0]?.getAttribute("aria-selected")).toBe("true");
-  });
-
-  it("reverses arrow keys in RTL containers", () => {
-    render(
-      <div dir="rtl">
-        <Harness />
-      </div>,
-    );
-
-    const tabs = () => screen.getAllByRole("tab");
-    fireEvent.keyDown(tabs()[0]!, { key: "ArrowLeft" });
-    expect(tabs()[1]?.getAttribute("aria-selected")).toBe("true");
-
-    fireEvent.keyDown(tabs()[1]!, { key: "ArrowRight" });
-    expect(tabs()[0]?.getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByRole("radio", { name: "Outline" }));
+    expect(panel().getAttribute("data-pane-transition")).toBe("backward");
   });
 });

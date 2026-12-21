@@ -190,14 +190,14 @@ describe("Chat inspector Files and Links tabs (#Q5602)", () => {
     );
 
     // Members is active by default; neither Files nor Links has fetched yet.
-    expect(view.getByRole("tab", { name: "Members" })).toBeTruthy();
-    expect(view.getByRole("tab", { name: "Files" })).toBeTruthy();
-    expect(view.getByRole("tab", { name: "Links" })).toBeTruthy();
+    expect(view.getByRole("radio", { name: "Members" })).toBeTruthy();
+    expect(view.getByRole("radio", { name: "Files" })).toBeTruthy();
+    expect(view.getByRole("radio", { name: "Links" })).toBeTruthy();
     expect(fileCalls).toEqual([]);
     expect(linkCalls).toEqual([]);
 
     // Switch to Files tab: fetches page 1 lazily.
-    fireEvent.click(view.getByRole("tab", { name: "Files" }));
+    fireEvent.click(view.getByRole("radio", { name: "Files" }));
     const fileBtn = await view.findByTestId(`chat-room-file-jump-${FILE_1.id}`);
     expect(fileCalls).toEqual([0]);
     expect(linkCalls).toEqual([]);
@@ -217,7 +217,7 @@ describe("Chat inspector Files and Links tabs (#Q5602)", () => {
     expect(fileCalls).toEqual([0, 1]);
 
     // Switch to Links tab: fetches page 1 lazily.
-    fireEvent.click(view.getByRole("tab", { name: "Links" }));
+    fireEvent.click(view.getByRole("radio", { name: "Links" }));
     const linkRow = await view.findByTestId("chat-room-link-Q42");
     expect(linkCalls).toEqual([0]);
     expect(linkRow.textContent).toContain("Ship inspector tabs");

@@ -3,6 +3,7 @@ import {
   Button,
   cn,
   PaneTabs,
+  PaneTabsPanel,
   textLinkUnderlineClassName,
   Tooltip,
   TooltipContent,
@@ -194,7 +195,8 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
   return (
     <div
       data-testid="assistant-harness-inspector"
-      className="flex h-full min-h-0 flex-col text-[13px]"
+      // Clips the panes' horizontal slide; the pane body scrolls itself.
+      className="flex h-full min-h-0 flex-col overflow-hidden text-[13px]"
     >
       <PaneTabs
         aria-label="Session inspector"
@@ -230,7 +232,11 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
         }
       />
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-3.5">
+      <PaneTabsPanel
+        tabs={INSPECTOR_PANES}
+        value={tab}
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-3.5"
+      >
         {tab === "touched" && (
           <div
             data-testid="inspector-panel-touched"
@@ -724,7 +730,7 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
             )}
           </div>
         )}
-      </div>
+      </PaneTabsPanel>
     </div>
   );
 };
@@ -732,6 +738,13 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
 export default AssistantHarnessInspector;
 
 type InspectorTab = "touched" | "workspace" | "session";
+
+/** The panes in the order their segments are drawn: the slide's direction. */
+const INSPECTOR_PANES: readonly InspectorTab[] = [
+  "touched",
+  "workspace",
+  "session",
+];
 
 const referenceHref = (
   projectSlug: string,

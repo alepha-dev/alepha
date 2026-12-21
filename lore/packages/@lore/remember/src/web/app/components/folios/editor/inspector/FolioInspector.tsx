@@ -1,4 +1,4 @@
-import { Button, PaneTabs } from "@alepha/ui";
+import { Button, PaneTabs, PaneTabsPanel } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 import { PanelRightClose } from "lucide-react";
 import type { ReactElement } from "react";
@@ -136,7 +136,11 @@ const FolioInspector = (props: FolioInspectorProps): ReactElement => {
         is gone, and History takes an `active` flag so a folio open no
         longer pays for a revision list nobody is looking at.
       */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <PaneTabsPanel
+        tabs={tabs.map((t) => t.id)}
+        value={tab}
+        className="min-h-0 flex-1 overflow-y-auto"
+      >
         <div className={tab === "outline" ? undefined : "hidden"}>
           <FolioOutlineTab
             content={props.content}
@@ -168,7 +172,7 @@ const FolioInspector = (props: FolioInspectorProps): ReactElement => {
             onRenamed={props.onAttachmentRenamed}
           />
         </div>
-      </div>
+      </PaneTabsPanel>
 
       {props.folio && (
         <FolioPinnedBudget folio={props.folio} content={props.content} />

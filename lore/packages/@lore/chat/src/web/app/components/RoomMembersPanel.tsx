@@ -1,4 +1,4 @@
-import { Button, PaneTabs, UserAvatar } from "@alepha/ui";
+import { Button, PaneTabs, PaneTabsPanel, UserAvatar } from "@alepha/ui";
 import {
   displayName,
   type InspectorReference,
@@ -62,6 +62,9 @@ export interface RoomMembersPanelProps {
   onBackReference?: () => void;
   onOpenReference?: (href: string) => boolean;
 }
+
+/** The panes in the order their segments are drawn: the slide's direction. */
+const ROOM_PANES = ["members", "files", "links"] as const;
 
 /**
  * The right column of the Chat page (#E161, #Q3955): who is in the room,
@@ -160,7 +163,11 @@ const RoomMembersPanel = (props: RoomMembersPanelProps) => {
             }
           />
 
-          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-3.5">
+          <PaneTabsPanel
+            tabs={ROOM_PANES}
+            value={activeTab}
+            className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-3.5"
+          >
             {activeTab === "files" ? (
               <RoomFilesTab
                 projectId={projectId}
@@ -325,7 +332,7 @@ const RoomMembersPanel = (props: RoomMembersPanelProps) => {
                 )}
               </>
             )}
-          </div>
+          </PaneTabsPanel>
         </>
       )}
     </aside>

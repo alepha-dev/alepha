@@ -11,7 +11,8 @@ import { Alepha } from "alepha";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { setupJsdomMocks } from "alepha/testing/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import AssistantHarnessInspector from "./AssistantHarnessInspector.tsx";
 import {
@@ -20,6 +21,11 @@ import {
 } from "./assistantInspectorChoice.ts";
 
 describe("AssistantHarnessInspector (#Q5421)", () => {
+  beforeAll(() => {
+    // The pane switch is a Segmented control, which measures itself.
+    setupJsdomMocks();
+  });
+
   afterEach(() => {
     cleanup();
     window.localStorage.clear();
@@ -328,7 +334,7 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
 
     // Workspace tab
-    fireEvent.click(screen.getByRole("tab", { name: "Workspace" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Workspace" }));
     expect(screen.getByTestId("inspector-workspace-name").textContent).toBe(
       "chat-abc",
     );
@@ -340,7 +346,7 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
     );
 
     // Session tab: host-login account, no contextWindow -> no meter, no jobId -> no link
-    fireEvent.click(screen.getByRole("tab", { name: "Session" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Session" }));
     expect(screen.getByTestId("inspector-session-account").textContent).toBe(
       "signed in on the host",
     );
@@ -437,7 +443,7 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
     });
     fireEvent.blur(collapseBtn);
 
-    fireEvent.click(screen.getByRole("tab", { name: "Session" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Session" }));
     const restartBtn = screen.getByTestId(
       "inspector-restart-warm",
     ) as HTMLButtonElement;
@@ -497,7 +503,7 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
       </AlephaContext.Provider>,
     );
 
-    fireEvent.click(screen.getByRole("tab", { name: "Workspace" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Workspace" }));
     const link = (name: string) => screen.getByText(name).closest("a")!;
 
     // A file the lightbox cannot show keeps its default: the browser opens

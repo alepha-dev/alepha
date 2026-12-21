@@ -387,6 +387,7 @@ export {
 } from "./PageOutline.tsx";
 export { PaneRail, type PaneRailProps } from "./PaneRail.tsx";
 export { PaneTabs, type PaneTab, type PaneTabsProps } from "./PaneTabs.tsx";
+export { PaneTabsPanel, type PaneTabsPanelProps } from "./PaneTabsPanel.tsx";
 export {
   Popover,
   type PopoverMobileMode,

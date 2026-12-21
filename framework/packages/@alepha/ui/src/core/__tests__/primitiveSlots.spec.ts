@@ -223,7 +223,8 @@ describe("primitive data-slots", () => {
       "pagination-link",
     ],
     "core/PaneResizer.tsx": ["pane-resizer"],
-    "core/PaneTabs.tsx": ["pane-tab", "pane-tabs"],
+    "core/PaneTabs.tsx": ["pane-tabs"],
+    "core/PaneTabsPanel.tsx": ["pane-tabs-panel"],
     "core/Popover.tsx": [
       "popover",
       "popover-arrow",
