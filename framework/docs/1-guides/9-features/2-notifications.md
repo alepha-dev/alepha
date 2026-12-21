@@ -838,6 +838,26 @@ The hourly purge covers expiry, and only ever removes messages that have been
 **read**. An unread message is kept at any age: it waited for you, which is
 the feature.
 
+### The unread count on the tab
+
+`ButtonInbox` from `@alepha/ui/shell` also shows its unread count on the
+browser tab: the title reads `(3) Acme` and the favicon carries a dot, both
+cleared when the count drops to zero (see
+[Unread count on the tab](/docs/guides-frontend-routing#unread-count-on-the-tab)).
+`tabBadge` customises it (`{ faviconMode: "count" }`) or turns it off
+(`false`).
+
+A page without the bell shows no badge. To cover every page, mount
+`<InboxTabBadge />` once at the root, next to whatever keeps the count fresh,
+and pass `tabBadge={false}` to the bells, so there is a single owner:
+
+```tsx
+import { ButtonInbox, InboxTabBadge } from "@alepha/ui/shell";
+
+<InboxTabBadge />;
+<ButtonInbox tabBadge={false} />;
+```
+
 ### A sound, once across tabs
 
 `NotificationChime` from `@alepha/ui/shell` plays a short two-tone chime,

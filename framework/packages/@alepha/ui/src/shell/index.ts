@@ -64,6 +64,8 @@ export {
   type DetailTab,
 } from "./DetailLayout.tsx";
 export { inboxUnreadAtom } from "./inboxUnreadAtom.ts";
+export { InboxTabBadge, type InboxTabBadgeProps } from "./InboxTabBadge.tsx";
+export { useInboxTabBadge } from "./useInboxTabBadge.ts";
 export { navCrumbsAtom } from "./navCrumbsAtom.ts";
 export {
   NotificationChime,

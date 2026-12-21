@@ -11,6 +11,7 @@ import {
   useQuery,
   useStore,
 } from "alepha/react";
+import type { TabBadgeOptions } from "alepha/react/head";
 import { Bell } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -27,6 +28,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "../core/Tooltip.tsx";
 import { cn } from "../core/utils.ts";
 import { inboxUnreadAtom } from "./inboxUnreadAtom.ts";
+import { useInboxTabBadge } from "./useInboxTabBadge.ts";
 
 export interface ButtonInboxProps {
   /**
@@ -79,6 +81,16 @@ export interface ButtonInboxProps {
    * them here. Not called when a write is refused.
    */
   onRead?: () => void;
+  /**
+   * Show the unread count on the browser tab too: a `(N) ` title prefix and
+   * a badged favicon. On by default; an object customises it.
+   *
+   * `false` registers nothing, so an app that mounts one `<InboxTabBadge />`
+   * at its root (to cover pages without a bell) passes `false` here and the
+   * bell never shadows it. A bell with nothing to offer (no inbox module,
+   * nobody signed in) registers nothing either.
+   */
+  tabBadge?: boolean | Omit<TabBadgeOptions, "count">;
 }
 
 interface InboxRow {
@@ -117,6 +129,14 @@ export const ButtonInbox = (props: ButtonInboxProps) => {
 
   const available = api.countInbox.can();
   const limit = props.limit ?? 5;
+
+  useInboxTabBadge({
+    ...(typeof props.tabBadge === "object" ? props.tabBadge : {}),
+    enabled:
+      available &&
+      props.tabBadge !== false &&
+      (typeof props.tabBadge !== "object" || props.tabBadge.enabled !== false),
+  });
 
   // A fallback, not the primary read: a host whose route loader already seeded
   // the atom has a count before the first paint, 0 included, so the initial

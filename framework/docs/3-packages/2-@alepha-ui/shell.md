@@ -34,5 +34,6 @@ the origin.
 ### React Hooks
 
 - [`useDetailTab`](/docs/reference-react-hooks-usedetailtab) - Binds a detail page's selected tab to `?tab=<key>`.
+- [`useInboxTabBadge`](/docs/reference-react-hooks-useinboxtabbadge) - Show the inbox's unread count (`inboxUnreadAtom`) on the browser tab:
 - [`useNavCrumbs`](/docs/reference-react-hooks-usenavcrumbs) - Replace a detail page's breadcrumb with crumbs of its own.
 - [`useNotificationChime`](/docs/reference-react-hooks-usenotificationchime) - The container's `NotificationChime`.
