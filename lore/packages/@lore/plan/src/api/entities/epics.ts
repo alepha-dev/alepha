@@ -185,6 +185,12 @@ export const epics = $entity({
      * `pullRequests` explains.
      */
     agentReviewJobId: z.uuid().optional(),
+    /**
+     * The last `work-epic` job (#Q5888): the epic's page links it while it
+     * runs and after. Its own column beside the review's, optional with no
+     * default for the same reason.
+     */
+    agentWorkJobId: z.uuid().optional(),
   }),
   indexes: [
     { columns: ["projectId", "number"], unique: true },

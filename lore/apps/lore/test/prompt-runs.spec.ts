@@ -361,6 +361,13 @@ describe("prompt runs", () => {
       key: { epicId: ready.number },
       timeoutSeconds: 43_200,
     });
+    // Each epic keeps the job that ran on it, the two apart (#Q5888).
+    const epicRow = (id: number) =>
+      w.entities.epics.getOne({ where: { id: { eq: id } } });
+    expect(await epicRow(ready.id)).toMatchObject({ agentWorkJobId: work.id });
+    expect((await epicRow(ready.id)).agentReviewJobId).toBeUndefined();
+    expect((await epicRow(draft.id)).agentReviewJobId).toBe(review.id);
+    expect((await epicRow(draft.id)).agentWorkJobId).toBeUndefined();
     const feedback = await job(
       (await run("work-feedback", { args: { feedback: String(item.shortId) } }))
         .jobId,

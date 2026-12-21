@@ -1,16 +1,31 @@
-import { Badge, Progress, cn, textLinkUnderlineClassName } from "@alepha/ui";
+import {
+  Badge,
+  Button,
+  Progress,
+  cn,
+  textLinkUnderlineClassName,
+  useClipboard,
+} from "@alepha/ui";
 import { DetailAside, type DetailAsideRow } from "@alepha/ui/shell";
-import { questFlowBranchOf } from "@lore/core/schemas";
+import type { HostJobController } from "@lore/core/api";
+import {
+  HOST_JOB_CHANGED,
+  HOST_JOB_TERMINAL,
+  questFlowBranchOf,
+} from "@lore/core/schemas";
 import {
   capabilityOption,
   currentProjectAtom,
   formatReference,
+  hasCapability,
+  MemberFeedHub,
+  useMemberFeed,
 } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import { useClient, useInject, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
-import { GitBranch } from "lucide-react";
+import { Check, Copy, GitBranch } from "lucide-react";
 
 import type { QuestUsageController } from "../../../../../api/controllers/QuestUsageController.ts";
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
@@ -37,12 +52,12 @@ export interface ProjectEpicAsideProps {
 }
 
 /**
- * The identity panel of the Epic page: the epic's number, status, progress
- * and shape, as a label/value list.
+ * The identity panel of the Epic page: the epic's number, name and status in
+ * a compact header, then its progress and shape as a label/value list.
  *
  * Rows are omitted rather than rendered empty, which is the contract
  * {@link DetailAside} expects of its caller — so a fresh epic with no quests
- * shows four rows, not four rows and three blanks.
+ * shows its few rows and no blanks.
  */
 const ProjectEpicAside = (props: ProjectEpicAsideProps) => {
   const i18n = useI18n();
@@ -70,36 +85,38 @@ const ProjectEpicAside = (props: ProjectEpicAsideProps) => {
     [usageApi, props.epic.id, costEnabled],
   );
 
+  const jobsApi = useClient<HostJobController>();
+  const jobId = hasCapability(project, "prompts")
+    ? props.epic.agentWorkJobId
+    : undefined;
+  // The key `QuestAssignee` reads the same job under, so both share one read.
+  const job = useQuery(
+    {
+      key: ["agent-job", jobId],
+      enabled: !!jobId && jobsApi.getJob.can(),
+      handler: () => jobsApi.getJob({ params: { jobId: jobId as string } }),
+      // A job deleted with its history leaves no row behind.
+      onError: () => {},
+    },
+    [jobsApi, jobId],
+  );
+  // The badge follows the job (#Q4760): one frame when its status changes,
+  // and a read again once a dropped socket is back.
+  const feed = useInject(MemberFeedHub);
+  useMemberFeed<{ jobId: string }>(
+    HOST_JOB_CHANGED,
+    (frame) => {
+      if (jobId && frame.jobId === jobId) feed.refresh(["agent-job", jobId]);
+    },
+    () => {
+      if (jobId) feed.refresh(["agent-job", jobId]);
+    },
+  );
+  const jobEnded = !!job.data && HOST_JOB_TERMINAL.includes(job.data.status);
+  const { copy, copied } = useClipboard();
+  const reference = formatReference("epic", props.epic.number);
+
   const rows: DetailAsideRow[] = [
-    {
-      label: tr("epic.aside.number"),
-      copy: formatReference("epic", props.epic.number),
-    },
-    {
-      // The name as a row rather than as the panel's heading (#Q2352): the
-      // heading truncated a long title with an ellipsis, and a row's value
-      // wraps, so the whole name reads.
-      label: tr("epic.aside.name"),
-      value: (
-        <span className="text-sm font-medium break-words">
-          {props.epic.title}
-        </span>
-      ),
-    },
-    {
-      label: tr("epic.aside.status"),
-      /*
-        The same chip the list renders, from the same two tables. Whatever
-        an epic looks like in `ProjectEpics` it looks like here, which is
-        the reason `epicStatus.ts` exists at all.
-      */
-      value: (
-        <Badge variant="tint" tone={chip.tone} data-testid="epic-aside-status">
-          <StatusIcon className="size-3" />
-          {tr(chip.labelKey)}
-        </Badge>
-      ),
-    },
     // The predecessor, which this page never showed before epic #31 made
     // the field a gate (`EpicCreateSheet` has no field for it; only MCP and
     // the API write it). "Blocked by" while it is not completed and this
@@ -139,6 +156,40 @@ const ProjectEpicAside = (props: ProjectEpicAsideProps) => {
       // that only reports it would leave the FK writable by nothing but MCP.
       value: <EpicReleaseControl epic={props.epic} onChange={props.onChange} />,
     },
+    // The job that works the epic, or last did (#Q5888): only while the
+    // project runs agent jobs and the job can still be read.
+    ...(job.data && project
+      ? [
+          {
+            label: tr("epic.aside.job"),
+            value: (
+              <span className="flex flex-wrap items-center gap-1.5">
+                <Link
+                  href={`/${project.slug ?? String(project.id)}/jobs/${job.data.id}`}
+                  className={cn(
+                    textLinkUnderlineClassName,
+                    "hover:text-foreground text-sm",
+                  )}
+                  data-testid="epic-aside-job"
+                >
+                  {tr("quest.agent.card.job", {
+                    args: [job.data.id.slice(0, 8)],
+                  })}
+                </Link>
+                <Badge variant="tint" tone={jobEnded ? "neutral" : "success"}>
+                  {tr(
+                    jobEnded
+                      ? "quest.agent.card.ended"
+                      : job.data.status === "queued"
+                        ? "epic.aside.job.queued"
+                        : "quest.agent.card.running",
+                  )}
+                </Badge>
+              </span>
+            ),
+          },
+        ]
+      : []),
     ...(project?.repositoryProvider === "lore" || project?.repositoryUrl
       ? (() => {
           const branch = questFlowBranchOf({
@@ -303,15 +354,56 @@ const ProjectEpicAside = (props: ProjectEpicAsideProps) => {
   });
 
   /*
-   * No `title`: the name is the second row, under the ID (#Q2352). The
-   * heading `DetailAside` draws truncates to one line, and an epic's name is
-   * often a sentence. With no title and `avatar={false}` the component
-   * renders no header at all, so the list starts at the top of the panel.
+   * The number, the name and the status sit above the card (#Q5888) rather
+   * than as its first three rows. Through `header`, not `title`: the title
+   * truncates to one line and an epic's name is often a sentence (#Q2352),
+   * so this one wraps in full.
    *
-   * `avatar={false}` still: an epic has no picture concept at all, and the
-   * letter fallback is for something that HAS one and is missing it.
+   * `avatar={false}`: an epic has no picture concept at all, and the letter
+   * fallback is for something that HAS one and is missing it.
    */
-  return <DetailAside avatar={false} rows={rows} />;
+  return (
+    <DetailAside
+      avatar={false}
+      rows={rows}
+      header={
+        <div className="flex flex-col items-start gap-1.5">
+          <div className="flex w-full items-start gap-1">
+            <p className="min-w-0 flex-1 text-sm leading-snug font-medium break-words">
+              {reference}
+              <span className="text-muted-foreground"> - </span>
+              {props.epic.title}
+            </p>
+            <Button
+              type="button"
+              variant="minimal"
+              size="icon-xs"
+              onClick={() => void copy(reference)}
+              aria-label={tr("epic.aside.copy", { args: [reference] })}
+              className="text-muted-foreground hover:text-foreground -mt-0.5 shrink-0"
+              data-testid="epic-aside-copy"
+            >
+              {copied ? (
+                <Check className="size-3.5" />
+              ) : (
+                <Copy className="size-3.5" />
+              )}
+            </Button>
+          </div>
+          {/* The same chip the list renders, from the same two tables
+              (`epicStatus.ts`). */}
+          <Badge
+            variant="tint"
+            tone={chip.tone}
+            data-testid="epic-aside-status"
+          >
+            <StatusIcon className="size-3" />
+            {tr(chip.labelKey)}
+          </Badge>
+        </div>
+      }
+    />
+  );
 };
 
 export default ProjectEpicAside;

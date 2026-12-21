@@ -1,14 +1,21 @@
+import { HOST_JOB_CHANGED } from "@lore/core/schemas";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
-import { currentProjectAtom, I18n } from "@lore/core/web";
-import { render, screen } from "@testing-library/react";
-import { Alepha } from "alepha";
+import { currentProjectAtom, I18n, MemberFeedHub } from "@lore/core/web";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { Alepha, AlephaError } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
-import { describe, it } from "vitest";
+import { afterEach, describe, it } from "vitest";
 
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
 import { currentReleasesAtom } from "../../../atoms/currentReleasesAtom.ts";
@@ -16,8 +23,7 @@ import { PlanI18n } from "../../../services/PlanI18n.ts";
 import ProjectEpicAside from "./ProjectEpicAside.tsx";
 
 /**
- * Nothing here writes, so the client is never reached; the seam exists so
- * the release control's `useClient` has something to hand out.
+ * What each test's client answers, by action name.
  */
 let actions: Record<string, unknown> = {};
 class FakeLinkProvider extends LinkProvider {
@@ -57,15 +63,15 @@ const anEpic = {
 } as unknown as EpicResource;
 
 /**
- * Feedback #P2205 (#Q2352): the aside's reference row reads ID, a Name row
- * follows it, and the panel has no heading. The heading truncated a long
- * title to one line; a row's value wraps.
+ * Feedback #P2801 (#Q5888): the epic's number, name and status sit above the
+ * card as one header, and the name still wraps in full (#Q2352).
  */
 describe("ProjectEpicAside", () => {
   const mount = async (
     lang: "en" | "fr",
     epic: EpicResource = anEpic,
     planOptions: Record<string, boolean> = { cost: false },
+    project: Parameters<typeof projectFixture>[0] = {},
   ) => {
     const alepha = Alepha.create()
       .with(AlephaLogger)
@@ -75,13 +81,14 @@ describe("ProjectEpicAside", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
       .with(I18n)
+      .with(MemberFeedHub)
       .with(PlanI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang(lang);
     alepha.store.set(currentReleasesAtom, []);
     alepha.store.set(
       currentProjectAtom,
-      projectFixture({ options: { plan: planOptions } }),
+      projectFixture({ options: { plan: planOptions }, ...project }),
     );
 
     const view = render(
@@ -89,36 +96,161 @@ describe("ProjectEpicAside", () => {
         <ProjectEpicAside epic={epic} quests={null} onChange={() => {}} />
       </AlephaContext.Provider>,
     );
-    await screen.findByText("#E49");
+    await screen.findByTestId("epic-aside-status");
     return { alepha, view };
   };
 
-  it("opens on the ID, then the name in full", async ({ expect }) => {
+  const header = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>('[data-slot="detail-aside-header"]');
+
+  it("names the epic above the card: number, muted dash, name in full, then its status", async ({
+    expect,
+  }) => {
     const { alepha, view } = await mount("en");
 
+    const line = header(view.container)?.querySelector("p");
+    expect(line?.textContent).toBe(`#E49 - ${title}`);
+    expect(line?.className).not.toContain("truncate");
+    expect(line?.className).not.toContain("line-clamp");
+    expect(line?.querySelector(".text-muted-foreground")?.textContent).toBe(
+      " - ",
+    );
+    expect(header(view.container)?.textContent).toMatch(/Completed$/);
+
+    // Said once: none of the three is a row of the card any more.
     const labels = [...view.container.querySelectorAll("dt")].map(
       (dt) => dt.textContent,
     );
-    expect(labels.slice(0, 3)).toEqual(["ID", "Name", "Status"]);
-    const values = view.container.querySelectorAll("dd");
-    expect(values[0].textContent).toContain("#E49");
-    expect(values[1].textContent).toBe(title);
+    expect(labels).not.toContain("ID");
+    expect(labels).not.toContain("Name");
+    expect(labels).not.toContain("Status");
 
     await alepha.stop();
   });
 
-  it("draws no heading above the list", async ({ expect }) => {
-    const { alepha, view } = await mount("en");
+  it("copies the epic's reference from the header", async ({ expect }) => {
+    const written: string[] = [];
+    const before = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          written.push(text);
+        },
+      },
+    });
+    try {
+      const { alepha } = await mount("en");
+      fireEvent.click(screen.getByRole("button", { name: "Copy #E49" }));
+      await waitFor(() => expect(written).toEqual(["#E49"]));
+      await alepha.stop();
+    } finally {
+      if (before) Object.defineProperty(navigator, "clipboard", before);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
 
-    // The name appears once, in its row, and nothing carries it as a
-    // tooltip, which is what the truncated heading did.
-    expect(screen.getAllByText(title)).toHaveLength(1);
-    expect(view.container.querySelector(`[title="${title}"]`)).toBeNull();
-    expect(view.container.firstElementChild?.firstElementChild?.tagName).toBe(
-      "DL",
-    );
+  describe("the Job row (#Q5888)", () => {
+    const jobId = "7c1e8a52-0000-4000-8000-000000000001";
+    const worked = { ...anEpic, agentWorkJobId: jobId } as EpicResource;
+    const withPrompts = { slug: "crm", capabilities: ["plan", "prompts"] };
 
-    await alepha.stop();
+    const mountJob = async (
+      status: string | undefined,
+      epic: EpicResource = worked,
+      project: Record<string, unknown> = withPrompts,
+    ) => {
+      const asked: string[] = [];
+      actions = {
+        getJob: async (request: { params: { jobId: string } }) => {
+          asked.push(request.params.jobId);
+          if (!status) throw new AlephaError("No such job");
+          return { id: request.params.jobId, status };
+        },
+      };
+      const out = await mount(
+        "en",
+        epic,
+        { cost: false },
+        project as Parameters<typeof projectFixture>[0],
+      );
+      return { ...out, asked };
+    };
+
+    afterEach(() => {
+      actions = {};
+    });
+
+    it("links the job that works the epic, and says how it stands", async ({
+      expect,
+    }) => {
+      for (const [status, label] of [
+        ["queued", "Queued"],
+        ["running", "Running"],
+        ["succeeded", "Ended"],
+      ]) {
+        const { alepha, view } = await mountJob(status);
+        const link = await view.findByTestId("epic-aside-job");
+        expect(link.getAttribute("href")).toBe(`/crm/jobs/${jobId}`);
+        expect(link.textContent).toBe("Job 7c1e8a52");
+        expect(link.parentElement?.textContent).toBe(`Job 7c1e8a52${label}`);
+        view.unmount();
+        await alepha.stop();
+      }
+    });
+
+    it("follows the job's status frames, and no other job's", async ({
+      expect,
+    }) => {
+      const { alepha, view, asked } = await mountJob("running");
+      const row = () => view.getByTestId("epic-aside-job").parentElement;
+      await view.findByTestId("epic-aside-job");
+      const read = actions.getJob as (request: unknown) => Promise<object>;
+      actions.getJob = async (request: unknown) => ({
+        ...(await read(request)),
+        status: "succeeded",
+      });
+      const hub = alepha.inject(MemberFeedHub);
+      const frame = (id: string) =>
+        act(async () =>
+          hub.publish({
+            kind: HOST_JOB_CHANGED,
+            data: { projectId: 1, jobId: id, status: "succeeded" },
+          }),
+        );
+      await frame("00000000-0000-4000-8000-000000000099");
+      expect(asked).toHaveLength(1);
+      await frame(jobId);
+      await waitFor(() => expect(row()?.textContent).toContain("Ended"));
+      expect(asked).toHaveLength(2);
+      view.unmount();
+      await alepha.stop();
+    });
+
+    it("has no row, and asks nothing, without a job or without the Prompts capability", async ({
+      expect,
+    }) => {
+      const none = await mountJob("running", anEpic);
+      expect(none.view.queryByTestId("epic-aside-job")).toBeNull();
+      expect(none.asked).toEqual([]);
+      none.view.unmount();
+      await none.alepha.stop();
+
+      const off = await mountJob("running", worked, {
+        slug: "crm",
+        capabilities: ["plan"],
+      });
+      expect(off.view.queryByTestId("epic-aside-job")).toBeNull();
+      expect(off.asked).toEqual([]);
+      await off.alepha.stop();
+    });
+
+    it("has no row once the job is gone", async ({ expect }) => {
+      const { alepha, view, asked } = await mountJob(undefined);
+      await waitFor(() => expect(asked).toEqual([jobId]));
+      expect(view.queryByTestId("epic-aside-job")).toBeNull();
+      await alepha.stop();
+    });
   });
 
   it("links the epic's pull requests by their url (#Q3707)", async ({
@@ -234,14 +366,9 @@ describe("ProjectEpicAside", () => {
     }
   });
 
-  it("labels the two rows in French too", async ({ expect }) => {
-    const { alepha, view } = await mount("fr");
-
-    const labels = [...view.container.querySelectorAll("dt")].map(
-      (dt) => dt.textContent,
-    );
-    expect(labels.slice(0, 2)).toEqual(["ID", "Nom"]);
-
+  it("names the copy button in French too", async ({ expect }) => {
+    const { alepha } = await mount("fr");
+    expect(screen.getByRole("button", { name: "Copier #E49" })).toBeTruthy();
     await alepha.stop();
   });
 });

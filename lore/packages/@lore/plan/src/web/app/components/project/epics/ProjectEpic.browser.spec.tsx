@@ -5,6 +5,7 @@ import {
   currentProjectAtom,
   ResourceTabRegistry,
   I18n,
+  MemberFeedHub,
   type PinnedPromptItem,
   PinnedPromptsSlot,
 } from "@lore/core/web";
@@ -136,6 +137,7 @@ describe("ProjectEpic", () => {
       .with(AlephaReact)
       .with(AlephaReactRouter)
       .with(AlephaReactI18n);
+    alepha.inject(MemberFeedHub);
     alepha.inject(I18n);
     alepha.inject(PlanI18n);
     // The tabs other modules add here (#E75, #Q2624); none in this spec.
@@ -226,6 +228,7 @@ describe("ProjectEpic, the Edit button", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
       .with(EpicRoutes);
+    alepha.inject(MemberFeedHub);
     alepha.inject(I18n);
     alepha.inject(PlanI18n);
     // The tabs other modules add here (#E75, #Q2624); none in this spec.
@@ -361,6 +364,7 @@ describe("ProjectEpic, marking it ready", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
       .with(EpicRoutes);
+    alepha.inject(MemberFeedHub);
     alepha.inject(I18n);
     alepha.inject(PlanI18n);
     alepha.inject(ResourceTabRegistry);
@@ -405,6 +409,7 @@ describe("ProjectEpic, marking it ready", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
       .with(EpicRoutes);
+    alepha.inject(MemberFeedHub);
     alepha.inject(I18n);
     alepha.inject(PlanI18n);
     alepha.inject(ResourceTabRegistry);

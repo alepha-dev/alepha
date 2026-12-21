@@ -3,6 +3,7 @@ import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import {
   currentProjectAtom,
   I18n,
+  MemberFeedHub,
   ResourceTabRegistry,
   PinnedPromptsSlot,
 } from "@lore/core/web";
@@ -107,6 +108,7 @@ describe("ProjectEpic refresh", () => {
       .with(AlephaReact)
       .with(AlephaReactRouter)
       .with(AlephaReactI18n);
+    alepha.inject(MemberFeedHub);
     alepha.inject(I18n);
     alepha.inject(PlanI18n);
     alepha.inject(ResourceTabRegistry);
@@ -161,7 +163,7 @@ describe("ProjectEpic refresh", () => {
     expect(server.questReads).toBe(4);
     // The page follows it.
     await waitFor(() =>
-      expect(screen.getAllByText("Epic 5, done").length).toBeGreaterThan(0),
+      expect(screen.getAllByText(/Epic 5, done/).length).toBeGreaterThan(0),
     );
 
     await travel(60);

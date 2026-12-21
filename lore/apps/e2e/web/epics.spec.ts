@@ -1846,12 +1846,11 @@ test.describe("Epics - the predecessor link", () => {
       timeout: 15_000,
     });
 
-    await expect(
-      page.getByText(firstTitle, { exact: true }).first(),
-    ).toBeVisible({
+    // The aside's header reads the number, then the name (#Q5888).
+    await expect(page.locator("aside").getByText(firstTitle)).toBeVisible({
       timeout: 15_000,
     });
-    await expect(page.getByText(secondTitle, { exact: true })).toHaveCount(0);
+    await expect(page.getByText(secondTitle)).toHaveCount(0);
     // The predecessor has no predecessor of its own.
     await expect(page.getByText(/Blocked by Epic|After Epic/)).toHaveCount(0);
 
@@ -1864,16 +1863,16 @@ test.describe("Epics - the predecessor link", () => {
 });
 
 /**
- * #Q2352: the epic aside names the epic in a row under its ID.
+ * #Q5888: the epic aside opens on the epic's number and name, above its rows.
  *
- * The name used to be the panel's heading, which truncates to one line, so a
- * title as long as most epic titles in the Alepha project read as "Static
- * files carry the app's headers on ...". A row's value wraps. Checked at the
+ * The name once truncated to one line there (#Q2352), so a title as long as
+ * most epic titles in the Alepha project read as "Static files carry the
+ * app's headers on ...". The header wraps instead. Checked at the
  * reporter's own viewport and at `md`, the narrowest width the 288px aside is
  * shown at; below `md` `DetailLayout` hides the aside altogether.
  */
 test.describe("Epics - the aside", () => {
-  test("labels the reference ID and reads a long name in full", async ({
+  test("opens on the number and reads a long name in full", async ({
     page,
   }) => {
     test.setTimeout(120_000);
@@ -1916,16 +1915,11 @@ test.describe("Epics - the aside", () => {
 
       const list = page.locator("aside dl");
       await expect(list).toBeVisible({ timeout: 15_000 });
-      const labels = list.locator("dt");
-      await expect(labels.nth(0)).toHaveText("ID");
-      await expect(list.locator("dd").nth(0)).toContainText(`#E${epic.number}`);
-      await expect(labels.nth(1)).toHaveText("Name");
-      const name = list.locator("dd").nth(1);
-      await expect(name).toHaveText(title);
+      const name = page.locator("aside").getByText(title);
+      await expect(name).toHaveText(`#E${epic.number} - ${title}`);
 
       // Wrapped over several lines, never clipped to one.
-      const shape = await name.evaluate((el) => {
-        const text = el.firstElementChild as HTMLElement;
+      const shape = await name.evaluate((text) => {
         const lineHeight = Number.parseFloat(getComputedStyle(text).lineHeight);
         return {
           clipped: text.scrollWidth > text.clientWidth + 1,
@@ -1935,7 +1929,7 @@ test.describe("Epics - the aside", () => {
       expect(shape.clipped).toBe(false);
       expect(shape.lines).toBeGreaterThan(1);
 
-      // No heading above the list repeats the name.
+      // The rows below do not repeat the name.
       await expect(page.locator("aside").getByText(title)).toHaveCount(1);
     }
 

@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "61ad1c4f-3ab3-4514-80ed-5afba8e640be",
+  "prevIds": ["c18bd60f-b5ec-4d43-9cf7-e32d2e206fd6"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "epics", "agent_work_job_id"],
+      "writes": [
+        "s|col|public.epics.agent_work_job_id",
+        "n|col|public.epics.agent_work_job_id",
+        "e|col|public.epics.agent_work_job_id"
+      ],
+      "reads": ["n|tbl|public.epics", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "epics",
+        "name": "agent_work_job_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

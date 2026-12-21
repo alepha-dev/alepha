@@ -29,8 +29,9 @@ An epic's page is split into tabs:
   a spec or an outcome note. They can be attached and detached in every status.
 - **Activity**: what happened to it.
 
-The side panel shows its status, its release, its progress and the areas it
-touches. An epic is written `#E4`, and `[[#E4]]` links to it from any Markdown.
+The side panel shows its number, name and status, its release, its progress and
+the areas it touches. When a **Work on epic** run works it, the **Job** row
+says whether that job is queued, running or ended, and opens it. An epic is written `#E4`, and `[[#E4]]` links to it from any Markdown.
 
 ## Creating an epic
 

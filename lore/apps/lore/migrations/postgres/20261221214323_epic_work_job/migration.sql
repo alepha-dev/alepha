@@ -1,0 +1,1 @@
+ALTER TABLE "epics" ADD COLUMN "agent_work_job_id" uuid;

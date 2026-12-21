@@ -813,7 +813,14 @@ export class PlanPrompts {
       const blocked = await this.epicDependencyBlocker(epic);
       if (blocked) throw new BadRequestError(blocked);
     }
-    if (epic?.status !== "landing") return { epicNumber: number };
+    // What the epic's page links as its job (#Q5888), a landing fix's run
+    // included.
+    const after = async (jobId: string) => {
+      if (epic) {
+        await this.epics.updateById(epic.id, { agentWorkJobId: jobId });
+      }
+    };
+    if (epic?.status !== "landing") return { epicNumber: number, after };
     // A landing epic: its fix goes on the branch its waiting quests were
     // recorded on (#Q5820), else its own `e/<n>`, which the next landing
     // run stacks again (#Q5102, #E246).
@@ -829,6 +836,7 @@ export class PlanPrompts {
       questFlowBranchOf({ kind: "epic", number });
     return {
       epicNumber: number,
+      after,
       source: { ...context.source, mode: "write", branch },
       ...this.fixWorkspaceOf(branch),
     };
