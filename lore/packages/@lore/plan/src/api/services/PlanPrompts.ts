@@ -11,6 +11,7 @@ import {
   AGENT_JOB_LONG_TIMEOUT_SECONDS,
   PROMPT_NEEDS_HUMAN_TAG,
   formatReference,
+  parseQuestFlowBranch,
   questFlowBranchOf,
 } from "@lore/core/schemas";
 import { $inject } from "alepha";
@@ -19,7 +20,7 @@ import { BadRequestError, ForbiddenError } from "alepha/server";
 
 import { type Epic, epics } from "../entities/epics.ts";
 import { feedback } from "../entities/feedback.ts";
-import { quests } from "../entities/quests.ts";
+import { type Quest, quests } from "../entities/quests.ts";
 import {
   dependencyUpdatePromptText,
   dependencyUpdatePromptTextFor,
@@ -740,18 +741,23 @@ export class PlanPrompts {
       if (blocked) throw new BadRequestError(blocked);
     }
     if (epic?.status !== "landing") return { epicNumber: number };
-    // A landing epic: its fix goes on its own branch, `e/<n>`, which the
-    // next landing run stacks again (#Q5102, #E246).
+    // A landing epic: its fix goes on the branch its waiting quests were
+    // recorded on (#Q5820), else its own `e/<n>`, which the next landing
+    // run stacks again (#Q5102, #E246).
     const reference = formatReference("epic", number);
-    if (!(await this.epicWaitsOnFix(epic.id))) {
+    const waiting = await this.questsWaitingOnFix(epic.id);
+    if (waiting.length === 0) {
       throw new BadRequestError(
         `${reference} is landing and waits on no fix: none of its quests is tagged ${QUEST_NEEDS_ANSWER_TAG}. Lore lands it`,
       );
     }
-    const branch = questFlowBranchOf({ kind: "epic", number });
+    const branch =
+      waiting.find((it) => it.branch)?.branch ??
+      questFlowBranchOf({ kind: "epic", number });
     return {
       epicNumber: number,
       source: { ...context.source, mode: "write", branch },
+      ...this.fixWorkspaceOf(branch),
     };
   }
 
@@ -760,13 +766,31 @@ export class PlanPrompts {
    * tagged needs-answer.
    */
   protected async epicWaitsOnFix(epicId: number): Promise<boolean> {
+    return (await this.questsWaitingOnFix(epicId)).length > 0;
+  }
+
+  /**
+   * A landing epic's quests a landing run left out: landing and tagged
+   * needs-answer.
+   */
+  protected async questsWaitingOnFix(epicId: number): Promise<Quest[]> {
     const landing = await this.quests.findMany({
       where: { epicId: { eq: epicId }, landingAt: { isNotNull: true } },
       limit: 1000,
     });
-    return landing.some((it) =>
+    return landing.filter((it) =>
       (it.tags ?? []).includes(QUEST_NEEDS_ANSWER_TAG),
     );
+  }
+
+  /**
+   * The workspace of a landing fix on a run's `b/<job>` (#Q5820): the run's
+   * own, `job-<8>`, so two fixes of one branch queue on its lock instead of
+   * racing on one remote, and Bay never checks the branch out twice.
+   */
+  protected fixWorkspaceOf(branch: string): { workspace?: string } {
+    const target = parseQuestFlowBranch(branch);
+    return target?.kind === "batch" ? { workspace: `job-${target.job}` } : {};
   }
 
   /**
@@ -790,8 +814,9 @@ export class PlanPrompts {
       );
     }
     if (!quest?.landingAt) return { questNumber: number };
-    // A landing quest: fixed on its own Quest Flow branch, `e/<n>` of its
-    // epic or `q/<id>`, never accepted nor completed again (#Q5102, #E246).
+    // A landing quest: fixed on the branch it was recorded on (#Q5820), else
+    // its Quest Flow branch, `e/<n>` of its epic or `q/<id>`, never accepted
+    // nor completed again (#Q5102, #E246).
     const reference = formatReference("quest", number);
     if (!(quest.tags ?? []).includes(QUEST_NEEDS_ANSWER_TAG)) {
       throw new BadRequestError(
@@ -801,12 +826,15 @@ export class PlanPrompts {
     const epic = quest.epicId
       ? await this.epics.findOne({ where: { id: { eq: quest.epicId } } })
       : undefined;
-    const branch = epic
-      ? questFlowBranchOf({ kind: "epic", number: epic.number })
-      : questFlowBranchOf({ kind: "quest", shortId: quest.shortId });
+    const branch =
+      quest.branch ??
+      (epic
+        ? questFlowBranchOf({ kind: "epic", number: epic.number })
+        : questFlowBranchOf({ kind: "quest", shortId: quest.shortId }));
     return {
       questNumber: number,
       source: { ...context.source, mode: "write", branch },
+      ...this.fixWorkspaceOf(branch),
     };
   }
 
