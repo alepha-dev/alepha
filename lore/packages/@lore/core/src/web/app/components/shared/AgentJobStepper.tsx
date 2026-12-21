@@ -264,7 +264,8 @@ const AgentJobStepper = (props: AgentJobStepperProps) => {
       </span>
       {props.running && current && !wrapping && !byObjective && (
         <span
-          className="text-muted-foreground truncate text-xs"
+          className="text-foreground truncate text-sm"
+          title={`#${current.shortId} ${current.title}`}
           data-testid="job-steps-current"
         >
           #{current.shortId} {current.title}
@@ -291,7 +292,7 @@ const AgentJobStepper = (props: AgentJobStepperProps) => {
               )}
             />
           ))}
-          <span className="text-muted-foreground ms-1 text-xs tabular-nums">
+          <span className="text-foreground ms-1 text-xs tabular-nums">
             {tr("jobs.steps.objectives", {
               args: [String(subSteps.done), String(subSteps.total)],
             })}
@@ -299,10 +300,7 @@ const AgentJobStepper = (props: AgentJobStepperProps) => {
         </div>
       )}
       {props.running && props.pace && !wrapping && (
-        <span
-          className="text-muted-foreground text-xs"
-          data-testid="job-pace-range"
-        >
+        <span className="text-foreground text-xs" data-testid="job-pace-range">
           {tr(byObjective ? "jobs.pace.objectives" : "jobs.pace.quests", {
             args: [
               shortDuration(props.pace.low * 60),

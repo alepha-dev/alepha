@@ -124,6 +124,30 @@ describe("AgentJobStepper", () => {
     );
   });
 
+  it("draws the current quest, its objectives and the estimate in foreground, and mutes the elapsed time only", async ({
+    expect,
+  }) => {
+    await show({
+      steps: steps({}),
+      pace: { left: 2, low: 20, high: 35, warning: false },
+      running: true,
+      startedAt: "2026-11-26T11:00:00.000Z",
+      timeoutSeconds: 43_200,
+    });
+    const current = screen.getByTestId("job-steps-current");
+    expect(current.className).toContain("text-foreground");
+    expect(current.getAttribute("title")).toBe("#12 Second");
+    expect(screen.getByTestId("job-pace-range").className).toContain(
+      "text-foreground",
+    );
+    expect(screen.getByText("1 of 4 objectives").className).toContain(
+      "text-foreground",
+    );
+    expect(screen.getByTestId("job-steps-time").className).toContain(
+      "text-muted-foreground",
+    );
+  });
+
   it("fills a quest worked earlier but not completed yet by its ticks, below full, apart from the current one (#Q4544)", async ({
     expect,
   }) => {
