@@ -340,9 +340,12 @@ const PromptJobsButton = () => {
         <PopoverContent
           side="top"
           align="start"
+          // The trigger sits on the sidebar's border: the card overhangs it
+          // (#Q5862).
+          alignOffset={-8}
           sideOffset={8}
           arrow
-          className="w-96 max-w-[calc(100vw-1rem)] p-0"
+          className="ring-foreground/20 dark:ring-foreground/25 w-96 max-w-[calc(100vw-1rem)] p-0 shadow-xl dark:shadow-black/60"
           data-testid="jobs-header-popover"
         >
           <div className="flex items-center gap-2 border-b px-3 py-2">
