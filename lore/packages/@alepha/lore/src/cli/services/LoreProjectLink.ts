@@ -1,4 +1,5 @@
-import { $hook, $inject, AlephaError } from "alepha";
+import { $hook, $inject, Alepha, AlephaError } from "alepha";
+import { $logger } from "alepha/logger";
 import { FileSystemProvider } from "alepha/system";
 
 /**
@@ -34,8 +35,9 @@ import { FileSystemProvider } from "alepha/system";
  * It is what lets a repository with no `package.json` (a pure compose
  * project) run `lore stack deploy` with no flag and no environment variable.
  * It sits in the directory itself, beside `package.json`, where a reader
- * looks for a project's configuration (#Q5772); `.alepha/lore.json`, where it
- * lived before, is no longer read.
+ * looks for a project's configuration (#Q5772). `.alepha/lore.json`, where it
+ * lived before 1.4.0, is still read in a directory that has no `lore.json`,
+ * with a warning to move it (#Q5837); the fallback goes in a later major.
  *
  * Read once, when the CLI starts, walking up from the working directory to
  * the filesystem root, so a command run from a subdirectory finds it; the
@@ -45,7 +47,21 @@ import { FileSystemProvider } from "alepha/system";
 export class LoreProjectLink {
   protected readonly fs = $inject(FileSystemProvider);
 
+  protected readonly alepha = $inject(Alepha);
+  protected readonly log = $logger();
+
   public static readonly FILE = "lore.json";
+
+  /**
+   * Where the link lived before 1.4.0, relative to its directory: still read
+   * when the directory has no `lore.json`, with a warning (#Q5837).
+   */
+  public static readonly LEGACY_FILE = ".alepha/lore.json";
+
+  /**
+   * The old files already warned about, so a run warns once per file.
+   */
+  protected readonly warned = new Set<string>();
 
   /**
    * The slug the nearest link names, loaded at start; undefined when there is
@@ -182,8 +198,8 @@ export class LoreProjectLink {
     let link: LoreLink | undefined;
     let url: string | undefined;
     for (let depth = 0; depth < 64; depth++) {
-      const path = this.fs.join(dir, LoreProjectLink.FILE);
-      if (await this.fs.exists(path)) {
+      const path = await this.fileIn(dir);
+      if (path) {
         let json: {
           project?: unknown;
           url?: unknown;
@@ -242,6 +258,53 @@ export class LoreProjectLink {
   }
 
   /**
+   * The link file of `dir`: its `lore.json`, or else its deprecated
+   * `.alepha/lore.json`, which warns. Undefined when it has neither.
+   */
+  protected async fileIn(dir: string): Promise<string | undefined> {
+    const path = this.fs.join(dir, LoreProjectLink.FILE);
+    const legacy = this.fs.join(dir, LoreProjectLink.LEGACY_FILE);
+    if (await this.fs.exists(path)) {
+      if (await this.fs.exists(legacy)) {
+        this.warnOnce(
+          legacy,
+          `${legacy} is ignored, since ${path} exists: delete it (git rm ${LoreProjectLink.LEGACY_FILE}).`,
+        );
+      }
+      return path;
+    }
+    if (await this.fs.exists(legacy)) {
+      this.warnOnce(
+        legacy,
+        `${legacy} is deprecated: move it to ${path} (git mv ${LoreProjectLink.LEGACY_FILE} ${LoreProjectLink.FILE}).`,
+      );
+      return legacy;
+    }
+    return undefined;
+  }
+
+  /**
+   * Logs a warning once per run for `key`, on stderr.
+   */
+  protected warnOnce(key: string, message: string): void {
+    if (this.warned.has(key)) {
+      return;
+    }
+    this.warned.add(key);
+    this.warn(message);
+  }
+
+  /**
+   * Logs a warning on stderr, so `--output json` stays clean. The link is
+   * read on `start`, before `CliProvider` moves the logs to stderr on
+   * `ready`: this moves them first, as every command run would anyway.
+   */
+  protected warn(message: string): void {
+    this.alepha.store.set("alepha.logger.stream", "stderr");
+    this.log.warn(message);
+  }
+
+  /**
    * `"apps"`, cleaned: each app's pathspecs, trimmed, deduplicated and
    * sorted, so two spellings of one list are one list. An entry that is not
    * a list of non-empty strings is dropped, like a key nobody wrote.
@@ -287,6 +350,10 @@ export class LoreProjectLink {
    * a URL, the new slug under that same instance; on a file naming a slug,
    * or an instance with `url`, the slug. A new file gets the URL form when
    * `instance` is given, the instance the project was checked on.
+   *
+   * Always `lore.json`. A deprecated `.alepha/lore.json` in `dir`, with no
+   * `lore.json` beside it, has its keys carried over, and is left for the
+   * user to delete, which the warning says (#Q5837).
    */
   public async write(
     dir: string,
@@ -295,9 +362,18 @@ export class LoreProjectLink {
     instance?: string,
   ): Promise<string> {
     const path = this.fs.join(this.fs.resolve(dir), LoreProjectLink.FILE);
-    const current: Record<string, unknown> = (await this.fs.exists(path))
+    const legacy = this.fs.join(
+      this.fs.resolve(dir),
+      LoreProjectLink.LEGACY_FILE,
+    );
+    const from = (await this.fs.exists(path))
+      ? path
+      : (await this.fs.exists(legacy))
+        ? legacy
+        : undefined;
+    const current: Record<string, unknown> = from
       ? await this.fs
-          .readJsonFile<Record<string, unknown>>(path)
+          .readJsonFile<Record<string, unknown>>(from)
           .catch(() => ({}))
       : {};
     let raw = typeof current.project === "string" ? current.project.trim() : "";
@@ -329,6 +405,12 @@ export class LoreProjectLink {
       ...current,
       project: base ? `${base}/${encodeURIComponent(project)}` : project,
     });
+    if (from === legacy) {
+      this.warned.add(legacy);
+      this.warn(
+        `Carried the keys of ${legacy} over to ${path}: delete the old file (git rm ${LoreProjectLink.LEGACY_FILE}).`,
+      );
+    }
     this.linked = project;
     this.linkedFrom = path;
     if (base) this.linkedUrl = base;

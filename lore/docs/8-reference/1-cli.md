@@ -87,6 +87,12 @@ address form in a new file when you named the instance (`LORE_URL`, a parent
 command with a message naming the file. `LORE_PROJECT` still wins for the
 project, and `LORE_URL` for the instance.
 
+Before 1.4.0 the file lived at `.alepha/lore.json`. That path is deprecated
+and still read in a directory with no `lore.json`, with a warning on stderr
+to move it (`git mv .alepha/lore.json lore.json`); where both exist,
+`lore.json` wins. `lore project link` writes `lore.json` and carries the old
+file's keys over, leaving the old file for you to delete.
+
 ## Conventions
 
 - **Names follow the [MCP tools](/lore/docs/reference-mcp-tools).** The agent

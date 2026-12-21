@@ -1,6 +1,10 @@
 import { Alepha } from "alepha";
 import { CliProvider } from "alepha/command";
 import {
+  LogDestinationProvider,
+  MemoryDestinationProvider,
+} from "alepha/logger";
+import {
   FileSystemProvider,
   MemoryFileSystemProvider,
   MemoryShellProvider,
@@ -21,7 +25,8 @@ describe("lore.json", () => {
   const create = async (env: Record<string, string> = {}) => {
     const alepha = Alepha.create({
       env: {
-        LOG_LEVEL: "error",
+        // Warnings kept, in memory: the deprecated path warns (#Q5837).
+        LOG_LEVEL: "warn",
         LORE_API_KEY: "k",
         LORE_URL: "",
         // Blanked: CI exports LORE_PROJECT for its own deploys.
@@ -31,11 +36,18 @@ describe("lore.json", () => {
       },
     })
       .with({ provide: FileSystemProvider, use: MemoryFileSystemProvider })
-      .with({ provide: ShellProvider, use: MemoryShellProvider });
+      .with({ provide: ShellProvider, use: MemoryShellProvider })
+      .with({
+        provide: LogDestinationProvider,
+        use: MemoryDestinationProvider,
+      });
+    const logs = alepha.inject(MemoryDestinationProvider);
     const fs = alepha.inject(MemoryFileSystemProvider);
     const link = alepha.inject(LoreProjectLink);
     const client = alepha.inject(LoreClientService);
-    return { alepha, fs, link, client };
+    const warnings = () =>
+      logs.logs.filter((it) => it.level === "WARN").map((it) => it.message);
+    return { alepha, fs, link, client, warnings };
   };
 
   it("is found from a subdirectory, the nearest one winning", async ({
@@ -57,13 +69,8 @@ describe("lore.json", () => {
     expect(await link.find("/elsewhere")).toBeUndefined();
   });
 
-  it("lives beside package.json, and no longer reads .alepha/lore.json (#Q5772)", async ({
-    expect,
-  }) => {
+  it("lives beside package.json (#Q5772)", async ({ expect }) => {
     const { fs, link } = await create();
-    await fs.writeJsonFile("/repo/.alepha/lore.json", { project: "old" });
-    expect(await link.find("/repo")).toBeUndefined();
-
     const path = await link.write("/repo", "hello");
     expect(path).toBe("/repo/lore.json");
     expect(await fs.readJsonFile("/repo/lore.json")).toEqual({
@@ -73,6 +80,110 @@ describe("lore.json", () => {
       project: "hello",
       path: "/repo/lore.json",
     });
+  });
+
+  it("still reads .alepha/lore.json alone, warning once to move it (#Q5837)", async ({
+    expect,
+  }) => {
+    const { alepha, fs, link, warnings } = await create();
+    await fs.writeJsonFile("/repo/.alepha/lore.json", {
+      project: "old",
+      url: "https://lore.example.com",
+      bareQuestRefs: true,
+    });
+    await fs.mkdir("/repo/src", { recursive: true });
+
+    expect(await link.find("/repo/src")).toEqual({
+      project: "old",
+      url: "https://lore.example.com",
+      path: "/repo/.alepha/lore.json",
+      bareQuestRefs: true,
+      apps: {},
+    });
+    await link.find("/repo");
+    expect(warnings()).toEqual([
+      "/repo/.alepha/lore.json is deprecated: move it to /repo/lore.json (git mv .alepha/lore.json lore.json).",
+    ]);
+    // On stderr, read before the CLI moves its logs there: --output json
+    // stays clean.
+    expect(alepha.store.get("alepha.logger.stream")).toBe("stderr");
+  });
+
+  it("reads lore.json over .alepha/lore.json in one directory (#Q5837)", async ({
+    expect,
+  }) => {
+    const { fs, link, warnings } = await create();
+    await fs.writeJsonFile("/repo/.alepha/lore.json", {
+      project: "old",
+      url: "https://lore.old.test",
+    });
+    await fs.writeJsonFile("/repo/lore.json", { project: "new" });
+
+    // The old file is ignored whole: not even its url fills in.
+    expect(await link.find("/repo")).toEqual({
+      project: "new",
+      path: "/repo/lore.json",
+      bareQuestRefs: false,
+      apps: {},
+    });
+    expect(warnings()).toHaveLength(1);
+    expect(warnings()[0]).toContain("/repo/.alepha/lore.json is ignored");
+  });
+
+  it("resolves an old file and a new one in nested directories nearest-wins (#Q5837)", async ({
+    expect,
+  }) => {
+    const { fs, link } = await create();
+    await fs.writeJsonFile("/repo/.alepha/lore.json", {
+      project: "outer",
+      url: "https://lore.example.com",
+    });
+    await fs.writeJsonFile("/repo/app/lore.json", { project: "inner" });
+    expect(await link.find("/repo/app")).toMatchObject({
+      project: "inner",
+      url: "https://lore.example.com",
+      path: "/repo/app/lore.json",
+    });
+
+    await fs.writeJsonFile("/other/lore.json", {
+      project: "outer",
+      url: "https://lore.example.com",
+    });
+    await fs.writeJsonFile("/other/app/.alepha/lore.json", {
+      project: "inner",
+    });
+    expect(await link.find("/other/app")).toMatchObject({
+      project: "inner",
+      url: "https://lore.example.com",
+      path: "/other/app/.alepha/lore.json",
+    });
+  });
+
+  it("writes lore.json beside an old file, keeping its keys (#Q5837)", async ({
+    expect,
+  }) => {
+    const { fs, link, warnings } = await create();
+    await fs.writeJsonFile("/repo/.alepha/lore.json", {
+      project: "hello",
+      bareQuestRefs: true,
+      apps: { docs: ["docs"] },
+    });
+
+    expect(await link.write("/repo", "hello")).toBe("/repo/lore.json");
+    expect(await fs.readJsonFile("/repo/lore.json")).toEqual({
+      project: "hello",
+      bareQuestRefs: true,
+      apps: { docs: ["docs"] },
+    });
+    expect(warnings()).toEqual([
+      "Carried the keys of /repo/.alepha/lore.json over to /repo/lore.json: delete the old file (git rm .alepha/lore.json).",
+    ]);
+    // The old file is left for the user to delete.
+    expect(await fs.exists("/repo/.alepha/lore.json")).toBe(true);
+
+    await expect(link.write("/repo", "other")).rejects.toThrow(
+      'already links this directory to "hello"',
+    );
   });
 
   it("takes project and url each from the nearest file naming it (#Q4777)", async ({
