@@ -1,0 +1,98 @@
+import { useInject } from "alepha/react";
+import { useI18n } from "alepha/react/i18n";
+import { Link } from "alepha/react/router";
+import type { ReactNode } from "react";
+
+import type { CardBlock } from "../../../../schemas/cards/cardBlockSchema.ts";
+import {
+  CardFormat,
+  type UnknownCardBlock,
+} from "../../../../schemas/cards/CardFormat.ts";
+import { CardText } from "../../../../schemas/cards/CardText.ts";
+import { BotUiRegistry } from "../../services/BotUiRegistry.ts";
+import CardProgressBlock from "./CardProgressBlock.tsx";
+import CardStatBlock from "./CardStatBlock.tsx";
+import CardTableBlock from "./CardTableBlock.tsx";
+
+export interface CardBlockViewProps {
+  block: CardBlock | UnknownCardBlock;
+  renderMarkdown: (markdown: string) => ReactNode;
+  projectSlug?: string;
+}
+
+/**
+ * One block of a card (#E249). A view the app registered for its type on
+ * `BotUiRegistry` wins (a diff drawn by the job diff card); else the plain
+ * view here. A block this version cannot draw reads as its text.
+ */
+const CardBlockView = (props: CardBlockViewProps) => {
+  const { tr } = useI18n();
+  const registry = useInject(BotUiRegistry);
+  const block = props.block;
+  if (block.type === "unknown") {
+    return (
+      <p
+        className="text-muted-foreground text-xs italic"
+        data-testid="card-unknown"
+      >
+        {tr("chat.card.unknown")}
+      </p>
+    );
+  }
+  const Registered = registry.block(block.type);
+  if (Registered) {
+    return <Registered {...props} block={block} />;
+  }
+  switch (block.type) {
+    case "text":
+      return (
+        <div data-testid="card-text">{props.renderMarkdown(block.text)}</div>
+      );
+    case "stat":
+      return <CardStatBlock block={block} />;
+    case "table":
+      return <CardTableBlock block={block} />;
+    case "progress":
+      return <CardProgressBlock block={block} />;
+    case "ref":
+      return (
+        <div data-testid="card-ref" data-kind={block.kind}>
+          {block.kind === "job" ? (
+            props.projectSlug ? (
+              <Link
+                href={`/${props.projectSlug}/jobs/${block.id}`}
+                className="font-mono text-xs hover:underline"
+              >
+                {CardText.block(block)}
+              </Link>
+            ) : (
+              <span className="font-mono text-xs">{CardText.block(block)}</span>
+            )
+          ) : (
+            // `[[#Q12]]` through the answer's renderer: the item's title,
+            // read live, and its hover card.
+            props.renderMarkdown(
+              `[[#${CardFormat.refLetter(block.kind)}${block.id}]]`,
+            )
+          )}
+        </div>
+      );
+    case "diff":
+    case "code":
+      return (
+        <div data-testid={`card-${block.type}`} className="overflow-x-auto">
+          {props.renderMarkdown(CardText.block(block))}
+        </div>
+      );
+    default:
+      // Charts (#Q5875) and input blocks (#Q5872) have views of their own;
+      // until then they read as their text.
+      return (
+        <div data-testid={`card-${block.type}`}>
+          {props.renderMarkdown(CardText.block(block))}
+        </div>
+      );
+  }
+};
+
+export default CardBlockView;

@@ -437,6 +437,23 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
             deciding={props.agent.deciding}
             onDecide={props.agent.onDecide}
             part="after"
+            projectSlug={props.projectSlug}
+            renderMarkdown={(markdown) => (
+              <LoreViewer
+                className="text-sm leading-[1.45]! [&_p]:my-1.5 [&>:first-child]:mt-0 [&>:last-child]:mb-0"
+                element={{
+                  kind: "chat",
+                  projectId: props.projectId,
+                  projectSlug: props.projectSlug,
+                  id: message.id,
+                }}
+                content={chatMarkdown(markdown, {
+                  projectSlug: props.projectSlug,
+                  members: props.handles,
+                })}
+                onReferenceClick={props.onReferenceClick}
+              />
+            )}
           />
         )}
         {!message.deletedAt && message.reactions.length > 0 && (

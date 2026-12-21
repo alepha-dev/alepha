@@ -18,6 +18,7 @@ import {
   isAgentsRoute,
 } from "./assistantOpenAtom.ts";
 import AssistantPanel from "./AssistantPanel.tsx";
+import CardDiffBlockView from "./cards/CardDiffBlockView.tsx";
 import { useJobAskCards } from "./cards/useJobAskCards.tsx";
 import { useJobCommandCards } from "./cards/useJobCommandCards.tsx";
 import { useJobDiffCards } from "./cards/useJobDiffCards.tsx";
@@ -76,9 +77,11 @@ export class LoreAssistantShell {
     });
     // `@lore` in a chat room shows the dock's own tool labels and write
     // cards (#Q3956): drawn once, in the app, and lent to chat.
+    // A card's diff block is drawn by the job diff card (#E249).
     this.bots.register({
       card: assistantConfirmCard,
       useToolLabel: useAssistantToolLabel,
+      blocks: { diff: CardDiffBlockView },
     });
     // A job session's tool calls drawn as cards under their step (#E245).
     this.jobChildCards.register({

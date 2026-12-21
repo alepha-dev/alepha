@@ -58,7 +58,18 @@ export { default as BotAvatar } from "./app/components/BotAvatar.tsx";
 export { ChatI18n } from "./app/services/ChatI18n.ts";
 export { ChatRouter } from "./app/ChatRouter.ts";
 export { useChatToolSummary } from "./app/hooks/useChatToolSummary.ts";
-export { BotUiRegistry } from "./app/services/BotUiRegistry.ts";
+export {
+  BotUiRegistry,
+  type CardBlockRendererProps,
+} from "./app/services/BotUiRegistry.ts";
+export {
+  default as CardBlockView,
+  type CardBlockViewProps,
+} from "./app/components/cards/CardBlockView.tsx";
+export {
+  default as CardView,
+  type CardViewProps,
+} from "./app/components/cards/CardView.tsx";
 export { ChatFeedHub } from "./app/services/ChatFeedHub.ts";
 export { ChatShell } from "./app/shell/ChatShell.ts";
 export { ToolTrace } from "./app/services/toolTrace.ts";

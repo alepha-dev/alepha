@@ -111,6 +111,54 @@ export class JobDiff {
   }
 
   /**
+   * One file's card from a unified diff a bot showed on a card (#E249):
+   * `@@ -a,b +c,d @@` headers number the rows, the `---` / `+++` /
+   * `diff` lines before the first hunk are skipped, and a patch with no header is numbered from 1.
+   */
+  public static fromPatch(path: string, patch: string): JobDiffFile {
+    const rows: JobDiffRow[] = [];
+    let oldLine = 1;
+    let newLine = 1;
+    let hunks = 0;
+    for (const line of JobDiff.lines(patch)) {
+      const header = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+      if (header) {
+        if (hunks > 0) rows.push({ type: "gap", text: "" });
+        hunks += 1;
+        oldLine = Number(header[1]);
+        newLine = Number(header[2]);
+        continue;
+      }
+      // File headers come before the first hunk; inside one, `---` is a
+      // removed line starting with `--`.
+      if (hunks === 0 && /^(---|\+\+\+|diff |index )/.test(line)) continue;
+      if (line.startsWith("\\")) continue;
+      if (line.startsWith("+")) {
+        rows.push({ type: "add", text: line.slice(1), newLine: newLine++ });
+      } else if (line.startsWith("-")) {
+        rows.push({ type: "remove", text: line.slice(1), oldLine: oldLine++ });
+      } else {
+        rows.push({
+          type: "same",
+          text: line.startsWith(" ") ? line.slice(1) : line,
+          oldLine: oldLine++,
+          newLine: newLine++,
+        });
+      }
+    }
+    return {
+      path,
+      created: false,
+      rewritten: false,
+      edits: 1,
+      added: rows.filter((row) => row.type === "add").length,
+      removed: rows.filter((row) => row.type === "remove").length,
+      truncated: false,
+      rows,
+    };
+  }
+
+  /**
    * A text's lines, its final newline not counted as an empty last line.
    */
   public static lines(text: string): string[] {

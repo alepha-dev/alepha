@@ -5,11 +5,13 @@ import {
 import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Loader2 } from "lucide-react";
+import type { ReactNode } from "react";
 
 import type { ChatMessageResource } from "../../../schemas/index.ts";
 import { BotUiRegistry } from "../services/BotUiRegistry.ts";
 import AssistantWriteCard from "./AssistantWriteCard.tsx";
 import BotTrace from "./BotTrace.tsx";
+import CardView from "./cards/CardView.tsx";
 
 export interface BotAnswerProps {
   message: ChatMessageResource;
@@ -29,12 +31,17 @@ export interface BotAnswerProps {
    * Draws the trace's done lines, whose references link (#Q4611).
    */
   renderContent?: AiChatContentRenderer;
+  /**
+   * Draws a card's Markdown as the answer's text is drawn (#E249).
+   */
+  renderMarkdown?: (markdown: string) => ReactNode;
+  projectSlug?: string;
 }
 
 /**
  * The parts of an agent's answer around its text (#E161, #Q3956): the
- * trace of the tools it used, above the text, and the card of a write it
- * waits on, below it.
+ * trace of the tools it used, above the text, and below it the cards the
+ * bot showed (#E249) and the card of a write it waits on.
  *
  * Everyone sees the card; only the member who asked can press it. The
  * server refuses anyone else too: the buttons are a courtesy, not the rule.
@@ -78,8 +85,23 @@ const BotAnswer = (props: BotAnswerProps) => {
     );
   }
 
+  const cards = props.renderMarkdown ? (props.message.cards ?? []) : [];
+
   return (
     <>
+      {cards.length > 0 && (
+        <div className="mt-2 flex flex-col gap-2" data-testid="bot-cards">
+          {cards.map((card, index) => (
+            <CardView
+              // A card keeps its place in the answer: cards are only appended.
+              key={index}
+              card={card}
+              renderMarkdown={props.renderMarkdown!}
+              projectSlug={props.projectSlug}
+            />
+          ))}
+        </div>
+      )}
       {run.status === "running" &&
         !props.message.body &&
         tools.length === 0 && (

@@ -89,4 +89,34 @@ describe("JobDiff (#Q5766)", () => {
         .rewritten,
     ).toBe(true);
   });
+
+  it("reads a bot card's unified patch, numbering rows from its hunk headers (#E249)", () => {
+    const file = JobDiff.fromPatch(
+      "src/a.ts",
+      [
+        "--- a/src/a.ts",
+        "+++ b/src/a.ts",
+        "@@ -10,2 +10,2 @@",
+        " keep",
+        "-old",
+        "+new",
+        "@@ -40 +40,2 @@",
+        "--- a removed SQL comment",
+        "+++ an added line",
+        "+x",
+      ].join("\n"),
+    );
+    expect(file.path).toBe("src/a.ts");
+    expect(file.added).toBe(3);
+    expect(file.removed).toBe(2);
+    expect(file.rows).toEqual([
+      { type: "same", text: "keep", oldLine: 10, newLine: 10 },
+      { type: "remove", text: "old", oldLine: 11 },
+      { type: "add", text: "new", newLine: 11 },
+      { type: "gap", text: "" },
+      { type: "remove", text: "-- a removed SQL comment", oldLine: 40 },
+      { type: "add", text: "++ an added line", newLine: 40 },
+      { type: "add", text: "x", newLine: 41 },
+    ]);
+  });
 });
