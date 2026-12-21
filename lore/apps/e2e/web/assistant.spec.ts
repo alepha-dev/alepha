@@ -1019,9 +1019,14 @@ test.describe("host-backed bot", () => {
       });
 
       // While job #1 is running, steer it live with a message + file attachment!
-      await expect(page.getByTestId("assistant-steer-notice")).toBeVisible({
+      // The composer says it steers; no notice for an agent that reads the
+      // message once its tool call ends (#Q5884).
+      await expect(
+        page.getByTestId("assistant-composer-input"),
+      ).toHaveAttribute("placeholder", /^Steer the running job/, {
         timeout: 20_000,
       });
+      await expect(page.getByTestId("assistant-steer-notice")).toHaveCount(0);
       await page.getByTestId("assistant-file-input").setInputFiles({
         name: "context.txt",
         mimeType: "text/plain",
@@ -1051,7 +1056,7 @@ test.describe("host-backed bot", () => {
       );
 
       // Reply after the Job session succeeded to resume in the same session room!
-      await expect(page.getByTestId("assistant-steer-notice")).toHaveCount(0, {
+      await expect(input).toHaveAttribute("placeholder", /^Reply to resume/, {
         timeout: 15_000,
       });
       await input.fill("Run one final verification pass");

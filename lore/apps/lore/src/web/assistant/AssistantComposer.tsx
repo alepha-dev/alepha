@@ -333,22 +333,14 @@ const AssistantComposer = (props: AssistantComposerProps) => {
         conversationId={props.conversationId}
         busy={props.busy}
       />
-      {liveSteer && pokeSemantics && (
+      {pokeSemantics === "interrupts" && (
         <div
           data-testid="assistant-steer-notice"
           data-semantics={pokeSemantics}
           className="text-muted-foreground flex items-center gap-1.5 px-1 text-xs"
         >
-          {pokeSemantics === "interrupts" ? (
-            <AlertTriangle className="text-warning size-3.5 shrink-0" />
-          ) : (
-            <Info className="size-3.5 shrink-0" />
-          )}
-          <span>
-            {pokeSemantics === "interrupts"
-              ? tr("assistant.job.steer.interrupts")
-              : tr("assistant.job.steer.queues")}
-          </span>
+          <AlertTriangle className="text-warning size-3.5 shrink-0" />
+          <span>{tr("assistant.job.steer.interrupts")}</span>
         </div>
       )}
 

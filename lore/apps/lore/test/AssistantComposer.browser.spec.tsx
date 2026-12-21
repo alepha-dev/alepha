@@ -265,11 +265,8 @@ describe("AssistantComposer", () => {
     expect(screen.queryByTestId("assistant-composer-queue")).toBeNull();
     expect(screen.getByTestId("assistant-composer-send")).toBeTruthy();
     expect(screen.getByTestId("assistant-composer-stop")).toBeTruthy();
-    expect(
-      screen
-        .getByTestId("assistant-steer-notice")
-        .getAttribute("data-semantics"),
-    ).toBe("waits");
+    // The message waits for the tool call: nothing to warn about (#Q5884).
+    expect(screen.queryByTestId("assistant-steer-notice")).toBeNull();
 
     type(input, "Skip the slow migration step");
     fireEvent.keyDown(input, { key: "Enter" });

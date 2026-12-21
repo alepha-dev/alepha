@@ -52,8 +52,6 @@ export default {
   "assistant.job.steerSend": "Envoyer au job en cours",
   "assistant.job.steer.interrupts":
     "L'envoi interrompt l'appel d'outil en cours avant de transmettre votre message.",
-  "assistant.job.steer.queues":
-    "Votre message est transmis en direct au job en cours.",
   "assistant.job.readonly.permission":
     "Lecture seule : piloter ou reprendre cette session Job nécessite $1.",
   "assistant.job.readonly.queued":

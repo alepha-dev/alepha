@@ -304,4 +304,31 @@ describe("AssistantComposer (#Q5422)", () => {
     expect(sent).toEqual(["Follow-up question"]);
     expect(screen.getByTestId("assistant-queued-strip")).toBeTruthy();
   });
+
+  it("warns when steering interrupts the running tool call, and says nothing when the message waits for it (#Q5884)", () => {
+    const running = (runner: string): AssistantSessionResource => ({
+      ...SESSION_READ,
+      runner,
+      hostJob: {
+        id: "11111111-1111-4111-8111-111111111111",
+        status: "running",
+        queuedAt: "2026-12-21T10:00:00.000Z",
+        pokeable: true,
+        canSteer: true,
+      },
+    });
+
+    const interrupting = renderComposer({
+      busy: true,
+      session: running("copilot"),
+    });
+    expect(screen.getByTestId("assistant-steer-notice").dataset.semantics).toBe(
+      "interrupts",
+    );
+    interrupting.unmount();
+
+    renderComposer({ busy: true, session: running("claude") });
+    expect(screen.getByTestId("assistant-composer-input")).toBeTruthy();
+    expect(screen.queryByTestId("assistant-steer-notice")).toBeNull();
+  });
 });

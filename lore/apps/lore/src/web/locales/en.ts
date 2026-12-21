@@ -49,8 +49,6 @@ export default {
   "assistant.job.steerSend": "Send to running job",
   "assistant.job.steer.interrupts":
     "Sending interrupts the running tool call before delivering your message.",
-  "assistant.job.steer.queues":
-    "Your message is delivered live to the running job.",
   "assistant.job.readonly.permission":
     "Read-only: steering or resuming this Job session requires $1.",
   "assistant.job.readonly.queued":
