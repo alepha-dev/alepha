@@ -7,10 +7,16 @@ import { BadRequestError, ConflictError } from "alepha/server";
 
 import { hostJobs } from "../entities/hostJobs.ts";
 import { projects } from "../entities/projects.ts";
+import { HOST_JOB_TERMINAL } from "../schemas/hostJobValues.ts";
 import {
   JOB_MERGE_POLICY_DEFAULT,
   type JobMergePolicy,
 } from "../schemas/jobMergePolicy.ts";
+import {
+  parseQuestFlowBranch,
+  type QuestFlowBranchTarget,
+} from "../schemas/questFlowBranch.ts";
+import type { QuestFlowBranchState } from "../schemas/questFlowBranchStateSchema.ts";
 import { AgentJobs } from "./AgentJobs.ts";
 import type { HostJobSummary } from "./HostJobs.ts";
 
@@ -37,6 +43,16 @@ export interface QuestFlowLandingBranch {
   number: number;
   branch: string;
   title: string;
+}
+
+/**
+ * What Plan says of a Quest Flow branch's quest or epic (#Q5792): `landing`
+ * since `since`, `held` (landing, left out by a landing run until its fix),
+ * `landed` (completed, nothing left to land) or `other`.
+ */
+export interface QuestFlowBranchPlanState {
+  state: "landing" | "held" | "landed" | "other";
+  since?: string;
 }
 
 /**
@@ -80,6 +96,11 @@ export class Lander {
   protected questFlowBranchDiscoverer?: (
     projectId: number,
   ) => Promise<ReadonlyArray<QuestFlowLandingBranch>>;
+
+  protected questFlowBranchStateReader?: (
+    projectId: number,
+    targets: ReadonlyArray<QuestFlowBranchTarget>,
+  ) => Promise<Map<string, QuestFlowBranchPlanState>>;
 
   /**
    * The wait running out: one push per edge, keyed by the due time it
@@ -133,6 +154,87 @@ export class Lander {
     ) => Promise<ReadonlyArray<QuestFlowLandingBranch>>,
   ): void {
     this.questFlowBranchDiscoverer = discoverer;
+  }
+
+  /**
+   * Registers Plan's reader of a Quest Flow branch's quest or epic (#Q5792).
+   */
+  public registerQuestFlowBranchStates(
+    reader: (
+      projectId: number,
+      targets: ReadonlyArray<QuestFlowBranchTarget>,
+    ) => Promise<Map<string, QuestFlowBranchPlanState>>,
+  ): void {
+    this.questFlowBranchStateReader = reader;
+  }
+
+  /**
+   * Where each pushed branch is on its way to the default branch (#Q5792):
+   * what Plan says of its quest or epic, with the landing run that verifies
+   * it now or the last one, which left a held branch out.
+   */
+  public async branchStates(
+    projectId: number,
+    branches: ReadonlyArray<string>,
+  ): Promise<QuestFlowBranchState[]> {
+    const targets = branches
+      .map((branch) => parseQuestFlowBranch(branch))
+      .filter((it) => it !== undefined);
+    const plan =
+      this.questFlowBranchStateReader && targets.length > 0
+        ? await this.questFlowBranchStateReader(projectId, targets)
+        : new Map<string, QuestFlowBranchPlanState>();
+    const needsRun = [...plan.values()].some(
+      (it) => it.state === "landing" || it.state === "held",
+    );
+    const [active, last] = needsRun
+      ? await Promise.all([
+          this.activeLandingRow(projectId),
+          this.lastLandingRow(projectId),
+        ])
+      : [undefined, undefined];
+    return branches.map((branch): QuestFlowBranchState => {
+      const known = plan.get(branch);
+      if (!known || known.state === "other") {
+        return { branch, state: "unknown" };
+      }
+      if (known.state === "landed") return { branch, state: "landed" };
+      if (known.state === "held") {
+        return { branch, state: "failed", ...(last ? { jobId: last.id } : {}) };
+      }
+      // Landing: stacked by a run that started after it entered landing.
+      if (
+        active?.status === "running" &&
+        active.startedAt &&
+        (!known.since || known.since <= active.startedAt)
+      ) {
+        return { branch, state: "verifying", jobId: active.id };
+      }
+      return { branch, state: "waiting" };
+    });
+  }
+
+  protected async activeLandingRow(projectId: number) {
+    const active = await this.jobs.findMany({
+      where: {
+        projectId: { eq: projectId },
+        status: { inArray: ["queued", "running"] },
+      },
+      limit: 50,
+    });
+    return active.find((it) => this.isLandingJob(it));
+  }
+
+  protected async lastLandingRow(projectId: number) {
+    const ended = await this.jobs.findMany({
+      where: {
+        projectId: { eq: projectId },
+        status: { inArray: [...HOST_JOB_TERMINAL] },
+      },
+      orderBy: [{ column: "queuedAt", direction: "desc" }],
+      limit: 200,
+    });
+    return ended.find((it) => this.isLandingJob(it));
   }
 
   /**

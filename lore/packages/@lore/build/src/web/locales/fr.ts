@@ -126,7 +126,6 @@ const fr: Record<keyof typeof en, string> = {
   "code.job.commit.noMessage": "Commit",
   "code.job.commit.files": "$1 fichiers",
   "code.job.commit.diff": "Diff sur Lore Git",
-  "code.job.commit.pullRequest": "Pull request #$1",
   "code.job.commit.pushedCommits": "$1 commits poussés",
   "code.job.commit.pushedOne": "1 commit poussé",
 };

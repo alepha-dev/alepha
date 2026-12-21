@@ -16,10 +16,10 @@ export interface JobCommitCardProps {
    */
   stats?: { files: number; additions: number; deletions: number };
   /**
-   * The diff: the commit in Lore Git's code view, or the pull request on a
-   * GitHub repository.
+   * The diff: the commit, or the range of the pushed commits, in Lore Git's
+   * code view.
    */
-  diff?: { href: string; label: "lore" | "pr"; number?: number };
+  diff?: { href: string };
 }
 
 /**
@@ -81,7 +81,7 @@ const JobCommitCard = (props: JobCommitCardProps) => {
           className="text-muted-foreground size-4 shrink-0"
         />
         {last?.sha &&
-          (props.diff?.label === "lore" ? (
+          (props.diff ? (
             <Link
               href={`/${props.projectSlug}/code/commit/${last.sha}`}
               data-testid="job-commit-sha"
@@ -143,20 +143,7 @@ const JobCommitCard = (props: JobCommitCardProps) => {
             </span>
           </>
         )}
-        {props.diff?.label === "pr" && (
-          <a
-            href={props.diff.href}
-            target="_blank"
-            rel="noreferrer"
-            data-testid="job-commit-diff"
-            className="hover:text-foreground ms-auto hover:underline"
-          >
-            {tr("code.job.commit.pullRequest", {
-              args: [String(props.diff.number ?? "")],
-            })}
-          </a>
-        )}
-        {props.diff?.label === "lore" && (
+        {props.diff && (
           <Link
             href={props.diff.href}
             data-testid="job-commit-diff"
@@ -221,15 +208,13 @@ const JobCommitCard = (props: JobCommitCardProps) => {
               </span>
               {step.detail &&
                 (step.href ? (
-                  <a
+                  <Link
                     href={step.href}
-                    target="_blank"
-                    rel="noreferrer"
                     data-testid="job-commit-failed-run"
                     className="text-danger-text hover:underline"
                   >
                     {step.detail}
-                  </a>
+                  </Link>
                 ) : (
                   <span className="text-muted-foreground">{step.detail}</span>
                 ))}

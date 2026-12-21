@@ -1,3 +1,4 @@
+import type { HostJobController } from "@lore/core/api";
 import {
   canInProject,
   currentProjectAtom,
@@ -5,7 +6,13 @@ import {
   type JobChildCardContext,
   type JobChildCardRenderer,
 } from "@lore/core/web";
-import { useClient, useQuery, useStore } from "alepha/react";
+import {
+  useAction,
+  useClient,
+  useQuery,
+  useQueryClient,
+  useStore,
+} from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { GitBranch } from "lucide-react";
 import { useMemo } from "react";
@@ -20,7 +27,8 @@ import { JobCommitTracker } from "./JobCommitTracker.ts";
  * #Q5770), from `@lore/build` because it reads the code: one card per
  * pushed branch at its last push, its files and lines read from the
  * repository by the pushed commits' shas, and a Pushed → Verify → Landed
- * tracker, Pushed only while Quest Flow reports no landing to the job.
+ * tracker read from Quest Flow's landing state (#Q5792), polled only while
+ * the branch can still move.
  */
 export const useJobCommitCards = (
   context: JobChildCardContext,
@@ -28,6 +36,8 @@ export const useJobCommitCards = (
   const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const codeApi = useClient<CodeBrowserController>();
+  const jobApi = useClient<HostJobController>();
+  const queryClient = useQueryClient();
   const canReadCode =
     Boolean(project) &&
     project!.id === context.projectId &&
@@ -37,6 +47,53 @@ export const useJobCommitCards = (
   const grouped = useMemo(
     () => JobCommitBranches.group(context.toolSteps, context.branch),
     [context.toolSteps, context.branch],
+  );
+
+  // Where each pushed branch is on its way to the default branch.
+  const branchNames = [
+    ...new Set([...grouped.branches.values()].map((it) => it.branch)),
+  ].sort();
+  const branchesKey = branchNames.join(",");
+  const statesKey = ["job-commit-landing", context.projectId, branchesKey];
+  const states = useQuery(
+    {
+      key: statesKey,
+      enabled: canReadCode && branchNames.length > 0,
+      handler: () =>
+        jobApi.getQuestFlowBranches({
+          params: { projectId: context.projectId },
+          query: { branches: branchesKey },
+        }),
+      onError: () => {
+        // The tracker keeps Pushed: the card is still worth reading.
+      },
+    },
+    [canReadCode, context.projectId, branchesKey],
+  );
+  const tracks = new Map(
+    branchNames.map((branch) => [
+      branch,
+      JobCommitTracker.of(
+        states.data?.items.find((it) => it.branch === branch),
+        context.projectSlug,
+      ),
+    ]),
+  );
+  const pollSeconds = Math.min(
+    ...[...tracks.values()]
+      .filter((it) => it.moving)
+      .map((it) => it.pollSeconds ?? 60),
+    Number.POSITIVE_INFINITY,
+  );
+  const moving = Number.isFinite(pollSeconds);
+  useAction(
+    {
+      runEvery: moving ? [pollSeconds, "seconds"] : undefined,
+      handler: async () => {
+        queryClient.invalidate(statesKey);
+      },
+    },
+    [moving, pollSeconds, branchesKey],
   );
 
   // Files and lines of the pushed commits, per branch with known shas.
@@ -117,7 +174,7 @@ export const useJobCommitCards = (
           <JobCommitCard
             projectSlug={context.projectSlug}
             branch={branch}
-            track={JobCommitTracker.pushed()}
+            track={tracks.get(branch.branch) ?? JobCommitTracker.pushed()}
             {...(stats.data?.[branch.branch]
               ? {
                   stats: {
@@ -137,7 +194,6 @@ export const useJobCommitCards = (
                       stats.data?.[branch.branch]?.from
                         ? `/${context.projectSlug}/code/compare/${stats.data[branch.branch]!.from}...${last.sha}`
                         : `/${context.projectSlug}/code/commit/${last.sha}`,
-                    label: "lore" as const,
                   },
                 }
               : {})}

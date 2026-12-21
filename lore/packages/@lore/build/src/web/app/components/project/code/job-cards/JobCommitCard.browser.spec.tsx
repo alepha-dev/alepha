@@ -27,12 +27,18 @@ import { useJobCommitCards } from "./useJobCommitCards.tsx";
 const SHA_1 = "3f9c2a1".padEnd(40, "0");
 const SHA_2 = "8b1d4e2".padEnd(40, "0");
 const PARENT = "1a2b3c4".padEnd(40, "0");
+const JOB = "00000000-0000-4000-8000-0000000000aa";
 
 const reads: string[] = [];
+let landing: Record<string, unknown>[] = [];
 
 class FakeLinkProvider extends LinkProvider {
   override client(): any {
     return virtualClientFake({
+      getQuestFlowBranches: async (input: { query: { branches: string } }) => {
+        reads.push(`landing:${input.query.branches}`);
+        return { items: landing };
+      },
       getCodeCommit: async (input: { params: { sha: string } }) => {
         reads.push(`commit:${input.params.sha.slice(0, 7)}`);
         return { sha: input.params.sha, parents: [PARENT] };
@@ -162,6 +168,7 @@ describe("Commit and branch card (#E245, #Q5770)", () => {
   afterEach(() => {
     cleanup();
     reads.length = 0;
+    landing = [];
   });
 
   it("groups pushes by branch: one card at the last push, a row for the earlier one", () => {
@@ -178,7 +185,7 @@ describe("Commit and branch card (#E245, #Q5770)", () => {
     expect(grouped.earlier.get("p1")).toEqual({ branch: "q/6", commits: 1 });
   });
 
-  it("is registered by BuildShell, and shows Pushed only: Quest Flow opens no pull request to follow", async () => {
+  it("is registered by BuildShell, and shows Pushed only while nothing lands the branch", async () => {
     const alepha = await boot();
     expect(
       alepha
@@ -211,6 +218,42 @@ describe("Commit and branch card (#E245, #Q5770)", () => {
     expect(stateOf("pushed")).toBe("done");
     expect(stateOf("verify")).toBe("waiting");
     expect(stateOf("landed")).toBe("waiting");
+    await alepha.stop();
+  });
+
+  it("shows Verify running while a landing run has the branch stacked (#Q5792)", async () => {
+    landing = [{ branch: "q/6", state: "verifying", jobId: JOB }];
+    const alepha = await boot();
+    draw(alepha);
+    await waitFor(() => expect(stateOf("verify")).toBe("active"));
+    expect(stateOf("pushed")).toBe("done");
+    expect(stateOf("landed")).toBe("waiting");
+    expect(screen.getByTestId("job-commit-tracker").textContent).toContain(
+      "running",
+    );
+    expect(reads).toContain("landing:q/6");
+    await alepha.stop();
+  });
+
+  it("shows Verify failed, linked to the landing run that left the branch out (#Q5792)", async () => {
+    landing = [{ branch: "q/6", state: "failed", jobId: JOB }];
+    const alepha = await boot();
+    draw(alepha);
+    await waitFor(() => expect(stateOf("verify")).toBe("failed"));
+    expect(
+      screen.getByTestId("job-commit-failed-run").getAttribute("href"),
+    ).toBe(`/acme/jobs/${JOB}`);
+    expect(stateOf("landed")).toBe("waiting");
+    await alepha.stop();
+  });
+
+  it("shows Landed once the branch's quest completed on the default branch (#Q5792)", async () => {
+    landing = [{ branch: "q/6", state: "landed" }];
+    const alepha = await boot();
+    draw(alepha);
+    await waitFor(() => expect(stateOf("landed")).toBe("done"));
+    expect(stateOf("verify")).toBe("done");
+    expect(screen.queryByTestId("job-commit-failed-run")).toBeNull();
     await alepha.stop();
   });
 

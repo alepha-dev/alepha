@@ -28,6 +28,7 @@ import {
   hostMachineJobSchema,
 } from "../schemas/hostMachineJobSchema.ts";
 import { landNowResponseSchema } from "../schemas/landNowResponseSchema.ts";
+import { questFlowBranchStateSchema } from "../schemas/questFlowBranchStateSchema.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
 import { HostJobs } from "../services/HostJobs.ts";
 import { HostJobService } from "../services/HostJobService.ts";
@@ -311,6 +312,39 @@ export class HostJobController {
    * host or Prompts off. The twin of `job_landing_now` and `lore job
    * land-now`.
    */
+  /**
+   * Where pushed Quest Flow branches are on their way to the default branch
+   * (#Q5792): the job view's Commit and branch card, Verify and Landed.
+   */
+  getQuestFlowBranches = $action({
+    use: [$ownsProject({ param: "projectId", requires: "machine:read" })],
+    method: "GET",
+    path: "/projects/:projectId/landing/branches",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      query: z.object({
+        /**
+         * Comma-separated branch names, at most 20.
+         */
+        branches: z.string(),
+      }),
+      response: z.object({ items: z.array(questFlowBranchStateSchema) }),
+    },
+    handler: async ({ params, query }) => {
+      const branches = [
+        ...new Set(
+          query.branches
+            .split(",")
+            .map((it) => it.trim())
+            .filter(Boolean),
+        ),
+      ].slice(0, 20);
+      return {
+        items: await this.lander.branchStates(params.projectId, branches),
+      };
+    },
+  });
+
   landNow = $action({
     use: [$ownsProject({ param: "projectId", requires: "machine:read" })],
     method: "POST",

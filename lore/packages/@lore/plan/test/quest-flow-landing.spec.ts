@@ -1,12 +1,14 @@
 import {
   CommitReferenceRegistry,
   GitBranchRegistry,
+  Lander,
   PromptRegistry,
 } from "@lore/core/api";
+import { hostJobs } from "@lore/core/schemas";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
-import { AlephaOrm } from "alepha/orm";
+import { $repository, AlephaOrm } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
@@ -20,6 +22,10 @@ import {
 } from "../src/api/index.ts";
 import { landPromptText } from "../src/api/prompts/landPrompt.ts";
 import { createTestProject, WorkTestEntities } from "../src/testing/index.ts";
+
+class LandingJobRows {
+  public readonly jobs = $repository(hostJobs);
+}
 
 describe("Quest Flow: branch-native Lander discovery & commit-based landing completion (#E241, #Q5714)", () => {
   let alepha: Alepha;
@@ -35,6 +41,7 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
     alepha.with(AlephaApiUsers);
     alepha.with(LorePlanApi);
     alepha.inject(WorkTestEntities);
+    alepha.inject(LandingJobRows);
     await alepha.start();
   });
 
@@ -445,5 +452,106 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
     expect(landPromptText).toContain(
       "Never end your turn while a verification or a CI run is still running",
     );
+  });
+  it("tells each pushed branch's Verify and Landed from the landing state: waiting, verifying, failed, landed (#Q5792)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha);
+    const owner = ownerToken(project);
+    const quests = alepha.inject(QuestController);
+    const repos = alepha.inject(WorkTestEntities);
+    const lander = alepha.inject(Lander);
+    const rows = alepha.inject(LandingJobRows);
+    const create = (title: string) =>
+      quests.createQuest(
+        {
+          body: {
+            projectId: project.id,
+            title,
+            area: "general",
+            priority: "medium",
+          },
+        },
+        { user: owner },
+      );
+    const waiting = await create("Waiting");
+    const held = await create("Held");
+    const landed = await create("Landed");
+    const todo = await create("Todo");
+    const before = "2026-12-20T10:00:00.000Z";
+    await repos.quests.updateById(waiting.id, {
+      acceptedAt: before,
+      completedAt: before,
+      landingAt: before,
+    });
+    await repos.quests.updateById(held.id, {
+      acceptedAt: before,
+      completedAt: before,
+      landingAt: before,
+      tags: ["needs-answer"],
+    });
+    await repos.quests.updateById(landed.id, {
+      acceptedAt: before,
+      completedAt: before,
+    });
+    const branches = [
+      `q/${waiting.shortId}`,
+      `q/${held.shortId}`,
+      `q/${landed.shortId}`,
+      `q/${todo.shortId}`,
+      "feature/x",
+    ];
+
+    // The landing run that left the held branch out.
+    const ended = await rows.jobs.create({
+      projectId: project.id,
+      kind: "agent",
+      status: "succeeded",
+      prompt: "land",
+      input: {
+        agent: "claude",
+        timeoutSeconds: 1800,
+        source: { mode: "write", branch: "lore/land" },
+      },
+      queuedAt: "2026-12-20T10:05:00.000Z",
+    });
+    expect(await lander.branchStates(project.id, branches)).toEqual([
+      { branch: `q/${waiting.shortId}`, state: "waiting" },
+      { branch: `q/${held.shortId}`, state: "failed", jobId: ended.id },
+      { branch: `q/${landed.shortId}`, state: "landed" },
+      { branch: `q/${todo.shortId}`, state: "unknown" },
+      { branch: "feature/x", state: "unknown" },
+    ]);
+
+    // A landing run started after it entered landing: it is verifying.
+    const running = await rows.jobs.create({
+      projectId: project.id,
+      kind: "agent",
+      status: "running",
+      prompt: "land",
+      input: {
+        agent: "claude",
+        timeoutSeconds: 1800,
+        source: { mode: "write", branch: "lore/land" },
+      },
+      queuedAt: "2026-12-20T10:10:00.000Z",
+      startedAt: "2026-12-20T10:10:05.000Z",
+    });
+    const [verifying] = await lander.branchStates(project.id, [
+      `q/${waiting.shortId}`,
+    ]);
+    expect(verifying).toEqual({
+      branch: `q/${waiting.shortId}`,
+      state: "verifying",
+      jobId: running.id,
+    });
+
+    // A branch that entered landing after the run started waits for the next.
+    await repos.quests.updateById(waiting.id, {
+      landingAt: "2026-12-20T10:20:00.000Z",
+    });
+    expect(
+      await lander.branchStates(project.id, [`q/${waiting.shortId}`]),
+    ).toEqual([{ branch: `q/${waiting.shortId}`, state: "waiting" }]);
   });
 });

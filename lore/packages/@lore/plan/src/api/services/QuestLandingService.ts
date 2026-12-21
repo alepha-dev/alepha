@@ -3,10 +3,12 @@ import {
   GitBranchRegistry,
   JobKeyService,
   Lander,
+  type QuestFlowBranchPlanState,
 } from "@lore/core/api";
 import {
   formatReference,
   type Project,
+  type QuestFlowBranchTarget,
   questFlowBranchOf,
 } from "@lore/core/schemas";
 import { $hook, $inject, Alepha } from "alepha";
@@ -75,6 +77,9 @@ export class QuestLandingService {
           branch: it.branch,
           title: it.title,
         })),
+      );
+      this.lander.registerQuestFlowBranchStates((projectId, targets) =>
+        this.branchStates(projectId, targets),
       );
       this.commitRefs.registerLanding(async (landing) => {
         await this.onCommitsLanded(landing.projectId, landing.numbers).catch(
@@ -178,6 +183,95 @@ export class QuestLandingService {
           title: quest.title,
         })),
     ];
+  }
+
+  /**
+   * What each Quest Flow branch's loose quest or epic says of its landing
+   * (#Q5792), keyed by branch: `landing` since `landingAt`, `held` when a
+   * landing run left it out (a quest tagged needs-answer, or an epic one of
+   * whose landing quests is), `landed` once it completed with nothing left
+   * to land, `other` otherwise.
+   */
+  async branchStates(
+    projectId: number,
+    targets: ReadonlyArray<QuestFlowBranchTarget>,
+  ): Promise<Map<string, QuestFlowBranchPlanState>> {
+    const shortIds = targets
+      .filter((it) => it.kind === "quest")
+      .map((it) => it.number);
+    const numbers = targets
+      .filter((it) => it.kind === "epic")
+      .map((it) => it.number);
+    const [looseQuests, landingEpics] = await Promise.all([
+      shortIds.length
+        ? this.quests.findMany({
+            where: {
+              projectId: { eq: projectId },
+              shortId: { inArray: shortIds },
+              epicId: { isNull: true },
+            },
+            limit: shortIds.length,
+          })
+        : [],
+      numbers.length
+        ? this.epics.findMany({
+            where: {
+              projectId: { eq: projectId },
+              number: { inArray: numbers },
+            },
+            limit: numbers.length,
+          })
+        : [],
+    ]);
+    const heldEpics = new Set<number>();
+    const landingIds = landingEpics
+      .filter((it) => it.status === "landing")
+      .map((it) => it.id);
+    if (landingIds.length) {
+      const waiting = await this.quests.findMany({
+        where: {
+          epicId: { inArray: landingIds },
+          landingAt: { isNotNull: true },
+        },
+        limit: 2000,
+      });
+      for (const quest of waiting) {
+        if ((quest.tags ?? []).includes(QUEST_NEEDS_ANSWER_TAG)) {
+          heldEpics.add(quest.epicId!);
+        }
+      }
+    }
+    const out = new Map<string, QuestFlowBranchPlanState>();
+    for (const quest of looseQuests) {
+      const branch = questFlowBranchOf({
+        kind: "quest",
+        shortId: quest.shortId,
+      });
+      out.set(
+        branch,
+        quest.landingAt
+          ? (quest.tags ?? []).includes(QUEST_NEEDS_ANSWER_TAG)
+            ? { state: "held" }
+            : { state: "landing", since: quest.landingAt }
+          : quest.completedAt
+            ? { state: "landed" }
+            : { state: "other" },
+      );
+    }
+    for (const epic of landingEpics) {
+      const branch = questFlowBranchOf({ kind: "epic", number: epic.number });
+      out.set(
+        branch,
+        epic.status === "landing"
+          ? heldEpics.has(epic.id)
+            ? { state: "held" }
+            : { state: "landing" }
+          : epic.status === "completed"
+            ? { state: "landed" }
+            : { state: "other" },
+      );
+    }
+    return out;
   }
 
   /**

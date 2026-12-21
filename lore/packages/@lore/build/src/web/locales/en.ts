@@ -118,7 +118,6 @@ export default {
   "code.job.commit.noMessage": "Commit",
   "code.job.commit.files": "$1 files",
   "code.job.commit.diff": "Diff on Lore Git",
-  "code.job.commit.pullRequest": "Pull request #$1",
   "code.job.commit.pushedCommits": "pushed $1 commits",
   "code.job.commit.pushedOne": "pushed 1 commit",
 } as const;
