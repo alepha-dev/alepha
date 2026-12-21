@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 
 import { expect, test } from "./_fixtures.ts";
 import {
@@ -21,6 +21,41 @@ const scripts = (page: Page) => {
     }
   });
   return seen;
+};
+
+/**
+ * Every script request from here on, and when the last one started or
+ * ended, so a spec can wait for the code a prefetch fetches to have arrived,
+ * whenever the prefetch started (#Q5836).
+ */
+const scriptTraffic = (page: Page) => {
+  const pending = new Set<unknown>();
+  let last = Date.now();
+  const settle = (request: { resourceType: () => string }) => {
+    if (request.resourceType() !== "script") return;
+    pending.delete(request);
+    last = Date.now();
+  };
+  page.on("request", (request) => {
+    if (request.resourceType() !== "script") return;
+    pending.add(request);
+    last = Date.now();
+  });
+  page.on("requestfinished", settle);
+  page.on("requestfailed", settle);
+  return {
+    /**
+     * Resolves once no script is in flight and none started or ended for
+     * `quietMs`: a prefetch that starts late still counts.
+     */
+    settled: async (quietMs = 750) => {
+      await expect
+        .poll(() => pending.size === 0 && Date.now() - last >= quietMs, {
+          timeout: 15_000,
+        })
+        .toBe(true);
+    },
+  };
 };
 
 const setup = async (page: Page, name: string) => {
@@ -133,6 +168,7 @@ test.describe("Link prefetching", () => {
   }) => {
     const { slug } = await setup(page, "PrefetchHome");
 
+    const traffic = scriptTraffic(page);
     await page.goto("/");
     await page.waitForLoadState("networkidle");
 
@@ -140,15 +176,33 @@ test.describe("Link prefetching", () => {
       .getByTestId("home-project-row")
       .locator('a[data-prefetch="visible"]');
     await expect(link).toHaveCount(1);
+    await expect(link).toBeInViewport();
+    // The row renders once the projects are read, which may be after the
+    // page went network-idle: its visibility prefetch can start late. Wait
+    // for every script it asked for to have arrived (#Q5836).
+    await traffic.settled();
 
     // No more code from here on: the click can only work on what the row
-    // already fetched. A chunk it had to load would fail, and show the error.
-    await page.route("**/*.js", (route) => route.abort());
+    // already fetched. A script asked for now is held, not answered, so a
+    // page whose own chunk was not prefetched never paints. Held, not
+    // aborted (#Q5836): the page also loads chunks of its own once it
+    // renders, which are not its `lazy`, and failing one of those sent the
+    // whole page to its error screen, racing the assertion below.
+    const held: Route[] = [];
+    let holding = true;
+    await page.route("**/*.js", (route) =>
+      holding ? held.push(route) : route.continue(),
+    );
     await link.click();
     await page.waitForURL((url) => url.pathname.startsWith(`/${slug}`));
-    await page.waitForLoadState("networkidle");
 
+    // The layout's sidebar, and what only the page itself draws: the
+    // dashboard a project opens on, from its own chunk.
     await expect(page.locator('[data-slot="sidebar"]').first()).toBeVisible();
+    await expect(page.getByTestId("dashboard-page")).toBeVisible();
+
+    holding = false;
+    await Promise.all(held.map((route) => route.continue()));
   });
 
   test("a failed chunk under a hover does not reload the page", async ({
