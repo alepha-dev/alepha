@@ -994,6 +994,32 @@ describe("AiChat", () => {
     );
   });
 
+  it("draws the app's busy indicator in place of Thinking… while the turn waits, and drops it once text arrives", async () => {
+    let release = () => {};
+    const started = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { view, say } = await mount(
+      (l) => {
+        l.streams.push([
+          { type: "conversation", conversationId },
+          { wait: started },
+          { type: "text", text: "Started." },
+          { type: "end", reason: "stop" },
+        ]);
+      },
+      { busyIndicator: <p data-testid="waiting-card">Waiting for a slot</p> },
+    );
+    await say("go");
+
+    await view.findByTestId("waiting-card");
+    expect(view.queryByTestId("ai-chat-thinking")).toBeNull();
+
+    release();
+    await view.findByText("Started.");
+    expect(view.queryByTestId("waiting-card")).toBeNull();
+  });
+
   it("says how many tools ran when the app gives no summary", async () => {
     const { view, say } = await mount((l) => {
       l.streams.push([

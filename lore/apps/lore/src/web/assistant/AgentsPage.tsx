@@ -34,6 +34,7 @@ import { assistantOpenAtom } from "./assistantOpenAtom.ts";
 import AssistantQuotable from "./AssistantQuotable.tsx";
 import AssistantReply from "./AssistantReply.tsx";
 import { useAssistantRuntime } from "./assistantRuntime.ts";
+import JobQueuedCard from "./cards/JobQueuedCard.tsx";
 import JobPromptLauncher from "./JobPromptLauncher.tsx";
 import { JOB_AGENT_ID } from "./useAssistantAgents.ts";
 import { useJobChildCards } from "./useJobChildCards.tsx";
@@ -379,6 +380,14 @@ const AgentsPage = (props: AgentsPageProps) => {
   });
 
   const sessionJobStatus = effectiveSession?.hostJob?.status;
+  // A queued job runs no agent yet (#Q5812): its card says what it waits
+  // on instead of "Thinking…", until either read says it started.
+  const queuedJob =
+    isJobSession &&
+    hostJobDetail?.status === "queued" &&
+    (sessionJobStatus ?? "queued") === "queued"
+      ? hostJobDetail
+      : undefined;
 
   // Refresh the backing host job and session metadata whenever the server
   // pushes a `job.changed` frame (e.g., `queued` -> `running` -> terminal) or
@@ -536,6 +545,14 @@ const AgentsPage = (props: AgentsPageProps) => {
             renderMessageActions={runtime.renderMessageActions}
             renderToolExtra={jobChildCards.renderToolExtra}
             renderAfterItems={jobChildCards.renderAfterItems}
+            busyIndicator={
+              queuedJob ? (
+                <JobQueuedCard
+                  job={queuedJob}
+                  onMoved={() => queryClient.invalidate(hostJobKey)}
+                />
+              ) : undefined
+            }
           />
         )
       }

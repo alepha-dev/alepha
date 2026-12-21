@@ -168,6 +168,13 @@ export interface AiChatViewProps {
    * example timestamp-ordered fallback cards not anchored to a tool step).
    */
   renderAfterItems?: ReactNode;
+  /**
+   * Drawn in place of the busy row (the spinner and "Thinking…") while a
+   * turn is in flight and no text streams yet, when the app knows better
+   * what the turn waits on: a job still waiting for a slot on its machine,
+   * for instance. While set, the turn's trace shows no spinner either.
+   */
+  busyIndicator?: ReactNode;
 }
 
 /**
@@ -298,7 +305,9 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
   // never adds and removes a row as each call starts and ends (#Q5215).
   const lastRow = rows[rows.length - 1];
   const turnTrace =
-    busy && !chat.streaming && lastRow?.kind === "tools" ? lastRow : undefined;
+    busy && !props.busyIndicator && !chat.streaming && lastRow?.kind === "tools"
+      ? lastRow
+      : undefined;
 
   const Card = chat.pending
     ? (props.confirmCards?.[chat.pending.name] ??
@@ -484,16 +493,20 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                   )}
                 </div>
               )}
-              {busy && !turnTrace && !chat.streaming && (
-                <div
-                  data-testid="ai-chat-thinking"
-                  className="text-muted-foreground flex items-center gap-1.5 px-0.5 text-xs"
-                  aria-live="polite"
-                >
-                  <Spinner className="size-3.5" />
-                  {tr("ai.chat.thinking", { default: "Thinking…" })}
-                </div>
-              )}
+              {busy && !chat.streaming && props.busyIndicator}
+              {busy &&
+                !turnTrace &&
+                !chat.streaming &&
+                !props.busyIndicator && (
+                  <div
+                    data-testid="ai-chat-thinking"
+                    className="text-muted-foreground flex items-center gap-1.5 px-0.5 text-xs"
+                    aria-live="polite"
+                  >
+                    <Spinner className="size-3.5" />
+                    {tr("ai.chat.thinking", { default: "Thinking…" })}
+                  </div>
+                )}
               {chat.pending?.kind === "confirm" && Card && (
                 <Card
                   pending={chat.pending}

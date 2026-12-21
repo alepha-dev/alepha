@@ -171,6 +171,21 @@ export default {
   "assistant.card.command.copied": "Copié",
   "assistant.card.command.lastLines": "$1 dernières lignes sur $2",
   "assistant.card.command.showAll": "Tout afficher",
+  "assistant.card.queued.title": "En attente d'une place",
+  "assistant.card.queued.waited": "en attente depuis $1",
+  "assistant.card.queued.noMachine":
+    "Aucune machine ne la prend encore : elle démarre dès qu'une machine peut lancer les tâches du projet.",
+  "assistant.card.queued.offline":
+    "Sur $1, hors ligne : elle démarre quand la machine revient.",
+  "assistant.card.queued.busy":
+    "Sur $1, dont la file $2 est pleine ($3 sur $4 en cours) : elle démarre quand l'une se termine.",
+  "assistant.card.queued.free":
+    "Sur $1, qui a une place libre : elle démarre dans un instant.",
+  "assistant.card.queued.lane.write": "écriture",
+  "assistant.card.queued.lane.read": "lecture",
+  "assistant.card.queued.lane.chat": "chat",
+  "assistant.card.queued.ahead": "$1 tâches du projet attendent avant elle.",
+  "assistant.card.queued.aheadOne": "1 tâche du projet attend avant elle.",
   "assistant.card.tests.title": "Tests",
   "assistant.card.tests.passed": "$1 réussis",
   "assistant.card.tests.failed": "$1 en échec",

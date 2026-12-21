@@ -43,6 +43,11 @@ export {
   type JobSessionActionsProps,
 } from "./app/components/host-jobs/JobSessionActions.tsx";
 export {
+  default as JobMoveMenu,
+  type JobMoveMenuProps,
+} from "./app/components/host-jobs/JobMoveMenu.tsx";
+export { type JobLane, laneOf } from "./app/components/host-jobs/jobLane.ts";
+export {
   default as JobSessionOperationalSection,
   type JobSessionOperationalSectionProps,
 } from "./app/components/host-jobs/JobSessionOperationalSection.tsx";

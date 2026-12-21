@@ -17,6 +17,8 @@ import { useAction, useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { ArrowRightLeft } from "lucide-react";
 
+import { laneOf, tiedToMachine } from "./jobLane.ts";
+
 export interface JobMoveMenuProps {
   job: HostJobResource;
   /** The button's size: `lg` in the job page's toolbar, `sm` in the panel. */
@@ -151,25 +153,5 @@ const JobMoveMenu = (props: JobMoveMenuProps) => {
     </DropdownMenu>
   );
 };
-
-type Lane = "write" | "read" | "chat";
-
-/**
- * The lane a job runs in, as the server sorts it (`HostJobService.laneOf`).
- */
-const laneOf = (job: HostJobResource): Lane => {
-  if (job.kind !== "agent") return "read";
-  if (job.input.lane) return job.input.lane;
-  return job.input.source?.mode === "write" ? "write" : "read";
-};
-
-/**
- * A job tied to its machine, which the server never moves: a chat's turn,
- * a resumed conversation, a write continued in the worktree it kept.
- */
-const tiedToMachine = (job: HostJobResource): boolean =>
-  laneOf(job) === "chat" ||
-  !!job.input.session?.resume ||
-  !!job.input.source?.resume;
 
 export default JobMoveMenu;
