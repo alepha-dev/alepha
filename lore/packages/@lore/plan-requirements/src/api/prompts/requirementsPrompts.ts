@@ -1,5 +1,5 @@
 import type { CodeProvider } from "@lore/core/schemas";
-import { landingRule } from "@lore/plan/api";
+import { landingRule, verifyShort, verifyWords } from "@lore/plan/api";
 
 /**
  * The words of Requirements' built-in prompts (#Q4343): one-shot, since
@@ -127,6 +127,7 @@ ${severalRunsRule}`;
 export const writeUseCaseSpecPromptTextFor = (context: {
   codeProvider?: CodeProvider;
   hasCiPipelines?: boolean;
+  verifyCommand?: string;
 }): string => {
   return `Write the end-to-end spec of use case {{useCase.reference}}, "{{useCase.title}}", of the Lore project "{{project}}" ({{useCase.url}}) (Quest Flow — no pull request).
 
@@ -139,9 +140,9 @@ Acceptance criteria:
 1. Before changing anything, file the run's quest: \`quest_create\` (project_name "{{project}}", no epic, no \`draft\`, \`accept: true\`), titled "End-to-end spec of {{useCase.reference}}", with the use case's area from \`project_context\` and one objective, "One passing test per acceptance criterion, recorded on the use case". Work on the branch the run is on (\`b/<job>\`, made from the latest main): do not cut or rename one. Lore recorded it on the quest when it was accepted, and its landing run lands the quest from there.
 2. Write one test per acceptance criterion, each tagged \`@U{{useCase.number}}\` and naming its key (\`C2\`) in its title, so the Lore Playwright reporter (\`@alepha/lore/playwright\`) records the run from CI.
 3. Sign in as {{useCase.persona}} with the \`loginAs\` fixture of \`@alepha/lore/playwright/fixtures\` (\`import { expect, test } from "@alepha/lore/playwright/fixtures"\`): \`await loginAs()\` signs a test tagged \`@U{{useCase.number}}\` in as the use case's first actor, \`await loginAs("A2")\` as another persona, through a sign-in URL Lore mints for the copy under test (\`LORE_URL\`, \`LORE_API_KEY\` an ordinary API key, \`LORE_PROJECT\`, \`LORE_APP\`, \`LORE_ENV\`). Never an account the test creates, never a committed password; \`saveStorageState\` saves one browser state per persona for a setup project.
-4. Run \`alepha verify\` when available (or the project's equivalent local checks) and fix everything red.
-5. Before the branch lands, start a sub-agent to review the branch: give it the diff against main, the use case with its criteria, and the repository's AGENTS.md or CLAUDE.md, never your own reasoning. Ask it for a criterion a test does not really check, a test that passes for the wrong reason, and anything the repository's instructions require. Fix each finding that holds in the same commit, which names the quest, re-run \`alepha verify\` (or equivalent), and push the branch. Do **not** open a pull request.
-6. Then ${landingRule({ base: "main", quests: "the quest", indent: "   ", codeProvider: context.codeProvider, hasCiPipelines: context.hasCiPipelines })}
+4. Run ${verifyWords(context)} and fix everything red.
+5. Before the branch lands, start a sub-agent to review the branch: give it the diff against main, the use case with its criteria, and the repository's AGENTS.md or CLAUDE.md, never your own reasoning. Ask it for a criterion a test does not really check, a test that passes for the wrong reason, and anything the repository's instructions require. Fix each finding that holds in the same commit, which names the quest, re-run ${verifyShort(context)}, and push the branch. Do **not** open a pull request.
+6. Then ${landingRule({ base: "main", quests: "the quest", indent: "   ", codeProvider: context.codeProvider, hasCiPipelines: context.hasCiPipelines, verifyCommand: context.verifyCommand })}
 7. Record the spec's path and tag on the use case with \`usecase_update\` (automatedTestPath, automatedTestTag), then \`quest_complete\` the quest with a short note (it is \`landing\` until Lore's landing run fast-forwards main), and end with the pushed branch name.`;
 };
 

@@ -32,6 +32,7 @@ import { CodeCompareService } from "./services/CodeCompareService.ts";
 import { CodeDiffService } from "./services/CodeDiffService.ts";
 import { CodePushRecorder } from "./services/CodePushRecorder.ts";
 import { CodeReadAccess } from "./services/CodeReadAccess.ts";
+import { DefaultBranchVerifyGuard } from "./services/DefaultBranchVerifyGuard.ts";
 import { GitAccessService } from "./services/GitAccessService.ts";
 import { GitBrowserRedirect } from "./services/GitBrowserRedirect.ts";
 import { GitReceivePack } from "./services/GitReceivePack.ts";
@@ -39,6 +40,7 @@ import { GitRepositoryService } from "./services/GitRepositoryService.ts";
 import { GitTreeDiff } from "./services/GitTreeDiff.ts";
 import { LoreCodeForgeProvider } from "./services/LoreCodeForgeProvider.ts";
 import { LoreGitTokenService } from "./services/LoreGitTokenService.ts";
+import { LoreJsonService } from "./services/LoreJsonService.ts";
 import { LoreRepoConnection } from "./services/LoreRepoConnection.ts";
 
 /**
@@ -69,6 +71,8 @@ export const LoreBuildApi = $module({
     BuildProjectMerge,
     BuildProjectDeletion,
     GitRepositoryService,
+    LoreJsonService,
+    DefaultBranchVerifyGuard,
     CodeReadAccess,
     CodeCommitStatusService,
     CodeBrowserService,
@@ -318,6 +322,11 @@ export {
 } from "./services/GitTreeDiff.ts";
 export { type LineDiffOp, LineDiff } from "./services/LineDiff.ts";
 export { LoreCodeForgeProvider } from "./services/LoreCodeForgeProvider.ts";
+export { DefaultBranchVerifyGuard } from "./services/DefaultBranchVerifyGuard.ts";
+export {
+  type LoreProjectConfig,
+  LoreJsonService,
+} from "./services/LoreJsonService.ts";
 export { LoreRepoConnection } from "./services/LoreRepoConnection.ts";
 export {
   type LoreGitTokenPayload,

@@ -23,7 +23,10 @@ import {
   type AgentJobGitHubCredential,
 } from "./AgentJobGitHub.ts";
 import { BestEffort } from "./BestEffort.ts";
-import type { CodeForgeGitToken } from "./CodeForgeRegistry.ts";
+import {
+  type CodeForgeGitToken,
+  CodeForgeRegistry,
+} from "./CodeForgeRegistry.ts";
 import { HostJobs } from "./HostJobs.ts";
 import {
   HostJobStateService,
@@ -69,6 +72,13 @@ export class HostJobSpecService {
    * Bay refuses a source field it does not know, so Lore leaves it out.
    */
   public static readonly MIN_BAY_DISPOSABLE_SOURCE_VERSION = "1.4.0";
+
+  /**
+   * Minimum Bay release that takes `source.setup` (#Q5851): it runs the
+   * default branch's `lore.json` `setup` in the job's workspace before the
+   * agent starts. An older Bay refuses the field, so Lore leaves it out.
+   */
+  public static readonly MIN_BAY_SETUP_VERSION = "1.5.0";
 
   /**
    * Whether a Bay machine reporting `bayVersion` is at least `min`: a
@@ -137,6 +147,7 @@ export class HostJobSpecService {
       job.input.source?.disposable
         ? await this.disposableSourceTaken(job)
         : false,
+      await this.setupOf(job, project),
     );
     const [key, github] = await Promise.all([
       input.key
@@ -320,6 +331,7 @@ export class HostJobSpecService {
       | undefined,
     origin?: string,
     disposable = false,
+    setup?: string,
   ): Record<string, unknown> | undefined {
     const source = job.input.source;
     if (!source || source.mode === "none") return undefined;
@@ -338,7 +350,43 @@ export class HostJobSpecService {
       ...(source.branch ? { branch: source.branch } : {}),
       ...(source.resume ? { resume: true } : {}),
       ...(disposable && source.disposable ? { disposable: true } : {}),
+      ...(setup ? { setup } : {}),
     };
+  }
+
+  /**
+   * The `setup` of the default branch's `lore.json` (#Q5851), for a job with
+   * a checkout of a Lore-hosted repository on a Bay that takes it. Read from
+   * the default branch, never from the branch under test, and put in the
+   * spec: Bay never reads `lore.json` from the checkout.
+   */
+  protected async setupOf(
+    job: HostJob,
+    project: { repositoryProvider?: string | null } | undefined,
+  ): Promise<string | undefined> {
+    const mode = job.input.source?.mode;
+    if (mode !== "read" && mode !== "write") return undefined;
+    // A chat reads code, and installs nothing.
+    if (job.input.key?.chatSessionId || this.state.lane(job) === "chat") {
+      return undefined;
+    }
+    if (project?.repositoryProvider !== "lore") return undefined;
+    const forge = this.alepha.inject(CodeForgeRegistry).get("lore");
+    if (!forge?.projectConfig) return undefined;
+    const config = await forge
+      .projectConfig(job.projectId)
+      .catch(() => undefined);
+    if (!config?.setup) return undefined;
+    if (!job.machineId) return undefined;
+    const machine = await this.machines.findOne({
+      where: { id: { eq: job.machineId } },
+    });
+    return HostJobSpecService.bayAtLeast(
+      machine?.version ?? undefined,
+      HostJobSpecService.MIN_BAY_SETUP_VERSION,
+    )
+      ? config.setup
+      : undefined;
   }
 
   /**

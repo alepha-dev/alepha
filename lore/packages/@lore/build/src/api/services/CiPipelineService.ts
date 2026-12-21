@@ -45,31 +45,9 @@ export class CiPipelineService {
   protected readonly projectSecurity = $inject(ProjectSecurityService);
   protected readonly gitRepos = $inject(GitRepositoryService);
 
+  // `alepha-verify` went with #Q5851: `lore.json`'s `verify` is the
+  // built-in check, and pipelines stay for custom steps.
   public static readonly PRESETS: CiPipelinePreset[] = [
-    {
-      id: "alepha-verify",
-      label: "Alepha verify",
-      description:
-        "Install dependencies and run alepha verify on every pull request and push to main.",
-      slug: "verify",
-      name: "Verify",
-      triggers: {
-        pull_request: { branches: ["main"] },
-        push: { branches: ["main"] },
-        dispatch: {},
-      },
-      jobs: {
-        verify: {
-          name: "Verify",
-          cache: ["node_modules", ".yarn/cache"],
-          steps: [
-            { name: "Install", run: "yarn install --immutable" },
-            { name: "Verify", run: "yarn verify" },
-          ],
-          timeoutMinutes: 30,
-        },
-      },
-    },
     {
       id: "node-test",
       label: "Node test & build",

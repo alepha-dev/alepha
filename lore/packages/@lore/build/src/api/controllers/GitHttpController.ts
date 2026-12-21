@@ -9,6 +9,7 @@ import {
 
 import { GitBackend, type GitService } from "../backends/GitBackend.ts";
 import { CodePushRecorder } from "../services/CodePushRecorder.ts";
+import { DefaultBranchVerifyGuard } from "../services/DefaultBranchVerifyGuard.ts";
 import { GitAccessService } from "../services/GitAccessService.ts";
 import { GitReceivePack } from "../services/GitReceivePack.ts";
 
@@ -30,6 +31,7 @@ export class GitHttpController {
   protected readonly limits = $inject(ProjectLimits);
   protected readonly pushGuards = $inject(GitPushGuardRegistry);
   protected readonly pushes = $inject(CodePushRecorder);
+  protected readonly verifyGuard = $inject(DefaultBranchVerifyGuard);
 
   protected static readonly GIT_PROTOCOL = /^[A-Za-z0-9=:.,_-]{1,128}$/;
 
@@ -189,7 +191,17 @@ export class GitHttpController {
           inspected.commands,
           decision.user?.id,
         );
-        if (refusal) {
+        const verifyRefusal =
+          refusal ??
+          (await this.verifyGuard.refusal({
+            repository,
+            commands: inspected.commands,
+            pushOptions: inspected.pushOptions,
+            user: decision.user,
+            viaJobToken: decision.viaJobToken,
+          }));
+        if (verifyRefusal) {
+          const refusal = verifyRefusal;
           await this.drain(body);
           const report = this.receivePack.refusal(
             inspected.commands,

@@ -93,6 +93,13 @@ export interface JobSource {
    * branch, is removed and made again instead of refusing the job.
    */
   disposable?: boolean;
+  /**
+   * The default branch's `lore.json` `setup` (Lore #Q5851), run in the
+   * checkout before the agent starts: a write job's worktree every time, a
+   * read job's shared tree once, before it is made read-only. Lore puts it
+   * in the spec: Bay never reads `lore.json` from the checkout.
+   */
+  setup?: string;
 }
 
 export interface JobGitHub {
@@ -190,6 +197,7 @@ const SOURCE_KEYS = new Set([
   "branch",
   "resume",
   "disposable",
+  "setup",
 ]);
 const GITHUB_KEYS = new Set([
   "token",
@@ -373,6 +381,7 @@ const parseSource = (raw: unknown): JobSource | undefined => {
     branch: str(s.branch, "source.branch"),
     resume: s.resume === true,
     disposable: s.disposable === true,
+    ...(s.setup !== undefined ? { setup: str(s.setup, "source.setup") } : {}),
   };
 };
 
@@ -886,6 +895,11 @@ export const validateSource = (
   }
   if (source.disposable && (source.mode !== "write" || !branch)) {
     fail("only a write source on a named branch is disposable");
+  }
+  if (source.setup !== undefined) {
+    if (!source.setup.trim() || source.setup.length > 4096) {
+      fail("source.setup is empty or longer than 4096 characters");
+    }
   }
   if (branch && (!validRefName(branch) || branch.startsWith("pull/"))) {
     fail(`"${branch}" is not a branch name this bay makes`);

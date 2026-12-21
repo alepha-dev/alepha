@@ -49,6 +49,11 @@ export type {
  * Every git call and every file change there runs as the jobs user.
  */
 export class Workspaces {
+  /**
+   * How long `lore.json`'s setup may run before its group is killed.
+   */
+  public static readonly SETUP_TIMEOUT_MS = 30 * 60_000;
+
   protected readonly runner = $inject(ProcessRunner);
   protected readonly locks = $inject(WorkspaceLocks);
   protected readonly gitCli = $inject(GitCli);
@@ -359,6 +364,7 @@ export class Workspaces {
       ctx,
       project,
       sha,
+      spec.source?.setup ? { setup: spec.source.setup, log } : undefined,
     );
     const link = join(dir, GitCli.SRC_LINK);
     const points = () => GitCli.readLink(link) === tree;
@@ -426,7 +432,12 @@ export class Workspaces {
     };
   }
 
-  protected async ensureTree(ctx: GitContext, project: string, sha: string) {
+  protected async ensureTree(
+    ctx: GitContext,
+    project: string,
+    sha: string,
+    setup?: { setup: string; log: JobLog },
+  ) {
     const unlock = await this.locks.mutex(
       GitCli.mirrorKey(project),
       ctx.signal,
@@ -458,6 +469,17 @@ export class Workspaces {
           tree,
           sha,
         );
+        // `lore.json`'s setup, once per commit tree, shared by every reader
+        // of the commit: before the tree is made read-only (#Q5851). A
+        // failing setup leaves no half-made tree behind.
+        if (setup) {
+          try {
+            await this.runSetup(ctx, tree, setup.setup, setup.log);
+          } catch (error) {
+            await this.cleaner.removeTree(ctx, project, tree).catch(() => {});
+            throw error;
+          }
+        }
         await this.runner.asJobsUser(
           ctx.user,
           "chmod",
@@ -533,6 +555,7 @@ export class Workspaces {
             log.step(
               `${status.split("\n").length} uncommitted change(s) found`,
             );
+          if (source.setup) await this.runSetup(ctx, dir, source.setup, log);
           return { dir, commit: start, release: finish };
         }
       }
@@ -635,11 +658,38 @@ export class Workspaces {
           `worktree ${project}/${workspace} on new branch ${branch} from ${GitCli.shortSha(start)}`,
         );
       }
+      if (source.setup) await this.runSetup(ctx, dir, source.setup, log);
       return { dir, commit: start, release: finish };
     } catch (error) {
       release();
       throw error;
     }
+  }
+
+  /**
+   * Run `lore.json`'s `setup` in `dir` as the jobs user (#Q5851), its output
+   * in the job's log; a non-zero exit fails the job before its agent runs.
+   */
+  protected async runSetup(
+    ctx: GitContext,
+    dir: string,
+    setup: string,
+    log: JobLog,
+  ): Promise<void> {
+    log.step(`setup: ${ProcessRunner.cut(setup, 200)}`);
+    const out = await this.runner.run(ctx.user, "/bin/sh", ["-c", setup], {
+      cwd: dir,
+      env: this.runner.env(ctx.user),
+      timeoutMs: Workspaces.SETUP_TIMEOUT_MS,
+    });
+    if (out.stdout) log.write("stdout", out.stdout);
+    if (out.stderr) log.write("stderr", out.stderr);
+    if (out.code !== 0) {
+      throw new AlephaError(
+        `lore.json setup exited with status ${out.code ?? "killed"}: ${ProcessRunner.cut((out.stderr || out.stdout).trim().split("\n").slice(-5).join("\n"), 500)}`,
+      );
+    }
+    log.step("setup done");
   }
 
   /** The commit a kept worktree of the project's mirror on `branch` is at. */

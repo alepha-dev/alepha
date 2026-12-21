@@ -748,6 +748,7 @@ export { GitLabTransport } from "./services/GitLabTransport.ts";
 export {
   type CodeForgeCompareResult,
   type CodeForgeGitToken,
+  type CodeForgeProjectConfig,
   type CodeForgeProvider,
   CodeForgeRegistry,
   type CodeForgeRepository,

@@ -920,6 +920,7 @@ export class PromptService {
   ): Promise<{
     codeProvider?: CodeProvider;
     hasCiPipelines?: boolean;
+    verifyCommand?: string;
     bots?: ReadonlySet<string>;
   }> {
     const [project, usableBots] = await Promise.all([
@@ -941,11 +942,21 @@ export class PromptService {
       .latestOf(projectId)
       .catch(() => undefined);
     const forge = conn ? this.forges.get(conn.codeProvider) : undefined;
-    const hasCiPipelines =
+    const [hasCiPipelines, config] = await Promise.all([
       conn && forge?.hasCiPipelines
-        ? await forge.hasCiPipelines(conn).catch(() => false)
-        : false;
-    return { codeProvider, hasCiPipelines, bots };
+        ? forge.hasCiPipelines(conn).catch(() => false)
+        : false,
+      conn && forge?.projectConfig
+        ? forge.projectConfig(projectId).catch(() => ({}))
+        : {},
+    ]);
+    const verifyCommand = (config as { verify?: string }).verify;
+    return {
+      codeProvider,
+      hasCiPipelines,
+      ...(verifyCommand ? { verifyCommand } : {}),
+      bots,
+    };
   }
 
   public toResource(
@@ -954,6 +965,7 @@ export class PromptService {
     context?: {
       codeProvider?: CodeProvider;
       hasCiPipelines?: boolean;
+      verifyCommand?: string;
       bots?: ReadonlySet<string>;
     },
     lastJobSessionRoomId?: string,
@@ -968,6 +980,7 @@ export class PromptService {
         ? (builtin.textFor?.({
             codeProvider: context?.codeProvider,
             hasCiPipelines: context?.hasCiPipelines,
+            verifyCommand: context?.verifyCommand,
           }) ?? builtin.text)
         : (row?.text ?? ""),
       source: row?.source ?? builtin?.source ?? "read",

@@ -222,7 +222,8 @@ describe("Lore CI pipelines & encrypted secrets (#Q5506)", () => {
     ctx = await bootCodeRepo();
     const svc = ctx.alepha.inject(CiPipelineService);
 
-    expect(svc.presets().some((p) => p.id === "alepha-verify")).toBe(true);
+    expect(svc.presets().some((p) => p.id === "alepha-verify")).toBe(false);
+    expect(svc.presets().some((p) => p.id === "node-test")).toBe(true);
 
     const created = await svc.create(ctx.projectId, {
       slug: "verify",

@@ -4,8 +4,9 @@ import { QUEST_NEEDS_ANSWER_TAG } from "../schemas/questPresets.ts";
 import { foundWorkRule } from "./foundWorkRule.ts";
 import { landingFixRule } from "./landingFixRule.ts";
 import { landingRule } from "./landingRule.ts";
-import { reviewStepRule } from "./reviewStepRule.ts";
+import { reviewStepRuleFor } from "./reviewStepRule.ts";
 import { unfinishedQuestRule } from "./unfinishedQuestRule.ts";
+import { verifyShort, verifyWords } from "./verifyWords.ts";
 import { visualCheckRule } from "./visualCheckRule.ts";
 
 /**
@@ -19,6 +20,7 @@ import { visualCheckRule } from "./visualCheckRule.ts";
 export const workEpicPromptTextFor = (context: {
   codeProvider?: CodeProvider;
   hasCiPipelines?: boolean;
+  verifyCommand?: string;
 }): string => {
   return `Work epic {{epic.reference}} "{{epic.title}}" of the Lore project "{{project}}" to completion, quest by quest, on one branch \`e/{{epic.number}}\` (Quest Flow — no pull request).
 
@@ -39,7 +41,7 @@ An epic is worked whole: every quest of the epic is worked, whatever its tags, e
 
 1. \`quest_accept\` it. Its objectives and its discussion are the contract.
 2. Do the work. Tick each objective with \`quest_objective_set\` as it is met, not at the end.
-3. Run \`alepha verify\` when available (or the project's equivalent local checks named in AGENTS.md / CLAUDE.md) and fix everything red before moving on. A skipped check is a failure, not a pass. A change the user sees also gets a look ("A look at what the user sees", below).
+3. Run ${verifyWords(context)} and fix everything red before moving on. A skipped check is a failure, not a pass. A change the user sees also gets a look ("A look at what the user sees", below).
 4. Commit it as one commit, its message naming the quest and {{epic.reference}}. One quest is one commit: a later fix to this quest goes into its commit (a fixup, squashed into it before you push), never into another quest's.
 5. Push the branch (\`e/{{epic.number}}\` or the job branch). Do **not** open a pull request.
 6. \`quest_complete\` it with a short note: what shipped, and anything the next quest needs to know. A quest that depends on it can then be accepted. Do not record the branch's shas: landing replaces them, and Lore records the commits main receives.
@@ -50,7 +52,7 @@ If main moves and the branch conflicts, leave the conflict: Lore's landing run r
 
 The last quest is the last one you can work: a quest you left with a comment on why it cannot be done as written, or tagged \`${QUEST_NEEDS_ANSWER_TAG}\`, stays open and does not hold the branch back.
 
-1. Review the branch (below), fix any valid findings in the commit of the quest they belong to, run \`alepha verify\` (or equivalent), and push the branch. Do **not** open a pull request. Then ${landingRule({ base: "main", quests: "the epic's quests that are in it", indent: "   ", codeProvider: context.codeProvider, hasCiPipelines: context.hasCiPipelines })}
+1. Review the branch (below), fix any valid findings in the commit of the quest they belong to, run ${verifyShort(context)}, and push the branch. Do **not** open a pull request. Then ${landingRule({ base: "main", quests: "the epic's quests that are in it", indent: "   ", codeProvider: context.codeProvider, hasCiPipelines: context.hasCiPipelines, verifyCommand: context.verifyCommand })}
 2. File an outcome folio under the epic (\`folio_create\` with \`epic_number\` {{epic.number}}): what shipped, where it diverged from the plan and why, what was left. Pass \`directory_shortId\` too: browse the tree with \`directory_list\` from the root, and choose the directory that holds the epic's other folios, or else the deepest one its subject belongs to. Create a directory only when none fits. Never leave it at the root, and never file it in a trash directory.
 3. If you created a local worktree yourself, remove it; in a Bay-prepared job worktree, leave removal to Bay. Then stop: do not wait for the merge.
 
@@ -68,9 +70,9 @@ The outcome folio is the record; your reply is what the person who started this 
 
 If nothing was blocked, say so in one line rather than padding the list.
 
-${landingFixRule({ item: "the epic", quests: "its landing quests tagged needs-answer", codeProvider: context.codeProvider })}
+${landingFixRule({ item: "the epic", quests: "its landing quests tagged needs-answer", codeProvider: context.codeProvider, verifyCommand: context.verifyCommand })}
 
-${reviewStepRule}
+${reviewStepRuleFor(context)}
 
 ${visualCheckRule}
 

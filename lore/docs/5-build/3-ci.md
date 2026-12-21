@@ -10,6 +10,71 @@ General ▸ Capabilities**, the project has a Lore Git repository (see
 machine is attached to the project with runners enabled (see
 [Machines](/lore/docs/project-hosts)).
 
+## The project's checks: `lore.json`
+
+A project tells Lore how it installs and verifies its code in `lore.json`, at
+the root of its repository. The file the `lore` command writes for itself
+(`project`, `url`) takes three more keys, each optional:
+
+```json
+{
+  "setup": "yarn install --immutable",
+  "verify": "yarn alepha verify",
+  "cache": ["node_modules", ".yarn/cache"]
+}
+```
+
+- **`setup`** installs what the code needs. Every agent job with a checkout
+  runs it before the agent starts: a job that changes code, in its worktree
+  every time; a job that reads, once per commit, before the checkout is made
+  read-only. A failing setup fails the job, with its output in the job's log.
+- **`verify`** is the project's check. With it, Lore runs **Verify**, a
+  built-in check with no pipeline to define: `setup`, then `verify`, with a
+  30-minute limit, its status named `verify` on the commit.
+- **`cache`** lists workspace folders Verify keeps between runs, as a
+  pipeline job's `cache`.
+
+Lore reads `lore.json` from the default branch only, never from the branch
+being checked, so a change cannot rewrite the command it is checked with: a
+new `verify` takes effect once it is on the default branch. What the command
+runs (the scripts it calls) is the branch's own, as in any CI.
+
+### When Verify runs
+
+- On every push to `lore/land`, the branch where Lore's landing job stacks the
+  work waiting to land (see
+  [How work lands](/lore/docs/agents-jobs#how-work-lands)).
+- With `verify` in `lore.json`, the name `verify` is the built-in check's: a
+  pipeline of that slug (the former **Alepha verify** preset made one) no
+  longer answers to it.
+- On any other branch, on demand only: a job runs it on its own branch with
+  `ci_run` (pipeline `verify`), and a member starts it with
+  `lore ci dispatch verify --ref <branch>`. A push to a work branch runs
+  nothing by itself.
+
+Verify shows in the project's runs like any pipeline's, with its live log.
+The `verify` status is Lore's own: nobody sets it by hand.
+
+### The default branch is protected
+
+With `verify` in `lore.json`, Lore refuses a push that moves the default
+branch to a commit with no passing `verify` status. The landing job's
+fast-forward passes, since it pushes the very commit Verify passed on
+`lore/land`; a push of anything else is refused, with a message naming the
+status. Creating the default branch in an empty repository is not refused,
+so a first `lore code import` passes.
+
+An owner may push past it in an emergency with
+`git push -o lore.skip-verify`, and an owner's `lore code import` moves an
+existing default branch the same way; Lore writes both to the audit log. The
+option changes nothing for anybody else.
+
+## Agent jobs and their prompts
+
+Lore's own prompts name the project's `verify` command when `lore.json` has
+one; without it, they leave the check to the repository's agent
+instructions.
+
 ## Defining pipelines
 
 Open **Settings ▸ Pipelines** (`/<project>/settings/pipelines`) to define and
@@ -20,7 +85,8 @@ only administrators (`code:admin`) can create, edit, enable, disable, or delete
 them. An autonomous coding job cannot alter the
 verification steps or exfiltrate secrets by editing a workflow file.
 
-Click **New pipeline** to create a pipeline from scratch or start from a built-in
+Pipelines are for custom steps; the project's check is Verify, above. Click
+**New pipeline** to create a pipeline from scratch or start from a built-in
 preset. Each pipeline defines:
 
 - **Triggers**:

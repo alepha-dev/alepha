@@ -93,6 +93,10 @@ to move it (`git mv .alepha/lore.json lore.json`); where both exist,
 `lore.json` wins. `lore project link` writes `lore.json` and carries the old
 file's keys over, leaving the old file for you to delete.
 
+The same file holds the project's checks, which Lore reads from the default
+branch of its repository rather than the command: `setup`, `verify` and
+`cache` (see [CI pipelines](/lore/docs/build-ci)).
+
 ## Conventions
 
 - **Names follow the [MCP tools](/lore/docs/reference-mcp-tools).** The agent

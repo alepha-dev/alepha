@@ -17,7 +17,7 @@ export class BuildAudits {
     scope: "project",
     description:
       "Pushes to the project's git repositories, and branches deleted",
-    actions: ["push", "delete-branch"],
+    actions: ["push", "delete-branch", "skip-verify"],
     coalesce: { actions: ["push"], window: "5m" },
   });
 

@@ -20,6 +20,11 @@ import type { CodeCommitStatusSet } from "../schemas/codeCommitStatusSetSchema.t
  * `lore code status`). An agent job never writes one.
  */
 export class CodeCommitStatusService {
+  /**
+   * The built-in Verify check's context (`CiOrchestratorService`).
+   */
+  public static readonly VERIFY_CONTEXT = "verify";
+
   protected readonly alepha = $inject(Alepha);
   protected readonly database = $inject(DatabaseProvider);
   protected readonly statuses = $repository(codeCommitStatuses);
@@ -70,6 +75,18 @@ export class CodeCommitStatusService {
   ): Promise<CodeCommitStatus[]> {
     if (!options.allowSystem) {
       await this.refuseJobKey(user, "set commit statuses");
+      // The default branch's gate reads `verify` (#Q5851): only Lore's
+      // built-in check writes it.
+      if (
+        inputs.some(
+          (input) =>
+            input.context.trim() === CodeCommitStatusService.VERIFY_CONTEXT,
+        )
+      ) {
+        throw new ForbiddenError(
+          `The "${CodeCommitStatusService.VERIFY_CONTEXT}" status is Lore's built-in check's own: it cannot be set by hand`,
+        );
+      }
     }
     const cleanSha = this.assertSha(sha);
     if (inputs.length === 0) return [];

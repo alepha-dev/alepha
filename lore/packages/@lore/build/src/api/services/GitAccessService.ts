@@ -130,7 +130,7 @@ export class GitAccessService {
       return notFound;
     }
 
-    return { allowed: true, repository: row, user };
+    return { allowed: true, repository: row, user, viaJobToken: false };
   }
 
   /**
@@ -224,6 +224,7 @@ export class GitAccessService {
         id: payload.userId ?? `job:${payload.jobId}`,
         roles: ["user"],
       },
+      viaJobToken: true,
     };
   }
 
@@ -250,6 +251,11 @@ export type GitAccessDecision =
       allowed: true;
       repository: CodeRepository;
       user: UserAccountToken;
+      /**
+       * A job's `lgt_` token rather than a member's own credential: it never
+       * passes the default branch's Verify protection by an option.
+       */
+      viaJobToken: boolean;
     }
   | {
       allowed: false;

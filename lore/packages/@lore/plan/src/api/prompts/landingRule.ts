@@ -1,6 +1,7 @@
 import type { CodeProvider } from "@lore/core/schemas";
 
 import { QUEST_NEEDS_ANSWER_TAG } from "../schemas/questPresets.ts";
+import { verifyShort, verifyWords } from "./verifyWords.ts";
 
 /**
  * How many times a run fixes a red CI before it leaves the pull request for
@@ -33,6 +34,7 @@ export const landingRule = (input: {
   indent?: string;
   codeProvider?: CodeProvider;
   hasCiPipelines?: boolean;
+  verifyCommand?: string;
 }): string => {
   const indent = input.indent ?? "";
   const isLore = input.codeProvider === "lore";
@@ -41,8 +43,8 @@ export const landingRule = (input: {
     ? `write one comment on ${input.quests} with \`quest_comment_add\`: the branch, the check that stays red, what you tried and what it would take. Add the tag \`${QUEST_NEEDS_ANSWER_TAG}\` to them with \`quest_update\`, keeping their other tags, so the owner finds it.`
     : `file one quest with \`quest_create\`, tagged \`${QUEST_NEEDS_ANSWER_TAG}\` so the owner finds it: the branch, the check that stays red, what you tried and what it would take.`;
   const verifyBullet = useLoreCi
-    ? `- Your local \`alepha verify\` (or the project's equivalent checks) is the pre-push gate. When you also need Lore CI feedback on the pushed branch, list enabled pipelines with \`ci_pipeline_list\`, invoke \`ci_run\` (with bounded \`waitSeconds <= 30\`), and poll \`ci_run_get\` / inspect failures with \`ci_job_logs\` (at most ${LANDING_WATCH_MINUTES} minutes per round).`
-    : `- Verify locally with \`alepha verify\` when available (or the project's equivalent checks named in AGENTS.md / CLAUDE.md) before pushing: do not open a pull request, and do not wait on remote CI after pushing. Lore's landing run verifies the stacked batch on \`lore/land\` before moving ${input.base}.`;
+    ? `- Your local ${verifyShort(input)} is the pre-push gate. When you also need Lore CI feedback on the pushed branch, list enabled pipelines with \`ci_pipeline_list\`, invoke \`ci_run\` (with bounded \`waitSeconds <= 30\`), and poll \`ci_run_get\` / inspect failures with \`ci_job_logs\` (at most ${LANDING_WATCH_MINUTES} minutes per round).`
+    : `- Verify locally with ${verifyWords(input)} before pushing: do not open a pull request, and do not wait on remote CI after pushing. Lore's landing run verifies the stacked batch on \`lore/land\` before moving ${input.base}.${isLore && input.verifyCommand ? " On demand, `ci_run` of pipeline `verify` runs the same check on Lore CI against your branch." : ""}`;
   const baseCheckBullet = `- If a local check fails and you suspect ${input.base} is already broken, verify by reproducing the failing step on ${input.base}. If ${input.base} fails the same check, the fault is ${input.base}'s and this branch waits on its fix: file that fix as a quest that is ready to be taken (\`quest_create\`, no \`draft\`, priority high), its description naming this branch, and its last objective "once the check is green on ${input.base}, comment on the quests of <branch> that ${input.base} is fixed so Lore lands it in the next batch". Name that quest in the comment above.`;
   return [
     "leave the merge to Lore's landing run (Quest Flow — no pull request):",

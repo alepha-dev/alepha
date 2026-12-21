@@ -1,6 +1,7 @@
 import type { CodeProvider } from "@lore/core/schemas";
 
 import { landingRule } from "./landingRule.ts";
+import { verifyWords } from "./verifyWords.ts";
 
 /**
  * `dependency-update` (#E174): the dependencies a minor or a patch
@@ -15,6 +16,7 @@ import { landingRule } from "./landingRule.ts";
 export const dependencyUpdatePromptTextFor = (context: {
   codeProvider?: CodeProvider;
   hasCiPipelines?: boolean;
+  verifyCommand?: string;
 }): string => {
   return `Update the dependencies of the Lore project "{{project}}" (Quest Flow — no pull request): {{projectUrl}}
 
@@ -48,13 +50,13 @@ Before changing anything, file the run's quest: \`quest_create\` (project_name "
 ## Update
 
 1. Update the manifests and the lockfile with that package manager, then install.
-2. Run \`alepha verify\` when available (or the checks the repository's agent instructions in AGENTS.md / CLAUDE.md name). Fix what the update broke when the fix is small and obvious; otherwise leave that package at its version, and when you cannot tell which package broke them, bisect the update rather than give it all up.
+2. Run ${verifyWords(context)}. Fix what the update broke when the fix is small and obvious; otherwise leave that package at its version, and when you cannot tell which package broke them, bisect the update rather than give it all up.
 3. When the update touches what renders or builds the app (a UI library, the framework, the bundler) and \`playwright-cli\` is on the host (\`command -v playwright-cli\`), start the app as those instructions say, on a port of its own that no other run uses, open its main screens, then stop it: a broken page the checks did not catch is a broken update. Open only the app you started. Your summary says which screens you opened, or that none was.
 
 ## Deliver
 
 - Only when the checks pass: commit as the repository asks, naming the quest (listing what changed from and to, and what was left behind and why), and push the branch. Do **not** open a pull request.
-- Once the checks are green, ${landingRule({ base: "the default branch", quests: "the quest", indent: "  ", codeProvider: context.codeProvider, hasCiPipelines: context.hasCiPipelines })}
+- Once the checks are green, ${landingRule({ base: "the default branch", quests: "the quest", indent: "  ", codeProvider: context.codeProvider, hasCiPipelines: context.hasCiPipelines, verifyCommand: context.verifyCommand })}
 - Then \`quest_complete\` it with a short note: what was updated, what was left behind and why. It is \`landing\` until Lore's landing run fast-forwards the default branch.
 - When nothing could be updated with the checks passing, push nothing: complete the quest with its objective waived and the reason, and end with a one-line summary of why.`;
 };

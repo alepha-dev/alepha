@@ -48,6 +48,7 @@ import { CiSchedulerService } from "./CiSchedulerService.ts";
 import { CodeCommitStatusService } from "./CodeCommitStatusService.ts";
 import { type GitRefCommand, GitReceivePack } from "./GitReceivePack.ts";
 import { GitRepositoryService } from "./GitRepositoryService.ts";
+import { type LoreProjectConfig, LoreJsonService } from "./LoreJsonService.ts";
 
 /**
  * Orchestrates Lore CI runs and DAG progression for Lore Git repositories
@@ -61,6 +62,60 @@ import { GitRepositoryService } from "./GitRepositoryService.ts";
  *   on default-branch `push` failures.
  */
 export class CiOrchestratorService {
+  /**
+   * The built-in Verify check (#Q5851, epic #E248): `lore.json`'s `verify`,
+   * run as a one-job run with no pipeline row. Its slug is what `ci_run`
+   * names, its status context is `verify`, and its name marks it.
+   */
+  public static readonly VERIFY_SLUG = "verify";
+  public static readonly VERIFY_CONTEXT = "verify";
+  public static readonly VERIFY_NAME = "Verify (lore.json)";
+  public static readonly VERIFY_TIMEOUT_MINUTES = 30;
+  /**
+   * The branch Lore's landing job stacks and verifies (`QuestLandingService`
+   * in `@lore/plan`, which Build does not import).
+   */
+  public static readonly LANDING_BRANCH = "lore/land";
+
+  /**
+   * Whether a run is the built-in Verify check rather than a pipeline's.
+   */
+  public static isBuiltinVerify(
+    run: Pick<CodeCiRunRow, "pipelineId" | "pipelineSlug" | "pipelineName">,
+  ): boolean {
+    return (
+      !run.pipelineId &&
+      run.pipelineSlug === CiOrchestratorService.VERIFY_SLUG &&
+      run.pipelineName === CiOrchestratorService.VERIFY_NAME
+    );
+  }
+
+  /**
+   * The built-in check's definition, from `lore.json`: `setup` then
+   * `verify`, `cache` as a pipeline job's.
+   */
+  public static builtinVerify(
+    config: LoreProjectConfig,
+  ): BuiltinPipeline | undefined {
+    if (!config.verify) return undefined;
+    return {
+      slug: CiOrchestratorService.VERIFY_SLUG,
+      name: CiOrchestratorService.VERIFY_NAME,
+      triggers: { pull_request: {} },
+      jobs: {
+        verify: {
+          name: "verify",
+          steps: [
+            ...(config.setup ? [{ name: "setup", run: config.setup }] : []),
+            { name: "verify", run: config.verify },
+          ],
+          ...(config.cache?.length ? { cache: config.cache } : {}),
+          timeoutMinutes: CiOrchestratorService.VERIFY_TIMEOUT_MINUTES,
+        },
+      },
+    };
+  }
+
   protected readonly log = $logger();
   protected readonly alepha = $inject(Alepha);
   protected readonly database = $inject(DatabaseProvider);
@@ -85,6 +140,7 @@ export class CiOrchestratorService {
   protected readonly jobKeys = $inject(JobKeyService);
   protected readonly jobSessions = $inject(JobSessions);
   protected readonly dt = $inject(DateTimeProvider);
+  protected readonly loreJson = $inject(LoreJsonService);
 
   constructor() {
     this.jobSessions.registerCiRunResolver((jobIds) =>
@@ -233,12 +289,19 @@ export class CiOrchestratorService {
     imported = false,
   ): Promise<CodeCiRunRow[]> {
     if (imported) return [];
+    const created: CodeCiRunRow[] = await this.onLandingPush(
+      repo,
+      commands,
+      user,
+    );
     const enabled = await this.pipelineService.listEnabledForRepository(
       repo.id,
     );
-    if (enabled.length === 0) return [];
+    if (enabled.length === 0) {
+      if (created.length > 0) await this.scheduler.schedule(repo.projectId);
+      return created;
+    }
 
-    const created: CodeCiRunRow[] = [];
     for (const cmd of commands) {
       if (cmd.newId === GitReceivePack.ZERO) continue;
       if (cmd.ref.startsWith("refs/heads/")) {
@@ -285,6 +348,88 @@ export class CiOrchestratorService {
       await this.scheduler.schedule(repo.projectId);
     }
     return created;
+  }
+
+  /**
+   * The built-in Verify check on every push to `lore/land` (#Q5851), when
+   * the default branch's `lore.json` has `verify`. A sha already verified,
+   * or being verified, is not run twice.
+   */
+  protected async onLandingPush(
+    repo: CodeRepository,
+    commands: GitRefCommand[],
+    user?: UserAccountToken,
+  ): Promise<CodeCiRunRow[]> {
+    const landing = commands.find(
+      (cmd) =>
+        cmd.ref === `refs/heads/${CiOrchestratorService.LANDING_BRANCH}` &&
+        cmd.newId !== GitReceivePack.ZERO,
+    );
+    if (!landing) return [];
+    const pipeline = CiOrchestratorService.builtinVerify(
+      await this.loreJson.forRepository(repo),
+    );
+    if (!pipeline) return [];
+    const existing = await this.builtinRunOf(repo, landing.newId);
+    if (existing) return [];
+    return [
+      await this.enqueueRun({
+        repo,
+        pipeline,
+        event: "push",
+        ref: CiOrchestratorService.LANDING_BRANCH,
+        sha: landing.newId,
+        triggeredBy: user?.id,
+      }),
+    ];
+  }
+
+  /**
+   * A built-in Verify run of `sha` that is queued, running or green.
+   */
+  protected async builtinRunOf(
+    repo: CodeRepository,
+    sha: string,
+    parentless = false,
+  ): Promise<CodeCiRunRow | undefined> {
+    const rows = await this.runs.findMany({
+      where: {
+        repositoryId: { eq: repo.id },
+        pipelineSlug: { eq: CiOrchestratorService.VERIFY_SLUG },
+        sha: { eq: sha },
+        status: { inArray: ["queued", "running", "succeeded"] },
+        ...(parentless ? { parentJobId: { isNull: true } } : {}),
+      },
+    });
+    return rows.find((row) => CiOrchestratorService.isBuiltinVerify(row));
+  }
+
+  /**
+   * A pipeline by slug; `verify` is the built-in Verify check whenever the
+   * project's `lore.json` has `verify`.
+   */
+  protected async pipelineOrBuiltin(
+    projectId: number,
+    repo: CodeRepository,
+    slug: string,
+  ): Promise<CodeCiPipelineRow | BuiltinPipeline | undefined> {
+    // With `lore.json`'s `verify`, `verify` is the built-in check, even
+    // where a pipeline of that slug exists (the former `alepha-verify`
+    // preset made one): its status is the one the default branch reads.
+    if (slug === CiOrchestratorService.VERIFY_SLUG) {
+      const builtin = CiOrchestratorService.builtinVerify(
+        await this.loreJson.forRepository(repo),
+      );
+      if (builtin) return builtin;
+    }
+    const pipeline = await this.pipelines.findOne({
+      where: {
+        projectId: { eq: projectId },
+        repositoryId: { eq: repo.id },
+        slug: { eq: slug },
+      },
+    });
+    return pipeline ?? undefined;
   }
 
   /**
@@ -410,14 +555,12 @@ export class CiOrchestratorService {
         `Machine "${parentMachine?.slug ?? parent.machineId}" runs Bay ${parentMachine?.version ?? "unknown"}, which does not support CI (requires >= ${CiSchedulerService.MIN_BAY_CI_VERSION})`,
       );
     }
-    const pipeline = await this.pipelines.findOne({
-      where: {
-        projectId: { eq: input.projectId },
-        repositoryId: { eq: repo.id },
-        slug: { eq: input.pipelineSlug },
-      },
-    });
-    if (!pipeline || !pipeline.enabled) {
+    const pipeline = await this.pipelineOrBuiltin(
+      input.projectId,
+      repo,
+      input.pipelineSlug,
+    );
+    if (!pipeline || ("enabled" in pipeline && !pipeline.enabled)) {
       throw new NotFoundError(
         `Enabled CI pipeline "${input.pipelineSlug}" not found`,
       );
@@ -432,28 +575,32 @@ export class CiOrchestratorService {
       input.sha ?? (await this.resolveRefToSha(repo.backendRef, input.ref));
 
     // 1. Reuse if identical (pipeline, sha) already succeeded or is running.
-    const existingActive = await this.runs.findOne({
-      where: {
-        repositoryId: { eq: repo.id },
-        pipelineSlug: { eq: pipeline.slug },
-        sha: { eq: sha },
-        status: { inArray: ["running", "succeeded"] },
-      },
-    });
+    const existingActive = (
+      await this.runs.findMany({
+        where: {
+          repositoryId: { eq: repo.id },
+          pipelineSlug: { eq: pipeline.slug },
+          sha: { eq: sha },
+          status: { inArray: ["running", "succeeded"] },
+        },
+      })
+    ).find((row) => this.samePipeline(row, pipeline));
     if (existingActive) {
       return this.toDetail(existingActive);
     }
 
     // 2. Promote/adopt an identical queued standalone run to avoid duplicates & deadlock.
-    const existingQueued = await this.runs.findOne({
-      where: {
-        repositoryId: { eq: repo.id },
-        pipelineSlug: { eq: pipeline.slug },
-        sha: { eq: sha },
-        status: { eq: "queued" },
-        parentJobId: { isNull: true },
-      },
-    });
+    const existingQueued = (
+      await this.runs.findMany({
+        where: {
+          repositoryId: { eq: repo.id },
+          pipelineSlug: { eq: pipeline.slug },
+          sha: { eq: sha },
+          status: { eq: "queued" },
+          parentJobId: { isNull: true },
+        },
+      })
+    ).find((row) => this.samePipeline(row, pipeline));
     if (existingQueued) {
       const promoted = await this.runs.updateById(existingQueued.id, {
         parentJobId: parent.id,
@@ -487,27 +634,27 @@ export class CiOrchestratorService {
   ): Promise<CiRunDetail> {
     await this.refuseNonChatJobKey(user, "ci_dispatch");
     const repo = await this.requireRepo(projectId, user);
-    const pipeline = await this.pipelines.findOne({
-      where: {
-        projectId: { eq: projectId },
-        repositoryId: { eq: repo.id },
-        slug: { eq: pipelineSlug },
-      },
-    });
+    const pipeline = await this.pipelineOrBuiltin(
+      projectId,
+      repo,
+      pipelineSlug,
+    );
     if (!pipeline) {
       throw new NotFoundError(`CI pipeline "${pipelineSlug}" not found`);
     }
-    if (!pipeline.enabled) {
+    if ("enabled" in pipeline && !pipeline.enabled) {
       throw new BadRequestError(`CI pipeline "${pipelineSlug}" is disabled`);
     }
-    if (!pipeline.triggers.dispatch) {
+    if (!("id" in pipeline) && !pipeline.triggers.dispatch) {
+      // The built-in check is dispatched by a member at will.
+    } else if (!pipeline.triggers.dispatch) {
       throw new BadRequestError(
         `CI pipeline "${pipelineSlug}" does not allow manual dispatch`,
       );
     }
 
     const validatedInputs = this.validateDispatchInputs(
-      pipeline.triggers.dispatch.inputs,
+      pipeline.triggers.dispatch?.inputs,
       body.inputs,
     );
     const ref = body.ref?.trim() || repo.defaultBranch;
@@ -807,7 +954,7 @@ export class CiOrchestratorService {
 
   protected async enqueueRun(input: {
     repo: CodeRepository;
-    pipeline: CodeCiPipelineRow;
+    pipeline: CodeCiPipelineRow | BuiltinPipeline;
     event: CiRunEvent;
     ref: string;
     sha: string;
@@ -821,7 +968,7 @@ export class CiOrchestratorService {
       const createdRun = await this.runs.create({
         projectId: input.repo.projectId,
         repositoryId: input.repo.id,
-        pipelineId: input.pipeline.id,
+        ...("id" in input.pipeline ? { pipelineId: input.pipeline.id } : {}),
         runNumber,
         pipelineSlug: input.pipeline.slug,
         pipelineName: input.pipeline.name,
@@ -852,7 +999,11 @@ export class CiOrchestratorService {
       return { run: createdRun, createdJobs: jobs };
     });
 
-    if (input.event === "pull_request" || input.event === "child") {
+    if (
+      input.event === "pull_request" ||
+      input.event === "child" ||
+      CiOrchestratorService.isBuiltinVerify(run)
+    ) {
       await this.syncAllJobStatuses(input.repo, run, createdJobs);
     }
     return run;
@@ -980,7 +1131,9 @@ export class CiOrchestratorService {
     if (!project) return;
     const projectSlug = project.slug ?? String(project.id);
     const items = jobs.map((job) => ({
-      context: `${run.pipelineName} / ${job.name || job.jobKey}`,
+      context: CiOrchestratorService.isBuiltinVerify(run)
+        ? CiOrchestratorService.VERIFY_CONTEXT
+        : `${run.pipelineName} / ${job.name || job.jobKey}`,
       state: (job.status === "succeeded"
         ? "passing"
         : job.status === "queued" || job.status === "running"
@@ -1150,6 +1303,20 @@ export class CiOrchestratorService {
     return row;
   }
 
+  /**
+   * Whether a run is of this pipeline: the built-in check's runs are told
+   * apart from a pipeline's of the same slug.
+   */
+  protected samePipeline(
+    run: CodeCiRunRow,
+    pipeline: CodeCiPipelineRow | BuiltinPipeline,
+  ): boolean {
+    return "id" in pipeline
+      ? run.pipelineId === pipeline.id ||
+          (!run.pipelineId && !CiOrchestratorService.isBuiltinVerify(run))
+      : CiOrchestratorService.isBuiltinVerify(run);
+  }
+
   protected async requireRepo(
     projectId: number,
     user?: UserAccountToken,
@@ -1269,3 +1436,11 @@ export class CiOrchestratorService {
     };
   }
 }
+
+/**
+ * The built-in Verify check's definition: a pipeline with no row.
+ */
+export type BuiltinPipeline = Pick<
+  CodeCiPipelineRow,
+  "slug" | "name" | "triggers" | "jobs"
+>;

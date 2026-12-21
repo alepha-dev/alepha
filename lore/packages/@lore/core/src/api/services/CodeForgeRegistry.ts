@@ -144,6 +144,18 @@ export interface CodeForgeProvider {
    * project with no connection yet.
    */
   holdsCommit?: (projectId: number, sha: string) => Promise<boolean>;
+  /**
+   * What the project's `lore.json` on its default branch says about running
+   * its code (#Q5851): `setup`, `verify`, `cache`. Only the forge that hosts
+   * the repository reads it (Lore Git); an external forge answers nothing.
+   */
+  projectConfig?: (projectId: number) => Promise<CodeForgeProjectConfig>;
+}
+
+export interface CodeForgeProjectConfig {
+  setup?: string;
+  verify?: string;
+  cache?: string[];
 }
 
 export interface CodeForgeRepository {

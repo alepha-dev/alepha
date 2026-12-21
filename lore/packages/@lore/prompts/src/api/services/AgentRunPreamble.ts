@@ -71,9 +71,12 @@ export class AgentRunPreamble {
    * `landing` branches (`q/<id>`, `e/<n>`) onto `lore/land`,
    * verifies the batch once, and fast-forwards the base branch.
    */
-  public static landing(): string[] {
+  public static landing(verifyCommand?: string): string[] {
+    const verify = verifyCommand
+      ? `\`${verifyCommand}\` (the project's \`verify\` command, from \`lore.json\` on the default branch)`
+      : "`alepha verify` (when available, or the project's equivalent checks)";
     return [
-      "- **Quest Flow (no pull requests)**: verify locally with `alepha verify` (when available, or the project's equivalent checks), push your branch, and leave merging to Lore's landing run. Never push directly to the base branch, never open a pull request, and never rebase for another quest's branch: Lore stacks all `landing` branches onto the latest base and fast-forwards once green.",
+      `- **Quest Flow (no pull requests)**: verify locally with ${verify}, push your branch, and leave merging to Lore's landing run. Never push directly to the base branch, never open a pull request, and never rebase for another quest's branch: Lore stacks all \`landing\` branches onto the latest base and fast-forwards once green.`,
     ];
   }
 
@@ -101,6 +104,10 @@ export class AgentRunPreamble {
      * The job may ask a member through `ask` (`AgentAskPolicy`, #Q5764).
      */
     mayAsk = false,
+    /**
+     * The `verify` command of the default branch's `lore.json` (#Q5851).
+     */
+    verifyCommand?: string,
   ): string {
     const ref = source.ref ? `\`${source.ref}\`` : "its default branch";
     const loreGitLine =
@@ -128,7 +135,7 @@ export class AgentRunPreamble {
                   ]
                 : []),
               "- **Push before you finish**: unpushed work is kept on the host, not delivered.",
-              ...AgentRunPreamble.landing(),
+              ...AgentRunPreamble.landing(verifyCommand),
               ...loreGitLine,
             ]
           : [

@@ -355,6 +355,13 @@ never clones, fetches or resets. Each job has a **source**:
 Read-only is a guard against a run changing the code other runs read, not a
 sandbox: the jobs user can undo it.
 
+With `setup` in the project's `lore.json` (see
+[CI pipelines](/lore/docs/build-ci)), Bay runs
+it before the agent starts: in a write worktree every time, and in a read
+checkout once per commit, before it is made read-only. A failing setup fails
+the job before its agent spends anything. Lore reads it from the default
+branch, never from the branch the job works on.
+
 Read and write need the project's repository (see
 [Repositories](#repositories)). Without one, a job that asks for read or write
 is refused before it is queued, and the others run with no code.
@@ -449,8 +456,10 @@ job accepted is looked for on its epic's `e/<n>`, or its own `q/<id>`.
    pushing one quest after another is never landed half-way.
 3. **Landing.** Lore starts the built-in **Land** job. It stacks every landing
    branch onto the latest default branch on the branch `lore/land`, runs the
-   project's checks once on the whole stack, fixes what goes red, and
-   fast-forwards the default branch once it is green. It deletes the branches
+   project's checks once on the whole stack (Verify, with `verify` in
+   `lore.json`), fixes what goes red, and fast-forwards the default branch
+   once it is green. With Verify, Lore itself refuses a default branch moved
+   past a red or missing check. It deletes the branches
    whose quests all landed.
 4. **Landed.** The push to the default branch records each commit on the
    quest it names, and completes the landing quests and their epics.

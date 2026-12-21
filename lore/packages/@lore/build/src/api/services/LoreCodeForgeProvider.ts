@@ -16,6 +16,7 @@ import type { CodeRepository } from "../entities/codeRepositories.ts";
 import { CiPipelineService } from "./CiPipelineService.ts";
 import { GitRepositoryService } from "./GitRepositoryService.ts";
 import { LoreGitTokenService } from "./LoreGitTokenService.ts";
+import { type LoreProjectConfig, LoreJsonService } from "./LoreJsonService.ts";
 
 /**
  * Registers Lore-hosted git repositories in `@lore/core`'s
@@ -36,6 +37,7 @@ export class LoreCodeForgeProvider implements CodeForgeProvider {
   protected readonly gitTokens = $inject(LoreGitTokenService);
   protected readonly ciPipelines = $inject(CiPipelineService);
   protected readonly backend = $inject(GitBackend);
+  protected readonly loreJson = $inject(LoreJsonService);
   protected readonly projects = $repository(projects);
 
   constructor() {
@@ -63,6 +65,13 @@ export class LoreCodeForgeProvider implements CodeForgeProvider {
     if (!found) return false;
     const ancestor = await this.backend.isAncestor(repo.backendRef, sha, tip);
     return ancestor.kind === "ok" && ancestor.value;
+  }
+
+  /**
+   * The default branch's `lore.json` (#Q5851).
+   */
+  public async projectConfig(projectId: number): Promise<LoreProjectConfig> {
+    return await this.loreJson.forProject(projectId);
   }
 
   public async listRepositories(): Promise<CodeForgeRepository[]> {

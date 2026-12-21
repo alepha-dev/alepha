@@ -7,6 +7,7 @@ import {
   type AgentHostRef,
   type AgentJobRequest,
   AgentJobs,
+  CodeForgeRegistry,
   type AgentRunOption,
   type AgentRunPick,
   type AgentRunResolved,
@@ -218,6 +219,11 @@ export class AgentJobService {
       (request.questNumber !== undefined && this.oneQuest(request) !== undefined
         ? `q${request.questNumber}`
         : jobName);
+    const verifyCommand =
+      source.mode === "write" &&
+      projectForPreamble?.repositoryProvider === "lore"
+        ? await this.verifyCommandOf(request.projectId)
+        : undefined;
     const prompt =
       request.lane === "chat"
         ? request.prompt
@@ -242,6 +248,7 @@ export class AgentJobService {
                   ? { subjectType: request.subjectType }
                   : {}),
               }),
+              verifyCommand,
             ),
           );
     return this.port.start({
@@ -394,6 +401,20 @@ export class AgentJobService {
       { where: { id: { eq: projectId } } },
       { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
     );
+  }
+
+  /**
+   * The `verify` command of the default branch's `lore.json` (#Q5851), for
+   * a write job's preamble.
+   */
+  protected async verifyCommandOf(
+    projectId: number,
+  ): Promise<string | undefined> {
+    const forge = this.alepha.inject(CodeForgeRegistry).get("lore");
+    const config = await forge
+      ?.projectConfig?.(projectId)
+      .catch(() => undefined);
+    return config?.verify;
   }
 
   public async repositoryOf(projectId: number): Promise<string | undefined> {

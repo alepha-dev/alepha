@@ -785,6 +785,91 @@ describe.skipIf(asRoot)("workspaces", () => {
     }
   });
 
+  it("runs lore.json's setup from the spec: a write worktree every time, a read tree once before it is read-only, a failure fails the job (#Q5851)", async () => {
+    process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+    const ctx = await repo();
+    try {
+      // A read job: setup runs in the tree before chmod, once per commit.
+      const read = {
+        ...agent(),
+        workspace: "reader",
+        source: {
+          mode: "read",
+          repository: ctx.origin,
+          setup: "echo installed >> setup.log",
+        },
+      } as JobSpec;
+      const first = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        read,
+        ctx.log,
+      );
+      const second = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        { ...read, workspace: "reader-2" } as JobSpec,
+        ctx.log,
+      );
+      expect(await Bun.file(join(first.dir, "src", "setup.log")).text()).toBe(
+        "installed\n",
+      );
+      expect(() =>
+        execFileSync("sh", ["-c", `echo x > ${join(first.dir, "src", "x")}`], {
+          stdio: "ignore",
+        }),
+      ).toThrow();
+      await first.release();
+      await second.release();
+
+      // A write job: setup runs in the worktree every time.
+      const write = {
+        ...agent(),
+        workspace: "writer",
+        source: {
+          mode: "write",
+          repository: ctx.origin,
+          branch: "feat/setup",
+          setup: "echo installed >> setup.log",
+        },
+      } as JobSpec;
+      const worktree = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        write,
+        ctx.log,
+      );
+      expect(await Bun.file(join(worktree.dir, "setup.log")).text()).toBe(
+        "installed\n",
+      );
+      await rm(join(worktree.dir, "setup.log"));
+      await worktree.release();
+
+      // A failing setup fails the preparation with its output, and leaves
+      // no read tree behind.
+      const seed = join(ctx.dir, "seed");
+      git(seed, "commit", "--allow-empty", "--quiet", "-m", "second");
+      git(seed, "push", "--quiet", ctx.origin, "main");
+      const failing = {
+        ...agent(),
+        workspace: "broken",
+        source: {
+          mode: "read",
+          repository: ctx.origin,
+          ref: git(seed, "rev-parse", "HEAD"),
+          setup: "echo boom >&2; exit 3",
+        },
+      } as JobSpec;
+      await expect(
+        ctx.workspaces.prepare({ user: ctx.user }, failing, ctx.log),
+      ).rejects.toThrow(/setup exited with status 3: boom/);
+      const trees = ctx.workspaces
+        .list(ctx.user)
+        .filter((w) => w.kind === "tree");
+      expect(trees).toHaveLength(1);
+    } finally {
+      delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
+      await ctx.cleanup();
+    }
+  });
+
   it("keeps a worktree with unpushed work, refuses to run over it, and removes a delivered one", async () => {
     process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
     const ctx = await repo();

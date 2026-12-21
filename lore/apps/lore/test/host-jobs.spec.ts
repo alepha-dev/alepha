@@ -1,5 +1,6 @@
 import {
   AgentJobSteps,
+  CodeForgeRegistry,
   CoreBuckets,
   HostJobController,
   HostJobs,
@@ -22,6 +23,7 @@ import {
   machineInventories,
   machines,
   projectRepositories,
+  projects,
 } from "@lore/core/schemas";
 // Its own subpath: `./testing` is loaded by browser specs, and this one
 // boots the machine services (#E166).
@@ -145,6 +147,7 @@ class Repos {
   inventories = $repository(machineInventories);
   machines = $repository(machines);
   projectRepositories = $repository(projectRepositories);
+  projects = $repository(projects);
 }
 
 /**
@@ -1981,6 +1984,75 @@ describe("HostJobService", () => {
       disposable: true,
     });
     expect(await sourceOn("dev")).toMatchObject({ disposable: true });
+  });
+
+  it("sends lore.json's setup from the default branch to a Bay that takes it, >= 1.5.0, for a checkout of a Lore repository (#Q5851)", async ({
+    expect,
+  }) => {
+    await w.repos.projects.updateById(w.projectId, {
+      repositoryUrl: "https://lore.test/acme.git",
+      repositoryProvider: "lore",
+    });
+    const forges = w.alepha.inject(CodeForgeRegistry);
+    const lore = forges.get("lore");
+    forges.register({
+      id: "lore",
+      label: "Lore",
+      requiresAccount: false,
+      listRepositories: async () => [],
+      getRepository: async () => {
+        throw new Error("unused");
+      },
+      mintGitToken: async () => {
+        throw new Error("unused");
+      },
+      verifyWebhook: async () => false,
+      projectConfig: async () => ({ setup: "yarn install --immutable" }),
+    });
+    try {
+      const sourceOf = async (
+        mode: "none" | "read" | "write",
+        version: string,
+        lane?: "chat",
+      ) => {
+        const job = await w.service.start({
+          projectId: w.projectId,
+          machineId: w.machineId,
+          kind: "agent",
+          input: {
+            ...input,
+            ...(lane ? { lane } : {}),
+            source:
+              mode === "write"
+                ? { mode, branch: `q/${Math.floor(Math.random() * 1e6)}` }
+                : { mode },
+          },
+        });
+        const row = await w.repos.jobs.getOne({
+          where: { id: { eq: job.id } },
+        });
+        await w.repos.machines.updateById(w.machineId, { version });
+        return (
+          (await w.service.spec(row, "https://lore.test")) as {
+            source?: Record<string, unknown>;
+          }
+        ).source;
+      };
+      expect(await sourceOf("write", "1.5.0")).toMatchObject({
+        setup: "yarn install --immutable",
+      });
+      expect(await sourceOf("read", "dev")).toMatchObject({
+        setup: "yarn install --immutable",
+      });
+      expect(await sourceOf("write", "1.4.0")).not.toHaveProperty("setup");
+      expect(await sourceOf("none", "1.5.0")).toBeUndefined();
+      // A chat reads code and installs nothing.
+      expect(await sourceOf("read", "1.5.0", "chat")).not.toHaveProperty(
+        "setup",
+      );
+    } finally {
+      if (lore) forges.register(lore);
+    }
   });
 
   it("stamps when a running job's log last moved, at most every few seconds (#Q4718)", async ({

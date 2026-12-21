@@ -4,6 +4,7 @@ import { QUEST_NEEDS_ANSWER_TAG } from "../schemas/questPresets.ts";
 import { QuestLandingService } from "../services/QuestLandingService.ts";
 import { foundWorkRule } from "./foundWorkRule.ts";
 import { LANDING_ROUNDS, LANDING_WATCH_MINUTES } from "./landingRule.ts";
+import { verifyShort, verifyWords } from "./verifyWords.ts";
 
 /**
  * `land` (#Q5100, epic #E211; `land-pull-requests` until #Q5776; Quest Flow
@@ -24,15 +25,21 @@ import { LANDING_ROUNDS, LANDING_WATCH_MINUTES } from "./landingRule.ts";
 export const landPromptTextFor = (context: {
   codeProvider?: CodeProvider;
   hasCiPipelines?: boolean;
+  verifyCommand?: string;
 }): string => {
   const isLore = context.codeProvider === "lore";
   const isGitHub = context.codeProvider === "github";
-  const useLoreCi = isLore && Boolean(context.hasCiPipelines);
-  const verifyBatch = useLoreCi
-    ? `- Run Lore CI on \`${QuestLandingService.LANDING_BRANCH}\` inside this job's write slot: list enabled pipelines with \`ci_pipeline_list\`, invoke \`ci_run\` for each matching pipeline (with bounded \`waitSeconds <= 30\`), and poll \`ci_run_get\` / inspect failures with \`ci_job_logs\` (at most ${LANDING_WATCH_MINUTES} minutes per round) until all checks are green.`
-    : isGitHub
-      ? `- Push \`${QuestLandingService.LANDING_BRANCH}\` with \`--force-with-lease\` so remote GitHub Actions Verify runs on it, watch the run to completion (e.g. \`gh run list --branch ${QuestLandingService.LANDING_BRANCH} --limit 1\` and \`gh run watch <id>\`, or inspect failures with \`gh run view <id> --log-failed\`, at most ${LANDING_WATCH_MINUTES} minutes per round); if no remote CI workflow triggers, run \`alepha verify\` (or the verification command in AGENTS.md / CLAUDE.md).`
-      : `- Run \`alepha verify\` when available (or the project's equivalent full verification suite named in AGENTS.md / CLAUDE.md) on \`${QuestLandingService.LANDING_BRANCH}\`.`;
+  const builtinVerify = isLore && Boolean(context.verifyCommand);
+  const useLoreCi =
+    isLore && (Boolean(context.hasCiPipelines) || builtinVerify);
+  const verifyBatch = builtinVerify
+    ? `- Push \`${QuestLandingService.LANDING_BRANCH}\` with \`--force-with-lease\`: every push of it runs Lore's built-in \`verify\` check (${verifyWords(context)}, after \`lore.json\`'s \`setup\`) on Lore CI. Wait for it with \`ci_run\` of pipeline \`verify\` on \`${QuestLandingService.LANDING_BRANCH}\` (bounded \`waitSeconds <= 30\`, it adopts the run the push started), and poll \`ci_run_get\` / inspect failures with \`ci_job_logs\` (at most ${LANDING_WATCH_MINUTES} minutes per round) until it is green.${context.hasCiPipelines ? ` Run the project's other enabled pipelines the same way (\`ci_pipeline_list\`, \`ci_run\`).` : ""}
+- Lore refuses a push of the base branch whose tip has no passing \`verify\` status: fast-forward only to the very commit \`verify\` passed on, never past a red or missing one.`
+    : useLoreCi
+      ? `- Run Lore CI on \`${QuestLandingService.LANDING_BRANCH}\` inside this job's write slot: list enabled pipelines with \`ci_pipeline_list\`, invoke \`ci_run\` for each matching pipeline (with bounded \`waitSeconds <= 30\`), and poll \`ci_run_get\` / inspect failures with \`ci_job_logs\` (at most ${LANDING_WATCH_MINUTES} minutes per round) until all checks are green.`
+      : isGitHub
+        ? `- Push \`${QuestLandingService.LANDING_BRANCH}\` with \`--force-with-lease\` so remote GitHub Actions Verify runs on it, watch the run to completion (e.g. \`gh run list --branch ${QuestLandingService.LANDING_BRANCH} --limit 1\` and \`gh run watch <id>\`, or inspect failures with \`gh run view <id> --log-failed\`, at most ${LANDING_WATCH_MINUTES} minutes per round); if no remote CI workflow triggers, run ${verifyWords(context)}.`
+        : `- Run ${verifyWords(context)} on \`${QuestLandingService.LANDING_BRANCH}\`.`;
   const baseCheck = `- Before fixing a red, check whether it is the base branch's by reproducing the failing step on the base branch. If the base fails the same check, the fault is the base's: file its fix as a quest that is ready to be taken (\`quest_create\`, no \`draft\`, priority high), naming this landing batch, its last objective "once the check is green on the base, comment on the held landing quests that the base is fixed so Lore runs the batch again". Then end the run without touching the base branch: the branches stay \`landing\`, and a later landing run takes them again once the base is fixed.`;
   return `Land the \`landing\` branches of the Lore project "{{project}}" (Quest Flow, no pull request): stack the branches listed under "The batch" below (each a branch and the \`landing\` quests worked on it: an epic's \`e/<n>\`, a loose quest's \`q/<id>\`, or a run's branch holding several quests) onto the latest base branch on \`${QuestLandingService.LANDING_BRANCH}\`, verify the stacked batch once, and fast-forward the base branch once green.
 
@@ -41,7 +48,7 @@ export const landPromptTextFor = (context: {
 - Work on \`${QuestLandingService.LANDING_BRANCH}\`, cut afresh from the latest base branch (\`git fetch origin\`, \`git cherry-pick --abort\` if one is in progress, then \`git reset --hard origin/<base>\` and \`git clean -fd\` on \`${QuestLandingService.LANDING_BRANCH}\`), never directly on a source's own branch. \`${QuestLandingService.LANDING_BRANCH}\` is never a source.
 - The worktree may be the one an earlier landing run kept, with its commits and changes as it left them: the reset discards them, and the stacking below redoes them from the sources' branches.
 - Keep HEAD on \`${QuestLandingService.LANDING_BRANCH}\` for the whole run, so a run that stops half-way leaves a worktree the next one can take over: stack with \`git cherry-pick\`, never \`git rebase\` (which detaches HEAD), never check out another branch here, and push the base branch from it (\`git push origin ${QuestLandingService.LANDING_BRANCH}:<base>\`).
-- Read the repository's AGENTS.md (or CLAUDE.md): it names the project's verification command (\`alepha verify\` when available, or equivalent).
+- Read the repository's AGENTS.md (or CLAUDE.md): it names the project's verification command (${verifyShort(context)}).
 
 ## Stacking the batch
 
