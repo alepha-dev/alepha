@@ -145,9 +145,11 @@ it. It uses the package manager the lockfile at the repository's root names,
 and that one only, under the repository's own configuration (an age gate on
 new releases included). It never writes a second lockfile. It takes patches
 and minors only, and only patches for a `0.x` package. It skips prereleases
-and deprecated versions, and leaves alone what is pinned on purpose. Once the
-checks are green it pushes its branch and leaves it for Lore to land, the
-way every work prompt does (below).
+and deprecated versions, and leaves alone what is pinned on purpose. It also
+refreshes the indirect dependencies, the ones no manifest names, inside the
+ranges that ask for them: only the lockfile changes. Once the checks are green
+it pushes its branch and leaves it for Lore to land, the way every work prompt
+does (below).
 
 A prompt that works a quest, an epic or a feedback item never leaves the quest
 half done: it completes it, or, when it stops on a question for you, it says

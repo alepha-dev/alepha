@@ -8,7 +8,8 @@ import { verifyWords } from "./verifyWords.ts";
  * behind, updated with the repository's own package manager on the run's
  * branch `b/<job>`, under a loose quest the run files first (#Q5816: the
  * quest records the run's branch when it is accepted), safe to run
- * unattended every day (#Q4345).
+ * unattended every day (#Q4345). The indirect dependencies are resolved again
+ * too, inside the ranges that ask for them (#Q5913).
  *
  * ⚠️ English, never localized: its words name the tools it calls. No
  * secret ever goes in: it leaves Lore on a clipboard or in a job.
@@ -26,7 +27,7 @@ Name it from the lockfile at the repository's root, and use that one only, for e
 
 | Lockfile | Package manager | Commands |
 | --- | --- | --- |
-| \`yarn.lock\` | Yarn | \`yarn up\`, \`yarn install\`, \`yarn dedupe\` |
+| \`yarn.lock\` | Yarn | \`yarn up\`, \`yarn up -R\`, \`yarn install\`, \`yarn dedupe\` |
 | \`pnpm-lock.yaml\` | pnpm | \`pnpm update\`, \`pnpm install\` |
 | \`package-lock.json\` | npm | \`npm install <name>@<version>\`, \`npm install\` |
 | \`bun.lock\` or \`bun.lockb\` | Bun | \`bun update\`, \`bun install\` |
@@ -50,12 +51,13 @@ Before changing anything, file the run's quest: \`quest_create\` (project_name "
 ## Update
 
 1. Update the manifests and the lockfile with that package manager, then install.
-2. Run ${verifyWords(context)}. Fix what the update broke when the fix is small and obvious; otherwise leave that package at its version, and when you cannot tell which package broke them, bisect the update rather than give it all up.
-3. When the update touches what renders or builds the app (a UI library, the framework, the bundler) and \`playwright-cli\` is on the host (\`command -v playwright-cli\`), start the app as those instructions say, on a port of its own that no other run uses, open its main screens, then stop it: a broken page the checks did not catch is a broken update. Open only the app you started. Your summary says which screens you opened, or that none was.
+2. Refresh the indirect dependencies, the ones no manifest names, inside the ranges that already ask for them: the lockfile only, no manifest changed and no \`resolutions\` or \`overrides\` entry added. An indirect dependency otherwise stays at the version first resolved, its published fix one refresh away. With Yarn, \`yarn up -R '*'\`; with another package manager, the command its own help names for it, or none when it has none, which your summary then says.
+3. Run ${verifyWords(context)}. Fix what the update broke when the fix is small and obvious; otherwise leave that package at its version, and when you cannot tell which package broke them, bisect the update rather than give it all up: set the indirect refresh aside first, then halve the rest.
+4. When the update touches what renders or builds the app (a UI library, the framework, the bundler) and \`playwright-cli\` is on the host (\`command -v playwright-cli\`), start the app as those instructions say, on a port of its own that no other run uses, open its main screens, then stop it: a broken page the checks did not catch is a broken update. Open only the app you started. Your summary says which screens you opened, or that none was.
 
 ## Deliver
 
-- Only when the checks pass: commit as the repository asks, naming the quest (listing what changed from and to, and what was left behind and why), and push the branch. Do **not** open a pull request.
+- Only when the checks pass: commit as the repository asks, naming the quest (listing the direct dependencies that changed, from and to, the number of indirect ones refreshed, and what was left behind and why), and push the branch. Do **not** open a pull request.
 - Once the checks are green, ${landingRule({ base: "the default branch", quests: "the quest", indent: "  ", codeProvider: context.codeProvider, hasCiPipelines: context.hasCiPipelines, verifyCommand: context.verifyCommand })}
 - Then \`quest_complete\` it with a short note: what was updated, what was left behind and why. It is \`landing\` until Lore's landing run fast-forwards the default branch.
 - When nothing could be updated with the checks passing, push nothing: complete the quest with its objective waived and the reason, and end with a one-line summary of why.`;
