@@ -383,6 +383,9 @@ const ProjectView = () => {
               // that listener at the root too: `embedded` already skips the shell's
               // own `Toaster` and `ActionErrorToaster`, and the prop is ignored.
               progress={false}
+              // The sidebar's edge is dragged to resize it, and folds it to
+              // the icon rail, in place of the collapse button (#Q5882).
+              sidebarResize
               variant="inset"
               // The page surface. Defined in `main.css` rather than inline because
               // it needs a `.dark` variant: the mockup's dot is near-white, which is

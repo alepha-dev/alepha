@@ -167,6 +167,11 @@ export type SidebarProps = React.ComponentProps<"div"> & {
   side?: "start" | "end" | "left" | "right";
   variant?: "sidebar" | "floating" | "inset";
   collapsible?: "offcanvas" | "icon" | "none";
+  /**
+   * Drawn on the desktop sidebar's container, beside its inner panel: a
+   * {@link SidebarResizer} on its edge. Not on a phone's sheet.
+   */
+  edge?: React.ReactNode;
 };
 
 const Sidebar = (props: SidebarProps) => {
@@ -177,6 +182,7 @@ const Sidebar = (props: SidebarProps) => {
     className,
     children,
     dir,
+    edge,
     ...rest
   } = props;
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
@@ -272,6 +278,7 @@ const Sidebar = (props: SidebarProps) => {
         >
           {children}
         </div>
+        {edge}
       </div>
     </div>
   );

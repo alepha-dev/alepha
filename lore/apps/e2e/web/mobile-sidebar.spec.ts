@@ -82,7 +82,9 @@ test.describe("Mobile topbar and sidebar", () => {
       await page.waitForLoadState("networkidle");
 
       const { overflow, controls } = await headerControls(page, width);
-      expect(controls.length).toBeGreaterThan(4);
+      // From 768px the project shell has no collapse button: its sidebar
+      // folds by its edge (#Q5882), which leaves the bar one control less.
+      expect(controls.length).toBeGreaterThan(width < 768 ? 4 : 3);
       expect(
         controls.filter((c) => c.offscreen).map((c) => c.label),
         `controls pushed out of a ${width}px viewport`,
@@ -237,7 +239,11 @@ test.describe("Mobile topbar and sidebar", () => {
     // Dark mode to visually match the reported screenshot too.
     await page.evaluate(() => document.documentElement.classList.add("dark"));
 
-    await page.getByRole("button", { name: /Collapse sidebar/ }).click();
+    // Folded from the edge's keyboard handle (#Q5882): the project shell has
+    // no topbar button on desktop.
+    const edge = page.getByRole("separator", { name: "Resize sidebar" });
+    await edge.focus();
+    for (let i = 0; i < 10; i++) await edge.press("ArrowLeft");
     const rail = page.locator('[data-slot="sidebar"][data-state]').first();
     await expect(rail).toHaveAttribute("data-collapsible", "icon");
     // Wait for the 200ms width transition to settle before measuring boxes.

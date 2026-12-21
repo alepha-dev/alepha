@@ -507,6 +507,15 @@ export {
   type SidebarTriggerProps,
   useSidebar,
 } from "./Sidebar.tsx";
+export {
+  SIDEBAR_RESIZE_DEFAULT_WIDTH,
+  SIDEBAR_RESIZE_ICON_WIDTH,
+  SIDEBAR_RESIZE_MAX_WIDTH,
+  SIDEBAR_RESIZE_MIN_WIDTH,
+  type SidebarResizePreview,
+  SidebarResizer,
+  type SidebarResizerProps,
+} from "./SidebarResizer.tsx";
 export { Skeleton, type SkeletonProps } from "./Skeleton.tsx";
 export { Slider, type SliderProps } from "./Slider.tsx";
 export { Spinner, type SpinnerProps } from "./Spinner.tsx";

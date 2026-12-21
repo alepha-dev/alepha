@@ -16,6 +16,11 @@ export interface PaneResizerProps {
    * handle follows on its own and the pane jumps on release.
    */
   onResize?: (width: number) => void;
+  /**
+   * A drag the browser cancelled: nothing is kept, and a pane that followed
+   * it through `onResize` goes back.
+   */
+  onCancel?: () => void;
   minWidth?: number;
   maxWidth?: number;
   /**
@@ -31,6 +36,11 @@ export interface PaneResizerProps {
    * The accessible name. Defaults to "Resize pane".
    */
   label?: string;
+  /**
+   * No hairline at rest, only on hover and while dragging: for a pane whose
+   * edge something else already draws (an inset sidebar beside its page).
+   */
+  quiet?: boolean;
 }
 
 /**
@@ -67,6 +77,7 @@ export const PaneResizer = (props: PaneResizerProps): ReactElement => {
     if (!start.current) return;
     start.current = null;
     if (commit && dragWidth !== undefined) props.onWidth(dragWidth);
+    if (!commit) props.onCancel?.();
     setDragWidth(undefined);
   };
 
@@ -114,7 +125,7 @@ export const PaneResizer = (props: PaneResizerProps): ReactElement => {
       }`}
     >
       <span
-        className={`bg-border group-hover/resize:bg-primary/60 group-data-[dragging]/resize:bg-primary absolute inset-y-0 w-px transition-colors group-hover/resize:w-0.5 group-data-[dragging]/resize:w-0.5 ${
+        className={`${props.quiet ? "bg-transparent" : "bg-border"} group-hover/resize:bg-primary/60 group-data-[dragging]/resize:bg-primary absolute inset-y-0 w-px transition-colors group-hover/resize:w-0.5 group-data-[dragging]/resize:w-0.5 ${
           props.side === "left" ? "left-0" : "right-0"
         }`}
       />

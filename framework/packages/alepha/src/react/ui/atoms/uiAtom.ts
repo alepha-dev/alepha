@@ -34,6 +34,11 @@ export const uiAtom = $atom({
      */
     sidebar: z.object({
       collapsed: z.boolean(),
+      /**
+       * The expanded sidebar's width in pixels, set by dragging its edge in
+       * a resizable shell. Absent: the shell's default width.
+       */
+      width: z.integer().min(0).max(2000).optional(),
     }),
   }),
   default: {

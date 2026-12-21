@@ -22,7 +22,9 @@ export class UiPersistence {
    * cookie, resolves `mode === "system"` via `prefers-color-scheme`, and
    * applies `class="dark"` (and optional `theme-<name>`) on `<html>`, with
    * `data-color-mode` (the unresolved preference, for three-state controls),
-   * `data-sidebar` (`collapsed` or `expanded`), and the vision mode: the class
+   * `data-sidebar` (`collapsed` or `expanded`), the variable
+   * `--alepha-sidebar-width` when a resizable shell's width was kept, and
+   * the vision mode: the class
    * `cvd` when the colour-blind palette is on, and `data-vision` (`cvd` or
    * `normal`) always.
    *
@@ -35,7 +37,7 @@ export class UiPersistence {
    * with React-effect-based theming. Failures are swallowed silently: at
    * worst the page paints in light mode for one frame.
    */
-  protected static readonly colorSchemeBoot = `(function(){try{var m=document.cookie.match(/(?:^|;\\s*)alepha-ui=([^;]+)/);var s=m?JSON.parse(decodeURIComponent(m[1])):{};var mode=s.mode||"system";var dark=mode==="dark"||(mode==="system"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);var r=document.documentElement;if(dark)r.classList.add("dark");if(s.theme&&s.theme!=="default")r.classList.add("theme-"+s.theme);r.setAttribute("data-color-mode",mode);r.setAttribute("data-sidebar",s.sidebar&&s.sidebar.collapsed?"collapsed":"expanded");var v=s.vision==="cvd"?"cvd":"normal";if(v==="cvd")r.classList.add("cvd");r.setAttribute("data-vision",v);}catch(e){}})();`;
+  protected static readonly colorSchemeBoot = `(function(){try{var m=document.cookie.match(/(?:^|;\\s*)alepha-ui=([^;]+)/);var s=m?JSON.parse(decodeURIComponent(m[1])):{};var mode=s.mode||"system";var dark=mode==="dark"||(mode==="system"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);var r=document.documentElement;if(dark)r.classList.add("dark");if(s.theme&&s.theme!=="default")r.classList.add("theme-"+s.theme);r.setAttribute("data-color-mode",mode);r.setAttribute("data-sidebar",s.sidebar&&s.sidebar.collapsed?"collapsed":"expanded");if(s.sidebar&&s.sidebar.width>0)r.style.setProperty("--alepha-sidebar-width",s.sidebar.width+"px");var v=s.vision==="cvd"?"cvd":"normal";if(v==="cvd")r.classList.add("cvd");r.setAttribute("data-vision",v);}catch(e){}})();`;
 
   /**
    * `prefix: false` because everything except the server reads and writes this
