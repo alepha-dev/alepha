@@ -113,6 +113,12 @@ export class ChatHostSessions {
   protected static readonly BLANK_CHARS = 255;
 
   /**
+   * What a member without `ai:chat` is told when they name a bot (#Q5906).
+   */
+  public static readonly NEEDS_AI_CHAT =
+    "You need the ai:chat permission to talk to bots.";
+
+  /**
    * Sentinel stored in `pendingCommandId` when a member clicks Approve/Deny
    * while the card's originating turn has not emitted its `result` line yet
    * (#Q4896). Once Turn 1 emits `result`, `consumeLogUnlocked` immediately
@@ -434,7 +440,7 @@ export class ChatHostSessions {
         refusal: {
           ok: false,
           code: "no_host",
-          reason: "You need the ai:chat permission to talk to bots.",
+          reason: ChatHostSessions.NEEDS_AI_CHAT,
         },
       };
     }

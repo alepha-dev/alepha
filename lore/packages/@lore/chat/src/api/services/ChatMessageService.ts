@@ -220,25 +220,25 @@ export class ChatMessageService {
       agent?: (typeof ownAgents)[number];
       reason: string;
     }> = [];
-    if (canUseAi) {
-      for (const handle of ping.agent ? [ping.agent] : parsedAll.agents) {
-        const agentRow =
-          handle === "lore" ? undefined : ownByHandle.get(handle);
-        if (handle === "lore" || agentRow) {
-          const resolved = await this.engine.of(room.projectId, agentRow);
-          if (resolved.ok) {
-            activeAgents.push(handle);
-            engines.set(handle, resolved);
-            continue;
-          }
-          if (this.agentJobs.available) {
-            refusedAgents.push({
-              handle,
-              agent: agentRow,
-              reason: resolved.reason,
-            });
-          }
+    for (const handle of ping.agent ? [ping.agent] : parsedAll.agents) {
+      const agentRow = handle === "lore" ? undefined : ownByHandle.get(handle);
+      if (handle !== "lore" && !agentRow) {
+        continue;
+      }
+      let reason: string = ChatHostSessions.NEEDS_AI_CHAT;
+      if (canUseAi) {
+        const resolved = await this.engine.of(room.projectId, agentRow);
+        if (resolved.ok) {
+          activeAgents.push(handle);
+          engines.set(handle, resolved);
+          continue;
         }
+        reason = resolved.reason;
+      }
+      // A sender who may not talk to bots is told so in the room (#Q5906),
+      // as when the project has no engine: a named bot never stays silent.
+      if (this.agentJobs.available) {
+        refusedAgents.push({ handle, agent: agentRow, reason });
       }
     }
     const parsed = {

@@ -114,6 +114,12 @@ describe("Lore's OAuth scopes", () => {
     expect(reaches("mcp", "code:admin")).toBe(false);
   });
 
+  it("lets both tokens talk to the project's bots (#Q5906)", ({ expect }) => {
+    for (const scope of ["mcp", "cli"]) {
+      expect(reaches(scope, "ai:chat"), scope).toBe(true);
+    }
+  });
+
   it("gives cli extra permissions only inside a partial group", ({
     expect,
   }) => {

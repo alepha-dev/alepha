@@ -75,6 +75,9 @@ export class LoreOAuthScopes {
     "chat",
     // Bots (#E170, #Q5697): created and edited from the CLI and the MCP.
     "bot",
+    // Talking to bots (`ai:chat`): a message sent from the CLI or the MCP that
+    // names a bot starts its turn, with the member's rights (#Q5906).
+    "ai",
     "error",
     "quality",
     "app",
@@ -118,10 +121,6 @@ export class LoreOAuthScopes {
     // organization routes are migration plumbing until the organization UI
     // replaces them, so connected project clients do not receive them.
     "organization",
-    // The assistant is the account's (`ai:chat` comes with the realm role
-    // `user`, #Q4783) and is reached from Lore's own pages, never by a
-    // connected app.
-    "ai",
     // The mobile app's live updates (#Q6174): an administrator's, from the
     // admin pages. The publisher holds an API key, never a connected app.
     "ota",

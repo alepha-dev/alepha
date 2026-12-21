@@ -36,9 +36,9 @@ you**.
 ### What a connected agent can do
 
 An agent can do what you can do **as a member of your projects**: read and
-write quests, epics, folios and feedback, look at apps, deploy where your rank
-allows it. Every call goes through the same rank and capability checks as a
-click in the browser.
+write quests, epics, folios and feedback, talk to the project's bots in its
+chat rooms, look at apps, deploy where your rank allows it. Every call goes
+through the same rank and capability checks as a click in the browser.
 
 It cannot go further than that, even when you can:
 
