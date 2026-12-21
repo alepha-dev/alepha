@@ -1928,6 +1928,85 @@ describe("AiChat", () => {
     );
   });
 
+  it("follows new lines only while the reader is at the bottom, and jumps back on request (#Q5797)", async () => {
+    let releaseFirst!: () => void;
+    let releaseSecond!: () => void;
+    const first = new Promise<void>((resolve) => (releaseFirst = resolve));
+    const second = new Promise<void>((resolve) => (releaseSecond = resolve));
+    const { view, say } = await mount((l) => {
+      l.streams.push([
+        { type: "conversation", conversationId },
+        { type: "text", text: "Looking." },
+        { wait: first },
+        { type: "tool_call", callId: "t1", name: "findNotes", input: {} },
+        { type: "tool_result", callId: "t1", name: "findNotes" },
+        { wait: second },
+        { type: "tool_call", callId: "t2", name: "fileNote", input: {} },
+        { type: "tool_result", callId: "t2", name: "fileNote" },
+        { type: "text", text: "Done." },
+        { type: "end", reason: "stop" },
+      ]);
+    });
+    await say("file it");
+    await view.findByText("Looking.");
+
+    // jsdom lays nothing out: the thread gets a geometry of its own.
+    const thread = view.getByTestId("ai-chat-thread");
+    let height = 1000;
+    Object.defineProperty(thread, "scrollHeight", { get: () => height });
+    Object.defineProperty(thread, "clientHeight", { get: () => 200 });
+    Object.defineProperty(thread, "scrollTop", { value: 800, writable: true });
+
+    // At the bottom, a new line pulls the thread down to it.
+    height = 1100;
+    releaseFirst();
+    await view.findByTestId("ai-chat-tool-trace");
+    await waitFor(() => expect(thread.scrollTop).toBe(1100));
+    expect(view.queryByTestId("ai-chat-jump-latest")).toBeNull();
+
+    // Scrolled up to read: the next lines leave it where it is.
+    thread.scrollTop = 300;
+    fireEvent.scroll(thread);
+    const jump = await view.findByTestId("ai-chat-jump-latest");
+    expect(jump.textContent).toBe("Jump to latest");
+    height = 1400;
+    releaseSecond();
+    await view.findByText("Done.");
+    expect(thread.scrollTop).toBe(300);
+
+    // The button goes back to the bottom, and the thread follows again.
+    fireEvent.click(jump);
+    expect(thread.scrollTop).toBe(1400);
+    expect(view.queryByTestId("ai-chat-jump-latest")).toBeNull();
+  });
+
+  it("lands at the bottom when the reader sends a message, even scrolled up (#Q5797)", async () => {
+    const { view, say, links } = await mount((l) => {
+      l.streams.push([
+        { type: "conversation", conversationId },
+        { type: "text", text: "One." },
+        { type: "end", reason: "stop" },
+      ]);
+    });
+    await say("first");
+    await view.findByText("One.");
+    const thread = view.getByTestId("ai-chat-thread");
+    Object.defineProperty(thread, "scrollHeight", { get: () => 900 });
+    Object.defineProperty(thread, "clientHeight", { get: () => 200 });
+    Object.defineProperty(thread, "scrollTop", { value: 100, writable: true });
+    fireEvent.scroll(thread);
+    await view.findByTestId("ai-chat-jump-latest");
+
+    links.streams.push([
+      { type: "text", text: "Two." },
+      { type: "end", reason: "stop" },
+    ]);
+    await say("second");
+    await view.findByText("Two.");
+    expect(thread.scrollTop).toBe(900);
+    expect(view.queryByTestId("ai-chat-jump-latest")).toBeNull();
+  });
+
   it("floats the composer band without a top border divider (#Q5638)", async () => {
     const { view } = await mount();
     const band = view.getByTestId("ai-chat-composer-band");

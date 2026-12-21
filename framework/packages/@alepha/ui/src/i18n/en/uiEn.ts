@@ -63,6 +63,7 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "ai.chat.stop": "Stop",
   "ai.chat.thinking": "Thinking…",
   "ai.chat.title": "Assistant",
+  "ai.chat.jumpToLatest": "Jump to latest",
   "ai.chat.failedBadge": "Failed",
   "ai.chat.toolDenied": "$1 cancelled",
   "ai.chat.toolDone": "Ran $1",

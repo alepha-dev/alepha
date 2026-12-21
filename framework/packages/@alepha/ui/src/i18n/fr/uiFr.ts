@@ -74,6 +74,7 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "ai.chat.stop": "Arrêter",
   "ai.chat.thinking": "Réflexion…",
   "ai.chat.title": "Assistant",
+  "ai.chat.jumpToLatest": "Aller au plus récent",
   "ai.chat.failedBadge": "Échec",
   "ai.chat.toolDenied": "$1 annulé",
   "ai.chat.toolDone": "$1 exécuté",

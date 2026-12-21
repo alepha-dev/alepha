@@ -1,5 +1,6 @@
 import { useI18n } from "alepha/react/i18n";
 import {
+  ArrowDown,
   Maximize2,
   Minimize2,
   Minus,
@@ -13,6 +14,7 @@ import {
   type ReactNode,
   useEffect,
   useRef,
+  useState,
 } from "react";
 
 import { Alert, AlertDescription } from "../core/Alert.tsx";
@@ -237,13 +239,50 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
   const busy = chat.loading && !chat.pending;
   const empty = chat.items.length === 0 && !chat.streaming && !busy;
 
-  // Keep the newest line in view as the conversation grows.
-  useEffect(() => {
+  // The thread follows its newest line only while the reader is at the
+  // bottom (#Q5797): once they scroll up to read, a new line no longer pulls
+  // them down, and a button brings them back. Opening a conversation and
+  // sending a message land at the bottom again.
+  const pinned = useRef(true);
+  // The conversation the reader scrolled up in, if any: another one opens
+  // at the bottom, with no button.
+  const conversation = chat.conversationId ?? "new";
+  const [scrolledUpIn, setScrolledUpIn] = useState<string | undefined>();
+  const scrolledUp = scrolledUpIn === conversation;
+  const toBottom = () => {
     const node = thread.current;
     if (node) {
       node.scrollTop = node.scrollHeight;
     }
+  };
+  const pin = () => {
+    pinned.current = true;
+    setScrolledUpIn(undefined);
+    toBottom();
+  };
+  const onThreadScroll = () => {
+    const node = thread.current;
+    if (!node) return;
+    const atBottom =
+      node.scrollHeight - node.scrollTop - node.clientHeight <=
+      AI_CHAT_PIN_THRESHOLD_PX;
+    pinned.current = atBottom;
+    setScrolledUpIn(atBottom ? undefined : conversation);
+  };
+  const send = (message: string) => {
+    pin();
+    return chat.send(message);
+  };
+
+  useEffect(() => {
+    if (pinned.current) toBottom();
   }, [chat.items.length, chat.streaming, chat.activity, chat.pending]);
+
+  // Another conversation opens at its newest line.
+  useEffect(() => {
+    pinned.current = true;
+    toBottom();
+  }, [conversation]);
 
   const rows = groupToolRuns(
     chat.items,
@@ -351,6 +390,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
       )}
       <div
         ref={thread}
+        onScroll={onThreadScroll}
         data-testid="ai-chat-thread"
         // Full-height scroll container so the vertical scrollbar runs flush
         // to the bottom edge of the pane, with the composer sticky at the foot
@@ -377,7 +417,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
               centered={props.emptyCentered}
               suggestions={props.suggestions}
               disabled={chat.loading}
-              onPick={(prompt) => chat.send(prompt)}
+              onPick={(prompt) => send(prompt)}
             />
           ) : (
             <>
@@ -414,7 +454,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                       !chat.loading &&
                       !chat.pending
                         ? () =>
-                            void chat.send(
+                            void send(
                               tr("ai.chat.continueMessage", {
                                 default: "Continue",
                               }),
@@ -470,6 +510,17 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
           data-testid="ai-chat-composer-band"
           className="sticky bottom-0 z-10 mt-auto shrink-0 bg-[var(--ai-chat-surface,var(--background))] px-3 pt-1 pb-2.5 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-5 before:[background:linear-gradient(to_top,var(--ai-chat-surface,var(--background)),transparent)]"
         >
+          {scrolledUp && !empty && (
+            <button
+              type="button"
+              data-testid="ai-chat-jump-latest"
+              onClick={pin}
+              className="bg-background text-muted-foreground hover:text-foreground hover:bg-hover absolute bottom-full left-1/2 mb-2 flex -translate-x-1/2 items-center gap-1 rounded-full border px-2.5 py-1 text-xs shadow-sm"
+            >
+              <ArrowDown className="size-3.5" aria-hidden="true" />
+              {tr("ai.chat.jumpToLatest", { default: "Jump to latest" })}
+            </button>
+          )}
           <div
             data-testid="ai-chat-composer-inner"
             className={cn("w-full", props.maximized && "mx-auto max-w-3xl")}
@@ -480,7 +531,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                 waiting: chat.pending?.kind === "confirm",
                 placeholder: props.placeholder,
                 focusOnOpen: props.focusOnOpen !== false,
-                onSend: (message) => void chat.send(message),
+                onSend: (message) => void send(message),
                 onStop: () => chat.stop(),
               };
               return props.renderComposer ? (
@@ -495,6 +546,12 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
     </div>
   );
 };
+
+/**
+ * How near the bottom, in pixels, the thread still counts as at it: a
+ * reader a line or so up still follows the conversation.
+ */
+const AI_CHAT_PIN_THRESHOLD_PX = 48;
 
 /**
  * One line of the thread: a message, or a run of consecutive tool calls
