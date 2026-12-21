@@ -13,6 +13,8 @@
  * button with language, theme, display mode and colour-blind mode folded
  * into its menu once signed in.
  * `ActionErrorToaster` turns a failed action into a toast.
+ * `NotificationChime` plays a notification sound once across the tabs of
+ * the origin.
  *
  * @module alepha.ui.shell
  */
@@ -63,6 +65,16 @@ export {
 } from "./DetailLayout.tsx";
 export { inboxUnreadAtom } from "./inboxUnreadAtom.ts";
 export { navCrumbsAtom } from "./navCrumbsAtom.ts";
+export {
+  NotificationChime,
+  type NotificationChimeClaim,
+  type NotificationChimeOptions,
+  type NotificationChimePlayOptions,
+} from "./NotificationChime.ts";
+export {
+  type NotificationChimeHandle,
+  useNotificationChime,
+} from "./useNotificationChime.ts";
 export { useNavCrumbs } from "./useNavCrumbs.ts";
 export {
   NavigationProgress,

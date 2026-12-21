@@ -22,6 +22,8 @@ the page-tree variant with its `Spotlight` search. `PlateLayout` and
 button with language, theme, display mode and colour-blind mode folded
 into its menu once signed in.
 `ActionErrorToaster` turns a failed action into a toast.
+`NotificationChime` plays a notification sound once across the tabs of
+the origin.
 
 ## API Reference
 
@@ -33,3 +35,4 @@ into its menu once signed in.
 
 - [`useDetailTab`](/docs/reference-react-hooks-usedetailtab) - Binds a detail page's selected tab to `?tab=<key>`.
 - [`useNavCrumbs`](/docs/reference-react-hooks-usenavcrumbs) - Replace a detail page's breadcrumb with crumbs of its own.
+- [`useNotificationChime`](/docs/reference-react-hooks-usenotificationchime) - The container's `NotificationChime`.

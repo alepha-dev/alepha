@@ -114,7 +114,10 @@ is not.
 const escapeHtml = (value: string) =>
   value.replace(
     /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ]!,
   );
 
 body: (vars) => `<p>${escapeHtml(vars.inviterName)} invited you</p>`;
@@ -176,7 +179,11 @@ import {
 ```
 
 ```tsx
-const AppEmailLayout = (props: { html: string; lang?: string; unsubscribeUrl?: string }) => (
+const AppEmailLayout = (props: {
+  html: string;
+  lang?: string;
+  unsubscribeUrl?: string;
+}) => (
   <html lang={props.lang ?? "en"} dir={props.lang === "ar" ? "rtl" : "ltr"}>
     <body>
       <main dangerouslySetInnerHTML={{ __html: props.html }} />
@@ -830,6 +837,40 @@ whose deletion is then refused.
 The hourly purge covers expiry, and only ever removes messages that have been
 **read**. An unread message is kept at any age: it waited for you, which is
 the feature.
+
+### A sound, once across tabs
+
+`NotificationChime` from `@alepha/ui/shell` plays a short two-tone chime,
+synthesized with the Web Audio API (no asset to load), for the events an app
+decides deserve one. Register it before the app starts, then play it from a
+component:
+
+```tsx
+import { NotificationChime, useNotificationChime } from "@alepha/ui/shell";
+
+alepha.with(NotificationChime);
+
+const chime = useNotificationChime();
+chime.play({ dedupeKey: message.id });
+```
+
+- **Autoplay.** A browser refuses sound until the reader has interacted with
+  the page. The first click or key press unlocks it; a control that turns
+  sound on should call `chime.unlock()` too. Until then `play` does nothing,
+  and it never rejects.
+- **Bursts.** A chime within 2.5 s of the previous one is skipped
+  (`cooldownMs`).
+- **Tabs.** Every open tab receives the same live event. A visible tab plays
+  at once; a hidden one waits 50 to 150 ms, and the first tab to play tells
+  the others over `BroadcastChannel` (or `localStorage` where there is none),
+  so the chime sounds once. A `dedupeKey` is remembered for a minute.
+- `chime.dismiss(key)` takes an event without a sound: a tab already showing
+  what it is about calls it, so its hidden siblings stay quiet too.
+- `alepha.inject(NotificationChime).configure({ volume, cooldownMs, url })`
+  changes the defaults; `url` plays an audio file instead. `play` takes the
+  same overrides per call.
+- In a started app that did not register it, `useNotificationChime()` returns
+  a handle that does nothing.
 
 ## See also
 
