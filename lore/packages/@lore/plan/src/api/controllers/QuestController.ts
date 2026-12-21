@@ -522,13 +522,23 @@ export class QuestController {
       params: z.object({
         id: z.integer(),
       }),
+      // In the query, not a body: a client published before it posts none,
+      // and a body schema would refuse its request.
+      query: z.object({
+        /**
+         * The branch the caller works the quest on (#Q5971), for a
+         * session Lore did not start: a job's own is read from its key.
+         */
+        branch: z.string().max(200).optional(),
+      }),
       response: questResourceSchema,
     },
-    handler: async ({ user }) =>
+    handler: async ({ user, query }) =>
       this.lifecycle.acceptQuest(
         this.owned.get<Quest>(),
         this.owned.authority<Project>(),
         user,
+        query.branch,
       ),
   });
 

@@ -57,7 +57,7 @@ core <- prompts
 
 ⚠️ **Lore lands every change (Quest Flow, #E246). Nothing reaches `main` but the fast-forward of Lore's landing job.**
 
-The repository's workflow is "The workflow" in `../framework/AGENTS.md`: an epic on its branch `e/<n>`, any other quest on its own `q/<n>`, a small edit included; one commit per quest, naming its `#Q<n>`; `yarn v` green, then the branch pushed, with no pull request, and the quest completed on push. Lore's landing job stacks the landing branches on `lore/land`, verifies once and fast-forwards `main`, which records on each quest the commit `main` received. A worktree goes under `.worktrees/` at the repository root, never in a sibling folder such as `../alepha-<name>`.
+The repository's workflow is "The workflow" in `../framework/AGENTS.md`: an epic on its branch `e/<n>`, a run of loose quests on its one `b/<8 hex characters>`, any other quest on its own `q/<n>`, a small edit included; one commit per quest, naming its `#Q<n>`; `yarn v` green, then the branch pushed, with no pull request, and the quest completed on push. Lore's landing job stacks the landing branches on `lore/land`, verifies once and fast-forwards `main`, which records on each quest the commit `main` received. A worktree goes under `.worktrees/` at the repository root, never in a sibling folder such as `../alepha-<name>`.
 
 Every push to `lore/land` (the landing job's stack) and every outside contributor's pull request runs Lore's jobs of **Verify** (`.github/workflows/verify.yml` at the root: `lore-checks`, `lore-test` x6, `lore-test-postgres` x3, `lore-e2e` x6, `lore-e2e-cli`, `lore-docker`, closed by `gate (lore)`); Lore does not land a pull request.
 

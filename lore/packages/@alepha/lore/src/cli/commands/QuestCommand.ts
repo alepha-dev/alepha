@@ -851,7 +851,15 @@ export class QuestCommand {
       "Accept a quest, to start working on it: it is assigned to you",
     args: QuestCommand.REF_ARG,
     use: [$projectFlag()],
-    flags: z.object({ ...LoreOutput.FLAGS }),
+    flags: z.object({
+      branch: z
+        .text({
+          description:
+            "The branch its commit will be pushed to, so Lore lands it from there: q/12, e/3, or b/ and 8 hexadecimal characters for several quests on one branch. Defaults to the quest's own q/<number>.",
+        })
+        .optional(),
+      ...LoreOutput.FLAGS,
+    }),
     handler: async ({ args, flags, print }) => {
       const shortId = this.refs.quest(args);
       const { projectId } = await this.projects.named(flags.project);
@@ -864,6 +872,7 @@ export class QuestCommand {
       // what to run instead, and the command does not guess.
       const accepted = await this.questApi.acceptQuest({
         params: { id: quest.id },
+        query: { branch: flags.branch },
       });
 
       this.printWrite(

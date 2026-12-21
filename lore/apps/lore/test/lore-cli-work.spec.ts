@@ -314,9 +314,16 @@ describe("lore project, quest and folio, against Lore", () => {
     const ref = `Q${created.shortId}`;
     const [done, manual] = created.objectives;
 
-    expect(await lore.run("quest accept", [ref])).toBe(
-      `Accepted ${ref} The loop`,
-    );
+    // The branch of a run of several quests, and a name that is not one.
+    const misnamed = await lore.fail("quest accept", [ref, "--branch", "main"]);
+    expect(misnamed.error?.message).toContain('on branch "main"');
+    expect(
+      await lore.run("quest accept", [ref, "--branch", "b/a29fd8c1"]),
+    ).toBe(`Accepted ${ref} The loop`);
+    expect(
+      JSON.parse(await lore.run("quest get", [ref, "--output", "json"]))
+        .metadata.branch,
+    ).toBe("b/a29fd8c1");
 
     // Ticking needs an in-progress quest, and an unknown id is refused with
     // the ids the quest has.

@@ -10,19 +10,20 @@ For verbose CLI output: `LOG_FORMAT=pretty LOG_LEVEL=trace yarn w @alepha/ui bui
 
 **Which branch** (#E246):
 
-| The work        | Branch                      |
-| --------------- | --------------------------- |
-| an epic         | `e/<n>`, the epic's number  |
-| any other quest | `q/<n>`, the quest's number |
+| The work                         | Branch                                  |
+| -------------------------------- | --------------------------------------- |
+| an epic                          | `e/<n>`, the epic's number              |
+| a run of "Work the loose quests" | `b/<8 hex characters>`, one for the run |
+| any other quest                  | `q/<n>`, the quest's number             |
 
-A run of "Work the loose quests" works each quest on its own `q/<n>`: never two quests on one `q/` branch.
+A run of "Work the loose quests" puts all its quests on its one `b/` branch, one commit per quest, never one `q/<n>` each. A Lore job's branch is `b/` and the first 8 characters of the job's id; a local session makes its own (`b/$(openssl rand -hex 4)`) and names it when it accepts each quest (`quest_accept`'s `branch`, `lore quest accept --branch`), or Lore looks for each on its `q/<n>`. Never two quests on one `q/` branch.
 
 **One quest is one commit, always**: Lore lands by fast-forward, so `main` receives each quest's commit as it is, and a bad quest is reverted alone. Never squash an epic.
 
 1. **One branch, one worktree.** Cut the branch from the latest main: `git fetch && git worktree add -b <branch> .worktrees/<name> origin/main`, under `.worktrees/` at the repository root (gitignored), never as a sibling folder such as `../alepha-<name>`. Never edit the primary checkout: parallel sessions share it.
 2. **One commit per quest, naming it.** Staged by explicit path (never `git add -A`), its message in commit form naming the Lore quest as `#Q<n>` (and the epic as `#E<n>`, in an epic): see "Every commit belongs to a quest". A later fix to a quest goes into that quest's commit, never into the next one's: `git commit --fixup=<sha>` then `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash origin/main`, and push with `--force-with-lease`.
 3. **Verify, then push the branch.** `yarn v` (see "Verifying") is the gate before every push, then `git push -u origin <branch>`. An epic pushes after every quest. Open no pull request.
-4. **Leave the landing to Lore.** A quest completed while its branch holds commits `main` lacks reads `landing` (an epic once its last quest is resolved). Five minutes after the last one, Lore's built-in `land` job stacks every landing `e/<n>` and `q/<n>` branch onto today's `main` on `lore/land`, verifies the stack once, fixes what goes red, fast-forwards `main` and deletes the branches it landed; that push completes the landing quests and their epics. `lore job land-now` lands without the wait. A branch the job cannot land is skipped, with a comment on its quests, tagged `needs-answer`: fix it on the same branch, remove the tag, and the next landing takes it. Never merge `main` into the branch (rebase it onto `origin/main` when it conflicts), never update it just to catch up with `main` (the landing job does that), and never push to `main`.
+4. **Leave the landing to Lore.** A quest completed while its branch holds commits `main` lacks reads `landing` (an epic once its last quest is resolved). Five minutes after the last one, Lore's built-in `land` job stacks every landing `e/<n>`, `b/<run>` and `q/<n>` branch onto today's `main` on `lore/land`, verifies the stack once, fixes what goes red, fast-forwards `main` and deletes the branches it landed; that push completes the landing quests and their epics. `lore job land-now` lands without the wait. A branch the job cannot land is skipped, with a comment on its quests, tagged `needs-answer`: fix it on the same branch, remove the tag, and the next landing takes it. Never merge `main` into the branch (rebase it onto `origin/main` when it conflicts), never update it just to catch up with `main` (the landing job does that), and never push to `main`.
 5. **Complete the quests on push, never on the landing (#Q3982).** Every quest completes in the turn its commit is pushed, without waiting for the landing (so a quest that depends on it can be accepted), and an epic's last quest too. The landing comes after the turn has ended, and nothing wakes a session on it, so a quest left "for after the landing" stays open. A completed quest is done, not live: Lore reads where it is live from the `#Q` references a deployment's history carries. ⚠️ **Never end a turn with a quest you accepted still open**, unless you are waiting on the user's answer. Do not record the branch's sha, which the landing may replace: the push to `main` records the commit `main` received on each quest it names. Then remove the worktree and delete the local branch.
 
 **Outside contributors' pull requests** stay GitHub's: Verify still runs on every pull request into `main` (`verify.yml`'s `pull_request` trigger), and Lore does not land them. Merging one is the owner's call, on GitHub.
@@ -38,7 +39,7 @@ Lore lands the branches of landing quests only, so every change, however small, 
   - ⚠️ **It rewrites the generated docs, and fails until you stage them.** `yarn gen` regenerates `docs/2-reference`, `docs/3-packages` and every public package's `README.md` from the JSDoc, and `check:docs` refuses any that differs from the index. A JSDoc change is a two-part commit: review the pages, stage them, run again.
   - One run per machine across every worktree: a second `yarn v` queues, since both test lanes drive the one postgres on 15432. `ALEPHA_NO_EXCLUSIVE=1` bypasses the queue.
   - Skip it when it has nothing to read: nothing for a `.gitignore` line, `yarn oxfmt <file>` for markdown prose, plus `yarn check:docs` when the file is a guide or a README with code samples.
-- **Verify on `lore/land`** is the real gate: the landing job pushes its stack there, and Verify (`checks`, `test` (x6), `e2e-apps` and `e2e-cli`, summed up by `gate (framework)`) runs on it before `main` is fast-forwarded. It runs on outside contributors' pull requests too. There is no full local pipeline, and a pushed `e/` or `q/` branch runs nothing by itself.
+- **Verify on `lore/land`** is the real gate: the landing job pushes its stack there, and Verify (`checks`, `test` (x6), `e2e-apps` and `e2e-cli`, summed up by `gate (framework)`) runs on it before `main` is fast-forwarded. It runs on outside contributors' pull requests too. There is no full local pipeline, and a pushed `e/`, `b/` or `q/` branch runs nothing by itself.
 - `yarn clean` removes generated files and `packages/*/node_modules`, including the `dist` a following command may need. `yarn v` never runs it.
 - Also: `yarn w <workspace> <command>` (one workspace), `yarn build` (tsdown), `yarn test` (Vitest), `yarn lint` (oxlint `--fix`, then oxfmt), `yarn typecheck`.
 

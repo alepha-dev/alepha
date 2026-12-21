@@ -641,6 +641,7 @@ export class QuestTools {
       const id = await this.resolveQuestId(params);
       const quest = await this.questController.acceptQuest({
         params: { id },
+        query: { branch: params.branch },
       });
 
       return {

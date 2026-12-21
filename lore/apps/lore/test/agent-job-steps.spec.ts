@@ -240,6 +240,59 @@ describe("an agent job's steps", () => {
     }
   });
 
+  it("a local session's accept records the branch it names, only a Quest Flow one, and a job's own wins (#Q5971)", async ({
+    expect,
+  }) => {
+    await repos.projects.updateById(project.id, {
+      repositoryProvider: "lore",
+    });
+    alepha
+      .inject(GitBranchRegistry)
+      .register(async (_, branch) => branch === "b/a29fd8c1");
+    const acceptOn = (shortId: number, branch: string, apiKeyId?: string) =>
+      as(apiKeyId, () =>
+        tools.quest_accept.execute({ project: project.id, shortId, branch }),
+      );
+    const rowOf = (id: number) =>
+      repos.quests.getOne({ where: { id: { eq: id } } });
+    const one = await createTestQuest(alepha, project, { title: "One" });
+    const two = await createTestQuest(alepha, project, { title: "Two" });
+
+    // Refused before anything is written: the Lander would take commits
+    // from whatever is recorded.
+    for (const branch of ["main", "lore/land", "scratch/x", "b/loose"]) {
+      await expect(acceptOn(one.shortId, branch)).rejects.toThrow(
+        `on branch "${branch}"`,
+      );
+    }
+    expect((await rowOf(one.id)).acceptedAt).toBeUndefined();
+
+    for (const quest of [one, two]) {
+      await acceptOn(quest.shortId, "b/a29fd8c1");
+      expect((await rowOf(quest.id)).branch).toBe("b/a29fd8c1");
+      await complete(quest.shortId);
+    }
+    // One source for the run, not one q/<id> per quest.
+    expect(
+      await alepha
+        .inject(QuestLandingService)
+        .discoverLandingBranches(project.id),
+    ).toEqual([
+      {
+        branch: "b/a29fd8c1",
+        quests: [one, two].map((it) => ({
+          shortId: it.shortId,
+          title: it.title,
+        })),
+      },
+    ]);
+
+    const run = await job("work-loose-quests", [], "b/28ae8ade");
+    const three = await createTestQuest(alepha, project, { title: "Three" });
+    await acceptOn(three.shortId, "b/a29fd8c1", run.apiKeyId);
+    expect((await rowOf(three.id)).branch).toBe("b/28ae8ade");
+  });
+
   it("a 3-quest loose run on b/<job> takes its quests landing on that branch, listed once the job ended (#Q5816)", async ({
     expect,
   }) => {

@@ -9,6 +9,7 @@ import {
 import {
   formatReference,
   isRecordableQuestBranch,
+  parseQuestFlowBranch,
   type Project,
   REVIEW_POLICY_DEFAULT,
 } from "@lore/core/schemas";
@@ -385,12 +386,23 @@ export class QuestLifecycleService {
 
   /**
    * Accept (start) a gate-loaded quest.
+   *
+   * `branch` is the branch the caller says it works on (#Q5971): a session
+   * Lore did not start has no job to read it from. A job's own branch wins
+   * over it. Only a Quest Flow name is taken: the Lander cherry-picks from
+   * whatever is recorded, so the default branch or a typo must not be.
    */
   public async acceptQuest(
     quest: Quest,
     project: Project,
     user: UserAccountToken,
+    branch?: string,
   ): Promise<QuestResource> {
+    if (branch !== undefined && !parseQuestFlowBranch(branch)) {
+      throw new BadRequestError(
+        `Cannot accept quest ${formatReference("quest", quest.shortId)} on branch "${branch}": expected q/<quest number>, e/<epic number>, or b/ and 8 hexadecimal characters for a run of several quests.`,
+      );
+    }
     this.questMapper.assertTransition(quest, "accept", [
       "todo",
       "shelved",
@@ -438,6 +450,8 @@ export class QuestLifecycleService {
       quest.branch = isRecordableQuestBranch(stamp.branch)
         ? stamp.branch
         : undefined;
+    } else if (branch !== undefined) {
+      quest.branch = parseQuestFlowBranch(branch)?.branch;
     }
     if (quest.shelvedAt) {
       quest.shelvedAt = undefined;

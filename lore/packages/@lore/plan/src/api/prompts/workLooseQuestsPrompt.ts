@@ -17,7 +17,8 @@ export const LOOSE_QUESTS_PER_RUN = 6;
  * `work-loose-quests` (#E174): the quests under no epic, worked one after
  * the other on the run's one branch `b/<job>` (Quest Flow — no pull request;
  * one commit per quest, #Q5816, epic #E247): each quest records the branch
- * when the run accepts it, so the Lander lands them from there. The list is taken once,
+ * when the run accepts it (a local run passes it, #Q5971), so the Lander
+ * lands them from there. The list is taken once,
  * at the start, and accepted whole, at most {@link LOOSE_QUESTS_PER_RUN}
  * quests (#Q4406): a quest filed while the run works waits for the next run,
  * so a run has an end.
@@ -36,8 +37,8 @@ The quests: {{projectUrl}}/quests
 
 ## Before touching code
 
-- If you are already running in a Bay-prepared job worktree (on the run's branch \`b/<job>\`), stay in that worktree and on that branch for the whole run: do not create a nested worktree, and do not cut or rename the branch. Otherwise (when running locally in a primary checkout), work in a git worktree of your own, on one branch \`b/<name>\` cut from the latest main. Never on main.
-- **One branch, one commit per quest**: every quest of the list is worked on that one branch, in the list's order, each as one commit naming it (\`#Q<id>\`), and the branch is pushed after each quest. Lore records the branch on each quest you accept, and its landing run lands each quest's commit from there, dropping one that fails without holding back the others.
+- If you are already running in a Bay-prepared job worktree (on the run's branch \`b/<job>\`), stay in that worktree and on that branch for the whole run: do not create a nested worktree, and do not cut or rename the branch. Otherwise (when running locally in a primary checkout), work in a git worktree of your own, on one branch cut from the latest main and named \`b/\` and 8 hexadecimal characters (\`b/$(openssl rand -hex 4)\`), the only form Lore reads as a run's branch. Never on main.
+- **One branch, one commit per quest**: every quest of the list is worked on that one branch, in the list's order, each as one commit naming it (\`#Q<id>\`), and the branch is pushed after each quest. Lore records the branch on each quest you accept (when running locally, because you pass it), and its landing run lands each quest's commit from there, dropping one that fails without holding back the others.
 - Orient with \`project_context\` (project_name "{{project}}"), and read the repository's AGENTS.md (or CLAUDE.md): it names the project's verification command (${verifyShort(context)}).
 
 ## The list, taken once
@@ -48,7 +49,7 @@ Before the first quest, take this run's list. It is read once and never again:
    A \`todo\` quest may already have an owner: its row's \`assignee\`. Keep only the quests with no \`assignee\`, and those assigned to the account this run acts as (\`quest_list\` with \`assignee: "me"\` lists them). A quest assigned to somebody else is theirs to start: leave it out, never \`quest_assign\` it to yourself, and name it in your reply with its assignee, on one line, so the owner sees what waits on whom. Lore refuses \`quest_accept\` on it anyway.
 2. A quest tagged \`${QUEST_NEEDS_ANSWER_TAG}\` is never skipped on its tag alone: \`quest_get\` it, and if its question was answered in the discussion since, remove the tag and keep it, to work with that answer. If not, leave it out and name it in your reply. Read the quests in \`in_progress\` tagged \`${QUEST_NEEDS_ANSWER_TAG}\` the same way (\`quest_list\` with status "in_progress" and that tag, loose ones only, and by the same assignee rule): an earlier run may have left one accepted on its question, and once answered it is a candidate too.
 3. Order them by priority, then by what the others depend on, and keep the first ${LOOSE_QUESTS_PER_RUN}. The rest wait for the next run.
-4. \`quest_accept\` every quest on the list now, before the first commit: an accepted quest is this run's, and another run leaves it alone.
+4. \`quest_accept\` every quest on the list now, before the first commit: an accepted quest is this run's, and another run leaves it alone. When running locally, pass your branch as its \`branch\` each time: Lore cannot read it from a session it did not start, and without it looks for each quest on a branch of its own.
 
 That list is the whole run. A quest filed while you work is not part of it: it waits in \`todo\` for the next run. A problem or a follow-up you find in passing is not part of it either: file it as a quest to do ("Work found in passing", below), and it waits for the next run. Work the list in its order, one quest at a time.
 

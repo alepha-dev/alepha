@@ -892,7 +892,9 @@ describe("prompts", () => {
     expect(workQuest.text).toContain(`(on branch \`q/${quest.shortId}\``);
     expect(workEpic.text).toContain(`(on branch \`e/${epic.number}\`)`);
     // A run on several quests, or on one it files, works on its one
-    // `b/<job>` branch, one commit per quest (#Q5816).
+    // `b/<job>` branch, one commit per quest (#Q5816). A local run of loose
+    // quests names its own as it accepts (#Q5971).
+    expect(loose.text).toContain("pass your branch as its `branch` each time");
     const deps = byName["dependency-update"]!.text;
     for (const text of [loose.text, feedback]) {
       expect(text).toContain("Bay-prepared job worktree");

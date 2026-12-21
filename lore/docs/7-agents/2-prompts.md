@@ -521,6 +521,8 @@ on how the work was handed over:
 
 `b/<job>` is the first eight characters of the job's id (`b/28ae8ade`). Each
 quest the run accepts keeps the branch, so Lore knows where to land it from.
+When you paste the prompt into a session of your own, the agent makes up the
+eight characters and names the branch as it accepts each quest.
 
 A run of **Work on loose quests** takes its list once, when it starts: at most
 6 to-do quests in no epic, by priority, all accepted before the first one is

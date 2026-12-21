@@ -16,7 +16,15 @@ export const QUEST_READY_AT_DESCRIPTION =
 // quest_accept
 // -----------------------------------------------------------------------------
 
-export const questAcceptParamsSchema = entityRefSchema;
+export const questAcceptParamsSchema = entityRefSchema.extend({
+  branch: z
+    .string()
+    .max(200)
+    .describe(
+      "The branch you will push this quest's commit to, so Lore lands it from there: `q/<quest number>`, `e/<epic number>`, or `b/` and 8 hexadecimal characters for a run working several quests on one branch. Pass it when you work several quests on one branch in a session Lore did not start. Omitted: the quest's own `q/<number>` (its epic's `e/<number>`). An agent job's own branch is recorded whatever this says.",
+    )
+    .optional(),
+});
 
 export const questAcceptResultSchema = z.object({
   id: z.integer(),
