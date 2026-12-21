@@ -2120,10 +2120,12 @@ describe("AiChat", () => {
     );
 
     const floatCard = await view.findByTestId("ai-chat-float");
-    expect(floatCard.className).toContain("[--ai-chat-surface:var(--card)]");
+    // The page's own surface, in light and in dark (#Q5870).
+    expect(floatCard.className.split(/\s+/)).toContain("bg-background");
     expect(floatCard.className).toContain(
-      "dark:[--ai-chat-surface:color-mix(in_oklch,var(--card),white_6%)]",
+      "[--ai-chat-surface:var(--background)]",
     );
+    expect(floatCard.className).not.toContain("dark:bg-");
 
     const thread = view.getByTestId("ai-chat-thread");
     const inner = view.getByTestId("ai-chat-thread-inner");

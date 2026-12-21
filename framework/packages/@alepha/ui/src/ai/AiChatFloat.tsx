@@ -116,15 +116,15 @@ export const AiChatFloat = (props: AiChatFloatProps) => {
       style={props.style}
       aria-label={props.title ?? tr("ai.chat.title", { default: "Assistant" })}
       className={cn(
-        "bg-card text-card-foreground fixed end-4 bottom-4 z-40 flex h-[min(44rem,calc(100dvh-2rem))] w-[min(30rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border text-sm shadow-2xl [--ai-chat-surface:var(--card)]",
+        "bg-background text-foreground fixed end-4 bottom-4 z-40 flex h-[min(44rem,calc(100dvh-2rem))] w-[min(30rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border text-sm shadow-2xl [--ai-chat-surface:var(--background)]",
+        // The surface is the page's own, so the composer and the messages look
+        // as they do on a full page chat (#Q5870).
         // ⚠️ Dark mode only. A black `shadow-2xl` hardly shows on a
-        // near-black page, and `bg-card` is the very surface of the rows
-        // behind, so the card read as part of the page. In dark it takes a
-        // slightly lifted surface, a lighter edge, a thin light rim outside
-        // a black hairline, and a deep, wide black shadow that dims the page
-        // around it. Light mode keeps `border` and `shadow-2xl`, which
-        // already set it apart.
-        "dark:border-white/20 dark:bg-[color-mix(in_oklch,var(--card),white_6%)] dark:shadow-[0_0_0_1px_rgb(0_0_0/0.8),0_0_0_6px_rgb(255_255_255/0.05),0_28px_70px_-10px_rgb(0_0_0/1),0_0_90px_10px_rgb(0_0_0/0.7)] dark:[--ai-chat-surface:color-mix(in_oklch,var(--card),white_6%)]",
+        // near-black page, so the card would read as part of it. In dark it
+        // takes a lighter edge, a thin light rim outside a black hairline,
+        // and a deep, wide black shadow that dims the page around it. Light
+        // mode keeps `border` and `shadow-2xl`, which already set it apart.
+        "dark:border-white/20 dark:shadow-[0_0_0_1px_rgb(0_0_0/0.8),0_0_0_6px_rgb(255_255_255/0.05),0_28px_70px_-10px_rgb(0_0_0/1),0_0_90px_10px_rgb(0_0_0/0.7)]",
         "data-closing:pointer-events-none",
         props.className,
       )}
