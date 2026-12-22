@@ -47,6 +47,7 @@ const CodeRevisionMenu = (props: CodeRevisionMenuProps) => {
           <Button
             variant="outlined"
             size="sm"
+            className="max-w-44 min-w-0"
             data-testid="code-revision-menu"
             aria-label={tr("code.revision.pick")}
           />
@@ -57,7 +58,7 @@ const CodeRevisionMenu = (props: CodeRevisionMenuProps) => {
         ) : (
           <GitBranch className="size-3.5" />
         )}
-        <span className="max-w-48 truncate font-mono text-xs">{label}</span>
+        <span className="truncate font-medium">{label}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
@@ -70,7 +71,7 @@ const CodeRevisionMenu = (props: CodeRevisionMenuProps) => {
             onClick={() => go(branch.name)}
           >
             <GitBranch className="size-3.5" />
-            <span className="font-mono text-xs">{branch.name}</span>
+            <span className="truncate">{branch.name}</span>
           </DropdownMenuItem>
         ))}
         {detail.tags.length > 0 && <DropdownMenuSeparator />}
@@ -80,7 +81,7 @@ const CodeRevisionMenu = (props: CodeRevisionMenuProps) => {
         {detail.tags.map((tag) => (
           <DropdownMenuItem key={`t:${tag.name}`} onClick={() => go(tag.name)}>
             <Tag className="size-3.5" />
-            <span className="font-mono text-xs">{tag.name}</span>
+            <span className="truncate">{tag.name}</span>
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

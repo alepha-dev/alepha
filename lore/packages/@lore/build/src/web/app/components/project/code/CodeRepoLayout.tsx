@@ -7,6 +7,7 @@ import { FolderGit2 } from "lucide-react";
 
 import { currentCodeRepoAtom } from "../../../atoms/currentCodeRepoAtom.ts";
 import { CODE_REPO_TABS } from "./codeRepoTabs.ts";
+import CodeFilesWorkspace from "./files/CodeFilesWorkspace.tsx";
 
 /**
  * A repository's shell (#Q4133): its name and default branch on a plate,
@@ -32,8 +33,12 @@ const CodeRepoLayout = () => {
   const activeTab =
     visibleTabs.find((tab) => tab.routes.includes(active))?.key ?? "files";
 
+  // The tree and the file beside it scroll on their own.
+  const files = activeTab === "files" && detail.head !== undefined;
+
   return (
     <PlateLayout
+      scroll={!files}
       tabsTestId="code-repo-tabs"
       tabs={tabs}
       active={activeTab}
@@ -59,7 +64,13 @@ const CodeRepoLayout = () => {
         </div>
       }
     >
-      <NestedView />
+      {files ? (
+        <CodeFilesWorkspace>
+          <NestedView />
+        </CodeFilesWorkspace>
+      ) : (
+        <NestedView />
+      )}
     </PlateLayout>
   );
 };

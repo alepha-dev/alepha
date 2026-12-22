@@ -4,7 +4,7 @@
  * the rest are linked by these, every segment encoded on its own so a
  * branch named `feat/x` keeps its slash.
  */
-export type CodePageKind = "tree" | "blob" | "commits" | "blame";
+export type CodePageKind = "tree" | "blob" | "commits";
 
 export const encodeCodePath = (path: string): string =>
   path
@@ -98,3 +98,13 @@ export const parseLineHash = (hash: string): [number, number] | undefined => {
   const b = Number(match[2] ?? match[1]);
   return a <= b ? [a, b] : [b, a];
 };
+
+/**
+ * A line range as the URL's hash: `#L12`, `#L12-L20`, or nothing.
+ */
+export const lineHash = (range: [number, number] | undefined): string =>
+  !range
+    ? ""
+    : range[0] === range[1]
+      ? `#L${range[0]}`
+      : `#L${range[0]}-L${range[1]}`;

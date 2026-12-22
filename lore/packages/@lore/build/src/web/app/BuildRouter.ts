@@ -13,6 +13,7 @@ import { createElement } from "react";
 
 import type { CiPipelineController } from "../../api/controllers/CiPipelineController.ts";
 import type { CodeBrowserController } from "../../api/controllers/CodeBrowserController.ts";
+import { currentCodePlaceAtom } from "./atoms/currentCodePlaceAtom.ts";
 import { currentCodeRepoAtom } from "./atoms/currentCodeRepoAtom.ts";
 import {
   codeHref,
@@ -92,6 +93,7 @@ export class BuildRouter {
     },
     onLeave: () => {
       this.alepha.store.set(currentCodeRepoAtom, undefined);
+      this.alepha.store.set(currentCodePlaceAtom, undefined);
     },
     errorHandler: (error) => {
       if (isHttpError(error, 404)) {
@@ -111,7 +113,7 @@ export class BuildRouter {
     loader: async () => {
       const repo = this.currentRepo();
       if (!repo.detail.head) return { tree: undefined };
-      return { tree: await this.treeAt(repo, "") };
+      return { tree: await this.openTree(repo, "") };
     },
   });
 
@@ -131,14 +133,17 @@ export class BuildRouter {
     }),
     lazy: () => import("./components/project/code/CodeTreePage.tsx"),
     loader: async ({ params }) => ({
-      tree: await this.treeAt(this.currentRepo(), decodeCodePath(params["*"])),
+      tree: await this.openTree(
+        this.currentRepo(),
+        decodeCodePath(params["*"]),
+      ),
     }),
   });
 
   /**
-   * A file at a revision, `/blob/<revision>/<path>` (#Q4134). A folder
-   * reached by a `blob` URL (a README's relative link to one) goes to its
-   * tree instead.
+   * A file at a revision, `/blob/<revision>/<path>` (#Q4134), `?blame=true`
+   * with who wrote each line. A folder reached by a `blob` URL (a README's
+   * relative link to one) goes to its tree instead.
    */
   codeRepoBlob = $page({
     name: "codeRepoBlob",
@@ -154,12 +159,16 @@ export class BuildRouter {
       const repo = this.currentRepo();
       const at = decodeCodePath(params["*"]);
       try {
-        return {
-          file: await this.codeApi.getCodeFile({
-            params: { projectId: repo.projectId },
-            query: { at },
-          }),
-        };
+        const file = await this.codeApi.getCodeFile({
+          params: { projectId: repo.projectId },
+          query: { at },
+        });
+        this.alepha.store.set(currentCodePlaceAtom, {
+          kind: "blob",
+          revision: file.revision,
+          path: file.path,
+        });
+        return { file };
       } catch (error) {
         if (!isHttpError(error, 404)) throw error;
         const tree = await this.treeAt(repo, at).catch(() => undefined);
@@ -295,26 +304,26 @@ export class BuildRouter {
   });
 
   /**
-   * A file's blame, `/blame/<revision>/<path>` (#Q4138).
+   * A file's blame, `/blame/<revision>/<path>` (#Q4138): the file itself,
+   * with its blame open, since #E257. The address stays for the links that
+   * already name it.
    */
   codeRepoBlame = $page({
     name: "codeRepoBlame",
     path: "/blame/*",
+    component: () => null,
     schema: {
       params: z.object({ "*": z.text({ maxLength: 4096 }).optional() }),
     },
-    head: (_props, previous) => ({
-      title: `${previous?.title ?? ""} › Blame`,
-    }),
-    lazy: () => import("./components/project/code/CodeBlamePage.tsx"),
-    loader: async ({ params }) => {
+    loader: ({ params }): Record<string, never> => {
       const repo = this.currentRepo();
-      return {
-        blame: await this.codeApi.getCodeBlame({
-          params: { projectId: repo.projectId },
-          query: { at: decodeCodePath(params["*"]) },
-        }),
-      };
+      throw new Redirection({
+        redirect: `${codeHref(
+          "blob",
+          repo.projectSlug,
+          decodeCodePath(params["*"]),
+        )}?blame=true`,
+      });
     },
   });
 
@@ -492,6 +501,19 @@ export class BuildRouter {
       projectId: project.id,
       projectSlug: project.slug,
     };
+  }
+
+  /**
+   * The folder a Files page shows, which the tree beside it follows.
+   */
+  protected async openTree(repo: { projectId: number }, at: string) {
+    const tree = await this.treeAt(repo, at);
+    this.alepha.store.set(currentCodePlaceAtom, {
+      kind: "tree",
+      revision: tree.revision,
+      path: tree.path,
+    });
+    return tree;
   }
 
   protected treeAt(repo: { projectId: number }, at: string) {

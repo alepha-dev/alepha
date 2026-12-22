@@ -22,9 +22,6 @@ const CodeRepoHome = (props: CodeRepoHomeProps) => {
   const [detail] = useStore(currentCodeRepoAtom);
   if (!project || !detail) return null;
   const { repository, head } = detail;
-  const clone = (
-    <CodeCloneBox projectSlug={project.slug} cloneUrl={repository.cloneUrl} />
-  );
 
   if (!head) {
     return (
@@ -38,7 +35,10 @@ const CodeRepoHome = (props: CodeRepoHomeProps) => {
               {tr("code.repo.empty.description")}
             </p>
           </div>
-          {clone}
+          <CodeCloneBox
+            projectSlug={project.slug}
+            cloneUrl={repository.cloneUrl}
+          />
           <pre className="bg-muted text-muted-foreground overflow-x-auto rounded-md p-3 text-xs">
             <code>{`git remote add lore ${repository.cloneUrl}\ngit push lore ${repository.defaultBranch}`}</code>
           </pre>
@@ -47,12 +47,7 @@ const CodeRepoHome = (props: CodeRepoHomeProps) => {
     );
   }
 
-  return (
-    <div className="flex flex-col" data-testid="code-repo-home">
-      {props.tree && <CodeTreePage tree={props.tree} />}
-      <div className="max-w-3xl px-4 pb-4">{clone}</div>
-    </div>
-  );
+  return props.tree ? <CodeTreePage tree={props.tree} /> : null;
 };
 
 export default CodeRepoHome;
