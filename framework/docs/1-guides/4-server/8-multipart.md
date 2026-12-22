@@ -198,12 +198,16 @@ first byte past the limit rather than after the whole body is in.
 
 | Condition                                              | Status | Message                                                                 |
 | ------------------------------------------------------ | ------ | ----------------------------------------------------------------------- |
-| One file too large                                     | `413`  | `File "<field>" exceeds size limit. Maximum allowed: N bytes`           |
-| Request too large                                      | `413`  | `Request body size limit exceeded. Maximum allowed: N bytes`            |
-| Too many parts                                         | `413`  | `Too many files. Maximum allowed: N`                                    |
-| Part headers too large                                 | `413`  | `Part headers exceed size limit. Maximum allowed: N bytes`              |
+| One file too large                                     | `413`  | `"<filename>" is too large. The limit is 5 MB.`                         |
+| Request too large                                      | `413`  | `This upload is too large. The limit is 10 MB.`                         |
+| Too many parts                                         | `413`  | `Too many files in one upload. The limit is N.`                         |
+| Part headers too large                                 | `413`  | `This upload could not be read: its headers are too large.`             |
 | Anything unparseable                                   | `400`  | `Malformed multipart/form-data`                                         |
 | Not `multipart/form-data` on a route with a file field | `415`  | `Invalid content-type: <type> - only "multipart/form-data" is accepted` |
+
+The `413` messages are written for the person who sent the upload: they name the
+file and give the limit in KB or MB, so an app can show them as they are. A part
+with no file name reads `This file is too large. The limit is 5 MB.`
 
 A limit blown while a `z.stream()` field is being drained still reads as a
 `413`, even though the handler is long past the parser's own error handling.
