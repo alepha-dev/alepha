@@ -26,9 +26,11 @@ Start with Workers AI, and fall back to Anthropic where it cannot do the job (a 
 function calling, or answers that are not good enough). The choice is per app; there is no
 automatic failover between vendors.
 
-`AlephaAiCloudflare` only substitutes the provider on Workers, so an app deployed there can
-register it unconditionally and still run `alepha dev` on Node. Register `AlephaAiOpenai` after
-it to reach the same Workers AI models over REST locally and in Docker:
+`AlephaAiCloudflare` substitutes the provider on any serverless runtime
+(`alepha.isServerless()`) and nowhere else, so an app deployed to Workers can register it
+unconditionally and still run `alepha dev` on Node. Vercel is a serverless runtime too, with no
+`env.AI` binding to call: an app deployed there must not register it. Register `AlephaAiOpenai`
+after it to reach the same Workers AI models over REST locally and in Docker:
 
 ```typescript check
 import { Alepha, run } from "alepha";
@@ -39,14 +41,15 @@ run(Alepha.create().with(AlephaAiCloudflare).with(AlephaAiOpenai));
 ```
 
 The first substitution wins, so the order matters: on Workers the binding provider substitutes
-first and answers; elsewhere it substitutes nothing and the REST provider answers. The Cloudflare build declares the `ai` binding when the module is registered.
+first and answers; on a server it substitutes nothing and the REST provider answers. The Cloudflare build declares the `ai` binding when the module is registered.
 
-| variable      | read by                      | meaning                                                                                                                      |
-| ------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `AI_MODEL`    | every vendor provider        | the model id; there is no default, and a vendor provider fails at start without one (unless every `$ai` names a `model`)     |
-| `AI_API_KEY`  | Anthropic, OpenAI-compatible | the vendor key (a Cloudflare API token for Workers AI over REST)                                                             |
-| `AI_BASE_URL` | Anthropic, OpenAI-compatible | the endpoint: Cloudflare AI Gateway, `https://api.cloudflare.com/client/v4/accounts/<id>/ai/v1`, `http://localhost:11434/v1` |
-| `AI_BINDING`  | Workers AI                   | the binding name, `AI` by default                                                                                            |
+| variable        | read by                      | meaning                                                                                                                      |
+| --------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `AI_MODEL`      | every vendor provider        | the model id; there is no default, and a vendor provider fails at start without one (unless every `$ai` names a `model`)     |
+| `AI_API_KEY`    | Anthropic, OpenAI-compatible | the vendor key (a Cloudflare API token for Workers AI over REST)                                                             |
+| `AI_BASE_URL`   | Anthropic, OpenAI-compatible | the endpoint: Cloudflare AI Gateway, `https://api.cloudflare.com/client/v4/accounts/<id>/ai/v1`, `http://localhost:11434/v1` |
+| `AI_BINDING`    | Workers AI                   | the binding name, `AI` by default                                                                                            |
+| `AI_GATEWAY_ID` | Workers AI                   | optional: the Cloudflare AI Gateway the binding routes its calls through, for logs, caching and rate limits                  |
 
 Every failure is a typed error from one family, whatever the vendor: `AiAuthError`,
 `AiRateLimitError` (with `retryAfter`), `AiOverloadedError`, `AiContextLengthError`,
