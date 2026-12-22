@@ -25,6 +25,15 @@ export interface HostLogJob {
 }
 
 /**
+ * An archived log as its pages are cut from it: UTF-8 bytes, since a page is
+ * a range of bytes.
+ */
+interface StoredHostLog {
+  stdout: Uint8Array;
+  stderr: Uint8Array;
+}
+
+/**
  * Log ingestion, trimming, chunked stream assembly, gzip archiving, and
  * stored-log decompression for host jobs (#Q5470).
  */
@@ -80,6 +89,18 @@ export class HostJobLogService {
    */
   protected static readonly MODEL_HEAD_CHARS = 256 * 1024;
 
+  /**
+   * How long an archived log stays in memory after its last read, so that
+   * the pages of one read share it (#Q5925).
+   */
+  public static readonly STORED_KEEP_MS = 30_000;
+
+  /**
+   * How many bytes of archived logs stay in memory at most, whatever is
+   * being read.
+   */
+  public static readonly STORED_KEEP_BYTES = 32 * 1024 * 1024;
+
   protected static readonly ENCODER = new TextEncoder();
   protected static readonly DECODER = new TextDecoder();
 
@@ -92,6 +113,16 @@ export class HostJobLogService {
   protected readonly crypto = $inject(CryptoProvider);
   protected readonly databaseProvider = $inject(DatabaseProvider);
   protected readonly state = $inject(HostJobStateService);
+
+  /**
+   * The archived logs read lately, by file id, the last read one last. A
+   * stored log is one JSON document, so a page cannot be cut without reading
+   * all of it: without this, each page read the whole file again.
+   */
+  protected readonly recentLogs = new Map<
+    string,
+    { log: Promise<StoredHostLog>; bytes: number; readAt: number }
+  >();
 
   /**
    * Keeps a `log` frame of a job this host runs, one row per offset
@@ -194,7 +225,10 @@ export class HostJobLogService {
     let stdout: string;
     if (job.logFileId) {
       try {
-        stdout = (await this.readStored(job)).stdout;
+        const { stdout: whole } = await this.recentLog(job);
+        stdout = HostJobLogService.DECODER.decode(
+          whole.subarray(0, HostJobLogService.MODEL_HEAD_CHARS),
+        );
       } catch {
         // The bucket did not answer, or the log expired: nothing was read,
         // so nothing is recorded.
@@ -270,7 +304,7 @@ export class HostJobLogService {
           stdout: out.text,
           stderr: "",
           next: { stdout: out.next, stderr: afterStderr },
-          more: this.bytes(whole.stderr) > afterStderr,
+          more: whole.stderr.byteLength > afterStderr,
         };
       }
       const err = this.sliceUtf8(whole.stderr, afterStderr, remaining);
@@ -331,12 +365,12 @@ export class HostJobLogService {
     const job = await this.state.getRow(jobId);
     if (job.logFileId) {
       const whole = await this.stored(job);
-      const size = this.bytes(whole.stdout);
+      const size = whole.stdout.byteLength;
       const start = Math.max(0, size - bytes);
       return {
-        stdout: this.tail(whole.stdout, start),
+        stdout: HostJobLogService.DECODER.decode(whole.stdout.subarray(start)),
         stderr: "",
-        next: { stdout: size, stderr: this.bytes(whole.stderr) },
+        next: { stdout: size, stderr: whole.stderr.byteLength },
         start,
       };
     }
@@ -691,14 +725,81 @@ export class HostJobLogService {
     }
   }
 
-  protected async stored(
-    job: HostJob,
-  ): Promise<{ stdout: string; stderr: string }> {
+  protected async stored(job: HostJob): Promise<StoredHostLog> {
     try {
-      return await this.readStored(job);
+      return await this.recentLog(job);
     } catch {
-      return { stdout: "", stderr: "" };
+      return { stdout: new Uint8Array(), stderr: new Uint8Array() };
     }
+  }
+
+  /**
+   * A job's archived log, read from the bucket once for the reads that follow
+   * each other, two at once included. One that could not be read is not kept.
+   */
+  protected recentLog(job: HostJob): Promise<StoredHostLog> {
+    const fileId = job.logFileId as string;
+    const known = this.recentLogs.get(fileId);
+    if (known) {
+      this.recentLogs.delete(fileId);
+      this.recentLogs.set(fileId, known);
+      known.readAt = this.dateTime.nowMillis();
+      return known.log;
+    }
+    const entry = {
+      bytes: 0,
+      readAt: this.dateTime.nowMillis(),
+      log: this.readStored(job).then((whole) => ({
+        stdout: HostJobLogService.ENCODER.encode(whole.stdout),
+        stderr: HostJobLogService.ENCODER.encode(whole.stderr),
+      })),
+    };
+    this.recentLogs.set(fileId, entry);
+    entry.log.then(
+      (log) => {
+        entry.bytes = log.stdout.byteLength + log.stderr.byteLength;
+        this.forgetLogs();
+        this.forgetLater(fileId, HostJobLogService.STORED_KEEP_MS);
+      },
+      () => this.recentLogs.delete(fileId),
+    );
+    return entry.log;
+  }
+
+  /**
+   * Drops the archived logs read longest ago until the others fit
+   * {@link STORED_KEEP_BYTES}. The last one read stays, however large.
+   */
+  protected forgetLogs(): void {
+    let bytes = 0;
+    for (const entry of this.recentLogs.values()) bytes += entry.bytes;
+    for (const [fileId, entry] of this.recentLogs) {
+      if (bytes <= HostJobLogService.STORED_KEEP_BYTES) return;
+      if (this.recentLogs.size === 1) return;
+      this.recentLogs.delete(fileId);
+      bytes -= entry.bytes;
+    }
+  }
+
+  /**
+   * Drops an archived log once nothing read it for {@link STORED_KEEP_MS}.
+   */
+  protected forgetLater(fileId: string, waitMs: number): void {
+    this.dateTime.createTimeout(
+      () => {
+        const entry = this.recentLogs.get(fileId);
+        if (!entry) return;
+        const left =
+          entry.readAt +
+          HostJobLogService.STORED_KEEP_MS -
+          this.dateTime.nowMillis();
+        if (left > 0) this.forgetLater(fileId, left);
+        else this.recentLogs.delete(fileId);
+      },
+      waitMs,
+      undefined,
+      { unref: true },
+    );
   }
 
   /**
@@ -787,21 +888,16 @@ export class HostJobLogService {
     return await new Response(stream).text();
   }
 
-  protected tail(text: string, after: number): string {
-    const encoded = HostJobLogService.ENCODER.encode(text);
-    return HostJobLogService.DECODER.decode(encoded.subarray(after));
-  }
-
   /**
-   * Slices `text` from UTF-8 byte offset `after`, capped at `maxBytes` along
-   * a clean UTF-8 (and preferably newline) boundary (#Q5494).
+   * Slices a text's UTF-8 bytes from byte offset `after`, capped at
+   * `maxBytes` along a clean UTF-8 (and preferably newline) boundary
+   * (#Q5494).
    */
   protected sliceUtf8(
-    text: string,
+    encoded: Uint8Array,
     after: number,
     maxBytes?: number,
   ): { text: string; next: number; bytes: number; more: boolean } {
-    const encoded = HostJobLogService.ENCODER.encode(text);
     const total = encoded.byteLength;
     const start = Math.min(Math.max(0, after), total);
     if (start >= total) {

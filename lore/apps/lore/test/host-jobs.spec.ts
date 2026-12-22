@@ -1380,11 +1380,25 @@ describe("HostJobService", () => {
     // 2) Archived >5 MB log via HTTP getJobLog.
     await ack(w, { id: command.id, status: "done" });
     violations.clear();
+    const logs = w.alepha.inject(
+      HostJobLogService,
+    ) as CountingHostJobLogService;
+    logs.storedReads = 0;
     const archived = await drainOverHttp();
     violations.expectNone("response.too-large");
     expect(archived.chunks).toBeGreaterThan(4);
     expect(archived.stdout).toBe(expectedStdout);
     expect(archived.stderr).toBe(expectedStderr);
+    // Its pages share one read of the file (#Q5925), and so does its tail.
+    expect(logs.storedReads).toBe(1);
+    const tail = await w.service.readTail(job.id, 1000);
+    expect(expectedStdout.endsWith(tail.stdout)).toBe(true);
+    expect(logs.storedReads).toBe(1);
+    // Kept while it is read, and not after: the file is read again.
+    const time = w.alepha.inject(DateTimeProvider);
+    await time.travel(HostJobLogService.STORED_KEEP_MS * 2);
+    await w.service.readTail(job.id, 1000);
+    expect(logs.storedReads).toBe(2);
 
     // 3) UTF-8 multi-byte boundary safety with tiny maxBytes and no newlines.
     const emojiJob = await start(w);
