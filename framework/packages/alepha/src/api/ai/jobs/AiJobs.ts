@@ -15,6 +15,8 @@ import { AiSettings } from "../services/AiSettings.ts";
  *
  * The cron is static because Cloudflare freezes cron triggers at deploy
  * time; the retention window is the knob, and it is runtime-editable.
+ * On the round hour, so an app's own nightly jobs share its trigger:
+ * Cloudflare counts one per distinct expression.
  */
 export class AiJobs {
   protected readonly log = $logger();
@@ -25,7 +27,7 @@ export class AiJobs {
     name: "system.ai.purge-conversations",
     description:
       "Daily sweep deleting AI conversations idle for longer than the api.ai retentionDays.",
-    cron: "17 3 * * *",
+    cron: "0 3 * * *",
     timeout: [60, "seconds"],
     handler: async ({ now }) => {
       const days = (await this.settings.load()).retentionDays;
