@@ -218,6 +218,14 @@ test.describe("Folio workspace", () => {
 
     await page.goto(`/${projectSlug}/folios`);
     await expect(graph.locator("line")).toHaveCount(1, { timeout: 15_000 });
+    // A click focuses the graph and draws nothing around it; a key does
+    // (#Q6159).
+    await graph.click({ position: { x: 20, y: 200 } });
+    await expect(graph).toBeFocused();
+    await expect(graph).toHaveCSS("outline-style", "none");
+    await page.keyboard.press("+");
+    await expect(graph).toHaveCSS("outline-style", "solid");
+    await page.keyboard.press("0");
     await graph
       .getByTestId("folio-graph-node")
       .filter({ hasText: otherTitle })

@@ -473,7 +473,10 @@ const FolioGraph = (props: FolioGraphProps) => {
         data-testid="folio-graph"
         viewBox={viewBox}
         className={cn(
-          "h-full w-full select-none",
+          // A click focuses it, and Chromium outlines a clicked svg even
+          // where `:focus-visible` is false (#Q6159): only a key press
+          // draws anything, a thin line inside the frame.
+          "focus-visible:outline-ring/50 h-full w-full outline-none select-none focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-solid",
           !local && "touch-none",
           !local && (dragging ? "cursor-grabbing" : "cursor-grab"),
         )}

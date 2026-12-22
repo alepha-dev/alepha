@@ -69,6 +69,7 @@ const FolioOpenField = (props: FolioOpenFieldProps): ReactElement => {
     else onCreate?.(choice.target);
   };
 
+  const listed = query.trim() !== "";
   const label = tr(onCreate ? "folios.home.open" : "folios.home.open-only");
 
   return (
@@ -83,7 +84,13 @@ const FolioOpenField = (props: FolioOpenFieldProps): ReactElement => {
         // Taking a row would write its title in the field.
         if (details.reason !== "item-press") setQuery(String(next));
       }}
-      className={cn("h-auto border shadow-lg", props.className)}
+      className={cn(
+        "h-auto border shadow-lg",
+        // `CommandInput` leaves its foot to the list under it: with no list,
+        // the field takes that room itself, so it sits centred (#Q6159).
+        !listed && "[&>[data-slot=command-input-wrapper]]:pb-1",
+        props.className,
+      )}
     >
       <CommandInput
         placeholder={label}
@@ -93,7 +100,7 @@ const FolioOpenField = (props: FolioOpenFieldProps): ReactElement => {
           if (event.key === "Escape") setQuery("");
         }}
       />
-      {query.trim() !== "" && (
+      {listed && (
         <CommandList className="p-1">
           {(choice: Choice) =>
             choice.kind === "open" ? (
