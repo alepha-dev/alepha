@@ -80,7 +80,7 @@ what is read, never the middleware's name, so a guard that does not declare it i
 not seen: a page behind `$basicAuth()` or `$owns()` alone, or behind a
 `$middleware({ path })` at the server router, is still listed. A `can` predicate
 does not leave a page out either: it hides a page from navigation and guards
-nothing. There is no option to leave out one more page.
+nothing. To leave out one more page, use [`exclude`](#leaving-a-url-out).
 
 ## Pages with parameters
 
@@ -130,9 +130,9 @@ class AppRouter {
 ## What it writes
 
 A standard `urlset`, one `<url>` per URL (a URL reached twice is listed once), each
-with a `<loc>` and a `<lastmod>`.
-`<lastmod>` is the date the sitemap was generated, the same for every URL: it says
-nothing about when a page changed.
+with a `<loc>` and a `<lastmod>`. `<lastmod>` is the date the sitemap was generated,
+unless the [`lastmod`](#dating-each-url) option answers for the URL. With that
+option, a URL it returns nothing for has no `<lastmod>`.
 
 `$sitemap` does nothing in the browser, so it can sit on an isomorphic router class.
 
