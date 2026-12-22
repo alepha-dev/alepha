@@ -1,3 +1,4 @@
+import { RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { ApiKeyController } from "alepha/api/keys";
 import { NodeHttpServerProvider } from "alepha/server";
 import { afterEach, describe, it } from "vitest";
@@ -168,6 +169,71 @@ describe("code browser: files", () => {
       )
     ).data;
     expect(sub.entries.map((it) => it.commit.sha)).toEqual([s.side]);
+  });
+
+  it("finds each entry's last commit without reading every path of large commits (#Q5955)", async ({
+    expect,
+  }) => {
+    ctx = await bootCodeRepo({ probes: [RuntimeViolationRecorder] });
+    const h = ctx.history;
+    const root = h.commit("root", {
+      "OLD.md": "old\n",
+      "lib/Case.ts": "upper\n",
+      "lib/é𝒳/a.ts": "a\n",
+      "lib/moved/m.ts": "a file of its own, moved away later\n",
+      "lib/moved/stays.ts": "stays\n",
+      "library.txt": "not under lib\n",
+    });
+    const lower = h.commit("lower case", { "lib/case.d/x.ts": "lower\n" });
+    const wide = h.commits(
+      Array.from({ length: 50 }, (_, i) => ({
+        message: `wide ${i}`,
+        files: Object.fromEntries(
+          Array.from({ length: 30 }, (_, j) => [
+            `lib/gen/${i}-${j}.txt`,
+            `${i} ${j}\n`,
+          ]),
+        ),
+      })),
+    );
+    h.git("mv", "lib/moved/m.ts", "m.ts");
+    const away = h.commit("move away");
+    h.push();
+    await ctx.alepha.inject(CodeCommitIndex).walk(ctx.repository, [away], 100);
+
+    const violations = ctx.alepha.inject(RuntimeViolationRecorder);
+    ctx.alepha.inject(RuntimeRulesProvider).options.coldStart = false;
+    violations.clear();
+    const ask = async (at: string, names: string[]) =>
+      Object.fromEntries(
+        (
+          await api().getCodeTreeCommits.fetch(
+            { params: params(), body: { at, names } },
+            as(),
+          )
+        ).data.entries.map((it) => [it.name, it.commit.sha]),
+      );
+
+    expect(await ask("main", ["lib", "m.ts", "OLD.md", "library.txt"])).toEqual(
+      {
+        lib: away,
+        "m.ts": away,
+        "OLD.md": root,
+        "library.txt": root,
+      },
+    );
+    // In a folder: what left it counts, and names keep their case.
+    expect(
+      await ask("main/lib", ["gen", "moved", "Case.ts", "case.d", "é𝒳"]),
+    ).toEqual({
+      gen: wide.at(-1),
+      moved: away,
+      "Case.ts": root,
+      "case.d": lower,
+      é𝒳: root,
+    });
+    violations.expectNone("db.unbounded-read");
+    violations.expectNone("db.repeated-query");
   });
 
   it("downloads raw bytes as an attachment that runs nothing", async ({

@@ -387,10 +387,10 @@ export class CodeBrowserService {
 
   /**
    * Each entry's last commit (#Q4134): the commits reachable from the
-   * revision walked newest first, 50 at a time, from the index, until every
-   * name has one or {@link CodeBrowserService.TREE_COMMITS_DEPTH} commits
-   * are read. One reachability query and a few path reads, never one query
-   * per entry.
+   * revision walked newest first, from the index, until every name has one or
+   * {@link CodeBrowserService.TREE_COMMITS_DEPTH} commits are read. One
+   * reachability query and a few path reads, never one query per entry, nor
+   * one row per path.
    */
   public async lastCommits(
     repository: CodeRepository,
@@ -408,21 +408,20 @@ export class CodeBrowserService {
       revision.sha,
       CodeBrowserService.TREE_COMMITS_DEPTH,
     );
-    const prefix = path ? `${path}/` : "";
-    for (let i = 0; i < shas.length && found.size < wanted.size; i += 50) {
-      const chunk = shas.slice(i, i + 50);
-      const order = new Map(chunk.map((sha, index) => [sha, index]));
-      const rows = (
-        await this.index.pathsOf(repository.id, chunk, path || undefined)
-      ).sort((a, b) => order.get(a.commitSha)! - order.get(b.commitSha)!);
-      for (const row of rows) {
-        for (const candidate of [row.path, row.oldPath]) {
-          if (!candidate?.startsWith(prefix)) continue;
-          const name = candidate.slice(prefix.length).split("/")[0]!;
-          if (wanted.has(name) && !found.has(name)) {
-            found.set(name, row.commitSha);
-          }
-        }
+    // Most entries changed lately: 50 commits first, then four times as many
+    // each time, so an entry untouched for a thousand costs three reads.
+    for (
+      let i = 0, size = 50;
+      i < shas.length && found.size < wanted.size;
+      i += size, size *= 4
+    ) {
+      const touched = await this.index.firstTouching(
+        repository.id,
+        shas.slice(i, i + size),
+        path || undefined,
+      );
+      for (const [name, sha] of touched) {
+        if (wanted.has(name) && !found.has(name)) found.set(name, sha);
       }
     }
     const rows = new Map(

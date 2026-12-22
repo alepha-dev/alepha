@@ -58,6 +58,17 @@ export class CodeCommitIndex {
    */
   public static readonly MAX_PAGE = 100;
 
+  /**
+   * The most entries one read of {@link CodeCommitIndex.firstTouching}
+   * answers.
+   */
+  public static readonly ENTRIES_PAGE = 1000;
+
+  protected static readonly EntryRow = z.object({
+    name: z.string(),
+    position: z.integer(),
+  });
+
   protected static readonly FrontierRow = z.object({ sha: z.string() });
 
   protected static readonly LogRow = codeCommits.schema.extend({
@@ -631,27 +642,62 @@ export class CodeCommitIndex {
   }
 
   /**
-   * The path rows of `shas` (50 at a time), under `prefix` when given (a
-   * folder, case-sensitive on both SQLite and Postgres).
+   * For each entry directly under `prefix` (the root without one), the first
+   * of `shas` that touched it or anything under it, a rename away included:
+   * the entry's name to that sha. The database picks one row per entry
+   * (#Q5955): the paths of a few large commits run to thousands.
    */
-  public async pathsOf(repositoryId: number, shas: string[], prefix?: string) {
-    const dirPrefix = prefix ? `${prefix}/` : undefined;
-    const rows = [];
-    for (let i = 0; i < shas.length; i += 50) {
-      const batch = await this.paths.findMany({
-        where: {
-          repositoryId: { eq: repositoryId },
-          commitSha: { inArray: shas.slice(i, i + 50) },
-          ...(dirPrefix ? { path: { startsWith: dirPrefix } } : {}),
-        },
-      });
-      rows.push(
-        ...(dirPrefix
-          ? batch.filter((row) => row.path.startsWith(dirPrefix))
-          : batch),
+  public async firstTouching(
+    repositoryId: number,
+    shas: string[],
+    prefix?: string,
+  ): Promise<Map<string, string>> {
+    const found = new Map<string, string>();
+    if (shas.length === 0) return found;
+    const x = this.paths.table;
+    const col = (name: string) => sql.identifier(name);
+    const dirPrefix = prefix ? `${prefix}/` : "";
+    // Characters, as SQL counts them, not UTF-16 units.
+    const length = Array.from(dirPrefix).length;
+    const slash =
+      this.paths.provider.dialect === "postgresql"
+        ? sql`strpos(rest, '/')`
+        : sql`instr(rest, '/')`;
+    // `substr` rather than a range or a `LIKE`: exact, and case-sensitive on
+    // both databases (see `log`).
+    const under = (path: { name: string }) => sql`
+      SELECT t.${col(x.commitSha.name)} AS sha,
+        substr(t.${col(path.name)}, ${sql.raw(String(length + 1))}) AS rest
+      FROM ${x} AS t
+      WHERE t.${col(x.repositoryId.name)} = ${repositoryId}
+      AND t.${col(x.commitSha.name)} IN (${sql.join(
+        shas.map((sha) => sql`${sha}`),
+        sql`, `,
+      )})
+      AND t.${col(path.name)} IS NOT NULL
+      AND substr(t.${col(path.name)}, 1, ${sql.raw(String(length))}) = ${dirPrefix}`;
+    const rank = sql.join(
+      shas.map((sha, i) => sql`WHEN ${sha} THEN ${sql.raw(String(i))}`),
+      sql` `,
+    );
+    const page = CodeCommitIndex.ENTRIES_PAGE;
+    for (let offset = 0; ; offset += page) {
+      const rows = await this.paths.query(
+        sql`WITH touched AS (${under(x.path)} UNION ALL ${under(x.oldPath)}),
+          entries AS (
+            SELECT sha,
+              CASE WHEN ${slash} = 0 THEN rest
+                ELSE substr(rest, 1, ${slash} - 1) END AS name
+            FROM touched
+          )
+          SELECT name, MIN(CASE sha ${rank} END) AS position
+          FROM entries GROUP BY name
+          ORDER BY name LIMIT ${page} OFFSET ${offset}`,
+        CodeCommitIndex.EntryRow,
       );
+      for (const row of rows) found.set(row.name, shas[row.position]!);
+      if (rows.length < page) return found;
     }
-    return rows;
   }
 
   /**
