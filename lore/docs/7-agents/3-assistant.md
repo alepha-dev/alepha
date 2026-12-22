@@ -47,23 +47,38 @@ conversation:
 Bots mode gives longer sessions a dedicated page with its own URL, built on
 two panes beside the project sidebar:
 
-- **Bots sidebar**: its agent picker lists the bots you talk to first —
-  **`Lore`** (for personal interactive chat) and the project's custom bots —
-  then the job bots — **`Runner`** (for project-shared autonomous prompt runs)
-  and any other [built-in job bot](/lore/docs/project-bots#built-in-bots) the
-  project can use — with a **+ New session** button (which opens the
-  **Run prompt** launcher, listing that job bot's prompts, when a job bot is
-  selected), and your sessions grouped
-  into collapsible sections — **Pinned**, **Today**, **Yesterday**, the five
-  previous local days, and **Older** (which loads earlier sessions when
-  expanded). A job's session is titled by its prompt and what it ran on, or by
-  how many items it was given ("Triage feedback and errors · 2 feedback,
-  1 error"), until somebody renames it. The bot names your own session after its first
-  answer; a name you give it always wins. Each session row shows a live status
-  indicator (`running`,
-  `paused`, `warm`) and a **`...`** menu to **Pin** or **Unpin** it; a
-  collapsed group carries a dot whenever a session inside it is running or
-  waiting on confirmation.
+- **New session**: the button at the top of the sidebar starts a session with
+  the bot shown on its right. The arrow beside the bot opens the list of bots:
+  **`Lore`** first, then **Built-in**, the
+  [job bots](/lore/docs/project-bots#built-in-bots) the project can use, such
+  as **`Runner`**, then the project's own bots under its name. Picking one opens
+  its new-session page. With a job bot, the button reads **Run prompt** and
+  opens that bot's prompts. **New bot**, at the end of the list for members who
+  may manage bots, creates one and opens its settings. If you can talk to one
+  bot only and cannot create any, there is just the button.
+- **Sessions**: one list holds the sessions of every bot, grouped into
+  collapsible sections: **Pinned**, **Today**, **Yesterday**, the five previous
+  local days, and **Older** (which loads earlier sessions when expanded). Each
+  row starts with its bot's picture; hover it to read the bot's name and who
+  sees the session, **Only you** for a chat or **Project** for a job's. Opening
+  a session of another bot leaves the bot of the **New session** button as it
+  is.
+  - The list shows your own chats, the jobs started by hand, and the automated
+    jobs that are not over, wait on a person, or failed. Turn **Automated** on
+    to add the automated runs that ended well: those started by an event, a
+    schedule, a landing, or another run. A pinned session always shows.
+  - The **All bots** menu narrows the list to one bot, which turns **Automated**
+    on. Going back to **All bots** turns it off.
+  - Job sessions show to members holding `machine:read`, on a project with
+    **Prompts** on.
+- **A session's row**: a job's session is titled by its prompt and what it ran
+  on, or by how many items it was given ("Triage feedback and errors · 2
+  feedback, 1 error"), until somebody renames it. The bot names your own session
+  after its first answer; a name you give it always wins. Each row shows a live
+  status indicator (`running`, `paused`, `warm`) and a **`...`** menu to
+  **Rename**, **Pin** or **Unpin** it, which on a job's session takes
+  `machine:update`. A collapsed group carries a dot whenever a session inside it
+  is running or waiting on confirmation.
 - **Toolbar and session strip**: sits at the top of the conversation with the
   active session title, machine and model summary, warm indicator, and **Float
   over project** (on `Lore` and custom bots) or operational job actions (**Run
@@ -107,9 +122,9 @@ With the first message, the box moves down to the bottom of the page.
 
 Each conversation with the assistant is stored as a private personal room
 visible only to you (hidden from the project's room list and unread counts).
-Reopen an earlier conversation from the Bots sidebar or the floating card's
-history menu: it lists your conversations in this project with whoever answers
-now, `@lore` or the project agent you picked. Moving to another project closes
+Reopen an earlier conversation from the Bots sidebar, or from the floating
+card's history menu, which lists your conversations in this project with whoever
+answers now, `@lore` or the project agent you picked. Moving to another project closes
 the floating card.
 
 The box sends with **Enter**; **Shift+Enter** starts a new line, and the

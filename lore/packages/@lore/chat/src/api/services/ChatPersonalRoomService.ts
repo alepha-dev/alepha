@@ -20,10 +20,10 @@ import {
   modelBelongsTo,
   projects,
 } from "@lore/core/schemas";
-import { $inject, Alepha } from "alepha";
+import { $inject, Alepha, z } from "alepha";
 import { RankService } from "alepha/api/organizations";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository } from "alepha/orm";
+import { $repository, type PgQueryWhereOrSQL, type SQL, sql } from "alepha/orm";
 import { SecurityProvider, type UserAccountToken } from "alepha/security";
 import {
   BadRequestError,
@@ -75,6 +75,23 @@ export interface AssistantConversationResource {
   hostJobId?: string;
 }
 
+/**
+ * Which sessions {@link ChatPersonalRoomService.listConversations} answers.
+ */
+export interface AssistantConversationQuery {
+  /**
+   * One bot's: a job-mode bot's handle, or a project bot's id. Lore's when
+   * absent.
+   */
+  agentId?: string;
+  /**
+   * Every bot's, `agentId` aside.
+   */
+  all?: boolean;
+  automated?: boolean;
+  before?: string;
+}
+
 export interface AssistantConversationPage {
   items: AssistantConversationResource[];
   hasMore: boolean;
@@ -97,6 +114,14 @@ export interface AssistantSendResult {
  * or stop turns in it.
  */
 export class ChatPersonalRoomService {
+  /**
+   * How an automated run ends when nobody needs to look at it.
+   */
+  protected static readonly ENDED_WELL: HostJobStatus[] = [
+    "succeeded",
+    "cancelled",
+  ];
+
   /**
    * What `send` throws, as a `ConflictError`, when a wake finds a turn
    * running (#Q5803): the wake waits its turn.
@@ -247,48 +272,69 @@ export class ChatPersonalRoomService {
   }
 
   /**
-   * Lists the member's float / Agents conversations in `projectId` for
-   * `agentId` (or Lore when omitted), newest activity first (#Q4884, #Q4898,
-   * #Q5590).
+   * The member's sessions in `projectId`, in one order and with one cursor:
+   * their own chats (Lore's and the project's bots') and the project-shared
+   * sessions of the job bots (#Q5958).
    *
-   * On the first page (`before` omitted), every pinned conversation for this
-   * agent is always included even past `MAX_HISTORY`, followed by up to
-   * `MAX_HISTORY` unpinned conversations. When `before` is provided, pages
-   * older unpinned conversations with `updatedAt < before`.
+   * - `all` lists every bot's; without it, `agentId`'s alone (Lore's when
+   *   absent).
+   * - `automated: false` leaves out the runs nobody started by hand that
+   *   ended without failing. It is the default of `all`.
+   *
+   * On the first page (`before` omitted), every pinned session comes first,
+   * whatever `automated` says, even past `MAX_HISTORY`; then up to
+   * `MAX_HISTORY` others, by last activity. With `before`, the ones older
+   * than it.
+   *
+   * A list of every bot's holds what the member can read of it: without
+   * `prompts` or `machine:read`, their chats alone.
    */
   public async listConversations(
     projectId: number,
     userId: string,
-    agentId?: string,
-    before?: string,
+    options: AssistantConversationQuery = {},
   ): Promise<AssistantConversationPage> {
-    // Any job-mode bot's sessions (#E240): `job`'s, or another's.
-    if (agentId && this.builtinBots.isJobBot(agentId)) {
-      return this.listJobConversations(projectId, userId, agentId, before);
+    const { before } = options;
+    const owners = options.all
+      ? await this.everyBotOf(projectId, userId)
+      : await this.oneBotOf(projectId, userId, options.agentId);
+    const scopes: PgQueryWhereOrSQL<typeof chatRooms.schema>[] = [];
+    if (owners.chats.length > 0) {
+      scopes.push({
+        personalOf: { eq: userId },
+        agent: { inArray: owners.chats },
+      });
     }
-    await this.assertBotRead(projectId, userId);
-    const agentKey = agentId ?? "lore";
-    const baseWhere = {
-      projectId: { eq: projectId },
-      personalOf: { eq: userId },
-      agent: { eq: agentKey },
-    };
+    if (owners.jobs.length > 0) {
+      scopes.push({
+        personalOf: { isNull: true },
+        hostJobId: { isNotNull: true },
+        agent: { inArray: owners.jobs },
+      });
+    }
+    if (scopes.length === 0) return { items: [], hasMore: false };
+    const scope = { projectId: { eq: projectId }, or: scopes };
+    const automated = options.automated ?? !options.all;
 
     const [pinnedRooms, unpinnedPage] = await Promise.all([
       before
         ? Promise.resolve<ChatRoom[]>([])
         : this.rooms.findMany({
-            where: {
-              ...baseWhere,
-              pinnedAt: { isNotNull: true },
-            },
+            where: { ...scope, pinnedAt: { isNotNull: true } },
             orderBy: [{ column: "pinnedAt", direction: "desc" }],
           }),
       this.rooms.findMany({
         where: {
-          ...baseWhere,
-          pinnedAt: { isNull: true },
-          ...(before ? { updatedAt: { lt: before } } : {}),
+          and: [
+            {
+              ...scope,
+              pinnedAt: { isNull: true },
+              ...(before ? { updatedAt: { lt: before } } : {}),
+            },
+            ...(automated || owners.jobs.length === 0
+              ? []
+              : [this.notDoneByItself(owners.jobs)]),
+          ],
         },
         orderBy: [{ column: "updatedAt", direction: "desc" }],
         limit: ChatPersonalRoomService.MAX_HISTORY + 1,
@@ -296,97 +342,286 @@ export class ChatPersonalRoomService {
     ]);
 
     const hasMore = unpinnedPage.length > ChatPersonalRoomService.MAX_HISTORY;
-    const unpinnedRooms = hasMore
-      ? unpinnedPage.slice(0, ChatPersonalRoomService.MAX_HISTORY)
-      : unpinnedPage;
-    const nextCursor = hasMore
-      ? unpinnedRooms[unpinnedRooms.length - 1]?.updatedAt
-      : undefined;
-    const rooms = [...pinnedRooms, ...unpinnedRooms];
-
-    if (rooms.length === 0) {
-      return { items: [], hasMore: false };
-    }
-    const roomIds = rooms.map((r) => r.id);
-    const sessionRows = await this.sessions.findMany({
-      where: {
-        roomId: { inArray: roomIds },
-        userId: { eq: userId },
-        agentKey: { eq: agentKey },
-      },
-    });
-    const sessionByRoom = new Map(sessionRows.map((s) => [s.roomId, s]));
-
-    const details = await Promise.all(
-      rooms.map(async (room) => {
-        const session = sessionByRoom.get(room.id);
-        const [firstHuman, latest, activeAnswer, liveJob] = await Promise.all([
-          this.messages.findMany({
-            where: {
-              roomId: { eq: room.id },
-              authorId: { eq: userId },
-              // An image alone says nothing a title could be.
-              body: { ne: "" },
-              deletedAt: { isNull: true },
-            },
-            orderBy: [{ column: "id", direction: "asc" }],
-            limit: 1,
-          }),
-          this.messages.findMany({
-            where: {
-              roomId: { eq: room.id },
-              deletedAt: { isNull: true },
-            },
-            orderBy: [{ column: "id", direction: "desc" }],
-            limit: 1,
-          }),
-          session?.activeAnswerId
-            ? this.messages.findOne({
-                where: { id: { eq: session.activeAnswerId } },
-              })
-            : Promise.resolve(undefined),
-          session?.jobId
-            ? this.hostJobs.get(session.jobId)
-            : Promise.resolve(undefined),
-        ]);
-        const firstLine = firstHuman[0]?.body
-          .split("\n")
-          .find((line) => line.trim())
-          ?.trim()
-          .slice(0, ChatPersonalRoomService.TITLE_LENGTH);
-        const title = this.titleOf(room) ?? firstLine;
-        const runStatus = activeAnswer?.agentRun?.status;
-        const status: "running" | "paused" | "idle" =
-          runStatus === "running" || runStatus === "paused"
-            ? runStatus
-            : "idle";
-        return {
-          id: room.id,
-          ...(title ? { title } : {}),
-          updatedAt: latest[0]?.createdAt ?? room.updatedAt,
-          agent: room.agent ?? "lore",
-          status,
-          warm: liveJob?.status === "running",
-          pinned: Boolean(room.pinnedAt),
-          ...(room.pinnedAt ? { pinnedAt: room.pinnedAt } : {}),
-        };
-      }),
+    const unpinnedRooms = unpinnedPage.slice(
+      0,
+      ChatPersonalRoomService.MAX_HISTORY,
     );
-
-    const pinnedItems = details
-      .filter((it) => it.pinned)
-      .sort((a, b) =>
-        (b.pinnedAt ?? b.updatedAt).localeCompare(a.pinnedAt ?? a.updatedAt),
-      );
-    const unpinnedItems = details
-      .filter((it) => !it.pinned)
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-
+    const nextCursor = hasMore ? unpinnedRooms.at(-1)?.updatedAt : undefined;
+    const items = await this.conversationsOf(
+      [...pinnedRooms, ...unpinnedRooms],
+      userId,
+    );
     return {
-      items: [...pinnedItems, ...unpinnedItems],
+      items: [
+        ...items
+          .filter((it) => it.pinned)
+          .sort((a, b) =>
+            (b.pinnedAt ?? b.updatedAt).localeCompare(
+              a.pinnedAt ?? a.updatedAt,
+            ),
+          ),
+        ...items
+          .filter((it) => !it.pinned)
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+      ],
       hasMore,
       ...(nextCursor ? { nextCursor } : {}),
     };
+  }
+
+  /**
+   * The bots whose sessions the member may list: `chats` for their own
+   * conversations, `jobs` for the project's job sessions. A deleted bot's
+   * chats are left out, as they were while each bot had its own list.
+   */
+  protected async everyBotOf(
+    projectId: number,
+    userId: string,
+  ): Promise<{ chats: string[]; jobs: string[] }> {
+    await this.assertBotRead(projectId, userId);
+    const readsJobs = await this.projectSecurity.holds(
+      projectId,
+      userId,
+      "machine:read",
+    );
+    const [own, usable] = await Promise.all([
+      this.agents.findMany({
+        where: { projectId: { eq: projectId }, builtin: { eq: false } },
+        columns: ["id"],
+      }),
+      // None without `prompts` (`BuiltinBotRegistry.usable`).
+      readsJobs ? this.builtinBots.usable(projectId) : [],
+    ]);
+    return {
+      chats: [BuiltinBotRegistry.LORE, ...own.map((bot) => bot.id)],
+      jobs: usable.filter((bot) => bot.mode === "job").map((bot) => bot.handle),
+    };
+  }
+
+  protected async oneBotOf(
+    projectId: number,
+    userId: string,
+    agentId = BuiltinBotRegistry.LORE,
+  ): Promise<{ chats: string[]; jobs: string[] }> {
+    // Any job-mode bot's sessions (#E240): `runner`'s, or another's.
+    if (this.builtinBots.isJobBot(agentId)) {
+      await this.assertPromptsMachineRead(projectId, userId, agentId);
+      return { chats: [], jobs: [agentId] };
+    }
+    await this.assertBotRead(projectId, userId);
+    return { chats: [agentId], jobs: [] };
+  }
+
+  /**
+   * Leaves out the sessions whose job started by itself and ended well, with
+   * nothing asked that still waits on a person: read in the database, so a
+   * page of the list is a full one. A continuation and the next run of a
+   * chain start by themselves too, whoever started the first.
+   *
+   * `->>` reads a JSON key the same way on SQLite and Postgres.
+   */
+  protected notDoneByItself(jobBots: string[]): SQL {
+    const rooms = this.rooms.table;
+    const jobs = this.hostJobRows.table;
+    const messages = this.messages.table;
+    const list = (values: readonly string[]) =>
+      sql.join(
+        values.map((value) => sql`${value}`),
+        sql`, `,
+      );
+    return sql`NOT (
+      EXISTS (
+        SELECT 1 FROM ${jobs}
+        WHERE ${jobs.id} = ${rooms.hostJobId}
+          AND ${jobs.status} IN (${list(ChatPersonalRoomService.ENDED_WELL)})
+          AND ${jobs.cause} ->> 'kind' <> 'hand'
+          AND COALESCE(CAST(${jobs.cause} ->> 'byHand' AS TEXT), '') NOT IN ('true', '1')
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM ${messages}
+        WHERE ${messages.agentRun} ->> 'pending' IS NOT NULL
+          AND (${messages.agentRun} -> 'pending') ->> 'decidedAt' IS NULL
+          AND ${messages.id} = (
+            SELECT latest.id FROM ${messages} AS latest
+            WHERE latest.room_id = ${rooms.id}
+              AND latest.agent IN (${list(jobBots)})
+            ORDER BY latest.id DESC
+            LIMIT 1
+          )
+      )
+    )`;
+  }
+
+  /**
+   * The rooms as the list shows them, in a number of statements that does
+   * not grow with the page.
+   */
+  protected async conversationsOf(
+    rooms: ChatRoom[],
+    userId: string,
+  ): Promise<AssistantConversationResource[]> {
+    if (rooms.length === 0) return [];
+    const own = rooms.filter((room) => room.personalOf);
+    const shared = rooms.filter((room) => !room.personalOf);
+    const sessions = own.length
+      ? await this.sessions.findMany({
+          where: {
+            roomId: { inArray: own.map((room) => room.id) },
+            userId: { eq: userId },
+          },
+          columns: ["roomId", "agentKey", "activeAnswerId", "jobId"],
+        })
+      : [];
+    const sessionOf = new Map(
+      sessions.map((it) => [`${it.roomId}:${it.agentKey}`, it]),
+    );
+    const jobIds = [
+      ...new Set(
+        [
+          ...shared.map((room) => room.hostJobId),
+          ...sessions.map((it) => it.jobId),
+        ].filter((id) => !!id) as string[],
+      ),
+    ];
+    const answerIds = sessions.flatMap((it) => it.activeAnswerId ?? []);
+    const [jobs, answers, waiting, edges] = await Promise.all([
+      jobIds.length
+        ? this.hostJobRows.findMany({ where: { id: { inArray: jobIds } } })
+        : [],
+      answerIds.length
+        ? this.messages.findMany({
+            where: { id: { inArray: answerIds } },
+            columns: ["id", "agentRun"],
+          })
+        : [],
+      this.waitingJobRooms(shared.map((room) => room.id)),
+      this.edgesOf(rooms),
+    ]);
+    const jobOf = new Map(jobs.map((job) => [job.id, job]));
+    const answerOf = new Map(answers.map((it) => [it.id, it]));
+
+    return rooms.flatMap((room): AssistantConversationResource[] => {
+      const { opening, lastAt } = edges.get(room.id) ?? {};
+      const firstLine = opening
+        ?.split("\n")
+        .find((line) => line.trim())
+        ?.trim()
+        .slice(0, ChatPersonalRoomService.TITLE_LENGTH);
+      const base = {
+        id: room.id,
+        pinned: Boolean(room.pinnedAt),
+        ...(room.pinnedAt ? { pinnedAt: room.pinnedAt } : {}),
+      };
+      if (room.personalOf) {
+        const agent = room.agent ?? BuiltinBotRegistry.LORE;
+        const session = sessionOf.get(`${room.id}:${agent}`);
+        const title = this.titleOf(room) ?? firstLine;
+        const run = session?.activeAnswerId
+          ? answerOf.get(session.activeAnswerId)?.agentRun?.status
+          : undefined;
+        return [
+          {
+            ...base,
+            agent,
+            ...(title ? { title } : {}),
+            updatedAt: lastAt ?? room.updatedAt,
+            status: run === "running" || run === "paused" ? run : "idle",
+            warm:
+              !!session?.jobId &&
+              jobOf.get(session.jobId)?.status === "running",
+          },
+        ];
+      }
+      const job = room.hostJobId ? jobOf.get(room.hostJobId) : undefined;
+      // Defense-in-depth: never list pure `kind: "ci"` jobs in Agents.
+      if (job && job.kind !== "agent") return [];
+      const title = room.title?.trim() || this.jobTitleOf(job) || firstLine;
+      const active = job?.status === "queued" || job?.status === "running";
+      return [
+        {
+          ...base,
+          agent: room.agent ?? BuiltinBotRegistry.RUNNER,
+          ...(title ? { title } : {}),
+          updatedAt: room.updatedAt,
+          // A question the job asked waits on a person (#Q5764).
+          status: waiting.has(room.id) ? "paused" : active ? "running" : "idle",
+          warm: job?.status === "running",
+          ...(job?.status ? { jobStatus: job.status } : {}),
+          ...(job?.prompt ? { prompt: job.prompt } : {}),
+          ...(room.hostJobId ? { hostJobId: room.hostJobId } : {}),
+        },
+      ];
+    });
+  }
+
+  /**
+   * What each room opened on, a member's first message that says something,
+   * and when its last one was written. Each is one walk of `(roomId, id)`
+   * from an end of the room, ids being time-ordered (`latestAnswers` in
+   * `JobSessionService`).
+   */
+  protected async edgesOf(
+    rooms: ChatRoom[],
+  ): Promise<Map<string, { opening?: string; lastAt?: string }>> {
+    const room = this.rooms.table;
+    const message = this.messages.table;
+    const rows = await this.messages.query(
+      sql`
+        SELECT
+          ${room.id} AS room_id,
+          (
+            SELECT ${message.id} FROM ${message}
+            WHERE ${message.roomId} = ${room.id}
+              AND ${message.agent} IS NULL
+              AND ${message.deletedAt} IS NULL
+              AND ${message.body} <> ''
+              AND (
+                ${room.personalOf} IS NULL
+                OR ${message.authorId} = ${room.personalOf}
+              )
+            ORDER BY ${message.id} ASC
+            LIMIT 1
+          ) AS first_id,
+          (
+            SELECT ${message.id} FROM ${message}
+            WHERE ${message.roomId} = ${room.id}
+              AND ${message.deletedAt} IS NULL
+            ORDER BY ${message.id} DESC
+            LIMIT 1
+          ) AS last_id
+        FROM ${room}
+        WHERE ${room.id} IN (${sql.join(
+          rooms.map((it) => sql`${it.id}`),
+          sql`, `,
+        )})
+      `,
+      z.object({
+        room_id: z.uuid(),
+        first_id: z.uuid().nullish(),
+        last_id: z.uuid().nullish(),
+      }),
+    );
+    const ids = rows.flatMap((row) =>
+      [row.first_id, row.last_id].filter((id): id is string => !!id),
+    );
+    if (ids.length === 0) return new Map();
+    const messages = new Map(
+      (
+        await this.messages.findMany({
+          where: { id: { inArray: [...new Set(ids)] } },
+          columns: ["id", "body", "createdAt"],
+        })
+      ).map((it) => [it.id, it]),
+    );
+    return new Map(
+      rows.map((row) => [
+        row.room_id,
+        {
+          opening: messages.get(row.first_id ?? "")?.body,
+          lastAt: messages.get(row.last_id ?? "")?.createdAt,
+        },
+      ]),
+    );
   }
 
   /**
@@ -925,130 +1160,6 @@ export class ChatPersonalRoomService {
     await this.assertBotRead(projectId, user.id);
     const room = await this.personalRoom(projectId, roomId, user.id);
     await this.hostSessions.stopTurn(room, user.id);
-  }
-
-  protected async listJobConversations(
-    projectId: number,
-    userId: string,
-    bot: string,
-    before?: string,
-  ): Promise<AssistantConversationPage> {
-    await this.assertPromptsMachineRead(projectId, userId, bot);
-    const baseWhere = {
-      projectId: { eq: projectId },
-      personalOf: { isNull: true },
-      hostJobId: { isNotNull: true },
-      agent: { eq: bot },
-    };
-
-    const [pinnedRooms, unpinnedPage] = await Promise.all([
-      before
-        ? Promise.resolve<ChatRoom[]>([])
-        : this.rooms.findMany({
-            where: {
-              ...baseWhere,
-              pinnedAt: { isNotNull: true },
-            },
-            orderBy: [{ column: "pinnedAt", direction: "desc" }],
-          }),
-      this.rooms.findMany({
-        where: {
-          ...baseWhere,
-          pinnedAt: { isNull: true },
-          ...(before ? { updatedAt: { lt: before } } : {}),
-        },
-        orderBy: [{ column: "updatedAt", direction: "desc" }],
-        limit: ChatPersonalRoomService.MAX_HISTORY + 1,
-      }),
-    ]);
-
-    const hasMore = unpinnedPage.length > ChatPersonalRoomService.MAX_HISTORY;
-    const unpinnedRooms = hasMore
-      ? unpinnedPage.slice(0, ChatPersonalRoomService.MAX_HISTORY)
-      : unpinnedPage;
-    const nextCursor = hasMore
-      ? unpinnedRooms[unpinnedRooms.length - 1]?.updatedAt
-      : undefined;
-    const rooms = [...pinnedRooms, ...unpinnedRooms];
-
-    if (rooms.length === 0) {
-      return { items: [], hasMore: false };
-    }
-
-    const jobIds = [
-      ...new Set(rooms.flatMap((r) => (r.hostJobId ? [r.hostJobId] : []))),
-    ];
-    const jobRows = jobIds.length
-      ? await this.hostJobRows.findMany({
-          where: { id: { inArray: jobIds } },
-        })
-      : [];
-    const jobById = new Map(jobRows.map((j) => [j.id, j]));
-    const waiting = await this.waitingJobRooms(rooms.map((r) => r.id));
-
-    const details = await Promise.all(
-      rooms.map(async (room) => {
-        const job = room.hostJobId ? jobById.get(room.hostJobId) : undefined;
-        // Defense-in-depth: never list pure `kind: "ci"` jobs in Agents.
-        if (job && job.kind !== "agent") {
-          return undefined;
-        }
-        let title = room.title?.trim() || this.jobTitleOf(job);
-        if (!title) {
-          const firstMsg = await this.messages.findMany({
-            where: {
-              roomId: { eq: room.id },
-              agent: { isNull: true },
-              deletedAt: { isNull: true },
-            },
-            orderBy: [{ column: "id", direction: "asc" }],
-            limit: 1,
-          });
-          title = firstMsg[0]?.body
-            .split("\n")
-            .find((line) => line.trim())
-            ?.trim()
-            .slice(0, ChatPersonalRoomService.TITLE_LENGTH);
-        }
-        const isActive = job?.status === "queued" || job?.status === "running";
-        return {
-          id: room.id,
-          ...(title ? { title } : {}),
-          updatedAt: room.updatedAt,
-          agent: room.agent ?? bot,
-          // A question the job asked waits on a person (#Q5764).
-          status: (waiting.has(room.id)
-            ? "paused"
-            : isActive
-              ? "running"
-              : "idle") as "running" | "paused" | "idle",
-          warm: job?.status === "running",
-          pinned: Boolean(room.pinnedAt),
-          ...(room.pinnedAt ? { pinnedAt: room.pinnedAt } : {}),
-          ...(job?.status ? { jobStatus: job.status } : {}),
-          ...(job?.prompt ? { prompt: job.prompt } : {}),
-          ...(room.hostJobId ? { hostJobId: room.hostJobId } : {}),
-        };
-      }),
-    );
-
-    const valid = details.filter(
-      (item): item is NonNullable<typeof item> => item !== undefined,
-    );
-    const pinnedItems = valid
-      .filter((it) => it.pinned)
-      .sort((a, b) =>
-        (b.pinnedAt ?? b.updatedAt).localeCompare(a.pinnedAt ?? a.updatedAt),
-      );
-    const unpinnedItems = valid
-      .filter((it) => !it.pinned)
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-
-    return {
-      items: [...pinnedItems, ...unpinnedItems],
-      hasMore,
-      ...(nextCursor ? { nextCursor } : {}),
-    };
   }
 
   /**

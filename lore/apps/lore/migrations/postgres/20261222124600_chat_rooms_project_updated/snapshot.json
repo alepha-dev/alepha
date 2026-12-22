@@ -1,0 +1,62 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "1204d6ea-1e89-4bd2-99fb-ba1eaf039392",
+  "prevIds": ["1c920a59-9a7e-46d6-a06d-c5b99fe08fdf"],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "chat_rooms",
+        "chat_rooms_project_id_updated_at_idx"
+      ],
+      "writes": [
+        "s|idx|public.chat_rooms_project_id_updated_at_idx",
+        "n|idx|public.chat_rooms_project_id_updated_at_idx",
+        "e|idx|public.chat_rooms_project_id_updated_at_idx",
+        "n|rel|public.chat_rooms_project_id_updated_at_idx"
+      ],
+      "reads": [
+        "n|tbl|public.chat_rooms",
+        "n|sch|public",
+        "n|col|public.chat_rooms.project_id",
+        "n|col|public.chat_rooms.updated_at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_rooms",
+        "name": "chat_rooms_project_id_updated_at_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "updated_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

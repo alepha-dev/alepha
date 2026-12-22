@@ -14,7 +14,8 @@ import {
   useSidebar,
 } from "@alepha/ui";
 import type { ChatAssistantController } from "@lore/chat/api";
-import { BotAvatar, canInProject, currentProjectAtom } from "@lore/core/web";
+import { BotCreateDialog, botPageId } from "@lore/chat/web";
+import { canInProject, currentProjectAtom } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import {
   useAction,
@@ -26,7 +27,7 @@ import {
 } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter, useRouterState } from "alepha/react/router";
-import { Ellipsis, Pencil, Pin, PinOff, Plus } from "lucide-react";
+import { Ellipsis, Pencil, Pin, PinOff } from "lucide-react";
 import {
   type DragEvent,
   type KeyboardEvent,
@@ -37,8 +38,10 @@ import {
 } from "react";
 
 import AgentsGroupHeader from "./AgentsGroupHeader.tsx";
+import AgentsNewButton from "./AgentsNewButton.tsx";
+import AgentsSessionBot from "./AgentsSessionBot.tsx";
+import AgentsSessionFilters from "./AgentsSessionFilters.tsx";
 import AgentsSidebarSkeleton from "./AgentsSidebarSkeleton.tsx";
-import AssistantAgentPicker from "./AssistantAgentPicker.tsx";
 import { useAssistantRuntime } from "./assistantRuntime.ts";
 import {
   type AgentSessionGroup,
@@ -61,10 +64,10 @@ interface AssistantConversationsPage {
 }
 
 /**
- * The sidebar body registered by Agents mode (#Q5579, #Q5590): agent picker,
- * `+ New session`, and sessions grouped into collapsible Pinned, Today,
- * Yesterday, five local calendar days, and Older (paging past the first 50 on
- * expand). Selected sessions inherit the Project nav's active surface and
+ * The sidebar body registered by Agents mode (#Q5579, #Q5590, #Q5958): New
+ * and the bot it is with, the list's filters, and every bot's sessions grouped
+ * into collapsible Pinned, Today, Yesterday, five local calendar days, and
+ * Older (paging past the first 50 on expand). Selected sessions inherit the Project nav's active surface and
  * 1 px inset border by construction (`SidebarMenuButton isActive`).
  */
 const AgentsSidebar = () => {
@@ -82,7 +85,7 @@ const AgentsSidebar = () => {
 
   const projectId = runtime?.project.id ?? project?.id ?? 0;
   const projectSlug = runtime?.project.slug ?? project?.slug ?? "";
-  const selectedAgent = runtime?.selectedAgent;
+  const newAgent = runtime?.newAgent;
   const agents = runtime?.agents ?? [];
   const chatAllowed = runtime?.chatAllowed ?? true;
   const jobsAllowed = runtime?.jobsAllowed ?? false;
@@ -91,24 +94,55 @@ const AgentsSidebar = () => {
     : runtime?.jobAgents?.length
       ? runtime.jobAgents
       : [DEFAULT_RUNNER_AGENT];
-  const isJobSelected = isJobAgentId(jobAgents, selectedAgent?.id);
-  const canRename = !isJobSelected || canInProject(project, "machine:update");
-  const selectableBotCount =
-    (chatAllowed ? 1 + agents.length : 0) + jobAgents.length;
+  const canCreateBot = canInProject(project, "bot:manage");
+  // One bot, and none to create: nothing to pick, and nothing to filter by.
+  const hasMenu =
+    canCreateBot ||
+    (chatAllowed ? 1 + agents.length : 0) + jobAgents.length > 1;
+  const isJobSession = (session: AgentSessionListItem): boolean =>
+    !!session.hostJobId || isJobAgentId(jobAgents, session.agent);
+  // A job's session is the project's: naming or pinning it takes the right.
+  const canEdit = (session: AgentSessionListItem): boolean =>
+    !isJobSession(session) || canInProject(project, "machine:update");
+  const [creatingBot, setCreatingBot] = useState(false);
+  const [filters, setFilters] = useState<{
+    projectId: number;
+    bot?: string;
+    automated: boolean;
+  }>({ projectId, automated: false });
+  const scoped = filters.projectId === projectId ? filters : undefined;
+  // A bot no longer listed leaves every bot's sessions.
+  const filterBot =
+    (scoped?.bot === "lore" && chatAllowed) ||
+    [...agents, ...jobAgents].some((agent) => agent.id === scoped?.bot)
+      ? scoped?.bot
+      : undefined;
+  // A lone job bot, with no filter drawn, has nothing to turn them on with.
+  const automated =
+    (!hasMenu && jobAgents.length > 0) || (scoped?.automated ?? false);
+  const listQuery = useMemo(
+    () => ({
+      ...(!filterBot
+        ? { all: true }
+        : filterBot === "lore"
+          ? {}
+          : { agentId: filterBot }),
+      automated,
+    }),
+    [filterBot, automated],
+  );
   const currentConversationId = runtime?.chat.conversationId;
   const chatError = runtime?.chat.error;
   const [pendingOpen, setPendingOpen] = useState<{
     id: string;
     fromConversationId?: string;
     projectId: number;
-    agentId?: string;
     prevError?: string;
   }>();
   const pendingOpenId =
     pendingOpen &&
     pendingOpen.fromConversationId === currentConversationId &&
     pendingOpen.projectId === projectId &&
-    pendingOpen.agentId === selectedAgent?.id &&
     (!chatError || chatError === pendingOpen.prevError)
       ? pendingOpen.id
       : undefined;
@@ -170,6 +204,7 @@ const AgentsSidebar = () => {
     },
     [],
   );
+  const scopeKey = `${projectId}:${filterBot ?? "all"}:${automated}`;
   const [olderState, setOlderState] = useState<{
     scope: string;
     items: AgentSessionListItem[];
@@ -177,15 +212,14 @@ const AgentsSidebar = () => {
     hasMore?: boolean;
     fetchedFirstOlder: boolean;
   }>({
-    scope: `${projectId}:${selectedAgent?.id ?? "lore"}`,
+    scope: scopeKey,
     items: [],
     fetchedFirstOlder: false,
   });
 
-  const scopeKey = `${projectId}:${selectedAgent?.id ?? "lore"}`;
   const conversationsKey = useMemo(
-    () => ["assistant-conversations", projectId, selectedAgent?.id],
-    [projectId, selectedAgent?.id],
+    () => ["assistant-conversations", projectId, "sidebar", listQuery],
+    [projectId, listQuery],
   );
   const activeOlder =
     olderState.scope === scopeKey
@@ -205,17 +239,17 @@ const AgentsSidebar = () => {
       handler: () =>
         api.listAssistantConversations({
           params: { projectId },
-          query: selectedAgent?.id ? { agentId: selectedAgent.id } : {},
+          query: listQuery,
         }),
       enabled: projectId > 0,
     },
-    [api, projectId, selectedAgent?.id, currentConversationId],
+    [api, projectId, listQuery, currentConversationId],
   );
 
   // Retain the last settled page for the SAME `scopeKey` so background
   // invalidations (sending a message, updating session settings) never flash
-  // "No conversation yet" over an existing list, while switching agents or
-  // projects never leaks the previous scope's sessions (#Q5641).
+  // "No conversation yet" over an existing list, while another filter or
+  // project never leaks the previous scope's sessions (#Q5641).
   const lastPageRef = useRef<{
     scope: string;
     data: AssistantConversationsPage;
@@ -240,10 +274,7 @@ const AgentsSidebar = () => {
         if (projectId <= 0) return;
         const page = await api.listAssistantConversations({
           params: { projectId },
-          query: {
-            ...(selectedAgent?.id ? { agentId: selectedAgent.id } : {}),
-            before,
-          },
+          query: { ...listQuery, before },
         });
         setOlderState((prev) => {
           const base = prev.scope === scopeKey ? prev.items : [];
@@ -262,7 +293,7 @@ const AgentsSidebar = () => {
         });
       },
     },
-    [api, projectId, selectedAgent?.id, scopeKey],
+    [api, projectId, listQuery, scopeKey],
   );
 
   const renameAction = useAction<[roomId: string, title: string | null], void>(
@@ -311,7 +342,7 @@ const AgentsSidebar = () => {
               ),
             };
           });
-          queries.invalidate(conversationsKey);
+          queries.invalidate(["assistant-conversations", projectId]);
           queries.invalidate(["assistant-session", projectId, roomId]);
         } catch (error) {
           setPendingTitles((prev) => {
@@ -324,11 +355,11 @@ const AgentsSidebar = () => {
         }
       },
     },
-    [api, projectId, conversationsKey, queries, scopeKey, activePage],
+    [api, projectId, queries, scopeKey, activePage],
   );
 
   const startRename = (conversation: AgentSessionListItem) => {
-    if (!canRename || renameAction.loading) return;
+    if (!canEdit(conversation) || renameAction.loading) return;
     const initial = conversation.title ?? "";
     renameSettledRef.current = false;
     setEditingId(conversation.id);
@@ -401,7 +432,7 @@ const AgentsSidebar = () => {
   // Called straight from drop/click handlers (not inside `useAction`) so the
   // cache patches in the same frame and never flickers (#Q5641).
   const togglePin = (session: AgentSessionListItem, targetPinned: boolean) => {
-    if (projectId <= 0 || pinningRef.current) return;
+    if (projectId <= 0 || pinningRef.current || !canEdit(session)) return;
     if (Boolean(session.pinned) === targetPinned) return;
     if (targetPinned && !isGroupOpen("pinned")) {
       const next = { ...openMap, pinned: true };
@@ -726,13 +757,20 @@ const AgentsSidebar = () => {
     return group.label ?? group.key;
   };
 
-  const agentName = isJobSelected
-    ? (selectedAgent?.name ?? tr("assistant.job.title"))
-    : (selectedAgent?.name ?? tr("assistant.title", { default: "Lore" }));
+  // The bot of a row: one the lists above hold, else what the row says.
+  const botOf = (session: AgentSessionListItem) => {
+    const bot = [...jobAgents, ...agents].find((it) => it.id === session.agent);
+    if (bot) return bot;
+    return session.agent === "lore"
+      ? { name: tr("assistant.title"), builtin: "lore" }
+      : { name: session.agent, builtin: session.agent };
+  };
 
   const handleSelectAgent = (agentId: string | undefined) => {
+    setOpenMobile(false);
     setPendingOpen(undefined);
     runtime?.selectAgent(agentId);
+    runtime?.onNewSession();
     if (projectSlug) {
       void router.push("projectAgentNew", { params: { projectSlug } });
     }
@@ -758,7 +796,6 @@ const AgentsSidebar = () => {
       id,
       fromConversationId: currentConversationId,
       projectId,
-      agentId: selectedAgent?.id,
       prevError: chatError,
     });
     runtime?.onOpenConversation(id);
@@ -771,6 +808,7 @@ const AgentsSidebar = () => {
 
   const renderSessionRow = (conversation: AgentSessionListItem) => {
     const selected = conversation.id === activeConversationId;
+    const editable = canEdit(conversation);
     const isEditing = editingId === conversation.id;
     const isJobFailed =
       conversation.jobStatus === "failed" ||
@@ -783,7 +821,7 @@ const AgentsSidebar = () => {
     return (
       <SidebarMenuItem
         key={conversation.id}
-        draggable={!pinning && !isEditing}
+        draggable={editable && !pinning && !isEditing}
         onDragStart={(event) => {
           if (isEditing) {
             event.preventDefault();
@@ -837,7 +875,7 @@ const AgentsSidebar = () => {
                 togglePin(conversation, !conversation.pinned);
               }}
               onDoubleClick={
-                canRename
+                editable
                   ? (event) => {
                       event.preventDefault();
                       startRename(conversation);
@@ -852,6 +890,10 @@ const AgentsSidebar = () => {
                 !selected && "hover:bg-hover-weak",
               )}
             >
+              <AgentsSessionBot
+                {...botOf(conversation)}
+                shared={isJobSession(conversation)}
+              />
               <span className="min-w-0 flex-1 truncate text-sm">
                 {conversation.title ||
                   tr("ai.chat.untitled", {
@@ -871,37 +913,38 @@ const AgentsSidebar = () => {
                   <span
                     data-testid="assistant-rail-age"
                     className={cn(
-                      "text-muted-foreground col-start-1 row-start-1 text-xs whitespace-nowrap tabular-nums max-md:hidden",
-                      "group-focus-within/session:opacity-0 group-hover/session:opacity-0 group-has-[[data-popup-open]]/session:opacity-0",
+                      "text-muted-foreground col-start-1 row-start-1 text-xs whitespace-nowrap tabular-nums",
+                      editable &&
+                        "group-focus-within/session:opacity-0 group-hover/session:opacity-0 group-has-[[data-popup-open]]/session:opacity-0 max-md:hidden",
                     )}
                   >
                     <TimeAgo value={conversation.updatedAt} compact live />
                   </span>
                 )}
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    render={
-                      <Button
-                        type="button"
-                        variant="minimal"
-                        size="icon-xs"
-                        aria-label={tr("assistant.session.actions")}
-                        data-testid="assistant-rail-actions"
-                        className={cn(
-                          "pointer-events-auto col-start-1 row-start-1",
-                          !selected &&
-                            "group-focus-within/session:opacity-100 group-hover/session:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 md:opacity-0",
-                        )}
-                      />
-                    }
-                  >
-                    <Ellipsis className="size-3.5" />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent
-                    align="end"
-                    finalFocus={() => renameInputRef.current ?? true}
-                  >
-                    {canRename && (
+                {editable && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          type="button"
+                          variant="minimal"
+                          size="icon-xs"
+                          aria-label={tr("assistant.session.actions")}
+                          data-testid="assistant-rail-actions"
+                          className={cn(
+                            "pointer-events-auto col-start-1 row-start-1",
+                            !selected &&
+                              "group-focus-within/session:opacity-100 group-hover/session:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 md:opacity-0",
+                          )}
+                        />
+                      }
+                    >
+                      <Ellipsis className="size-3.5" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                      align="end"
+                      finalFocus={() => renameInputRef.current ?? true}
+                    >
                       <DropdownMenuItem
                         disabled={renameAction.loading}
                         data-testid="assistant-rail-rename-action"
@@ -910,28 +953,28 @@ const AgentsSidebar = () => {
                         <Pencil className="size-3.5" />
                         <span>{tr("assistant.session.rename")}</span>
                       </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem
-                      disabled={pinning}
-                      data-testid="assistant-rail-pin-action"
-                      onClick={() =>
-                        togglePin(conversation, !conversation.pinned)
-                      }
-                    >
-                      {conversation.pinned ? (
-                        <>
-                          <PinOff className="size-3.5" />
-                          <span>{tr("assistant.session.unpin")}</span>
-                        </>
-                      ) : (
-                        <>
-                          <Pin className="size-3.5" />
-                          <span>{tr("assistant.session.pin")}</span>
-                        </>
-                      )}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                      <DropdownMenuItem
+                        disabled={pinning}
+                        data-testid="assistant-rail-pin-action"
+                        onClick={() =>
+                          togglePin(conversation, !conversation.pinned)
+                        }
+                      >
+                        {conversation.pinned ? (
+                          <>
+                            <PinOff className="size-3.5" />
+                            <span>{tr("assistant.session.unpin")}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Pin className="size-3.5" />
+                            <span>{tr("assistant.session.pin")}</span>
+                          </>
+                        )}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
               </span>
 
               {hasDot && (
@@ -974,58 +1017,40 @@ const AgentsSidebar = () => {
       className="flex min-h-0 flex-1 flex-col group-data-[collapsible=icon]:hidden"
     >
       <div className="flex flex-col gap-1.5 px-2 pt-2 pb-1.5">
-        {/* The bot selector alone, no card around it (#Q5868). */}
-        {selectableBotCount > 1 ? (
-          <AssistantAgentPicker
-            variant="button"
-            agents={agents}
+        <AgentsNewButton
+          agents={chatAllowed ? agents : []}
+          jobAgents={jobAgents}
+          showLore={chatAllowed}
+          projectTitle={project?.title ?? ""}
+          selected={newAgent}
+          active={newSessionActive}
+          hasMenu={hasMenu}
+          canCreateBot={canCreateBot}
+          onNew={handleNewSession}
+          onSelect={handleSelectAgent}
+          onNewBot={() => setCreatingBot(true)}
+        />
+        {hasMenu && (
+          <AgentsSessionFilters
+            agents={chatAllowed ? agents : []}
             jobAgents={jobAgents}
-            selected={selectedAgent}
             showLore={chatAllowed}
-            showJob={jobsAllowed}
-            onSelect={handleSelectAgent}
+            projectTitle={project?.title ?? ""}
+            bot={filterBot}
+            // One bot's list is every run of it, or the Lander's would be
+            // nearly empty.
+            onBot={(bot) =>
+              setFilters({ projectId, bot, automated: bot !== undefined })
+            }
+            automated={automated}
+            onAutomated={(next) =>
+              setFilters({ projectId, bot: filterBot, automated: next })
+            }
           />
-        ) : (
-          <div
-            data-testid="assistant-agent-static"
-            className="flex h-8 items-center gap-2 px-2"
-          >
-            <BotAvatar
-              name={agentName}
-              sprite={selectedAgent?.sprite}
-              builtin={
-                selectedAgent?.builtin ?? (!selectedAgent ? "lore" : undefined)
-              }
-              className="size-5 rounded-[5px]"
-            />
-            <span className="truncate text-sm font-medium">{agentName}</span>
-          </div>
         )}
-        {/* A session row's button: its height, padding and selected style
-            (#Q5883). */}
-        <SidebarMenuButton
-          type="button"
-          isActive={newSessionActive}
-          data-testid="assistant-harness-new-session"
-          aria-current={newSessionActive ? "page" : undefined}
-          onClick={handleNewSession}
-          className={cn(
-            "h-8 w-full gap-2 px-2 text-left",
-            !newSessionActive && "hover:bg-hover-weak",
-          )}
-        >
-          <span className="flex size-5 shrink-0 items-center justify-center">
-            <Plus className="size-3.5" aria-hidden="true" />
-          </span>
-          <span>
-            {isJobSelected
-              ? tr("assistant.job.newSession")
-              : tr("assistant.newSession")}
-          </span>
-        </SidebarMenuButton>
       </div>
 
-      {/* Blank space, not a line, between New session and the groups (#Q5794). */}
+      {/* Blank space, not a line, above the groups (#Q5794). */}
       <div
         aria-hidden="true"
         data-testid="agents-sidebar-spacer"
@@ -1172,6 +1197,20 @@ const AgentsSidebar = () => {
           </>
         )}
       </div>
+      {creatingBot && (
+        <BotCreateDialog
+          projectId={projectId}
+          onClose={() => setCreatingBot(false)}
+          onCreated={(bot) => {
+            setCreatingBot(false);
+            setOpenMobile(false);
+            queries.invalidate(["bots", projectId]);
+            void router.push("projectSettingsBot", {
+              params: { projectSlug, botId: botPageId(bot) },
+            });
+          }}
+        />
+      )}
     </div>
   );
 };

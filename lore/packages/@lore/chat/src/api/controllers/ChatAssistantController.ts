@@ -57,11 +57,13 @@ export class ChatAssistantController {
     path: "/projects/:projectId/chat/assistant/conversations",
     use: [this.ownsMember()],
     description:
-      'The caller\'s float / Agents conversations in this project with Lore, a picked project agent, or the project-shared sessions of a job-mode bot (`agentId: "job"` or another registered job-mode bot handle), pinned first then newest activity first.',
+      "The caller's sessions in this project, pinned first then newest activity first: their conversations with Lore or a picked project bot, or the project-shared sessions of a job-mode bot (`agentId`, its handle). `all` lists every bot's the caller can read, without the automated runs that ended well unless `automated` is true.",
     schema: {
       params: z.object({ projectId: z.integer() }),
       query: z.object({
         agentId: assistantAgentIdSchema.optional(),
+        all: z.boolean().optional(),
+        automated: z.boolean().optional(),
         before: z.datetime().optional(),
       }),
       response: z.object({
@@ -85,12 +87,7 @@ export class ChatAssistantController {
       }),
     },
     handler: async ({ params, query, user }) =>
-      this.service.listConversations(
-        params.projectId,
-        user!.id,
-        query.agentId,
-        query.before,
-      ),
+      this.service.listConversations(params.projectId, user!.id, query),
   });
 
   public readonly setAssistantConversationPinned = $action({

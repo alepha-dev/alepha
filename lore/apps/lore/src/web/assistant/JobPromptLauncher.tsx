@@ -92,11 +92,7 @@ const JobPromptLauncher = (props: JobPromptLauncherProps) => {
           body,
         });
         setSelected(undefined);
-        queries.invalidate([
-          "assistant-conversations",
-          props.projectId,
-          botHandle,
-        ]);
+        queries.invalidate(["assistant-conversations", props.projectId]);
         if (res.roomId) {
           props.onStarted(res.roomId);
           return;

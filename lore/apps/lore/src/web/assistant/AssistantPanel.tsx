@@ -105,7 +105,10 @@ const AssistantPanel = () => {
     jobAgents,
     selected: agent,
     effectiveAgentId,
+    picked: newAgent,
     select,
+    follow,
+    unfollow,
   } = useAssistantAgents({ chatAllowed, jobsAllowed });
   const isJobAgent = isJobAgentId(jobAgents, effectiveAgentId);
 
@@ -226,10 +229,10 @@ const AssistantPanel = () => {
       },
       invalidates: [
         ["assistant-session", projectId, chat.conversationId],
-        ["assistant-conversations", projectId, effectiveAgentId],
+        ["assistant-conversations", projectId],
       ],
     },
-    [assistantApi, projectId, chat.conversationId, effectiveAgentId],
+    [assistantApi, projectId, chat.conversationId],
   );
   const restartAction = useAction(
     {
@@ -241,10 +244,10 @@ const AssistantPanel = () => {
       },
       invalidates: [
         ["assistant-session", projectId, chat.conversationId],
-        ["assistant-conversations", projectId, effectiveAgentId],
+        ["assistant-conversations", projectId],
       ],
     },
-    [assistantApi, projectId, chat.conversationId, effectiveAgentId],
+    [assistantApi, projectId, chat.conversationId],
   );
   const urlConversationId =
     routerState.name === "projectAgentConversation"
@@ -331,10 +334,14 @@ const AssistantPanel = () => {
 
   // Exclude job-mode bots from the floating `AiChatFloat` card (#E236 Review
   // Decision 5, #E240): opening the floating card while one was last
-  // selected in Agents mode switches the float back to `Lore`.
+  // selected in Agents mode switches the float back to `Lore`. One whose
+  // session was only opened gives way to the bot New is set to (#Q5958).
   useEffect(() => {
-    if (open && !onAgentsRoute && isJobAgent) {
+    if (!open || onAgentsRoute || !isJobAgent) return;
+    if (isJobAgentId(jobAgents, newAgent?.id)) {
       select(undefined);
+    } else {
+      unfollow();
     }
   }, [open, onAgentsRoute, isJobAgent]);
 
@@ -772,7 +779,7 @@ const AssistantPanel = () => {
     if (nextAgentId === effectiveAgentId) return;
     syncingAgentRef.current = true;
     chat.adoptAgent(nextAgentId);
-    select(nextAgentId);
+    follow(nextAgentId);
   };
 
   // Publish live runtime snapshot for `AgentsPage` and `AgentsSidebar` (#Q5579).
@@ -789,7 +796,9 @@ const AssistantPanel = () => {
       agents,
       jobAgents,
       selectedAgent: agent,
+      newAgent,
       selectAgent: select,
+      releaseAgent: unfollow,
       syncAgentForConversation,
       chat,
       session: effectiveSession,
@@ -819,6 +828,8 @@ const AssistantPanel = () => {
         setDraftOverrides({});
         setDraftSeq((seq) => seq + 1);
         void chat.open();
+        // A new session is with the bot New shows, not the session's left.
+        unfollow();
       },
       onOpenConversation: (id) => {
         lastOpenedConversationRef.current = id;

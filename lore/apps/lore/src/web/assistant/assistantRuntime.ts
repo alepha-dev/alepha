@@ -24,11 +24,24 @@ export interface AssistantRuntimeSnapshot {
    * The job-mode built-ins the caller may pick (#E240), `Job` first.
    */
   jobAgents?: AssistantAgent[];
+  /**
+   * The bot of the open session, else the one a new session is with.
+   */
   selectedAgent?: AssistantAgent;
+  /**
+   * The bot a new session is with, `undefined` for Lore: opening another
+   * bot's session leaves it (#Q5958).
+   */
+  newAgent?: AssistantAgent;
   selectAgent: (agentId: string | undefined) => void;
   /**
+   * Goes back to {@link newAgent} once no session is open.
+   */
+  releaseAgent?: () => void;
+  /**
    * Syncs the selected agent from a directly loaded conversation (`"lore"`,
-   * a job-mode bot's handle, or bot UUID) without wiping the conversation in `useAssistantChat`.
+   * a job-mode bot's handle, or bot UUID) without wiping the conversation in
+   * `useAssistantChat`, and without changing the bot New is set to.
    */
   syncAgentForConversation: (agentKey: string | undefined) => void;
   chat: UseAssistantChat;
@@ -95,9 +108,13 @@ const subscribe = (listener: () => void): (() => void) => {
   };
 };
 
-const getSnapshot = (): AssistantRuntimeSnapshot | undefined => currentSnapshot;
+/**
+ * The snapshot as it stands, outside a component.
+ */
+export const readAssistantRuntime = (): AssistantRuntimeSnapshot | undefined =>
+  currentSnapshot;
 
 const getServerSnapshot = (): AssistantRuntimeSnapshot | undefined => undefined;
 
 export const useAssistantRuntime = (): AssistantRuntimeSnapshot | undefined =>
-  useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  useSyncExternalStore(subscribe, readAssistantRuntime, getServerSnapshot);

@@ -97,6 +97,8 @@ export const chatRooms = $entity({
     { columns: ["projectId", "personalOf"] },
     { columns: ["projectId", "directKey"], unique: true },
     { columns: ["projectId", "agent"] },
+    // The Bots sidebar (#Q5958): every bot's sessions, newest first.
+    { columns: ["projectId", "updatedAt"] },
     { columns: ["hostJobId"] },
   ],
 });

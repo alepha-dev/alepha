@@ -70,6 +70,11 @@ export {
   default as CardView,
   type CardViewProps,
 } from "./app/components/cards/CardView.tsx";
+export {
+  default as BotCreateDialog,
+  type BotCreateDialogProps,
+} from "./app/components/settings/BotCreateDialog.tsx";
+export { botPageId } from "./app/components/settings/botPageId.ts";
 export { chatUnreadAtom } from "./app/atoms/chatUnreadAtom.ts";
 export { ChatFeedHub } from "./app/services/ChatFeedHub.ts";
 export { ChatShell } from "./app/shell/ChatShell.ts";

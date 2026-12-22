@@ -1,0 +1,1 @@
+CREATE INDEX "chat_rooms_project_id_updated_at_idx" ON "chat_rooms" ("project_id","updated_at");

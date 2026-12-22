@@ -123,11 +123,7 @@ export const useAssistantChat = (
       if (!observedLiveAnswers.current.has(msg.id)) return;
       invalidatedAnswers.current.add(msg.id);
 
-      queries.invalidate([
-        "assistant-conversations",
-        projectIdRef.current,
-        agentIdRef.current,
-      ]);
+      queries.invalidate(["assistant-conversations", projectIdRef.current]);
       if (roomIdRef.current) {
         queries.invalidate([
           "assistant-session",
@@ -251,11 +247,7 @@ export const useAssistantChat = (
         incoming.agentRun?.status === "failed" &&
         observedLiveAnswers.current.has(incoming.id)
       ) {
-        queries.invalidate([
-          "assistant-conversations",
-          projectIdRef.current,
-          agentIdRef.current,
-        ]);
+        queries.invalidate(["assistant-conversations", projectIdRef.current]);
         if (roomIdRef.current) {
           queries.invalidate([
             "assistant-session",
@@ -363,11 +355,7 @@ export const useAssistantChat = (
           // The user opened a new or another session while the message was
           // being sent (#Q5895): list the room it went to, never reopen it.
           if (openSeqRef.current !== seq) {
-            queries.invalidate([
-              "assistant-conversations",
-              projectId,
-              requestAgentId,
-            ]);
+            queries.invalidate(["assistant-conversations", projectId]);
             return;
           }
 
@@ -386,11 +374,7 @@ export const useAssistantChat = (
           if (res.answer?.agentRun?.status === "done") {
             notifyToolsDone(res.answer);
           } else if (res.answer || !requestRoomId) {
-            queries.invalidate([
-              "assistant-conversations",
-              projectId,
-              requestAgentId,
-            ]);
+            queries.invalidate(["assistant-conversations", projectId]);
             queries.invalidate(["assistant-session", projectId, res.roomId]);
           }
         } catch (err) {

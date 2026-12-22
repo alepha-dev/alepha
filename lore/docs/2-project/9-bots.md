@@ -56,9 +56,9 @@ nobody creates or deletes them; each shows only while the project can use it.
 - **`@lore`** answers whatever you ask, in the floating assistant, in
   **Bots** mode and when mentioned in a room. It is drawn as Lore's logo.
 - **`@runner`** runs prompts as agent jobs, in **Bots** mode only, when the
-  project has **Prompts** on. Pick it in the agent picker and its launcher
-  lists the prompts it runs: every prompt you wrote, and the built-in prompts
-  that name no other bot. A run is a session every member who can read the
+  project has **Prompts** on. Pick it beside **New session**, at the top of the
+  **Bots** sidebar, and **Run prompt** lists the prompts it runs: every prompt
+  you wrote, and the built-in prompts that name no other bot. A run is a session every member who can read the
   project's machines sees; you steer it while it runs and reply to resume it
   once it ended. It has its own pixel sprite.
 
@@ -184,11 +184,12 @@ Each member has a persistent session of their own with each bot in each room
 (`(room, member, bot)`), so `@jarvis` does not continue what you asked
 `@lore`, and concurrent members never share a workspace.
 
-The assistant talks to a bot too: the agent picker in the floating card and at
-the top of the **Bots** sidebar lists `@lore` and the project's bots. Pick
-one to start or reopen a private personal conversation with it. In **Bots**
-mode (`/<project>/agents`), the session strip and right inspector show the
-bot's active runner, host, account (or _signed in on the host_), model, `./src`
+The assistant talks to a bot too. In the floating card, the agent picker lists
+`@lore` and the project's bots: pick one to start a private conversation with
+it. In the **Bots** sidebar, pick it beside **New session**; your earlier
+conversations with every bot are in the list below. In **Bots** mode
+(`/<project>/agents`), the session strip and right inspector show the bot's
+active runner, host, account (or _signed in on the host_), model, `./src`
 source mode, checked-out branch and commit, turn count, and context usage, and
 let you narrow the model or `./src` source for that conversation or restart its
 warm session without losing history.

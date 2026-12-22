@@ -78,8 +78,9 @@ export interface UseAssistantAgents {
    */
   jobAgents: AssistantAgent[];
   /**
-   * The agent picked, or `undefined` for Lore: the remembered pick, while
-   * it still exists (or a job-mode bot when selected / prompts-only).
+   * The bot that answers now, or `undefined` for Lore: the open session's,
+   * else the remembered pick, while it still exists (or a job-mode bot when
+   * selected / prompts-only).
    */
   selected?: AssistantAgent;
   /**
@@ -89,7 +90,25 @@ export interface UseAssistantAgents {
    * bounce to Lore and wipe the loaded conversation (#Q5579).
    */
   effectiveAgentId?: string;
+  /**
+   * The bot a new session is with (#Q5958): the member's pick, whatever bot
+   * the open session is with. `selected` and `effectiveAgentId` are the open
+   * session's.
+   */
+  picked?: AssistantAgent;
+  /**
+   * Picks the bot of the next session, and leaves the open one's.
+   */
   select: (agentId: string | undefined) => void;
+  /**
+   * Follows the bot of a session being opened (`undefined` for Lore), and
+   * leaves the pick as it is.
+   */
+  follow: (agentId: string | undefined) => void;
+  /**
+   * Back to the pick: no session is open any more.
+   */
+  unfollow: () => void;
 }
 
 /**
@@ -127,6 +146,11 @@ export const useAssistantAgents = (
   const [picks, setPicks] = useState<Record<number, string | undefined>>({});
   const rawPicked =
     projectId in picks ? picks[projectId] : readAssistantAgent(projectId);
+  // The open session's bot, while it was opened from the list or a URL.
+  const [followed, setFollowed] = useState<{
+    projectId: number;
+    agentId: string | undefined;
+  }>();
 
   const agents: AssistantAgent[] =
     botsCap && data?.enabled
@@ -154,31 +178,36 @@ export const useAssistantAgents = (
     : listedJobAgents.length > 0
       ? listedJobAgents
       : [DEFAULT_RUNNER_AGENT];
-  const pickedJobAgent = jobAgents.find((agent) => agent.id === rawPicked);
-
-  let selected: AssistantAgent | undefined;
-  let effectiveAgentId: string | undefined;
-  if (pickedJobAgent) {
-    selected = pickedJobAgent;
-    effectiveAgentId = pickedJobAgent.id;
-  } else if (!chatAllowed && jobAgents[0]) {
+  const resolve = (
+    raw: string | undefined,
+  ): { agent?: AssistantAgent; id?: string } => {
+    const jobAgent = jobAgents.find((agent) => agent.id === raw);
+    if (jobAgent) return { agent: jobAgent, id: jobAgent.id };
     // No bot engine, or a member without `ai:chat`: default to Job.
-    selected = jobAgents[0];
-    effectiveAgentId = jobAgents[0].id;
-  } else {
-    selected = agents.find((agent) => agent.id === rawPicked);
-    effectiveAgentId =
-      selected?.id ??
-      (loading && rawPicked !== RUNNER_AGENT_ID ? rawPicked : undefined);
-  }
+    if (!chatAllowed && jobAgents[0]) {
+      return { agent: jobAgents[0], id: jobAgents[0].id };
+    }
+    const agent = agents.find((it) => it.id === raw);
+    return {
+      agent,
+      id: agent?.id ?? (loading && raw !== RUNNER_AGENT_ID ? raw : undefined),
+    };
+  };
+  const picked = resolve(rawPicked);
+  const active =
+    followed?.projectId === projectId ? resolve(followed.agentId) : picked;
 
   return {
     agents,
     jobAgents,
-    selected,
-    effectiveAgentId,
+    selected: active.agent,
+    effectiveAgentId: active.id,
+    picked: picked.agent,
+    follow: (agentId) => setFollowed({ projectId, agentId }),
+    unfollow: () => setFollowed(undefined),
     select: (agentId) => {
       if (projectId <= 0) return;
+      setFollowed(undefined);
       setPicks((current) => ({ ...current, [projectId]: agentId }));
       rememberAssistantAgent(projectId, agentId);
     },

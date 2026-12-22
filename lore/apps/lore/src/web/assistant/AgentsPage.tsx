@@ -116,6 +116,9 @@ const AgentsPage = (props: AgentsPageProps) => {
   useEffect(() => {
     const rt = runtimeRef.current;
     if (!rt || routeName !== "projectAgentConversation" || !urlConversationId) {
+      // This page outlives its URL: a session left for New is synced again
+      // when it is opened again.
+      syncedConversationRef.current = undefined;
       return;
     }
     if (loadedAgent && syncedConversationRef.current !== urlConversationId) {
@@ -162,6 +165,9 @@ const AgentsPage = (props: AgentsPageProps) => {
       return;
     }
     if (!currentConversationId) {
+      // Reached with no session open, but the last one's bot still answering
+      // (`/clear`, then Back): New is with the bot its button shows.
+      if (!seenEmptyOnNewRef.current) rt.releaseAgent?.();
       seenEmptyOnNewRef.current = true;
       return;
     }

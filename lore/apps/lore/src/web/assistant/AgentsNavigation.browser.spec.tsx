@@ -35,11 +35,13 @@ import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
 import { AppI18n } from "../AppI18n.ts";
+import AgentsLayout from "./AgentsLayout.tsx";
 import AgentsPage from "./AgentsPage.tsx";
 import AgentsSidebar from "./AgentsSidebar.tsx";
 import { assistantStatusAtom } from "./assistantOpenAtom.ts";
 import AssistantPanel from "./AssistantPanel.tsx";
 import { AssistantRouter } from "./AssistantRouter.ts";
+import { readAssistantRuntime } from "./assistantRuntime.ts";
 import { publishAssistantRuntime } from "./assistantRuntime.ts";
 import { clearSessionGroupOpenState } from "./groupAgentSessions.ts";
 
@@ -299,8 +301,7 @@ describe("AgentsNavigation (#Q5667)", () => {
     // On /agents/new, + New session is the active item and no row is (#Q5855).
     const newSession = ui.getByTestId("assistant-harness-new-session");
     expect(newSession.getAttribute("aria-current")).toBe("page");
-    expect(newSession.hasAttribute("data-active")).toBe(true);
-    const newSessionActiveClasses = classesOf(newSession);
+    expect(classesOf(newSession)).toContain("bg-hover");
     expect(
       view.container.querySelectorAll(
         '[data-testid="assistant-rail-conversation"][aria-current="page"]',
@@ -336,12 +337,11 @@ describe("AgentsNavigation (#Q5667)", () => {
     expect(btnA.getAttribute("aria-current")).toBeNull();
     // Opening a session moves the active state to its row (#Q5855).
     expect(newSession.getAttribute("aria-current")).toBeNull();
-    expect(newSession.hasAttribute("data-active")).toBe(false);
-    // Selected or not, it is drawn as a session row is (#Q5883).
+    expect(classesOf(newSession)).not.toContain("bg-hover");
     expect(btnB.hasAttribute("data-active")).toBe(true);
-    expect(newSessionActiveClasses).toEqual(classesOf(btnB));
-    expect(classesOf(newSession)).toEqual(classesOf(btnA));
-    expect(newSessionActiveClasses).toContain("h-8");
+    // As tall as a session row (#Q5883), outlined (#Q5958).
+    expect(classesOf(newSession)).toContain("h-8");
+    expect(classesOf(btnA)).toContain("h-8");
 
     // Critical check: no bounce back to A while URL is still /agents/:ROOM_A.
     await act(async () => {
@@ -422,32 +422,31 @@ describe("AgentsNavigation (#Q5667)", () => {
           }),
           listBots: async () => [],
           listAssistantConversations: async (args: {
-            query?: { agentId?: string };
+            query?: { all?: boolean };
           }) => ({
-            items:
-              args.query?.agentId === "runner"
-                ? [
-                    {
-                      id: ROOM_JOB,
-                      title: "Nightly Job",
-                      updatedAt: now,
-                      agent: "runner",
-                      status: "idle",
-                      warm: false,
-                      pinned: false,
-                    },
-                  ]
-                : [
-                    {
-                      id: ROOM_A,
-                      title: "Session Alpha",
-                      updatedAt: now,
-                      agent: "lore",
-                      status: "idle",
-                      warm: false,
-                      pinned: false,
-                    },
-                  ],
+            // The sidebar asks for every bot's (#Q5958).
+            items: args.query?.all
+              ? [
+                  {
+                    id: ROOM_JOB,
+                    title: "Nightly Job",
+                    updatedAt: now,
+                    agent: "runner",
+                    status: "idle",
+                    warm: false,
+                    pinned: false,
+                  },
+                  {
+                    id: ROOM_A,
+                    title: "Session Alpha",
+                    updatedAt: now,
+                    agent: "lore",
+                    status: "idle",
+                    warm: false,
+                    pinned: false,
+                  },
+                ]
+              : [],
             hasMore: false,
           }),
           listChatMessages: async (args: { params: { roomId: string } }) => {
@@ -496,26 +495,33 @@ describe("AgentsNavigation (#Q5667)", () => {
         path: "/:projectSlug/dashboard",
         component: () => null,
       });
-      override projectAgents = $page({
-        name: "projectAgents",
+      // The layout every Agents page is drawn by, as in the app (#Q5956).
+      override agentsLayout = $page({
+        name: "agentsLayout",
         parent: this.project,
         path: "/agents",
-        component: AgentsPage,
+        component: AgentsLayout,
+      }) as any;
+      override projectAgents = $page({
+        name: "projectAgents",
+        parent: this.agentsLayout,
+        path: "/",
+        component: () => null,
         loader: async () => this.gate(),
       }) as any;
       override projectAgentNew = $page({
         name: "projectAgentNew",
-        parent: this.project,
-        path: "/agents/new",
-        component: AgentsPage,
+        parent: this.agentsLayout,
+        path: "/new",
+        component: () => null,
         loader: async () => this.gate(),
       }) as any;
       override projectAgentConversation = $page({
         name: "projectAgentConversation",
-        parent: this.project,
-        path: "/agents/:conversationId",
+        parent: this.agentsLayout,
+        path: "/:conversationId",
         schema: { params: z.object({ conversationId: z.text() }) },
-        component: AgentsPage,
+        component: () => null,
         loader: async ({ params }) => this.gate(params.conversationId),
       }) as any;
     }
@@ -573,11 +579,16 @@ describe("AgentsNavigation (#Q5667)", () => {
       await router.push(`/acme/agents/${ROOM_JOB}`);
     });
 
-    // The sidebar switches to the Job bot immediately from the route loader's session
-    // instead of locking `syncedConversationRef` to the stale "lore" agent.
+    // The panel follows the Job bot from the route loader's session instead of
+    // locking `syncedConversationRef` to the stale "lore" agent, and New stays
+    // with the bot it was set to (#Q5958).
     await waitFor(() => {
-      expect(ui.getAllByText("Nightly Job").length).toBeGreaterThan(0);
+      expect(readAssistantRuntime()?.selectedAgent?.id).toBe("runner");
     });
+    expect(readAssistantRuntime()?.newAgent).toBeUndefined();
+    expect(
+      ui.getByTestId("assistant-harness-new-session").textContent,
+    ).toContain("New session");
 
     // Resolving the job session messages displays its transcript cleanly.
     await act(async () => {
@@ -602,6 +613,20 @@ describe("AgentsNavigation (#Q5667)", () => {
 
     await waitFor(() => {
       expect(ui.getAllByText("Hello from Job").length).toBeGreaterThan(0);
+    });
+
+    // New from the job's session is a chat with Lore, not a prompt run.
+    fireEvent.click(ui.getByTestId("assistant-harness-new-session"));
+    await waitFor(() => {
+      expect(router.pathname).toBe("/acme/agents/new");
+      expect(readAssistantRuntime()?.selectedAgent).toBeUndefined();
+    });
+
+    // Opening the same session again is with its bot again.
+    fireEvent.click(ui.getByText("Nightly Job").closest("button")!);
+    await waitFor(() => {
+      expect(router.pathname).toBe(`/acme/agents/${ROOM_JOB}`);
+      expect(readAssistantRuntime()?.selectedAgent?.id).toBe("runner");
     });
   });
 });

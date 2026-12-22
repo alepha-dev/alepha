@@ -15,7 +15,6 @@ import { BotAvatar } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { ChevronsUpDown } from "lucide-react";
 
-import AssistantAgentPickerSelect from "./AssistantAgentPickerSelect.tsx";
 import type { AssistantAgent } from "./useAssistantAgents.ts";
 import { RUNNER_AGENT_ID } from "./useAssistantAgents.ts";
 
@@ -31,12 +30,6 @@ export interface AssistantAgentPickerProps {
    */
   selected?: AssistantAgent;
   onSelect: (agentId: string | undefined) => void;
-  /**
-   * `"icon"` (default) renders the compact header button used by the floating
-   * panel; `"button"` renders a full-width minimal `<Control>` select with
-   * avatar and name for `AgentsSidebar` (#Q5610).
-   */
-  variant?: "icon" | "button";
   /**
    * Show the built-in `Lore` bot and custom bots (default `true`).
    * Set `false` in `prompts`-only projects where `chat` is off (#E236).
@@ -61,19 +54,6 @@ const AssistantAgentPicker = (props: AssistantAgentPickerProps) => {
   const showLore = props.showLore !== false;
   const showJob = Boolean(props.showJob);
   const jobAgents = showJob ? (props.jobAgents ?? []) : [];
-
-  if (props.variant === "button") {
-    return (
-      <AssistantAgentPickerSelect
-        agents={props.agents}
-        jobAgents={jobAgents}
-        selected={props.selected}
-        showLore={showLore}
-        showJob={showJob}
-        onSelect={props.onSelect}
-      />
-    );
-  }
 
   return (
     <DropdownMenu>

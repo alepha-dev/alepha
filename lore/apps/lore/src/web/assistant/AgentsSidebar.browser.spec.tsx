@@ -1,4 +1,5 @@
 import { SidebarProvider } from "@alepha/ui";
+import { ChatI18n } from "@lore/chat/web";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import { currentProjectAtom, I18n } from "@lore/core/web";
 import {
@@ -22,7 +23,10 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 
 import { AppI18n } from "../AppI18n.ts";
 import AgentsSidebar from "./AgentsSidebar.tsx";
-import { publishAssistantRuntime } from "./assistantRuntime.ts";
+import {
+  type AssistantRuntimeSnapshot,
+  publishAssistantRuntime,
+} from "./assistantRuntime.ts";
 import {
   type AgentSessionListItem,
   clearSessionGroupOpenState,
@@ -132,6 +136,11 @@ class Routes {
   projectAgentConversation = $page({
     name: "projectAgentConversation",
     path: "/:projectSlug/agents/:conversationId",
+    component: () => null,
+  });
+  projectSettingsBot = $page({
+    name: "projectSettingsBot",
+    path: "/:projectSlug/settings/bots/:botId",
     component: () => null,
   });
 }
@@ -398,18 +407,40 @@ describe("AgentsSidebar (#Q5590)", () => {
     expect(screen.queryByTestId("agents-sidebar-skeleton")).toBeNull();
   });
 
-  it("renders the minimal Control select bot picker alone, without a card (#Q5868), New session button, and blank space below it (#Q5610, #Q5794)", async ({
-    expect,
-  }) => {
-    const selectedAgents: Array<string | undefined> = [];
+  interface MountOptions {
+    permissions?: string[];
+    runtime?: Partial<AssistantRuntimeSnapshot>;
+    items?: AgentSessionListItem[];
+  }
+
+  /**
+   * The sidebar of a member of "Acme", with the bots and rights given, and
+   * what it asked the server.
+   */
+  const mount = async (options: MountOptions = {}) => {
+    const queries: Array<Record<string, unknown>> = [];
+    const picked: Array<string | undefined> = [];
+    const opened: string[] = [];
+    let created = 0;
 
     class FakeLinkProvider extends LinkProvider {
       override client(): any {
         return virtualClientFake({
-          listAssistantConversations: async () => ({
-            items: [],
-            hasMore: false,
-          }),
+          listAssistantConversations: async (args: {
+            query: Record<string, unknown>;
+          }) => {
+            queries.push(args.query);
+            return { items: options.items ?? [], hasMore: false };
+          },
+          createBot: async (args: { body: { name: string } }) => {
+            created += 1;
+            return {
+              id: "00000000-0000-4000-8000-0000000000c3",
+              handle: args.body.name,
+              name: args.body.name,
+              builtin: false,
+            };
+          },
         });
       }
     }
@@ -424,39 +455,51 @@ describe("AgentsSidebar (#Q5590)", () => {
     alepha.inject(Routes);
     alepha.inject(I18n);
     alepha.inject(AppI18n);
+    alepha.inject(ChatI18n);
     alepha.store.set(
       currentProjectAtom,
-      projectFixture({ capabilities: ["chat"] }),
+      projectFixture({
+        title: "Acme",
+        slug: "acme",
+        capabilities: ["chat", "prompts"],
+        permissions: options.permissions ?? ["project:read", "machine:read"],
+      }),
     );
-    publishAssistantRuntime({
-      project: { id: 1, slug: "acme", title: "Acme" },
-      available: true,
-      chatAllowed: true,
-      jobsAllowed: false,
-      agents: [{ id: "agent-1", name: "Triager" }],
-      selectedAgent: undefined,
-      selectAgent: (id) => selectedAgents.push(id),
-      syncAgentForConversation: () => {},
-      chat: { loading: false } as never,
-      effectiveSource: "read",
-      restarting: false,
-      inspectorOpen: true,
-      setInspectorOpen: () => {},
-      toggleInspector: () => {},
-      focusStep: () => {},
-      panelKey: 0,
-      title: "Lore",
-      panelProps: {} as never,
-      expandedEmptyHero: null,
-      renderMessageActions: () => null,
-      onQuote: () => {},
-      onRestartWarmSession: () => {},
-      onNewSession: () => {},
-      onOpenConversation: () => {},
-    });
+    const publish = (over: Partial<AssistantRuntimeSnapshot> = {}) =>
+      publishAssistantRuntime({
+        project: { id: 1, slug: "acme", title: "Acme" },
+        available: true,
+        chatAllowed: true,
+        jobsAllowed: true,
+        agents: [{ id: "agent-1", name: "Triager" }],
+        jobAgents: [
+          { id: "runner", name: "Runner", builtin: "runner", mode: "job" },
+          { id: "lander", name: "Lander", builtin: "lander", mode: "job" },
+        ],
+        selectAgent: (id) => picked.push(id),
+        syncAgentForConversation: () => {},
+        chat: { loading: false } as never,
+        effectiveSource: "read",
+        restarting: false,
+        inspectorOpen: true,
+        setInspectorOpen: () => {},
+        toggleInspector: () => {},
+        focusStep: () => {},
+        panelKey: 0,
+        title: "Lore",
+        panelProps: {} as never,
+        expandedEmptyHero: null,
+        renderMessageActions: () => null,
+        onQuote: () => {},
+        onRestartWarmSession: () => {},
+        onNewSession: () => {},
+        onOpenConversation: (id) => opened.push(id),
+        ...options.runtime,
+        ...over,
+      });
+    publish();
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
-
     render(
       <AlephaContext.Provider value={alepha}>
         <SidebarProvider>
@@ -464,58 +507,191 @@ describe("AgentsSidebar (#Q5590)", () => {
         </SidebarProvider>
       </AlephaContext.Provider>,
     );
+    return {
+      publish,
+      queries,
+      picked,
+      opened,
+      created: () => created,
+      router: alepha.inject(ReactRouter),
+    };
+  };
 
-    // The bot selector stands alone, no card around it (#Q5868).
-    expect(screen.queryByTestId("agents-sidebar-card")).toBeNull();
+  const texts = (testId: string) =>
+    screen.getAllByTestId(testId).map((it) => it.textContent);
 
-    // Full-width minimal <Control> select carrying avatar + name and no default icon.
-    const picker = screen.getByTestId("assistant-agent-picker");
-    const column = screen.getByTestId("assistant-harness-rail")
-      .firstElementChild as HTMLElement;
-    expect(column.contains(picker)).toBe(true);
-    for (
-      let node = picker.parentElement;
-      node && node !== column;
-      node = node.parentElement
-    ) {
-      expect(node.className).not.toMatch(/\bborder\b|\brounded-lg\b/);
+  it("draws New as one outlined split button whose menu groups the bots and picks one (#Q5958)", async ({
+    expect,
+  }) => {
+    const ui = await mount();
+    const button = screen.getByTestId("assistant-harness-new-session");
+    const menu = screen.getByTestId("agents-bot-menu");
+    expect(button.textContent).toBe("New session");
+    expect(menu.parentElement).toBe(button.parentElement);
+    expect(menu.parentElement?.className).toContain("w-full");
+    for (const part of [button, menu]) {
+      expect(part.className).toContain("h-8");
+      expect(part.className).toMatch(/(^| )border-(border|input)( |$)/);
     }
-    expect(picker.className).toContain("w-full");
-    expect(picker.getAttribute("data-minimal")).toBe("");
-    expect(picker.textContent).toContain("Lore");
-    expect(
-      picker.querySelector('[data-slot="trigger-option-icon"]'),
-    ).toBeTruthy();
+    expect(menu.getAttribute("aria-label")).toBe("Choose who answers: Lore");
 
-    // Clicking the trigger opens the combobox popup and selects an agent.
-    fireEvent.click(picker);
-    const triagerOption = await screen.findByRole("option", {
-      name: "Triager",
+    fireEvent.click(menu);
+    await screen.findAllByTestId("agents-bot-option");
+    expect(texts("agents-bot-option")).toEqual([
+      "Lore",
+      "Runner",
+      "Lander",
+      "Triager",
+    ]);
+    expect(texts("agents-bot-option-group")).toEqual(["Built-in", "Acme"]);
+    expect(
+      screen
+        .getAllByTestId("agents-bot-option")
+        .map((it) => it.getAttribute("aria-checked")),
+    ).toEqual(["true", "false", "false", "false"]);
+    // Nothing to create without `bot:manage`.
+    expect(screen.queryByTestId("agents-new-bot")).toBeNull();
+    expect(document.querySelector('[role="separator"]')).toBeNull();
+
+    const before = ui.queries.length;
+    fireEvent.click(screen.getAllByTestId("agents-bot-option")[2]!);
+    expect(ui.picked).toEqual(["lander"]);
+    await waitFor(() => expect(ui.router.pathname).toBe("/acme/agents/new"));
+    // Picking New's bot leaves the list as it is.
+    expect(ui.queries).toHaveLength(before);
+    expect(screen.getByTestId("agents-filter-bot").textContent).toBe(
+      "All bots",
+    );
+  });
+
+  it("shows no heading over an empty group, and a plain New with one bot and no bot:manage (#Q5958)", async ({
+    expect,
+  }) => {
+    const ui = await mount({ runtime: { agents: [] } });
+    fireEvent.click(screen.getByTestId("agents-bot-menu"));
+    await screen.findAllByTestId("agents-bot-option");
+    expect(texts("agents-bot-option-group")).toEqual(["Built-in"]);
+
+    act(() => ui.publish({ jobsAllowed: false, jobAgents: [] }));
+    expect(screen.queryByTestId("agents-bot-menu")).toBeNull();
+    expect(screen.queryByTestId("agents-filters")).toBeNull();
+    const button = screen.getByTestId("assistant-harness-new-session");
+    expect(button.textContent).toBe("New session");
+    expect(button.querySelector('[data-testid="bot-avatar"]')).toBeNull();
+  });
+
+  it("creates a bot from the menu, even with a single one, and opens its settings without picking it (#Q5958)", async ({
+    expect,
+  }) => {
+    const ui = await mount({
+      permissions: ["project:read", "bot:manage"],
+      runtime: { agents: [], jobAgents: [], jobsAllowed: false },
     });
-    fireEvent.click(triagerOption);
-    expect(selectedAgents).toEqual(["agent-1"]);
+    fireEvent.click(screen.getByTestId("agents-bot-menu"));
+    const newBot = await screen.findByTestId("agents-new-bot");
+    expect(newBot.textContent).toBe("New bot");
+    expect(newBot.className).toContain("text-primary");
+    expect(newBot.previousElementSibling?.getAttribute("role")).toBe(
+      "separator",
+    );
+    expect(newBot.nextElementSibling).toBeNull();
+    fireEvent.click(newBot);
 
-    // Minimal (borderless) full-width + New session button sits directly below
-    // the bot selector, and above the session groups (#Q5663).
-    const newSession = screen.getByTestId("assistant-harness-new-session");
-    expect(picker.contains(newSession)).toBe(false);
-    expect(
-      picker.compareDocumentPosition(newSession) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(newSession.className).toContain("w-full");
-    expect(newSession.className).not.toContain("border-border");
-    expect(newSession.textContent).toContain("New session");
+    const name = (await screen.findByTestId("bot-name")).querySelector(
+      "input",
+    )!;
+    fireEvent.change(name, { target: { value: "scribe" } });
+    fireEvent.click(screen.getByTestId("bot-save"));
+    await waitFor(() =>
+      expect(ui.router.pathname).toBe(
+        "/acme/settings/bots/00000000-0000-4000-8000-0000000000c3",
+      ),
+    );
+    expect(ui.created()).toBe(1);
+    expect(ui.picked).toEqual([]);
+    expect(screen.queryByTestId("bot-create-dialog")).toBeNull();
+  });
 
-    // Blank space below the action button, no line (#Q5794).
-    expect(screen.queryByTestId("agents-sidebar-separator")).toBeNull();
-    expect(document.querySelector('[data-slot="separator"]')).toBeNull();
-    const spacer = screen.getByTestId("agents-sidebar-spacer");
-    expect(spacer.className).toContain("h-2");
+  it("filters by bot and by Automated on the server (#Q5958)", async ({
+    expect,
+  }) => {
+    const ui = await mount();
+    const automated = () =>
+      screen
+        .getByTestId("agents-filter-automated")
+        .getAttribute("aria-pressed");
+    const pick = async (name: string) => {
+      // The menu picked from before is still closing.
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+      fireEvent.click(screen.getByTestId("agents-filter-bot"));
+      fireEvent.click(await screen.findByRole("menuitemradio", { name }));
+    };
+    await waitFor(() =>
+      expect(ui.queries).toEqual([{ all: true, automated: false }]),
+    );
+    expect(automated()).toBe("false");
+
+    fireEvent.click(screen.getByTestId("agents-filter-bot"));
+    expect(await screen.findByTestId("agents-filter-all")).toBeTruthy();
+    expect(screen.queryByTestId("agents-new-bot")).toBeNull();
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Lander" }));
+    await waitFor(() =>
+      expect(ui.queries.at(-1)).toEqual({ agentId: "lander", automated: true }),
+    );
+    expect(automated()).toBe("true");
+    expect(ui.picked).toEqual([]);
+
+    await pick("Lore");
+    await waitFor(() => expect(ui.queries.at(-1)).toEqual({ automated: true }));
+
+    await pick("All bots");
+    expect(automated()).toBe("false");
+    fireEvent.click(screen.getByTestId("agents-filter-automated"));
+    await waitFor(() =>
+      expect(ui.queries.at(-1)).toEqual({ all: true, automated: true }),
+    );
+  });
+
+  it("starts each row with its bot, named with who sees the session, and gives rights per row (#Q5958)", async ({
+    expect,
+  }) => {
+    const now = new Date();
+    const ui = await mount({
+      items: [
+        makeItem("00000000-0000-4000-8000-000000000071", now),
+        makeItem("00000000-0000-4000-8000-000000000072", now, {
+          agent: "agent-1",
+        }),
+        makeItem("00000000-0000-4000-8000-000000000073", now, {
+          agent: "lander",
+          hostJobId: "00000000-0000-4000-8000-0000000000d1",
+          jobStatus: "succeeded",
+        }),
+      ],
+    });
+    await screen.findAllByTestId("assistant-rail-conversation");
     expect(
-      newSession.compareDocumentPosition(spacer) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+      screen
+        .getAllByTestId("assistant-rail-bot")
+        .map((it) => it.getAttribute("aria-label")),
+    ).toEqual(["Lore, Only you", "Triager, Only you", "Lander, Project"]);
+
+    // `machine:update` is missing: the job's row alone cannot be changed.
+    const rows = screen.getAllByTestId("assistant-rail-conversation");
+    expect(
+      rows.map(
+        (row) =>
+          within(row.closest("li")!).queryByTestId("assistant-rail-actions") !==
+          null,
+      ),
+    ).toEqual([true, true, false]);
+
+    fireEvent.click(rows[2]!);
+    expect(ui.opened).toEqual(["00000000-0000-4000-8000-000000000073"]);
+    expect(ui.picked).toEqual([]);
+    expect(
+      screen.getByTestId("assistant-harness-new-session").textContent,
+    ).toBe("New session");
   });
 
   it("keeps + Run prompt and + New session clickable while the open session is running (#Q5895)", async ({
@@ -556,7 +732,7 @@ describe("AgentsSidebar (#Q5590)", () => {
         jobsAllowed: true,
         agents: [],
         jobAgents: [{ id: RUNNER_AGENT_ID, name: "Worker" }],
-        selectedAgent: selected,
+        newAgent: selected,
         selectAgent: () => {},
         syncAgentForConversation: () => {},
         // The open session is running.
@@ -1303,7 +1479,7 @@ describe("AgentsSidebar (#Q5590)", () => {
     );
   });
 
-  it("retains sessions across same-scope invalidation without leaking across agent switches (#Q5641)", async ({
+  it("retains sessions across same-scope invalidation without leaking across bot filters (#Q5641, #Q5958)", async ({
     expect,
   }) => {
     const now = new Date();
@@ -1378,7 +1554,7 @@ describe("AgentsSidebar (#Q5590)", () => {
     const makeRuntime = (selected: typeof agentA) => ({
       project: { id: 1, slug: "acme" },
       agents: [agentA as never, agentB as never],
-      selectedAgent: selected as never,
+      newAgent: selected as never,
       selectAgent: () => {},
       onNewSession: () => {},
       onOpenConversation: () => {},
@@ -1399,9 +1575,7 @@ describe("AgentsSidebar (#Q5590)", () => {
     // Invalidating the same scope holds Agent A's sessions while refetching.
     holdNext = true;
     await act(async () => {
-      alepha!
-        .inject(QueryCache)
-        .invalidate(["assistant-conversations", 1, agentA.id]);
+      alepha!.inject(QueryCache).invalidate(["assistant-conversations", 1]);
       await Promise.resolve();
     });
     expect(screen.getByText("Agent A session")).toBeTruthy();
@@ -1411,10 +1585,20 @@ describe("AgentsSidebar (#Q5590)", () => {
       await Promise.resolve();
     });
 
-    // Switching to Agent B while Agent B's list is pending must NOT show Agent A's session.
-    holdNext = true;
+    // Setting New to Agent B leaves the list as it is.
     await act(async () => {
       publishAssistantRuntime(makeRuntime(agentB) as never);
+      await Promise.resolve();
+    });
+    expect(screen.getByText("Agent A session")).toBeTruthy();
+
+    // Filtering by Agent B while its list is pending must NOT show Agent A's session.
+    holdNext = true;
+    fireEvent.click(screen.getByTestId("agents-filter-bot"));
+    fireEvent.click(
+      await screen.findByRole("menuitemradio", { name: "Agent B" }),
+    );
+    await act(async () => {
       await Promise.resolve();
     });
     expect(screen.queryByText("Agent A session")).toBeNull();
@@ -1540,6 +1724,7 @@ describe("AgentsSidebar (#Q5590)", () => {
 
     // 4. Job session without `machine:update` hides Rename and ignores double-click.
     view.unmount();
+    items[0] = { ...items[0]!, agent: "runner", hostJobId: "job-1" };
     alepha.store.set(
       currentProjectAtom,
       projectFixture({
@@ -1553,7 +1738,7 @@ describe("AgentsSidebar (#Q5590)", () => {
       chatAllowed: false,
       jobsAllowed: true,
       agents: [],
-      selectedAgent: { id: "runner", name: "Runner", builtin: "runner" },
+      newAgent: { id: "runner", name: "Runner", builtin: "runner" },
       selectAgent: () => {},
       syncAgentForConversation: () => {},
       chat: { loading: false } as never,
@@ -1582,12 +1767,12 @@ describe("AgentsSidebar (#Q5590)", () => {
       </AlephaContext.Provider>,
     );
 
+    // Pinning takes the right too (#Q5958): the row has no menu to offer.
     const jobRow = await screen.findByTestId("assistant-rail-conversation");
     fireEvent.doubleClick(jobRow);
     expect(screen.queryByTestId("assistant-rail-rename-input")).toBeNull();
-    fireEvent.click(screen.getByTestId("assistant-rail-actions"));
-    expect(await screen.findByTestId("assistant-rail-pin-action")).toBeTruthy();
-    expect(screen.queryByTestId("assistant-rail-rename-action")).toBeNull();
+    expect(screen.queryByTestId("assistant-rail-actions")).toBeNull();
+    expect(jobRow.closest("li")?.getAttribute("draggable")).toBe("false");
   });
 
   it("shows each unselected row's compact age at its end, sharing one slot with the ... menu (#Q5759)", async ({
