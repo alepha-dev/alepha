@@ -39,6 +39,7 @@ export * from "../api/schemas/codeDiffSchema.ts";
 export * from "../api/schemas/codeDiffStatSchema.ts";
 export * from "../api/schemas/codeFileSchema.ts";
 export * from "../api/schemas/codeLocationQuerySchema.ts";
+export * from "../api/schemas/codeCommitTypeSchema.ts";
 export * from "../api/schemas/codeLogEntrySchema.ts";
 export * from "../api/schemas/codeLogSchema.ts";
 export * from "../api/schemas/codePathsSchema.ts";

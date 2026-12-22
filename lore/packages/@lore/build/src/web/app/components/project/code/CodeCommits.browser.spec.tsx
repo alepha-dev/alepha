@@ -1,6 +1,6 @@
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import { CommitLink, currentProjectAtom, I18n } from "@lore/core/web";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -12,10 +12,13 @@ import { setupJsdomMocks } from "alepha/testing/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
+import type { CodeLogEntry } from "../../../../../api/schemas/codeLogEntrySchema.ts";
 import { currentCodeRepoAtom } from "../../../atoms/currentCodeRepoAtom.ts";
 import { BuildShell } from "../../../shell/BuildShell.ts";
 import CodeCommitPage from "./CodeCommitPage.tsx";
-import CodeCommitsPage from "./CodeCommitsPage.tsx";
+import CodeCommitsPage, {
+  type CodeCommitsPageProps,
+} from "./CodeCommitsPage.tsx";
 
 /**
  * Commits (#Q4136): a history row links its commit and its quests, a
@@ -26,9 +29,11 @@ import CodeCommitsPage from "./CodeCommitsPage.tsx";
 const SHA = "a".repeat(40);
 const PARENT = "b".repeat(40);
 const OTHER = "c".repeat(40);
+const answers: Record<string, any> = {};
+
 class FakeLinkProvider extends LinkProvider {
   override client(): any {
-    return virtualClientFake({});
+    return virtualClientFake(answers);
   }
 }
 
@@ -49,6 +54,7 @@ describe("code browser: commit pages", () => {
 
   afterEach(async () => {
     cleanup();
+    for (const key of Object.keys(answers)) delete answers[key];
     await alepha?.stop();
     alepha = undefined;
   });
@@ -56,6 +62,7 @@ describe("code browser: commit pages", () => {
   const mount = async (
     node: ReactNode,
     project = projectFixture({ id: 7, slug: "acme" }),
+    tags: { name: string; sha: string }[] = [],
   ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
@@ -81,7 +88,7 @@ describe("code browser: commit pages", () => {
         createdAt: "2026-11-23T00:00:00.000Z",
       },
       branches: [{ name: "main", sha: SHA }],
-      tags: [],
+      tags,
       indexing: false,
     });
     render(
@@ -89,38 +96,123 @@ describe("code browser: commit pages", () => {
     );
   };
 
-  it("lists commits with their quests, linked", async ({ expect }) => {
-    await mount(
-      <CodeCommitsPage
-        log={{
-          revision: { name: "main", kind: "branch", sha: SHA },
-          path: "src",
-          page: 0,
-          more: false,
-          indexing: false,
-          commits: [
-            {
-              sha: SHA,
-              subject: "feat: the thing #Q12",
-              authorName: "Ada",
-              authorEmail: "ada@example.com",
-              authoredAt: 1_700_000_000,
-              committedAt: 1_700_000_000,
-              parents: [PARENT],
-              quests: [{ number: 12, title: "The thing", status: "completed" }],
-            },
-          ],
-        }}
-      />,
-    );
+  const entry = (
+    sha: string,
+    subject: string,
+    committedAt: number,
+    more: Partial<CodeLogEntry> = {},
+  ): CodeLogEntry => ({
+    sha,
+    subject,
+    authorName: "Ada",
+    authorEmail: "ada@example.com",
+    authoredAt: committedAt,
+    committedAt,
+    parents: [PARENT],
+    quests: [],
+    ...more,
+  });
+  const NOW = Math.floor(Date.now() / 1000);
+  const log = (more: Partial<CodeCommitsPageProps["log"]> = {}) => ({
+    revision: { name: "main", kind: "branch" as const, sha: SHA },
+    path: "",
+    page: 0,
+    more: false,
+    indexing: false,
+    commits: [
+      entry(SHA, "feat(web): the thing (#Q12)", NOW, {
+        quests: [{ number: 12, title: "The thing", status: "completed" }],
+        verify: { state: "passing" as const },
+      }),
+      entry(PARENT, "fix: a bug", NOW - 1),
+      entry(OTHER, "first", NOW - 40 * 86_400),
+    ],
+    types: [
+      { type: "feat" as const, count: 1 },
+      { type: "fix" as const, count: 1 },
+    ],
+    ...more,
+  });
+
+  it("lists commits by day with their quests, and what landed together", async ({
+    expect,
+  }) => {
+    await mount(<CodeCommitsPage log={log()} />);
     expect(
-      screen
-        .getByRole("link", { name: "feat: the thing #Q12" })
-        .getAttribute("href"),
+      screen.getByText("the thing").closest("a")?.getAttribute("href"),
     ).toBe(`/acme/code/commit/${SHA}`);
     expect(screen.getByText("#Q12").closest("a")?.getAttribute("href")).toBe(
       "/acme/quests/12",
     );
+    expect(screen.getAllByTestId("code-commits-day").length).toBeGreaterThan(1);
+    expect(
+      screen
+        .getAllByTestId("code-commit-row")
+        .map((it) =>
+          within(it).getAllByRole("img")[0]?.getAttribute("aria-label"),
+        ),
+    ).toEqual([
+      "Verify passed, landed together",
+      "Verify passed, landed together",
+      "No status",
+    ]);
+  });
+
+  it("marks a tag, a deployed commit and what each commit changed", async ({
+    expect,
+  }) => {
+    answers.getCodeCommitStats = async () => ({
+      stats: [{ sha: SHA, files: 3, additions: 40, deletions: 2 }],
+    });
+    answers.listCodeDeployments = async () => ({
+      deployments: [
+        {
+          app: "web",
+          env: "production",
+          commitSha: PARENT,
+          dirty: false,
+          at: "2026-12-22T00:00:00.000Z",
+        },
+      ],
+    });
+    answers.getCodeSinceTag = async () => ({
+      tag: { name: "1.0.0", sha: OTHER },
+      commits: 2,
+    });
+    await mount(<CodeCommitsPage log={log()} />, undefined, [
+      { name: "1.0.0", sha: OTHER },
+    ]);
+    const [first, second] = screen.getAllByTestId("code-commit-row");
+    expect(await within(first!).findByText("3 files")).toBeDefined();
+    expect(within(first!).getByText("+40")).toBeDefined();
+    expect(await within(second!).findByText("production")).toBeDefined();
+    const tag = screen.getByTestId("code-commits-tag");
+    expect(
+      (await within(tag).findByText("2 commits since"))
+        .closest("a")
+        ?.getAttribute("href"),
+    ).toBe("/acme/code/compare/1.0.0...main");
+  });
+
+  it("narrows in the URL, and draws no landing nor tag in a narrowed history", async ({
+    expect,
+  }) => {
+    await mount(
+      <CodeCommitsPage log={log()} by="people" type="fix" />,
+      undefined,
+      [{ name: "1.0.0", sha: OTHER }],
+    );
+    expect(screen.getByTestId("code-type-feat").getAttribute("href")).toBe(
+      "/acme/code/commits/main?by=people&type=feat",
+    );
+    // The one picked lets go.
+    const picked = screen.getByTestId("code-type-fix");
+    expect(picked.getAttribute("href")).toBe(
+      "/acme/code/commits/main?by=people",
+    );
+    expect(picked.getAttribute("aria-current")).toBe("true");
+    expect(screen.queryByTestId("code-commits-tag")).toBeNull();
+    expect(document.querySelector("[data-joined]")).toBeNull();
   });
 
   it("names a merge's parents and the one its diff is against", async ({

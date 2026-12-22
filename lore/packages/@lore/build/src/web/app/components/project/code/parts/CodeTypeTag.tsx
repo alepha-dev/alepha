@@ -1,9 +1,10 @@
 import { cn } from "@alepha/ui";
 
+import type { CodeCommitType } from "../../../../../../api/schemas/codeCommitTypeSchema.ts";
 import { COMMIT_TYPES } from "./commitSubject.ts";
 
 export interface CodeTypeTagProps {
-  type?: string;
+  type?: CodeCommitType;
   className?: string;
 }
 

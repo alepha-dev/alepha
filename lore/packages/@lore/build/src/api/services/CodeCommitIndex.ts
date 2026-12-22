@@ -1,6 +1,6 @@
 import { $inject, z } from "alepha";
 import { $logger } from "alepha/logger";
-import { $repository, DatabaseProvider, sql } from "alepha/orm";
+import { $repository, DatabaseProvider, type SQL, sql } from "alepha/orm";
 
 import {
   GitBackend,
@@ -11,6 +11,10 @@ import { codeCommitParents } from "../entities/codeCommitParents.ts";
 import { codeCommitPaths } from "../entities/codeCommitPaths.ts";
 import { type CodeCommitRow, codeCommits } from "../entities/codeCommits.ts";
 import type { CodeRepository } from "../entities/codeRepositories.ts";
+import {
+  type CodeCommitType,
+  codeCommitTypeSchema,
+} from "../schemas/codeCommitTypeSchema.ts";
 import { CodeBots } from "./CodeBots.ts";
 import { GitTreeDiff } from "./GitTreeDiff.ts";
 
@@ -18,6 +22,14 @@ import { GitTreeDiff } from "./GitTreeDiff.ts";
  * Whose commits a history keeps.
  */
 export type CodeCommitBy = "people" | "bots";
+
+export interface CodeHistoryFilter {
+  /**
+   * The file, or the folder, the commits touched.
+   */
+  path?: string;
+  by?: CodeCommitBy;
+}
 
 /**
  * Lore's commit index (#Q4132): what a repository's commits are, which
@@ -76,6 +88,11 @@ export class CodeCommitIndex {
   });
 
   protected static readonly FrontierRow = z.object({ sha: z.string() });
+
+  protected static readonly TypeRow = z.object({
+    type: codeCommitTypeSchema,
+    count: z.union([z.number(), z.string()]),
+  });
 
   protected static readonly LogRow = codeCommits.schema.extend({
     parents: z.union([z.string(), z.array(z.string())]),
@@ -564,11 +581,9 @@ export class CodeCommitIndex {
   public async log(
     repositoryId: number,
     tip: string,
-    options: {
-      path?: string;
+    options: CodeHistoryFilter & {
       offset?: number;
       limit?: number;
-      by?: CodeCommitBy;
       type?: string;
     } = {},
   ): Promise<{ commits: CodeCommitRow[]; more: boolean }> {
@@ -577,7 +592,51 @@ export class CodeCommitIndex {
       CodeCommitIndex.MAX_PAGE,
     );
     const offset = Math.max(options.offset ?? 0, 0);
+    const c = this.commits.table;
+    const col = (name: string) => sql.identifier(name);
+    const rows = await this.commits.query(
+      sql`${this.history(repositoryId, tip)}
+        SELECT c.* FROM ${c} AS c
+        JOIN reach ON c.${col(c.sha.name)} = reach.sha
+        WHERE c.${col(c.repositoryId.name)} = ${repositoryId}
+        ${this.narrowed(repositoryId, options)}
+        ORDER BY c.${col(c.committedAt.name)} DESC, c.${col(c.sha.name)}
+        LIMIT ${limit + 1} OFFSET ${offset}`,
+      CodeCommitIndex.LogRow,
+    );
+    // A raw read hands the JSON column back as text on SQLite.
+    const commits = rows.slice(0, limit).map((row) => ({
+      ...row,
+      parents:
+        typeof row.parents === "string"
+          ? (JSON.parse(row.parents) as string[])
+          : row.parents,
+    }));
+    return { commits, more: rows.length > limit };
+  }
+
+  /**
+   * `reach`, every sha reachable from `tip`, for the query that follows.
+   */
+  protected history(repositoryId: number, tip: string): SQL {
     const p = this.parents.table;
+    const col = (name: string) => sql.identifier(name);
+    return sql`WITH RECURSIVE reach(sha) AS (
+          SELECT ${tip}
+          UNION
+          SELECT e.${col(p.parentSha.name)} FROM ${p} AS e
+          JOIN reach ON e.${col(p.sha.name)} = reach.sha
+          WHERE e.${col(p.repositoryId.name)} = ${repositoryId}
+        )`;
+  }
+
+  /**
+   * What narrows a history of commits `c`, as `AND` clauses.
+   */
+  protected narrowed(
+    repositoryId: number,
+    options: CodeHistoryFilter & { type?: string },
+  ): SQL {
     const c = this.commits.table;
     const x = this.paths.table;
     const col = (name: string) => sql.identifier(name);
@@ -617,35 +676,53 @@ export class CodeCommitIndex {
     const type = options.type?.toLowerCase();
     const typed =
       type && /^[a-z]+$/.test(type)
-        ? sql`AND (${subject} LIKE ${`${type}:%`} OR ${subject} LIKE ${`${type}(%`} OR ${subject} LIKE ${`${type}!:%`})`
+        ? sql`AND ${this.claims(subject, type)}`
         : sql``;
+    return sql`${touched} ${written} ${typed}`;
+  }
+
+  /**
+   * How many commits reachable from `tip` claim each kind of change, the
+   * most frequent first; a kind nobody used is left out.
+   */
+  public async types(
+    repositoryId: number,
+    tip: string,
+    options: CodeHistoryFilter = {},
+  ): Promise<{ type: CodeCommitType; count: number }[]> {
+    const c = this.commits.table;
+    const col = (name: string) => sql.identifier(name);
+    const subject = sql`lower(c.${col(c.subject.name)})`;
+    const kinds = codeCommitTypeSchema.options;
     const rows = await this.commits.query(
-      sql`WITH RECURSIVE reach(sha) AS (
-          SELECT ${tip}
-          UNION
-          SELECT e.${col(p.parentSha.name)} FROM ${p} AS e
-          JOIN reach ON e.${col(p.sha.name)} = reach.sha
-          WHERE e.${col(p.repositoryId.name)} = ${repositoryId}
+      sql`${this.history(repositoryId, tip)},
+        kinds(kind) AS (
+          SELECT CASE ${sql.join(
+            kinds.map((it) => sql`WHEN ${this.claims(subject, it)} THEN ${it}`),
+            sql` `,
+          )} ELSE '' END
+          FROM ${c} AS c
+          JOIN reach ON c.${col(c.sha.name)} = reach.sha
+          WHERE c.${col(c.repositoryId.name)} = ${repositoryId}
+          ${this.narrowed(repositoryId, options)}
         )
-        SELECT c.* FROM ${c} AS c
-        JOIN reach ON c.${col(c.sha.name)} = reach.sha
-        WHERE c.${col(c.repositoryId.name)} = ${repositoryId}
-        ${touched}
-        ${written}
-        ${typed}
-        ORDER BY c.${col(c.committedAt.name)} DESC, c.${col(c.sha.name)}
-        LIMIT ${limit + 1} OFFSET ${offset}`,
-      CodeCommitIndex.LogRow,
+        SELECT kind AS type, count(*) AS count FROM kinds
+        WHERE kind <> '' GROUP BY kind`,
+      CodeCommitIndex.TypeRow,
     );
-    // A raw read hands the JSON column back as text on SQLite.
-    const commits = rows.slice(0, limit).map((row) => ({
-      ...row,
-      parents:
-        typeof row.parents === "string"
-          ? (JSON.parse(row.parents) as string[])
-          : row.parents,
-    }));
-    return { commits, more: rows.length > limit };
+    return rows
+      .map((row) => ({ type: row.type, count: Number(row.count) }))
+      .sort(
+        (a, b) =>
+          b.count - a.count || kinds.indexOf(a.type) - kinds.indexOf(b.type),
+      );
+  }
+
+  /**
+   * `feat: `, `feat(scope): ` or `feat!: ` at the start of a subject.
+   */
+  protected claims(subject: SQL, type: string): SQL {
+    return sql`(${subject} LIKE ${`${type}:%`} OR ${subject} LIKE ${`${type}(%`} OR ${subject} LIKE ${`${type}!:%`})`;
   }
 
   /**

@@ -190,6 +190,16 @@ describe("code browser: what surrounds the code", () => {
     ]);
     expect(await subjects({ type: "fix" })).toEqual(["fix: a bug (#Q12)"]);
 
+    const types = async (query: Parameters<typeof log>[0]) =>
+      (await api().getCodeLog.fetch({ params: params(), query }, as())).data
+        .types;
+    expect(await types({})).toEqual([
+      { type: "feat", count: 2 },
+      { type: "fix", count: 1 },
+    ]);
+    expect(await types({ type: "fix" })).toHaveLength(2);
+    expect(await types({ by: "bots" })).toEqual([{ type: "fix", count: 1 }]);
+
     const [entry] = await log({ by: "bots" });
     expect(entry).toMatchObject({
       quests: [{ number: 12, title: "A bug" }],

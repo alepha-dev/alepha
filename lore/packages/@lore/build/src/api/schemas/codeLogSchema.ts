@@ -1,5 +1,6 @@
 import { z } from "alepha";
 
+import { codeCommitTypeSchema } from "./codeCommitTypeSchema.ts";
 import { codeLogEntrySchema } from "./codeLogEntrySchema.ts";
 import { codeRevisionSchema } from "./codeRevisionSchema.ts";
 
@@ -17,4 +18,12 @@ export const codeLogSchema = z.object({
    * The index has not reached the revision's tip yet.
    */
   indexing: z.boolean(),
+  /**
+   * The kinds of change in this history and how many commits each has, the
+   * most frequent first, whatever `type` the page is narrowed to. On the
+   * first page only.
+   */
+  types: z
+    .array(z.object({ type: codeCommitTypeSchema, count: z.integer() }))
+    .optional(),
 });

@@ -285,6 +285,7 @@ export { codeDiffLineSchema } from "./schemas/codeDiffLineSchema.ts";
 export { codeDiffSchema } from "./schemas/codeDiffSchema.ts";
 export { codeFileSchema } from "./schemas/codeFileSchema.ts";
 export { codeLocationQuerySchema } from "./schemas/codeLocationQuerySchema.ts";
+export { codeCommitTypeSchema } from "./schemas/codeCommitTypeSchema.ts";
 export { codeLogEntrySchema } from "./schemas/codeLogEntrySchema.ts";
 export { codeLogSchema } from "./schemas/codeLogSchema.ts";
 export { codePersonSchema } from "./schemas/codePersonSchema.ts";

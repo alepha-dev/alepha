@@ -38,7 +38,7 @@ const CodeRepoLayout = () => {
 
   return (
     <PlateLayout
-      scroll={!files}
+      scroll={!files && !SELF_SCROLLING.has(active)}
       tabsTestId="code-repo-tabs"
       tabs={tabs}
       active={activeTab}
@@ -76,3 +76,8 @@ const CodeRepoLayout = () => {
 };
 
 export default CodeRepoLayout;
+
+/**
+ * The pages that scroll under a toolbar of their own.
+ */
+const SELF_SCROLLING = new Set(["codeRepoCommits"]);

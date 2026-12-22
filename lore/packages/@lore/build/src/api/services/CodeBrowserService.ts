@@ -18,6 +18,7 @@ import type { codeBlameSchema } from "../schemas/codeBlameSchema.ts";
 import type { CodeBranch } from "../schemas/codeBranchSchema.ts";
 import type { codeCommitDetailSchema } from "../schemas/codeCommitDetailSchema.ts";
 import type { codeCommitSummarySchema } from "../schemas/codeCommitSummarySchema.ts";
+import type { CodeCommitType } from "../schemas/codeCommitTypeSchema.ts";
 import type { codeCompareSchema } from "../schemas/codeCompareSchema.ts";
 import type { codeFileSchema } from "../schemas/codeFileSchema.ts";
 import type { codeLocationQuerySchema } from "../schemas/codeLocationQuerySchema.ts";
@@ -67,6 +68,9 @@ export class CodeBrowserService {
     files: number;
     commits: number;
   }>(200);
+  protected readonly types = new CodeShaCache<
+    { type: CodeCommitType; count: number }[]
+  >(200);
   protected readonly references = $inject(CommitReferenceRegistry);
   protected readonly comparer = $inject(CodeCompareService);
   protected readonly audits = $inject(BuildAudits);
@@ -510,23 +514,28 @@ export class CodeBrowserService {
       Math.max(1, options.limit ?? CodeBrowserService.LOG_PAGE),
       100,
     );
-    const { commits, more } = await this.index.log(
-      repository.id,
-      revision.sha,
-      {
-        path: path || undefined,
+    const filter = { path: path || undefined, by: options.by };
+    const [{ commits, more }, types] = await Promise.all([
+      this.index.log(repository.id, revision.sha, {
+        ...filter,
         offset: page * limit,
         limit,
-        by: options.by,
         type: options.type,
-      },
-    );
+      }),
+      page === 0
+        ? this.types.get(
+            [repository.id, revision.sha, options.by ?? "", path].join(" "),
+            async () => this.index.types(repository.id, revision.sha, filter),
+          )
+        : undefined,
+    ]);
     return {
       revision,
       path,
       page,
       more,
       indexing: false,
+      types,
       commits: await this.decorator.decorate(repository, commits, options.user),
     };
   }

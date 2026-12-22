@@ -19,6 +19,10 @@ import {
   codeHref,
   decodeCodePath,
 } from "./components/project/code/codeHref.ts";
+import {
+  CODE_COMMITS_PAGE,
+  codeCommitsQuerySchema,
+} from "./components/project/code/commits/codeCommitsQuery.ts";
 
 /**
  * Build's pages (#E167, #E219, #Q5694): the code browser for the project's
@@ -194,7 +198,7 @@ export class BuildRouter {
     path: "/commits/*",
     schema: {
       params: z.object({ "*": z.text({ maxLength: 4096 }).optional() }),
-      query: z.object({ page: z.integer().min(0).optional() }),
+      query: codeCommitsQuerySchema,
     },
     head: (_props, previous) => ({
       title: `${previous?.title ?? ""} › Commits`,
@@ -205,8 +209,15 @@ export class BuildRouter {
       return {
         log: await this.codeApi.getCodeLog({
           params: { projectId: repo.projectId },
-          query: { at: decodeCodePath(params["*"]), page: query.page },
+          query: {
+            at: decodeCodePath(params["*"]),
+            limit: CODE_COMMITS_PAGE,
+            by: query.by,
+            type: query.type,
+          },
         }),
+        by: query.by,
+        type: query.type,
       };
     },
   });

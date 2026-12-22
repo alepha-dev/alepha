@@ -1,8 +1,9 @@
+import type { CodeCommitType } from "../../../../../../api/schemas/codeCommitTypeSchema.ts";
+
 /**
- * The kinds of change a Conventional Commit subject may claim, and the hue
- * each is drawn in (`--fi-*`). Any other word before a colon is prose.
+ * The hue each kind of change is drawn in (`--fi-*`).
  */
-export const COMMIT_TYPES: Record<string, string> = {
+export const COMMIT_TYPES: Record<CodeCommitType, string> = {
   feat: "green",
   fix: "amber",
   docs: "blue",
@@ -17,7 +18,7 @@ export const COMMIT_TYPES: Record<string, string> = {
 };
 
 export interface CommitSubject {
-  type?: string;
+  type?: CodeCommitType;
   scope?: string;
   /**
    * What is left once the type, the scope and the quest references at the
@@ -25,6 +26,9 @@ export interface CommitSubject {
    */
   text: string;
 }
+
+export const isCommitType = (value: string): value is CodeCommitType =>
+  Object.hasOwn(COMMIT_TYPES, value);
 
 /**
  * A commit subject read as `type(scope): text (#Q12, #E3)`. A subject with
@@ -34,7 +38,7 @@ export interface CommitSubject {
 export const commitSubject = (subject: string): CommitSubject => {
   const match = /^([a-z]+)(?:\(([^)]*)\))?!?:\s*(.+)$/i.exec(subject);
   const type = match?.[1]?.toLowerCase();
-  const known = type !== undefined && Object.hasOwn(COMMIT_TYPES, type);
+  const known = type !== undefined && isCommitType(type);
   const rest = (known ? match![3]! : subject).trim();
   const text = rest.replace(/\s*\((?:#[A-Z]?\d+(?:,\s*)?)+\)\s*$/i, "").trim();
   return {
