@@ -48,7 +48,7 @@
     "lint": "alepha lint",
     "typecheck": "alepha typecheck",
     "test": "alepha test",
-    "build": "tsdown"
+    "build": "tsdown && node ../../../scripts/check-dts.ts"
   },
   "dependencies": {
     "protobufjs": "^8.8.1"

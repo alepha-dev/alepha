@@ -41,6 +41,7 @@ Lore lands the branches of landing quests only, so every change, however small, 
   - Skip it when it has nothing to read: nothing for a `.gitignore` line, `yarn oxfmt <file>` for markdown prose, plus `yarn check:docs` when the file is a guide or a README with code samples.
 - **Verify on `lore/land`** is the real gate: the landing job pushes its stack there, and Verify (`checks`, `test` (x6), `e2e-apps` and `e2e-cli`, summed up by `gate (framework)`) runs on it before `main` is fast-forwarded. It runs on outside contributors' pull requests too. There is no full local pipeline, and a pushed `e/`, `b/` or `q/` branch runs nothing by itself.
 - `yarn clean` removes generated files and `packages/*/node_modules`, including the `dist` a following command may need. `yarn v` never runs it.
+- Every published package's `build` ends in `scripts/check-dts.ts`, which compiles its `dist/**/*.d.ts` without `skipLibCheck` and fails on a name none of them imports. A new package's `build` ends in it too.
 - Also: `yarn w <workspace> <command>` (one workspace), `yarn build` (tsdown), `yarn test` (Vitest), `yarn lint` (oxlint `--fix`, then oxfmt), `yarn typecheck`.
 
 **After a code change: `yarn v`, then push the branch.** Fix a `yarn v` failure before pushing. A green `yarn v` is never reported as "verified". Inside one package, `yarn w <workspace> typecheck` and `yarn w <workspace> test` are cheaper.

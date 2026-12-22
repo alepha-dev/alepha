@@ -34,7 +34,7 @@
     "lint": "alepha lint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
-    "build": "tsdown"
+    "build": "tsdown && node ../../scripts/check-dts.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",

@@ -11,6 +11,8 @@ import { $logger } from "alepha/logger";
 import { FileSystemProvider } from "alepha/system";
 import type { InlineConfig } from "tsdown";
 
+import { findUnresolvedNames, restoreKindImports } from "./check-dts.ts";
+
 interface Module {
   name: string;
   dependencies: string[];
@@ -393,6 +395,27 @@ class AlephaPackageBuilderCli {
       // reads it too; the emitted spec files go instead.
       await run("drop spec declarations", async () => {
         await removeSpecDeclarations(this.fs.join(root, this.dist));
+      });
+
+      // `tsc` drops the import of `KIND` from every primitive's declaration,
+      // which made `alepha.primitives($action)` a type error for everyone who
+      // installs the package (#Q6090).
+      await run("restore KIND imports", async () => {
+        await restoreKindImports(this.fs.join(root, this.dist));
+      });
+
+      // A name a declaration does not import resolves to nothing for the
+      // consumer, whose `skipLibCheck` hides it (#Q6090).
+      await run("declaration names", async () => {
+        const unresolved = await findUnresolvedNames(root);
+        if (unresolved.length > 0) {
+          throw new AlephaError(
+            [
+              `${unresolved.length} name(s) of ${packageName}'s declarations resolve to nothing:`,
+              ...unresolved.map((line) => `  ${line}`),
+            ].join("\n"),
+          );
+        }
       });
 
       // A devDependency is bundled into the JS, so a consumer never installs

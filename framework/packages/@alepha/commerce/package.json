@@ -149,7 +149,7 @@
     "lint": "alepha lint",
     "typecheck": "alepha typecheck",
     "test": "alepha test",
-    "build": "tsdown && tsc -p tsconfig.build.json"
+    "build": "tsdown && tsc -p tsconfig.build.json && node ../../../scripts/check-dts.ts"
   },
   "dependencies": {
     "@alepha/ui": "workspace:*",

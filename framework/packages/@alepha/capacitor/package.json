@@ -96,7 +96,7 @@
     }
   },
   "scripts": {
-    "build": "tsdown",
+    "build": "tsdown && node ../../../scripts/check-dts.ts",
     "lint": "alepha lint",
     "test": "alepha test",
     "typecheck": "tsc --noEmit"
