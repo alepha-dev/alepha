@@ -66,6 +66,24 @@ and so is a push to a repository over its size cap. A force-push that rewrites
 the default branch's history is refused as well: pull, then push again. Other
 branches still take one.
 
+A push that moves the default branch to a commit Verify has not passed is
+refused too, when `lore.json` has a `verify` command: see
+[The default branch is protected](/lore/docs/build-ci#the-default-branch-is-protected).
+
+A quest's branch `q/<id>` and an epic's branch `e/<n>` belong to that quest and
+that epic, and Lore refuses a push to one, forced or not:
+
+- when the project has no such quest or epic;
+- when it is not in progress. Accept the quest first, then push: accepting an
+  epic's first quest starts the epic;
+- while it is in review or landing, since its work is being read or landed. A
+  landing one that waits on a fix, its quest tagged `needs-answer`, takes a push
+  again;
+- to `q/<id>` when the quest belongs to an epic: push to the epic's `e/<n>`.
+
+Deleting such a branch is always allowed, and a branch of any other name takes
+a push whatever its quests' statuses.
+
 ### In CI
 
 Lore's own CI needs no key to clone: each job checks the commit out with a
