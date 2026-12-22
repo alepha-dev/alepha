@@ -207,12 +207,17 @@ export class Workspaces {
   }
 
   /**
-   * Prepare a writable ephemeral detached worktree for a CI job (#Q5505) at
+   * Prepare a writable ephemeral checkout for a CI job (#Q5505) at
    * `<base>/<project>/ci-<jobId>/<repository>`. `alepha build` names the app
    * after the last folder (#Q6059), and a name holding the job's id would
    * change at every run. `repoSlug` first: the repository's own name stays
    * when its Lore project, and so its URL, is renamed. The whole `ci-<jobId>`
    * is unconditionally removed in `release()`.
+   *
+   * The checkout has its own refs and the mirror is fetched for every job,
+   * whatever its age: a pipeline reads the remote's tags as they are, never
+   * one an earlier job made and did not push, nor a list missing the one it
+   * just pushed (#Q6098).
    */
   public async prepareCi(
     ctx: GitContext,
@@ -235,23 +240,10 @@ export class Workspaces {
       mirror,
       mirrorKey,
       repository,
-      false,
+      true,
       log,
     );
-    let sha: string;
-    try {
-      sha = await this.gitCli.resolveRef(ctx, mirror, spec.source.ref);
-    } catch {
-      await this.gitCli.syncMirrorAt(
-        ctx,
-        mirror,
-        mirrorKey,
-        repository,
-        true,
-        log,
-      );
-      sha = await this.gitCli.resolveRef(ctx, mirror, spec.source.ref);
-    }
+    const sha = await this.gitCli.resolveRef(ctx, mirror, spec.source.ref);
     const ref = await this.gitCli.resolveRefName(ctx, mirror, spec.source.ref);
     log.step(`${spec.source.ref || "the default branch"} is ${sha}`);
 
@@ -281,38 +273,20 @@ export class Workspaces {
         .catch(() => {});
     };
     try {
-      const unlock = await this.locks.mutex(
-        GitCli.mirrorKey(mirrorKey),
-        ctx.signal,
+      await removeJobDir();
+      await this.runner.asJobsUser(
+        ctx.user,
+        "mkdir",
+        "-p",
+        "-m",
+        "700",
+        "--",
+        projectDir,
+        jobDir,
       );
-      try {
-        await removeJobDir();
-        await this.gitCli.git(ctx, mirror, "worktree", "prune").catch(() => "");
-        await this.runner.asJobsUser(
-          ctx.user,
-          "mkdir",
-          "-p",
-          "-m",
-          "700",
-          "--",
-          projectDir,
-          jobDir,
-        );
-        await this.gitCli.git(
-          ctx,
-          mirror,
-          "worktree",
-          "add",
-          "--quiet",
-          "--detach",
-          dir,
-          sha,
-        );
-      } finally {
-        unlock();
-      }
+      await this.gitCli.checkoutApart(ctx, mirror, dir, repository, sha);
       log.step(
-        `ci worktree ${project}/${workspace} ready at ${GitCli.shortSha(sha)}`,
+        `ci checkout ${project}/${workspace} ready at ${GitCli.shortSha(sha)}`,
       );
       return {
         dir,
@@ -320,25 +294,7 @@ export class Workspaces {
         ...(ref ? { ref } : {}),
         release: async () => {
           try {
-            const unlock = await this.locks.mutex(GitCli.mirrorKey(mirrorKey));
-            try {
-              await this.gitCli
-                .git(
-                  { user: ctx.user },
-                  mirror,
-                  "worktree",
-                  "remove",
-                  "--force",
-                  dir,
-                )
-                .catch(() => "");
-              await removeJobDir();
-              await this.gitCli
-                .git({ user: ctx.user }, mirror, "worktree", "prune")
-                .catch(() => "");
-            } finally {
-              unlock();
-            }
+            await removeJobDir();
           } finally {
             releaseLock();
           }
@@ -346,6 +302,7 @@ export class Workspaces {
         },
       };
     } catch (error) {
+      await removeJobDir();
       releaseLock();
       throw error;
     }

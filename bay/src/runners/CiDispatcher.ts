@@ -31,10 +31,10 @@ interface MovedCache {
 /**
  * Executes `kind: "ci"` jobs on Bay's `write` lane (#Q5505):
  *
- * 1. Prepares a writable ephemeral detached worktree via `Workspaces.prepareCi`
+ * 1. Prepares a writable ephemeral checkout via `Workspaces.prepareCi`
  *    and immediately drops the checkout `GitCredentials` before step 1 runs.
  * 2. Starts optional per-job Docker `services` on loopback ephemeral ports.
- * 3. Gives the worktree its declared `cachePaths` from
+ * 3. Gives the checkout its declared `cachePaths` from
  *    `<base>/<project>/.ci-cache/<repo>/<hash>`: a symlink, except a
  *    `node_modules`, which is moved in and, once the job passed, moved back.
  * 4. Runs steps sequentially inside `JobCgroups` using `bash -eo pipefail`
@@ -42,7 +42,7 @@ interface MovedCache {
  *    chronologically into `JobLog`'s `stdout` stream bracketed by
  *    `::group::<index>:<name>` / `::endgroup::<index>:<exitCode>:<durationMs>`.
  * 5. Unconditionally tears down service containers and removes the ephemeral
- *    worktree in `finally`.
+ *    checkout in `finally`.
  */
 export class CiDispatcher {
   public static readonly SERVICE_READY_TIMEOUT_MS = 60_000;
@@ -159,7 +159,7 @@ export class CiDispatcher {
       }
       if (releaseWorkspace) {
         await releaseWorkspace().catch((error) => {
-          log.note(`ci worktree cleanup failed: ${(error as Error).message}`);
+          log.note(`ci checkout cleanup failed: ${(error as Error).message}`);
         });
       }
       if (credentials) {

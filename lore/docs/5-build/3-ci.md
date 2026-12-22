@@ -220,8 +220,8 @@ the two differ and no `APP_NAME` is set where the app runs, set
 - **Caches**: relative workspace paths listed in `cache` are kept on the Bay
   host, per repository (`.ci-cache/<repo>/<hash>`), so package installations and
   build caches are reused across runs. A folder such as `.yarn/cache` or `.cache`
-  is symlinked into each ephemeral CI worktree, and shared by the jobs that run
-  at the same time. A `node_modules` is a real folder of the worktree, moved in
+  is symlinked into each ephemeral CI checkout, and shared by the jobs that run
+  at the same time. A `node_modules` is a real folder of the checkout, moved in
   from the cache and moved back once the job passed: one job holds it at a time,
   so a job that starts meanwhile, or after a failed one, installs from scratch.
   Keep the install step, which completes whatever the cache lacks. In a project

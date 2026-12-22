@@ -385,8 +385,8 @@ agent never clones:
 Everything lives under `runners:workDir`, `~/bay-jobs` of the jobs user by
 default: one **mirror** per project (`<project>/.mirror`, a bare clone fetched
 at most every `runners:fetchTtlSeconds`, 300 by default, unless a ref is
-unknown), the read trees, and each workspace, `<project>/<workspace>`, named by
-Lore and kept between runs.
+unknown or a CI job starts), the read trees, and each workspace,
+`<project>/<workspace>`, named by Lore and kept between runs.
 
 **A write worktree is removed when its job ends**, once every commit is pushed
 and the tree is clean. Otherwise Bay keeps it and says so in the job's warning.
@@ -449,23 +449,24 @@ A job's repository is any git remote: `https://...`, `ssh://...` or
 When a Lore project runs native CI pipelines on a linked Bay machine, Bay runs
 each CI job on the `write` lane through `CiDispatcher`:
 
-- **Ephemeral worktrees and mirrors**: Bay maintains a repository-scoped bare
-  mirror under `.ci-mirrors/<repoSlug>` and checks out a fresh detached worktree
-  per job at the requested commit SHA, removing the worktree when the job ends.
-  The short-lived read-only git credential is removed from the job environment
-  before the first shell step runs.
+- **Ephemeral checkouts and mirrors**: Bay maintains a repository-scoped bare
+  mirror under `.ci-mirrors/<repoSlug>`, fetches it for every job, and makes a
+  fresh checkout per job at the requested commit SHA, removed when the job ends.
+  The checkout has its own branches and tags: a tag a job makes and does not push
+  is never seen by another job. The short-lived read-only git credential is
+  removed from the job environment before the first shell step runs.
 - **Child CI slot inheritance (`parentCommandId`)**: When an active coding or
   landing job invokes a child CI run, Lore attaches the parent job's
   `parentCommandId` to the CI spec. Bay runs the child job inside the parent's
   existing `write` slot without waiting for a second slot, and aborts the child
   automatically if the parent exits or is cancelled.
 - **Host caches**: Relative paths listed in `cachePaths` are symlinked into the
-  ephemeral worktree from `.ci-cache/<repoSlug>/<hash>` before steps start so
+  ephemeral checkout from `.ci-cache/<repoSlug>/<hash>` before steps start so
   dependencies and build artifacts persist across runs. A `node_modules` is moved
-  into the worktree instead, because neither Node nor a package manager works
+  into the checkout instead, because neither Node nor a package manager works
   through a link there, and moved back once the job passed: a job that runs at
   the same time, or after a failed one, installs from scratch. Unused caches and
-  orphaned CI worktrees are swept automatically during workspace cleanup.
+  orphaned CI checkouts are swept automatically during workspace cleanup.
 - **Docker services**: Sidecar containers declared in `services` are started on
   `127.0.0.1` with ephemeral host ports, labelled for orphan cleanup on restart,
   waited on until healthy or accepting TCP connections, exposed to steps via

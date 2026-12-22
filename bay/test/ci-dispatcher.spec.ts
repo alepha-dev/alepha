@@ -481,6 +481,114 @@ node dist/index.node.js`,
     }
   });
 
+  it("shows a job the remote's tags only: never one an earlier run made and did not push, always one it pushed (#Q6098)", async () => {
+    const base = realpathSync(await mkdtemp(join(tmpdir(), "bay-ci-test-")));
+    try {
+      const { origin } = await createLocalGitRepo(base);
+      const { alepha } = await bootBay(base);
+      try {
+        expect(
+          alepha.inject(ConfigStore).current.runners.fetchTtlSeconds,
+        ).toBeGreaterThan(60);
+        const run = async (id: string, script: string) => {
+          const log = new JobLog(id, join(base, id));
+          const outcome = await alepha.inject(CiDispatcher).run({
+            id,
+            spec: parseJobSpec(
+              ciSpec({
+                source: { mode: "read", repository: origin, ref: "main" },
+                steps: [{ name: "Release", run: script }],
+              }),
+              LORE,
+              { allowLocalRepositories: true },
+            ) as CiJobSpec,
+            log,
+            input: new JobInput(),
+            signal: new AbortController().signal,
+            dataDir: join(base, "data"),
+          });
+          const stdout = await readFile(log.path("stdout"), "utf8");
+          expect(outcome.exitCode).toBe(0);
+          return stdout;
+        };
+        const tags = 'echo "tags=[$(git tag | xargs)]"';
+
+        // A dry run tags its checkout and pushes nothing.
+        expect(await run("dry", `${tags}; git tag 0.2.0; ${tags}`)).toContain(
+          "tags=[0.2.0]",
+        );
+
+        // The real run, at once, still finds no tag, and pushes its own. The
+        // identity it configures stays its own too.
+        const real = await run(
+          "real",
+          `${tags}; git config user.name Robot; git tag 0.2.0; git push --quiet origin 0.2.0; git rev-parse --abbrev-ref origin/HEAD`,
+        );
+        expect(real).toContain("tags=[]");
+        expect(real).toContain("origin/main");
+
+        // The next one, at once again, reads the tag that was pushed.
+        const next = await run(
+          "next",
+          `${tags}; echo "name=[$(git config --local user.name)]"`,
+        );
+        expect(next).toContain("tags=[0.2.0]");
+        expect(next).toContain("name=[]");
+      } finally {
+        await alepha.stop();
+      }
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
+  });
+
+  it("does not let a job that starts take the tag of one that runs (#Q6098)", async () => {
+    const base = realpathSync(await mkdtemp(join(tmpdir(), "bay-ci-test-")));
+    try {
+      const { origin } = await createLocalGitRepo(base);
+      const { alepha, runner } = await bootBay(base);
+      try {
+        const workspaces = alepha.inject(Workspaces);
+        const user = await runner.jobsUser();
+        const prepare = (id: string) =>
+          workspaces.prepareCi(
+            { user },
+            id,
+            parseJobSpec(
+              ciSpec({
+                source: { mode: "read", repository: origin, ref: "main" },
+              }),
+              LORE,
+              { allowLocalRepositories: true },
+            ) as CiJobSpec,
+            new JobLog(id, join(base, id)),
+          );
+        const tagsOf = (dir: string) =>
+          execFileSync("git", ["-C", dir, "tag"], { encoding: "utf8" }).trim();
+
+        const first = await prepare("first");
+        execFileSync("git", ["-C", first.dir, "tag", "1.0.0"]);
+        const second = await prepare("second");
+        expect(tagsOf(second.dir)).toBe("");
+        expect(tagsOf(first.dir)).toBe("1.0.0");
+        expect(
+          workspaces
+            .list(user)
+            .filter((it) => it.kind === "worktree")
+            .map((it) => it.name)
+            .toSorted(),
+        ).toEqual(["ci-first", "ci-second"]);
+        await first.release();
+        await second.release();
+        expect(existsSync(join(base, "jobs", "acme", "ci-first"))).toBe(false);
+      } finally {
+        await alepha.stop();
+      }
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
+  });
+
   it("gives a job its cached node_modules as a real folder, kept only when it passed (#Q5938)", async () => {
     const base = realpathSync(await mkdtemp(join(tmpdir(), "bay-ci-nm-")));
     try {

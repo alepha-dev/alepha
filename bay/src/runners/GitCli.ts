@@ -75,6 +75,7 @@ export class GitCli {
   protected readonly locks = $inject(WorkspaceLocks);
   protected readonly config = $inject(ConfigStore);
   protected readonly dateTime = $inject(DateTimeProvider);
+  /** When each mirror's last good fetch started. */
   protected readonly fetchedAt = new Map<string, number>();
 
   public static workspaceKey(project: string, workspace: string): string {
@@ -309,6 +310,8 @@ export class GitCli {
 
   /**
    * Syncs a bare mirror at an explicit directory and fetch-TTL cache key.
+   * `force` fetches whatever the last fetch's age, unless one started since
+   * this call: a burst of callers waiting on the mirror shares one fetch.
    */
   public async syncMirrorAt(
     ctx: GitContext,
@@ -318,6 +321,8 @@ export class GitCli {
     force: boolean,
     log: JobLog,
   ): Promise<void> {
+    const asked = this.dateTime.nowMillis();
+    let changed = false;
     const unlock = await this.locks.mutex(
       GitCli.mirrorKey(cacheKey),
       ctx.signal,
@@ -334,8 +339,8 @@ export class GitCli {
           dirname(dir),
         );
         await this.git(ctx, ctx.user.home, "init", "--bare", "--quiet", dir);
-        await this.configureMirror(ctx, dir, repository);
-        force = true;
+        await this.configureRemote(ctx, dir, repository);
+        changed = true;
       } else {
         const url = await this.git(
           ctx,
@@ -346,16 +351,16 @@ export class GitCli {
           "remote.origin.url",
         ).catch(() => "");
         if (url !== repository) {
-          await this.configureMirror(ctx, dir, repository);
-          force = true;
+          await this.configureRemote(ctx, dir, repository);
+          changed = true;
         }
       }
       const ttl = this.config.current.runners.fetchTtlSeconds * 1000;
       const last = this.fetchedAt.get(cacheKey);
       if (
-        !force &&
+        !changed &&
         last !== undefined &&
-        this.dateTime.nowMillis() - last < ttl
+        (force ? last > asked : this.dateTime.nowMillis() - last < ttl)
       ) {
         log.step(
           `mirror fresh, fetched ${Math.round((this.dateTime.nowMillis() - last) / 1000)}s ago`,
@@ -376,7 +381,7 @@ export class GitCli {
             `could not read the repository's default branch: ${error.message}`,
           ),
       );
-      this.fetchedAt.set(cacheKey, this.dateTime.nowMillis());
+      this.fetchedAt.set(cacheKey, started);
       const head = await this.git(
         ctx,
         dir,
@@ -415,7 +420,66 @@ export class GitCli {
     );
   }
 
-  protected async configureMirror(
+  /**
+   * A checkout of `sha` at `dir` with refs and a config of its own, its
+   * objects borrowed from `mirror`. A worktree would share the mirror's: a
+   * tag one job makes would be every other job's (#Q6098), and one job's
+   * fetch would prune the tag another just made.
+   */
+  public async checkoutApart(
+    ctx: GitContext,
+    mirror: string,
+    dir: string,
+    repository: string,
+    sha: string,
+  ): Promise<void> {
+    await this.git(
+      ctx,
+      ctx.user.home,
+      "clone",
+      "--quiet",
+      "--shared",
+      "--no-checkout",
+      "--no-tags",
+      "--",
+      mirror,
+      dir,
+    );
+    await this.configureRemote(ctx, dir, repository);
+    await this.git(
+      ctx,
+      dir,
+      "fetch",
+      "--quiet",
+      "--no-tags",
+      "--no-write-fetch-head",
+      "--no-auto-maintenance",
+      mirror,
+      "+refs/remotes/origin/*:refs/remotes/origin/*",
+      "+refs/tags/*:refs/tags/*",
+      "+refs/pull/*/head:refs/pull/*/head",
+    );
+    const head = await this.git(
+      ctx,
+      mirror,
+      "symbolic-ref",
+      "--quiet",
+      "refs/remotes/origin/HEAD",
+    ).catch(() => "");
+    if (head) {
+      await this.git(
+        ctx,
+        dir,
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        head,
+      );
+    }
+    await this.git(ctx, dir, "checkout", "--quiet", "--detach", sha);
+  }
+
+  /** The repository a mirror, or a checkout of its own, fetches and pushes to. */
+  protected async configureRemote(
     ctx: GitContext,
     dir: string,
     repository: string,

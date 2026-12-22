@@ -98,15 +98,16 @@ export class WorkspaceCleaner {
   }
 
   /**
-   * Whether a workspace is a git worktree. A CI job's is one folder down,
-   * named after the repository (#Q6059).
+   * Whether a workspace is a git worktree. A CI job's checkout, a repository
+   * of its own (#Q6098), is one folder down and named after the repository
+   * (#Q6059); it is listed as one.
    */
   protected isWorktree(path: string, name: string): boolean {
     if (GitCli.isFile(join(path, ".git"))) return true;
     return (
       GitCli.isCiWorkspace(name) &&
       GitCli.listDir(path).some((entry) =>
-        GitCli.isFile(join(path, entry, ".git")),
+        GitCli.pathExists(join(path, entry, ".git")),
       )
     );
   }
@@ -323,12 +324,6 @@ export class WorkspaceCleaner {
           await this.runner
             .asJobsUser(ctx.user, "rm", "-rf", "--", dir)
             .catch(() => {});
-          // The worktree is a folder inside: git forgets it once it is gone.
-          if (hasMirror) {
-            await this.gitCli
-              .git(ctx, mirror, "worktree", "prune")
-              .catch(() => {});
-          }
           if (!GitCli.pathExists(dir)) {
             removedWorkspaces.push(`${project}/${name}`);
           }
