@@ -271,7 +271,7 @@ export class HostJobQueueService {
         }
       }
       try {
-        const command = await this.commands.enqueue(
+        await this.commands.enqueue(
           machine,
           {
             kind: "job-run",
@@ -281,10 +281,16 @@ export class HostJobQueueService {
               HostJobQueueService.RUN_MARGIN_SECONDS,
           },
           next.startedBy,
-        );
-        await this.jobs.updateMany(
-          { id: { eq: next.id }, status: { eq: "running" } },
-          { commandId: command.id },
+          {
+            // Before the frame (#Q6067): the machine answers it within
+            // milliseconds, and a log frame finds its job by this id.
+            beforeSend: async (command) => {
+              await this.jobs.updateMany(
+                { id: { eq: next.id }, status: { eq: "running" } },
+                { commandId: command.id },
+              );
+            },
+          },
         );
       } catch (error) {
         await this.endJob(next.id, {

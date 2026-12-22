@@ -56,10 +56,16 @@ import { registerTestMachines } from "./fixtures/automationWorld.ts";
  */
 class RecordingTransport extends MachineCommandTransport {
   public readonly pushed: Array<{ machineId: string; frame: unknown }> = [];
+  /**
+   * Run as a frame leaves, before the caller goes on: what the machine finds
+   * when it answers at once (#Q6067).
+   */
+  public onPush?: () => Promise<void>;
   override async push(
     machine: Machine,
     frame: Parameters<MachineCommandTransport["push"]>[1],
   ): Promise<boolean> {
+    await this.onPush?.();
     this.pushed.push({ machineId: machine.id, frame });
     return true;
   }
@@ -831,15 +837,52 @@ describe("HostJobService", () => {
     ).toBeGreaterThanOrEqual(0);
   });
 
+  it("writes the job's command id before its frame is pushed, so a log frame that answers at once is kept (#Q6067)", async ({
+    expect,
+  }) => {
+    let atPush: Array<{ status: string; commandId?: string | null }> = [];
+    w.transport.onPush = async () => {
+      atPush = await w.repos.jobs.findMany({});
+    };
+    const job = await start(w);
+    w.transport.onPush = undefined;
+    const command = await commandOf(w, job.id);
+    expect(atPush).toHaveLength(1);
+    expect(atPush[0]).toMatchObject({
+      status: "running",
+      commandId: command.id,
+    });
+  });
+
+  it("fails a job whose command id could not be written, and sends no frame for it (#Q6067)", async ({
+    expect,
+  }) => {
+    w.alepha.events.on("repository:update:before", ({ tableName, data }) => {
+      if (tableName === "host_jobs" && data.commandId) {
+        throw new Error("the database is gone");
+      }
+    });
+    const from = w.transport.pushed.length;
+    const job = await start(w);
+    const ended = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
+    expect(ended.status).toBe("failed");
+    expect(ended.reason).toContain("the database is gone");
+    expect(w.transport.pushed.slice(from)).toEqual([]);
+    // Nor on the next hello, which sends what is still open again.
+    expect(
+      await w.alepha.inject(MachineCommandService).pendingFor(w.machineId),
+    ).toEqual([]);
+  });
+
   it("stamps the start of a running ack that beat the job's command id (#Q4432)", async ({
     expect,
   }) => {
     await lanes(w, { read: 2 });
     const job = await start(w);
     const command = await commandOf(w, job.id);
-    // The frame is pushed before `commandId` is written, and Bay acks
-    // running before it pulls the spec: the ack lands on a job that holds
-    // no command yet.
+    // A job left with no command: `commandId` was once written after the
+    // frame was pushed, and Bay acks running before it pulls the spec. The
+    // ack still finds its job, by the id the command carries.
     await w.repos.jobs.updateById(job.id, { commandId: null });
     await ack(w, { id: command.id, status: "running" });
     const picked = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
