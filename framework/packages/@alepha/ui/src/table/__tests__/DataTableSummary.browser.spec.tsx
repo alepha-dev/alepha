@@ -162,6 +162,36 @@ describe("DataTable summary panel", () => {
     expect(window.localStorage.getItem("probe.summaryOpen")).toBe("true");
   });
 
+  it("starts closed on a phone, until its reader opens it", async () => {
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes("max-width"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+    try {
+      await mount(
+        <DataTable<Row>
+          data={rows}
+          columns={columns}
+          persistenceKey="phone"
+          summary={{ cards: [{ label: "Members", value: "30" }] }}
+        />,
+      );
+      await waitFor(() =>
+        expect(toggle().getAttribute("aria-expanded")).toBe("false"),
+      );
+      expect(window.localStorage.getItem("phone.summaryOpen")).toBeNull();
+
+      fireEvent.click(toggle());
+      expect(tiles()).toEqual(["Members=30"]);
+      expect(window.localStorage.getItem("phone.summaryOpen")).toBe("true");
+    } finally {
+      window.matchMedia = matchMedia;
+    }
+  });
+
   it("fetches its cards with the filters, and again when they change", async () => {
     const seen: Array<Filters | undefined> = [];
     await mount(

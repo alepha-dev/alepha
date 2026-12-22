@@ -3,6 +3,7 @@ import { ActionErrorPolicy } from "alepha/react";
 import type { FormModel } from "alepha/react/form";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useIsMobile } from "../core/useIsMobile.ts";
 import {
   type DataTablePersistenceStorage,
   persistedSummaryOpen,
@@ -49,9 +50,13 @@ export const useDataTableSummary = (options: UseDataTableSummaryOptions) => {
     alepha,
   } = options;
 
-  const [open, setOpenState] = useState(() =>
+  const [chosen, setOpenState] = useState(() =>
     persistedSummaryOpen(persistenceKey, persistenceStorage),
   );
+  // Closed on a phone until its reader opens it: the cards stack there, and
+  // the rows would start a screen down.
+  const isMobile = useIsMobile();
+  const open = chosen ?? !isMobile;
   // `undefined` until the first fetch lands, which is what tells the panel
   // to draw its placeholder tiles rather than nothing.
   const [fetched, setFetched] = useState<DataTableStatCard[] | undefined>();

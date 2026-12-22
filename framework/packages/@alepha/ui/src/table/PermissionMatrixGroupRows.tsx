@@ -61,7 +61,8 @@ export const PermissionMatrixGroupRows = (
       </TableRow>
       {props.group.permissions.map((permission) => (
         <TableRow key={permission.name}>
-          <TableCell>
+          {/* Wrapped on a phone, or the first rank is out of sight. */}
+          <TableCell className="max-md:wrap-anywhere max-md:whitespace-normal">
             <div className="flex flex-col gap-0.5">
               <PermissionMatrixRowLabel permission={permission} />
               {/* The stored name, under the label, in mono. It is what the

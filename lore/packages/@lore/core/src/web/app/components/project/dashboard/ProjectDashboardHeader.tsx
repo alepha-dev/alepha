@@ -81,12 +81,14 @@ const ProjectDashboardHeader = (props: ProjectDashboardHeaderProps) => {
     // across the page with a bottom rule instead of a rounded box: it is the
     // page's bar, not a block inside the content. `px-3` is the content's
     // own gutter, so the bar's ends line up with the tiles'.
+    // One line on a phone, the dashboard's name cut to fit: wrapped until the
+    // font loaded, it moved the board as it came back to one.
     <div
       data-testid="dashboard-header"
       data-computed={props.computed ? "true" : undefined}
-      className="[&_:is(input,[role=combobox])]:bg-background dark:[&_:is(input,[role=combobox])]:bg-background chrome flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2"
+      className="[&_:is(input,[role=combobox])]:bg-background dark:[&_:is(input,[role=combobox])]:bg-background chrome flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2 max-md:flex-nowrap"
     >
-      {props.lead && <div className="min-w-0 px-1">{props.lead}</div>}
+      {props.lead && <div className="flex min-w-0 px-1">{props.lead}</div>}
       <span className="flex-1" />
       <div className="w-36 shrink-0">
         <ProjectDashboardWindow onChange={props.onWindowChange} />

@@ -169,7 +169,7 @@ const DashboardGrid = (props: DashboardGridProps) => {
                 // The slots rule their own top and left only; the
                 // `after:` rule closes the sheet on the right, down the
                 // gutter line past the last column.
-                "after:border-border/25 pointer-events-none absolute inset-0 overflow-clip [overflow-clip-margin:6px] after:absolute after:-top-1.5 after:-right-1.5 after:bottom-0 after:border-r",
+                "after:border-border/25 pointer-events-none absolute inset-0 overflow-clip [overflow-clip-margin:6px] after:absolute after:-top-1.5 after:-right-1.5 after:bottom-0 after:border-r max-sm:hidden",
               )}
             >
               {Array.from({ length: BACKDROP_CELLS }, (_, cell) => (
@@ -250,10 +250,11 @@ const DashboardGrid = (props: DashboardGridProps) => {
 
 /**
  * The tiles' track sizes, shared by the grid and its backdrop so the two can
- * never disagree. See "Columns" above.
+ * never disagree. See "Columns" above. In one column a row is as tall as its
+ * tile (#Q6096): a fixed one was half empty under a figure and cut a list.
  */
 const GRID_TEMPLATE =
-  "grid auto-rows-[168px] grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(clamp(216px,15cqw,300px),1fr))]";
+  "grid auto-rows-[168px] max-sm:auto-rows-[minmax(min-content,auto)] grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(clamp(216px,15cqw,300px),1fr))]";
 
 /**
  * Enough slots to cover a 2560px-wide, 1440px-tall board: eleven columns at

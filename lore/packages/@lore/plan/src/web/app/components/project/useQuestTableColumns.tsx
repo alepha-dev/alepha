@@ -158,7 +158,7 @@ export const useQuestTableColumns = (
     },
     tags: {
       label: tr("board.table.tags"),
-      mobile: "detail",
+      mobile: "hidden",
       className: "max-w-0 min-w-24",
       cell: (quest: QuestResource) =>
         quest.tags && quest.tags.length > 0 ? (
@@ -318,7 +318,7 @@ export const useQuestTableColumns = (
     area: {
       label: tr("board.table.area"),
       sortable: true,
-      mobile: "detail",
+      mobile: "hidden",
       cell: (quest: QuestResource) => (
         <span className="text-xs">{quest.area}</span>
       ),
@@ -326,7 +326,7 @@ export const useQuestTableColumns = (
     createdAt: {
       label: tr("board.table.created"),
       sortable: true,
-      mobile: "detail",
+      mobile: "hidden",
       cell: (quest: QuestResource) => (
         <TimeAgo
           value={quest.createdAt}

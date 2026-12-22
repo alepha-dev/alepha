@@ -1,5 +1,11 @@
 import { Link } from "alepha/react/router";
-import type { ComponentType, KeyboardEvent, ReactNode } from "react";
+import {
+  type ComponentType,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+} from "react";
 
 import { inlineArrowKey } from "../core/inlineArrowKey.ts";
 import { cn } from "../core/utils.ts";
@@ -51,6 +57,9 @@ export interface PlateFolderTabsProps {
  * active tile covers it and joins the bar, and everywhere else it stays the
  * line between the band and what follows.
  *
+ * The active tab is brought into view when it is cut by the band's edge, as
+ * the last tabs are on a phone.
+ *
  * A band whose tabs swap state inside one page claims `role="tablist"`, so it
  * keeps that role's keyboard contract: one tab stop (the active tab, or the
  * first when none is), and the arrow keys, Home and End move the focus
@@ -74,6 +83,21 @@ export const PlateFolderTabs = (props: PlateFolderTabsProps) => {
     0,
     props.tabs.findIndex((tab) => tab.active),
   );
+
+  const band = useRef<HTMLDivElement>(null);
+  const activeKey = props.tabs.find((tab) => tab.active)?.key;
+  useEffect(() => {
+    const box = band.current?.getBoundingClientRect();
+    const tab = band.current
+      ?.querySelector('[aria-current="page"], [aria-selected="true"]')
+      ?.getBoundingClientRect();
+    if (!box || !tab || (tab.left >= box.left && tab.right <= box.right)) {
+      return;
+    }
+    // Not `scrollIntoView`, which scrolls the page too.
+    band.current!.scrollLeft +=
+      tab.left + tab.width / 2 - (box.left + box.width / 2);
+  }, [activeKey]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const tabs = [
@@ -191,6 +215,7 @@ export const PlateFolderTabs = (props: PlateFolderTabsProps) => {
   if (navigates) {
     return (
       <nav
+        ref={band}
         data-slot="plate-folder-tabs"
         data-testid={props.testId}
         className={className}
@@ -203,6 +228,7 @@ export const PlateFolderTabs = (props: PlateFolderTabsProps) => {
   return (
     // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving tab stop: the tabs take the focus, the tablist only hears their arrow keys
     <div
+      ref={band}
       role="tablist"
       onKeyDown={onKeyDown}
       data-slot="plate-folder-tabs"

@@ -435,7 +435,7 @@ const DashboardCard = (props: DashboardCardProps) => {
       // drag-over swaps it for the 2px primary ring - which is why hover is
       // off while `over`, so the ring always wins.
       className={cn(
-        "group/tile bg-card relative flex h-full flex-col gap-2.5 rounded-xl py-3.5 shadow-[inset_0_0_0_1px_var(--border)] transition-shadow sm:[grid-column:span_var(--tile-cols)] sm:[grid-row:span_var(--tile-rows)]",
+        "group/tile bg-card relative flex h-full flex-col gap-2.5 rounded-xl py-3.5 shadow-[inset_0_0_0_1px_var(--border)] transition-shadow max-sm:max-h-[420px] sm:[grid-column:span_var(--tile-cols)] sm:[grid-row:span_var(--tile-rows)]",
         !(props.over || isResizing) &&
           "hover:shadow-[inset_0_0_0_1px_var(--border-hover)]",
         props.dragging && "opacity-45",

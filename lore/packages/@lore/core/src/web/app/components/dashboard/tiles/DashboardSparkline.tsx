@@ -188,7 +188,10 @@ const DashboardSparkline = (props: DashboardSparklineProps) => {
 
   return (
     <div
-      className={cn("text-primary relative w-full", props.className)}
+      className={cn(
+        "text-primary relative w-full max-sm:min-h-11",
+        props.className,
+      )}
       style={props.height ? { height: props.height } : undefined}
       data-testid="dashboard-sparkline"
       onMouseMove={onMouseMove}

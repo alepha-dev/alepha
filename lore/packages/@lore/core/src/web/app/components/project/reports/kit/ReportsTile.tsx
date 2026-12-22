@@ -41,7 +41,7 @@ const ReportsTile = (props: ReportsTileProps) => {
       data-testid="report-tile"
       aria-label={props.title}
       className={cn(
-        "group/tile bg-card relative flex min-w-0 flex-col gap-2.5 rounded-xl py-3.5 shadow-[inset_0_0_0_1px_var(--border)] transition-shadow hover:shadow-[inset_0_0_0_1px_var(--border-hover)]",
+        "group/tile bg-card relative flex min-w-0 flex-col gap-2.5 rounded-xl py-3.5 shadow-[inset_0_0_0_1px_var(--border)] transition-shadow hover:shadow-[inset_0_0_0_1px_var(--border-hover)] max-sm:row-auto max-sm:max-h-[420px]",
         props.size === "half" && "row-span-2 @min-[641px]:col-span-2",
         props.size === "full" &&
           "row-span-3 @min-[641px]:col-span-2 @min-[900px]:col-span-4",

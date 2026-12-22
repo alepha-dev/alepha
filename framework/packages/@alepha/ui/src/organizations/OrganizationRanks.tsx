@@ -426,7 +426,7 @@ export const OrganizationRanks = (props: OrganizationRanksProps) => {
         <PermissionMatrix
           className="min-h-0 flex-1"
           header={
-            <span className="flex items-center justify-between gap-2">
+            <span className="flex items-center justify-between gap-2 max-md:flex-col max-md:items-start max-md:gap-1 max-md:py-2">
               {tr("organizations.ranks.permission", {
                 default: "Permission",
               })}

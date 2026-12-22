@@ -13,9 +13,12 @@ import { Skeleton } from "@alepha/ui";
 const ProjectDashboardLoading = () => {
   return (
     <div data-testid="dashboard-loading" aria-busy="true">
-      <div className="grid auto-rows-[168px] grid-cols-1 items-stretch gap-3 sm:grid-cols-[repeat(auto-fill,minmax(clamp(216px,15cqw,300px),1fr))]">
+      <div className="grid auto-rows-[168px] grid-cols-1 items-stretch gap-3 max-sm:auto-rows-[minmax(min-content,auto)] sm:grid-cols-[repeat(auto-fill,minmax(clamp(216px,15cqw,300px),1fr))]">
         {TILES.map((tile) => (
-          <Skeleton key={tile} className="h-full w-full rounded-xl" />
+          <Skeleton
+            key={tile}
+            className="h-full w-full rounded-xl max-sm:min-h-28"
+          />
         ))}
       </div>
     </div>

@@ -126,9 +126,9 @@ const ReportsToolbar = (props: ReportsToolbarProps) => {
       data-testid="reports-toolbar"
       // `DataTableToolbar`'s surface, edge to edge: the tab strip closes its
       // top.
-      className="[&_:is(input,[role=combobox],[data-slot=date-trigger])]:bg-background dark:[&_:is(input,[role=combobox],[data-slot=date-trigger])]:bg-background chrome flex shrink-0 flex-wrap items-end gap-2 border-b p-2"
+      className="[&_:is(input,[role=combobox],[data-slot=date-trigger])]:bg-background dark:[&_:is(input,[role=combobox],[data-slot=date-trigger])]:bg-background chrome flex shrink-0 flex-wrap items-end gap-2 border-b p-2 max-md:flex-nowrap"
     >
-      <div className="flex min-w-[13.2rem] flex-1 flex-wrap items-end gap-2 self-stretch">
+      <div className="flex min-w-0 flex-1 flex-wrap items-end gap-2 self-stretch md:min-w-[13.2rem]">
         {/* As tall as a filter beside it, whose box adds its border. */}
         <div className="w-44 max-w-full [&_[role=combobox]]:h-8.5">
           <Control

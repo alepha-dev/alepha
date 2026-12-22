@@ -168,7 +168,7 @@ export const PermissionMatrix = (props: PermissionMatrixProps) => {
           <TableRow className="hover:bg-transparent">
             {/* Centred against the column headers (#Q3700), which are taller:
                 a control here (Create rank) sat on their bottom line. */}
-            <TableHead className="min-w-56 align-middle">
+            <TableHead className="min-w-56 align-middle max-md:w-[170px] max-md:min-w-[170px] max-md:whitespace-normal">
               {props.header}
             </TableHead>
             {props.columns.map((column) => {

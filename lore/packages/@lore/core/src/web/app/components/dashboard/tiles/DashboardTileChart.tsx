@@ -53,7 +53,7 @@ const DashboardTileChart = (props: DashboardTileChartProps) => {
       <div className="text-muted-foreground flex justify-between text-[10.5px] tabular-nums">
         <span>{l(max)}</span>
       </div>
-      <div className="relative min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1 max-sm:min-h-20">
         {props.chartStyle === "bars" ? (
           <div className="text-primary absolute inset-0 flex items-end gap-px">
             {points.map((point, index) => (

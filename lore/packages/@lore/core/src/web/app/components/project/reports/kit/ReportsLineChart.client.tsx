@@ -39,7 +39,7 @@ const ReportsLineChart = (props: ReportsLineChartProps) => {
 
   return (
     <div
-      className="min-h-0 w-full flex-1 px-3.5"
+      className="min-h-0 w-full flex-1 px-3.5 max-sm:min-h-44"
       role="img"
       aria-label={props.label}
     >

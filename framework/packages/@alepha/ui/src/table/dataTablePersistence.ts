@@ -196,7 +196,8 @@ export const persistedSize = (
 };
 
 /**
- * Whether the summary panel is open: the reader's last choice, or open.
+ * Whether the reader left the summary panel open, `undefined` when they never
+ * chose.
  *
  * Stored with the key whatever `persist` says, like the page size: it is how
  * the reader arranged the page, not a question they asked it.
@@ -204,11 +205,11 @@ export const persistedSize = (
 export const persistedSummaryOpen = (
   key: string | undefined,
   storage?: DataTablePersistenceStorage,
-): boolean => {
+): boolean | undefined => {
   const stored = key
     ? readPersisted<unknown>(key, "summaryOpen", storage)
     : undefined;
-  return typeof stored === "boolean" ? stored : true;
+  return typeof stored === "boolean" ? stored : undefined;
 };
 
 export const persistedColumns = <T>(

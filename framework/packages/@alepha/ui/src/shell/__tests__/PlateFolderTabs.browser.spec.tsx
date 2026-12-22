@@ -50,6 +50,34 @@ describe("PlateFolderTabs", () => {
     expect(onSelect).toHaveBeenCalledOnce();
   });
 
+  it("brings the active tab into view when the band's edge cuts it", async () => {
+    const at = (left: number, width: number) =>
+      ({ left, right: left + width, width }) as DOMRect;
+    const rect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      return this.dataset.slot === "plate-folder-tabs"
+        ? at(0, 300)
+        : at(this.textContent === "Errors" ? 260 : 20, 80);
+    };
+    const tabs = (active: string) =>
+      ["Quests", "Errors"].map((label) => ({
+        key: label,
+        label,
+        href: `/${label}`,
+        active: label === active,
+      }));
+    try {
+      const { unmount } = await mount(tabs("Quests"));
+      expect(screen.getByRole("navigation").scrollLeft).toBe(0);
+      unmount();
+      await alepha?.stop();
+      await mount(tabs("Errors"));
+      expect(screen.getByRole("navigation").scrollLeft).toBe(150);
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = rect;
+    }
+  });
+
   it("draws a bar of links as a navigation, the current one aria-current", async () => {
     await mount([
       { key: "a", label: "A", href: "/a", active: true },
