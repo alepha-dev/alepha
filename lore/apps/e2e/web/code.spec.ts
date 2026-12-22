@@ -186,16 +186,20 @@ test.describe("Code browser", () => {
       await expect(page.getByTestId("code-lines")).toContainText("world", {
         timeout: 15_000,
       });
-      await page.getByTestId("code-history").click();
+      await expect(page.getByTestId("code-file-details")).toContainText(
+        "greet the world",
+        { timeout: 15_000 },
+      );
+      await page.goto(`/${project.slug}/code/commits/main/src/hello.ts`);
       await expect(page.getByTestId("code-commits")).toContainText(
-        "feat: greet the world",
+        "greet the world",
         { timeout: 15_000 },
       );
     });
 
     await test.step("a commit, its diff and its quest", async () => {
       await page
-        .getByRole("link", { name: /feat: greet the world/ })
+        .getByRole("link", { name: /greet the world/ })
         .first()
         .click();
       await expect(page.getByTestId("code-commit")).toBeVisible({
@@ -205,10 +209,12 @@ test.describe("Code browser", () => {
         "export const world = 2;",
       );
       await expect(
-        page.getByTestId("code-commit").getByRole("link", {
-          name: `#Q${quest.shortId}`,
-          exact: true,
-        }),
+        page
+          .getByTestId("code-commit")
+          .getByRole("link", {
+            name: new RegExp(`#Q${quest.shortId}\\b`),
+          })
+          .first(),
       ).toHaveAttribute("href", `/${project.slug}/quests/${quest.shortId}`);
     });
 
@@ -220,14 +226,23 @@ test.describe("Code browser", () => {
       await expect(page.getByTestId("code-compare")).toContainText("side work");
     });
 
-    await test.step("a blame line leading to its quest", async () => {
+    await test.step("a blame line, its quest and the quest's page", async () => {
       await page.goto(`/${project.slug}/code/blame/main/src/hello.ts`);
-      const run = page.getByTestId("code-blame-run").nth(1);
-      await expect(run).toContainText("feat: greet the world", {
-        timeout: 20_000,
-      });
-      await run
-        .getByRole("link", { name: `#Q${quest.shortId}`, exact: true })
+      // The old address opens the file with its blame.
+      await expect(page).toHaveURL(
+        /\/code\/blob\/main\/src\/hello\.ts\?blame=true/,
+      );
+      const line = page.locator('[data-line="2"]');
+      await expect(line).toContainText("greet the world", { timeout: 20_000 });
+      await line.getByRole("link", { name: /^Line 2:/ }).hover();
+      await expect(page.getByTestId("code-line-card")).toContainText(
+        `#Q${quest.shortId}`,
+      );
+      await line.getByRole("link", { name: /^Line 2:/ }).click();
+      await page
+        .getByTestId("code-commit")
+        .getByRole("link", { name: new RegExp(`#Q${quest.shortId}\\b`) })
+        .first()
         .click();
       await expect(page).toHaveURL(
         new RegExp(`/${project.slug}/quests/${quest.shortId}`),

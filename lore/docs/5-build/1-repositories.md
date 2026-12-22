@@ -106,41 +106,83 @@ answers git with it. A key narrowed to **Clone and fetch repositories** and
 ## Browsing code
 
 **Code** in the sidebar opens the project's repository (`/<project>/code`),
-with four tabs.
+with four tabs: **Files**, **Commits**, **Branches** and **Tags**. **Clone**, at
+the end of the tabs, holds the `lore clone` command, the HTTPS address and a zip
+of the branch you are on.
 
-- **Files**: the default branch's folders and files, each with the last commit
-  that touched it, and the folder's `README` rendered under them. Its links
-  and images stay in the repository, at the same branch. Pick another branch
-  or tag from the menu above the list.
-- **A file** shows its lines highlighted and numbered. Click a line number to
-  select it, Shift-click another to select a range: the address carries it
-  (`#L10-L20`). **Permalink** swaps the branch for the commit it points at, so
-  the link keeps showing those lines after the branch moves. **Raw**
-  downloads the file. A Markdown file opens rendered, with **Source** beside
-  it.
-- **Commits**: the branch's history, newest first, or a file's or a folder's
-  from its **History** link. A commit's page shows its message, its parents,
-  the quests it landed on and its diff against its first parent.
-- **Branches**: each branch with how far it is ahead of and behind the default
-  branch, a link to compare them, and, for a member who pushes, a delete. The
-  default branch is never deleted. **Tags** lists the tags and the commit each
-  points at.
+**Go to file** (`⌘P`, or `Ctrl P`) opens any file of the repository from any of
+these pages, by a few letters of its path. Type `#` and a quest's number to open
+that quest's latest commit.
+
+### Files
+
+The repository's tree stays on the left while you read. Pick another branch or
+tag from the menu above it. A dot marks what changed since the last tag, and one
+button keeps only those files. A folder lists its files with the last commit
+that touched each, and its `README` under them. Links and images of a `README`
+stay in the repository, at the same branch.
+
+A file shows its lines highlighted and numbered, with a thin band beside the
+numbers: the stronger its colour, the newer the line. Point at the band to see
+the commit a line came from and the quest behind it.
+
+- **Select lines**: click a line number, then Shift-click another. The address
+  carries them (`#L10-L20`), and a bar offers to copy the link, ask Lore about
+  them or start a quest from them.
+- **Blame** writes each line's commit, author and age beside it, in the same
+  page, with a way to the blame before that commit. A long history answers its first lines at once and fills in the rest
+  while the page is open.
+- **Details**, on the right, says which quests the file's lines come from, and
+  lights up a quest's lines when you pick it. Under them are the file's latest
+  commits, and **All commits** opens the rest. **Outline** lists what the file
+  declares.
+- **More** copies a permalink, which swaps the branch for the commit it points
+  at, so the link keeps showing the same lines after the branch moves. It also
+  opens the raw file or downloads it.
+- A Markdown file opens rendered, with **Code** beside **Preview**.
+
+### Commits
+
+The branch's history by day, newest first, or a file's or a folder's own.
+Commits that landed together are joined, with the result of their
+Verify. Tags and deployed commits show where they sit in the history. Keep only
+people's commits, bots' commits or one kind of change with the filters above the
+list.
+
+A commit's page shows its message, its parents and every file it changed in one
+scroll, beside the tree of those files. Read the changes **Unified** or
+**Split**. **About this commit**, on the right, shows the quest it was for with
+its objectives, the bot session that wrote it, and where it is now: which
+release has it, and which environments run it.
+
+### Branches
+
+Branches are grouped by what they are for: the default branch, epics, quests,
+runs, and the others. Each shows its quest or epic, how far it is ahead of and
+behind the default branch, and the bot working on it. Find one by its name, or
+by a quest's title or number.
+
+A branch whose work is on the default branch already is marked **Landed**, and a
+member who pushes can delete all of those at once. The default branch is never
+deleted.
 
 **Compare** shows what one branch has since it left another,
-`/compare/main...feature`: its commits and their diff.
+`/compare/main...feature`: its commits, the quests they are for, and their diff.
 
-**Blame**, from a file's page, says which commit each line came from and the
-quest behind it, with a link to the blame before that commit. A long history
-answers its first lines at once and fills in the rest while the page is open.
+### Tags
+
+Each tag lists what it brought since the one before it, with its release notes
+when the release is in Lore. **Unreleased**, at the top, is what the default
+branch has since the last tag.
 
 A `.git` URL opened in a browser lands on its repository's page.
 
 ### Limits
 
 A file over 1 MiB, or a binary one, is named and downloaded rather than shown.
-A diff lists at most 1,000 files, 50 a page, and shows a file's changes only up
-to 256 KiB or 5,000 lines a side; a lockfile or a minified bundle is folded
-until you open it. Blame takes files up to 256 KiB or 5,000 lines, and walks
+A diff lists at most 1,000 files, loads them as you reach them, and shows a
+file's changes only up to 256 KiB or 5,000 lines a side; a lockfile or a
+minified bundle is folded until you open it. Blame takes files up to 256 KiB or 5,000 lines, and walks
 200 commits back at most: lines older than that say so.
 
 History, the last commits of a folder and blame come from an index Lore keeps

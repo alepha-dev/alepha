@@ -151,6 +151,19 @@ export default defineConfig({
       dynamicPrefixes: [
         // The pipeline editor's labels and hints, by field (#Q6129).
         "code.ci.editor.field.",
+        // Code's branch groups and jobs, a commit's Verify, a quest's
+        // objectives and a changed file's kind (#E257), by value.
+        "code.branches.group.",
+        "code.branches.job.",
+        "code.verify.",
+        "code.commit.verify.",
+        "code.objective.",
+        "code.diff.added",
+        "code.diff.deleted",
+        "code.diff.modified",
+        "code.diff.renamed",
+        // Why a session's file does not show (#Q6154), by status.
+        "assistant.file.",
         // Project sidebar mode labels registered by feature modules (#Q5577).
         "project.mode.",
         // The Machines list's presets, by status (#Q5275).

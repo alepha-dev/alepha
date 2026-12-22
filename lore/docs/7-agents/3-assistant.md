@@ -95,10 +95,10 @@ two panes beside the project sidebar:
   link to the full CI run page.
 - **Right inspector** (collapsible to a rail on desktop, remembered in the
   browser; opens in a sheet on narrow screens):
-  - **Touched**: every Lore entity (`#Q`, `#E`, `#F`) and `./src`
-    file touched in the session; clicking a file scrolls to and opens the step
-    that produced it. On job sessions, this pane also surfaces live step
-    progress and usual runtime bars.
+  - **Touched**: every Lore entity (`#Q`, `#E`, `#F`) of the session, then the
+    files it changed, each with the lines added and removed, and the files it
+    only read. On job sessions, this pane also surfaces live step progress and
+    usual runtime bars.
   - **Workspace**: the session's workspace directory, checked-out branch/ref,
     short commit SHA, source mode (`write`, `read`, or `none`), and session
     files.
@@ -107,6 +107,13 @@ two panes beside the project sidebar:
     last turn duration, context usage meter, and **Restart warm session** (on
     warm chat sessions), which recycles the host process while keeping the
     conversation history.
+  - **Files beside the conversation**: a file in the **Touched** tab, in a step
+    or on an edit's card opens in the pane. An edited file shows its change
+    (**Diff**) or the whole file (**File**), with the edits the bot has not
+    pushed yet. Files you open stay as tabs under it, and the back arrow
+    returns to your tab. While a bot works, **Follow** keeps the pane on the
+    file it is working on, until you pick another. **Open in Code** goes to the
+    file's page, when the project's repository is on Lore.
   - **References beside the conversation**: on wide screens, clicking any `#Q`,
     `#F`, or `#E` link in an answer or in the **Touched** tab opens a read-only
     view of that quest, folio, or epic inside the inspector pane (expanding it
