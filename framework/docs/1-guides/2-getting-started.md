@@ -101,13 +101,14 @@ You should see something like this (`my-app` is the app name, taken from the fol
 
 ```txt
 14:32:59 I Created .env from .env.example. It is gitignored: put your local values there.
+14:32:59 I Generated an APP_SECRET for this dev server in node_modules/.alepha/.env.
 [14:33:00.173] INFO my-app <alepha.core.Alepha>: Starting App...
 [14:33:00.174] INFO my-app <alepha.react.router.ReactServerProvider>: SSR OK
 [14:33:00.192] INFO my-app <alepha.core.Alepha>: App is now ready [19ms]
 14:33:00 I Listening on http://localhost:5173/
 ```
 
-The first line appears on the first run only. Open
+The first two lines appear on the first run only. Open
 [http://localhost:5173](http://localhost:5173): the welcome page is a React page
 rendered on the server, and the data it shows (app name, server time) comes from
 the generated API endpoint, also reachable at
