@@ -269,7 +269,9 @@ export class JobPingService {
       await this.notifications.push.push({
         contact: `lore-user:${account.id}`,
         lang,
-        variables,
+        variables: ping.channels.includes("inapp")
+          ? { ...variables, inboxAt: event.occurredAt }
+          : variables,
       });
     }
     if (account?.email && ping.channels.includes("email")) {

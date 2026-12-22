@@ -181,6 +181,8 @@ describe("job pings", () => {
     expect(await inbox()).toHaveLength(0);
     const { records } = w.alepha.inject(MemoryPushProvider);
     expect(records.map((it) => it.token)).toEqual(["phone"]);
+    // Kept out of the inbox, it is not one more unread on the icon (#Q6157).
+    expect(records[0]?.badge).toBe(0);
     expect(await w.repos.jobPings.count()).toBe(0);
   });
 

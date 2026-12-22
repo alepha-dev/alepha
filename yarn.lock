@@ -703,6 +703,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@capawesome/capacitor-badge@npm:9.0.0":
+  version: 9.0.0
+  resolution: "@capawesome/capacitor-badge@npm:9.0.0"
+  peerDependencies:
+    "@capacitor/core": ">=9.0.0"
+  checksum: 10c0/40b1f94d15a43b709c6ff4702a1e201ceafe286822fb56b1499a093f15b32ebb460589f2254123711b963e83888de2f27d41b46cb0b0fb38770d4a2e86b2a424
+  languageName: node
+  linkType: hard
+
 "@capgo/capacitor-updater@npm:^9.1.7":
   version: 9.1.7
   resolution: "@capgo/capacitor-updater@npm:9.1.7"
@@ -7853,6 +7862,7 @@ __metadata:
     "@capacitor/ios": "npm:9.2.0"
     "@capacitor/share": "npm:9.0.2"
     "@capacitor/splash-screen": "npm:9.0.2"
+    "@capawesome/capacitor-badge": "npm:9.0.0"
     "@lore/build": "workspace:*"
     "@lore/chat": "workspace:*"
     "@lore/core": "workspace:*"

@@ -1,4 +1,4 @@
-import { Alepha, z } from "alepha";
+import { $inject, Alepha, z } from "alepha";
 import { AlephaApiJobs } from "alepha/api/jobs";
 import { AlephaEmail, MemoryEmailProvider } from "alepha/email";
 import { AlephaOrmTestPostgres } from "alepha/orm";
@@ -15,6 +15,7 @@ import {
   NotificationDeviceController,
   NotificationDeviceService,
   NotificationInboxRecipientProvider,
+  NotificationInboxService,
   PushProvider,
   PushTokenInvalidError,
 } from "../index.ts";
@@ -58,6 +59,22 @@ class PushTemplates {
       body: () => "Votre partie commence dans 2h",
       href: (v) => `/c/${v.slug}/agenda`,
       data: (v) => ({ clubSlug: v.slug }),
+    },
+  });
+  readonly inbox = $inject(NotificationInboxService);
+  readonly filed = $notification({
+    name: "filed",
+    category: "booking-reminders",
+    schema: z.object({ scope: z.text() }),
+    inbox: { title: "Filed", href: "/", scope: (v) => v.scope },
+  });
+  readonly counted = $notification({
+    name: "counted",
+    category: "booking-reminders",
+    schema: z.object({}),
+    push: {
+      title: "Counted",
+      badge: (_, { userId }) => this.inbox.countUnread(userId),
     },
   });
 }
@@ -129,6 +146,36 @@ describe("NotificationPushChannel & NotificationDeviceController", () => {
       { user: otherToken },
     );
     expect(await service.listForUser(OTHER_ID)).toHaveLength(0);
+
+    await alepha.stop();
+  });
+
+  it("gives a badge its recipient, so it can be their unread count", async () => {
+    const alepha = await createApp();
+    const templates = alepha.inject(PushTemplates);
+    const push = alepha.inject(MemoryPushProvider);
+    await alepha
+      .inject(NotificationDeviceService)
+      .register(PLAYER_ID, { token: "phone", platform: "ios" });
+    for (const scope of ["a", "b"]) {
+      await templates.filed.push({
+        contact: PLAYER_EMAIL,
+        variables: { scope },
+        inline: true,
+      });
+    }
+    await templates.counted.push({
+      contact: PLAYER_EMAIL,
+      variables: {},
+      inline: true,
+    });
+    expect(push.records.map((it) => it.badge)).toEqual([2]);
+    const { inbox } = templates;
+    expect(await inbox.countUnread(PLAYER_ID, { scope: "a" })).toBe(1);
+    expect(
+      await inbox.countUnread(PLAYER_ID, { before: "2020-01-01T00:00:00Z" }),
+    ).toBe(0);
+    expect(await inbox.countUnread(OTHER_ID)).toBe(0);
 
     await alepha.stop();
   });

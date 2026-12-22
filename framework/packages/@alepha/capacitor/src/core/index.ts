@@ -6,6 +6,7 @@ import { WebSocketChannelConnection } from "alepha/websocket";
 
 import { AppStateProvider } from "./providers/AppStateProvider.ts";
 import { BackButtonProvider } from "./providers/BackButtonProvider.ts";
+import { BadgeProvider } from "./providers/BadgeProvider.ts";
 import { CapacitorConfigProvider } from "./providers/CapacitorConfigProvider.ts";
 import { ContentInspector } from "./providers/ContentInspector.ts";
 import { DeepLinkProvider } from "./providers/DeepLinkProvider.ts";
@@ -14,6 +15,7 @@ import { HapticsProvider } from "./providers/HapticsProvider.ts";
 import { NativeAppStateProvider } from "./providers/NativeAppStateProvider.ts";
 import { NativeAuthTransport } from "./providers/NativeAuthTransport.ts";
 import { NativeBackButtonProvider } from "./providers/NativeBackButtonProvider.ts";
+import { NativeBadgeProvider } from "./providers/NativeBadgeProvider.ts";
 import { NativeDeepLinkProvider } from "./providers/NativeDeepLinkProvider.ts";
 import { NativeDeviceProvider } from "./providers/NativeDeviceProvider.ts";
 import { NativeHapticsProvider } from "./providers/NativeHapticsProvider.ts";
@@ -44,6 +46,7 @@ export * from "./interfaces/PushNotification.ts";
 export * from "./interfaces/WebContent.ts";
 export * from "./providers/AppStateProvider.ts";
 export * from "./providers/BackButtonProvider.ts";
+export * from "./providers/BadgeProvider.ts";
 export * from "./providers/CapacitorConfigProvider.ts";
 export * from "./providers/ContentInspector.ts";
 export * from "./providers/DeepLinkProvider.ts";
@@ -51,6 +54,7 @@ export * from "./providers/DeviceProvider.ts";
 export * from "./providers/HapticsProvider.ts";
 export * from "./providers/MemoryAppStateProvider.ts";
 export * from "./providers/MemoryBackButtonProvider.ts";
+export * from "./providers/MemoryBadgeProvider.ts";
 export * from "./providers/MemoryCapacitorConfigProvider.ts";
 export * from "./providers/MemoryContentInspector.ts";
 export * from "./providers/MemoryDeepLinkProvider.ts";
@@ -66,6 +70,7 @@ export * from "./providers/MemoryWebContentProvider.ts";
 export * from "./providers/NativeAppStateProvider.ts";
 export * from "./providers/NativeAuthTransport.ts";
 export * from "./providers/NativeBackButtonProvider.ts";
+export * from "./providers/NativeBadgeProvider.ts";
 export * from "./providers/NativeDeepLinkProvider.ts";
 export * from "./providers/NativeDeviceProvider.ts";
 export * from "./providers/NativeHapticsProvider.ts";
@@ -181,7 +186,9 @@ declare module "alepha" {
  *   session for `useFileSource`, and a link to one opens the share sheet
  *   ({@link ShareProvider});
  * - {@link PushNotificationsProvider}: permission, token and taps of push
- *   notifications, once the app installs `@capacitor-firebase/messaging`.
+ *   notifications, once the app installs `@capacitor-firebase/messaging`;
+ * - {@link BadgeProvider}: the number on the app's icon on iOS, once the app
+ *   installs `@capawesome/capacitor-badge`.
  *
  * Each has a `Memory*` implementation for specs: substitute it before this
  * module is registered.
@@ -218,6 +225,7 @@ export const AlephaCapacitor = $module({
         provide: PushNotificationsProvider,
         use: NativePushNotificationsProvider,
       });
+      alepha.with({ provide: BadgeProvider, use: NativeBadgeProvider });
       alepha.with(NativeChrome);
       alepha.with({
         provide: SystemBrowserProvider,
@@ -255,5 +263,6 @@ export const AlephaCapacitor = $module({
     SplashScreenProvider,
     BackButtonProvider,
     PushNotificationsProvider,
+    BadgeProvider,
   ],
 });

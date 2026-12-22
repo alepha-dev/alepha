@@ -383,6 +383,42 @@ describe("Subscriptions", () => {
     expect(received?.href).toMatch(/^\/.+feedback/);
   });
 
+  it("puts the unread count on the app's icon, this message included whichever is sent first (#Q6157)", async ({
+    expect,
+  }) => {
+    const push = alepha.inject(MemoryPushProvider);
+    const jobs = alepha.inject(JobProvider);
+    await alepha
+      .inject(NotificationDeviceService)
+      .register(member.id, { token: "phone", platform: "ios" });
+    await subscribe(member, {
+      event: "feedback.created",
+      channels: ["inapp", "push"],
+    });
+    const send = async (first: "inbox" | "push") => {
+      await submit();
+      const pending = (jobName: string) =>
+        rows.jobs.findMany({ where: { jobName, status: "pending" } });
+      for (const job of await pending(ProjectEventDelivery.JOB))
+        await jobs.processExecution(job.jobName, job.id);
+      const sends = (await pending("system.notifications.send")).sort(
+        (a, b) =>
+          Number((b.payload as any).type === first) -
+          Number((a.payload as any).type === first),
+      );
+      expect(sends.map((it) => (it.payload as any).type)[0]).toBe(first);
+      for (const job of sends) await jobs.processExecution(job.jobName, job.id);
+      return push.records.at(-1)?.badge;
+    };
+    expect(await send("inbox")).toBe(1);
+    expect(await send("push")).toBe(2);
+    const [read] = await inboxOf(member.id);
+    await rows.inbox.updateById(read!.id, {
+      readAt: new Date().toISOString(),
+    });
+    expect(await send("push")).toBe(2);
+  });
+
   it("tells the phone app whether a member asked for push anywhere (#Q5949)", async ({
     expect,
   }) => {

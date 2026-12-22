@@ -41,6 +41,11 @@ else there, or to stop these, choose **Push** on a subscription, as
 described in [Notifications](/lore/docs/project-notifications). A tap on a
 notification opens what it is about.
 
+On an iPhone or an iPad, the app's icon shows how many notifications you have
+not read, in every project. The number follows what you read in the app; after
+reading on another device, it is right again at the next notification or once
+you open the app. Android shows a dot instead.
+
 ## Build it yourself
 
 The app lives in Lore's repository, in `lore/apps/lore`: `ios` and `android`

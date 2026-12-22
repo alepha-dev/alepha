@@ -2,6 +2,7 @@ import {
   InboxFeedNotifications,
   LoreEmail,
   LoreInboxNotifications,
+  PushUnreadCount,
 } from "@lore/core/api";
 import { projectEventNotificationSchema } from "@lore/core/schemas";
 import { $inject } from "alepha";
@@ -27,6 +28,7 @@ export class JobPingNotifications {
 
   public readonly lang = $inject(LoreInboxNotifications).lang;
   protected readonly emails = $inject(LoreEmail);
+  protected readonly unread = $inject(PushUnreadCount);
   protected readonly feed = $inject(InboxFeedNotifications);
 
   constructor() {
@@ -56,6 +58,7 @@ export class JobPingNotifications {
       title: (it) => `${it.projectTitle}: ${it.title}`,
       body: (it) => it.text,
       href: (it) => it.href,
+      badge: (it, { userId }) => this.unread.of(userId, it.inboxAt),
     },
   });
 

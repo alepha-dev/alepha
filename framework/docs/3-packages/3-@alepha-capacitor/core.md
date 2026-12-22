@@ -40,7 +40,9 @@ the same app code runs on both, and app code never imports `@capacitor/*`.
   session for `useFileSource`, and a link to one opens the share sheet
   (`ShareProvider`);
 - `PushNotificationsProvider`: permission, token and taps of push
-  notifications, once the app installs `@capacitor-firebase/messaging`.
+  notifications, once the app installs `@capacitor-firebase/messaging`;
+- `BadgeProvider`: the number on the app's icon on iOS, once the app
+  installs `@capawesome/capacitor-badge`.
 
 Each has a `Memory*` implementation for specs: substitute it before this
 module is registered.
@@ -58,6 +60,7 @@ The shell and its native projects are made by `@alepha/capacitor/cli`.
 
 - [`AppStateProvider`](/docs/reference-providers-appstateprovider) - Whether the app is in the foreground, and the event when that changes.
 - [`BackButtonProvider`](/docs/reference-providers-backbuttonprovider) - The Android back button, as a chain rather than a registry of overlays.
+- [`BadgeProvider`](/docs/reference-providers-badgeprovider) - The number on the app's icon.
 - [`CapacitorConfigProvider`](/docs/reference-providers-capacitorconfigprovider) - The public configuration of a native shell, as its build baked it.
 - [`ContentInspector`](/docs/reference-providers-contentinspector) - Answers which web layer is running, for `WebContentProvider`.
 - [`DeepLinkProvider`](/docs/reference-providers-deeplinkprovider) - Custom-scheme deep links: `<scheme>://app/<path>?query#hash` opens that
@@ -65,6 +68,7 @@ The shell and its native projects are made by `@alepha/capacitor/cli`.
 - [`HapticsProvider`](/docs/reference-providers-hapticsprovider) - Touch feedback. A no-op on the web, where there is nothing to vibrate
 - [`MemoryAppStateProvider`](/docs/reference-providers-memoryappstateprovider) - An app state a spec moves by hand.
 - [`MemoryBackButtonProvider`](/docs/reference-providers-memorybackbuttonprovider) - Records the exits a spec's presses caused, instead of closing anything.
+- [`MemoryBadgeProvider`](/docs/reference-providers-memorybadgeprovider) - Keeps the icon's number in memory, for specs.
 - [`MemoryCapacitorConfigProvider`](/docs/reference-providers-memorycapacitorconfigprovider) - A shell configuration set by hand, for specs. `undefined` is a web build.
 - [`MemoryContentInspector`](/docs/reference-providers-memorycontentinspector) - An inspector answering whatever a spec sets, `ota` included, for specs
 - [`MemoryDeepLinkProvider`](/docs/reference-providers-memorydeeplinkprovider) - Deep links a spec plays: a launch URL, and links opened later.
@@ -80,6 +84,7 @@ The shell and its native projects are made by `@alepha/capacitor/cli`.
 - [`NativeAppStateProvider`](/docs/reference-providers-nativeappstateprovider) - Foreground and background from `@capacitor/app`, which a WebView's own
 - [`NativeAuthTransport`](/docs/reference-providers-nativeauthtransport) - `ReactAuth`'s transport inside a native shell: password sign-in against
 - [`NativeBackButtonProvider`](/docs/reference-providers-nativebackbuttonprovider) - The hardware back button from `@capacitor/app` (Android; iOS has none).
+- [`NativeBadgeProvider`](/docs/reference-providers-nativebadgeprovider) - The icon's number over `@capawesome/capacitor-badge`, on iOS only: Android
 - [`NativeDeepLinkProvider`](/docs/reference-providers-nativedeeplinkprovider) - Deep links from `@capacitor/app`: the launch URL and `appUrlOpen`.
 - [`NativeDeviceProvider`](/docs/reference-providers-nativedeviceprovider) - Device information from `@capacitor/device`.
 - [`NativeHapticsProvider`](/docs/reference-providers-nativehapticsprovider) - Haptics through `@capacitor/haptics`, loaded on first use so a web build

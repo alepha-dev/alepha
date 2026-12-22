@@ -411,6 +411,23 @@ unsubscribe function. The same events are hooks:
 `notification` is `{ id?, title?, body?, data, href? }`. In specs, substitute
 `MemoryPushNotificationsProvider`.
 
+### The number on the icon
+
+On iOS a push can carry a number for the app's icon (`badge` in the template's `push` block), and the
+app keeps it right while it is open with `BadgeProvider`, once
+[`@capawesome/capacitor-badge`](https://github.com/capawesome-team/capacitor-plugins/tree/main/packages/badge)
+is installed:
+
+```bash
+npm install @capawesome/capacitor-badge
+```
+
+`badge.set(3)` puts the number, `badge.set(0)` takes it away. It never asks for a permission: the one
+for notifications covers it, and without it nothing is shown. Set `Badge: { persist: false }` in the
+`plugins` of the Capacitor configuration, or a launch puts back the app's own last number over the one
+a push brought since. On Android, `isAvailable()` is `false`: launchers show a dot of their own. In
+specs, substitute `MemoryBadgeProvider`.
+
 The server's half (the `push` block of a template, the device registry and the Firebase credentials)
 is [the push channel](/docs/guides-features-notifications#14-the-push-channel).
 

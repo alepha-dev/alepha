@@ -118,7 +118,12 @@ export default defineConfig({
       },
       config: {
         backgroundColor: "#0a0e16",
-        plugins: { SplashScreen: { backgroundColor: "#0a0e16" } },
+        plugins: {
+          SplashScreen: { backgroundColor: "#0a0e16" },
+          // Otherwise a launch puts back the last number the app itself set,
+          // over the one a push brought since.
+          Badge: { persist: false },
+        },
       },
       push: {},
     }),

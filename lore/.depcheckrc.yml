@@ -39,6 +39,7 @@ ignores:
   # the plugins, so no JavaScript of the app imports them by name.
   - "@aparajita/capacitor-secure-storage"
   - "@capacitor-firebase/messaging"
+  - "@capawesome/capacitor-badge"
   - "@capacitor/android"
   - "@capacitor/app"
   - "@capacitor/browser"

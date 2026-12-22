@@ -81,6 +81,7 @@ import { InvitationNotifications } from "./notifications/InvitationNotifications
 import { LoreInboxNotifications } from "./notifications/LoreInboxNotifications.ts";
 import { NotificationHtmlEscaper } from "./notifications/NotificationHtmlEscaper.ts";
 import { ProjectEventNotifications } from "./notifications/ProjectEventNotifications.ts";
+import { PushUnreadCount } from "./notifications/PushUnreadCount.ts";
 import { AppSecurityProvider } from "./providers/AppSecurityProvider.ts";
 import { LoreEmailShellProvider } from "./providers/LoreEmailShellProvider.ts";
 import { LoreFileAccessProvider } from "./providers/LoreFileAccessProvider.ts";
@@ -378,6 +379,7 @@ export const LoreCoreApi = $module({
     ProjectEventDelivery,
     ProjectEventDeliveryJobs,
     ProjectEventNotifications,
+    PushUnreadCount,
     ProjectRecipients,
     // The alert thresholds (#Q3894), core's since #E162: Build checks
     // coverage, Ship open errors.
@@ -1201,6 +1203,7 @@ export { ProjectEventDeliveryJobs } from "./jobs/ProjectEventDeliveryJobs.ts";
 export { InboxFeedNotifications } from "./notifications/InboxFeedNotifications.ts";
 export { ProjectEventDelivery } from "./services/ProjectEventDelivery.ts";
 export { ProjectEventNotifications } from "./notifications/ProjectEventNotifications.ts";
+export { PushUnreadCount } from "./notifications/PushUnreadCount.ts";
 export { ProjectRecipients } from "./services/ProjectRecipients.ts";
 export {
   type BuiltTag,

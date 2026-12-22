@@ -5,6 +5,7 @@ import { projectEventNotificationSchema } from "../schemas/projectEventNotificat
 import { LoreEmail } from "./email/LoreEmail.ts";
 import { ProjectEventEmail } from "./email/ProjectEventEmail.tsx";
 import { LoreInboxNotifications } from "./LoreInboxNotifications.ts";
+import { PushUnreadCount } from "./PushUnreadCount.ts";
 
 /**
  * What a subscribed member receives when a project event happens (#Q3890):
@@ -16,6 +17,7 @@ import { LoreInboxNotifications } from "./LoreInboxNotifications.ts";
 export class ProjectEventNotifications {
   public readonly lang = $inject(LoreInboxNotifications).lang;
   protected readonly emails = $inject(LoreEmail);
+  protected readonly unread = $inject(PushUnreadCount);
 
   public readonly inbox = $notification({
     name: "lore:project-event:inbox",
@@ -65,6 +67,7 @@ export class ProjectEventNotifications {
       title: (it) => `${it.projectTitle}: ${it.title}`,
       body: (it) => it.text,
       href: (it) => it.href,
+      badge: (it, { userId }) => this.unread.of(userId, it.inboxAt),
     },
   });
 

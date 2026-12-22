@@ -81,7 +81,7 @@ export class NotificationInboxController {
       response: notificationInboxCountSchema,
     },
     handler: async ({ query, user }) => ({
-      unread: await this.countUnread(user.id, query.scope),
+      unread: await this.inbox.countUnread(user.id, { scope: query.scope }),
     }),
   });
 
@@ -238,18 +238,10 @@ export class NotificationInboxController {
 
     return {
       items: page.map((row) => this.toResource(row)),
-      unreadCount: await this.countUnread(userId, query.scope),
+      unreadCount: await this.inbox.countUnread(userId, { scope: query.scope }),
       nextCursor:
         rows.length > limit && last ? this.encodeCursor(last) : undefined,
     };
-  }
-
-  protected async countUnread(userId: string, scope?: string): Promise<number> {
-    return await this.repo.count({
-      userId: { eq: userId },
-      readAt: { isNull: true },
-      ...(scope !== undefined ? { scope: { eq: scope } } : {}),
-    });
   }
 
   /**

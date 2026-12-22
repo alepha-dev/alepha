@@ -43,6 +43,24 @@ export class NotificationInboxService {
   }
 
   /**
+   * How many messages an account has not read, optionally within one scope,
+   * or filed before a moment.
+   */
+  public async countUnread(
+    userId: string,
+    options: { scope?: string; before?: string } = {},
+  ): Promise<number> {
+    return await this.repo.count({
+      userId: { eq: userId },
+      readAt: { isNull: true },
+      ...(options.scope !== undefined ? { scope: { eq: options.scope } } : {}),
+      ...(options.before !== undefined
+        ? { createdAt: { lt: options.before } }
+        : {}),
+    });
+  }
+
+  /**
    * Delete **read** messages older than the cutoff, in one bounded batch.
    *
    * ⚠️ Read only. An unread message is the whole point of the feature: it

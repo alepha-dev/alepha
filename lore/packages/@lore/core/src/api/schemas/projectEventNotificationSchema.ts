@@ -30,6 +30,12 @@ export const projectEventNotificationSchema = z.object({
    * (`?mine=1`, #Q5404, #Q5405). Optional for queued-job compatibility.
    */
   manageUrl: z.string().optional(),
+  /**
+   * On a push whose message goes to the inbox too, when the event happened:
+   * the two are sent apart, so the count on the app's icon adds this one
+   * itself when the inbox does not hold it yet (#Q6157).
+   */
+  inboxAt: z.string().optional(),
 });
 
 export type ProjectEventNotification = Infer<

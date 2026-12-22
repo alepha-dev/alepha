@@ -103,7 +103,7 @@ export class NotificationPushChannel extends NotificationChannel<
     const badge =
       push.badge !== undefined
         ? typeof push.badge === "function"
-          ? await push.badge(variables)
+          ? await push.badge(variables, { userId: user.userId })
           : push.badge
         : undefined;
 

@@ -6,6 +6,7 @@ import { ReactBootHealth } from "alepha/react/router";
 
 import { PhoneTouch } from "../web/phone/PhoneTouch.ts";
 import { LoreNativeChrome } from "./LoreNativeChrome.ts";
+import { NativeBadge } from "./NativeBadge.ts";
 import { NativeI18n } from "./NativeI18n.ts";
 import { NativeKeyboard } from "./NativeKeyboard.ts";
 import NativeOffline from "./NativeOffline.tsx";
@@ -40,5 +41,6 @@ export const LoreNative = $module({
     alepha.inject(NativeKeyboard);
     alepha.inject(NativeShell);
     alepha.inject(NativePush);
+    alepha.inject(NativeBadge);
   },
 });

@@ -13,6 +13,9 @@ const config: CapacitorConfig = {
       launchShowDuration: 8000,
       backgroundColor: "#0a0e16",
     },
+    Badge: {
+      persist: false,
+    },
   },
 };
 

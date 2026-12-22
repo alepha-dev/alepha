@@ -157,9 +157,16 @@ declare module "alepha/api/notifications" {
             variables: V,
           ) => Record<string, string> | Promise<Record<string, string>>);
       /**
-       * Optional iOS badge count.
+       * The number on the app's icon, iOS only: the whole count, not a step.
+       * `userId` is who receives it, for a count of their unread messages
+       * (`NotificationInboxService.countUnread`).
        */
-      badge?: number | ((variables: V) => number | Promise<number>);
+      badge?:
+        | number
+        | ((
+            variables: V,
+            recipient: { userId: string },
+          ) => number | Promise<number>);
       /**
        * Optional sound name (defaults to `"default"`).
        */

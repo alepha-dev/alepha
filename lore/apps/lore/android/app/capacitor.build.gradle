@@ -18,6 +18,7 @@ dependencies {
     implementation project(':capacitor-haptics')
     implementation project(':capacitor-share')
     implementation project(':capacitor-splash-screen')
+    implementation project(':capawesome-capacitor-badge')
 
 }
 

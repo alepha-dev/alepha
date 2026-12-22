@@ -956,6 +956,10 @@ class Templates {
 | `sound` | the name of the sound, `"default"` by default. Always a literal string |
 
 Every option but `sound` takes a value or a function of the variables.
+`badge` replaces the icon's number, so it is a whole count, and its function also
+gets who receives the push: `badge: (_, { userId }) => inbox.countUnread(userId)`,
+with `NotificationInboxService` as `inbox`. An `inbox` block of the same template is
+a job of its own, which may run after the push: count that message yourself.
 
 ### The device registry
 

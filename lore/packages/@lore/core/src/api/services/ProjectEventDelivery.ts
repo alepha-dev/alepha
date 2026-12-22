@@ -306,7 +306,7 @@ export class ProjectEventDelivery {
         if (!contact) continue;
         if (
           await step(`deliver.${row.id}.${channel}`, () =>
-            this.send(channel, contact, project, event),
+            this.send(channel, contact, project, event, row.channels),
           )
         )
           sent++;
@@ -484,6 +484,7 @@ export class ProjectEventDelivery {
     contact: string,
     project: { id: number; slug?: string | null; title: string },
     event: ProjectEvent,
+    channels: SubscriptionChannel[],
   ): Promise<boolean> {
     const lang = this.notifications.lang;
     const variables = await this.variables(project, event);
@@ -492,7 +493,13 @@ export class ProjectEventDelivery {
         await this.notifications.email.push({ contact, lang, variables });
         break;
       case "push":
-        await this.notifications.push.push({ contact, lang, variables });
+        await this.notifications.push.push({
+          contact,
+          lang,
+          variables: channels.includes("inapp")
+            ? { ...variables, inboxAt: event.occurredAt }
+            : variables,
+        });
         break;
       default:
         await this.notifications.inbox.push({ contact, lang, variables });
