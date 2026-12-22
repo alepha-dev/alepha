@@ -198,6 +198,23 @@ Branch checks, `lore/land` and child runs get neither: a pipeline step there
 that needs Lore's API uses an encrypted CI secret. A `LORE_API_KEY` or
 `LORE_GIT_TOKEN` secret a job declares replaces the one Lore provides.
 
+## The checkout
+
+Each job checks the commit out in a folder of its own, named after the
+project's repository: `acme` for the project `acme`. The name is the one the
+repository was created with, and renaming the project does not change it. A tool
+that reads the folder's name gets the same one at every run. `alepha build`
+does, for an app at the root of the repository: it is the app's name, which
+prefixes the session cookie, the cache keys and stored files when nothing else
+names the app (see
+[Deploying](/lore/docs/ship-deploying#three-you-do-not-have-to-set)).
+
+⚠️ A project moving its builds to Lore has to keep the name it had. An app
+built until now in a folder `web` becomes `acme` when the project is `acme`:
+users are signed out, and the app looks for its files under another prefix. When
+the two differ and no `APP_NAME` is set where the app runs, set
+`meta: { name: "web" }` in `alepha.config.ts` before the first build.
+
 ## Caches and Docker services
 
 - **Caches**: relative workspace paths listed in `cache` are kept on the Bay

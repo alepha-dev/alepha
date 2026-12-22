@@ -161,6 +161,23 @@ export class GitCli {
     return name.startsWith("ci-");
   }
 
+  /**
+   * The folder a clone of `repository` makes: the last segment of its URL,
+   * without `.git`. `undefined` when it leaves no name a folder can have.
+   */
+  public static repositoryName(repository: string): string | undefined {
+    const last = repository
+      .replace(/[?#].*$/, "")
+      .split(/[/:]/)
+      .findLast(Boolean);
+    return (
+      last
+        ?.replace(/\.git$/, "")
+        .replace(/[^A-Za-z0-9._-]+/g, "-")
+        .replace(/^[.-]+/, "") || undefined
+    );
+  }
+
   public static isChatWorkspace(name: string): boolean {
     return name.startsWith("chat-");
   }

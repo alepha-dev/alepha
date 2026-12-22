@@ -97,6 +97,20 @@ export class WorkspaceCleaner {
     return removed;
   }
 
+  /**
+   * Whether a workspace is a git worktree. A CI job's is one folder down,
+   * named after the repository (#Q6059).
+   */
+  protected isWorktree(path: string, name: string): boolean {
+    if (GitCli.isFile(join(path, ".git"))) return true;
+    return (
+      GitCli.isCiWorkspace(name) &&
+      GitCli.listDir(path).some((entry) =>
+        GitCli.isFile(join(path, entry, ".git")),
+      )
+    );
+  }
+
   /** Every workspace, mirror and read tree under the jobs base. */
   public list(user: JobsUser): JobWorkspace[] {
     const base = this.runner.base(user);
@@ -122,7 +136,7 @@ export class WorkspaceCleaner {
         if (!GitCli.isDir(path)) continue;
         let kind: JobWorkspace["kind"] =
           name === GitCli.MIRROR ? "mirror" : "workspace";
-        if (kind === "workspace" && GitCli.isFile(join(path, ".git"))) {
+        if (kind === "workspace" && this.isWorktree(path, name)) {
           kind = this.locks.held(GitCli.workspaceKey(project, name))
             ? "worktree"
             : "kept";
@@ -303,20 +317,16 @@ export class WorkspaceCleaner {
         );
         if (!release) continue;
         try {
+          await this.runner
+            .asJobsUser(ctx.user, "chmod", "-R", "--", "u+w", dir)
+            .catch(() => {});
+          await this.runner
+            .asJobsUser(ctx.user, "rm", "-rf", "--", dir)
+            .catch(() => {});
+          // The worktree is a folder inside: git forgets it once it is gone.
           if (hasMirror) {
             await this.gitCli
-              .git(ctx, mirror, "worktree", "remove", "--force", dir)
-              .catch(() => {});
-            await this.gitCli
               .git(ctx, mirror, "worktree", "prune")
-              .catch(() => {});
-          }
-          if (GitCli.pathExists(dir)) {
-            await this.runner
-              .asJobsUser(ctx.user, "chmod", "-R", "--", "u+w", dir)
-              .catch(() => {});
-            await this.runner
-              .asJobsUser(ctx.user, "rm", "-rf", "--", dir)
               .catch(() => {});
           }
           if (!GitCli.pathExists(dir)) {

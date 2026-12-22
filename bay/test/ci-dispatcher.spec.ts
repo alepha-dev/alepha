@@ -11,7 +11,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { Alepha } from "alepha";
 import { AlephaServerLinksClient } from "alepha/server/links";
@@ -57,11 +57,15 @@ function ciSpec(overrides: Record<string, unknown> = {}) {
   };
 }
 
-async function createLocalGitRepo(base: string): Promise<{
+async function createLocalGitRepo(
+  base: string,
+  files: Record<string, string> = { "hello.txt": "hello world\n" },
+  name = "origin",
+): Promise<{
   origin: string;
   sha: string;
 }> {
-  const origin = join(base, "origin.git");
+  const origin = join(base, `${name}.git`);
   const work = join(base, "work");
   await mkdir(origin, { recursive: true });
   await mkdir(work, { recursive: true });
@@ -81,7 +85,10 @@ async function createLocalGitRepo(base: string): Promise<{
       stdio: "pipe",
     },
   );
-  await writeFile(join(work, "hello.txt"), "hello world\n");
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(dirname(join(work, path)), { recursive: true });
+    await writeFile(join(work, path), content);
+  }
   execFileSync("git", ["-C", work, "add", "."], { stdio: "pipe" });
   execFileSync("git", ["-C", work, "commit", "-m", "initial"], {
     stdio: "pipe",
@@ -389,6 +396,88 @@ describe("CiDispatcher execution, caches, redaction, and services (#Q5505)", () 
       }
     } finally {
       await rm(base, { recursive: true, force: true });
+    }
+  });
+
+  it("builds an app under the repository's name, the same at every run (#Q6059)", async () => {
+    const base = realpathSync(await mkdtemp(join(tmpdir(), "bay-ci-name-")));
+    try {
+      const { origin, sha } = await createLocalGitRepo(
+        base,
+        {
+          "package.json": JSON.stringify({ private: true, type: "module" }),
+          "src/main.server.ts": `import { Alepha } from "alepha";
+console.log("bundle=" + Alepha.create().name);
+`,
+        },
+        // The project was renamed since: its URL changed, its repository's
+        // name did not.
+        "renamed",
+      );
+      const { alepha, runner } = await bootBay(base);
+      try {
+        const modules = join(import.meta.dir, "../../node_modules");
+        const manifest = `node -p '"manifest=" + JSON.parse(require("fs").readFileSync("dist/manifest.json")).project'`;
+        const user = await runner.jobsUser();
+        for (const id of ["job-name-1", "job-name-2"]) {
+          const log = new JobLog(id, join(base, id));
+          const outcome = await alepha.inject(CiDispatcher).run({
+            id,
+            spec: parseJobSpec(
+              ciSpec({
+                repoSlug: "my-app",
+                source: { mode: "read", repository: origin, ref: sha },
+                steps: [
+                  {
+                    name: "Build",
+                    run: `ln -s "${modules}" node_modules
+node_modules/.bin/alepha build --runtime node
+${manifest}
+node dist/index.node.js`,
+                  },
+                ],
+              }),
+              LORE,
+              { allowLocalRepositories: true },
+            ) as CiJobSpec,
+            log,
+            input: new JobInput(),
+            signal: new AbortController().signal,
+            dataDir: join(base, "data"),
+            onPrepared: () => {
+              // A running job's checkout is a worktree, one folder down.
+              const listed = alepha.inject(Workspaces).list(user);
+              expect(listed.find((it) => it.name === `ci-${id}`)?.kind).toBe(
+                "worktree",
+              );
+            },
+          });
+          const out = await readFile(log.path("stdout"), "utf8");
+          expect(out).toContain("manifest=my-app\n");
+          expect(out).toContain("bundle=my-app\n");
+          expect(outcome.exitCode).toBe(0);
+          expect(existsSync(join(base, "jobs", "acme", `ci-${id}`))).toBe(
+            false,
+          );
+        }
+      } finally {
+        await alepha.stop();
+      }
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("names the checkout as a clone of the repository does (#Q6059)", () => {
+    for (const [repository, name] of [
+      ["https://lore.example.app/git/acme/web.git", "web"],
+      ["https://github.com/acme/My.App", "My.App"],
+      ["https://gitlab.example.app/group/sub/api.git/", "api"],
+      ["git@github.com:api.git", "api"],
+      ["https://example.app/..", undefined],
+      ["https://example.app/.git", undefined],
+    ] as const) {
+      expect(GitCli.repositoryName(repository)).toBe(name);
     }
   });
 

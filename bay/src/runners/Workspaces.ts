@@ -206,7 +206,11 @@ export class Workspaces {
 
   /**
    * Prepare a writable ephemeral detached worktree for a CI job (#Q5505) at
-   * `<base>/<project>/ci-<jobId>`. Unconditionally removed in `release()`.
+   * `<base>/<project>/ci-<jobId>/<repository>`. `alepha build` names the app
+   * after the last folder (#Q6059), and a name holding the job's id would
+   * change at every run. `repoSlug` first: the repository's own name stays
+   * when its Lore project, and so its URL, is renamed. The whole `ci-<jobId>`
+   * is unconditionally removed in `release()`.
    */
   public async prepareCi(
     ctx: GitContext,
@@ -257,21 +261,30 @@ export class Workspaces {
         `a job runs in the workspace ${project}/${workspace}`,
       );
     }
-    const dir = join(this.runner.base(ctx.user), project, workspace);
+    const projectDir = join(this.runner.base(ctx.user), project);
+    const jobDir = join(projectDir, workspace);
+    const dir = join(
+      jobDir,
+      GitCli.repositoryName(spec.repoSlug ?? "") ??
+        GitCli.repositoryName(repository) ??
+        project,
+    );
+    const removeJobDir = async () => {
+      if (!GitCli.pathExists(jobDir)) return;
+      await this.runner
+        .asJobsUser(ctx.user, "chmod", "-R", "--", "u+w", jobDir)
+        .catch(() => {});
+      await this.runner
+        .asJobsUser(ctx.user, "rm", "-rf", "--", jobDir)
+        .catch(() => {});
+    };
     try {
       const unlock = await this.locks.mutex(
         GitCli.mirrorKey(mirrorKey),
         ctx.signal,
       );
       try {
-        if (GitCli.pathExists(dir)) {
-          await this.runner
-            .asJobsUser(ctx.user, "chmod", "-R", "--", "u+w", dir)
-            .catch(() => {});
-          await this.runner
-            .asJobsUser(ctx.user, "rm", "-rf", "--", dir)
-            .catch(() => {});
-        }
+        await removeJobDir();
         await this.gitCli.git(ctx, mirror, "worktree", "prune").catch(() => "");
         await this.runner.asJobsUser(
           ctx.user,
@@ -280,7 +293,8 @@ export class Workspaces {
           "-m",
           "700",
           "--",
-          dirname(dir),
+          projectDir,
+          jobDir,
         );
         await this.gitCli.git(
           ctx,
@@ -315,14 +329,8 @@ export class Workspaces {
                   "--force",
                   dir,
                 )
-                .catch(async () => {
-                  await this.runner
-                    .asJobsUser(ctx.user, "chmod", "-R", "--", "u+w", dir)
-                    .catch(() => {});
-                  await this.runner
-                    .asJobsUser(ctx.user, "rm", "-rf", "--", dir)
-                    .catch(() => {});
-                });
+                .catch(() => "");
+              await removeJobDir();
               await this.gitCli
                 .git({ user: ctx.user }, mirror, "worktree", "prune")
                 .catch(() => "");
