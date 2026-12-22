@@ -65,6 +65,13 @@ export class MachineSocketController {
 
   socket = $websocket({
     channel: this.channel,
+    rules: {
+      "db.repeated-query": {
+        limit: 100,
+        reason:
+          "A message that ends a job cancels its children, one end at a time: each is a conditional write of its row, a log file, a key and an event of its own, so that one failing leaves the others ended. 3 reads of one shape per job at most, 33 jobs a message (#Q6091).",
+      },
+    },
     authorize: async ({ headers, ip }) => {
       const machine = await this.tokens.verify(
         this.tokens.bearer(headers.authorization),

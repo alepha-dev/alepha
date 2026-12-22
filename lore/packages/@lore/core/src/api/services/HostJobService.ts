@@ -999,16 +999,22 @@ export class HostJobService {
     if (!ending) {
       return await this.getRow(job.id);
     }
-    await this.logService.archive(job);
-    await this.port.revokeKey(job.id);
-    const ended = await this.getRow(job.id);
-    await this.alepha.events.emit("host:job:ended", {
-      job: this.summary(ended),
-      ...(outcome.totals ? { totals: outcome.totals } : {}),
-      ...(steps ? { steps } : {}),
-      ...(outcome.ciSteps ? { ciSteps: outcome.ciSteps } : {}),
-    });
-    await this.queueService.cancelChildren(job.id);
+    let ended: HostJob;
+    try {
+      await this.logService.archive(job);
+      await this.port.revokeKey(job.id);
+      ended = await this.getRow(job.id);
+      await this.alepha.events.emit("host:job:ended", {
+        job: this.summary(ended),
+        ...(outcome.totals ? { totals: outcome.totals } : {}),
+        ...(steps ? { steps } : {}),
+        ...(outcome.ciSteps ? { ciSteps: outcome.ciSteps } : {}),
+      });
+    } finally {
+      // Whatever failed above (#Q6091): the row is terminal, so nothing ends
+      // this job again, and nothing dispatches a child of an ended parent.
+      await this.queueService.cancelChildren(job.id);
+    }
     if (!job.machineId) return ended;
     if (HostJobService.laneOf(ended) === "write") {
       await this.alepha

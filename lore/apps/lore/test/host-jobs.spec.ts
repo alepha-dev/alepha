@@ -11,6 +11,7 @@ import {
   type HostLogJob,
   MachineCommandService,
   MachineCommandTransport,
+  MachineSocketController,
   MemberFeed,
   ProjectMachineController,
   ProjectSecurityService,
@@ -41,7 +42,12 @@ import {
 } from "@lore/core/testing/machines";
 import { LoreShipApi } from "@lore/ship/api";
 import { DeployTestEntities } from "@lore/ship/testing";
-import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
+import {
+  Alepha,
+  AlephaError,
+  RuntimeRulesProvider,
+  RuntimeViolationRecorder,
+} from "alepha";
 import { FileService } from "alepha/api/files";
 import { AlephaApiUsers } from "alepha/api/users";
 import { BackgroundTaskProvider } from "alepha/background";
@@ -2522,20 +2528,24 @@ describe("HostJobService", () => {
 
     // The parent's end cancels its children, all in the machine's one message.
     await w.alepha.context.run(() =>
-      rules.runUnit({ kind: "message", route: "/ws/machines" }, async () => {
-        await ack(w, { id: command.id, status: "done" });
-        await background.flush();
-      }),
+      rules.runUnit(
+        {
+          kind: "message",
+          route: "/ws/machines",
+          overrides: w.alepha.inject(MachineSocketController).socket.options
+            .rules,
+        },
+        async () => {
+          await ack(w, { id: command.id, status: "done" });
+          await background.flush();
+        },
+      ),
     );
 
     // The members are read once per project, whatever the jobs. What each
-    // job's own end reads and writes (its row, its log, its key) still
-    // repeats, one job at a time.
-    const repeated = violations
-      .of("db.repeated-query")
-      .map((it) => String(it.context.table));
-    expect(repeated).toContain("host_jobs");
-    expect(repeated).not.toContain("organization_members");
+    // job's own end reads and writes (its row, its log, its key) repeats, one
+    // job at a time: the socket's exception says why (#Q6091).
+    expect(violations.of("db.repeated-query")).toEqual([]);
 
     const changed = feed.frames.filter((it) => it.frame.kind === "job.changed");
     expect(changed).toHaveLength(13);
@@ -2564,6 +2574,45 @@ describe("HostJobService", () => {
       await background.flush();
     });
     expect(feed.frames.map((it) => it.userIds)).toEqual([[w.ownerId]]);
+  });
+
+  it("ends every other job of the message when one job's end fails, the parent's too (#Q6091)", async ({
+    expect,
+  }) => {
+    const parent = await start(w);
+    const command = await commandOf(w, parent.id);
+    const children: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const child = await w.repos.jobs.create({
+        projectId: w.projectId,
+        machineId: w.machineId,
+        kind: "ci",
+        status: "queued",
+        parentJobId: parent.id,
+        input: { timeoutSeconds: 120 },
+        queuedAt: w.alepha.inject(DateTimeProvider).nowISOString(),
+      });
+      children.push(child.id);
+    }
+    const ended: string[] = [];
+    w.alepha.events.on("host:job:ended", ({ job }) => {
+      ended.push(job.id);
+      if (job.id === parent.id || job.id === children[0]) {
+        throw new AlephaError("The end's listener failed");
+      }
+    });
+
+    await ack(w, { id: command.id, status: "done" }).catch(() => {});
+
+    expect(ended).toEqual([parent.id, ...children]);
+    const rows = await w.repos.jobs.findMany({
+      where: { parentJobId: { eq: parent.id } },
+    });
+    expect(rows.map((it) => it.status)).toEqual([
+      "cancelled",
+      "cancelled",
+      "cancelled",
+    ]);
   });
 
   it("reads a step a session card cut back whole from the job's log (#Q5878)", async ({

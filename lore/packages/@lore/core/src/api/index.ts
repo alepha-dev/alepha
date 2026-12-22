@@ -1281,6 +1281,7 @@ export { MachineGaugeSeries } from "./services/MachineGaugeSeries.ts";
 export { MachineService } from "./services/MachineService.ts";
 export { MachineConsoleService } from "./services/MachineConsoleService.ts";
 export { MachineUsageRegistry } from "./services/MachineUsageRegistry.ts";
+export { MachineSocketController } from "./controllers/MachineSocketController.ts";
 export {
   AdminMachineController,
   ProjectMachineController,
