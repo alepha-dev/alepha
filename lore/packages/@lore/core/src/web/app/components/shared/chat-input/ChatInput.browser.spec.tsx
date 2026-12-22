@@ -71,6 +71,18 @@ describe("ChatInput", () => {
     fireEvent.select(input);
   };
 
+  it("names the phone keyboard's key after what Enter does", async ({
+    expect,
+  }) => {
+    const { input } = await mount();
+    expect(input.getAttribute("enterkeyhint")).toBe("send");
+  });
+
+  it("keeps the return key where Enter breaks the line", async ({ expect }) => {
+    const { input } = await mount({ sendOnEnter: false });
+    expect(input.getAttribute("enterkeyhint")).toBe("enter");
+  });
+
   const options = (testId: string) =>
     [
       ...(screen.queryByTestId(testId)?.querySelectorAll("[role=option]") ??

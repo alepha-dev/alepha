@@ -93,6 +93,7 @@ export const AiChatComposer = (props: AiChatComposerProps) => {
           ref={field}
           aria-label={tr("ai.chat.message", { default: "Message" })}
           rows={1}
+          enterKeyHint="send"
           value={value}
           disabled={blocked}
           placeholder={
@@ -105,7 +106,7 @@ export const AiChatComposer = (props: AiChatComposerProps) => {
           }
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={onKeyDown}
-          className="placeholder:text-muted-foreground field-sizing-content max-h-40 min-h-7 flex-1 resize-none bg-transparent py-1 text-sm leading-relaxed outline-none disabled:cursor-not-allowed"
+          className="placeholder:text-muted-foreground field-sizing-content max-h-40 min-h-7 flex-1 resize-none bg-transparent py-1 text-base leading-relaxed outline-none disabled:cursor-not-allowed md:text-sm"
         />
         {props.busy ? (
           <Button

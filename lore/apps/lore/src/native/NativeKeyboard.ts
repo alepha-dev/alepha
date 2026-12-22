@@ -32,14 +32,20 @@ export class NativeKeyboard {
     if (!view) {
       return;
     }
+    let height = view.height;
     const fit = () => {
       document.documentElement.style.setProperty(
         "--native-height",
         `${view.height}px`,
       );
-      if (view.offsetTop > 0) {
+      const pushed = view.offsetTop > 0;
+      if (pushed) {
         window.scrollTo(0, 0);
       }
+      if (pushed || view.height < height) {
+        this.showField(view);
+      }
+      height = view.height;
     };
     view.addEventListener("resize", fit);
     view.addEventListener("scroll", fit);
@@ -48,6 +54,21 @@ export class NativeKeyboard {
       view.removeEventListener("scroll", fit);
     });
     fit();
+  }
+
+  /**
+   * Brings the field being typed in above the keyboard: held at the top, the
+   * WebView no longer does it for a field inside a page that scrolls.
+   */
+  protected showField(view: VisualViewport): void {
+    const field = document.activeElement;
+    if (!field?.matches("input, textarea, [contenteditable]")) {
+      return;
+    }
+    const { top, bottom } = field.getBoundingClientRect();
+    if (top < 0 || bottom > view.height) {
+      field.scrollIntoView({ block: "center" });
+    }
   }
 
   /**

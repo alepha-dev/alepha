@@ -39,6 +39,41 @@ describe("NativeKeyboard", () => {
     expect(height()).toBe("480px");
   });
 
+  it("brings the field the keyboard covers back in view, and only that one", async () => {
+    document.body.innerHTML = "<textarea></textarea>";
+    const field = document.querySelector("textarea")!;
+    const shown = vi.fn();
+    field.scrollIntoView = shown;
+    let bottom = 700;
+    field.getBoundingClientRect = () =>
+      ({ top: bottom - 100, bottom }) as DOMRect;
+    const view = Object.assign(new EventTarget(), {
+      height: 800,
+      offsetTop: 0,
+    });
+    vi.stubGlobal("visualViewport", view);
+    await start();
+    const resize = (height: number) => {
+      view.height = height;
+      view.dispatchEvent(new Event("resize"));
+    };
+
+    // Nobody is typing.
+    resize(480);
+    expect(shown).not.toHaveBeenCalled();
+
+    resize(800);
+    field.focus();
+    resize(480);
+    expect(shown).toHaveBeenCalledTimes(1);
+
+    // The keyboard leaves, then comes back over a field it does not cover.
+    resize(800);
+    bottom = 400;
+    resize(480);
+    expect(shown).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the focus in the field when its form's Send is pressed, and only there", async () => {
     document.body.innerHTML =
       '<form><textarea></textarea><button id="send">Send</button></form><button id="other">Other</button>';

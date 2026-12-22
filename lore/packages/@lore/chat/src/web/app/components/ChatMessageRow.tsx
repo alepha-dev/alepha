@@ -397,7 +397,8 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={onKeyDown}
-              className="min-h-9 resize-none text-sm"
+              enterKeyHint="done"
+              className="min-h-9 resize-none"
             />
             <div className="flex gap-2">
               <Button size="sm" onClick={() => void save()} loading={saving}>

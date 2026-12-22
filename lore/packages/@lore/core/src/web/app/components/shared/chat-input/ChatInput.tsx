@@ -724,6 +724,7 @@ const ChatInput = (props: ChatInputProps) => {
           autoFocus={props.autoFocus}
           disabled={props.disabled}
           rows={1}
+          enterKeyHint={props.sendOnEnter === false ? "enter" : "send"}
           value={value}
           onChange={(event) => {
             props.onValueChange(event.target.value);
