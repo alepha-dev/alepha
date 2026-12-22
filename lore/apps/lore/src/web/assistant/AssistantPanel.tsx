@@ -24,6 +24,7 @@ import {
   DiscussionAttachments,
   InlineTypedReferences,
   LoreLens,
+  MemberFeedHub,
   sidePanelAtom,
 } from "@lore/core/web";
 import {
@@ -265,6 +266,7 @@ const AssistantPanel = () => {
         (open || onAgentsRoute) &&
         (projectId ?? 0) > 0 &&
         !waitingForUrlConversation,
+      staleTime: [2, "seconds"],
       handler: () =>
         assistantApi.getAssistantSession({
           params: { projectId: projectId! },
@@ -284,9 +286,37 @@ const AssistantPanel = () => {
       projectId,
       chat.conversationId,
       effectiveAgentId,
-      chat.answering,
     ],
   );
+  // What is asked again is dropped first: the conversation keeps the session
+  // it last read until the new one is there.
+  const readSession = useRef<{
+    conversationId?: string;
+    data?: typeof sessionQuery.data;
+  }>({});
+  if (sessionQuery.data) {
+    readSession.current = {
+      conversationId: chat.conversationId,
+      data: sessionQuery.data,
+    };
+  }
+  const session =
+    sessionQuery.data ??
+    (chat.conversationId &&
+    readSession.current.conversationId === chat.conversationId
+      ? readSession.current.data
+      : undefined);
+  // A turn that starts or ends moves the session, a turn sent from another
+  // tab included. Through `refresh`, as the chat and `job.changed` ask for
+  // the same read at that moment (#Q5924).
+  const memberFeed = useInject(MemberFeedHub);
+  const wasAnsweringRef = useRef(chat.answering);
+  useEffect(() => {
+    if (wasAnsweringRef.current === chat.answering) return;
+    wasAnsweringRef.current = chat.answering;
+    if (!projectId || !chat.conversationId) return;
+    memberFeed.refresh(["assistant-session", projectId, chat.conversationId]);
+  }, [memberFeed, projectId, chat.answering, chat.conversationId]);
 
   // Track open -> close transitions so the floating card fades out in place.
   const [wasOpen, setWasOpen] = useState(open);
@@ -649,7 +679,7 @@ const AssistantPanel = () => {
             conversationId={chat.conversationId}
             agentId={effectiveAgentId}
             jobAgent={isJobAgent}
-            session={sessionQuery.data}
+            session={session}
             draftOverrides={draftOverrides}
             draftFill={draftFill}
             draftSeq={draftSeq}
@@ -666,7 +696,7 @@ const AssistantPanel = () => {
             }}
             {...((
               isJobAgent
-                ? Boolean(sessionQuery.data?.hostJob?.canSteer)
+                ? Boolean(session?.hostJob?.canSteer)
                 : // A bot's conversation takes files with `ai:chat`, Chat on
                   // or off (#Q5697).
                   chatAllowed
@@ -712,8 +742,8 @@ const AssistantPanel = () => {
   const firstUser = chat.messages.find(
     (m) => (m.authorId || (!m.agent && !m.agentRun)) && m.body.trim(),
   );
-  const jobTitle = sessionQuery.data?.hostJob?.title;
-  const customSessionTitle = sessionQuery.data?.title?.trim() || undefined;
+  const jobTitle = session?.hostJob?.title;
+  const customSessionTitle = session?.title?.trim() || undefined;
   const conversationTitle =
     customSessionTitle ??
     jobTitle ??
@@ -724,29 +754,29 @@ const AssistantPanel = () => {
       .slice(0, 80);
 
   const effectiveSource: "write" | "read" | "none" =
-    sessionQuery.data?.defaultSource === "write"
+    session?.defaultSource === "write"
       ? "write"
-      : sessionQuery.data?.defaultSource === "none"
+      : session?.defaultSource === "none"
         ? "none"
         : !chat.conversationId && draftOverrides.sourceOverride !== undefined
           ? draftOverrides.sourceOverride === "none"
             ? "none"
             : "read"
-          : sessionQuery.data?.sourceOverride === "none"
+          : session?.sourceOverride === "none"
             ? "none"
-            : (sessionQuery.data?.source ?? "none");
+            : (session?.source ?? "none");
 
   const effectiveSession =
-    sessionQuery.data && !chat.conversationId
+    session && !chat.conversationId
       ? {
-          ...sessionQuery.data,
+          ...session,
           ...(draftOverrides.modelOverride !== undefined
             ? {
                 modelOverride: draftOverrides.modelOverride,
                 model:
                   draftOverrides.modelOverride ??
-                  sessionQuery.data.defaultModel ??
-                  sessionQuery.data.model,
+                  session.defaultModel ??
+                  session.model,
               }
             : {}),
           ...(draftOverrides.sourceOverride !== undefined
@@ -756,7 +786,7 @@ const AssistantPanel = () => {
               }
             : {}),
         }
-      : sessionQuery.data;
+      : session;
 
   const expandedEmptyHero = (
     <AssistantHarnessEmpty

@@ -22,6 +22,7 @@ export const useJobSummaryCards = (
     {
       key: ["job-session-host-job", context.hostJobId],
       enabled: Boolean(context.hostJobId),
+      staleTime: [2, "seconds"],
       handler: () => api.getJob({ params: { jobId: context.hostJobId } }),
     },
     [api, context.hostJobId],

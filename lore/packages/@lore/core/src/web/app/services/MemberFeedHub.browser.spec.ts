@@ -1,4 +1,5 @@
 import { Alepha } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { QueryCache } from "alepha/react";
 import { afterEach, describe, it } from "vitest";
 
@@ -25,6 +26,7 @@ describe("MemberFeedHub", () => {
     return {
       hub: alepha.inject(MemberFeedHub),
       queries: alepha.inject(QueryCache),
+      dateTime: alepha.inject(DateTimeProvider),
     };
   };
 
@@ -58,6 +60,45 @@ describe("MemberFeedHub", () => {
     hub.refresh(["host-jobs"]);
 
     expect(queries.get(["host-jobs", 1])).toBeUndefined();
+  });
+
+  it("reads a burst of refreshes of one key twice: at once, then once after it (#Q5924)", async ({
+    expect,
+  }) => {
+    const { hub, queries, dateTime } = boot();
+    dateTime.pause();
+    let reads = 0;
+    const read = () => {
+      if (queries.get(["job", "a"])) return;
+      reads += 1;
+      queries.set(["job", "a"], "read");
+    };
+    read();
+
+    for (let i = 0; i < 7; i += 1) {
+      hub.refresh(["job", "a"]);
+      read();
+    }
+    expect(reads).toBe(2);
+
+    await dateTime.travel(MemberFeedHub.REFRESH_EVERY_MS);
+    read();
+    expect(reads).toBe(3);
+
+    // Nothing asked since: nothing is read again.
+    await dateTime.travel(MemberFeedHub.REFRESH_EVERY_MS * 4);
+    read();
+    expect(reads).toBe(3);
+  });
+
+  it("delays one key without delaying another", ({ expect }) => {
+    const { hub, queries } = boot();
+    hub.refresh(["job", "a"]);
+    queries.set(["job", "b"], "old");
+
+    hub.refresh(["job", "b"]);
+
+    expect(queries.get(["job", "b"])).toBeUndefined();
   });
 
   it("only marks a key in a hidden tab, and invalidates it once the tab is visible again", ({

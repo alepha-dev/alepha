@@ -5,6 +5,7 @@ import type {
   ChatMessageResource,
 } from "@lore/chat/api";
 import { ChatFeedHub } from "@lore/chat/web";
+import { MemberFeedHub } from "@lore/core/web";
 import { AlephaError } from "alepha";
 import {
   type RunResult,
@@ -83,6 +84,10 @@ export const useAssistantChat = (
   const alepha = useAlepha();
   const router = useRouter();
   const queries = useQueryClient();
+  // A turn's own reads (its session, its conversation's row) go through the
+  // member feed's `refresh` (#Q5924): the same turn moves its job, whose
+  // `job.changed` frames ask for the same reads within a few milliseconds.
+  const feed = useInject(MemberFeedHub);
 
   const [conversationId, setConversationId] = useState<string | undefined>();
   const [messages, setMessages] = useState<ChatMessageResource[]>([]);
@@ -123,9 +128,9 @@ export const useAssistantChat = (
       if (!observedLiveAnswers.current.has(msg.id)) return;
       invalidatedAnswers.current.add(msg.id);
 
-      queries.invalidate(["assistant-conversations", projectIdRef.current]);
+      feed.refresh(["assistant-conversations", projectIdRef.current]);
       if (roomIdRef.current) {
-        queries.invalidate([
+        feed.refresh([
           "assistant-session",
           projectIdRef.current,
           roomIdRef.current,
@@ -142,7 +147,7 @@ export const useAssistantChat = (
       }
       onToolsRanRef.current?.(succeeded);
     },
-    [queries],
+    [queries, feed],
   );
 
   // Switching project or agent starts a fresh conversation in place without
@@ -247,9 +252,9 @@ export const useAssistantChat = (
         incoming.agentRun?.status === "failed" &&
         observedLiveAnswers.current.has(incoming.id)
       ) {
-        queries.invalidate(["assistant-conversations", projectIdRef.current]);
+        feed.refresh(["assistant-conversations", projectIdRef.current]);
         if (roomIdRef.current) {
-          queries.invalidate([
+          feed.refresh([
             "assistant-session",
             projectIdRef.current,
             roomIdRef.current,
@@ -355,7 +360,7 @@ export const useAssistantChat = (
           // The user opened a new or another session while the message was
           // being sent (#Q5895): list the room it went to, never reopen it.
           if (openSeqRef.current !== seq) {
-            queries.invalidate(["assistant-conversations", projectId]);
+            feed.refresh(["assistant-conversations", projectId]);
             return;
           }
 
@@ -374,8 +379,8 @@ export const useAssistantChat = (
           if (res.answer?.agentRun?.status === "done") {
             notifyToolsDone(res.answer);
           } else if (res.answer || !requestRoomId) {
-            queries.invalidate(["assistant-conversations", projectId]);
-            queries.invalidate(["assistant-session", projectId, res.roomId]);
+            feed.refresh(["assistant-conversations", projectId]);
+            feed.refresh(["assistant-session", projectId, res.roomId]);
           }
         } catch (err) {
           const error =
@@ -390,7 +395,7 @@ export const useAssistantChat = (
         }
       },
     },
-    [assistantApi, notifyToolsDone, pageContext, queries],
+    [assistantApi, notifyToolsDone, pageContext, feed],
   );
 
   const sendToRoom = useCallback(

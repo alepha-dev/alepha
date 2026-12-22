@@ -1,6 +1,6 @@
 import { ChatFeedHub } from "@lore/chat/web";
 import { virtualClientFake } from "@lore/core/testing";
-import { I18n } from "@lore/core/web";
+import { I18n, MemberFeedHub } from "@lore/core/web";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
@@ -63,6 +63,7 @@ describe("useAssistantChat", () => {
       .with(AlephaReactI18n)
       .with(AlephaReactRouter);
     alepha.inject(ChatFeedHub);
+    alepha.inject(MemberFeedHub);
     alepha.inject(I18n);
     alepha.inject(AppI18n);
     await alepha.start();

@@ -7,6 +7,7 @@ import {
   currentProjectAtom,
   ElementReferenceRegistry,
   I18n,
+  MemberFeedHub,
   SpeechRecognitionProvider,
 } from "@lore/core/web";
 import { PlanRequirementsI18n } from "@lore/plan-requirements/web";
@@ -25,7 +26,7 @@ import {
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
-import { AlephaContext, AlephaReact } from "alepha/react";
+import { AlephaContext, AlephaReact, QueryCache } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { AlephaReactRouter, ReactRouter } from "alepha/react/router";
 import { currentUserAtom } from "alepha/security";
@@ -46,6 +47,7 @@ import {
   assistantOpenAtom,
 } from "../src/web/assistant/assistantOpenAtom.ts";
 import AssistantPanel from "../src/web/assistant/AssistantPanel.tsx";
+import { useAssistantRuntime } from "../src/web/assistant/assistantRuntime.ts";
 import type { AssistantAgent } from "../src/web/assistant/useAssistantAgents.ts";
 
 const MIMI = { id: crypto.randomUUID(), name: "Mimi" } as AssistantAgent;
@@ -218,6 +220,8 @@ describe("the remembered pick", () => {
  * Held open, the project's agents answer late: what a slow network does.
  */
 let agentsGate: Promise<void> = Promise.resolve();
+let sessionTitle: string | undefined;
+let sessionGate: Promise<void> = Promise.resolve();
 
 /**
  * Controls what `getAssistantStatus` returns for the current test.
@@ -301,6 +305,10 @@ class PanelLinks extends LinkProvider {
               if (action === "listChatMessages") {
                 return { items: [], hasMore: false };
               }
+              if (action === "getAssistantSession" && sessionTitle) {
+                await sessionGate;
+                return { title: sessionTitle, availableModels: [], skills: [] };
+              }
               return {};
             },
             { can: () => true },
@@ -309,6 +317,16 @@ class PanelLinks extends LinkProvider {
     );
   }
 }
+
+/**
+ * What the Agents page reads as the open conversation's name.
+ */
+const PublishedTitle = () => (
+  <span
+    data-testid="published-title"
+    data-title={useAssistantRuntime()?.conversationTitle}
+  />
+);
 
 describe("AssistantPanel", () => {
   let alepha: Alepha | undefined;
@@ -324,6 +342,8 @@ describe("AssistantPanel", () => {
     statusResponse = { enabled: true, allowed: true };
     answerStatus = "done";
     agentsGate = Promise.resolve();
+    sessionTitle = undefined;
+    sessionGate = Promise.resolve();
     globalThis.localStorage.clear();
   });
 
@@ -348,6 +368,7 @@ describe("AssistantPanel", () => {
       .with(PromptsI18n)
       .with(ToolTrace)
       .with(ChatFeedHub)
+      .with(MemberFeedHub)
       .with(ElementReferenceRegistry)
       .with(AssistantSuggestionRegistry)
       .with(SpeechRecognitionProvider);
@@ -368,6 +389,7 @@ describe("AssistantPanel", () => {
     render(
       <AlephaContext.Provider value={alepha}>
         {options?.withButton && <AssistantHeaderButton />}
+        <PublishedTitle />
         <AssistantPanel />
       </AlephaContext.Provider>,
     );
@@ -413,6 +435,26 @@ describe("AssistantPanel", () => {
       }),
     );
     expect(app.store.get(assistantOpenAtom)).toBe(true);
+  });
+
+  it("keeps a conversation's name while its session is read again (#Q5924)", async ({
+    expect,
+  }) => {
+    sessionTitle = "Cart review";
+    const app = await boot();
+    app.store.set(assistantOpenAtom, true);
+    const card = await screen.findByTestId("ai-chat-float");
+    const textarea = card.querySelector("textarea")!;
+    fireEvent.change(textarea, { target: { value: "Look at the cart" } });
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    const title = screen.getByTestId("published-title");
+    await waitFor(() => expect(title.dataset.title).toBe("Cart review"));
+
+    sessionGate = new Promise(() => {});
+    await act(async () => {
+      app.inject(QueryCache).invalidate(["assistant-session", 7, ROOM_ID]);
+    });
+    expect(title.dataset.title).toBe("Cart review");
   });
 
   it("sends a page's request as Lore, in the panel it opens, then forgets it (#Q4845)", async ({

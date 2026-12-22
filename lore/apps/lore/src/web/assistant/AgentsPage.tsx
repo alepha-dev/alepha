@@ -363,6 +363,9 @@ const AgentsPage = (props: AgentsPageProps) => {
     {
       key: hostJobKey,
       enabled: Boolean(isJobSession && primaryHostJobId),
+      // The session's cards read the job under the same key, and mount once
+      // this read has answered (#Q5924).
+      staleTime: [2, "seconds"],
       handler: () => hostJobApi.getJob({ params: { jobId: primaryHostJobId } }),
     },
     [hostJobApi, isJobSession, primaryHostJobId],
@@ -456,13 +459,13 @@ const AgentsPage = (props: AgentsPageProps) => {
       prev.status !== sessionJobStatus &&
       sessionJobStatus
     ) {
-      queryClient.invalidate(["job-session-host-job", primaryHostJobId]);
+      memberFeedHub.refresh(["job-session-host-job", primaryHostJobId]);
     }
     lastHostJobSyncRef.current = {
       jobId: primaryHostJobId,
       status: sessionJobStatus,
     };
-  }, [isJobSession, primaryHostJobId, sessionJobStatus, queryClient]);
+  }, [isJobSession, primaryHostJobId, sessionJobStatus, memberFeedHub]);
 
   if (!runtime || !runtime.available) {
     return null;

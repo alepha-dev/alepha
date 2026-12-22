@@ -19,7 +19,7 @@ import {
 import { Alepha } from "alepha";
 import { AlephaDateTime, DateTimeProvider } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
-import { AlephaContext, AlephaReact } from "alepha/react";
+import { AlephaContext, AlephaReact, QueryCache } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { $page, AlephaReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
@@ -1483,6 +1483,8 @@ describe("Job session cards (#E245)", () => {
           "2 unpushed commits kept",
         );
         one.unmount();
+        // The next case is the same job, read again.
+        alepha.inject(QueryCache).invalidate(["job-session-host-job"]);
       }
       await alepha.stop();
     });

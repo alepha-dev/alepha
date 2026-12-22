@@ -1,4 +1,5 @@
 import { $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { QueryCache } from "alepha/react";
 
 import type { MemberFeedFrame } from "../../../api/schemas/memberFeedFrameSchema.ts";
@@ -18,9 +19,21 @@ import type { MemberFeedFrame } from "../../../api/schemas/memberFeedFrameSchema
  * hidden tab the key is only marked, and invalidated when the tab is
  * visible again, the way `runEvery` skips hidden tabs. An invalidation
  * would refetch every mounted query at once.
+ *
+ * ## A burst of frames is two reads, not one per frame
+ *
+ * A job goes through its statuses in a second and pushes a frame at each. The
+ * first {@link refresh} of a key reads at once; those that follow within
+ * {@link REFRESH_EVERY_MS} are one read at the end of that time (#Q5924).
  */
 export class MemberFeedHub {
+  /**
+   * The least time between two reads of one key.
+   */
+  public static readonly REFRESH_EVERY_MS = 750;
+
   protected readonly queries = $inject(QueryCache);
+  protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly listeners = new Map<
     string,
     Set<(data: Record<string, unknown>) => void>
@@ -29,6 +42,12 @@ export class MemberFeedHub {
   protected sender?: (frame: MemberFeedFrame) => Promise<void>;
   protected readonly pending = new Map<string, unknown[]>();
   protected watching = false;
+
+  /**
+   * The keys read less than {@link REFRESH_EVERY_MS} ago, and whether they
+   * were asked for again since.
+   */
+  protected readonly recent = new Map<string, { again: boolean }>();
 
   /**
    * Every frame of `kind`. Answers the unsubscribe.
@@ -82,16 +101,33 @@ export class MemberFeedHub {
   }
 
   /**
-   * Mark the queries under `key` stale: invalidated now in a visible tab,
-   * and only once the tab is visible again in a hidden one.
+   * Mark the queries under `key` stale: invalidated now in a visible tab, or
+   * a moment later when they just were, and only once the tab is visible
+   * again in a hidden one.
    */
   public refresh(key: unknown[]): void {
-    if (typeof document === "undefined" || !document.hidden) {
+    if (typeof document === "undefined") {
       this.queries.invalidate(key);
       return;
     }
-    this.pending.set(this.queries.serialize(key), key);
-    this.watch();
+    const id = this.queries.serialize(key);
+    if (document.hidden) {
+      this.pending.set(id, key);
+      this.watch();
+      return;
+    }
+    const recent = this.recent.get(id);
+    if (recent) {
+      recent.again = true;
+      return;
+    }
+    const entry = { again: false };
+    this.recent.set(id, entry);
+    this.queries.invalidate(key);
+    this.dateTime.createTimeout(() => {
+      this.recent.delete(id);
+      if (entry.again) this.refresh(key);
+    }, MemberFeedHub.REFRESH_EVERY_MS);
   }
 
   protected watch(): void {
