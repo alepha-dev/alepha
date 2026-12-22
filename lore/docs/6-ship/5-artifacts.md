@@ -154,7 +154,8 @@ A push that cannot happen exits non-zero. Put the step behind
 block the release.
 
 Pushing needs the `artifact:push` permission, which the default Member rank
-holds.
+holds. Pushing with `--force` needs `artifact:delete` as well (see
+[below](#latest-is-the-one-tag-that-may-be-replaced)).
 
 ## `latest` is the one tag that may be replaced
 
@@ -163,8 +164,10 @@ the second one is refused, which is what makes a tag worth trusting: a release
 attached to `1.2.3` names the same build tomorrow.
 
 `--force` moves a pinned tag anyway. It exists for "tagged the wrong commit"
-and for nothing else. If you find yourself reaching for it in a pipeline, the
-tag you want is `latest`.
+and for nothing else. It drops the build it replaces, so it needs the
+`artifact:delete` permission on top of `artifact:push`, and the default Member
+rank is refused. If you find yourself reaching for it in a pipeline, the tag
+you want is `latest`.
 
 ## A push can deploy
 
@@ -222,7 +225,7 @@ A build pushed by mistake is removed from the project's **Artifacts** page:
 tick rows and use **Delete** in the bar that appears, or use **Delete** in a
 row's menu. It needs the `artifact:delete` permission, which the owner holds
 and a [rank](/lore/docs/project-members) can be given. Pushing does not need
-it.
+it, unless with `--force`.
 
 ⚠️ This cannot be undone. The build leaves Lore with its stored bytes. The
 deploy history keeps its records. Two deletes are allowed and
