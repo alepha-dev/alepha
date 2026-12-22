@@ -128,11 +128,12 @@ before anything runs. These are all the kinds Bay takes:
 | `target-probe`         | `apps`    | checks the backup target now                                                                                 |
 | `stack-deploy`         | `apps`    | pulls a stack bundle by digest, with its variables, registry credentials and routes, and deploys it            |
 | `stack-remove`         | `apps`    | takes a stack environment down and forgets it, as `bay stacks destroy` without `--purge`                      |
-| `job-run`              | `runners` | runs one agent job (see [Jobs](#jobs))                                                                       |
+| `job-run`              | `runners` | runs one agent job (see [Jobs](#jobs)) or one CI job (see [Lore CI runner](#lore-ci-runner))                  |
 | `job-cancel`           | `runners` | stops a running job                                                                                          |
 | `job-message`          | `runners` | writes a member's message to a running job                                                                   |
 | `job-workspace-remove` | `runners` | removes a project's job workspace, or all of them; refused while a job runs in it                             |
 | `upgrade`              | always    | installs a newer Bay, named by its exact version, and hands over to it                                       |
+| `bay-restart`          | always    | restarts Bay through its supervisor; refused while a job runs, or when no supervisor would start Bay again    |
 
 A command of a module that is off fails with the key that turns it on
 (`apps:enabled`, `runners:enabled`). A kind Bay does not know fails as such.
@@ -140,9 +141,15 @@ A command of a module that is off fails with the key that turns it on
 ⚠️ **This list is a security boundary, not a menu.** It is all that Lore, or
 whoever controls Lore, can ask of this machine:
 
-- No command takes a path, a shell command or an argument list. A job's
-  command line is built by Bay from the agent it names; nothing Lore sends is
-  run as written.
+- No command takes a path, a shell command or an argument list. An agent
+  job's command line is built by Bay from the agent it names, never from what
+  Lore sends.
+- ⚠️ **Two things a job's spec carries are run as written**, as shell scripts
+  and as the jobs user: a CI job's steps, and the `setup` of a repository
+  hosted in Lore (see [Sources and workspaces](#sources-and-workspaces)). A CI
+  job's `services` also start the Docker images it names, where Bay reaches
+  Docker. So with the `runners` module on, whoever controls Lore can run code
+  on the machine.
 - An artifact or a bundle is named by its SHA-256 and checked before it is
   unpacked. A stack bundle goes through the same checks as a
   [compose file](/bay/docs/guides-stacks#the-compose-file) deployed by hand.
@@ -234,7 +241,9 @@ refused on another agent's job, and any account on an Antigravity job.
   machine is linked to.
 - **A closed environment.** A job sees `HOME`, `USER`, `LOGNAME`, `PATH`,
   `LANG`, `CI=1` and `GIT_TERMINAL_PROMPT=0`, plus what its agent and its git
-  credentials need: nothing of the host's environment.
+  credentials need: nothing of the host's environment. An agent job may also
+  get `LORE_API_KEY` and `LORE_URL`, so the `lore` CLI works in it with no
+  sign-in: the key reaches the job's project only.
 - **Claude Code's settings.** A credential in the jobs user's
   `~/.claude/settings.json` or the machine's managed settings that Claude Code
   would use instead of the account (a cloud provider's variable,
@@ -367,8 +376,26 @@ unknown), the read trees, and each workspace, `<project>/<workspace>`, named by
 Lore and kept between runs.
 
 **A write worktree is removed when its job ends**, once every commit is pushed
-and the tree is clean. Otherwise Bay keeps it, says so in the job's warning,
-and refuses the next job on that workspace until someone pushes or removes it.
+and the tree is clean. Otherwise Bay keeps it and says so in the job's warning.
+
+⚠️ **A kept worktree named `job-...` is deleted after 7 days**, with its
+branch and **the work in it that was never pushed**: push what you want to
+keep before then. The delay is `runners:workspaceTtl` (`7d` by default). It
+goes sooner when its last commit is already in the default branch and no
+tracked file has changed. A kept worktree with any other name stays until
+someone removes it, or Lore does: a quest's (`q12`) goes when the quest is
+completed, and all of a project's go when the project is deleted, work never
+pushed included.
+
+The next job on a workspace that holds a kept worktree:
+
+- **continues in it**, uncommitted changes included, when it resumes the job
+  that left it and the worktree is still on that job's branch;
+- **empties it first**, when Lore marked its source as disposable, because its
+  content is always rebuilt;
+- **is refused** otherwise, until someone removes the worktree: push its work
+  from there first.
+
 A write job on a pull request works on its branch, and is refused for a fork.
 
 ```bash
@@ -380,17 +407,25 @@ sudo bay runners workspace rm acme        # every workspace of a project
 A removal is refused while a job runs in the workspace. Lore removes a
 workspace itself when its quest is completed.
 
+**`setup` prepares the checkout.** When a repository hosted in Lore declares a
+`setup`, a shell script, in the `lore.json` of its default branch, Bay runs it
+at the root of the checkout as the jobs user, before the agent starts: in
+every write worktree, a resumed one included, and once per commit in a read
+tree, when the tree is made. A chat session runs none, and neither does a
+project on GitHub or GitLab. Its output goes to the job's log. It has 30
+minutes, and a `setup` that fails fails the job before its agent runs.
+
 ### Repositories and git credentials
 
 A job's repository is any git remote: `https://...`, `ssh://...` or
 `user@host:path`.
 
-- **A project connected to GitHub or GitLab in Lore**: the job carries a
-  short-lived token for its repository, renewed while it runs. It lives in a
-  directory only the jobs user reads, removed with the job, behind a git
-  credential helper and a `gh` wrapper set for that job's processes only: in
-  no log, no git config and no command line. Its commits carry the bot
-  identity Lore sends.
+- **A project connected to GitHub or GitLab, or hosted in Lore**: the job
+  carries a short-lived token for its repository, renewed while it runs. It
+  lives in a directory only the jobs user reads, removed with the job, behind
+  a git credential helper, and on GitHub a `gh` wrapper, set for that job's
+  processes only: in no log, no git config and no command line. Its commits
+  carry the bot identity Lore sends.
 - **Any other repository**: plain git with the jobs user's own credentials.
   The job's environment holds no `SSH_AUTH_SOCK`, so an SSH key must work
   without an agent, and an HTTPS remote needs a credential helper in the jobs

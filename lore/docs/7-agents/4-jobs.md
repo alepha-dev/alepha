@@ -355,9 +355,9 @@ never clones, fetches or resets. Each job has a **source**:
 Read-only is a guard against a run changing the code other runs read, not a
 sandbox: the jobs user can undo it.
 
-With `setup` in the project's `lore.json` (see
+With `setup` in the `lore.json` of a repository hosted in Lore (see
 [CI pipelines](/lore/docs/build-ci)), Bay runs
-it before the agent starts: in a write worktree every time, and in a read
+it before the agent starts, a chat session aside: in a write worktree every time, and in a read
 checkout once per commit, before it is made read-only. A failing setup fails
 the job before its agent spends anything. Lore reads it from the default
 branch, never from the branch the job works on.
@@ -388,7 +388,9 @@ once.
 **A write worktree goes when its job ends**, whatever the outcome, once every
 commit is pushed and nothing is left uncommitted. Otherwise Bay keeps it, the
 job carries a warning with the count of unpushed commits, and the next job on
-that workspace is refused until someone pushes or removes it.
+that workspace is refused until someone removes it, unless it resumes that work
+or its content is always rebuilt. Push its work first: completing a quest
+removes its `q<number>` worktree, unpushed work included.
 
 ⚠️ **A kept `job-<id>` worktree is deleted after 7 days**, its branch with it,
 unpushed commits and uncommitted changes included. `runners:workspaceTtl` on the

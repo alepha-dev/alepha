@@ -181,7 +181,8 @@ it. Its bearer sits in `config.json` and authenticates the machine; what Lore
 can ask is a closed list of commands, none of which takes a path, a command or
 an argument list, and each refused while its module (`apps`, `runners`) is
 off. Exec is never one. An `upgrade` names a version only, and never a lower
-one. See
+one. The jobs are where Lore's text runs: a CI job's steps, and the `setup` of
+a repository Lore hosts, are shell scripts Bay runs as the jobs user. See
 [What Lore can make the machine do](/bay/docs/guides-lore-connector#what-lore-can-make-the-machine-do).
 
 ## Agent jobs

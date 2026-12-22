@@ -4,11 +4,12 @@ import { type AgentAdapter, adapterFor } from "./adapters.ts";
 
 /**
  * What a `job-run` asks this machine to run, pulled by command id. It is
- * structured on purpose and never an argument list: Bay builds the command
- * line from these fields and the adapter the spec names, so a field with a
- * value this file does not accept refuses the whole job, and nothing Lore
- * sends is executed as written. A field this Bay does not know refuses it
- * too: a Lore that sends one is asking for something this Bay would not do.
+ * structured on purpose and never an argument list: Bay builds the agent's
+ * command line from these fields and the adapter the spec names, so a field
+ * with a value this file does not accept refuses the whole job. Only the
+ * source's `setup` is executed as written, as a CI job's steps are. A field
+ * this Bay does not know refuses it too: a Lore that sends one is asking for
+ * something this Bay would not do.
  */
 export interface AgentJobSpec {
   kind: "agent";
