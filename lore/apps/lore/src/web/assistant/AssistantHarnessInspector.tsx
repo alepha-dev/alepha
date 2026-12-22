@@ -18,6 +18,7 @@ import type {
   AssistantSessionResource,
   ChatMessageResource,
 } from "@lore/chat/schemas";
+import type { HostJobResource } from "@lore/core/schemas";
 import {
   formatReference,
   InlineTypedReferences,
@@ -38,6 +39,7 @@ import {
 import { Fragment, type ReactNode, useMemo, useState } from "react";
 
 import { collectTouchedFiles } from "./assistantTouchedFiles.ts";
+import InspectorCredentialRow from "./InspectorCredentialRow.tsx";
 import { RUNNER_AGENT_ID } from "./useAssistantAgents.ts";
 
 export interface AssistantHarnessInspectorProps {
@@ -69,6 +71,11 @@ export interface AssistantHarnessInspectorProps {
    * (`AgentJobStepper`, `JobUsualBar`, #E236, #Q5600).
    */
   jobOperational?: ReactNode;
+  /**
+   * The GitHub credential the session's job ran with (#Q6032), absent when
+   * its project's repository is not on GitHub.
+   */
+  githubCredential?: HostJobResource["input"]["credential"];
 }
 
 /**
@@ -444,6 +451,9 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
                       {session.commit.slice(0, 7)}
                     </dd>
                   </div>
+                )}
+                {props.githubCredential && (
+                  <InspectorCredentialRow credential={props.githubCredential} />
                 )}
               </dl>
             </InspectorSection>

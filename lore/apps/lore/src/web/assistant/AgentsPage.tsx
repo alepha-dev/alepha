@@ -4,6 +4,7 @@ import type { AssistantSessionResource } from "@lore/chat/schemas";
 import type { HostJobController } from "@lore/core/api";
 import { HOST_JOB_CHANGED, type TraceStepCard } from "@lore/core/schemas";
 import {
+  currentProjectAtom,
   InlineTypedReferences,
   type JobChildCardStep,
   lastModePath,
@@ -37,6 +38,7 @@ import { useAssistantRuntime } from "./assistantRuntime.ts";
 import { AssistantCards } from "./cards/AssistantCards.ts";
 import AssistantCardStep from "./cards/AssistantCardStep.tsx";
 import JobQueuedCard from "./cards/JobQueuedCard.tsx";
+import { jobGitHubCredential } from "./jobGitHubCredential.ts";
 import JobPromptLauncher from "./JobPromptLauncher.tsx";
 import { isJobAgentId, RUNNER_AGENT_ID } from "./useAssistantAgents.ts";
 import { useJobChildCards } from "./useJobChildCards.tsx";
@@ -59,6 +61,7 @@ const AgentsPage = (props: AgentsPageProps) => {
   const router = useRouter<any>();
   const [, setOpen] = useStore(assistantOpenAtom);
   const [, setSidePanel] = useStore(sidePanelAtom);
+  const [project] = useStore(currentProjectAtom);
   const api = useClient<ChatAssistantController>();
   const hostJobApi = useClient<HostJobController>();
   const queryClient = useQueryClient();
@@ -600,6 +603,11 @@ const AgentsPage = (props: AgentsPageProps) => {
           reference={referencePanel.active}
           onBackReference={referencePanel.close}
           onOpenReference={!isBelowLg ? referencePanel.openHref : undefined}
+          githubCredential={
+            isJobSession
+              ? jobGitHubCredential(hostJobDetail, project?.repositoryUrl)
+              : undefined
+          }
           jobOperational={
             isJobSession && hostJobDetail ? (
               <JobSessionOperationalSection

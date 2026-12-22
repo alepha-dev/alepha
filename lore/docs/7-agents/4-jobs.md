@@ -323,7 +323,7 @@ remote: `https://...`, `ssh://...` or `user@host:path`.
   its own short-lived token, scoped to that one repository. The machine
   fetches the code with it, the job pushes with it, and its
   commits are signed by the instance's GitHub App. Nothing needs signing in on
-  the machine, and the job's page says which credential it ran with.
+  the machine, and the job's session says which credential it ran with.
 - Any other repository (GitLab, Azure DevOps Server or TFS, GitHub without the
   integration): plain git, with the jobs user's own credentials on the machine. A
   job's environment is closed, with no SSH agent, so an SSH key must work
@@ -548,8 +548,9 @@ The inspector on the right has three tabs:
 
 - **Touched**: the items and files the job worked on, and how far it has gone.
   A failed job's exit code is here too.
-- **Workspace**: the workspace, the source, the branch and the commit, and the
-  files sent in the conversation.
+- **Workspace**: the workspace, the source, the branch and the commit, the
+  GitHub credential when the repository is on GitHub, and the files sent in the
+  conversation.
 - **Session**: the prompt, the status and duration, the machine, the agent CLI,
   the account and the model, and the turns, tokens and cost.
 

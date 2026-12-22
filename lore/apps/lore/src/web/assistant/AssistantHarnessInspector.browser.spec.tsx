@@ -14,6 +14,7 @@ import { AlephaReactRouter } from "alepha/react/router";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { AppI18n } from "../AppI18n.ts";
 import AssistantHarnessInspector from "./AssistantHarnessInspector.tsx";
 import {
   readInspectorOpen,
@@ -395,6 +396,40 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
       (screen.getByTestId("inspector-restart-warm") as HTMLButtonElement)
         .disabled,
     ).toBe(true);
+  });
+
+  it("says which GitHub credential the job ran with, and nothing when there is none to name (#Q6032)", async () => {
+    const alepha = Alepha.create()
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter)
+      .with(AppI18n);
+    await alepha.start();
+    const view = (credential?: "app" | "host") => (
+      <AlephaContext.Provider value={alepha}>
+        <AssistantHarnessInspector
+          projectSlug="acme"
+          messages={[]}
+          githubCredential={credential}
+          onFocusStep={vi.fn()}
+          onRestartWarmSession={vi.fn()}
+        />
+      </AlephaContext.Provider>
+    );
+    const { rerender } = render(view("app"));
+    fireEvent.click(screen.getByRole("radio", { name: "Workspace" }));
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("inspector-workspace-credential").textContent,
+      ).toBe("The GitHub App's token"),
+    );
+    rerender(view("host"));
+    expect(
+      screen.getByTestId("inspector-workspace-credential").textContent,
+    ).toBe("The host's gh login");
+    rerender(view());
+    expect(screen.queryByTestId("inspector-workspace-credential")).toBeNull();
+    await alepha.stop();
   });
 
   it("persists inspector open/closed preference in localStorage", () => {

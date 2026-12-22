@@ -56,6 +56,9 @@ export default {
   "assistant.job.readonly.notPokeable":
     "This running job does not accept mid-run messages on its host.",
   "assistant.inspector.open": "Show session details",
+  "assistant.inspector.credential": "GitHub access",
+  "assistant.inspector.credential.app": "The GitHub App's token",
+  "assistant.inspector.credential.host": "The host's gh login",
   "assistant.inspector.close": "Close session details",
   "assistant.group.pinned": "Pinned",
   "assistant.group.dot.waiting": "Waiting for confirmation",

@@ -59,6 +59,9 @@ export default {
   "assistant.job.readonly.notPokeable":
     "Ce job en cours n'accepte pas de messages en cours d'exécution sur son hôte.",
   "assistant.inspector.open": "Afficher les détails de la session",
+  "assistant.inspector.credential": "Accès GitHub",
+  "assistant.inspector.credential.app": "Le jeton de l'App GitHub",
+  "assistant.inspector.credential.host": "La connexion gh de l'hôte",
   "assistant.inspector.close": "Fermer les détails de la session",
   "assistant.group.pinned": "Épinglées",
   "assistant.group.dot.waiting": "En attente de confirmation",

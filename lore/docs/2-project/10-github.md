@@ -21,7 +21,7 @@ A project connects its repository through a GitHub account it holds, its own
 or lent by another project (see [Accounts](/lore/docs/project-accounts)).
 Connecting needs the `project:update` permission.
 
-1. In **Settings ▸ Accounts**, press **Add account**, pick **GitHub**, then
+1. In **Settings ▸ Accounts**, press **Add an account**, pick **GitHub**, then
    **Install the GitHub App**. When the App is already installed on the
    account or organization that holds the repository, for another project or
    by someone else, press **Already installed on GitHub** instead.
@@ -56,7 +56,7 @@ uses each project's connection for that one repository. It asks GitHub for:
 | Contents      | write  | Agent jobs clone, commit and push; Lore reads workflow files.          |
 | Workflows     | write  | Agent jobs and the landing job push `.github/workflows/` edits.        |
 | Pull requests | write  | Agent jobs post reviews on outside contributors' pull requests.        |
-| Checks        | write  | A branch's checks, by name, on the job page.                           |
+| Checks        | write  | An agent job reads its branch's checks with its own token.             |
 | Commit status | write  | The same for CI systems that report statuses rather than checks.       |
 | Actions       | write  | Starting, re-running and cancelling workflows from the Workflows page. |
 
@@ -111,8 +111,9 @@ GitHub token, made when its machine picks the job up and renewed while it runs:
 - nothing needs signing in on the machine: the jobs user's own git credentials
   are used only for projects that are not connected.
 
-The job's page says which credential it ran with: **The GitHub App's token**,
-or **The host's gh login**, which means the jobs user's own credentials.
+The **Workspace** tab of the job's session says which credential it ran with,
+under **GitHub access**: **The GitHub App's token**, or **The host's gh login**,
+which means the jobs user's own credentials.
 
 No job merges or pushes to the default branch: Lore lands each job's branch,
 as described in [How work lands](/lore/docs/agents-jobs#how-work-lands).
@@ -190,10 +191,16 @@ there.
 ### Registering it by hand
 
 To keep the App's secrets in your own secret store, create the App on GitHub
-yourself, with the permissions and events above, the webhook URL
-`<PUBLIC_URL>/api/github/webhook`, the callback URL
-`<PUBLIC_URL>/github/connect`, and **Request user authorization (OAuth)
-during installation** on. Then set, all of them:
+yourself, with:
+
+- the permissions [above](#what-the-app-can-reach);
+- the events `repository`, `push`, `pull_request`, `pull_request_review`,
+  `check_suite`, `check_run`, `status` and `workflow_run`;
+- the webhook URL `<PUBLIC_URL>/api/github/webhook`;
+- the callback URL `<PUBLIC_URL>/github/connect`;
+- **Request user authorization (OAuth) during installation** on.
+
+Then set, all of them:
 
 | Variable                    | Value                                          |
 | --------------------------- | ---------------------------------------------- |
