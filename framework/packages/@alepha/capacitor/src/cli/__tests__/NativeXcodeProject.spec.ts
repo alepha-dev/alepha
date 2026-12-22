@@ -35,7 +35,6 @@ const template = async (name: "spm" | "pods"): Promise<string> => {
   const { stdout } = await promisify(execFile)("tar", [
     "-xzOf",
     join(cli, "..", "assets", `ios-${name}-template.tar.gz`),
-    "--wildcards",
     "App/App.xcodeproj/project.pbxproj",
   ]);
   return stdout;
