@@ -16,6 +16,21 @@ const QUESTION = {
 };
 
 /**
+ * Counts the raw statement, which emits no repository event.
+ */
+class CountingSessions extends JobSessionService {
+  public seeks = 0;
+
+  protected override async latestAnswers(
+    roomIds: string[],
+    handles: string[],
+  ): Promise<string[]> {
+    this.seeks += 1;
+    return super.latestAnswers(roomIds, handles);
+  }
+}
+
+/**
  * `JobSessionService.waitingRooms` (#Q5796): a room waits when its own
  * latest job-mode bot answer holds a question nobody decided, read in a
  * fixed number of statements however many rooms are asked about.
@@ -25,9 +40,11 @@ describe("JobSessionService.waitingRooms (#Q5796)", () => {
   let sequence = 0;
 
   beforeEach(async () => {
-    w = await automationWorld({
-      APP_SECRET: "test-secret-for-sealing-waiting-rooms-0123456789abcdef",
-    });
+    w = await automationWorld(
+      { APP_SECRET: "test-secret-for-sealing-waiting-rooms-0123456789abcdef" },
+      (alepha) =>
+        alepha.with({ provide: JobSessionService, use: CountingSessions }),
+    );
     sequence = 0;
   });
 
@@ -80,6 +97,8 @@ describe("JobSessionService.waitingRooms (#Q5796)", () => {
     });
 
   const countReads = async (run: () => Promise<unknown>) => {
+    const sessions = w.alepha.inject(JobSessionService) as CountingSessions;
+    sessions.seeks = 0;
     let reads = 0;
     const off = w.alepha.events.on(
       "repository:read:before",
@@ -92,7 +111,7 @@ describe("JobSessionService.waitingRooms (#Q5796)", () => {
     } finally {
       off();
     }
-    return reads;
+    return reads + sessions.seeks;
   };
 
   it("waits only on a room whose own latest job answer holds an open question", async ({
@@ -121,10 +140,32 @@ describe("JobSessionService.waitingRooms (#Q5796)", () => {
     expect([...rooms]).toEqual([waiting.id]);
   });
 
+  it("reads past what members wrote since, to the room's latest answer (#Q5936)", async ({
+    expect,
+  }) => {
+    const asked = await room("asked");
+    const silent = await room("silent");
+    await answer(asked.id);
+    await answer(asked.id, { decided: false }, "worker");
+    for (const roomId of [asked.id, asked.id, silent.id]) {
+      await w.repos.chatMessages.create({
+        id: nextId(),
+        roomId,
+        authorId: w.owner.id,
+        body: "Any news?",
+      });
+    }
+
+    const rooms = await w.alepha
+      .inject(JobSessionService)
+      .waitingRooms([asked.id, silent.id]);
+    expect([...rooms]).toEqual([asked.id]);
+  });
+
   it("reads the same number of statements for 2 rooms as for 30", async ({
     expect,
   }) => {
-    const sessions = w.alepha.inject(JobSessionService);
+    const sessions = w.alepha.inject(JobSessionService) as CountingSessions;
     const make = async (count: number, prefix: string) => {
       const ids: string[] = [];
       for (let i = 0; i < count; i += 1) {
@@ -149,7 +190,7 @@ describe("JobSessionService.waitingRooms (#Q5796)", () => {
     expect(waitingFew.size).toBe(1);
     expect(waitingMany.size).toBe(20);
     expect(readsMany).toBe(readsFew);
-    expect(readsMany).toBeLessThanOrEqual(2);
+    expect(readsMany).toBe(2);
     expect(await countReads(() => sessions.waitingRooms([]))).toBe(0);
   });
 });

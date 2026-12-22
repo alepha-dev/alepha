@@ -129,7 +129,11 @@ export const registerTestMachines = async (alepha: Alepha): Promise<void> => {
   await setTestRunners(alepha, "", {}).catch(() => undefined);
 };
 
-export const automationWorld = async (env: Record<string, unknown> = {}) => {
+export const automationWorld = async (
+  env: Record<string, unknown> = {},
+  /** Substitutions of the spec's own, made before anything boots. */
+  configure?: (alepha: Alepha) => void,
+) => {
   const dataDir = await mkdtemp(join(tmpdir(), "lore-automations-"));
   const alepha = Alepha.create({
     env: {
@@ -151,6 +155,7 @@ export const automationWorld = async (env: Record<string, unknown> = {}) => {
     provide: NotificationInboxRecipientProvider,
     use: LoreInboxRecipientProvider,
   });
+  configure?.(alepha);
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
   alepha.with(AlephaSecurity);

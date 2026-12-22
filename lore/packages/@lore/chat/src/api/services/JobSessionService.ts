@@ -15,7 +15,7 @@ import {
   HOST_JOB_TERMINAL,
   parseTypedReference,
 } from "@lore/core/schemas";
-import { $hook, $inject, Alepha } from "alepha";
+import { $hook, $inject, Alepha, z } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository, sql } from "alepha/orm";
@@ -389,34 +389,19 @@ export class JobSessionService implements JobSessionHandler {
   /**
    * The rooms whose latest answer waits on a question its job asked
    * (#Q5764), read in two statements per chunk of rooms whatever their
-   * number (#Q5796): each room's latest job-mode bot answer id, grouped by
-   * room, then those answers. Each room's own latest answer counts, so a
-   * busy room's answers never hide another's question.
+   * number (#Q5796): each room's latest job-mode bot answer id
+   * ({@link latestAnswers}), then those answers. Each room's own latest
+   * answer counts, so a busy room's answers never hide another's question.
    */
   public async waitingRooms(roomIds: string[]): Promise<Set<string>> {
     const out = new Set<string>();
     const unique = [...new Set(roomIds)];
+    // Any job-mode bot's answer (#Q5857): `@runner`, `@worker`...
+    const handles = this.builtinBots.jobHandles();
+    if (handles.length === 0) return out;
     for (let i = 0; i < unique.length; i += JobSessionService.ROOM_CHUNK) {
       const chunk = unique.slice(i, i + JobSessionService.ROOM_CHUNK);
-      // Message ids are time-ordered uuids: the greatest is the latest, and
-      // their text sorts as they do (Postgres has no `max(uuid)`).
-      const latest = await this.messages.aggregate({
-        select: {
-          roomId: true,
-          latest: {
-            max: { expr: sql<string>`cast(${this.messages.table.id} as text)` },
-          },
-        },
-        where: {
-          roomId: { inArray: chunk },
-          // Any job-mode bot's answer (#Q5857): `@runner`, `@worker`...
-          agent: { inArray: this.builtinBots.jobHandles() },
-        },
-        groupBy: ["roomId"],
-      });
-      const ids = latest
-        .map((row) => row.latest.max)
-        .filter((id): id is string => typeof id === "string");
+      const ids = await this.latestAnswers(chunk, handles);
       if (ids.length === 0) continue;
       const answers = await this.messages.findMany({
         where: { id: { inArray: ids } },
@@ -428,6 +413,45 @@ export class JobSessionService implements JobSessionHandler {
       }
     }
     return out;
+  }
+
+  /**
+   * The id of each room's latest answer by one of `handles`, a room with none
+   * left out.
+   *
+   * A correlated subquery per room, not `max(id)` grouped by room (#Q5936):
+   * the grouped form reads every message of every room, so it grew with the
+   * length of the sessions. This one walks `(roomId, id)` backwards from each
+   * room's last message and stops at its first match. Message ids are
+   * time-ordered uuids: the greatest is the latest.
+   */
+  protected async latestAnswers(
+    roomIds: string[],
+    handles: string[],
+  ): Promise<string[]> {
+    const rooms = this.rooms.table;
+    const messages = this.messages.table;
+    const listOf = (values: string[]) =>
+      sql.join(
+        values.map((value) => sql`${value}`),
+        sql`, `,
+      );
+    const rows = await this.messages.query(
+      sql`
+        SELECT (
+          SELECT ${messages.id}
+          FROM ${messages}
+          WHERE ${messages.roomId} = ${rooms.id}
+            AND ${messages.agent} IN (${listOf(handles)})
+          ORDER BY ${messages.id} DESC
+          LIMIT 1
+        ) AS latest
+        FROM ${rooms}
+        WHERE ${rooms.id} IN (${listOf(roomIds)})
+      `,
+      z.object({ latest: z.uuid().nullish() }),
+    );
+    return rows.flatMap((row) => (row.latest ? [row.latest] : []));
   }
 
   /**
