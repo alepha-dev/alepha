@@ -140,6 +140,58 @@ channel (see [Notifications](/lore/docs/project-notifications)).
 Publishing is final: there is no way back. To ship a fix after publishing,
 create the next release and publish that.
 
+### Releasing from the release page
+
+A project whose release is done by a CI pipeline can start it from the release
+itself: write a [prompt](/lore/docs/agents-prompts) that takes a release, and
+pin it to the **Release view** and the **Release list**. The prompts button then
+offers it on every open release whose work is done.
+
+The agent checks and decides, and the pipeline does the work. A prompt for it:
+
+```bash
+lore prompt create release \
+  --title "Release" \
+  --source read \
+  --pipeline release \
+  --arg release:release:open \
+  --arg "mode:choice:dry-run|real!" \
+  --text @release.md
+lore prompt update release --pin release --pin releases
+```
+
+with `release.md`:
+
+```md
+Release {{release.tag}} of {{project}}, as a {{mode.value}}.
+
+1. Read the release and its changelog. Stop if a quest is still open, or if
+   the last run of the default branch is not green.
+2. Start the pipeline `release` with ci_dispatch, and follow it with
+   ci_run_get until it ends.
+3. When it fails, read the failing job with ci_job_logs and say why.
+4. Reply with the version, what it ships, and the link to the run.
+```
+
+and a pipeline `release` whose manual dispatch has two inputs, `release` (a
+string) and `mode` (a choice of `dry-run` and `real`). Lore fills both from the
+run. Its steps read them as `LORE_INPUT_RELEASE` and `LORE_INPUT_MODE`:
+
+```bash
+version="$LORE_INPUT_RELEASE"
+yarn build
+if [ "$LORE_INPUT_MODE" = "real" ]; then
+  git tag "$version"
+  git push "https://x-lore-token:${LORE_GIT_TOKEN}@lore.example.app/acme.git" "$version"
+  lore releases publish --tag "$version"
+fi
+```
+
+[End to end](/lore/docs/build-end-to-end) has a whole pipeline to start from.
+
+`dry-run` comes first, so it is the default. `real` asks for a confirmation, and
+needs a rank that may run pipelines and manage releases.
+
 ## The default release
 
 A project may name **one** open release as its **default**: where a finished

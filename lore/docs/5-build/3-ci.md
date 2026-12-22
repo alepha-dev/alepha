@@ -251,4 +251,6 @@ Use the `lore ci` commands from a shell:
 Connected agents can inspect pipelines, runs, and logs with `ci_pipeline_list`,
 `ci_run_list`, `ci_run_get`, and `ci_job_logs`, and members in chat can run
 `ci_dispatch`, `ci_cancel`, and `ci_rerun`. Autonomous coding and landing jobs
-use `ci_run` to spawn or promote a child CI run inside their own `write` slot.
+use `ci_run` to spawn or promote a child CI run inside their own `write` slot. A
+prompt that names a pipeline lets its runs start that one with `ci_dispatch`: see
+[Starting a CI pipeline](/lore/docs/agents-prompts#starting-a-ci-pipeline).

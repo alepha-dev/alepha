@@ -210,6 +210,8 @@ is:
 | Epic view     | the epic               |
 | Feedback list | nothing                |
 | Feedback view | the open feedback item |
+| Release list  | nothing                |
+| Release view  | the release            |
 | Error list    | nothing                |
 | Error view    | the error              |
 
@@ -261,6 +263,10 @@ each one is, defaults included.
 Every prompt, pinned or not, is also in the search palette (⌘K): type "Copy
 prompt" or "Run prompt" and its title. On a view, the page's item is filled in
 there too.
+
+A release with no quest, or with quests still open, is offered with **Run job**
+greyed out and the reason beside it. A prompt whose release arg accepts `open`
+only is not offered on a published release.
 
 ## Running a prompt
 
@@ -383,9 +389,10 @@ args, the source, what **A second run** does while one is going, and the
 **Content**. **Duplicate** starts from any prompt, a
 built-in included; the copy no longer follows the built-in.
 
-An arg has a name, a type (epic, quest, feedback item, member, use case, persona, requirement, folio, error, room or choice) and, for
-an epic, a quest, a feedback item, a use case or an error, the statuses it
-accepts. A **choice**
+An arg has a name, a type (epic, quest, feedback item, member, use case, persona, requirement, folio, error, release, room or choice) and, for
+an epic, a quest, a feedback item, a use case, an error or a release, the
+statuses it accepts. A release is given by its tag (`0.31.0`), and is `open` or
+`published`. A **choice**
 takes no item: its list is its options instead, at least two, each lowercase
 letters, digits and dashes (`minor, patch, major`, or
 `--arg bump:choice:minor|patch|major` from the command line). **Copy** and
@@ -408,6 +415,37 @@ URL by hand.
 
 A placeholder Lore does not know is left as you wrote it, so a typo shows in
 what you paste.
+
+### Asking for a confirmation
+
+An option that does something you cannot take back, such as a real release,
+can ask for a confirmation. End it with `!` in the arg's **Accepts** list:
+`dry-run, real!`, or `--arg "mode:choice:dry-run|real!"` from the command line.
+
+- **Run** asks once more before it starts, naming the item and the option. The
+  command line takes `--confirm`, and an agent passes `confirm`; without it the
+  run is refused. In a chat, the bot's call waits for you on a card.
+- The first option is the default, so it can never be the one to confirm.
+- A trigger never takes such an option: nobody is there to confirm it.
+- With a release arg, taking it needs the permission to manage releases.
+- A run that did not take it is a **dry run**, and Lore holds it to that: its
+  keys read the project, write quests and folios and start its pipeline, and
+  are refused everything else, such as publishing a release or deploying.
+
+### Starting a CI pipeline
+
+**Pipeline**, in the editor (`--pipeline` from the command line), names the one
+[CI pipeline](/lore/docs/build-ci) the prompt's runs may start, on the default
+branch. The agent starts it with `ci_dispatch`, follows it with `ci_run_get`
+and reads its logs with `ci_job_logs`. A run that names no pipeline starts none.
+
+The pipeline's inputs named like the prompt's args are filled by Lore with what
+the member picked, and the agent cannot change them: a dry run always starts a
+dry run. An arg with an option to confirm must be an input of the pipeline, or a
+run that was not confirmed is refused it.
+
+Running such a prompt needs the permission to run pipelines. A prompt that names
+a pipeline, or has an option to confirm, cannot have the **Read-write** source.
 
 ## Triggers: runs that start on their own
 
