@@ -20,14 +20,20 @@ const PageHeader = (props: PageHeaderProps) => {
           scrolls under them blurs there instead of running into the icons.
           Its foot fades out, so on a page that does not scroll it is not a
           stripe across the background pattern; it takes no pointer, so the
-          scrollbar under it still drags. */}
+          scrollbar under it still drags.
+
+          All three are fixed, so the room the mobile app keeps under the
+          status bar (`--native-top`, unset on the website) does not move
+          them: each adds it to its own top (#Q6156). */}
       <div
         aria-hidden
-        className="bg-background/70 pointer-events-none fixed inset-x-0 top-0 z-40 h-14 mask-b-from-60% backdrop-blur-md"
+        className="bg-background/70 pointer-events-none fixed inset-x-0 top-(--native-top,0px) z-40 h-14 mask-b-from-60% backdrop-blur-md"
         data-testid="page-header-band"
       />
       {showHome && (
-        <div className={`fixed top-3 left-3 z-50 max-md:left-1.5 ${TOUCH}`}>
+        <div
+          className={`fixed top-[calc(0.75rem+var(--native-top,0px))] left-3 z-50 max-md:left-1.5 ${TOUCH}`}
+        >
           <Button
             href={router.path("home")}
             variant="minimal"
@@ -39,7 +45,9 @@ const PageHeader = (props: PageHeaderProps) => {
           </Button>
         </div>
       )}
-      <div className={`fixed top-3 right-3 z-50 max-md:right-1.5 ${TOUCH}`}>
+      <div
+        className={`fixed top-[calc(0.75rem+var(--native-top,0px))] right-3 z-50 max-md:right-1.5 ${TOUCH}`}
+      >
         <HeaderActions />
       </div>
     </>
@@ -50,6 +58,6 @@ const PageHeader = (props: PageHeaderProps) => {
  * On a phone, each icon is a 44px target, centred in the 56px band.
  */
 const TOUCH =
-  "max-md:top-1.5 max-md:[&_:is(a,button)]:min-w-11 max-md:[&_:is(a,button)]:h-11";
+  "max-md:top-[calc(0.375rem+var(--native-top,0px))] max-md:[&_:is(a,button)]:min-w-11 max-md:[&_:is(a,button)]:h-11";
 
 export default PageHeader;
