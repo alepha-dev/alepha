@@ -50,7 +50,6 @@ interface HarnessProps {
   onSubmit: (value: string) => void;
   onFiles?: (files: File[]) => void;
   hint?: string;
-  toolbarLabel?: string;
 }
 
 const Harness = (props: HarnessProps) => {
@@ -70,11 +69,6 @@ const Harness = (props: HarnessProps) => {
       submitLabel="Comment"
       onFiles={props.onFiles}
       hint={props.hint}
-      toolbarStart={
-        props.toolbarLabel ? (
-          <button type="button">{props.toolbarLabel}</button>
-        ) : undefined
-      }
     />
   );
 };
@@ -111,7 +105,7 @@ describe("DiscussionComposer (#Q5719)", () => {
     return alepha.inject(FakeLinkProvider);
   };
 
-  it("uses ChatInput with @ mentions, # references, file uploads, toolbarStart, and hint", async ({
+  it("uses ChatInput with @ mentions, # references, file uploads, and hint", async ({
     expect,
   }) => {
     const submitted: string[] = [];
@@ -122,14 +116,12 @@ describe("DiscussionComposer (#Q5719)", () => {
       onSubmit: (value) => submitted.push(value),
       onFiles: (files) => uploaded.push(files),
       hint: "Visible to project members",
-      toolbarLabel: "Answer",
     });
 
     const input = screen.getByTestId(
       "discussion-composer-input",
     ) as HTMLTextAreaElement;
     expect(screen.getByText("Visible to project members")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Answer" })).toBeTruthy();
     expect(screen.getByTestId("discussion-composer-add")).toBeTruthy();
 
     // @ mention picker

@@ -111,10 +111,10 @@ completed, ...). Mention a member with `@` and the comment lands in their inbox.
 A comment written by an AI agent carries an **agent** mark.
 
 A quest tagged `needs-answer` waits on you: an agent stopped on a question and
-left it in the Discussion. The composer then shows **Answer** beside
-**Comment**. Answer posts your comment and removes the tag, so the quest
-leaves **Asks** and the next agent run works it. Use Comment for a reply that
-is not the answer yet.
+left it in the Discussion. When you send a comment there, Lore asks whether to
+remove the tag. **Remove the tag** when the comment is the answer: the quest
+leaves **Asks** and the next agent run works it. **Keep the tag** for a reply
+that is not the answer yet. The comment is posted either way.
 
 Anywhere Lore renders Markdown (descriptions, comments, folios), `[[#Q12]]`
 links to quest 12 of the same project. The same syntax reaches the other kinds:

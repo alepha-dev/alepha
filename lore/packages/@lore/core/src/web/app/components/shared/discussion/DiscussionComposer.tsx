@@ -51,11 +51,6 @@ export interface DiscussionComposerProps {
    */
   attachments?: ReactNode;
   /**
-   * Surface-specific controls rendered on the left side of the ChatInput
-   * toolbar beside `+` (e.g. Quest's Answer button when tagged `needs-answer`).
-   */
-  toolbarStart?: ReactNode;
-  /**
    * Below the composer: a line saying who will be notified.
    */
   hint?: ReactNode;
@@ -69,7 +64,7 @@ export interface DiscussionComposerProps {
  * The composer at the foot of a discussion, shared by quests, feedback items,
  * and errors (#E185, #Q5719): the viewer's avatar in the feed's gutter beside
  * Lore's official `ChatInput` with `@` mentions, `#` references, `+` / drop /
- * paste attachments, voice dictation, and surface-specific slots.
+ * paste attachments and voice dictation.
  *
  * It holds no state of its own: the draft, the post, and any pending
  * attachments belong to the caller, since each surface posts to its own
@@ -160,7 +155,6 @@ const DiscussionComposer = (props: DiscussionComposerProps) => {
               </div>
             ) : undefined
           }
-          toolbarStart={props.toolbarStart}
           dictation={dictation}
           mentions={
             memberHandles.length > 0

@@ -1,4 +1,4 @@
-import { Toaster } from "@alepha/ui";
+import { DialogProvider, Toaster } from "@alepha/ui";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import { currentProjectAtom, I18n } from "@lore/core/web";
 import {
@@ -91,14 +91,16 @@ describe("QuestDiscussionComposer (#Q5719)", () => {
     render(
       <AlephaContext.Provider value={alepha}>
         <Toaster />
-        <QuestDiscussionComposer
-          quest={questFixture(tags)}
-          members={["ada", "bob"]}
-          onPosted={(comment) => posted.push(comment)}
-          onAnswered={() => {
-            answered += 1;
-          }}
-        />
+        <DialogProvider>
+          <QuestDiscussionComposer
+            quest={questFixture(tags)}
+            members={["ada", "bob"]}
+            onPosted={(comment) => posted.push(comment)}
+            onAnswered={() => {
+              answered += 1;
+            }}
+          />
+        </DialogProvider>
       </AlephaContext.Provider>,
     );
     return {
@@ -132,24 +134,92 @@ describe("QuestDiscussionComposer (#Q5719)", () => {
     expect(posted).toHaveLength(1);
   });
 
-  it("renders Answer in toolbarStart on needs-answer quests and posts with answer: true", async ({
+  const send = (text: string) => {
+    fireEvent.change(screen.getByTestId("discussion-composer-input"), {
+      target: { value: text },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+  };
+
+  it("asks on a needs-answer quest, and removes the tag with the comment when told to (#Q6140)", async ({
     expect,
   }) => {
-    const { links, answered } = await mount(["needs-answer"]);
+    const { links, posted, answered } = await mount(["needs-answer"]);
+    expect(screen.queryByRole("button", { name: "Answer" })).toBeNull();
 
-    const answerBtn = screen.getByRole("button", { name: "Answer" });
-    expect((answerBtn as HTMLButtonElement).disabled).toBe(true);
+    send("Go with option B.");
+    const remove = await screen.findByRole("button", {
+      name: "Remove the tag",
+    });
+    // Nothing goes before the choice.
+    expect(links.created).toEqual([]);
 
-    const input = screen.getByTestId("discussion-composer-input");
-    fireEvent.change(input, { target: { value: "Go with option B." } });
-    expect((answerBtn as HTMLButtonElement).disabled).toBe(false);
-
-    fireEvent.click(answerBtn);
+    fireEvent.click(remove);
     await waitFor(() =>
       expect(links.created).toEqual([
         { body: "Go with option B.", answer: true },
       ]),
     );
-    expect(answered()).toBe(1);
+    await waitFor(() => expect(answered()).toBe(1));
+    expect(posted).toHaveLength(1);
+  });
+
+  it("posts the comment and keeps the tag when told to, or when the dialog is closed (#Q6140)", async ({
+    expect,
+  }) => {
+    const { links, posted, answered } = await mount(["needs-answer"]);
+
+    send("Which environment?");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Keep the tag" }),
+    );
+    await waitFor(() =>
+      expect(links.created).toEqual([{ body: "Which environment?" }]),
+    );
+    await waitFor(() => expect(posted).toHaveLength(1));
+
+    send("And which region?");
+    fireEvent.keyDown(await screen.findByRole("alertdialog"), {
+      key: "Escape",
+    });
+    await waitFor(() =>
+      expect(links.created).toEqual([
+        { body: "Which environment?" },
+        { body: "And which region?" },
+      ]),
+    );
+    expect(answered()).toBe(0);
+  });
+
+  it("asks once when the comment is sent twice, and the choice stands (#Q6140)", async ({
+    expect,
+  }) => {
+    const { links } = await mount(["needs-answer"]);
+
+    send("Go with option B.");
+    // Hidden from the accessibility tree once the dialog is open.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Comment", hidden: true }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Remove the tag" }),
+    );
+
+    await waitFor(() =>
+      expect(links.created).toEqual([
+        { body: "Go with option B.", answer: true },
+      ]),
+    );
+  });
+
+  it("asks nothing on a quest without the tag (#Q6140)", async ({ expect }) => {
+    const { links, answered } = await mount(["bug"]);
+
+    send("Looks good.");
+    await waitFor(() =>
+      expect(links.created).toEqual([{ body: "Looks good." }]),
+    );
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(answered()).toBe(0);
   });
 });

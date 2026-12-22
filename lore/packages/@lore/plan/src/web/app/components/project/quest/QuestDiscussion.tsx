@@ -126,6 +126,10 @@ const QuestDiscussion = (props: QuestDiscussionProps) => {
           and the API refuses the write anyway. */}
       {!props.quest.completedAt && (
         <QuestDiscussionComposer
+          // One composer per quest: the page is reused from a quest to the
+          // next, and a draft, or a send waiting on its dialog, must not
+          // land on the quest navigated to.
+          key={props.quest.id}
           quest={props.quest}
           // The `@` picker's roster, from the list this component already
           // holds to render each comment's author - so it costs no request.

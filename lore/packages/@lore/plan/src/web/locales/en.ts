@@ -184,7 +184,11 @@ export default {
   "quest.discussion.composer.placeholder":
     "Leave a comment. Mention a member with @, link a folio with [[…]], or point at another quest with #Q1204.",
   "quest.discussion.composer.submit": "Comment",
-  "quest.discussion.composer.answer": "Answer",
+  "quest.discussion.answered.title": "Remove the needs-answer tag?",
+  "quest.discussion.answered.description":
+    "If your comment answers the question, the quest leaves Asks and the next agent run works it. The comment is posted either way.",
+  "quest.discussion.answered.remove": "Remove the tag",
+  "quest.discussion.answered.keep": "Keep the tag",
   "quest.discussion.empty": "Nothing has happened on this quest yet.",
   "quest.discussion.waived": 'Skipped "$1":',
   "quest.event.created": "created the quest",

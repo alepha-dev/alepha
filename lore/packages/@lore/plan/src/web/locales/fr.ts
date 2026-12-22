@@ -191,7 +191,11 @@ export default {
   "quest.discussion.composer.placeholder":
     "Laissez un commentaire. Mentionnez un membre avec @, liez un folio avec [[…]], ou pointez une autre quête avec #Q1204.",
   "quest.discussion.composer.submit": "Commenter",
-  "quest.discussion.composer.answer": "Répondre",
+  "quest.discussion.answered.title": "Retirer l'étiquette needs-answer ?",
+  "quest.discussion.answered.description":
+    "Si votre commentaire répond à la question, la quête quitte Questions et la prochaine exécution d'un agent la reprend. Le commentaire est publié dans les deux cas.",
+  "quest.discussion.answered.remove": "Retirer l'étiquette",
+  "quest.discussion.answered.keep": "Garder l'étiquette",
   "quest.discussion.empty": "Il ne s'est encore rien passé sur cette quête.",
   "quest.discussion.waived": 'Passé "$1" :',
   "quest.event.created": "a créé la quête",

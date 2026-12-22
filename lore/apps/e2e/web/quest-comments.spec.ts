@@ -233,10 +233,10 @@ test.describe("Quest comments", () => {
   });
 
   /**
-   * Answer (#Q4348): on a quest tagged `needs-answer`, the composer's second
-   * button posts the comment and the tag goes with it.
+   * A quest tagged `needs-answer` (#Q4348, #Q6140): sending a comment asks
+   * whether to remove the tag, and the comment is posted either way.
    */
-  test("Answer posts the comment and removes the needs-answer tag", async ({
+  test("sending on a needs-answer quest asks whether to remove the tag", async ({
     page,
   }) => {
     test.setTimeout(60_000);
@@ -268,23 +268,35 @@ test.describe("Quest comments", () => {
     await page.goto(`/${projectSlug}/quests/${shortId}`);
     await page.waitForLoadState("networkidle");
 
-    const answer = page.getByRole("button", { name: /^answer$/i });
-    await expect(answer).toBeVisible();
-
     const composer = page.getByTestId("discussion-composer-input");
-    await composer.fill("Take the second option.");
-    await answer.click();
+    const send = page.getByTestId("discussion-composer-send");
+    const dialog = page.getByRole("alertdialog");
+    const tags = async () =>
+      (await callWithId<{ tags?: string[] }>(page, "getQuestById", questId))
+        .data.tags ?? [];
 
+    await composer.fill("Which environment do you mean?");
+    await send.click();
+    await dialog.getByRole("button", { name: "Keep the tag" }).click();
+    await expect(composer).toHaveValue("", { timeout: 10_000 });
+    await expect(
+      page.getByText("Which environment do you mean?"),
+    ).toBeVisible();
+    expect(await tags()).toContain("needs-answer");
+
+    await composer.fill("Take the second option.");
+    await send.click();
+    await dialog.getByRole("button", { name: "Remove the tag" }).click();
     await expect(composer).toHaveValue("", { timeout: 10_000 });
     await expect(page.getByText("Take the second option.")).toBeVisible();
-    // The tag is gone, so the page stops offering Answer.
-    await expect(answer).toHaveCount(0);
-    const read = await callWithId<{ tags?: string[] }>(
-      page,
-      "getQuestById",
-      questId,
-    );
-    expect(read.data.tags ?? []).not.toContain("needs-answer");
+    expect(await tags()).not.toContain("needs-answer");
+
+    // The tag is gone, so the next comment asks nothing.
+    await composer.fill("Thanks.");
+    await send.click();
+    await expect(composer).toHaveValue("", { timeout: 10_000 });
+    await expect(page.getByText("Thanks.")).toBeVisible();
+    await expect(dialog).toHaveCount(0);
   });
 
   /**

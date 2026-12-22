@@ -224,8 +224,8 @@ export class QuestCommentController {
         /**
          * The comment answers the question the quest waits on: the
          * `needs-answer` tag goes with it, in the same call (#Q4348). The
-         * Discussion's Answer button sends it; on a quest without the tag it
-         * changes nothing.
+         * Discussion sends it when its author chooses to remove the tag; on a
+         * quest without the tag it changes nothing.
          */
         answer: z.boolean().optional(),
       }),

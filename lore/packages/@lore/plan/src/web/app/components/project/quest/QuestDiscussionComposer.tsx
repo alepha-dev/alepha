@@ -1,4 +1,4 @@
-import { Button } from "@alepha/ui";
+import { useDialog } from "@alepha/ui";
 import {
   currentProjectAtom,
   DiscussionAttachments,
@@ -8,8 +8,7 @@ import {
 import { DateTimeProvider } from "alepha/datetime";
 import { useAction, useClient, useInject, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { MessageSquareReply } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { QuestAttachmentController } from "../../../../../api/controllers/QuestAttachmentController.ts";
 import type { QuestCommentController } from "../../../../../api/controllers/QuestCommentController.ts";
@@ -33,8 +32,8 @@ export interface QuestDiscussionComposerProps {
    */
   onDraftChange?: (drafting: boolean) => void;
   /**
-   * Called once an answer is posted: the server removed the quest's
-   * `needs-answer` tag, so the page reads the quest again.
+   * Called once a comment is posted with the quest's `needs-answer` tag
+   * removed by it, so the page reads the quest again.
    */
   onAnswered?: () => void;
 }
@@ -42,11 +41,14 @@ export interface QuestDiscussionComposerProps {
 /**
  * The composer at the foot of a quest's Discussion (#Q5719), backed by the
  * shared `ChatInput`-based `DiscussionComposer`: `@` mentions, `#` references,
- * `+` / drop / paste comment attachments, voice dictation, and the **Answer**
- * control when the quest is tagged `needs-answer` (#Q4348).
+ * `+` / drop / paste comment attachments and voice dictation.
+ *
+ * One way to send. On a quest tagged `needs-answer`, sending asks whether the
+ * comment is the answer, so whether the tag goes with it (#Q6140).
  */
 const QuestDiscussionComposer = (props: QuestDiscussionComposerProps) => {
   const { tr } = useI18n();
+  const dialog = useDialog();
   const commentApi = useClient<QuestCommentController>();
   const [project] = useStore(currentProjectAtom);
   const questApi = useClient<QuestAttachmentController>();
@@ -54,8 +56,6 @@ const QuestDiscussionComposer = (props: QuestDiscussionComposerProps) => {
   const [body, setBody] = useState("");
   const [pending, setPending] = useState<DiscussionAttachment[]>([]);
   const [uploading, setUploading] = useState(0);
-  // The post that answers runs from its own button, which then spins.
-  const [answering, setAnswering] = useState(false);
   // Files waiting to go count as a draft too: a refresh must not drop them.
   const drafting = body.trim() !== "" || pending.length > 0 || uploading > 0;
   const onDraftChange = props.onDraftChange;
@@ -153,6 +153,29 @@ const QuestDiscussionComposer = (props: QuestDiscussionComposerProps) => {
   );
   const canSubmit = body.trim().length > 0 || pending.length > 0;
   const needsAnswer = (props.quest.tags ?? []).includes(QUEST_NEEDS_ANSWER_TAG);
+  // Asked before the post, so the comment and the tag are one write. The
+  // comment goes whatever is chosen, and closing the dialog keeps the tag. A
+  // second send before the choice is dropped: a second dialog would settle
+  // the first one as "keep the tag".
+  const asking = useRef(false);
+  const submit = async () => {
+    if (asking.current) return;
+    let answer = false;
+    if (needsAnswer) {
+      asking.current = true;
+      try {
+        answer = await dialog.confirm({
+          title: tr("quest.discussion.answered.title"),
+          description: tr("quest.discussion.answered.description"),
+          confirmLabel: tr("quest.discussion.answered.remove"),
+          cancelLabel: tr("quest.discussion.answered.keep"),
+        });
+      } finally {
+        asking.current = false;
+      }
+    }
+    await postAction.run(answer);
+  };
   const posting = postAction.loading || uploadAction.loading;
   const canAttach = questApi.uploadAttachment.can();
 
@@ -163,9 +186,9 @@ const QuestDiscussionComposer = (props: QuestDiscussionComposerProps) => {
       projectId={props.quest.projectId}
       value={body}
       onChange={setBody}
-      onSubmit={() => void postAction.run()}
+      onSubmit={() => void submit()}
       busy={posting}
-      sending={postAction.loading && !answering}
+      sending={postAction.loading}
       canSubmit={canSubmit}
       members={props.members}
       onFiles={canAttach ? handleFiles : undefined}
@@ -179,24 +202,6 @@ const QuestDiscussionComposer = (props: QuestDiscussionComposerProps) => {
               setPending((prev) => prev.filter((file) => file.id !== id))
             }
           />
-        )
-      }
-      toolbarStart={
-        needsAnswer && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outlined"
-            disabled={posting || !canSubmit}
-            loading={postAction.loading && answering}
-            onClick={() => {
-              setAnswering(true);
-              void postAction.run(true).finally(() => setAnswering(false));
-            }}
-          >
-            <MessageSquareReply className="size-3.5" />
-            {tr("quest.discussion.composer.answer")}
-          </Button>
         )
       }
       placeholder={tr("quest.discussion.composer.placeholder")}
