@@ -540,7 +540,64 @@ node dist/index.node.js`,
     } finally {
       await rm(base, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
+
+  it("shows a job the remote's branches only: never one an agent has on this machine (#Q6119)", async () => {
+    const base = realpathSync(await mkdtemp(join(tmpdir(), "bay-ci-test-")));
+    try {
+      const { origin } = await createLocalGitRepo(base);
+      const { alepha, runner } = await bootBay(base);
+      try {
+        const workspaces = alepha.inject(Workspaces);
+        const user = await runner.jobsUser();
+        const prepare = (id: string) =>
+          workspaces.prepareCi(
+            { user },
+            id,
+            parseJobSpec(
+              ciSpec({
+                source: { mode: "read", repository: origin, ref: "main" },
+              }),
+              LORE,
+              { allowLocalRepositories: true },
+            ) as CiJobSpec,
+            new JobLog(id, join(base, id)),
+          );
+        const git = (dir: string, ...args: string[]) =>
+          execFileSync("git", ["-C", dir, ...args], {
+            encoding: "utf8",
+          }).trim();
+
+        await (await prepare("first")).release();
+        // An agent's branch lives in the mirror until it is pushed. One of the
+        // remote's sits under the same name.
+        const { dir: mirror } = await alepha
+          .inject(GitCli)
+          .resolveCiMirrorDir({ user }, "acme", origin, "web");
+        git(mirror, "branch", "release", "refs/remotes/origin/main");
+        git(origin, "branch", "release/1", "main");
+
+        const second = await prepare("second");
+        expect(
+          git(
+            second.dir,
+            "for-each-ref",
+            "--format=%(refname)",
+            "refs/remotes",
+          ).split("\n"),
+        ).toEqual([
+          "refs/remotes/origin/HEAD",
+          "refs/remotes/origin/main",
+          "refs/remotes/origin/release/1",
+        ]);
+        await second.release();
+      } finally {
+        await alepha.stop();
+      }
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
+  }, 20_000);
 
   it("does not let a job that starts take the tag of one that runs (#Q6098)", async () => {
     const base = realpathSync(await mkdtemp(join(tmpdir(), "bay-ci-test-")));
@@ -587,7 +644,7 @@ node dist/index.node.js`,
     } finally {
       await rm(base, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 
   it("gives a job its cached node_modules as a real folder, kept only when it passed (#Q5938)", async () => {
     const base = realpathSync(await mkdtemp(join(tmpdir(), "bay-ci-nm-")));

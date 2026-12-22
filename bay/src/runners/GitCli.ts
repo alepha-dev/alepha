@@ -425,6 +425,9 @@ export class GitCli {
    * objects borrowed from `mirror`. A worktree would share the mirror's: a
    * tag one job makes would be every other job's (#Q6098), and one job's
    * fetch would prune the tag another just made.
+   *
+   * `clone` takes the mirror's own branches, an agent's unpushed work, for the
+   * remote's: the fetch prunes them, before it writes the real ones.
    */
   public async checkoutApart(
     ctx: GitContext,
@@ -451,6 +454,7 @@ export class GitCli {
       dir,
       "fetch",
       "--quiet",
+      "--prune",
       "--no-tags",
       "--no-write-fetch-head",
       "--no-auto-maintenance",
