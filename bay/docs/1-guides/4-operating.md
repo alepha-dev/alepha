@@ -252,6 +252,7 @@ out) names its section the same way.
 | `config`, `daemon`                | the config file is valid; a Bay answers on the control socket                    |
 | `apps.platform`, `apps.docker`    | Linux; Docker answers on its unix socket, API 1.44 or later                      |
 | `apps.backup`                     | a backup target is set and answers; a folder target is on another disk           |
+| `apps.hostBackup`                 | a key is set to encrypt backups of the host's own configuration and secrets, and when the last one ran; see [Host backups](/bay/docs/guides-backups#host-backups) |
 | `apps.ingress`                    | Caddy runs and its certificates are not about to expire, or the tunnel is connected |
 | `metrics.*`                       | the link to Lore, the units watched, lingering for a user-mode Bay               |
 | `runners.*`                       | the jobs user and its agent CLIs                                                 |
