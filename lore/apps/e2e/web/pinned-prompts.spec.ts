@@ -98,7 +98,18 @@ test.describe("Pinned prompts", () => {
         await expect(dialog.getByTestId("prompt-pins-pages")).toContainText(
           expected,
         );
+        // The cell changes before the request leaves (an optimistic write), so
+        // only the answer says the pins are kept: a reload before it cuts the
+        // request, and the page then reads the old pins for good (#Q6066).
+        // Matched on the body, as a batched call has no URL of its own.
+        const saved = page.waitForResponse(
+          (r) =>
+            r.request().method() !== "GET" &&
+            (r.request().postData() ?? "").includes('"pins"'),
+          { timeout: 15_000 },
+        );
         await dialog.getByTestId("prompt-pins-save").click();
+        expect((await saved).ok()).toBe(true);
         await expect(dialog).toBeHidden({ timeout: 15_000 });
         await releasePointerEvents(page);
         await expect(row.getByTestId("prompt-pins-cell")).toHaveText(expected);
