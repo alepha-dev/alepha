@@ -4,6 +4,7 @@ import { CoreTestEntities, createTestProject } from "@lore/core/testing";
 import { createTestQuest, WorkTestEntities } from "@lore/plan/testing";
 import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
+import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity, type UserAccountToken } from "alepha/security";
@@ -22,6 +23,8 @@ class JobRows {
  */
 describe("ReportsOverviewRegistry", () => {
   let alepha: Alepha;
+  // One reading per test: two dates of a quest are whole hours apart (#Q6056).
+  let now: number;
 
   beforeEach(async () => {
     alepha = Alepha.create({
@@ -38,6 +41,7 @@ describe("ReportsOverviewRegistry", () => {
     alepha.inject(JobRows);
     alepha.inject(RuntimeViolationRecorder);
     await alepha.start();
+    now = alepha.inject(DateTimeProvider).nowMillis();
   });
 
   afterEach(async () => {
@@ -45,7 +49,7 @@ describe("ReportsOverviewRegistry", () => {
   });
 
   const ago = (hours: number) =>
-    new Date(Date.now() - hours * 3_600_000).toISOString();
+    new Date(now - hours * 3_600_000).toISOString();
 
   const setup = async (
     capabilities?: Array<{
