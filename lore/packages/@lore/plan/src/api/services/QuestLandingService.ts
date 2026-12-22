@@ -9,6 +9,7 @@ import {
 } from "@lore/core/api";
 import {
   formatReference,
+  isBatchBranch,
   type Project,
   type QuestFlowBranchTarget,
   questFlowBranchOf,
@@ -39,7 +40,9 @@ import { QuestStatusEvents } from "./QuestStatusEvents.ts";
  * - **On complete** ({@link landsOnComplete}): `completeQuest` sets
  *   `landingAt` beside `completedAt` when the quest's branch (the one a job
  *   recorded on it, #Q5815, else `e/<n>` for an epic's quest, `q/<id>` for
- *   a loose one) has commits the default branch lacks, or when a commit recorded on the quest is off it (#Q5793).
+ *   a loose one) has commits the default branch lacks, one of them this
+ *   quest's when the branch is a run's shared `b/<job>` (#Q6062), or when
+ *   a commit recorded on the quest is off it (#Q5793).
  * - **Landing**: the Lander's `land` job stacks the branches
  *   {@link discoverLandingBranches} lists on `lore/land` and fast-forwards
  *   the default branch.
@@ -382,11 +385,19 @@ export class QuestLandingService {
   public static readonly COMMITS_CHECKED = 5;
 
   /**
+   * The quests a commit message names, as the landing of a push reads them.
+   */
+  public static readonly NAMED = /(?<![\w#])#Q(\d{1,9})\b/gi;
+
+  /**
    * Whether completing this quest now makes it `landing` (#E243, #Q5739):
    * its project has a repository, and either the branch it was recorded on
    * (#Q5815) or its Quest Flow branch (`e/<n>` for an epic's quest, `q/<id>`
-   * for a loose one) has commits the default branch lacks, or a commit recorded on the quest is in the repository
-   * and not on the default branch (#Q5793). The second catches work pushed
+   * for a loose one) has commits the default branch lacks, or a commit
+   * recorded on the quest is in the repository and not on the default branch
+   * (#Q5793). A run's shared `b/<job>` branch holds other quests' commits
+   * too, so there one of them must be this quest's (#Q6062,
+   * {@link holdsWorkOf}). The recorded commit catches work pushed
    * to a branch the Lander never discovers (a `lore/job-*` branch, say):
    * the quest then shows `landing` rather than a `completed` nothing landed.
    * A commit a push to the default branch attached (`source`) is on it
@@ -413,9 +424,7 @@ export class QuestLandingService {
       ? questFlowBranchOf({ kind: "epic", number: epic.number })
       : questFlowBranchOf({ kind: "quest", shortId: quest.shortId });
     for (const branch of new Set([quest.branch ?? named, named])) {
-      if (await this.gitBranches.hasUnmergedBranch(quest.projectId, branch)) {
-        return true;
-      }
+      if (await this.holdsWorkOf(quest, branch)) return true;
     }
     const landedAt = [
       ...(quest.commits ?? []).filter((it) => it.source).map((it) => it.at),
@@ -434,6 +443,47 @@ export class QuestLandingService {
       }
     }
     return false;
+  }
+
+  /**
+   * Whether `branch` has commits the default branch lacks that are this
+   * quest's. Every commit of its `q/<id>` or `e/<n>` is. A run's shared
+   * `b/<job>` (#Q6062) holds other quests' commits, which nothing would
+   * clear its `landing` for; there, one of them is this quest's when it:
+   *
+   * - names it (`#Q<n>`);
+   * - is recorded on it, whatever the length of the sha;
+   * - names no quest, so nobody can say whose it is: `landing` shows it to a
+   *   person, where `completed` would hide work that never landed.
+   *
+   * The branch itself is read, not only the quest's trail, which may not
+   * hold a commit pushed a moment ago. A repository that cannot list the
+   * commits leaves the quest `landing`.
+   */
+  protected async holdsWorkOf(
+    quest: Pick<Quest, "shortId" | "projectId"> & {
+      commits?: Quest["commits"];
+    },
+    branch: string,
+  ): Promise<boolean> {
+    if (!(await this.gitBranches.hasUnmergedBranch(quest.projectId, branch))) {
+      return false;
+    }
+    if (!isBatchBranch(branch)) return true;
+    const commits = await this.gitBranches.unmergedCommits(
+      quest.projectId,
+      branch,
+    );
+    if (!commits) return true;
+    const recorded = (quest.commits ?? []).map((it) => it.sha.toLowerCase());
+    return commits.some((commit) => {
+      const named = [...commit.message.matchAll(QuestLandingService.NAMED)];
+      return (
+        named.length === 0 ||
+        named.some((match) => Number(match[1]) === quest.shortId) ||
+        recorded.some((sha) => commit.sha.toLowerCase().startsWith(sha))
+      );
+    });
   }
 
   /**

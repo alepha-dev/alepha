@@ -1,4 +1,4 @@
-import { GitBranchRegistry } from "@lore/core/api";
+import { GitBranchRegistry, type GitUnmergedCommit } from "@lore/core/api";
 import { $hook, $inject } from "alepha";
 
 import { GitBackend } from "../backends/GitBackend.ts";
@@ -11,6 +11,11 @@ import { GitRepositoryService } from "./GitRepositoryService.ts";
  * without depending on `@lore/build`.
  */
 export class BuildGitBranchChecker {
+  /**
+   * The most unmerged commits of a branch that are read.
+   */
+  public static readonly COMMITS_READ = 1000;
+
   protected readonly registry = $inject(GitBranchRegistry);
   protected readonly repositories = $inject(GitRepositoryService);
   protected readonly backend = $inject(GitBackend);
@@ -24,6 +29,9 @@ export class BuildGitBranchChecker {
       this.registry.registerCommitChecker((projectId, sha) =>
         this.hasUnmergedCommit(projectId, sha),
       );
+      this.registry.registerCommitsReader((projectId, branch) =>
+        this.unmergedCommits(projectId, branch),
+      );
     },
   });
 
@@ -31,25 +39,59 @@ export class BuildGitBranchChecker {
     projectId: number,
     branch: string,
   ): Promise<boolean> {
+    const tips = await this.tipsOf(projectId, branch);
+    if (!tips) return false;
+    if (!tips.base) return true;
+    if (tips.head === tips.base) return false;
+    const merged = await this.backend.isAncestor(
+      tips.backendRef,
+      tips.head,
+      tips.base,
+    );
+    return merged.kind === "ok" && !merged.value;
+  }
+
+  /**
+   * The branch's commits the default branch lacks (#Q6062),
+   * or undefined when they cannot all be told: no such repository or branch,
+   * or more than `limit`, which the backend answers with an
+   * empty list.
+   */
+  public async unmergedCommits(
+    projectId: number,
+    branch: string,
+    limit = BuildGitBranchChecker.COMMITS_READ,
+  ): Promise<GitUnmergedCommit[] | undefined> {
+    const tips = await this.tipsOf(projectId, branch);
+    if (!tips?.base) return undefined;
+    const ahead = await this.backend.commits(tips.backendRef, {
+      from: tips.base,
+      to: tips.head,
+      limit,
+    });
+    return ahead.length > 0 ? ahead : undefined;
+  }
+
+  /**
+   * The branch's tip and the default branch's, or undefined without a
+   * repository or a branch of that name.
+   */
+  protected async tipsOf(
+    projectId: number,
+    branch: string,
+  ): Promise<{ backendRef: string; head: string; base?: string } | undefined> {
     const repo = await this.repositories.findByProject(projectId);
-    if (!repo) return false;
-    const headSha = await this.backend.resolve(
+    if (!repo) return undefined;
+    const head = await this.backend.resolve(
       repo.backendRef,
       `refs/heads/${branch}`,
     );
-    if (!headSha) return false;
-    const baseSha = await this.backend.resolve(
+    if (!head) return undefined;
+    const base = await this.backend.resolve(
       repo.backendRef,
       `refs/heads/${repo.defaultBranch}`,
     );
-    if (!baseSha) return true;
-    if (headSha === baseSha) return false;
-    const ahead = await this.backend.commits(repo.backendRef, {
-      from: baseSha,
-      to: headSha,
-      limit: 1,
-    });
-    return ahead.length > 0;
+    return { backendRef: repo.backendRef, head, base };
   }
 
   /**

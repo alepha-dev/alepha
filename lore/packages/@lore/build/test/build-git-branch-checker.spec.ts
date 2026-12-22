@@ -1,6 +1,7 @@
 import { GitBranchRegistry } from "@lore/core/api";
 import { afterEach, describe, it } from "vitest";
 
+import { BuildGitBranchChecker } from "../src/api/services/BuildGitBranchChecker.ts";
 import { bootCodeRepo, type CodeRepoContext } from "./fixtures/codeRepo.ts";
 
 describe("BuildGitBranchChecker (#E243, #Q5739)", () => {
@@ -26,6 +27,7 @@ describe("BuildGitBranchChecker (#E243, #Q5739)", () => {
     h.checkout("main");
     h.checkout("-b", "q/2");
     h.commit("work for q/2", { "q2.txt": "hello\n" });
+    h.commit("more work for q/2", { "q2.txt": "again\n" });
 
     // Branch ahead of main, then merged into main -> not unmerged
     h.checkout("main");
@@ -48,6 +50,36 @@ describe("BuildGitBranchChecker (#E243, #Q5739)", () => {
     expect(await registry.hasUnmergedBranch(ctx.projectId, "q/2")).toBe(true);
     expect(await registry.hasUnmergedBranch(ctx.projectId, "q/3")).toBe(false);
     expect(await registry.hasUnmergedBranch(ctx.projectId, "e/10")).toBe(true);
+  });
+
+  it("reads every commit a branch has and the default branch lacks, and says so when it cannot (#Q6062)", async ({
+    expect,
+  }) => {
+    ctx = await bootCodeRepo();
+    const h = ctx.history;
+    const registry = ctx.alepha.inject(GitBranchRegistry);
+
+    h.commit("base", { "a.txt": "1\n" });
+    h.checkout("-b", "b/1a2b3c4d");
+    const one = h.commit("fix: one (#Q1)", { "one.txt": "1\n" });
+    const two = h.commit("fix: two (#Q2)", { "two.txt": "2\n" });
+    h.push();
+
+    expect(await registry.unmergedCommits(ctx.projectId, "b/1a2b3c4d")).toEqual(
+      [
+        { sha: two, message: "fix: two (#Q2)" },
+        { sha: one, message: "fix: one (#Q1)" },
+      ],
+    );
+    expect(
+      await registry.unmergedCommits(ctx.projectId, "b/ffffffff"),
+    ).toBeUndefined();
+
+    // More commits than it reads: it cannot say, which is never "none".
+    const checker = ctx.alepha.inject(BuildGitBranchChecker);
+    expect(
+      await checker.unmergedCommits(ctx.projectId, "b/1a2b3c4d", 1),
+    ).toBeUndefined();
   });
 
   it("detects a recorded commit off the default branch, and ignores merged, unknown and short ones (#Q5793)", async ({

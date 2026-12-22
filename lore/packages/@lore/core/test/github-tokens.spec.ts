@@ -447,4 +447,34 @@ describe("the GitHub client", () => {
       }),
     ).rejects.toThrow(/no GitHub App/);
   });
+
+  it("reports the commits ahead, and none when GitHub cut the list (#Q6062)", async ({
+    expect,
+  }) => {
+    const { alepha, github } = await setup();
+    const client = alepha.inject(GitHubClient);
+    const commits = [
+      { sha: "a".repeat(40), commit: { message: "fix: one (#Q1)" } },
+      { sha: "b".repeat(40), commit: { message: "fix: two (#Q2)" } },
+    ];
+    github.on("GET", /compare\/main\.\.\.whole$/, {
+      json: { ahead_by: 2, behind_by: 0, commits },
+    });
+    github.on("GET", /compare\/main\.\.\.cut$/, {
+      json: { ahead_by: 300, behind_by: 0, commits },
+    });
+    const repo = { owner: "acme", name: "api" };
+    expect(await client.compareCommits("t", repo, "main", "whole")).toEqual({
+      aheadBy: 2,
+      behindBy: 0,
+      aheadCommits: [
+        { sha: "a".repeat(40), message: "fix: one (#Q1)" },
+        { sha: "b".repeat(40), message: "fix: two (#Q2)" },
+      ],
+    });
+    expect(await client.compareCommits("t", repo, "main", "cut")).toEqual({
+      aheadBy: 300,
+      behindBy: 0,
+    });
+  });
 });

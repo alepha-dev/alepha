@@ -20,6 +20,7 @@ import { projects } from "../src/api/entities/projects.ts";
 import { LoreCoreApi } from "../src/api/index.ts";
 import { AccountService } from "../src/api/services/AccountService.ts";
 import { CodeForgeRegistry } from "../src/api/services/CodeForgeRegistry.ts";
+import { GitBranchRegistry } from "../src/api/services/GitBranchRegistry.ts";
 import { GitHubCodeAccountBackfill } from "../src/api/services/GitHubCodeAccountBackfill.ts";
 import { GitHubTransport } from "../src/api/services/GitHubTransport.ts";
 import { ProjectRepositoryService } from "../src/api/services/ProjectRepositoryService.ts";
@@ -948,6 +949,34 @@ describe("github code accounts", () => {
     const token = await pending;
     expect(token.token).toBe("ghs_installation_8");
     expect(token.botName).toBe("lore-acme[bot]");
+  });
+
+  it("reads a branch's unmerged commits through the connected repository, and cannot say when GitHub does not answer (#Q6062)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const branches = ctx.alepha.inject(GitBranchRegistry);
+    const branch = "b/1a2b3c4d";
+    expect(
+      await branches.unmergedCommits(ctx.project.id, branch),
+    ).toBeUndefined();
+
+    await connect(ctx, await addAccount(ctx, 8), 201);
+    const sha = "a".repeat(40);
+    ctx.github.on("GET", /compare\/main\.\.\.b\/1a2b3c4d$/, {
+      json: {
+        ahead_by: 1,
+        behind_by: 0,
+        commits: [{ sha, commit: { message: "fix: one (#Q1)" } }],
+      },
+    });
+    expect(await branches.hasUnmergedBranch(ctx.project.id, branch)).toBe(true);
+    expect(await branches.unmergedCommits(ctx.project.id, branch)).toEqual([
+      { sha, message: "fix: one (#Q1)" },
+    ]);
+    expect(
+      await branches.unmergedCommits(ctx.project.id, "b/ffffffff"),
+    ).toBeUndefined();
   });
 
   it("declares reasoned request.slow-action overrides on MachineController.machineJob and machineGitToken (#Q5431)", async ({

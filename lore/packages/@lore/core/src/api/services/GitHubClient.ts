@@ -399,7 +399,8 @@ export class GitHubClient {
    * How `head` stands against `base` (#Q5207, #Q5533): GitHub's `ahead_by`
    * and `behind_by`, plus the tree SHAs of `base`, `head` and their
    * merge-base so the lander can tell a ghost rebase-merge (same tree as the
-   * default branch tip) from a head genuinely behind `base`.
+   * default branch tip) from a head genuinely behind `base`. The commits
+   * ahead come with it, unless GitHub cut the list (#Q6062).
    */
   async compareCommits(
     token: string,
@@ -412,6 +413,7 @@ export class GitHubClient {
     baseTreeSha?: string;
     headTreeSha?: string;
     mergeBaseTreeSha?: string;
+    aheadCommits?: Array<{ sha: string; message: string }>;
   }> {
     const data = (
       await this.request(
@@ -424,7 +426,10 @@ export class GitHubClient {
       behind_by?: number;
       base_commit?: { commit?: { tree?: { sha?: string } } };
       merge_base_commit?: { commit?: { tree?: { sha?: string } } };
-      commits?: Array<{ sha?: string; commit?: { tree?: { sha?: string } } }>;
+      commits?: Array<{
+        sha?: string;
+        commit?: { message?: string; tree?: { sha?: string } };
+      }>;
     };
     const aheadBy = data?.ahead_by ?? 0;
     const behindBy = data?.behind_by ?? 0;
@@ -468,6 +473,14 @@ export class GitHubClient {
       ...(baseTreeSha ? { baseTreeSha } : {}),
       ...(headTreeSha ? { headTreeSha } : {}),
       ...(mergeBaseTreeSha ? { mergeBaseTreeSha } : {}),
+      ...(Array.isArray(data?.commits) && commits.length >= aheadBy
+        ? {
+            aheadCommits: commits.map((it) => ({
+              sha: it.sha ?? "",
+              message: it.commit?.message ?? "",
+            })),
+          }
+        : {}),
     };
   }
 

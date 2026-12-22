@@ -975,6 +975,7 @@ export {
 export {
   GitBranchRegistry,
   type GitBranchUnmergedChecker,
+  type GitUnmergedCommit,
 } from "./services/GitBranchRegistry.ts";
 export {
   type GitPushGuard,

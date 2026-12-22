@@ -206,6 +206,11 @@ export interface CodeForgeCompareResult {
    * forge reports it.
    */
   mergeBaseTreeSha?: string;
+  /**
+   * Every commit `head` has and `base` lacks. Absent when the
+   * forge does not report them, or lists only a part of them.
+   */
+  aheadCommits?: Array<{ sha: string; message: string }>;
 }
 
 export interface CodeForgeWebhookInput {

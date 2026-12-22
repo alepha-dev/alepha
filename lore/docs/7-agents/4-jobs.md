@@ -466,7 +466,9 @@ A quest a job accepts keeps the branch that job works on, shown under
 job accepted is looked for on its epic's `e/<n>`, or its own `q/<id>`.
 
 1. **Completing** a quest whose branch holds commits the default branch lacks
-   makes it **Landing** (see [Epics](/lore/docs/plan-epics#the-statuses)).
+   makes it **Landing** (see [Epics](/lore/docs/plan-epics#the-statuses)). On
+   a run's `b/<job>`, other quests' commits do not count: one closed with
+   nothing to change is **Completed** at once.
    Under a review policy it may go to **Review** first, and lands once a member
    approves it.
 2. **Waiting.** Lore waits **five minutes** after the last quest went landing,

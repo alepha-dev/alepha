@@ -397,6 +397,96 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
     expect(asked).toEqual([]);
   });
 
+  it("on a run's shared b/<job> branch, only a quest with an unmerged commit of its own goes landing (#Q6062)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha);
+    const owner = ownerToken(project);
+    const quests = alepha.inject(QuestController);
+    const repos = alepha.inject(WorkTestEntities);
+    const gitBranches = alepha.inject(GitBranchRegistry);
+
+    await repos.projects.updateById(project.id, { repositoryProvider: "lore" });
+
+    const branch = "b/19e08202";
+    const strandedSha = "a".repeat(40);
+    const unmerged = new Set([branch]);
+    let commits: Array<{ sha: string; message: string }> | undefined;
+    gitBranches.register(async (_projectId, asked) => unmerged.has(asked));
+    gitBranches.registerCommitChecker(
+      async (_projectId, sha) => sha === strandedSha,
+    );
+    gitBranches.registerCommitsReader(async (_projectId, asked) =>
+      asked === branch ? commits : undefined,
+    );
+
+    const accept = async (title: string) => {
+      const quest = await quests.createQuest(
+        {
+          body: {
+            projectId: project.id,
+            title,
+            area: "general",
+            priority: "medium",
+          },
+        },
+        { user: owner },
+      );
+      await quests.acceptQuest({ params: { id: quest.id } }, { user: owner });
+      await repos.quests.updateById(quest.id, { branch });
+      return quest;
+    };
+    const complete = async (
+      quest: { id: number },
+      body: { commits?: Array<{ sha: string }> } = {},
+    ) =>
+      (
+        await quests.completeQuest(
+          { params: { id: quest.id }, body },
+          { user: owner },
+        )
+      ).metadata.status;
+
+    const worked = await accept("Has its own commit");
+    const premiseGone = await accept("Nothing to change");
+    const recorded = await accept("Its commit is on another branch");
+    const short = await accept("Recorded by a short sha");
+    const unnamed = await accept("Its commit names no quest");
+    const unknown = await accept("The forge does not answer");
+    const ownBranch = await accept("Also on its q/<id>");
+
+    // Nothing is recorded on the quest: only the branch says its commit.
+    // A longer number that starts with another quest's is not that quest.
+    commits = [
+      { sha: "b".repeat(40), message: `fix: work (#Q${worked.shortId})` },
+      {
+        sha: "c".repeat(40),
+        message: `fix: other (#Q${premiseGone.shortId}0)`,
+      },
+    ];
+    expect(await complete(worked)).toBe("landing");
+    expect(await complete(premiseGone)).toBe("completed");
+    expect(await complete(recorded, { commits: [{ sha: strandedSha }] })).toBe(
+      "landing",
+    );
+
+    // Recorded by a short sha, on a commit that names another quest only.
+    expect(await complete(short, { commits: [{ sha: "c".repeat(7) }] })).toBe(
+      "landing",
+    );
+
+    // Its own q/<id> needs no commit naming it.
+    unmerged.add(`q/${ownBranch.shortId}`);
+    expect(await complete(ownBranch)).toBe("landing");
+
+    // A commit that names no quest may be anybody's.
+    commits = [{ sha: "d".repeat(40), message: "fix: retry webhook" }];
+    expect(await complete(unnamed)).toBe("landing");
+
+    commits = undefined;
+    expect(await complete(unknown)).toBe("landing");
+  });
+
   it("dispatches every landing run on lore/land resumed, so a worktree an earlier run kept never wedges the next (#Q5745)", async ({
     expect,
   }) => {
