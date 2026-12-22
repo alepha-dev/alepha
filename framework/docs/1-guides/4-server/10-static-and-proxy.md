@@ -31,18 +31,19 @@ alepha.with(AlephaServerStatic);
 is resolved against it too), so `$serve({})` in a container that starts in the
 right place already does something useful.
 
-| Option               | Default         | Effect                                          |
-| -------------------- | --------------- | ----------------------------------------------- |
-| `path`               | `"/"`           | URL prefix the directory is mounted at          |
-| `root`               | `process.cwd()` | Directory on disk                               |
-| `indexFallback`      | `true`          | Serve `index.html` when the path is a directory |
-| `historyApiFallback` | `false`         | Serve `index.html` for extensionless misses     |
-| `ignoreDotEnvFiles`  | `true`          | Skip dot files and dot directories              |
-| `cacheControl`       | off             | `Cache-Control` headers, see below              |
-| `headersFile`        | `false`         | Apply the root `_headers` file, see below       |
-| `disabled`           | `false`         | Mount nothing: the declaration is ignored       |
-| `name`               | none            | Accepted, and not read by the static server     |
-| `silent`             | `false`         | Leave its requests out of the request log       |
+| Option               | Default         | Effect                                            |
+| -------------------- | --------------- | ------------------------------------------------- |
+| `path`               | `"/"`           | URL prefix the directory is mounted at            |
+| `root`               | `process.cwd()` | Directory on disk                                 |
+| `indexFallback`      | `true`          | Serve `index.html` when the path is a directory   |
+| `historyApiFallback` | `false`         | Serve `index.html` for extensionless misses       |
+| `site`               | `false`         | Answer page URLs of a prerendered site, see below |
+| `ignoreDotEnvFiles`  | `true`          | Skip dot files and dot directories                |
+| `cacheControl`       | off             | `Cache-Control` headers, see below                |
+| `headersFile`        | `false`         | Apply the root `_headers` file, see below         |
+| `disabled`           | `false`         | Mount nothing: the declaration is ignored         |
+| `name`               | none            | Accepted, and not read by the static server       |
+| `silent`             | `false`         | Leave its requests out of the request log         |
 
 ### What a served file gets
 
@@ -76,6 +77,19 @@ does not come back as HTML.
 
 Do not turn it on for a directory that also serves an API, since it converts
 every genuine 404 into a page.
+
+### A prerendered site wants `site`
+
+A static build (`runtime: ["static"]`) writes one HTML file per page, so a
+reload on `/about` has a file to find. With `site: true`:
+
+- `/about` answers from `about.html`, then from `about/index.html`;
+- a miss without an extension answers `200.html` with a `200` when the build
+  wrote one, and the client-side router takes over;
+- any other miss answers `404.html` with a `404`.
+
+It replaces `historyApiFallback` there: that option answers every miss with
+`index.html`, which is the prerendered home page once `/` is prerendered.
 
 ### `ignoreDotEnvFiles` defaults to on, and should stay on
 
