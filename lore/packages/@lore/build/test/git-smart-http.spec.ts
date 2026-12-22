@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,7 +19,12 @@ import {
   createPresetRanks,
   createTestMemberByProjectId,
 } from "@lore/core/testing";
-import { Alepha, RuntimeViolationRecorder, z } from "alepha";
+import {
+  Alepha,
+  RuntimeRulesProvider,
+  RuntimeViolationRecorder,
+  z,
+} from "alepha";
 import { AuditService } from "alepha/api/audits";
 import { ApiKeyController } from "alepha/api/keys";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
@@ -485,6 +491,35 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
     );
     expect(unauthLong.status).toBe(401);
     expect(recorder.of("security.open-write")).toHaveLength(0);
+  });
+
+  it("clones more than the response limit without a response.too-large violation, by either URL (#Q5968)", async ({
+    expect,
+  }) => {
+    const owner = await createUserWithKey();
+    const project = await createProjectWithBuild(owner.user, "Heavy Forge");
+    const remoteUrl = authedUrl(`${baseUrl}/${project.slug}.git`, owner.apiKey);
+    const local = join(workDir, "heavy");
+    await runGit(workDir, ["init", "-b", "main", local]);
+    // Random bytes: a pack compresses anything else under the limit.
+    await writeFile(join(local, "blob.bin"), randomBytes(5_500_000));
+    await runGit(local, ["add", "blob.bin"]);
+    await runGit(local, ["commit", "-m", "heavy"]);
+    await runGit(local, ["push", remoteUrl, "main"]);
+
+    const violations = alepha.inject(RuntimeViolationRecorder);
+    alepha.inject(RuntimeRulesProvider).options.coldStart = false;
+    violations.clear();
+    for (const path of [project.slug, `${project.slug}/${project.slug}`]) {
+      const cloned = join(workDir, `heavy-${path.length}`);
+      await runGit(workDir, [
+        "clone",
+        authedUrl(`${baseUrl}/${path}.git`, owner.apiKey),
+        cloned,
+      ]);
+      expect((await stat(join(cloned, "blob.bin"))).size).toBe(5_500_000);
+    }
+    violations.expectNone("response.too-large");
   });
 
   it("syncs Lore Git repositoryUrl, project_repositories, HTTP clone URL, and PR URL matching on project rename (#Q5730)", async ({

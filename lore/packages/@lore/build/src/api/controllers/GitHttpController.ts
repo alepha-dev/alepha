@@ -66,6 +66,13 @@ export class GitHttpController {
     method: "POST",
     path: "/:repo/git-upload-pack",
     schema: { params: this.schema.one },
+    // A pack weighs what the client clones or fetches (#Q5968).
+    rules: {
+      "response.too-large": {
+        enabled: false,
+        reason: "a git pack is as large as what the client clones or fetches",
+      },
+    },
     handler: (request) =>
       this.handle(request, this.short(request.params.repo), {
         service: "git-upload-pack",
@@ -100,6 +107,12 @@ export class GitHttpController {
     method: "POST",
     path: "/:project/:repo/git-upload-pack",
     schema: { params: this.schema.two },
+    rules: {
+      "response.too-large": {
+        enabled: false,
+        reason: "a git pack is as large as what the client clones or fetches",
+      },
+    },
     handler: (request) =>
       this.handle(
         request,
