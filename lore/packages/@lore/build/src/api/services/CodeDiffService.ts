@@ -4,6 +4,7 @@ import { GitBackend } from "../backends/GitBackend.ts";
 import type { codeDiffFileSchema } from "../schemas/codeDiffFileSchema.ts";
 import type { codeDiffLineSchema } from "../schemas/codeDiffLineSchema.ts";
 import type { codeDiffSchema } from "../schemas/codeDiffSchema.ts";
+import { CodeShaCache } from "./CodeShaCache.ts";
 import {
   type GitTreeChange,
   GitTreeDiff,
@@ -60,6 +61,7 @@ export class CodeDiffService {
 
   protected readonly backend = $inject(GitBackend);
   protected readonly treeDiff = $inject(GitTreeDiff);
+  protected readonly changes = new CodeShaCache<GitTreeDiffResult>(20);
 
   /**
    * The diff from commit `from` (the empty tree when undefined: a root
@@ -71,10 +73,7 @@ export class CodeDiffService {
     to: string,
     options: { page?: number; pageSize?: number } = {},
   ): Promise<Infer<typeof codeDiffSchema>> {
-    const [fromTree, toTree] = await this.treesOf(ref, from, to);
-    const result = await this.treeDiff.diff(ref, fromTree, toTree, {
-      maxChanges: CodeDiffService.MAX_FILES,
-    });
+    const result = await this.changesOf(ref, from, to);
     const pageSize = Math.min(
       Math.max(options.pageSize ?? CodeDiffService.PAGE_SIZE, 1),
       CodeDiffService.PAGE_SIZE,
@@ -120,10 +119,7 @@ export class CodeDiffService {
     to: string,
     path: string,
   ): Promise<DiffFile | undefined> {
-    const [fromTree, toTree] = await this.treesOf(ref, from, to);
-    const result = await this.treeDiff.diff(ref, fromTree, toTree, {
-      maxChanges: CodeDiffService.MAX_FILES,
-    });
+    const result = await this.changesOf(ref, from, to);
     const change = result.changes.find((it) => it.path === path);
     if (!change) return undefined;
     return (await this.hunksOf(ref, this.entryOf(change))).file;
@@ -149,17 +145,28 @@ export class CodeDiffService {
 
   /**
    * Every file two commits differ by, at most
-   * {@link CodeDiffService.MAX_FILES}: the list a diff is paged on.
+   * {@link CodeDiffService.MAX_FILES}: the list a diff is paged on. Kept for
+   * the last pairs read, since a page of a large diff asks for its files one
+   * by one and each would walk both trees again (#Q6143).
    */
   public async changesOf(
     ref: string,
     from: string | undefined,
     to: string,
   ): Promise<GitTreeDiffResult> {
-    const [fromTree, toTree] = await this.treesOf(ref, from, to);
-    return this.treeDiff.diff(ref, fromTree, toTree, {
-      maxChanges: CodeDiffService.MAX_FILES,
+    return this.changes.get(`${ref} ${from ?? ""} ${to}`, async () => {
+      const [fromTree, toTree] = await this.treesOf(ref, from, to);
+      return this.treeDiff.diff(ref, fromTree, toTree, {
+        maxChanges: CodeDiffService.MAX_FILES,
+      });
     });
+  }
+
+  /**
+   * A generated file, by its path.
+   */
+  public static generated(path: string): boolean {
+    return CodeDiffService.GENERATED.some((pattern) => pattern.test(path));
   }
 
   protected async treesOf(
@@ -178,9 +185,7 @@ export class CodeDiffService {
    * A change as the file list shows it, before any blob is read.
    */
   protected entryOf(change: GitTreeChange): DiffFile {
-    const generated = CodeDiffService.GENERATED.some((pattern) =>
-      pattern.test(change.path),
-    );
+    const generated = CodeDiffService.generated(change.path);
     return {
       path: change.path,
       oldPath: change.oldPath,

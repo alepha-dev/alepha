@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, it } from "vitest";
 import {
   CodeDiffService,
   GitBackend,
+  GitTreeDiff,
   LineDiff,
   LocalGitBackend,
 } from "../src/api/index.ts";
@@ -26,7 +27,17 @@ interface Fixture {
   tip: string;
   big: string;
   diff: CodeDiffService;
+  tree: CountingTreeDiff;
   ref: string;
+}
+
+class CountingTreeDiff extends GitTreeDiff {
+  public walks = 0;
+
+  public override async diff(...args: Parameters<GitTreeDiff["diff"]>) {
+    this.walks += 1;
+    return super.diff(...args);
+  }
 }
 
 const lines = (n: number, tag: string) =>
@@ -81,7 +92,9 @@ describe("code diff", () => {
 
     const local = Alepha.create({
       env: { LOG_LEVEL: "error", DATA_DIR: join(work, "data") },
-    }).with({ provide: GitBackend, use: LocalGitBackend });
+    })
+      .with({ provide: GitBackend, use: LocalGitBackend })
+      .with({ provide: GitTreeDiff, use: CountingTreeDiff });
     const backend = local.inject(LocalGitBackend);
     const ref = backend.refFor();
     await backend.create(ref, { defaultBranch: "main" });
@@ -94,6 +107,7 @@ describe("code diff", () => {
       tip,
       big,
       diff: local.inject(CodeDiffService),
+      tree: local.inject(CountingTreeDiff),
       ref,
     };
   });
@@ -192,6 +206,19 @@ describe("code diff", () => {
       "a line 6",
       "a line 7",
     ]);
+  });
+
+  it("walks the trees once for a pair, however many of its files are asked for (#Q6143)", async ({
+    expect,
+  }) => {
+    const { diff, ref, root, big, tree } = f;
+    const before = tree.walks;
+    const page = await diff.diff(ref, root, big);
+    await Promise.all(
+      page.files.map((it) => diff.file(ref, root, big, it.path)),
+    );
+    expect(page.files.length).toBeGreaterThan(3);
+    expect(tree.walks - before).toBe(1);
   });
 
   it("rebuilds the new side from the old one, and stops at its edit ceiling", ({
