@@ -25,6 +25,7 @@ import { Control } from "../form/Control.tsx";
 import { iconFor } from "../form/iconHint.tsx";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "../otp/InputOTP.tsx";
 import { AuthCardFrame } from "./AuthCardFrame.tsx";
+import { AuthFormColumn } from "./AuthFormColumn.tsx";
 import { AuthRealmHeader } from "./AuthRealmHeader.tsx";
 import { safeRedirect } from "./safeRedirect.ts";
 import {
@@ -260,8 +261,8 @@ export const AuthResetPassword = (props: AuthResetPasswordProps) => {
   );
 
   return (
-    <div className="flex min-h-svh flex-1 items-center justify-center p-6">
-      <div className="flex w-full max-w-sm flex-col items-center gap-4">
+    <div className="flex min-h-svh flex-1 items-center justify-center p-4 md:p-6">
+      <AuthFormColumn>
         {props.logo ??
           (settings?.logoUrl ? (
             <img
@@ -487,7 +488,7 @@ export const AuthResetPassword = (props: AuthResetPasswordProps) => {
             {tr("auth.reset.cancel", { default: "Cancel" })}
           </Button>
         )}
-      </div>
+      </AuthFormColumn>
     </div>
   );
 };

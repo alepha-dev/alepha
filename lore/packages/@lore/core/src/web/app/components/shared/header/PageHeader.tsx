@@ -27,7 +27,7 @@ const PageHeader = (props: PageHeaderProps) => {
         data-testid="page-header-band"
       />
       {showHome && (
-        <div className="fixed top-3 left-3 z-50">
+        <div className={`fixed top-3 left-3 z-50 max-md:left-1.5 ${TOUCH}`}>
           <Button
             href={router.path("home")}
             variant="minimal"
@@ -39,11 +39,17 @@ const PageHeader = (props: PageHeaderProps) => {
           </Button>
         </div>
       )}
-      <div className="fixed top-3 right-3 z-50">
+      <div className={`fixed top-3 right-3 z-50 max-md:right-1.5 ${TOUCH}`}>
         <HeaderActions />
       </div>
     </>
   );
 };
+
+/**
+ * On a phone, each icon is a 44px target, centred in the 56px band.
+ */
+const TOUCH =
+  "max-md:top-1.5 max-md:[&_:is(a,button)]:min-w-11 max-md:[&_:is(a,button)]:h-11";
 
 export default PageHeader;

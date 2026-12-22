@@ -31,6 +31,7 @@ import { Card, CardContent } from "../core/Card.tsx";
 import { Separator } from "../core/Separator.tsx";
 import { Control } from "../form/Control.tsx";
 import { AuthCardFrame } from "./AuthCardFrame.tsx";
+import { AuthFormColumn } from "./AuthFormColumn.tsx";
 import { AuthLink } from "./AuthLink.tsx";
 import { AuthLoginCode } from "./AuthLoginCode.tsx";
 import { AuthLoginOtherMethods } from "./AuthLoginOtherMethods.tsx";
@@ -611,7 +612,7 @@ export const AuthLogin = (props: AuthLoginProps) => {
   );
 
   const formColumn = (
-    <div className="flex w-full max-w-sm flex-col items-center gap-4">
+    <AuthFormColumn>
       {props.logo ??
         (settings.logoUrl ? (
           <img
@@ -844,7 +845,7 @@ export const AuthLogin = (props: AuthLoginProps) => {
           {tr("auth.login.cancel", { default: "Cancel" })}
         </Button>
       )}
-    </div>
+    </AuthFormColumn>
   );
 
   if (variant === "split") {
@@ -876,7 +877,7 @@ export const AuthLogin = (props: AuthLoginProps) => {
             <div className="relative z-10">{props.background.overlay}</div>
           )}
         </div>
-        <div className="bg-background flex flex-1 items-center justify-center p-6">
+        <div className="bg-background flex flex-1 items-center justify-center p-4 md:p-6">
           {formColumn}
         </div>
       </div>
@@ -884,7 +885,7 @@ export const AuthLogin = (props: AuthLoginProps) => {
   }
 
   return (
-    <div className="flex min-h-svh flex-1 items-center justify-center p-6">
+    <div className="flex min-h-svh flex-1 items-center justify-center p-4 md:p-6">
       {formColumn}
     </div>
   );

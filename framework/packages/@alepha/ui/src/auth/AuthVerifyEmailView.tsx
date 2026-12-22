@@ -10,6 +10,7 @@ import { Alert, AlertDescription } from "../core/Alert.tsx";
 import { Button } from "../core/Button.tsx";
 import { Card, CardContent } from "../core/Card.tsx";
 import { AuthCardFrame } from "./AuthCardFrame.tsx";
+import { AuthFormColumn } from "./AuthFormColumn.tsx";
 import type { VerifyEmailStep } from "./AuthVerifyEmail.tsx";
 
 export interface AuthVerifyEmailViewProps {
@@ -22,8 +23,8 @@ export interface AuthVerifyEmailViewProps {
 export const AuthVerifyEmailView = (props: AuthVerifyEmailViewProps) => {
   const { tr } = useI18n();
   return (
-    <div className="flex min-h-svh flex-1 items-center justify-center p-6">
-      <div className="flex w-full max-w-sm flex-col items-center gap-4">
+    <div className="flex min-h-svh flex-1 items-center justify-center p-4 md:p-6">
+      <AuthFormColumn>
         {props.logo}
         <AuthCardFrame>
           <Card className="w-full">
@@ -103,7 +104,7 @@ export const AuthVerifyEmailView = (props: AuthVerifyEmailViewProps) => {
             </CardContent>
           </Card>
         </AuthCardFrame>
-      </div>
+      </AuthFormColumn>
     </div>
   );
 };
