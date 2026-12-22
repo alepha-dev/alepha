@@ -18,9 +18,10 @@ export const assistantSessionResourceSchema = z.object({
    */
   agent: z.text().optional(),
   /**
-   * Custom display title set via `renameAssistantConversation` (#Q5664).
-   * Absent until renamed; UI falls back to the derived job or first-message
-   * title when unset.
+   * The title the member set via `renameAssistantConversation` (#Q5664),
+   * else the one the bot gave the session with its first answer (#Q5987).
+   * Absent without either; the UI then falls back to the derived job or
+   * first-message title.
    */
   title: z.text().optional(),
   machineSlug: z.text().optional(),

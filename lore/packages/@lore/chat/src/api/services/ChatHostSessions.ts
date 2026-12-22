@@ -37,6 +37,7 @@ import { ChatCredentials } from "./ChatCredentials.ts";
 import { ChatHostPreamble, type ChatPageContext } from "./ChatHostPreamble.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
+import { ChatSessionTitle } from "./ChatSessionTitle.ts";
 import {
   ChatStreamParser,
   type TurnStreamState,
@@ -126,6 +127,7 @@ export class ChatHostSessions {
   protected readonly credentials = $inject(ChatCredentials);
   protected readonly preamble = $inject(ChatHostPreamble);
   protected readonly streamParser = $inject(ChatStreamParser);
+  protected readonly titles = $inject(ChatSessionTitle);
   protected readonly live = $inject(ChatLive);
   protected readonly security = $inject(SecurityProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
@@ -1306,12 +1308,15 @@ export class ChatHostSessions {
     // answered the bot (#Q5896).
     const mask = await this.credentials.maskOf(room.id);
     state.mask = mask;
+    state.takesTitle = !!room.personalOf;
     const parsed = this.streamParser.parseTurnLines(
       session.agentCli,
       lineEntries.map((it) => ({ ...it, line: mask.text(it.line) })),
       state,
     );
     this.hideCredentials(state, mask);
+    this.streamParser.takeTitle(state);
+    await this.keepTitle(room, state, parsed.finished && !parsed.failed);
     const nextOffset = session.logOffset + parsed.consumedBytes;
     const { body, tools: storedTools } = this.storedTurnOf(
       room,
@@ -1508,9 +1513,9 @@ export class ChatHostSessions {
     // Where a credential begun at the end of a cut text was hidden: a step
     // past it comes after the marker, never inside.
     const hiddenFrom =
-      text === state.text
-        ? text.length
-        : text.length - CredentialMask.HIDDEN.length;
+      text !== state.text && text.endsWith(CredentialMask.HIDDEN)
+        ? text.length - CredentialMask.HIDDEN.length
+        : text.length;
     return {
       body,
       tools: tools.map((tool) => {
@@ -1541,10 +1546,45 @@ export class ChatHostSessions {
 
   /**
    * The text of a turn cut before its end, which may stop in the middle of
-   * a credential.
+   * a credential or of the session's title.
    */
   protected cutTextOf(state: TurnStreamState): string {
-    return state.mask?.partial(state.text) ?? state.text;
+    const text = state.takesTitle ? this.titles.cut(state.text) : state.text;
+    return state.mask?.partial(text) ?? text;
+  }
+
+  /**
+   * Stores the title the bot gave a personal session (#Q5987), before the
+   * answer is published: a page that reads the session again on that frame
+   * finds it. A session opened with no text (an image alone) and given no
+   * title takes the first line of its answer. Never touches the member's
+   * own `title`.
+   */
+  protected async keepTitle(
+    room: ChatRoom,
+    state: TurnStreamState,
+    answered: boolean,
+  ): Promise<void> {
+    if (!room.personalOf || room.generatedTitle) return;
+    let title = state.title && state.mask?.text(state.title);
+    if (!title && answered) {
+      const [written] = await this.messages.findMany({
+        where: {
+          roomId: { eq: room.id },
+          authorId: { eq: room.personalOf },
+          body: { ne: "" },
+          deletedAt: { isNull: true },
+        },
+        limit: 1,
+      });
+      if (!written) title = this.titles.firstLine(state.text);
+    }
+    if (!title) return;
+    await this.rooms.updateById(
+      room.id,
+      { generatedTitle: title },
+      { touch: false },
+    );
   }
 
   protected turnStateOf(answer: ChatMessage, room: ChatRoom): TurnStreamState {

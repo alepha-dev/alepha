@@ -58,7 +58,8 @@ two panes beside the project sidebar:
   previous local days, and **Older** (which loads earlier sessions when
   expanded). A job's session is titled by its prompt and what it ran on, or by
   how many items it was given ("Triage feedback and errors · 2 feedback,
-  1 error"), until somebody renames it. Each session row shows a live status
+  1 error"), until somebody renames it. The bot names your own session after its first
+  answer; a name you give it always wins. Each session row shows a live status
   indicator (`running`,
   `paused`, `warm`) and a **`...`** menu to **Pin** or **Unpin** it; a
   collapsed group carries a dot whenever a session inside it is running or

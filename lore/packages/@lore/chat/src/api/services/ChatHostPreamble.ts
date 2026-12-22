@@ -26,6 +26,7 @@ import { type Bot, bots } from "../entities/bots.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
 import type { ChatRoom } from "../entities/chatRooms.ts";
 import { BotMemoryService } from "./BotMemoryService.ts";
+import { ChatSessionTitle } from "./ChatSessionTitle.ts";
 
 /**
  * Optional page context carried by assistant float turns (#Q4895, #Q4898).
@@ -131,7 +132,15 @@ export class ChatHostPreamble {
       ...(input.tools ? { tools: input.tools } : {}),
       where: input.pageContext || input.room.personalOf ? "panel" : "room",
     });
-    return `${preamble}\n\n${turnBody}`;
+    const { room } = input;
+    // A personal session nobody named asks its first answer for a title
+    // (#Q5987).
+    const asksTitle = room.personalOf && !room.title && !room.generatedTitle;
+    return [
+      preamble,
+      turnBody,
+      ...(asksTitle ? [ChatSessionTitle.REQUEST] : []),
+    ].join("\n\n");
   }
 
   /**

@@ -14,6 +14,7 @@ import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 
 import type { ChatMessage } from "../entities/chatMessages.ts";
+import { ChatSessionTitle } from "./ChatSessionTitle.ts";
 import type { CredentialMask } from "./CredentialMask.ts";
 
 export interface TurnToolStep {
@@ -75,6 +76,15 @@ export interface TurnStreamState {
    * Hides the credentials tools answered in this room (#Q5896).
    */
   mask?: CredentialMask;
+  /**
+   * A personal session's answer: the title the bot ends it with is taken
+   * out of the text (#Q5987).
+   */
+  takesTitle?: boolean;
+  /**
+   * The title taken out of this turn's text.
+   */
+  title?: string;
   lastTextFlushedAt: number;
   startedAt?: string;
   finishedAt?: string;
@@ -117,6 +127,7 @@ export class ChatStreamParser {
   public static readonly FALLBACK_TOOL_NAME = "tool";
 
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly titles = $inject(ChatSessionTitle);
 
   /**
    * The card a `card_show` call stored, read from its result: calls made
@@ -130,11 +141,35 @@ export class ChatStreamParser {
   }
 
   /**
+   * Takes the session's title out of the turn's text, and moves each step's
+   * place by what that took before it.
+   */
+  public takeTitle(state: TurnStreamState): void {
+    if (!state.takesTitle) return;
+    const { text, title } = this.titles.take(state.text);
+    if (text === state.text) return;
+    for (const tool of state.tools) {
+      if (tool.at !== undefined) {
+        tool.at = this.titles.take(state.text.slice(0, tool.at)).text.length;
+      }
+    }
+    state.text = text;
+    if (title) state.title ??= title;
+  }
+
+  /**
    * The final reply joined to a turn whose narration is kept: most often it
    * is the last text already written. The reply comes with its credentials
    * hidden and the streamed text not yet, so they are compared hidden.
    */
-  protected joinReply(state: TurnStreamState, reply: string): void {
+  protected joinReply(state: TurnStreamState, raw: string): void {
+    let reply = raw;
+    if (state.takesTitle) {
+      this.takeTitle(state);
+      const taken = this.titles.take(raw);
+      reply = taken.text.trim();
+      if (taken.title) state.title ??= taken.title;
+    }
     const written = state.text.trimEnd();
     const hidden = state.mask?.text(written) ?? written;
     if (!reply || hidden.endsWith(reply)) return;

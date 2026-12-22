@@ -5,7 +5,7 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
-import { AlephaContext, AlephaReact } from "alepha/react";
+import { AlephaContext, AlephaReact, QueryCache } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
@@ -97,6 +97,32 @@ describe("useAssistantChat", () => {
     await waitFor(() => expect(hook.result.current.loading).toBe(false));
     expect(hook.result.current.conversationId).toBeUndefined();
     expect(hook.result.current.messages).toEqual([]);
+  });
+
+  it("reads the sessions again when one that is not open ends its answer (#Q5987)", async ({
+    expect,
+  }) => {
+    await setup();
+    const key = ["assistant-conversations", 1, undefined];
+    const queries = alepha!.inject(QueryCache);
+    const end = (status: "running" | "done") =>
+      act(() =>
+        alepha!.inject(ChatFeedHub).publish({
+          type: "message.updated",
+          projectId: 1,
+          roomId: ROOM,
+          message: { id: "a1", roomId: ROOM, body: "Hi", agentRun: { status } },
+        } as never),
+      );
+    queries.set(key, { items: [] });
+    end("running");
+    expect(queries.get(key)).toBeDefined();
+    end("done");
+    expect(queries.get(key)).toBeUndefined();
+    // Once per answer, however many frames follow its end.
+    queries.set(key, { items: [] });
+    end("done");
+    expect(queries.get(key)).toBeDefined();
   });
 
   it("stops opening when a new session replaces one that has not answered yet", async ({

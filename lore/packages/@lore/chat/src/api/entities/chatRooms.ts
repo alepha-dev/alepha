@@ -67,6 +67,12 @@ export const chatRooms = $entity({
      */
     title: z.text({ maxLength: 120 }).optional(),
     /**
+     * The title the bot gave a personal session with its first answer
+     * (#Q5987). Its own column, so it never replaces the member's `title`,
+     * which wins over it whenever it was set.
+     */
+    generatedTitle: z.text({ maxLength: 120 }).optional(),
+    /**
      * When the owner pinned this personal agent session in Agents mode
      * (#Q5590). Only ever set on personal rooms (`personalOf`) or `Job`
      * session rooms (`agent: "runner"`).

@@ -600,12 +600,14 @@ describe("host-backed chat streaming (#Q4894)", () => {
    * A personal conversation's running turn, and what pushes Claude events
    * into it.
    */
-  const personalTurn = async () => {
+  const personalTurn = async (
+    body: { body?: string; attachments?: string[] } = { body: "look" },
+  ) => {
     await addAccount("claude-main", "subscription");
     const sent = await w.alepha
       .inject(ChatAssistantController)
       .sendAssistantMessage.run(
-        { params: { projectId: w.projectId }, body: { body: "look" } },
+        { params: { projectId: w.projectId }, body },
         { user: w.owner },
       );
     const session = (
@@ -701,6 +703,171 @@ describe("host-backed chat streaming (#Q4894)", () => {
     const live = await turn.answer();
     expect(live.body).toBe("Keys start with [hidden credential]");
     expect(live.agentRun?.tools?.[0]?.at).toBe(live.body!.length);
+  });
+
+  const finished = (result: string) => ({
+    type: "result",
+    subtype: "success",
+    result,
+  });
+
+  /**
+   * What the sidebar and the history list, and what the open session's
+   * header reads.
+   */
+  const titlesOf = async (roomId: string) => {
+    const assistant = w.alepha.inject(ChatAssistantController);
+    const list = await assistant.listAssistantConversations.run(
+      { params: { projectId: w.projectId }, query: {} },
+      { user: w.owner },
+    );
+    const session = await assistant.getAssistantSession.run(
+      { params: { projectId: w.projectId }, query: { roomId } },
+      { user: w.owner },
+    );
+    return {
+      listed: list.items.find((it) => it.id === roomId)?.title,
+      header: session.title,
+    };
+  };
+
+  const rename = (roomId: string, title: string | null) =>
+    w.alepha.inject(ChatAssistantController).renameAssistantConversation.run(
+      {
+        params: { projectId: w.projectId, roomId },
+        body: { title },
+      },
+      { user: w.owner },
+    );
+
+  it("titles a personal session from its first answer and never shows the tag (#Q5987)", async ({
+    expect,
+  }) => {
+    const turn = await personalTurn({
+      body: "hey, can you look at the login?",
+    });
+    const { roomId } = turn.session;
+    const job = await w.repos.jobs.getById(turn.session.jobId!);
+    expect(job.input.prompt).toContain("<session-title>");
+    expect(await titlesOf(roomId)).toEqual({
+      listed: "hey, can you look at the login?",
+      header: undefined,
+    });
+
+    const dt = w.alepha.inject(DateTimeProvider);
+    const pieces = [
+      "The login works.",
+      "\n\n<sess",
+      "ion-title>Login",
+      " page check</session-",
+      "title>",
+    ];
+    for (const piece of pieces) {
+      await turn.push(delta(piece));
+      await dt.travel([ChatHostSessions.FLUSH_MS + 50, "milliseconds"]);
+      expect((await turn.answer()).body).toBe("The login works.");
+    }
+    // The title is stored before the frame that ends the answer is sent, so
+    // the page that reads the session again on it finds the title.
+    await turn.push(finished(pieces.join("")));
+    const done = await turn.answer();
+    expect(done.agentRun?.status).toBe("done");
+    expect(done.body).toBe("The login works.");
+    expect(JSON.stringify(frames)).not.toContain("session-title");
+    expect(await titlesOf(roomId)).toEqual({
+      listed: "Login page check",
+      header: "Login page check",
+    });
+
+    // The member's name wins, and clearing it gives the bot's back.
+    expect(await rename(roomId, "Mine")).toMatchObject({ title: "Mine" });
+    expect(await titlesOf(roomId)).toEqual({ listed: "Mine", header: "Mine" });
+    expect(await rename(roomId, null)).toMatchObject({
+      title: "Login page check",
+    });
+  });
+
+  it("titles a session whose rest of the answer another replica reads, its steps in place (#Q5987)", async ({
+    expect,
+  }) => {
+    const turn = await personalTurn();
+    await turn.push(delta("Looking."), calling("c1"));
+    (
+      w.alepha.inject(ChatHostSessions) as unknown as {
+        turns: Map<string, unknown>;
+      }
+    ).turns.clear();
+    const last = "Found it.\n\n<session-title>Lost quest</session-title>";
+    await turn.push(delta(last), calling("c2"), finished(last));
+    const done = await turn.answer();
+    expect(done.body).toBe("Looking.\n\nFound it.");
+    expect(done.agentRun?.tools?.map((it) => it.at)).toEqual([
+      "Looking.".length,
+      done.body!.length,
+    ]);
+    expect((await titlesOf(turn.session.roomId)).listed).toBe("Lost quest");
+  });
+
+  it("titles a session opened with an image alone, from its answer when the bot gives no title (#Q5987)", async ({
+    expect,
+  }) => {
+    const { data: image } = await w.alepha
+      .inject(ChatMessageController)
+      .uploadChatAttachment.fetch(
+        {
+          params: { projectId: w.projectId },
+          body: {
+            file: new File([new Uint8Array([0x89, 0x50])], "bug.png", {
+              type: "image/png",
+            }),
+          },
+        },
+        { user: w.owner },
+      );
+    const turn = await personalTurn({ attachments: [image.id] });
+    await turn.push(
+      finished("## The **save** button is cut\n\nIt overflows its card."),
+    );
+    expect(await titlesOf(turn.session.roomId)).toEqual({
+      listed: "The save button is cut",
+      header: "The save button is cut",
+    });
+  });
+
+  it("never replaces the title a member set during the first answer (#Q5987)", async ({
+    expect,
+  }) => {
+    const turn = await personalTurn();
+    const { roomId } = turn.session;
+    await turn.push(delta("Looking."));
+    await rename(roomId, "My own name");
+    await turn.push(
+      finished("Looking.\n\n<session-title>Bot name</session-title>"),
+    );
+    expect((await turn.answer()).body).toBe("Looking.");
+    expect(await titlesOf(roomId)).toEqual({
+      listed: "My own name",
+      header: "My own name",
+    });
+  });
+
+  it("asks a room's bot for no title and keeps the room without one (#Q5987)", async ({
+    expect,
+  }) => {
+    await addAccount("claude-main", "subscription");
+    await sendMessage("@lore plan it");
+    const [session] = await w.repos.chatSessions.findMany({
+      where: { roomId: { eq: generalRoomId } },
+    });
+    const job = await w.repos.jobs.getById(session!.jobId!);
+    expect(job.input.prompt).not.toContain("session-title");
+    await pushRaw(
+      session!.jobId!,
+      `${JSON.stringify(finished("Planned."))}\n`,
+      0,
+    );
+    const room = await w.repos.chatRooms.getById(generalRoomId);
+    expect(room.generatedTitle).toBeUndefined();
   });
 
   it("keeps a room's answer its final reply alone, its steps without a place (#Q5914)", async ({

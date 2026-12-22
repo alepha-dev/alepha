@@ -325,6 +325,8 @@ export class ChatPersonalRoomService {
             where: {
               roomId: { eq: room.id },
               authorId: { eq: userId },
+              // An image alone says nothing a title could be.
+              body: { ne: "" },
               deletedAt: { isNull: true },
             },
             orderBy: [{ column: "id", direction: "asc" }],
@@ -347,13 +349,12 @@ export class ChatPersonalRoomService {
             ? this.hostJobs.get(session.jobId)
             : Promise.resolve(undefined),
         ]);
-        const customTitle = room.title?.trim() || undefined;
         const firstLine = firstHuman[0]?.body
           .split("\n")
           .find((line) => line.trim())
           ?.trim()
           .slice(0, ChatPersonalRoomService.TITLE_LENGTH);
-        const title = customTitle ?? firstLine;
+        const title = this.titleOf(room) ?? firstLine;
         const runStatus = activeAnswer?.agentRun?.status;
         const status: "running" | "paused" | "idle" =
           runStatus === "running" || runStatus === "paused"
@@ -434,7 +435,7 @@ export class ChatPersonalRoomService {
   /**
    * Renames a personal agent session or a `Job` session (#Q5664). Passing an
    * empty/whitespace string or `null` clears the custom title so the UI falls
-   * back to the derived title. Non-assistant rooms, foreign projects, and
+   * back to the bot's title, else to the derived one. Non-assistant rooms, foreign projects, and
    * other members' personal rooms answer 404.
    */
   public async renameConversation(
@@ -468,10 +469,19 @@ export class ChatPersonalRoomService {
       { title: trimmed ?? null },
       { touch: false },
     );
+    const shown = trimmed ?? (room.generatedTitle || undefined);
     return {
       id: room.id,
-      ...(trimmed ? { title: trimmed } : {}),
+      ...(shown ? { title: shown } : {}),
     };
+  }
+
+  /**
+   * The title a session was given: the member's, else the bot's (#Q5987).
+   * Absent, the reader falls back to the first line the member wrote.
+   */
+  protected titleOf(room: ChatRoom): string | undefined {
+    return room.title?.trim() || room.generatedTitle?.trim() || undefined;
   }
 
   /**
@@ -598,11 +608,11 @@ export class ChatPersonalRoomService {
     const activeStatus: "running" | "paused" | "idle" =
       runStatus === "running" || runStatus === "paused" ? runStatus : "idle";
 
-    const customTitle = room?.title?.trim() || undefined;
+    const title = room && this.titleOf(room);
 
     return {
       agent: agentKey,
-      ...(customTitle ? { title: customTitle } : {}),
+      ...(title ? { title } : {}),
       ...(host?.slug ? { machineSlug: host.slug } : {}),
       ...(agentCli ? { runner: agentCli } : {}),
       ...(resolved.ok && resolved.account?.name

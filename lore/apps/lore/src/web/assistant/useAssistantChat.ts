@@ -110,6 +110,8 @@ export const useAssistantChat = (
   // Tracks answer ids observed while in flight in this session, so opening an
   // old finished conversation from History does not re-invalidate the page.
   const observedLiveAnswers = useRef(new Set<string>());
+  // The other sessions' answers whose end already refreshed the list.
+  const listedAnswers = useRef(new Set<string>());
   const optimisticCounter = useRef(0);
   const openSeqRef = useRef(0);
   const openingRoomIdRef = useRef<string | undefined>(undefined);
@@ -222,8 +224,20 @@ export const useAssistantChat = (
       ) {
         return;
       }
-      if (!roomIdRef.current || frame.roomId !== roomIdRef.current) return;
       const incoming = frame.message;
+      if (!roomIdRef.current || frame.roomId !== roomIdRef.current) {
+        // A session left while it answered: its first answer names it, so the
+        // list is read again (#Q5987).
+        const run = incoming.agentRun?.status;
+        if (
+          (run === "done" || run === "failed") &&
+          !listedAnswers.current.has(incoming.id)
+        ) {
+          listedAnswers.current.add(incoming.id);
+          queries.invalidate(["assistant-conversations", projectIdRef.current]);
+        }
+        return;
+      }
       if (
         incoming.agentRun?.status === "running" ||
         incoming.agentRun?.status === "paused"
