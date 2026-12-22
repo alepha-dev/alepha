@@ -298,9 +298,9 @@ describe("Lore's notification preferences", () => {
 
     const viaCli = await write({ type: "oauth", clientId: "alepha-cli" });
     expect(viaCli.emailEnabled).toBe(false);
-    await expect(write({ type: "api-key", id: "k1" })).rejects.toThrow(
-      /lore login.*api-key/,
-    );
+    await expect(
+      write({ type: "api-key", id: crypto.randomUUID() }),
+    ).rejects.toThrow(/lore login.*api-key/);
     await expect(
       write({ type: "oauth", clientId: "some-connected-app" }),
     ).rejects.toThrow(/machine credential \(oauth\)/);

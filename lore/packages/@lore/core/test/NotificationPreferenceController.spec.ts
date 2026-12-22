@@ -48,7 +48,7 @@ describe("NotificationPreferenceController under an API key", () => {
     const { controller, session } = await setup();
     const key: UserAccountToken = {
       ...session,
-      credential: { type: "api-key", id: "key-1" },
+      credential: { type: "api-key", id: crypto.randomUUID() },
     };
 
     await expect(

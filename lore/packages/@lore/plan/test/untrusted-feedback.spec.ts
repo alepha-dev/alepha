@@ -243,7 +243,7 @@ describe("untrusted feedback", () => {
       // A job key is an API key; the MCP authenticates by API key or by an
       // OAuth access token.
       for (const credential of [
-        { type: "api-key", id: "key-1" },
+        { type: "api-key", id: crypto.randomUUID() },
         { type: "oauth", clientId: "mcp-client" },
       ]) {
         // `run`, not `fetch`: the user is handed over as it is, credential
@@ -566,7 +566,7 @@ describe("untrusted feedback", () => {
         {
           user: {
             ...outsider,
-            credential: { type: "api-key", id: "key-1" },
+            credential: { type: "api-key", id: crypto.randomUUID() },
           } as UserAccountToken,
         },
       );
@@ -635,7 +635,7 @@ describe("untrusted feedback", () => {
       const ours = await submit(ctx, projectId, owner, 2);
 
       for (const credential of [
-        { type: "api-key", id: "key-1" },
+        { type: "api-key", id: crypto.randomUUID() },
         { type: "oauth", clientId: "mcp-client" },
       ]) {
         await expect(
@@ -802,7 +802,7 @@ describe("untrusted feedback", () => {
 
       // Non-session credentials refused.
       for (const credential of [
-        { type: "api-key", id: "key-1" },
+        { type: "api-key", id: crypto.randomUUID() },
         { type: "oauth", clientId: "mcp-client" },
       ]) {
         await expect(

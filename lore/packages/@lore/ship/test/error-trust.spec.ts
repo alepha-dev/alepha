@@ -186,7 +186,7 @@ describe("error group Trust", () => {
     const [row] = await w.repos.errors.findMany({});
     if (!row) throw new Error("no group");
     for (const credential of [
-      { type: "api-key", id: "key-1" },
+      { type: "api-key", id: crypto.randomUUID() },
       { type: "oauth", clientId: "mcp-client" },
     ]) {
       await expect(
@@ -253,7 +253,7 @@ describe("error group Trust", () => {
     const crash = await group(w, "crash");
 
     for (const credential of [
-      { type: "api-key", id: "key-1" },
+      { type: "api-key", id: crypto.randomUUID() },
       { type: "oauth", clientId: "mcp-client" },
     ]) {
       await expect(
