@@ -182,20 +182,6 @@ describe("QuestFlowHistory", () => {
       expect(history.stateAt(drafted, t0 + 5 * day)).toBe("draft");
     });
   });
-
-  it("measures time per board column up to the next move", ({ expect }) => {
-    const times = history.columnTimes(
-      [
-        { at: at(0), action: "moved", column: "Doing" },
-        { at: at(2), action: "moved", column: "Review" },
-        { at: at(3), action: "moved", column: "Doing" },
-      ],
-      t0 + 4 * day,
-    );
-
-    expect(times.get("Doing")).toBe(3 * day);
-    expect(times.get("Review")).toBe(day);
-  });
 });
 
 describe("QuestFlowService", () => {
@@ -426,26 +412,6 @@ describe("QuestFlowService", () => {
     const [point] = await flow.points(projectId, [recent!], {});
 
     expect(point).toMatchObject({ draft: 0, todo: 3, exact: true });
-  });
-
-  it("gives each board column its median", async ({ expect }) => {
-    const { flow, projectId, quest, iso } = await setup();
-    await quest({
-      completedAt: iso(0),
-      history: [
-        {
-          at: iso(2),
-          by: "00000000-0000-4000-8000-000000000000",
-          action: "moved",
-          column: "Doing",
-        },
-      ],
-    });
-
-    const [column] = await flow.columnTimes(projectId, {});
-
-    expect(column?.column).toBe("Doing");
-    expect(column?.medianHours).toBeCloseTo(48);
   });
 
   it("batches snapshotAll across >10 enabled projects and same-day re-runs without db.repeated-query or db.unbounded-read (#Q5531)", async ({

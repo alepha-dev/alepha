@@ -3,6 +3,7 @@ import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository, type PgQueryWhere } from "alepha/orm";
 
+import { questHistoryEvents } from "../entities/questHistoryEvents.ts";
 import { quests } from "../entities/quests.ts";
 import { QuestHoldTime } from "./QuestHoldTime.ts";
 
@@ -68,11 +69,7 @@ export class ReportQuestReads {
       // `history` is heavy, and only a quest once held needs it.
       this.pages.all((after) =>
         this.quests.findMany({
-          where: {
-            ...where,
-            history: { like: '%"held"%' },
-            ...after,
-          } as typeof where,
+          where: { and: [{ ...where, ...after }, questHistoryEvents.held] },
           columns: ["id", "history"],
           orderBy: { column: "id", direction: "asc" },
           limit: this.pages.size,

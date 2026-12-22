@@ -15,10 +15,7 @@ export type QuestFlowRow = Pick<
   "createdAt" | "acceptedAt" | "completedAt" | "heldAt" | "shelvedAt"
 > &
   Partial<Pick<Quest, "draftAt" | "readyAt">> & {
-    history?: Pick<
-      Quest["history"][number],
-      "at" | "action" | "column" | "started"
-    >[];
+    history?: Pick<Quest["history"][number], "at" | "action" | "started">[];
   };
 
 /**
@@ -103,32 +100,6 @@ export class QuestFlowHistory {
       return "draft";
     }
     return "todo";
-  }
-
-  /**
-   * Milliseconds spent per board column, from `moved` events: each column runs
-   * until the next move, the last one until `until`.
-   */
-  columnTimes(
-    history: NonNullable<QuestFlowRow["history"]>,
-    until: number,
-  ): Map<string, number> {
-    const moves = history
-      .filter((it) => it.action === "moved" && it.column)
-      .map((it) => ({
-        column: it.column as string,
-        at: this.dt.of(it.at).valueOf(),
-      }))
-      .sort((a, b) => a.at - b.at);
-    const times = new Map<string, number>();
-    moves.forEach((move, index) => {
-      const end = moves[index + 1]?.at ?? until;
-      times.set(
-        move.column,
-        (times.get(move.column) ?? 0) + Math.max(end - move.at, 0),
-      );
-    });
-    return times;
   }
 
   /**

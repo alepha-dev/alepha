@@ -1,0 +1,2 @@
+CREATE INDEX `quests_history_held_idx` ON `quests` (`project_id`,`deleted_at`,`id`) WHERE cast(history as text) like '%"held"%';--> statement-breakpoint
+CREATE INDEX `quests_history_flow_idx` ON `quests` (`project_id`,`deleted_at`,`id`) WHERE (cast(history as text) like '%"held"%' or cast(history as text) like '%"shelved"%' or cast(history as text) like '%"unassigned"%' or cast(history as text) like '%"stopped"%');

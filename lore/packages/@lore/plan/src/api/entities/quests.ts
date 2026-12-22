@@ -9,6 +9,7 @@ import { questCommitSchema } from "../schemas/questCommitSchema.ts";
 import { questSourceSchema } from "../schemas/questSourceSchema.ts";
 import { epics } from "./epics.ts";
 import { feedback } from "./feedback.ts";
+import { questHistoryEvents } from "./questHistoryEvents.ts";
 import { releases } from "./releases.ts";
 
 export const quests = $entity({
@@ -633,6 +634,20 @@ export const quests = $entity({
         heldAt: { isNotNull: true },
         heldUntil: { isNotNull: true },
       },
+    },
+    // The few quests whose `history` a report or the nightly flow snapshot
+    // reads (#Q5953). `deletedAt` is a column for SQLite's planner: with
+    // fewer equalities to bind than the index below, it never takes this one
+    // (see `quests_open_idx`). It does so only once `ANALYZE` has run. `id` last: those reads are paged by it.
+    {
+      name: "quests_history_held_idx",
+      columns: ["projectId", "deletedAt", "id"],
+      where: questHistoryEvents.held,
+    },
+    {
+      name: "quests_history_flow_idx",
+      columns: ["projectId", "deletedAt", "id"],
+      where: questHistoryEvents.flow,
     },
     {
       columns: ["projectId", "deletedAt"],

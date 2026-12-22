@@ -11,6 +11,7 @@ import {
   sql,
 } from "alepha/orm";
 
+import { questHistoryEvents } from "../entities/questHistoryEvents.ts";
 import { type Quest, quests } from "../entities/quests.ts";
 import { byPriorityDesc } from "../schemas/questPriority.ts";
 import { QuestHoldTime } from "./QuestHoldTime.ts";
@@ -286,13 +287,14 @@ export class ProjectReportsService {
     const oldestCompletedAt = rows[rows.length - 1]!.completedAt!;
     const heldRows = await this.quests.findMany({
       where: {
-        ...where,
-        completedAt: {
-          ...where.completedAt,
-          gte: oldestCompletedAt,
-        },
-        history: { like: '%"held"%' },
-      } as typeof where,
+        and: [
+          {
+            ...where,
+            completedAt: { ...where.completedAt, gte: oldestCompletedAt },
+          },
+          questHistoryEvents.held,
+        ],
+      },
       columns: ["id", "history"],
       orderBy: [
         { column: "completedAt", direction: "desc" },

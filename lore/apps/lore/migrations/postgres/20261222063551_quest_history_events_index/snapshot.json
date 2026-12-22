@@ -1,0 +1,129 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "03d9de46-228a-4390-96e6-e85e7d0b5613",
+  "prevIds": ["a69c4d39-f79a-4fc4-83a0-4c4fe13f2758"],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "quests",
+        "quests_history_held_idx"
+      ],
+      "writes": [
+        "s|idx|public.quests_history_held_idx",
+        "n|idx|public.quests_history_held_idx",
+        "e|idx|public.quests_history_held_idx",
+        "n|rel|public.quests_history_held_idx"
+      ],
+      "reads": [
+        "n|tbl|public.quests",
+        "n|sch|public",
+        "n|col|public.quests.project_id",
+        "n|col|public.quests.deleted_at",
+        "n|col|public.quests.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "quests",
+        "quests_history_flow_idx"
+      ],
+      "writes": [
+        "s|idx|public.quests_history_flow_idx",
+        "n|idx|public.quests_history_flow_idx",
+        "e|idx|public.quests_history_flow_idx",
+        "n|rel|public.quests_history_flow_idx"
+      ],
+      "reads": [
+        "n|tbl|public.quests",
+        "n|sch|public",
+        "n|col|public.quests.project_id",
+        "n|col|public.quests.deleted_at",
+        "n|col|public.quests.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "quests",
+        "name": "quests_history_held_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "deleted_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "cast(history as text) like '%\"held\"%'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "quests",
+        "name": "quests_history_flow_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "deleted_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "(cast(history as text) like '%\"held\"%' or cast(history as text) like '%\"shelved\"%' or cast(history as text) like '%\"unassigned\"%' or cast(history as text) like '%\"stopped\"%')",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

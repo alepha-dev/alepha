@@ -1,4 +1,3 @@
-import { ReportStatistics } from "@lore/core/api";
 import { projectCapabilities, type ReportsQuery } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
@@ -8,6 +7,7 @@ import {
   type QuestFlowDaily,
   questFlowDaily,
 } from "../entities/questFlowDaily.ts";
+import { questHistoryEvents } from "../entities/questHistoryEvents.ts";
 import { quests } from "../entities/quests.ts";
 import { DashboardFlowSeries } from "./DashboardFlowSeries.ts";
 import { ProjectReportsService } from "./ProjectReportsService.ts";
@@ -53,7 +53,6 @@ export class QuestFlowService {
   protected readonly capabilities = $repository(projectCapabilities);
   protected readonly history = $inject(QuestFlowHistory);
   protected readonly reports = $inject(ProjectReportsService);
-  protected readonly stats = $inject(ReportStatistics);
   protected readonly series = $inject(DashboardFlowSeries);
   protected readonly dt = $inject(DateTimeProvider);
 
@@ -111,43 +110,6 @@ export class QuestFlowService {
           }
         : { date, ...this.empty(), ...rebuilt.get(date), exact: false };
     });
-  }
-
-  /**
-   * Median and p85 hours per board column, over the quests holding a `moved`
-   * event. A held quest's stay counts: it did sit in that column.
-   */
-  async columnTimes(
-    projectId: number,
-    query: ReportsQuery,
-  ): Promise<
-    Array<{
-      column: string;
-      quests: number;
-      medianHours: number;
-      p85Hours: number;
-    }>
-  > {
-    const scope = await this.reports.scopeOf(projectId, query);
-    const rows = await this.readMovedColumns(scope);
-    const now = this.dt.nowMillis();
-    const hours = new Map<string, number[]>();
-    for (const row of rows) {
-      const until = row.completedAt
-        ? this.dt.of(row.completedAt).valueOf()
-        : now;
-      for (const [column, ms] of this.history.columnTimes(row.history, until)) {
-        hours.set(column, [...(hours.get(column) ?? []), ms / 3_600_000]);
-      }
-    }
-    return [...hours.entries()]
-      .map(([column, values]) => ({
-        column,
-        quests: values.length,
-        medianHours: this.stats.median(values),
-        p85Hours: this.stats.percentile(values, 85),
-      }))
-      .sort((a, b) => a.column.localeCompare(b.column));
   }
 
   /**
@@ -346,32 +308,6 @@ export class QuestFlowService {
   }
 
   /**
-   * Pages quests with a `moved` history entry by primary key so `columnTimes`
-   * stays under `db.unbounded-read` (#Q5489).
-   */
-  protected async readMovedColumns(scope: PgQueryWhere<typeof quests.schema>) {
-    const out = [];
-    let after: number | undefined;
-    for (;;) {
-      const page = await this.quests.findMany({
-        where: {
-          ...scope,
-          history: { like: '%"moved"%' },
-          ...(after !== undefined ? { id: { gt: after } } : {}),
-        } as PgQueryWhere<typeof quests.schema>,
-        columns: ["id", "history", "completedAt"],
-        orderBy: { column: "id", direction: "asc" },
-        limit: QuestFlowService.PAGE,
-      });
-      out.push(...page);
-      if (page.length < QuestFlowService.PAGE) {
-        return out;
-      }
-      after = page[page.length - 1]!.id;
-    }
-  }
-
-  /**
    * The narrow columns of every quest in `where`, with `history` only on the
    * few whose past differs from their timestamps: it is the heavy column.
    * Paged by primary key so reconstruction and nightly snapshots stay under
@@ -430,16 +366,9 @@ export class QuestFlowService {
           and: [
             where,
             ...(after !== undefined ? [{ id: { gt: after } }] : []),
-            {
-              or: [
-                { history: { like: '%"held"%' } },
-                { history: { like: '%"shelved"%' } },
-                { history: { like: '%"unassigned"%' } },
-                { history: { like: '%"stopped"%' } },
-              ],
-            },
+            questHistoryEvents.flow,
           ],
-        } as PgQueryWhere<typeof quests.schema>,
+        },
         columns: ["id", "history"],
         orderBy: { column: "id", direction: "asc" },
         limit: QuestFlowService.PAGE,
