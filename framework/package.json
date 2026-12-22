@@ -45,7 +45,7 @@
     "rolldown": "~1.5.1",
     "tsdown": "^0.23.11",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4",
+    "vite": "^8.4.5",
     "vitest": "^5.1.2"
   },
   "dependenciesMeta": {

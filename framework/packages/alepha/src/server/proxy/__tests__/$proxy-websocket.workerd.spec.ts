@@ -199,15 +199,15 @@ export default { async fetch(request) {
       // back decoded, without the upstream's length, which no longer
       // describes it (workerd then compresses its own answer as it sees fit).
       // The deflate one goes back as received, its encoding and length with
-      // it: Miniflare decodes it and moves the encoding it read to
-      // `mf-content-encoding`.
+      // it: read from Miniflare's own port, since `dispatchFetch` decodes it
+      // and drops both.
       const gzip = await runtime.dispatchFetch("http://front.test/plain/gzip");
       expect(gzip.headers.get("content-length")).toBeNull();
       expect(await gzip.text()).toBe(text);
-      const deflate = await runtime.dispatchFetch(
-        "http://front.test/plain/deflate",
+      const deflate = await fetch(
+        new URL("/plain/deflate", await runtime.ready),
       );
-      expect(deflate.headers.get("mf-content-encoding")).toBe("deflate");
+      expect(deflate.headers.get("content-encoding")).toBe("deflate");
       expect(deflate.headers.get("content-length")).toBe(
         String(deflateSync(text).length),
       );
