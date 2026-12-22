@@ -128,8 +128,8 @@ Coverage and test totals CI pushes (`lore quality push`, `QualityController`), t
 ## Capabilities: what a project DOES
 
 Since epic #36 (2026-09-06) a project is not a quest tracker with extras. It is
-a container that composes **capabilities**, Lore's three pillars since #E143
-(Build, the code, came with #E162 and went with #Q4217: GitHub hosts code),
+a container that composes **capabilities**, Lore's four pillars (Plan, Remember,
+Build and Ship; Build, the code, is off by default) and the general ones,
 picked in the creation wizard and switched in Settings ▸ General ▸ Capabilities:
 
 | capability                    | what it brings                                                                                                                                                                                  |

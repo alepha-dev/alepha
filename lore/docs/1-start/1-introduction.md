@@ -13,25 +13,31 @@ work the same for a Rust service, a mobile app or a hardware product.
 
 ## What a project holds
 
-A project is made of **capabilities**: three pillars, **Plan**, **Remember** and
-**Ship**, and four general ones, **Activity**, **Chat**, **Prompts** and
-**Reports** (Activity and Reports are on by default). You pick them when you
-create the project and you can switch any of them later, without losing anything. Your code stays
-on GitHub: name the repository in the project's settings and Lore links its
-commits there.
+A project is made of **capabilities**: four pillars, **Plan**, **Remember**,
+**Build** and **Ship**, and four general ones, **Activity**, **Chat**,
+**Prompts** and **Reports** (Activity and Reports are on by default). You pick
+them when you create the project and you can switch any of them later, without
+losing anything.
+
+With Build, your code lives in Lore. Without it, which is the default, it stays
+on GitHub or GitLab: name the repository in the project's settings and Lore
+links its commits there.
 
 | Capability   | What you get                                                                                                                               | Start here                                      |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
 | **Plan**     | **Quests** (units of work), grouped into **epics** and shipped in **releases**, with a list and a board, and **feedback** your users send. | [Quests](/lore/docs/plan-quests)                |
 | **Remember** | **Folios**: linked notes in a tree, with files and history. The project's memory.                                                          | [Folios](/lore/docs/remember-folios)            |
+| **Build**    | The code itself: git repositories hosted in Lore, with a code browser and CI.                                                              | [Repository](/lore/docs/build-repositories)     |
 | **Ship**     | Your deployed apps: deploys, analytics, errors and healthchecks.                                                                           | [Apps and instances](/lore/docs/ship-instances) |
-| **Chat**     | Project rooms where members talk, mention each other and ask Lore's assistant.                                                             | [Chat](/lore/docs/project-chat)                 |
+| **Chat**     | Project rooms and direct messages, where members talk and mention each other.                                                              | [Chat](/lore/docs/project-chat)                 |
 | **Prompts**  | The project's prompts, their triggers, and the agent jobs they run.                                                                        | [Prompts](/lore/docs/agents-prompts)            |
 | **Reports**  | Charts over the project's history, with the [quality](/lore/docs/project-quality) your tests report as an option.                          | [Reports](/lore/docs/project-reports)           |
 
 Every project also has a [dashboard](/lore/docs/project-dashboard), members with
 [ranks](/lore/docs/project-members), [machines](/lore/docs/project-hosts) and
 [notifications](/lore/docs/project-notifications), whatever its capabilities.
+[Lore's assistant](/lore/docs/agents-assistant) is not tied to one either: it
+needs a machine ready to run agents.
 [Capabilities](/lore/docs/project-capabilities) explains each one and its
 options.
 
@@ -47,6 +53,7 @@ flowchart LR
   CLI[The lore command, CI] --> Project
   Project --> Plan
   Project --> Remember
+  Project --> Build
   Project --> Ship
 ```
 
