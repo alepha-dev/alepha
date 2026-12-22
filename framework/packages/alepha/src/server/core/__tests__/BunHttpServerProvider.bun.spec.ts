@@ -260,7 +260,7 @@ describe("BunHttpServerProvider", () => {
     const ipOver = async (client: string, host: string) => {
       alepha = Alepha.create({ env: { NODE_ENV: "test", SERVER_HOST: host } });
       await alepha.with(App).start();
-      const port = alepha.inject(ServerProvider).hostname.split(":").pop();
+      const { port } = new URL(alepha.inject(ServerProvider).hostname);
       const response = await fetch(`http://${client}:${port}/api/ip`);
       return ((await response.json()) as { ip?: string }).ip;
     };
@@ -307,6 +307,24 @@ describe("BunHttpServerProvider", () => {
       expect((await limiter.consume("ip:127.0.0.1")).allowed).toBe(false);
       expect((await limiter.consume("ip:127.0.0.2")).allowed).toBe(true);
     });
+  });
+
+  it("puts an IPv6 host between brackets in its hostname", async () => {
+    class App {
+      hello = $route({ path: "/hello", handler: () => "hi" });
+    }
+    alepha = Alepha.create({
+      env: { NODE_ENV: "test", SERVER_HOST: "::", SERVER_PORT: 0 },
+    });
+    alepha.with(App);
+    const server = alepha.inject(ServerProvider);
+    expect(server.hostname).toBe("http://[::]:0");
+
+    await alepha.start();
+    const { hostname, port } = new URL(server.hostname);
+    expect(hostname).toBe("[::]");
+    const response = await fetch(`http://127.0.0.1:${port}/hello`);
+    expect(await response.text()).toBe("hi");
   });
 
   it("serves HTTPS with the certificate its tls() hook gives", async () => {

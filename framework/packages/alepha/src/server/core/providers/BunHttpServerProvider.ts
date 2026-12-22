@@ -68,9 +68,13 @@ export class BunHttpServerProvider extends ServerProvider {
 
     const scheme = this.tls() ? "https" : "http";
     if (this.bunServer) {
-      return `${scheme}://${this.bunServer.hostname}:${this.bunServer.port}`;
+      return this.toOrigin(
+        scheme,
+        this.bunServer.hostname ?? this.env.SERVER_HOST,
+        this.bunServer.port,
+      );
     }
-    return `${scheme}://${this.env.SERVER_HOST}:${this.env.SERVER_PORT}`;
+    return this.toOrigin(scheme, this.env.SERVER_HOST, this.env.SERVER_PORT);
   }
 
   /**

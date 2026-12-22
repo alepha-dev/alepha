@@ -191,6 +191,18 @@ export class ServerProvider {
   }
 
   /**
+   * The origin of a listener, as a URL: an IPv6 host goes between brackets.
+   */
+  protected toOrigin(
+    scheme: "http" | "https",
+    host: string,
+    port: number | string | undefined,
+  ): string {
+    const bare = host.includes(":") && !host.startsWith("[");
+    return `${scheme}://${bare ? `[${host}]` : host}:${port}`;
+  }
+
+  /**
    * `ALEPHA_INSPECT=1` asks for something only a build made with
    * `alepha build --inspect` carries. Without it nothing listens, and silence
    * would read as "on", so the server says so once. `AlephaInspector` marks

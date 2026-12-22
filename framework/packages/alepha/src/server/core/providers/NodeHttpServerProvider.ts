@@ -66,11 +66,11 @@ export class NodeHttpServerProvider extends ServerProvider {
     if (this.server?.listening) {
       const address = this.server.address();
       if (typeof address === "object" && address !== null) {
-        return `http://${this.env.SERVER_HOST}:${address.port}`;
+        return this.toOrigin("http", this.env.SERVER_HOST, address.port);
       }
     }
 
-    return `http://${this.env.SERVER_HOST}:${this.env.SERVER_PORT}`;
+    return this.toOrigin("http", this.env.SERVER_HOST, this.env.SERVER_PORT);
   }
 
   // Pre-bound error handler to avoid function allocation per request

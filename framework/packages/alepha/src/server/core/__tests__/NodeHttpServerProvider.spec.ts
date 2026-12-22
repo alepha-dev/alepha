@@ -5,6 +5,38 @@ import { $route } from "../index.ts";
 import { NodeHttpServerProvider } from "../providers/NodeHttpServerProvider.ts";
 
 describe("NodeHttpServerProvider", () => {
+  describe("hostname", () => {
+    let alepha: Alepha | undefined;
+
+    afterEach(async () => {
+      await alepha?.stop();
+      alepha = undefined;
+    });
+
+    it("puts an IPv6 host between brackets", async ({ expect }) => {
+      class App {
+        hello = $route({ path: "/hello", handler: () => "hi" });
+      }
+      alepha = Alepha.create({
+        env: {
+          NODE_ENV: "production",
+          SERVER_HOST: "::",
+          SERVER_PORT: 0,
+          APP_SECRET: "test-secret",
+        },
+      });
+      alepha.with(NodeHttpServerProvider).with(App);
+      const server = alepha.inject(NodeHttpServerProvider);
+      expect(server.hostname).toBe("http://[::]:0");
+
+      await alepha.start();
+      const { hostname, port } = new URL(server.hostname);
+      expect(hostname).toBe("[::]");
+      const response = await fetch(`http://127.0.0.1:${port}/hello`);
+      expect(await response.text()).toBe("hi");
+    });
+  });
+
   describe("PORT alias", () => {
     /**
      * Every case pins SERVER_PORT and PORT explicitly, `undefined` included:
