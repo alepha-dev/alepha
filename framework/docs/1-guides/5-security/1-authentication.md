@@ -1008,6 +1008,10 @@ The hook lives in `UserService.deleteUser`, which every deletion goes through:
 self-service, `AdminUserController`'s single delete, and its bulk delete. One
 account, one set of consequences, whoever pressed the button.
 
+Files are the one thing it cleans up beyond that. The account's profile picture
+is deleted with its stored object, and the files it added through any other
+`$storage` stay, without the uploader's name (`creatorName`).
+
 ```typescript
 import { $hook } from "alepha";
 import { $repository } from "alepha/orm";

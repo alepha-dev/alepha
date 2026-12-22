@@ -792,6 +792,20 @@ export class FileService {
   }
 
   /**
+   * Takes a user's name off every file they added, in every storage. The
+   * files stay, and keep the id of who added them.
+   *
+   * `creatorName` is a copy made at upload time, so it outlives the account
+   * it names: `alepha/api/users` calls this when it deletes one.
+   */
+  public async forgetCreatorName(creator: string): Promise<void> {
+    await this.fileRepository.updateMany(
+      { creator: { eq: creator }, creatorName: { isNotNull: true } },
+      { creatorName: null },
+    );
+  }
+
+  /**
    * Deletes a file from both storage and database.
    * Handles cases where file is already deleted from storage gracefully.
    * Always ensures database record is removed even if storage deletion fails.

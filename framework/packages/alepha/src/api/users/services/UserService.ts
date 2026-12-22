@@ -1,4 +1,5 @@
-import { $inject, Alepha } from "alepha";
+import { $inject, Alepha, z } from "alepha";
+import { FileService } from "alepha/api/files";
 import {
   type VerificationController,
   VerificationService,
@@ -21,6 +22,7 @@ import type { UpdateUser } from "../schemas/updateUserSchema.ts";
 import type { UserQuery } from "../schemas/userQuerySchema.ts";
 import type { UserStatsQuery } from "../schemas/userStatsQuerySchema.ts";
 import type { UserStats } from "../schemas/userStatsSchema.ts";
+import { UserStorage } from "../storage/UserStorage.ts";
 import { CredentialService } from "./CredentialService.ts";
 import { IdentityRevocationService } from "./IdentityRevocationService.ts";
 
@@ -681,6 +683,10 @@ export class UserService {
 
   /**
    * Delete a user by ID.
+   *
+   * The file of their profile picture goes too. The files they added
+   * elsewhere stay, since they are content somebody else may rely on, and
+   * lose their name.
    */
   public async deleteUser(id: string, userRealmName?: string): Promise<void> {
     this.log.trace("Deleting user", { id, userRealmName });
@@ -724,6 +730,11 @@ export class UserService {
       .identityRepository(userRealmName)
       .deleteMany({ userId: { eq: id } });
 
+    // Before the row goes, so that a failure here can be tried again.
+    if (this.alepha.has(FileService)) {
+      await this.alepha.inject(FileService).forgetCreatorName(id);
+    }
+
     await this.users(userRealmName).deleteById(id);
     this.log.info("User deleted", { userId: id });
 
@@ -745,5 +756,55 @@ export class UserService {
         email: user.email,
       },
     });
+
+    await this.deletePicture(user, userRealmName);
+  }
+
+  /**
+   * Deletes the file a deleted account's picture pointed at, unless another
+   * account's picture still points at it: `users.picture` is a plain column,
+   * and a file id in it is not proof the file was this account's alone.
+   *
+   * The file is in the `avatars` storage when the account uploaded it, and in
+   * the default one, under the account's own name, when it was copied from an
+   * OAuth provider at sign-in. A file of the default storage somebody else
+   * added is never deleted.
+   *
+   * After the account's row, never before: a deletion refused by the database
+   * must not leave an account without its picture. A failure is logged and
+   * not thrown, since the account is already gone.
+   */
+  protected async deletePicture(
+    user: UserEntity,
+    userRealmName?: string,
+  ): Promise<void> {
+    const picture = user.picture;
+    // A URL has no file to delete.
+    if (!picture || !z.uuid().safeParse(picture).success) {
+      return;
+    }
+    if (!this.alepha.has(FileService)) {
+      return;
+    }
+    try {
+      const shared = await this.users(userRealmName).findOne({
+        where: { picture: { eq: picture } },
+      });
+      if (shared) {
+        return;
+      }
+      const files = this.alepha.inject(FileService);
+      if (this.alepha.has(UserStorage)) {
+        await files.deleteFiles([picture], {
+          bucket: this.alepha.inject(UserStorage).avatars.name,
+        });
+      }
+      await files.deleteFiles([picture], {
+        bucket: files.storage().name,
+        creator: user.id,
+      });
+    } catch (error) {
+      this.log.warn("Failed to delete the picture of a deleted user", error);
+    }
   }
 }
