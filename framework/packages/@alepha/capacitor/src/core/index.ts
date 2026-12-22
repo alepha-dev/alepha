@@ -179,7 +179,9 @@ declare module "alepha" {
  *   the API with that session;
  * - natively, {@link NativeFileSources}: the API's files are loaded with that
  *   session for `useFileSource`, and a link to one opens the share sheet
- *   ({@link ShareProvider}).
+ *   ({@link ShareProvider});
+ * - {@link PushNotificationsProvider}: permission, token and taps of push
+ *   notifications, once the app installs `@capacitor-firebase/messaging`.
  *
  * Each has a `Memory*` implementation for specs: substitute it before this
  * module is registered.

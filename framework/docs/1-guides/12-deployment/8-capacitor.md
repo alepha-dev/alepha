@@ -55,6 +55,7 @@ export default defineConfig({
 | `config`             | Extra `capacitor.config.ts` settings, typically plugin options. It cannot set `server.url`           |
 | `variants`           | Other installable apps from the same code, see [Variants](#variants)                                 |
 | `ota`                | Over-the-air updates: `publicKey` and the server `url`, see [Live updates](#live-updates)            |
+| `push`               | The Firebase config files of the app, see [Push notifications](#push-notifications)                  |
 
 Register the native module in the browser entry, before the module that imports `AlephaReactAuth`:
 
@@ -320,6 +321,91 @@ router; the same link reported twice is handled once; another app's scheme is ig
 path with a `..` segment. `notes://auth/callback` is where a sign-in through the phone's browser returns. Universal
 links and app links are not supported yet.
 
+## Push notifications
+
+Push goes through Firebase Cloud Messaging on both platforms, with
+[`@capacitor-firebase/messaging`](https://github.com/capawesome-team/capacitor-firebase/tree/main/packages/messaging)
+in the shell. The package does not install it: the app does.
+
+```bash
+npm install @capacitor-firebase/messaging
+```
+
+Download `google-services.json` and `GoogleService-Info.plist` from the Firebase console, put them
+at the project root, and turn push on:
+
+```ts
+capacitor({
+  // ...
+  push: {},
+});
+```
+
+`push: { androidConfig, iosConfig }` names other paths, from the project root. `alepha capacitor
+sync` then:
+
+- copies them to `android/app/google-services.json` and `ios/App/App/GoogleService-Info.plist`. A
+  missing file is a warning, and its copy is skipped;
+- adds `remote-notification` to `UIBackgroundModes` in `Info.plist`;
+- creates `ios/App/App/App.entitlements` with `aps-environment` set to `development`, when there is
+  no such file;
+- adds the callbacks that forward the APNs token to `AppDelegate.swift`.
+
+⚠️ On iOS `sync` writes those two files and does not add them to the Xcode project. Once, in Xcode:
+add `GoogleService-Info.plist` to the `App` target, and set the target's **Code Signing
+Entitlements** to `App/App.entitlements`.
+
+`PushNotificationsProvider` is the app's side of it:
+
+```ts check
+import { PushNotificationsProvider } from "@alepha/capacitor";
+import { $hook, $inject } from "alepha";
+import type { NotificationDeviceController } from "alepha/api/notifications";
+import { $client } from "alepha/server/links";
+
+export class PushRegistration {
+  protected readonly push = $inject(PushNotificationsProvider);
+  protected readonly api = $client<NotificationDeviceController>();
+
+  /**
+   * Call it once somebody is signed in.
+   */
+  public async enable(platform: "ios" | "android"): Promise<void> {
+    if (!this.push.isAvailable()) return;
+    if ((await this.push.requestPermissions()) !== "granted") return;
+
+    const token = await this.push.getToken();
+    if (token) {
+      await this.api.registerNotificationDevice({ body: { token, platform } });
+    }
+  }
+
+  protected readonly onTap = $hook({
+    on: "capacitor:push:tapped",
+    handler: ({ notification }) => {
+      // notification.href is the path the template named
+    },
+  });
+}
+```
+
+`isAvailable()` is `false` in a browser and in a shell built without the plugin, and every method is
+then a no-op. The provider also has `checkPermissions`, `deleteToken`, and one listener per event
+(`onTokenRefresh`, `onNotificationReceived`, `onNotificationTap`), each returning its own
+unsubscribe function. The same events are hooks:
+
+| Hook                            | Payload                       | When                                          |
+| ------------------------------- | ----------------------------- | --------------------------------------------- |
+| `capacitor:push:tokenRefreshed` | `{ token }`                   | the device has a new token: register it again |
+| `capacitor:push:received`       | `{ notification }`            | a notification arrives while the app is open  |
+| `capacitor:push:tapped`         | `{ notification, actionId? }` | somebody taps one                             |
+
+`notification` is `{ id?, title?, body?, data, href? }`. In specs, substitute
+`MemoryPushNotificationsProvider`.
+
+The server's half (the `push` block of a template, the device registry and the Firebase credentials)
+is [the push channel](/docs/guides-features-notifications#14-the-push-channel).
+
 ## Develop on a device
 
 ```bash
@@ -467,7 +553,7 @@ Three entries carry it, on top of `@alepha/capacitor`:
 | `@alepha/capacitor/ota-api`   | the server                          | stores bundles, picks each device's bundle, signs its download |
 | `@alepha/capacitor/ota-admin` | the admin, beside `AdminRouter`     | channels, rollout, kill switch, rollback, device overrides     |
 
-The device side is [`@capgo/capacitor-updater`](https://capgo.app/docs/plugin/) 8.52.1, pinned, in
+The device side is [`@capgo/capacitor-updater`](https://capgo.app/docs/plugin/), pinned, in
 manual mode and pointed at your server: no Capgo account and no hosted service are involved.
 
 ```mermaid
@@ -622,5 +708,5 @@ intended use, not a promise of approval.
 
 ## Not yet
 
-Push notifications, universal links and app links are future
-work, and so are delta live updates and a hosted update service.
+Universal links and app links are future work, and so are delta live updates and a hosted update
+service.

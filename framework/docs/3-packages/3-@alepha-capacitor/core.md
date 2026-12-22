@@ -38,7 +38,9 @@ the same app code runs on both, and app code never imports `@capacitor/*`.
   the API with that session;
 - natively, `NativeFileSources`: the API's files are loaded with that
   session for `useFileSource`, and a link to one opens the share sheet
-  (`ShareProvider`).
+  (`ShareProvider`);
+- `PushNotificationsProvider`: permission, token and taps of push
+  notifications, once the app installs `@capacitor-firebase/messaging`.
 
 Each has a `Memory*` implementation for specs: substitute it before this
 module is registered.
