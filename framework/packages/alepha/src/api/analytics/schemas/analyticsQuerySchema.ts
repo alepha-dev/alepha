@@ -88,6 +88,12 @@ export interface AnalyticsQuery {
    */
   orderBy?: { key: string; direction: "asc" | "desc" };
   limit?: number;
+  /**
+   * `false` when the caller does not read `coarsened`: the result then leaves
+   * it out, and a relational backend saves the lookup that decides it, one
+   * more statement per tier a `from`/`to` bound cuts a bucket of.
+   */
+  coarsened?: false;
 }
 
 export interface AnalyticsResult {
@@ -110,7 +116,8 @@ export interface AnalyticsResult {
    * (a day folded from hours, say) is read whole rather than dropped when it
    * straddles a bound, so its readings outside the window are counted.
    * Only a `from`/`to` query can be coarsened; `since`/`until` are whole
-   * days, which every tier holds exactly.
+   * days, which every tier holds exactly. Absent when the query asked for
+   * `coarsened: false`.
    */
   coarsened?: boolean;
 

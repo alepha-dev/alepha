@@ -205,7 +205,9 @@ await this.ticks.query({
   bound (the hour tier asked for 08:30), the bucket that straddles it is **read whole** rather than
   dropped, since dropping it would silently lose readings the window asked for, and the result
   carries `coarsened: true`: at least one returned bucket extends outside `[from, to)`. A
-  `since`/`until` query is never coarsened.
+  `since`/`until` query is never coarsened. A caller that does not read the flag asks for
+  `coarsened: false`: the result leaves it out, and the relational backend saves the statement per
+  tier that decides it.
 
 **Days are UTC days.** The day tier is keyed on UTC midnight, with no per-dataset offset. Instants
 cover any sub-day window in any timezone, but a local-day total (Dubai midnight to midnight is

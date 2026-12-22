@@ -1062,6 +1062,27 @@ export const analyticsConformance = (
         ).toEqual({ validations: 16, coarsened: false });
       });
 
+      it("leaves coarsened out when the query does not want it, with the same rows", async () => {
+        const provider = await boot();
+        await seed(provider);
+        await provider.rollup(chain, 0, "2026-08-01T10");
+        const query = {
+          from: "2026-08-01T08:30:00Z",
+          to: "2026-08-01T10:30:00Z",
+          select: { validations: "sum" },
+        } as const;
+
+        const told = await provider.query(chain, query);
+        const untold = await provider.query(chain, {
+          ...query,
+          coarsened: false,
+        });
+
+        expect(told.coarsened).toBe(true);
+        expect(untold.coarsened).toBeUndefined();
+        expect(untold.rows).toEqual(told.rows);
+      });
+
       it("never counts a bucket twice across consecutive windows", async () => {
         const provider = await boot();
         await seed(provider);

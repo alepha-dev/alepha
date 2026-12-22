@@ -431,7 +431,7 @@ export class WaeAnalyticsProvider extends AnalyticsProvider {
     // read whole and the result says so, exactly as an exact backend's hour
     // tier does.
     const bounds = AnalyticsWindow.forTier(query, "1h");
-    const coarsened = bounds.straddling.length > 0;
+    const coarsened = query.coarsened !== false && bounds.straddling.length > 0;
     const floor = await this.cold.pruneFloor(dataset);
     const lower = floor ? this.laterBound(bounds.lower, floor) : bounds.lower;
 
@@ -477,6 +477,7 @@ export class WaeAnalyticsProvider extends AnalyticsProvider {
       where: query.where,
       groupBy: query.groupBy,
       select: query.select,
+      coarsened: query.coarsened,
     };
     const hotLower = watermark
       ? this.laterBound(lower, this.nextBucket(watermark))

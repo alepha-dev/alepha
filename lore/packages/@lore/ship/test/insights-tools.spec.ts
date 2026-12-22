@@ -3,6 +3,7 @@ import { ProjectController } from "@lore/core/api";
 import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import {
   AnalyticsProvider,
+  type AnalyticsRow,
   EventLogProvider,
   OrmAnalyticsProvider,
   OrmEventLogProvider,
@@ -16,7 +17,7 @@ import { AlephaServer } from "alepha/server";
 import { AlephaFake } from "alepha/testing/faker";
 import { describe, expect, it } from "vitest";
 
-import { LoreShipApi } from "../src/api/index.ts";
+import { DeployAnalytics, LoreShipApi } from "../src/api/index.ts";
 import { SigilIngestService, SigilTokenService } from "../src/api/index.ts";
 import { LoreShipMcp } from "../src/mcp/index.ts";
 import { ProjectErrorTools, InsightsTools } from "../src/mcp/index.ts";
@@ -415,5 +416,97 @@ describe("Lore MCP — insights", () => {
       views: 1,
     });
     violations.expectNone();
+  });
+
+  it("reads each leaderboard once per tier when a bound falls inside a day bucket (#Q6138)", async () => {
+    const { alepha, violations, project, call, insightsTools, copyWithVisit } =
+      await setup({ ormAnalytics: true });
+    // v2 starts today, so the older days of the window are read from
+    // `sigil_views`, people and bots alike.
+    const sigil = await copyWithVisit("demo", "production", ["alice"]);
+    const day = (ago: number) =>
+      new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+    const { dataset } = alepha.inject(DeployAnalytics).views;
+    const provider = alepha.inject(AnalyticsProvider);
+    const view = (hour: string, path: string, traffic: string) => ({
+      hour,
+      sigilId: sigil.id,
+      path,
+      country: "FR",
+      referrer: "direct",
+      campaign: "none",
+      device: "desktop",
+      traffic,
+      browser: "chrome",
+      os: "macos",
+      auth: "anon",
+      count: 1,
+      engaged: 0,
+      entries: 1,
+    });
+    await provider.record(dataset, [
+      // Before the window's bound, in the day that bound cuts: once folded
+      // into its day it is counted, since the day is read whole.
+      view(`${day(40)}T03`, "/early", "human"),
+      view(`${day(40)}T09`, "/late", "bot"),
+      view(`${day(39)}T09`, "/late", "human"),
+    ] as unknown as AnalyticsRow[]);
+    await provider.rollup(dataset, 0, day(30));
+
+    const runtimeRules = alepha.inject(RuntimeRulesProvider);
+    runtimeRules.options.coldStart = false;
+    const database = alepha.inject(DatabaseProvider);
+    const tables: string[] = [];
+    const run = database.run.bind(database);
+
+    for (const to of [`${day(39)}T18:30:00.000Z`, undefined]) {
+      const read = () =>
+        runtimeRules.runUnit({ kind: "request", route: "POST /mcp" }, () =>
+          call(insightsTools.insights_read, {
+            project: project.id,
+            from: `${day(40)}T06:30:00.000Z`,
+            ...(to ? { to } : {}),
+            grain: "day",
+            traffic: "all",
+          }),
+        );
+
+      // The rules first, on the real provider: they tell statements apart by
+      // their call site, which the counting wrapper below would hide.
+      violations.clear();
+      const res = await read();
+      violations.expectNone();
+
+      tables.length = 0;
+      database.run = (async (statement: any, schema: any, meta?: any) => {
+        if (meta?.table) tables.push(meta.table);
+        return await run(statement, schema, meta);
+      }) as typeof database.run;
+      try {
+        await read();
+      } finally {
+        database.run = run;
+      }
+      // Nine leaderboards, and the timeline's own reads: one, or one for
+      // people and one for bots when v2 covers a part of the window.
+      const reads = (tier: string) =>
+        tables.filter((table) => table === `analytics_sigil_views_${tier}`)
+          .length;
+      expect(reads("rolled")).toBe(to ? 10 : 11);
+      expect(reads("raw")).toBe(to ? 10 : 11);
+      expect(res.analytics.leaderboards.path).toEqual(
+        to
+          ? [
+              { value: "/late", visitors: null, views: 2 },
+              { value: "/early", visitors: null, views: 1 },
+            ]
+          : [
+              { value: "/", visitors: 1, views: 1 },
+              { value: "/late", visitors: null, views: 2 },
+              { value: "/early", visitors: null, views: 1 },
+            ],
+      );
+      expect(res.analytics.views).toBe(to ? 3 : 4);
+    }
   });
 });

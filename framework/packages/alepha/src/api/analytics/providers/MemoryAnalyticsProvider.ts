@@ -189,7 +189,11 @@ export class MemoryAnalyticsProvider extends AnalyticsProvider {
 
     out = AnalyticsOrdering.apply(out, query);
 
-    return { rows: out, estimated: false, coarsened };
+    return {
+      rows: out,
+      estimated: false,
+      ...(query.coarsened === false ? {} : { coarsened }),
+    };
   }
 
   public async rollup(

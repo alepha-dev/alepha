@@ -269,12 +269,14 @@ export class OrmAnalyticsProvider extends AnalyticsProvider {
     const groupBy = query.groupBy ?? [];
     const selections = AnalyticsFolds.selections(dataset, query.select);
     const merged = new Map<string, Record<string, string | number | null>>();
+    const wantsCoarsened = query.coarsened !== false;
     let coarsened = false;
 
     for (let index = 0; index < tiers.length; index++) {
       const repository = tiers[index];
       const bounds = AnalyticsWindow.forTier(query, specs[index].resolution);
       if (
+        wantsCoarsened &&
         !coarsened &&
         (await this.holdsAny(dataset, repository, query, bounds.straddling))
       ) {
@@ -308,7 +310,7 @@ export class OrmAnalyticsProvider extends AnalyticsProvider {
     return {
       rows: AnalyticsOrdering.apply(rows, query),
       estimated: false,
-      coarsened,
+      ...(wantsCoarsened ? { coarsened } : {}),
     };
   }
 

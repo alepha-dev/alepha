@@ -1254,6 +1254,8 @@ export class SigilInsightsService {
       where,
       groupBy: [read],
       select: { count: "sum" },
+      // Read by nobody, and a statement more per tier (#Q6138).
+      coarsened: false,
     });
     estimated = result.estimated;
     for (const row of result.rows) {
@@ -1312,6 +1314,9 @@ export class SigilInsightsService {
       where,
       groupBy,
       select: { count: "sum", entries: "sum" },
+      // Read by nobody, and a statement more per tier and per dimension
+      // whenever a bound cuts a bucket (#Q6138).
+      coarsened: false,
     });
     estimated = result.estimated;
     for (const row of result.rows) {
