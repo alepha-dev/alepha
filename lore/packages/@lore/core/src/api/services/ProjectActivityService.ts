@@ -1,5 +1,5 @@
 import { $inject } from "alepha";
-import { AuditService } from "alepha/api/audits";
+import { type AuditEntity, AuditService } from "alepha/api/audits";
 import type { UserAccountToken } from "alepha/security";
 
 // The helper the UI labels a user with, so an actor reads identically in an
@@ -10,6 +10,7 @@ import { displayName } from "../../schemas/displayName.ts";
 import type { Project } from "../entities/projects.ts";
 import { CapabilityRegistry } from "../schemas/CapabilityRegistry.ts";
 import { LoreActivityPermissions } from "../security/LoreActivityPermissions.ts";
+import { BotSignatures } from "./BotSignatures.ts";
 import { ProjectMembershipService } from "./ProjectMembershipService.ts";
 import { ProjectReaderPermissions } from "./ProjectReaderPermissions.ts";
 import { ProjectSecurityService } from "./ProjectSecurityService.ts";
@@ -38,6 +39,7 @@ export class ProjectActivityService {
   protected readonly capabilityRegistry = $inject(CapabilityRegistry);
   protected readonly readers = $inject(ProjectReaderPermissions);
   protected readonly membership = $inject(ProjectMembershipService);
+  protected readonly signatures = $inject(BotSignatures);
 
   /**
    * The Activity table's read, gate already passed: the action on
@@ -52,6 +54,14 @@ export class ProjectActivityService {
       size?: number;
       sort?: string;
       userId?: string;
+      /**
+       * One bot, by `BotSignatures.keyOf`.
+       */
+      delegate?: string;
+      /**
+       * `false`: only what accounts did themselves, no bot of theirs.
+       */
+      delegated?: boolean;
       type?: string;
       action?: string;
       resourceType?: string;
@@ -77,6 +87,11 @@ export class ProjectActivityService {
        * it: `ProjectReaderPermissions` gives it.
        */
       reader: readonly string[];
+      /**
+       * Who reads: a bot's job is linked for one who may open it. Absent, no
+       * row links to a job.
+       */
+      user?: UserAccountToken;
     },
   ) {
     const window = this.activityWindow(query.createdAt);
@@ -94,13 +109,17 @@ export class ProjectActivityService {
     const actorIds = new Set(
       page.content.map((row) => row.userId).filter(Boolean),
     );
-    const people = actorIds.size
-      ? await this.membership.membersOf(projectId)
-      : [];
+    const stored = page.content.map((row) =>
+      BotSignatures.ofKey(row.delegate, row.metadata?.jobId),
+    );
+    const [people, botOf] = await Promise.all([
+      actorIds.size ? this.membership.membersOf(projectId) : [],
+      this.signatures.resolve(projectId, options.user, stored),
+    ]);
 
     return {
       ...page,
-      content: page.content.map((row) => ({
+      content: page.content.map((row, index) => ({
         id: row.id,
         createdAt: row.createdAt,
         type: row.type,
@@ -109,7 +128,7 @@ export class ProjectActivityService {
         resourceType: row.resourceType,
         resourceId: row.resourceId,
         description: row.description,
-        metadata: options.metadata ? row.metadata : undefined,
+        metadata: options.metadata ? this.shownMetadata(row) : undefined,
         // A coalesced burst and its span (#1872). Defaulted rather than
         // passed through, because rows written before the column existed
         // read as null and every consumer would need the same guard.
@@ -124,8 +143,19 @@ export class ProjectActivityService {
             : undefined;
           return person ? displayName(person, row.userId) : undefined;
         })(),
+        bot: botOf(stored[index]),
       })),
     };
+  }
+
+  /**
+   * A row's metadata without the job of the bot that signed it (#E251): the
+   * job is answered as `bot.jobId`, and only to a reader who may open it.
+   */
+  protected shownMetadata(row: AuditEntity): AuditEntity["metadata"] {
+    if (!row.delegate || !row.metadata) return row.metadata;
+    const { jobId: _signed, ...shown } = row.metadata;
+    return Object.keys(shown).length > 0 ? shown : undefined;
   }
 
   /**
@@ -153,6 +183,7 @@ export class ProjectActivityService {
       types: [...new Set(pairs.map((pair) => pair.type))].sort(),
       actions: [...new Set(pairs.map((pair) => pair.action))].sort(),
       pairs: pairs.map((pair) => ({ type: pair.type, action: pair.action })),
+      bots: await this.signatures.botsOf(projectId),
     };
   }
 

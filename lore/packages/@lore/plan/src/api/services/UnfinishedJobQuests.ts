@@ -152,29 +152,37 @@ export class UnfinishedJobQuests {
     const timerSessions = (quest.timerSessions ?? []).map((session) =>
       session.stoppedAt ? session : { ...session, stoppedAt: at },
     );
-    await this.statusEvents.trackMany([quest], by, () =>
-      this.quests.updateById(quest.id, {
-        acceptedAt: null,
-        ...(keep
-          ? {}
-          : { acceptedBy: null, reminderInterval: null, reminderNextAt: null }),
-        agentJobId: null,
-        agentName: null,
-        agentBot: null,
-        kanbanColumn: null,
-        timerSessions,
-        history: by
-          ? [
-              ...quest.history,
-              this.entries.own({
-                at,
-                by,
-                action: keep ? "stopped" : "unassigned",
-                jobId: job.id,
+    await this.statusEvents.trackMany(
+      [quest],
+      by,
+      () =>
+        this.quests.updateById(quest.id, {
+          acceptedAt: null,
+          ...(keep
+            ? {}
+            : {
+                acceptedBy: null,
+                reminderInterval: null,
+                reminderNextAt: null,
               }),
-            ]
-          : quest.history,
-      } as never),
+          agentJobId: null,
+          agentName: null,
+          agentBot: null,
+          kanbanColumn: null,
+          timerSessions,
+          history: by
+            ? [
+                ...quest.history,
+                this.entries.own({
+                  at,
+                  by,
+                  action: keep ? "stopped" : "unassigned",
+                  jobId: job.id,
+                }),
+              ]
+            : quest.history,
+        } as never),
+      { unsigned: true },
     );
   }
 

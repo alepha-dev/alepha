@@ -253,7 +253,7 @@ export class JobPingService {
     }
     const account = await this.users.findById(ping.memberId);
     // Not among the settings it would link to: it is gone once told.
-    const { manageUrl: _, ...variables } = this.delivery.variables(
+    const { manageUrl: _, ...variables } = await this.delivery.variables(
       project,
       event,
     );

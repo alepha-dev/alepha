@@ -5,7 +5,9 @@ import { $repository, DatabaseProvider } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 
 import { type ProjectEvent, projectEvents } from "../entities/projectEvents.ts";
+import type { BotSignature } from "../schemas/botSignatureSchema.ts";
 import type { ProjectEventFields } from "../schemas/projectEventFieldsSchema.ts";
+import { BotSignatures } from "./BotSignatures.ts";
 import { JobKeyService } from "./JobKeyService.ts";
 import {
   ProjectEventCatalog,
@@ -50,6 +52,7 @@ export class ProjectEvents {
   protected readonly catalog = $inject(ProjectEventCatalog);
   protected readonly events = $repository(projectEvents);
   protected readonly delivery = $inject(ProjectEventDelivery);
+  protected readonly signatures = $inject(BotSignatures);
 
   /**
    * Records one project event and, when someone is subscribed or listening,
@@ -66,6 +69,7 @@ export class ProjectEvents {
       input.jobId === null
         ? undefined
         : (input.jobId ?? (await this.callerJob()));
+    const bot = await this.callerBot(jobId);
     return await this.database.transactional(async () => {
       const event = await this.events.create({
         id,
@@ -78,6 +82,7 @@ export class ProjectEvents {
         fields,
         ...(input.actorId ? { actorId: input.actorId } : {}),
         ...(jobId ? { jobId } : {}),
+        ...(bot ? { bot } : {}),
         occurredAt: now,
       });
       await this.delivery.enqueue(
@@ -101,6 +106,7 @@ export class ProjectEvents {
     const now = this.dateTime.nowISOString();
     const needsCallerJob = inputs.some((input) => input.jobId === undefined);
     const defaultJobId = needsCallerJob ? await this.callerJob() : undefined;
+    const callerBot = await this.callerBot(defaultJobId);
 
     const rows = inputs.map((input) => {
       const definition = this.catalog.get(input.name);
@@ -119,6 +125,7 @@ export class ProjectEvents {
         fields,
         ...(input.actorId ? { actorId: input.actorId } : {}),
         ...(jobId ? { jobId } : {}),
+        ...(callerBot && jobId === callerBot.jobId ? { bot: callerBot } : {}),
         occurredAt: now,
       };
     });
@@ -152,6 +159,19 @@ export class ProjectEvents {
       .scopeOf(request.user)
       .catch(() => undefined);
     return key?.jobId;
+  }
+
+  /**
+   * The signature of an event `jobId` caused (#Q5918): the current request's
+   * bot, when that job is the one behind it. An event about another job, or
+   * with none, is Lore's own.
+   */
+  protected async callerBot(
+    jobId: string | undefined,
+  ): Promise<BotSignature | undefined> {
+    if (!jobId) return undefined;
+    const bot = await this.signatures.current();
+    return bot?.jobId === jobId ? bot : undefined;
   }
 
   /**

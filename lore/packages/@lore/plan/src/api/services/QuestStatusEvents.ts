@@ -71,11 +71,15 @@ export class QuestStatusEvents {
    * filter, and each is read again once the write ran. A row that left the
    * filter meanwhile, or whose status did not move, records nothing. One
    * `emitMany` for the batch, best effort like {@link changed}.
+   *
+   * `unsigned`: Lore's own write, which names neither the job nor the bot
+   * whose request it runs in (#E251).
    */
   public async trackMany<T>(
     before: ReadonlyArray<Quest>,
     actorId: string | undefined,
     run: () => Promise<T>,
+    options: { unsigned?: boolean } = {},
   ): Promise<T> {
     const from = new Map(
       before.map((quest) => [quest.id, this.mapper.questStatus(quest)]),
@@ -96,7 +100,10 @@ export class QuestStatusEvents {
         const now = this.mapper.questStatus(quest);
         const project = known.find((it) => it.id === quest.projectId);
         if (!was || was === now || !project) continue;
-        inputs.push(this.input(quest, was, now, actorId, project));
+        inputs.push({
+          ...this.input(quest, was, now, actorId, project),
+          ...(options.unsigned ? { jobId: null } : {}),
+        });
       }
       await this.events.emitMany(inputs);
     } catch (error) {

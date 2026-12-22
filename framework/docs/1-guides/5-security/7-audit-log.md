@@ -79,6 +79,10 @@ The user is one identity, never a mix of two. An event that names a user
 completes it only when `userId` is the same account. An event that names nobody
 takes the request's user, whole.
 
+When something else acts with the user's rights (a bot, a service account, an
+assistant), name it in `delegate`, as free text. The event stays the user's, and
+says who did it for them. Nothing fills it for you.
+
 `options` also takes `resourceType`, `resourceId`, `description` and `metadata`
 (a JSON object). `description`, `errorMessage`, `ipAddress`, `userAgent` and `requestId`
 are cut to fit their columns rather than failing the write.
@@ -149,7 +153,8 @@ class DocumentAudits {
 
 - `actions` must be declared by the type, and `window` is `<n>s`, `<n>m` or `<n>h`.
   Anything else fails when the type registers, not at the first write.
-- Events merge when their scope, type, action, user and resource are the same.
+- Events merge when their scope, type, action, user, delegate and resource are the
+  same, so a bot's edit never merges into its user's.
 - Failures never merge.
 - The row keeps `eventCount`, and `updatedAt` holds when the last event landed.
   Every event counts, concurrent ones included. Their `metadata` is merged from
@@ -173,7 +178,8 @@ class DocumentAudits {
 | `getDistinctActions(filter?)` | Declared `(type, action)` pairs (optionally by `scope`).  |
 
 `find` filters on `type` and `action` (comma-separated for several), `severity`,
-`scopeType`, `scopeId`, `layer` (`app` or `scoped`), `userId`, `userRealm`,
+`scopeType`, `scopeId`, `layer` (`app` or `scoped`), `userId`, `delegate`,
+`delegated` (`false` for what users did themselves), `userRealm`,
 `resourceType`, `resourceId`, `success`, and a date range.
 
 ## The admin API

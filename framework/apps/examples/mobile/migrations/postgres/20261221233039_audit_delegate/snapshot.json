@@ -1,0 +1,104 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ae6b0ab4-c248-4142-a83c-bdd641e04b8a",
+  "prevIds": ["dc4c3a6a-e8a1-4b90-bc82-fe88f7b5a76e"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "audits", "delegate"],
+      "writes": [
+        "s|col|public.audits.delegate",
+        "n|col|public.audits.delegate",
+        "e|col|public.audits.delegate"
+      ],
+      "reads": ["n|tbl|public.audits", "n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "audits",
+        "audits_scope_type_scope_id_delegate_created_at_idx"
+      ],
+      "writes": [
+        "s|idx|public.audits_scope_type_scope_id_delegate_created_at_idx",
+        "n|idx|public.audits_scope_type_scope_id_delegate_created_at_idx",
+        "e|idx|public.audits_scope_type_scope_id_delegate_created_at_idx",
+        "n|rel|public.audits_scope_type_scope_id_delegate_created_at_idx"
+      ],
+      "reads": [
+        "n|tbl|public.audits",
+        "n|sch|public",
+        "n|col|public.audits.scope_type",
+        "n|col|public.audits.scope_id",
+        "n|col|public.audits.delegate",
+        "n|col|public.audits.created_at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "audits",
+        "name": "delegate",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "audits",
+        "name": "audits_scope_type_scope_id_delegate_created_at_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "scope_type",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "scope_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "delegate",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "scope_id IS NOT NULL AND delegate IS NOT NULL",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

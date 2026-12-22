@@ -16,6 +16,9 @@ import type { ProjectController } from "../../../../../api/controllers/ProjectCo
 import type { ProjectActivityRow } from "../../../../../api/schemas/projectActivityRowSchema.ts";
 import { displayName } from "../../../../../schemas/displayName.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
+import { BotAuthorCard } from "../../shared/BotAuthorCard.tsx";
+import BotAvatar from "../../shared/BotAvatar.tsx";
+import BotSprite from "../../shared/BotSprite.tsx";
 import { ProjectUserChip } from "../../shared/ProjectUserChip.tsx";
 import { useProjectUsers } from "../../shared/useProjectUsers.ts";
 import { ActivityDetails } from "./ActivityDetails.tsx";
@@ -30,6 +33,11 @@ export interface ProjectActivityPageProps {
   };
   persistenceKey?: string;
 }
+
+/**
+ * What tells a bot's entry of the "who" filter from a member's.
+ */
+const BOT_VALUE = "bot:";
 
 /**
  * What happened in this project: one row per recorded write, newest first.
@@ -103,13 +111,13 @@ const ProjectActivityPage = (props: ProjectActivityPageProps) => {
       onError: () => {},
     },
     [projectApi, project?.id],
-  ).data ?? { types: [], actions: [], pairs: [] };
+  ).data ?? { types: [], actions: [], pairs: [], bots: [] };
 
   /**
    * Whether the people filter is offered at all (feedback #P2178).
    *
-   * Not on a one-member project, where it lists the owner alone and can only
-   * ever select every row; and not before the member list has landed, rather
+   * Not on a one-member project with no bot, where it lists the owner alone
+   * and can only ever select every row; and not before the member list has landed, rather
    * than rendering an empty control that may then vanish. Read off the list
    * the dropdown is filled from, so the decision costs no request.
    *
@@ -119,7 +127,7 @@ const ProjectActivityPage = (props: ProjectActivityPageProps) => {
    * that holds a value (#E58), which answers the same problem where it
    * starts: the filter stays on screen, clearable, as long as it narrows.
    */
-  const showPeople = people.length > 1;
+  const showPeople = people.length + options.bots.length > 1;
 
   /**
    * The three questions and a date: who (an account), resource (the `type`
@@ -137,10 +145,19 @@ const ProjectActivityPage = (props: ProjectActivityPageProps) => {
       schema: z.string(),
       label: tr("activity.col.who"),
       icon: User,
-      items: people.map((person) => ({
-        label: person.label,
-        value: person.id,
-      })),
+      // Members, then bots (#E251): a member picked is what they did
+      // themselves, and each bot of theirs is asked for by its own name.
+      items: [
+        ...people.map((person) => ({
+          label: person.label,
+          value: person.id,
+        })),
+        ...options.bots.map((bot) => ({
+          label: bot.name,
+          value: `${BOT_VALUE}${bot.key}`,
+          icon: <BotSprite sprite={bot.sprite} className="size-4" />,
+        })),
+      ],
       hidden: !showPeople,
       // Who, what and when are on the bar from the start: the three
       // questions this page answers, never behind the "+".
@@ -243,14 +260,20 @@ const ProjectActivityPage = (props: ProjectActivityPageProps) => {
     // `""` is what a cleared Control sends, and it is not a filter: sent
     // through, it would select the rows whose column is the empty string,
     // which is none of them.
-    const userId = filters?.userId || undefined;
+    const who = filters?.userId || undefined;
+    const bot = who?.startsWith(BOT_VALUE)
+      ? who.slice(BOT_VALUE.length)
+      : undefined;
     return await projectApi.getProjectActivity({
       params: { id: project.id },
       query: {
         page,
         size,
         sort,
-        userId,
+        userId: bot ? undefined : who,
+        delegate: bot,
+        // A member picked is what they did themselves.
+        delegated: who && !bot ? false : undefined,
         // Comma-joined, which `AuditService.find` splits back into one
         // condition. A single value still produces the `eq` it always did.
         type: filters?.type?.length ? filters.type.join(",") : undefined,
@@ -328,21 +351,43 @@ const ProjectActivityPage = (props: ProjectActivityPageProps) => {
           actor: {
             label: tr("activity.col.who"),
             mobile: "meta",
-            cell: (row) => (
+            cell: (row) => {
+              const user = users.find((user) => user.id === row.userId);
+              if (row.bot) {
+                return (
+                  <BotAuthorCard
+                    bot={row.bot}
+                    member={row.actor ?? tr("activity.actor.former")}
+                    side="top"
+                    align="center"
+                    iconOnly
+                    stopPropagation
+                    triggerClassName="shrink-0"
+                  >
+                    <BotAvatar
+                      name={row.bot.name}
+                      sprite={row.bot.sprite}
+                      className="size-6"
+                    />
+                  </BotAuthorCard>
+                );
+              }
               // The avatar and its card (#Q3829). No user behind the event
               // (an automation, a job, the server itself) is the system; a
               // user the project can no longer name (a deleted account) is a
               // former member, never "Someone" (#Q3828).
-              <ProjectUserChip
-                user={users.find((user) => user.id === row.userId)}
-                fallback={
-                  row.actor ??
-                  (row.userId
-                    ? tr("activity.actor.former")
-                    : tr("activity.actor.system"))
-                }
-              />
-            ),
+              return (
+                <ProjectUserChip
+                  user={user}
+                  fallback={
+                    row.actor ??
+                    (row.userId
+                      ? tr("activity.actor.former")
+                      : tr("activity.actor.system"))
+                  }
+                />
+              );
+            },
           },
           action: {
             label: tr("activity.col.what"),

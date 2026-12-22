@@ -230,6 +230,32 @@ describe("alepha/api/audits - AuditService", () => {
       expect(result.content.map((e) => e.action)).toEqual(["a"]);
     });
 
+    it("filters by one delegate, by any, and by none", async ({ expect }) => {
+      const { auditService } = await setup();
+      const userId = "00000000-0000-4000-8000-000000000001";
+      const base = { type: "quest", action: "create", userId };
+      await auditService.create({ ...base, description: "own" });
+      await auditService.create({
+        ...base,
+        description: "triaged",
+        delegate: "triager",
+      });
+      await auditService.create({
+        ...base,
+        description: "reviewed",
+        delegate: "reviewer",
+      });
+
+      const read = async (query: Parameters<AuditService["find"]>[0]) =>
+        (await auditService.find({ userId, ...query })).content
+          .map((row) => row.description ?? "")
+          .toSorted((a, b) => a.localeCompare(b));
+      expect(await read({})).toEqual(["own", "reviewed", "triaged"]);
+      expect(await read({ delegated: false })).toEqual(["own"]);
+      expect(await read({ delegated: true })).toEqual(["reviewed", "triaged"]);
+      expect(await read({ delegate: "triager" })).toEqual(["triaged"]);
+    });
+
     it("should filter by success status", async ({ expect }) => {
       const { auditService } = await setup();
 

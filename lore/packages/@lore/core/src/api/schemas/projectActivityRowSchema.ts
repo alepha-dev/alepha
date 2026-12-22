@@ -1,6 +1,8 @@
 import { type Infer, z } from "alepha";
 import { audits } from "alepha/api/audits";
 
+import { signedBotSchema } from "./signedBotSchema.ts";
+
 /**
  * One row of a project's Activity table.
  *
@@ -75,6 +77,12 @@ export const projectActivityRowSchema = audits.schema
      * when the account has since been deleted.
      */
     actor: z.string().optional(),
+    /**
+     * The bot that did it with the actor's rights (#E251). Resolved for the
+     * reader from the row's `delegate` and the job in its `metadata`, which
+     * not every reader is answered.
+     */
+    bot: signedBotSchema.optional(),
   });
 
 export type ProjectActivityRow = Infer<typeof projectActivityRowSchema>;

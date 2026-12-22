@@ -1,11 +1,12 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { projectEvents } from "@lore/core/api";
 import type { Project } from "@lore/core/schemas";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
-import { AlephaOrm } from "alepha/orm";
+import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity, type UserAccountToken } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -24,6 +25,10 @@ import {
   type TestBot,
   WorkTestEntities,
 } from "../src/testing/index.ts";
+
+class EventRows {
+  events = $repository(projectEvents);
+}
 
 /**
  * A quest names the bot that created, worked and completed it (#Q5917).
@@ -46,6 +51,7 @@ describe("a quest's bot signatures", () => {
     alepha.with(AlephaEmail);
     alepha.with(AlephaApiUsers);
     alepha.with(LorePlanApi);
+    alepha.inject(EventRows);
     repos = alepha.inject(WorkTestEntities);
     await alepha.start();
     quests = alepha.inject(QuestController);
@@ -239,6 +245,12 @@ describe("a quest's bot signatures", () => {
       jobId: worker.jobId,
     });
     expect(row.history.at(-1)?.bot).toBeUndefined();
+    const [event] = await alepha.inject(EventRows).events.findMany({
+      where: { name: { eq: "quest.status_changed" } },
+      orderBy: { column: "occurredAt", direction: "desc" },
+    });
+    expect(event.fields).toMatchObject({ from: "in_progress", to: "todo" });
+    expect([event.jobId ?? null, event.bot ?? null]).toEqual([null, null]);
   });
 
   it("reads a quest from before signatures as it did", async ({ expect }) => {

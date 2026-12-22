@@ -32,6 +32,10 @@ class FakeLinkProvider extends LinkProvider {
     { id: ACTOR, username: "feunard" },
   ];
   public usersCalls = 0;
+  /**
+   * The bots the filter offers beside them.
+   */
+  public bots: Array<{ key: string; name: string; sprite: string }> = [];
 
   override client(): any {
     return new Proxy(
@@ -55,6 +59,7 @@ class FakeLinkProvider extends LinkProvider {
                 { type: "quest", action: "update" },
                 { type: "folio", action: "update" },
               ],
+              bots: this.bots,
             };
           }
           return {};
@@ -66,6 +71,7 @@ class FakeLinkProvider extends LinkProvider {
 
 const ACTOR = "00000000-0000-4000-8000-000000000009";
 const SECOND = "00000000-0000-4000-8000-000000000010";
+const BOTS = [{ key: "triager", name: "Triager", sprite: "triager" }];
 
 const page = (rows: ProjectActivityRow[]): Page<ProjectActivityRow> => ({
   content: rows,
@@ -127,6 +133,7 @@ describe("ProjectActivityPage", () => {
     rows: ProjectActivityRow[],
     people?: Array<{ id: string; username: string }>,
     props: ProjectActivityPageProps = {},
+    bots?: Array<{ key: string; name: string; sprite: string }>,
   ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
@@ -144,6 +151,9 @@ describe("ProjectActivityPage", () => {
     alepha.inject(FakeLinkProvider).rows = rows;
     if (people) {
       alepha.inject(FakeLinkProvider).people = people;
+    }
+    if (bots) {
+      alepha.inject(FakeLinkProvider).bots = bots;
     }
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(
@@ -242,6 +252,24 @@ describe("ProjectActivityPage", () => {
     });
     const cell = screen.getByText("By a member").closest("tr") as HTMLElement;
     expect(within(cell).getByRole("button", { name: /feunard/ })).toBeTruthy();
+  });
+
+  it("shows the bot that acted, named with the member it worked for", async ({
+    expect,
+  }) => {
+    const screen = await show([
+      row({
+        description: "By a bot",
+        bot: { handle: "triager", name: "Triager", sprite: "triager" },
+      }),
+    ]);
+
+    await waitFor(() => {
+      expect(screen.getByText("By a bot")).toBeTruthy();
+    });
+    const cell = screen.getByText("By a bot").closest("tr") as HTMLElement;
+    expect(within(cell).getByRole("button", { name: /Triager/ })).toBeTruthy();
+    expect(within(cell).queryByRole("button", { name: /^feunard/ })).toBeNull();
   });
 
   it("links a row to the page its resource is addressed by", async ({
@@ -414,6 +442,46 @@ describe("ProjectActivityPage", () => {
         expect(onBar(screen)).toContain("userId");
       });
       expect(alepha!.inject(FakeLinkProvider).usersCalls).toBe(1);
+    });
+
+    it("is offered on a one-member project that has bots", async ({
+      expect,
+    }) => {
+      const screen = await show([row({})], undefined, {}, BOTS);
+
+      await waitFor(() => {
+        expect(onBar(screen)).toContain("userId");
+      });
+    });
+
+    it("asks for a bot by its key, and for a member without their bots", async ({
+      expect,
+    }) => {
+      const queryFor = async (who: string) => {
+        window.localStorage.setItem(
+          "lor.activity.1.filters",
+          JSON.stringify({ userId: who }),
+        );
+        await show([row({})], TWO, {}, BOTS);
+        const link = alepha!.inject(FakeLinkProvider);
+        await waitFor(() => {
+          expect(link.lastQuery).toBeDefined();
+        });
+        const query = link.lastQuery;
+        cleanup();
+        await alepha!.stop();
+        return query;
+      };
+      expect(await queryFor("bot:triager")).toMatchObject({
+        delegate: "triager",
+        userId: undefined,
+        delegated: undefined,
+      });
+      expect(await queryFor(SECOND)).toMatchObject({
+        userId: SECOND,
+        delegate: undefined,
+        delegated: false,
+      });
     });
   });
 });

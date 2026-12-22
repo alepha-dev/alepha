@@ -42,7 +42,7 @@ export const audits = $entity({
      * app's key shape fits (Lore's projects are integers, another app's may
      * be uuids).
      *
-     * Null for app-layer events. The four project-layer indexes below are
+     * Null for app-layer events. The five project-layer indexes below are
      * partial on `scope_id IS NOT NULL`, so an app that never sets a scope
      * pays nothing for them.
      */
@@ -72,6 +72,16 @@ export const audits = $entity({
      * User ID who performed the action (null for system events).
      */
     userId: z.uuid().optional(),
+
+    /**
+     * Who acted on the user's behalf, when it was not the user: a bot, a
+     * service account, an assistant working with that user's rights. Free
+     * text, as the app names them. Null when the user acted themselves.
+     *
+     * Part of what makes two events the same one, so a delegate's edit is
+     * never coalesced into its user's.
+     */
+    delegate: z.text().optional(),
 
     /**
      * User realm for multi-tenant support.
@@ -178,7 +188,7 @@ export const audits = $entity({
    */
   indexes: [
     // --- Project layer -----------------------------------------------------
-    // Partial, so an app that never sets a scope pays nothing for these four.
+    // Partial, so an app that never sets a scope pays nothing for these five.
     // A scoped read always knows both halves of the scope, so every one of
     // them leads on the pair.
     {
@@ -188,6 +198,12 @@ export const audits = $entity({
     {
       columns: ["scopeType", "scopeId", "userId", "createdAt"],
       where: sql`scope_id IS NOT NULL`,
+    },
+    // "What did this delegate do". Partial on the delegate too: most apps
+    // never set one.
+    {
+      columns: ["scopeType", "scopeId", "delegate", "createdAt"],
+      where: sql`scope_id IS NOT NULL AND delegate IS NOT NULL`,
     },
     // Serves a filter on `type` alone as well as `type` + `action`, since
     // `type` is the leading column of the pair.

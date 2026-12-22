@@ -9,6 +9,7 @@ import {
   ActivityChannel,
   type ActivityChannelValue,
 } from "./ActivityChannel.ts";
+import { BotSignatures } from "./BotSignatures.ts";
 
 /**
  * The framework's audit log, plus the rate point that goes with it (#E65).
@@ -45,6 +46,7 @@ export class LoreAuditService extends AuditService {
   protected readonly logger = $logger();
   protected readonly datasets = $inject(ProjectAnalytics);
   protected readonly channels = $inject(ActivityChannel);
+  protected readonly signatures = $inject(BotSignatures);
 
   /**
    * Records an audit event, best effort (#Q2555, #Q5327).
@@ -99,11 +101,32 @@ export class LoreAuditService extends AuditService {
    * an un-awaited promise after the response is returned is simply dropped.
    * It is cheap: a `writeDataPoint` into Analytics Engine on production, one
    * upsert on a relational backend, nothing in memory.
+   *
+   * The one place an audit row is signed (#E251), so no call site has to.
    */
   public override async create(data: CreateAudit): Promise<AuditEntity> {
-    const entry = await super.create(data);
+    const entry = await super.create(await this.signed(data));
     await this.recordActivity(entry);
     return entry;
+  }
+
+  /**
+   * The event with the bot whose request it is (#Q5918): the bot in
+   * `delegate`, its job in the metadata. Only an event of the request's own
+   * account is the bot's: one that names somebody else describes them.
+   */
+  protected async signed(data: CreateAudit): Promise<CreateAudit> {
+    if (data.delegate) return data;
+    const user = this.getRequestContext()?.user;
+    if (!user || (data.userId && data.userId !== user.id)) return data;
+    const bot = await this.signatures.current();
+    const delegate = BotSignatures.keyOf(bot);
+    if (!bot || !delegate) return data;
+    return {
+      ...data,
+      delegate,
+      metadata: { ...data.metadata, jobId: bot.jobId },
+    };
   }
 
   /**

@@ -57,7 +57,7 @@ export const createTestBot = async (
           alepha.store.set(currentUserAtom, user);
           return fn();
         },
-        { "alepha.http.request": { user } },
+        { "alepha.http.request": { user, headers: {} } },
       ),
   };
 };

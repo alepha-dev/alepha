@@ -30,6 +30,17 @@ export const auditQuerySchema = pageQuerySchema.extend({
    */
   layer: z.enum(["app", "scoped"]).describe("Filter by audit layer").optional(),
   userId: z.uuid().describe("Filter by user ID").optional(),
+  delegate: z
+    .text({ description: "Filter by who acted on the user's behalf" })
+    .optional(),
+  /**
+   * `false` keeps what users did themselves, `true` what somebody did on
+   * their behalf. A named `delegate` wins over it.
+   */
+  delegated: z
+    .boolean()
+    .describe("Filter by whether a delegate acted for the user")
+    .optional(),
   userRealm: z.text({ description: "Filter by user realm" }).optional(),
   resourceType: z.text({ description: "Filter by resource type" }).optional(),
   resourceId: z.text({ description: "Filter by resource ID" }).optional(),

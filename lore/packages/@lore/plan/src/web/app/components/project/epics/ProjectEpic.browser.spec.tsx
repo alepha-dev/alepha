@@ -101,6 +101,7 @@ class FakeLinkProvider extends LinkProvider {
         types: [],
         actions: [],
         pairs: [],
+        bots: [],
       }),
     });
   }

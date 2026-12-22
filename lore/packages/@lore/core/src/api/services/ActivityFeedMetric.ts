@@ -93,7 +93,7 @@ export class ActivityFeedMetric implements DashboardMetricResolver {
               : {}),
             title: row.description ?? "",
             at: row.updatedAt ?? row.createdAt,
-            excerpt: row.actor,
+            excerpt: row.bot?.name ?? row.actor,
             ...(link ? { link } : {}),
             activity: {
               action: row.action,

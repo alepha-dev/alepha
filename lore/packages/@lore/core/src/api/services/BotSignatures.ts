@@ -37,6 +37,9 @@ export class BotSignatures {
    */
   public static readonly UNKNOWN_NAME = "Bot";
 
+  protected static readonly UUID =
+    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
   protected readonly log = $logger();
   protected readonly alepha = $inject(Alepha);
   protected readonly builtins = $inject(BuiltinBotRegistry);
@@ -100,6 +103,22 @@ export class BotSignatures {
   }
 
   /**
+   * The signature {@link keyOf} was read from, for a store that holds the
+   * key and the job apart, as an audit row does. A project bot's id is a
+   * uuid, which no handle is.
+   */
+  public static ofKey(
+    key: string | null | undefined,
+    jobId?: unknown,
+  ): StoredBot | undefined {
+    if (!key) return undefined;
+    return {
+      ...(BotSignatures.UUID.test(key) ? { botId: key } : { handle: key }),
+      ...(typeof jobId === "string" ? { jobId } : {}),
+    };
+  }
+
+  /**
    * Whether two writes are the same bot's, or both nobody's: what "own" and
    * folding compare. Two jobs of one bot are the same bot.
    */
@@ -118,9 +137,9 @@ export class BotSignatures {
   public async resolve(
     projectId: number,
     reader: UserAccountToken | undefined,
-    signatures: Iterable<BotSignature | null | undefined>,
+    signatures: Iterable<StoredBot | null | undefined>,
   ): Promise<SignedBotLookup> {
-    const signed = [...signatures].filter((it): it is BotSignature => !!it);
+    const signed = [...signatures].filter((it): it is StoredBot => !!it);
     if (signed.length === 0) return () => undefined;
     const botIds = [
       ...new Set(signed.flatMap((it) => (it.botId ? [it.botId] : []))),
@@ -128,7 +147,7 @@ export class BotSignatures {
     const [bots, readable] = await Promise.all([
       this.projectBots.byIds(botIds),
       this.readableJobs(projectId, reader, [
-        ...new Set(signed.map((it) => it.jobId)),
+        ...new Set(signed.flatMap((it) => (it.jobId ? [it.jobId] : []))),
       ]),
     ]);
     // A bot can write in another project (a feedback it files there), whose
@@ -142,9 +161,32 @@ export class BotSignatures {
       if (!signature) return undefined;
       return {
         ...this.identity(signature, byId),
-        ...(readable.has(signature.jobId) ? { jobId: signature.jobId } : {}),
+        ...(signature.jobId && readable.has(signature.jobId)
+          ? { jobId: signature.jobId }
+          : {}),
       };
     };
+  }
+
+  /**
+   * The bots a member of the project may meet: the built-ins it can use, then
+   * its own, each with the {@link keyOf} its writes carry.
+   */
+  public async botsOf(
+    projectId: number,
+  ): Promise<Array<{ key: string; name: string; sprite: string }>> {
+    const [builtins, own] = await Promise.all([
+      this.builtins.usable(projectId),
+      this.projectBots.live(projectId),
+    ]);
+    return [
+      ...builtins.map(({ handle, name, sprite }) => ({
+        key: handle,
+        name,
+        sprite,
+      })),
+      ...own.map(({ id, name, sprite }) => ({ key: id, name, sprite })),
+    ];
   }
 
   /**
@@ -153,13 +195,13 @@ export class BotSignatures {
   public async resolveOne(
     projectId: number,
     reader: UserAccountToken | undefined,
-    signature: BotSignature | null | undefined,
+    signature: StoredBot | null | undefined,
   ): Promise<SignedBot | undefined> {
     return (await this.resolve(projectId, reader, [signature]))(signature);
   }
 
   protected identity(
-    signature: BotSignature,
+    signature: StoredBot,
     byId: ReadonlyMap<string, ProjectBotRef>,
   ): SignedBot {
     if (signature.botId) {
@@ -227,5 +269,11 @@ export class BotSignatures {
  * Answers a stored signature as a reader sees it, or nothing for none.
  */
 export type SignedBotLookup = (
-  signature: BotSignature | null | undefined,
+  signature: StoredBot | null | undefined,
 ) => SignedBot | undefined;
+
+/**
+ * A signature as a store kept it: its job may be missing, and then links to
+ * nothing.
+ */
+export type StoredBot = Omit<BotSignature, "jobId"> & { jobId?: string };

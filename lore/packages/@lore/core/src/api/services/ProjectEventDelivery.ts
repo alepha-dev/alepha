@@ -11,6 +11,7 @@ import type { ProjectEvent } from "../entities/projectEvents.ts";
 import { projects } from "../entities/projects.ts";
 import { ProjectEventNotifications } from "../notifications/ProjectEventNotifications.ts";
 import type { SubscriptionChannel } from "../schemas/subscriptionChannelSchema.ts";
+import { BotSignatures } from "./BotSignatures.ts";
 import { ChannelRoomRegistry } from "./ChannelRoomRegistry.ts";
 import { ProjectChannelService } from "./ProjectChannelService.ts";
 import { ProjectEventCatalog } from "./ProjectEventCatalog.ts";
@@ -52,6 +53,7 @@ export class ProjectEventDelivery {
   protected readonly projects = $repository(projects);
   protected readonly roomChannels = $inject(ChannelRoomRegistry);
   protected readonly users = $repository(users);
+  protected readonly signatures = $inject(BotSignatures);
   protected readonly log = $logger();
 
   /**
@@ -357,7 +359,7 @@ export class ProjectEventDelivery {
     // archived room takes nothing.
     if (channel.kind === "chat") {
       if (!channel.roomId) return false;
-      const variables = this.variables(project, event);
+      const variables = await this.variables(project, event);
       const body = [
         `**${variables.title}**`,
         variables.text,
@@ -369,7 +371,7 @@ export class ProjectEventDelivery {
     }
     await this.notifications.discord.push({
       lang: this.notifications.lang,
-      variables: { ...this.variables(project, event), channelId },
+      variables: { ...(await this.variables(project, event)), channelId },
     });
     return true;
   }
@@ -400,6 +402,11 @@ export class ProjectEventDelivery {
       return false;
     }
     const href = typeof event.fields.url === "string" ? event.fields.url : "";
+    const bot = await this.signatures.resolveOne(
+      event.projectId,
+      undefined,
+      event.bot,
+    );
     await this.outbox.enqueueIds(
       {
         id: event.id,
@@ -409,6 +416,15 @@ export class ProjectEventDelivery {
           project: { id: project.id, title: project.title },
           subject: { kind: event.subjectKind, id: event.subjectId ?? null },
           fields: event.fields,
+          // A webhook has no text to say it in.
+          ...(bot
+            ? {
+                bot: {
+                  name: bot.name,
+                  ...(bot.handle ? { handle: bot.handle } : {}),
+                },
+              }
+            : {}),
           url: `${String(this.alepha.env.PUBLIC_URL ?? "")}${href}`,
         },
       },
@@ -418,9 +434,27 @@ export class ProjectEventDelivery {
   }
 
   /**
+   * "By Triager." after the text of an event a bot caused (#Q5918): the one
+   * place that says it, so no message of the catalog does. A personal event
+   * names who wrote it in its title already.
+   */
+  protected async signed(event: ProjectEvent, text: string): Promise<string> {
+    if (!event.bot || this.catalog.find(event.name)?.personal) return text;
+    const bot = await this.signatures.resolveOne(
+      event.projectId,
+      undefined,
+      event.bot,
+    );
+    if (!bot) return text;
+    const body = text.trimEnd();
+    const gap = !body ? "" : /[.!?:…]$/.test(body) ? " " : ". ";
+    return `${body}${gap}By ${bot.name}.`;
+  }
+
+  /**
    * What the event's templates render.
    */
-  public variables(
+  public async variables(
     project: { id: number; slug?: string | null; title: string },
     event: ProjectEvent,
   ) {
@@ -434,7 +468,7 @@ export class ProjectEventDelivery {
     return {
       projectTitle: project.title,
       title: message.title,
-      text: message.text,
+      text: await this.signed(event, message.text),
       href,
       url: `${baseUrl}${href}`,
       scope: `project:${project.id}`,
@@ -452,7 +486,7 @@ export class ProjectEventDelivery {
     event: ProjectEvent,
   ): Promise<boolean> {
     const lang = this.notifications.lang;
-    const variables = this.variables(project, event);
+    const variables = await this.variables(project, event);
     switch (channel) {
       case "email":
         await this.notifications.email.push({ contact, lang, variables });

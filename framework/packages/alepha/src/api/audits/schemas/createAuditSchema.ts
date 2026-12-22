@@ -15,6 +15,10 @@ export const createAuditSchema = z.object({
     .optional(),
   scopeId: z.text({ description: "Identifier of that container" }).optional(),
   userId: z.uuid().optional(),
+  /**
+   * Who acted on the user's behalf, when it was not the user themselves.
+   */
+  delegate: z.text().optional(),
   userRealm: z.text().optional(),
   userEmail: z.email().optional(),
   resourceType: z.text().optional(),

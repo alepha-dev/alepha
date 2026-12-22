@@ -219,6 +219,14 @@ export class ProjectController {
       }),
       query: pageQuerySchema.extend({
         userId: z.uuid().optional(),
+        delegate: z
+          .text()
+          .describe("One bot: a built-in's handle, or a project bot's id")
+          .optional(),
+        delegated: z
+          .boolean()
+          .describe("false: leave out what bots did for the account")
+          .optional(),
         type: z.text().optional(),
         action: z.text().optional(),
         resourceType: z.text().optional(),
@@ -232,6 +240,7 @@ export class ProjectController {
       const reader = await this.readers.ofOne(user, this.owned.get<Project>());
       return this.activity.activityPage(params.id, query, {
         reader,
+        user,
         metadata: this.readers.grants(reader, "member:read"),
       });
     },
@@ -263,6 +272,9 @@ export class ProjectController {
         types: z.array(z.text()),
         actions: z.array(z.text()),
         pairs: z.array(z.object({ type: z.text(), action: z.text() })),
+        bots: z
+          .array(z.object({ key: z.text(), name: z.text(), sprite: z.text() }))
+          .describe("The bots `delegate` filters by"),
       }),
     },
     handler: async ({ params, user }) =>

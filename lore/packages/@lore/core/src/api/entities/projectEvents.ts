@@ -1,6 +1,7 @@
 import { type Infer, z } from "alepha";
 import { $entity, db } from "alepha/orm";
 
+import { botSignatureSchema } from "../schemas/botSignatureSchema.ts";
 import { projectEventFieldsSchema } from "../schemas/projectEventFieldsSchema.ts";
 import { projects } from "./projects.ts";
 
@@ -45,6 +46,12 @@ export const projectEvents = $entity({
      * reads. A soft reference.
      */
     jobId: z.uuid().optional(),
+    /**
+     * The bot whose request made the change (#E251), beside `jobId`: a
+     * message says "By <bot>.". Absent for a member's change, and for one
+     * recorded with no job.
+     */
+    bot: botSignatureSchema.optional(),
     occurredAt: z.datetime(),
   }),
   indexes: [

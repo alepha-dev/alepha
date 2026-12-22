@@ -310,10 +310,10 @@ export class AuditService {
    *
    * ## What makes two events the same event
    *
-   * `(scopeType, scopeId, type, action, userId, resourceType, resourceId)`,
-   * plus `success`. Anything else differing - a different actor, a different
-   * resource, a failure among successes - is a different fact and gets its own
-   * row.
+   * `(scopeType, scopeId, type, action, userId, delegate, resourceType,
+   * resourceId)`, plus `success`. Anything else differing - a different actor,
+   * a delegate acting for the same user, a different resource, a failure among
+   * successes - is a different fact and gets its own row.
    *
    * ## The window is measured from `createdAt`
    *
@@ -365,6 +365,7 @@ export class AuditService {
       ["scopeType", data.scopeType],
       ["scopeId", data.scopeId],
       ["userId", data.userId],
+      ["delegate", data.delegate],
       ["resourceType", data.resourceType],
       ["resourceId", data.resourceId],
     ] as const) {
@@ -535,6 +536,14 @@ export class AuditService {
 
     if (query.userId) {
       where.userId = { eq: query.userId };
+    }
+
+    if (query.delegated !== undefined) {
+      where.delegate = { isNull: !query.delegated };
+    }
+
+    if (query.delegate) {
+      where.delegate = { eq: query.delegate };
     }
 
     if (query.userRealm) {

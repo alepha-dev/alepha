@@ -136,6 +136,31 @@ describe("alepha/api/audits - coalescing", () => {
       expect((await audits.find({ type: "folio" })).content).toHaveLength(2);
     });
 
+    it("a delegate acting for the same user, and two delegates", async ({
+      expect,
+    }) => {
+      const { audits, folio } = await setup();
+
+      await write(folio);
+      await write(folio, { delegate: "triager" });
+      await write(folio, { delegate: "reviewer" });
+      // The same delegate again folds into its own row.
+      await write(folio, { delegate: "triager" });
+      // And the user's next edit into theirs.
+      await write(folio);
+
+      const page = await audits.find({ type: "folio" });
+      expect(
+        page.content
+          .map((row) => [row.delegate, row.eventCount])
+          .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+      ).toEqual([
+        ["reviewer", 1],
+        ["triager", 2],
+        [undefined, 2],
+      ]);
+    });
+
     it("a different resource", async ({ expect }) => {
       const { audits, folio } = await setup();
 

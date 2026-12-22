@@ -98,6 +98,8 @@ A bot's job writes with its owner's rights, so the account on a row is the owner
 - **What Lore writes itself is not signed**, even inside a bot's request: that caller opts out.
 - **`BotSignatures.resolve(projectId, reader, signatures)` is the only way out**: `signedBotSchema`, name and sprite as they are now, in a fixed number of reads. Its `jobId` is there only for a reader who may open that job, so a stored signature never reaches a response as it is.
 - `BotSignatures.same` / `keyOf` compare bots, never jobs: "own" and folding are per bot.
+- **An audit row is signed in one place**, `LoreAuditService.signed`: the bot in `delegate` (the framework's column, part of what makes two events fold into one), its job in `metadata`. No `$audit` call site does it. The Activity page answers it resolved, and a member picked in its "who" filter is what they did themselves (`delegated: false`).
+- **A project event keeps the bot** beside `jobId`, and `ProjectEventDelivery.signed` adds "By Triager." to its message on every channel; a webhook gets `bot: { name, handle }`. No message of the catalog names a bot. `notMine` and the automation loop guard still read `actorId` and `jobId`.
 - `ProjectBotDirectory` is the port project bots are read through, filled by `@lore/chat` (`BotEngine`).
 - **On the web**, an author prints through `ProjectAuthor`: a person with `ProjectUserCard`, a bot with `BotAuthorCard`.
 
