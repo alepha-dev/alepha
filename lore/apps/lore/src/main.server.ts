@@ -52,6 +52,7 @@ import { LorePhoneWeb } from "@/web/phone/index.ts";
 
 import { LoreMobileApi } from "./native/LoreMobileApi.ts";
 import { loreMobileClient } from "./native/loreMobileClient.ts";
+import { LoreOtaApi } from "./native/LoreOtaApi.ts";
 import { LoreSigilSinkProvider } from "./providers/LoreSigilSinkProvider.ts";
 
 const alepha = Alepha.create({
@@ -199,6 +200,8 @@ alepha.with(LorePlanRequirementsApi);
 alepha.with(LoreChatApi);
 // Prompts (#E175): core only, a capability off by default.
 alepha.with(LorePromptsApi);
+// The mobile app's live updates (#Q6174), when OTA_DOWNLOAD_SECRET is set.
+alepha.with(LoreOtaApi);
 alepha.with(LoreCoreMcp);
 alepha.with(LorePlanMcp);
 alepha.with(LoreRememberMcp);

@@ -1,0 +1,1606 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "3cb8a4af-dd9a-4ff0-a3f3-c6778fc55793",
+  "prevIds": ["8b0bae44-679e-427b-aa96-3650d0d749b7"],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": ["enum", "public", "ota_bundles_platform_enum"],
+      "writes": [
+        "s|enum|public.ota_bundles_platform_enum",
+        "n|enum|public.ota_bundles_platform_enum",
+        "e|enum|public.ota_bundles_platform_enum",
+        "n|type|public.ota_bundles_platform_enum"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": ["enum", "public", "ota_bundles_status_enum"],
+      "writes": [
+        "s|enum|public.ota_bundles_status_enum",
+        "n|enum|public.ota_bundles_status_enum",
+        "e|enum|public.ota_bundles_status_enum",
+        "n|type|public.ota_bundles_status_enum"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": ["enum", "public", "ota_devices_platform_enum"],
+      "writes": [
+        "s|enum|public.ota_devices_platform_enum",
+        "n|enum|public.ota_devices_platform_enum",
+        "e|enum|public.ota_devices_platform_enum",
+        "n|type|public.ota_devices_platform_enum"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "ota_apps"],
+      "writes": [
+        "s|tbl|public.ota_apps",
+        "n|tbl|public.ota_apps",
+        "e|tbl|public.ota_apps",
+        "n|rel|public.ota_apps",
+        "n|type|public.ota_apps",
+        "n|rel|public.ota_apps_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "ota_bundles"],
+      "writes": [
+        "s|tbl|public.ota_bundles",
+        "n|tbl|public.ota_bundles",
+        "e|tbl|public.ota_bundles",
+        "n|rel|public.ota_bundles",
+        "n|type|public.ota_bundles",
+        "n|rel|public.ota_bundles_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.ota_bundles_platform_enum",
+        "n|enum|public.ota_bundles_status_enum"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "ota_channels"],
+      "writes": [
+        "s|tbl|public.ota_channels",
+        "n|tbl|public.ota_channels",
+        "e|tbl|public.ota_channels",
+        "n|rel|public.ota_channels",
+        "n|type|public.ota_channels",
+        "n|rel|public.ota_channels_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "ota_device_overrides"],
+      "writes": [
+        "s|tbl|public.ota_device_overrides",
+        "n|tbl|public.ota_device_overrides",
+        "e|tbl|public.ota_device_overrides",
+        "n|rel|public.ota_device_overrides",
+        "n|type|public.ota_device_overrides",
+        "n|rel|public.ota_device_overrides_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "ota_devices"],
+      "writes": [
+        "s|tbl|public.ota_devices",
+        "n|tbl|public.ota_devices",
+        "e|tbl|public.ota_devices",
+        "n|rel|public.ota_devices",
+        "n|type|public.ota_devices",
+        "n|rel|public.ota_devices_pkey"
+      ],
+      "reads": ["n|sch|public", "n|enum|public.ota_devices_platform_enum"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "ota_apps", "ota_apps_app_id_idx"],
+      "writes": [
+        "s|idx|public.ota_apps_app_id_idx",
+        "n|idx|public.ota_apps_app_id_idx",
+        "e|idx|public.ota_apps_app_id_idx",
+        "n|rel|public.ota_apps_app_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ota_apps",
+        "n|sch|public",
+        "n|col|public.ota_apps.app_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ota_bundles",
+        "ota_bundles_app_ref_platform_version_idx"
+      ],
+      "writes": [
+        "s|idx|public.ota_bundles_app_ref_platform_version_idx",
+        "n|idx|public.ota_bundles_app_ref_platform_version_idx",
+        "e|idx|public.ota_bundles_app_ref_platform_version_idx",
+        "n|rel|public.ota_bundles_app_ref_platform_version_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ota_bundles",
+        "n|sch|public",
+        "n|col|public.ota_bundles.app_ref",
+        "n|col|public.ota_bundles.platform",
+        "n|col|public.ota_bundles.version"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ota_channels",
+        "ota_channels_app_ref_name_idx"
+      ],
+      "writes": [
+        "s|idx|public.ota_channels_app_ref_name_idx",
+        "n|idx|public.ota_channels_app_ref_name_idx",
+        "e|idx|public.ota_channels_app_ref_name_idx",
+        "n|rel|public.ota_channels_app_ref_name_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ota_channels",
+        "n|sch|public",
+        "n|col|public.ota_channels.app_ref",
+        "n|col|public.ota_channels.name"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ota_device_overrides",
+        "ota_device_overrides_app_ref_device_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.ota_device_overrides_app_ref_device_id_idx",
+        "n|idx|public.ota_device_overrides_app_ref_device_id_idx",
+        "e|idx|public.ota_device_overrides_app_ref_device_id_idx",
+        "n|rel|public.ota_device_overrides_app_ref_device_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ota_device_overrides",
+        "n|sch|public",
+        "n|col|public.ota_device_overrides.app_ref",
+        "n|col|public.ota_device_overrides.device_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ota_devices",
+        "ota_devices_app_ref_device_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.ota_devices_app_ref_device_id_idx",
+        "n|idx|public.ota_devices_app_ref_device_id_idx",
+        "e|idx|public.ota_devices_app_ref_device_id_idx",
+        "n|rel|public.ota_devices_app_ref_device_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ota_devices",
+        "n|sch|public",
+        "n|col|public.ota_devices.app_ref",
+        "n|col|public.ota_devices.device_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "ota_bundles"],
+      "writes": [
+        "s|fk|public.ota_bundles.ota_bundles_app_ref_ota_apps_id_fkey",
+        "n|fk|public.ota_bundles.ota_bundles_app_ref_ota_apps_id_fkey",
+        "e|fk|public.ota_bundles.ota_bundles_app_ref_ota_apps_id_fkey",
+        "n|con|public.ota_bundles.ota_bundles_app_ref_ota_apps_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ota_bundles",
+        "n|sch|public",
+        "n|tbl|public.ota_apps",
+        "n|sch|public",
+        "n|col|public.ota_bundles.app_ref",
+        "n|col|public.ota_apps.id",
+        "e|uniqueness|public.ota_apps.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "ota_channels"],
+      "writes": [
+        "s|fk|public.ota_channels.ota_channels_app_ref_ota_apps_id_fkey",
+        "n|fk|public.ota_channels.ota_channels_app_ref_ota_apps_id_fkey",
+        "e|fk|public.ota_channels.ota_channels_app_ref_ota_apps_id_fkey",
+        "n|con|public.ota_channels.ota_channels_app_ref_ota_apps_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ota_channels",
+        "n|sch|public",
+        "n|tbl|public.ota_apps",
+        "n|sch|public",
+        "n|col|public.ota_channels.app_ref",
+        "n|col|public.ota_apps.id",
+        "e|uniqueness|public.ota_apps.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "ota_device_overrides"],
+      "writes": [
+        "s|fk|public.ota_device_overrides.ota_device_overrides_app_ref_ota_apps_id_fkey",
+        "n|fk|public.ota_device_overrides.ota_device_overrides_app_ref_ota_apps_id_fkey",
+        "e|fk|public.ota_device_overrides.ota_device_overrides_app_ref_ota_apps_id_fkey",
+        "n|con|public.ota_device_overrides.ota_device_overrides_app_ref_ota_apps_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ota_device_overrides",
+        "n|sch|public",
+        "n|tbl|public.ota_apps",
+        "n|sch|public",
+        "n|col|public.ota_device_overrides.app_ref",
+        "n|col|public.ota_apps.id",
+        "e|uniqueness|public.ota_apps.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "ota_devices"],
+      "writes": [
+        "s|fk|public.ota_devices.ota_devices_app_ref_ota_apps_id_fkey",
+        "n|fk|public.ota_devices.ota_devices_app_ref_ota_apps_id_fkey",
+        "e|fk|public.ota_devices.ota_devices_app_ref_ota_apps_id_fkey",
+        "n|con|public.ota_devices.ota_devices_app_ref_ota_apps_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ota_devices",
+        "n|sch|public",
+        "n|tbl|public.ota_apps",
+        "n|sch|public",
+        "n|col|public.ota_devices.app_ref",
+        "n|col|public.ota_apps.id",
+        "e|uniqueness|public.ota_apps.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "ota_apps",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "ota_bundles",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "ota_channels",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "ota_device_overrides",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "ota_devices",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "ota_bundles_platform_enum",
+        "values": ["ios", "android"],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "ota_bundles_status_enum",
+        "values": ["uploading", "ready", "failed", "deleted"],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "ota_devices_platform_enum",
+        "values": ["ios", "android"],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_apps",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_apps",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_apps",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_apps",
+        "name": "app_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_apps",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_apps",
+        "name": "public_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_apps",
+        "name": "key_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_apps",
+        "name": "default_channel",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'production'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_apps",
+        "name": "publisher_key_ids",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "app_ref",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "platform",
+        "type": "ota_bundles_platform_enum",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "variant",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "version",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "channel",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "builds",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "fingerprint",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "key_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "archive_sha256",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "expanded_size",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "files",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "checksum",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "session_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "ciphertext_sha256",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "size",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "status",
+        "type": "ota_bundles_status_enum",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "file_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "killed_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "killed_reason",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "last_link_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_channels",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_channels",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_channels",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_channels",
+        "name": "app_ref",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_channels",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_channels",
+        "name": "allow_self_assign",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_channels",
+        "name": "cohorts",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_device_overrides",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_device_overrides",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_device_overrides",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_device_overrides",
+        "name": "app_ref",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_device_overrides",
+        "name": "device_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_device_overrides",
+        "name": "channel",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_device_overrides",
+        "name": "bundle_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_device_overrides",
+        "name": "note",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_devices",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_devices",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_devices",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_devices",
+        "name": "app_ref",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_devices",
+        "name": "device_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_devices",
+        "name": "platform",
+        "type": "ota_devices_platform_enum",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_devices",
+        "name": "version_code",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_devices",
+        "name": "version_build",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_devices",
+        "name": "version_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_devices",
+        "name": "channel",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_devices",
+        "name": "plugin_version",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_devices",
+        "name": "is_emulator",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_devices",
+        "name": "failed_versions",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_devices",
+        "name": "last_seen_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_apps",
+        "name": "ota_apps_app_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "app_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "ota_bundles_app_ref_platform_version_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "app_ref",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "platform",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "version",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_channels",
+        "name": "ota_channels_app_ref_name_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "app_ref",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "name",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_device_overrides",
+        "name": "ota_device_overrides_app_ref_device_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "app_ref",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "device_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_devices",
+        "name": "ota_devices_app_ref_device_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "app_ref",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "device_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "ota_bundles_app_ref_ota_apps_id_fkey",
+        "nameExplicit": false,
+        "columns": ["app_ref"],
+        "schemaTo": "public",
+        "tableTo": "ota_apps",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_channels",
+        "name": "ota_channels_app_ref_ota_apps_id_fkey",
+        "nameExplicit": false,
+        "columns": ["app_ref"],
+        "schemaTo": "public",
+        "tableTo": "ota_apps",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_device_overrides",
+        "name": "ota_device_overrides_app_ref_ota_apps_id_fkey",
+        "nameExplicit": false,
+        "columns": ["app_ref"],
+        "schemaTo": "public",
+        "tableTo": "ota_apps",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_devices",
+        "name": "ota_devices_app_ref_ota_apps_id_fkey",
+        "nameExplicit": false,
+        "columns": ["app_ref"],
+        "schemaTo": "public",
+        "tableTo": "ota_apps",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_apps",
+        "name": "ota_apps_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_bundles",
+        "name": "ota_bundles_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_channels",
+        "name": "ota_channels_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_device_overrides",
+        "name": "ota_device_overrides_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ota_devices",
+        "name": "ota_devices_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

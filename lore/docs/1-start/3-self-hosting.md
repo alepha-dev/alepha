@@ -245,6 +245,17 @@ Pushes to iOS and Android travel through Firebase Cloud Messaging, from the
 Firebase project the mobile app was built with. Without the variable the
 **Push** channel can be chosen and reaches no phone.
 
+### Live updates of the mobile app
+
+| Variable              | Description                                                                       |
+| --------------------- | --------------------------------------------------------------------------------- |
+| `OTA_DOWNLOAD_SECRET` | Signs the downloads. A long random value of your own. Setting it turns updates on |
+
+Only an instance with its own build of the mobile app needs this. It adds
+**Live updates** to the admin, where you choose which update each phone gets,
+as described in
+[The mobile app](/lore/docs/start-mobile-app#live-updates-on-your-own-build).
+
 ### Overrides
 
 | Variable               | Default                   | Description                                                                                                                                                                                                           |

@@ -9,6 +9,7 @@ Dockerfile
 *.jks
 *.p12
 *.mobileprovision
+/.ota/
 
 # Firebase's app files name the project's other apps: each machine that builds
 # with push brings its own copy, and a build without them has no push.

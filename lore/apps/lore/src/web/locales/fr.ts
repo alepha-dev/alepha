@@ -1,4 +1,7 @@
+import { otaAdminFr } from "@alepha/capacitor/ota-admin";
+
 export default {
+  ...otaAdminFr,
   "assistant.command.clear":
     "Commencer une nouvelle conversation : celle-ci reste dans l'historique",
   "admin.projectsTile.title": "Projets",

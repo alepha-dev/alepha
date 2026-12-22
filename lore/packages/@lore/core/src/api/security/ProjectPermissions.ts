@@ -99,7 +99,7 @@ export class ProjectPermissions {
     if (this.projectSecurity.bypassesMembership(user)) {
       const permissions = this.effective.resolve({
         user,
-        exclude: ["admin:"],
+        exclude: ["admin:", "ota:"],
       });
       const asMember = member
         ? (await this.of(projectId, { ...user, ownership: true }, member))
@@ -132,7 +132,7 @@ export class ProjectPermissions {
     // upstream; what stays here is the two factors that are Lore's.
     const permissions = this.effective.resolve({
       user,
-      exclude: ["admin:"],
+      exclude: ["admin:", "ota:"],
       narrow: [
         (permission) => this.ranks.grants(granted, permission),
         (permission) =>

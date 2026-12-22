@@ -16,6 +16,17 @@ const config: CapacitorConfig = {
     Badge: {
       persist: false,
     },
+    CapacitorUpdater: {
+      autoUpdate: false,
+      updateUrl: "",
+      statsUrl: "",
+      channelUrl: "",
+      publicKey:
+        "-----BEGIN RSA PUBLIC KEY-----\nMIIBCgKCAQEArddeuRgfQ9BnisWQRg6hkPLNeML2zIcZ+FlNFfEUMCtWiUGL+PFc\nZZRyj8wdtqOzkyV3L1qIePMq3IGiMPDweifERINX1fzVs6Ea6FPp875pmNYn9ZOf\nwbbJfJEcpW7kwPCed2iLh05apNb9nctZjn/+c3q2BXFfpQneTUM9A7xnPQ77hMxI\nCzt3ZszB0Hclll1fKdU896+fBlZOs0uf384k860FaAK2T8vuVmH4EkmcmtcF7k65\nks5y4TxfiF6dg+giRI1Vfqcn02d2HdRFJOyK+maZeMyWaMo17lTBKgUWgLMi0phJ\nxLQEBYDLEYPhQE/oep6Bi+VbSUMMIdq/rQIDAQAB\n-----END RSA PUBLIC KEY-----\n",
+      allowModifyUrl: true,
+      allowManualBundleError: true,
+      appReadyTimeout: 10000,
+    },
   },
 };
 

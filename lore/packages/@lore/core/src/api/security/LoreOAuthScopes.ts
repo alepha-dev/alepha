@@ -122,6 +122,9 @@ export class LoreOAuthScopes {
     // `user`, #Q4783) and is reached from Lore's own pages, never by a
     // connected app.
     "ai",
+    // The mobile app's live updates (#Q6174): an administrator's, from the
+    // admin pages. The publisher holds an API key, never a connected app.
+    "ota",
   ];
 
   /**

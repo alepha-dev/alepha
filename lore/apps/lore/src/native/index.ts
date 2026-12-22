@@ -1,5 +1,6 @@
 import "./native.css";
 import { AlephaCapacitor, NativeChrome } from "@alepha/capacitor";
+import { AlephaCapacitorOta } from "@alepha/capacitor/ota";
 import { LoreCoreWeb, PublicUrl } from "@lore/core/web";
 import { $module } from "alepha";
 import { ReactBootHealth } from "alepha/react/router";
@@ -31,6 +32,7 @@ export const LoreNative = $module({
   register(alepha) {
     alepha.with({ provide: NativeChrome, use: LoreNativeChrome });
     alepha.with(AlephaCapacitor);
+    alepha.with(AlephaCapacitorOta);
     // The opening covers the rest of the boot.
     alepha.inject(NativeStage).launch();
     alepha.inject(ReactBootHealth).offlineScreen = NativeOffline;

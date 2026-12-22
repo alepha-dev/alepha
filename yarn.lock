@@ -728,7 +728,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capgo/capacitor-updater@npm:^9.1.7":
+"@capgo/capacitor-updater@npm:9.1.7, @capgo/capacitor-updater@npm:^9.1.7":
   version: 9.1.7
   resolution: "@capgo/capacitor-updater@npm:9.1.7"
   peerDependencies:
@@ -7878,6 +7878,7 @@ __metadata:
     "@capacitor/share": "npm:9.0.2"
     "@capacitor/splash-screen": "npm:9.0.2"
     "@capawesome/capacitor-badge": "npm:9.0.0"
+    "@capgo/capacitor-updater": "npm:9.1.7"
     "@lore/build": "workspace:*"
     "@lore/chat": "workspace:*"
     "@lore/core": "workspace:*"

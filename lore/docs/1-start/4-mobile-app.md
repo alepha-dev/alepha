@@ -89,6 +89,43 @@ of your own. Without one the app works, and offers no notification.
    account of that Firebase project.
 5. Run `yarn alepha capacitor sync` again.
 
+### Live updates on your own build
+
+An app already on a phone can take a new version of its pages from your
+instance, without a new build. It downloads in the background and shows the
+next time the app opens. A new icon, a new plugin or anything else in `ios` or
+`android` still needs a build.
+
+1. Generate a key pair. The app holds the public key and refuses an update
+   signed with another one:
+
+   ```bash
+   mkdir -p .ota
+   openssl genrsa -out .ota/signing-key.pem 2048
+   openssl rsa -in .ota/signing-key.pem -RSAPublicKey_out -out my-ota-public.pem
+   ```
+
+   Git ignores `.ota`. Keep the private key: without it, no phone takes another
+   update until it gets a new build.
+
+2. Set `LORE_MOBILE_OTA_PUBLIC_KEY=my-ota-public.pem` for every `capacitor`
+   command, then build the app with `yarn alepha capacitor build ios` or
+   `android`, which records the build that updates are made for.
+3. On the instance, set `OTA_DOWNLOAD_SECRET` to a long random value.
+4. In the admin, open **Live updates**, add the app with its public key, and
+   list on it an API key of an administrator's account.
+
+Then publish:
+
+```bash
+OTA_SIGNING_KEY=.ota/signing-key.pem OTA_API_KEY=<key> \
+  yarn alepha capacitor release ios --channel production
+```
+
+One phone in ten takes the update at first. Raise the share, go back to an
+older update or stop one from **Live updates**. An update that does not start
+is undone by the phone itself.
+
 ## Next
 
 - [Notifications](/lore/docs/project-notifications): choose what reaches your

@@ -208,7 +208,9 @@ export class AppSecurityProvider {
             {
               name: "*",
               ownership: true,
-              exclude: ["admin:*"],
+              // `ota:*` is the mobile app's live updates (#Q6174): what every
+              // phone runs, so an administrator's alone.
+              exclude: ["admin:*", "ota:*"],
             },
           ],
         },

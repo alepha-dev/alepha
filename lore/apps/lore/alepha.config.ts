@@ -126,6 +126,11 @@ export default defineConfig({
         },
       },
       push: {},
+      // Live updates (#Q6174): what the app checks every one against. An app
+      // built for another instance names its own key.
+      ota: {
+        publicKey: process.env.LORE_MOBILE_OTA_PUBLIC_KEY ?? "ota-public.pem",
+      },
     }),
     i18n({
       // `@alepha/ui` lives at ../../../framework/packages/@alepha/ui. The i18n

@@ -19,6 +19,7 @@ dependencies {
     implementation project(':capacitor-share')
     implementation project(':capacitor-splash-screen')
     implementation project(':capawesome-capacitor-badge')
+    implementation project(':capgo-capacitor-updater')
 
 }
 
