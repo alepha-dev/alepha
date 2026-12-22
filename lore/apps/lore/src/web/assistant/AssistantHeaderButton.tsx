@@ -46,6 +46,8 @@ const ACTIVITY_LABEL = {
  * it floats the current conversation and returns to the last Project page
  * (falling back to the dashboard), suppressing the unread dot while the
  * conversation is already on screen.
+ *
+ * Not on a phone (#Q6112), where a bot is talked to on its own page.
  */
 const AssistantHeaderButton = () => {
   const { tr } = useI18n();
@@ -82,7 +84,7 @@ const AssistantHeaderButton = () => {
               // `aria-disabled` rather than `disabled`, so the tooltip still
               // opens on hover and focus and says why; the Button's own
               // `aria-disabled:pointer-events-none` would swallow the hover.
-              className="text-muted-foreground relative me-1.5 cursor-not-allowed opacity-60 aria-disabled:pointer-events-auto"
+              className="text-muted-foreground relative me-1.5 cursor-not-allowed opacity-60 aria-disabled:pointer-events-auto max-md:hidden"
               onClick={(event) => event.preventDefault()}
             >
               <span className="relative grid size-4 place-items-center">
@@ -143,7 +145,7 @@ const AssistantHeaderButton = () => {
             data-activity={shown}
             // The cluster's `gap-1` reads as cramped against the round
             // account avatar that follows (#Q3235).
-            className="relative me-1.5"
+            className="relative me-1.5 max-md:hidden"
             onClick={handleClick}
           >
             <span className="relative grid size-4 place-items-center">

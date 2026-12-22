@@ -24,6 +24,10 @@ import { ProjectShellRegistry } from "../registries/ProjectShellRegistry.ts";
 export interface ProjectTrailCrumb {
   label: string;
   href?: string;
+  /**
+   * The page's own bar shows it (`pageCrumbAtom.onPage`).
+   */
+  onPage?: boolean;
 }
 
 /**
@@ -120,7 +124,7 @@ export class ProjectTrail {
     // (`usePageCrumb`), for the open page only.
     const leaf = this.alepha.store.get(pageCrumbAtom);
     if (leaf && leaf.routeName === routeName) {
-      crumbs.push({ label: leaf.label });
+      crumbs.push({ label: leaf.label, onPage: leaf.onPage });
     }
     return crumbs;
   }

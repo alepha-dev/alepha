@@ -29,6 +29,7 @@ import { ProjectTrail } from "../../services/ProjectTrail.ts";
 import HeaderActions from "../shared/header/HeaderActions.tsx";
 import HeaderRepositoryButton from "../shared/header/HeaderRepositoryButton.tsx";
 import HeaderSearchButton from "../shared/header/HeaderSearchButton.tsx";
+import { ProjectIcon } from "../shared/ProjectIcon.tsx";
 import { projectAccentColor } from "../shared/projectMonogram.ts";
 import { useAtomsVersion } from "../shared/useAtomsVersion.ts";
 import {
@@ -347,7 +348,27 @@ const ProjectView = () => {
 
   // The trail is `ProjectTrail`'s, which the document title reads too
   // (#Q3408): one computation, so the header and the tab cannot disagree.
-  const breadcrumbs = trail.crumbs(name, routerState.params);
+  // A phone's header has room for one step (`phone.css`): the project's logo
+  // and the last step the page's own bar does not show already (#Q6112).
+  const crumbs = trail.crumbs(name, routerState.params);
+  const phoneStep = crumbs.findLast((crumb) => !crumb.onPage);
+  const breadcrumbs = crumbs.map((crumb) => ({
+    href: crumb.href,
+    label:
+      crumb === phoneStep ? (
+        <span className="lore-phone-step max-md:flex max-md:items-center max-md:gap-2.5">
+          <ProjectIcon
+            fileId={project.icon}
+            title={project.title}
+            seed={project.slug}
+            className="size-7 md:hidden"
+          />
+          <span className="max-md:truncate">{crumb.label}</span>
+        </span>
+      ) : (
+        crumb.label
+      ),
+  }));
 
   return (
     <>

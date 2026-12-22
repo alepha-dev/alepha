@@ -350,6 +350,60 @@ test.describe("the assistant", () => {
     await expect(page.getByPlaceholder("Ask Lore")).toBeFocused();
   });
 
+  test("a phone's Bots page shows the project's logo, and switches bot from its bar (#Q6112)", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const ts = Date.now();
+    await page.setViewportSize({ width: 411, height: 785 });
+    await registerAndVerify(page, `bots${ts}@example.com`, "GoodPassw0rd");
+    const { id, slug } = await createProjectViaWizard(
+      page,
+      `Bots${ts}`.slice(0, 20),
+      { capabilities: ["plan", "chat"] },
+    );
+    await apiCall(
+      page,
+      "createBot",
+      "POST",
+      { projectId: id },
+      { name: "Mimi", prePrompt: "Answer in one line." },
+    );
+    await scriptAssistant(page, "Hello.");
+    // The project's real bots, as a server with a host engine answers them.
+    await page.route("**/api/projects/*/bots", async (route) => {
+      const response = await route.fetch();
+      const json = (await response.json()) as object;
+      await route.fulfill({ response, json: { ...json, enabled: true } });
+    });
+    // Reached from the page: the engine is scripted in the browser only, and
+    // the server would answer 404.
+    await page.goto(`/${slug}/quests`);
+    const bar = page.getByRole("navigation", { name: "Main" });
+    await bar.getByRole("button", { name: "Create" }).click();
+    await page.getByRole("menuitem", { name: "New session" }).click();
+    await page.waitForURL(`**/${slug}/agents/new**`);
+
+    // The header: the logo and the section, never the bot, which the page's
+    // own bar names.
+    const header = page.locator('[data-slot="app-shell-topbar"]');
+    await expect(header.getByTestId("project-monogram")).toBeVisible();
+    await expect(header.getByText("Bots", { exact: true })).toBeVisible();
+    await expect(header.getByText("Lore", { exact: true })).toBeHidden();
+    await expect(page.getByTestId("assistant-button")).toBeHidden();
+    await expect(page.getByTestId("assistant-float-button")).toBeHidden();
+
+    const bot = page.getByTestId("agents-bot-switch");
+    await expect(bot).toHaveText("Lore");
+    await bot.click();
+    await page
+      .getByTestId("agents-bot-switch-option")
+      .filter({ hasText: "Mimi" })
+      .click();
+    await expect(bot).toHaveText("Mimi");
+    await expect(page.getByPlaceholder("Ask Mimi")).toBeVisible();
+  });
+
   test("shows no button while the project has no host engine", async ({
     page,
   }) => {

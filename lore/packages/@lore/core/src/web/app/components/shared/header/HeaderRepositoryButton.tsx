@@ -16,7 +16,7 @@ export { GitLogo, type GitLogoProps };
  * Drawn only when the project names a repository whose page Lore can tell
  * (`repositoryWebUrl`: any `http(s)` URL, or GitHub's ssh form), and never
  * off-project: like the search button, it returns `null` there, which is
- * what makes it safe inside `HeaderActions`.
+ * what makes it safe inside `HeaderActions`. Not on a phone (#Q6112).
  */
 const HeaderRepositoryButton = (): ReactElement | null => {
   const { tr } = useI18n();
@@ -41,6 +41,7 @@ const HeaderRepositoryButton = (): ReactElement | null => {
             variant="minimal"
             size="icon"
             nativeButton={false}
+            className="max-md:hidden"
             aria-label={label}
             data-testid={HeaderRepositoryButton.TEST_ID}
             render={

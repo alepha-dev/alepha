@@ -35,6 +35,7 @@ import { useI18n } from "alepha/react/i18n";
 import { useRouter, useRouterState } from "alepha/react/router";
 import { useEffect, useMemo, useRef } from "react";
 
+import AgentsBotSwitch from "./AgentsBotSwitch.tsx";
 import AgentsWorkspace, { useBelowBreakpoint } from "./AgentsWorkspace.tsx";
 import AssistantHarnessInspector from "./AssistantHarnessInspector.tsx";
 import { assistantOpenAtom } from "./assistantOpenAtom.ts";
@@ -84,6 +85,7 @@ const AgentsPage = (props: AgentsPageProps) => {
   runtimeRef.current = runtime;
 
   const isBelowLg = useBelowBreakpoint(1023);
+  const isPhone = useBelowBreakpoint(767);
   const referencePanel = useInspectorReference({
     surface: "agents",
     projectId,
@@ -106,7 +108,7 @@ const AgentsPage = (props: AgentsPageProps) => {
     routeName === "projectAgentConversation"
       ? (customTitleFromSession ?? runtime?.conversationTitle ?? runtime?.title)
       : runtime?.title;
-  usePageCrumb(routeName, sessionTitleForCrumb);
+  usePageCrumb(routeName, sessionTitleForCrumb, { onPage: true });
 
   // Sync the selected agent from the loader/session when opening a
   // conversation by URL, without triggering `useAssistantChat`'s wipe.
@@ -531,6 +533,20 @@ const AgentsPage = (props: AgentsPageProps) => {
 
   const sessionTitleText =
     customTitleFromSession || runtime.conversationTitle || runtime.title;
+  // The open session's bot, which may no longer be listed, else New's.
+  const botId = currentConversationId
+    ? (effectiveSession?.agent ?? selectedAgentId)
+    : selectedAgentId;
+  const bot =
+    [...jobAgents, ...runtime.agents].find((it) => it.id === botId) ??
+    (!botId || botId === "lore"
+      ? { id: "lore", name: tr("assistant.title"), builtin: "lore" }
+      : { id: botId, name: runtime.title, builtin: botId });
+  const handleSelectBot = (agentId: string | undefined) => {
+    runtime.selectAgent(agentId);
+    runtime.onNewSession();
+    void router.push("projectAgentNew", { params: { projectSlug } });
+  };
   const referenceClick = !isBelowLg ? referencePanel.openHref : undefined;
 
   return (
@@ -543,6 +559,21 @@ const AgentsPage = (props: AgentsPageProps) => {
           onReferenceClick={referenceClick}
         />
       }
+      {...(isPhone
+        ? {
+            bot: (
+              <AgentsBotSwitch
+                bot={bot}
+                agents={runtime.agents}
+                jobAgents={jobAgents}
+                showLore={runtime.chatAllowed}
+                projectTitle={runtime.project.title}
+                onSelect={handleSelectBot}
+              />
+            ),
+            titleHidden: sessionTitleText === bot.name,
+          }
+        : {})}
       session={effectiveSession}
       inspectorOpen={runtime.inspectorOpen}
       isBelowLg={isBelowLg}

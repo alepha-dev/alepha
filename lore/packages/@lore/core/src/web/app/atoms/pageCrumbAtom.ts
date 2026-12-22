@@ -16,6 +16,11 @@ export const pageCrumbAtom = $atom({
     .object({
       routeName: z.string(),
       label: z.string(),
+      /**
+       * The page's own bar shows it: a phone's header, which has room for one
+       * step, keeps the section instead (#Q6112).
+       */
+      onPage: z.boolean().optional(),
     })
     .optional(),
 });

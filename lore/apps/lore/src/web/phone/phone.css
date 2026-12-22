@@ -36,25 +36,33 @@
     :is([data-testid="project-create-menu"], [data-slot="sidebar-trigger"]) {
     display: none;
   }
-  /* The page's name, where the bar has room now: the trail's last step. */
+  html:has(.lore-tabs-room)
+    #root
+    header
+    > div:has(> [data-slot="sidebar-trigger"]) {
+    display: none;
+  }
+  /* The project's logo and the page's name, where the bar has room now: the
+     one step of the trail `ProjectView` marks. */
   html:has(.lore-tabs-room) #root header [data-slot="breadcrumb"] {
     display: block;
-    padding-left: 8px;
   }
   html:has(.lore-tabs-room)
     #root
     header
     [data-slot="breadcrumb"]
-    li:not(:last-child),
+    li:not(:has(.lore-phone-step)),
   html:has(.lore-tabs-room) #root header [data-slot="separator"] {
     display: none;
   }
   html:has(.lore-tabs-room) #root header [data-slot="breadcrumb"] li {
+    color: var(--foreground);
     font-size: 20px;
+    font-weight: 600;
     letter-spacing: -0.02em;
   }
   html:has(.lore-tabs-room) #root header [data-slot="breadcrumb-page"] {
-    font-weight: 600;
+    font-weight: inherit;
   }
   /* The Jobs tab opens the strip's list, which hangs from its button: the
      strip stays mounted, out of sight. */

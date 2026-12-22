@@ -15,6 +15,15 @@ import { type ReactNode, useEffect, useState } from "react";
 
 export interface AgentsWorkspaceProps {
   title: ReactNode;
+  /**
+   * The bot of the session, before the title: a phone's way to switch, which
+   * has no sidebar beside the page (#Q6112).
+   */
+  bot?: ReactNode;
+  /**
+   * The title only says the bot's name again: kept for a screen reader.
+   */
+  titleHidden?: boolean;
   session?: AssistantSessionResource;
   inspectorOpen: boolean;
   isBelowLg?: boolean;
@@ -54,9 +63,14 @@ const AgentsWorkspace = (props: AgentsWorkspaceProps) => {
           data-testid="assistant-harness-topbar"
           className="border-border flex h-11 shrink-0 items-center gap-2 border-b px-3"
         >
+          {props.bot}
           <h2
             data-testid="agents-workspace-title"
-            className="min-w-0 truncate text-sm font-semibold"
+            className={cn(
+              "min-w-0 truncate text-sm",
+              props.bot ? "text-muted-foreground" : "font-semibold",
+              props.titleHidden && "sr-only",
+            )}
           >
             {props.title}
           </h2>
@@ -90,6 +104,7 @@ const AgentsWorkspace = (props: AgentsWorkspaceProps) => {
                     type="button"
                     size="icon-sm"
                     variant="minimal"
+                    className="max-md:hidden"
                     aria-label={props.floatLabel}
                     data-testid="assistant-float-button"
                     onClick={props.onFloat}
