@@ -790,11 +790,21 @@ export class ReactPageProvider {
     }
 
     // If the matched leaf opts out of SSR (own value or inherited from
-    // parents), wrap the root layer in ClientOnly so the server emits no
+    // parents), the root layer renders in ClientOnly so the server emits no
     // HTML for the route chain. Loaders have already run above.
-    if (state.layers.length > 0 && !this.isSSR(route)) {
+    //
+    // ⚠️ Always wrapped, `disabled` when the leaf is server-rendered. A
+    // navigation between the two modes reuses the layout's layer, so the view
+    // on screen keeps the wrapper it was built with, and `invalidate()` builds
+    // this one again: an element type that depended on the mode would remount
+    // the whole layout, and lose its state (#Q6158).
+    if (state.layers.length > 0) {
       const rootLayer = state.layers[0];
-      rootLayer.element = createElement(ClientOnly, {}, rootLayer.element);
+      rootLayer.element = createElement(
+        ClientOnly,
+        { disabled: this.isSSR(route) },
+        rootLayer.element,
+      );
     }
 
     return { state };
