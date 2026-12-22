@@ -60,8 +60,8 @@ and no prompt starts on it.
 - **Joining a project subscribes you to your mentions, in the app only.**
   Never by email: add **By email** to the row yourself if you want it.
 - **The row is yours.** It is listed on **Settings ▸ Notifications** like any
-  other: pause it, add email, or stop it. Only you can: a manager sees it
-  but cannot stop it for you. Once stopped, it stays stopped: Lore never
+  other: edit how it tells you, pause it, or stop it. Only you can: a manager
+  sees it but cannot change it for you. Once stopped, it stays stopped: Lore never
   writes it again while you remain a member.
 - **Your own text never mentions you**, except a comment an agent writes as
   you: `@name` in it reaches that member, the owner of the API key the agent
@@ -176,8 +176,8 @@ any subscription can skip the events a project member caused, so only outside
 reporters' feedback is told: `--not-members`, `not_members`. The feedback
 inbox's bell offers both.
 
-Each row's menu has **Pause** (then **Resume**) and **Stop**, and both act on
-a selection of rows too. A paused subscription keeps its place and sends
+Each row's menu has **Edit**, which changes how its member is told, **Pause**
+(then **Resume**) and **Stop**. The last two act on a selection of rows too. A paused subscription keeps its place and sends
 nothing until it is resumed.
 
 ![Settings > Notifications, listing who is notified of what](/screenshots/lore/notifications-light.png)

@@ -21,6 +21,7 @@ import {
   CircleDot,
   Hash,
   Layers,
+  Pencil,
   Plus,
   Send,
   Shapes,
@@ -38,6 +39,7 @@ import { currentProjectAtom } from "../../../../atoms/currentProjectAtom.ts";
 import { canInProject } from "../../../../helpers/projectRank.ts";
 import { useProjectUsers } from "../../../shared/useProjectUsers.ts";
 import NotificationAddDialog from "./NotificationAddDialog.tsx";
+import NotificationEditDialog from "./NotificationEditDialog.tsx";
 import { NotificationLabels } from "./NotificationLabels.ts";
 import type { NotificationTableRow } from "./notificationTableRow.ts";
 
@@ -49,8 +51,9 @@ import type { NotificationTableRow } from "./notificationTableRow.ts";
  * Whoever holds `subscription:manage` notifies any member ("tell her, not
  * me, when the app is down") or a channel; anyone else sees and changes
  * their own rows. Notify someone opens a dialog listing every event, an
- * unavailable one disabled with the switch that turns it on. Pause and
- * Stop are row actions, and bulk actions over a selection.
+ * unavailable one disabled with the switch that turns it on. Edit changes
+ * how a member's row tells them. Pause and Stop are row actions, and bulk
+ * actions over a selection.
  */
 const ProjectSettingsNotificationsPage = () => {
   const { tr } = useI18n();
@@ -63,6 +66,8 @@ const ProjectSettingsNotificationsPage = () => {
   const [project] = useStore(currentProjectAtom);
   const users = useProjectUsers(!!project);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [edited, setEdited] = useState<NotificationTableRow>();
   const projectId = project?.id ?? 0;
   const manage = !!project && canInProject(project, "subscription:manage");
   const key = ["subscriptions", projectId];
@@ -277,6 +282,12 @@ const ProjectSettingsNotificationsPage = () => {
   const busy = mute.loading || remove.loading;
   const available = catalogItems.filter((it) => it.available);
   const canRemove = (row: NotificationTableRow) => manage || row.mine;
+  // A channel's row has no ways to choose, and a personal event's row is its
+  // member's alone.
+  const canEdit = (row: NotificationTableRow) =>
+    row.recipientKind === "member" &&
+    (row.mine ||
+      (manage && !catalogItems.find((it) => it.name === row.event)?.personal));
 
   // Who may be notified: the reader alone, or, for a manager, every member
   // and every project channel.
@@ -424,6 +435,19 @@ const ProjectSettingsNotificationsPage = () => {
   const rowActions = (
     row: NotificationTableRow,
   ): RowActionEntry<NotificationTableRow>[] => [
+    ...(canEdit(row)
+      ? [
+          {
+            icon: Pencil,
+            label: tr("notifications.edit"),
+            disabled: () => busy,
+            onClick: () => {
+              setEdited(row);
+              setEditing(true);
+            },
+          },
+        ]
+      : []),
     ...(row.mine
       ? [
           {
@@ -705,6 +729,13 @@ const ProjectSettingsNotificationsPage = () => {
         me={`member:${me ?? ""}`}
         manage={manage}
         filters={filters.data ?? {}}
+        invalidates={key}
+      />
+      <NotificationEditDialog
+        open={editing}
+        onOpenChange={setEditing}
+        row={edited}
+        projectId={projectId}
         invalidates={key}
       />
     </div>

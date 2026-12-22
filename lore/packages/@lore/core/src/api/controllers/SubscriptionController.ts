@@ -2,6 +2,7 @@ import { $inject } from "alepha";
 import { $secure } from "alepha/security";
 import { $action, okSchema } from "alepha/server";
 
+import { subscriptionChannelsBodySchema } from "../schemas/subscriptionChannelsBodySchema.ts";
 import { subscriptionMuteBodySchema } from "../schemas/subscriptionMuteBodySchema.ts";
 import { subscriptionPageSchema } from "../schemas/subscriptionPageSchema.ts";
 import { subscriptionParamsSchema } from "../schemas/subscriptionParamsSchema.ts";
@@ -60,6 +61,24 @@ export class SubscriptionController {
     },
     handler: ({ params, body, user }) =>
       this.subscriptions.set(params.projectId, user, body),
+  });
+
+  setSubscriptionChannels = $action({
+    use: [this.gate],
+    method: "POST",
+    path: "/projects/:projectId/subscriptions/:id/channels",
+    schema: {
+      params: subscriptionParamsSchema,
+      body: subscriptionChannelsBodySchema,
+      response: subscriptionResourceSchema,
+    },
+    handler: ({ params, body, user }) =>
+      this.subscriptions.setChannels(
+        params.projectId,
+        params.id,
+        user,
+        body.channels,
+      ),
   });
 
   muteSubscription = $action({

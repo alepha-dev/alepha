@@ -31,6 +31,7 @@ export default {
   "notifications.nobody": "Nobody is notified",
   "notifications.someone": "A former member",
   "notifications.target.me": "Me",
+  "notifications.edit": "Edit",
   "notifications.mute": "Pause",
   "notifications.unmute": "Resume",
   "notifications.remove.title": "Stop this notification?",

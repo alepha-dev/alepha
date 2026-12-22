@@ -9,6 +9,7 @@ import {
   eventSubscriptions,
 } from "../entities/eventSubscriptions.ts";
 import { notificationChannels } from "../entities/notificationChannels.ts";
+import type { SubscriptionChannel } from "../schemas/subscriptionChannelSchema.ts";
 import type { SubscriptionPage } from "../schemas/subscriptionPageSchema.ts";
 import type { SubscriptionResource } from "../schemas/subscriptionResourceSchema.ts";
 import type { SubscriptionSetBody } from "../schemas/subscriptionSetBodySchema.ts";
@@ -22,8 +23,8 @@ import { ProjectRecipients } from "./ProjectRecipients.ts";
  * - `subscription:read` lists every row of the project; without it a member
  *   sees their own.
  * - `subscription:manage` subscribes another member ("notify one member,
- *   not me, when the app is down") and removes anyone's row. Every member
- *   subscribes, mutes and removes their own.
+ *   not me, when the app is down") and edits or removes anyone's row. Every
+ *   member subscribes, edits, mutes and removes their own.
  * - A row is unique by its computed `key`: setting the same event, filter
  *   and member again replaces the channels and unmutes it.
  */
@@ -162,6 +163,37 @@ export class SubscriptionService {
       if (raced) return this.resource(raced);
       throw error;
     }
+  }
+
+  /**
+   * Change how a member's row tells them (#Q6133), and nothing else: the
+   * filter, the skip rules and a pause stay, where `set` starts them over.
+   */
+  public async setChannels(
+    projectId: number,
+    id: string,
+    user: UserAccountToken,
+    channels: SubscriptionChannel[],
+  ): Promise<SubscriptionResource> {
+    const row = await this.get(projectId, id);
+    if (!row.memberId)
+      throw new BadRequestError("A project channel's row has no ways to edit");
+    if (row.memberId !== user.id) {
+      if (this.catalog.find(row.event)?.personal)
+        throw new ForbiddenError(
+          `Only the member it notifies edits their '${row.event}' notification`,
+        );
+      const held = await this.recipients.of(projectId, user);
+      if (!held.includes("subscription:manage"))
+        throw new ForbiddenError(
+          "Editing another member's notification needs subscription:manage",
+        );
+    }
+    return this.resource(
+      await this.rows.updateById(row.id, {
+        channels: [...new Set(channels)],
+      }),
+    );
   }
 
   /**

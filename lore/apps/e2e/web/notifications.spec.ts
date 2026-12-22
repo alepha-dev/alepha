@@ -261,6 +261,37 @@ test.describe("Notifications", () => {
       await member.ctx.close();
     }
   });
+
+  test("a member edits how a notification tells them from its row's menu (#Q6133)", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await registerAndVerify(
+      page,
+      `notify-edit-${crypto.randomUUID()}@example.com`,
+      "GoodPassw0rd",
+    );
+    const { slug } = await createProjectViaWizard(page, "Notify edit", {
+      capabilities: ["plan"],
+    });
+    await page.goto(`/${slug}/settings/notifications`);
+    const row = page
+      .getByRole("row")
+      .filter({ has: page.getByTestId("notification-event-mention") });
+    await expect(row).toBeVisible();
+    await expect(row).not.toContainText("By email");
+
+    await row.getByRole("button").last().click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    const form = page.getByTestId("notification-edit-form");
+    await expect(form.getByRole("switch", { name: "Inbox" })).toBeChecked();
+    await form.getByRole("switch", { name: "By email" }).click();
+    await page.getByTestId("notification-edit-save").click();
+
+    await expect(form).toBeHidden();
+    await expect(row).toContainText("Inbox");
+    await expect(row).toContainText("By email");
+  });
 });
 
 const inbox = async (viewer: Page, slug: string, text: string) => {

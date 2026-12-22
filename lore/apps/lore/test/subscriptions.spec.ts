@@ -247,6 +247,61 @@ describe("Subscriptions", () => {
     expect(await rows.subscriptions.count({ projectId: project.id })).toBe(2);
   });
 
+  it("edits how a row tells its member, and keeps its filter, skip rules and pause (#Q6133)", async ({
+    expect,
+  }) => {
+    const edit = (
+      user: UserAccountToken,
+      id: string,
+      channels: ("inapp" | "email" | "push")[],
+    ) =>
+      controller().setSubscriptionChannels.fetch(
+        { params: { projectId: project.id, id }, body: { channels } },
+        { user },
+      );
+    const own = await subscribe(member, {
+      event: "feedback.created",
+      channels: ["inapp"],
+      notMine: true,
+    });
+    await controller().muteSubscription.fetch(
+      {
+        params: { projectId: project.id, id: own.data.id },
+        body: { muted: true },
+      },
+      { user: member },
+    );
+
+    const edited = await edit(member, own.data.id, ["inapp", "push"]);
+    expect(edited.data).toMatchObject({
+      id: own.data.id,
+      channels: ["inapp", "push"],
+      notMine: true,
+    });
+    expect(edited.data.mutedAt).toBeDefined();
+    await expect(edit(member, own.data.id, [])).rejects.toThrow();
+
+    // A manager edits a member's row; a member edits nobody else's.
+    const byManager = await edit(owner, own.data.id, ["email"]);
+    expect(byManager.data.channels).toEqual(["email"]);
+    const theirs = await subscribe(owner, {
+      event: "quest.created",
+      channels: ["inapp"],
+    });
+    await expect(edit(member, theirs.data.id, ["push"])).rejects.toThrow(
+      /subscription:manage/,
+    );
+
+    // A mention is its member's own, a manager included.
+    const mention = await subscribe(member, {
+      event: "mention",
+      channels: ["inapp"],
+    });
+    await expect(edit(owner, mention.data.id, ["push"])).rejects.toThrow(
+      /Only the member/,
+    );
+  });
+
   it("writes no job row for an event nobody is subscribed to", async ({
     expect,
   }) => {
