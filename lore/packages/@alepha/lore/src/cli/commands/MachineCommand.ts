@@ -661,7 +661,11 @@ export class MachineCommand {
       "Replace the configuration Lore holds for a machine, as JSON (a string, @file or - for stdin). Its lore section is the machine's own; secrets left out are kept",
     args: z.tuple([
       MachineCommand.MACHINE_ARG,
-      z.text({ title: "config", description: "JSON, @file, or - for stdin." }),
+      z.text({
+        title: "config",
+        description: "JSON, @file, or - for stdin.",
+        size: "rich",
+      }),
     ]),
     use: [$projectFlag()],
     flags: z.object({ ...LoreOutput.FLAGS }),
