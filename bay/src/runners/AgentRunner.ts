@@ -298,6 +298,7 @@ export class AgentRunner {
         mcpUrl: run.mcpUrl,
         key: spec.key,
         model: adapter.acpModel ? run.model : undefined,
+        modelMethod: adapter.acpModel,
         version: this.info.version,
         session,
         keepOpen: isChat,
@@ -519,7 +520,13 @@ export class AgentRunner {
           "its last turn said nothing and its CLI did not exit, so Bay stopped it";
     }
     if (acp) {
-      if (acp.failure && !out.errorResult) out.errorResult = acp.failure;
+      // The same error with the call it answered, where the reader has only
+      // the agent's words (`Invalid params`).
+      if (
+        acp.failure &&
+        (!out.errorResult || acp.failure.includes(out.errorResult))
+      )
+        out.errorResult = acp.failure;
       if (out.errorResult && out.exitCode === 0) {
         out.exitCode = 1;
         log.note("the agent's last turn ended on an error");

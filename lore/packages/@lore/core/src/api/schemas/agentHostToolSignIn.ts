@@ -12,7 +12,7 @@ import type { HostJobTool } from "./hostInventoryJobsSchema.ts";
  *   Copilot), and the project holds one: {@link projectAccount} names it;
  * - `token`: `gh`, which each job gets its own `GH_TOKEN` for;
  * - `needed`: signed out on the host, and nothing else signs it in: a
- *   host-only agent (Antigravity), an agent the project holds no account
+ *   host-only agent (Antigravity, Codex), an agent the project holds no account
  *   for, or a host tool (`cf`). Only this one asks for a sign-in there.
  *
  * The agent the project defaults to on the host's own sign-in

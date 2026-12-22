@@ -43,7 +43,7 @@ A Bay runs any of three modules, each one switch in its configuration:
 | --------- | ------------------------------------------------------------------------------------------------ | -------------- |
 | `metrics` | reports CPU, memory, disk and load to Lore, and watches systemd units. On by default             | Linux, macOS   |
 | `apps`    | deploys, the reverse proxy, HTTPS, container supervision, backups and Compose stacks             | Linux          |
-| `runners` | runs Lore's agent jobs (Claude Code, GitHub Copilot CLI, Antigravity) as a dedicated user        | Linux, macOS   |
+| `runners` | runs Lore's agent jobs (Claude Code, GitHub Copilot CLI, Antigravity, Codex) as a dedicated user | Linux, macOS   |
 
 ## What the apps module does
 

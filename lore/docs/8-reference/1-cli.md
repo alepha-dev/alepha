@@ -847,13 +847,13 @@ switch.
 | Command                      | What it does                                                                                                                                                                  |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `lore agent hosts`           | The project's Agent hosts: whether each is available, its agent CLIs, the tools its jobs user has (including host sign-in state and compact quota), and which is the default. |
-| `lore agent default <agent>` | Make a signed-in host agent (`claude`, `copilot` or `antigravity`) the project's default. An account as the default is `lore account default`.                                |
+| `lore agent default <agent>` | Make a signed-in host agent (`claude`, `copilot`, `antigravity` or `codex`) the project's default. An account as the default is `lore account default`.                       |
 | `lore job list`              | The project's jobs, newest first.                                                                                                                                             |
 | `lore job get <id>`          | One job: its prompt, args and cause, what it ran (agent, model, workspace, source, ref, branch, commit), how it ended and its reply.                                          |
 | `lore job logs <id>`         | A job's output.                                                                                                                                                               |
 | `lore job cancel <id>`       | Stop a job.                                                                                                                                                                   |
 | `lore job move <id>`         | Move a queued job to another machine of the project that runs jobs, named by `--machine` (slug or id).                                                                        |
-| `lore job poke <id>`         | Send a running agent job (Claude Code, Copilot, or Antigravity) a message, the second argument; without one, Wake up.                                                         |
+| `lore job poke <id>`         | Send a running agent job (Claude Code, Copilot, Antigravity, or Codex) a message, the second argument; without one, Wake up.                                                  |
 | `lore job land-now`          | Land now: every branch waiting to land, without the five-minute wait.                                                                                                         |
 | `lore job freeze`            | Freeze the project's jobs: cancel the queued ones, and start nothing but a run by hand.                                                                                       |
 | `lore job unfreeze`          | Let triggers and the landing job start jobs again.                                                                                                                            |

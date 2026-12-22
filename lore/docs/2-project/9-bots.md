@@ -28,7 +28,7 @@ The section is there once the project can run a bot: it holds or borrows an
 Agent host (a [machine](/lore/docs/project-hosts) that runs agent jobs; one
 that only deploys or monitors does not count), and either has a
 session-capable [account](/lore/docs/project-accounts) with the `agent`
-capability or runs a host-signed-in runner such as Antigravity. The old addresses under
+capability or runs a host-signed-in runner such as Antigravity or Codex. The old addresses under
 **Settings ▸ Members ▸ Bots** and **Settings ▸ Machines ▸ Bots** lead here.
 
 **New bot** asks for a name and a sprite, then opens the bot's page, which
@@ -39,7 +39,7 @@ holds:
 | **Name**                 | What a message mentions it by, in any case: `Jarvis` answers `@Jarvis` and `@jarvis`. 2 to 32 letters, digits and dashes. It cannot be a built-in bot's (`Lore`, `Runner`, `Reviewer`, `Triager`, `Lander`, `Worker`...), another bot's, or a member's handle. |
 | **Sprite**               | The pixel creature it is drawn with, picked from a gallery of 15. Without a pick, one is chosen from its name.                                                                                                                                                 |
 | **Agent host**           | Which Agent host runs this bot's sessions. Empty uses the project's default Agent host.                                                                                                                                                                        |
-| **Agent account**        | Which session-capable account (Claude Code or GitHub Copilot CLI) it uses, or a host-signed-in runner (such as Antigravity, signed in on the host with no Lore account). Empty uses the project's default chat-capable runner.                                 |
+| **Agent account**        | Which session-capable account (Claude Code or GitHub Copilot CLI) it uses, or a host-signed-in runner (such as Antigravity or Codex, signed in on the host with no Lore account). Empty uses the project's default chat-capable runner.                        |
 | **Model**                | The model it runs on. Empty uses the CLI's default model.                                                                                                                                                                                                      |
 | **Source**               | **Read-only** (default when the project has a repository) checks out the repository read-only at `./src`; **No repository** works from Lore MCP tools only.                                                                                                    |
 | **Tools**                | The MCP tools its playbook uses. Empty offers every allowed chat tool. See [Choosing its tools](#choosing-its-tools).                                                                                                                                          |

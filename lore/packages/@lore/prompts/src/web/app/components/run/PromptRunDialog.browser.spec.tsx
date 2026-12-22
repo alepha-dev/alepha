@@ -237,7 +237,7 @@ describe("PromptRunDialog", () => {
     // Another host's agent, and an agent CLI with no model list.
     world.agents = [
       { host: "laptop", agent: "claude" },
-      { host: "desktop", agent: "codex" },
+      { host: "desktop", agent: "gemini-cli" },
     ];
     await show("run");
     expect(screen.queryByRole("combobox", { name: /Model/ })).toBeNull();

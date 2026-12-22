@@ -39,8 +39,12 @@ export interface AgentAdapter {
   json: boolean;
   /** Driven over the Agent Client Protocol on its stdin and stdout. */
   acp: boolean;
-  /** Takes its model in `session/set_model` rather than on the command line. */
-  acpModel: boolean;
+  /**
+   * The ACP call that sets its model, when it takes none on the command
+   * line. Codex's `session/set_model` refuses a plain model id: it wants
+   * `<model>[<effort>]`, so its model is a config option (#Q6073).
+   */
+  acpModel?: "session/set_model" | "session/set_config_option";
   result: () => ResultReader;
 }
 
@@ -70,7 +74,7 @@ export const AGENT_ADAPTERS: Record<string, AgentAdapter> = {
     messages: true,
     json: true,
     acp: true,
-    acpModel: true,
+    acpModel: "session/set_model",
     result: () => new AcpResult(),
     args: () => [
       "acp",
@@ -92,7 +96,6 @@ export const AGENT_ADAPTERS: Record<string, AgentAdapter> = {
     messages: true,
     json: true,
     acp: false,
-    acpModel: false,
     result: () => new ClaudeResult(),
     args: (run) => {
       let args = [
@@ -144,6 +147,25 @@ export const AGENT_ADAPTERS: Record<string, AgentAdapter> = {
       return args;
     },
   },
+  // OpenAI Codex, through its ACP adapter: one npm package that brings its
+  // own `codex` (`codex-acp cli ...`). Signed in on the host only, with a
+  // ChatGPT subscription (#Q6073): Codex rewrites its login file as it
+  // refreshes, so no copy of it can be an account Lore holds.
+  codex: {
+    name: "codex",
+    binary: "codex-acp",
+    homeBin: [".npm-global/bin", ".local/bin", "bin"],
+    versionArgs: ["--version"],
+    env: { INITIAL_AGENT_MODE: "agent-full-access", NO_BROWSER: "1" },
+    accountEnv: [],
+    sessions: true,
+    messages: true,
+    json: true,
+    acp: true,
+    acpModel: "session/set_config_option",
+    result: () => new AcpResult(),
+    args: () => [],
+  },
   copilot: {
     name: "copilot",
     binary: "copilot",
@@ -155,7 +177,6 @@ export const AGENT_ADAPTERS: Record<string, AgentAdapter> = {
     messages: true,
     json: true,
     acp: true,
-    acpModel: false,
     result: () => new AcpResult(),
     args: (run) => {
       const args = [

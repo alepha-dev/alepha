@@ -51,6 +51,8 @@ export interface AcpClientOptions {
   mcpUrl?: string;
   key?: string;
   model?: string;
+  /** How the agent takes `model`; `session/set_model` when absent. */
+  modelMethod?: "session/set_model" | "session/set_config_option";
   version: string;
   session?: AcpSession;
   /** A chat: input stays open between turns, closed after an idle window. */
@@ -69,7 +71,9 @@ export interface AcpClientOptions {
  * capability; `session/new` (or `session/load`) carries the job's directory
  * and Lore's MCP server, its key in a header, so the key is on no command
  * line, in no file and in no environment; then `session/prompt`. A
- * `job-message` is one more `session/prompt` on the same session.
+ * `job-message` is one more `session/prompt` on the same session, or, on an
+ * agent that declares it (Codex, #Q6073), a `_session/steering` into the turn
+ * that runs: its `session/prompt` waits for that turn to end.
  *
  * The agent's own requests are answered at once: a permission request with
  * its allow option, anything else with an error. The run ends when every
@@ -111,6 +115,10 @@ export class AcpClient {
   protected loading = "";
   protected queued: string[] = [];
   protected prompts = 0;
+  /** The agent takes `_session/steering` while a turn runs. */
+  protected steering = false;
+  /** Messages steered and not answered yet, by call id. */
+  protected readonly steers = new Map<number, string>();
   protected failed = "";
   protected idleTimer?: ReturnType<typeof setTimeout>;
 
@@ -157,6 +165,15 @@ export class AcpClient {
       this.queued.push(text);
       return;
     }
+    if (this.steering && this.prompts > 0) {
+      this.call("_session/steering", {
+        sessionId: this.sessionId,
+        prompt: [{ type: "text", text }],
+        _meta: { steering: { idleBehavior: "promptRequired" } },
+      });
+      this.steers.set(this.nextId, text);
+      return;
+    }
     this.sendPrompt(text);
   }
 
@@ -187,6 +204,7 @@ export class AcpClient {
           const why = AcpClient.mcpRefusal(this.options.mcpUrl, message.result);
           if (why) return this.fail(why);
         }
+        this.steering = message.result?._meta?.steering?.supported === true;
         if (this.options.session?.resume) return this.loadSession();
         return this.openSession("session/new", {});
       case "session/new": {
@@ -216,20 +234,37 @@ export class AcpClient {
         if (error !== undefined)
           return this.fail(`the agent could not load the session: ${error}`);
         return this.ready(this.loading);
-      case "session/set_model": {
+      case "session/set_model":
+      case "session/set_config_option": {
         if (error !== undefined)
-          return this.fail(`the agent refused session/set_model: ${error}`);
+          return this.fail(
+            `the agent refused the model ${this.options.model} (${method}): ${error}`,
+          );
         const id = this.pendingSessionId;
         this.pendingSessionId = "";
         return this.opened(id);
       }
       case "session/prompt":
         this.prompts = Math.max(0, this.prompts - 1);
-        if (this.prompts === 0 && this.queued.length === 0) {
-          if (this.options.keepOpen) this.armIdle();
-          else this.close();
+        return this.settle();
+      case "_session/steering": {
+        const text = this.steers.get(message.id);
+        this.steers.delete(message.id);
+        // Its turn ended first, or would not take it: a turn of its own.
+        if (text !== undefined && message.result?.outcome !== "injected") {
+          return this.sendPrompt(text);
         }
+        return this.settle();
+      }
     }
+  }
+
+  /** Every message answered: the run ends, or a chat waits for the next. */
+  protected settle(): void {
+    if (this.prompts > 0 || this.queued.length > 0 || this.steers.size > 0)
+      return;
+    if (this.options.keepOpen) this.armIdle();
+    else this.close();
   }
 
   protected armIdle(): void {
@@ -303,6 +338,14 @@ export class AcpClient {
   protected ready(id: string): void {
     if (this.options.model) {
       this.pendingSessionId = id;
+      if (this.options.modelMethod === "session/set_config_option") {
+        this.call("session/set_config_option", {
+          sessionId: id,
+          configId: "model",
+          value: this.options.model,
+        });
+        return;
+      }
       this.call("session/set_model", {
         sessionId: id,
         modelId: this.options.model,

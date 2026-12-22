@@ -42,7 +42,7 @@ export type AgentTranscriptParser = "claude" | "acp";
  */
 export interface AgentSpec<TAgent extends string = string> {
   /**
-   * Bay's adapter name (`claude`, `copilot`, `antigravity`).
+   * Bay's adapter name (`claude`, `copilot`, `antigravity`, `codex`).
    */
   readonly id: TAgent;
   /**
@@ -172,6 +172,28 @@ export const AGENT_SPECS = {
     poke: "waits",
     transcript: "acp",
   },
+  // OpenAI Codex, on a ChatGPT subscription signed in on the host (#Q6073).
+  // Codex rewrites its login file as it refreshes, and one file must not
+  // serve two machines, so no account of Lore's can hold it.
+  codex: {
+    id: "codex",
+    name: "Codex",
+    hostOnly: true,
+    signInCommand: "codex-acp cli login --device-auth",
+    // Static fallback used only when a host does not report its live models.
+    models: [
+      { alias: "gpt-astra", model: "gpt-6.3-astra" },
+      { alias: "gpt-sol", model: "gpt-6.2-sol" },
+      { alias: "gpt-terra", model: "gpt-6.1-terra" },
+      { alias: "gpt-luna", model: "gpt-6-luna" },
+    ],
+    modelPattern: /^gpt-/,
+    sessions: true,
+    // Bay steers a poke into the running turn (`_session/steering`): read
+    // after the tool call it is running, seen on codex-acp 2.16.1.
+    poke: "waits",
+    transcript: "acp",
+  },
 } as const satisfies Record<string, AgentSpec>;
 
 export type AgentId = keyof typeof AGENT_SPECS;
@@ -189,7 +211,7 @@ export type AgentAccountAgent = {
 
 /**
  * The agent CLIs an account signs in (#E187): Claude Code and GitHub Copilot
- * CLI. Host-only agents (`antigravity`) stay out of this list.
+ * CLI. Host-only agents (`antigravity`, `codex`) stay out of this list.
  */
 export const AGENT_ACCOUNT_AGENTS = AGENT_IDS.filter(
   (id) => "cliFlag" in AGENT_SPECS[id],

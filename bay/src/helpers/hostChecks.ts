@@ -250,11 +250,77 @@ export const parseAgyModels = (stdout: string) => {
   return models;
 };
 
+/** `codex login status`: signed in and how, signed out, or unknown. */
+export const parseCodexStatus = (
+  text: string,
+  code: number | null,
+): ToolProbe => {
+  if (/^\s*Not logged in\b/m.test(text)) return { signedIn: false };
+  const how = /^\s*Logged in using (.+?)\s*$/m.exec(text)?.[1];
+  if (code !== 0 || !how) return {};
+  return { signedIn: true, account: ProcessRunner.cut(how, 200) };
+};
+
+/**
+ * `account/rateLimits/read` of Codex's app server: a window by its length
+ * (`5h`, `weekly`), grouped by limit when the plan has more than Codex's own.
+ */
+export const parseCodexQuota = (result: unknown): ToolQuota[] | undefined => {
+  const value = result as Record<string, any> | undefined;
+  const limits: Array<Record<string, any>> = Object.values(
+    value?.rateLimitsByLimitId ?? {},
+  );
+  if (limits.length === 0 && value?.rateLimits) limits.push(value.rateLimits);
+  const quota: ToolQuota[] = [];
+  for (const limit of limits) {
+    const group = String(limit?.limitName ?? "").trim();
+    for (const window of [limit?.primary, limit?.secondary]) {
+      if (quota.length >= 8) return quota;
+      if (typeof window?.usedPercent !== "number") continue;
+      const minutes = window.windowDurationMins;
+      if (typeof minutes !== "number" || minutes <= 0) continue;
+      const resets =
+        typeof window.resetsAt === "number"
+          ? new Date(window.resetsAt * 1000)
+          : undefined;
+      quota.push({
+        label:
+          minutes === 7 * 24 * 60
+            ? "weekly"
+            : minutes % (24 * 60) === 0
+              ? `${minutes / (24 * 60)}d`
+              : `${Math.round(minutes / 60)}h`,
+        ...(group ? { group: ProcessRunner.cut(group, 40) } : {}),
+        usedPercent: Math.round(Math.max(0, Math.min(100, window.usedPercent))),
+        ...(resets && Number.isFinite(resets.getTime())
+          ? { resetsAt: resets.toISOString() }
+          : {}),
+      });
+    }
+  }
+  return quota.length > 0 ? quota : undefined;
+};
+
+/** `model/list` of Codex's app server: the models shown to a user. */
+export const parseCodexModels = (result: unknown) => {
+  const models: Array<{ id: string; label?: string }> = [];
+  const data = (result as Record<string, any> | undefined)?.data;
+  for (const model of Array.isArray(data) ? data : []) {
+    const id = String(model?.id ?? "");
+    if (model?.hidden === true || !MODEL_PATTERN.test(id)) continue;
+    const label = String(model.displayName ?? "").trim();
+    models.push(label ? { id, label: ProcessRunner.cut(label, 120) } : { id });
+    if (models.length >= 64) break;
+  }
+  return models.length > 0 ? models : undefined;
+};
+
 /**
  * The tools a job signs in with credentials Lore hands it, never the host's
  * own login (#Q5267): Claude and Copilot through the project's agent
  * account, `gh` through the job's own `GH_TOKEN`. Signed out on the host,
- * they are not a fault. Any other agent (Antigravity) signs in on the host.
+ * they are not a fault. Any other agent (Antigravity, Codex) signs in on the
+ * host.
  */
 export const ACCOUNT_FED_TOOLS: ReadonlySet<string> = new Set([
   "claude",
@@ -283,6 +349,8 @@ export const signInCommand = (
       return `${as}agy acp --login`;
     case "claude":
       return `${as}claude auth login`;
+    case "codex":
+      return `${as}codex-acp cli login --device-auth`;
     case "cf":
       return `${as}cf auth login --no-browser`;
     default:

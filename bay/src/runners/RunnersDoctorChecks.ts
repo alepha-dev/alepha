@@ -34,7 +34,7 @@ export class RunnersDoctorChecks {
   /**
    * `runners.tools`' verdict on what the jobs user has (#Q5267): no agent CLI
    * fails; a signed-in `lore` warns; a signed-out tool a job signs in on the
-   * host (Antigravity, `cf`) warns with its sign-in command; a signed-out
+   * host (Antigravity, Codex, `cf`) warns with its sign-in command; a signed-out
    * Claude, Copilot or `gh` is the default, since Lore hands each job its
    * credentials, and only noted.
    */

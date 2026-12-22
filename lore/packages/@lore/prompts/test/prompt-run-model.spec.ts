@@ -58,6 +58,7 @@ describe("modelBelongsTo", () => {
       "claude",
       "copilot",
       "antigravity",
+      "codex",
     ]);
   });
 

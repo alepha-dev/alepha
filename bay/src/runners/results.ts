@@ -235,7 +235,13 @@ export class AcpResult implements ResultReader {
    */
   public static readonly NOTICES: RegExp[] = [
     /^Warning: Connected Connectors could not be loaded\b/,
+    // Codex's own (#Q6073): a model it does not know, its transport, and a
+    // subscription's usage running low.
+    /^Warning: (?:Model metadata for `|Falling back from WebSockets\b|Heads up, you have less than\b)/,
   ];
+
+  /** ACP's code for a spent quota, which its message need not name. */
+  public static readonly QUOTA_CODE = -32003;
 
   /**
    * Error banner an ACP agent CLI prints when a model call fails
@@ -266,6 +272,25 @@ export class AcpResult implements ResultReader {
       return `quota_exceeded: ${text}`;
     }
     return ClaudeResult.normalizeContextLimit(text);
+  }
+
+  /**
+   * A JSON-RPC error as the job's reason. Codex answers a failed turn with a
+   * bare `Internal error` and says why in the message before it (#Q6073).
+   */
+  public static errorReply(error: Record<string, any>, said: string): string {
+    const message = String(error.message ?? "").trim();
+    if (
+      error.code === AcpResult.QUOTA_CODE &&
+      !message.startsWith("quota_exceeded:")
+    ) {
+      return `quota_exceeded: ${message || "the agent's quota is spent"}`;
+    }
+    const why =
+      message === "Internal error"
+        ? said.trim() || String(error.data?.message ?? "") || message
+        : message;
+    return AcpResult.formatError(why);
   }
 
   /**
@@ -387,12 +412,14 @@ export class AcpResult implements ResultReader {
     if (message.method || message.id === undefined) return;
     if (message.error) {
       this.reply = {
-        reply: AcpResult.formatError(String(message.error.message ?? "")),
+        reply: AcpResult.errorReply(message.error, this.text),
         isError: true,
       };
       return;
     }
     const result = message.result;
+    // A steering's answer (`injected`) ends no turn: the reply goes on.
+    if (typeof result?.outcome === "string") return;
     const resultError =
       typeof result?.error === "string"
         ? result.error

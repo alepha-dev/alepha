@@ -207,7 +207,7 @@ and Bay's own user. As a normal user it takes no `--user`: a Bay running as
 you runs its jobs as you. Either way it records the PATH of the shell it runs
 in as `runners:path`, lists each tool of the jobs user with its version and
 sign-in, prints the command that signs in each tool only the host can sign
-in (Antigravity, `cf`), and warns when the jobs user's `lore` CLI is signed
+in (Antigravity, Codex, `cf`), and warns when the jobs user's `lore` CLI is signed
 in. Claude Code, Copilot CLI and `gh` need no sign-in on the host: Lore hands
 each job its credentials, the project's agent account or a GitHub token of the
 job's own, so `bay runners setup` and `bay doctor` say `no host sign-in`
@@ -226,18 +226,19 @@ Lore never changes them.
 | Claude Code       | `claude`  | an account's `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, or the host's sign-in |
 | GitHub Copilot CLI | `copilot` | an account's `COPILOT_GITHUB_TOKEN`, or the host's sign-in                       |
 | Antigravity       | `agy`     | the host's sign-in only (`agy acp --login`)                                      |
+| OpenAI Codex      | `codex-acp` | the host's sign-in only (`codex-acp cli login --device-auth`)                  |
 
 The job carries the project's agent account, or none for a run on the host's
 own sign-in; a host sign-in is probed before the agent starts, so a signed-out
 host fails the job at once with the command to run. An account's variable is
-refused on another agent's job, and any account on an Antigravity job.
+refused on another agent's job, and any account on an Antigravity or a Codex job.
 
 - **The account's value** goes into the agent's environment only, never on a
   command line or in a file, and Bay replaces it with `[redacted]` in the log,
   the final reply, the warning and the reason of a failure.
 - **The job's Lore key** is in Claude Code's environment, which its MCP
-  configuration names, and in the protocol header Bay sends Copilot and
-  Antigravity. Every Lore URL in a job's spec must be on the Lore this
+  configuration names, and in the protocol header Bay sends Copilot,
+  Antigravity and Codex. Every Lore URL in a job's spec must be on the Lore this
   machine is linked to.
 - **A closed environment.** A job sees `HOME`, `USER`, `LOGNAME`, `PATH`,
   `LANG`, `CI=1` and `GIT_TERMINAL_PROMPT=0`, plus what its agent and its git
@@ -254,6 +255,15 @@ refused on another agent's job, and any account on an Antigravity job.
   in `settings.json`) fails a Copilot job at start, naming the file. The MCP
   servers declared in `~/.copilot/mcp-config.json` load in every Copilot job,
   and its log names them.
+- **Codex's sign-in.** Codex runs through its Agent Client Protocol adapter,
+  `npm install --prefix ~/.npm-global -g @agentclientprotocol/codex-acp` as the
+  jobs user, which brings its own Codex and needs Node. It uses a ChatGPT
+  subscription signed in on this machine, with no API key. Codex rewrites that
+  login in `~/.codex` as it refreshes it: sign each machine in on its own,
+  never copy `auth.json` between two. OpenAI also advises against running
+  several jobs at once on one login; if Codex starts to answer that it is
+  signed out, sign in again and lower the lanes' limits below. The jobs user's
+  `~/.codex/config.toml` applies to every Codex job.
 - **GitHub Enterprise.** A Copilot account on GitHub Enterprise Cloud with
   data residency names its host, `sudo bay set runners:copilotHost
   acme.ghe.com`: Bay sets it as `COPILOT_GH_HOST` on Copilot jobs only.
@@ -283,8 +293,9 @@ While it runs:
 - its output streams back to Lore as it is printed, with Bay's own steps; if
   the link drops, the job keeps running and its log waits on disk;
 - `job-message` writes a member's message to it: Claude Code reads it after
-  the tool call it is running, Copilot and Antigravity take it as one more
-  prompt in the same session;
+  the tool call it is running, Codex too (Bay steers it into the running
+  turn), Copilot and Antigravity take it as one more prompt in the same
+  session;
 - an agent job that prints nothing for its idle window (20 minutes unless the
   job says otherwise) is poked once, as a message would; if nothing follows
   within as long again, 10 minutes at most, it is stopped and ends

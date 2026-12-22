@@ -366,10 +366,8 @@ export class AgentTranscript {
           continue;
         }
         const record = event as Record<string, any>;
-        if (record.method === "session/set_model") {
-          const id = record.params?.modelId;
-          if (typeof id === "string" && id) return id;
-        }
+        const chosen = AgentTranscript.acpModelSet(record);
+        if (chosen) return chosen;
         if (record.method === "session/prompt") {
           return currentModel;
         }
@@ -580,7 +578,34 @@ export class AgentTranscript {
    */
   public static readonly ACP_NOTICES: RegExp[] = [
     /^Warning: Connected Connectors could not be loaded\b/,
+    /^Warning: (?:Model metadata for `|Falling back from WebSockets\b|Heads up, you have less than\b)/,
   ];
+
+  /**
+   * The model Bay set on an ACP session, when this line sets one:
+   * `session/set_model`, or Codex's `model` config option (#Q6073).
+   */
+  public static acpModelSet(record: Record<string, any>): string | undefined {
+    const params = record.params;
+    const id =
+      record.method === "session/set_model"
+        ? params?.modelId
+        : record.method === "session/set_config_option" &&
+            params?.configId === "model"
+          ? params.value
+          : undefined;
+    return typeof id === "string" && id ? id : undefined;
+  }
+
+  /**
+   * What a terminal printed since the last update of its tool call: Codex
+   * streams a command's output there and nowhere else (#Q6073).
+   */
+  public static acpTerminalDelta(update: unknown): string | undefined {
+    const data = (update as Record<string, any> | undefined)?._meta
+      ?.terminal_output_delta?.data;
+    return typeof data === "string" && data ? data : undefined;
+  }
 
   /**
    * Whether an ACP `agent_message_chunk` update is a CLI notice.
@@ -637,7 +662,8 @@ export class AgentTranscript {
   ]);
 
   /**
-   * An agent driven over ACP (Copilot CLI, Antigravity CLI; #Q4648, #Q4878):
+   * An agent driven over ACP (Copilot CLI, Antigravity CLI, Codex; #Q4648,
+   * #Q4878, #Q6073):
    * the JSON-RPC stream Bay logs both ways, one message per line
    * (`bay/src/runners/AcpClient.ts`). Bay's `session/new` is the session, or its
    * `session/load` when the run resumes one (#Q4649), whose replay of the
@@ -681,6 +707,7 @@ export class AgentTranscript {
       | { kind: "session"; model?: string; cwd?: string }
       | undefined;
     let prompted = false;
+    const steered = new Map<unknown, string>();
     // The id of a `session/load` whose replay is still arriving.
     let replaying: unknown;
     let afterGap = false;
@@ -751,11 +778,17 @@ export class AgentTranscript {
         writing = undefined;
         continue;
       }
-      if (method === "session/set_model") {
-        const modelId = message.params?.modelId;
-        if (typeof modelId === "string" && modelId && sessionEntry) {
-          sessionEntry.model = modelId;
-        }
+      const chosenModel = AgentTranscript.acpModelSet(message);
+      if (chosenModel) {
+        if (sessionEntry) sessionEntry.model = chosenModel;
+        hidden++;
+        continue;
+      }
+      if (method === "_session/steering") {
+        // A poke into the running turn (Codex). Shown once the agent took
+        // it: one it did not take is prompted again, and shown there.
+        const said = AgentTranscript.acpPrompt(message.params?.prompt);
+        if (said !== undefined) steered.set(message.id, said);
         hidden++;
         continue;
       }
@@ -838,6 +871,11 @@ export class AgentTranscript {
             continue;
           }
           let updatedResult = false;
+          const printed = AgentTranscript.acpTerminalDelta(update);
+          if (printed) {
+            tool.result = `${tool.result ?? ""}${printed}`;
+            updatedResult = true;
+          }
           if (Array.isArray(update.content)) {
             const result = update.content
               .map((it: any) =>
@@ -871,6 +909,15 @@ export class AgentTranscript {
       if (method) {
         // The agent's own request (a permission), or a notification Bay
         // sent: bookkeeping.
+        hidden++;
+        continue;
+      }
+      if (steered.has(message.id)) {
+        if (message.result?.outcome === "injected") {
+          entries.push({ kind: "message", text: steered.get(message.id)! });
+          writing = undefined;
+        }
+        steered.delete(message.id);
         hidden++;
         continue;
       }

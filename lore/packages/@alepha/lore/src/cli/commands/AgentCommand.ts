@@ -45,7 +45,7 @@ export class AgentCommand {
       "Make a host-signed-in agent the project's default: runs that name no account then sign in on the machine itself. An account as the default is `lore account default`",
     args: z.text({
       title: "agent",
-      description: "claude, copilot or antigravity",
+      description: "claude, copilot, antigravity or codex",
     }),
     use: [$projectFlag()],
     flags: z.object({ ...LoreOutput.FLAGS }),
@@ -72,6 +72,7 @@ export class AgentCommand {
       claude: "Claude",
       copilot: "Copilot",
       antigravity: "Antigravity",
+      codex: "Codex",
     };
     return `${names[agent] ?? agent} (host)`;
   }
@@ -104,7 +105,7 @@ export class AgentCommand {
       agent: z
         .text({
           description:
-            "Explicit host-login agent id (e.g. antigravity, claude). Mutually exclusive with --agent-account.",
+            "Explicit host-login agent id (e.g. antigravity, codex, claude). Mutually exclusive with --agent-account.",
         })
         .optional(),
       model: z

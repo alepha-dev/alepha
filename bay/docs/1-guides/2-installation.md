@@ -14,7 +14,7 @@ A Bay runs up to three modules, each switched on in its
 | Module    | Default | What it needs                                                                        |
 | --------- | ------- | ------------------------------------------------------------------------------------ |
 | `metrics` | on      | nothing: it reports CPU, memory, disk and load to Lore, and watches systemd units    |
-| `runners` | off     | an agent CLI (`claude`, `copilot` or `agy`) and `git` for the user jobs run as       |
+| `runners` | off     | an agent CLI (`claude`, `copilot`, `agy` or `codex-acp`) and `git` for the user jobs run as       |
 | `apps`    | off     | Linux, Docker Engine speaking API 1.44 or later, and an [ingress](#ingress) for HTTPS |
 
 Bay runs on Linux x64, Linux arm64 and macOS. A 32-bit ARM board is refused:
@@ -285,7 +285,7 @@ sudo bay set runners false
   in (`runners:path`), then lists the tools that user has: each agent CLI, its
   version and whether it is signed in. Claude, Copilot and `gh` need no sign-in
   here, since each job uses the credentials Lore sends: signed out, they read
-  "no host sign-in". Only a tool the host itself signs in, such as Antigravity,
+  "no host sign-in". Only a tool the host itself signs in, such as Antigravity, Codex,
   gets the command to do it. The setup installs nothing, and fails while no
   agent CLI is installed. A Bay running as a normal user runs jobs as that
   user, and `--user` is refused. See [Jobs](/bay/docs/guides-lore-connector#jobs).

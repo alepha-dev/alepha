@@ -25,7 +25,7 @@ describe("agentRegistry", () => {
     expect,
   }) => {
     expect(AGENT_IDS).toEqual(Object.keys(AGENT_SPECS));
-    expect(AGENT_IDS).toEqual(["claude", "copilot", "antigravity"]);
+    expect(AGENT_IDS).toEqual(["claude", "copilot", "antigravity", "codex"]);
     expect(AGENT_ACCOUNT_AGENTS).toEqual(["claude", "copilot"]);
     expect(AGENT_ACCOUNT_KINDS).toEqual(Object.keys(AGENT_ACCOUNT_KIND_SPECS));
     expect(Object.keys(AGENT_MODELS)).toEqual(AGENT_IDS);
@@ -52,6 +52,14 @@ describe("agentRegistry", () => {
       name: "Antigravity",
       hostOnly: true,
       signInCommand: "agy acp --login",
+      sessions: true,
+      poke: "waits",
+      transcript: "acp",
+    });
+    expect(agentSpecOf("codex")).toMatchObject({
+      name: "Codex",
+      hostOnly: true,
+      signInCommand: "codex-acp cli login --device-auth",
       sessions: true,
       poke: "waits",
       transcript: "acp",
@@ -96,7 +104,34 @@ describe("agentRegistry", () => {
         { id: "future-model-9" },
       ]),
     ).toBe(true);
+    expect(modelBelongsTo("codex", "gpt-sol")).toBe(true);
+    expect(modelBelongsTo("codex", "gpt-9-nova")).toBe(true);
+    expect(modelBelongsTo("codex", "claude-opus-5-5")).toBe(false);
     expect(modelBelongsTo("toString", "auto")).toBe(false);
+  });
+
+  it("names Codex's sign-in on a host where it is signed out (#Q6073)", ({
+    expect,
+  }) => {
+    const host = (signedIn: boolean) =>
+      agentHostStatusOf({
+        agentHost: true,
+        jobsTools: [
+          {
+            name: "codex",
+            kind: "agent",
+            found: true,
+            version: "@agentclientprotocol/codex-acp 2.16.1",
+            signedIn,
+          },
+        ],
+      });
+    expect(host(true)).toEqual({ status: "available" });
+    expect(host(false)).toEqual({
+      status: "unavailable",
+      error:
+        "Codex is signed out on this host: run codex-acp cli login --device-auth",
+    });
   });
 
   it("treats signed-out host-only agents as unavailable in agentHostStatusOf while keeping dual agents available", ({

@@ -955,6 +955,7 @@ describe("ProjectSettingsMachinesPage", () => {
         claude: "host",
         copilot: "account",
         antigravity: "needed",
+        codex: "missing",
       });
     });
     // Signed out on the host, yet fed by the project's account.
@@ -978,6 +979,7 @@ describe("ProjectSettingsMachinesPage", () => {
       claude: "needed",
       copilot: "missing",
       antigravity: "missing",
+      codex: "missing",
     });
     expect(
       within(rowOf("box")).queryAllByTestId("machine-agent-warning"),

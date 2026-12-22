@@ -60,8 +60,8 @@ export const AgentAvatar = (props: AgentAvatarProps) => {
 /**
  * Each agent CLI Bay has an adapter for, drawn as its mark: Claude Code's
  * official spark on its orange, GitHub Copilot CLI's goggled head on
- * GitHub's near-black (#Q4648), and Antigravity's ascending arch on blue
- * (#Q4878). Written out here, not fetched, so an avatar costs no request.
+ * GitHub's near-black (#Q4648), Antigravity's ascending arch on blue
+ * (#Q4878), and a prompt in a rounded frame for Codex (#Q6073). Written out here, not fetched, so an avatar costs no request.
  */
 const AGENT_ICONS: Record<AgentId, { box: string; icon: ReactNode }> = {
   // The mark the owner supplied (#Q4410), traced: the white spark on
@@ -93,6 +93,22 @@ const AGENT_ICONS: Record<AgentId, { box: string; icon: ReactNode }> = {
     icon: (
       <g fill="#fff">
         <path d="M12 3.2L4.6 19.6c-.4.9.5 1.8 1.4 1.3l4.6-2.6c.9-.5 1.9-.5 2.8 0l4.6 2.6c.9.5 1.8-.4 1.4-1.3L12 3.2zm0 5.4l2.7 6.3-2.7-1.5-2.7 1.5L12 8.6z" />
+      </g>
+    ),
+  },
+  // Codex as a terminal prompt, not OpenAI's own mark.
+  codex: {
+    box: "bg-[#0f766e]",
+    icon: (
+      <g
+        fill="none"
+        stroke="#fff"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <rect x="3.4" y="4.6" width="17.2" height="14.8" rx="4" />
+        <path d="M7.8 9.4l3 2.6-3 2.6M12.8 15h3.6" />
       </g>
     ),
   },

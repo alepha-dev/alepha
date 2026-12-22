@@ -7,7 +7,7 @@ import type { HostJobTool } from "./hostInventoryJobsSchema.ts";
  *
  * - `checking`: an Agent host that has not reported its tools yet;
  * - `available`: at least one ready agent CLI — found, answering its version
- *   command, and not a host-only agent (`antigravity`) that reports
+ *   command, and not a host-only agent (`antigravity`, `codex`) that reports
  *   `signedIn === false` (dual agents such as Claude/Copilot stay available
  *   even when locally signed out because they run with project accounts);
  * - `unavailable`: none ready, with the host-only sign-out hint or version
@@ -52,6 +52,6 @@ export const agentHostStatusOf = (host: {
   }
   const error =
     agents.find((tool) => tool.error)?.error ??
-    "No agent CLI answers on this host: install Claude Code, Copilot CLI or Antigravity for its jobs";
+    "No agent CLI answers on this host: install Claude Code, Copilot CLI, Antigravity or Codex for its jobs";
   return { status: "unavailable", error };
 };

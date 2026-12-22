@@ -565,11 +565,45 @@ describe("AgentTranscript", () => {
   it("shows every line as text for an agent CLI with no parser", ({
     expect,
   }) => {
-    const out = AgentTranscript.parse('{"type":"message"}\nplain\n', "codex");
+    const out = AgentTranscript.parse(
+      '{"type":"message"}\nplain\n',
+      "gemini-cli",
+    );
     expect(out.parsed).toBe(false);
     expect(out.entries).toEqual([
       { kind: "raw", line: '{"type":"message"}' },
       { kind: "raw", line: "plain" },
+    ]);
+  });
+
+  it("reads a recorded Codex run: its model option, a steered poke and what its terminal printed (#Q6073)", ({
+    expect,
+  }) => {
+    // Bay's own log of codex-acp 2.16.1, the model behind it a local fake.
+    const text = log("codex-steer.jsonl");
+    const out = AgentTranscript.parse(text, "codex");
+    expect(out.unknown).toBeUndefined();
+    expect(out.entries).toMatchObject([
+      { kind: "session", model: "gpt-5.5" },
+      {
+        kind: "tools",
+        tools: [{ id: "c1", state: "done", result: "SHELLRAN\n" }],
+      },
+      { kind: "message", text: "POKE" },
+      { kind: "text", text: "Hello from fake 4" },
+    ]);
+    expect(out.totals).toEqual({ inputTokens: 200, outputTokens: 10 });
+
+    // A poke the turn ended too soon to take is prompted again: shown once.
+    const late = AgentTranscript.parse(
+      text.replace(
+        '"result":{"outcome":"injected"}}\n',
+        '"result":{"outcome":"promptRequired"}}\n{"jsonrpc":"2.0","id":6,"method":"session/prompt","params":{"prompt":[{"type":"text","text":"POKE"}]}}\n',
+      ),
+      "codex",
+    );
+    expect(late.entries.filter((it) => it.kind === "message")).toEqual([
+      { kind: "message", text: "POKE" },
     ]);
   });
 

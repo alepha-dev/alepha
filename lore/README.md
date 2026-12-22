@@ -48,12 +48,12 @@ lore quest list --status in_progress
 
 ## What is inside
 
-| Area         | What it holds                                                                                                             | Docs                                |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| **Plan**     | Quests, epics and releases, on a list or a board. Requirements, use cases and personas, with a traceability matrix        | [docs/3-plan](docs/3-plan/)         |
-| **Remember** | Folios: Markdown notes and tables of typed rows, in a tree, linked to the work, every version kept                        | [docs/4-remember](docs/4-remember/) |
-| **Ship**     | Apps, deploys and hosts. Healthchecks, analytics, and one inbox where each distinct error counts once                     | [docs/6-ship](docs/6-ship/)         |
-| **Agents**   | The MCP server, prompts, an assistant, and jobs that run Claude Code, GitHub Copilot CLI or Antigravity on your own hosts | [docs/7-agents](docs/7-agents/)     |
+| Area         | What it holds                                                                                                                    | Docs                                |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| **Plan**     | Quests, epics and releases, on a list or a board. Requirements, use cases and personas, with a traceability matrix               | [docs/3-plan](docs/3-plan/)         |
+| **Remember** | Folios: Markdown notes and tables of typed rows, in a tree, linked to the work, every version kept                               | [docs/4-remember](docs/4-remember/) |
+| **Ship**     | Apps, deploys and hosts. Healthchecks, analytics, and one inbox where each distinct error counts once                            | [docs/6-ship](docs/6-ship/)         |
+| **Agents**   | The MCP server, prompts, an assistant, and jobs that run Claude Code, GitHub Copilot CLI, Antigravity or Codex on your own hosts | [docs/7-agents](docs/7-agents/)     |
 
 A project turns on only the capabilities it uses, and its
 [members, chat, dashboard and reports](docs/2-project/) sit around them. Your

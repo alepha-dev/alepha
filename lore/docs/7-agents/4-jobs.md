@@ -1,6 +1,6 @@
 # Agent jobs
 
-An agent job is an agent CLI (Claude Code, GitHub Copilot CLI or Antigravity,
+An agent job is an agent CLI (Claude Code, GitHub Copilot CLI, Antigravity or Codex,
 `agy`) run by Lore on one of your own machines: a
 [prompt](/lore/docs/agents-prompts) run there, to triage the feedback inbox and
 the open errors into quests, review an epic's plan, or work a quest into a pull
@@ -46,11 +46,11 @@ sudo bay runners setup --user bay-agent
 
 It creates the user when the server has none, records it and the PATH jobs see,
 lists the tools that user has with their versions and sign-ins, and prints the
-command that signs in each one only the machine can sign in (Antigravity, the
+command that signs in each one only the machine can sign in (Antigravity, Codex, the
 `cf` CLI). Claude Code, Copilot CLI and `gh` need no sign-in there: each job
 gets its credentials from the project, an agent account for the first two and
 a GitHub token of its own for `gh`. It installs nothing, and
-fails while no agent CLI (Claude Code, Copilot CLI or Antigravity) is installed
+fails while no agent CLI (Claude Code, Copilot CLI, Antigravity or Codex) is installed
 for that user: install one and run it again. A Bay installed without `sudo`
 takes no `--user`: run `bay runners setup`.
 
@@ -58,9 +58,10 @@ A job never runs as root. The jobs user guards against accidents, such as a job
 writing over Bay's files; it is not a security boundary.
 
 **Install an agent CLI for the jobs user**: Claude Code, GitHub Copilot CLI,
-Antigravity (`agy`), or any combination of them. Claude Code and Copilot CLI
-need no sign-in on the machine when used with project accounts; Antigravity
-signs in there (`sudo -iu bay-agent agy acp --login`).
+Antigravity (`agy`), OpenAI Codex (`codex-acp`), or any combination of them.
+Claude Code and Copilot CLI need no sign-in on the machine when used with
+project accounts; Antigravity (`sudo -iu bay-agent agy acp --login`) and Codex
+(below) sign in there.
 
 ```bash
 sudo -iu bay-agent bash -c 'curl -fsSL https://claude.ai/install.sh | bash'
@@ -77,6 +78,15 @@ Antigravity (`agy`) installs from its official installer (or Homebrew on macOS:
 
 ```bash
 curl -fsSL https://antigravity.google/cli/install.sh | bash
+```
+
+Codex installs as its Agent Client Protocol adapter, which brings its own
+Codex and needs Node. Then sign it in with a ChatGPT subscription: it prints a
+code to enter in a browser on any device.
+
+```bash
+sudo -iu bay-agent bash -c 'npm install --prefix ~/.npm-global -g @agentclientprotocol/codex-acp'
+sudo -iu bay-agent bash -c '~/.npm-global/bin/codex-acp cli login --device-auth'
 ```
 
 The jobs user's `~/.claude/settings.json` still sets the model a job runs with
@@ -290,6 +300,15 @@ Any registered agent CLI that is signed in on the machine itself appears in the
   `gemini-pro-orchestrator-neon`). Because Antigravity uses a personal Google
   subscription, keep it on a machine for your own personal projects rather than
   sharing a single subscription across an organization.
+- **Codex (`codex-acp`)** is host-only: it uses a ChatGPT subscription signed
+  in on the machine with `codex-acp cli login --device-auth`, never an API key.
+  Bay reads its sign-in, its live 5-hour and weekly quota and its model list
+  (such as `gpt-6.2-sol`) from Codex itself, with no model call. Sign each
+  machine in on its own: Codex rewrites its login as it refreshes it, so one
+  copied to a second machine stops working. As with Antigravity, keep a
+  personal subscription on a machine for your own projects.
+  Codex support is **experimental**: it was tested against the real Codex with
+  a simulated ChatGPT service, not yet with a real subscription.
 - **Claude Code (`claude`)** supports both project accounts and host sign-in
   (`claude auth login`, probed via `claude auth status`). A project account
   takes precedence when selected; picking **Claude (host)** runs explicitly on
@@ -642,12 +661,12 @@ machine keeps its pin. It takes the same rank as Cancel.
 ### Live steering and resuming a job session
 
 While a job session runs on a message-capable runner (Claude Code, GitHub
-Copilot CLI, or Antigravity), members holding both `machine:read` and the
+Copilot CLI, Antigravity, or Codex), members holding both `machine:read` and the
 prompt's required permission can send messages or drop files directly in the
 session chatbox. Use it to share missing context, attach logs or screenshots,
 or nudge a run waiting on a background task.
 
-Claude Code and Antigravity read a mid-run message after the tool call they are
+Claude Code, Codex and Antigravity read a mid-run message after the tool call they are
 running (or at once when Claude Code waits on a background task). **Copilot
 interrupts the running tool call** to read your message immediately before
 carrying on, and the composer shows a notice when that applies. Attached files are shared
@@ -670,14 +689,14 @@ prompt sets another window, see
 job its machine never ends is marked **Timed out** by Lore ten minutes past its
 own time.
 
-A Copilot or Antigravity job that failed because its quota is spent says so on
+A Copilot, Antigravity or Codex job that failed because its quota is spent says so on
 the card that ends its session: **The job failed: the agent account's quota is exceeded**.
 
 On a job that failed, timed out or was cancelled, **Run again** continues
 it: the new job runs on the same machine, in the same workspace and on the same
 branch, so it finds the uncommitted changes and unpushed commits the first
 one left there. When the agent CLI keeps its sessions
-(Claude Code, Copilot, and Antigravity all do; Copilot and Antigravity via ACP
+(Claude Code, Copilot, Antigravity and Codex all do; the last three via ACP
 `session/load`), the conversation is resumed too. **Start fresh** is the
 other choice: a new workspace, a new branch and a new session, as for a job
 started from its prompt.

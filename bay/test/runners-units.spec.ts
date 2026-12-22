@@ -1,16 +1,27 @@
 import { describe, expect, it } from "bun:test";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdtemp,
+  mkdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Alepha } from "alepha";
 
+import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { AGENT_ADAPTERS, claudeMcpConfig } from "../src/helpers/adapters.ts";
 import {
   claudeSettingsOverride,
   copilotProviderOverride,
   parseAgyModels,
   parseAgyUsage,
+  parseCodexModels,
+  parseCodexQuota,
+  parseCodexStatus,
 } from "../src/helpers/hostChecks.ts";
 import { laneOf, parseJobSpec } from "../src/helpers/jobSpec.ts";
 import { stripImages } from "../src/helpers/stripImages.ts";
@@ -618,6 +629,117 @@ describe("the host's own settings", () => {
     ]);
   });
 
+  // The answers codex-cli 0.178.0 gave (#Q6073).
+  it("reads Codex's sign-in, quota and models", () => {
+    expect(parseCodexStatus("\nLogged in using ChatGPT\n", 0)).toEqual({
+      signedIn: true,
+      account: "ChatGPT",
+    });
+    expect(parseCodexStatus("\nNot logged in\n", 1)).toEqual({
+      signedIn: false,
+    });
+    expect(parseCodexStatus("spawn codex ENOENT", 1)).toEqual({});
+    const limit = {
+      limitId: "codex",
+      limitName: null,
+      primary: {
+        usedPercent: 42,
+        windowDurationMins: 300,
+        resetsAt: 1797937035,
+      },
+      secondary: {
+        usedPercent: 7,
+        windowDurationMins: 10080,
+        resetsAt: null,
+      },
+    };
+    const quota = [
+      { label: "5h", usedPercent: 42, resetsAt: "2026-12-22T10:57:15.000Z" },
+      { label: "weekly", usedPercent: 7 },
+    ];
+    expect(
+      parseCodexQuota({
+        rateLimits: limit,
+        rateLimitsByLimitId: { codex: limit },
+      }),
+    ).toEqual(quota);
+    expect(parseCodexQuota({ rateLimits: limit })).toEqual(quota);
+    expect(parseCodexQuota(undefined)).toBeUndefined();
+    expect(
+      parseCodexModels({
+        data: [
+          { id: "gpt-6.2-sol", displayName: "GPT-6.2-Sol", hidden: false },
+          { id: "gpt-hidden", hidden: true },
+          { id: "Bad Model" },
+        ],
+      }),
+    ).toEqual([{ id: "gpt-6.2-sol", label: "GPT-6.2-Sol" }]);
+    expect(parseCodexModels({})).toBeUndefined();
+  });
+
+  it("probes Codex through its app server, which leaves once its stdin closes", async () => {
+    const home = await mkdtemp(join(tmpdir(), "bay-codex-"));
+    try {
+      const bin = join(home, ".npm-global", "bin");
+      await mkdir(bin, { recursive: true });
+      await writeFile(
+        join(bin, "codex-acp"),
+        `#!${process.execPath}
+const args = process.argv.slice(2).join(" ");
+if (args === "cli login status") { console.error("Logged in using ChatGPT"); process.exit(0); }
+if (args !== "cli app-server") process.exit(2);
+let ready = false;
+const say = (o) => process.stdout.write(JSON.stringify(o) + "\\n");
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const m = JSON.parse(line);
+  if (m.method === "initialize") return setTimeout(() => say({ id: m.id, result: {} }), 20);
+  if (m.method === "initialized") { ready = true; return say({ method: "note", params: {} }); }
+  if (!ready) return say({ id: m.id, error: { message: "not initialized" } });
+  if (m.method === "model/list") return say({ id: m.id, result: { data: [{ id: "gpt-6.2-sol" }] } });
+  say({ id: m.id, result: { rateLimits: { primary: { usedPercent: 12.4, windowDurationMins: 300 } } } });
+}).on("close", () => process.exit(0));
+`,
+      );
+      await chmod(join(bin, "codex-acp"), 0o755);
+      const alepha = Alepha.create();
+      await writeFile(join(home, "config.json"), "{}");
+      await alepha.inject(ConfigStore).load(join(home, "config.json"));
+      const probes = alepha.inject(ToolProbes);
+      const user: JobsUser = {
+        name: "me",
+        uid: process.getuid!(),
+        gid: process.getgid!(),
+        home,
+        asSelf: true,
+      };
+      expect(await probes.probe(user, "codex")).toEqual({
+        signedIn: true,
+        account: "ChatGPT",
+        quota: [{ label: "5h", usedPercent: 12 }],
+        models: [{ id: "gpt-6.2-sol" }],
+      });
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
+  it("runs Codex with full access and refuses it any agent account", () => {
+    const codex = AGENT_ADAPTERS.codex!;
+    expect(codex.env.INITIAL_AGENT_MODE).toBe("agent-full-access");
+    expect(codex.args({ prompt: "go", model: "gpt-6.2-sol" })).toEqual([]);
+    for (const env of ["OPENAI_API_KEY", "CODEX_API_KEY"]) {
+      expect(() =>
+        parseJobSpec(
+          agentSpec({
+            agent: "codex",
+            agentAccount: { env, value: "s".repeat(24) },
+          }),
+          LORE,
+        ),
+      ).toThrow("codex takes no agent account: it signs in on the host");
+    }
+  });
+
   it("disallows Claude Code's own AskUserQuestion in every run: a job asks through Lore's ask tool", () => {
     const claude = AGENT_ADAPTERS.claude!;
     for (const run of [
@@ -752,6 +874,130 @@ describe("the ACP client", () => {
     expect(AcpClient.mcpRefusal(`${LORE}/mcp`, {})).toMatch(
       /^the agent declares no MCP server/,
     );
+  });
+
+  /** Codex's side of a run (#Q6073): what codex-acp 2.16.1 answers. */
+  const codexRun = (options: { model?: string; keepOpen?: boolean } = {}) => {
+    const sent: any[] = [];
+    const run = { ended: false, idle: 0 };
+    const client = new AcpClient({
+      cwd: "/work",
+      prompt: "fix it",
+      version: "1.0.0",
+      modelMethod: "session/set_config_option",
+      logOwn: () => {},
+      note: () => {},
+      onTurnEnd: () => run.idle++,
+      ...options,
+    });
+    client.start(
+      (line) => sent.push(JSON.parse(line)),
+      () => (run.ended = true),
+    );
+    const answer = (id: number, body: Record<string, unknown>) =>
+      client.line(JSON.stringify({ jsonrpc: "2.0", id, ...body }));
+    answer(1, { result: { _meta: { steering: { supported: true } } } });
+    answer(2, { result: { sessionId: "s-1" } });
+    return { client, sent, run, answer };
+  };
+
+  it("sets Codex's model as a config option before the first prompt", () => {
+    const { client, sent, run, answer } = codexRun({ model: "gpt-6.2-sol" });
+    expect(sent[2]).toMatchObject({
+      method: "session/set_config_option",
+      params: { sessionId: "s-1", configId: "model", value: "gpt-6.2-sol" },
+    });
+    answer(3, { result: { configOptions: [] } });
+    expect(sent[3].method).toBe("session/prompt");
+    client.close();
+
+    const refused = codexRun({ model: "nope-1" });
+    refused.answer(3, { error: { code: -32602, message: "Invalid params" } });
+    expect(refused.client.failure).toContain("refused the model nope-1");
+    expect(refused.run.ended).toBe(true);
+    expect(run.ended).toBe(true);
+  });
+
+  it("steers a poke into the running turn, and ends once both are answered", () => {
+    const { client, sent, run, answer } = codexRun();
+    client.poke("look at the tests");
+    expect(sent[3]).toMatchObject({
+      method: "_session/steering",
+      params: {
+        sessionId: "s-1",
+        prompt: [{ type: "text", text: "look at the tests" }],
+        _meta: { steering: { idleBehavior: "promptRequired" } },
+      },
+    });
+    answer(3, { result: { stopReason: "end_turn" } });
+    expect(run.ended).toBe(false);
+    answer(4, { result: { outcome: "injected" } });
+    expect(run.ended).toBe(true);
+    expect(sent).toHaveLength(4);
+  });
+
+  it("prompts with a poke the turn ended too soon to take", () => {
+    for (const body of [
+      { result: { outcome: "promptRequired" } },
+      { result: { outcome: "failed" } },
+      { error: { code: -32603, message: "Internal error" } },
+    ]) {
+      const { client, sent, run, answer } = codexRun();
+      client.poke("one more thing");
+      answer(3, { result: { stopReason: "end_turn" } });
+      answer(4, body);
+      expect(sent[4]).toMatchObject({
+        method: "session/prompt",
+        params: { prompt: [{ type: "text", text: "one more thing" }] },
+      });
+      expect(run.ended).toBe(false);
+      answer(5, { result: { stopReason: "end_turn" } });
+      expect(run.ended).toBe(true);
+    }
+  });
+
+  it("reads Codex's reply without its warnings, and why a turn failed", () => {
+    const chunk = (text: string, messageId?: string) =>
+      JSON.stringify({
+        method: "session/update",
+        params: {
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            ...(messageId ? { messageId } : {}),
+            content: { type: "text", text },
+          },
+        },
+      });
+    const read = (...lines: string[]) => {
+      const reader = new AcpResult();
+      for (const line of lines) reader.line(line);
+      return reader.final();
+    };
+    expect(
+      read(
+        chunk(
+          "Warning: Heads up, you have less than 10% of your weekly limit left.",
+        ),
+        chunk("Half, ", "m1"),
+        '{"id":4,"result":{"outcome":"injected"}}',
+        chunk("then done.", "m1"),
+        '{"id":3,"result":{"stopReason":"end_turn"}}',
+      ),
+    ).toEqual({ reply: "Half, then done.", isError: false });
+    expect(
+      read(
+        chunk("Codex can't reach chatgpt.com.\n\n"),
+        '{"id":3,"error":{"code":-32603,"message":"Internal error"}}',
+      ),
+    ).toEqual({ reply: "Codex can't reach chatgpt.com.", isError: true });
+    expect(
+      read(
+        '{"id":3,"error":{"code":-32003,"message":"You have hit your usage limit."}}',
+      ),
+    ).toEqual({
+      reply: "quota_exceeded: You have hit your usage limit.",
+      isError: true,
+    });
   });
 
   it("merges streamed chunks into one line", () => {
@@ -1056,6 +1302,17 @@ describe("bay doctor's runners.tools (#Q5267)", () => {
       "antigravity signed out (sudo -iu bay-agent agy acp --login)",
     );
     expect(verdict.detail).toContain("claude: no host sign-in");
+  });
+
+  it("warns for a signed-out codex, with its sign-in command", () => {
+    const verdict = RunnersDoctorChecks.toolsVerdict(
+      [agent("claude", false), agent("codex", false)],
+      jobs,
+    );
+    expect(verdict.status).toBe("warn");
+    expect(verdict.detail).toContain(
+      "codex signed out (sudo -iu bay-agent codex-acp cli login --device-auth)",
+    );
   });
 
   it("still fails with no agent CLI, and warns on a signed-in lore", () => {

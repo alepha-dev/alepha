@@ -52,6 +52,10 @@ account stops there. See [The GitLab token](#the-gitlab-token).
 personal Google subscription, and appears beside the accounts as
 **Antigravity (host)**. See [Host sign-ins](/lore/docs/agents-jobs#host-sign-ins).
 
+**Codex** has no account either. It signs in on the Agent host with a ChatGPT
+subscription and appears as **Codex (host)**. Codex rewrites its login as it
+refreshes it, so a copy kept in Lore would stop working.
+
 ## Adding an account
 
 1. Open **Settings ▸ Accounts** and click **Add an account**.

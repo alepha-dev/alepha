@@ -424,7 +424,7 @@ export class PromptCommand {
       agent: z
         .text({
           description:
-            "Explicit host-login agent id (e.g. antigravity, claude); empty clears it. Mutually exclusive with --agent-account.",
+            "Explicit host-login agent id (e.g. antigravity, codex, claude); empty clears it. Mutually exclusive with --agent-account.",
         })
         .optional(),
       model: z
@@ -589,7 +589,7 @@ export class PromptCommand {
       agent: z
         .text({
           description:
-            "Explicit host-login agent id (e.g. antigravity, claude). Mutually exclusive with --agent-account.",
+            "Explicit host-login agent id (e.g. antigravity, codex, claude). Mutually exclusive with --agent-account.",
         })
         .optional(),
       model: z

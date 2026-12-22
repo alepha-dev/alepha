@@ -115,7 +115,7 @@ export const promptUpdateParamsSchema = promptCreateParamsSchema
     agent: z
       .text({ maxLength: 32 })
       .describe(
-        "Explicit host-login agent id (e.g. antigravity, claude): runs on the host's own sign-in with no project agent account; empty clears it. Mutually exclusive with agentAccount.",
+        "Explicit host-login agent id (e.g. antigravity, codex, claude): runs on the host's own sign-in with no project agent account; empty clears it. Mutually exclusive with agentAccount.",
       )
       .optional(),
     model: z.text({ maxLength: 96 }).optional(),
@@ -183,7 +183,7 @@ export const promptRunParamsSchema = projectParamsSchema.extend({
   agent: z
     .text({ maxLength: 32 })
     .describe(
-      "Explicit host-login agent id (e.g. antigravity, claude): runs on the host's own sign-in with no project agent account. Mutually exclusive with agentAccount.",
+      "Explicit host-login agent id (e.g. antigravity, codex, claude): runs on the host's own sign-in with no project agent account. Mutually exclusive with agentAccount.",
     )
     .optional(),
   model: z

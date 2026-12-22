@@ -254,6 +254,8 @@ export class ChatStreamParser {
       }
     };
 
+    // What each tool call's terminal printed so far (Codex, #Q6073).
+    const terminals = new Map<string, string>();
     const upsertTool = (
       id: string,
       rawName: string,
@@ -582,11 +584,9 @@ export class ChatStreamParser {
         }
       } else {
         if (rec.method === "session/prompt") continue;
-        if (rec.method === "session/set_model") {
-          const params = rec.params as Record<string, unknown> | undefined;
-          if (typeof params?.modelId === "string" && params.modelId) {
-            state.model = params.modelId;
-          }
+        const chosenModel = AgentTranscript.acpModelSet(rec);
+        if (chosenModel) {
+          state.model = chosenModel;
           continue;
         }
         if (rec.method === "session/update") {
@@ -647,7 +647,13 @@ export class ChatStreamParser {
               !Array.isArray(update.rawInput)
                 ? (update.rawInput as Record<string, unknown>)
                 : undefined;
-            const output = this.extractAcpToolText(update);
+            const printed = AgentTranscript.acpTerminalDelta(update);
+            if (printed) {
+              terminals.set(id, `${terminals.get(id) ?? ""}${printed}`);
+            }
+            const output = printed
+              ? terminals.get(id)
+              : this.extractAcpToolText(update);
             upsertTool(id, rawName, nextState, input, output, {
               acpKind,
               title,

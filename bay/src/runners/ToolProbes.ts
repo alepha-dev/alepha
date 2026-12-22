@@ -20,12 +20,16 @@ import {
 import {
   parseAgyModels,
   parseAgyUsage,
+  parseCodexModels,
+  parseCodexQuota,
+  parseCodexStatus,
   signInCommand,
   type ToolProbe,
   type ToolQuota,
 } from "../helpers/hostChecks.ts";
 import { type JobSpec, PULL_REF } from "../helpers/jobSpec.ts";
 import { type JobsUser, ProcessRunner } from "./ProcessRunner.ts";
+import { LineSplitter } from "./results.ts";
 
 /**
  * What the jobs user has: each tool found or not on its PATH, its version,
@@ -86,6 +90,68 @@ export class ToolProbes {
       )
       .catch(() => undefined);
     return keychain?.code === 0 ? keychain.stdout : undefined;
+  }
+
+  /** How long Codex's app server has to answer a probe. */
+  public codexReadMillis = 15_000;
+
+  /**
+   * Read from Codex's own app server, as the jobs user, with no model call:
+   * JSON-RPC, one message per line. It leaves as soon as its stdin closes,
+   * so that stays open until every answer is in. An answer that is an error
+   * reads undefined.
+   */
+  protected codexRead(user: JobsUser, methods: string[]): Promise<unknown[]> {
+    return new Promise((resolve, reject) => {
+      const child = this.runner.spawn(
+        user,
+        this.runner.lookPath(user.home, "codex-acp"),
+        ["cli", "app-server"],
+        { cwd: user.home, env: this.runner.env(user) },
+      );
+      const answers = new Map<number, unknown>();
+      const send = (message: unknown) =>
+        child.stdin?.write(`${JSON.stringify(message)}\n`);
+      const finish = () => {
+        clearTimeout(timer);
+        child.stdin?.end();
+        this.runner.killGroup(child.pid);
+        resolve(methods.map((_, index) => answers.get(index + 1)));
+      };
+      const timer = setTimeout(finish, this.codexReadMillis);
+      const lines = new LineSplitter((line) => {
+        let message: Record<string, any>;
+        try {
+          message = JSON.parse(line);
+        } catch {
+          return;
+        }
+        if (typeof message?.id !== "number" || message.method) return;
+        if (message.id === 0) {
+          send({ method: "initialized" });
+          for (const [index, method] of methods.entries())
+            send({ id: index + 1, method, params: {} });
+          return;
+        }
+        answers.set(message.id, message.result);
+        if (answers.size === methods.length) finish();
+      });
+      child.stdin?.on("error", () => {});
+      child.stderr?.resume();
+      child.stdout?.setEncoding("utf8").on("data", (d: string) => {
+        lines.write(d);
+      });
+      child.on("error", (error) => {
+        clearTimeout(timer);
+        reject(error);
+      });
+      child.on("exit", finish);
+      send({
+        id: 0,
+        method: "initialize",
+        params: { clientInfo: { name: "bay", title: "Bay", version: "0" } },
+      });
+    });
   }
 
   /**
@@ -186,6 +252,26 @@ export class ToolProbes {
           signedIn: true,
           account: String(status.email ?? "").trim(),
           ...(quota ? { quota } : {}),
+        };
+      }
+      case "codex": {
+        const status = await run("codex-acp", ["cli", "login", "status"]);
+        if (!status) return {};
+        const probe = parseCodexStatus(
+          `${status.stdout}\n${status.stderr}`,
+          status.code,
+        );
+        if (!probe.signedIn) return probe;
+        const [limits, models] = await this.codexRead(user, [
+          "account/rateLimits/read",
+          "model/list",
+        ]).catch(() => []);
+        const quota = parseCodexQuota(limits);
+        const listed = parseCodexModels(models);
+        return {
+          ...probe,
+          ...(quota ? { quota } : {}),
+          ...(listed ? { models: listed } : {}),
         };
       }
       case "gh": {

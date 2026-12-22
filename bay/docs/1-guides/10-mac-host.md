@@ -14,9 +14,10 @@ Install these by hand, as the user Bay runs as:
 - **git**, from the Xcode command line tools (`xcode-select --install`) or
   Homebrew.
 - At least one agent CLI: **Claude Code** (`claude`), **GitHub Copilot CLI**
-  (`copilot`) or **Antigravity** (`agy`). Jobs can sign in with a project agent
+  (`copilot`), **Antigravity** (`agy`) or **OpenAI Codex** (`codex-acp`, from
+  `npm install -g @agentclientprotocol/codex-acp`). Jobs can sign in with a project agent
   account from Lore; signing the CLI in on the Mac (`claude auth login`,
-  `agy acp --login`) also offers the host's own sign-in. Claude Code and
+  `agy acp --login`, `codex-acp cli login`) also offers the host's own sign-in. Claude Code and
   Antigravity keep their credentials in the login keychain, which the
   LaunchAgent can read because it runs in your session.
 - **Xcode**, from the App Store, for jobs that build an iOS app or boot the
@@ -77,7 +78,7 @@ bay runners setup
 ```
 
 It prints every tool it finds or misses, with its version and sign-in state,
-and the command to sign in one only the host can sign in (Antigravity, `cf`):
+and the command to sign in one only the host can sign in (Antigravity, Codex, `cf`):
 Claude Code, Copilot CLI and `gh` get their credentials from Lore with each
 job. `bay doctor` repeats the check (`runners.tools`).
 

@@ -131,7 +131,7 @@ export class RunnersCommand {
       }
       if (agents.length === 0) {
         throw new CommandError(
-          `no agent CLI is installed for ${user.name}: install claude, copilot or agy as that user, then run setup again`,
+          `no agent CLI is installed for ${user.name}: install claude, copilot, agy or codex-acp as that user, then run setup again`,
         );
       }
       this.out.line(
