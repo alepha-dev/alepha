@@ -246,6 +246,8 @@ The keys, with their defaults:
 | `runners:workDir`                  |                    | where job workspaces live                                               |
 | `runners:concurrency:write`, `:read`, `:chat` | `1`, `8`, `4` | how many jobs each lane runs at once                           |
 | `runners:fetchTtlSeconds`          | `300`              | how long a fetch of a project's repository is reused                    |
+| `runners:idleTimeout`              | `30m`              | how long an idle conversation keeps the checkout it reads on disk       |
+| `runners:workspaceTtl`             | `7d`               | how long a kept `job-*` worktree or an idle `chat-*` workspace stays before Bay deletes it, work never pushed included |
 | `runners:copilotHost`              |                    | a GitHub Enterprise host for Copilot jobs                               |
 | `runners:memoryMax`                | `50%`              | the most memory one job may use: a share of the host's (`50%`), a size (`16G`) or `off`; see [A job's memory](/bay/docs/guides-lore-connector#a-jobs-memory) |
 
@@ -281,10 +283,12 @@ sudo bay set runners false
 
   `bay runners setup` records the jobs user and the PATH of the shell it runs
   in (`runners:path`), then lists the tools that user has: each agent CLI, its
-  version and whether it is signed in, with the command to sign in one that is
-  not. It installs nothing, and fails while no agent CLI is installed. A Bay
-  running as a normal user runs jobs as that user, and `--user` is refused. See
-  [Jobs](/bay/docs/guides-lore-connector#jobs).
+  version and whether it is signed in. Claude, Copilot and `gh` need no sign-in
+  here, since each job uses the credentials Lore sends: signed out, they read
+  "no host sign-in". Only a tool the host itself signs in, such as Antigravity,
+  gets the command to do it. The setup installs nothing, and fails while no
+  agent CLI is installed. A Bay running as a normal user runs jobs as that
+  user, and `--user` is refused. See [Jobs](/bay/docs/guides-lore-connector#jobs).
 
 ## Ingress
 
