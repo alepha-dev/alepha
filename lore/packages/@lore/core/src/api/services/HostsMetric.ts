@@ -16,7 +16,8 @@ import { MachineMetrics } from "./MachineMetrics.ts";
  * heard from. A row of a machine this project is home to links to its
  * console; a lent machine's console belongs to its home project, which the
  * reader may not be a member of, so that row links nowhere rather than to a
- * 403. Gated by `machine:read` in the catalogue.
+ * 403. No `id` on a row: it would be drawn as a chip, and a machine has no
+ * reference a reader could use (#Q5934). Gated by `machine:read` in the catalogue.
  */
 export class HostsMetric implements DashboardMetricResolver {
   protected readonly dashboard = $inject(DashboardMetricRegistry);
@@ -54,8 +55,6 @@ export class HostsMetric implements DashboardMetricResolver {
       const machineRow = (machine: Machine, home: boolean) => {
         const online = this.machineMetrics.isOnline(machine);
         return {
-          // By id: a machine's slug is unique only in its home project.
-          id: `machine:${machine.id}`,
           title: machine.label ?? machine.slug,
           badge: online ? "online" : "offline",
           state: online ? ("ok" as const) : ("bad" as const),

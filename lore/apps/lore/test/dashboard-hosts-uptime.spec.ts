@@ -139,12 +139,12 @@ describe("dashboard hosts and uptime cards", () => {
       const project = await createTestProject(alepha);
       const home = await createTestProject(alepha);
       const now = dateTime.nowISOString();
-      const own = await machine(project, {
+      await machine(project, {
         slug: "alpha",
         connectedAt: now,
         lastSeenAt: now,
       });
-      const offline = await machine(project, { slug: "beta" });
+      await machine(project, { slug: "beta" });
       const lent = await machine(home, {
         slug: "gamma",
         connectedAt: now,
@@ -161,7 +161,6 @@ describe("dashboard hosts and uptime cards", () => {
       expect(value.value).toBe(2);
       expect(value.rows).toEqual([
         {
-          id: `machine:${own.id}`,
           title: "alpha",
           badge: "online",
           state: "ok",
@@ -172,7 +171,6 @@ describe("dashboard hosts and uptime cards", () => {
           },
         },
         {
-          id: `machine:${offline.id}`,
           title: "beta",
           badge: "offline",
           state: "bad",
@@ -183,7 +181,6 @@ describe("dashboard hosts and uptime cards", () => {
         },
         // A lent machine's console is its home project's.
         {
-          id: `machine:${lent.id}`,
           title: "gamma",
           badge: "online",
           state: "ok",
