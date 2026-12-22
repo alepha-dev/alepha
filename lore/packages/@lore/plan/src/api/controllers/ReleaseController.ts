@@ -311,16 +311,15 @@ export class ReleaseController {
     });
 
     // Batched: two queries for the whole page rather than two per row.
-    // Only OPEN releases are looked up at all - a released one renders
+    // Only OPEN releases are counted at all - a released one renders
     // entirely from its own frozen columns.
-    const open = rows.filter((release) => !release.releasedAt);
-    const contents = await this.contents.contentsOfMany(projectId, open);
+    const progress = await this.contents.progressOfMany(projectId, rows);
 
     return (
       rows
         .map((release) => ({
           ...release,
-          progress: this.contents.progressOf(release, contents.get(release.id)),
+          progress: progress.get(release.id)!,
         }))
         // Version order, and it is settled HERE rather than at each of the
         // dozen surfaces that render this list (#1745, from feedback

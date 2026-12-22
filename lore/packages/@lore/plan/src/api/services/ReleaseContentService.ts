@@ -5,16 +5,15 @@ import { type Quest, quests } from "../entities/quests.ts";
 import { type Release, releases } from "../entities/releases.ts";
 
 /**
- * The columns of a quest that a release's membership and its progress read:
- * what {@link ReleaseContentService.contentsOfMany} selects, and nothing
- * more (#Q5168). A full row carries the description, the objectives and
- * the commits, 2.5 MB over the open releases of a big project, read on
- * every project switch only to be counted.
+ * A release's four progress buckets, as {@link ReleaseContentService.progressOf}
+ * defines them.
  */
-export type ReleaseQuestTally = Pick<
-  Quest,
-  "id" | "releaseId" | "epicId" | "acceptedAt" | "completedAt" | "shelvedAt"
->;
+export interface ReleaseProgress {
+  completed: number;
+  inProgress: number;
+  shelved: number;
+  total: number;
+}
 
 /**
  * The scalar columns of a quest read by {@link ReleaseContentService.contentsOf}
@@ -49,7 +48,7 @@ export type ReleaseEpicRow = Pick<
 >;
 
 export interface ReleaseContents<
-  Q extends ReleaseQuestTally = ReleaseQuestRow,
+  Q extends ReleaseQuestRow = ReleaseQuestRow,
   E extends ReleaseEpicRow = ReleaseEpicRow,
 > {
   /**
@@ -96,16 +95,11 @@ export class ReleaseContentService {
   releases = $repository(releases);
 
   /**
-   * The columns of {@link ReleaseQuestTally}, as `findMany` takes them.
+   * What an open release with nothing in it counts.
    */
-  protected static readonly TALLY_COLUMNS: Array<keyof ReleaseQuestTally> = [
-    "id",
-    "releaseId",
-    "epicId",
-    "acceptedAt",
-    "completedAt",
-    "shelvedAt",
-  ];
+  protected static readonly EMPTY: Readonly<
+    ReleaseProgress & { recent: number }
+  > = { completed: 0, inProgress: 0, shelved: 0, total: 0, recent: 0 };
 
   /**
    * The columns of {@link ReleaseQuestRow}, as `findMany` takes them.
@@ -138,92 +132,145 @@ export class ReleaseContentService {
   ];
 
   /**
-   * {@link contentsOf} for a whole list, in one parallel batch rather than
-   * queried per release.
+   * {@link progressOf} for a whole list, keyed by release id: every release
+   * passed gets an entry, a published one its frozen columns.
    *
-   * The releases page renders every release a project has, and the per-release
-   * form would make that 2N round-trips. Neither shape grows with the
-   * project's quest count, but N is the number a list page multiplies.
+   * The open ones are COUNTED IN THE DATABASE (#Q5999), never read quest by
+   * quest: the release list runs this on every project page, and an open
+   * release of a big project holds over a thousand quests until it is
+   * published. A caller that needs a quest's title or changelog fields reads
+   * {@link contentsOf}.
    *
-   * Returns a map keyed by release id. A release absent from `releases` is
-   * absent from the map; every release present gets an entry, empty or not.
-   *
-   * ⚠️ Its quests are {@link ReleaseQuestTally} rows, never whole quests:
-   * every caller counts them (the release list's progress, the release
-   * metrics), and the list runs on every project switch (#Q5168). A caller
-   * that needs a quest's title or changelog fields reads {@link contentsOf}.
+   * `recent` counts the release's quests completed since `since`, zero when
+   * none is asked.
    */
-  async contentsOfMany(
+  async progressOfMany(
     projectId: number,
     releases: Release[],
-  ): Promise<Map<number, ReleaseContents<ReleaseQuestTally>>> {
-    const result = new Map<number, ReleaseContents<ReleaseQuestTally>>();
-    if (releases.length === 0) return result;
+    options: { since?: string } = {},
+  ): Promise<Map<number, ReleaseProgress & { recent: number }>> {
+    const open = releases.filter((release) => !release.releasedAt);
+    const counted =
+      open.length > 0
+        ? await this.countQuests(projectId, {
+            releaseIds: [...new Set(open.map((release) => release.id))],
+            since: options.since,
+          })
+        : undefined;
+    return new Map(
+      releases.map((release) => [
+        release.id,
+        release.releasedAt
+          ? { ...this.progressOf(release), recent: 0 }
+          : (counted?.get(release.id) ?? { ...ReleaseContentService.EMPTY }),
+      ]),
+    );
+  }
 
-    const releaseIds = [...new Set(releases.map((release) => release.id))];
-
-    // Three reads at once, not one after another (#Q5177): the epic quests
-    // name their epics by a subquery on the same releases rather than by
-    // the ids the first read returns, so none waits on another.
-    //
-    // Split direct-release quests and epic-inherited quests into two disjoint
-    // reads (#Q4941). The two sets are strictly disjoint because the epic
-    // branch requires `releaseId IS NULL`, while the direct branch requires
-    // `releaseId IN (...)`.
-    const [allEpics, directQuests, epicQuests] = await Promise.all([
+  /**
+   * The quests of a project's releases, counted per release in one parallel
+   * step: the epic-to-release map, and one aggregate of the quests grouped by
+   * `(releaseId, epicId)`. A release with no quest has no entry.
+   *
+   * The membership rule of {@link contentsOf}, applied to the groups: named
+   * directly, or reached through one of the release's epics while naming no
+   * release of its own. The buckets are {@link progressOf}'s: shelved quests
+   * are outside every other count.
+   */
+  protected async countQuests(
+    projectId: number,
+    options: { releaseIds?: number[]; since?: string } = {},
+  ): Promise<Map<number, ReleaseProgress & { recent: number }>> {
+    const ofReleases = options.releaseIds
+      ? { inArray: options.releaseIds }
+      : { isNotNull: true as const };
+    const [epicRows, groups] = await Promise.all([
       this.epics.findMany({
-        where: { releaseId: { inArray: releaseIds } },
-        orderBy: [{ column: "number", direction: "asc" }],
+        where: { projectId: { eq: projectId }, releaseId: ofReleases },
+        columns: ["id", "releaseId"],
       }),
-      this.quests.findMany({
-        where: {
-          projectId: { eq: projectId },
-          releaseId: { inArray: releaseIds },
-        },
-        columns: ReleaseContentService.TALLY_COLUMNS,
-      }),
-      this.quests.findMany({
-        where: {
-          projectId: { eq: projectId },
-          epicId: {
-            inArray: this.epics.subquery(
-              { releaseId: { inArray: releaseIds } },
-              "id",
-            ),
+      this.quests.aggregate({
+        select: {
+          releaseId: true,
+          epicId: true,
+          total: {
+            count: { column: "id", where: { shelvedAt: { isNull: true } } },
           },
-          releaseId: { isNull: true },
+          completed: {
+            count: {
+              column: "id",
+              where: {
+                shelvedAt: { isNull: true },
+                completedAt: { isNotNull: true },
+              },
+            },
+          },
+          inProgress: {
+            count: {
+              column: "id",
+              where: {
+                shelvedAt: { isNull: true },
+                acceptedAt: { isNotNull: true },
+                completedAt: { isNull: true },
+              },
+            },
+          },
+          shelved: {
+            count: { column: "id", where: { shelvedAt: { isNotNull: true } } },
+          },
+          ...(options.since
+            ? {
+                recent: {
+                  count: {
+                    column: "id" as const,
+                    where: {
+                      shelvedAt: { isNull: true as const },
+                      completedAt: { gte: options.since },
+                    },
+                  },
+                },
+              }
+            : {}),
         },
-        columns: ReleaseContentService.TALLY_COLUMNS,
+        where: {
+          projectId: { eq: projectId },
+          or: [
+            { releaseId: ofReleases },
+            {
+              releaseId: { isNull: true },
+              // A subquery on the same releases, not the ids of the read
+              // beside it, so neither waits on the other (#Q5177).
+              epicId: {
+                inArray: this.epics.subquery(
+                  { projectId: { eq: projectId }, releaseId: ofReleases },
+                  "id",
+                ),
+              },
+            },
+          ],
+        },
+        groupBy: ["releaseId", "epicId"],
       }),
     ]);
 
-    const epicsByRelease = new Map<number, Epic[]>();
-    for (const epic of allEpics) {
-      if (epic.releaseId == null) continue;
-      const list = epicsByRelease.get(epic.releaseId) ?? [];
-      list.push(epic);
-      epicsByRelease.set(epic.releaseId, list);
+    const releaseOfEpic = new Map(
+      epicRows.map((epic) => [epic.id, epic.releaseId]),
+    );
+    const counts = new Map<number, ReleaseProgress & { recent: number }>();
+    for (const group of groups) {
+      const releaseId =
+        group.releaseId ??
+        (group.epicId != null ? releaseOfEpic.get(group.epicId) : undefined);
+      if (releaseId == null) continue;
+      const sum = counts.get(releaseId) ?? { ...ReleaseContentService.EMPTY };
+      sum.total += group.total.count;
+      sum.completed += group.completed.count;
+      sum.inProgress += group.inProgress.count;
+      sum.shelved += group.shelved.count;
+      sum.recent += group.recent?.count ?? 0;
+      counts.set(releaseId, sum);
     }
-
-    const found = [...directQuests, ...epicQuests];
-
-    for (const release of releases) {
-      const releaseEpics = epicsByRelease.get(release.id) ?? [];
-      const epicIdSet = new Set(releaseEpics.map((epic) => epic.id));
-      // The same membership rule as the single query, applied in memory:
-      // named directly, or reached through one of THIS release's epics while
-      // naming no release of its own.
-      const mine = found.filter(
-        (quest) =>
-          quest.releaseId === release.id ||
-          (quest.releaseId == null &&
-            quest.epicId != null &&
-            epicIdSet.has(quest.epicId)),
-      );
-      result.set(release.id, this.partition(releaseEpics, epicIdSet, mine));
-    }
-
-    return result;
+    return counts;
   }
 
   async contentsOf(release: Release): Promise<ReleaseContents> {
@@ -300,10 +347,7 @@ export class ReleaseContentService {
    * to prevent: two surfaces counting different things with nothing going
    * red.
    */
-  progressOf(
-    release: Release,
-    contents?: ReleaseContents<ReleaseQuestTally>,
-  ): { completed: number; inProgress: number; shelved: number; total: number } {
+  progressOf(release: Release, contents?: ReleaseContents): ReleaseProgress {
     if (release.releasedAt) {
       return {
         completed: release.completed ?? 0,
@@ -313,9 +357,6 @@ export class ReleaseContentService {
       };
     }
 
-    // An open release with no contents supplied reads as empty rather than
-    // throwing: the batched caller only looks up the open ones, so a missing
-    // entry means "nothing in it", not "not fetched".
     const quests = contents?.quests ?? [];
 
     return {
@@ -329,10 +370,9 @@ export class ReleaseContentService {
   }
 
   /**
-   * Shared by both forms above, so the single-release and batched paths can
-   * never sort the same rows differently.
+   * A release's quests, split into what its page and changelog show.
    */
-  protected partition<Q extends ReleaseQuestTally, E extends ReleaseEpicRow>(
+  protected partition<Q extends ReleaseQuestRow, E extends ReleaseEpicRow>(
     attachedEpics: E[],
     epicIdSet: Set<number>,
     found: Q[],
@@ -357,69 +397,25 @@ export class ReleaseContentService {
    * Every OPEN release of a project with its `completed` / `total`, for the
    * orientation index (`project_context`), in one parallel step (#Q2636).
    *
-   * {@link contentsOfMany} reads the releases, then their epics, then the
-   * quests those name: three round trips, and every quest row, to count
-   * them. This reads the open releases, the project's epic-to-release map
-   * and one aggregate of the quests grouped by `(releaseId, epicId)` at
-   * once, and applies the same membership rule as the partition: named
-   * directly, or reached through one of the release's epics while naming no
-   * release of its own; shelved quests are outside `total`, as in
-   * {@link progressOf}.
+   * The open releases and {@link countQuests} over the whole project at
+   * once, so the counts never wait for the releases' ids.
    */
   async openProgressOf(
     projectId: number,
   ): Promise<Array<{ release: Release; completed: number; total: number }>> {
-    const [open, epicRows, buckets] = await Promise.all([
+    const [open, counts] = await Promise.all([
       this.releases.findMany({
         where: {
           projectId: { eq: projectId },
           releasedAt: { isNull: true },
         },
       }),
-      this.epics.findMany({
-        where: {
-          projectId: { eq: projectId },
-          releaseId: { isNotNull: true },
-        },
-        columns: ["id", "releaseId"],
-      }),
-      this.quests.aggregate({
-        select: {
-          releaseId: true,
-          epicId: true,
-          id: { count: true },
-          completedAt: { count: true },
-        },
-        where: {
-          projectId: { eq: projectId },
-          shelvedAt: { isNull: true },
-          or: [
-            { releaseId: { isNotNull: true } },
-            { epicId: { isNotNull: true } },
-          ],
-        },
-        groupBy: ["releaseId", "epicId"],
-      }),
+      this.countQuests(projectId),
     ]);
-
-    const releaseOfEpic = new Map(
-      epicRows.map((epic) => [epic.id, epic.releaseId]),
-    );
-    const totals = new Map<number, { completed: number; total: number }>();
-    for (const bucket of buckets) {
-      const releaseId =
-        bucket.releaseId ??
-        (bucket.epicId != null ? releaseOfEpic.get(bucket.epicId) : undefined);
-      if (releaseId == null) continue;
-      const sum = totals.get(releaseId) ?? { completed: 0, total: 0 };
-      sum.completed += bucket.completedAt.count;
-      sum.total += bucket.id.count;
-      totals.set(releaseId, sum);
-    }
-
     return open.map((release) => ({
       release,
-      ...(totals.get(release.id) ?? { completed: 0, total: 0 }),
+      completed: counts.get(release.id)?.completed ?? 0,
+      total: counts.get(release.id)?.total ?? 0,
     }));
   }
 }

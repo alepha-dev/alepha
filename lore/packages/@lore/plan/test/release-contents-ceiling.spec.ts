@@ -1,6 +1,6 @@
 import { ProjectController, ProjectSecurityService } from "@lore/core/api";
 import { projectCapabilities, projects } from "@lore/core/schemas";
-import { Alepha } from "alepha";
+import { Alepha, RuntimeViolationRecorder } from "alepha";
 import { organizationMembers, organizations } from "alepha/api/organizations";
 import { AlephaApiUsers, UserService } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -43,6 +43,7 @@ const setup = async () => {
   alepha.with(LorePlanApi);
 
   const probe = alepha.inject(SeedProbe);
+  const violations = alepha.inject(RuntimeViolationRecorder);
   const contents = alepha.inject(ReleaseContentService);
   const releaseApi = alepha.inject(ReleaseController);
   const projectApi = alepha.inject(ProjectController);
@@ -65,6 +66,7 @@ const setup = async () => {
   return {
     alepha,
     probe,
+    violations,
     contents,
     releaseApi,
     projectApi,
@@ -77,7 +79,7 @@ const setup = async () => {
 };
 
 describe("ReleaseContentService and /:projectSlug loader with >100 rows (#Q4941)", () => {
-  it("reads contentsOf, contentsOfMany, and getReleases with >100 attached epics", async ({
+  it("reads contentsOf, progressOfMany, and getReleases with >100 attached epics", async ({
     expect,
   }) => {
     const ctx = await setup();
@@ -185,24 +187,20 @@ describe("ReleaseContentService and /:projectSlug loader with >100 rows (#Q4941)
         shelvedEpicQuest.id,
       ]);
 
-      const many = await ctx.contents.contentsOfMany(ctx.project.id, [
+      const many = await ctx.contents.progressOfMany(ctx.project.id, [
         mainRelease,
         nextRelease,
       ]);
-      const mainMany = many.get(mainRelease.id)!;
-      const nextMany = many.get(nextRelease.id)!;
-      expect(mainMany.epics).toHaveLength(epicCount);
-      expect(mainMany.quests.map((q) => q.id).sort((a, b) => a - b)).toEqual(
-        single.quests.map((q) => q.id).sort((a, b) => a - b),
-      );
-      expect(mainMany.looseQuests.map((q) => q.id)).toEqual([looseQuest.id]);
-      expect(mainMany.shelvedQuests.map((q) => q.id)).toEqual([
-        shelvedEpicQuest.id,
-      ]);
-      expect(nextMany.quests.map((q) => q.id)).toEqual([crossReleaseQuest.id]);
-      expect(nextMany.looseQuests.map((q) => q.id)).toEqual([
-        crossReleaseQuest.id,
-      ]);
+      expect(many.get(mainRelease.id)).toEqual({
+        ...ctx.contents.progressOf(mainRelease, single),
+        recent: 0,
+      });
+      expect(many.get(nextRelease.id)?.total).toBe(1);
+      expect(
+        (await ctx.contents.contentsOf(nextRelease)).looseQuests.map(
+          (q) => q.id,
+        ),
+      ).toEqual([crossReleaseQuest.id]);
 
       const listed = (
         await ctx.releaseApi.getReleases.fetch(
@@ -228,7 +226,7 @@ describe("ReleaseContentService and /:projectSlug loader with >100 rows (#Q4941)
     }
   }, 60_000);
 
-  it("reads contentsOfMany and getReleases with >100 open releases", async ({
+  it("reads progressOfMany and getReleases with >100 open releases", async ({
     expect,
   }) => {
     const ctx = await setup();
@@ -296,15 +294,13 @@ describe("ReleaseContentService and /:projectSlug loader with >100 rows (#Q4941)
         acceptedAt: "2026-01-01T00:00:00.000Z",
       });
 
-      const many = await ctx.contents.contentsOfMany(
+      const many = await ctx.contents.progressOfMany(
         ctx.project.id,
         createdReleases,
       );
       expect(many.size).toBe(releaseCount);
-      expect(many.get(createdReleases[0].id)?.quests).toHaveLength(1);
-      expect(
-        many.get(createdReleases[releaseCount - 1].id)?.quests,
-      ).toHaveLength(2);
+      expect(many.get(createdReleases[0].id)?.total).toBe(1);
+      expect(many.get(createdReleases[releaseCount - 1].id)?.total).toBe(2);
 
       const listed = (
         await ctx.releaseApi.getReleases.fetch(
@@ -326,6 +322,77 @@ describe("ReleaseContentService and /:projectSlug loader with >100 rows (#Q4941)
         shelved: 0,
         total: 2,
       });
+    } finally {
+      await ctx.alepha.stop();
+    }
+  }, 60_000);
+
+  it("counts an open release of >1,000 quests without reading them (#Q5999)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    try {
+      const release = await ctx.probe.releases.create({
+        projectId: ctx.project.id,
+        number: 1,
+        tag: "1.0.0",
+        title: "1.0.0",
+      });
+      const epic = await ctx.probe.epics.create({
+        projectId: ctx.project.id,
+        number: 1,
+        title: "Attached",
+        releaseId: release.id,
+      });
+      const at = "2026-01-01T00:00:00.000Z";
+      // 1,005 attached directly, then 5 through the epic.
+      const rows = Array.from({ length: 1010 }, (_, i) => ({
+        projectId: ctx.project.id,
+        shortId: i + 1,
+        title: `Quest ${i + 1}`,
+        description: "",
+        history: [],
+        createdBy: ctx.user.id,
+        area: "core",
+        priority: "medium" as const,
+        ...(i < 1005 ? { releaseId: release.id } : { epicId: epic.id }),
+        ...(i < 400 ? { acceptedAt: at, completedAt: at } : {}),
+        ...(i >= 400 && i < 410 ? { acceptedAt: at } : {}),
+        ...(i >= 410 && i < 413 ? { shelvedAt: at } : {}),
+      }));
+      for (let i = 0; i < rows.length; i += 100) {
+        await ctx.probe.quests.createMany(rows.slice(i, i + 100));
+      }
+      const expected = {
+        completed: 400,
+        inProgress: 10,
+        shelved: 3,
+        total: 1007,
+      };
+
+      ctx.violations.clear();
+      const params = { projectId: ctx.project.id };
+      const refs = await ctx.releaseApi.getReleaseRefs.fetch(
+        { params },
+        { user: ctx.user },
+      );
+      expect(refs.data[0]?.progress).toEqual(expected);
+      const listed = await ctx.releaseApi.getReleases.fetch(
+        { params },
+        { user: ctx.user },
+      );
+      expect(listed.data[0]?.progress).toEqual(expected);
+      const counted = await ctx.contents.progressOfMany(ctx.project.id, [
+        release,
+      ]);
+      expect(counted.get(release.id)).toEqual({ ...expected, recent: 0 });
+      ctx.violations.expectNone("db.unbounded-read");
+
+      // The recorder does see such a read: the release's own page makes it.
+      await ctx.contents.contentsOf(release);
+      expect(
+        ctx.violations.of("db.unbounded-read").length,
+      ).toBeGreaterThanOrEqual(1);
     } finally {
       await ctx.alepha.stop();
     }

@@ -64,30 +64,26 @@ export class ReleaseOutlookMetric implements DashboardMetricResolver {
         out.set(entry.card.id, { empty: "noRelease", detail: {} });
         continue;
       }
-      const readContents = () =>
-        this.contents.contentsOfMany(project.id, [release]);
-      const held = (
+      const now = this.dateTime.nowMillis();
+      const since = this.dateTime
+        .of(now - entry.windowDays * 86_400_000)
+        .toISOString();
+      const readProgress = () =>
+        this.contents.progressOfMany(project.id, [release], { since });
+      const progress = (
         entry.reads
           ? await entry.reads.once(
-              `releaseContents:${project.id}:${release.id}`,
-              readContents,
+              `releaseProgress:${project.id}:${release.id}:${entry.windowDays}`,
+              readProgress,
             )
-          : await readContents()
-      ).get(release.id);
-      const progress = this.contents.progressOf(release, held);
+          : await readProgress()
+      ).get(release.id)!;
       const todo = Math.max(
         0,
         progress.total - progress.completed - progress.inProgress,
       );
       const readyToPublish =
         progress.total > 0 && progress.completed === progress.total;
-      const now = this.dateTime.nowMillis();
-      const since = now - entry.windowDays * 86_400_000;
-      const recent = (held?.quests ?? []).filter(
-        (quest) =>
-          quest.completedAt &&
-          this.dateTime.of(quest.completedAt).valueOf() >= since,
-      ).length;
       const daysLeft = release.targetDate
         ? Math.max(
             0,
@@ -122,7 +118,8 @@ export class ReleaseOutlookMetric implements DashboardMetricResolver {
                 // and what the window's completions averaged.
                 neededPerDay:
                   Math.round((left / Math.max(1, daysLeft)) * 10) / 10,
-                doingPerDay: Math.round((recent / entry.windowDays) * 10) / 10,
+                doingPerDay:
+                  Math.round((progress.recent / entry.windowDays) * 10) / 10,
               }),
         },
         link: this.catalog.get(this.metric).link(entry.card.scope, {

@@ -431,16 +431,19 @@ describe("ReleaseContentService.contentsOf", () => {
     expect(result.quests.map((q) => q.id)).toEqual([kept.id]);
   });
 
-  it("contentsOfMany reads the tally columns only, and counts what contentsOf counts", async ({
+  it("progressOfMany counts in the database what contentsOf counts (#Q5999)", async ({
     expect,
   }) => {
-    // #Q5168: the release list runs this on every project switch, and whole
-    // rows (descriptions, objectives, commits) were 2.5 MB on a big project.
     const user = await createTestUser(ctx);
     const project = await createTestProject(ctx, user);
     const release = await aRelease(user, project.id, "0.28.0");
+    const next = await aRelease(user, project.id, "0.29.0");
+    const empty = await aRelease(user, project.id, "0.30.0");
     const epic = await anEpic(user, project.id, "The big feature");
     await attachEpicToRelease(user, epic.id, release.id);
+    // In nobody's release: counted nowhere.
+    await aQuest(user, project.id, "Unattached");
+
     const viaEpic = await aQuest(user, project.id, "Through the epic");
     await attachQuestToEpic(user, epic.id, viaEpic.id);
     const declined = await aQuest(user, project.id, "Out of scope");
@@ -449,6 +452,11 @@ describe("ReleaseContentService.contentsOf", () => {
       { params: { id: declined.id } },
       { user },
     );
+    // Its own release wins over its epic's.
+    const moved = await aQuest(user, project.id, "Ships later", {
+      releaseId: next.id,
+    });
+    await ctx.probe.quests.updateById(moved.id, { epicId: epic.id });
     const direct = await aQuest(user, project.id, "Loose", {
       releaseId: release.id,
     });
@@ -456,42 +464,81 @@ describe("ReleaseContentService.contentsOf", () => {
       { params: { id: direct.id } },
       { user },
     );
+    // Done, one of them without ever being accepted, one before the window.
+    const done = await aQuest(user, project.id, "Done", {
+      releaseId: release.id,
+    });
+    await ctx.probe.quests.updateById(done.id, {
+      acceptedAt: "2026-01-10T00:00:00.000Z",
+      completedAt: "2026-01-20T00:00:00.000Z",
+    });
+    const old = await aQuest(user, project.id, "Done long ago", {
+      releaseId: release.id,
+    });
+    await ctx.probe.quests.updateById(old.id, {
+      completedAt: "2025-01-20T00:00:00.000Z",
+    });
 
-    const many = (await ctx.contents.contentsOfMany(project.id, [release])).get(
-      release.id,
-    )!;
-    const single = await ctx.contents.contentsOf(release);
-
-    const tally = new Set([
-      "acceptedAt",
-      "completedAt",
-      "epicId",
-      "id",
-      "releaseId",
-      "shelvedAt",
-    ]);
-    for (const quest of [...many.quests, ...many.shelvedQuests]) {
-      expect(
-        Object.keys(quest)
-          .filter((key) => (quest as Record<string, unknown>)[key] != null)
-          .every((key) => tally.has(key)),
-      ).toBe(true);
-      expect(quest).not.toHaveProperty("title");
-      expect(quest).not.toHaveProperty("description");
-    }
-    const ids = (rows: Array<{ id: number }>) =>
-      rows.map((q) => q.id).sort((a, b) => a - b);
-    expect(ids(many.quests)).toEqual(ids(single.quests));
-    expect(ids(many.looseQuests)).toEqual([direct.id]);
-    expect(ids(many.shelvedQuests)).toEqual([declined.id]);
-    expect(ctx.contents.progressOf(release, many)).toEqual(
-      ctx.contents.progressOf(release, single),
+    const many = await ctx.contents.progressOfMany(
+      project.id,
+      [release, next, empty],
+      { since: "2026-01-01T00:00:00.000Z" },
     );
-    expect(ctx.contents.progressOf(release, many)).toEqual({
-      completed: 0,
+
+    expect(many.get(release.id)).toEqual({
+      completed: 2,
       inProgress: 1,
       shelved: 1,
-      total: 2,
+      total: 4,
+      recent: 1,
+    });
+    expect(many.get(next.id)).toEqual({
+      completed: 0,
+      inProgress: 0,
+      shelved: 0,
+      total: 1,
+      recent: 0,
+    });
+    expect(many.get(empty.id)).toEqual({
+      completed: 0,
+      inProgress: 0,
+      shelved: 0,
+      total: 0,
+      recent: 0,
+    });
+    for (const it of [release, next, empty]) {
+      const { recent: _recent, ...progress } = many.get(it.id)!;
+      expect(progress).toEqual(
+        ctx.contents.progressOf(it, await ctx.contents.contentsOf(it)),
+      );
+    }
+    const contents = await ctx.contents.contentsOf(release);
+    expect(contents.quests.map((quest) => quest.id)).toContain(done.id);
+    expect(contents.quests.map((quest) => quest.id)).not.toContain(moved.id);
+  });
+
+  it("progressOfMany answers a published release from its frozen columns", async ({
+    expect,
+  }) => {
+    const user = await createTestUser(ctx);
+    const project = await createTestProject(ctx, user);
+    const release = await aRelease(user, project.id, "0.28.0");
+    await aQuest(user, project.id, "Attached", { releaseId: release.id });
+    const published = {
+      ...release,
+      releasedAt: "2026-01-01T00:00:00.000Z",
+      completed: 7,
+      inProgress: 0,
+      shelved: 2,
+      total: 7,
+    };
+    const many = await ctx.contents.progressOfMany(project.id, [published]);
+    expect(many.get(release.id)).toEqual({
+      completed: 7,
+      inProgress: 0,
+      shelved: 2,
+      total: 7,
+      recent: 0,
     });
   });
 

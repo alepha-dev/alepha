@@ -12,9 +12,8 @@ import { $inject } from "alepha";
 
 import type { Release } from "../entities/releases.ts";
 import {
-  type ReleaseContents,
-  type ReleaseQuestTally,
   ReleaseContentService,
+  type ReleaseProgress,
 } from "./ReleaseContentService.ts";
 
 /**
@@ -78,31 +77,24 @@ export class ReleaseProgressMetric implements DashboardMetricResolver {
       Omit<DashboardCardValue, "cardId" | "ok" | "scopeNames">
     >();
 
-    // ⚠️ Only the OPEN releases are read. `progressOf` answers a published one
-    // entirely from its own frozen columns, so fetching its contents would be
-    // a query whose result is discarded - and, worse, an invitation for a
-    // later edit to start counting it live.
-    const open = cards
-      .map((entry) => this.releaseOf(entry.scope))
-      .filter(
-        (release): release is Release => !!release && !release.releasedAt,
-      );
-
-    // Grouped by project, because `contentsOfMany` takes one. A project board
+    // Grouped by project, because `progressOfMany` takes one. A project board
     // has exactly one, so this is one call in practice and correct anyway if a
-    // board ever spans more.
+    // board ever spans more. A published release costs no query there: it
+    // answers from its own frozen columns.
     const byProject = new Map<number, Release[]>();
-    for (const release of open) {
+    for (const entry of cards) {
+      const release = this.releaseOf(entry.scope);
+      if (!release) continue;
       const list = byProject.get(release.projectId) ?? [];
       if (!list.some((it) => it.id === release.id)) list.push(release);
       byProject.set(release.projectId, list);
     }
 
-    const contents = new Map<number, ReleaseContents<ReleaseQuestTally>>();
+    const counted = new Map<number, ReleaseProgress>();
     for (const [projectId, releases] of byProject) {
-      const answered = await this.contents.contentsOfMany(projectId, releases);
+      const answered = await this.contents.progressOfMany(projectId, releases);
       for (const [releaseId, value] of answered) {
-        contents.set(releaseId, value);
+        counted.set(releaseId, value);
       }
     }
 
@@ -118,10 +110,7 @@ export class ReleaseProgressMetric implements DashboardMetricResolver {
         continue;
       }
 
-      const progress = this.contents.progressOf(
-        release,
-        contents.get(release.id),
-      );
+      const progress = counted.get(release.id)!;
 
       // ⚠️ NO subtraction. See the class doc: `shelved` is already outside
       // `total` on this side.
