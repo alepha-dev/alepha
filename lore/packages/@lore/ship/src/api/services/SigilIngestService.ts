@@ -262,6 +262,11 @@ export class SigilIngestService {
     //
     // A batch every gate rejected still stamps, which is not the same case: it
     // reported, and there was simply nothing this sink would keep.
+    //
+    // Request durations are the exception: that dataset is buffered (#Q6076),
+    // so its section succeeds once the rows are in memory. `lastSeenAt` then
+    // says the batch was received, not that its durations were stored, and a
+    // flush that fails later shows only in the log.
     await this.stampLiveness(sigil, host, reportedConfig);
   }
 
@@ -1085,6 +1090,9 @@ export class SigilIngestService {
    * envelope may repeat a line (two flushes merged by a retry, a hostile
    * sender). The route is cut to the column's bounds and is otherwise the
    * sender's pattern; a bucket past the overflow is clamped to it.
+   *
+   * Resolves once the rows are buffered, not stored: see `requests` in
+   * `DeployAnalytics` for why, and what a crash can lose.
    */
   protected async absorbRequests(
     sigil: Sigil,

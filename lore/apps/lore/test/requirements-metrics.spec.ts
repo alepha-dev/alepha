@@ -167,6 +167,7 @@ describe("metric requirements", () => {
       line("/api/orders", "POST", "2xx", 6, 50),
       line("/api/users", "GET", "2xx", 8, 500),
     ] as never);
+    await t.analytics.requests.flush();
 
     const reads = await t.create({
       kind: "api",

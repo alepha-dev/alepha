@@ -146,6 +146,10 @@ the last flush, before the database closes). Two flushes of one dataset never ov
 - **A failed flush is retried** (three attempts, with backoff), then its rows are dropped and
   logged at `error` with their count. They are never merged back into the live buffer, which
   would grow without bound during an outage.
+- **A refused flush is split by index value.** A dimension declared with `db.ref` may name a row
+  deleted while its readings were buffered. The database then refuses the whole statement, so each
+  value of the dataset's `index` is written on its own and only the refused ones are dropped, with
+  a warning.
 - **Several instances** each keep their own buffer; the upsert merges their flushes.
 - **Analytics Engine ignores `buffer`**, with an info log at boot: its writes are already
   fire-and-forget batches.

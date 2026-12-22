@@ -343,6 +343,20 @@ export class DeployAnalytics {
       dimensions: ["bucket", "method", "route", "sigilId", "status"],
       measures: ["samples"],
     },
+    /**
+     * Written once per flush, not once per batch (#Q6076). Every batch an app
+     * sends within the hour adds to the same few rows, so a burst of batches
+     * written straight away queues on their Postgres row locks and holds the
+     * pool while it waits.
+     *
+     * What it costs, accepted for a latency histogram:
+     *
+     * - a process that crashes loses at most `flushMs` of durations (a normal
+     *   stop flushes first), and a read is up to `flushMs` behind;
+     * - an app deleted while its rows are buffered loses those rows alone:
+     *   the flush is refused, then split by `index`.
+     */
+    buffer: { maxRows: 500, flushMs: 1000 },
     retention: { hot: "30d", rollup: "day", cold: "400d" },
   });
 

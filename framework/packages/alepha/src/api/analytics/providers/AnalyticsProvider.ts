@@ -68,6 +68,19 @@ export abstract class AnalyticsProvider {
     rows: AnalyticsRow[],
   ): Promise<void>;
 
+  /**
+   * Whether a failed `record()` was refused for what its rows hold, so the
+   * same rows can never be stored: a dimension pointing at a deleted row, on
+   * a relational backend. `false` for everything a retry may fix.
+   *
+   * A buffered flush mixes the rows of every index value (one app, one
+   * device), and reads this to keep one refused value from taking the others
+   * with it; see `AnalyticsBuffer`.
+   */
+  public isRefusal(_error: unknown): boolean {
+    return false;
+  }
+
   abstract query(
     dataset: AnalyticsDataset,
     query: AnalyticsQuery,

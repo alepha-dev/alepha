@@ -36,11 +36,21 @@ class ProbeAnalyticsProvider extends MemoryAnalyticsProvider {
   public inFlight = 0;
   public maxInFlight = 0;
   public hold?: Promise<void>;
+  /**
+   * Devices whose rows are refused, and the whole write with them.
+   */
+  public refused = new Set<unknown>();
+  public attempts = 0;
+
+  public override isRefusal(error: unknown): boolean {
+    return error instanceof Error && error.message === "refused";
+  }
 
   public override async record(
     dataset: AnalyticsDataset,
     rows: AnalyticsRow[],
   ): Promise<void> {
+    this.attempts++;
     this.inFlight++;
     this.maxInFlight = Math.max(this.maxInFlight, this.inFlight);
     try {
@@ -48,6 +58,9 @@ class ProbeAnalyticsProvider extends MemoryAnalyticsProvider {
       if (this.failures > 0) {
         this.failures--;
         throw new AlephaError("simulated outage");
+      }
+      if (rows.some((row) => this.refused.has(row.deviceId))) {
+        throw new AlephaError("refused");
       }
       this.writes.push(rows);
       await super.record(dataset, rows);
@@ -264,6 +277,24 @@ describe("AnalyticsBuffer", () => {
     expect(await total()).toEqual([
       expect.objectContaining({ validations: 2 }),
     ]);
+  });
+
+  it("drops only the refused index value of a flush, without retrying it", async () => {
+    const { app, provider, events } = await boot();
+    provider.refused.add("d2");
+
+    await app.readings.recordMany([
+      { deviceId: "d1", validations: 1 },
+      { deviceId: "d2", validations: 2 },
+    ]);
+    await app.readings.flush();
+
+    expect(provider.writes.flat().map((row) => row.deviceId)).toEqual(["d1"]);
+    // The whole batch, then each device once.
+    expect(provider.attempts).toBe(3);
+    expect(events.flushed).toEqual([{ rows: 1 }]);
+    expect(events.failed).toEqual([{ rows: 1 }]);
+    expect(app.readings.bufferDepth()).toBe(0);
   });
 
   it("writes a batch once when an analytics:flush:success listener throws", async () => {

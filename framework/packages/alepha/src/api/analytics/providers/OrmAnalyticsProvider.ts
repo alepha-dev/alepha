@@ -8,6 +8,7 @@ import {
 } from "alepha";
 import {
   DatabaseProvider,
+  DbForeignKeyError,
   type EntityPrimitive,
   getAttr,
   PG_REF,
@@ -222,6 +223,14 @@ export class OrmAnalyticsProvider extends AnalyticsProvider {
       set: this.upsertSet(dataset, raw),
       returning: false,
     });
+  }
+
+  /**
+   * A dimension declared with `db.ref` is a foreign key: once its target is
+   * deleted, no retry stores a row naming it.
+   */
+  public override isRefusal(error: unknown): boolean {
+    return error instanceof DbForeignKeyError;
   }
 
   /**

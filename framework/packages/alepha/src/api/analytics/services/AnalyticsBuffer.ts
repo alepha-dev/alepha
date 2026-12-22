@@ -22,8 +22,8 @@ declare module "alepha" {
       durationMs: number;
     };
     /**
-     * A buffered dataset's flush failed every attempt and its `rows` were
-     * dropped.
+     * A buffered dataset's flush failed every attempt, or was refused, and
+     * its `rows` were dropped.
      */
     "analytics:flush:error": {
       dataset: string;
@@ -67,6 +67,11 @@ interface PendingBuffer {
  *   then dropped and logged at `error` with its row count. Dropped rows are
  *   never merged back into the live buffer, which would grow it without
  *   bound during an outage.
+ * - **A refused flush is split by index value.** One flush holds the rows of
+ *   every app or device, and one deleted meanwhile would refuse the whole
+ *   statement (`AnalyticsProvider.isRefusal`). Each index value is then
+ *   written on its own, and only the refused ones are dropped, with a
+ *   warning and no retry.
  * - **Several instances** each keep their own buffer; the upsert merges
  *   their flushes, so nothing needs coordinating.
  *
@@ -169,7 +174,22 @@ export class AnalyticsBuffer {
     // Taken, not copied: rows recorded during the flush start the next one.
     const rows = [...buffer.rows.values()];
     buffer.rows = new Map();
-    const dataset = buffer.dataset;
+    await this.write(buffer.dataset, rows);
+  }
+
+  /**
+   * Writes one batch, retried on failure and split by index value when it is
+   * refused. Never rejects.
+   *
+   * Writing again after a failure is right as long as the failed write stored
+   * nothing, which holds while a batch is one statement: `maxRows` keeps it
+   * one on Postgres and SQLite. A database taking few parameters per statement
+   * (D1) needs a `maxRows` that fits.
+   */
+  protected async write(
+    dataset: AnalyticsDataset,
+    rows: AnalyticsRow[],
+  ): Promise<void> {
     const started = this.dateTime.nowMillis();
 
     for (let attempt = 1; ; attempt++) {
@@ -189,16 +209,32 @@ export class AnalyticsBuffer {
         );
         return;
       } catch (error) {
-        if (attempt < AnalyticsBuffer.MAX_ATTEMPTS) {
+        const refused = this.provider.isRefusal(error);
+        if (refused) {
+          const groups = this.groupByIndex(dataset, rows);
+          if (groups.length > 1) {
+            for (const group of groups) {
+              await this.write(dataset, group);
+            }
+            return;
+          }
+        } else if (attempt < AnalyticsBuffer.MAX_ATTEMPTS) {
           await this.dateTime.wait(
             AnalyticsBuffer.BACKOFF_MS * 2 ** (attempt - 1),
           );
           continue;
         }
-        this.log.error(
-          `Dropped ${rows.length} buffered row(s) of '${dataset.name}' after ${attempt} failed flushes`,
-          error,
-        );
+        if (refused) {
+          this.log.warn(
+            `Dropped ${rows.length} buffered row(s) of '${dataset.name}': ${dataset.index} '${rows[0][dataset.index]}' was refused`,
+            error,
+          );
+        } else {
+          this.log.error(
+            `Dropped ${rows.length} buffered row(s) of '${dataset.name}' after ${attempt} failed flushes`,
+            error,
+          );
+        }
         await this.alepha.events.emit(
           "analytics:flush:error",
           {
@@ -213,5 +249,19 @@ export class AnalyticsBuffer {
         return;
       }
     }
+  }
+
+  protected groupByIndex(
+    dataset: AnalyticsDataset,
+    rows: AnalyticsRow[],
+  ): AnalyticsRow[][] {
+    const groups = new Map<AnalyticsRow[string], AnalyticsRow[]>();
+    for (const row of rows) {
+      const value = row[dataset.index];
+      const group = groups.get(value);
+      if (group) group.push(row);
+      else groups.set(value, [row]);
+    }
+    return [...groups.values()];
   }
 }

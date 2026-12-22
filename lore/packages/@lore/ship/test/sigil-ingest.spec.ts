@@ -121,6 +121,7 @@ const readVitals = async (analytics: DeployAnalytics, sigilId: string) => {
 };
 
 const readRequests = async (analytics: DeployAnalytics, sigilId: string) => {
+  await analytics.requests.flush();
   const result = await analytics.requests.query({
     since: "2000-01-01",
     where: { sigilId: { inArray: [sigilId] } },
