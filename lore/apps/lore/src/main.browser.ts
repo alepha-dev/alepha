@@ -10,12 +10,14 @@ import { LorePromptsWeb } from "@lore/prompts/web";
 import { LoreRememberWeb } from "@lore/remember/web";
 import { LoreShipWeb } from "@lore/ship/web";
 import { Alepha, run, type Service } from "alepha";
+import { ReactViewTransition } from "alepha/react/router";
 import { ScopeGrantsProvider } from "alepha/server/links";
 
 import { loreAdminOptions } from "@/web/admin/adminChrome.tsx";
 import { LoreWebAdmin } from "@/web/admin/index.ts";
 import { LoreAssistantWeb } from "@/web/assistant/index.ts";
 import { LorePhoneWeb } from "@/web/phone/index.ts";
+import { PhoneViewTransition } from "@/web/phone/PhoneViewTransition.ts";
 
 const start = (native?: Service<object>) => {
   const alepha = Alepha.create();
@@ -32,6 +34,10 @@ const start = (native?: Service<object>) => {
   // control the server renders and the client then hides is exactly the drift
   // `LinkProvider.can`'s own comment exists to prevent.
   alepha.with({ provide: ScopeGrantsProvider, use: ProjectScopeGrants });
+
+  // Pages slide on a phone (#Q6171). Here and not in `LorePhoneWeb`, which
+  // comes once the router has built its own; the server animates nothing.
+  alepha.with({ provide: ReactViewTransition, use: PhoneViewTransition });
 
   // The mobile app's own module (#E253), before every web module: it replaces
   // how a session is held.

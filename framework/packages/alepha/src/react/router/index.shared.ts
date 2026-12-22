@@ -29,3 +29,4 @@ export * from "./services/ReactBootHealth.ts";
 export * from "./services/ReactChunkRecovery.ts";
 export * from "./services/ReactPageService.ts";
 export * from "./services/ReactRouter.ts";
+export * from "./services/ReactViewTransition.ts";

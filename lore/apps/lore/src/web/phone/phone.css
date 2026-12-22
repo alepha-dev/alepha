@@ -159,3 +159,61 @@
     transition: none !important;
   }
 }
+
+/* A page sliding in or out (#Q6171), while `PhoneViewTransition` marks the
+   root. The frame is what moves: it is as wide as the screen, opaque, and
+   clips the page it holds, so the header and the tab bar stay where they are.
+   The page's own name, which React sets inline, would take the page out of
+   its frame. */
+@media (max-width: 767px) {
+  html[data-phone-move] #root main.lore-page-dots {
+    background-color: var(--background);
+    view-transition-name: lore-phone-page;
+  }
+  html[data-phone-move] #root main.lore-page-dots * {
+    view-transition-name: none !important;
+  }
+}
+::view-transition-group(lore-phone-page) {
+  animation: none;
+  overflow: clip;
+}
+::view-transition-image-pair(lore-phone-page) {
+  isolation: auto;
+}
+::view-transition-old(lore-phone-page),
+::view-transition-new(lore-phone-page) {
+  height: 100%;
+  mix-blend-mode: normal;
+  animation: 340ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+html[data-phone-move="push"]::view-transition-old(lore-phone-page) {
+  animation-name: lorePhoneUnder;
+}
+html[data-phone-move="push"]::view-transition-new(lore-phone-page) {
+  animation-name: lorePhoneOver;
+}
+html[data-phone-move="pop"]::view-transition-old(lore-phone-page) {
+  z-index: 1;
+  animation-name: lorePhoneOver;
+  animation-direction: reverse;
+  animation-timing-function: cubic-bezier(1, 0, 0.68, 0.28);
+}
+html[data-phone-move="pop"]::view-transition-new(lore-phone-page) {
+  animation-name: lorePhoneUnder;
+  animation-direction: reverse;
+  animation-timing-function: cubic-bezier(1, 0, 0.68, 0.28);
+}
+/* The page on top. */
+@keyframes lorePhoneOver {
+  from {
+    transform: translateX(100%);
+  }
+}
+/* The page it covers, which moves less and dims. */
+@keyframes lorePhoneUnder {
+  to {
+    transform: translateX(-28%);
+    filter: brightness(0.8);
+  }
+}
