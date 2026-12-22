@@ -1,4 +1,4 @@
-import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@alepha/ui";
+import { Button } from "@alepha/ui";
 import { ButtonInbox } from "@alepha/ui/shell";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -47,30 +47,29 @@ const HomeHeader = () => {
         {tr("home.wordmark")}
       </span>
       <span className="flex-1" />
-      {/* Icon and label from `sm`, the icon alone on a phone, where the
-          header also carries the bell and the account button. The label
-          stays in the DOM as `sr-only`, so the link keeps its name, and the
-          tooltip names it for sight only where the label is hidden. CSS, not
-          a media-query hook, so the server renders the right one. */}
-      {/* None for a reader without project:create (#Q4776). */}
+      {/* None for a reader without project:create (#Q4776). Labelled from
+          `sm`; on a phone, a plain icon like the bell beside it. CSS, not a
+          media-query hook, so the server renders the right one. */}
       {create.state !== "hidden" && (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                href={router.path("projectCreate")}
-                data-testid="home-new-project"
-                className="max-sm:size-8 max-sm:px-0"
-              />
-            }
+        <>
+          <Button
+            href={router.path("projectCreate")}
+            data-testid="home-new-project"
+            className="max-sm:hidden"
           >
             <Plus className="size-4" />
-            <span className="max-sm:sr-only">{tr("home.create-project")}</span>
-          </TooltipTrigger>
-          <TooltipContent className="sm:hidden">
             {tr("home.create-project")}
-          </TooltipContent>
-        </Tooltip>
+          </Button>
+          <Button
+            href={router.path("projectCreate")}
+            variant="minimal"
+            size="icon"
+            aria-label={tr("home.create-project")}
+            className="sm:hidden"
+          >
+            <Plus className="size-4" />
+          </Button>
+        </>
       )}
       <ButtonInbox
         // The account dialog's Notifications section, by its link form: the

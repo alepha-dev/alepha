@@ -288,6 +288,8 @@ export default {
   "home.search.projects": "Projets",
   "home.search.navigate": "pour naviguer",
   "home.search.select": "pour ouvrir",
+  "home.jobs.title": "En cours",
+  "home.jobs.waiting": "Vous attend",
   "home.recent.title": "Projets récents",
   "home.recent.showMore": "Afficher plus",
   "home.table.owner": "Vous êtes propriétaire de ce projet",
