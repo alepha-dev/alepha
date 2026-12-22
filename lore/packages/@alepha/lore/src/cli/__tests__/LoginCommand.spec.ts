@@ -107,6 +107,7 @@ describe("lore login", () => {
         HOME: "/home/dev",
         CI: "",
         LORE_URL: server.inject(ServerProvider).hostname,
+        LORE_API_KEY: "",
         ...env,
       },
     })
