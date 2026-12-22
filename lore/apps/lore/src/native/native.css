@@ -110,18 +110,26 @@ html[data-native] {
     env(safe-area-inset-bottom, 0px)
   );
 }
+/* Outside a project no tab bar covers the system's own bar: the page ends
+   above it (#Q6116). */
+html[data-native]:not(:has(.lore-tabs-room)) {
+  --native-end: var(--native-bottom);
+}
 html[data-native] #root {
   padding-top: var(--native-top);
+  padding-bottom: var(--native-end, 0px);
   background: var(--background);
 }
 html[data-native] #root .h-svh {
   height: calc(
-    var(--native-height, 100svh) - var(--native-top) - var(--phone-tabs, 0px)
+    var(--native-height, 100svh) - var(--native-top) - var(--native-end, 0px) -
+      var(--phone-tabs, 0px)
   );
 }
 html[data-native] #root .min-h-svh {
   min-height: calc(
-    var(--native-height, 100svh) - var(--native-top) - var(--phone-tabs, 0px)
+    var(--native-height, 100svh) - var(--native-top) - var(--native-end, 0px) -
+      var(--phone-tabs, 0px)
   );
 }
 html[data-native] [data-slot="sidebar"][data-mobile="true"],
