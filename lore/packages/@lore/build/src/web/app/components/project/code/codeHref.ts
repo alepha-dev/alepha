@@ -60,6 +60,15 @@ export const codeRawHref = (
   `/api/projects/${projectId}/code/raw/${sha}/${encodeCodePath(path)}`;
 
 /**
+ * A revision's files as a zip.
+ */
+export const codeArchiveHref = (
+  projectId: number,
+  revision: string,
+): `/${string}` =>
+  `/api/projects/${projectId}/code/archive?at=${encodeURIComponent(revision)}`;
+
+/**
  * A link or an image in a repository's Markdown, resolved against the
  * folder of the file that holds it: `undefined` for anything that leaves the
  * repository (a scheme, `//host`, a bare `#anchor`), the repository path

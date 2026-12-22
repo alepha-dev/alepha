@@ -84,4 +84,6 @@ const SELF_SCROLLING = new Set([
   "codeRepoCommits",
   "codeRepoCommit",
   "codeRepoCompare",
+  "codeRepoBranches",
+  "codeRepoTags",
 ]);
