@@ -632,6 +632,11 @@ OTA_SIGNING_KEY=.ota/signing-key.pem OTA_API_KEY=<key> \
 default; `--variant` names the variant once there are any. An upload that fails on the network or
 with a 5xx is retried with the same release id, so a retry never publishes twice.
 
+A release is numbered `<version>-<timestamp>`: `package.json`'s version, or the native project's own
+(`MARKETING_VERSION`, `versionName`) when that one is higher. Updater 9 refuses a bundle numbered
+below the installed app, so an app whose `package.json` stays at `0.0.0` publishes
+`1.0.0-<timestamp>` on a native `1.0`.
+
 `--dry-run` stops before uploading and leaves the release in
 `dist-capacitor/ota/<version>-<platform>/`: `bundle.zip`, the encrypted archive, and
 `manifest.json`, which describes it. The admin's upload takes those two files, so a release sealed

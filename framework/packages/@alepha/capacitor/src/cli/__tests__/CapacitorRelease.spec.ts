@@ -167,7 +167,7 @@ describe("alepha capacitor release", () => {
       builds: ["1"],
       keyId: envelope.keyId(keys.publicKey),
     });
-    expect(written.version).toMatch(/^0\.0\.0-\d{8}T\d{6}$/);
+    expect(written.version).toMatch(/^1\.0\.0-\d{8}T\d{6}$/);
     expect(publisher.posts).toEqual([]);
 
     // What a device would open: the shell, CNAME left out.
@@ -188,6 +188,39 @@ describe("alepha capacitor release", () => {
       expandedSize: written.archive.expandedSize,
     });
     expect(written.ciphertext.sha256).toBe(envelope.sha256(ciphertext));
+  });
+
+  it("is never numbered below the native app's version, which updater 9 refuses", async ({
+    expect,
+  }) => {
+    const versionOf = async (platform: "ios" | "android", version?: string) => {
+      const { fs, build, release, manifest } = await setup();
+      if (version) {
+        await fs.writeFile(
+          `${ROOT}/package.json`,
+          (await fs.readTextFile(`${ROOT}/package.json`)).replace(
+            "{",
+            `{"version":"${version}",`,
+          ),
+        );
+      }
+      await fs.writeFile(
+        `${ROOT}/ios/App/build/Build/Products/Debug-iphonesimulator/App.app/App`,
+        "app bytes",
+      );
+      await build(platform);
+      await release(`${platform} --channel production --dry-run`);
+      return (await manifest()).version.replace(/-\d{8}T\d{6}$/, "");
+    };
+
+    // The native template is at 1.0; an app released by tags stays at 0.0.0.
+    expect(await versionOf("android")).toBe("1.0.0");
+    expect(await versionOf("ios")).toBe("1.0.0");
+    expect(await versionOf("android", "0.0.0")).toBe("1.0.0");
+    expect(await versionOf("ios", "0.9.12")).toBe("1.0.0");
+    // At or above it, package.json's version stays as it is.
+    expect(await versionOf("android", "1.0.0-beta.2")).toBe("1.0.0-beta.2");
+    expect(await versionOf("ios", "1.4.0")).toBe("1.4.0");
   });
 
   it("uploads with the API key, retrying a 5xx with the same release id", async ({

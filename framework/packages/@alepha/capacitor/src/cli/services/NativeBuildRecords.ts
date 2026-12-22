@@ -61,6 +61,53 @@ export class NativeBuildRecords {
     return match[1];
   }
 
+  /**
+   * The version people read, as numbers, from the native project: iOS
+   * `MARKETING_VERSION` (the highest, when targets disagree), Android
+   * `versionName`. `undefined` when it is not written there as numbers, a
+   * Gradle or Xcode variable for instance.
+   */
+  public async versionName(
+    root: string,
+    platform: CapacitorPlatform,
+  ): Promise<string | undefined> {
+    const [path, pattern] =
+      platform === "ios"
+        ? [
+            "ios/App/App.xcodeproj/project.pbxproj",
+            /MARKETING_VERSION = "?([^;"]+)"?;/g,
+          ]
+        : [
+            "android/app/build.gradle",
+            /^\s*versionName\s*=?\s*["']([^"']+)["']/gm,
+          ];
+    const text = await this.fs.readTextFile(this.fs.join(root, path));
+    return [...text.matchAll(pattern)]
+      .map((match) => match[1].trim())
+      .filter((it) => /^\d+(\.\d+)*$/.test(it))
+      .sort((a, b) => this.compareVersions(a, b))
+      .at(-1);
+  }
+
+  /**
+   * Order two versions by `major.minor.patch` alone, as the updater does: a
+   * missing part is 0, whatever follows a dash is ignored.
+   */
+  public compareVersions(a: string, b: string): number {
+    const left = this.versionCore(a);
+    const right = this.versionCore(b);
+    const index = left.findIndex((part, i) => part !== right[i]);
+    return index < 0 ? 0 : left[index] - right[index];
+  }
+
+  /**
+   * `1.0` is `[1, 0, 0]`, `1.4.0-beta.2` is `[1, 4, 0]`.
+   */
+  public versionCore(version: string): number[] {
+    const parts = version.split(/[-+]/)[0].split(".");
+    return [0, 1, 2].map((i) => Number.parseInt(parts[i] ?? "0", 10) || 0);
+  }
+
   public async read(root: string): Promise<CapacitorBuildRecord[]> {
     const path = this.path(root);
     if (!(await this.fs.exists(path))) {

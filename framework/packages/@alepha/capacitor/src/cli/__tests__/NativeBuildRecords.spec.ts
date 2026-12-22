@@ -81,6 +81,38 @@ describe("NativeBuildRecords", () => {
     });
   });
 
+  describe("versionName", () => {
+    it("reads iOS MARKETING_VERSION and Android versionName", async ({
+      expect,
+    }) => {
+      const { records } = await setup();
+
+      expect(await records.versionName(ROOT, "ios")).toBe("1.0");
+      expect(await records.versionName(ROOT, "android")).toBe("1.0");
+    });
+
+    it("takes the highest of several, and nothing from a variable", async ({
+      expect,
+    }) => {
+      const { fs, records } = await setup();
+      const pbxproj = `${ROOT}/ios/App/App.xcodeproj/project.pbxproj`;
+      const gradle = `${ROOT}/android/app/build.gradle`;
+
+      await fs.writeFile(
+        pbxproj,
+        'MARKETING_VERSION = 1.9;\nMARKETING_VERSION = "1.10.2";\n',
+      );
+      expect(await records.versionName(ROOT, "ios")).toBe("1.10.2");
+      await fs.writeFile(pbxproj, 'MARKETING_VERSION = "$(APP_VERSION)";\n');
+      expect(await records.versionName(ROOT, "ios")).toBeUndefined();
+
+      await fs.writeFile(gradle, "    versionName = '2.3.1'\n");
+      expect(await records.versionName(ROOT, "android")).toBe("2.3.1");
+      await fs.writeFile(gradle, "    versionName rootProject.ext.name\n");
+      expect(await records.versionName(ROOT, "android")).toBeUndefined();
+    });
+  });
+
   describe("check", () => {
     it("answers new for an unknown key and known for the same inputs", async ({
       expect,

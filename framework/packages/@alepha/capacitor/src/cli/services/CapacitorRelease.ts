@@ -154,7 +154,7 @@ export class CapacitorRelease {
     const files = await this.collect(this.fs.join(root, this.project.webDir()));
     const archive = this.writer.write(files);
     const sealed = this.envelope.seal(archive, privateKey);
-    const version = await this.version(root);
+    const version = await this.version(root, platform);
     const manifest: OtaReleaseManifest = {
       format: "alepha-ota/1",
       id: crypto.randomUUID(),
@@ -307,8 +307,16 @@ export class CapacitorRelease {
   /**
    * The bundle version: the app's `package.json` version and a UTC
    * timestamp, unique per release, e.g. `1.4.0-20261010T120000`.
+   *
+   * Never below the native project's own version: updater 9 refuses a bundle
+   * whose `major.minor.patch` is lower than the installed app's
+   * (`builtinMinimum`, on by default). So an app whose `package.json` stays at
+   * `0.0.0` publishes `1.0.0-<timestamp>` on a native `1.0`.
    */
-  protected async version(root: string): Promise<string> {
+  protected async version(
+    root: string,
+    platform: CapacitorPlatform,
+  ): Promise<string> {
     let base = "0.0.0";
     try {
       const pkg = JSON.parse(
@@ -322,6 +330,14 @@ export class CapacitorRelease {
       }
     } catch {
       // No version: the timestamp alone tells releases apart.
+    }
+    const native = await this.records.versionName(root, platform);
+    if (native === undefined) {
+      this.log.warn(
+        `The ${platform} project's version (${platform === "ios" ? "MARKETING_VERSION" : "versionName"}) is not written as numbers: an app whose version is above ${base} will refuse this update.`,
+      );
+    } else if (this.records.compareVersions(base, native) < 0) {
+      base = this.records.versionCore(native).join(".");
     }
     const stamp = this.dateTime
       .now()
