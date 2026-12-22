@@ -402,8 +402,8 @@ Node and Bun slices contain no native host exports. Rebuild older prebuilt realt
 artifacts that lack host declarations before regenerating deployment configuration.
 
 With no explicit `build.cloudflare.config.migrations`, the build generates
-Durable Object `exports`. Use a Wrangler release with declarative exports support
-(the repository tests Wrangler 4.147.0). The build rejects a locally installed
+Durable Object `exports`. Use a recent Wrangler release, one with declarative
+exports support. The build rejects a locally installed
 Wrangler schema without that feature. An external application's Wrangler is not
 pinned by the framework; check its toolchain before deploying.
 
