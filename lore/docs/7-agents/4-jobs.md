@@ -462,8 +462,9 @@ or with the others of its run on the run's `b/<job>`.
 Nobody merges by hand and no job pushes to the default branch.
 
 A quest a job accepts keeps the branch that job works on, shown under
-**Branch** on the quest: that is where Lore looks for its commits. A quest no
-job accepted is looked for on its epic's `e/<n>`, or its own `q/<id>`.
+**Branch** on the quest: that is where Lore looks for its commits. Outside a
+job, `lore quest accept --branch` records one the same way. A quest with no
+recorded branch is looked for on its epic's `e/<n>`, or its own `q/<id>`.
 
 1. **Completing** a quest whose branch holds commits the default branch lacks
    makes it **Landing** (see [Epics](/lore/docs/plan-epics#the-statuses)). On
