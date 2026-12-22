@@ -88,7 +88,9 @@ const NotificationAddDialog = (props: NotificationAddDialogProps) => {
         const memberId = target.startsWith("member:")
           ? target.slice("member:".length)
           : undefined;
-        if (values.push && !channelId && !memberId) {
+        // The Who field names the reader as a member too, so an absent
+        // `memberId` alone would skip the phone's question (#Q6075).
+        if (values.push && (!target || target === props.me)) {
           await alepha.events.emit("lore:push:wanted", {});
         }
         await subscriptions.setSubscription({
@@ -113,7 +115,13 @@ const NotificationAddDialog = (props: NotificationAddDialogProps) => {
       },
       invalidates: [props.invalidates],
     },
-    [subscriptions, props.projectId, props.onOpenChange, props.catalog],
+    [
+      subscriptions,
+      props.projectId,
+      props.onOpenChange,
+      props.catalog,
+      props.me,
+    ],
   );
 
   // Rebuilt each time the dialog opens: `useForm` anchors its values at
